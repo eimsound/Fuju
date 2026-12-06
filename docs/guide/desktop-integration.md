@@ -101,9 +101,14 @@ by default), `SuggestedName` for `Save`, and `Owner`. A `FileType` is a name and
 
 | | Windows | macOS | Linux | Web |
 |---|---|---|---|---|
-| Picker | The common item dialogs (`IFileOpenDialog`, `IFileSaveDialog`), which disable the owner window. | `NSOpenPanel` and `NSSavePanel`, shown as sheets on the owner window. | The desktop portal's file chooser (`org.freedesktop.portal.FileChooser`), asked to be modal over the owner window; the dialog is drawn by the portal's back end, which the desktop provides. Tested against a stand-in portal and once against the real portal with its GTK back end, only in a container with a headless display and software rendering; nothing on Linux has run on a real GPU or on a real GNOME or KDE session. | The File System Access API's pickers (`showOpenFilePicker`, `showSaveFilePicker`, `showDirectoryPicker`) where the browser has them (Chrome, Edge); elsewhere a hidden `<input type="file">` to open, and saving offers the content as a download. No title is shown. |
+| Picker | The common item dialogs (`IFileOpenDialog`, `IFileSaveDialog`), which disable the owner window. | `NSOpenPanel` and `NSSavePanel`, shown as sheets on the owner window. | The desktop portal's file chooser (`org.freedesktop.portal.FileChooser`), asked to be modal over the owner window; the dialog is drawn by the portal's back end, which the desktop provides. | The File System Access API's pickers (`showOpenFilePicker`, `showSaveFilePicker`, `showDirectoryPicker`) where the browser has them (Chrome, Edge); elsewhere a hidden `<input type="file">` to open, and saving offers the content as a download. No title is shown. |
 | File types | A list the user picks one from; the first is selected. Matched by extension; a type with only media types shows every file. | No list: the open panel shows every file any type allows; the save panel uses the first type's first extension. | A list the user picks one from; the first is selected. Extensions match in either case; media types are passed to the portal. | The files any type allows, extensions and media types alike; the File System Access API's pickers keep their "All files" choice only when a type allows every file. |
 | Without the picker | Always has it. | Always has it. | Without a session bus or the portal's file chooser (`FilePicker.IsSupported` is false), the calls show nothing and return as cancelled. | Open and save always work. Without `showDirectoryPicker` (Firefox, Safari) `FilePicker.CanPickFolder` is false and `PickFolder` shows nothing and returns as cancelled. |
+
+On iOS the document picker is always there; its file types become content types, and the folder picker shows folders
+only. On Android the file types become media types (an extension's from Android's own table; a type that allows every
+file, or an extension Android has no type for, shows every file), and on a device without the system's document
+picker `FilePicker.IsSupported` (or `CanPickFolder`) is false and the call returns as cancelled.
 
 While a picker is up, the application's frames, posted work and timers keep running.
 
@@ -343,7 +348,8 @@ source removes the original), or `Link`.
 Drag and drop works on Windows, macOS and Linux (Wayland's data devices and X11's XDND, as source and as target), and
 on iOS and Android. There a drag starts as the system's own do: a long press of a finger lifts the drag source, and so
 does a press of a pointer or mouse that moves; a finger that moves at once scrolls. Text and URLs leave the application;
-custom formats and, on Android, files stay within it.
+custom formats and, on Android, files stay within it. In a browser there is no drag and drop: `DropTarget` and
+`DragSource` do nothing there.
 
 ### Dropping onto the application
 
@@ -490,7 +496,9 @@ rule: Ctrl copies, Shift moves, Ctrl+Shift or Alt links, and a key asking for an
 gives none. On macOS the system has already masked the source's operations by the keys held.
 
 The drag threshold (how far a press must move before it becomes a drag) is the system's setting on Windows
-(`SM_CXDRAG`). macOS has no such setting; Fuju uses 4 points there, Windows' default.
+(`SM_CXDRAG`), the desktop's on Linux (KDE's `StartDragDist` or GNOME's `drag-threshold` on Wayland, XSETTINGS'
+`Net/DndDragThreshold` on X11; 8 pixels without one) and the touch slop on Android. macOS and iOS have no such
+setting; Fuju uses 4 points there, Windows' default.
 
 ### `.Draggable` and `.DragSource` on one node
 
@@ -650,11 +658,11 @@ the system showed, and where the platform cannot open URIs at all; nothing throw
 whether it can, so that an application can leave out or disable a command that would do nothing. What the program
 then does with the address (whether the page loads) is not reported.
 
-| | Windows | macOS | Linux | Web |
-|---|---|---|---|---|
-| Opened by | `ShellExecuteEx`, in the program registered for the scheme; with none registered the shell shows nothing of its own. | `NSWorkspace`, in the default application for the scheme. | The desktop portal (`org.freedesktop.portal.OpenURI`), also from inside a Flatpak or Snap sandbox; it may first let the user choose a program. Where the session has no portal, or the portal cannot open URIs, `xdg-open`, started with the URI as its one argument and never through a shell. | The browser: an `http` or `https` address in a new tab that cannot reach the application's page, any other scheme in the browser's handler for it, through a hidden frame, so the page stays as it is. A `javascript:` URI is always refused. |
-| `IsSupported` | Always. | Always. | With a desktop portal on the session bus or `xdg-open` installed. | Always. |
-| The task | Complete when returned. | Complete when returned. | Completes when the portal answers, or with whether `xdg-open` reported success (a few seconds at most). | Complete when returned; a browser does not say when it blocked the tab, so `true` means it was asked. |
+| | Windows | macOS | Linux | iOS | Android | Web |
+|---|---|---|---|---|---|---|
+| Opened by | `ShellExecuteEx`, in the program registered for the scheme; with none registered the shell shows nothing of its own. | `NSWorkspace`, in the default application for the scheme. | The desktop portal (`org.freedesktop.portal.OpenURI`), also from inside a Flatpak or Snap sandbox; it may first let the user choose a program. Where the session has no portal, or the portal cannot open URIs, `xdg-open`, started with the URI as its one argument and never through a shell. | `UIApplication`'s `openURL:`, in the application that handles the scheme. | An `ACTION_VIEW` intent, in the user's chosen application for the address or in a chooser; with no application for the scheme the result is `false`. | The browser: an `http` or `https` address in a new tab that cannot reach the application's page, any other scheme in the browser's handler for it, through a hidden frame, so the page stays as it is. A `javascript:` URI is always refused. |
+| `IsSupported` | Always. | Always. | With a desktop portal on the session bus or `xdg-open` installed. | Always. | Always. | Always. |
+| The task | Complete when returned. | Complete when returned. | Completes when the portal answers, or with whether `xdg-open` reported success (a few seconds at most). | Completes when the system has answered. | Complete when returned. | Complete when returned; a browser does not say when it blocked the tab, so `true` means it was asked. |
 
 Call it from a handler of user input, as here: a browser opens a tab only then. In tests nothing is started:
 `ui.Platform.OpenedUris` lists what the application opened, and setting `ui.Platform.CanOpenUris` to `false` acts as
@@ -693,9 +701,9 @@ public sealed partial class Preferences : Component
 - Changes made by another process are not followed. Settings are small values; documents and caches belong in
   files the application manages.
 
-| | Windows | macOS | Linux | iOS | Android |
-|---|---|---|---|---|---|
-| Where | `REG_SZ` values under `HKCU\Software\<id>\Settings`, beside the remembered placements in `HKCU\Software\<id>\Placements`. | The application's user defaults (`NSUserDefaults`, `~/Library/Preferences/<bundle identifier>.plist`), beside the windows' remembered frames; outside a bundle the domain is the executable's name. | A text file, `$XDG_CONFIG_HOME/<id>/settings` (`~/.config` when `XDG_CONFIG_HOME` is not set), replaced whole on each change. | The application's standard user defaults (`NSUserDefaults`, `Library/Preferences/<bundle identifier>.plist` in its container). | The application's default shared preferences (`shared_prefs/<package>_preferences.xml` in its data directory), written in the background, which the system finishes before the activity stops. |
+| | Windows | macOS | Linux | iOS | Android | Web |
+|---|---|---|---|---|---|---|
+| Where | `REG_SZ` values under `HKCU\Software\<id>\Settings`, beside the remembered placements in `HKCU\Software\<id>\Placements`. | The application's user defaults (`NSUserDefaults`, `~/Library/Preferences/<bundle identifier>.plist`), beside the windows' remembered frames; outside a bundle the domain is the executable's name. | A text file, `$XDG_CONFIG_HOME/<id>/settings` (`~/.config` when `XDG_CONFIG_HOME` is not set), replaced whole on each change. | The application's standard user defaults (`NSUserDefaults`, `Library/Preferences/<bundle identifier>.plist` in its container). | The application's default shared preferences (`shared_prefs/<package>_preferences.xml` in its data directory), written in the background, which the system finishes before the activity stops. | The page's `localStorage`, under keys that start with the application's declared identifier (`<id>.settings.<key>`). |
 
 Every place is the application's own, named by its identifier, the one its notifications and its desktop entry carry:
 
@@ -762,16 +770,16 @@ public sealed class MenuNotesApp : App
 - Whether an item is enabled, checked or selected is read again each time a menu opens and each time the system looks
   up a key equivalent; a `MenuBarItem` with `isEnabled` disables its whole menu.
 - `SystemMenuBar.IsSupported` says whether the system of the running application has a menu bar that `Set` fills.
-  Where it is `false` (Windows and Linux), show the drawn `MenuBar` with the same items in the window, as the
+  Where it is `false` (every system but macOS), show the drawn `MenuBar` with the same items in the window, as the
   example does: the menus are described once, and each system gets its own form.
 
-| | Windows | macOS | Linux |
-|---|---|---|---|
-| `Set` | Does nothing. | The screen's menu bar: the application menu with Quit (Cmd+Q) comes first, then one menu for each item. | Does nothing. |
-| `IsSupported` | `false` | `true` | `false` |
-| Accelerators | | Become key equivalents, which the menu shows and which run the item from the keyboard. | |
-| Icons | | Not shown. | |
-| Headers | | AppKit's section headers. | |
+| | macOS | Windows, Linux, iOS, Android, the web |
+|---|---|---|
+| `Set` | The screen's menu bar: the application menu with Quit (Cmd+Q) comes first, then one menu for each item. | Does nothing. |
+| `IsSupported` | `true` | `false` |
+| Accelerators | Become key equivalents, which the menu shows and which run the item from the keyboard. | |
+| Icons | Not shown. | |
+| Headers | AppKit's section headers. | |
 
 Write accelerators as the rest of Fuju does, `"Ctrl+S"`: on macOS `Ctrl` is the primary modifier and becomes Command
 (⌘S), as `KeyModifiers.Primary` does. An accelerator is read as modifiers and a key joined by `+`, in any case: `Ctrl`,
@@ -871,8 +879,8 @@ Each system's own convention decides what the user does with the icon:
 | `IsTemplate` | Does nothing. | The image is a template: the system draws its opacity in the menu bar's colour, light or dark. | Does nothing. |
 | `IsSupported` | `true` | `true` | `true` while a panel that shows tray icons runs, which can change while the application runs |
 
-On the web a `TrayIcon` does nothing and reports no error, so the same code runs everywhere, and on Linux the same
-holds while no panel shows tray icons; read `TrayIcon.IsSupported` to offer something else where there is no tray.
+On iOS, Android and the web a `TrayIcon` does nothing and reports no error (`IsSupported` is `false`), so the same
+code runs everywhere, and on Linux the same holds while no panel shows tray icons; read `TrayIcon.IsSupported` to offer something else where there is no tray.
 
 On Linux the icon is a StatusNotifierItem on the session bus with its menu exported through `com.canonical.dbusmenu`,
 the route that Qt and Chromium applications take as well, so it shows wherever theirs do. A click on the icon or its
@@ -934,7 +942,7 @@ public sealed class InboxApp : App
   Cmd+Q on macOS does the same.
 - On macOS a click on the Dock icon while the window is hidden also brings it back.
 - `HidesOnClose = TrayIcon.IsSupported` keeps the close button closing where there is no tray to come back from
-  (the web, and Linux while no panel shows tray icons). On Linux the answer is read once, when the window is described;
+  (iOS, Android, the web, and Linux while no panel shows tray icons). On Linux the answer is read once, when the window is described;
   a panel that goes later leaves the window hidden, and its icon comes back with the next panel.
 An application that lives in the menu bar on macOS lets its window close and takes itself out of the Dock while it has
 none, so that only its icon is left; the icon opens the window again, and the application goes back in the Dock with
@@ -1049,7 +1057,7 @@ What each system needs for a notification to appear:
 | | What the application must have | What is written on the user's machine | `IsSupported` |
 |---|---|---|---|
 | macOS | To run from an application bundle with a bundle identifier, as a published `.app` is (`dotnet publish -c Release -p:FujuPackage=true`, with `FujuBundleIdentifier`), and the user's permission, which the first notification asks for. A program started with `dotnet run` is no bundle and shows nothing. | Nothing by Fuju; the system keeps the user's choice in its notification settings. | `true` in a bundle, else `false` |
-| Windows | Nothing. The notification carries the application's name (the executable's file description, which the build sets to `FujuAppName`) and its icon. | When the first notification is shown, the key `HKEY_CURRENT_USER\Software\Classes\AppUserModelId\<id>` (`DisplayName`, `IconUri`, `CustomActivator`) and the icon as `%LOCALAPPDATA%\<id>\NotificationIcon.png`, where `<id>` is the application's identifier: `FujuApplicationId`, else `FujuBundleIdentifier`, else the program's name. Both are removed, with the folder if nothing else is in it, when the application ends with none of its notifications left in the notification centre. | `true` |
+| Windows | Nothing. The notification carries the application's name (the executable's file description, which the build sets to `FujuAppName`) and its icon. | When the first notification is shown, the key `HKEY_CURRENT_USER\Software\Classes\AppUserModelId\<id>` (`DisplayName`, `IconUri`, `CustomActivator`) and the icon as `%LOCALAPPDATA%\<id>\NotificationIcon.png`, where `<id>` is the application's identifier: `FujuApplicationId`, else `FujuBundleIdentifier`, else the program's name. Both are removed, with the folder if nothing else is in it, when the application ends with none of its notifications left in the notification centre. | `true`, unless setting up the application with the notification centre fails |
 | Linux | A session bus with a notification service (`org.freedesktop.Notifications`); in a Flatpak sandbox, the desktop portal. The desktop entry named by the application's identifier gives the name and icon. | Nothing. | `true` with a service, else `false` |
 | iOS | The user's permission, which the first notification asks for. The notification carries the application's name and icon. | Nothing by Fuju; the system keeps the user's choice in its notification settings. | `true` |
 | Android | The user's permission (`POST_NOTIFICATIONS`, which Fuju declares in the application's manifest), which the first notification asks for. The notification carries the application's name and its icon as the status bar's small icon, which Android draws as a silhouette. | A notification channel named after the application, created with the first notification, in which the user sets how its notifications appear. | `true` |

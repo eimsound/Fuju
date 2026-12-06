@@ -79,8 +79,9 @@ descending. Who orders the rows is your choice:
 
 `table.CurrentSort` is the sort shown, and `table.Rows` the list of rows in their shown order.
 
-`.OnColumnMenu(e => ...)` is called when the user asks for a column's menu with the menu key or `Shift`+`F10` on a
-header; show your own flyout or menu anchored to `e.Header`. A secondary click on a header does not ask for it.
+`.OnColumnMenu(e => ...)` is called when the user asks for a column's menu: the menu key or `Shift`+`F10` on a header,
+or a secondary click or a long press on one (`e.ByKeyboard` tells which). Show your own flyout or menu anchored to
+`e.Header`.
 
 ## ListView
 

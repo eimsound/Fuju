@@ -45,6 +45,10 @@ template, as in [Getting started](getting-started.md), and know [components and 
   does not carry that code.
 - `PublishAot` lets the tests run as a Native AOT executable, the form the application ships in; see
   [Running the tests as a Native AOT executable](#running-the-tests-as-a-native-aot-executable).
+- `dotnet new fuju-mobile` and `dotnet new fuju-web` create a test project like it, whose tests run on the
+  development machine on the same test platform. The mobile one references the application's plain `net11.0` target
+  (`SetTargetFramework`); the web one has no `PublishAot` and sets `FujuNativeRequired` to `false`, since the
+  application it tests is built for the browser.
 
 The examples on this page test this component and application:
 
@@ -74,8 +78,7 @@ public sealed class SignInApp : App
 
 and use these namespaces: `Fuju` for nodes, components and keys (`Key`, `NamedKey`, `KeyModifiers`), `Fuju.Testing`
 for `UITest`, `Fuju.Platform` for the system appearance a test sets, `Fuju.Graphics` and `Fuju.Theming` for colours
-and themes in pixel checks. The template's test file has the first two, which pressing keys needs; this page's
-tests use all five:
+and themes in pixel checks. The template's test file has the first three; this page's tests use all five:
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Testing/SignInTests.cs#usings -->
 ```csharp
@@ -298,7 +301,7 @@ public void TheFormWorksFromTheKeyboard()
 ```
 <!-- endsnippet -->
 
-Keys are `Key` values (namespace `Fuju.Platform`): `Key.Enter`, `Key.Tab`, `Key.Space`, `Key.Escape`, `Key.FromCodePoint('a')`,
+Keys are `Key` values (namespace `Fuju`): `Key.Enter`, `Key.Tab`, `Key.Space`, `Key.Escape`, `Key.FromCodePoint('a')`,
 and every other named key through `NamedKey`, which converts to a `Key`: `ui.Press(NamedKey.ArrowRight)`,
 `NamedKey.Home`, `NamedKey.PageDown`. A `char` converts too: `ui.Press('a')`. Raw events
 (one pointer move, a key down without its key up, an input method composition) are methods of `ui.Window`, the

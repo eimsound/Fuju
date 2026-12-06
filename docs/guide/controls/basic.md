@@ -208,7 +208,10 @@ Button("Share", () => { }).ToolTip("Copy a link to this page")
   tooltip of the window closed within 200 ms. One tooltip shows at a time.
 - It closes when the pointer leaves the node and the tooltip, when the node is pressed (and stays closed until the
   pointer leaves), and when focus leaves.
-- It is a popup of its own and may extend past the window, on the system's tooltip material.
+- The pointer need not move: when a layout or a scroll moves content under a still pointer, what is under it now is
+  hovered, so a node scrolled away from the pointer closes its tooltip and the one scrolled under it starts its own.
+- It is a popup of its own, which may extend past the window where popups are system windows (macOS, Windows,
+  Linux), on the system's tooltip material.
 - `.ToolTip(() => node)` shows content of your own, built each time it opens.
 - Screen readers read the tooltip's text as the node's help text, unless it is the node's name.
 

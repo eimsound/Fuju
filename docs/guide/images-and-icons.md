@@ -75,12 +75,15 @@ Every system decodes PNG and JPEG; that is the one guarantee. Everything else de
 | macOS | ImageIO | PNG, APNG, JPEG, GIF, HEIF and HEICS, WebP, TIFF, BMP, AVIF and whatever else ImageIO reads | GIF, APNG, WebP, HEICS |
 | Windows | Windows Imaging Component | PNG, JPEG, GIF, BMP, TIFF, ICO, JPEG XR; WebP, HEIF and AVIF where the system's codec extensions are installed | GIF only: APNG and animated WebP show their first frame |
 | Linux | Fuju's own: PNG in C#, JPEG, WebP and GIF through Rust decoders in Fuju's native library | PNG, APNG, JPEG, WebP, GIF | GIF, APNG, WebP |
+| iOS | ImageIO | As on macOS | As on macOS |
+| Android | Fuju's PNG decoder in C# for PNG and APNG; Android's `ImageDecoder` for the rest | PNG, APNG, JPEG, WebP, HEIF, AVIF, BMP, ICO, WBMP | APNG only: other animations show their first frame |
+| Web | Fuju's PNG decoder in C# for PNG and APNG; the browser's decoders for the rest | PNG, APNG, JPEG, GIF, WebP, AVIF and whatever else the browser reads | APNG; GIF, WebP and AVIF where the browser has WebCodecs' `ImageDecoder`, otherwise their first frame |
 
-Colours are converted to sRGB where the decoder knows the image's colour profile: ImageIO and WIC convert images
-with an embedded profile, and wide-gamut colours outside sRGB are clipped. The Linux decoders apply no colour
+Colours are converted to sRGB where the decoder knows the image's colour profile: ImageIO, WIC and Android's decoder
+convert images with an embedded profile, and wide-gamut colours outside sRGB are clipped. The Linux decoders apply no colour
 profiles to JPEG and WebP. Orientation stored in the file (EXIF) is applied everywhere, so photographs from a camera
-show upright. Each decoder's XML documentation (`ImageIODecoder`, `WicDecoder`, `NativeImageDecoder`) lists what it
-does with colour and HDR.
+show upright. Each decoder's XML documentation (`ImageIODecoder`, `WicDecoder`, `NativeImageDecoder`,
+`AndroidImageDecoder`, `WebImageDecoder`) lists what it does with colour and HDR.
 
 ## High-DPI files
 
@@ -269,8 +272,9 @@ an SVG, every application that shows a photograph would carry the SVG renderer.
 
 ### Text in SVG
 
-Text in an SVG document (`<text>`) is drawn with the system's fonts, which takes a text layout engine,
-paid only by applications that use SVG. Most icons and
+Text in an SVG document (`<text>`) is drawn by resvg with the system's fonts (on the web, which gives a page none, with
+the fonts the application bundles) and the fonts the application loaded ([Fonts of your own](text.md#fonts-of-your-own)),
+which takes a text layout engine, paid only by applications that use SVG. Most icons and
 illustrations contain no text. If yours do not, leave it out in the project file:
 
 ```xml
@@ -316,9 +320,6 @@ public static Node Row2() => Row(Icon(Check), Icon(Next).Width(24).Height(24)).G
 A path keeps the triangles it was last drawn with, so drawing it again at the same size costs nothing: build a path
 once and keep it rather than building an equal one every time it paints. The paths the built-in controls draw are in
 `Glyphs` (`Glyphs.Checkmark`, `Glyphs.ChevronEnd`, ...).
-
-The type used to be called `Path`; it was renamed because `Path` clashes with `System.IO.Path` in every file that
-uses Fuju.
 
 ## Drawing on a canvas
 

@@ -61,7 +61,7 @@ new Window("Palette", new Size(240, 400), () => new Editor())
 | `PlacementKey` | A name under which the window's position, size and state are remembered across runs. A remembered placement wins over `Size`, `Position` and `State`, except that a window remembered minimised opens normally. | Nothing remembered. |
 | `TitleBar` | Who draws the title bar; see [Custom title bars](#custom-title-bars). | The system. |
 | `Backdrop` | What shows behind the content; see [Materials](#materials). | The solid background colour. |
-| `WindowButtonsOffset` | With a custom title bar, moves macOS's traffic lights from where the system puts them: `X` inward from their edge, `Y` downward, in logical pixels. See [Custom title bars](#custom-title-bars). On Windows and Linux the setting does nothing. | Where the system puts them. |
+| `WindowButtonsOffset` | With a custom title bar, moves macOS's traffic lights from where the system puts them: `X` inward from their edge, `Y` downward, in logical pixels. See [Custom title bars](#custom-title-bars). On every other system the setting does nothing. | Where the system puts them. |
 | `Hidden` | Opens the window hidden: it is open, its content is built and its code runs, but it is not on the screen until `AppWindow.Show()` or `Activate()`. See [Hiding, showing and bringing a window forward](#hiding-showing-and-bringing-a-window-forward). | Shown. |
 | `HidesOnClose` | The user's request to close the window hides it instead; quitting still closes it. See [Closing as a conversation](#closing-as-a-conversation). | Off: the window closes. |
 | `Control` | The window's `AppWindow`, created in application state before the window opens; see the next section. | One is created when first asked for. |
@@ -89,9 +89,10 @@ request: the compositor may ignore it (sway does), the application is not told w
 the window. On X11 every setting except the position, size and title is a request to the window manager, so without
 one it has no effect.
 
-Some Wayland compositors (GNOME's Mutter, Weston) do not draw title bars. There Fuju draws a provisional frame of
-its own around a window with the system title bar: a flat grey title bar with three plain buttons and no title
-text, and an invisible margin to resize from.
+Some Wayland compositors (GNOME's Mutter, Weston) do not draw title bars. There Fuju draws a plain frame of its own
+around a window with the system title bar: a flat title bar in the base shade of the light or dark theme (muted while
+the window is inactive) with the window's title and three plain minimise, maximise and close buttons, and an
+invisible margin to resize from. A window with a custom title bar gets only the margin.
 
 ## Reaching the window: AppWindow
 
@@ -415,10 +416,9 @@ The system's own requests to quit go through the same questions while a window t
 | The user closes a window | Its close button, Alt+F4 and the taskbar's Close ask that window. | Its close button and Cmd+W ask that window. | Its close button (the compositor's or Fuju's frame) asks that window. |
 | The last window closes | The application ends (unless a tray icon keeps it). | The application runs on in the Dock; the Dock's click opens the main window again. | The application ends (unless a tray icon keeps it). |
 | The user quits the application | Not a gesture on Windows: closing the main window quits. | Cmd+Q, the application menu's Quit and the Dock's Quit ask every window, through `App.Quit`, and end the application, with or without a window. | Not a gesture on Linux: closing the main window quits. |
-| The session ends | A log-off, restart or shutdown is refused for now with the reason "Asking whether to save changes" (shown by the system's "these apps are preventing shutdown" screen) while every window is asked; if they agree, the application quits and the system goes on. A forced shutdown is let through. | A log-out or shutdown asks every window. Agreeing quits the application, but the log-out has been cancelled by then and the user starts it again. | Not observed: the session's end closes the application as before. |
+| The session ends | A log-off, restart or shutdown is first refused, with the reason "Asking whether to save changes" (shown by the system's "these apps are preventing shutdown" screen) while every window is asked; if they agree, the application quits and the system goes on. A forced shutdown is let through. | A log-out or shutdown asks every window. Agreeing quits the application, but the log-out has been cancelled by then and the user starts it again. | Not observed: the session's end closes the application without asking. |
 
-Without a window that asks, quitting is the system's own business, as it always was, and none of this is in the
-application.
+Without a window that asks, quitting is the system's own business, and none of this is in the application.
 
 ## Custom title bars
 
@@ -506,7 +506,7 @@ new Window("Browser", new Size(900, 600), () =>
   of the insets, as above, keeps clear of them without knowing the offset. In a window laid out right to left the
   traffic lights' edge is the end, and the end inset grows instead.
 - `AppWindow.WindowButtonsOffset` is tracked; setting it moves the buttons while the window is open.
-- On macOS with the system's title bar, and on Windows and Linux, the setting does nothing.
+- On macOS with the system's title bar, and on every other system, the setting does nothing.
 
 ## Popups
 
@@ -579,9 +579,13 @@ public sealed partial class Sharing : Component
 A button that only opens a flyout or a menu needs no action of its own: `Button("Share").Flyout(...)`.
 
 On a platform without popups, the popup does not open and `PopupNode.IsUnavailable` (tracked) is true until its
-condition becomes false again. macOS, Windows and Linux all have popups: on Linux an `xdg_popup` on Wayland and an
-override-redirect window on X11. Linux popups take no pointer grab, so a press on a panel, the desktop or the window
-manager's title bar does not close them there.
+condition becomes false again. Every system Fuju runs on has popups: on Linux an `xdg_popup` on Wayland and an
+override-redirect window on X11, on the web and the mobile systems a view over the window (see
+[The web and mobile systems](#the-web-and-mobile-systems)). On Linux a light-dismissed popup grabs the pointer (on
+Wayland `xdg_popup.grab`, on X11 an XInput grab), so a press on another application, a panel, the desktop or the
+window manager's title bar closes it. A Wayland compositor accepts the grab only in answer to a press or a touch in a
+window that has the keyboard focus; a popup opened otherwise (before any input, or from a tooltip) takes none, and
+such presses then close it only through the window losing the focus.
 
 ## Materials
 
@@ -751,9 +755,13 @@ what a second window would show (a page, a dialog).
 
 Popups are views over their window, placed inside its safe area, clear of its edges and above the on-screen keyboard, and moved when the
 keyboard comes or goes. Title bars, a window's material, always-on-top and remembered placements have no meaning on
-these systems; on iOS a popup shows the material its backdrop states ([iOS](#ios)). On the web the same holds inside
-the page; do not rely on a second window being a system window if your
-application is meant to reach those systems. Full screen on the web is the page's: `ToggleFullScreen()` in answer to a
+these systems; on iOS a popup shows the material its backdrop states ([iOS](#ios)).
+
+On the web the main window is the page's application area: it fills its host element whatever size it asks for, and
+its title is the document's. Every further window is an element of the requested size centred over the page, above
+the windows before it, with its title as its accessible name; the page gives it no close button of its own, so the
+application closes it, and closing the browser's tab ends the page without asking any window. Do not rely on a second
+window being a system window if your application is meant to reach those systems. Full screen on the web is the page's: `ToggleFullScreen()` in answer to a
 click or a key press makes the application area cover the screen (the browser refuses it otherwise, and an iPhone
 always does), `Esc` leaves it, and `AppWindow.State` follows either way; maximising and minimising change nothing.
 

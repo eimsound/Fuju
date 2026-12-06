@@ -7,15 +7,19 @@ a handler. Every control with all of its options is shown in the [gallery](../..
 
 ## Popups and in-window overlays
 
-A **popup** is a separate system window that the framework opens beside a node and closes again: it has its own
-surface, so it may extend beyond the main window's edges, and the system keeps it on screen. Flyouts, menus, the
-drop-down list of a `ComboBox` and tooltips are popups. The geometry and colours are Fluent's on every system; only
+A **popup** is a surface of its own that the framework opens beside a node and closes again. On macOS, Windows and
+Linux it is a separate system window, so it may extend beyond the main window's edges, and the system keeps it on
+screen; on the web it is an element over the page, and on Android and iOS a view over the window, kept inside the
+window's safe area and above the on-screen keyboard. Flyouts, menus, the drop-down list of a `ComboBox` and tooltips
+are popups. The geometry and colours are Fluent's on every system; only
 the material behind a popup is the system's own (acrylic on Windows, Liquid Glass on macOS), described with the other
 materials in [Windows, popups and materials](../windows.md).
 
-On Linux, popups open on Wayland and on X11, behind the compositor's blur where it offers one. They take no pointer
-grab, so a press on a panel, the desktop or the window manager's title bar does not close an open flyout or menu
-there.
+On Linux, popups open on Wayland and on X11, behind the compositor's blur where it offers one. A menu, a flyout or a
+drop-down takes the pointer grab (`xdg_popup`'s grab on Wayland, a grab of the pointer on X11, as GTK's and Qt's menus
+do), so a press on another application, a panel, the desktop or the window manager's title bar closes it. Where the
+grab cannot be had (on X11 another client holds one; on Wayland the popup opened before any press, or from a tooltip),
+such a press is not seen, and the popup closes when the window loses focus. A tooltip never grabs.
 
 Dialogs, toasts and info bars are not popups. They are drawn inside the window, move and resize with it, and work on
 every system.
@@ -185,11 +189,11 @@ public sealed partial class Editor : Component
 
 What opens a context menu:
 
-| | Windows | macOS | Linux |
-|---|---|---|---|
-| Secondary button | on release | on press | on press |
-| `Control`-click | | yes | |
-| Menu key, `Shift`+`F10` (focus in the node) | below the node's start corner | the same | the same |
+| | Windows | macOS, iOS | Linux, Android | Web |
+|---|---|---|---|---|
+| Secondary button | on release | on press | on press | on press |
+| `Control`-click | | yes | | where the browser runs on an Apple system |
+| Menu key, `Shift`+`F10` (focus in the node) | below the node's start corner | the same | the same | the same |
 
 A touch held still for 500 ms opens it too, where the system delivers touch input; the lift that follows clicks nothing.
 
@@ -212,7 +216,7 @@ public sealed partial class Track : Component
 ```
 <!-- endsnippet -->
 
-| | Windows | macOS | Linux |
+| | Windows | macOS | Linux, web, Android, iOS |
 |---|---|---|---|
 | The menu | A Win32 popup menu, at the pointer, or below the node's start corner for the keyboard. | An `NSMenu`, at the pointer, or below the node's start corner for the keyboard. | The drawn menu, as `.ContextMenu(...)` shows it. |
 | Accelerators | Their text at the end of the item, as written; the menu handles no shortcut. | Key equivalents, shown at the end. | |

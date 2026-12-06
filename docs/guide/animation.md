@@ -24,13 +24,15 @@ public static Node Item(string label) =>
 
 The background now fades over 83 milliseconds when the pointer comes and goes, as WinUI's controls do. The
 properties are flags of `StyleProperties` and combine with `|`: `Background`, `BorderColor`, `Foreground`,
-`Opacity`, `Translation`, `Scale`, `CornerRadii`, `BorderWidths` and `Ring` (the focus visual), and the groups
-`Colors` and `Transform`. Shadows change at once. The motion is a theme token (`FluentMotion.ControlFaster`), a `Motion`, a `Spring`, or a `TimeSpan` for
+`Opacity`, `Translation`, `Scale`, `CornerRadii`, `BorderWidths`, `Ring` (the focus visual) and `Shadow` (both of an
+elevation's shadows), and the groups `Colors` and `Transform`. The motion is a theme token (`FluentMotion.ControlFaster`), a `Motion`, a `Spring`, or a `TimeSpan` for
 a linear change. A later transition for the same property replaces an earlier one.
 
-Transitions animate paint properties only: the frames repaint the node and lay nothing out. A transition declared
-inside a hover, pressed or disabled state style (`.Hover(s => s.Background(...).Transition(...))`) times only the
-changes into that state, as a XAML visual state's storyboard does, and wins over the node's own transition there.
+Transitions animate paint properties only: the frames repaint the node and lay nothing out. `BackgroundSizing` is a
+switch and the text properties change layout, so they change at once; naming one in a transition is reported
+(FUJU0107). A transition declared inside a state style (hover, pressed, focused, focus-visible, drag-over or disabled:
+`.Hover(s => s.Background(...).Transition(...))`) times only the changes into that state, as a XAML visual state's
+storyboard does, and wins over the node's own transition there.
 
 A change that arrives while a transition is running starts from where the property is, not from its old value, so
 nothing jumps. The built-in controls use these transitions with the durations WinUI gives each control.
@@ -98,9 +100,9 @@ guidance:
 |---|---|---|
 | `FluentMotion.ControlFaster` | 83 ms, linear | colour and opacity changes |
 | `FluentMotion.ControlFast` | 167 ms, fast out slow in | |
-| `FluentMotion.ControlNormal` | 250 ms, fast out slow in | entrances; the default of `.Enter` |
+| `FluentMotion.ControlNormal` | 250 ms, fast out slow in | entrances |
 | `FluentMotion.ControlSlow` | 333 ms, fast out slow in | larger entrances |
-| `FluentMotion.DirectExit` | 167 ms, fast out slow in | exits, combined with a fade; the default of `.Exit` |
+| `FluentMotion.DirectExit` | 167 ms, fast out slow in | exits, combined with a fade |
 | `FluentMotion.GentleExit` | 167 ms, slow out fast in | gentle exits |
 | `FluentMotion.PointToPoint` | 250 ms, point to point | an element moving from one place to another |
 
@@ -194,11 +196,13 @@ public sealed partial class Notice : Component
 <!-- endsnippet -->
 
 - **Enter.** A node with `.Enter(...)` that is added to a window already on screen starts from the listed paint
-  properties and animates to its own, by default with `FluentMotion.ControlNormal`. Nodes that are there when the
+  properties and animates to its own, by default with the core's `ThemeMotion.Enter` (250 ms, fast out slow in, as
+  `FluentMotion.ControlNormal`). Nodes that are there when the
   window first opens do not enter.
 - **Exit.** When the `Show` branch, `For` item, `Dynamic` subtree or lazy-`List` item whose root has `.Exit(...)`
   is removed, the node stays where it was, painted but out of reach of the pointer and the keyboard
-  (`Node.IsExiting` is true), while it animates to the listed properties, by default with `FluentMotion.DirectExit`.
+  (`Node.IsExiting` is true), while it animates to the listed properties, by default with `ThemeMotion.Exit` (167 ms,
+  fast out slow in, as `FluentMotion.DirectExit`).
   It is removed when the animation ends. Its scope is disposed at once, so its lambdas stop and it keeps its last
   values while it fades.
 - Both take a motion token as a second argument: `.Enter(s => s.Opacity(0), FluentMotion.ControlFast)`.
@@ -239,8 +243,8 @@ with a text effect (see [Revealing text](text.md#revealing-text)).
 
 ## Reduced motion
 
-When the user asks the system for less motion ("Animation effects" off on Windows, "Reduce motion" on macOS, the
-desktop's animation setting on Linux), every animation in Fuju jumps to its end at the next frame: transitions,
+When the user asks the system for less motion ("Animation effects" off on Windows, "Reduce motion" on macOS and iOS,
+the desktop's animation setting on Linux, animations removed on Android, `prefers-reduced-motion` in a browser), every animation in Fuju jumps to its end at the next frame: transitions,
 `Animated<T>` values, springs, keyframes, enter and exit animations, which then appear and disappear at once, and
 text effects, which show the text's final look.
 Code that awaits an animation still continues. `AppTheme.ReducesMotion = true` (or `false`) overrides the system's

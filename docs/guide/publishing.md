@@ -14,9 +14,14 @@ dotnet publish -c Release
 ```
 
 The executable is `bin/Release/net11.0/<rid>/publish/<AssemblyName>` (`.exe` on Windows), where `<rid>` is the
-runtime identifier of the machine you publish on. Native AOT does not compile for another operating system, so
-publish for macOS on a Mac, for Windows on Windows and for Linux on Linux. Fuju's native library is built for
-`osx-arm64`, `win-x64`, `linux-x64` and `linux-arm64`, so those are the targets an application can publish for.
+runtime identifier of the machine you publish on. Native AOT does not compile for another desktop operating
+system, so publish for macOS on a Mac, for Windows on Windows and for Linux on Linux; an iOS application is published
+on a Mac. Fuju's native library is built for
+`osx-arm64`, `win-x64`, `linux-x64` and `linux-arm64` on the desktop, `ios-arm64` and `iossimulator-arm64`,
+`android-arm64` and `android-x64`, and `browser-wasm`, so those are the targets an application can publish for.
+An iOS or Android application (the `fuju-mobile` template) is published with its workload as that system's
+application, compiled with Native AOT in Release; a browser application (the `fuju-web` template) is a static site
+whose .NET code is compiled ahead of time to WebAssembly in Release.
 
 `dotnet build`, `dotnet run`, `dotnet test` and `dotnet watch` run on the JIT, build fast and keep
 [Hot Reload](hot-reload.md). Packaging and the release optimisation below happen only when you publish in Release;
@@ -103,7 +108,12 @@ prints their paths.
 |---|---|---|---|
 | macOS | `<FujuAppName>.app` and `<FujuAppName>-<version>-<rid>.zip`; with `-p:FujuMacArchive=dmg` a disk image instead (`zip;dmg` for both, `none` for neither) | Ad-hoc with the hardened runtime by default; `FujuCodesignIdentity` names a real identity | Notarisation |
 | Windows | `<AssemblyName>.exe` and `<FujuAppName>-<version>-<rid>.zip` (`FujuWindowsArchive=none` for no zip) | None by default; `FujuSignCommand` runs your signing command | MSIX or any installer |
-| Linux | A directory tree in the layout of an installation prefix (`bin/`, a desktop entry, the icon) and `<FujuAppName>-<version>-<rid>.tar.gz` of it (`FujuLinuxArchive=none` for no tarball) | — | Distribution packages (deb, rpm, Flatpak, Snap) |
+| Linux | A directory tree in the layout of an installation prefix (`bin/`, a desktop entry, AppStream metainfo, the icon), `<FujuAppName>-<version>-<rid>.tar.gz` of it (`FujuLinuxArchive=none` for no tarball), and `<id>.json`, a Flatpak manifest that builds from it (`FujuFlatpak=false` for none) | — | Building the Flatpak, distribution packages (deb, rpm, Snap) |
+| The web | `<FujuAppName>-<version>-browser-wasm/`, the static site, and its `.zip` (`FujuWebArchive=none` for no zip) | — | Hosting it |
+
+On iOS and Android the workload's own publishing makes the application (the iOS SDK's `.app`, the Android SDK's
+`.apk`), with `FujuAppName`, `FujuBundleIdentifier` and `FujuIcon` as its title, identifier and icon;
+`FujuPackage=true` stops there with an error.
 
 ### macOS
 
@@ -149,16 +159,24 @@ The full list is in the header of `src/Fuju.Windows/build/Fuju.Windows.Packaging
 ### Linux
 
 The package directory holds `<FujuAppName>-<version>-<rid>/` with `bin/<executable>`,
-`share/applications/<id>.desktop` and the icon under `share/icons/hicolor/`, where `<id>` is the executable's name,
-which is also what the windows report to the desktop (Wayland's app_id, X11's WM_CLASS), so the shell matches the
-windows to the entry and its icon. Unpacking the tarball into a prefix installs it: `tar -xzf <file> -C ~/.local`
-for one user (with `~/.local/bin` on `PATH`), `-C /usr/local` for everyone.
+`share/applications/<id>.desktop`, `share/metainfo/<id>.metainfo.xml` (AppStream, for software centres) and the icon
+under `share/icons/hicolor/`, and beside it `<id>.json`, a Flatpak manifest. `<id>` is the application id,
+`FujuApplicationId`: a reverse-DNS name, by default `FujuBundleIdentifier` made valid for Flatpak, else
+`com.example.<AssemblyName>`; a build with an id Flatpak would refuse stops with an error. It is also what the windows
+report to the desktop (Wayland's app_id, X11's WM_CLASS), so the shell matches the windows to the entry and its
+icon. Unpacking the tarball into a prefix installs it: `tar -xzf <file> -C ~/.local` for one user (with
+`~/.local/bin` on `PATH`), `-C /usr/local` for everyone.
 
-- `FujuIcon` is a square PNG of one of the icon theme's sizes (16 to 512 pixels, or twice one of them, so the
-  template's 1024 x 1024 PNG fits) or an SVG; without it, Fuju's default icon.
+- `FujuIcon` is a square PNG, resized to every icon size no larger than itself (16 to 512 pixels; the template's
+  1024 x 1024 PNG gives them all), or an SVG; without it, Fuju's default icon.
 - `FujuLinuxCategories` sets the desktop entry's `Categories` (default `Utility;`), and `FujuDesktopEntry` names a
-  file of extra lines for it (`Comment=…`, `Actions=…`). The `FujuDocumentType` items give it `MimeType` and an `Exec`
-  with `%F`.
+  file of extra lines for it (`Actions=…`). The `FujuDocumentType` items give it `MimeType` and an `Exec` with `%F`.
+- `FujuAppSummary` (default: the project's `Description`), `FujuAppDescription`, `FujuAppLicense`,
+  `FujuAppDeveloper` and `FujuAppUrl` fill the metainfo, and `FujuMetainfo` names a file of extra elements for it.
+  Where `desktop-file-validate` and `appstreamcli` are installed, the build checks the desktop entry and the metainfo
+  with them.
+- The Flatpak manifest builds the application on the freedesktop runtime (`FujuFlatpakRuntimeVersion`) from the
+  tarball, with the permissions a Fuju window needs; `FujuFlatpakFinishArgs` adds more. `flatpak-builder` builds it.
 - The executable needs the glibc of the machine it was published on, or a later one.
 
 Packaging runs only on Linux. The full list is in the header of
@@ -197,7 +215,7 @@ of your code runs.
 |---|---|
 | Windows, a windowed program (`WinExe`) | A message box, "Processor not supported", then the program ends. `FujuInstructionSetMessage=false` leaves the box out; the program then ends silently with exit code 0xC0000602 |
 | Windows, a console program | .NET's message "The current CPU is missing one or more of the required instruction sets" on standard error |
-| Linux | The same message on standard error, exit code 134; started from a desktop, nothing is shown |
+| Linux | A message on standard error, then .NET's, exit code 134. Started from a desktop (standard error not a terminal), the message is also shown in a dialog (`kdialog` or `zenity`) or, without either, a notification. `FujuInstructionSetMessage=false` leaves Fuju's message out, leaving .NET's alone |
 
 Windows 11 supports some processors without AVX2 (Intel lists Celeron and Pentium models without AVX). To run on
 them, set the older level in your project file, and lose the speed above:

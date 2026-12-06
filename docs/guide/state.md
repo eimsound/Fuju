@@ -506,7 +506,7 @@ public sealed class Header : Component
 
 ## Threads
 
-State belongs to the UI thread: the thread `App.Run` runs on. Code in event handlers, bindings, effects and
+State belongs to the UI thread: the thread the application's event loop runs on. Code in event handlers, bindings, effects and
 `Build` runs on it, and code after an `await` in them resumes on it. Work that is slow goes to the thread pool with
 `Background.Run`, which receives its inputs and returns its output, and the state is written after the `await`:
 
@@ -535,8 +535,9 @@ In development builds (the Debug configuration, which `dotnet run`, `dotnet watc
 default) reading or writing state on another thread while an application runs throws an
 `InvalidOperationException` whose message says what to do instead. Every other configuration, and so every
 published application, contains no check: the trimmer removes it, so reading and writing state costs the same as
-without it, and a mistake there is not detected. The check is active only while `App.Run` runs; before the application starts,
-and in tests that mount a component without an application (`UITest.Mount`), state may be used from any thread
-without an error. A test that wants the check runs the application with `UITest.Run` (see [Testing](testing.md)).
+without it, and a mistake there is not detected. The check is active while the application runs (`App.Run`, or the session
+that `App.Start` begins on iOS, Android and the web), on the thread that started it, and while a window opened without an application is open (a test's `UITest.Mount`), on the thread that opened it.
+Before the application starts and after it ends, with no such window open, state may be used from any thread without
+an error. Tests under `UITest.Mount` and `UITest.Run` are both checked (see [Testing](testing.md)).
 
 Next: [Layout](layout.md), [Asynchronous work](async.md).

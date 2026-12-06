@@ -1,6 +1,6 @@
 # Layout
 
-This page explains how Fuju sizes and places nodes: the containers (`Row`, `Column`, `Stack`, `Grid`, `Wrap`, `Viewbox`, `RelativePanel`),
+This page explains how Fuju sizes and places nodes: the containers (`Row`, `Column`, `Stack`, `Grid`, `Wrap`, `Viewbox`, `RelativePanel`, `Absolute`),
 the modifiers a child uses to say what it needs, scrolling and the lazy `List`, right-to-left layout, and how to
 write a container of your own. It assumes you know what a node and a modifier are and how `Build()` and tracked
 lambdas work ([The mental model](mental-model.md), [State and structure](state.md)).
@@ -430,6 +430,7 @@ when nothing moves. Where the system asks for scroll bars that are always shown,
 
 Bars beside the content take 14 logical pixels at the end edge and the bottom. `AppTheme.ScrollBars` overrides the
 system's setting for the application. The bars' colours are theme tokens (`ScrollBarColors`). Linux reads the setting through the desktop portal.
+The web, Android and iOS report no such setting, and there the bars hide unless `AppTheme.ScrollBars` says otherwise.
 
 ## The lazy list
 

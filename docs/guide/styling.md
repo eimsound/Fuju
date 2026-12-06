@@ -97,7 +97,7 @@ A *state style* lists the paint properties to change while the node is in a stat
 
 | Modifier | Applies while |
 |---|---|
-| `.Hover(...)` | the pointer is over the node |
+| `.Hover(...)` | the pointer is over the node; a pointer that stays still is hit-tested again after a layout or a scroll, so hover follows the content that moves under it |
 | `.Pressed(...)` | the node is pressed, by the pointer or by `Space` or `Enter` |
 | `.Focused(...)` | the node has the keyboard focus and its window is active |
 | `.FocusVisible(...)` | the node has focus that arrived by keyboard (`Tab`): the usual condition for a focus ring |
@@ -192,7 +192,7 @@ A `Theme` is one complete set of token values. Every token carries its own value
 `Theme.Light`, `Theme.Dark` and `Theme.HighContrast` show every token as it was defined: the Fluent tokens as Fluent,
 an application's own as it defined them. A theme is immutable: `theme.With(b => b.Set(token, value))` returns a new
 one with some tokens changed, `theme.WithAccent(colour)` one with another accent colour, and
-`Theme.Create(variant, accent, highContrastColours)` makes one from parts. Creating a theme computes its values once;
+`Theme.Create(variant, accent, highContrast)` makes one from parts (a `HighContrastColors` palette for the last). Creating a theme computes its values once;
 do it at start-up, not per frame.
 
 The core draws a few things itself, whatever design the controls follow, and takes them from the tokens of
@@ -210,7 +210,10 @@ design sets them. Where Fluent has a name for one of them, such as `TextFillColo
 | `AppTheme.Light`, `.Dark`, `.HighContrast` | The theme used for each variant; Fluent's by default. |
 | `AppTheme.Accent` | The accent colour, or `null` (the default) for the system's. |
 | `AppTheme.ReducesMotion` | Whether animations jump to their end, or `null` to follow the system ([Animation](animation.md#reduced-motion)). |
+| `AppTheme.ReducesTransparency` | Whether translucent surfaces fall back to solid fills, or `null` to follow the system. |
 | `AppTheme.ScrollBars` | How scroll bars are shown, or `null` to follow the system ([Layout](layout.md#scrolling)). |
+| `AppTheme.Transition` | How open windows animate when the theme changes ([Animation](animation.md#theme-changes)). |
+| `AppTheme.Design` | The design the themes start from ([Designs](#designs)). |
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Styling/Themes.cs#app-theme -->
 ```csharp
@@ -283,10 +286,19 @@ while the application runs. What each system reports:
 | Reduced motion | "Animation effects" off | "Reduce motion" | GNOME's `enable-animations` off, KDE's animation speed at zero |
 | Changes followed | Yes | Yes | Yes, through the portal's change signal |
 
-Note what high contrast means on macOS: "Increase contrast" switches Fuju to its high-contrast theme, which draws
-with the eight system colours of Windows' high-contrast themes, by default Windows 11's "Aquatic" (white text on a
-near-black background). macOS has no such palette to report. An application that prefers its normal theme there sets
-`AppTheme.Mode` itself or replaces `AppTheme.HighContrast`.
+| | Web | Android | iOS |
+|---|---|---|---|
+| Light or dark | `prefers-color-scheme` | The configuration's night mode | The interface style (dark mode) |
+| Accent | The CSS `AccentColor` where the browser knows it (Chrome does not); the shades are derived | The system's accent (`system_accent1_500`) from Android 12; the shades are derived | The window's tint colour; the shades are derived |
+| High contrast | `prefers-contrast: more` or `forced-colors: active`; under forced colours the CSS system colours, otherwise Windows 11's default high-contrast colours | Not reported | "Increase Contrast"; no colours, so Windows 11's default high-contrast colours are used |
+| Reduced motion | `prefers-reduced-motion: reduce` | Animations removed (an animator duration scale of zero) | "Reduce Motion" |
+| Changes followed | Yes, through the media queries' change events | On a configuration change | Yes |
+
+Note what high contrast means where the system reports no colours (macOS, iOS, and a browser without forced colours):
+the system's setting switches Fuju to its high-contrast theme, which draws with the eight system colours of Windows'
+high-contrast themes, by default Windows 11's "Aquatic" (white text on a near-black background). These systems have
+no such palette to report. An application that prefers its normal theme there sets `AppTheme.Mode` itself or replaces
+`AppTheme.HighContrast`.
 
 Tests choose the appearance the system reports with `UITest.Appearance`:
 
@@ -369,9 +381,9 @@ public static Node Toast() =>
 
 A shadow follows the node's corner radii, is cut out under the node (so a translucent background does not show it)
 and takes no layout space; it is painted outside the node's bounds, so leave room for it. The shadows are computed
-from WinUI's shadow recipe for each depth, deeper in dark themes. One thing is not settled: how WinUI's blur radius
-maps to the width of the blur. Fuju uses the CSS convention, and this has not yet been compared with what Windows
-draws, so shadows may be somewhat wider than WinUI's. `Style.Shadow(Elevation)` casts explicit shadows.
+from WinUI's shadow recipe for each depth, deeper in dark themes, with the blur radius taken as three standard
+deviations of the Gaussian, as Windows draws composition shadows. Windows draws them slightly lighter than a
+full-opacity Gaussian; Fuju does not reproduce that. `Style.Shadow(Elevation)` casts explicit shadows.
 
 ## Opacity
 
@@ -564,7 +576,7 @@ placement, dismissal, editing, accessibility) and takes their look from the appl
   (`CornerRadius` and the focus visual), `ThemeTextStyles`, `ThemeMotion` and `ThemeElevation`. A design gives them
   its values, or makes them follow tokens of its own: `theme.Set(ThemeColors.HoverFill, MyColors.Hover)`.
 - **Presenters** for what differs in structure: `Popups` (a flyout's, a menu's and a tooltip's surface, the material
-  behind them, how they enter), `Menus` (a menu's items, separators and surface, a menu bar's items), `TextFields`
+  behind them, how they enter), `Menus` (a menu's items, separators, headers and surface, a menu bar's items), `TextFields`
   (a text field's frame, header, help text, validation message and inner buttons) and `LoadingIndicator`. Each is a
   class whose members a design overrides; what it leaves alone keeps the core's plain look.
 

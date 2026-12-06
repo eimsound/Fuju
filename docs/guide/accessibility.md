@@ -9,15 +9,18 @@ users move through it, and how to describe a control you draw yourself. Read [Co
 An assistive technology (a screen reader such as VoiceOver or Narrator, voice control, switch access) does not see
 pixels. It reads a tree of elements, each with a **role** (button, check box, slider), a **name** ("Save"), **states**
 (checked, expanded, disabled) and a **value**, and it asks elements to perform **actions** (click, increment, focus,
-scroll). Fuju keeps that tree for every window, derived from the nodes, and hands it to the system through
-[AccessKit](https://github.com/AccessKit/accesskit), the library that translates it into each system's own interface.
+scroll). Fuju keeps that tree for every window, derived from the nodes, and hands it to the system: through
+[AccessKit](https://github.com/AccessKit/accesskit), the library that translates it into each system's own interface,
+everywhere but in the browser, where Fuju mirrors it into the page itself.
 
-| System | Interface | State on `main` |
+| System | Interface | Default |
 |---|---|---|
-| macOS | the NSAccessibility protocol of the window's view | On by default. Read back out of process by the macOS Accessibility API in Fuju's tests. |
-| Windows | UI Automation (answering `WM_GETOBJECT`) | On by default. Read back out of process by UI Automation's client in Fuju's tests. |
-| Linux | AT-SPI over D-Bus | On by default (`FUJU_LINUX_ACCESSIBILITY=0` turns it off). AccessKit's adapter is created only when AT-SPI reports an assistive technology on (`org.a11y.Status.IsEnabled`), so an ordinary session pays no thread or bus connection for it. Read back through a real AT-SPI registry in Fuju's tests, only in a container on a headless X server with software rendering; nothing on Linux has run on a real GPU or on a real GNOME or KDE session. |
-| Web | A transparent copy of the tree in the page's DOM, with the HTML elements and ARIA roles and states the browser exposes to assistive technologies; the browser's focus follows the focused element | On by default. Read back from Chromium's accessibility tree in the web delivery check, in headless Chromium only; no screen reader has been run against it. |
+| macOS | the NSAccessibility protocol of the window's view | On. |
+| Windows | UI Automation (answering `WM_GETOBJECT`) | On. |
+| Linux | AT-SPI over D-Bus | On (`FUJU_LINUX_ACCESSIBILITY=0` turns it off). AccessKit's adapter is created only when AT-SPI reports an assistive technology on (`org.a11y.Status.IsEnabled`), so an ordinary session pays no thread or bus connection for it. |
+| Web | A visually hidden copy of the tree in the page's DOM, with the HTML elements and ARIA roles and states the browser exposes to assistive technologies; the browser's focus follows the focused element | On. |
+| Android | TalkBack and the other accessibility services, through an `AccessibilityNodeProvider` on the window's view | On. |
+| iOS | VoiceOver, through the accessibility elements of the window's view. VoiceOver moves no keyboard focus, so no element offers a focus action there | On. |
 
 The built-in controls describe themselves; an application that uses them writes little for accessibility. Here only
 `.Heading` is:
@@ -52,17 +55,12 @@ button "Save"; pressing the button through the screen reader runs the same click
   A grid view's tiles, a navigation view's items (and its footer's), a pager's pages and a calendar's cells are each
   one `Tab` stop, with the arrow keys moving between them, as their roles promise.
 
-Fuju reaches macOS, Windows and Linux through AccessKit, whose adapters leave some of this out, so a screen reader
-there does not get it:
-
-- On macOS a scroll view has no role VoiceOver names, and a table's or calendar's rows and cells carry no selected
-  state (VoiceOver finds the selection in a list box, not in a grid).
-- On Windows every grid cell offers selection to Narrator, even in a table that selects nothing.
-- No adapter passes on a state description (a switch's "On" and "Off" text), custom actions, or the "show context
-  menu" action: a context menu is opened with the menu key or `Shift`+`F10`.
 - **Names** of buttons, check boxes, radio buttons, links, tabs, menu items, list options, headings and table cells
   come from the text inside them, which is then not read a second time; a switch's comes from its header or
-  `.AccessibleName`.
+  `.AccessibleName`. Tree items, list items and column headers are named by their text the same way.
+- A text field that is part of a control (a number box's) and has no name of its own is named
+  as the control is, by its `.AccessibleName` or `.LabelledBy`: the field takes the focus and the typing, and the
+  name goes on the control's node.
 - **States** follow the controls' state as it changes: checked, selected, expanded, disabled, read-only. A disabled
   control is reported disabled and performs no action.
 - **Actions** take the same code paths as the pointer and the keyboard: a click is the click handler, increment is the
@@ -90,8 +88,17 @@ there does not get it:
   part of its name; the systems' adapters do not pass a state description on, so a screen reader says the switch's
   own on or off (or checked) state, not custom `onContent` and `offContent` text.
 
+AccessKit's adapters for macOS, Windows and Linux leave some of this out, so a screen reader there does not get it:
+
+- On macOS a scroll view has no role VoiceOver names, and a table's or calendar's rows and cells carry no selected
+  state (VoiceOver finds the selection in a list box, not in a grid).
+- On Windows every grid cell offers selection to Narrator, even in a table that selects nothing.
+- No adapter passes on a state description (a switch's "On" and "Off" text), custom actions, or the "show context
+  menu" action: a context menu is opened with the menu key or `Shift`+`F10`. The web page's mirror does not offer
+  custom actions or the "show context menu" action either.
+
 The tree is built only when an assistive technology first asks for it (or a test reads it); until then it costs a null
-check per change. Once built, it follows the same invalidation as layout and painting, and only changed elements are
+check per change. On the web it is built when the window opens, as the page's mirror needs it. Once built, it follows the same invalidation as layout and painting, and only changed elements are
 sent to the system.
 
 ### Turning it off
@@ -352,7 +359,8 @@ system as the element's automation identifier: UI Automation's `AutomationId` on
 `accessibilityIdentifier` on macOS, which is how the systems' UI automation tools (and test tools built on them) find
 an element. Screen readers do not read it.
 
-On Linux, AccessKit's adapter gives it as the AT-SPI accessible id.
+On Linux, AccessKit's adapter gives it as the AT-SPI accessible id; on the web, the page's mirror carries it as the
+element's `data-testid` attribute.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Accessibility/Describing.cs#test-id -->
 ```csharp
@@ -364,7 +372,9 @@ public static Node Send() => Button("Send", () => { }).TestId("send");
 ## Testing accessibility
 
 `Fuju.Testing` reads the semantic tree without a screen reader attached. `ui.Accessibility` is the window's tree as a
-snapshot of `AccessibleElement`s (role, name, value, states, actions, bounds, children);
+snapshot of `AccessibleElement`s (role, name, value, states, actions, bounds, children, the relations
+`LabelledBy`, `DescribedBy` and `Controls`, the position in a set, `IsMultiselectable`, and a table's or grid's
+`RowCount`, `ColumnCount`, `RowIndex` and `ColumnIndex`);
 `ui.FindAccessible(role, name)` finds the one element with a role and name; `ui.AccessibleElementOf(node)` finds a
 node's element; `ui.PerformAccessibilityAction(element, action)` asks an element to act, as a screen reader would,
 and runs until idle.
@@ -418,9 +428,12 @@ Fuju reads two of the user's accessibility settings from the system and follows 
 | macOS | Increase contrast | Reduce motion |
 | Windows | a contrast theme (`SPI_GETHIGHCONTRAST`) | Animation effects off (`SPI_GETCLIENTAREAANIMATION`) |
 | Linux | the desktop portal's `contrast` setting | GNOME's `enable-animations` off, or KDE's animation speed at 0 |
+| Web | the page's `prefers-contrast: more` or `forced-colors: active` | `prefers-reduced-motion: reduce` |
+| Android | not read | "Remove animations" (an animator duration scale of 0), read again when the configuration changes |
+| iOS | Increase Contrast | Reduce Motion |
 
 With high contrast on, the default theme switches to its high-contrast colours (on Windows, the colours of the
-contrast theme), and controls drawn with theme tokens follow without code of their own. See
+contrast theme; on the web under forced colours, the browser's system colours), and controls drawn with theme tokens follow without code of their own. See
 [Styling and themes](styling.md).
 
 With reduced motion, animations jump to their end, and animated images show their first frame. See

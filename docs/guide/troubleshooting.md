@@ -45,19 +45,21 @@ public sealed partial class WrongToggle : Component
 ```
 <!-- endsnippet -->
 
-### `[Main]`: FUJU0010 to FUJU0016
+### `[Main]`: FUJU0010 to FUJU0018
 
-The one `App` class marked `[Main]` gets a generated `Main` for the system you build for.
+The one `App` class marked `[Main]` gets a generated entry point for the system you build for.
 
 | Id | You see | Why | Fix |
 |---|---|---|---|
 | [FUJU0010](../diagnostics.md#fuju0010) | "[Main] class must be a concrete App" | The class does not derive from `App`, is abstract, generic or file-local, or has no parameterless constructor | `[Main] public sealed class MyApp : App { … }` |
 | [FUJU0011](../diagnostics.md#fuju0011) | "More than one [Main] class" | Two classes are marked | Keep `[Main]` on one |
 | [FUJU0012](../diagnostics.md#fuju0012) | "The target platform is not referenced" | You build for a system (`-r win-x64`, say) whose platform package the project does not reference | With `Fuju.Sdk` this is automatic; otherwise reference the platform package the message names |
-| [FUJU0013](../diagnostics.md#fuju0013) | "No entry point for the target" | No Fuju platform exists for the runtime identifier, or `FujuPlatform` has an unknown value | Build for `osx-arm64`, `win-x64`, `linux-x64` or `linux-arm64` |
-| [FUJU0014](../diagnostics.md#fuju0014) | "The target platform is not complete" (a warning) | The platform builds an entry point but cannot run there yet; no platform is like that today | Build for a supported system |
+| [FUJU0013](../diagnostics.md#fuju0013) | "No entry point for the target" | No Fuju platform exists for the runtime identifier, or `FujuPlatform` has an unknown value | Build for macOS (`osx-arm64`), Windows (`win-x64`), Linux (`linux-x64`, `linux-arm64`), iOS (`ios-arm64`, `iossimulator-arm64`), Android (`android-arm64`, `android-x64`) or the web (`browser-wasm`) |
+| [FUJU0014](../diagnostics.md#fuju0014) | "The target platform is not complete" (a warning) | The platform builds an entry point but cannot run on the target; none of Fuju's platforms is marked so | Build for a supported system |
 | [FUJU0015](../diagnostics.md#fuju0015) | "[Main] in a project that is not an application" (a warning) | `[Main]` is in a library, so no `Main` is generated | Set `OutputType` to `WinExe`; in a project that has its own entry point and compiles your application's files (a test project), set `FujuGenerateEntryPoint=false` |
 | [FUJU0016](../diagnostics.md#fuju0016) | "The platform cannot be created" | The platform class has no public parameterless constructor | Not something an application causes; report it |
+| [FUJU0017](../diagnostics.md#fuju0017) | "More than one platform registered for the target" | Two referenced assemblies register different platforms (`[assembly: PlatformEntry(...)]`) for the system you build for | Reference one platform package for that system |
+| [FUJU0018](../diagnostics.md#fuju0018) | "The platform registration is invalid" | A referenced platform package's `PlatformEntry` cannot be used; the message says why | Not something an application causes; report it to the package's author |
 
 ### `[Modifier]`: FUJU0020 to FUJU0022
 
@@ -70,10 +72,10 @@ generator adds the `() => …` and `Signal<T>` forms beside it.
 | [FUJU0021](../diagnostics.md#fuju0021) | "Class containing a [Modifier] method must be partial" | The generated forms go beside it | `public static partial class MyModifiers` |
 | [FUJU0022](../diagnostics.md#fuju0022) | "Modifier form already written by hand" (a warning) | You wrote a `Func<T>` or `Signal<T>` form yourself, so that one is not generated | Delete yours to use the generated one |
 
-### Tracking mistakes: FUJU0100 to FUJU0106
+### Tracking mistakes: FUJU0100 to FUJU0108
 
-These compile, run, and silently stop the interface from following your state. Each example below is the wrong form
-next to the right one; the tests beside them show the wrong form failing to update.
+These compile, run, and silently stop the interface from following your state (FUJU0107 and FUJU0108: from doing
+what the code says). Where an example is given, the wrong form is next to the right one.
 
 #### FUJU0100: a delegate-typed member shares a name with a modifier
 
@@ -262,6 +264,20 @@ public sealed partial class Badge : Component
 The message names the `Show` to write. A rebuild on purpose (to replay an entrance animation) is a reason to
 suppress it.
 
+#### FUJU0107: a transition of a property that cannot animate
+
+[FUJU0107](../diagnostics.md#fuju0107). A `.Transition(...)` names `StyleProperties.BackgroundSizing` or a text
+property (`FontFamily`, `FontSize`, `FontWeight`, `Italic`, `LineHeight`, `TextStyle`, `Text`). Such a property
+changes at once whatever the transition says. Remove it from the transition.
+
+#### FUJU0108: cleanup that encloses an `await` in a component
+
+[FUJU0108](../diagnostics.md#fuju0108). A `finally` block or a `using` in a component encloses an `await`. An
+`await` in a component does not resume once the component has unmounted, so if it goes while it waits, the
+`finally` block or the disposal never runs. Register cleanup that must happen on the component's
+`Unmounted` token (`Unmounted.Register(...)`) or on the handler's `CancellationToken`. Where the cleanup only resets
+the component's own state, suppress the warning: that state goes with the component.
+
 ## Errors at run time
 
 These throw an `InvalidOperationException` whose message says what to do. In a test the exception fails the test;
@@ -375,8 +391,9 @@ Run slow work with `await Background.Run(…)` and use its result after the `awa
 `ConfigureAwait(false)` in code that touches state; send data produced on another thread through an `Inbox<T>`
 ([Asynchronous work](async.md)). The check exists only in Debug builds (`dotnet run`, `dotnet watch`, `dotnet test`):
 a published build does not check, so there the same mistake can corrupt state without any error. The check also
-needs a UI thread to compare with, which `App.Run` claims: it fires under `UITest.Run(app, …)` in a test, not
-under `UITest.Mount`.
+needs a UI thread to compare with: `App.Run` claims the thread it runs on, and a window opened without it (a test's
+`UITest.Mount`) claims the thread that opened it while it is open, so the check fires under both `UITest.Run(app, …)`
+and `UITest.Mount`.
 
 ### A child measured twice in your own container
 
@@ -450,6 +467,6 @@ first `Task` (about 250 KB), a tracked value of an enum type (about 83 KB), `Htt
 | macOS | macOS refuses to open a downloaded application, saying that Apple cannot check it | The bundle has only an ad-hoc signature. Sign with a Developer ID (`FujuCodesignIdentity`) and notarise it ([macOS](publishing.md#macos)) |
 | Windows 10 | The window has no Mica or Acrylic, emoji look flat, or corners are square | Windows 10 lacks those features and the application leaves them out; Windows 11 is the supported system ([Windows 10](what-is-fuju.md#windows-10)) |
 | Windows | SmartScreen warns on first launch | The executable is not signed: set `FujuSignCommand` ([Windows](publishing.md#windows)) |
-| Windows | Tests that open real windows fail or are skipped when run over SSH or as a service | They need the interactive desktop session; a service or SSH login runs in session 0, which has no visible desktop. Tests written with `Fuju.Testing` open no real window and run anywhere. This matters only for tests, never for an application users start |
+| Windows | Tests that open real windows fail when run over SSH or as a service | They need the interactive desktop session; a service or SSH login runs in session 0, which has no visible desktop. Tests written with `Fuju.Testing` open no real window and run anywhere. This matters only for tests, never for an application users start |
 
 Next: [Diagnostics](../diagnostics.md), the full text of every diagnostic.

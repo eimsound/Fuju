@@ -7,7 +7,7 @@ binding form and [Text](../text.md) for how text is laid out and styled.
 
 All three edit plain text. There is no rich text editing.
 
-They work on macOS, Windows and Linux.
+They work on every system Fuju runs on: macOS, Windows, Linux, the web, Android and iOS.
 
 ## The three controls
 
@@ -204,8 +204,8 @@ moves to one (there is a physical keyboard then). Focus moving away from every t
 
 ## Clipboard
 
-Copy, cut and paste use the system's keys (`Ctrl`+`C`, `X`, `V` on Windows and Linux, `⌘C`, `⌘X`, `⌘V` on macOS)
-and the system clipboard. A password box does not copy or cut. On iOS, Paste in the edit menu and the keyboard's
+Copy, cut and paste use the system's keys (`Ctrl`+`C`, `X`, `V` where its shortcuts use `Control`; `⌘C`, `⌘X`, `⌘V`
+on macOS and iOS and in a browser on an Apple system) and the system clipboard. A password box does not copy or cut. On iOS, Paste in the edit menu and the keyboard's
 paste button read what another application copied without iOS asking the user; `⌘V` on a hardware keyboard reads the
 clipboard itself, which iOS answers with its permission prompt or with nothing.
 
@@ -319,7 +319,8 @@ The whole routing rule is in the documentation of `InputModifiers` (`src/Fuju/Mo
 
 ## Key bindings
 
-On Windows and Linux the editing keys are Fuju's table of Windows' text box keys: arrows, `Ctrl` with arrows for
+Where the system's shortcuts use `Control` (Windows, Linux, Android, and the web outside Apple's systems) the editing
+keys are Fuju's table of Windows' text box keys: arrows, `Ctrl` with arrows for
 words and paragraphs, `Home` and `End` for the line, `Ctrl`+`Home` and `Ctrl`+`End` for the document, `Page Up`
 and `Page Down`, `Ctrl`+`Backspace` and `Ctrl`+`Delete` for words, and the clipboard and undo keys above. Every
 movement extends the selection with `Shift`.
@@ -341,7 +342,8 @@ handlers. So the system's standard bindings apply, and so do bindings the user a
 
 Menu items' standard actions (Copy, Cut, Paste, Select All, Undo, Redo, Delete) reach the focused text box.
 
-In tests, `Fuju.Testing` has no system key bindings: it uses Fuju's table for the platform its
+On iOS and in a browser on an Apple system, a hardware keyboard's keys go through Fuju's macOS table. Tests use the
+same tables: `Fuju.Testing` has no system key bindings, and it uses the table for the platform its
 `TestOptions.PrimaryModifier` stands for (`Control`, the default, for Windows; `Meta` for macOS). The macOS table
 has the movement and deletion keys above, but in it `Home` and `End` move the caret to the document's ends,
 `Ctrl`+`K` deletes without filling the kill buffer, and there is no `Ctrl`+`Y` or `Ctrl`+`T`. What a real Mac does
@@ -358,9 +360,10 @@ text being converted). Losing focus cancels a composition.
 |---|---|
 | macOS | `NSTextInputClient`, with the clauses the input method marks. The input method reads the text around the caret, so reconversion (a Japanese or Chinese input method converting text already in the box again) and the accent menu that holding a letter opens replace text in the box; a password box gives it nothing |
 | Windows | IMM32 messages, which Windows 11's input methods (Text Services Framework services) reach through TSF's compatibility layer, with their clauses. The input method reads the text around the caret: it reconverts text already in the box, and its predictions follow what comes before the caret |
+| Web | The browser's composition events, on the element text is typed into: the focused field's copy in the page's accessibility mirror, or a hidden text element moved to the caret, so that the candidate window opens there. A password box types into a password element, which turns input methods off |
 | iOS | `UITextInput`. The keyboard reads the text around the caret, so its suggestions, autocorrection and automatic capitals work as in a system text field (a search box gets no capitals; addresses, numbers and passwords none of them) |
 | Android | `InputConnection`, as an `EditText` offers it: the keyboard reads the text around the caret, so its suggestions, autocorrection and automatic capitals work, with the same exceptions as on iOS, and no corrections in a search box |
-| Linux | Wayland's `zwp_text_input_v3` (the compositor's input method sees a key before Fuju does). On X11, IBus through its D-Bus interface (`ibus-daemon`, or Fcitx 5 through its IBus frontend), and dead keys and `Compose` sequences from the compose table where no input method takes the key. IBus's clauses are passed on; Wayland's protocol has none. On X11 tested against the real `ibus-daemon` and Fcitx 5 in a container; where the candidate window appears has not been checked on a real desktop. Both backends tell the input method the text around the caret and let it delete around the caret, which engines use for their corrections, predictions and reconversion; what an engine does with it is the engine's. |
+| Linux | Wayland's `zwp_text_input_v3` (the compositor's input method sees a key before Fuju does). On X11, IBus through its D-Bus interface (`ibus-daemon`, or Fcitx 5 through its IBus frontend), and dead keys and `Compose` sequences from the compose table where no input method takes the key. IBus's clauses are passed on; Wayland's protocol has none. Both backends tell the input method the text around the caret and let it delete around the caret, which engines use for their corrections, predictions and reconversion; what an engine does with it is the engine's. |
 
 In a document-bound text area, composed text is in the document while it is composed, and `TextChanged` reports it
 with `IsComposition` set.
@@ -441,9 +444,9 @@ public sealed partial class Quantity : Component
 The getter must therefore return what the setter stored: a getter that returns something else undoes every edit.
 A rewritten value replaces the box's text as a binding does, which clears its undo history.
 
-## Not done yet
+## What they do not do
 
-- No rich text editing or spell checking (rich text editing is deferred on the roadmap).
+- No rich text editing or spell checking.
 - The maximum length is not exposed to screen readers: neither UI Automation's value pattern nor AccessKit has
   such a property.
 

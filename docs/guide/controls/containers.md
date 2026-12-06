@@ -55,6 +55,7 @@ Scroll bars follow the user's "always show scroll bars" setting, which each syst
 | Windows | Settings, Accessibility, Visual effects, "Always show scrollbars" | Off: thin bars over the content that fade out two seconds after scrolling and widen under the pointer. On: full bars over the content, always shown. |
 | macOS | System Settings, Appearance, "Show scroll bars" | AppKit resolves the three choices into an overlay or a legacy scroller style. Overlay: bars that fade out. Legacy: full bars beside the content, which take space from the viewport. "Automatically based on mouse or trackpad" changes with the devices connected, and the bars follow. |
 | Linux | GNOME Settings, Accessibility, "Always Show Scroll Bars" (read through the desktop portal) | Off: bars that fade out. On: full bars beside the content. Desktops that expose no such setting get bars that fade out. |
+| Web, Android, iOS | No setting is read | Bars over the content that fade out. |
 
 An application can override the system for all its windows with `AppTheme.ScrollBars = ScrollBarMode.AlwaysShown` (or
 `AlwaysBeside`, or `null` to follow the system again). `.ScrollBars(false)` hides one container's bars; it still
@@ -170,21 +171,20 @@ public sealed partial class Documents : Component
 <!-- endsnippet -->
 
 - **Closing.** The close button (or `Control`+`F4`) calls the tab's `onClose`; you remove the item. If it was the
-  selected tab, the tab now at its index (or the new last one) should be selected, as WinUI does; the example's
-  `Close` does that itself because of the bug below.
+  selected tab, the tab now at its index (or the new last one) is selected, as WinUI does. The example's `Close`
+  selects that tab itself before removing the item, which comes to the same.
 - **Reordering.** With `move`, a header dragged along the strip follows the pointer at 80 % opacity once it has moved
-  twice the system's drag threshold, and on release `move(item, index)` gives the index it was dropped at. The other
-  tabs do not slide aside while it moves.
+  twice the system's drag threshold, the other tabs shift aside to open the place it would drop at, and on release
+  `move(item, index)` gives the index it was dropped at.
 - **Adding.** With `add`, an add button follows the last tab; it calls `add`, and you add an item and usually select it.
 - **Content.** As in the fixed form, a tab's content is created when it is selected and destroyed when another is.
-- The `tab` function runs once per key, so a header's text is read when the tab is first made; changing an item's
-  name does not change its header.
-- **Known bug in this version:** the tabs select a replacement for a closed selected tab only while that tab is still
-  at the index it had when it was selected. Once a tab before it has been added, removed or moved, or it has been
-  dragged itself, closing it leaves the selection on the closed tab's key and no content is shown. Select the replacement yourself before removing the tab, as `Close` does above.
+- The `tab` function runs once per key and again, tracked, when what it read changes or another item arrives with the
+  same key, so a header follows its item's name.
 
-- **Tearing out.** Chain `.TearOutToWindow(removeFromSource, ...)` or `.OnTabTearOut(...)` to detach a tab dragged
-  vertically outside the strip into a new top-level window opened via `WindowHost.OpenWindow`.
+- **Tearing out.** Chain `.TearOutToWindow(removeFromSource, ...)` to detach a tab dragged vertically outside the
+  strip into a new top-level window opened with `WindowHost.OpenWindow`, or `.OnTabTearOut(...)` to be called with
+  the dropped tab and do it yourself. Where the application can open no other window (`WindowHost.CanOpenWindows` is
+  false: an iPhone, an Android phone showing one application), `.TearOutToWindow` tears no tab out.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Documents.cs#keyed-tabs-tear-out -->
 ```csharp

@@ -30,9 +30,10 @@ it [selectable](#selectable-text). The current text is `TextNode.Content`; tests
 
 ## Fonts, sizes and the type ramp
 
-Without settings, text is 14 px, regular, in `FluentTextStyles.TextFamily` (Segoe UI Variable Text, then Segoe UI,
-then the system's interface font), in the theme's primary text colour. On macOS the Segoe fonts are not
-installed, so the interface font, San Francisco, is used.
+Without settings, text is 14 px, regular, in `FluentTextStyles.TextFamily` (Segoe UI Variable Text, then Segoe UI
+Variable, then Segoe UI, then the system's interface font), in the theme's primary text colour. Where the Segoe fonts
+are not installed (macOS, iOS, Linux, Android and the web), the system's interface font is used (see
+[the text system on each system](#the-text-system-on-each-system)).
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/Labels.cs#fonts -->
 ```csharp
@@ -75,8 +76,9 @@ Text("Quote").Font(new FontFamily("Georgia")).Italic()
   and a slant, all three replacing what the text inherits. It is the text system's own description of a face; for
   application text the three modifiers above say the same thing, take a list and inherit.
 
-Within the family, the system picks the face nearest the weight and slant asked for. On Windows and Linux, the text
-system synthesises bold or oblique where a family has no such face; Core Text uses the nearest face.
+Within the family, the system picks the face nearest the weight and slant asked for. On Windows, Linux, Android and
+the web, the text system synthesises bold or oblique where a family has no such face; Core Text (macOS and iOS) uses
+the nearest face.
 
 ### Fonts of your own
 
@@ -105,10 +107,10 @@ public sealed class Welcome : Component
 
 - The file is an OpenType or TrueType font (`.otf`, `.ttf`) or a collection of them (`.ttc`, `.otc`). Load every
   weight and style you use: a file of one face gives the family only that face. A variable font is set to the weight
-  asked for on macOS and Linux, and to its nearest named instance on Windows. Compressed web fonts (WOFF, WOFF2) are refused with an `ArgumentException` that says so, as is
+  asked for on macOS, iOS, Linux, Android and the web, and to its nearest named instance on Windows. Compressed web fonts (WOFF, WOFF2) are refused with an `ArgumentException` that says so, as is
   anything that is not a font.
 - The font is the application's alone, on every system, for as long as it runs; nothing is installed. It works on
-  Core Text, DirectWrite and the Linux text system alike, and Fuju reads its names itself, so the family has the same
+  Core Text, DirectWrite and the HarfRust text system of Linux, Android and the web alike, and Fuju reads its names itself, so the family has the same
   name everywhere.
 - Load a font before the text that uses it is laid out, which a static field does by itself. Text laid out with the
   family before then keeps the face it had until it is laid out again.
@@ -773,13 +775,15 @@ The layout's direction is set with `.Direction(LayoutDirection.RightToLeft)` on 
 (see [Layout](layout.md)). It mirrors the layout and decides what start and end mean for
 [alignment](#alignment); it does not reorder the characters of a paragraph whose direction comes from its text.
 
-Translating the interface's text is the application's work; Fuju has no mechanism for it.
+Translating the application's own text is the application's work; Fuju has no mechanism for it. The words Fuju's
+controls show or report themselves (a close button's label, the edit menu's items) are in `ControlStrings`, which an
+application replaces with `ControlStrings.Current` to translate them.
 
 ## Emoji and colour fonts
 
 Emoji need nothing of their own: put them in any text and they are drawn in colour by the system's emoji font,
-Apple Color Emoji on macOS, Segoe UI Emoji on Windows and Noto Color Emoji on Linux, as the system's own
-applications draw them; in a browser, by the emoji font the browser uses.
+Apple Color Emoji on macOS and iOS, Segoe UI Emoji on Windows and Noto Color Emoji on Linux and Android, as the
+system's own applications draw them; in a browser, by the emoji font the browser uses.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/Emoji.cs#emoji -->
 ```csharp
@@ -850,7 +854,8 @@ public sealed class Greetings : Component
   Without either, the user's language as the system reports it decides.
 - It decides the face for ideographs that come from fallback (under Segoe UI Variable, San Francisco or Noto Sans,
   say): Yu Gothic UI, Microsoft YaHei UI, Microsoft JhengHei UI and Malgun Gothic on Windows, Hiragino, PingFang SC
-  and TC and Apple SD Gothic Neo on macOS, the matching Noto Sans CJK faces on Linux. A family that has ideographs of
+  and TC and Apple SD Gothic Neo on macOS and iOS, the matching Noto Sans CJK faces on Linux and Android (in a
+  browser, the browser's choice for the language). A family that has ideographs of
   its own (a CJK application font, or the interface font of a Chinese or Japanese Windows when it is the family asked
   for) draws them its own way.
 - It is also passed to the shaper, for the language-specific forms a font has (OpenType `locl`). It changes neither
@@ -891,6 +896,7 @@ Then `ToString("C")` and the other culture-aware formats use the user's culture 
 | macOS | The system's ICU (`libicucore`), always present | The user's region and language (System Settings), also for an application started from the Finder, without `LANG` |
 | Windows | The ICU that Windows 10 (1903) and later ship | The user's locale (Settings > Time and language) |
 | Linux | `libicu`, which the application loads when it starts; it fails to start without it (every desktop distribution installs it: `libicu74` on Ubuntu 24.04, `libicu` on Fedora) | `LC_ALL`, `LC_MESSAGES` or `LANG` |
+| Web | None: the web build sets `InvariantGlobalization` to `true` whatever the project says | The invariant culture |
 
 It costs size, and the ICU data itself is the system's.
 
@@ -898,20 +904,23 @@ It costs size, and the ICU data itself is the system's.
 
 Fuju lays text out itself: paragraphs, the bidirectional algorithm, line breaking, alignment, ellipses and tabs are
 the same code on every system. A text system per platform finds fonts, shapes runs of one font and direction
-(ligatures, kerning, marks, font fallback for characters the font lacks) and draws glyphs. On macOS and Windows it is
-the system's own text stack. On Linux, fonts and fallback come from the system's fontconfig, while shaping
-(HarfRust) and drawing (Fuju's own rasteriser) are in Fuju. On the web Fuju shapes and draws the fonts the application
-ships, and the browser draws what none of them covers in the user's own fonts.
+(ligatures, kerning, marks, font fallback for characters the font lacks) and draws glyphs. On macOS, iOS and Windows it
+is the system's own text stack. On Linux and Android, fonts and fallback come from the system (fontconfig, and
+Android's font lists), while shaping (HarfRust) and drawing (Fuju's own rasteriser) are in Fuju. On the web Fuju
+shapes and draws the fonts the application ships, and the browser draws what none of them covers in the user's own
+fonts.
 
 | System | Text system | Notes |
 |---|---|---|
 | macOS | Core Text | Interface font San Francisco. Grayscale anti-aliasing, with the system's font smoothing (which the user can turn off with `defaults write -g AppleFontSmoothing -int 0`). |
 | Windows | DirectWrite | Interface font as Windows reports it for dialogs: Segoe UI on English Windows 11, Microsoft YaHei UI with a Simplified Chinese display language. Fallback follows the user's locale. |
-| Linux | fontconfig and HarfRust | Interface font fontconfig's `sans-serif`. Fallback through fontconfig's sorted lists, with the language taken from the script. Outlines are drawn by Fuju's own rasteriser, grayscale and with no hinting, so small text on a low-resolution screen is softer than in applications that use FreeType's hinting. |
+| iOS | Core Text | Interface font San Francisco. |
+| Linux | fontconfig and HarfRust | Interface font the desktop's (GNOME's or KDE's setting) when fontconfig has it, otherwise fontconfig's `sans-serif`. Fallback through fontconfig's sorted lists, with the language taken from the script. Outlines are drawn by Fuju's own rasteriser, grayscale and with no hinting, so small text on a low-resolution screen is softer than in applications that use FreeType's hinting. |
+| Android | Android's font lists and HarfRust | The system's fonts as `font_fallback.xml` (or `fonts.xml`) lists them; interface font the system's `sans-serif`. Fallback follows those lists, by the text's language. Outlines are drawn by Fuju's own rasteriser. |
 | Web | HarfRust, with the application's fonts | Interface font Roboto, bundled, which covers Latin, Greek and Cyrillic. Each `<FujuWebFont Include="font.ttf" />` item in the project is bundled too and joins the fallback; `<FujuWebDefaultFont>false</FujuWebDefaultFont>` leaves Roboto out. Outlines are drawn by Fuju's own rasteriser. Text no bundled font covers (Chinese, Japanese, Korean, emoji, Arabic, …) is measured and drawn by the browser, a grapheme cluster at a time (a word at a time in scripts whose letters join, such as Arabic and Devanagari), in the fonts the browser picks for the text's language, as on the user's other web pages and with nothing to download. A bundled font that covers the characters is used before the browser's. |
 
-Because fonts, shaping and fallback differ per system, the same text can be a slightly different width on macOS,
-Windows and Linux. Do not size layouts to the pixel around text.
+Because fonts, shaping and fallback differ per system, the same text can be a slightly different width on each
+system. Do not size layouts to the pixel around text.
 
 In tests, `Fuju.Testing` uses a text system with fixed metrics, the same on every machine (see
 [Testing](testing.md)): each character is a box half the font size wide, and all family names resolve to the
@@ -924,9 +933,12 @@ objects are only in an application that sets a background or makes an inline obj
 ## What text does not do
 
 - There is no rich text editing. Text boxes edit plain text.
-- SVG-in-OpenType colour glyphs are drawn as their plain outline on Linux (no common system emoji font uses them).
+- SVG-in-OpenType colour glyphs are drawn as their plain outline on Linux, Android and the web (no common system
+  emoji font uses them).
 - A colour font's palette cannot be chosen; palette 0 is used.
 - There is no vertical text and no hyphenation.
-- SVG images draw their text with resvg's own font matching, which does not see an application's fonts.
+- SVG images draw their text with resvg's own font matching and layout, not Fuju's text system. It finds the system's
+  fonts (except on the web), the fonts the application loaded with `FontFamily.FromResource`, `FromBytes` or
+  `FromFile`, and those given to `SvgFontFamilies.AddFontData`.
 
 Next: [Text input](controls/text-input.md), [Basic controls](controls/basic.md).

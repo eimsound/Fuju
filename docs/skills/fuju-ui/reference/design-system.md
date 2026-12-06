@@ -130,8 +130,9 @@ protected override Window MainWindow()
 
 A package can do it for the application, as Fuju.Fluent does: a build file under `build/`, shipped as
 `buildTransitive/<PackageId>.targets`, that adds the usings (`<Using Include="My.Design" />`,
-`<Using Include="My.Design.MyUI" Static="true" />`) and, in an executable, writes a module initializer calling the
-design's `Install()` before `Main`. Copy `src/Fuju.Fluent/build/Fuju.Fluent.targets` and change the names. An
+`<Using Include="My.Design.MyUI" Static="true" />`) and, in an application (an executable, or an Android application,
+which builds as a library), writes a module initializer calling the design's `Install()` before any of the
+application's code runs. Copy `src/Fuju.Fluent/build/Fuju.Fluent.targets` and change the names. An
 application that references Fuju.Fluent too installs whichever design runs last; one with only yours sets
 `FujuFluent` to `false`.
 

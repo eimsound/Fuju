@@ -42,7 +42,7 @@ public sealed partial class Clicks : Component
 <!-- endsnippet -->
 
 After two clicks the label says "Clicked 2 times", `Builds` is still 1, and the label is the same `TextNode`
-object as before the clicks, with new content (`MentalModelTests.BuildRunsOnceAndOnlyTheLambdaRunsAgain`).
+object as before the clicks, with new content.
 
 Writes do not run anything immediately. A write marks the computations that read the property, and the window
 runs each of them once at the start of its next frame, parents before children. Ten writes in one click handler
@@ -125,8 +125,8 @@ public sealed class LocalCounter : Component
 ```
 <!-- endsnippet -->
 
-The button does increment `count`; the label never hears of it and keeps "Clicked 0 times"
-(`MentalModelTests.ALocalVariableIsNotState`). No analyzer reports this. State is a property of an `Observable`:
+The button does increment `count`; the label never hears of it and keeps "Clicked 0 times". No analyzer reports
+this. State is a property of an `Observable`:
 `[State] public partial int Count { get; set; }`.
 
 ### From React, SwiftUI or Compose: deciding in `Build()`
@@ -226,7 +226,7 @@ public sealed partial class Composer : Component
 <!-- endsnippet -->
 
 It works, but every change of `Count` destroys the text field and makes a new one. The text survives, because it
-is state, but a user who was typing loses the focus (`MentalModelTests.ADynamicAroundEverythingRecreatesTheTextFieldAndLosesFocus`).
+is state, but a user who was typing loses the focus.
 Compose would have kept the field because it compares; Fuju does not compare. Use bindings for values and keep
 `Dynamic` for coarse choices such as which page is shown:
 
@@ -277,8 +277,7 @@ public sealed class TodoRow(TodoItem item) : Component
 <!-- endsnippet -->
 
 A two-way binding is a pair of lambdas, one that reads and one that writes (`CheckBox(() => item.IsDone, done =>
-item.IsDone = done)`). Setting `item.Title` from anywhere on the UI thread updates the row
-(`MentalModelTests.AModelObjectIsObservedThroughTheLambdasThatReadIt`).
+item.IsDone = done)`). Setting `item.Title` from anywhere on the UI thread updates the row.
 
 Other habits that do not carry over:
 

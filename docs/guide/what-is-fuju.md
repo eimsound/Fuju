@@ -1,8 +1,8 @@
 # What Fuju is
 
-Fuju is a library for writing desktop applications with a graphical interface in C#. This page says what kind of
-library it is, what it deliberately is not, and what works on each system today, so that you can decide whether
-it fits before you read further.
+Fuju is a library for writing applications with a graphical interface in C#, for the desktop (macOS, Windows,
+Linux), for phones and tablets (iOS, Android) and for the browser. This page says what kind of library it is, what it
+deliberately is not, and what works on each system, so that you can decide whether it fits before you read further.
 
 ## What it is
 
@@ -11,8 +11,9 @@ it fits before you read further.
   accessors and the entry point).
 - **Drawn by the GPU, by Fuju itself.** Fuju does not wrap the system's controls. Each window is a surface on
   which Fuju draws every frame with Metal on macOS, Direct3D 11 on Windows and wgpu (Vulkan, or OpenGL where
-  Vulkan cannot present) on Linux. Text is shaped and rasterised by the system's text stack (Core Text,
-  DirectWrite) or, on Linux, by fontconfig, HarfRust and Fuju's own rasteriser.
+  Vulkan cannot present) on Linux and Android, Metal on iOS, and WebGPU or WebGL 2 in a browser. Text is shaped and
+  rasterised by the system's text stack (Core Text, DirectWrite) or, on Linux, Android and the web, by HarfRust and
+  Fuju's own rasteriser.
 - **Fine-grained and retained.** The interface is a tree of objects called *nodes* (a label, a button, a row).
   Each node is created once. When a piece of state changes, only the small functions that read it run again,
   and they write the new value into the node that shows it. Nothing is re-rendered or compared. The
@@ -23,7 +24,8 @@ it fits before you read further.
   your own look ([Styling and themes](styling.md)).
 - **Built for Native AOT.** A published application is one native executable, compiled ahead of time, that
   depends only on libraries the system already has. Fuju uses no reflection, so trimming and Native AOT work
-  without configuration. During development the same code runs on the ordinary .NET runtime, with Hot Reload.
+  without configuration. During development the same code runs on the ordinary .NET runtime, with Hot Reload. (In a
+  browser the application is .NET's WebAssembly runtime with the code compiled ahead of time.)
 - **Licensed under the Apache License 2.0.** An application built with Fuju may use any licence; the packages
   carry Fuju's licence and notices, and an application created from the template carries none of them.
 
@@ -84,7 +86,7 @@ page says otherwise. The table says how each system is supported.
 | Drag and drop | Yes | Yes | Wayland data devices, X11 XDND |
 | Accessibility | AccessKit (macOS accessibility) | AccessKit (UI Automation) | AccessKit (AT-SPI), started only when an assistive technology is running |
 | Follows dark mode, accent, contrast, reduced motion | Yes | Yes | Through the XDG desktop portal |
-| Packaging | `.app` and zip, or dmg | executable and zip | install tree and `.tar.gz` with a desktop entry |
+| Packaging | `.app` and zip, or dmg | executable and zip | install tree and `.tar.gz` with a desktop entry and AppStream metainfo, and a Flatpak manifest |
 
 The per-system pages
 ([Windows, popups and materials](windows.md), [Desktop integration](desktop-integration.md),
@@ -137,12 +139,12 @@ gives it nothing.
 
 ### The web
 
-An application made from the `fuju-web` template runs in a browser, as WebAssembly. The page is its one window;
-popups are drawn inside it.
+An application made from the `fuju-web` template runs in a browser, as WebAssembly. Its main window is the page's
+application area; further windows and popups are drawn inside the page.
 
 | | In a browser |
 |---|---|
-| Browsers | Chrome and Safari on macOS and Safari on iOS are checked; Firefox is not yet |
+| Browsers | Chrome and Safari on macOS and Safari on iOS are checked; Firefox is not |
 | Rendering | WebGPU, or WebGL 2 |
 | Text | The fonts the application ships (Roboto unless it says otherwise), HarfRust, Fuju's rasteriser; the browser draws what none of them covers in the user's own fonts |
 | Input methods | The browser's |
@@ -150,7 +152,9 @@ popups are drawn inside it.
 | Clipboard | Text, and HTML beside it |
 | Accessibility | A mirror of the interface in the page, with ARIA roles |
 | Follows dark mode, contrast, reduced motion | Yes |
-| File dialogs, drag and drop, tray icons, materials, more windows | No |
+| File pickers | The File System Access API's pickers where the browser has them; otherwise a file input to open and a download to save |
+| More windows | Elements over the page, centred, each above the ones before it |
+| Drag and drop, tray icons, system menu bar, materials | No |
 | Packaging | A static site and its zip (`dotnet publish -c Release -p:FujuPackage=true`) |
 
 [Windows](windows.md#the-web-and-mobile-systems) says what a window and full screen are in a page, and

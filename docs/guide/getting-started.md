@@ -13,6 +13,8 @@ is](what-is-fuju.md) first if you have not decided whether Fuju fits.
   needs to link an executable; to build Fuju's own packages, also the Windows SDK (its shader compiler, `fxc`).
 - On **Linux** (x64 with AVX2, or arm64): clang and lld, which Native AOT needs to link, and the Wayland or X11
   client libraries to run.
+- For an application that also builds for phones, the .NET `android` workload (with the Android SDK) and, on macOS,
+  the `ios` workload (with Xcode); for one that runs in a browser, the `wasm-tools` workload.
 - To build the packages yourself instead of taking them from nuget.org (see below): the **Rust toolchain** the
   repository pins (`native/rust-toolchain.toml`). Fuju's native library is built by `native/build.sh`.
 
@@ -39,14 +41,17 @@ The result is in `native/out/<target>/`, where the build looks for it (or set th
 
 | System | Command | Packages it writes |
 |---|---|---|
-| macOS | `dotnet pack Fuju.slnx -c Release` | `Fuju`, `Fuju.Apple`, `Fuju.Native.osx-arm64`, `Fuju.Icons.Fluent`, `Fuju.Testing`, `Fuju.Sdk`, `Fuju.Templates` |
-| Windows | `dotnet pack Fuju.Windows.slnx -c Release` | the same, with `Fuju.Windows` and `Fuju.Native.win-x64` |
+| macOS | `dotnet pack Fuju.slnx -c Release` | `Fuju`, `Fuju.Fluent`, `Fuju.Apple`, `Fuju.Web`, `Fuju.Native.osx-arm64`, `Fuju.Icons.Fluent`, `Fuju.Testing`, `Fuju.Sdk`, `Fuju.Templates` |
+| Windows | `dotnet pack Fuju.Windows.slnx -c Release` | the same, with `Fuju.Windows` and `Fuju.Native.win-x64` in place of `Fuju.Apple` and `Fuju.Native.osx-arm64` |
 | Linux | `dotnet pack Fuju.Linux.slnx -c Release` | the same, with `Fuju.Linux` and `Fuju.Native.linux-arm64` (or `linux-x64`) |
 
 The packages go to `artifacts/package/release/` (on Windows `artifacts\package\release\`), version `0.1.0-dev`.
-`Fuju` is the core; `Fuju.Apple`, `Fuju.Windows` and `Fuju.Linux` are the platforms; `Fuju.Native.<runtime>` is the
-native library for one target; `Fuju.Sdk` is the project SDK an application uses, which picks the platform package
-of the system it builds for.
+`Fuju` is the core and `Fuju.Fluent` the Fluent design and its controls; `Fuju.Apple`, `Fuju.Windows`, `Fuju.Linux`
+and `Fuju.Web` are platforms; `Fuju.Native.<runtime>` is the native library for one target, packed only when
+`native/build.sh` has built it; `Fuju.Sdk` is the project SDK an application uses, which picks the platform package
+of the system it builds for (or a platform package built outside Fuju that `FujuPlatformPackage` names, with
+`FujuPlatformPackageVersion`, listed in the header of `src/Fuju.Sdk/Sdk/Sdk.targets`). `Fuju.iOS` and `Fuju.Android` are packed from `Fuju.iOS.slnx` and `Fuju.Android.slnx`,
+with their workloads ([the contributor's guide](../contributing.md)).
 
 Then tell NuGet about the directory. The template does not write a `nuget.config`, so write one in the directory in
 which you will run `dotnet new` (the application directory it creates is below it, and NuGet looks for the file in
@@ -82,16 +87,18 @@ directory: `tools/delivery/e2e-macos.sh` on macOS, `tools/delivery/e2e-windows.p
 ## Creating an application
 
 Work in a directory whose path goes through no symbolic link. On macOS `/tmp` is a link to `/private/tmp`: in a
-solution under it, NuGet loses the test project's reference to the application, the JIT tests still pass, and only
-the Native AOT test publish below fails, at the link step, with undefined `accesskit_…` symbols (the native library
-never reached it). Use a directory in your home, or `/private/tmp` itself.
+solution under it, NuGet can lose what the test project gets through its reference to the application, Fuju's
+native library among it, and the build stops with an error saying that the native library did not reach the
+project. Use a directory in your home, or `/private/tmp` itself.
 
 ```sh
 dotnet new fuju -n Hello
 cd Hello
 ```
 
-This creates a solution with two projects:
+`fuju` makes a desktop application. `dotnet new fuju-mobile` makes one that also builds for Android and iOS (its
+project targets `net11.0`, `net11.0-android` and, on macOS, `net11.0-ios`), and `dotnet new fuju-web` one that runs in a
+browser; both have the same first component and a test project like this one's. This page follows `fuju`, which creates a solution with two projects:
 
 | Path | What it is |
 |---|---|
@@ -278,7 +285,7 @@ requires a processor with AVX2. With `FujuPackage=true` you also get, in `Hello/
 |---|---|
 | macOS | `Hello.app`, signed ad hoc, and `Hello-1.0.0-osx-arm64.zip` (`-p:FujuMacArchive=dmg` for a disk image instead) |
 | Windows | `Hello.exe` with its manifest, version resource and icon, and `Hello-1.0.0-win-x64.zip` |
-| Linux | `Hello-1.0.0-linux-arm64.tar.gz` (or `linux-x64`), holding `bin/Hello`, `share/applications/Hello.desktop` and the icon under `share/icons/hicolor`; a user installs it with `tar -xzf Hello-1.0.0-linux-arm64.tar.gz -C ~/.local` |
+| Linux | `Hello-1.0.0-linux-arm64.tar.gz` (or `linux-x64`), holding `bin/Hello`, `share/applications/com.example.hello.desktop`, its AppStream metainfo and the icon under `share/icons/hicolor`; a user installs it with `tar -xzf Hello-1.0.0-linux-arm64.tar.gz -C ~/.local`. Beside it, `com.example.hello.json`, a Flatpak manifest that builds from the tarball |
 
 [Publishing and size](publishing.md) covers signing, the release settings and what
 each feature adds to the size.
