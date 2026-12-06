@@ -1,5 +1,4 @@
 using Fuju;
-using Fuju.Platform;
 using Fuju.Testing;
 using MyApp;
 

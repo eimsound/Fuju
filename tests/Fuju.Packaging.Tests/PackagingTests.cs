@@ -461,8 +461,8 @@ public sealed class PackagingTests
             Assert.AreNotEqual("parameter", symbol.Value.GetProperty("type").GetString(), symbol.Name + ": a value only the packing machine knows");
         string project = File.ReadAllText(Src("Fuju.Templates/Fuju.Templates.csproj"));
         StringAssert.DoesNotMatch(project, new System.Text.RegularExpressions.Regex("PackageOutputPath|GetFullPath"));
-        // The test file has what the first test that presses a key needs.
-        StringAssert.Contains(File.ReadAllText(Path.Combine(content, "MyApp.Tests/CounterTests.cs")), "using Fuju.Platform;");
+        // The test file has what the first test that presses a key needs (Key is in the Fuju namespace).
+        StringAssert.Contains(File.ReadAllText(Path.Combine(content, "MyApp.Tests/CounterTests.cs")), "using Fuju;");
     }
 
     [TestMethod]
@@ -514,7 +514,7 @@ public sealed class PackagingTests
 
         StringAssert.Contains(File.ReadAllText(Path.Combine(content, "global.json")), "\"Fuju.Sdk\": \"" + placeholder + "\"");
         StringAssert.Contains(File.ReadAllText(Path.Combine(content, "MyApp.Tests/MyApp.Tests.csproj")), "Include=\"Fuju.Testing\" Version=\"" + placeholder + "\"");
-        StringAssert.Contains(File.ReadAllText(Path.Combine(content, "MyApp.Tests/CounterTests.cs")), "using Fuju.Platform;");
+        StringAssert.Contains(File.ReadAllText(Path.Combine(content, "MyApp.Tests/CounterTests.cs")), "using Fuju;");
         foreach (JsonElement output in root.GetProperty("primaryOutputs").EnumerateArray())
             Assert.IsTrue(File.Exists(Path.Combine(content, output.GetProperty("path").GetString()!)));
 
@@ -544,7 +544,7 @@ public sealed class PackagingTests
 
         StringAssert.Contains(File.ReadAllText(Path.Combine(content, "global.json")), "\"Fuju.Sdk\": \"" + placeholder + "\"");
         StringAssert.Contains(File.ReadAllText(Path.Combine(content, "MyApp.Tests/MyApp.Tests.csproj")), "Include=\"Fuju.Testing\" Version=\"" + placeholder + "\"");
-        StringAssert.Contains(File.ReadAllText(Path.Combine(content, "MyApp.Tests/CounterTests.cs")), "using Fuju.Platform;");
+        StringAssert.Contains(File.ReadAllText(Path.Combine(content, "MyApp.Tests/CounterTests.cs")), "using Fuju;");
         foreach (JsonElement output in root.GetProperty("primaryOutputs").EnumerateArray())
             Assert.IsTrue(File.Exists(Path.Combine(content, output.GetProperty("path").GetString()!)));
 
