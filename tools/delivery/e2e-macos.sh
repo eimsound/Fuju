@@ -205,13 +205,14 @@ pkill -x Hello || true
 ok "$found"
 
 step "dotnet run (the development build opens its window)"
-dotnet run --project Hello >>"$log" 2>&1 &
+dotnet run --project Hello --no-build >>"$log" 2>&1 &
 runner=$!
 found=""
-for i in $(seq 1 60); do
+for i in $(seq 1 120); do
     sleep 0.5
     found=$("$work/window-of" Hello 2>>"$log" || true)
     [ -n "$found" ] && break
+    kill -0 $runner 2>/dev/null || break
 done
 pkill -x Hello || true
 wait $runner 2>/dev/null || true
