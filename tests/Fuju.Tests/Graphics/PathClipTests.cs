@@ -230,7 +230,7 @@ public sealed class PathClipTests
         Assert.IsGreaterThan(240, Sample(p, 180, 90, 90).R);
         Assert.AreEqual((byte)0, Sample(p, 180, 65, 65).R);
 
-        // Case 4b: (150, 30) inside diamond & rounded rect; (131, 11) inside rect bbox [130..170] but outside radius-16 corner!
+        // Case 4b: (150, 30) inside diamond & rounded rect; (131, 11) inside rect bbox [130..170] but outside the radius-16 corner.
         Assert.IsGreaterThan(210, Sample(p, 180, 150, 30).G);
         Assert.AreEqual((byte)0, Sample(p, 180, 131, 11).G);
     }
@@ -239,7 +239,7 @@ public sealed class PathClipTests
     public void PathClipFollowsNodeScaleAndTranslateTransforms()
     {
         // Diamond [0..40, 0..40] scaled 2x around node centre (20, 20) with .Scale(2) + .Translate(10, 0).
-        //Wait: Scale transforms around node centre (20, 20), so a 40x40 node at (20, 20) becomes [0..80, 0..80], and +Translate(20, 10) moves it to [20..100, 10..90] with centre (60, 50)!
+        // Scale transforms around the node centre (20, 20), so a 40x40 node at (20, 20) becomes [0..80, 0..80], and +Translate(20, 10) moves it to [20..100, 10..90] with centre (60, 50).
         var box = Stack().Width(40).Height(40).Background(Red).Clip(Diamond40)
             .Scale(2)
             .Translate(20, 10);
@@ -255,7 +255,7 @@ public sealed class PathClipTests
     }
 
     [TestMethod]
-    public void NodeClipShapeFollowsOptionAScopeSemanticFlagsReactiveSignalAndHitTestLifecycle()
+    public void AClipShapeConfinesTheBodyAndHitTestingButNotTheShadowOrRingAndFollowsWhatItReads()
     {
         AppTheme.Mode = ThemeMode.Light;
         var inset = new Signal<float>(0);
@@ -293,11 +293,11 @@ public sealed class PathClipTests
         ui.Settle();
         Assert.AreSame(card, ui.Host.FocusedNode);
 
-        // Option A scope on rendered pixels:
+        // What the clip covers, on rendered pixels:
         // Card sits at [40..120, 40..120], diamond centre (80, 80):
         // - Child green fills inside the diamond;
-        // - Corner (46, 46) inside node bounds [40..120] is OUTSIDE diamond -> child/bg/border clipped away!
-        // - Outer shadow below card and focus ring outside diamond corner remain VISIBLE!
+        // - Corner (46, 46) inside node bounds [40..120] is outside the diamond: child, background and border are clipped away.
+        // - Outer shadow below card and focus ring outside diamond corner remain visible.
         byte[] pixels = RenderPixels(ui.Scene, 200, 200, Color.White);
         Assert.IsGreaterThan(200, Sample(pixels, 200, 80, 80).G, "child visible inside clip");
         (byte cR, byte cG, byte cB, _) = Sample(pixels, 200, 46, 46);
@@ -308,11 +308,11 @@ public sealed class PathClipTests
         (byte shR, _, _, _) = Sample(pixels, 200, 45, 127);
         Assert.IsLessThan((byte)255, shR, "outer shadow outside diamond remains unclipped");
 
-        // Hit testing reflects Option A clip: centre hits child, clipped corner misses card & hits root.
+        // Hit testing follows the clip: the centre hits the child, a clipped corner misses the card and hits the root.
         Assert.AreSame(child, ui.Host.HitTest(new Point(80, 80)));
         Assert.AreSame(ui.Root, ui.Host.HitTest(new Point(44, 44)));
 
-        // Reactive Signal invalidates paint AND updates hit testing!
+        // A signal the clip reads repaints the node and moves its hit-test outline.
         inset.Value = 20;
         ui.Settle();
         Assert.AreSame(child, ui.Host.HitTest(new Point(80, 80)));
@@ -322,7 +322,7 @@ public sealed class PathClipTests
         Assert.IsTrue(Math.Abs(sR - sG) <= 2 && Math.Abs(sG - sB) <= 2 && sR > 180,
             $"shrunk diamond excludes (62, 62) visually, got ({sR},{sG},{sB})");
 
-        // Changing ClipShape directly updates HitTest even before the next paint frame!
+        // Setting ClipShape changes hit testing before the next frame paints.
         card.ClipShape = Shapes.Path(Diamond40); // Diamond40 covers local [0..40, 0..40] -> window [40..80, 40..80]
         Assert.AreSame(child, ui.Host.HitTest(new Point(60, 60)));
         Assert.AreSame(ui.Root, ui.Host.HitTest(new Point(90, 90)), "outside unscaled Diamond40 before repaint");
