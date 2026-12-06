@@ -4,9 +4,9 @@
 //   dotnet run --file tools/icons/fluent-icons.cs -- fetch       download and verify the pinned release into the cache
 //   dotnet run --file tools/icons/fluent-icons.cs -- generate    fetch if needed, then write every generated file:
 //       src/Fuju/Glyphs.cs                                 the built-in controls' glyphs (the core)
-//       src/Fuju.Icons.Fluent/Generated/*.g.cs             every icon of the set (the Fuju.Icons.Fluent package)
+//       src/Fuju.Icons.Fluent/Generated/*.g.cs             every icon of the set and the catalogue of them by name
+//                                                          (the Fuju.Icons.Fluent package)
 //       src/Fuju.Icons.Fluent/Generated/excluded.txt       the icons left out, with the reason
-//       tests/Fuju.Icons.Fluent.Tests/Generated/*.g.cs     the catalogue the tests walk
 //     --check-names <file>  also compare the names with a list (one per line), such as the sized exports of the
 //                           @fluentui/react-icons package of the same release, and print the differences
 //

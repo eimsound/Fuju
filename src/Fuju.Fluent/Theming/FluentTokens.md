@@ -3,7 +3,7 @@
 The default look reproduces the WinUI 3 (Windows 11) look. Every value in `FluentColors.cs`, the token classes in
 `Fluent.cs` (`FluentStrokes`, `FluentMetrics`, `FluentTextStyles`, `FluentMotion`, `FluentElevation`), the core's
 defaults in `ThemeTokens.cs` and `ButtonStyles` (`src/Fuju.Fluent/Styling/ButtonStyles.cs`) comes from the sources below; this note records where each
-table was read and what had to be decided because WinUI expresses something our renderer cannot draw yet.
+table was read and what had to be decided where WinUI expresses something the renderer cannot draw.
 
 ## Sources
 
@@ -196,7 +196,7 @@ uses 14 px at the font's natural line height, as a WinUI `TextBlock` does.
 
 ## Controls
 
-The basic controls, containers and scroll bars (`src/Fuju/Controls`, `src/Fuju/Layout/ScrollBar.cs`) take their
+The basic controls, containers and scroll bars (`src/Fuju.Fluent/Controls`, `src/Fuju/Controls`, `src/Fuju/Layout/ScrollBar.cs`) take their
 values from the same commit of `microsoft/microsoft-ui-xaml` (`104537a2`):
 
 - `controls/dev/CommonStyles/<Control>_themeresources.xaml` for CheckBox, RadioButton, ToggleSwitch, ToggleButton,
@@ -262,7 +262,7 @@ only their timings from WinUI's Lottie sources (`controls/dev/AnimatedIcon/Anima
 `AnimatedChevronUpDownSmallVisualSource.cpp`: the markers and key frames of the segments named in the table); their
 moving frames stroke the centre lines `Glyphs.CheckmarkLine` and `ChevronDownLine`, which the generator derives from the
 official outlines (each is a polyline stroked 1 unit wide with round caps and joins), so the last moving frame is the
-glyph at rest to within a level (`GlyphCentreLineTests`). The chevron turns about `Glyphs.ChevronTurnCentre`.
+glyph at rest to within a level. The chevron turns about `Glyphs.ChevronTurnCentre`.
 
 The TabView's concave 4 px "ears" are the paths of `TabView.xaml`'s `LeftRadiusRenderArc` and `RightRadiusRenderArc`
 (4 x 4, bottom-aligned, 4 px outside the selected item, `TabViewBorderBrush`). The selected item's background flare under
@@ -280,7 +280,7 @@ radio button's ellipses are drawn as rounded quads, which are exact circles.
 
 ## Overlays
 
-The overlay controls (`src/Fuju/Controls/{Flyout,ToolTip,Menu,ComboBox,ContentDialog,InfoBar,Toast,KeyedTabView}.cs`) take
+The overlay controls (`src/Fuju/Controls/{Flyout,ToolTip,Menu}.cs`, `src/Fuju.Fluent/Controls/{ComboBox,ContentDialog,InfoBar,Toast,KeyedTabView}.cs`) take
 their values from the same commit `104537a2`:
 
 - `controls/dev/CommonStyles/{ToolTip,FlyoutPresenter,MenuFlyout,ContentDialog}_themeresources.xaml`,
@@ -293,8 +293,8 @@ their values from the same commit `104537a2`:
 | Control | Geometry | States and motion |
 |---|---|---|
 | Acrylic (flyouts, menus, drop-downs, tooltips) | the system material behind the presenter (see "Materials" below); where the platform shows none, `AcrylicInAppFillColorDefaultBrush`'s `FallbackColor`: `#F9F9F9` light, `#2C2C2C` dark, Window in HC | — |
-| Flyout | padding 16,15,16,17; width 96-456, height 40-758; radius 8; border 1 `SurfaceStrokeColorFlyout` (2 in HC: drawn 1); 4 px from the target; depth 32 | regular Liquid Glass: popovers adopt it ("Adopting Liquid Glass") | enters 50 px from the target (`g_entranceThemeOffset`): `PopupThemeTransition`, timed by Windows' `TAS_SHOWPOPUP`: slide 367 ms `0.1,0.9,0.2,1`, opacity 0 to 1 over 83 ms after 83 ms, linear (see "Theme animations") |
-| Tooltip | padding 9,6,9,8; max width 320; 12 px text, wraps; radius 4; depth 16 | regular Liquid Glass: ours; UIKit names no material for tooltips, and a tooltip floats over the content as menus do | opens after 2 x 400 ms (pointer, keyboard), 1 x within 200 ms of the last closing (the "1.5x" cast to an integer); above a 40 x 40 square at the pointer or the owner grown by 12; fades in over 167 ms, linear (`FadeInThemeAnimation`, `TAS_FADEIN`); no timeout (`SPI_GETMESSAGEDURATION` is read but unused); the hover time is the system's (`SPI_GETMOUSEHOVERTIME`, `ToolTipService_Partial.cpp` 1807) |
+| Flyout | padding 16,15,16,17; width 96-456, height 40-758; radius 8; border 1 `SurfaceStrokeColorFlyout` (2 in HC: drawn 1); 4 px from the target; depth 32 | enters 50 px from the target (`g_entranceThemeOffset`): `PopupThemeTransition`, timed by Windows' `TAS_SHOWPOPUP`: slide 367 ms `0.1,0.9,0.2,1`, opacity 0 to 1 over 83 ms after 83 ms, linear (see "Theme animations") |
+| Tooltip | padding 9,6,9,8; max width 320; 12 px text, wraps; radius 4; depth 16 | opens after 2 x 400 ms (pointer, keyboard), 1 x within 200 ms of the last closing (the "1.5x" cast to an integer); above a 40 x 40 square at the pointer or the owner grown by 12; fades in over 167 ms, linear (`FadeInThemeAnimation`, `TAS_FADEIN`); no timeout (`SPI_GETMESSAGEDURATION` is read but unused); the hover time is the system's (`SPI_GETMOUSEHOVERTIME`, `ToolTipService_Partial.cpp` 1807) |
 | Menu | presenter padding 0,2,0,2, min 96 x 32; item margin 4,2,4,2, padding 11,4,11,5 (narrow), radius 4, 14 px text; check / icon columns 28; accelerator 12 px, 24 after; chevron 12, 24 after; separator 1 px with 1 above and below, full width; header (WinUI has none: Fluent 2's `MenuGroupHeader`, `react-menu`'s `useMenuGroupHeaderStyles.styles.ts` at `microsoft/fluentui` commit `bf336f64`) 12 px semibold, 32 high, centred, `colorNeutralForeground3` as `TextFillColorSecondary`, starting where an item's content starts | subtle fills per state, Highlight in HC; submenu open and close delay: the user's `MenuShowDelay` (`CascadingMenuHelper.cpp` 74-96), else 400 (`DefaultMenuShowDelay`, `MenuFlyout_Partial.h` 13); enters with `MenuPopupThemeTransition`'s slide, 250 ms `0,0,0,1`, without a fade (`s_OpenDuration`; the slide distance, half the menu's height under a clip in WinUI, is 50 px here) |
 | Drop-down | box: padding 12,5,0,7, chevron 12 at 14 from the end, min 64 x 32; list: items 32 high, 2 px apart (margin 5,2,5,2), padding 11,5,11,7, radius 3, list margin 0,4, max 504 high; pill 3 x 16 radius 1.5 accent | over the box with the selected item's middle on the box's middle; appears at once, opaque, as `SplitOpenThemeAnimation` makes it (its 250 ms `0,0,0,1` growing clip, `SplitOpenThemeAnimation_Partial.h`, is not reproduced); text search continues within 1 s (`ComboBox::HasSearchStringTimedOut`) |
 | Dialog | width 320-548, height 184-756; radius 8; border 1; content padding 24 with a 1 px separator; title 20 semibold, 12 above the content; commands padding 24, gap 8; depth 128 | shows: scale 1.05 to 1 in 250 ms `0,0,0,1`, opacity 83 ms linear; hides: scale to 1.05 in 167 ms, opacity 83 ms (`ContentDialogOpenCloseThemeTransition_Partial.h`, `LayoutTransition_partial.cpp` 2350-2410: confirmed) |
@@ -335,21 +335,22 @@ colour over a 12 px disc in `TextFillColorInverse`, which shows through the cut-
 
 Where WinUI reads a user setting of Windows instead of a constant, Fuju reads the same setting through the platform's
 appearance report (`SystemAppearance`, re-read on every `WM_SETTINGCHANGE` on Windows and on the portal's
-`SettingChanged` on Linux), and falls back to WinUI's own default where a platform has no such setting:
+`SettingChanged` on Linux), and falls back to WinUI's own default where a platform has no such setting. iOS, Android and
+the web report none of the first three; the fallback applies there:
 
 | Setting | Windows | macOS | Linux | Fallback | Used by |
 |---|---|---|---|---|---|
 | `HoverTimeMilliseconds` | `SPI_GETMOUSEHOVERTIME` (`ToolTipService_Partial.cpp` 1807) | no documented setting found | none (GTK's `gtk-tooltip-timeout`: "Deprecated since: 3.10. This setting is ignored", docs.gtk.org) | 400 (`DEFAULT_SPI_GETMOUSEHOVERTIME`) | tooltip delay, 2x |
 | `MenuShowDelayMilliseconds` | `SPI_GETMENUSHOWDELAY` (WinUI reads `MenuShowDelay`, `CascadingMenuHelper.cpp` 74-96) | none | none (`gtk-menu-popup-delay`: deprecated since 3.10 and ignored, docs.gtk.org) | 400 (`DefaultMenuShowDelay`) | submenu open and close delay |
-| `CaretBlinkMilliseconds` | `GetCaretBlinkTime`, 0 when `SM_CARETBLINKINGENABLED` is off (`TextBoxHelpers.cpp` 55-90) | no documented setting found | GNOME `cursor-blink-time` / 2 ("Length of the cursor blink cycle", default 1200, `org.gnome.desktop.interface.gschema.xml`), 0 when `cursor-blink` is off; read through the settings portal, not yet tried on a desktop | 500 (`DEFAULT_TEXTBOX_BLINK_TIME`) | the caret |
-| drag threshold | `SM_CXDRAG` (`IPlatformDragDrop.DragThreshold`, already read) | 4 pt (Fuju's own) | — | — | tab reordering, 2x (`TabViewItem.cpp` 466-478) |
+| `CaretBlinkMilliseconds` | `GetCaretBlinkTime`, 0 when `SM_CARETBLINKINGENABLED` is off (`TextBoxHelpers.cpp` 55-90) | no documented setting found | GNOME `cursor-blink-time` / 2 ("Length of the cursor blink cycle", default 1200, `org.gnome.desktop.interface.gschema.xml`), 0 when `cursor-blink` is off; read through the settings portal | 500 (`DEFAULT_TEXTBOX_BLINK_TIME`) | the caret |
+| drag threshold | `SM_CXDRAG` (`IPlatformDragDrop.DragThreshold`) | 4 pt (Fuju's own; iOS too) | Wayland: KDE's `StartDragDist`, else GNOME's `drag-threshold`, through the portal; X11: XSETTINGS `Net/DndDragThreshold` | 8 (Linux); Android: the system's touch slop | tab reordering, 2x (`TabViewItem.cpp` 466-478) |
 
 Not read, though WinUI reads them: `SPI_GETMESSAGEDURATION` (WinUI computes a tooltip show duration from it and then
 does not use it), `SPI_GETCARETWIDTH` (the caret's width; the text code's own), `SPI_GETHANDEDNESS` and
 `SPI_GETMENUDROPALIGNMENT` (flyout placement for touch and left-handed users), `GetDoubleClickTime` and
 `SM_CXDOUBLECLK` (the table's double-click; click counts come from the platform). WinUI also stops the caret blinking
 after 5 s (`TextSelectionSettings.cpp` 39, `m_rCaretBlinkTimeout`, rounded down to whole periods); Fuju's caret blinks
-for as long as it is shown. That belongs to the caret's move onto delayed frames.
+for as long as it is shown.
 
 ## Toast
 
@@ -402,7 +403,7 @@ the icon. I's icons are `InfoFilled`, `CheckmarkCircleFilled`, `WarningFilled` a
 `ToastSuccess`, `ToastWarning` and `ToastError`, generated from the official 20 px drawings (Fluent UI's resizable icons
 are the 20 px ones) and drawn 16 px wide in the intent's colour.
 
-Reproduced since initial implementation (`ToastFocusPauseTests`): timers pause on hover, while focus is inside the
+Reproduced (`ToastFocusPauseTests`): timers pause on hover, while focus is inside the
 toast stack, and while the window is blurred (`_windowBlurred`); pressing `Delete` or `Escape` when focus is inside a
 toast dismisses it. Not reproduced: I's clipping of the toast while its space opens (it is transparent then, so
 nothing shows).
@@ -412,8 +413,7 @@ nothing shows).
 The table and the tree (`src/Fuju/Controls/TableView*.cs`, `TreeView*.cs`, `DataStyles.cs`, `TreeViewStyles.cs`) take their values
 from the same `microsoft-ui-xaml` commit (`104537a2`). WinUI has a table there, `TableView` (`controls/dev/TableView`,
 with `controls/dev/CommonStyles/TabularSurfaces_themeresources.xaml`, `controls/dev/SortIndicator` and
-`controls/dev/ResizeGripper`), so the table follows it rather than ListView or Fluent UI's web table, which earlier
-versions of this note used.
+`controls/dev/ResizeGripper`), so the table follows it rather than ListView or Fluent UI's web table.
 
 **TreeView** (`controls/dev/TreeView/TreeViewItem.xaml`, `TreeView_themeresources.xaml`, `TreeView.idl`, `TreeViewItem.cpp`):
 
@@ -471,7 +471,7 @@ Differences from WinUI that remain (see "Values that are our own" for the ones t
   into its first cell; Left from the first cell comes back to the row) and the table is one Tab stop whose entry lands
   on the header row. Fuju moves by cell (`focusMode` `cell`, Fluent UI's model) and enters the header with Up from the
   first row.
-- Reproduced (`TableViewFidelityTests`): the selection indicator's 83 ms linear fade-in (`Selected` storyboard); the
+- Reproduced: the selection indicator's 83 ms linear fade-in (`Selected` storyboard); the
   header's 4 px top outer corner radii (`TableViewHeaderLeftCornerRadius` and its siblings, including RTL); and
   leaving out the row's bottom grid line on the last row where it meets the table's bottom edge
   (`SetTerminalGridLineSuppression`).
@@ -493,7 +493,9 @@ documentation; Linux from `ext-background-effect-v1` (wayland-protocols 1.50).
 | Menu, context menu, submenu | acrylic: `MenuFlyoutPresenterBackground` = `DesktopAcrylicTransparentBrush` (transparent) with `SystemBackdrop` = `MenuFlyoutSystemBackdrop` = `AcrylicBackgroundFillColorDefaultBackdrop`, a `DesktopAcrylicBackdrop` (`MenuFlyout_themeresources.xaml`, `AcrylicBrush_themeresources.xaml`) | regular Liquid Glass: "menus ... adopt Liquid Glass" ("Adopting Liquid Glass", "Menus and toolbars") | regular Liquid Glass: context and pop-up menus adopt it ("Adopting Liquid Glass") | blur |
 | Drop-down list | acrylic: `ComboBoxDropDownBackground` = `AcrylicInAppFillColorDefaultBrush` (`ComboBox_themeresources.xaml`) | regular Liquid Glass (a pop-up list is a menu in AppKit) | regular Liquid Glass (a pop-up button's list is a menu in UIKit) | blur |
 | Tooltip | acrylic: `ToolTipBackgroundBrush` = `AcrylicInAppFillColorDefaultBrush` in Light and Default, `SystemColorWindowColorBrush` in HighContrast (`ToolTip_themeresources.xaml`) | `NSVisualEffectMaterialToolTip`, "the material used as the background of tool tips"; Apple says nothing of glass for tooltips | regular Liquid Glass: ours; UIKit names no material for tooltips, and a tooltip floats over the content as menus do | blur |
-| Dialog smoke, info bar, toast | not popups; solid as before | — | — | — |
+| Dialog smoke, info bar, toast | not popups; solid | — | — | — |
+
+Android and the web show no material: every overlay has the fallback fill.
 
 Tint (`AcrylicBrush_themeresources.xaml`; `AcrylicInAppFillColorDefaultBrush` and `AcrylicBackgroundFillColorDefaultBrush`
 have the same values): light `TintColor #FCFCFC`, `TintOpacity 0`, `TintLuminosityOpacity 0.85`, `FallbackColor #F9F9F9`;
@@ -515,7 +517,7 @@ The shape inside the border follows `CPopup::ApplyRootRoundedCornerClipToSystemB
 at `8b908ce2`): the backdrop is cut to the content's rounded corners and inset by a uniform border, "otherwise the
 border will look too dark when blended with the backdrop"; Fuju insets it exactly where the fallback fill stops
 (`BackgroundInsideBorder`), with the fill's inner radii. The backdrop moves and fades with the content's entrance
-(`docs/design-notes/popup-system-backdrop.md`: the `ContentExternalOutputLink` copies the transform and opacity to the
+(the `ContentExternalOutputLink` copies the transform and opacity to the
 system visual every frame).
 
 ## Text boxes: header, description and scroll bar
@@ -571,13 +573,13 @@ User-visible English strings the controls supply themselves, for screen readers 
 | String | Where | WinUI resource |
 |---|---|---|
 | "Close Tab" | the tabs' close buttons | `TabViewCloseButtonName` |
-| "Add New Tab" (was "Add Tab") | the keyed tabs' add button | `TabViewAddButtonName` |
+| "Add New Tab" | the keyed tabs' add button | `TabViewAddButtonName` |
 | "Close" | the info bar's close button | `InfoBarCloseButtonName` |
-| "Delete" (was "Clear") | the text field's clear button | `UIA_TEXTBOX_DELETE` |
-| "Show Password" (was "Show password") | the password box's reveal button | `UIA_PASSWORDBOX_REVEAL` |
+| "Delete" | the text field's clear button | `UIA_TEXTBOX_DELETE` |
+| "Show Password" | the password box's reveal button | `UIA_PASSWORDBOX_REVEAL` |
 | "toggle switch" | the toggle switch's localized control type | `UIA_AP_TOGGLESWITCH` |
 | "On", "Off" | the toggle switch's default labels | `TEXT_TOGGLESWITCH_ON`, `TEXT_TOGGLESWITCH_OFF` |
-| "Paused", "Error", "Busy" (was "Indeterminate") | progress bar and ring status | `ProgressBarPausedStatus`, `ProgressBarErrorStatus`, `Progress{Bar,Ring}IndeterminateStatus` |
+| "Paused", "Error", "Busy" | progress bar and ring status | `ProgressBarPausedStatus`, `ProgressBarErrorStatus`, `Progress{Bar,Ring}IndeterminateStatus` |
 | "Sorted ascending", "Sorted descending" | a sorted column header's description | ours: WinUI announces "Sorted by %1!s! ascending." (`TableViewSortedAscending`) as a notification, which the adapters do not carry |
 
 They are the English defaults of `ControlStrings` (`src/Fuju/Localization/ControlStrings.cs`), which an application
@@ -616,7 +618,7 @@ and colours (FUJU0400). These are the ones no published source covers, and why:
   Elevation), but composition's rendered drop shadow peaks at 0.91 to 0.92 of its colour's opacity, which no source
   explains; Fuju draws the recipe's opacity as it is.
 - **The focus ring's corners when its side and top margins differ** (it grows by the smaller margin): WinUI's rule
-  was not found.
+  is in none of the sources read.
 - **Fallbacks where a platform reports no setting** are WinUI's own defaults (see "System settings"), not ours; the
   tab drag's 8 px applies only where a platform has no drag and drop at all.
 
@@ -637,7 +639,7 @@ a 1 px `CardStrokeColorDefaultBrush` border, a corner radius of 2 and no padding
 
 ## Scroll bars that never hide
 
-`SystemAppearance.ScrollBars` (`Platform/ScrollBarMode.cs`) reports the system's "always show scroll bars" setting and
+`SystemAppearance.ScrollBars` (`Layout/ScrollBarMode.cs`) reports the system's "always show scroll bars" setting and
 the system's own convention for where a bar that stays goes. Sources, per platform:
 
 - **Windows.** WinUI reads `DynamicScrollbars` under `HKCU\Control Panel\Accessibility` (default: auto-hiding) and
@@ -656,9 +658,10 @@ the system's own convention for where a bar that stays goes. Sources, per platfo
   bars are always shown and its content view gives up their space (`NSScrollView` tiling); with `NSScrollerStyleOverlay`
   they are drawn over the content and hide. So macOS reports `AlwaysBeside` or `AutoHide`.
 - **Linux.** GNOME's `org.gnome.desktop.interface` `overlay-scrolling` (Settings, Accessibility, "Always Show Scroll
-  Bars"), which the desktop portal's `org.freedesktop.portal.Settings` exposes with the rest of that namespace (the same
-  way the platform already reads `enable-animations`); GTK's scrolled windows give their bars their own space when it is
+  Bars"), which the desktop portal's `org.freedesktop.portal.Settings` exposes with the rest of that namespace (as the
+  platform reads `enable-animations`); GTK's scrolled windows give their bars their own space when it is
   off (`GtkScrolledWindow`, `gtk-overlay-scrolling` / `overlay-scrolling`; GTK's documented behaviour). So Linux reports `AlwaysBeside` or `AutoHide`. KDE's portal exposes no such key: `AutoHide`.
+- **iOS, Android and the web** report `AutoHide`.
 
 The look of a bar that never hides is the expanded Fluent bar (track, arrows, 6 px thumb), as WinUI's `Expanded` state;
 nothing of the platforms' own scroller looks is reproduced. A bar beside the content takes its thickness plus its 1 px
@@ -677,11 +680,12 @@ filters its corners with `LeftCornerRadiusFilterConverter` or `RightCornerRadius
 (`CornerRadius_themeresources.xaml`) is rounded on its start or end side. In `controls/dev` at `104537a2` only
 `SplitButton_themeresources.xaml` does (the primary part's left corners, the secondary part's right ones); the other
 filters in use are `Top` and `Bottom` (TabView's tab container, the ComboBox and AutoSuggestBox drop-downs in
-`ComboBoxHelper.cpp` and `AutoSuggestBoxHelper.cpp`, Expander), which are the same in both directions. Fuju has no split
-button yet; its tabs (top corners), expander (top/bottom), dialog (top), drop-down, menu, text box and its button
-(`TextBox`' `DeleteButton` takes the box's whole `CornerRadius`), slider, scroll bars, table and tree (uniform radii, with
-their start-anchored selection pill and focus visual already placed from the direction) need no change.
-`RelativeCornerRadii` is there for the split button and for applications' segmented shapes.
+`ComboBoxHelper.cpp` and `AutoSuggestBoxHelper.cpp`, Expander), which are the same in both directions. Fuju's split
+button rounds its primary part's start corners and its secondary part's end corners (`RelativeCornerRadii.Start` and
+`.End` in `SplitButtonStyles`), so they follow the direction; its tabs (top corners), expander (top/bottom), dialog (top),
+drop-down, menu, text box and its button (`TextBox`' `DeleteButton` takes the box's whole `CornerRadius`), slider, scroll
+bars, table and tree (uniform radii, with their start-anchored selection pill and focus visual already placed from the
+direction) need no change. `RelativeCornerRadii` serves the split button and applications' segmented shapes.
 
 **`SelectorBar`, `SplitView` and `PagerControl`.** `SelectorBarStyles` draws transparent, secondary and tertiary subtle
 item fills (`SubtleFillColor*`) with an `AccentFillColorDefault` bottom selection indicator pill that slides over

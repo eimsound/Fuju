@@ -792,7 +792,7 @@ WIC, written against Windows 11 only. The window's parts are partial files of `W
 a D-Bus client, the desktop portal's appearance and file pickers, notifications, tray icons, IBus, drag and drop,
 settings (`LinuxPlatform.Settings.cs`), opening URIs (`LinuxPlatform.UriLauncher.cs`), the files the application is
 asked to open (`LinuxPlatform.OpenRequests.cs`) and AT-SPI. The wgpu renderer and the HarfRust text system are
-compiled from `src/Shared/`, which `Fuju.Android` compiles too. Its public types are `LinuxPlatform`, `LinuxBackend`,
+compiled from `src/Shared/`, which `Fuju.Android` compiles too; `Fuju.Web` compiles the text system from there as well. Its public types are `LinuxPlatform`, `LinuxBackend`,
 `LinuxTextSystem` and `Fuju.Wgpu.WgpuRenderer`; everything else is internal. `LinuxWindow` (`Platform/LinuxWindow*.cs`)
 is what both backends share; the XML remarks of `LinuxPlatform.cs`, the `Wayland/` and `X11/` window and display files
 are the detailed specification. Linux implements the same contract members as macOS and Windows, within the limits of

@@ -5,26 +5,30 @@
 bounds, and samplers declared in the shader (`constexpr sampler`), which become sampler states.
 The C# side of every struct is in `src/Fuju/Graphics/Primitives.cs` (instances) and
 `src/Fuju.Apple/Metal/MetalRenderer.cs` (uniforms); `tests/Fuju.Apple.Tests/Metal/LayoutTests.cs`
-checks both against the compiled Metal library and is the model for the checks of the other ports.
+checks both against the compiled Metal library, as `tests/Fuju.Windows.Tests/Direct3D/LayoutTests.cs` and
+`tests/Fuju.Linux.Tests/Wgpu/LayoutTests.cs` do for their ports.
 
-Two ports exist and implement everything below: HLSL for Direct3D 11 (`../hlsl/Fuju.hlsl`,
-`src/Fuju.Windows/Direct3D/D3D11Renderer.cs`) and WGSL for wgpu on Linux (`../wgsl/Fuju.wgsl` with two
-data access files, `src/Fuju.Linux/Wgpu/WgpuRenderer.cs`). `../wgsl/README.md` lists, line by line, where
-the WGSL differs from this file and why; read it before porting to another WGSL or GLSL target (the web).
+Three ports exist and implement everything below: HLSL for Direct3D 11 (`../hlsl/Fuju.hlsl`,
+`src/Fuju.Windows/Direct3D/D3D11Renderer.cs`), WGSL for wgpu on Linux and Android (`../wgsl/Fuju.wgsl` with two
+data access files, `src/Shared/Wgpu/WgpuRenderer.cs`), and WGSL for the web's WebGPU renderer (`../wgsl/web/`,
+`src/Fuju.Web/Graphics/WebGpu/`), which `tools/web/GenerateShaders.cs` also translates to GLSL ES for its WebGL 2
+renderer (`src/Fuju.Web/Graphics/WebGl/`). `../wgsl/README.md` lists, line by line, where the wgpu WGSL differs from
+this file and why; read it before porting to another target.
 
-## What changed in the shared contract
+## The shared contract
 
-- `PrimitiveKind` has four new members: `Shadow = 2`, `Underline = 3`, `PolySprite = 4`, `Layer = 5`.
-  `Quad = 0` and `MonoSprite = 1` are unchanged. Within one draw order the kinds draw in the order
-  Shadow, Quad, Underline, MonoSprite, PolySprite, Layer. A renderer that does not draw a kind may
-  skip its batches; the scene is still correct for the kinds it draws.
-- `Batch` has a new `Layer` property; `Scene.Layers` lists each layer's batch range. A scene without
+- `PrimitiveKind` has `Quad = 0`, `MonoSprite = 1`, `Shadow = 2`, `Underline = 3`, `PolySprite = 4`, `Layer = 5`
+  and `Path = 6` (see "Paths" below). Within one draw order the kinds draw in the order Shadow, Quad, Underline,
+  MonoSprite, PolySprite, Layer, Path. A renderer that does not draw a kind may skip its batches; the scene is still
+  correct for the kinds it draws.
+- `Batch` has a `Layer` property; `Scene.Layers` lists each layer's batch range. A scene without
   layers has exactly one entry, holding every batch, so a renderer that draws `Scene.Batches` in order
-  draws such scenes as before.
-- New instance arrays: `Scene.Shadows`, `Scene.Underlines`, `Scene.PolySprites`, `Scene.LayerComposites`.
-- `Quad` and `MonoSprite` keep their layouts. The reserved word at offset 8 of `Quad` and at offset 12
-  of `MonoSprite` now carries the layer index (C# `internal`); shaders must keep ignoring it.
-- `TextureFormat.Rgba8Premultiplied` (new): stored exactly like `Rgba8` (DXGI `R8G8B8A8_UNORM`).
+  draws such scenes whole.
+- The instance arrays besides `Scene.Quads` and `Scene.MonoSprites`: `Scene.Shadows`, `Scene.Underlines`,
+  `Scene.PolySprites`, `Scene.LayerComposites`.
+- The word at offset 8 of `Quad` and at offset 12 of `MonoSprite` carries the layer index (C# `internal`); shaders
+  ignore it.
+- `TextureFormat.Rgba8Premultiplied`: stored exactly like `Rgba8` (DXGI `R8G8B8A8_UNORM`).
 - `IRenderer.SupportsMipmaps` (default `false`) and `IRenderer.CreateTexture(size, format, mipmapped)`
   (default: throws `NotSupportedException` when `mipmapped`). A renderer that supports them creates a full
   chain and regenerates the smaller levels after updates (D3D11: `GenerateMips` on a texture created with
@@ -32,9 +36,9 @@ the WGSL differs from this file and why; read it before porting to another WGSL 
 - `IRenderer.RenderToPixels` targets must be readable by shaders when the scene's layer zero has a
   backdrop blur (`Scene.Layers[0].HasBackdrop`).
 
-A renderer that does not implement them yet keeps the core working: images fall back to textures
-without mipmaps, and scenes contain the new kinds only when an application paints them. Metal, Direct3D 11
-and wgpu implement all of them.
+A renderer that does not implement them keeps the core working: images fall back to textures
+without mipmaps, and scenes contain shadows, underlines, colour sprites and layers only when an application paints
+them. Metal, Direct3D 11, wgpu and the web's renderers implement all of them.
 
 ## Structs (byte offsets; every `float4` starts at a multiple of 16)
 
@@ -44,7 +48,7 @@ and wgpu implement all of them.
 | `Underline` | 64 | 0 `order`, 4 `clip`, 8 `wavy` u32, 12 layer, 16 `bounds` f4, 32 `color` f4, 48 `thickness`, 52 `amplitude`, 56 `wavelength`, 60 reserved |
 | `PolySprite` | 96 | 0 `order`, 4 `clip`, 8 `texture` u32, 12 layer, 16 `bounds` f4, 32 `source` f4 (texels), 48 `corner_radii` f4, 64 `tint` f4, 80 `nearest` u32, 84..95 reserved |
 | `LayerComposite` | 80 | 0 `order`, 4 `clip`, 8 layer, 12 `source` u32 (layer index), 16 `bounds` f4, 32 `corner_radii` f4, 48 `content_bounds` f4, 64 `opacity`, 68 `backdrop_sigma`, 72 `flags` u32 (1 shape, 2 backdrop), 76 reserved |
-| `Uniforms` | 32 | 0 `viewport` f2, 8 `clip_count` u32, 12 reserved, 16 `origin` f2 (new), 24 reserved f2 |
+| `Uniforms` | 32 | 0 `viewport` f2, 8 `clip_count` u32, 12 reserved, 16 `origin` f2, 24 reserved f2 |
 | `CompositeUniforms` | 48 | 0 `content_rect` f4, 16 `backdrop_rect` f4 (x, y, texels per pixel scale in z), 32 `backdrop_size` f2, 40 reserved |
 | `BlurUniforms` | 560 | 0 `source_offset` f2, 8 `source_scale` f2, 16 `inverse_source_size` f2, 24 `direction` f2, 32 `tap_count` u32, 36..47 reserved, 48 `taps` f4[32] (x offset, y weight) |
 
@@ -55,7 +59,7 @@ reserved members explicitly. WGSL uniform arrays need a 16-byte stride, which `t
 
 | Vertex | Fragment | Blending | Inputs |
 |---|---|---|---|
-| `quad_vertex` | `quad_fragment` | One / OneMinusSrcAlpha | unchanged, except: `to_clip_space` subtracts `uniforms.origin`, and the fragment stage adds it back (`window_point`), so it now reads `Uniforms` too |
+| `quad_vertex` | `quad_fragment` | One / OneMinusSrcAlpha | quads, clips, uniforms: `to_clip_space` subtracts `uniforms.origin`, and the fragment stage adds it back (`window_point`), so it reads `Uniforms` too |
 | `mono_sprite_vertex` | `mono_sprite_fragment` | same | as above |
 | `shadow_vertex` | `shadow_fragment` | same | shadows (t0/b0), clips, uniforms |
 | `underline_vertex` | `underline_fragment` | same | underlines, clips, uniforms |
@@ -184,10 +188,7 @@ shrunk, recreated empty on a reset. Once a scene has a path the coverage texture
 (outside the damage) still binds a valid texture. Nothing of this allocates once warm.
 
 `src/Fuju.Testing/Rendering/SoftwareRenderer.cs` rasterises the same layout sample by sample (points snapped to
-1/256 of a texel, the top-left rule, 8-bit storage per sample and at the resolve) and is the reference:
-`tests/Fuju.Testing.Gpu.Tests` (`SoftwareVersusGpuTests`, case `path`) compares a GPU renderer with it to within one
-level, and each renderer's `PathRenderingTests` compares windows of icons and of colour paths
-(`tests/Shared/ControlPixels/ColorPathSamples.cs`) with it.
+1/256 of a texel, the top-left rule, 8-bit storage per sample and at the resolve).
 
 # Transforms in clip entries
 
@@ -202,12 +203,12 @@ shading changes. A fragment stage that reads the primitive again maps it again, 
 varying carries when its transform is not the identity (`transform_clip`, 0 otherwise). A mono sprite whose transform
 is not a translation by whole pixels (`keeps_texels`) is filtered: four texel reads at the position clamped to the
 centres of the source's edge texels (`sample_mask`), so no atlas neighbour is read with any weight; otherwise it is read
-texel for texel as before. The software renderer does the same (`SoftwareRenderer.Mapped`, `TextureEntry.Sample1`).
-Tests: each renderer's `LayoutTests` (the struct), and the `transform` reference scene of `SoftwareVersusGpuTests`.
+texel for texel. The software renderer does the same (`SoftwareRenderer.Mapped`, `TextureEntry.Sample1`).
+The `LayoutTests` of Metal, Direct3D 11 and wgpu check the struct.
 
 # Transparent surfaces (popups, transparent windows, materials)
 
-No shader changes. A window or popup whose surface has alpha is cleared with the clear colour the
+The shaders are the same. A window or popup whose surface has alpha is cleared with the clear colour the
 core passes to `Render` (`Color.Transparent` for popups and for windows with a backdrop), premultiplied
 as for every clear, and drawn exactly as an opaque one; what changes is only how the surface is
 created, so that the compositor uses its alpha:
@@ -225,8 +226,8 @@ created, so that the compositor uses its alpha:
 
 ## System materials behind popups
 
-Still no shader changes. A window or popup states, per system, which of that system's materials it wants
-(`Backdrop`, with a `Windows`, `MacOS` and `Linux` part; `Window.Backdrop`, `PopupOptions.Backdrop`); each platform reads
+The shaders are the same here too. A window or popup states, per system, which of that system's materials it wants
+(`Backdrop`, with a `Windows`, `MacOS`, `Linux` and `IOS` part; `Window.Backdrop`, `PopupOptions.Backdrop`); each platform reads
 only its own part, and one with nothing stated for it shows the solid colour. A popup whose options ask for a material gets, from the platform,
 something behind its surface that the renderer never sees, and the core simply does not paint the content root's
 background there (`MaterialSupport.Full`), or paints the acrylic tint at its luminosity opacity over a bare blur
@@ -242,27 +243,25 @@ background there (`MaterialSupport.Full`), or paints the acrylic tint at its lum
   the platform gives it (`ext_background_effect_surface_v1.set_blur_region`), or behind the X11 window
   (`_KDE_NET_WM_BLUR_BEHIND_REGION`). The surface must keep premultiplied alpha, as for any transparent surface.
 
-# Retained scenes: what the scene now guarantees, and what renderers keep between frames
+# Retained scenes: what the scene guarantees, and what renderers keep between frames
 
-No struct, kind or shader changes. What changed is how the core builds a scene, and nothing a renderer reads has a
-new meaning:
+How the core builds a scene (retained per node, with off-screen ranges left out) gives nothing a renderer reads a
+meaning of its own:
 
 - **Orders.** Each node's range is placed in a draw-order space of its own and placed in its parent's as a summary
   (see `Scene.BeginSpace`/`EndSpace`); `Finish` adds the spaces' offsets up, so `Order` in the arrays a renderer reads
-  is, as before, an order within the primitive's layer, and the rule a renderer relies on is unchanged: draw each layer's
-  batches in order; within a batch, primitives in array order. Orders are no longer the smallest possible (a child's
-  range is placed as a few rectangles, not primitive by primitive), so a scene may have more distinct orders than
-  before, never fewer batches than it needs; the cards benchmark still draws in 3 batches.
+  is an order within the primitive's layer, and the rule a renderer relies on is: draw each layer's batches in order;
+  within a batch, primitives in array order. Orders are not the smallest possible (a child's range is placed as a few
+  rectangles, not primitive by primitive), so a scene may have more distinct orders than its primitives need.
 - **Off-screen ranges are left out.** A node's range that nothing of can be seen is not in the scene at all (neither
   among the culled primitives), so a renderer sees fewer primitives for long scrolled content.
-- **Layers that only fade** and hold nothing overlapping are no longer layers: their primitives come with their alpha
+- **Layers that only fade** and hold nothing overlapping are not layers: their primitives come with their alpha
   multiplied by the group's opacity (in `Scene.Quads` etc.; the colours of a `Quad`'s border and background, a sprite's
   colour or tint). A renderer sees fewer `LayerComposite`s and offscreen passes, nothing else.
 - **What stays on the GPU between frames: textures only.** Every renderer uploads the frame's instance arrays and clip
-  table in full each frame, as before. Measured on the cards window (`render.cards-instance-copy`: 1,885 primitives,
-  132 KB of instance data and clips at scale 2 on macOS, 123 KB on Windows): copying them takes 1.8 microseconds on
-  Apple silicon (where it is the whole upload: a `memcpy` into a shared `MTLBuffer` of the frame in flight) and 2.0 on the
-  Windows machine's x64 CPU, against 75 to 840 microseconds for the frame that produced them; keeping unchanged instances on the GPU would need the scene to report which
+  table in full each frame. Copying them costs microseconds for a window of a couple of thousand primitives (on Apple
+  silicon it is the whole upload: a `memcpy` into a shared `MTLBuffer` of the frame in flight), against tens to
+  hundreds for the frame that produced them; keeping unchanged instances on the GPU would need the scene to report which
   array spans changed since each of the three frames in flight (the arrays are rebuilt each frame, so even an unchanged
   range moves in them when anything before it changes length), and comparing them costs what copying does. Direct3D 11
   (`Map(WRITE_DISCARD)` into a dynamic buffer) and wgpu (`queue.writeBuffer`) are the same copy plus the transfer to
@@ -302,8 +301,7 @@ must:
 1. Move to a new device by itself, recreating its swap chain or surface configuration, pipelines, buffers and offscreen
    targets as it needs them.
 2. Recreate **every texture it handed out under the same `TextureId`**, with the same size, format and mipmaps, and
-   **undefined contents**. It keeps no copy of any texture (Direct3D 11's renderer used to keep one of every texture in
-   system memory, as many bytes again as its textures; it no longer does).
+   **undefined contents**. It keeps no copy of any texture.
 3. Have its platform call `IWindowEvents.OnRendererReset()` for each window it serves (once per loss). It may do so from
    inside `Render`; the core only notes it. The frame in which the loss was found may be dropped.
 
@@ -319,6 +317,6 @@ is replayed: the last scene's sprites point at forgotten slots). A cache that ke
 - Metal: Apple silicon does not lose its device; nothing is reported. `MetalRenderer.SimulateContentsLoss` replaces
   every texture with an empty one for the tests.
 - wgpu: `device.lost` with a reason other than `Destroyed`: request a new adapter and device, reconfigure the surface,
-  recreate pipelines, buffers and every texture empty under its identifier, then report the reset (see the Linux
-  renderer).
+  recreate pipelines, buffers and every texture empty under its identifier, then report the reset
+  (`src/Shared/Wgpu/WgpuRenderer.Reset.cs`).
 - Fuju.Testing: `TestWindow.SimulateRendererReset` fills every texture with 0xCD and reports the reset.

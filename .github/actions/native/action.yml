@@ -1,8 +1,8 @@
 name: Native library
 description: >
   Builds Fuju's native library for one target and its -notext variant (native/build.sh) into native/out/, on macOS also
-  the -images variant the tests link (tests/Fuju.Native.Tests), or restores them from the cache when nothing they are
-  built from has changed.
+  the -images variant (the macOS set plus the Linux image decoders), or restores them from the cache when nothing they
+  are built from has changed.
 inputs:
   target:
     description: The Rust target, such as x86_64-unknown-linux-gnu.

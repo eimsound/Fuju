@@ -30,3 +30,7 @@ expects.
 `ext-background-effect-v1.xml` was downloaded from the wayland-protocols 1.50 tag (`staging/ext-background-effect/`
 on freedesktop.org's GitLab). Do not replace it with the 1.45 release, where the protocol first appeared: there
 `capability.blur` has the value 0, which is useless in a bit field (fixed by merge request !424, released in 1.46).
+
+`test/` holds copies of the protocols the Linux tests use to drive a compositor (`input-method-unstable-v2.xml`,
+`virtual-keyboard-unstable-v1.xml`, `wlr-virtual-pointer-unstable-v1.xml`); `tests/Fuju.Linux.Tests/Windowing/Injector`
+builds them into its injector. They are not generated into the platform.

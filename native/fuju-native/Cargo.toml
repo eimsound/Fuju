@@ -22,7 +22,7 @@ wgpu = ["dep:wgpu-native"]
 
 # HarfRust's C API (hr.h) with Skrifa-backed glyph outline export (hr-draw.h).
 harfrust = ["dep:harfrust_capi"]
-# Adds colour glyph paint export (hr-paint.h: COLRv0/v1, CBDT, sbix, SVG images). In the linux set; see README.md.
+# Adds colour glyph paint export (hr-paint.h: COLRv0/v1, CBDT, sbix, SVG images). In the linux, android and web sets; see README.md.
 harfrust-paint = ["harfrust", "harfrust_capi/paint"]
 
 # AccessKit's C API with the target's platform adapter.

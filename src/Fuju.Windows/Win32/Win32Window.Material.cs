@@ -9,7 +9,7 @@ namespace Fuju.Windows.Win32;
 /// <para>
 /// <b>Mechanism.</b> WinUI 3 gives a windowed menu its acrylic through a system visual that carries the brush of a
 /// <c>DesktopAcrylicController</c>, clipped to the content's rounded corners and moved with the popup's animations
-/// (<c>docs/design-notes/popup-system-backdrop.md</c>, <c>CPopup::ApplyRootRoundedCornerClipToSystemBackdrop</c>). That
+/// (<c>CPopup::ApplyRootRoundedCornerClipToSystemBackdrop</c>). That
 /// controller belongs to the Windows App SDK; the window-level system backdrop (<c>DWMSBT_TRANSIENTWINDOW</c>) covers the
 /// whole window, margin and all, and draws its inactive fallback on a window that is never activated, as a popup is.
 /// So this does what the controller does inside the system compositor, with documented API: a

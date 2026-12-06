@@ -44,7 +44,8 @@ dotnet run --project Hello/Hello
 The application's project uses the project SDK `Fuju.Sdk`, which references `Fuju`, `Fuju.Fluent`, the package of the
 system the build targets and Fuju's native library: an application adds none of them itself.
 `dotnet publish -p:FujuPackage=true` makes the system's kind of application: a `.app` on macOS, one executable on
-Windows, a tarball with a desktop entry and a Flatpak manifest on Linux.
+Windows, a tarball with a desktop entry and a Flatpak manifest on Linux, a static site for the web; on iOS and Android
+the workload's own publishing makes the application.
 
 | Package | What it is |
 |---|---|

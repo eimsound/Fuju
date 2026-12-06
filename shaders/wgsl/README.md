@@ -45,7 +45,7 @@ constants and formulas. What differs:
 | BGRA8 layer and blur textures | RGBA8Unorm, whatever the surface's format | Pipelines are made per target format; one fixed format for pooled targets keeps that to the surface's format plus one. |
 | `generateMipmapsForTexture` | `downsample_fragment` with scale 2 and one tap, one render pass per level | wgpu has no built-in mipmap generation. The 2 x 2 box ignores the last row or column of an odd-sized level. |
 | Load action DontCare for the blur and downsampling targets | Clear | WebGPU has no "don't care" load operation; every texel is written anyway. |
-| None | `yuv_fragment`, `chroma_texture` (group 1, binding 2) and `WgpuPipeline.Yuv` | Video textures (`VideoTexture`) exist only on this renderer: macOS and Windows show video through their own GPU surfaces. NV12 planes become RGB in one full-screen pass per frame, the matrix in `BlurUniforms.taps`. |
+| None | `yuv_fragment`, `chroma_texture` (group 1, binding 2) and `WgpuPipeline.Yuv` | Video textures (`VideoTexture`) are drawn by this renderer and the web's, not by Metal or Direct3D 11. NV12 planes become RGB in one full-screen pass per frame, the matrix in `BlurUniforms.taps`. |
 | `fill_fragment` reads one `float4` at buffer 3 | `fill_fragment` returns `blur.taps[0]`, with the blur passes' bind groups (`WgpuPipeline.Fill`) | No bind group layout of its own for one colour; the fill is a full-screen pass like theirs. |
 
 ### Paths (shaders/metal/PORTING.md, "Paths")

@@ -29,8 +29,8 @@
       FujuSvgText=false   links the library built without SVG <text> support (features without resvg-text, in
                           out/variants/<target>-notext/, made by build.sh <target> notext); about 1.2 to 1.4 MB less for an application that uses SVG,
                           nothing for one that does not. Default true: SVG text is rendered.
-      FujuNativeVariant   another variant directory, out/variants/<target>-<variant>/ (the tests link "images",
-                          the macOS set plus the Linux image decoders, to test those bindings on macOS).
+      FujuNativeVariant   another variant directory, out/variants/<target>-<variant>/ (CI builds "images" on macOS:
+                          the macOS set plus the Linux image decoders).
 
     JIT runs (dotnet run, dotnet test, dotnet watch) cannot link a static library, so for them the archive is
     linked once into a shared library next to the program (libfuju_native.dylib with clang on macOS,
