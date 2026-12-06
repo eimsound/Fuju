@@ -1635,13 +1635,8 @@ public sealed unsafe partial class MetalRenderer : IRenderer
         ref readonly LayerComposite composite = ref scene.LayerComposites[index];
         if ((composite.Flags & LayerComposite.PathMaskFlag) != 0)
         {
-            int source = (int)composite.Source;
-            uint maskId = (uint)source < (uint)scene.Layers.Length ? scene.Layers[source].Mask : 0;
-            int maskIndex = (int)maskId - 1;
-            int maskLayer = (uint)maskIndex < (uint)_pathLayout.MaskCount ? _pathLayout.MaskLayers[maskIndex] : -1;
-            if (maskLayer < 0)
+            if (!_pathLayout.TryGetMask(scene, composite, out Point maskOffset, out int maskLayer))
                 return;
-            Point maskOffset = _pathLayout.MaskOffsets[maskIndex];
             values.MaskOffsetX = maskOffset.X;
             values.MaskOffsetY = maskOffset.Y;
             values.MaskLayer = (uint)maskLayer;

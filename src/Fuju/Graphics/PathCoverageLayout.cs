@@ -98,6 +98,29 @@ public sealed class PathCoverageLayout
     /// <summary>The number of layer masks laid out: every mask of <see cref="Scene.LayerMasks"/>.</summary>
     public int MaskCount { get; private set; }
 
+    /// <summary>
+    /// Where the path mask of a composite with <see cref="LayerComposite.PathMaskFlag"/> lies in the coverage texture:
+    /// the offset from a target pixel to its texel and the texture's layer.
+    /// </summary>
+    /// <returns><see langword="false"/> if the mask was left out, in which case nothing of the composite shows.</returns>
+    public bool TryGetMask(Scene scene, in LayerComposite composite, out Point offset, out int layer)
+    {
+        ArgumentNullException.ThrowIfNull(scene);
+        uint source = composite.Source;
+        uint mask = source < (uint)scene.Layers.Length ? scene.Layers[(int)source].Mask : 0;
+        int index = (int)mask - 1;
+        if ((uint)index >= (uint)MaskCount || _maskLayers[index] < 0)
+        {
+            offset = default;
+            layer = -1;
+            return false;
+        }
+
+        offset = _maskOffsets[index];
+        layer = _maskLayers[index];
+        return true;
+    }
+
     /// <summary>The points of every draw's triangles, in texels of the coverage texture.</summary>
     public ReadOnlySpan<Point> Vertices => _vertices.AsSpan(0, _vertexCount);
 

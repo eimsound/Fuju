@@ -1120,6 +1120,7 @@ What a renderer needs to draw a scene's paths (see `Graphics.PathFill`) into tex
 
 **Methods**
 
+- `bool TryGetMask(Scene scene, in LayerComposite composite, out Point offset, out int layer)`: Where the path mask of a composite with `LayerComposite.PathMaskFlag` lies in the coverage texture: the offset from a target pixel to its texel and the texture's layer.
 - `void Build(Scene scene, PixelSize surface, int maxTextureSize, ReadOnlySpan<PixelRect> damage = default)`: Lays out the paths of a finished scene.
 - `void WriteOffsets(Span<byte> paths)`: Writes the layers and offsets into a renderer's copy of `Scene.PathFills`, as its bytes: the three last words of each path (see `Graphics.PathFill`).
 

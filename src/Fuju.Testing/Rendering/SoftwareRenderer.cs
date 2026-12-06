@@ -1384,12 +1384,13 @@ public sealed class SoftwareRenderer : IRenderer
         if (!Cover(pass, loX, loY, hiX, hiY, clipBounds, out int x0, out int y0, out int x1, out int y1))
             return;
         bool rounded = clipIndex != 0 && Shading.HasRadii(clip.CornerRadii);
-        uint maskId = pathMask && (uint)source < (uint)scene.Layers.Length ? scene.Layers[source].Mask : 0;
-        int maskIndex = (int)maskId - 1;
-        int maskLayer = pathMask && (uint)maskIndex < (uint)_pathLayout.MaskCount ? _pathLayout.MaskLayers[maskIndex] : -1;
-        if (pathMask && (maskLayer < 0 || _pathCoverageWidth <= 0 || _pathCoverageHeight <= 0))
+        Point maskOffset = default;
+        int maskLayer = 0;
+        if (pathMask && (!_pathLayout.TryGetMask(scene, composite, out maskOffset, out maskLayer) ||
+                         _pathCoverageWidth <= 0 || _pathCoverageHeight <= 0))
+        {
             return;
-        Point maskOffset = pathMask ? _pathLayout.MaskOffsets[maskIndex] : default;
+        }
         int lastMaskX = _pathCoverageWidth - 1, lastMaskY = _pathCoverageHeight - 1;
 
         for (int y = y0; y < y1; y++)

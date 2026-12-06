@@ -1209,19 +1209,12 @@ internal sealed unsafe partial class WebGlRenderer : IRenderer
         if (content.IsEmpty && !backdrop)
             return;
 
-        float maskOffsetX = 0, maskOffsetY = 0;
-        uint maskLayer = 0;
-        if ((composite.Flags & LayerComposite.PathMaskFlag) != 0)
+        Point maskOffset = default;
+        int maskLayer = 0;
+        if ((composite.Flags & LayerComposite.PathMaskFlag) != 0 &&
+            !_pathLayout.TryGetMask(scene, composite, out maskOffset, out maskLayer))
         {
-            uint maskId = (uint)source < (uint)scene.Layers.Length ? scene.Layers[source].Mask : 0;
-            int maskIndex = (int)maskId - 1;
-            int slice = (uint)maskIndex < (uint)_pathLayout.MaskCount ? _pathLayout.MaskLayers[maskIndex] : -1;
-            if (slice < 0)
-                return;
-            Point offset = _pathLayout.MaskOffsets[maskIndex];
-            maskOffsetX = offset.X;
-            maskOffsetY = offset.Y;
-            maskLayer = (uint)slice;
+            return;
         }
 
         Shaders.CompositeUniforms values = new()
@@ -1233,9 +1226,9 @@ internal sealed unsafe partial class WebGlRenderer : IRenderer
             BackdropScale = 1,
             BackdropWidth = 1,
             BackdropHeight = 1,
-            MaskOffsetX = maskOffsetX,
-            MaskOffsetY = maskOffsetY,
-            MaskLayer = maskLayer,
+            MaskOffsetX = maskOffset.X,
+            MaskOffsetY = maskOffset.Y,
+            MaskLayer = (uint)maskLayer,
             FlipY = 1,
         };
 
