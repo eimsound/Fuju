@@ -11,15 +11,26 @@ inclusion is licensed under its terms, without additional terms or conditions. S
 the licence covers the whole repository.
 
 Two GitHub Actions workflows build, verify and release Fuju, and they are how it is built: what runs there is what
-counts. `.github/workflows/build.yml` runs on every push to `main` and every pull request (a newer push cancels the
-older run of its branch), on GitHub-hosted runners (Linux x64 and arm64, Windows x64, macOS on Apple silicon, there in
-one job): it builds the native library (cached by what it is built
-from, `.github/actions/native`), builds the system's solution from the build output of the last run on `main` (only what
-changed is compiled again, `.github/actions/build-cache`), runs its tests under the JIT and the core's tests as a Native
-AOT executable, and runs the system's delivery check. `.github/workflows/release.yml`, started by hand or by a version tag,
-packs every package on the system that can build it, checks the set, and publishes it to nuget.org through trusted
-publishing only when asked, and only a commit on `main` that `build.yml` passed (see "Releasing"). To run the same steps on your own machine, read the job for your system and run its steps;
-the sections below describe them. There are no git hooks.
+counts. `.github/workflows/build.yml` runs on every push to `main` and every pull request, on GitHub-hosted runners. A
+pull request's newer push cancels its older run; on `main` a run always finishes, and of the pushes made meanwhile only
+the newest waits to run after it. Each job builds the native library (cached by what it is built from,
+`.github/actions/native`) and starts from the build output of the last run on `main` (only what changed is compiled
+again, `.github/actions/build-cache`):
+
+- **Linux** (x64 and arm64, in a Fedora container) and **Windows** (x64), each in five jobs: the core's tests under the
+  JIT, the platform's tests, the other test projects of the system's solution, the core's tests as a Native AOT
+  executable, and the system's delivery check. On Linux x64 the core's tests run a second time with culture data on,
+  under a German locale (`LANG=de_DE.UTF-8`, `FUJU_TESTS_EXPECTED_CULTURE=de-DE`).
+- **macOS** (Apple silicon), in one job: the solution's tests under the JIT except the core's, which run as a Native
+  AOT executable, and the delivery check.
+- **iOS** and **Android**: the system's solution is built and the delivery check run.
+- **The web** (`browser-wasm`): `Fuju.Web` is built, `Fuju.Web.Tests` run, and the delivery check runs with the
+  Chromium of Playwright, through uv.
+
+`.github/workflows/release.yml`, started by hand or by a version tag, packs every package on the system that can build
+it, checks the set, and publishes it to nuget.org through trusted publishing only when asked, and only a commit on
+`main` that `build.yml` passed (see "Releasing"). To run the same steps on your own machine, read the job for your
+system and run its steps; the sections below describe them. There are no git hooks.
 
 ## Prerequisites
 
@@ -44,13 +55,16 @@ A Windows 11 machine with:
   and Native AOT links with it);
 - the Windows SDK 10.0.26100 (`fxc` compiles the HLSL at build time).
 
-### iOS and Android
+### iOS, Android and the web
 
 - **iOS** (on macOS): the `ios` workload (`dotnet workload install ios`), Xcode with an iOS Simulator runtime, and the
   Rust targets `aarch64-apple-ios` and `aarch64-apple-ios-sim`.
 - **Android** (on macOS or Linux): the `android` workload (`dotnet workload install android`), the Android SDK with
   the NDK and an emulator or a device (`ANDROID_HOME`), and the Rust targets `aarch64-linux-android` (and
   `x86_64-linux-android` for an x64 emulator).
+- **The web** (on any of the three): the `wasm-tools` workload (`dotnet workload install wasm-tools`), the Rust target
+  `wasm32-unknown-emscripten`, and `llvm-ar` (from LLVM, or from the workload's Emscripten pack). The delivery
+  script's browser steps need uv and Playwright's Chromium (see "Packaging and the end-to-end scripts").
 
 ## Building
 
@@ -60,8 +74,8 @@ Each solution contains only what can be built on its system:
 
 | Solution | Where | Contents |
 |---|---|---|
-| `Fuju.slnx` | macOS | The core, `Fuju.Apple`, the generators, `Fuju.Testing`, `Fuju.Icons.Fluent`, `Fuju.Sdk`, `Fuju.Templates`, `Fuju.Native`, the Gallery, and every test project that runs on macOS |
-| `Fuju.Windows.slnx` | Windows | The core, `Fuju.Windows`, the same shared projects and tests, `Fuju.Windows.Tests`. Nothing in it needs macOS |
+| `Fuju.slnx` | macOS | The core, `Fuju.Fluent`, `Fuju.Apple`, the generators, `Fuju.Testing`, `Fuju.Icons.Fluent`, `Fuju.Sdk`, `Fuju.Templates`, `Fuju.Native`, `Fuju.Web`, the Gallery, and every test project that runs on macOS (`Fuju.Apple.Tests` and `Fuju.Web.Tests` among them) |
+| `Fuju.Windows.slnx` | Windows | The core, `Fuju.Windows`, the same shared projects (`Fuju.Web` among them), the Gallery and tests, `Fuju.Windows.Tests`. Nothing in it needs macOS |
 | `Fuju.Linux.slnx` | Linux | The core, `Fuju.Linux`, the same shared projects, the Gallery, `Fuju.Linux.Tests`, `Fuju.Native.Tests`, and `Fuju.Web` with its tests (`Fuju.Web.Tests`, which need no browser) |
 | `Fuju.iOS.slnx` | macOS | The core, `Fuju.Fluent`, the generators, `Fuju.iOS` and `Fuju.Native` |
 | `Fuju.Android.slnx` | macOS or Linux | The core, `Fuju.Fluent`, the generators, `Fuju.Android` and `Fuju.Native` |
@@ -77,7 +91,8 @@ checkout has none**.
 
 - **What needs it.** Every project that imports a platform's build file (the samples, the platform test suites) stops with the build command when the library is missing. On macOS and Windows that holds
   while accessibility is on, which is the default (`FujuNativeRequired`, set in `src/Fuju/build/Fuju.targets`); on
-  Linux always. `tests/Fuju.Tests` does not need it.
+  Linux and Android always, and on the web unless `FujuNativeEnabled` is `false` (`Fuju.Android.targets`,
+  `Fuju.Web.targets`). `tests/Fuju.Tests` does not need it.
 - **Building it.** Build the library for each target you need:
 
 ```sh
@@ -87,6 +102,7 @@ sh native/build.sh x86_64-unknown-linux-gnu      # Linux x64
 sh native/build.sh x86_64-pc-windows-msvc        # Windows
 sh native/build.sh aarch64-apple-ios-sim         # the iOS Simulator (aarch64-apple-ios for a device)
 sh native/build.sh aarch64-linux-android         # Android arm64 (x86_64-linux-android for an x64 emulator)
+sh native/build.sh wasm32-unknown-emscripten     # the web
 sh native/tests/run.sh aarch64-apple-darwin      # link a C program against it and call every component
 ```
 
@@ -123,8 +139,9 @@ xcodebuild -downloadComponent MetalToolchain
 
 Tests are MSTest. Every test project except the generators' runs both under the JIT (`dotnet test`) and inside a
 Native AOT executable, which is the form that ships. A change is not tested until both pass on every system it
-touches. CI runs the core's tests (`tests/Fuju.Tests`) as a Native AOT executable on every system and under the JIT on
-Linux and Windows, and the other test projects under the JIT only.
+touches. CI runs the core's tests (`tests/Fuju.Tests`) as a Native AOT executable on macOS, Windows and Linux and
+under the JIT on Linux and Windows (on Linux x64 also under a German locale), and the other test projects under the
+JIT only.
 
 ### On macOS
 
@@ -149,8 +166,8 @@ artifacts/publish/Fuju.Tests/release_osx-arm64/Fuju.Tests --filter "FullyQualifi
 **Run it from inside the repository**, where the publish put it; do not copy it elsewhere:
 - `Fuju.Tests` reads its data (the Unicode conformance files and the PNG corpora) from `data/` next to the executable,
   which the publish copies there.
-- Other suites find the repository by walking up from the executable to `Fuju.slnx`: the documentation examples and
-  the packaging tests.
+- Other suites find the repository by walking up from the executable: the documentation examples to the directory
+  that holds `docs/guide` and `tests/Fuju.Docs.Tests`, the packaging tests and `Fuju.Web.Tests` to `Fuju.slnx`.
 
 ### On Windows
 
@@ -184,15 +201,16 @@ sh tools/docs/snippets.sh --check    # fail, naming each page, if a block differ
 dotnet test --project tests/Fuju.Docs.Tests   # everything: the snippet check and the examples themselves
 ```
 
-Both forms of `snippets.sh` run only `SnippetTests.EveryPageMatchesItsSources`. Edit the source, never the block in
+Both forms of `snippets.sh` run only `SnippetTests` (its one test, `EveryPageMatchesItsSources`). Edit the source, never the block in
 the page.
 
 ### Packaging and the end-to-end scripts
 
 `tests/Fuju.Packaging.Tests` evaluates the build files with MSBuild. It checks the platform rule, the SDK's
-references, what is packable, the versions, the publish defaults and the testing switch, the x64 baseline, the
-Windows manifest, the template, the licence and notices, and who may see the core's internals. It runs on every
-system.
+references (desktop, mobile, web and a third-party platform package), what is packable, the versions, the publish
+defaults and the testing switch, the x64 baseline, the Windows manifest, where each platform takes the native library
+from, the Linux package (application id, icons, Flatpak manifest, desktop entry), document types, the templates, the
+licence and notices, and who may see the core's internals. It runs on every system.
 
 The scripts in `tools/delivery/` pack the packages an application on the system uses, create an application from the
 template outside the repository and build, test, publish, package and launch it. Run them when you change build files,
@@ -242,8 +260,9 @@ primitive kind, or a change to an existing one, touches every renderer at once:
   - Add it to `Scene`: insertion, ordering, culling, batching and retained-paint replay.
   - Record the layout and the entry points in `shaders/metal/PORTING.md`.
 - **Implement it in every shader and renderer.** `shaders/metal/Fuju.metal` first (it is written to port line by
-  line), then `shaders/hlsl/Fuju.hlsl` and `shaders/wgsl/`, recording every place the WGSL differs in
-  `shaders/wgsl/README.md`. Then the Metal, Direct3D 11 and wgpu renderers.
+  line), then `shaders/hlsl/Fuju.hlsl`, `shaders/wgsl/` and the web's `shaders/wgsl/web/` (from which
+  `tools/web/GenerateShaders.cs` generates `src/Fuju.Web/Graphics/Shaders.g.cs`), recording every place the WGSL differs
+  in `shaders/wgsl/README.md`. Then the Metal, Direct3D 11, wgpu, WebGPU and WebGL 2 renderers.
 - **Port it to `SoftwareRenderer`** in `src/Fuju.Testing/Rendering/` (`Shading.cs`). Fuju.Testing's captures depend on
   it.
 - **Test it.**
@@ -276,9 +295,9 @@ nuget.org (its header says how the version is worked out and how a run started b
 
 - **Only a commit on `main` that CI passed is published.** A run that publishes (a tag, or a run by hand with
   `publish` ticked) has a job, `gate`, that the publishing job needs: it fails unless the commit is `main` or an
-  ancestor of it and "Build and test" (`build.yml`) has a successful run for exactly that commit. A newer push cancels
-  the older run of its branch, so a commit superseded before its run finished has none: tag the commit whose run
-  passed. A run by hand without `publish` packs and checks any commit, ungated.
+  ancestor of it and "Build and test" (`build.yml`) has a successful run for exactly that commit. Of the pushes to
+  `main` made while a run is going, only the newest is run after it, so a commit superseded meanwhile has no run: tag
+  the commit whose run passed. A run by hand without `publish` packs and checks any commit, ungated.
 
 Before tagging:
 
@@ -308,8 +327,8 @@ that part.
 | Rule | How it is enforced |
 |---|---|
 | One target framework, `net11.0` | Set in `Directory.Build.props`. Nothing fails if a project sets another: reviewers check it |
-| No packages beyond those already referenced | Not checked: reviewers check it. The only package references are the compiler in the generators and their tests, and the test SDK in `global.json` |
-| No reflection; trim- and AOT-safe | `IsAotCompatible` (`Directory.Build.props`, every project, executables included, except the generators and their tests) turns on the trim and AOT analyzers, whose warnings are errors (`TreatWarningsAsErrors`). Native AOT publishes pass `--warnaserror` to ILC (`IlcTreatWarningsAsErrors` follows `TreatWarningsAsErrors`), so publishing the test executables checks the whole program. Reflection that raises no warning is not checked: reviewers check it |
+| No packages beyond those already referenced | Not checked: reviewers check it. The only package references are the compiler in the generators (`src/Fuju.Generators` and the Gallery's), the generators' tests, and the test SDK in `global.json` |
+| No reflection; trim- and AOT-safe | `IsAotCompatible` (`Directory.Build.props`, every project, executables included, except the generators (Fuju's and the Gallery's) and their tests) turns on the trim and AOT analyzers, whose warnings are errors (`TreatWarningsAsErrors`). Native AOT publishes pass `--warnaserror` to ILC (`IlcTreatWarningsAsErrors` follows `TreatWarningsAsErrors`), so publishing the test executables checks the whole program. Reflection that raises no warning is not checked: reviewers check it |
 | Warnings are errors | `TreatWarningsAsErrors` in `Directory.Build.props` |
 | XML documentation on everything public | `GenerateDocumentationFile` in every library's project, with warnings as errors (CS1591). Generated Wayland protocol bindings are exempt |
 | File-scoped namespaces | `.editorconfig` (`csharp_style_namespace_declarations = file_scoped:warning`), shown only in the editor: the build does not enforce code style. Reviewers check it |
@@ -319,19 +338,19 @@ that part.
 | Value types are plain structs, not record structs | FUJU0200. Hand-written `IEquatable<T>`, `==`/`!=` and no `ToString` override: reviewers check them |
 | Size traps | FUJU0201 (array range slicing), FUJU0203 (delegates over tuples holding references), FUJU0204 (enums through `EqualityComparer`, hashed, formatted or boxed), FUJU0205 (delegates over enums or time values), FUJU0206 (generic `ThrowIf…` over non-primitives). No analyzer for arrays or stack spans of an enum type, a `TimeSpan` field in a struct, `IReadOnlyList<T>` casts, `Math.Round` with a rounding mode, `Array.Sort(keys, items)`, `double.Parse`, or wide `ReadOnlySpan` static data |
 | Direct binding of native imports | FUJU0202 (an import whose library is not a `DirectPInvoke` item of the assembly's `build/*.targets`) |
-| Design values have a stated source | FUJU0400: durations, easings and colours written as literals in files under `Controls`, `Layout` or `Input` folders of framework assemblies. Sizes and offsets are not checked, and neither are values elsewhere: reviewers check them against `FluentTokens.md` |
+| Design values have a stated source | FUJU0400: durations, easings and colours written as literals anywhere in framework assemblies. Sizes and offsets are not checked: reviewers check them against `FluentTokens.md` |
 | An application pays only for what it uses | Not checked: reviewers check it |
 | No LINQ, formatting or allocation in per-frame paths; steady frames allocate nothing | Mechanism-level allocation tests (for example `tests/Fuju.Tests/Hosting/AllocationTests.cs`, `Input/InputAllocationTests.cs`, `Async/AsyncAllocationTests.cs`, and the renderers' `RendererBehaviourTests`). That a new per-frame path allocates nothing, and warms every call site first when tested: reviewers check it |
 | What changes the paint invalidates exactly its node, tested against a full repaint | Mechanism-level replay tests (`RetainedPaintTests`, `RetainedStyleTests`, and `ControlTestSupport.AssertSameAsFullRepaint`). Reviewers check new painting mechanisms against full repaint |
 | Layout works mirrored | Mechanism-level direction tests (`tests/Fuju.Tests/Layout/DirectionTests.cs` and container-specific RTL tests where a container arranges asymmetrically). Reviewers check it |
 | Hand-written native signatures and tables match what they call | macOS: `SignatureTests` and the other `*SignatureTests` (the Objective-C type encodings of the selectors they list, against the runtime; a selector not listed is not checked). Linux: `ProtocolTableTests` (the Wayland protocol tables, against wayland-scanner's). AccessKit: `AccessKitTests.TheBindingsMatchTheHeader` (struct sizes, the action request's offsets and some enum values, against `accesskit.h`). Shader structs: each renderer's `LayoutTests`. Every other hand-written layout, slot and signature (Win32, COM, DirectWrite, Core Text, X11, HarfRust, wgpu): reviewers check it against the headers |
-| Tests pass under the JIT and inside a Native AOT executable | CI runs the core's tests as a Native AOT executable on every system and under the JIT on Linux and Windows, and every other test project under the JIT on its systems, for every push (`.github/workflows/build.yml`) |
+| Tests pass under the JIT and inside a Native AOT executable | CI runs the core's tests as a Native AOT executable on macOS, Windows and Linux and under the JIT on Linux and Windows, and every other test project under the JIT on its systems, for every push (`.github/workflows/build.yml`). The other test projects' Native AOT form is not run by CI |
 | Every test runs and passes; zero skipped tests | CI streams each test log cleanly and fails if any test is skipped or zero tests run (`.github/actions/run-tests`, `.github/actions/core-tests`, and `.github/workflows/build.yml`) |
 | Native static library links cleanly and exercises each target's components | `.github/actions/native/action.yml` runs `sh native/tests/run.sh <target>` after building each desktop, mobile and WebAssembly target |
 | The core's internals are seen only by the framework's own tests | `InternalsAccessTests` (`Fuju.Testing` and every package an application uses get no `InternalsVisibleTo`) |
-| Third-party licences are on the allow-list and the notices are current | `LicenceTests.TheThirdPartyNoticesAreCurrent`, `TheGeneratorRejectsLicencesOutsideTheAllowList`; `ThirdPartyNotices.cs -- --check` in `e2e-macos.sh` |
+| Third-party licences are on the allow-list and the notices are current | `LicenceTests.TheThirdPartyNoticesAreCurrent`; `ThirdPartyNotices.cs -- --check` in `e2e-macos.sh`, which fails on a licence outside the allow-list |
 | Documentation examples match their sources and run | `SnippetTests.EveryPageMatchesItsSources` (`sh tools/docs/snippets.sh --check`); the other tests of `tests/Fuju.Docs.Tests` run the examples |
 | English everywhere: identifiers, comments, documentation, commit messages | Not checked: reviewers check it |
-| Only the newest OS releases; no second code path for an older one. Exception: an application must start and stay usable on Windows 10, so where Windows 10 lacks a Windows 11 capability a small fallback at the one place that needs it asks for the capability and takes the older route (`src/Fuju.Windows/Win32/SystemFallbacks.cs` lists them) | Build defaults only: `AppleMinOSVersion` 27.0 (`Sdk.props`, `Fuju.Native.targets`) and the Windows manifest's `supportedOS`. No code path for an older release: reviewers check it |
+| Only the newest OS releases; no second code path for an older one. Exception: an application must start and stay usable on Windows 10, so where Windows 10 lacks a Windows 11 capability a small fallback at the one place that needs it asks for the capability and takes the older route (`src/Fuju.Windows/Win32/SystemFallbacks.cs` lists them) | Build defaults only: `AppleMinOSVersion` 27.0 (`src/Fuju.Sdk/Sdk/Sdk.props`), the native library's deployment target 27.0 for macOS and iOS (`native/build.sh`) and the Windows manifest's `supportedOS`. No code path for an older release: reviewers check it |
 | Windows a test opens are small, brief, closed, and do not take the focus | Not checked: reviewers check it |
 | Generic code over value types stays small | Not checked: reviewers check it |

@@ -1,6 +1,6 @@
 # Diagnostics
 
-Fuju's source generators and analyzers (`src/Fuju.Generators`) report these diagnostics, and `Fuju.Sdk`'s build targets the `FUJU1xxx` ones. The ids are stable: an id is never reused for a different check. Every analyzer diagnostic is defined in `src/Fuju.Generators/Shared/Descriptors.cs`, listed in `src/Fuju.Generators/AnalyzerReleases.Shipped.md` under the release that first carried it, or in `AnalyzerReleases.Unshipped.md` until a release does, and links to its section here (`docs/diagnostics.md#fujunnnn`). Each project that references Fuju gets them automatically: in this repository through the root `Directory.Build.targets` (every project under `src/`, `samples/` and `tests/`), from the package through `analyzers/dotnet/cs`. Warnings are errors in this repository. To silence one occurrence on purpose, use `#pragma warning disable FUJUnnnn` with a comment that says why. The analyzers' tests are in `tests/Fuju.Generators.Tests` and those of the `FUJU1xxx` diagnostics in `tests/Fuju.Packaging.Tests`; each section names the ones that pin it.
+Fuju's source generators and analyzers (`src/Fuju.Generators`) report these diagnostics, and `Fuju.Sdk`'s build targets the `FUJU1xxx` ones. The ids are stable: an id is never reused for a different check. Every analyzer diagnostic is defined in `src/Fuju.Generators/Shared/Descriptors.cs`, listed in `src/Fuju.Generators/AnalyzerReleases.Shipped.md` under the release that first carried it, or in `AnalyzerReleases.Unshipped.md` until a release does, and links to its section here (`docs/diagnostics.md#fujunnnn`). Each project that references Fuju gets them automatically: in this repository through the root `Directory.Build.targets` (every project under `src/`, `samples/` and `tests/` that does not set `FujuGenerators=false`), from the package through `analyzers/dotnet/cs`. Warnings are errors in this repository. To silence one occurrence on purpose, use `#pragma warning disable FUJUnnnn` with a comment that says why. The analyzers' tests are in `tests/Fuju.Generators.Tests` and those of the `FUJU1xxx` diagnostics in `tests/Fuju.Packaging.Tests`; each section names the ones that pin it.
 
 | Id | Severity | Title |
 |---|---|---|
@@ -47,7 +47,7 @@ The groups:
 
 - **`FUJU00xx`** (category `Fuju.Usage`) are misuses of the generators' attributes: the generator emits nothing for the declaration and the analyzer says why. Reported in every project.
 - **`FUJU01xx`** (`Fuju.Correctness`) are tracking mistakes that compile but silently stop the interface from updating. Reported in every project, applications included.
-- **`FUJU02xx`** (`Fuju.NativeAot`) are constructs that make a Native AOT binary larger; **`FUJU03xx`** (`Fuju.Api`) concern the framework's public API names; **`FUJU04xx`** (`Fuju.Design`) concern where a control's design values come from. All three are checked only in the framework's own assemblies: projects whose build property `FujuFrameworkAssembly` is `true`, which the root `Directory.Build.targets` sets for every project under `src/` unless the project sets it itself. An application never sees them. FUJU0400 is narrower still: only in source files whose path contains a `Controls`, `Layout` or `Input` folder (`ApplicationsAreNotChecked`, `ApplicationTypesAreNotCheckedForClashes`, `DesignValuesOutsideControlsAndOutsideTheFrameworkAreNotChecked`).
+- **`FUJU02xx`** (`Fuju.NativeAot`) are constructs that make a Native AOT binary larger; **`FUJU03xx`** (`Fuju.Api`) concern the framework's public API names; **`FUJU04xx`** (`Fuju.Design`) concern where the framework's design values come from. All three are checked only in the framework's own assemblies: projects whose build property `FujuFrameworkAssembly` is `true`, which the root `Directory.Build.targets` sets for every project under `src/` unless the project sets it itself. An application never sees them (`ApplicationsAreNotChecked`).
 - **`FUJU1xxx`** are reported by `Fuju.Sdk`'s MSBuild targets (`src/Fuju.Sdk/Sdk/Sdk.targets`), not by an analyzer. `<NoWarn>` silences one, as for any MSBuild warning.
 
 Generated code is not analysed by any of the analyzers (each calls `ConfigureGeneratedCodeAnalysis(None)`): in particular the `Func<T>` and `Signal<T>` forms that `[Modifier]` generates are not checked by FUJU0205.
@@ -91,7 +91,7 @@ The property already has an implementing declaration written by hand (the declar
 
 ## `[Main]`
 
-The one `App` subclass marked `[Main]` gets a generated entry point for the platform the build targets (see "Source generators" in the [architecture document](architecture.md)). The checks are in `src/Fuju.Generators/EntryPoint/MainAttributeAnalyzer.cs`, and all of them are pinned by `ProblemsAreReported` in `EntryPointGeneratorTests.cs`.
+The one `App` subclass marked `[Main]` gets a generated entry point for the platform the build targets (see "Source generators" in the [architecture document](architecture.md)). The checks are in `src/Fuju.Generators/EntryPoint/MainAttributeAnalyzer.cs`, and they are pinned in `EntryPointGeneratorTests.cs`: FUJU0010 to FUJU0016, except FUJU0014, by `ProblemsAreReported`, FUJU0017 and FUJU0018 by `DuplicateAndInvalidPlatformRegistrationsAreReported`.
 
 ```csharp
 [Main]
@@ -123,7 +123,7 @@ No Fuju platform builds for the target: the runtime identifier names another sys
 
 ### FUJU0014
 
-The entry point is generated, but the platform type cannot run on this target yet: the target's `Incomplete` text in `src/Fuju.Generators/EntryPoint/PlatformTargets.cs` says what it still needs. No target is incomplete today; the warning is for a platform whose entry point exists before the platform runs.
+The entry point is generated, but the platform type cannot run on this target yet: the target's `Incomplete` text in `src/Fuju.Generators/EntryPoint/PlatformTargets.cs` says what it still needs. Every target's `Incomplete` is `null`, so no build reports it.
 
 ### FUJU0015
 
@@ -193,7 +193,7 @@ These analyzers recognise *state* (`src/Fuju.Generators/Analyzers/StateKnowledge
 
 ### FUJU0100
 
-A property or field of a delegate type (or `dynamic`) on a node type (a type deriving from `Fuju.Node`) has the name of a modifier. When C# resolves `card.Sort(...)` it considers only members that can be invoked: a property of an ordinary type is dropped and the extension method is found, but a delegate-typed member is invoked instead, so `.Sort(...)` stops compiling on that type. Modifiers are the extension methods on nodes declared in the Fuju assembly and in the project being compiled. Static members, indexers and overrides are not reported (an override's base is). Rename the member (`OnSort`). When only the modifier is in the project and the member is in a referenced assembly, the diagnostic is on the modifier (`DelegateMemberNamedLikeAModifierIsReported`, `OrdinaryPropertiesNamedLikeModifiersAreNotReported`, `AStatePropertyNamedLikeAModifierLeavesTheModifierCallable`, `PropertiesOfOtherTypesAreNotReported`).
+A property or field of a delegate type (or `dynamic`) on a node type (a type deriving from `Fuju.Node`) has the name of a modifier. When C# resolves `card.Sort(...)` it considers only members that can be invoked: a property of an ordinary type is dropped and the extension method is found, but a delegate-typed member is invoked instead, so `.Sort(...)` stops compiling on that type. Modifiers are the extension methods on nodes declared in the Fuju assembly and in the project being compiled. Static members, indexers and overrides are not reported (an override's base is). Rename the member (`OnSort`). When only the modifier is in the project and the member is in a referenced assembly, the diagnostic is on the modifier (`DelegateMemberNamedLikeAModifierIsReported`, `OrdinaryPropertiesNamedLikeModifiersAreNotReported`).
 
 ```csharp
 public sealed partial class Card : Component
@@ -206,7 +206,7 @@ public sealed partial class Card : Component
 
 ### FUJU0101
 
-A property whose accessors call `Observable`'s `Get`, `Set`, `Track` or `Changed` with a `ref` argument reads through `Get` or `Track` but its setter does not write through `Set` or `Changed` (writes never update what read it), or writes through one of them while its getter does not read through `Get` or `Track` (reads are not tracked). Static properties are not checked (`AccessorsThatAreNotThePairAreReported`, `CanonicalAndGeneratedPropertiesAreNotReported`).
+A property whose accessors call `Observable`'s `Get`, `Set`, `Track` or `Changed` with a `ref` argument reads through `Get` or `Track` but its setter does not write through `Set` or `Changed` (writes never update what read it), or writes through one of them while its getter does not read through `Get` or `Track` (reads are not tracked). Static properties are not checked (`AccessorsThatAreNotThePairAreReported`).
 
 ```csharp
 public int Count { get => Get(ref field); set => field = value; }   // FUJU0101
@@ -226,7 +226,7 @@ Text("x").Width(Size)                    // FUJU0103: .Width(() => Size)
 Button($"Add {Count}", () => Count++)    // fine: Button has no form that takes Func<string>
 ```
 
-Only the argument's own expression counts, not lambdas inside it, and parameters of a delegate type are skipped. A deliberate snapshot reads the state into a local first (`SnapshotsOfStateWhereAFunctionIsTakenAreReported`, `TrackedFunctionsAndPlainValuesAreNotReported`, `SnapshotMessageSaysWhatToDo`).
+Only the argument's own expression counts, not lambdas inside it, and parameters of a delegate type are skipped. A deliberate snapshot reads the state into a local first (`SnapshotsOfStateWhereAFunctionIsTakenAreReported`, `TrackedFunctionsAndPlainValuesAreNotReported`).
 
 Not reported in a `Dynamic` block's own code, which is tracked: the block runs again when the value changes, so the argument does follow it (by rebuilding). Lambdas nested in the block are still checked (`ASnapshotInTheBlockItselfIsTrackedButOneInANestedLambdaIsNot`).
 
@@ -275,7 +275,7 @@ Where the cleanup only resets the component's own state, as here, the warning ca
 
 ## Native AOT size (framework assemblies only)
 
-The architecture document's table ["Constructs that pull large runtime components into a binary"](architecture.md#constructs-that-pull-large-runtime-components-into-a-binary) lists each construct and says which have a diagnostic. FUJU0200 to FUJU0202 are in `src/Fuju.Generators/Analyzers/NativeAotConstructAnalyzer.cs`, FUJU0203 to FUJU0206 in `SizeTrapAnalyzer.cs` (`NativeAotBloatIsReportedInFrameworkAssemblies`, `WithoutATargetsFileEveryImportIsLazy`, `SizeTrapsAreReportedInFrameworkAssemblies`, `ApplicationsAreNotChecked`). The other constructs in that table have no diagnostic, because they cannot be told from legitimate uses precisely enough.
+The architecture document's table ["Constructs that pull large runtime components into a binary"](architecture.md#constructs-that-pull-large-runtime-components-into-a-binary) lists each construct and says which have a diagnostic. FUJU0200 to FUJU0202 are in `src/Fuju.Generators/Analyzers/NativeAotConstructAnalyzer.cs`, FUJU0203 to FUJU0206 in `SizeTrapAnalyzer.cs` (`NativeAotBloatIsReportedInFrameworkAssemblies`, `SizeTrapsAreReportedInFrameworkAssemblies`, `ApplicationsAreNotChecked`). The other constructs in that table have no diagnostic, because they cannot be told from legitimate uses precisely enough.
 
 ### FUJU0200
 
@@ -345,13 +345,13 @@ public sealed class Timer { }   // FUJU0300: System.Threading.Timer
 
 A public top-level type of a framework assembly with the name and arity of a public type in another namespace under `Fuju`, in this assembly or one it references. A file that imports both namespaces can name neither without qualifying it. The checked type itself may be in any namespace: a framework assembly's `Other.Glow` clashes with `Fuju.Graphics.Glow` (`TwoOfFujusPublicTypesWithOneNameAreReported`). Rename one of them.
 
-The one known case is `Fuju.Graphics.Shadow` (the scene primitive, `src/Fuju/Graphics/Primitives.cs`) against `Fuju.Theming.Shadow` (the theme value, `src/Fuju/Theming/Values.cs`). Both are still on `main`, and both are suppressed with `SuppressMessage` attributes in `src/Fuju/ApiNameSuppressions.cs`; no other FUJU0301 suppression exists.
+The framework has no FUJU0301 suppression: the scene's shadow primitive is `ShadowPrimitive` (`src/Fuju/Graphics/Primitives.cs`), beside the theme value `Fuju.Theming.Shadow` (`src/Fuju/Theming/Values.cs`).
 
 ## Design values (framework assemblies only)
 
 ### FUJU0400
 
-A control writes a duration, an easing curve or a colour as a literal without saying where it comes from. The project's rule is that every appearance and behaviour value has a public source or is plainly marked as Fuju's own; the Fluent tokens (`src/Fuju.Fluent/Theming`) are sourced as a whole in `src/Fuju.Fluent/Theming/FluentTokens.md` and the core's (`src/Fuju/Theming/ThemeTokens.cs`) one by one, so a control that uses a token needs nothing more. A control that writes a value itself must say, in a comment on the declaration or statement that holds it (its XML documentation, a comment before it, or a comment at the end of its line), either `Source:` followed by where the value was read, or `Ours:` followed by why no source applies. Use a theme token, or add such a comment.
+Code in a framework assembly writes a duration, an easing curve or a colour as a literal without saying where it comes from. The project's rule is that every appearance and behaviour value has a public source or is plainly marked as Fuju's own; the Fluent tokens (`src/Fuju.Fluent/Theming`) are sourced as a whole in `src/Fuju.Fluent/Theming/FluentTokens.md` and the core's (`src/Fuju/Theming/ThemeTokens.cs`) one by one, so a control that uses a token needs nothing more. A control that writes a value itself must say, in a comment on the declaration or statement that holds it (its XML documentation, a comment before it, or a comment at the end of its line), either `Source:` followed by where the value was read, or `Ours:` followed by why no source applies. Use a theme token, or add such a comment.
 
 ```csharp
 private static readonly Motion Fade = Motion.Milliseconds(167);                      // FUJU0400
@@ -360,15 +360,15 @@ private static readonly Motion Slide = Motion.Milliseconds(250, Easing.FastOutSl
 private const int HoverTimeMilliseconds = 400;
 ```
 
-Where it applies: framework assemblies (`FujuFrameworkAssembly=true`), and only source files whose path contains `/Controls/`, `/Layout/` or `/Input/` (any assembly's such folder: today `src/Fuju/Controls`, `src/Fuju/Layout` and `src/Fuju/Input`). Applications are never checked.
+Where it applies: every source file of a framework assembly (`FujuFrameworkAssembly=true`). Applications are never checked.
 
 What counts as a written value (`src/Fuju.Generators/Analyzers/DesignValueAnalyzer.cs`):
 
-- a numeric literal (or an expression of literals, a cast or negation of one) among the arguments of `Motion.Milliseconds`, `new Motion`, `TimeSpan.FromMilliseconds`, `TimeSpan.FromSeconds`, `TimeSpan.FromTicks`, `Easing.CubicBezier`, `Color.Rgb` or `new Color`;
+- a numeric literal (or an expression of literals, a cast or negation of one) among the arguments of `Motion.Milliseconds`, `new Motion`, `TimeSpan.FromMilliseconds`, `TimeSpan.FromSeconds`, `TimeSpan.FromTicks`, `Easing.CubicBezier`, or, with every argument a literal (a colour computed from others is not a written one), among those of `Color.Rgb`, `Color.Rgba`, `Color.Hex` or `new Color`;
 - a numeric literal multiplied by `TimeSpan.TicksPerMillisecond` or `TicksPerSecond`;
 - a `const` or `static readonly` field initialised with a literal whose name says it is a time (it contains `Millisecond`, `Ticks`, `Delay`, `Duration`, `Interval` or `Timeout`).
 
-Not checked: sizes and offsets (too many, and too often arithmetic, to tell a design value from a computation); a literal that reaches one of these calls through a constant whose name is not a time word (`Motion.Milliseconds(Columns)` with `const int Columns = 4`); `Color.Rgba` and `Color.Hex`, which the analyzer does not list (it lists `Color.Argb`, `FromArgb` and `FromRgb`, which `Fuju.Color` does not have). Pinned by `LiteralDurationsEasingsAndColoursInControlsNeedASourceOrOursComment` and `DesignValuesOutsideControlsAndOutsideTheFrameworkAreNotChecked`.
+Not checked: sizes and offsets (too many, and too often arithmetic, to tell a design value from a computation); a literal that reaches one of these calls through a constant whose name is not a time word (`Motion.Milliseconds(Columns)` with `const int Columns = 4`). Pinned by `LiteralDurationsEasingsAndColoursInTheFrameworkNeedASourceOrOursComment`.
 
 ## Build (Fuju.Sdk)
 

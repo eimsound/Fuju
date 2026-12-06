@@ -2,7 +2,7 @@
 
 Fuju is a UI framework for desktop applications in C#. It draws every window itself on the GPU, in the look of
 Fluent Design 2, and publishes each application as one Native AOT executable that depends only on the system's own
-libraries. It targets .NET 11 and runs on macOS, Windows and Linux.
+libraries. It targets .NET 11 and runs on macOS, Windows and Linux, and on iOS, Android and the web (below).
 
 A component's `Build()` runs once, when it is shown. When state changes, only the small lambdas that read that state
 run again, and they write the new value into the node that shows it: there is no virtual tree and nothing is
