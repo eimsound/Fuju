@@ -14,8 +14,9 @@ and never sees a line break. This split is stated in the remarks of `ITextSystem
 ## The text system contract
 
 `ITextSystem` (`src/Fuju/Typography/ITextSystem.cs`, with `FontMetrics`, `ShapingRun` and `GlyphBuffer` in
-`src/Fuju/Typography/Shaping.cs`) has four members. Its XML documentation is the specification; this section
-summarises it. All calls are on the UI thread.
+`src/Fuju/Typography/Shaping.cs`) has six members, two of them with default implementations (`AddFont` and
+`RasterizeColorGlyph`). Its XML documentation is the specification; this section summarises it. All calls are on the
+UI thread.
 
 - **`ResolveFont(in FontDescriptor)`** never fails; it falls back to the system interface font. A null family means
   the interface font; a weight of zero means regular, because `default(FontDescriptor)` and `new FontDescriptor()`
@@ -23,12 +24,20 @@ summarises it. All calls are on the UI thread.
   (`CoreTextSystem`, `DirectWriteTextSystem` and `LinuxTextSystem` say so in their remarks; the interface does not).
   A family list (`FontFamily`) is resolved outside the interface, name by name, by `FontFallback`
   (`src/Fuju/Theming/FontFallback.cs`).
+- **`AddFont(ReadOnlySpan<byte>)`** makes the faces of an application's font file (`.otf`, `.ttf`, `.ttc`, `.otc`,
+  whole, in memory) available to `ResolveFont` for this process only. The core calls it for each font the application
+  loads (`FontFamily.FromBytes` and the other factories), with data it has checked with `FontFaceInfo.Read`. Each
+  system registers the data with its own stack (Core Text, DirectWrite's in-memory loader, a HarfRust copy on Linux,
+  Android and the web). The default implementation throws `NotSupportedException`, for text systems that tests
+  write.
 - **`GetFontMetrics(font, size)`** returns ascent, descent, line gap, and the underline and strikethrough offsets
   and thicknesses, in logical pixels, for a face from `ResolveFont` or a fallback face that shaping reported. Line
   heights, underlines and strikethroughs use them.
 - **`ShapeRun(paragraph, in ShapingRun run, GlyphBuffer output)`** shapes one run: one requested font, one size,
-  one bidirectional level (`ShapingRun.Start`, `Length`, `Font`, `Size`, `BidiLevel`; odd is right to left). The
-  rules an implementation must keep:
+  one bidirectional level (`ShapingRun.Start`, `Length`, `Font`, `Size`, `BidiLevel`; odd is right to left), and the
+  text's language (`ShapingRun.Language`, a BCP 47 tag in canonical case from the nearest `.Language(...)` or the
+  window's `Window.Language`, or null for the user's own language), which decides which face Han ideographs fall back
+  to and the shaper's localised forms. The rules an implementation must keep:
   - Shape only `[Start, Start + Length)`. The rest of the paragraph is context a shaper may use (Arabic joining
     across a change of style) and must not produce glyphs for.
   - The level is final: shape in that direction and never re-run the bidirectional algorithm.
@@ -53,18 +62,18 @@ summarises it. All calls are on the UI thread.
   `PaintContext.DrawGlyphs` applies the rule to the quantised position, carrying a fourth quarter into the next
   pixel (see [graphics.md](graphics.md) for the atlas).
 - **Paragraph direction** reaches the text system only through each run's level: the core resolves it per
-  paragraph (see "Paragraph layout"). The old `ShapeLine(text, font, size)`, which took no direction, has left the
-  interface; `CoreTextSystem.ShapeLine` and `DirectWriteTextSystem.ShapeLine` remain on the two classes for tests
-  and diagnostics.
-- **How glyphs look is decided in one place per platform**, a `GlyphRendering` class in `Fuju.Apple/Typography`,
-  `Fuju.Windows/Typography` and `Fuju.Linux/Typography`: greyscale anti-aliasing only, exact fractional horizontal
-  positions, and a correction for a black foreground baked into the mask (Core Graphics' font smoothing on macOS,
-  DirectWrite's enhanced contrast and gamma on Windows, the same correction on Linux), because `RasterizeGlyph` does
-  not receive the text colour. Lighter text therefore comes out somewhat thinner than the system would draw it.
+  paragraph (see "Paragraph layout"). `CoreTextSystem.ShapeLine` and `DirectWriteTextSystem.ShapeLine`, which shape a
+  whole line with the system's own reordering, are outside the contract, for tests and diagnostics.
+- **How glyphs look is decided in one place per text stack**, a `GlyphRendering` class in `Fuju.Apple/Typography`
+  (macOS and iOS), `Fuju.Windows/Typography` and `Shared/Typography` (Linux, Android and the web): greyscale
+  anti-aliasing only, exact fractional horizontal positions, and a correction for a black foreground baked into the
+  mask (Core Graphics' font smoothing on Apple systems, DirectWrite's enhanced contrast and gamma on Windows, the same
+  correction elsewhere), because `RasterizeGlyph` does not receive the text colour. Lighter text therefore comes out
+  somewhat thinner than the system would draw it.
 - **Supplying the text system.** Each platform creates its own on first use and disposes it with itself, unless one
-  is passed to its constructor, which then stays the caller's to dispose (`ApplePlatform`, `WindowsPlatform`,
-  `LinuxPlatform.TextSystem`). `Fuju.Testing` supplies a text system with fixed metrics, the same on every machine
-  ([`../guide/testing.md`](../guide/testing.md)).
+  is passed to its constructor, which then stays the caller's to dispose (`ApplePlatform`, `iOSPlatform`,
+  `WindowsPlatform`, `LinuxPlatform`, `AndroidPlatform`, `WebPlatform`). `Fuju.Testing` supplies a text system with
+  fixed metrics, the same on every machine ([`../guide/testing.md`](../guide/testing.md)).
 
 ## Paragraph layout
 
@@ -86,13 +95,12 @@ not public.
   characters.
 - **Wrapping** (`TextWrapping`, `.Wrap(...)`): `NoWrap` (the default, as WinUI's `TextBlock`) breaks only at hard
   line breaks; `Wrap` breaks where UAX #14 allows and breaks a word wider than the line between grapheme clusters,
-  which is also how Thai, Lao, Khmer and Myanmar text without spaces breaks (`ThaiWithoutSpacesFallsBackToGraphemeBreaks`);
+  which is also how Thai, Lao, Khmer and Myanmar text without spaces breaks;
   `WrapAnywhere` breaks between any two clusters. Trailing spaces hang. Lines are reordered with rules L1 and L2.
 - **Semantic paint sinks.** When a window paints into an `IPaintSink` ([Painting into a sink](graphics.md#painting-into-a-sink)), `TextPainter`, `TextNode` and `TextEditorNode` pass the underlying `ReadOnlySpan<char>` slice and `TextStart` cluster base alongside the shaped glyph positions in `PaintGlyphRun`, allocating nothing.
 - **Line limit and ellipsis** (`.MaxLines(n)`, `TextNode.LineLimit`): the limit applies across paragraphs, the last
   shown line ends with U+2026 in the style of the character it follows, and a single line wider than the space is
-  cut the same way (`MaxLinesEndsTheLastLineWithAnEllipsis`, `OneLineThatOverflowsIsCutWithAnEllipsis`,
-  `ALineLimitAcrossParagraphsCutsTheLastShownOne`). `TextNode.IsTrimmed` and `LineCount` report the result.
+  cut the same way (`ALineLimitAcrossParagraphsCutsTheLastShownOne`). `TextNode.IsTrimmed` and `LineCount` report the result.
 - **Line height** is each line's natural height (ascent, descent and line gap of every face on it, fallback faces
   included) or a fixed height whose extra space is shared above and below (`LineOptions.LineHeight`).
 - **Lines on the device pixel grid.** Laid out for a node (`LineOptions.Scale`, the window's scale; zero for text a
@@ -106,16 +114,19 @@ not public.
   object boxes come from the same line tops and heights. `TextNode` rounds its measured width up, and the editor its
   field's size and the offset that centres a single line.
 - **Tabs** advance to stops four times the paragraph's first font size apart, measured from the line's logical
-  start, as DirectWrite's default (`TabsAdvanceToStopsFourFontSizesApart`).
+  start, as DirectWrite's default.
 - **Alignment** (`TextAlignment`, `.TextAlign(...)`): `Start`, `Center`, `End`, relative to the node's layout
-  direction, not to each paragraph's (`AlignmentFollowsTheNodeDirection`). A
-  mirrored interface therefore keeps a Latin label at its start edge. There is no justified alignment.
+  direction, not to each paragraph's. A mirrored interface therefore keeps a Latin label at its start edge.
+  `Justify` stretches every wrapped line but a paragraph's last and a line cut with an ellipsis, as CSS's
+  `text-align: justify` with `text-justify: auto`: space is added at word separators and, in Chinese, Japanese,
+  Korean and Yi, between characters, never inside a grapheme or shaped cluster, at a tab or in trailing white space,
+  and without shaping again (`ParagraphLayout.Justify.cs`, created only when `Justify` is set; `JustifyTests`).
 - **Caching.** Shaping is kept until the text, a style or the text system changes; a width change only breaks lines
   again, copying runs a line takes whole and slicing runs a break cuts at cluster boundaries, reshaping only where a
   joining script (Arabic and its relatives) meets the cut (`AWidthChangeBreaksAgainWithoutShaping`,
   `ArabicCutByABreakIsShapedAgainOnEachSide`). Laying out again at the same width does nothing. A source that edits
   one paragraph invalidates only that one. Every array grows and is reused: measuring at alternating widths
-  allocates nothing (`MeasuringAtAWidthAllocatesNothingOnceWarm`, `WrappedTextLaidOutAgainAtAnotherWidthAllocatesNothing`).
+  allocates nothing (`MeasuringAtAWidthAllocatesNothingOnceWarm`).
 - **Edits.** `StringTextSource` keeps its text in a buffer that grows by doubling and splits again only the
   paragraphs an edit touches (`SetText(text, start, removed, inserted)`, `BeginReplace`/`EndReplace`);
   `TextLayout.EditParagraphs` keeps the other paragraphs' layouts and tells the edited one where its change starts
@@ -133,7 +144,7 @@ not public.
 
   An append to a long wrapped paragraph therefore shapes only its tail items and rebuilds only its last lines
   (`AppendingToALongWrappedParagraphShapesOnlyItsTailAndRebuildsOnlyItsLastLines`), and once warm, appends allocate
-  nothing (`AppendingToASpanWithinItsCapacityAllocatesNothing`). An edit in the middle reshapes
+  nothing. An edit in the middle reshapes
   from the change to the paragraph's end. The paragraph is laid out from scratch when its base direction changes, and
   its lines are all broken again when it is justified. A lazy layout (the editor's) replaces the edited paragraphs
   whole. `TextLayoutEditTests` compares random edits of every kind with a fresh layout.
@@ -161,14 +172,14 @@ not public.
 - **What changed.** `TextLayout.ChangedTop` is the top of the first line the last layout built or moved; a layer
   drawn over part of the text, such as the selection, repaints only when this reaches it.
 - **Geometry.** `ParagraphLayout` answers caret positions, hit tests and selection rectangles in visual order with
-  bidi (`CaretsInARightToLeftRunAdvanceLeftwards`, `SelectionRectanglesFollowVisualRuns`).
+  bidi (`SelectionRectanglesFollowVisualRuns`).
 - **Pay for use.** Line breaking and grapheme clusters are reached only through the abstract `TextBreaker`
   (`TextBreaker.cs`); its Unicode implementation is created by `TextNode.Wrapping` when wrapping is set, by
   selection and by the editor, so unwrapped text carries neither table. Selection is reached through the abstract
   `TextBehavior` (`TextBehavior.cs`). The bidirectional algorithm is in every application that shows text.
-- Tests: `tests/Fuju.Tests/Typography/TextLayoutTests.cs` (on a fake text system), and the same layout cases on
-  Core Text, DirectWrite and the Linux text system (`tests/Fuju.Linux.Tests/Typography/ParagraphLayoutTests.cs` and
-  its Apple and Windows counterparts).
+- Tests: `tests/Fuju.Tests/Typography/TextLayoutTests.cs`, `TextLayoutEditTests.cs` and `JustifyTests.cs` (on a fake
+  text system). On Core Text and DirectWrite, `ParagraphLayoutTests` (`tests/Fuju.Apple.Tests/Typography/`,
+  `tests/Fuju.Windows.Tests/Editing/`) checks that the system shapes a run at its level whatever its text.
 
 ## Rich text and links
 
@@ -191,8 +202,9 @@ not public.
   - **Plain text.** Setting `Content` on a plain node compares the texts in the same way.
 - **Links.** `Hyperlink(text, onClick)` (a `HyperlinkSpan`) becomes a `HyperlinkNode` child of the text node
   (`src/Fuju/Controls/Hyperlink.cs`) that sits over the link's text: focusable, activated by click, Enter and Space,
-  with the pointing-hand cursor. Its colours are WinUI's Hyperlink resources (`AccentTextFillColorPrimary`,
-  `Secondary` under the pointer, `Tertiary` pressed, `AccentTextFillColorDisabled`); it is underlined except under
+  with the pointing-hand cursor. Its colours are `ThemeColors.Link`, `LinkPointerOver` under the pointer,
+  `LinkPressed` pressed and `LinkDisabled`, which the Fluent design defines as WinUI's Hyperlink resources
+  (`AccentTextFillColorPrimary`, `Secondary`, `Tertiary`, `AccentTextFillColorDisabled`); it is underlined except under
   the pointer or pressed outside high contrast, following WinUI's `CHyperlink::UpdateUnderline`. A link repaints alone
   when its state changes, and a link wrapped over two lines is hit only on the rectangles of its lines. Links stay
   Tab stops inside selectable text. A link node lives as long as its span is in the node: a kept link keeps its
@@ -247,9 +259,7 @@ select-all and copy, in `ThemeColors.SelectionBackground` behind `SelectionForeg
   (`SelectionArea.SetEndpoints`); the others are not visited.
 - **Layers.** A selected text's glyphs move to a layer node of their own and the selection is drawn by another above
   them, both created on the first selection, so a moving selection repaints only the layers whose part changed
-  (`AMovingSelectionRepaintsOnlyTheLayersWhosePartChanged`; replay against a full repaint in
-  `ASelectionAcrossTextsAndALinkReplaysAsAFullRepaint`, `AMirroredAreaSelectsRightToLeftTextInVisualOrder`,
-  `ASelectableTextSelectionAndAHoveredLink`). A drag allocates nothing (`DraggingAcrossTextsAllocatesNothing`).
+  (`AMovingSelectionRepaintsOnlyTheLayersWhosePartChanged`). A drag allocates nothing.
   After an edit, a text's selection layer repaints only when the changed lines (`TextLayout.ChangedTop`) reach the
   bottom of its rectangles; that includes the line just below, whose glyphs can reach into them. A layer laid out at
   another size repaints, as every node does.
@@ -285,8 +295,7 @@ select-all and copy, in `ThemeColors.SelectionBackground` behind `SelectionForeg
   - **Lists of controls.** The internal lists of `TableView` and `TreeView` set `ListNode.ItemsTakePresses`, and an
     area passes over them like any node that takes presses; `GridView` tiles take presses themselves.
   - **Cost.** Scrolling with a selection costs what it costs without one plus a constant per built item that is
-    selected (its `SelectableText` and two layers); nothing is proportional to the selection's size
-    (`ScrollingAListWithASelectionElsewhereAllocatesNoMoreThanWithout`, `DraggingAcrossItemsAllocatesNothing`).
+    selected (its `SelectableText` and two layers); nothing is proportional to the selection's size.
     Tests: `SelectionListTests` in `tests/Fuju.Tests/Controls/`.
 - **Scrolling at an edge.** A drag held beyond the edge of a scroller around where it started scrolls that scroller
   on the window's animation clock (`EdgeScroller`, an `ISlottedAnimator`), and the selection follows the content
@@ -367,13 +376,11 @@ translation, scale and colour. It is a transition into the text's own look, so n
   the text, text inserted inside a range joins it, and the part of a range the edit removed is dropped (the range with
   it when nothing is left); appended text leaves every range alone.
 - **The bound.** A caller that reveals at most one range per frame has at most ⌈the longest duration ÷ the frame
-  interval⌉ + 1 ranges alive, whatever the text's speed (`OneRangePerFrameKeepsTheLiveRangesBoundedByTheDuration`). A
+  interval⌉ + 1 ranges alive, whatever the text's speed. A
   frame costs a binary search per run and per cluster of an affected run, and one pass over each range's text for
   numbering (a word class per cluster for an effect that uses words, a step per line passed for one that uses lines);
   a frame that lays the text out again adds a pass over the text of each range whose effect uses lines. Frames of a
-  running fade or rise, by cluster, word or line, and steady frames afterwards, allocate nothing
-  (`FramesOfARunningEffectAllocateNothing`, `SteadyFramesOfTextThatWasRevealedAllocateNothingAndAskForNoFrame` in
-  `tests/Fuju.Tests/Typography/TextEffectTests.cs`); an effect that scales rasterises glyphs at the sizes it passes
+  running fade or rise, by cluster, word or line, and steady frames afterwards, allocate nothing; an effect that scales rasterises glyphs at the sizes it passes
   through (a `.Scale` transition does not: it paints its subtree once at its end value and shows the current one
   through a transform).
 
@@ -398,10 +405,12 @@ translation, scale and colour. It is a transition into the text's own look, so n
   never split a cluster or leave a lone surrogate (`WordBoundariesFallBetweenGraphemeClusters`).
 - **The caret blinks** on the window's animation clock with the system's half period
   (`SystemAppearance.CaretBlinkMilliseconds`: `GetCaretBlinkTime` on Windows, GNOME's `cursor-blink-time` through
-  the settings portal on Linux, none on macOS), else 500 ms (WinUI's `DEFAULT_TEXTBOX_BLINK_TIME`); 0 means steady.
+  the settings portal on Linux, none on the other systems), else 500 ms (WinUI's `DEFAULT_TEXTBOX_BLINK_TIME`); 0
+  means steady.
   It runs only while the caret is shown (focused node, focused window, no selection), and between toggles it sleeps
-  on a delayed frame (`WindowDelays`, `IPlatformWindow.RequestFrameAfter`, implemented on all three platforms), so
-  an idle field asks for no frame per vsync; blink frames allocate nothing (`FramesOfABlinkingCaretAllocateNothing`).
+  on a delayed frame (`WindowDelays`, `IPlatformWindow.RequestFrameAfter`, implemented on every platform), so
+  an idle field asks for no frame per vsync (`ABlinkingCaretAsksForAFrameOnlyWhenItChanges`); blink frames allocate
+  nothing.
   An edit or a move shows it solid.
 - **Undo** (`UndoHistory`): typing coalesces into one step until the caret moves, another kind of edit happens,
   another editor edits, or a space follows a word; consecutive backspaces coalesce, and so do consecutive forward
@@ -412,9 +421,8 @@ translation, scale and colour. It is a transition into the text's own look, so n
 - **Other behaviour:** maximum length cut at whole graphemes, read-only, password (U+25CF bullets, no copy or cut,
   moves as one word, never in the kill buffer), placeholder, select-all on keyboard focus, the clipboard, and the
   caret kept in view inside the field and through ancestor scrollers. Tests: `TextEditorTests`
-  (`TheMaximumLengthStopsTypingAndCutsPastesAtWholeCharacters`, `PasswordsMoveAsOneWordAndShowBullets`,
-  `APasswordNeverReachesTheKillBuffer`) and `TextControlTests`
-  (`APasswordIsNeverCopied`, `ThePlaceholderShowsWhileEmpty`, `TheMaximumLengthAndReadOnlyApplyToTyping`) in `tests/Fuju.Tests/Editing/`.
+  (`TheMaximumLengthStopsTypingAndCutsPastesAtWholeCharacters`, `APasswordNeverReachesTheKillBuffer`) and
+  `TextControlTests` (`APasswordIsNeverCopied`) in `tests/Fuju.Tests/Editing/`.
 - **Pay for use.** Grapheme, word, editing and selection code is reached only through the text controls,
   `.Selectable()` and the abstract types above; the counter carries none of it.
 - **Native text field hosting.** On a sink window implementing `Fuju.Platform.IPlatformNativeTextFields` (`src/Fuju/Platform/NativeTextFields.cs`), `TextEditorNode` requests an `IPlatformNativeTextField` and delegates text display, caret/selection editing and platform IME to it while keeping Fuju's outer frame, header, help text, placeholder, bindings, validation, length limit, read-only guard and action buttons. The node hides its internal viewport and caret blinker and emits `IPaintSink.PlaceTextField(field, bounds)` in paint order; key presses still go through `IWindowEvents.OnKey` first. The field's own handlers and shortcuts see a key first; the keys of its editing key bindings (arrows, `Home`, `End`, the page keys, deletion, the clipboard, undo, `Enter` in a multi-line field) and every key during a composition then end there unhandled, so the native control acts on them and no container around the field (a scroller) or application shortcut takes them, as with a drawn field (`ACaretKeyGoesToTheNativeFieldNotToAScrollerAroundIt`); `Tab`, `Escape`, `Enter` in a single-line field and other shortcuts go on up the tree. A composition the platform reports (`INativeTextFieldClient.OnCompositionChanged`) becomes the editor's composition: shown, but outside the bound value, the change callback and the undo history until it is committed as one edit (`ComposedTextReachesTheBindingAndUndoOnlyWhenCommitted`). When the length limit or the binding changes what a commit leaves, the native field gets the document's text and selection once its composition ends, never while it composes; a change outside a composition commits it and starts another, whose positions are read in the field's text, moved as the correction moved it, and the binding reading back the corrected value leaves that composition in place (`ACommitTheBindingRewritesDuringAnotherCompositionReachesTheNativeFieldWhenItEnds`). What the editor filters out of a composition (a line break in a single-line field) is corrected the same way, the field's positions read past the difference (`ALineBreakASingleLineFieldTurnsIntoASpaceInACompositionIsCorrectedWhenItEnds`). The core ends a composition itself when it sets the field's text (an application change, a read-only revert) or takes its focus, whether or not the platform reports the end (`AnApplicationChangeDuringACompositionEndsIt`, `TakingTheFocusFromAComposingFieldCommitsWhatItComposed`; a read-only or disabled revert gives up what was composed, `AFieldMadeReadOnlyDuringACompositionGivesItUp`), and gives the field the keyboard focus back when the window is activated again. `NativeTextFieldTests` verifies synchronisation with `TestNativeTextField`.
@@ -453,7 +461,9 @@ for texts too large to rebuild as a string on every keystroke.
   Control, Alt or Meta sent to a node that takes text stops there unhandled, so the platform makes text of it. The
   full rule belongs to input routing ([layout-and-input.md](layout-and-input.md)).
 - **Key tables** (`EditingKeyBindings` in `TextKeyBindings.cs`). The core picks the table from the platform's primary
-  modifier: Control means Windows' table, which Linux shares; Command means macOS's. Every movement bound without
+  modifier (`IPlatform.PrimaryModifier`): Control means Windows' table, which Linux, Android and the web outside Apple
+  systems share; Command (`KeyModifiers.Meta`: macOS, iOS, and the web in a browser on an Apple system) means
+  macOS's. Every movement bound without
   `Shift` is also bound with it, extending the selection. On Windows Up on the first line and Down on the last do not
   move; on macOS they go to the start and the end. The bindings themselves are listed in
   [`../guide/controls/text-input.md`](../guide/controls/text-input.md), "Key bindings".
@@ -464,8 +474,8 @@ for texts too large to rebuild as a string on every keystroke.
   it; one it does not perform leaves the key unhandled, to go on up the tree. The selector map is
   `src/Fuju.Apple/MacOS/MacWindow.TextCommands.cs`; the view also implements the Edit-menu actions (`copy:`, `undo:`,
   and so on) and `validateUserInterfaceItem:`. Home, End, Page Up and Page Down therefore scroll without moving the
-  caret on macOS, as in TextEdit. `InterpretKey` defaults to false: Windows and Linux use the core's table. The
-  macOS table in the core remains for tests and for a platform that does not interpret keys.
+  caret on macOS, as in TextEdit. `InterpretKey` defaults to false: every other platform uses the core's table, the
+  macOS one on iOS and in a browser on an Apple system.
 
 ### Input methods
 
@@ -483,7 +493,7 @@ The platform contract for compositions is in `IWindowEvents` and `IPlatformWindo
   underlined thin and the target clause thick, with a gap between clauses. macOS reads them from the marked text's
   attributes (`MacWindow.Clauses.cs`), Windows from `GCS_COMPCLAUSE` and `GCS_COMPATTR` (`InputMethodContext.cs`),
   IBus on X11 from where its preedit attributes begin and end (`IBusText.cs`). Without clauses (Wayland's
-  text-input-v3) the underline is derived from the composition's selection.
+  text-input-v3, iOS, Android and the web) the underline is derived from the composition's selection.
 - **The text around the caret** (`TextEditor.InputMethod.cs`, `TextEditorNode.InputMethod.cs`). The text box
   reports its length, selection, composition and the document's version as `ITextInputTarget.Content`, reads ranges
   for the input method and applies its replacements and selection moves: a replacement commits the composition as it
@@ -508,9 +518,9 @@ internal, default rules without tailoring), UAX #29 extended grapheme clusters (
 UAX #24 script runs (`ScriptItemizer`).
 
 - **Who uses them.** The core's paragraph layout uses `BidiResolver` on every platform, and `LineBreaker` and
-  `GraphemeClusters` through `UnicodeTextBreaker` (wrapping, selection, editing). The Linux text system uses
-  `ScriptItemizer` and `GetIso15924Code` inside `ShapeRun`. Core Text and DirectWrite itemise scripts themselves, so
-  macOS and Windows applications do not link the itemiser.
+  `GraphemeClusters` through `UnicodeTextBreaker` (wrapping, selection, editing). The HarfRust text system (Linux,
+  Android and the web) uses `ScriptItemizer` and `GetIso15924Code` inside `ShapeRun`. Core Text and DirectWrite
+  itemise scripts themselves, so macOS, iOS and Windows applications do not link the itemiser.
 - **Tables are generated** by `tools/unicode/GenerateUnicodeData.cs` from the Unicode Character Database files pinned
   by SHA-256 in `tools/unicode/ucd-18.0.0.sha256`; it writes the tries into `Generated/` and the conformance files,
   Brotli-compressed, into `tests/Fuju.Tests/Typography/Unicode/Data/`. Running it twice gives byte-identical output.
@@ -531,14 +541,14 @@ UAX #24 script runs (`ScriptItemizer`).
   thread); its static members are thread-safe. Nothing allocates once warm.
 - **Tests.** The four conformance files (`BidiTest.txt`, `BidiCharacterTest.txt`, `LineBreakTest.txt`,
   `GraphemeBreakTest.txt`) pass in full (`BidiConformanceTests`, `SegmentationConformanceTests`); the script
-  itemiser has no conformance file and is covered by unit tests. The data is read from the source tree, found by
-  walking up from the test binary, so the Native AOT test executable must be run from inside the repository.
+  itemiser has no conformance file and is covered by unit tests (`ScriptItemizerTests`). The data is copied next to
+  the test assembly and into the published test executable (`data/unicode/`), where the tests read it.
 
 ## The glyph rasteriser
 
 `OutlineRasterizer` (`src/Fuju/Typography/Rasterization/`) fills an outline (move, line, quadratic, cubic, through
-an `OutlineTransform`) with the non-zero rule into an exact-area coverage mask, without hinting. The Linux text
-system uses it for every glyph; macOS and Windows use their system rasterisers.
+an `OutlineTransform`) with the non-zero rule into an exact-area coverage mask, without hinting. The HarfRust text
+system (Linux, Android and the web) uses it for every glyph; macOS, iOS and Windows use their system rasterisers.
 
 - **Method.** Signed-area accumulation as in font-rs and FreeType, in fixed point with y snapped to 1/1024 pixel so
   each row cancels exactly. Accumulation is
@@ -546,8 +556,8 @@ system uses it for every glyph; macOS and Windows use their system rasterisers.
   with `ResolvesOverlaps` (on by default) those pixels are found through monotone chains and computed exactly. Curves
   are flattened to 1/128 pixel (`FlatteningTolerance`).
 - **Coverage stays linear in area.** Gamma, contrast and stem darkening depend on the text colour and the target and
-  belong to the caller (a filter on the mask, as Linux's `GlyphRendering` does, or a filter on the outline before
-  `Begin`).
+  belong to the caller (a filter on the mask, as the HarfRust text system's `GlyphRendering` does, or a filter on the
+  outline before `Begin`).
 - **Limits.** Masks larger than `MaxDimension` (4096) and non-finite or far-off coordinates give an empty result.
 - **Reuse.** One instance per thread; once warm it allocates only the returned mask.
 
@@ -555,50 +565,61 @@ system uses it for every glyph; macOS and Windows use their system rasterisers.
 
 | System | Fonts | Shaping and fallback | Rasterisation |
 |---|---|---|---|
-| macOS (`CoreTextSystem`) | Core Text; interface font San Francisco | One `CTTypesetter` per run with `kCTTypesetterOptionForcedEmbeddingLevel` set to the run's level; Core Text itemises, falls back, kerns and forms ligatures | Core Graphics into an alpha-only context, with font smoothing (`GlyphRendering.cs`) |
-| Windows (`DirectWriteTextSystem`) | the system font collection; interface font from `SPI_GETNONCLIENTMETRICS` | One `IDWriteTextLayout` per run, with LRO or RLO in front of the run so DirectWrite does not resolve directions again (the override's own cluster is dropped); DirectWrite itemises and falls back, steered by the user's locale | `IDWriteGlyphRunAnalysis` at the requested subpixel origin (`GlyphRasterizer.cs`), with DirectWrite's enhanced contrast and gamma |
-| Linux (`LinuxTextSystem`) | fontconfig, loaded at run time; interface font `sans-serif` | HarfRust from the native library, per script piece, with the whole paragraph as context; fallback per cluster through fontconfig's sorted lists | Skrifa's outlines, through HarfRust's draw callbacks, into `OutlineRasterizer`; no hinting |
+| macOS and iOS (`CoreTextSystem`) | Core Text; interface font San Francisco | One `CTTypesetter` per run with `kCTTypesetterOptionForcedEmbeddingLevel` set to the run's level; Core Text itemises, falls back, kerns and forms ligatures | Core Graphics into an alpha-only context, with font smoothing (`GlyphRendering.cs`) |
+| Windows (`DirectWriteTextSystem`) | the system font collection; interface font from `SPI_GETNONCLIENTMETRICS` | One `IDWriteTextLayout` per run, with LRO or RLO in front of the run so DirectWrite does not resolve directions again (the override's own cluster is dropped); DirectWrite itemises and falls back, steered by the run's language or the user's locale | `IDWriteGlyphRunAnalysis` at the requested subpixel origin (`GlyphRasterizer.cs`), with DirectWrite's enhanced contrast and gamma |
+| Linux (`LinuxTextSystem`) | fontconfig, loaded at run time; interface font the desktop's (GNOME's or KDE's setting) when fontconfig has it, else `sans-serif` | HarfRust from the native library, per script piece, with the whole paragraph as context; fallback per cluster through fontconfig's sorted lists | Skrifa's outlines, through HarfRust's draw callbacks, into `OutlineRasterizer`; no hinting |
+| Android (`AndroidTextSystem`) | the system's `font_fallback.xml` or `fonts.xml` (`AndroidFontCatalog`); interface font `sans-serif` | as on Linux, with the fallback lists of the system's font configuration | as on Linux |
+| Web (`WebTextSystem`) | only fonts given to `AddFont`: the bundled `default.ttf` (`FujuWebDefaultFont`) and the application's `FujuWebFont` items (`WebFontCatalog`) | as on Linux among those fonts; text none of them covers is measured and drawn by the browser in the user's fonts (`BrowserFallbackGlyphs`, a 2D canvas) | as on Linux; the browser's pixels for fallback text |
 
-Neither Core Text nor DirectWrite uses the context outside the run, so on macOS and Windows Arabic letters do not
-join across a change of style; on Linux they do (`ArabicJoinsAcrossAChangeOfStyle`). Core Text calls each drain an
-autorelease pool, and `CoreTextSystem` loads AppKit before its first font (see the Apple bindings in
+Linux, Android and the web share one implementation, `HarfRustTextSystem` (`src/Shared/Typography/`, compiled into
+each of the three platform assemblies), over a catalog of the platform's faces (`IFontCatalog`). Neither Core Text
+nor DirectWrite uses the context outside the run, so on macOS, iOS and Windows Arabic letters do not join across a
+change of style; with HarfRust they do (`ArabicJoinsAcrossAChangeOfStyle`). Core Text calls each drain an
+autorelease pool, and `CoreTextSystem` loads AppKit on macOS before its first font (see the Apple bindings in
 [platforms.md](platforms.md)).
 
-### Linux
+### The HarfRust text system: Linux, Android and the web
 
-The Linux text system is `src/Fuju.Linux/Typography/` (public `LinuxTextSystem`, with `UnavailableReason`); its XML
-remarks are the detailed specification.
+`HarfRustTextSystem` (`src/Shared/Typography/`, internal) is the text system of Linux, Android and the web, each
+wrapping it in a public class of its own (`LinuxTextSystem`, `AndroidTextSystem`, `WebTextSystem`, with
+`UnavailableReason` on the first two) over the platform's catalog of faces (`IFontCatalog`: `FontCatalog` on Linux,
+`AndroidFontCatalog`, `WebFontCatalog`). `LinuxTextSystem`'s XML remarks are the detailed specification.
 
-- **Fonts** (`FontCatalog.cs`, `Interop/Fontconfig.cs`). fontconfig (`libfontconfig.so.1`) is opened with `dlopen`.
-  A family counts as found only when fontconfig's match carries that name (or it is a generic name); otherwise the
-  interface font is used, as the contract says. Font files are memory-mapped read-only (`FontFace`), so their pages
-  are shared with other processes; HarfRust's own loader would read the whole file. Without fontconfig or fonts every
-  font is an empty face with half an em of advance and no ink, so layout does not collapse and nothing is drawn.
+- **Fonts.** On Linux fontconfig (`libfontconfig.so.1`, `Interop/Fontconfig.cs`) is opened with `dlopen`; a family
+  counts as found only when fontconfig's match carries that name (or it is a generic name), otherwise the interface
+  font is used, as the contract says. Android reads the system's font configuration (`AndroidFontsXml.cs`); the web
+  knows only the fonts given to `AddFont`. Font files are memory-mapped read-only (`FontFace`, `NativeFileMap`), so
+  their pages are shared with other processes; HarfRust's own loader would read the whole file. An application's font
+  is copied into memory the text system owns. Without fontconfig or fonts every font is an empty face with half an em
+  of advance and no ink, so layout does not collapse and nothing is drawn.
 - **Shaping** (`Interop/HarfRust.cs`, `[LibraryImport]` into the native library; the C API follows HarfBuzz's with
   `hr_` names). Each run is split by script with `ScriptItemizer`, cut into pieces of one face, and each piece shaped
   in the run's direction with the paragraph as context; pieces are appended in visual order.
-- **Fallback and language** (`TextSegmentation.cs`). Faces are chosen per cluster; clusters are approximated from the
-  bidirectional class and a few ranges (`Clusters`), so the text system needs no grapheme tables. The language passed
-  to fontconfig and HarfRust comes from the script, because the core passes none: Han text takes a Japanese face in a
-  paragraph with kana and a Korean one with Hangul, else the locale decides (`LC_ALL`, `LC_CTYPE`, `LANG`); emoji
-  presentation uses the emoji fallback list.
-- **Metrics** come from the `hhea`, `OS/2` and `post` tables; variable faces report the default instance's values
-  (`MVAR` is not applied). Variable faces are set on their `wght` axis, and on `ital` or `slnt` when no italic face
-  exists.
+- **Fallback and language** (`TextSegmentation.cs`). Faces are chosen per cluster, through the catalog's sorted
+  fallback lists; clusters are approximated from the bidirectional class and a few ranges (`Clusters`), so the text
+  system needs no grapheme tables. A language the run states (`ShapingRun.Language`) decides Han and goes to HarfRust
+  as it is; otherwise the language is inferred from the script: Han text takes a Japanese face in a paragraph with
+  kana and a Korean one with Hangul, else the locale decides (`LC_ALL`, `LC_CTYPE`, `LANG`); emoji presentation uses
+  the emoji fallback list. On the web, text that no loaded font covers goes to `BrowserFallbackGlyphs`
+  (`IFallbackGlyphSource`), whose glyphs are clusters, or words of a joining script, measured and drawn whole by the
+  browser.
+- **Metrics** come from the `hhea`, `OS/2` and `post` tables; a variable face's metric variations (`MVAR`) are applied
+  at its instance (`MetricVariations.cs`). Variable faces are set on their `wght` axis, and on `ital` or `slnt` when
+  no italic face exists.
 - **Synthetic styles** (`GlyphRendering.cs`), only when the system has no real face: bold by drawing the outline a
   second time 1/24 em to the right, with the advance grown as much; italic as a 12° slant. Where fontconfig's
   configuration fakes a weight or slant, the face's real style is recovered.
 - **Gamma.** The masks carry DirectWrite's correction for black text at Windows' defaults (gamma 1.8, enhanced
   contrast 1.0), copied from `Fuju.Windows.Typography.GlyphRendering.BuildCorrection`; keep the two in step.
-- **SVG text.** At start the text system sets `Fuju.Imaging.SvgFontFamilies.SansSerif` to the interface font's
-  family, because resvg would otherwise look for Arial.
+- **SVG text.** At start the text system sets `Fuju.Imaging.SvgFontFamilies.SansSerif`, when nothing has, to the
+  interface font's family, because resvg would otherwise look for Arial.
 - **Allocation.** Warm shaping allocates nothing, fallback and multi-character clusters included; rasterising
-  allocates only the mask (`TextSystemTests.WarmCallsAllocateOnlyTheirResults` in
-  `tests/Fuju.Linux.Tests/Typography/`).
+  allocates only the mask.
 
 ### Colour emoji
 
-Emoji are drawn in colour on all three systems, each by its own emoji font. The path, from shaping to the screen:
+Emoji are drawn in colour on every system, by the system's emoji font (on the web, by the browser, unless a font the
+application loaded has them). The path, from shaping to the screen:
 
 - **Detection.** `RasterizeGlyph` answers `GlyphBitmap.ColorGlyph` for a glyph with a colour representation. The
   glyph atlas keeps that fact per face, glyph and size (`GlyphAtlas`, an entry without a mask), so neither a frame
@@ -649,18 +670,22 @@ Emoji are drawn in colour on all three systems, each by its own emoji font. The 
 
 Per system:
 
-- **macOS** (`Fuju.Apple/Typography/ColorGlyphRasterizer.cs`): `CTFontDrawGlyphs` into a reused premultiplied RGBA
+- **macOS and iOS** (`Fuju.Apple/Typography/ColorGlyphRasterizer.cs`): `CTFontDrawGlyphs` into a reused premultiplied RGBA
   `CGBitmapContext` in sRGB, the space images are decoded into. Core Text picks the sbix strike for the device size.
   A face with a `COLR` table reports `UsesForeground`.
 - **Windows** (`Fuju.Windows/Typography/ColorGlyphRasterizer.cs`): Segoe UI Emoji on Windows 11 is COLRv1 (3,487
   paint graphs, 159 with COLRv0 layers too), drawn by `ID2D1DeviceContext7::DrawPaintGlyphRun` on a software WIC
   bitmap target; other formats go through `DrawGlyphRunWithColorSupport`. Detection asks the face's
-  `IDWritePaintReader` first and `IDWriteFactory8::TranslateColorGlyphRun` only for glyphs without a paint graph;
-  `IDWriteFactory8` is required. A U+FE0F sequence is set in Segoe UI Emoji and a U+FE0E one in Segoe UI Symbol
+  `IDWritePaintReader` first and `IDWriteFactory8::TranslateColorGlyphRun` only for glyphs without a paint graph.
+  Without `ID2D1DeviceContext7` (Windows 10) the paint reader is not asked: only the older formats count, found by
+  `TranslateColorGlyphRun` (`IDWriteFactory4`'s where there is no `IDWriteFactory8`) and drawn layer by layer, and a
+  glyph that has only a paint graph is a mask of its outline. A U+FE0F sequence is set in Segoe UI Emoji and a U+FE0E one in Segoe UI Symbol
   (`DirectWriteTextSystem.ApplyPresentation`), which DirectWrite's fallback does not do. Segoe UI Emoji has no flags,
   so a flag is two letters, as in Windows' own applications.
-- **Linux** (`Fuju.Linux/Typography/ColorGlyphPainter.cs`, `Compositing.cs`): Fuju composites the paint graph itself
-  from HarfRust's paint callbacks (the native library's `harfrust-paint` feature): COLR v0 and v1 with every gradient,
-  extend and composite mode, clips through the core's `OutlineRasterizer` (`FinishInto`, into kept buffers, so a warm
-  rasterisation allocates only its result), CBDT and sbix PNG strikes decoded by `PngDecoder` and area-filtered. SVG
-  glyphs draw as their outline.
+- **Linux, Android and the web** (`Shared/Typography/ColorGlyphPainter.cs`, `Compositing.cs`): Fuju composites the
+  paint graph itself from HarfRust's paint callbacks (the native library's `harfrust-paint` feature): COLR v0 and v1
+  with every gradient, extend and composite mode, clips through the core's `OutlineRasterizer` (`FinishInto`, into
+  kept buffers, so a warm rasterisation allocates only its result), CBDT and sbix PNG strikes decoded by `PngDecoder`
+  and area-filtered. SVG glyphs draw as their outline. On the web, emoji that no loaded font has are drawn by the
+  browser (`BrowserFallbackGlyphs`), which tells a colour glyph by its drawing in black coming out in colours of its
+  own.

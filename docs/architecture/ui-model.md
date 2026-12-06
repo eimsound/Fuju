@@ -17,7 +17,8 @@ after a delay with `IPlatformWindow.RequestFrameAfter(TimeSpan)`; the platform a
 In that callback `WindowHost.OnFrame` (`src/Fuju/Hosting/WindowHost.cs`), in this order:
 
 1. **Wakes the window's waits** (`WindowDelays.Wake`, `src/Fuju/Hosting/WindowDelays.cs`): every animator whose
-   delayed moment has come (a caret blink, a scroll bar's fade) goes back on the clock.
+   delayed moment has come (a caret blink, a scroll bar's fade) goes back on the clock. Window extensions hear of
+   the frame here too (`WindowExtension.OnFrameStart`).
 2. **Advances the window's animation clock** to the frame's timestamp (`AnimationClock.Advance`; see "Animation" in
    [`styling.md`](styling.md)).
 3. **Applies a pending Hot Reload update**, in builds where Hot Reload exists (see "Hot Reload" below).
@@ -27,14 +28,17 @@ In that callback `WindowHost.OnFrame` (`src/Fuju/Hosting/WindowHost.cs`), in thi
    each relayout boundary that was scheduled (`WindowHost.Layout`; see "Layout" in
    [`layout-and-input.md`](layout-and-input.md)).
 6. **Updates the window's popups and secondary windows** (`PopupLayer.Update`): opens those whose condition now
-   holds, closes those whose condition stopped holding, and moves popups after their anchors.
+   holds, closes those whose condition stopped holding, and moves popups after their anchors. Then, if layout moved
+   content under a pointer that stayed still, hovers what is under it now (`WindowHost.RehoverAfterLayout`).
 7. **Paints**, if anything is marked. If the marked nodes paint ranges of the shape they had, they paint alone and are
    written over the last scene in place, which reports what changed. Otherwise nodes emit primitives into the next of
    two scenes, replaying the recorded paint of unchanged subtrees; `Scene.Finish` orders and batches them; and the
    window's `DamageTracker` compares the frame with the last one. `IRenderer.Render` draws the frame over the window's
-   background (`Window.Background`, or the theme's `SolidBackgroundFillColorBase`): only inside the rectangles that
-   changed, all of it, or nothing when no pixel changed. See "Painting and retained paint", "Patched frames" and
-   "Damage: drawing only what changed" in [`graphics.md`](graphics.md).
+   background (`Window.Background`, else what the window's backdrop leaves, else the theme's
+   `ThemeColors.WindowBackground`, which Fluent names `SolidBackgroundFillColorBase`): only inside the rectangles that
+   changed, all of it, or nothing when no pixel changed. A window that paints into an `IPaintSink` builds no scene:
+   nodes paint into the sink instead. See "Painting and retained paint", "Patched frames" and "Damage: drawing only
+   what changed" in [`graphics.md`](graphics.md).
 8. **Reports the caret** of a focused text target to the platform (`WindowInput.AfterFrame`), only when it changed.
 9. **Sends the accessibility changes** of the frame, while an assistive technology is attached
    (`SemanticTree.AfterFrame`; see "Accessibility" in [`layout-and-input.md`](layout-and-input.md)).
@@ -44,14 +48,17 @@ Rules:
 - **Everything that becomes dirty during the frame, before painting, is handled by the same frame.** `RequestFrame`
   is ignored while the frame runs (`WindowHost.RequestFrame` checks `_inFrame`). After step 9 the window asks for
   another frame only if work is pending (a computation, paint, layout) or an animation is running; otherwise no
-  frame is requested and nothing runs. Test: `AnIdleWindowRequestsNoFrames` (`tests/Fuju.Tests/Hosting/WindowHostTests.cs`).
+  frame is requested and nothing runs, except one delayed frame that lowers the platform's frame-rate hint a second
+  after the need for frames fell (`WindowHost.UpdateFrameRateHint`). Test: `AnIdleWindowRequestsNoFrames`
+  (`tests/Fuju.Tests/Hosting/WindowHostTests.cs`).
 - **A wait asks for nothing until it is due.** A component that waits (the caret blink, a scroll bar's two-second
-  fade delay) puts its animator to sleep in `WindowDelays`, which asks the platform for one delayed frame; a later
-  wait replaces a pending one. macOS implements `RequestFrameAfter` with a run-loop timer
-  (`MacWindow.Delay.cs`), Windows with `SetTimer` (`Win32Window.Delay.cs`; delays of 50 ms or less are waited frame
-  by frame, because window timers tick every 15.6 ms) and Linux with a one-shot timerfd on its event loop
-  (`LinuxWindow.cs`); a platform that does not implement it gets the default, which waits frame by frame (see "The
-  platform contract" in [`platforms.md`](platforms.md)). A wait counts from now on the clock of frame timestamps
+  fade delay) puts its animator to sleep in `WindowDelays`, which asks the platform for one delayed frame, at the
+  earliest wait; a wait due sooner replaces the pending request. macOS implements `RequestFrameAfter` with a run-loop
+  timer (`MacWindow.Delay.cs`), Windows with `SetTimer` (`Win32Window.Delay.cs`; delays of 50 ms or less are waited
+  frame by frame, because window timers tick about every 15.6 ms), Linux with a one-shot timerfd on its event loop
+  (`LinuxWindow.cs`), iOS with an `NSTimer` (`iOSWindow.Delay.cs`), Android with a runnable posted to the main
+  looper (`AndroidWindow.cs`) and the web with `setTimeout` (`WebWindow.cs`); a platform that does not implement it
+  gets the default, which waits frame by frame (see "The platform contract" in [`platforms.md`](platforms.md)). A wait counts from now on the clock of frame timestamps
   (`WindowHost.FrameClockNow`): the platform's `FrameClockNow` where it gives one, else the last frame's timestamp and
   the time a stopwatch measured since, and within a frame never earlier than that frame's timestamp, so that a wait
   asked for again as a frame starts after a long stillness counts from this frame. Test:
@@ -98,7 +105,8 @@ disposing are O(1) (intrusive linked lists).
 
 - Writes never run computations immediately. They mark them dirty and ask for a frame: the window that owns the
   computation's scope is asked directly; a computation outside any window asks through the application
-  (`Reactive.WakeRequested`, set by `App.Run`). Tests flush explicitly with `Reactive.Flush`.
+  (`Reactive.WakeRequested`, set by `App.Start`, which `App.Run` calls). Tests flush explicitly with
+  `Reactive.Flush`.
 - A flush runs each dirty computation once, in creation order, from a heap keyed by creation id. A computation that
   creates others (a `Show`, a `For`, a component's build) always exists before them, so parents run before
   children, and a child that its parent's run disposed is skipped.
@@ -108,7 +116,8 @@ disposing are O(1) (intrusive linked lists).
   computation goes through them, so the computation does not depend on what the build reads.
 
 **One UI thread.** State is read and written on the UI thread only. In builds where the check exists (Debug), using
-state from another thread while `App.Run` runs throws, with a message that says what to do instead
+state from another thread while an application runs (from `App.Start`, which `App.Run` calls, until its session
+ends) or while a window opened without one is open throws, with a message that says what to do instead
 (`ThreadAccess`, `src/Fuju/Async/ThreadAccess.cs`; tests in `tests/Fuju.Tests/Async/ThreadAccessTests.cs`). The
 check is a feature switch bound to the same runtime switch as Hot Reload, so published builds contain none of it
 and reading or writing state costs the same as without it.
@@ -121,8 +130,8 @@ A node (`Node`, `src/Fuju/Nodes/Node.cs`) is created once and lives as long as i
 change its properties; they never rebuild it.
 
 - **Factory functions** create nodes. The core's are on the static class `UI`: those in `src/Fuju/UI*.cs`
-  (`Column`, `Row`, `Stack`, `Grid`, `Wrap`, `Spacer`, `ScrollView`, `List`, `HierarchyList`, `Text`, `Icon`, `Show`,
-  `For`, `Dynamic`, `Await`, `ShowPopup`, `ShowWindow`) and, as `partial` parts of `UI`, those of the controls in
+  (`Column`, `Row`, `Stack`, `Grid`, `Wrap`, `RelativePanel`, `Absolute`, `Viewbox`, `Spacer`, `ScrollView`, `List`,
+  `HierarchyList`, `Text`, `Icon`, `Canvas`, `Show`, `For`, `Dynamic`, `Await`, `ShowPopup`, `ShowWindow`) and, as `partial` parts of `UI`, those of the controls in
   `src/Fuju/Controls/`. The Fluent controls' are on `FluentUI` in `Fuju.Fluent` (`src/Fuju.Fluent/Controls/`), since a
   class cannot be split across assemblies (see "Controls" in [`styling.md`](styling.md)). `using static Fuju.UI;` makes
   the core's available unqualified; Fuju.Fluent's build file adds `using static Fuju.Fluent.FluentUI;` to the project
@@ -149,31 +158,32 @@ change its properties; they never rebuild it.
     `Show`, `For` or `Dynamic`) are theirs, not the block's (`OnlyTheBlocksOwnReadsAreTracked`). A block that reads
     no state runs once. The block runs before the old subtree is touched; replacing the subtree runs untracked.
   - **The cost.** Every run destroys the previous subtree and creates the new one, even when the block takes the same
-    branch (`ARunThatChangesNothingWhatTheBlockReturnsStillRebuilds`): focus, scroll position, text being edited,
-    component state and running animations inside the subtree are lost. `Show` tracks only its condition and
-    rebuilds only when it flips. `Dynamic` is for coarse state such as the current page; FUJU0106 reports a block
-    that is only a two-way choice `Show` would do, and FUJU0103 is not reported in the block's own code (lambdas
-    nested in it are still checked). A run allocates 120 bytes beyond the new subtree, its `Scope` and the
-    `ScopeContext` it gets under the UI dispatcher (`ReportWhatARunAllocatesBeyondItsSubtree` asserts exactly 120).
-  - **Scopes.** Each run builds in a scope of its own; when the block runs again, the previous run's scope is disposed
-    with everything in it (`ADestroyedSubtreeLeavesNoSubscriptions`).
+    branch: focus, scroll position, text being edited, component state and running animations inside the subtree
+    are lost. `Show` tracks only its condition and rebuilds only when it flips. `Dynamic` is for coarse state such as
+    the current page; FUJU0106 reports a block that is only a two-way choice `Show` would do, and FUJU0103 is not
+    reported in the block's own code (lambdas nested in it are still checked).
+  - **Scopes.** Each run builds in a scope of its own; when a run replaces the subtree, the previous run's scope is
+    disposed with everything in it, so nothing it created keeps a subscription (`OnlyTheBlocksOwnReadsAreTracked`).
   - **The same instance is kept.** If a run returns the very instance the previous run returned (or `null` again),
-    nothing in the tree changes and the new run's scope is disposed; the first run's scope is kept
-    (`TheSameInstanceAgainIsKeptAndWhatTheRunCreatedIsDisposed`).
+    nothing in the tree changes and the first run's scope is kept. The new run's scope is disposed if the run
+    created anything in it (`NonEmptyRerunsDisposeTheirScopeInsteadOfReusingIt`); an empty one is kept and reused by
+    the next run, so a block that keeps returning `null` allocates nothing
+    (`RepeatedNullReturnsReuseTheScopeAndDisposeSpareOnParentAndUnmount`).
   - **A node returned by more than one run must be created outside the block** (in `Build`, say). It then belongs to
     the enclosing scope and survives being switched away from: while it is not shown its bindings keep running, and
     a component held this way keeps its instance and state but builds its subtree again each time it is shown
     (`NodesCreatedOutsideTheBlockSurviveBeingSwitchedAwayFrom`). A node created *inside* the block belongs to that
-    run and dies with it: a node cached there (`cached ??= …`) and returned again after another was shown in between
-    has bindings that no longer run. This is documented, pinned by `ANodeCachedInsideTheBlockDiesWithItsRun`, and
-    not detected.
+    run and dies with it: a run that returns one cached there (`cached ??= …`) after another node was shown in
+    between throws `InvalidOperationException`, and the previous content stays
+    (`ANodeCachedInsideTheBlockIsRefusedWhenReturnedAfterItsRunEnded`).
   - **Errors.** A node that is already in the tree elsewhere is refused with an `InvalidOperationException` and the
     old content stays. If a re-run throws, what it created is disposed, the previous subtree stays and the exception
-    propagates from the flush; what it read before throwing is still tracked. If the first run throws, the exception
+    propagates from the flush; what it read before throwing is still tracked
+    (`ARunThatThrowsKeepsThePreviousContentAndRecoversOnTheNextChange`). If the first run throws, the exception
     propagates from `UI.Dynamic` and the block is disposed.
-  - Tests: `tests/Fuju.Tests/State/DynamicTests.cs`, including replay against a full repaint, mirrored layout and
-    Hot Reload.
-- **`Show`, `For` and `Dynamic` are fragments, transparent** to layout, painting, hit testing and the semantic tree:
+  - Tests: `tests/Fuju.Tests/State/DynamicTests.cs` (what is tracked, scopes, errors, exits and Hot Reload), and
+    `ExitCancelTests` for a `Dynamic` that reverses an exit, against a full repaint.
+- **`Show`, `For`, `Dynamic` and `Await` are fragments, transparent** to layout, painting, hit testing and the semantic tree:
   their children are laid out, painted and hit as if they were children of the enclosing container, and the
   fragment itself has no size, decoration or position of its own (`Node.MarkAsFragment`, `Node.IsFragment`;
   `ShowAndForContentIsLaidOutByTheEnclosingContainer`). `List` wraps a fragment returned by its template in a
@@ -200,18 +210,19 @@ change its properties; they never rebuild it.
     (`ANodeReturnedByDynamicWhileExitingReversesItsExitInPlace`).
   - `Show` and `For` have already disposed the exiting branch's or item's scope, so they build a new node, put it in
     the exiting one's place and start it from the exiting one's current values (`Node.ContinueFrom`). It looks like
-    a reversal; the state inside is new (`AShowConditionFlippingBackRebuildsTheBranchWhereTheExitHadGot`,
-    `AKeyThatReturnsWhileItsItemExitsTakesOverItsPlace`).
-  - Every frame of these equals a full repaint (`ExitCancelTests`).
+    a reversal; the state inside is new (`AShowConditionFlippingBackRebuildsTheBranchWhereTheExitHadGot`).
+  - Every frame of the `Dynamic` and `Show` cases equals a full repaint (`ExitCancelTests`).
 - **`List` items** enter when a source change added them, and not when scrolling creates their node again
   (`ListAnimationTests.AnInsertedItemEntersAndItemsScrolledIntoViewDoNot`). A removed item with an exit style leaves the list's
   items at once (its scope is disposed) and its node stays where it was, out of reach of input, until the exit ends
   (`ARemovedItemExitsWhereItWasThenGoes`).
 - **Behaviours** are modifiers that attach input handling, and with it the accessibility semantics, to any node:
   `.Clickable(action)` (pointer and keyboard activation; asynchronous overloads in `src/Fuju/Modifiers.Async.cs`),
-  `.Checkable`, `.Adjustable`, `.Selectable`, `.Repeating`, `.Draggable`, `.DragSource`, `.DropTarget`,
-  `.Focusable`, `.TabStop`, `.FocusOrder`, `.FocusScope`, `.OnFocusChanged`, `.OnKeyDown`, `.OnKeyUp`, `.Shortcut`,
-  `.OnScroll`, `.OnContextRequested` and `.Cursor` (`src/Fuju/Modifiers*.cs`, `src/Fuju/Controls/`). Built-in
+  `.Checkable`, `.Adjustable`, `.Selectable`, `.Repeating`, `.Draggable`, `.DragSource`, `.DropTarget` (with
+  `.OnDragEnter`, `.OnDragOver`, `.OnDragLeave` and `.OnDrop`), `.Focusable`, `.TabStop`, `.FocusOrder`,
+  `.FocusScope`, `.OnFocusChanged`, `.OnKeyDown`, `.OnControlKeyDown`, `.OnKeyUp`, `.Shortcut`, `.OnPointerPressed`,
+  `.OnPointerMoved`, `.OnPointerReleased`, `.OnDoubleClick`, `.OnScroll`, `.OnPreviewScroll`, `.OnContextRequested`
+  and `.Cursor` (`src/Fuju/Modifiers*.cs`, `src/Fuju/Controls/`). Built-in
   controls such as `Button` are composed from basic nodes, styles and behaviours; there is no template mechanism.
   A behaviour that must know when its node enters and leaves a window derives from the internal `NodeBehavior`
   (`src/Fuju/Nodes/NodeBehavior.cs`), so a node without one pays a null check.
@@ -222,15 +233,16 @@ change its properties; they never rebuild it.
   semantic tree reports as the element's automation identifier; `Node.IsHovered`, `IsPressed` and `IsFocusVisible`
   (`src/Fuju/Nodes/Node.Inspection.cs`) read interaction state; `WindowHost.ReadAccessibility` and
   `PerformAccessibilityAction` read and drive the semantic tree; `Background.PendingCount` counts pending background
-  work (see "Asynchronous work"). Fuju's own test projects see the core's internals
-  (`InternalsVisibleTo` in `src/Fuju/Fuju.csproj`); the design of Fuju.Testing is in [`delivery.md`](delivery.md).
+  work (see "Asynchronous work"). The test projects listed with `InternalsVisibleTo` in `src/Fuju/Fuju.csproj` see the
+  core's internals; those that stand in for an application (`Fuju.Testing.Tests`)
+  or test Fuju.Web (`Fuju.Web.Tests`) build against the public API only; the design of Fuju.Testing is in [`delivery.md`](delivery.md).
 
 **Per-node data that most nodes do not use is stored out of line** and allocated on first use
 (`src/Fuju/Nodes/NodeExtras.cs`): padding, fixed sizes, grow factor, clipping, the test id, the accessibility data
 and the attached fragment (a popup a node declares) in `NodeExtras`; size limits, alignment, direction and grid
 placement in `LayoutExtras` (`src/Fuju/Layout/LayoutExtras.cs`); visual properties in `NodeStyle`; behaviours,
 state styles and interaction state in `Interaction` and `NodeInput`. A node that sets none of them carries one
-null field (`NodesWithoutStylingHaveNoStyleData`). Anything new that only some nodes use goes there, not into
+null field. Anything new that only some nodes use goes there, not into
 `Node`'s own fields.
 
 **A node property may not share a name with a modifier.** C# does not fall back to an extension method when member
@@ -270,16 +282,25 @@ independent of file order. No generator intercepts calls or rewrites user code. 
 - **`[Main]`** on the one `App` subclass emits the entry point. The platform is chosen at build time: the property
   `FujuPlatform` if set (`macos`, `windows`, `linux`, `ios`, `android`, `browser`), else the runtime identifier being
   built for, else the target framework's platform (`net11.0-ios`), else the SDK's own runtime identifier (a plain
-  `dotnet run` or `dotnet watch` runs on the machine that builds). Each platform has an emitter in
-  `EntryPoint/PlatformTargets.cs` naming its `IPlatform` type, its assembly and the shape of its entry; only that
-  type appears in the output, so a published application keeps one platform and nothing probes at run time. The
-  shapes are: a process `Main` that creates the platform and returns `App.Run(app, platform)` (macOS, Windows, Linux,
-  and iOS, whose `Run` enters `UIApplicationMain`; on Windows the `Main` carries `[STAThread]`); an exported
-  `JNI_OnLoad` that only forwards to a non-inlined method calling `AndroidPlatform.OnLoad(vm, () => new App())`,
-  because Native AOT exports functions only from the published assembly and the first export must not carry a stack
-  cookie; and a browser `Main` returning `WebPlatform.RunAsync(app)`, because the browser's event loop must get
-  control back. FUJU0012 reports a platform whose assembly the project does not reference, which today includes the
-  deferred ones. `FujuGenerateEntryPoint=false` turns generation off for a project that has its own entry point.
+  `dotnet run` or `dotnet watch` runs on the machine that builds). Each platform has an entry in
+  `EntryPoint/PlatformTargets.cs` naming its `IPlatform` type, its assembly and the kind of its entry point, which
+  `EntryPointGenerator` renders; only the selected platform's types appear in the output, so a published application keeps one
+  platform and nothing probes at run time. The shapes are: on macOS, Windows and Linux, a process `Main` that creates
+  the platform and returns `App.Run(app, platform)`, which returns when the event loop ends (on Windows the `Main`
+  carries `[STAThread]`); on iOS, a `Main(string[] args)` that calls `iOSPlatform.RunApplication(args, () => new
+  App())`, which enters UIKit's event loop (`UIApplication.Main`) and starts the application with `App.Start` when
+  the first window scene connects; on Android, a `MainActivity` deriving from `FujuActivity`, marked as the launcher
+  activity, whose `CreateApp` creates the application (with intent filters for the application's document types,
+  and a `WindowActivity` for its other windows, when it declares any), and the activity starts it with `App.Start`
+  when its first surface exists; and on the web, a `Main` returning `WebPlatform.RunAsync(app)`, because the
+  browser's event loop must get control back. `App.Start` returns an `AppSession` without entering a loop, for
+  platforms whose event loop the system owns. A referenced assembly can register the platform type for a
+  `FujuPlatform` value instead, with `[assembly: PlatformEntry(platform, type, kind)]`
+  (`src/Fuju/Platform/PlatformEntry.cs`): the generated `Main` then creates that type and calls `App.Run`
+  (`PlatformEntryKind.Main`) or returns its `RunAsync(app)` task (`PlatformEntryKind.Async`); FUJU0017 reports two
+  registrations for one target and FUJU0018 one that cannot be used. FUJU0012 reports a platform whose assembly the
+  project does not reference. `FujuGenerateEntryPoint=false` turns generation off for a project that has its own
+  entry point.
 - **`[Modifier]`** on the fixed-value form of a modifier (a static extension method of a partial static class that
   takes the node and returns it) emits two overloads in which the last parameter is a `Func<T>` or a `Signal<T>`.
   Each starts a binding through `PropertyBinding` (`src/Fuju/Generation/PropertyBinding.cs`) that calls the
@@ -383,16 +404,18 @@ page [Hot Reload](../guide/hot-reload.md) states what survives an edit for autho
   only reflection in the core). Test: `HotReloadExistsOnlyWhereTheRuntimeSwitchAllowsIt`. Every new call into
   Hot Reload must sit behind `HotReload.IsSupported` for the same reason.
 - **The path of an edit.** The runtime calls `HotReloadHandler.UpdateApplication` on a thread of its own; it records
-  the edited types and posts a frame request through `IPlatform.Post` (connected by `App.Run` through
-  `HotReload.Attach`). The first window frame after that applies the update for every
+  the edited types and posts a frame request through `IPlatform.Post` (connected by `App.Start`, which `App.Run`
+  calls, through `HotReload.Attach`). The first window frame after that applies the update for every
   mounted component at step 3 of "One frame" (`HotReload.ApplyPending` is global), before the flush,
   so the rebuilt subtrees are laid out and painted by the same frame (`AnUpdateFromAnotherThreadIsAppliedInTheNextFrame`).
 - **What is rebuilt.** Mounted components are tracked (`HotReload.OnComponentMounting`) only while an edit can
   arrive (`MetadataUpdater.IsSupported`, or `HotReload.ForceEnable` in tests). An update rebuilds every mounted
   component whose type, or a type nesting the edited type (an edited lambda is reported as its closure class), was
   edited; if no component type was edited (a static helper), every mounted component is rebuilt. A component whose
-  ancestor rebuilds is rebuilt by that ancestor. Rebuilding keeps the instance and re-runs `Build()`
-  (`EditingALeafComponentRebuildsEachInstanceAndKeepsItsState`).
+  ancestor rebuilds is rebuilt by that ancestor
+  (`SimultaneousParentChildEditDeduplicatesNonComponentOrNullRebuildsAllAndNestedClosureMatchesOwner`). Rebuilding
+  keeps the instance and its state and re-runs `Build()` (`EditingAParentMigratesChildStateByPosition`,
+  `DynamicTests.HotReloadRebuildsTheBlockWithItsComponentAndMigratesState`).
 - **Child state migrates by position.** Before a component rebuilds, its descendant components are listed by type in
   tree order; each new component of a listed type, as it mounts and before it builds, takes every instance field
   declared by its class and its bases below `Component` from the next old one of that type, except the fields of
@@ -403,4 +426,5 @@ page [Hot Reload](../guide/hot-reload.md) states what survives an edit for autho
 - **The generators keep edits small:** an edit of a body leaves generated files untouched (see "Source
   generators"), so Hot Reload sees only the user's edit. FUJU0105 reports a state write in `Build()`, which every
   rebuild would repeat.
-- **Verification.** The tests above use `HotReload.Simulate`.
+- **Verification.** The tests above use `HotReload.Simulate`, except `AnUpdateFromAnotherThreadIsAppliedInTheNextFrame`,
+  which calls `HotReloadHandler.UpdateApplication` from another thread as the runtime does.

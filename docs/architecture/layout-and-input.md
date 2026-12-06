@@ -61,10 +61,10 @@ protected override Size Arrange(LayoutChildren children, Constraints constraints
 ```
 
 - The constraints are already reduced by the padding; the returned content size is clamped to them afterwards.
-- Hidden children are not passed in; the children of `Show`, `For` and `Dynamic` are passed as the container's own.
+- Hidden children are not passed in; the children of `Show`, `For`, `Dynamic` and `Await` are passed as the
+  container's own.
 - **Each child is measured at most once per pass.** A Debug build of Fuju enforces it: measuring a node twice in one
-  pass throws (`Node.CheckMeasuredOnce`, `[Conditional("DEBUG")]`; test
-  `MeasuringAChildTwiceInOnePassThrowsInDebugBuilds`). Release builds, and so the published packages, do not check,
+  pass throws (`Node.CheckMeasuredOnce`, `[Conditional("DEBUG")]`). Release builds, and so the published packages, do not check,
   so a container that breaks the rule fails only when Fuju itself is built in Debug. A clean child measured again
   under the same constraints and direction returns its cached size, but the call still counts as its one
   measurement. `Grid` (`EveryChildIsMeasuredOnce`), `Wrap` and `List` are written to this rule; see each below.
@@ -78,9 +78,10 @@ protected override Size Arrange(LayoutChildren children, Constraints constraints
   its size (`FontMetrics.LetterMiddle`). `TextEditorNode` gives its text's first line where it is unscrolled (below the
   header, centred in a single-line field), so a label beside a field aligns with the typed text and the placeholder
   alike. A `Scroller` (`ScrollViewNode`, the lists) gives none: its content moves.
-- Internal nodes that are not containers in this sense (`ScrollViewNode`, `ListNode`, `ScrollBar`, `TextNode`,
-  `IconNode`, `ImageNode`, `ProgressRing`) override the internal `Node.MeasureContent` instead of `Arrange`; a node
-  that places children this way must mirror its placements itself.
+- The framework's nodes that are not containers in this sense (among them `ScrollViewNode`, `ListNode`, `ScrollBar`,
+  `TextNode`, `TextEditorNode`, `IconNode`, `ImageNode`, `ViewboxNode`, `ProgressRing` and many controls) override
+  the protected internal `Node.MeasureContent` instead of `Arrange`; a node that places children this way must mirror
+  its placements itself.
 
 Spacing between children is `.Gap()` (on rows, columns, grids, wraps and lists; grids and wraps also have separate
 gaps per axis); space inside a node is `.Padding()`, given as direction-relative `Insets`. A border is drawn inside
@@ -105,12 +106,12 @@ goes, so content overlaps a border unless padding makes room for it.
   reader, reading anew, sets it again. The flag outlives the node's own measurements (which set `LayoutBoundary`
   afresh), so a boundary laid out alone in between still passes the next change on. Test:
   `ARowAlignedByBaselineFollowsAFontChangeInsideAFixedSizeChild`.
-- `InvalidateOwnLayout` (internal) schedules a node alone, for changes that can alter neither its size nor its first
+- `InvalidateOwnLayout` (protected internal) schedules a node alone, for changes that can alter neither its size nor its first
   line (list scrolling, the text editor's caret).
 - While a node's content is measured it counts as needing layout, so mutations made during layout (the lazy list
   creating items) do not propagate upward.
-- A node measured again is marked for paint; a paint-only change (a colour) does not lay out
-  (`AColourChangeRepaintsWithoutLayout`). A node whose position changes marks its parent for paint (`Node.SetPosition`;
+- A node measured again is marked for paint; a paint-only change (a colour, an opacity) does not lay out
+  (`TransitionTests.AnAnimatedPaintPropertyRepaintsAndALayoutPropertyLaysOutEachFrame`). A node whose position changes marks its parent for paint (`Node.SetPosition`;
   see "Painting and retained paint" in [`graphics.md`](graphics.md)).
 
 ### Direction
@@ -130,9 +131,10 @@ direction counts as a change of constraints.
   bars (the vertical bar stays on the end edge, which is the left in right-to-left layout), list item positions and
   cross-axis list scrolling, and vector icons whose path is marked `MirroredWhenRightToLeft`. Painting and hit testing
   use the mirrored physical positions. Tests: `tests/Fuju.Tests/Layout/DirectionTests.cs`,
-  `GridTests.ColumnsStartAtTheStartEdgeInMirroredLayout`, `WrapTests.AHorizontalFlowIsMirrored`,
-  `ScrollViewTests.TheVerticalBarIsOnTheEndSideInMirroredLayout`, `RetainedStyleTests.BorderWidthsFollowTheLayoutDirection`,
-  `tests/Fuju.Tests/Styling/RetainedStyleTests.Radii.cs`, `ListCapabilityTests.ScrollingAcrossIsMirroredInRightToLeftLayout`.
+  `GridTests.EachRowAlignsItsChildrenByBaselineSizedAndCentredAsAGroup` and
+  `WrapTests.EachLineAlignsItsChildrenByBaselineAndCentresTheGroupInATallerLine` (each also mirrored),
+  `ScrollBarModeTests.BarsBesideTheContentTakeItsSpaceAtTheEndEdge`, `ListTests.AHorizontalListFlowsFromTheStartEdge`,
+  `tests/Fuju.Tests/Styling/RetainedStyleTests.Radii.cs`, `PathPaintTests.DirectionalGlyphsMirrorInARightToLeftLayoutAndOthersDoNot`.
 - **What is not, by decision.** `CornerRadii` (physical corners, for shapes that do not mirror), `.Translate` (a
   physical paint-time offset: a positive x moves right in either direction), images, and icons whose path is not
   marked. Text shaping takes no direction: the order of glyphs in a line comes from the text system (see "Text" in
@@ -217,17 +219,24 @@ content size as tracked state, clips its content and is focusable. The offset is
 overscroll.
 
 - `ScrollViewNode` measures its content unbounded along the scrolling axes and takes the content size clamped to its own
-  constraints, so it scrolls only where its size is limited (`AScrollSizedToItsContentDoesNotScroll`). Its padding
-  scrolls with the content.
+  constraints, so it scrolls only where its size is limited. Its padding scrolls with the content.
 - **Scrolling never lays out.** It moves the content and repaints; the content's position is the offset rounded to
   the device pixel grid, so retained paint replays the content moved by whole device pixels (`ScrollingRepaintsWithoutLayout`, `RetainedPaintTests.ScrollingByWholePixelsReplaysTheContentMoved`).
   The bars are laid out again only when the extents change.
 - **Wheel and trackpad** events are taken only if the container can move in that direction, else they go to the outer
   container; a trackpad gesture and its momentum stay with the container that took it
-  (`AnEdgeLetsTheEventGoToTheOuterContainer`, `AGestureAndItsMomentumStayWithTheContainerThatTookIt`). Precise deltas
-  apply at once; wheel notches glide to their target (`Scroller.SmoothScrollDuration`). A vertical wheel delta with
-  `Shift` scrolls horizontally; unshifted vertical wheel events pass through nested horizontal-only containers to
-  enclosing vertical scrollers (`AVerticalWheelOverANestedHorizontalScrollerScrollsTheOuterVerticalPage`).
+  (`ScrollPolishTests.AGlideStopsAtTheEdgeAndTheNextNotchGoesToTheOuterContainer`,
+  `AGestureAndItsMomentumStayWithTheContainerThatTookIt`). Precise deltas apply at once; wheel notches glide to their
+  target (`Scroller.SmoothScrollDuration`), and at an edge the glide stops and the next notch goes to the outer
+  container. A vertical wheel delta with `Shift` scrolls horizontally (precise deltas are not converted); unshifted
+  vertical wheel events pass through horizontal-only containers to enclosing vertical scrollers
+  (`AVerticalWheelScrollsAHorizontalContainerOnlyWithShift`). A `ScrollViewNode` whose zoom is enabled takes the
+  primary modifier with the wheel as a zoom before it scrolls.
+- **Touch** (`src/Fuju/Layout/Scroller.Touch.cs`, installed by the first scroller). A finger that moves more than a
+  slop (`TouchScroll.TouchSlop`, 8 logical pixels) over a scroller pans the nearest enclosing one that can move along
+  the drag's main axis, else the nearest that can move at all, and cancels the press so nothing is clicked; lifted at
+  speed, it flings. A pointer tracker that prevents touch scrolling (a scroll bar's thumb, `.Draggable`) keeps the
+  drag. Tests: `tests/Fuju.Tests/Layout/TouchScrollTests.cs`.
 - **Keys.** The focused scroller, and one an unhandled key bubbles to, handles the arrows (`LineStep`), Page Up/Down and
   Space (seven eighths of the viewport) and Home/End, without Control, Alt or Meta; a key that cannot move it is left
   for its ancestors. `Scroller.BringIntoView` reveals a node through every enclosing scroller; keyboard focus uses it.
@@ -235,7 +244,7 @@ overscroll.
   moves or the pointer is over the container, which fades two seconds later (a delayed frame, not a frame per
   refresh), and which expands into a full bar with track and arrows while the pointer rests on it. They sit at the
   end and bottom edges as overlays. Where the system's setting asks for bars that never hide
-  (`Platform.ScrollBarMode`, read through `SystemAppearance` and `ScrollBar.Mode.cs`), they stay expanded, and with
+  (`ScrollBarMode`, reported as `SystemAppearance.ScrollBars` and applied in `ScrollBar.Mode.cs`), they stay expanded, and with
   `AlwaysBeside` they sit beside the content and take their space from the viewport (`ScrollBarModeTests`). Their
   colours are the theme tokens of `ScrollBarColors`. Thumb dragging, track presses and arrow repeats use the internal
   `IPointerTracker` (`src/Fuju/Layout/IPointerTracker.cs`), the same mechanism the public `.Draggable(...)` behaviour
@@ -247,8 +256,10 @@ overscroll.
 `OverscanExtent` (120 logical pixels by default) on each side, and destroys the others with their scope and state.
 Nodes are not recycled: state belongs in the data, not in the item nodes.
 
-- The list needs a bounded main axis and throws otherwise (`AListWithAnUnboundedAxisThrows`); items are measured once
-  per layout, unbounded along the axis and stretched across it.
+- The list needs a bounded main axis and throws otherwise; items are measured once per layout, unbounded along the
+  axis and, across it, with the list's constraints, stretched to its cross extent unless they align otherwise. With an
+  unbounded cross axis the list takes its widest materialised item
+  (`ListTests.AListWithAnUnboundedCrossAxisTakesItsWidestItem`).
 - **Extents.** Item extents are kept in `ExtentIndex` (`src/Fuju/Layout/ExtentIndex.cs`): two Fenwick trees give prefix
   sums in O(log n); unmeasured items count as the current estimate (the measured average, else `EstimatedItemExtent`),
   so changing the estimate costs nothing; sums are doubles because long lists reach millions of pixels.
@@ -261,8 +272,10 @@ Nodes are not recycled: state belongs in the data, not in the item nodes.
   `AnItemAboveTheViewportThatChangesHeightMovesNothingVisible`). The reported offset and content size are therefore
   estimates, corrected only in the scroll bar; jumping with `ScrollTo` or a thumb drag lands where the estimates say.
   `FirstVisibleIndex` and `LastVisibleIndex` are tracked (`TheVisibleRangeIsReportedAndTracked`).
-- **Keys** must be unique (`DuplicateKeysThrow`); the anchor follows its key, and if the anchor item is removed the
-  nearest surviving item keeps its place. The item that contains focus is never destroyed by scrolling; only
+- **Keys** must be unique: a key received twice throws
+  (`StateListSpliceTests.ListHandlesOverflowClearReplaceAllSortAndDuplicateKeys`); the anchor follows its key, and if
+  the anchor item is removed the first surviving item that was materialised keeps its place
+  (`ListTests.RemovingTheAnchorKeepsTheNextItemInPlace`). The item that contains focus is never destroyed by scrolling; only
   materialised items take part in Tab order.
 - **Scrolling across the axis.** With `ContentCrossExtent` set (`.ScrollsAcross(extent)`), the list also scrolls
   across, with a second bar. An ordinary item is measured with the content's cross extent and moved; an item that
@@ -271,8 +284,12 @@ Nodes are not recycled: state belongs in the data, not in the item nodes.
   (`AListScrollsAcrossOverItsCrossExtent`, `AFollowerIsToldTheVisiblePartAndKeepsTheViewportWidth`). The list adds
   no overscan across the axis; what a follower creates is its own (a table row creates no cells beyond the viewport,
   `TableLine.Overscan` in `src/Fuju/Controls/TableViewParts.cs`).
-- **Splices.** The internal `ApplySplice` applies "these items at this index were replaced by those" without matching
-  keys, for a source that reports its own changes; `StartAtTopOnNextChange` makes the next change show the list from
+- **Splices.** The private protected `ApplySplice` applies "these items at this index were replaced by those" without
+  matching keys, for a source that reports its own changes: the hierarchy list's rows, and a `StateList`, whose
+  recorded changes (one insertion, removal, move or replacement, or a batch of them) the list applies instead of
+  matching every key, falling back to matching by key when the record cannot be used
+  (`StateListSpliceTests.ListSplicesKeepMaterializedNodesWithoutReKeyingAndMaintainIndexOf`). The internal
+  `StartAtTopOnNextChange` makes the next change show the list from
   its first item (a table's new sort order).
 - **Enter and exit.** Items added by a source change enter when they are created; items brought in by scrolling do
   not. Removed items with an exit style stay until it ends (see "Nodes" in [`ui-model.md`](ui-model.md)).
@@ -284,10 +301,10 @@ Nodes are not recycled: state belongs in the data, not in the item nodes.
   a list whose rows are controls (a table's, a tree's), which an area passes over. See "Selection" in
   [`text.md`](text.md).
 - **Allocation and layout cost.** Scrolling within the created range allocates nothing, along or across the axis
-  (`ScrollingWithinTheMaterialisedRangeAllocatesNothing`, `HorizontalScrollingWithinTheMaterialisedRangeAllocatesNothing`),
+  (along it, a hierarchy list's: `HierarchyListTests.AsyncFailureRecoveryReloadCancellationExpandAllRtlReplayAndScrollZeroAlloc`),
   and does not lay out the list's ancestors when the cross axis is bounded (`ScrollingDoesNotLayOutTheListsAncestors`).
-- Tests: `tests/Fuju.Tests/Layout/ListTests.cs`, `ListCapabilityTests.cs`,
-  `tests/Fuju.Tests/Controls/ListAnimationTests.cs`.
+- Tests: `tests/Fuju.Tests/Layout/ListTests.cs`, `ListCapabilityTests.cs`, `ListStickyHeaderTests.cs`,
+  `tests/Fuju.Tests/State/StateListSpliceTests.cs`, `tests/Fuju.Tests/Controls/ListAnimationTests.cs`.
 
 ### The hierarchy list
 
@@ -297,14 +314,15 @@ expanded item, its children; the tree control is built on it.
 
 - Expanding or collapsing an item inserts or removes its descendants' rows as one splice, so the cost is the number of
   rows changed plus one pass over the visible rows, whatever the size of the hierarchy; items under no expanded item
-  are never asked for their children (`ExpandingInsertsTheChildrenAndCollapsingRemovesThem`,
-  `ARowAboveTheViewportExpandingLeavesTheVisibleRowsInPlace`).
+  are never asked for their children (`ExpandingInsertsTheChildrenAndCollapsingRemovesThem`). Rows inserted or
+  removed above the viewport leave the visible content where it was.
 - The roots and each expanded item's children are read by computations of their own: a children collection that
   changes rebuilds only that item's rows, matched by key (`AChildrenCollectionThatChangesRebuildsOnlyItsRows`).
   Expansion is kept by the list or bound to the application (`ExpansionCanBeBoundToTheApplication`).
 - With a loader, children load the first time an item is expanded, in the list's scope with its token, under a
-  placeholder row; a failed load collapses the item and goes to the application's error handler
-  (`ChildrenLoadedAsynchronouslyShowAPlaceholderMeanwhile`). The loader overloads create a separate object, so a
+  placeholder row, and the loaded children are kept until `Reload`; a failed load collapses the item and goes to the
+  application's error handler (`AsyncFailureRecoveryReloadCancellationExpandAllRtlReplayAndScrollZeroAlloc`). The
+  loader overloads create a separate object, so a
   synchronous tree does not link `Task`.
 - Keys must be unique in the whole hierarchy.
 
@@ -319,12 +337,15 @@ and `src/Fuju/Hosting/WindowHost.cs`; tests are in `tests/Fuju.Tests/Input/`. Wh
   its bounds (`Node.HitsContent`: a link that wraps covers only its text). Hover is the deepest hit node and its
   ancestors. When a layout or a scroll moves content under a mouse that stays still, the next frame hit-tests its place
   again (`HoverFollowsContentThatMovesUnderAStationaryPointer`): what left the pointer is no longer hovered and its
-  tooltip closes. Paint-time transforms (`.Translate`, `.Scale`) do not move hit areas. There is no tunnelling phase:
+  tooltip closes. Paint-time transforms (`.Translate`, `.Scale`) do not move hit areas; a `ScrollViewNode`'s zoom and a
+  `ViewboxNode`'s scale do, as those nodes hit-test their content where it is shown. There is no tunnelling phase:
   every event bubbles.
 - **Pointer.** A primary press captures the node under the pointer; its ancestors show as pressed while the pointer is
   over them. On release, the click goes to the innermost clickable ancestor of the captured node that also contains
   the release point; a disabled one gets no click and there is no fallback to an outer one. Other buttons do not
-  click (`OtherButtonsDoNotClick`). `Leave` clears hover and keeps the capture; `Cancel` drops the capture without a
+  click. A touch shows no hover, and while one finger holds the capture another is ignored
+  (`TouchScrollTests.TouchTapClicksWithoutLeavingHoverState`, `TouchScrollTests.SecondTouchReleaseDoesNotClickFirstCapturedButton`);
+  a finger that starts to scroll cancels the press (see "ScrollView"). `Leave` clears hover and keeps the capture; `Cancel` drops the capture without a
   click (`ACancelledPointerEndsThePressWithoutAClick`).
 - **Pointer trackers.** During a primary press, the nearest node at or above the pressed one that follows the pointer
   (a scroll bar's thumb, `.Draggable`, `.DragSource`, a selection area) receives the press, the moves and the
@@ -345,8 +366,10 @@ and `src/Fuju/Hosting/WindowHost.cs`; tests are in `tests/Fuju.Tests/Input/`. Wh
 - **Focus.** At most one node has focus. A node can take it when it is mounted, focusable (by default if it is
   clickable or takes text; `.Focusable(bool)` overrides), visible and enabled, ancestors included, and not exiting.
   Focus arrives by a primary press (the nearest focusable node at or above the one pressed; pressing anything else
-  clears focus), by Tab and Shift+Tab, or by `Node.Focus`. Keyboard focus is *visible* (the `FocusVisible` style)
-  and scrolls into view; pointer focus is not visible; programmatic focus is visible if the keyboard was used last.
+  clears focus; a touch gives it when the finger lifts, so a finger that scrolls moves no focus), by Tab and
+  Shift+Tab, or by `Node.Focus`. Keyboard focus is *visible* (the `FocusVisible` style); pointer focus is not visible;
+  programmatic focus is visible if the keyboard was used last. Keyboard and programmatic focus scroll into view
+  (`ScrollViewTests.FocusMovedByTheKeyboardOrTheProgramIsScrolledIntoView`); pointer focus does not.
   Both focus styles show only while the window has keyboard focus. When the window loses focus the held key is
   released, a composition ends and focus styles hide; the focused node is kept.
 - **Restoration.** When the focused node is removed, hidden, disabled or starts exiting, focus moves to its nearest
@@ -356,30 +379,38 @@ and `src/Fuju/Hosting/WindowHost.cs`; tests are in `tests/Fuju.Tests/Input/`. Wh
   modal dialog) within the scope. `.TabStop(false)` keeps a focusable node out of Tab order while letting it take
   focus otherwise: a radio group's unselected buttons and selection areas use it. A selection area takes focus from
   a press inside it even where a focusable node (a scroller) lies between (`WindowInput.FocusFromPointer`). Exiting nodes are skipped
-  (`TabSkipsAnExitingNode`). Mirrored layout does not change the order (`TabOrderIsTreeOrderInMirroredLayout`).
+  (`TabSkipsAnExitingNode`). Mirrored layout does not change the order.
 - **Keys** go to the focused node and bubble to the root. At each node: the application's key handlers, in the order
   added; then the node's own behaviour as a control (a text box's editing keys, a slider's arrows, a list's or a
   scroller's navigation, a dialog's Escape); for the focused node, clickable activation (Enter clicks on press, Space
   on release, both suppressed by Control, Alt or Meta, repeats swallowed); its shortcuts. A character key sent to a
-  node that takes text stops after that node, unhandled, so that the platform turns it into text. Then, with context
-  requests installed, the menu key and Shift+F10. Then every other shortcut in the window, front-most first, limited
-  to the containing scope that holds focus. Then Tab (`WindowInput.OnKey`). `KeyEventArgs.Handled` also stops the press from becoming text.
+  node that takes text stops after that node, unhandled, so that the platform turns it into text; a field backed by
+  the system's own text control leaves it the keys it edits with (arrows, Home, End, deletion) the same way. Then,
+  with context requests installed, the menu key and Shift+F10. Then every other shortcut in the window, front-most
+  first, limited to the containing scope that holds focus. Then Tab without Control, Alt or Meta
+  (`WindowInput.OnKey`). `KeyEventArgs.Handled` also stops the press from becoming text.
 - **Popups.** A popup never takes the system's keyboard focus. While a window has open popups, its key events go to
   the innermost popup's tree (`WindowHost.KeyboardTarget`), and an Escape nothing handled dismisses the last opened
   light-dismissed popup. A popup starts with its owner's keyboard modality, so focus that a keyboard-opened menu gives
   its first item is visible (`WindowInput.InheritModality`).
 - **Shortcuts** (`src/Fuju/Input/KeyChord.cs`) match logical keys case-insensitively, or physical keys with
-  `KeyChord.Physical`; modifiers must match exactly once `Primary` is resolved, lock states are ignored, releases
-  never match. They are inactive on hidden, disabled or exiting nodes (ancestors included;
-  `AShortcutOnAnExitingNodeOrInsideOneDoesNotFire`) and while the window lacks keyboard focus; while a text target
-  has focus, only chords with Control or Meta match.
+  `KeyChord.Physical`; modifiers must match exactly once `Primary` is resolved (except that `Shift` may be held for a
+  logical character that has no case), lock states are ignored, releases never match. They are inactive on hidden,
+  disabled or exiting nodes (ancestors included; `AShortcutOnAnExitingNodeOrInsideOneDoesNotFire`) and while the
+  window lacks keyboard focus; while a text target has focus, a character key matches only chords with Control or
+  Meta, and a named key the field left unhandled (Escape, a function key) matches as usual
+  (`PointerEventTests.EscapeIsAShortcutWhileATextFieldHasFocus`).
 - **Scroll events** go to the deepest node under the pointer and bubble until handled, skipping disabled subtrees.
+  Before they bubble, `.OnPreviewScroll(...)` handlers run from the root down to that node, and one that sets
+  `Handled` keeps the event from the nodes below it (a `Control` + wheel zoom over an inner scroller); an application
+  that adds none skips that pass.
   **The cursor** is that of the nearest enabled node that sets one, starting from the captured node or else the
   hovered one; otherwise the arrow. A node can set one under a condition on where the pointer is (a selection area
   shows the text cursor over its text only); where the condition fails, the search goes on up the tree.
 - **Text and compositions** go only to a focused node that implements `ITextInputTarget`
   (`src/Fuju/Input/ITextInputTarget.cs`); moving focus ends a composition; the caret is reported to the platform when
-  focus changes and after each frame, only when it changed.
+  focus changes and after each frame, only when it changed. Focus that a press or the program gives such a node asks
+  the platform for the on-screen keyboard (`IPlatformWindow.ShowSoftKeyboard`).
 - **Allocation.** Each window reuses one event object per kind, and routing allocates nothing (`InputAllocationTests`).
 - **Repainting interaction states.** A change of hover, pressed, focus or focus-visible repaints only the node whose
   state changed, and only if it has a layer for that state or a variant style with layers
@@ -388,15 +419,16 @@ and `src/Fuju/Hosting/WindowHost.cs`; tests are in `tests/Fuju.Tests/Input/`. Wh
 
 ### Selection in tables and trees
 
-Tables and trees select by key through one internal type, `ItemSelection<TKey>` (`src/Fuju/Controls/ItemSelection.cs`),
+Tables, trees, list views and grid views select by key through one internal type, `ItemSelection<TKey>` (`src/Fuju/Controls/ItemSelection.cs`),
 in one of three `SelectionMode`s: `None` (clicks and keys move the current item only), `Single`, and `Multiple`, which
 follows WinUI's `ListViewSelectionMode.Extended` (Control, or Command on macOS, with a click or Space adds or removes
 one item, and with the arrows moves without selecting; Shift selects the range from the anchor; Control+A selects
 everything). The selection is either a set the control keeps or a pair the application binds
 (`.Selects(mode, () => Selected, s => Selected = s)`, an `IReadOnlySet<TKey>`). Every change writes a new set, so the
 application can keep it in an ordinary state property; reading whether a key is selected is tracked through the
-application's getter. Tests: `TableViewTests.ClicksSelectWithControlAndShiftRanges`, `TableViewTests.SingleAndNoSelection`,
-`TreeViewTests.ClicksSelectAndInvoke`. Tree rows select in `Interaction.Click` (reading press modifiers and click count from
+application's getter. Tests: `TableViewTests.ClicksSelectWithControlAndShiftRanges`,
+`ListViewTests.SelectionModesSingleMultipleNoneAndBoundSelectionWork`,
+`TreeViewReorderTests.ClickSelectsWithModifiersAndChevronExpandsWhenOnReorderIsAttached`. Tree rows select in `Interaction.Click` (reading press modifiers and click count from
 `WindowHost`) with `Focusability.NotFocusable`, leaving `Interaction.Tracker` free for `.OnReorder(...)`
 (`src/Fuju/Controls/TreeView.Reorder.cs`, `TreeViewReorderTests`) or custom `.DragSource(...)` content. The tables' and trees'
 own rules are under "Controls" in [`styling.md`](styling.md).
@@ -412,19 +444,21 @@ through is `src/Fuju/Platform/Accessibility.cs` (`AccessibilityTree`, `IPlatform
 - **Pay for use.** The feature switch `Fuju.Accessibility.IsSupported` (`SemanticTree.IsSupported`), set from the
   MSBuild property `FujuAccessibility` (true by default; `src/Fuju/build/Fuju.targets`), decides whether an application
   keeps accessibility at all. Turned off, trimming removes the semantic tree, the AccessKit bindings and the platforms'
-  adapters. Turned on, an application links AccessKit from the native library and needs that library built.
+  adapters. Turned on, an application on a platform that connects through AccessKit links it from the native library
+  and needs that library built.
 - **Connected when the window opens, built on the first question.** `WindowHost.ConnectSemantics` creates the window's
   `SemanticTree` and calls `IPlatformWindow.ConnectAccessibility`; a platform that returns null (the default) has no
   accessibility, and the window keeps no tree. Nothing else exists until an assistive technology asks
   (`AccessibilityTree.Activate`, or `RequestActivation` from another thread): until then `WindowHost.ActiveSemantics`
-  is null, and every hook in the nodes is one null check (`NothingIsBuiltUntilAnAssistiveTechnologyAsks`,
-  `TheTreeCostsNothingPerFrameWhileInactive`). Activation builds the whole tree from the current layout. Popups are not
-  connected: their content is part of the tree of the window that opened them.
+  is null, and every hook in the nodes is one null check (`NothingIsBuiltUntilAnAssistiveTechnologyAsks`). The web's
+  adapter (`WebAccessibility`) asks for activation as soon as it connects. Activation builds the whole tree from the
+  current layout. Popups are not connected: their content is part of the tree of the window that opened them.
 - **Which nodes are elements** (`SemanticTree.IsExposed`). A node is an element if it is a control (clickable, a
-  behaviour implementing `ISemanticBehaviour`, or explicitly focusable), if its type exposes itself (text, a scroll
-  container, a list, a text field, an image, a separator, a progress bar, a popup: `Node.SemanticRoleHint`), or if the
-  application set accessibility data on it. Fragments and other nodes are transparent: their exposed descendants are
-  children of the nearest exposed ancestor. Hidden and exiting nodes, nodes marked `.AccessibilityHidden()` and their
+  behaviour implementing `ISemanticBehaviour`, a popup attached to it that contributes to it, or explicitly
+  focusable), if its type exposes itself (text, a scroll container, a list, a text field, a separator, a progress bar,
+  a popup: `Node.SemanticRoleHint`), or if the application set accessibility data on it. An image or icon is
+  decoration, and no element, unless the application describes it (a name, a role, a describer). Fragments and other
+  nodes are transparent: their exposed descendants are children of the nearest exposed ancestor. Hidden and exiting nodes, nodes marked `.AccessibilityHidden()` and their
   subtrees are left out, and while a modal overlay shows, the content behind it is left out. Which nodes are elements
   is decided by type, behaviours and modifiers, so it never flips with a value. An element is dropped as soon as its
   node leaves the tree; a node that comes back gets a new identifier.
@@ -437,9 +471,10 @@ through is `src/Fuju/Platform/Accessibility.cs` (`AccessibilityTree`, `IPlatform
   focusability; the application's modifiers
   (`NodeSemantics`, from `.Role`, `.AccessibleName`, `.AccessibleDescription`, `.LabelledBy`, `.Heading`,
   `.LiveRegion`, `.Semantics(...)`, `.AccessibleAction`, in `Modifiers.Accessibility.cs`); the test id, exposed as the
-  author identifier (UI Automation's AutomationId, macOS's accessibility identifier). Buttons, check boxes, links, tabs,
-  menu items, headings, cells and tree items take the text inside them as their name, and that text is not exposed
-  separately (`SemanticTree.FoldsContent`). A text field whose behaviour is a control around it (a number box's) and
+  author identifier (UI Automation's AutomationId, macOS's accessibility identifier). Buttons, check boxes, switches,
+  radio buttons, links, tabs, menu items, list box options, list items, headings, header and data cells, tooltips,
+  disclosure triangles and tree items take the text inside them (and the names of images in it) as their name, and
+  that text is not exposed separately (`SemanticTree.FoldsContent`). A text field whose behaviour is a control around it (a number box's) and
   that has no name or label of its own is named or labelled as that control is
   (`AFieldThatIsPartOfAControlIsNamedByTheControlWhenItHasNoNameOfItsOwn`).
 - **Several behaviours on one node.** A node has one control behaviour (`Interaction.Semantics`, which a later
@@ -447,7 +482,8 @@ through is `src/Fuju/Platform/Accessibility.cs` (`AccessibilityTree`, `IPlatform
   a context menu is a toggle button that has a description while its tooltip shows and a "show context menu" action
   (`EveryBehaviourOnANodeDescribesItAndActsForIt`). A conflict resolves by order, value by value: the control
   behaviour first, then the contributions in the order attached, then the application's modifiers, the last to set a
-  value winning it; contributions set no role. An action goes to the first that handles it in the same order.
+  value winning it; contributions set no role. An action goes to the first that handles it in the order given under
+  "Actions" below, which puts the application's own behaviour first.
 - **What a role promises.** A role is chosen for what the adapters make of it, and a state is set only on a role that
   carries it. A list view or grid view whose items can be selected is a list box of options with their selected state
   (multiselectable when it takes several); one that selects nothing is a list of list items with no selected state,
@@ -472,8 +508,8 @@ through is `src/Fuju/Platform/Accessibility.cs` (`AccessibilityTree`, `IPlatform
 - **Incremental and tracked.** Each element is described by a computation (`SemanticComputation`) in the window's root
   scope, so state its describers read marks it like any binding. Changes a computation cannot see come through hooks
   that reuse the framework's invalidation: children changed, shown or hidden, enabled changed, text changed, laid
-  out, a paint-time transform painted, focus moved, a popup opened, placed or closed, overlays changed
-  (`SemanticTree.On*`). Each hook marks the nearest element and asks for a frame. `Node.InvalidateSemantics()` is the
+  out, a paint-time transform painted, focus moved, a popup opened, placed or closed, overlays changed, the
+  application's accessibility data or the window's title changed (`SemanticTree.On*`). Each hook marks the nearest element and asks for a frame. `Node.InvalidateSemantics()` is the
   public hook for a value a describer reads that is not tracked state.
 - **When it is sent.** After the frame (step 9 of "One frame" in [`ui-model.md`](ui-model.md)) `SemanticTree.AfterFrame`
   describes the marked elements once and, if any differ, calls `IPlatformAccessibility.TreeChanged`; only elements
@@ -481,23 +517,29 @@ through is `src/Fuju/Platform/Accessibility.cs` (`AccessibilityTree`, `IPlatform
   its element already exists (`FocusIsSentAtOnceOutsideAFrame`). A frame in which nothing was marked costs one check
   and allocates nothing, idle or repainting (`IdleAndRepeatedFramesAllocateNothingWhileActive`).
 - **What an adapter receives.** `AccessibilityTree` gives a platform two ways to read the tree. Through AccessKit, the
-  desktop platforms' route: function pointers for AccessKit's activation, action and deactivation handlers and its
-  update factory, which turn the tree into AccessKit tree updates (`AccessKit/AccessKitWriter.cs`; only that file knows
-  AccessKit's numbering). Without AccessKit (the web's parallel DOM, later): `WindowHost.ReadAccessibility()` returns
-  an `AccessibleElement` snapshot, and `Acknowledge()` marks the reported changes delivered. Coordinates are logical
+  route of macOS, Windows, Linux, iOS and Android: function pointers for AccessKit's activation, action and
+  deactivation handlers and its update factory, which turn the tree into AccessKit tree updates
+  (`AccessKit/AccessKitWriter.cs`; only that file knows AccessKit's numbering); a platform whose adapter never performs
+  AccessKit's focus action (iOS) sets `DescribesFocusAction` to false when it connects. Without AccessKit (the web,
+  whose `WebAccessibility` mirrors the tree into a hidden DOM tree): `AccessibilityTree.ReadRoot()` returns an
+  `AccessibleElement` snapshot, `FocusedElementId` names the focused element, and `Acknowledge()` marks the reported
+  changes delivered. `WindowHost.ReadAccessibility()` returns the same snapshot for tests (Fuju.Testing's
+  `UITest.Accessibility`). Coordinates are logical
   pixels from the window's content multiplied by `CoordinateScale` (the window's scale); bounds
   are relative to the parent element, so a scroll re-sends only the scroll container's direct children. Every member is
   for the UI thread except `RequestActivation`, `Deactivate` and the AccessKit callbacks marked as callable from any
   thread, which post to it.
 - **Actions** (`AccessibilityTree.Perform`, `SemanticActionRouter`) take the paths the pointer and the keyboard take:
-  the node type first, then its behaviour (`ISemanticBehaviour.Perform`) and the popups' contributions in the order
-  attached, then the application's custom actions, then
-  the framework's routing (a click goes to the click handler, focus to `Node.Focus`, scrolling to the enclosing
-  scrollers). A disabled control does nothing except focus and scrolling (`AnActionTakesTheClickPath`). Requests that
-  arrive on another thread are copied and posted to the UI thread.
+  the behaviour the application attached (`.Semantics(ISemanticBehaviour)`) first, then the node type, then its
+  control behaviour (`ISemanticBehaviour.Perform`) and the popups' contributions in the order attached, then the
+  application's custom actions, then the framework's routing (a click or an expand or collapse goes to the click
+  handler, focus to `Node.Focus`, blur clears focus, scrolling to the scroller or, to bring a node into view, the
+  enclosing scrollers). A disabled control does nothing except focus and scrolling
+  (`ADisabledNodeAndEverythingInItAreDisabled`, `ScrollActionsBlurDisabledScrollIntoViewRestartAndTransformBoundsWorkCleanly`).
+  Requests that arrive on another thread are copied and posted to the UI thread.
 - **Popups, text, announcements.** A popup's content is the child of its `PopupNode`, placed where its surface is,
   because popups never take the system's focus and this is how focus inside a menu reaches a screen reader
-  (`APopupsContentIsPartOfItsWindowsTreeWhereItsSurfaceIs`). Text fields and the text of selection areas expose their lines
+  (`MenusFlyoutsAndAComboBoxExposeTheirPopupsWhereTheyAreDeclared`). Text fields and the text of selection areas expose their lines
   as text runs with the selection and caret (each text its own part of an area's selection), and take selection and editing requests (`SemanticTextRuns.cs`;
   `ATextFieldExposesItsTextLinesAndSelectionAndTakesEdits`); a password box exposes no text. `WindowHost.Announce`
   adds a live region to the window (`AnAnnouncementIsALiveRegionOfTheWindow`).

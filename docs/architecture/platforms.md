@@ -2,8 +2,9 @@
 
 This file covers the boundary between the core and the operating systems: the platform contract in
 `src/Fuju/Platform/` (windows, frames, input, popups, materials, file pickers, drag and drop, files the system asks the
-application to open, the clipboard, the system appearance, accessibility adapters), the three desktop bindings that implement it (`Fuju.Apple`, `Fuju.Windows`,
-`Fuju.Linux`), and what each platform takes from the native library. The
+application to open, the clipboard, the system appearance, accessibility adapters), the platforms that implement it (`Fuju.Apple`,
+`Fuju.Windows`, `Fuju.Linux`, `Fuju.iOS`, `Fuju.Android`, `Fuju.Web`; the three desktop bindings have sections of their
+own below), and what each platform takes from the native library. The
 principles, the layers and the coding rules are in [the architecture document](../architecture.md); the renderer
 contract is in [graphics.md](graphics.md) and the text system contract in [text.md](text.md).
 
@@ -11,16 +12,16 @@ contract is in [graphics.md](graphics.md) and the text system contract in [text.
 
 A platform assembly implements `Fuju.Platform.IPlatform`, `IPlatformWindow` (drawn by its `Renderer`, or painted into the sink its `PaintSink` returns, in which case `Renderer` throws `NotSupportedException`; with an optional `IPlatformNativeTextFields`) and calls `IWindowEvents`
 (`src/Fuju/Platform/IPlatform.cs` and the files beside it). The XML documentation of those files is the
-specification; this section summarises it, names where each rule is enforced, and says what each desktop platform
-does where the contract leaves a choice. A new platform (the web and the mobile platforms, later) must follow the
-same rules.
+specification; this section summarises it, names where each rule is enforced, and says what each platform does where
+the contract leaves a choice. Every platform, mobile and web included, follows the same rules.
 
 - **Callbacks and threads.** The platform drives the core through `IWindowEvents` on its UI thread, the thread that
   created it. Everything happens on that thread except `IPlatform.Post`, which may be called from any thread, runs
   actions in the order they were posted, and never runs one inline (Hot Reload updates arrive this way, and the
   asynchronous dispatcher is built on it). Exceptions the application throws inside a callback never reach native
-  code: the first one stops the loop and `Run` rethrows it with its stack trace. Each platform states this in its own
-  class remarks (`ApplePlatform`, `WindowsPlatform`, `LinuxPlatform`); the interface does not. Tests on Linux:
+  code: the first one stops the loop and `Run` rethrows it with its stack trace. Each desktop platform states this in
+  its own class remarks (`ApplePlatform`, `WindowsPlatform`, `LinuxPlatform`), and on the web the exception faults the
+  task of `WebPlatform.RunAsync` with its stack trace; the interface does not. Tests on Linux:
   `AnExceptionInAFrameEndsThePumpAndIsRethrownWithItsStack`, `PostedActionsRunInOrderUnderLoadFromOtherThreads`.
 - **Frames.** `IPlatformWindow.RequestFrame` asks for one `OnFrame`; repeated requests before the callback coalesce.
   `OnFrame` timestamps are monotonic. An idle window costs nothing: macOS pauses its display link, Windows blocks its
@@ -32,12 +33,14 @@ same rules.
   on the clock of the frame timestamps, for waits during which nothing is drawn (the caret's blink, a scroll bar
   that fades after two seconds, a held repeat button). A later call replaces a pending one; `RequestFrame` is
   independent of it. The default asks for a frame at once, which is correct but wakes the window at every refresh.
-  The core calls it from one place, `WindowHost` (`src/Fuju/Hosting/WindowHost.cs`, through `WindowDelays`). All three
-  desktop platforms implement it with a one-shot system timer: a `CFRunLoopTimer` in the common modes
-  (`MacWindow.Delay.cs`), a window `SetTimer` timer that waits frame by frame instead for delays of at most `ShortestTimed`
-  (50 ms), because the timer only fires on the system tick (`Win32Window.Delay.cs`), and a timerfd per window
-  (`LinuxWindow.cs`). Tests: `ADelayedFrameComesNoEarlierThanItsDelayAndNothingRunsWhileItWaits` (macOS, Windows),
-  `ADelayedFrameComesAfterItsDelayAndNotBefore`, `DelayedFrameRequestsAllocateNothingOnceWarm` (Linux).
+  The core calls it from one place, `WindowHost` (`WindowHost.RequestFrameAt` in
+  `src/Fuju/Hosting/WindowHost.Extensions.cs`, through `WindowDelays`). Every platform implements it with a one-shot
+  timer of its system: a `CFRunLoopTimer` in the common modes (`MacWindow.Delay.cs`), a window `SetTimer` timer that
+  waits frame by frame instead for delays of at most `ShortestTimed` (50 ms), because the timer only fires on the system
+  tick (`Win32Window.Delay.cs`), a timerfd per window (`LinuxWindow.cs`), an `NSTimer` in the common modes on iOS
+  (`iOSWindow.Delay.cs`), a runnable posted with a delay to the main looper on Android (`AndroidWindow.cs`) and
+  `setTimeout` on the web (`WebWindow.cs`). Tests: `ADelayedFrameComesNoEarlierThanItsDelayAndNothingRunsWhileItWaits`
+  (macOS, Windows), `ALaterRequestReplacesAnEarlierOneAndAWaitingWindowSleeps` (Linux).
 - **The platform owns a window's surface.** It sizes the renderer's surface when it creates the window and resizes it
   before it reports `IWindowEvents.OnResize`, because only it knows the exact size in device pixels.
   `IPlatformWindow.PixelSize` gives that size; the core never multiplies and rounds, and never calls
@@ -46,39 +49,42 @@ same rules.
   properties; the callbacks report changes only.
 - **Closing.** The system's close button (and Alt+F4, Cmd+W) only raises `OnCloseRequested`. The core asks
   `Window.CanClose` (`src/Fuju/Hosting/App.cs`) and closes the window unless it returns false; for a popup the request
-  means the system dismissed it. `IPlatformWindow.Close` delivers `OnClosed` before it returns on every desktop
-  platform (stated on `MacWindow.Close` and `Win32Window.Close`, done by `LinuxWindow.Finish`; the interface does not say
-  so), after which no callback arrives; `OnClosed` hands the window to the core, which disposes it. Closing a window
+  means the system dismissed it. `IPlatformWindow.Close` delivers `OnClosed` once, before it returns, on every
+  platform (the interface states it), after which no callback arrives; `OnClosed` hands the window to the core, which
+  disposes it. Closing a window
   closes its popups first. Closing and disposing from inside the close request is safe
   (`ClosingAndDisposingFromTheCloseRequestIsSafe` on macOS and Windows,
   `ACloseRequestIsReportedAndTheWindowClosesWhenTheCoreCloses` on Wayland and X11).
 - **Quitting.** `IPlatform.Quit` and the system's own quit (Cmd+Q) end the event loop so that `IPlatform.Run` returns;
-  they never terminate the process. `App.Run` (`src/Fuju/Hosting/App.cs`) quits when the main window closes, and closes
-  any window still open when the loop ends, so every tree is torn down before it returns. Secondary windows are
+  they never terminate the process. `App.Run` (`src/Fuju/Hosting/App.cs`) ends when the last window closes, unless a shown
+  `TrayIcon` has `KeepsApplicationRunning` (on macOS only where the application's `QuitsWithLastWindow` is true), and
+  closes any window still open when the loop ends, so every tree is torn down before it returns. Secondary windows are
   declared with `UI.ShowWindow` (`WindowNode`, `src/Fuju/Hosting/WindowNode.cs`) and close with the window that declared
   them, so closing the main window closes them all (`AWindowClosesWithTheScopeAndTheWindowThatDeclareIt`).
 - **Text and images.** Each platform supplies its text system unless one is passed to its constructor
-  (`CoreTextSystem`, `DirectWriteTextSystem`, `LinuxTextSystem`); it creates it on first use and disposes it with
-  itself, and one passed in stays the caller's. `IPlatform.ImageDecoder` (default null) is the raster decoder:
-  ImageIO on macOS (`Imaging/ImageIODecoder.cs`), WIC on Windows (`Imaging/WicDecoder.cs`), and on Linux the core's
-  `NativeImageDecoder` (PNG in C#, JPEG, WebP and GIF from the native library). Only the image loader reads it, so an
-  application without images keeps no decoder.
+  (`CoreTextSystem` on macOS and iOS, `DirectWriteTextSystem`, `LinuxTextSystem`, `AndroidTextSystem`,
+  `WebTextSystem`); it creates it on first use and disposes it with itself, and one passed in stays the caller's.
+  `IPlatform.ImageDecoder` (default null) is the raster decoder: ImageIO on macOS and iOS (`Imaging/ImageIODecoder.cs`),
+  WIC on Windows (`Imaging/WicDecoder.cs`), on Linux the core's `NativeImageDecoder` (PNG in C#, JPEG, WebP and GIF
+  from the native library), Android's `ImageDecoder` (`AndroidImageDecoder.cs`) and the browser's
+  (`WebImageDecoder.cs`). Only the image loader reads it, so an application without images keeps no decoder.
 
 ### Windows and window features
 
 - **Window options.** `WindowOptions` (`IPlatform.cs`) carries the title, the size, `ShowInactive` and the window
-  features: `MinSize`, `MaxSize`, `Position`, `State`, `AlwaysOnTop`, `PlacementKey`, `TitleBar` and `Backdrop`.
+  features: `MinSize`, `MaxSize`, `Position`, `State`, `AlwaysOnTop`, `PlacementKey`, `TitleBar`, `Backdrop`,
+  `WindowButtonsOffset` and `Hidden`.
   Applications set them on `Window` (`src/Fuju/Hosting/App.cs`), whose properties write into the options, and change
-  them at run time through `WindowControl`.
+  them at run time through `AppWindow` (`Window.Control`, `src/Fuju/Hosting/AppWindow.cs`).
 - **Features are paid for per use.** Setting a feature's property adds a small request object to the options; a
-  platform applies them only through `WindowOptions.ApplyFeatures(IWindowFeatureTarget)`, once, after creating the
-  native window and before showing it, in the fixed order custom title bar, backdrop, size limits, position, always on
-  top, placement, state (`src/Fuju/Platform/WindowFeatures.cs`). Each `IWindowFeatureTarget` member reaches its
+  desktop platform applies them only through `WindowOptions.ApplyFeatures(IWindowFeatureTarget)`, once, after creating
+  the native window and before showing it, in the fixed order custom title bar, backdrop, size limits, position, always
+  on top, placement, state, window buttons offset, hidden (`src/Fuju/Platform/WindowFeatures.cs`). iOS and Android
+  apply none of them, because the system owns those properties, and read only `Hidden`; the web applies none. Each `IWindowFeatureTarget` member reaches its
   feature's code, so Native AOT drops the code of every feature an application does not set. A branch on a data
   field cannot be trimmed this way; that is why the features are objects and not flags. Platforms keep what must wait
   until the window is shown in parts of their own (`MacWindow.Features.cs`: `FramePart`, `PlacementPart`,
-  `StartupPart`). Test: `OnlyTheFeaturesThatAreSetReachThePlatformOnceEachInOrder`; per platform
-  `WindowFeatureTests` (macOS, Windows), `WaylandFeatureTests`, `X11FeatureTests`.
+  `StartupPart`). Tests: `WindowFeatureTests` (macOS, Windows), `WaylandFeatureTests`, `X11FeatureTests`.
 - **State and geometry.** `IPlatformWindow.State`/`SetState`, `SetAlwaysOnTop`, `SetSizeLimits`, `SetContentSize`,
   `Position`/`SetPosition`, `SetTitle` and `SetBackdrop`, with `OnStateChanged` and `OnMoved`. Their defaults are those
   of a platform that cannot change them. `Position` is the content's top-left corner in logical pixels from the
@@ -113,7 +119,7 @@ What the window systems allow differs; the contract's defaults cover the gaps:
 | `ShowInactive` | yes | yes | `_NET_WM_USER_TIME` 0 | no effect |
 | Remembered placement | frame and state | position, size, maximised or full screen | position, size, state | size and state |
 | Popup placement | `PopupPositioner` | `PopupPositioner` | `PopupPositioner`, one work area for all monitors | the compositor's `xdg_positioner` |
-| A press outside the application dismisses popups | through the loss of focus | non-client presses, loss of focus | loss of focus only | loss of focus only |
+| A press outside the application dismisses popups | through the loss of focus | non-client presses, loss of focus | a pointer grab for a light-dismissed popup, loss of focus | `xdg_popup.grab` for a light-dismissed popup, loss of focus |
 | Material support | `Full` | `Full` (acrylic only behind popups) | `Blur` on KWin | `Blur` where `ext-background-effect-v1` blurs |
 | Composition clauses | yes | yes | IBus, from its attributes | no |
 
@@ -164,7 +170,8 @@ and closes with it.
 
 - **The request describes a relation, not screen coordinates**: an anchor rectangle in the owner's content, a
   physical side and alignment (the core has resolved start and end), `Gap`, `Offset`, `Margin` (room for the shadow,
-  part of the surface but not of the content), the allowed `Adjustments` (flip, slide, shrink) and `Opaque`. That is
+  part of the surface but not of the content), the allowed `Adjustments` (flip, slide, shrink), `Opaque` and `LightDismiss` (a menu, flyout or drop-down, as opposed
+  to a tooltip). That is
   what lets Wayland hand it to `xdg_positioner` and the web place an element in the page.
 - **One placement rule.** Every platform with screen coordinates places popups with `PopupPositioner.Place` (macOS in
   whole points, as AppKit keeps window frames, Windows in device pixels, X11 in root-window pixels, iOS and Android in
@@ -172,25 +179,30 @@ and closes with it.
   library's fake platform). The size is rounded up to the grid it is given, so that the content is never given less
   room than it was measured to need; a size measured on that grid stays exact. Wayland
   gives the request to the compositor, whose own rules may put the popup slightly elsewhere, with the content's size
-  rounded up to whole surface units. Tests: `PlacedInPointsAPopupKeepsTheSizeItsContentWasMeasuredAt`,
-  `APopupGoesBelowItsAnchorAlignedAsAsked`, `APopupFlipsWhenTheOtherSideHasMoreRoom`,
-  `APopupSlidesIntoTheWorkAreaAndShrinksToIt` (core); `APopupGoesWhereTheSharedRuleSaysAndPlacingAgainResizesIt` (macOS);
+  rounded up to whole surface units. Tests: `PlacedInPointsAPopupKeepsTheSizeItsContentWasMeasuredAt` (core);
+  `APopupGoesWhereTheSharedRuleSaysAndPlacingAgainResizesIt` (macOS); `APopupFlipsAtTheScreensEdgeAndFollowsPlace` (X11);
   `APopupFlipsNearTheOutputsEdgeAndFollowsPlace` (Wayland).
 - **Showing and focus.** The platform shows the popup once its first frame has been presented and never activates it.
   The owner keeps the keyboard, its active look and its key presses, text and compositions, which the core routes to
   the popup; a popup's `IsFocused` is false. Its text-input state is given in its own coordinates and applied by the
   owner, moved into the owner's coordinates (`APopupsTextInputIsAppliedByItsOwnerInTheOwnersCoordinates` on Wayland,
-  `APopupsTextInputAppliesToItsOwnerUntilItStops` on macOS). `IPlatformWindow.InterpretKey` on a popup passes to the
+  `APopupsTextInputAppliesToItsOwnerUntilItStops` on macOS and Windows). `IPlatformWindow.InterpretKey` on a popup passes to the
   owner.
 - **Dismissal.** The platform calls `OnCloseRequested` on the popup for what the core cannot see: a press outside the
   owner's content, the owner moving, resizing or being minimised, a compositor's `popup_done`. The core handles
   presses in the owner's content, Escape and the owner's loss of focus itself. An outside press that dismisses does
-  nothing else. What each platform can see is in the table above: no platform
-  takes a pointer grab, because the request does not say whether a popup is light-dismissed (a tooltip must not
-  grab), so presses on panels, the desktop or another application's window are seen only when they move the focus.
+  nothing else. What each platform can see is in the table above. Where presses
+  outside the application are seen only through a grab, the platform takes one for a light-dismissed popup and never
+  for another (a tooltip must not grab): `xdg_popup.grab` on Wayland, whose compositor then sends `popup_done`, and an
+  XInput 2 pointer grab on X11 (`X11Display.PopupGrab.cs`). A grab never takes the keyboard focus from the owner; where
+  none is possible (no input event to name, a light-dismissed popup opened from one that is not), presses on panels, the
+  desktop or another application's window are seen only when they move the focus. Windows, macOS and the web see such
+  presses without a grab. Tests: `OnSwayALightDismissedPopupGrabsAndAPressOnAnotherClientDismissesIt`,
+  `OnX11ALightDismissedPopupGrabsThePointerAndAPressOutsideTheApplicationDismissesIt`.
 - **Asynchronous answers.** `IPlatformPopup.Placement` says where the content went. `OnPlacementChanged` reports a
-  placement the platform changed by itself (Wayland's `configure`, which arrives after a round trip; a DPI change on
-  Windows), and a change of size comes through `OnResize`.
+  placement the platform changed by itself (Wayland's `configure`, which arrives after a round trip; on iOS and Android the
+  on-screen keyboard coming or going; a DPI change on Windows places the popup again from the request without reporting
+  it), and a change of size comes through `OnResize`.
 - **On iOS and Android** a popup is a view of its own over its window's view, in the same view controller or
   activity: a `FujuMetalView` with its own layer and display link (`iOSWindow.Popup.cs`), or a `FujuSurfaceView` whose
   surface lies over the window's and draws with the device the windows share (`AndroidWindow.Popup.cs`). An Android
@@ -203,7 +215,7 @@ and closes with it.
   beneath, as one outside the popup does. On Android the back gesture closes the last popup opened. On iOS a material
   can show behind a popup's content; on Android none does (see "Materials and backdrops").
 - **Without popups.** The default `CreatePopup` returns null; the core then keeps the popup closed and sets
-  `PopupNode.IsUnavailable` (`src/Fuju/Hosting/Popup.cs`, test `WithoutPopupsOnThePlatformNothingOpens`).
+  `PopupNode.IsUnavailable` (`src/Fuju/Hosting/Popup.cs`, test `APopupThePlatformCannotOpenIsNotTriedAgainUntilItsConditionHoldsAgain`).
 - **Popup-only code is reached through roles.** The core reaches what only popups do through an abstract role whose one
   implementation only a popup creates (`WindowHost.Popups.cs`), and the platforms do the same (`PopupLink` in
   `src/Fuju.Linux/Platform/LinuxWindow.Popups.cs`), so an application without popups keeps none of that code.
@@ -211,7 +223,7 @@ and closes with it.
 ### Materials and backdrops
 
 What shows behind a window's content, or behind a popup's content shape, is a `Backdrop`
-(`src/Fuju/Platform/Materials.cs`): `Backdrop.Solid` (the default), `Backdrop.Transparent`, or a material stated per
+(`src/Fuju/Hosting/Backdrop.cs`; `MaterialSupport` and `MaterialRequest` are in `src/Fuju/Platform/Materials.cs`): `Backdrop.Solid` (the default), `Backdrop.Transparent`, or a material stated per
 system in that system's own vocabulary. Each system's materials have
 their own names and situations, so an application states `Windows` (`WindowsBackdrop`: Mica, Mica Alt, Acrylic with an
 optional `MaterialTint`), `MacOS` (`MacBackdrop.VisualEffect` with an `NSVisualEffectMaterial`, blending mode and
@@ -247,8 +259,9 @@ part, so one source states them all without conditional compilation.
   system has `UIGlassEffect` (looked for at run time), Liquid Glass, in a view that clips to the popup's view and lies
   just below it in the main window's view; each corner takes its own radius (`cornerConfiguration`). With Reduce
   Transparency on, the popup shows its solid colour. The main window fills the screen with nothing of the system's
-  behind it, so its backdrop reports `None` and it shows its solid colour (`iOSWindow.Material.cs`). Android leaves both
-  members at their defaults: a `Backdrop` states no material for it, so a window or popup shows its solid colour.
+  behind it, so its backdrop reports `None` and it shows its solid colour (`iOSWindow.Material.cs`). Android and the web
+  leave both members at their defaults: a `Backdrop` states no material for them, so a window or popup shows its solid
+  colour.
   Android has no system blur of what lies behind a view (`RenderEffect` blurs the view's own content).
 
 ### Input
@@ -257,13 +270,14 @@ part, so one source states them all without conditional compilation.
   ends without a click), with the position in logical pixels from the content's top-left, the button, `ClickCount` by
   the system's rules (the `Up` carries its `Down`'s count), modifiers, the pointer type (mouse, touch, pen) and a
   per-contact `PointerId`. The platform captures the pointer while a button is held and reports `Cancel` when the
-  capture is lost. Other buttons than the primary do not click (`OtherButtonsDoNotClick`).
+  capture is lost. Other buttons than the primary do not click.
   `IPlatform.OpensContextMenuOnRelease` says whether the secondary button's release (Windows) or press (macOS, GNOME,
   KDE; the default) asks for a context menu.
-- **Keyboard** (`src/Fuju/Platform/Keyboard.cs`): `KeyCode` is the physical key, named after the W3C `code` value at
+- **Keyboard** (`src/Fuju/Platform/Keyboard.cs`, `src/Fuju/Input/Keys.cs`): `KeyCode` is the physical key, named after the W3C `code` value at
   its US-layout position; `Key` is the logical key, a named key (W3C `key`) or a single code point, never a string.
   With Control or Meta held the platform reports the shortcut character (`c`, not U+0003, and the Latin letter on
-  non-Latin layouts). `KeyModifiers.Primary` (Command on macOS, Control elsewhere, from `IPlatform.PrimaryModifier`)
+  non-Latin layouts). `KeyModifiers.Primary` (Command on macOS, iOS and the web on an Apple system, Control elsewhere, from
+  `IPlatform.PrimaryModifier`)
   appears only in chords; events never carry it.
 - **Keys before text.** A press goes to `OnKey` first. Only a press the core did not handle, and only while text
   input is active, goes on to the system's text handling (input methods, dead keys); text that a handled press would
@@ -275,8 +289,9 @@ part, so one source states them all without conditional compilation.
   in the key's route, after the application's handlers, and the platform reports what `interpretKeyEvents:` makes of
   the press through `OnTextInput`, the composition callbacks and `OnTextCommand` before it returns
   (`MacWindow.TextCommands.cs`). A command the element does not perform leaves the press unhandled, so Escape still
-  reaches a dialog. Elsewhere `InterpretKey` returns false and the core's key tables decide (Windows' table, which
-  Linux shares).
+  reaches a dialog. Elsewhere `InterpretKey` returns false and the core's key tables decide, chosen by the primary
+  modifier (`src/Fuju/Controls/TextKeyBindings.cs`): macOS conventions where it is Command (iOS, the web on an Apple
+  system), else Windows' table, which Linux and Android share.
 - **Text input and composition** (`src/Fuju/Platform/TextInput.cs`): the core activates text input with
   `IPlatformWindow.SetTextInput` (caret bounds in logical window coordinates and a purpose such as `Password`, for which
   input methods are off). A composition is `OnCompositionStart`, one or more `OnCompositionUpdate`, then the accepted
@@ -297,8 +312,8 @@ part, so one source states them all without conditional compilation.
   (its first line, in window coordinates; the caret for a password box) and `HitTestText(point)` the character under a
   point (-1 for none), for an input method that places its windows beside the text it works on. iOS (`UITextInput`:
   the document is the core's text, `replaceRange:` and `selectedTextRange` write through; `firstRectForRange:` and
-  `closestPositionToPoint:` read the range's place and the character under a point), Android (`InputConnection`: reads bounded to 2048 characters, Android's `MEMORY_EFFICIENT_TEXT_LENGTH`,
-  `setComposingRegion`, `replaceText`, `takeSnapshot`, extracted text, `updateSelection`, and the initial selection and
+  `closestPositionToPoint:` read the range's place and the character under a point), Android (`InputConnection`:
+  reads bounded to 2048 characters, Android's `MEMORY_EFFICIENT_TEXT_LENGTH`, `setComposingRegion`, `replaceText`, `takeSnapshot`, extracted text, `updateSelection`, and the initial selection and
   surrounding text in `EditorInfo`) and macOS (`NSTextInputClient`: the document is the core's text with the marked
   text in it; `attributedSubstringForProposedRange:actualRange:`, `selectedRange`, `markedRange`,
   `firstRectForCharacterRange:actualRange:` and `characterIndexForPoint:` read it; `insertText:replacementRange:` and
@@ -310,7 +325,9 @@ part, so one source states them all without conditional compilation.
   confirms, and `IMR_DOCUMENTFEED` for the context of its predictions, each with up to 1024 code units either side;
   `Win32Window.Reconversion.cs`) and Linux (Wayland's `set_surrounding_text` with `set_text_change_cause` and
   `delete_surrounding_text`, IBus's `SetSurroundingText` and `DeleteSurroundingText`: at most 4000 bytes of UTF-8
-  around the selection, without the composition; `InputMethods/SurroundingText.cs`).
+  around the selection, without the composition; `InputMethods/SurroundingText.cs`). The web gives the focused text
+  field's accessibility mirror the field's text and selection (see "Accessibility" under "Constraints the contracts
+  must not deepen").
 - **The edit menu.** A platform whose system draws the text edit menu implements `IPlatformEditMenu`
   (`src/Fuju/Platform/EditMenu.cs`); the text's edit bar then shows it instead of drawing its own, with the same
   commands from an `IEditMenuSource`. iOS shows `UIEditMenuInteraction` with the system's own Cut, Copy, Paste and
@@ -321,14 +338,15 @@ part, so one source states them all without conditional compilation.
   the end), the natural-scrolling preference already applied; `IsPrecise` for trackpads and free wheels, line deltas
   already converted with the platform's line height; gesture phases and momentum where the system has them (macOS
   has both; Wayland reports phases for finger scrolling from `wl_pointer`'s axis source and stop events,
-  `WaylandSeat.FlushScroll`, without momentum; Windows and X11 report `ScrollPhase.None`).
-- **Cursors** (`src/Fuju/Platform/Cursor.cs`) take CSS names; a shape the system lacks shows the arrow. The platform
+  `WaylandSeat.FlushScroll`, without momentum; iOS reports phases from its scroll gesture, without momentum; Windows,
+  X11, Android and the web report `ScrollPhase.None`).
+- **Cursors** (`CursorShape`, `src/Fuju/Input/CursorShape.cs`) are named after the CSS `cursor` values; a shape the system lacks shows the arrow. The platform
   reapplies the shape when the pointer re-enters.
 - **Clipboard** (`src/Fuju/Platform/Clipboard.cs`) is asynchronous because browsers and Wayland are; synchronous
   platforms complete before returning. It is called from input handlers, because the web needs a user gesture and X11
   and Wayland an input serial. It reads plain text and writes plain text or a `ClipboardContent`: the text and other
   formats by MIME type, all replacing what the clipboard held. Each platform writes the formats under its system's
-  names (below); a content with no other formats takes the plain-text path, and a format named `text/plain` is
+  names (below; iOS and Android write `text/html` beside the text and no other format); a content with no other formats takes the plain-text path, and a format named `text/plain` is
   skipped because the content's text is the plain text. The interface's default writes the text alone.
 - **Window focus.** `IPlatformWindow.IsFocused` and `OnFocusChanged` report whether the window has keyboard focus (on
   macOS: the key window of the active application). Shortcuts, focus styles and popup dismissal depend on it.
@@ -384,8 +402,9 @@ uses only when an application asks, so an application without them keeps none of
   calls back when the system recognises it during a press (UIKit's drag interaction; on Android a long press of a
   finger, or a mouse press past the touch slop), and the core starts the pressed source's drag; no move past the
   threshold starts one there. iOS uses `UIDropInteraction` and `UIDragInteraction`; Android an `OnDragListener` on the
-  view and `startDragAndDrop`, with `requestDragAndDropPermissions` for dropped `content://` URIs. Effects: Windows applies the shell's modifier rule, macOS has the system mask them, Wayland has
-  no link and does not know the modifiers of another client's drag. Tests: `DragDropTests` (macOS, Windows),
+  view and `startDragAndDrop`, with `requestDragAndDropPermissions` for dropped `content://` URIs. The web does not
+  implement it. Effects: Windows applies the shell's modifier rule, macOS has the system mask them, Wayland has no link
+  and does not know the modifiers of another client's drag. Tests: `DragDropTests` (macOS, Windows),
   `WaylandDragDropTests`, `X11DragDropTests`, `DragDropApplicationTests` (Linux), `DragSourceTests`, `DropTargetTests`
   (core).
 - **Windows needs a single-threaded apartment** for OLE: the entry-point generator puts `[STAThread]` on the generated
@@ -427,22 +446,24 @@ none of it. Test: `OpenFilesTests` (core).
 
 `IPlatform.Appearance` returns a `SystemAppearance` (`src/Fuju/Platform/SystemAppearance*.cs`) and
 `IPlatform.ObserveAppearance` sets the one callback the platform calls, on the UI thread, when it may have changed; the
-core reads the appearance again and ignores reports that change nothing. Each member is its own partial file, so that
-adding one is one self-contained change:
+core reads the appearance again and ignores reports that change nothing. Each group of members is a partial file of
+its own, so that adding one is one self-contained change:
 
-| Member | macOS (`MacAppearance.cs`) | Windows (`Win32Appearance.cs`, `Win32Settings.cs`) | Linux (`DesktopAppearance.cs`, the settings portal) |
-|---|---|---|---|
-| `IsDark`, `IsHighContrast`, `ReducesMotion`, `AccentColor` | yes | yes | yes (`color-scheme`, `contrast`, `accent-color`; motion from GNOME or KDE) |
-| `HighContrastColors` | none | the contrast theme's system colours | none (the portal has none) |
-| `AccentPalette` | none (derived) | `AccentPalette` from the registry | none (derived) |
-| `ScrollBars` | `preferredScrollerStyle` | `DynamicScrollbars` | GNOME's `overlay-scrolling` |
-| `ReducesTransparency` | yes | transparency effects off or battery saver | false |
-| `HoverTimeMilliseconds`, `MenuShowDelayMilliseconds` | unreported (WinUI's 400 ms) | `SPI_GETMOUSEHOVERTIME`, `SPI_GETMENUSHOWDELAY` | unreported |
-| `CaretBlinkMilliseconds` | unreported (500 ms) | `GetCaretBlinkTime` as WinUI reads it | GNOME's `cursor-blink-time` / 2 |
+| Member | macOS (`MacAppearance.cs`) | Windows (`Win32Appearance.cs`, `Win32Settings.cs`) | Linux (`DesktopAppearance.cs`, the settings portal) | iOS (`iOSAppearance.cs`) | Android (`AndroidPlatform.cs`) | The web (`WebPlatform.cs`, media queries) |
+|---|---|---|---|---|---|---|
+| `IsDark`, `IsHighContrast`, `ReducesMotion`, `AccentColor` | yes | yes | yes (`color-scheme`, `contrast`, `accent-color`; motion from GNOME or KDE) | yes (the window's tint colour as the accent) | dark mode, motion (animator duration scale 0), the system accent from Android 12; never high contrast | yes (`prefers-color-scheme`, `prefers-contrast` or `forced-colors`, `prefers-reduced-motion`, CSS `AccentColor` where the browser knows it) |
+| `HighContrastColors` | none | the contrast theme's system colours | none (the portal has none) | none | none | the CSS system colours under forced colours |
+| `AccentPalette` | none (derived) | `AccentPalette` from the registry | none (derived) | none (derived) | none (derived) | none (derived) |
+| `ScrollBars` | `preferredScrollerStyle` | `DynamicScrollbars` | GNOME's `overlay-scrolling` | unreported | unreported | unreported |
+| `ReducesTransparency` | yes | transparency effects off or battery saver | false | Reduce Transparency | false | false |
+| `HoverTimeMilliseconds`, `MenuShowDelayMilliseconds` | unreported (WinUI's 400 ms) | `SPI_GETMOUSEHOVERTIME`, `SPI_GETMENUSHOWDELAY` | unreported | unreported | unreported | unreported |
+| `CaretBlinkMilliseconds` | unreported (500 ms) | `GetCaretBlinkTime` as WinUI reads it | GNOME's `cursor-blink-time` / 2 | unreported | unreported | unreported |
+| `TextScale` | unreported | `UISettings.TextScaleFactor` | the desktop font's size and GNOME's `text-scaling-factor` (`DesktopAppearance.Text.cs`) | Dynamic Type's content size category | the configuration's font scale | unreported |
+| `InterfaceFontFamily` | none | none | GNOME's `font-name`, KDE's general font | none | none | none |
 
 The scroll-bar setting needs watching code of its own on macOS and Windows, so it is watched only after a scroll bar
 first asks: `IPlatformScrollBarWatch.WatchScrollBars` (`src/Fuju/Platform/IPlatformScrollBarWatch.cs`), implemented by
-`ApplePlatform` and `WindowsPlatform`; Linux reads it with the rest. On Linux the first read waits at most 500 ms for
+`ApplePlatform` and `WindowsPlatform`; Linux reads it with the rest; iOS, Android and the web do not report it. On Linux the first read waits at most 500 ms for
 the portal, and a later answer is applied as a change.
 
 ### Accessibility adapters
@@ -453,10 +474,11 @@ right after creating a window, and only while the feature switch `Fuju.Accessibi
 `FujuAccessibility`, default true, `src/Fuju/build/Fuju.targets`); with it off the tree, the bindings and the adapters
 are trimmed away. Popups are not connected; their content is part of their window's tree. The tree is empty and costs
 nothing until an assistive technology asks, and the platform should create as little as the system allows until
-then. The desktop platforms connect through AccessKit's adapters, with the function pointers `AccessibilityTree`
-provides (`AccessKitActivationHandler` on macOS and Windows, which call it on the UI thread;
-`AccessKitActivationHandlerFromAnyThread` on Linux); every action is posted to the UI thread and takes the same path as
-input. A platform without AccessKit (the web, later) reads the same tree through the neutral members.
+then. macOS, Windows, Linux, iOS and Android connect through AccessKit's adapters, with the function pointers
+`AccessibilityTree` provides (`AccessKitActivationHandler` on macOS, Windows, iOS and Android, which call it on the UI
+thread; `AccessKitActivationHandlerFromAnyThread` on Linux); every action is posted to the UI thread and takes the same
+path as input. The web, which has no AccessKit adapter, reads the same tree through the neutral members
+(`WebAccessibility`; see "Constraints the contracts must not deepen").
 
 - **macOS** (`MacAccessibility.cs`): the content view class gets `accessibilityChildren`,
   `accessibilityFocusedUIElement` and `accessibilityHitTest:` when the first window connects; the adapter is created on
@@ -469,8 +491,8 @@ input. A platform without AccessKit (the web, later) reads the same tree through
   stack, zbus) starts a thread and a bus connection of its own for the life of the process, so it is created only
   when AT-SPI's `org.a11y.Status.IsEnabled` is true, watched through Fuju's own D-Bus client; an ordinary session gets
   neither. `FUJU_LINUX_ACCESSIBILITY=0` leaves windows unconnected. Wayland does not tell a window where it is, so only
-  window-relative positions are right there. Test against the real AT-SPI registry:
-  `TheRegistrySeesTheWindowOnlyOnceEnabled`.
+  window-relative positions are right there. Test: `AccessibilityStatusTests`, against a stand-in launcher on a private
+  session bus.
 - **iOS** (`iOSAccessibility.cs`): AccessKit's iOS adapter, on each window's `FujuMetalView`, created when the window
   connects. VoiceOver has no keyboard focus to move, and the adapter makes any element that has the focus action a
   leaf. A focusable scroll viewer or list would then read as one element, with its content out of reach. The tree
@@ -482,35 +504,50 @@ input. A platform without AccessKit (the web, later) reads the same tree through
 
 ### Optional members
 
-Members added after the first platform have default implementations, so a platform can be brought up without them.
-The defaults and who leaves them:
+Members with default implementations let a platform be brought up without them. The defaults and who leaves them:
 
 | Member | Default | Left at the default by |
 |---|---|---|
 | `IWindowEvents` callbacks after `OnClosed` | empty; `OnKey` and `OnTextCommand` return false; `HitTestFrame` is `Client` | (the core implements all) |
 | `IPlatformWindow.IsFocused` | true | none |
 | `RequestFrameAfter` | a frame at once | none |
+| `FrameClockNow` | null (the core times frames itself) | all six platforms |
 | `SetCursor`, `SetTextInput` | nothing | none |
-| `InterpretKey` | false | Windows, Linux |
+| `ShowSoftKeyboard`, `PerformLongPressFeedback`, `SetFrameRateHint` | nothing | macOS, Windows, Linux, the web |
+| `SafeAreaInsets`, `KeyboardInsets` | none | macOS, Windows, Linux |
+| `InterpretKey` | false | all but macOS |
 | `CreatePopup` | null (no popups) | none |
 | `ConnectAccessibility` | null (invisible to assistive technologies) | none |
+| `NativeHandle` | 0 | none |
 | `IPlatform.SupportsMultipleWindows` | true | macOS, Windows, Linux, the web (iOS and Android report what the device allows at the time) |
-| State, geometry and title members | a window that cannot change | Wayland for position and always on top |
+| State, geometry and title members | a window that cannot change | Wayland for position and always on top; iOS and Android for all of them (`SetTitle` does nothing there); the web for all but the state and the title |
+| `SetVisible`, `Activate`, `SetAppearance` | nothing | the web |
+| `SetWindowButtonsOffset` | nothing | all but macOS |
 | `GetMaterialSupport`, `SetMaterial` | `None`, nothing | Android, the web (Linux reports `None` where the compositor does not blur, iOS for its window) |
-| `SystemTitleBarControls` | empty | Windows, Linux |
+| `SystemTitleBarControls` | empty | all but macOS |
 | `IPlatform.Clipboard` | null | none |
 | `ImageDecoder` | null | none |
-| `PrimaryModifier` | Control | Windows, Linux |
-| `OpensContextMenuOnRelease` | false | macOS, Linux |
+| `PrimaryModifier` | Control | none (each platform states its own) |
+| `OpensContextMenuOnRelease` | false | all but Windows |
+| `WheelScrollProfile` | `ScrollProfile.Default` | none |
 | `Appearance`, `ObserveAppearance` | light, no accent; never changes | none |
-| `IPlatformScrollBarWatch` (optional interface) | not implemented | Linux (it needs none) |
-| `IPlatformFilePicker`, `IPlatformDragDrop` (optional interfaces) | not implemented | none |
+| `ObserveQuitRequests` | nothing | Linux, iOS, Android, the web |
+| `RunsWithoutWindows`, `HasDock`, `SetShowsInDock`, `ObserveReopenRequests` | false; nothing | all but macOS |
+| `HasWindowButtons` | true | macOS, Windows, Linux, the web |
+| `IPlatformScrollBarWatch` (optional interface) | not implemented | Linux (it needs none), iOS, Android, the web |
+| `IPlatformFilePicker` (optional interface) | not implemented | none |
+| `IPlatformDragDrop` (optional interface) | not implemented | the web |
+| `IPlatformStorageAccess` (optional interface) | not implemented: only `file:` tokens are restored | Windows, Linux |
 | `IPlatformSettingsStore` (optional interface) | not implemented: settings are kept for the run only | none |
 | `IPlatformNotifications` (optional interface) | not implemented: `SystemNotification.IsSupported` is false | the web |
+| `IPlatformTrayIcons` (optional interface) | not implemented: `TrayIcon.IsSupported` is false | iOS, Android, the web |
+| `IPlatformMenuBar` (optional interface) | not implemented: `SystemMenuBar.IsSupported` is false | all but macOS |
+| `IPlatformContextMenu` (optional interface on `IPlatformWindow`) | not implemented: the core draws the menu | Linux, iOS, Android, the web |
+| `IPlatformUriLauncher` (optional interface) | not implemented: `UriLauncher.IsSupported` is false | none |
 | `IPlatformEditMenu` (optional interface) | not implemented (the core draws the edit bar) | all but iOS |
 | `TextInputState.Content` (read by the platform) | not read: the input method sees no text | none |
 | `IPlatformWindow.PaintSink` | null | all GPU-rendered platforms |
-| `IPlatformNativeTextFields` (optional interface on `IPlatformWindow`) | not implemented (the core paints and edits its text fields) | macOS, Windows, Linux, the web |
+| `IPlatformNativeTextFields` (optional interface on `IPlatformWindow`) | not implemented (the core paints and edits its text fields) | all six platforms |
 | `IPlatformOpenRequests` (optional interface) | not implemented: the application is never asked to open files | the web |
 
 ### Platform packages built outside this repository
@@ -527,25 +564,32 @@ directory (`.claude/skills/fuju-platform-package` for Claude Code) and it loads 
 
 ### Constraints the contracts must not deepen
 
-`Fuju.Web` (`src/Fuju.Web/`) is part of the main solutions (`Fuju.slnx`, `Fuju.Linux.slnx`, `Fuju.Windows.slnx`) and
-can be targeted with `Fuju.Sdk` (`browser-wasm` / `dotnet new fuju-web`, packaged via `dotnet publish -p:FujuPackage=true`),
-while the mobile platforms also depend on browser/mobile-safe contracts. Nothing new may deepen assumptions web and
-mobile cannot meet:
+`Fuju.Web` (`src/Fuju.Web/`) is a plain library that builds on any system and is part of `Fuju.slnx`,
+`Fuju.Linux.slnx` and `Fuju.Windows.slnx`; an application targets it through `Fuju.Sdk` (`browser-wasm`,
+`dotnet new fuju-web`, packaged with `dotnet publish -p:FujuPackage=true`). `Fuju.iOS` and `Fuju.Android` have solutions
+of their own (`Fuju.iOS.slnx`, `Fuju.Android.slnx`). The contracts serve all of them, so nothing new may deepen
+assumptions the web and the mobile systems cannot meet:
 
-- **Start-up is host-driven on non-blocking platforms.** `App.Start(app, platform)` and `AppSession.OpenMainWindow()` allow
-  `Fuju.Web`'s entry point (`WebPlatform.RunAsync(app)` generated by `EntryPointGenerator.cs`) to finish asynchronous
-  browser/WebGPU initialisation before any window is created while keeping the dispatcher, error handler and Hot Reload
-  alive.
-- **Renderer reset notification is wired, with WebGPU and WebGL 2 recovery.** `IWindowEvents.OnRendererReset` is
-  implemented across Direct3D 11, Linux wgpu, and `Fuju.Web` (`WebWindow.cs`, after WebGL context restoration and WebGPU
-  device recovery) so core glyph and image atlases re-upload after device or context loss. Future desktop work must
-  continue to assume textures can be lost without keeping silent system-memory duplicates where unneeded.
+- **Start-up is host-driven on non-blocking platforms.** `App.Run` (macOS, Windows, Linux) blocks in `IPlatform.Run`
+  until the loop ends. `App.Start(app, platform)` returns an `AppSession` without entering a loop, with the dispatcher,
+  the error handler and Hot Reload installed, and the host calls `AppSession.OpenMainWindow()` once it can create
+  surfaces: `WebPlatform.RunAsync(app)`, which the generated browser `Main` returns (`EntryPointGenerator.cs`), first
+  awaits the browser's and the graphics API's initialisation; `AndroidPlatform` starts the session when the first
+  activity has its first surface, and `iOSPlatform` when `FujuSceneDelegate` connects the first scene.
+- **Textures can be lost.** A renderer that loses its device moves to a new one and keeps every `TextureId` with its
+  size and format but not its contents: it keeps no copy (`IRenderer`). Its window then calls
+  `IWindowEvents.OnRendererReset`, and the core uploads its glyph and image atlases again. Direct3D 11 and wgpu (Linux,
+  Android) report a device loss; `Fuju.Web` reports a restored WebGL 2 context or a recovered WebGPU device
+  (`WebWindow.cs`); Android also reports a new surface and Wayland a new swap chain. Metal does not lose its device on
+  the machines Fuju supports, so macOS and iOS wire the callback but never call it (`MetalRenderer.SimulateContentsLoss`
+  exercises the path in tests). Code must assume that textures can be lost, and keeps no system-memory copy of them
+  where none is needed.
 - **Threads.** A browser page has one thread: `Post` "from any thread" means from any context on it. Nothing may
   assume a background thread that can wait for the UI thread.
 - **Windows and popups.** A page has no system close button (`OnCloseRequested` never fires) and no separate OS
   windows. `WebPopup` renders each popup as a transparent overlay surface placed against the viewport with
-  `PopupPositioner` (and `WindowHost` supports nested popups), while secondary windows open as positioned surfaces over
-  the page. Title bars, backdrops (`GetMaterialSupport` returns `None`), always on top and remembered placement have no
+  `PopupPositioner` (and `WindowHost` supports nested popups), while every further window is an element of the
+  requested size centred over the page. Title bars, backdrops (`GetMaterialSupport` returns `None`), always on top and remembered placement have no
   effect; `AppWindow.NativeHandle` carries the browser host window id.
 - **Files, fonts and images.** There is no local file system or OS font enumeration: `WebTextSystem` and
   `WebFontCatalog` load `./fuju-fonts.json` plus a bundled default font and feed font bytes into both HarfRust and
@@ -553,8 +597,9 @@ mobile cannot meet:
   `BrowserFallbackGlyphs` measures and draws with a 2D canvas in the browser's fonts (the shared
   `HarfRustTextSystem` makes one glyph per grapheme cluster, or per word in a joining script, and asks its
   `IFallbackGlyphSource` for advances, metrics and bitmaps). `WebImageDecoder` uses a synchronous C# PNG fast-path
-  and asynchronous browser `ImageDecoder` / `createImageBitmap` decoding (`IImageDecoder.IsAsynchronous`). `StorageItem.LocalPath` is nullable for this
-  reason, and file pickers avoid posting before user-activated browser calls.
+  and asynchronous browser `ImageDecoder` / `createImageBitmap` decoding (`IImageDecoder.IsAsynchronous`).
+  `StorageItem.LocalPath` is nullable for this reason, and file pickers avoid posting before user-activated browser
+  calls.
 - **File pickers** (`WebWindow.FilePicker.cs`, `WebFiles.cs`, `WebFilePickerOptions.cs`). A browser shows a picker only
   while the page handles a click or a key press: the core calls `PickAsync` synchronously from the handler, and
   `fuju_web_file_pick` asks the browser before it returns (refusing at once, as a cancel, when
@@ -574,17 +619,19 @@ mobile cannot meet:
   `WebPlatform`) checks `queryPermission` and returns the item unless access was refused or a readable handle has
   gone, leaving the prompt for access to the item's first read or write.
 - **Settings and safe areas.** `WebPlatform` persists settings per declared application identifier in `localStorage`
-  via `IPlatformSettingsStore` and tracks browser viewport insets via `visualViewport`.
+  via `IPlatformSettingsStore`, and reports the safe area from CSS `env(safe-area-inset-*)` and the on-screen
+  keyboard's inset from `visualViewport`.
 - **Settings and notifications on iOS and Android.** `iOSPlatform` keeps settings in the standard user defaults and
   `AndroidPlatform` in the default shared preferences (`<package>_preferences`). Notifications go through
   `UNUserNotificationCenter` (`iOSNotifications.cs`: authorisation asked by the first notification, a delegate that
   shows them while the application is in front and reports taps) and the `NotificationManager`
   (`AndroidNotifications.cs`: one channel named after the application, the `POST_NOTIFICATIONS` permission asked
-  through the activity, a `PendingIntent` that starts the launcher activity with `SINGLE_TOP | CLEAR_TOP`, so the
+  through the activity, a `PendingIntent` that starts the launcher activity with `NEW_TASK | SINGLE_TOP | CLEAR_TOP`, so the
   running main activity receives the tap in `OnNewIntent`). The permission is declared by an assembly attribute of
   `Fuju.Android`, which the Android build merges into the application's manifest.
-- **Drag and drop.** A browser decides when a drag starts and wants every format in `dragstart`, so formats are
-  provided upfront and drop data is read eagerly inside `Drop`.
+- **Drag and drop.** A browser decides when a drag starts and wants every format in `dragstart`, so the source
+  contract lets a platform call `IPlatformDragSource.Provide` for every format when the drag starts, and drop data is
+  read only after the drop (see "File pickers and drag and drop"). `Fuju.Web` does not implement `IPlatformDragDrop`.
 - **Clipboard** is asynchronous and called from input handlers for the same reasons (see "Input"). `Fuju.Web` writes
   a content's `text/html` beside the text as one `ClipboardItem` (over plain HTTP, through the copy event); browsers
   refuse most other types, so the other formats are not written.
@@ -624,10 +671,11 @@ mobile cannot meet:
 
 ## Apple platform bindings
 
-`Fuju.Apple` (`src/Fuju.Apple/`) is the AppKit window and input layer, the Metal renderer, Core Text and ImageIO. The
+`Fuju.Apple` (`src/Fuju.Apple/`) is the AppKit window and input layer, the Metal renderer, Core Text and ImageIO;
+`Fuju.iOS` compiles the same interop, Metal, Core Text and ImageIO sources (`src/Fuju.iOS/Fuju.iOS.csproj`). The
 window's parts are partial files of `MacWindow` (`MacOS/MacWindow.*.cs`: features, popups, materials, delayed frames,
-drag and drop, file pickers, text commands, composition clauses, accessibility), each of which reaches AppKit only
-when its feature is used.
+drag and drop, file pickers, context menus, text commands, composition clauses, accessibility and others), and the
+feature parts reach AppKit only when their feature is used.
 
 - **Direct binding.** Every native import names a full library path from `Interop/Libraries.cs`, and
   `build/Fuju.Apple.targets` lists the same paths for direct binding under Native AOT, together with `fuju_native`.
@@ -641,8 +689,9 @@ when its feature is used.
   each text-system call pushes and pops its own pool, so memory never depends on whether the calling thread drains
   one.
 - **Frameworks whose classes are only looked up by name must be loaded explicitly** with `dlopen` before first use
-  (`Interop/UIFramework.cs`, `MacOS/AppKit.cs`, `UniformTypeIdentifiers` in `MacDesktop.cs` and `MacClipboard.cs`): on the JIT runtime nothing
-  loads them, and the linker drops a library nothing binds to. AppKit must also be loaded before Core Text creates its
+  (`LibSystem.LoadFramework`: AppKit in `Interop/UIFramework.cs`, QuartzCore in `MacOS/AppKit.cs`, ImageIO and Core
+  Graphics in `Interop/ImageIO.cs`, UserNotifications in `MacNotifications.cs`, `UniformTypeIdentifiers` in
+  `MacDesktop.cs` and `MacClipboard.cs`): on the JIT runtime nothing loads them, and the linker drops a library nothing binds to. AppKit must also be loaded before Core Text creates its
   first font, because they share one font cache and entries created without AppKit later abort the process in
   `+[NSFont systemFontOfSize:]`; `CoreTextSystem` therefore loads it first.
 - **Classes defined at run time.** The content view gains methods only when a feature needs them: the dragging
@@ -657,8 +706,8 @@ when its feature is used.
   `public.utf8-plain-text`, `text/html` as `public.html`, any other MIME type under the type identifier
   `UTType` declares for it (`text/markdown` is `net.daringfireball.markdown`), or, where the system knows none (a
   dynamic identifier), under the MIME type itself, as WebKit and Chromium write custom types.
-- **Unused load commands are dropped.** `Fuju.Apple.targets` links with `-Wl,-dead_strip_dylibs`, which removes the libraries the .NET link line names for runtime features Fuju does not
-  use (the Swift runtime, ICU, CryptoKit, Network, Security, GSS) and AppKit's.
+- **Unused load commands are dropped.** `Fuju.Apple.targets` links with `-Wl,-dead_strip_dylibs`, which removes the libraries the
+  .NET link line names for runtime features Fuju does not use (the Swift runtime, ICU, CryptoKit, Network, Security, GSS) and AppKit's.
 
 ## Windows platform bindings
 
@@ -667,7 +716,8 @@ WIC, written against Windows 11 only. The window's parts are partial files of `W
 (`Win32/Win32Window.*.cs`).
 
 - **Direct binding.** Every flat import is a `[LibraryImport]` naming a library from `Interop/Libraries.cs`, and
-  `build/Fuju.Windows.targets` lists the same names as `DirectPInvoke` items (with the import libraries to link,
+  `build/Fuju.Windows.targets` lists the same names, and `fuju_native`, as `DirectPInvoke` items (with the import
+  libraries to link,
   `runtimeobject.lib` for `combase`). The two lists must match exactly; FUJU0202 reports an import whose library is not
   listed.
 - **COM without marshalling** (`Interop/Com.cs`). An interface is a struct whose only field is the vtable pointer;
@@ -676,10 +726,12 @@ WIC, written against Windows 11 only. The window's parts are partial files of `W
   `Com.Check` throws a `COMException` carrying the HRESULT, so callers can react to device removal. No method returning
   a struct by value is called (that would need `[MemberFunction]`).
 - **COM objects implemented in C#** are a native block pointing at one process-wide table of `[UnmanagedCallersOnly]`
-  functions: DirectWrite's text renderer (`Typography/Interop/TextRenderer.cs`) and the OLE drag-and-drop objects
-  (`Win32/OleDragDrop.cs`: the drop target, the data object, the drop source). No `ComWrappers`.
+  functions: DirectWrite's text renderer (`Typography/Interop/TextRenderer.cs`), the OLE drag-and-drop objects
+  (`Win32/OleDragDrop.cs`: the drop target, the data object, the drop source) and the text-scale event handler
+  (`Win32/Win32TextScale.cs`), the last two through `Interop/ComObject.cs`. No `ComWrappers`.
 - **Frames** (`Win32/FramePacer.cs`). A native pacing thread (a managed `Thread` would bring about 13 KB of
-  execution-context code) waits for the compositor clock (`DCompositionWaitForCompositorClock`) when woken and posts
+  execution-context code) waits for the compositor clock (`DCompositionWaitForCompositorClock`), or with `DwmFlush` where
+  the system has no compositor clock, when woken and posts
   one message carrying the timestamp; it is woken again only after the UI thread handled the message, so ticks never
   pile up and modal move and resize loops still get frames. During a live resize, a frame requested by `OnResize` is
   drawn inside `WM_SIZE`.
@@ -688,15 +740,19 @@ WIC, written against Windows 11 only. The window's parts are partial files of `W
   while a frame is held, so frames resume without the uncloak event) or occluded (a present returned
   `DXGI_STATUS_OCCLUDED`; test presents every 250 ms until visible). Windows 11 does not report a window covered by
   others as occluded, so a covered window keeps its frames while it animates.
-- **Device loss.** `D3D11Context` is shared by the process; on device removal a successor context is created and
-  each renderer moves to it, recreating its swap chain, buffers and every texture under the same `TextureId` from a
-  system-memory copy it keeps of each texture. A frame whose present failed is drawn again in the same `Render`; only
-  a second failure in a row throws.
-- **Swap chains.** An opaque window has a flip-discard swap chain for its window (two buffers, no scaling, alpha
-  ignored). A window or popup with alpha (a transparent backdrop, a material, a popup that is not opaque) is created
+- **Device loss.** `D3D11Context` is shared by the process; on device removal or reset a successor context is created
+  and each renderer moves to it at its next call, recreating its swap chain, buffers, offscreen target and every
+  texture under the same `TextureId`, size, format and mipmaps but with undefined contents: it keeps no copy. It then
+  calls `ContentsLost`, through which the window reports `IWindowEvents.OnRendererReset` and the core writes its
+  textures again (`Win32Window.Reset.cs`). A frame whose present failed is dropped and the reset asks for the next;
+  `RenderToPixels` draws once more on the new device. Only a second failure in a row throws, as a `COMException`.
+- **Swap chains.** An opaque window has a flip-sequential swap chain for its window (two buffers, no scaling, alpha
+  ignored), whose buffers keep what was last drawn into them, so a frame draws only what changed and presents it with
+  `Present1` and dirty rectangles. The buffers are readable by the shaders (`DXGI_USAGE_SHADER_INPUT`): a backdrop blur
+  reads the frame being drawn. A window or popup with alpha (a transparent backdrop, a material, a popup that is not opaque) is created
   with `WS_EX_NOREDIRECTIONBITMAP` and gets a composition swap chain with premultiplied alpha shown through
   DirectComposition (`D3D11Renderer.ForTransparentWindow`, `Direct3D/D3D11Renderer.Composition.cs`); a window created
-  solid therefore cannot get a backdrop later. No back buffer is ever sampled (see [graphics.md](graphics.md)).
+  solid therefore cannot get a backdrop later (see [graphics.md](graphics.md)).
 - **DPI.** The process and the UI thread are per-monitor (v2) DPI aware; `Scale` is DPI / 96; a window is created at
   its logical size times the scale of the monitor it lands on, and follows `WM_DPICHANGED`.
 - **Input.** Touch and pen arrive as `WM_POINTER` messages; the mouse and touchpads as mouse messages. Input methods
@@ -726,48 +782,53 @@ WIC, written against Windows 11 only. The window's parts are partial files of `W
   read and watched with a registry watcher (`RegistryWatcher.cs`) only once a scroll bar asks (`IPlatformScrollBarWatch`).
 - **DirectWrite** (`Typography/DirectWriteTextSystem.cs`): see [text.md](text.md).
 - **Tests that need a real window** call `InteractiveSession.Require()` (`tests/Fuju.Windows.Tests/Support/Session.cs`)
-  and are inconclusive in session 0, where a Direct3D device works but no swap chain can be created; everything else,
-  including the renderer's pixel tests on WARP, runs in session 0. See `README.md` for how to run them.
+  and fail in session 0, where a Direct3D device works but no swap chain can be created; everything else, including
+  the renderer's pixel tests on WARP, runs in session 0.
 
 ## Linux platform bindings
 
 `Fuju.Linux` (`src/Fuju.Linux/`) holds the Wayland and X11 window and input layers, the wgpu renderer
 (`Fuju.Wgpu.WgpuRenderer`, see [graphics.md](graphics.md)), the text system (`LinuxTextSystem`, see [text.md](text.md)),
-a D-Bus client, the desktop portal's appearance and file pickers, notifications, tray icons, IBus, drag and drop, and
-AT-SPI. Its public types are
-`LinuxPlatform`, `LinuxBackend`, `LinuxTextSystem` and `Fuju.Wgpu.WgpuRenderer`; everything else is internal.
-`LinuxWindow` (`Platform/LinuxWindow*.cs`) is what both backends share; the XML remarks of `LinuxPlatform.cs`, the
-`Wayland/` and `X11/` window and display files are the detailed specification. Linux now implements the same contract
-members as macOS and Windows, within the limits of Wayland and X11 (the table under "Windows and window features").
+a D-Bus client, the desktop portal's appearance and file pickers, notifications, tray icons, IBus, drag and drop,
+settings (`LinuxPlatform.Settings.cs`), opening URIs (`LinuxPlatform.UriLauncher.cs`), the files the application is
+asked to open (`LinuxPlatform.OpenRequests.cs`) and AT-SPI. The wgpu renderer and the HarfRust text system are
+compiled from `src/Shared/`, which `Fuju.Android` compiles too. Its public types are `LinuxPlatform`, `LinuxBackend`,
+`LinuxTextSystem` and `Fuju.Wgpu.WgpuRenderer`; everything else is internal. `LinuxWindow` (`Platform/LinuxWindow*.cs`)
+is what both backends share; the XML remarks of `LinuxPlatform.cs`, the `Wayland/` and `X11/` window and display files
+are the detailed specification. Linux implements the same contract members as macOS and Windows, within the limits of
+Wayland and X11 (the table under "Windows and window features").
 
 - **The window system is chosen when the platform is created** (`LinuxPlatform.Connect`): Wayland when
   `WAYLAND_DISPLAY` or `WAYLAND_SOCKET` is set and the compositor accepts the connection, else X11 through `DISPLAY`.
   `FUJU_LINUX_BACKEND=wayland` or `x11` forces one (any other value throws). When neither connects, the constructor
   throws `NotSupportedException` with the reason for each. `LinuxPlatform.Backend` tells which was chosen. One
   executable serves both.
-- **Text** (`Typography/LinuxTextSystem.cs`, public, created by the platform on first use): fonts through fontconfig,
-  whose `sans-serif` is the interface font; shaping with HarfRust after splitting runs by script, with fallback per
+- **Text** (`Typography/LinuxTextSystem.cs`, public, created by the platform on first use): fonts through fontconfig;
+  the interface font is the desktop's (GNOME's or KDE's setting) where fontconfig has it, else fontconfig's
+  `sans-serif`; shaping with HarfRust after splitting runs by script, with fallback per
   cluster from fontconfig's sorted lists and the whole paragraph as context; outlines from Skrifa into the core's
   exact-area rasteriser, with no hinting, quarter-pixel subpixel positioning and Windows' gamma correction for black
-  text (`Typography/GlyphRendering.cs`); synthetic bold and oblique only where no real face exists. Font files are
-  memory-mapped. Colour glyphs (COLR and bitmap emoji) are rasterised by FreeType / Skrifa into `ColorGlyphAtlas` at
-  full opacity (OpenType SVG tables fall back to monochrome outlines). When the text system starts it sets
-  `Fuju.Imaging.SvgFontFamilies` to fontconfig's families, so
-  that resvg finds a font for SVG `<text>`. See [text.md](text.md) for the contract.
+  text (`src/Shared/Typography/GlyphRendering.cs`); synthetic bold and oblique only where no real face exists. Font
+  files are memory-mapped. Colour glyphs (COLR versions 0 and 1, CBDT and sbix bitmap strikes) are painted by
+  `ColorGlyphPainter` through HarfRust's paint callbacks into `ColorGlyphAtlas`; a glyph that only an `SVG ` table
+  colours is drawn from its outline. When the text system starts it sets `Fuju.Imaging.SvgFontFamilies.SansSerif` to
+  the interface font's family, so that resvg finds a font for SVG `<text>` that names `sans-serif` or no family. See
+  [text.md](text.md) for the contract.
 - **Library loading.** Only glibc (`libc`) and the native library (`fuju_native`) are bound directly
   (`build/Fuju.Linux.targets`). Every system library beyond them (`libwayland-client.so.0`, `libwayland-cursor.so.0`,
   `libxkbcommon.so.0`, `libxkbcommon-x11.so.0`, `libX11.so.6`, `libX11-xcb.so.1`, `libxcb.so.1` and its `xkb`,
   `xinput`, `present` and `sync` extensions, `libXcursor.so.1`, and fontconfig's `libfontconfig.so.1`) is opened with
   `dlopen` when first needed and called through function pointers (`Interop/SharedLibrary.cs`, `Interop/Libraries.cs`,
   `Typography/Interop/Fontconfig.cs`), so a machine without X11's libraries still runs on Wayland and the other way
-  round. A lazily bound import would do the same for about 66 KB more per executable (the comment in `Libraries.cs`).
+  round. A lazily bound import would do the same but bring the runtime's library resolution into every executable (the
+  remarks of `Libraries.cs`).
   There is no libdbus: D-Bus is Fuju's own client.
 - **glibc.** A published executable binds the symbol versions of the glibc it was linked against, so it needs the
   glibc of the machine it was published on, or later.
 - **Wayland protocols.** `tools/linux/wayland/generate.cs` (`dotnet run --file tools/linux/wayland/generate.cs`) reads
   the protocol XML pinned with checksums under `tools/linux/wayland/protocols/` (`wayland.xml` 1.26.0; xdg-shell,
-  xdg-decoration, viewporter, fractional-scale, cursor-shape, text-input-v3, xdg-foreign v2 and ext-background-effect
-  from wayland-protocols 1.50) and writes `Wayland/Protocols/Protocols.g.cs`, which is checked in. Requests go through
+  xdg-decoration, viewporter, fractional-scale, cursor-shape, text-input-v3, xdg-foreign v2, xdg-activation and
+  ext-background-effect from wayland-protocols 1.50) and writes `Wayland/Protocols/Protocols.g.cs`, which is checked in. Requests go through
   `wl_proxy_marshal_array_flags`, and one dispatcher (`wl_proxy_add_dispatcher`) serves the events of every proxy. The
   core interfaces' tables (`wl_*_interface`) come from the system's libwayland-client; the extensions' tables are
   built in C# at start-up, and `ProtocolTableTests` compares them message by message with wayland-scanner's output.
@@ -775,7 +836,8 @@ members as macOS and Windows, within the limits of Wayland and X11 (the table un
   of the compositor's version, libwayland-client's (for core interfaces) and the highest version the code handles
   (`WaylandDisplay.Bind`), and every request added in a later version than the one a global was first bound at is
   sent only after checking the bound version. Anything new must follow this, or it fails on an older libwayland
-  (Ubuntu 24.04 has 1.22). Globals only some applications use (the background effect manager) are bound on first use.
+  (Ubuntu 24.04 has 1.22). Globals only some applications use (the background effect manager, the xdg-foreign exporter,
+  xdg-activation) are bound on first use.
 - **Event loop and pacing** (`Platform/EventLoop.cs`, `Platform/PresentModes.cs`). One `poll` loop on the UI thread;
   `Post` writes an eventfd; timers (key repeat, clipboard time-outs, delayed frames) are timerfds; the session bus
   connection is watched by the same loop. `RequestFrame` is answered when the window system says the window may draw:
@@ -808,7 +870,7 @@ members as macOS and Windows, within the limits of Wayland and X11 (the table un
   cursor font.
 - **Windows and title bars.** Wayland: server-side decorations through xdg-decoration where offered; otherwise the
   platform draws a minimal frame of its own on a synchronised `wl_shm` subsurface (`Wayland/ClientDecorations.cs`),
-  whose visual design is provisional and which has no title text. A custom title bar asks for client-side decorations
+  with the title and minimise, maximise and close buttons; its visual design is provisional. A custom title bar asks for client-side decorations
   and keeps only the frame's invisible resize margin; a press on the drag area starts `xdg_toplevel.move`. X11 leaves
   decorations to the window manager, implements `WM_DELETE_WINDOW`, `_NET_WM_PING` and `_NET_WM_SYNC_REQUEST` with an
   XSync counter, asks for no decorations with `_MOTIF_WM_HINTS` for a custom title bar and moves or resizes through
@@ -818,10 +880,14 @@ members as macOS and Windows, within the limits of Wayland and X11 (the table un
   manager the transparent parts show black).
 - **Popups.** Wayland: `xdg_popup`s placed by the compositor from an `xdg_positioner` (`Wayland/WaylandWindow.Popup.cs`),
   reactive and repositioned from `xdg_wm_base` version 3; on version 1 or 2 (sway 1.9) a popup stays where it opened.
-  No popup takes a grab, so the compositor never gives it the keyboard. X11: override-redirect windows of type
-  `_NET_WM_WINDOW_TYPE_POPUP_MENU`, transient for the owner, with the ARGB visual, placed by `PopupPositioner` against
-  `_NET_WORKAREA` (`X11/X11Window.Popup.cs`). Tests: `WaylandPopupTests`, `ApplicationTests` (a popup that opens and
-  takes a click on both backends).
+  A light-dismissed popup (`PopupRequest.LightDismiss`) grabs (`xdg_popup.grab`, naming the seat's latest press) where
+  xdg-shell and the compositor allow it (`WaylandSeat.CanGrabOn`), so that the compositor dismisses it with
+  `popup_done` on a press on another client, a panel or the desktop; a tooltip never grabs, and a compositor that moves
+  the keyboard focus into a grabbing popup is reported as focus on the popup's root window. X11: override-redirect
+  windows of type `_NET_WM_WINDOW_TYPE_POPUP_MENU`, transient for the owner, with the ARGB visual, placed by
+  `PopupPositioner` against `_NET_WORKAREA` (`X11/X11Window.Popup.cs`); a light-dismissed popup grabs the master pointer
+  through XInput 2 with owner events, so that presses elsewhere close it (`X11/X11Display.PopupGrab.cs`). Tests:
+  `WaylandPopupTests`, `PopupGrabTests`, `X11FeatureTests`.
 - **Materials.** See "Materials and backdrops": `Wayland/WaylandDisplay.Materials.cs`, `X11/X11Display.Materials.cs`.
   The Wayland protocol is implemented by KWin 6.7, Mutter 51, Hyprland 0.56, niri 26.04 and cosmic-comp epoch 1.3
   (the remarks of `WaylandDisplay.Materials.cs`), and not by sway 1.12, weston or labwc; on
@@ -833,7 +899,7 @@ members as macOS and Windows, within the limits of Wayland and X11 (the table un
   `Introspectable`, `Peer`, the standard error replies, nothing sent to a call that asks for no reply), which only a
   program with tray icons keeps; and, for test services, owned names, served calls and emitted signals. Sending never
   waits: what the socket does not take is kept and written when it is writable again. Little-endian messages only, no
-  file descriptors. The file pickers use a portal connection of their own (`LinuxPlatform.DesktopPortal.cs`), IBus its
+  file descriptors. The file pickers and opening URIs use a portal connection of their own (`LinuxPlatform.DesktopPortal.cs`), IBus its
   own bus, and each tray icon with an image its own session-bus connection.
 - **Tray icons** (`Tray/`, `LinuxPlatform.TrayIcons.cs`): a StatusNotifierItem per icon with its menu through
   `com.canonical.dbusmenu`, registered with `org.kde.StatusNotifierWatcher` by path under the icon's own unique name
@@ -857,23 +923,25 @@ members as macOS and Windows, within the limits of Wayland and X11 (the table un
 - **Accessibility**: see "Accessibility adapters".
 - **X11 connection.** Xlib opens the display and XCB does everything else, because wgpu's GL back end aborts the
   process when given a pure XCB connection.
-- **Packaging**: a tarball with the executable, a `.desktop` file and an icon (`build/Fuju.Linux.Packaging.targets`;
-  see [delivery.md](delivery.md)).
+- **Packaging**: a tree in the layout of an installation prefix (the executable, a desktop entry, AppStream metainfo
+  and icons at every size), a tarball of it, and a Flatpak manifest that installs it
+  (`build/Fuju.Linux.Packaging.targets`; see [delivery.md](delivery.md)).
 
 ### Tests
 
-- `tests/Fuju.Linux.Tests` starts its own headless sway, weston (for client-side decorations), Mutter (for the
-  background effect) and Xvfb (`Windowing/DisplayServers.cs`, `MutterServer.cs`) and drives them with a small C client
-  built at test time from pinned protocol XML (virtual pointer, virtual keyboard, input-method-v2;
-  `Windowing/Injector`), with xdotool and xclip on X11. Stand-ins replace IBus, the FileChooser portal and the
-  accessibility bus on private buses (`IBusStandIn.cs`, `FileChooserStandIn.cs`, `AccessibilityStandIn.cs`); the
-  `Real*Tests` classes run against the real services where the system has them. `EndToEnd` runs a
-  counter and a tour (`EndToEnd/Tour`: text in seven scripts, text fields, a list, PNG and JPEG images, a popup and a second
-  window) on both backends, checked by pixels and real input.
+- `tests/Fuju.Linux.Tests` starts its own headless sway, weston (for client-side decorations; also nested in sway, so
+  that sway's virtual input reaches it) and Xvfb (`Windowing/DisplayServers.cs`) and drives them with small C clients
+  built at test time from pinned protocol XML (virtual pointer, virtual keyboard, input-method-v2, and drag-and-drop
+  peers for Wayland and XDND; `Windowing/Injector`), with xdotool and xclip on X11. Stand-ins replace IBus, the desktop
+  portal (FileChooser and OpenURI), the accessibility bus, the notification service and the StatusNotifierWatcher on
+  private buses (`IBusStandIn.cs`, `PortalStandIn.cs`, `AccessibilityStandIn.cs`, `NotificationStandIn.cs`,
+  `StatusNotifierStandIn.cs`). `EndToEnd` runs applications through `App.Run`: drag and drop on both backends, and a
+  window brought back by its notification or kept running by its tray icon on sway.
 
 ## The native library
 
-`native/` builds one static library per target that holds every native dependency written in Rust (wgpu-native,
+`native/` builds one library per target (static; a shared `libfuju_native.so` for Android) that holds every native
+dependency written in Rust (wgpu-native,
 HarfRust with Skrifa, AccessKit, resvg and image decoders, per platform), each exporting its own C API unchanged, with
 no framework logic in it. `native/README.md` documents the components per platform, the pinned sources and patches,
 the build profile and the web link. An executable consumes it
@@ -886,15 +954,16 @@ What binds it:
 | Binding | Where | Platforms |
 |---|---|---|
 | resvg (SVG) | `src/Fuju/Imaging/Svg/Resvg.cs` (core) | all, when an application draws SVG |
-| AccessKit's tree and consumer | `src/Fuju/Accessibility/AccessKit/AccessKitNative.cs` (core) | all, while accessibility is on |
-| AccessKit's platform adapter | `MacAccessibility.cs`, `Win32Accessibility.cs`, `LinuxAccessibility.cs` | macOS, Windows, Linux |
-| JPEG, WebP, GIF decoders | `src/Fuju/Imaging/NativeImageDecoder.cs` (core) | Linux (macOS and Windows use ImageIO and WIC) |
-| HarfRust and Skrifa | `src/Fuju.Linux/Typography/Interop/HarfRust.cs` | Linux (on macOS and Windows only inside resvg, for SVG text) |
-| wgpu-native | `src/Fuju.Linux/Wgpu/Interop/WebGpu.cs` | Linux |
+| AccessKit's tree updates and action requests | `src/Fuju/Accessibility/AccessKit/AccessKitNative.cs` (core) | all but the web, while accessibility is on |
+| AccessKit's platform adapter | `MacAccessibility.cs`, `Win32Accessibility.cs`, `LinuxAccessibility.cs`, `iOSAccessibility.cs`, `AndroidAccessibility.cs` | macOS, Windows, Linux, iOS, Android |
+| JPEG, WebP, GIF decoders | `src/Fuju/Imaging/NativeImageDecoder.cs` (core) | Linux (macOS and iOS use ImageIO, Windows WIC, Android `ImageDecoder`, the web the browser's) |
+| HarfRust and Skrifa | `src/Shared/Typography/Interop/HarfRust.cs` | Linux, Android, the web (on macOS, iOS and Windows only inside resvg, for SVG text) |
+| wgpu-native | `src/Shared/Wgpu/Interop/WebGpu.cs` | Linux, Android |
 
 Because accessibility is on by default, every application on every platform links the library, which must therefore
 have been built for the target (`sh native/build.sh <target>`); `Fuju.targets` sets `FujuNativeRequired` wherever
-`FujuAccessibility` is true, and the build stops with that instruction otherwise. Under the JIT the archive is linked
+`FujuAccessibility` is true, Linux, Android and the web require it always, and the build stops with that instruction
+otherwise. Under the JIT the archive is linked
 into `libfuju_native.dylib`, `fuju_native.dll` or `libfuju_native.so` next to the program. On Linux AccessKit's AT-SPI
 adapter (zbus and its async runtime) is linked into every application even though
 it is created only when an assistive technology is on.
