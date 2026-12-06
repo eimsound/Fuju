@@ -521,6 +521,10 @@ A platform package built outside this repository implements the same public cont
 - **SDK selection.** Applications using `Fuju.Sdk` set `FujuPlatformPackage` and `FujuPlatformPackageVersion` to reference the external package instead of Fuju's platform package. It applies to whatever platform the build is for; a project that builds for several runtime identifiers sets `FujuPlatformPackagePlatform` to the one platform it replaces (`Sdk/Sdk.targets` has the example).
 - **Trimming GPU scenes.** A platform whose windows use `IPaintSink` instead of `IRenderer` can set `FujuSceneRendering=false` in its package build properties so published executables trim away `Scene`, `IRenderer` scene passes and texture atlases (see [Graphics](graphics.md#painting-into-a-sink)).
 
+How to build, test, package and release such a package, with a public one as the worked example, is the skill
+[`docs/skills/fuju-platform-package`](../skills/fuju-platform-package/SKILL.md): copy the folder into a project's skills
+directory (`.claude/skills/fuju-platform-package` for Claude Code) and it loads when such work comes up.
+
 ### Constraints the contracts must not deepen
 
 `Fuju.Web` (`src/Fuju.Web/`) is part of the main solutions (`Fuju.slnx`, `Fuju.Linux.slnx`, `Fuju.Windows.slnx`) and
