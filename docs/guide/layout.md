@@ -378,8 +378,11 @@ public static Node AnchoredToolbar()
 `Absolute(...)` places each child at explicit edge offsets (`.Start`, `.End`, `.Top`, `.Bottom`, `.At`) relative to
 its container, as WinUI's `Canvas` panel does. When opposing edges on an axis are both set under bounded constraints
 and the child has no fixed size on that axis, the child stretches across the span between those offsets; `.ZIndex`
-controls front-to-back paint and hit-test order, and `.Clip()` clips children that extend past its bounds. Start and
-end coordinates mirror automatically in right-to-left layout.
+controls front-to-back paint and hit-test order, and `.Clip()` clips children that extend past its bounds. For a
+non-rectangular clip on any node, `.Clip(IShape?)` or `.Clip(VectorPath?)` (`Shapes.Circle`, `Shapes.Capsule`,
+`Shapes.Path`, `Shapes.FittedPath`, `Shapes.Custom`) clips background, border, content, descendants and hit testing
+while leaving outer shadows and focus rings unclipped. Start and end coordinates mirror automatically in right-to-left
+layout.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Layout/Grids.cs#absolute -->
 ```csharp

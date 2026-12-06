@@ -358,7 +358,8 @@ public sealed partial class Sparkline : Component
 - **What it draws.** `FillRect`, `FillRoundedRect`, `DrawRect` (fill and border), `DrawLine`, `StrokePolyline`,
   `FillCircle`; any shape with `NewPath()` and `FillPath` or `StrokePath` (joins and caps as in SVG); a `VectorPath`;
   one line of text with `DrawText` and `MeasureText`, in the font the node inherits; a `Bitmap` with `DrawImage`; and
-  `PushClip`/`PopClip`, `PushLayer`/`PopLayer` for clipping and group opacity.
+  `PushClip`/`PopClip` (rectangles, rounded rectangles, `VectorPath`, `PathBuilder` or `IShape`) and
+  `PushLayer`/`PopLayer` for clipping and group opacity.
 - **Theme tokens are resolved when it paints.** `c.Resolve(FluentColors.X)` reads the theme in effect at the node,
   `c.Foreground` the colour text there would have, `c.Theme` everything else. Switching between light, dark and high
   contrast, or a `.Theme(...)` above the canvas, repaints it in the new colours without rebuilding anything.
@@ -371,7 +372,9 @@ public sealed partial class Sparkline : Component
   the node's direction either way.
 - **Size.** A canvas has no size of its own: size it with `.Width`, `.Height` or `.Grow`, or let a stretching
   container do it. Decoration (`.Background`, `.Border`, `.CornerRadius`) is drawn under the callback's drawing;
-  `.Clip()` keeps the drawing inside the node.
+  `.Clip()` keeps the drawing inside the node, and `.Clip(shape)` (with `Shapes.Circle`, `Shapes.Capsule`,
+  `Shapes.Path`, `Shapes.FittedPath`, `Shapes.Custom` or a `VectorPath`) clips background, border, content,
+  descendants and hit testing to a shape while leaving outer shadows and focus rings unclipped.
 - **Cost.** A replayed frame costs what any node's does and allocates nothing; a run that draws the same shapes again
   reuses the canvas's path builders and its shaped text, and allocates nothing once warm. Paths and strokes are turned
   into triangles on the CPU at the device scale and filled by the GPU with four samples per pixel, as icons are.
