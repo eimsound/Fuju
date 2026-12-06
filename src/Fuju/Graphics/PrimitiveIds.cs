@@ -75,12 +75,30 @@ internal static class PrimitiveIds
         return Fold(h ^ Secret1, (ulong)points.Length ^ Secret2);
     }
 
-    /// <summary>A layer composite's id, including its effect chain and parameters (composites are few: the tracker computes it each frame).</summary>
+    /// <summary>A layer composite's id, including its mask geometry, effect chain and parameters (composites are few: the tracker computes it each frame).</summary>
     internal static ulong Of(in LayerComposite composite, Scene scene)
     {
         LayerComposite normalized = composite;
         normalized.Effect = 0;
         ulong h = OfWords(6, MemoryMarshal.Cast<LayerComposite, ulong>(new ReadOnlySpan<LayerComposite>(in normalized)), 0xFFFF_FFFF_0000_0000UL);
+
+        if ((composite.Flags & LayerComposite.PathMaskFlag) != 0 && composite.Source < (uint)scene.Layers.Length)
+        {
+            uint maskIndex = scene.Layers[(int)composite.Source].Mask;
+            if (maskIndex != 0 && maskIndex <= (uint)scene.LayerMasks.Length)
+            {
+                ref readonly LayerMask mask = ref scene.LayerMasks[(int)maskIndex - 1];
+                h = Fold(h ^ mask.PieceCount ^ Secret0,
+                    ((ulong)BitConverter.SingleToUInt32Bits(mask.Transform.Scale) |
+                     ((ulong)BitConverter.SingleToUInt32Bits(mask.Transform.OffsetX) << 32)) ^ Secret1);
+                h = Fold(h ^ ((ulong)BitConverter.SingleToUInt32Bits(mask.Transform.OffsetY) |
+                     ((ulong)BitConverter.SingleToUInt32Bits(mask.Bounds.X - composite.Bounds.X) << 32)) ^ Secret2,
+                    BitConverter.SingleToUInt32Bits(mask.Bounds.Y - composite.Bounds.Y) ^ Secret3);
+                h = OfAll(h, MemoryMarshal.Cast<PathPiece, ulong>(scene.PiecesOf(mask)));
+                h = OfAll(h, MemoryMarshal.Cast<Point, ulong>(scene.VerticesOf(mask)));
+            }
+        }
+
         if (composite.Effect == 0)
             return h;
 

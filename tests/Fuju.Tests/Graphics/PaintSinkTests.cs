@@ -687,6 +687,8 @@ public sealed class PaintSinkTests
 
         public void PushClip(Rect bounds, CornerRadii cornerRadii) { }
 
+        public void PushClip(in PaintPath path) { }
+
         public void PopClip() { }
 
         public void PushLayer(in PaintLayer layer) { }
@@ -740,6 +742,8 @@ public sealed class PaintSinkTests
 
         public void PushClip(Rect bounds, CornerRadii cornerRadii) => inner.PushClip(bounds, cornerRadii);
 
+        public void PushClip(in PaintPath path) => inner.PushClip(path);
+
         public void PopClip() => inner.PopClip();
 
         public void PushLayer(in PaintLayer layer) => inner.PushLayer(layer);
@@ -781,6 +785,39 @@ public sealed class PaintSinkTests
                 throw new InvalidOperationException("Painting failed.");
             context.FillRect(new Rect(0, 0, 20, 20), Red);
         }
+    }
+
+    [TestMethod]
+    public void PathClipsReachPaintSinkWithNormalizedPaintPathAndReplayCleanly()
+    {
+        var shape = new Signal<VectorPath>(VectorPath.Parse("M0 0 L40 20 L0 40 Z"));
+        Node clipped = null!;
+
+        using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true }, () =>
+        {
+            clipped = Stack(Stack().Width(20).Height(20).Background(Red))
+                .Width(40).Height(40)
+                .Clip(() => Shapes.Path(shape.Value));
+            return Column(Stack().Width(10).Height(10).Background(Blue), clipped).Padding(8);
+        });
+
+        RecordingPaintSink sink = ui.Window.RecordingSink!;
+        string first = sink.Describe();
+        StringAssert.Contains(first, "PushClipPath");
+        StringAssert.Contains(first, "PopClip");
+        StringAssert.Contains(first, "rule=NonZero");
+
+        // Unchanged clipped node replays without repainting.
+        Assert.IsFalse(ui.Window.Frame());
+        AssertSameAsFullRepaint(ui);
+
+        // Changing ClipShape invalidates paint and sends the new path to the sink.
+        shape.Value = VectorPath.Parse("M0 0 H40 V40 H0 Z", FillRule.EvenOdd);
+        ui.Settle();
+        string updated = sink.Describe();
+        Assert.AreNotEqual(first, updated);
+        StringAssert.Contains(updated, "rule=EvenOdd");
+        AssertSameAsFullRepaint(ui);
     }
 
     private sealed class CustomBitmapNode(Bitmap? bitmap) : Node

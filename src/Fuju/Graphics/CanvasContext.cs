@@ -33,6 +33,7 @@ public sealed class CanvasContext
     private int _pathsUsed;
     private uint _clips; // One bit per open clip, innermost lowest: whether PushClip pushed one (it does not when the clip is empty).
     private int _clipDepth;
+    private int _emptyClips;
     private int _layers;
     private float _x;
     private float _y;
@@ -100,17 +101,28 @@ public sealed class CanvasContext
     // ---- Shapes ----
 
     /// <summary>Fills a rectangle with one colour.</summary>
-    public void FillRect(Rect bounds, Color color) => Context.FillQuad(bounds, color, default, default, default);
+    public void FillRect(Rect bounds, Color color)
+    {
+        if (_emptyClips == 0)
+            Context.FillQuad(bounds, color, default, default, default);
+    }
 
     /// <summary>Fills a rectangle with rounded corners.</summary>
-    public void FillRoundedRect(Rect bounds, CornerRadii cornerRadii, Color color) => Context.FillQuad(bounds, color, default, default, cornerRadii);
+    public void FillRoundedRect(Rect bounds, CornerRadii cornerRadii, Color color)
+    {
+        if (_emptyClips == 0)
+            Context.FillQuad(bounds, color, default, default, cornerRadii);
+    }
 
     /// <summary>
     /// Fills a rectangle, rounded or not, and draws a border of one width inside it, as a node's background and border
     /// are drawn. Either colour may be transparent.
     /// </summary>
-    public void DrawRect(Rect bounds, Color fill, Color border, float borderWidth, CornerRadii cornerRadii = default) =>
-        Context.FillQuad(bounds, fill, border, new Edges(borderWidth, borderWidth, borderWidth, borderWidth), cornerRadii);
+    public void DrawRect(Rect bounds, Color fill, Color border, float borderWidth, CornerRadii cornerRadii = default)
+    {
+        if (_emptyClips == 0)
+            Context.FillQuad(bounds, fill, border, new Edges(borderWidth, borderWidth, borderWidth, borderWidth), cornerRadii);
+    }
 
     /// <summary>
     /// Draws a straight line of a width centred on the segment. A horizontal or vertical line with butt ends is a
@@ -118,7 +130,7 @@ public sealed class CanvasContext
     /// </summary>
     public void DrawLine(Point from, Point to, Color color, float width = 1, StrokeCap cap = StrokeCap.Butt)
     {
-        if (!(width > 0) || color.A <= 0)
+        if (_emptyClips > 0 || !(width > 0) || color.A <= 0)
             return;
         if (cap == StrokeCap.Butt && (from.X == to.X || from.Y == to.Y))
         {
@@ -137,7 +149,7 @@ public sealed class CanvasContext
     /// <summary>Strokes the open line through a sequence of points, as a line chart draws its series.</summary>
     public void StrokePolyline(ReadOnlySpan<Point> points, Color color, float width = 1, StrokeJoin join = StrokeJoin.Round, StrokeCap cap = StrokeCap.Round)
     {
-        if (points.Length < 2 || !(width > 0) || color.A <= 0)
+        if (_emptyClips > 0 || points.Length < 2 || !(width > 0) || color.A <= 0)
             return;
         PathBuilder path = NewPath().MoveTo(points[0].X, points[0].Y);
         for (int i = 1; i < points.Length; i++)
@@ -148,7 +160,7 @@ public sealed class CanvasContext
     /// <summary>Fills a circle.</summary>
     public void FillCircle(Point center, float radius, Color color)
     {
-        if (!(radius > 0) || color.A <= 0)
+        if (_emptyClips > 0 || !(radius > 0) || color.A <= 0)
             return;
         Context.FillPath(NewPath().AddCircle(center, radius), default, 1, color);
     }
@@ -180,25 +192,34 @@ public sealed class CanvasContext
 
     /// <summary>Fills a path whose point (0, 0) is at <paramref name="origin"/>, scaled by <paramref name="scale"/> logical pixels per unit.</summary>
     /// <remarks>A <see cref="VectorPath"/> is rasterised once per size and kept in the window's atlas, so a fixed shape is cheapest as one.</remarks>
-    public void FillPath(VectorPath path, Color color, Point origin = default, float scale = 1) => Context.FillPath(path, origin, scale, color);
+    public void FillPath(VectorPath path, Color color, Point origin = default, float scale = 1)
+    {
+        if (_emptyClips == 0)
+            Context.FillPath(path, origin, scale, color);
+    }
 
     /// <summary>Strokes a path whose point (0, 0) is at <paramref name="origin"/>; the width is in the path's units.</summary>
     public void StrokePath(VectorPath path, Color color, float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt,
-        Point origin = default, float scale = 1) =>
-        Context.StrokePath(path, origin, scale, color, width, join, cap);
+        Point origin = default, float scale = 1)
+    {
+        if (_emptyClips == 0)
+            Context.StrokePath(path, origin, scale, color, width, join, cap);
+    }
 
     /// <summary>Fills a shape built in a builder from <see cref="NewPath"/>, in logical pixels.</summary>
     public void FillPath(PathBuilder path, Color color)
     {
         CheckOwn(path);
-        Context.FillPath(path, default, 1, color);
+        if (_emptyClips == 0)
+            Context.FillPath(path, default, 1, color);
     }
 
     /// <summary>Strokes a shape built in a builder from <see cref="NewPath"/>, in logical pixels.</summary>
     public void StrokePath(PathBuilder path, Color color, float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt)
     {
         CheckOwn(path);
-        Context.StrokePath(path, default, 1, color, width, join, cap);
+        if (_emptyClips == 0)
+            Context.StrokePath(path, default, 1, color, width, join, cap);
     }
 
     private void CheckOwn(PathBuilder path)
@@ -233,7 +254,7 @@ public sealed class CanvasContext
     {
         CanvasText shaped = Shape(text, fontSize, weight);
         TextLayout layout = shaped.Layout;
-        if (color.A > 0 && text.Length > 0)
+        if (_emptyClips == 0 && color.A > 0 && text.Length > 0)
             TextPainter.Paint(Context, layout, origin, color, default, -1, -1, default, -1, -1, -1, 0);
         return new Size(layout.Width, layout.Height);
     }
@@ -298,8 +319,11 @@ public sealed class CanvasContext
     // ---- Images, clips and layers ----
 
     /// <summary>Draws a bitmap scaled into a rectangle, optionally rounded and translucent.</summary>
-    public void DrawImage(Bitmap bitmap, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1) =>
-        Context.DrawImage(bitmap, bounds, cornerRadii, opacity);
+    public void DrawImage(Bitmap bitmap, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1)
+    {
+        if (_emptyClips == 0)
+            Context.DrawImage(bitmap, bounds, cornerRadii, opacity);
+    }
 
     /// <summary>Draws an external GPU texture scaled into a rectangle, optionally rounded and translucent.</summary>
     /// <param name="texture">The external GPU texture owned by this window.</param>
@@ -307,16 +331,22 @@ public sealed class CanvasContext
     /// <param name="cornerRadii">Optional rounded corners for <paramref name="bounds"/>.</param>
     /// <param name="opacity">Opacity multiplier from 0 to 1.</param>
     /// <param name="nearest">Whether to sample the nearest texel instead of linear filtering.</param>
-    public void DrawExternalTexture(ExternalTexture texture, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1, bool nearest = false) =>
-        Context.DrawExternalTexture(texture, bounds, cornerRadii, opacity, nearest);
+    public void DrawExternalTexture(ExternalTexture texture, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1, bool nearest = false)
+    {
+        if (_emptyClips == 0)
+            Context.DrawExternalTexture(texture, bounds, cornerRadii, opacity, nearest);
+    }
 
     /// <summary>Draws the last frame written to a video texture, scaled into a rectangle, optionally rounded and translucent.</summary>
     /// <param name="texture">The video texture of this window.</param>
     /// <param name="bounds">Where to draw it in the node's local coordinates.</param>
     /// <param name="cornerRadii">Optional rounded corners for <paramref name="bounds"/>.</param>
     /// <param name="opacity">Opacity multiplier from 0 to 1.</param>
-    public void DrawVideoTexture(VideoTexture texture, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1) =>
-        Context.DrawVideoTexture(texture, bounds, cornerRadii, opacity);
+    public void DrawVideoTexture(VideoTexture texture, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1)
+    {
+        if (_emptyClips == 0)
+            Context.DrawVideoTexture(texture, bounds, cornerRadii, opacity);
+    }
 
     /// <summary>Draws part of an external GPU texture scaled into a rectangle, tinted and optionally rounded.</summary>
     /// <param name="texture">The external GPU texture owned by this window.</param>
@@ -324,9 +354,12 @@ public sealed class CanvasContext
     /// <param name="bounds">Where to draw it in the node's local coordinates.</param>
     /// <param name="cornerRadii">Optional rounded corners for <paramref name="bounds"/>.</param>
     /// <param name="tint">Tint and alpha multiplier.</param>
-    /// <param name="nearest">Whether to sample the nearest texel instead of linear filtering.</param>
-    public void DrawExternalTexture(ExternalTexture texture, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest = false) =>
-        Context.DrawExternalTexture(texture, source, bounds, cornerRadii, tint, nearest);
+    /// <param name="nearest">Whether to sample the nearest texel instead of filtering.</param>
+    public void DrawExternalTexture(ExternalTexture texture, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest = false)
+    {
+        if (_emptyClips == 0)
+            Context.DrawExternalTexture(texture, source, bounds, cornerRadii, tint, nearest);
+    }
 
     /// <summary>
     /// Confines what is drawn until the matching <see cref="PopClip"/> to a rectangle, rounded or not, inside the current
@@ -335,22 +368,105 @@ public sealed class CanvasContext
     /// <exception cref="InvalidOperationException">More than 32 clips would be open.</exception>
     public void PushClip(Rect bounds, CornerRadii cornerRadii = default)
     {
-        if (_clipDepth == 32)
-            throw new InvalidOperationException("A canvas keeps at most 32 clips open.");
-        if (Context.PushClip(bounds, cornerRadii))
-            _clips = (_clips << 1) | 1;
-        else
-            _clips <<= 1; // Nothing pushed; the matching pop has nothing to undo.
-        _clipDepth++;
+        if (TryEnterClip())
+            PushClipResult(Context.PushClip(bounds, cornerRadii));
     }
 
-    /// <summary>Ends the innermost clip started by <see cref="PushClip"/>.</summary>
+    /// <summary>
+    /// Confines what is drawn until the matching <see cref="PopClip"/> to a <see cref="VectorPath"/> whose point (0, 0)
+    /// is at <paramref name="origin"/>, scaled by <paramref name="scale"/> logical pixels per unit.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">More than 32 clips would be open.</exception>
+    public void PushClip(VectorPath path, Point origin = default, float scale = 1)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        if (TryEnterClip())
+            PushClipResult(Context.PushClip(path, origin, scale));
+    }
+
+    /// <summary>
+    /// Confines what is drawn until the matching <see cref="PopClip"/> to a shape built in a builder from <see cref="NewPath"/>,
+    /// in logical pixels.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">More than 32 clips would be open.</exception>
+    public void PushClip(PathBuilder path)
+    {
+        CheckOwn(path);
+        if (TryEnterClip())
+            PushClipResult(Context.PushClip(path, default, 1));
+    }
+
+    /// <summary>
+    /// Confines what is drawn until the matching <see cref="PopClip"/> to an <see cref="IShape"/> sized to the content box.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="shape"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">More than 32 clips would be open.</exception>
+    public void PushClip(IShape shape)
+    {
+        ArgumentNullException.ThrowIfNull(shape);
+        if (TryEnterClip())
+            PushClipResult(Context.PushClip(shape, Size, IsRightToLeft));
+    }
+
+    /// <summary>
+    /// Confines what is drawn until the matching <see cref="PopClip"/> to an <see cref="IShape"/> resolved within <paramref name="bounds"/>.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="shape"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">More than 32 clips would be open.</exception>
+    public void PushClip(IShape shape, Rect bounds)
+    {
+        ArgumentNullException.ThrowIfNull(shape);
+        if (!TryEnterClip())
+            return;
+        Context.Translate(bounds.X, bounds.Y);
+        bool pushed;
+        try
+        {
+            pushed = Context.PushClip(shape, bounds.Size, IsRightToLeft);
+        }
+        finally
+        {
+            Context.Translate(-bounds.X, -bounds.Y);
+        }
+
+        PushClipResult(pushed);
+    }
+
+    private bool TryEnterClip()
+    {
+        if (_clipDepth == 32)
+            throw new InvalidOperationException("A canvas keeps at most 32 clips open.");
+        _clipDepth++;
+        if (_emptyClips == 0)
+            return true;
+        _emptyClips++;
+        _clips <<= 1;
+        return false;
+    }
+
+    private void PushClipResult(bool pushed)
+    {
+        if (pushed)
+        {
+            _clips = (_clips << 1) | 1;
+        }
+        else
+        {
+            _emptyClips = 1;
+            _clips <<= 1;
+        }
+    }
+
+    /// <summary>Ends the innermost clip started by <see cref="PushClip(Rect, CornerRadii)"/> or its overloads.</summary>
     public void PopClip()
     {
         if (_clipDepth == 0)
             throw new InvalidOperationException("No clip is open.");
         _clipDepth--;
-        if ((_clips & 1) != 0)
+        if (_emptyClips > 0)
+            _emptyClips--;
+        else if ((_clips & 1) != 0)
             Context.PopClip();
         _clips >>= 1;
     }
@@ -410,6 +526,7 @@ public sealed class CanvasContext
         _pathsUsed = 0;
         _clips = 0;
         _clipDepth = 0;
+        _emptyClips = 0;
         _layers = 0;
         _textResolved = false;
         _paint++;

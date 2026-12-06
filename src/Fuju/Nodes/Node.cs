@@ -342,6 +342,24 @@ public abstract partial class Node : Observable
     }
 
     /// <summary>
+    /// An arbitrary geometric clip applied to this node's background, border, content and descendants (leaving outer
+    /// shadows and focus rings unclipped) and to pointer hit testing. <see langword="null"/> draws unclipped.
+    /// </summary>
+    public IShape? ClipShape
+    {
+        get => _extras?.ClipShape?.Shape;
+        set
+        {
+            if (Equals(ClipShape, value))
+                return;
+            if (value is null && _extras?.ClipShape is null)
+                return;
+            (Extras.ClipShape ??= new ClipShapeState()).SetShape(this, value);
+            InvalidatePaint();
+        }
+    }
+
+    /// <summary>
     /// Whether the node is playing its exit animation: it has been removed from its <c>Show</c>, <c>For</c>, <c>Dynamic</c> or <c>List</c> and
     /// stays, painted but out of reach of input and focus, until the animation ends.
     /// </summary>
@@ -569,6 +587,7 @@ public abstract partial class Node : Observable
         _host = host;
         if (_extras?.Style is { Enter: not null } style && host.IsShowing)
             style.PendingEnter = true;
+        _extras?.ClipShape?.Attach(this);
         OnMount();
         _extras?.Interaction?.Behavior?.Mounted(this, host);
         _extras?.Selection?.Mounted(this);
@@ -587,6 +606,7 @@ public abstract partial class Node : Observable
         for (int i = 0; i < _childCount; i++)
             _children![i].Unmount();
         OnUnmount();
+        _extras?.ClipShape?.Detach();
         _extras?.Style?.OnUnmount();
         _flags &= ~NodeFlags.Exiting;
         _extras?.Interaction?.Behavior?.Unmounted(this);
@@ -926,18 +946,33 @@ public abstract partial class Node : Observable
     /// <summary>Paints the content and the children of a node without styling data, translated to the node.</summary>
     private void PaintPlain(PaintContext context, NodeExtras? extras)
     {
+        bool shapeClipped = false;
+        if (extras?.ClipShape is { Shape: not null } clipState)
+        {
+            ShapeOutline outline = clipState.ResolveForPaint(_size, IsRightToLeft);
+            shapeClipped = context.PushClipOutline(in outline, clipState.Builder);
+            if (!shapeClipped)
+                return;
+        }
+
         bool clipped = false;
         if (extras is { ClipsContent: true })
         {
             clipped = context.PushClip(new Rect(0, 0, _size.Width, _size.Height), default);
             if (!clipped)
+            {
+                if (shapeClipped)
+                    context.PopClip();
                 return;
+            }
         }
 
         PaintContent(context);
         if (_childCount > 0)
             PaintChildren(context);
         if (clipped)
+            context.PopClip();
+        if (shapeClipped)
             context.PopClip();
     }
 
@@ -1049,57 +1084,80 @@ public abstract partial class Node : Observable
             layered = PushLayer(context, r.Opacity);
             context.Translate(frame.X, frame.Y);
             StylePainter.PaintShadows(context, frame.Size, in r, 1, radii);
-            deferBorder = extras is { ClipsContent: true } &&
-                          frame == new Rect(0, 0, _size.Width, _size.Height) &&
-                          StylePainter.HasVisibleBorder(in r, IsRightToLeft, out deferredBorderWidths);
-            if (_host!.MaterialNode == this)
+            context.Translate(-frame.X, -frame.Y);
+        }
+
+        bool shapeClipped = false;
+        bool canPaintBody = true;
+        if (extras?.ClipShape is { Shape: not null } clipState)
+        {
+            ShapeOutline outline = clipState.ResolveForPaint(_size, IsRightToLeft);
+            shapeClipped = context.PushClipOutline(in outline, clipState.Builder);
+            canPaintBody = shapeClipped;
+        }
+
+        if (canPaintBody)
+        {
+            if (style is not null)
             {
-                // A system material is shown behind this node instead of its background (WindowHost.Material).
-                ResolvedStyle behind = r;
-                behind.Background = _host.MaterialFill;
-                if (deferBorder)
-                    StylePainter.PaintBackground(context, frame.Size, in behind, deferredBorderWidths, radii);
+                ref readonly ResolvedStyle r = ref style.Current;
+                context.Translate(frame.X, frame.Y);
+                deferBorder = extras is { ClipsContent: true } &&
+                              frame == new Rect(0, 0, _size.Width, _size.Height) &&
+                              StylePainter.HasVisibleBorder(in r, IsRightToLeft, out deferredBorderWidths);
+                if (_host!.MaterialNode == this)
+                {
+                    // A system material is shown behind this node instead of its background (WindowHost.Material).
+                    ResolvedStyle behind = r;
+                    behind.Background = _host.MaterialFill;
+                    if (deferBorder)
+                        StylePainter.PaintBackground(context, frame.Size, in behind, deferredBorderWidths, radii);
+                    else
+                        StylePainter.PaintDecoration(context, frame.Size, in behind, IsRightToLeft, radii);
+                }
+                else if (deferBorder)
+                {
+                    StylePainter.PaintBackground(context, frame.Size, in r, deferredBorderWidths, radii);
+                }
                 else
-                    StylePainter.PaintDecoration(context, frame.Size, in behind, IsRightToLeft, radii);
+                {
+                    StylePainter.PaintDecoration(context, frame.Size, in r, IsRightToLeft, radii);
+                }
+
+                context.Translate(-frame.X, -frame.Y);
             }
-            else if (deferBorder)
+
+            bool clipped = false;
+            bool visible = true;
+            if (extras is { ClipsContent: true })
             {
-                StylePainter.PaintBackground(context, frame.Size, in r, deferredBorderWidths, radii);
+                Rect clipBounds = new(0, 0, _size.Width, _size.Height);
+                CornerRadii clipRadii = radii;
+                if (deferBorder && style!.Current.InsideBorder)
+                    StylePainter.DeflateInsideBorder(clipBounds, deferredBorderWidths, radii, out clipBounds, out clipRadii);
+                visible = context.PushClip(clipBounds, clipRadii);
+                clipped = visible;
             }
-            else
+
+            if (visible)
             {
-                StylePainter.PaintDecoration(context, frame.Size, in r, IsRightToLeft, radii);
+                PaintContent(context);
+                if (_childCount > 0)
+                    PaintChildren(context);
             }
-            context.Translate(-frame.X, -frame.Y);
+
+            if (clipped)
+                context.PopClip();
+            if (deferBorder)
+            {
+                context.Translate(frame.X, frame.Y);
+                StylePainter.PaintBorder(context, frame.Size, in style!.Current, deferredBorderWidths, radii);
+                context.Translate(-frame.X, -frame.Y);
+            }
         }
 
-        bool clipped = false;
-        bool visible = true;
-        if (extras is { ClipsContent: true })
-        {
-            Rect clipBounds = new(0, 0, _size.Width, _size.Height);
-            CornerRadii clipRadii = radii;
-            if (deferBorder && style!.Current.InsideBorder)
-                StylePainter.DeflateInsideBorder(clipBounds, deferredBorderWidths, radii, out clipBounds, out clipRadii);
-            visible = context.PushClip(clipBounds, clipRadii);
-            clipped = visible;
-        }
-
-        if (visible)
-        {
-            PaintContent(context);
-            if (_childCount > 0)
-                PaintChildren(context);
-        }
-
-        if (clipped)
+        if (shapeClipped)
             context.PopClip();
-        if (deferBorder)
-        {
-            context.Translate(frame.X, frame.Y);
-            StylePainter.PaintBorder(context, frame.Size, in style!.Current, deferredBorderWidths, radii);
-            context.Translate(-frame.X, -frame.Y);
-        }
         if (style is not null && style.Current.HasRing)
         {
             Rect ringFrame = FrameBounds;
@@ -1229,6 +1287,8 @@ public abstract partial class Node : Observable
         float ly = y - _position.Y;
         bool inside = lx >= 0 && ly >= 0 && lx < _size.Width && ly < _size.Height;
         if (!inside && (_extras?.ClipsContent ?? false))
+            return null;
+        if (_extras?.ClipShape is { Shape: not null } clipState && !clipState.Contains(new Point(lx, ly), _size, IsRightToLeft))
             return null;
 
         if (_childCount > 0 && HitTestChildren(lx, ly) is { } hit)

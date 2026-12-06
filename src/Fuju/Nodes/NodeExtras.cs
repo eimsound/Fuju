@@ -49,6 +49,143 @@ internal sealed class NodeExtras
 
     /// <summary>The bitmaps the node drew the last time it was painted into a sink; see <see cref="Graphics.SinkImages"/>.</summary>
     public Graphics.SinkImages? SinkImages;
+
+    /// <summary>Custom clip shape, reusable contour builder and dependency tracker for <see cref="Node.ClipShape"/>.</summary>
+    public ClipShapeState? ClipShape;
+}
+
+/// <summary>Per-node state for <see cref="Node.ClipShape"/>: lazy path builder, cached outline for hit testing and reactive tracking.</summary>
+internal sealed class ClipShapeState
+{
+    private Node? _node;
+    private ClipTracker? _tracker;
+    public IShape? Shape;
+    public PathBuilder? Builder;
+    public ShapeOutline LastOutline;
+    public Size LastSize;
+    public bool LastRtl;
+    public bool HasLastOutline;
+
+    public void Attach(Node node)
+    {
+        _node = node;
+        if (Shape is not null)
+            EnsureTracker(node);
+    }
+
+    public void Detach()
+    {
+        _tracker?.Dispose();
+        _tracker = null;
+        _node = null;
+    }
+
+    public void SetShape(Node node, IShape? shape)
+    {
+        Shape = shape;
+        HasLastOutline = false;
+        if (shape is null)
+        {
+            _tracker?.Dispose();
+            _tracker = null;
+        }
+        else if (node.IsMounted)
+        {
+            _node ??= node;
+            EnsureTracker(node);
+        }
+    }
+
+    public ShapeOutline ResolveForPaint(Size size, bool rightToLeft)
+    {
+        if (Shape is not { } shape)
+        {
+            HasLastOutline = false;
+            return LastOutline = ShapeOutline.Empty;
+        }
+
+        PathBuilder builder = (Builder ??= new PathBuilder()).Clear();
+        ShapeOutline outline = _tracker is { IsDisposed: false } tracker
+            ? tracker.Evaluate(shape, size, rightToLeft, builder)
+            : shape.Outline(size, rightToLeft, builder);
+        LastSize = size;
+        LastRtl = rightToLeft;
+        LastOutline = outline;
+        HasLastOutline = true;
+        return outline;
+    }
+
+    public bool Contains(Point point, Size size, bool rightToLeft)
+    {
+        if (Shape is not { } shape)
+            return true;
+        if (!HasLastOutline || LastSize != size || LastRtl != rightToLeft)
+        {
+            PathBuilder builder = (Builder ??= new PathBuilder()).Clear();
+            LastOutline = shape.Outline(size, rightToLeft, builder);
+            LastSize = size;
+            LastRtl = rightToLeft;
+            HasLastOutline = true;
+        }
+
+        return LastOutline.Contains(point, Builder);
+    }
+
+    private void EnsureTracker(Node node)
+    {
+        if (_tracker is { IsDisposed: false })
+            return;
+        if (node.Host is { } host)
+            _tracker = host.RootScope.Run(() => new ClipTracker(node, this));
+    }
+
+    private void OnDependencyChanged()
+    {
+        HasLastOutline = false;
+        _node?.InvalidatePaint();
+    }
+
+    private sealed class ClipTracker(Node node, ClipShapeState owner) : Computation
+    {
+        private bool _evaluating;
+        private IShape _shape = null!;
+        private Size _size;
+        private bool _rtl;
+        private PathBuilder _builder = null!;
+        private ShapeOutline _result;
+
+        public ShapeOutline Evaluate(IShape shape, Size size, bool rtl, PathBuilder builder)
+        {
+            _shape = shape;
+            _size = size;
+            _rtl = rtl;
+            _builder = builder;
+            _evaluating = true;
+            try
+            {
+                Run();
+                return _result;
+            }
+            finally
+            {
+                _evaluating = false;
+                _shape = null!;
+                _builder = null!;
+            }
+        }
+
+        private protected override void Execute()
+        {
+            if (_evaluating)
+            {
+                _result = _shape.Outline(_size, _rtl, _builder);
+            }
+            else if (node.IsMounted)
+            {
+                owner.OnDependencyChanged();
+            }
+        }
+    }
 }
 
 /// <summary>A node's input behaviour, state styles and current interaction state.</summary>

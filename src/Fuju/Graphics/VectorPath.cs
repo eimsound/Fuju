@@ -169,6 +169,49 @@ public sealed partial class VectorPath : IEquatable<VectorPath>
     public VectorPath WithFillRule(FillRule fillRule) =>
         fillRule == FillRule ? this : new VectorPath(_verbs, _points, fillRule, ViewBox, MirroredWhenRightToLeft, _layers, _color);
 
+    /// <summary>Whether a point in path units lies inside the path's fill.</summary>
+    public bool Contains(Point point)
+    {
+        float maxDim = MathF.Max(Bounds.Width, Bounds.Height);
+        float tolerance = maxDim > 0 ? Math.Clamp(maxDim * 0.002f, 1e-4f, 0.25f) : 0.25f;
+        return Contains(point, tolerance);
+    }
+
+    internal bool Contains(Point point, float tolerance)
+    {
+        if (IsEmpty || !float.IsFinite(point.X) || !float.IsFinite(point.Y))
+            return false;
+        Rect bounds = Bounds;
+        if (point.X < bounds.X || point.X > bounds.Right || point.Y < bounds.Y || point.Y > bounds.Bottom)
+            return false;
+
+        if (_color is Graphics.ColorPath colorPath)
+        {
+            for (int i = 0; i < colorPath.Shapes.Length; i++)
+            {
+                colorPath.GetShape(this, i, out ReadOnlySpan<byte> verbs, out ReadOnlySpan<float> coordinates);
+                if (Graphics.PathHitTest.Contains(verbs, coordinates, colorPath.Shapes[i].FillRule, point.X, point.Y, tolerance))
+                    return true;
+            }
+
+            return false;
+        }
+
+        if (_layers is not null)
+        {
+            for (int i = 0; i < LayerCount; i++)
+            {
+                GetLayer(i, out ReadOnlySpan<byte> verbs, out ReadOnlySpan<float> coordinates, out byte alpha);
+                if (alpha > 0 && Graphics.PathHitTest.Contains(verbs, coordinates, FillRule, point.X, point.Y, tolerance))
+                    return true;
+            }
+
+            return false;
+        }
+
+        return Graphics.PathHitTest.Contains(_verbs, _points, FillRule, point.X, point.Y, tolerance);
+    }
+
     /// <summary>Whether two paths have the same geometry (see the remarks on <see cref="VectorPath"/>), regardless of view box and mirroring.</summary>
     internal bool GeometryEquals(VectorPath other) =>
         ReferenceEquals(_points, other._points) && FillRule == other.FillRule && ColorEquals(_color, other._color) ||

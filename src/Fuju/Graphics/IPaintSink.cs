@@ -120,7 +120,10 @@ public interface IPaintSink
     /// <summary>Confines subsequent drawing inside the current node to a rounded rectangle.</summary>
     void PushClip(Rect bounds, CornerRadii cornerRadii);
 
-    /// <summary>Ends the clip started by the innermost <see cref="PushClip"/>.</summary>
+    /// <summary>Confines subsequent drawing inside the current node to a vector path.</summary>
+    void PushClip(in PaintPath path);
+
+    /// <summary>Ends the clip started by the innermost <see cref="PushClip(Rect, CornerRadii)"/> overload.</summary>
     void PopClip();
 
     /// <summary>Starts an isolated compositing layer.</summary>

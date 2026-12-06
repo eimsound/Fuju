@@ -286,6 +286,9 @@ public sealed partial class Scene
     private int _compositeCount;
     private bool _compositesPermuted;
 
+    private LayerMask[] _layerMasks = [];
+    private int _layerMaskCount;
+
     private LayerEffectData[] _layerEffects = [];
     private int _layerEffectCount;
     private SceneEffectPass[] _effectPasses = [];
@@ -387,6 +390,9 @@ public sealed partial class Scene
     /// <summary>The layer composites, sorted by draw order once <see cref="Finish"/> has run.</summary>
     public ReadOnlySpan<LayerComposite> LayerComposites => (_compositesPermuted ? _compositesSorted : _composites).AsSpan(0, _compositeCount);
 
+    /// <summary>The layer path masks referenced by <see cref="LayerOptions.Mask"/> and <see cref="LayerInfo.Mask"/> (1-based indices).</summary>
+    public ReadOnlySpan<LayerMask> LayerMasks => _layerMasks.AsSpan(0, _layerMaskCount);
+
     /// <summary>The layer effect chains referenced by <see cref="LayerComposite.Effect"/> (1-based indices).</summary>
     public ReadOnlySpan<LayerEffectData> LayerEffects => _layerEffects.AsSpan(0, _layerEffectCount);
 
@@ -446,6 +452,7 @@ public sealed partial class Scene
         _pathPaintCount = 0;
         _pathStopCount = 0;
         _compositeCount = 0;
+        _layerMaskCount = 0;
         _layerEffectCount = 0;
         _effectPassCount = 0;
         _effectParamCount = 0;
@@ -701,6 +708,37 @@ public sealed partial class Scene
         foreach (PathPiece piece in PiecesOf(path))
             count += (int)piece.VertexCount;
         return _pathVertices.AsSpan((int)path.VertexStart, count);
+    }
+
+    /// <summary>The pieces of a layer mask of this scene.</summary>
+    internal ReadOnlySpan<PathPiece> PiecesOf(in LayerMask mask) => _pathPieces.AsSpan((int)mask.PieceStart, (int)mask.PieceCount);
+
+    /// <summary>The points of the triangles of a layer mask of this scene.</summary>
+    internal ReadOnlySpan<Point> VerticesOf(in LayerMask mask)
+    {
+        int count = 0;
+        foreach (PathPiece piece in PiecesOf(mask))
+            count += (int)piece.VertexCount;
+        return _pathVertices.AsSpan((int)mask.VertexStart, count);
+    }
+
+    /// <summary>Appends a layer mask's pieces and triangles and returns its one-based index for <see cref="LayerOptions.Mask"/>.</summary>
+    internal uint AddLayerMask(Rect bounds, ReadOnlySpan<PathPiece> pieces, ReadOnlySpan<Point> triangles)
+    {
+        EnsureOpen();
+        if (_layerMaskCount == _layerMasks.Length)
+            Array.Resize(ref _layerMasks, Math.Max(4, _layerMasks.Length * 2));
+        _layerMasks[_layerMaskCount] = new LayerMask
+        {
+            Bounds = bounds,
+            VisibleClip = Unclipped.Bounds,
+            PieceStart = AppendPieces(pieces),
+            PieceCount = (uint)pieces.Length,
+            VertexStart = AppendVertices(triangles),
+            Transform = DrawTransform.Identity,
+            IsEmitted = false,
+        };
+        return (uint)++_layerMaskCount;
     }
 
     /// <summary>The paints of a path of this scene.</summary>
@@ -961,7 +999,7 @@ public sealed partial class Scene
         ref readonly LayerRecord layer = ref _layers[(int)_currentLayer];
         ref readonly LayerOptions options = ref layer.Options;
         return !inner.SelfOverlap && !layer.HasInnerLayer && !options.HasShape && options.Effect == 0 &&
-            options.Opacity > 0 && options.Opacity < 1;
+            options.Mask == 0 && options.Opacity > 0 && options.Opacity < 1;
     }
 
     /// <summary>
@@ -1063,7 +1101,9 @@ public sealed partial class Scene
     /// </summary>
     private Rect CompositeOrderBox(in LayerOptions options, in Rect content)
     {
-        Rect box = options.HasShape ? options.Shape.Bounds : content;
+        Rect box = options.HasShape ? options.Shape.Bounds
+            : options.Mask != 0 && options.Mask <= (uint)_layerMaskCount ? OutwardsOf(_layerMasks[(int)options.Mask - 1].Bounds)
+            : content;
         if (options.Effect == 0 || box.IsEmpty)
             return box;
         ref readonly LayerEffectData effect = ref _layerEffects[(int)options.Effect - 1];
@@ -1139,11 +1179,19 @@ public sealed partial class Scene
         uint clip = options.Clip;
         Rect shape = options.Shape.Bounds;
         CornerRadii shapeRadii = options.Shape.CornerRadii;
+        uint maskIndex = options.Mask;
+        Rect maskBounds = maskIndex != 0 && maskIndex <= (uint)_layerMaskCount ? _layerMasks[(int)maskIndex - 1].Bounds : default;
         if (clip != 0 && _clips[clip].Transform is { IsIdentity: false } transform)
         {
             clip = AddClip(new ClipRect { Bounds = _clips[clip].Bounds, CornerRadii = _clips[clip].CornerRadii, Transform = DrawTransform.Identity });
             shape = transform.Map(shape);
             shapeRadii = shapeRadii.Scale(transform.Scale);
+            if (maskIndex != 0 && maskIndex <= (uint)_layerMaskCount)
+            {
+                _layerMasks[(int)maskIndex - 1].Transform = transform;
+                maskBounds = transform.Map(maskBounds);
+            }
+
             if (hasEffect && transform.Scale != 1)
             {
                 effectIndex = ScaleLayerEffect(effectIndex, transform.Scale);
@@ -1156,14 +1204,15 @@ public sealed partial class Scene
             Clip = clip,
             Layer = _currentLayer,
             Source = (uint)id,
-            Bounds = options.HasShape ? shape : visible,
+            Bounds = options.HasShape ? shape : maskIndex != 0 ? maskBounds : visible,
             CornerRadii = options.HasShape ? shapeRadii : default,
             ContentBounds = visible,
             Opacity = opacity,
             BackdropReach = backdrop ? effect.BackdropReach : 0,
             Flags = (options.HasShape ? LayerComposite.ShapeFlag : 0) |
                     (backdrop ? LayerComposite.BackdropFlag : 0) |
-                    (hasEffect ? LayerComposite.EffectFlag : 0),
+                    (hasEffect ? LayerComposite.EffectFlag : 0) |
+                    (maskIndex != 0 ? LayerComposite.PathMaskFlag : 0),
             Effect = effectIndex,
         };
 
@@ -1197,6 +1246,13 @@ public sealed partial class Scene
             Rect read = written.IsEmpty ? shown : new Rect(written.X - reach, written.Y - reach, written.Width + 2 * reach, written.Height + 2 * reach);
             composite.Order = PlaceAt(_spaceDepth, read, LayerRank);
             AddLayerContent(shown);
+        }
+
+        if (maskIndex != 0 && maskIndex <= (uint)_layerMaskCount)
+        {
+            ref LayerMask mask = ref _layerMasks[(int)maskIndex - 1];
+            mask.VisibleClip = clip != 0 ? _clips[clip].Bounds : Unclipped.Bounds;
+            mask.IsEmitted = true;
         }
 
         layer.Composite = _compositeCount;
@@ -1314,7 +1370,7 @@ public sealed partial class Scene
         for (int l = 0; l < _layerCount; l++)
         {
             ref LayerRecord record = ref _layers[l];
-            _layerInfos[l] = new LayerInfo(record.Parent, -1, 0, 0, record.HasBackdrop);
+            _layerInfos[l] = new LayerInfo(record.Parent, -1, 0, 0, record.HasBackdrop) { Mask = record.Options.Mask };
         }
 
         ReadOnlySpan<LayerComposite> composites = LayerComposites;
@@ -2136,8 +2192,8 @@ public sealed partial class Scene
         return context ? CurrentSpaceId : 0;
     }
 
-    /// <summary>Starts a layer of a replayed range, copying any effect chain and parameters from <paramref name="source"/>.</summary>
-    internal void PushReplayedLayer(in LayerOptions options, Scene source)
+    /// <summary>Starts a layer of a replayed range, copying any effect chain, parameters and mask geometry from <paramref name="source"/>.</summary>
+    internal void PushReplayedLayer(in LayerOptions options, Scene source, float dx, float dy)
     {
         LayerOptions adjusted = options;
         if (options.Effect != 0)
@@ -2157,6 +2213,15 @@ public sealed partial class Scene
             }
             _effectPassCount = passStart + count;
             adjusted.Effect = AppendLayerEffect(new LayerEffectData(passStart, count, src.BackdropReach, src.LogicalScale, src.Flags));
+        }
+
+        if (options.Mask != 0 && options.Mask <= (uint)source._layerMaskCount)
+        {
+            ref readonly LayerMask srcMask = ref source._layerMasks[(int)options.Mask - 1];
+            ReadOnlySpan<PathPiece> pieces = source.PiecesOf(srcMask);
+            ReadOnlySpan<Point> vertices = source.VerticesOf(srcMask);
+            Rect movedBounds = dx != 0 || dy != 0 ? srcMask.Bounds.Offset(dx, dy) : srcMask.Bounds;
+            adjusted.Mask = AddLayerMask(movedBounds, pieces, vertices);
         }
 
         OpenLayer(adjusted);

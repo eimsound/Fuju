@@ -747,7 +747,7 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
         }
 
         properties.AuthorId = node.TestIdentifier;
-        if (node.ClipsContent)
+        if (node.ClipsContent || node.ClipShape is not null)
             properties.Flags |= SemanticFlags.ClipsChildren;
         if (properties.Role == SemanticRole.None)
             properties.Role = properties.Name is not null ? SemanticRole.Group : SemanticRole.GenericContainer;

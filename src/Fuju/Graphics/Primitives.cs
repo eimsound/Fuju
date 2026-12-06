@@ -694,6 +694,9 @@ public struct LayerComposite : IScenePrimitive
     /// <summary>Flag: the composite executes an effect chain in <see cref="Scene.LayerEffects"/>.</summary>
     public const uint EffectFlag = 4;
 
+    /// <summary>Flag: the composite is masked by its layer's <see cref="LayerInfo.Mask"/> coverage.</summary>
+    public const uint PathMaskFlag = 8;
+
     /// <summary>The draw order. Assigned by the scene.</summary>
     public uint Order;
 
@@ -745,21 +748,28 @@ public struct LayerComposite : IScenePrimitive
     /// <summary>Total device-pixel margin outside <see cref="Bounds"/> read from the backdrop, when <see cref="BackdropFlag"/> is set.</summary>
     public float BackdropReach;
 
-    /// <summary><see cref="ShapeFlag"/>, <see cref="BackdropFlag"/> and <see cref="EffectFlag"/>.</summary>
+    /// <summary><see cref="ShapeFlag"/>, <see cref="BackdropFlag"/>, <see cref="EffectFlag"/> and <see cref="PathMaskFlag"/>.</summary>
     public uint Flags;
 
     /// <summary>One-based index into <see cref="Scene.LayerEffects"/> for the layer's effect chain, or zero for none.</summary>
     public uint Effect;
 
-    /// <summary>The rectangle the composite reads or writes: <see cref="Bounds"/>, grown by <see cref="BackdropReach"/> when it reads its backdrop.</summary>
+    /// <summary>The rectangle the composite reads or writes: <see cref="Bounds"/> (expanded to whole pixels when <see cref="PathMaskFlag"/> is set), grown by <see cref="BackdropReach"/> when it reads its backdrop.</summary>
     public readonly Rect PaintBounds
     {
         get
         {
+            Rect b = Bounds;
+            if ((Flags & PathMaskFlag) != 0 && !b.IsEmpty)
+            {
+                float left = MathF.Floor(b.X), top = MathF.Floor(b.Y);
+                b = new Rect(left, top, MathF.Ceiling(b.Right) - left, MathF.Ceiling(b.Bottom) - top);
+            }
+
             if ((Flags & BackdropFlag) == 0 || !(BackdropReach > 0))
-                return Bounds;
+                return b;
             float margin = BackdropReach;
-            return new Rect(Bounds.X - margin, Bounds.Y - margin, Bounds.Width + 2 * margin, Bounds.Height + 2 * margin);
+            return new Rect(b.X - margin, b.Y - margin, b.Width + 2 * margin, b.Height + 2 * margin);
         }
     }
 
@@ -808,6 +818,37 @@ public struct LayerOptions
 
     /// <summary>One-based index into <see cref="Scene.LayerEffects"/>, or zero for a plain opacity/shape layer.</summary>
     public uint Effect;
+
+    /// <summary>One-based index into <see cref="Scene.LayerMasks"/> for an arbitrary path clip mask, or zero for none.</summary>
+    public uint Mask;
+}
+
+/// <summary>
+/// A path mask confining an offscreen layer's composite (see <see cref="LayerOptions.Mask"/>), rasterised alongside
+/// <see cref="PathFill"/> into the frame's coverage texture (<see cref="PathCoverageLayout"/>). CPU-only metadata.
+/// </summary>
+public struct LayerMask
+{
+    /// <summary>The tight bounds of the mask's triangles, in painted device pixels before <see cref="Transform"/>.</summary>
+    public Rect Bounds;
+
+    /// <summary>The composite's clip bounds in target pixels, filled when the layer's composite is emitted.</summary>
+    public Rect VisibleClip;
+
+    /// <summary>Index of the first piece in <see cref="Scene.PathPieces"/>.</summary>
+    public uint PieceStart;
+
+    /// <summary>The number of pieces in <see cref="Scene.PathPieces"/>.</summary>
+    public uint PieceCount;
+
+    /// <summary>Index of the first vertex in <see cref="Scene.PathVertices"/>.</summary>
+    public uint VertexStart;
+
+    /// <summary>The transform mapping painted pixels to target pixels when composited under a <see cref="DrawTransform"/>.</summary>
+    public DrawTransform Transform;
+
+    /// <summary>Whether this layer emitted a <see cref="LayerComposite"/> and therefore needs coverage rasterised.</summary>
+    public bool IsEmitted;
 }
 
 /// <summary>A layer of a scene: content drawn into its own target and composited back by a <see cref="LayerComposite"/>.</summary>
@@ -848,16 +889,19 @@ public readonly struct LayerInfo : IEquatable<LayerInfo>
     /// <summary>Whether a composite drawn into this layer blurs its backdrop, so that the layer's target must be readable.</summary>
     public bool HasBackdrop { get; init; }
 
+    /// <summary>One-based index into <see cref="Scene.LayerMasks"/> for this layer's path clip mask, or zero for none.</summary>
+    public uint Mask { get; init; }
+
     /// <inheritdoc/>
     public bool Equals(LayerInfo other) =>
         Parent == other.Parent && Composite == other.Composite && BatchStart == other.BatchStart &&
-        BatchCount == other.BatchCount && HasBackdrop == other.HasBackdrop;
+        BatchCount == other.BatchCount && HasBackdrop == other.HasBackdrop && Mask == other.Mask;
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is LayerInfo other && Equals(other);
 
     /// <inheritdoc/>
-    public override int GetHashCode() => HashCode.Combine(Parent, Composite, BatchStart, BatchCount, HasBackdrop);
+    public override int GetHashCode() => HashCode.Combine(Parent, Composite, BatchStart, BatchCount, HasBackdrop, Mask);
 
     /// <summary>Whether two descriptions are equal.</summary>
     public static bool operator ==(LayerInfo left, LayerInfo right) => left.Equals(right);

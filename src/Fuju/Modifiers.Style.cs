@@ -157,6 +157,42 @@ public static partial class Modifiers
         return node;
     }
 
+    /// <summary>
+    /// Confines the node's background, border, content and descendants (leaving outer shadows and focus rings
+    /// unclipped) and hit testing to <paramref name="shape"/>; <see langword="null"/> removes the clip.
+    /// </summary>
+    [Modifier]
+    public static T Clip<T>(this T node, IShape? shape)
+        where T : Node
+    {
+        node.ClipShape = shape;
+        return node;
+    }
+
+    /// <summary>
+    /// Confines the node's background, border, content and descendants and hit testing to <paramref name="path"/>
+    /// in logical coordinates; <see langword="null"/> removes the clip.
+    /// </summary>
+    [Modifier]
+    public static T Clip<T>(this T node, VectorPath? path)
+        where T : Node
+    {
+        node.ClipShape = path is null ? null : Shapes.Path(path);
+        return node;
+    }
+
+    /// <summary>
+    /// Confines the node's background, border, content and descendants and hit testing to contours built for its
+    /// size; state reads inside <paramref name="build"/> are tracked automatically for repaint.
+    /// </summary>
+    public static T Clip<T>(this T node, Action<PathBuilder, Size> build)
+        where T : Node
+    {
+        ArgumentNullException.ThrowIfNull(build);
+        node.ClipShape = Shapes.Custom(build);
+        return node;
+    }
+
     /// <summary>Casts the shadow of a theme depth, such as <see cref="ThemeElevation.Popup"/>.</summary>
     [Modifier]
     public static T Elevation<T>(this T node, ElevationToken elevation)

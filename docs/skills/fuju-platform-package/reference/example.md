@@ -231,6 +231,7 @@ public sealed class TextSink : IPaintSink
     public void DrawImage(Bitmap bitmap, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest) => Write("image");
     public void DrawPath(in PaintPath path, in PaintBrush brush) => Write("path");
     public void PushClip(Rect bounds, CornerRadii cornerRadii) => Write("clip");
+    public void PushClip(in PaintPath path) => Write("path clip");
     public void PopClip() => Write("end clip");
     public void PushLayer(in PaintLayer layer) => Write("layer");
     public void PopLayer() => Write("end layer");

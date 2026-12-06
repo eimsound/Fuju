@@ -368,6 +368,22 @@ public sealed class RecordingPaintSink : IPaintSink
     }
 
     /// <inheritdoc/>
+    public void PushClip(in PaintPath path)
+    {
+        CurrentEntry().Commands.Add(new Command
+        {
+            Kind = CommandKind.PushClipPath,
+            Point = path.Origin,
+            FloatA = path.Scale,
+            FloatB = path.MirrorAxis,
+            IntA = path.Commands.Length,
+            IntB = path.Coordinates.Length,
+            ByteA = (byte)path.FillRule,
+            Hash = HashPaintPath(in path),
+        });
+    }
+
+    /// <inheritdoc/>
     public void PopClip()
     {
         CurrentEntry().Commands.Add(new Command { Kind = CommandKind.PopClip });
@@ -490,13 +506,20 @@ public sealed class RecordingPaintSink : IPaintSink
         return hash.ToHashCode();
     }
 
-    private static int HashPath(in PaintPath path, in PaintBrush brush)
+    private static int HashPaintPath(in PaintPath path)
     {
         var hash = new HashCode();
         hash.Add(path.Source);
         hash.AddBytes(path.Commands);
         foreach (float coordinate in path.Coordinates)
             hash.Add(coordinate);
+        return hash.ToHashCode();
+    }
+
+    private static int HashPath(in PaintPath path, in PaintBrush brush)
+    {
+        var hash = new HashCode();
+        hash.Add(HashPaintPath(in path));
         foreach (GradientStop stop in brush.Stops)
             hash.Add(stop);
         hash.Add(brush.GradientStart);
@@ -620,6 +643,13 @@ public sealed class RecordingPaintSink : IPaintSink
                     if (HasRadii(cmd.Radii))
                         sb.Append(" radii=").Append(FormatRadii(cmd.Radii));
                     break;
+                case CommandKind.PushClipPath:
+                    sb.Append("PushClipPath ").Append(FormatPoint(cmd.Point))
+                      .Append(" scale=").Append(Fmt(cmd.FloatA))
+                      .Append(" cmds=").Append(cmd.IntA)
+                      .Append(" coords=").Append(cmd.IntB)
+                      .Append(" rule=").Append((FillRule)cmd.ByteA == FillRule.EvenOdd ? "EvenOdd" : "NonZero");
+                    break;
                 case CommandKind.PopClip:
                     sb.Append("PopClip");
                     break;
@@ -672,6 +702,7 @@ public sealed class RecordingPaintSink : IPaintSink
         DrawImage,
         DrawPath,
         PushClip,
+        PushClipPath,
         PopClip,
         PushLayer,
         PopLayer,

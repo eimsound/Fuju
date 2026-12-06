@@ -48,6 +48,7 @@ public sealed partial class PaintContext
     {
         public Rect Bounds;
         public uint Index;
+        public bool HasLayer;
     }
 
     /// <summary>A node being painted afresh, as its children see it.</summary>
@@ -95,6 +96,7 @@ public sealed partial class PaintContext
     // only fills paths links no stroker).
     private PathTriangulator? _triangulator;
     private IPathStroker? _stroker;
+    private PathBuilder? _shapePath;
     private ClipState[] _clips = new ClipState[8];
     private int _clipDepth;
     private ClipState _clip;
@@ -1629,13 +1631,213 @@ public sealed partial class PaintContext
         return true;
     }
 
-    /// <summary>Ends what the last <see cref="PushClip"/> that returned <see langword="true"/> confined.</summary>
-    public void PopClip()
+    /// <summary>
+    /// Confines what follows to an arbitrary <see cref="VectorPath"/>, intersected with the current clip.
+    /// </summary>
+    /// <param name="path">The clip path.</param>
+    /// <param name="origin">Where the path's point <c>(0, 0)</c> goes, relative to the painting node.</param>
+    /// <param name="scale">Logical pixels per path unit.</param>
+    /// <returns>
+    /// <see langword="false"/> if the path is empty or misses the current clip, in which case nothing was pushed and
+    /// the caller should skip what it would have clipped.
+    /// </returns>
+    public bool PushClip(VectorPath path, Point origin = default, float scale = 1) =>
+        PushClip(path, origin, scale, snap: false);
+
+    /// <summary>
+    /// Confines what follows to an arbitrary <see cref="VectorPath"/>, optionally snapping its origin to a whole device pixel.
+    /// </summary>
+    public bool PushClip(VectorPath path, Point origin, float scale, bool snap)
     {
+        ArgumentNullException.ThrowIfNull(path);
+        return PushClipPath(path, origin, scale, float.NaN, snap);
+    }
+
+    /// <summary>
+    /// Confines what follows to what a <see cref="PathBuilder"/> holds now, intersected with the current clip, without
+    /// creating a <see cref="VectorPath"/>: for a clip path rebuilt every frame.
+    /// </summary>
+    /// <param name="path">The builder.</param>
+    /// <param name="origin">Where the path's point <c>(0, 0)</c> goes, relative to the painting node.</param>
+    /// <param name="scale">Logical pixels per path unit.</param>
+    /// <returns>
+    /// <see langword="false"/> if the path is empty or misses the current clip, in which case nothing was pushed and
+    /// the caller should skip what it would have clipped.
+    /// </returns>
+    public bool PushClip(PathBuilder path, Point origin = default, float scale = 1) =>
+        PushClip(path, origin, scale, snap: false);
+
+    /// <summary>
+    /// Confines what follows to what a <see cref="PathBuilder"/> holds now, optionally snapping its origin to a whole device pixel.
+    /// </summary>
+    public bool PushClip(PathBuilder path, Point origin, float scale, bool snap)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        return PushClipPath(path, origin, scale, snap);
+    }
+
+    /// <summary>
+    /// Confines what follows to a resolved <see cref="IShape"/> for <paramref name="size"/>, intersected with the current clip.
+    /// </summary>
+    /// <returns>
+    /// <see langword="false"/> if the shape is empty or misses the current clip, in which case nothing was pushed and
+    /// the caller should skip what it would have clipped.
+    /// </returns>
+    public bool PushClip(IShape shape, Size size, bool rightToLeft = false)
+    {
+        ArgumentNullException.ThrowIfNull(shape);
+        if (!SceneRendering.IsSupported && _sink is null)
+            return false;
+        PathBuilder builder = (_shapePath ??= new PathBuilder()).Clear();
+        ShapeOutline outline = shape.Outline(size, rightToLeft, builder);
+        return PushClipOutline(in outline, builder);
+    }
+
+    internal bool PushClipOutline(in ShapeOutline outline, PathBuilder? builder, bool snap = false)
+    {
+        switch (outline.Kind)
+        {
+            case ShapeOutlineKind.RoundedRect:
+                return PushClip(outline.Bounds, outline.CornerRadii);
+            case ShapeOutlineKind.VectorPath:
+                return outline.Path is { } path && PushClipPath(path, outline.Origin, outline.Scale, outline.MirrorAxis, snap);
+            case ShapeOutlineKind.PathBuilder:
+                return builder is not null && PushClipPath(builder, outline.Origin, outline.Scale, snap);
+            default:
+                return MarkClipVanished();
+        }
+    }
+
+    private bool PushClipPath(VectorPath path, Point origin, float scale, float mirrorAxis, bool snap)
+    {
+        if (path.IsEmpty || !(scale > 0) || !float.IsFinite(scale))
+            return MarkClipVanished();
+
         if (_sink is { } sink)
         {
-            if (_clipDepth == 0)
-                throw new InvalidOperationException("No clip is open.");
+            var paintPath = new PaintPath(
+                path.HasLayers || path.IsColor ? null : path,
+                path.Commands,
+                path.Coordinates,
+                path.FillRule,
+                new Point(origin.X + _ix, origin.Y + _iy),
+                scale,
+                mirrorAxis);
+            sink.PushClip(in paintPath);
+            _clipDepth++;
+            return true;
+        }
+
+        if (!SceneRendering.IsSupported)
+            return false;
+
+        PathOrigin(origin, scale, mirrorAxis, snap, out float s, out float ox, out float oy);
+        bool mirrored = !float.IsNaN(mirrorAxis);
+        if (!path.IsColor && !path.HasLayers)
+        {
+            PathMesh mesh = MeshOf(path, s, mirrored, default);
+            return PushMaskLayer(mesh.Bounds, ox, oy, mesh.Pieces, mesh.Points);
+        }
+
+        PathTriangulator triangles = _triangulator ??= new PathTriangulator();
+        triangles.Reset();
+        if (path.ColorData is ColorPath colors)
+        {
+            for (int i = 0; i < colors.Shapes.Length; i++)
+            {
+                ColorPath.ColorShape shape = colors.Shapes[i];
+                colors.GetShape(path, i, out ReadOnlySpan<byte> verbs, out ReadOnlySpan<float> coordinates);
+                Outline(triangles, verbs, coordinates, s, mirrored, default);
+                triangles.EndPiece(shape.FillRule == FillRule.EvenOdd, 1f);
+            }
+        }
+        else
+        {
+            bool evenOdd = path.FillRule == FillRule.EvenOdd;
+            for (int i = 0; i < path.LayerCount; i++)
+            {
+                path.GetLayer(i, out ReadOnlySpan<byte> verbs, out ReadOnlySpan<float> coordinates, out byte alpha);
+                if (alpha == 0)
+                    continue;
+                Outline(triangles, verbs, coordinates, s, mirrored, default);
+                triangles.EndPiece(evenOdd, 1f);
+            }
+        }
+
+        triangles.Finish();
+        return PushMaskLayer(triangles.Bounds, ox, oy, triangles.Pieces, triangles.Points);
+    }
+
+    private bool PushClipPath(PathBuilder path, Point origin, float scale, bool snap)
+    {
+        if (path.Commands.IsEmpty || !(scale > 0) || !float.IsFinite(scale))
+            return MarkClipVanished();
+
+        if (_sink is { } sink)
+        {
+            var paintPath = new PaintPath(
+                null,
+                path.Commands,
+                path.Coordinates,
+                path.FillRule,
+                new Point(origin.X + _ix, origin.Y + _iy),
+                scale,
+                float.NaN);
+            sink.PushClip(in paintPath);
+            _clipDepth++;
+            return true;
+        }
+
+        if (!SceneRendering.IsSupported)
+            return false;
+
+        PathOrigin(origin, scale, float.NaN, snap, out float s, out float ox, out float oy);
+        PathTriangulator triangles = _triangulator ??= new PathTriangulator();
+        triangles.Reset();
+        Outline(triangles, path.Commands, path.Coordinates, s, mirrored: false, default);
+        triangles.EndPiece(path.FillRule == FillRule.EvenOdd, 1f);
+        triangles.Finish();
+        return PushMaskLayer(triangles.Bounds, ox, oy, triangles.Pieces, triangles.Points);
+    }
+
+    private bool PushMaskLayer(Rect meshBounds, float ox, float oy, ReadOnlySpan<PathPiece> pieces, ReadOnlySpan<Point> points)
+    {
+        if (pieces.IsEmpty || points.IsEmpty)
+            return MarkClipVanished();
+
+        var maskBounds = new Rect(Quantize(ox + meshBounds.X), Quantize(oy + meshBounds.Y), meshBounds.Width, meshBounds.Height);
+        float left = MathF.Floor(maskBounds.X), top = MathF.Floor(maskBounds.Y);
+        var maskCover = new Rect(left, top, MathF.Ceiling(maskBounds.Right) - left, MathF.Ceiling(maskBounds.Bottom) - top);
+        Rect visible = maskCover.Intersect(_clip.Bounds);
+        if (visible.IsEmpty)
+            return MarkClipVanished();
+
+        uint mask = _scene.AddLayerMask(maskBounds, pieces, points);
+        _scene.PushLayer(new LayerOptions { Clip = _clip.Index, Opacity = 1, Mask = mask });
+        _layerDepth++;
+        PushDeviceClip(new ClipRect { Bounds = maskCover }, visible, hasLayer: true);
+        return true;
+    }
+
+    private bool MarkClipVanished()
+    {
+        if (_sink is null && SceneRendering.IsSupported)
+        {
+            _incomplete++;
+            _scene.NoteVanished();
+        }
+
+        return false;
+    }
+
+    /// <summary>Ends what the last <see cref="PushClip(Rect, CornerRadii)"/> or path clip overload that returned <see langword="true"/> confined.</summary>
+    public void PopClip()
+    {
+        if (_clipDepth == 0)
+            throw new InvalidOperationException("No clip is open.");
+
+        if (_sink is { } sink)
+        {
             _clipDepth--;
             sink.PopClip();
             return;
@@ -1644,9 +1846,15 @@ public sealed partial class PaintContext
         if (!SceneRendering.IsSupported)
             return;
 
+        bool hadLayer = _clip.HasLayer;
         _clip = _clips[--_clipDepth];
         StateChanged();
         _scene.PopClip();
+        if (hadLayer)
+        {
+            _layerDepth--;
+            _scene.PopLayer();
+        }
     }
 
     /// <summary>Whether this context paints into an <see cref="IPaintSink"/>, which takes the text glyphs stand for.</summary>
@@ -1664,7 +1872,7 @@ public sealed partial class PaintContext
     /// Pushes a clip given in the coordinates painted in: <paramref name="uncut"/> goes into the record, and
     /// <paramref name="visible"/> (its intersection with the clip around it) into the clip table, in the target's pixels.
     /// </summary>
-    private void PushDeviceClip(in ClipRect uncut, Rect visible)
+    private void PushDeviceClip(in ClipRect uncut, Rect visible, bool hasLayer = false)
     {
         if (_clipDepth == _clips.Length)
             Array.Resize(ref _clips, _clips.Length * 2);
@@ -1678,7 +1886,7 @@ public sealed partial class PaintContext
         }
 
         uint index = _scene.PushClip(uncut, entry);
-        _clip = new ClipState { Bounds = visible, Index = index };
+        _clip = new ClipState { Bounds = visible, Index = index, HasLayer = hasLayer };
         StateChanged();
     }
 
@@ -2066,7 +2274,7 @@ public sealed partial class PaintContext
                     if (moved)
                         options.Shape.Bounds = options.Shape.Bounds.Offset(dx, dy);
                     options.Clip = _clip.Index;
-                    scene.PushReplayedLayer(options, source);
+                    scene.PushReplayedLayer(options, source, dx, dy);
                     _layerDepth++;
                     StateChanged();
                     depth++;

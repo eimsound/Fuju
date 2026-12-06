@@ -55,6 +55,8 @@ public sealed class PathCoverageLayout
 
     private Point[] _offsets = [];
     private int[] _layers = [];
+    private Point[] _maskOffsets = [];
+    private int[] _maskLayers = [];
     private Point[] _vertices = [];
     private int _vertexCount;
     private PathCoverageDraw[] _draws = [];
@@ -86,6 +88,15 @@ public sealed class PathCoverageLayout
 
     /// <summary>The number of paths laid out: every path of the scene.</summary>
     public int PathCount { get; private set; }
+
+    /// <summary>The offset of each layer mask of <see cref="Scene.LayerMasks"/>, in its order; zero for one left out.</summary>
+    public ReadOnlySpan<Point> MaskOffsets => _maskOffsets.AsSpan(0, MaskCount);
+
+    /// <summary>The layer of the coverage texture each layer mask of <see cref="Scene.LayerMasks"/> is in, in its order; <c>-1</c> for one left out.</summary>
+    public ReadOnlySpan<int> MaskLayers => _maskLayers.AsSpan(0, MaskCount);
+
+    /// <summary>The number of layer masks laid out: every mask of <see cref="Scene.LayerMasks"/>.</summary>
+    public int MaskCount { get; private set; }
 
     /// <summary>The points of every draw's triangles, in texels of the coverage texture.</summary>
     public ReadOnlySpan<Point> Vertices => _vertices.AsSpan(0, _vertexCount);
@@ -123,13 +134,21 @@ public sealed class PathCoverageLayout
     {
         ArgumentNullException.ThrowIfNull(scene);
         ReadOnlySpan<PathFill> paths = scene.PathFills;
+        ReadOnlySpan<LayerMask> masks = scene.LayerMasks;
         ReadOnlySpan<ClipRect> clips = scene.Clips;
         PathCount = paths.Length;
+        MaskCount = masks.Length;
         if (_offsets.Length < paths.Length)
         {
             _offsets = new Point[Math.Max(paths.Length, _offsets.Length * 2)];
             _layers = new int[_offsets.Length];
             _colors = new bool[_offsets.Length];
+        }
+
+        if (_maskOffsets.Length < masks.Length)
+        {
+            _maskOffsets = new Point[Math.Max(masks.Length, _maskOffsets.Length * 2)];
+            _maskLayers = new int[_maskOffsets.Length];
         }
 
         _vertexCount = 0;
@@ -170,7 +189,31 @@ public sealed class PathCoverageLayout
             if (color)
                 AddColorPath(scene, path, pieces, clip.Transform, region, place, layer);
             else
-                AddPath(scene, path, pieces, clip.Transform, place, layer, dx, dy);
+                AddCoverageDraws(scene, path.VertexStart, path.Bounds, pieces, clip.Transform, place, layer, dx, dy);
+        }
+
+        for (int i = 0; i < masks.Length; i++)
+        {
+            ref readonly LayerMask mask = ref masks[i];
+            _maskOffsets[i] = default;
+            _maskLayers[i] = -1;
+            if (!mask.IsEmitted || mask.PieceCount == 0)
+                continue;
+            ReadOnlySpan<PathPiece> pieces = scene.PiecesOf(mask);
+            if (pieces.IsEmpty)
+                continue;
+            DrawTransform t = mask.Transform;
+            Rect mapped = t.IsIdentity ? mask.Bounds : t.Map(mask.Bounds);
+            if (!TryCover(mapped, mask.VisibleClip, surface, out PixelRect region) ||
+                !TryPlace(region.Width, region.Height, out PixelRect place, out int layer))
+            {
+                continue;
+            }
+
+            float dx = place.X - region.X, dy = place.Y - region.Y;
+            _maskOffsets[i] = new Point(dx, dy);
+            _maskLayers[i] = layer;
+            AddCoverageDraws(scene, mask.VertexStart, mask.Bounds, pieces, t, place, layer, dx, dy);
         }
 
         Height = _height;
@@ -208,14 +251,15 @@ public sealed class PathCoverageLayout
         return true;
     }
 
-    /// <summary>The draws of a path filled with one colour: a piece each.</summary>
-    private void AddPath(Scene scene, in PathFill path, ReadOnlySpan<PathPiece> pieces, DrawTransform t, PixelRect place, int layer, float dx, float dy)
+    /// <summary>The draws of a single-colour path or layer mask: one coverage draw per piece.</summary>
+    private void AddCoverageDraws(Scene scene, uint vertexStart, Rect bounds, ReadOnlySpan<PathPiece> pieces,
+        DrawTransform t, PixelRect place, int layer, float dx, float dy)
     {
         ReadOnlySpan<Point> points = scene.PathVertices;
-        int at = (int)path.VertexStart;
+        int at = (int)vertexStart;
         foreach (PathPiece piece in pieces)
         {
-            int count = Map(points, at, (int)piece.VertexCount, path.Bounds, t, dx, dy, out int start);
+            int count = Map(points, at, (int)piece.VertexCount, bounds, t, dx, dy, out int start);
             if (count > 0)
                 AddDraw(new PathCoverageDraw(place, layer, start, count, (piece.Flags & PathPiece.EvenOddFlag) != 0, Math.Clamp(piece.Alpha, 0f, 1f)));
             at += (int)piece.VertexCount;

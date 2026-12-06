@@ -378,7 +378,7 @@ public sealed class SoftwareRenderer : IRenderer
     /// </summary>
     private void DrawScene(Target target, PixelSize size, Scene scene, Color clear, ReadOnlySpan<PixelRect> damage)
     {
-        if (!scene.PathFills.IsEmpty)
+        if (!scene.PathFills.IsEmpty || !scene.LayerMasks.IsEmpty)
             RasterizePaths(scene, size, damage);
         ReadOnlySpan<LayerInfo> layers = scene.Layers;
         var surface = new PxRect(0, 0, size.Width, size.Height);
@@ -707,9 +707,9 @@ public sealed class SoftwareRenderer : IRenderer
     // multisampled target stores it, then resolves the mean of the four in 8 bits. A fragment is computed once per pixel,
     // at its centre, and written to the samples the stencil lets through. A colour path is then drawn like a colour sprite.
 
-    private static ReadOnlySpan<int> SampleX => [96, 224, 32, 160];
+    private static readonly int[] s_sampleX = [96, 224, 32, 160];
 
-    private static ReadOnlySpan<int> SampleY => [32, 96, 160, 224];
+    private static readonly int[] s_sampleY = [32, 96, 160, 224];
 
     private readonly PathCoverageLayout _pathLayout = new();
     private int[] _winding = [];
@@ -1087,7 +1087,7 @@ public sealed class SoftwareRenderer : IRenderer
         int py0 = (int)Math.Max(0, Math.Min(Math.Min(ay, by), cy) >> 8);
         int px1 = (int)Math.Min(width - 1, Math.Max(Math.Max(ax, bx), cx) >> 8);
         int py1 = (int)Math.Min(height - 1, Math.Max(Math.Max(ay, by), cy) >> 8);
-        ReadOnlySpan<int> sampleX = SampleX, sampleY = SampleY;
+        ReadOnlySpan<int> sampleX = s_sampleX, sampleY = s_sampleY;
         for (int y = py0; y <= py1; y++)
         {
             for (int x = px0; x <= px1; x++)
@@ -1375,14 +1375,27 @@ public sealed class SoftwareRenderer : IRenderer
 
         Rect b = composite.Bounds;
         bool shape = (composite.Flags & LayerComposite.ShapeFlag) != 0;
+        bool pathMask = (composite.Flags & LayerComposite.PathMaskFlag) != 0;
         float grow = shape ? 1 : 0;
-        if (!Cover(pass, b.X - grow, b.Y - grow, b.X + b.Width + grow, b.Y + b.Height + grow, clipBounds, out int x0, out int y0, out int x1, out int y1))
+        float loX = pathMask ? MathF.Floor(b.X - grow) : b.X - grow;
+        float loY = pathMask ? MathF.Floor(b.Y - grow) : b.Y - grow;
+        float hiX = pathMask ? MathF.Ceiling(b.X + b.Width + grow) : b.X + b.Width + grow;
+        float hiY = pathMask ? MathF.Ceiling(b.Y + b.Height + grow) : b.Y + b.Height + grow;
+        if (!Cover(pass, loX, loY, hiX, hiY, clipBounds, out int x0, out int y0, out int x1, out int y1))
             return;
         bool rounded = clipIndex != 0 && Shading.HasRadii(clip.CornerRadii);
+        uint maskId = pathMask && (uint)source < (uint)scene.Layers.Length ? scene.Layers[source].Mask : 0;
+        int maskIndex = (int)maskId - 1;
+        int maskLayer = pathMask && (uint)maskIndex < (uint)_pathLayout.MaskCount ? _pathLayout.MaskLayers[maskIndex] : -1;
+        if (pathMask && (maskLayer < 0 || _pathCoverageWidth <= 0 || _pathCoverageHeight <= 0))
+            return;
+        Point maskOffset = pathMask ? _pathLayout.MaskOffsets[maskIndex] : default;
+        int lastMaskX = _pathCoverageWidth - 1, lastMaskY = _pathCoverageHeight - 1;
 
         for (int y = y0; y < y1; y++)
         {
             float py = pass.OriginY + y + 0.5f;
+            int maskRowOffset = pathMask ? (maskLayer * _pathCoverageHeight + (int)Math.Clamp(MathF.Floor(py + maskOffset.Y), 0, lastMaskY)) * _pathCoverageWidth : 0;
             for (int x = x0; x < x1; x++)
             {
                 float px = pass.OriginX + x + 0.5f;
@@ -1413,6 +1426,11 @@ public sealed class SoftwareRenderer : IRenderer
                 }
 
                 float coverage = composite.Opacity;
+                if (pathMask)
+                {
+                    int maskTexelX = (int)Math.Clamp(MathF.Floor(px + maskOffset.X), 0, lastMaskX);
+                    coverage *= _pathCoverage[maskRowOffset + maskTexelX] / 255f;
+                }
                 if (shape)
                     coverage *= Shading.Saturate(Shading.AntialiasThreshold - Shading.RoundedRectSdf(px, py, composite.Bounds, composite.CornerRadii));
                 if (rounded)
