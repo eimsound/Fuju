@@ -98,7 +98,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`MacGlassStyle`](#macglassstyle) | `NSGlassEffectViewStyle`. |
 | [`MacVisualEffectMaterial`](#macvisualeffectmaterial) | `NSVisualEffectMaterial`: AppKit's semantic vibrancy materials, by Apple's names and values (macOS 27 SDK, `NSVisualEffectView.h`; the deprecated appearance-based ones are left out). Apple asks that a material be chosen by its intended use, not by the colour it seems to give. |
 | [`MacVisualEffectState`](#macvisualeffectstate) | `NSVisualEffectState`. |
-| [`MainAttribute`](#mainattribute) | Marks the application class. The source generator emits the entry point of the platform the project is built for (the desktop `Main` on macOS, Windows and Linux), which creates the platform and runs the application on it. Mobile and web systems are deferred: the generator knows the entry point their hosts would call, but no platform for them exists. |
+| [`MainAttribute`](#mainattribute) | Marks the application class. The source generator emits the entry point of the platform the project is built for, which creates the platform and runs the application on it: a `Main` that calls `App.Run` on macOS, Windows and Linux, a `Main` that enters UIKit on iOS, the activity Android starts (`MainActivity`), and on the web a `Main` that starts the application and returns to the browser. |
 | [`MaterialTint`](#materialtint) | The tint of Fluent's acrylic recipe (WinUI's `AcrylicBrush`: a luminosity blend with the tint colour at `MaterialTint.LuminosityOpacity`, then a colour blend with the tint colour at `MaterialTint.TintOpacity`), which a platform that composes the material itself applies over the blurred backdrop, and which the core paints over a bare blur. |
 | [`MenuBarItem`](#menubaritem) | A top-level item of a `Fuju.MenuBarNode`: its title, the menu entries it opens, and whether it is enabled. Made by `UI.MenuBarItem` or directly. |
 | [`MenuBarNode`](#menubarnode) | A horizontal bar of top-level menu items: WinUI's `MenuBar`. Made by `UI.MenuBar`. |
@@ -2303,7 +2303,7 @@ Which kind of macOS material a `Fuju.MacBackdrop` is.
 
 `sealed class MainAttribute : Attribute`
 
-Marks the application class. The source generator emits the entry point of the platform the project is built for (the desktop `Main` on macOS, Windows and Linux), which creates the platform and runs the application on it. Mobile and web systems are deferred: the generator knows the entry point their hosts would call, but no platform for them exists.
+Marks the application class. The source generator emits the entry point of the platform the project is built for, which creates the platform and runs the application on it: a `Main` that calls `App.Run` on macOS, Windows and Linux, a `Main` that enters UIKit on iOS, the activity Android starts (`MainActivity`), and on the web a `Main` that starts the application and returns to the browser.
 
 **Constructors**
 
