@@ -153,8 +153,9 @@ public sealed class TrayIcon : IDisposable
     /// <para>
     /// On macOS it is the status item's title, after the image, in the menu bar's font; an icon with a title and no
     /// <see cref="Icon"/> is the title alone, which is shown and keeps the application running
-    /// (<see cref="KeepsApplicationRunning"/>) as an image does. While the first image of an icon not yet shown is
-    /// loading, the title waits for it, so that the icon appears whole.
+    /// (<see cref="KeepsApplicationRunning"/>) as an image does. A title set while the first image of an icon that shows
+    /// nothing yet is loading waits for that image, so that the icon appears whole; one set before <see cref="Icon"/>
+    /// shows alone until the image has loaded.
     /// </para>
     /// <para>
     /// On Linux it is the label the panel shows beside the image where the panel shows one (GNOME with the

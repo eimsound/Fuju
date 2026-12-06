@@ -130,7 +130,7 @@ public sealed partial class TrayIconPage : Component
         private async Task HideGallery(CancellationToken cancellationToken)
         {
             AppWindow window = _window ??= AppWindow.Current;
-            bool trayShown = _tray is not null && TrayIcon.IsSupported;
+            bool trayShown = IconVisible;
             window.Hide();
             GalleryHidden = true;
             LastEvent = trayShown ? "Hidden: the tray icon brings the gallery back" : "Hidden: back by itself in five seconds";
@@ -139,6 +139,13 @@ public sealed partial class TrayIconPage : Component
             await Delay(5000, cancellationToken);
             window.Activate();
         }
+
+        /// <summary>
+        /// Whether the system shows the icon: it is in a tray that shows icons and has an image, or on macOS a title,
+        /// which macOS shows alone.
+        /// </summary>
+        private bool IconVisible => IsShown && TrayIcon.IsSupported
+            && (Images[ImageIndex].Source is not null || (OperatingSystem.IsMacOS() && Titles[TitleIndex] is not null));
 
         private void Show()
         {
@@ -224,7 +231,7 @@ public sealed partial class TrayIconPage : Component
                     if (_tray is not null)
                         _tray.IsTemplate = v;
                 }).TestId("tray-icon-template"),
-                Text(() => (IsShown ? "Shown" : "Not shown") + ", with " + Images[ImageIndex].Name + ", " + (Titles[TitleIndex] is { } title ? "the title \"" + title + "\"" : "no title") + " and " + MenuName(MenuIndex) + ". Tooltip: " + ToolTipText + ".")
+                Text(() => (IconVisible ? "Shown" : IsShown ? "Created, with nothing the tray shows" : "Not shown") + ", with " + Images[ImageIndex].Name + ", " + (Titles[TitleIndex] is { } title ? "the title \"" + title + "\"" : "no title") + " and " + MenuName(MenuIndex) + ". Tooltip: " + ToolTipText + ".")
                     .Wrap()
                     .TestId("tray-icon-state"),
                 Text(() => ClickDoes(MenuIndex)).Wrap().TestId("tray-icon-click"),

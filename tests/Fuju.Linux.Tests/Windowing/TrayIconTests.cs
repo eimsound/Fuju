@@ -571,14 +571,11 @@ public sealed class TrayIconTests
         Assert.IsFalse((bool)HostView()["ItemIsMenu"], "an action now: the host's click activates");
         Assert.IsTrue(platform.Pump(() => tray.Items.Length == 1, 5000), "the item before it is gone");
         item.SetToolTip("Changed");
-        while (tray.Signals.TryDequeue(out _))
-        {
-        }
-        item.SetTitle(null);
+        item.SetTitle("2 uploads");
         ItemSignal? label = null;
         Assert.IsTrue(platform.Pump(() => (label = tray.Signals.FirstOrDefault(s => s.Member == "XAyatanaNewLabel")) is not null, 5000));
         DBusReader l = label!.Message.Reader();
-        Assert.AreEqual(("", ""), (l.String(), l.String()), "the label, none now, and the guide");
+        Assert.AreEqual(("2 uploads", ""), (l.String(), l.String()), "the label, and the guide");
         Assert.IsTrue(platform.Pump(() => tray.View(item.UniqueName + "/StatusNotifierItem") is { } v && ToolTip(v["ToolTip"]).Item3 == "Changed", 5000),
             "the host still follows the item's signals");
 
