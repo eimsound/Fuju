@@ -1,7 +1,7 @@
 using Fuju;
 using static Fuju.UI;
 
-namespace FujuApp;
+namespace MyApp;
 
 /// <summary>The first component: a count and two buttons that change it.</summary>
 public sealed partial class Counter : Component

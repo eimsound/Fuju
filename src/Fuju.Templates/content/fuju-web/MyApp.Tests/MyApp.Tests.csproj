@@ -15,7 +15,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../FujuApp/FujuApp.csproj" />
+    <ProjectReference Include="../MyApp/MyApp.csproj" />
     <PackageReference Include="Fuju.Testing" Version="0.0.0-fujuversion" />
   </ItemGroup>
 

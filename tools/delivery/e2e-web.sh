@@ -101,7 +101,7 @@ cd "$work"
 run dotnet new fuju-web -n Hello
 cd "$work/Hello"
 grep -q "\"Fuju.Sdk\": \"$version\"" global.json || fail "global.json lacks Fuju.Sdk $version"
-# The name replaces the template's FujuApp, but not inside the property the build reads.
+# The name replaces the template's MyApp, and the property the build reads keeps its own name.
 grep -q "<FujuAppName>Hello</FujuAppName>" Hello/Hello.csproj || fail "the project lacks <FujuAppName>Hello</FujuAppName>"
 ok
 

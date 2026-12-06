@@ -11,7 +11,7 @@
     "language": "C#",
     "type": "solution"
   },
-  "sourceName": "FujuApp",
+  "sourceName": "MyApp",
   "preferNameDirectory": true,
   "symbols": {
     "fujuVersion": {
@@ -25,22 +25,10 @@
       "generator": "casing",
       "parameters": { "source": "name", "toLower": true },
       "replaces": "fujuappbundle"
-    },
-    "appNameStartTag": {
-      "type": "generated",
-      "generator": "constant",
-      "parameters": { "value": "<FujuAppName>" },
-      "replaces": "<FujuAppName >"
-    },
-    "appNameEndTag": {
-      "type": "generated",
-      "generator": "constant",
-      "parameters": { "value": "</FujuAppName>" },
-      "replaces": "</FujuAppName >"
     }
   },
   "primaryOutputs": [
-    { "path": "FujuApp/FujuApp.csproj" },
-    { "path": "FujuApp.Tests/FujuApp.Tests.csproj" }
+    { "path": "MyApp/MyApp.csproj" },
+    { "path": "MyApp.Tests/MyApp.Tests.csproj" }
   ]
 }

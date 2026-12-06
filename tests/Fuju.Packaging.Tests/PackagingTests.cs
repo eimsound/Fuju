@@ -251,7 +251,7 @@ public sealed class PackagingTests
             CollectionAssert.DoesNotContain(app.Items("RuntimeHostConfigurationOption", "Value"), "System.TimeZoneInfo.Invariant|true", project);
         }
 
-        XDocument template = XDocument.Load(Src("Fuju.Templates/content/fuju/FujuApp/FujuApp.csproj"));
+        XDocument template = XDocument.Load(Src("Fuju.Templates/content/fuju/MyApp/MyApp.csproj"));
         Assert.IsFalse(template.Descendants("InvariantTimezone").Any(), "The template leaves local time as the system has it.");
     }
 
@@ -462,7 +462,7 @@ public sealed class PackagingTests
         string project = File.ReadAllText(Src("Fuju.Templates/Fuju.Templates.csproj"));
         StringAssert.DoesNotMatch(project, new System.Text.RegularExpressions.Regex("PackageOutputPath|GetFullPath"));
         // The test file has what the first test that presses a key needs.
-        StringAssert.Contains(File.ReadAllText(Path.Combine(content, "FujuApp.Tests/CounterTests.cs")), "using Fuju.Platform;");
+        StringAssert.Contains(File.ReadAllText(Path.Combine(content, "MyApp.Tests/CounterTests.cs")), "using Fuju.Platform;");
     }
 
     [TestMethod]
@@ -472,25 +472,25 @@ public sealed class PackagingTests
         using JsonDocument template = JsonDocument.Parse(File.ReadAllText(Path.Combine(content, ".template.config/template.json")));
         JsonElement root = template.RootElement;
         Assert.AreEqual("fuju", root.GetProperty("shortName").GetString());
-        Assert.AreEqual("FujuApp", root.GetProperty("sourceName").GetString());
+        Assert.AreEqual("MyApp", root.GetProperty("sourceName").GetString());
         JsonElement version = root.GetProperty("symbols").GetProperty("fujuVersion");
         Assert.AreEqual("@FUJU_VERSION@", version.GetProperty("parameters").GetProperty("value").GetString(), "replaced when packing");
         string placeholder = version.GetProperty("replaces").GetString()!;
 
         StringAssert.Contains(File.ReadAllText(Path.Combine(content, "global.json")), "\"Fuju.Sdk\": \"" + placeholder + "\"");
-        StringAssert.Contains(File.ReadAllText(Path.Combine(content, "FujuApp.Tests/FujuApp.Tests.csproj")), "Include=\"Fuju.Testing\" Version=\"" + placeholder + "\"");
+        StringAssert.Contains(File.ReadAllText(Path.Combine(content, "MyApp.Tests/MyApp.Tests.csproj")), "Include=\"Fuju.Testing\" Version=\"" + placeholder + "\"");
         foreach (JsonElement output in root.GetProperty("primaryOutputs").EnumerateArray())
             Assert.IsTrue(File.Exists(Path.Combine(content, output.GetProperty("path").GetString()!)));
 
         // Its entry point is generated from [Main], which on Windows marks Main [STAThread] (OLE drag and drop and the
         // shell's file dialogs need a single-threaded apartment); a hand-written Main would have to do that itself.
-        string main = File.ReadAllText(Path.Combine(content, "FujuApp/MainApp.cs"));
+        string main = File.ReadAllText(Path.Combine(content, "MyApp/MainApp.cs"));
         StringAssert.Contains(main, "[Main]");
         Assert.IsFalse(main.Contains("static void Main", StringComparison.Ordinal) || main.Contains("static int Main", StringComparison.Ordinal),
             "The template has no hand-written Main.");
 
         // The application sets what a Fuju application needs, visibly.
-        XDocument app = XDocument.Load(Path.Combine(content, "FujuApp/FujuApp.csproj"));
+        XDocument app = XDocument.Load(Path.Combine(content, "MyApp/MyApp.csproj"));
         Assert.AreEqual("Fuju.Sdk", app.Root!.Attribute("Sdk")!.Value);
         foreach ((string name, string value) in new[] { ("OutputType", "WinExe"), ("PublishAot", "true"), ("InvariantGlobalization", "true") })
             Assert.AreEqual(value, app.Descendants(name).Single().Value, name);
@@ -504,7 +504,7 @@ public sealed class PackagingTests
         using JsonDocument template = JsonDocument.Parse(File.ReadAllText(Path.Combine(content, ".template.config/template.json")));
         JsonElement root = template.RootElement;
         Assert.AreEqual("fuju-mobile", root.GetProperty("shortName").GetString());
-        Assert.AreEqual("FujuApp", root.GetProperty("sourceName").GetString());
+        Assert.AreEqual("MyApp", root.GetProperty("sourceName").GetString());
         foreach (JsonProperty symbol in root.GetProperty("symbols").EnumerateObject())
             Assert.AreNotEqual("parameter", symbol.Value.GetProperty("type").GetString(), symbol.Name + ": a value only the packing machine knows");
 
@@ -513,13 +513,13 @@ public sealed class PackagingTests
         string placeholder = version.GetProperty("replaces").GetString()!;
 
         StringAssert.Contains(File.ReadAllText(Path.Combine(content, "global.json")), "\"Fuju.Sdk\": \"" + placeholder + "\"");
-        StringAssert.Contains(File.ReadAllText(Path.Combine(content, "FujuApp.Tests/FujuApp.Tests.csproj")), "Include=\"Fuju.Testing\" Version=\"" + placeholder + "\"");
-        StringAssert.Contains(File.ReadAllText(Path.Combine(content, "FujuApp.Tests/CounterTests.cs")), "using Fuju.Platform;");
+        StringAssert.Contains(File.ReadAllText(Path.Combine(content, "MyApp.Tests/MyApp.Tests.csproj")), "Include=\"Fuju.Testing\" Version=\"" + placeholder + "\"");
+        StringAssert.Contains(File.ReadAllText(Path.Combine(content, "MyApp.Tests/CounterTests.cs")), "using Fuju.Platform;");
         foreach (JsonElement output in root.GetProperty("primaryOutputs").EnumerateArray())
             Assert.IsTrue(File.Exists(Path.Combine(content, output.GetProperty("path").GetString()!)));
 
-        StringAssert.Contains(File.ReadAllText(Path.Combine(content, "FujuApp/MainApp.cs")), "[Main]");
-        XDocument app = XDocument.Load(Path.Combine(content, "FujuApp/FujuApp.csproj"));
+        StringAssert.Contains(File.ReadAllText(Path.Combine(content, "MyApp/MainApp.cs")), "[Main]");
+        XDocument app = XDocument.Load(Path.Combine(content, "MyApp/MyApp.csproj"));
         Assert.AreEqual("Fuju.Sdk", app.Root!.Attribute("Sdk")!.Value);
         string tfms = string.Join(";", app.Descendants("TargetFrameworks").Select(e => e.Value));
         StringAssert.Contains(tfms, "net11.0-android");
@@ -534,7 +534,7 @@ public sealed class PackagingTests
         using JsonDocument template = JsonDocument.Parse(File.ReadAllText(Path.Combine(content, ".template.config/template.json")));
         JsonElement root = template.RootElement;
         Assert.AreEqual("fuju-web", root.GetProperty("shortName").GetString());
-        Assert.AreEqual("FujuApp", root.GetProperty("sourceName").GetString());
+        Assert.AreEqual("MyApp", root.GetProperty("sourceName").GetString());
         foreach (JsonProperty symbol in root.GetProperty("symbols").EnumerateObject())
             Assert.AreNotEqual("parameter", symbol.Value.GetProperty("type").GetString(), symbol.Name + ": a value only the packing machine knows");
 
@@ -543,13 +543,13 @@ public sealed class PackagingTests
         string placeholder = version.GetProperty("replaces").GetString()!;
 
         StringAssert.Contains(File.ReadAllText(Path.Combine(content, "global.json")), "\"Fuju.Sdk\": \"" + placeholder + "\"");
-        StringAssert.Contains(File.ReadAllText(Path.Combine(content, "FujuApp.Tests/FujuApp.Tests.csproj")), "Include=\"Fuju.Testing\" Version=\"" + placeholder + "\"");
-        StringAssert.Contains(File.ReadAllText(Path.Combine(content, "FujuApp.Tests/CounterTests.cs")), "using Fuju.Platform;");
+        StringAssert.Contains(File.ReadAllText(Path.Combine(content, "MyApp.Tests/MyApp.Tests.csproj")), "Include=\"Fuju.Testing\" Version=\"" + placeholder + "\"");
+        StringAssert.Contains(File.ReadAllText(Path.Combine(content, "MyApp.Tests/CounterTests.cs")), "using Fuju.Platform;");
         foreach (JsonElement output in root.GetProperty("primaryOutputs").EnumerateArray())
             Assert.IsTrue(File.Exists(Path.Combine(content, output.GetProperty("path").GetString()!)));
 
-        StringAssert.Contains(File.ReadAllText(Path.Combine(content, "FujuApp/MainApp.cs")), "[Main]");
-        XDocument app = XDocument.Load(Path.Combine(content, "FujuApp/FujuApp.csproj"));
+        StringAssert.Contains(File.ReadAllText(Path.Combine(content, "MyApp/MainApp.cs")), "[Main]");
+        XDocument app = XDocument.Load(Path.Combine(content, "MyApp/MyApp.csproj"));
         StringAssert.Contains(app.ToString(), "Sdk=\"Fuju.Sdk\"");
         StringAssert.Contains(app.ToString(), "browser-wasm");
     }

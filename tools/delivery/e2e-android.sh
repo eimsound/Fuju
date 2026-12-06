@@ -116,7 +116,7 @@ cd "$work"
 run dotnet new fuju-mobile -n AndroidE2E
 cd "$work/AndroidE2E"
 grep -q "\"Fuju.Sdk\": \"$version\"" global.json || fail "global.json lacks Fuju.Sdk $version"
-# The name replaces the template's FujuApp, but not inside the property the build reads.
+# The name replaces the template's MyApp, and the property the build reads keeps its own name.
 grep -q "<FujuAppName>AndroidE2E</FujuAppName>" AndroidE2E/AndroidE2E.csproj || fail "the project lacks <FujuAppName>AndroidE2E</FujuAppName>"
 ok
 

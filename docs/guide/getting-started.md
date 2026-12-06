@@ -105,7 +105,7 @@ This creates a solution with two projects:
 
 The application's project file shows the defaults it relies on:
 
-<!-- snippet: src/Fuju.Templates/content/fuju/FujuApp/FujuApp.csproj -->
+<!-- snippet: src/Fuju.Templates/content/fuju/MyApp/MyApp.csproj -->
 ```xml
 <Project Sdk="Fuju.Sdk">
 
@@ -134,7 +134,7 @@ The application's project file shows the defaults it relies on:
 
     <!-- What the packaged application shows. -->
     <Version>1.0.0</Version>
-    <FujuAppName >FujuApp</FujuAppName >
+    <FujuAppName>MyApp</FujuAppName>
     <FujuBundleIdentifier>com.example.fujuappbundle</FujuBundleIdentifier>
     <FujuIcon>Assets/icon.png</FujuIcon>
   </PropertyGroup>
@@ -143,8 +143,9 @@ The application's project file shows the defaults it relies on:
 ```
 <!-- endsnippet -->
 
-(The template replaces `FujuApp` with your name.) `OutputType` is `WinExe` for every Fuju application: on Windows
-it makes a program without a console window, and elsewhere it is the same as `Exe`.
+(The template replaces `MyApp` with your name, and `fujuappbundle` with it in lower case.) `OutputType` is `WinExe`
+for every Fuju application: on Windows it makes a program without a console window, and elsewhere it is the same as
+`Exe`.
 
 ## The first component
 

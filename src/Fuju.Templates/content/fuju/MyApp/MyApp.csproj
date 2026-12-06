@@ -25,7 +25,7 @@
 
     <!-- What the packaged application shows. -->
     <Version>1.0.0</Version>
-    <FujuAppName >FujuApp</FujuAppName >
+    <FujuAppName>MyApp</FujuAppName>
     <FujuBundleIdentifier>com.example.fujuappbundle</FujuBundleIdentifier>
     <FujuIcon>Assets/icon.png</FujuIcon>
   </PropertyGroup>

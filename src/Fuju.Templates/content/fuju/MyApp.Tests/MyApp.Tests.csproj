@@ -1,5 +1,10 @@
 <Project Sdk="MSTest.Sdk">
 
+  <!--
+    The application's tests. Fuju.Testing mounts components and windows without opening one, so they run anywhere:
+    dotnet test, or inside a Native AOT test executable (dotnet publish -c Release, then run it).
+  -->
+
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
@@ -9,7 +14,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../FujuApp/FujuApp.csproj" SetTargetFramework="TargetFramework=net11.0" />
+    <ProjectReference Include="../MyApp/MyApp.csproj" />
     <PackageReference Include="Fuju.Testing" Version="0.0.0-fujuversion" />
   </ItemGroup>
 

@@ -6,7 +6,7 @@
     without -r browser-wasm) and references Fuju, Fuju.Fluent, Fuju.Web and Fuju.Native.browser-wasm.
 
       dotnet publish -c Release -p:FujuPackage=true   ready-to-deploy static site directory and .zip archive
-      dotnet test                                      run the component and window tests in FujuApp.Tests
+      dotnet test                                      run the component and window tests in MyApp.Tests
   -->
 
   <PropertyGroup>
@@ -24,7 +24,7 @@
     <InvariantGlobalization>true</InvariantGlobalization>
 
     <Version>1.0.0</Version>
-    <FujuAppName >FujuApp</FujuAppName >
+    <FujuAppName>MyApp</FujuAppName>
     <FujuBundleIdentifier>com.example.fujuappbundle</FujuBundleIdentifier>
   </PropertyGroup>
 

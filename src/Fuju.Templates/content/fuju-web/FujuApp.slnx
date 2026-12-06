@@ -1,4 +1,0 @@
-<Solution>
-  <Project Path="FujuApp/FujuApp.csproj" />
-  <Project Path="FujuApp.Tests/FujuApp.Tests.csproj" />
-</Solution>

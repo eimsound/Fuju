@@ -1,10 +1,10 @@
 using Fuju;
 
-namespace FujuApp;
+namespace MyApp;
 
 /// <summary>The application. Its entry point, which starts the platform the build targets, is generated from [Main].</summary>
 [Main]
 public sealed class MainApp : App
 {
-    protected override Window MainWindow() => Window("FujuApp", new Size(420, 740), () => new Counter());
+    protected override Window MainWindow() => Window("MyApp", new Size(420, 740), () => new Counter());
 }

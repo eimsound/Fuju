@@ -1,9 +1,9 @@
 using Fuju;
 using Fuju.Platform;
 using Fuju.Testing;
-using FujuApp;
+using MyApp;
 
-namespace FujuApp.Tests;
+namespace MyApp.Tests;
 
 [TestClass]
 public sealed class CounterTests

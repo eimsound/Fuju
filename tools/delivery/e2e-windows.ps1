@@ -109,7 +109,7 @@ Set-Location $Work
 Run dotnet new fuju -n Hello
 Set-Location (Join-Path $Work 'Hello')
 Check ((Get-Content global.json -Raw) -match [regex]::Escape("`"Fuju.Sdk`": `"$version`""))
-# The name replaces the template's FujuApp, but not inside the property the build reads.
+# The name replaces the template's MyApp, and the property the build reads keeps its own name.
 Check ((Get-Content (Join-Path 'Hello' 'Hello.csproj') -Raw).Contains('<FujuAppName>Hello</FujuAppName>'))
 Ok
 

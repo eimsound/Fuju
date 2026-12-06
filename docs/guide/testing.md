@@ -10,7 +10,7 @@ template, as in [Getting started](getting-started.md), and know [components and 
 
 `dotnet new fuju` creates a test project beside the application. This is its project file, whole:
 
-<!-- snippet: src/Fuju.Templates/content/fuju/FujuApp.Tests/FujuApp.Tests.csproj -->
+<!-- snippet: src/Fuju.Templates/content/fuju/MyApp.Tests/MyApp.Tests.csproj -->
 ```xml
 <Project Sdk="MSTest.Sdk">
 
@@ -28,7 +28,7 @@ template, as in [Getting started](getting-started.md), and know [components and 
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../FujuApp/FujuApp.csproj" />
+    <ProjectReference Include="../MyApp/MyApp.csproj" />
     <PackageReference Include="Fuju.Testing" Version="0.0.0-fujuversion" />
   </ItemGroup>
 
@@ -38,7 +38,7 @@ template, as in [Getting started](getting-started.md), and know [components and 
 
 - It uses MSTest (`MSTest.Sdk`). `Fuju.Testing` depends on no test framework: it reports a failed expectation by
   throwing a `UITestException`, which every framework counts as a failed test.
-- `FujuApp` stands for your application's name, and `0.0.0-fujuversion` for the version of Fuju the template was
+- `MyApp` stands for your application's name, and `0.0.0-fujuversion` for the version of Fuju the template was
   installed with; `dotnet new` replaces both.
 - The `Fuju.Testing` package marks the project as a test project and turns on the counting of pending background
   work that `RunUntilIdle` waits for (the runtime switch `Fuju.Background.TrackPending`). The application itself
@@ -615,12 +615,12 @@ that passes under `dotnet test` (the JIT) can fail in the shipped form. The temp
 published as a Native AOT executable that runs the same tests:
 
 ```sh
-dotnet publish FujuApp.Tests -c Release
-FujuApp.Tests/bin/Release/net11.0/osx-arm64/publish/FujuApp.Tests
+dotnet publish MyApp.Tests -c Release
+MyApp.Tests/bin/Release/net11.0/osx-arm64/publish/MyApp.Tests
 ```
 
 The project is published for the system you run the command on; the folder is named after it (`osx-arm64` on a Mac,
-`win-x64` on Windows, where the executable is `FujuApp.Tests.exe`, `linux-x64` or `linux-arm64` on Linux). These
+`win-x64` on Windows, where the executable is `MyApp.Tests.exe`, `linux-x64` or `linux-arm64` on Linux). These
 two commands are what the delivery checks in `tools/delivery/` run on macOS, Windows and Linux.
 
 The executable runs every test and exits with a non-zero code if one fails. Run it from your source tree, on the

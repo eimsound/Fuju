@@ -3,7 +3,7 @@
   <!--
     Fuju Gallery: every control and capability of the framework, each beside the code that produces it.
 
-    It is made the way the template makes an application (src/Fuju.Templates/content/fuju/FujuApp): Fuju.Sdk with the
+    It is made the way the template makes an application (src/Fuju.Templates/content/fuju/MyApp): Fuju.Sdk with the
     template's properties. In this repository there is no package feed, so the SDK is imported from its source by path
     instead of <Project Sdk="Fuju.Sdk">, with FujuReferencePackages=false and project references in place of the
     packages it would reference; src/Fuju.Platform.targets references the platform of the system the build targets
