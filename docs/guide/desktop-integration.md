@@ -797,8 +797,8 @@ The system's own context menus are on the [overlays page](controls/overlays.md#m
 
 A `TrayIcon` puts an icon of the application in the system's tray: the status area at the right of the menu bar on
 macOS, the notification area of the taskbar on Windows, the tray of the desktop's panel on Linux. It has an image, a
-tooltip, a menu described with the same entries as a drawn menu, and an action; each can change while the icon is
-shown.
+title, a tooltip, a menu described with the same entries as a drawn menu, and an action; each can change while the
+icon is shown.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/TrayIcons.cs#tray-icon -->
 ```csharp
@@ -832,7 +832,8 @@ public sealed class SyncApp : App
 - The image is any `ImageSource`, read and decoded off the UI thread at the size the tray shows it, so it is sharp at
   the display's scale: a file's high-DPI variants are read as for `Image(...)`, and an `SvgSource` is drawn at exactly
   that size. The icon shows once its image has loaded; with no image, or one that cannot be read, the tray shows
-  nothing (or keeps the image it had). Only the first frame of an animated image is shown.
+  nothing (or keeps the image it had), except on macOS for an icon with a `Title`, which shows the title alone. Only
+  the first frame of an animated image is shown.
 - `Activated` and the menu's actions run on the UI thread in the scope of the code that created the icon, as the
   system menu bar's do: created in `OnStarted`, the main window's. Once that scope has gone, they run outside every
   window's code. Whether an entry is enabled, checked or selected is read each time the menu opens; icons in entries
@@ -854,6 +855,7 @@ public sealed partial class UploadStatus : Component
         return Button("Upload", () =>
         {
             Uploads++;
+            _tray.Title = Uploads.ToString(); // Beside the image: macOS, and GNOME with its AppIndicator extension.
             _tray.ToolTip = Uploads == 1 ? "1 upload" : $"{Uploads} uploads"; // Changes in place.
         });
     }
@@ -875,6 +877,7 @@ Each system's own convention decides what the user does with the icon:
 | Click | The primary button runs `Activated`; the secondary button opens `Menu`. | Opens `Menu` below the icon when there is one, and runs `Activated` when there is none. | The panel decides. Most run `Activated` on a click with the primary button and open `Menu` with the secondary one; an icon with a `Menu` and no `Activated` opens the menu on a click. GNOME's extension opens the menu on a click and runs `Activated` on a double click. The middle button and the wheel do nothing. |
 | Keyboard | `Enter` or `Space` on the focused icon runs `Activated`; the menu key or `Shift`+`F10` opens `Menu`. | | Whatever the panel offers. |
 | `Menu` | The system's popup menu, in the taskbar's light or dark theme (Windows 10 version 1903 and later); the accelerator's text shows at the end of an item; a header is a disabled item. | An `NSMenu`; an accelerator becomes the item's key equivalent, shown at the end; a header is AppKit's section header. | Drawn by the panel in its own style; accelerators are not shown; a header is an item that is never enabled, as the panels' menus have none. |
+| `Title` | Does nothing: the notification area shows images only. | The status item's title, after the image in the menu bar's font; an icon with a title and no image shows the title alone. While the first image is loading, the title waits for it. | The label beside the image where the panel shows one: GNOME's AppIndicator extension (`XAyatanaLabel`); other panels show the image only. |
 | `ToolTip` | Shown when the pointer rests on the icon; at most 127 characters. | The status item's tool tip. | Shown when the pointer rests on the icon in the panels that show tooltips, such as KDE Plasma's; GNOME's extension shows none. |
 | `IsTemplate` | Does nothing. | The image is a template: the system draws its opacity in the menu bar's colour, light or dark. | Does nothing. |
 | `IsSupported` | `true` | `true` | `true` while a panel that shows tray icons runs, which can change while the application runs |

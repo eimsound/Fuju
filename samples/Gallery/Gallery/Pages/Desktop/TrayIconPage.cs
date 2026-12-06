@@ -5,15 +5,15 @@ using static Gallery.Examples;
 namespace Gallery.Pages;
 
 [GalleryPage("tray-icon", "Tray icon", PageGroup.Desktop, Icon = nameof(FluentIcons.AppFolder20Regular),
-    Description = "An icon of the application in the system's tray: the status area of the menu bar on macOS, the notification area of the taskbar on Windows, the panel's tray on Linux, with a tooltip, a menu and an action that change while it is shown.",
-    Keywords = "tray icon notification area status item nsstatusitem shell_notifyicon system tray menu bar extra taskbar template image statusnotifieritem appindicator dbusmenu panel")]
+    Description = "An icon of the application in the system's tray: the status area of the menu bar on macOS, the notification area of the taskbar on Windows, the panel's tray on Linux, with a title, a tooltip, a menu and an action that change while it is shown.",
+    Keywords = "tray icon notification area status item nsstatusitem shell_notifyicon system tray menu bar extra taskbar template image title label statusnotifieritem appindicator dbusmenu panel")]
 public sealed partial class TrayIconPage : Component
 {
     protected override Node Build() => Column(
             Example<TrayIconExample>("tray-icon-shown", "An icon in the tray",
                 "Show puts the icon in the tray; the other buttons change it while it is shown. Click it, right-click it on Windows and Linux, and choose from its menu: the last activation or choice shows below, and activating it or choosing Show the gallery brings this window forward. Hide the gallery puts the window away with the icon as the way back. Leaving the page removes the icon."),
             SystemNote("macOS, Windows and Linux", TrayIcon.IsSupported,
-                "On macOS the icon is a status item in the menu bar: a click opens its menu, or activates it when it has none, and a template image takes the menu bar's colour; while the gallery is hidden, a click on its Dock icon also brings it back. On Windows it is in the notification area: a click activates it, a right-click or the menu key opens its menu in the taskbar's theme, and the tooltip shows on hover. On Linux it is in the tray of the panel of KDE Plasma, Xfce, LXQt, Cinnamon, MATE, Budgie, COSMIC or waybar, or of GNOME with the AppIndicator extension; stock GNOME shows none. The panel decides what a click does (most activate it with the primary button and open its menu with the secondary one) and draws the menu itself; the tooltip shows where the panel shows tooltips. While no panel shows tray icons, the buttons change only what this page says, and a hidden gallery comes back by itself after five seconds; the icon appears if such a panel starts later."))
+                "On macOS the icon is a status item in the menu bar: a click opens its menu, or activates it when it has none, and a template image takes the menu bar's colour, the title shows after the image, or alone with no image; while the gallery is hidden, a click on its Dock icon also brings it back. On Windows it is in the notification area: a click activates it, a right-click or the menu key opens its menu in the taskbar's theme, and the tooltip shows on hover. On Linux it is in the tray of the panel of KDE Plasma, Xfce, LXQt, Cinnamon, MATE, Budgie, COSMIC or waybar, or of GNOME with the AppIndicator extension; stock GNOME shows none. The panel decides what a click does (most activate it with the primary button and open its menu with the secondary one) and draws the menu itself; the tooltip shows where the panel shows tooltips, and the title beside the image in GNOME's AppIndicator extension. Windows shows no title. While no panel shows tray icons, the buttons change only what this page says, and a hidden gallery comes back by itself after five seconds; the icon appears if such a panel starts later."))
         .Gap(24)
         .AlignItems(Align.Stretch);
 
@@ -39,7 +39,10 @@ public sealed partial class TrayIconPage : Component
             </svg>
             """);
 
-        private static readonly (string Name, ImageSource Source)[] Images = [("a bell", Bell), ("a sun", Sun), ("a star", Star)];
+        // The last is no image: on macOS an icon with a title then shows the title alone; elsewhere nothing shows.
+        private static readonly (string Name, ImageSource? Source)[] Images = [("a bell", Bell), ("a sun", Sun), ("a star", Star), ("no image", null)];
+
+        private static readonly string?[] Titles = [null, "3", "Fuju Gallery"];
 
         private TrayIcon? _tray;
 
@@ -48,6 +51,8 @@ public sealed partial class TrayIconPage : Component
         [State] public partial int ImageIndex { get; set; }
 
         [State] public partial int ToolTipChanges { get; set; }
+
+        [State] public partial int TitleIndex { get; set; }
 
         [State] public partial int MenuIndex { get; set; }
 
@@ -143,6 +148,7 @@ public sealed partial class TrayIconPage : Component
             {
                 Icon = Images[ImageIndex].Source,
                 IsTemplate = IsTemplate,
+                Title = Titles[TitleIndex],
                 ToolTip = ToolTipText,
                 Menu = MenuFor(MenuIndex),
                 Activated = () =>
@@ -184,6 +190,12 @@ public sealed partial class TrayIconPage : Component
                         if (_tray is not null)
                             _tray.Icon = Images[ImageIndex].Source;
                     }).TestId("tray-icon-image"),
+                    Button("Change the title", () =>
+                    {
+                        TitleIndex = (TitleIndex + 1) % Titles.Length;
+                        if (_tray is not null)
+                            _tray.Title = Titles[TitleIndex];
+                    }).TestId("tray-icon-title"),
                     Button("Change the tooltip", () =>
                     {
                         ToolTipChanges++;
@@ -212,7 +224,7 @@ public sealed partial class TrayIconPage : Component
                     if (_tray is not null)
                         _tray.IsTemplate = v;
                 }).TestId("tray-icon-template"),
-                Text(() => (IsShown ? "Shown" : "Not shown") + ", with " + Images[ImageIndex].Name + " and " + MenuName(MenuIndex) + ". Tooltip: " + ToolTipText + ".")
+                Text(() => (IsShown ? "Shown" : "Not shown") + ", with " + Images[ImageIndex].Name + ", " + (Titles[TitleIndex] is { } title ? "the title \"" + title + "\"" : "no title") + " and " + MenuName(MenuIndex) + ". Tooltip: " + ToolTipText + ".")
                     .Wrap()
                     .TestId("tray-icon-state"),
                 Text(() => ClickDoes(MenuIndex)).Wrap().TestId("tray-icon-click"),

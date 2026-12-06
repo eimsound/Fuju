@@ -257,6 +257,58 @@ public sealed class TrayIconTests
     }
 
     [TestMethod]
+    public void ATitleWaitsForTheFirstImageAndKeepsTheApplicationRunningAloneOnlyWhereTheSystemShowsIt()
+    {
+        using var platform = new TrayPlatform { ShowsTitleAlone = true };
+        using var decoded = new ManualResetEventSlim();
+        ((FakeImageDecoder)platform.Inner.ImageDecoder!).Gate = decoded;
+        TrayIcon? icon = null;
+        var app = new TrayApp(() => icon = new TrayIcon { Icon = Picture(16, 16, new Color(1, 0, 0, 1)), Title = "3", KeepsApplicationRunning = true });
+        platform.Inner.Script = p =>
+        {
+            FakeTrayIcon fake = platform.Icons[0];
+            Assert.IsNull(fake.Title, "the title waits for the first image, so that the icon appears whole");
+            Assert.IsFalse(icon!.IsShown);
+
+            decoded.Set();
+            WaitFor(p, () => fake.Images.Count == 1);
+            Assert.AreEqual("3", fake.Title);
+            icon.Title = "";
+            Assert.IsNull(fake.Title, "empty is none");
+            icon.Title = "4";
+            Assert.AreEqual("4", fake.Title);
+
+            p.Windows[0].Events.OnCloseRequested();
+            icon.Icon = null;
+            Assert.IsTrue(icon.IsShown, "the title alone is shown where the system shows it");
+            Assert.IsFalse(p.QuitRequested);
+            icon.Icon = Picture(16, 16, new Color(0, 0, 1, 1));
+            Assert.AreEqual("4", fake.Title, "a shown title stays while a new image loads");
+            Assert.IsTrue(icon.IsShown);
+            WaitFor(p, () => fake.Images.Count == 3);
+            icon.Icon = null;
+            icon.Title = null;
+            Assert.IsTrue(p.QuitRequested, "neither image nor title: nothing keeps the application running");
+        };
+        App.Run(app, platform);
+
+        using var second = new TrayPlatform();
+        app = new TrayApp(() => icon = new TrayIcon { Icon = Picture(16, 16, new Color(1, 0, 0, 1)), Title = "3", KeepsApplicationRunning = true });
+        second.Inner.Script = p =>
+        {
+            FakeTrayIcon fake = second.Icons[0];
+            WaitFor(p, () => fake.Images.Count == 1);
+            p.Windows[0].Events.OnCloseRequested();
+            Assert.IsFalse(p.QuitRequested);
+            icon!.Icon = null;
+            Assert.AreEqual("3", fake.Title, "the platform keeps the title");
+            Assert.IsFalse(icon.IsShown, "a system that shows no title alone shows nothing");
+            Assert.IsTrue(p.QuitRequested);
+        };
+        App.Run(app, second);
+    }
+
+    [TestMethod]
     public void AsyncIconLoadingDropsStaleGenerationsAndPreservesImageOnFailure()
     {
         using var gateA = new ManualResetEventSlim(false);
@@ -385,6 +437,10 @@ public sealed class TrayIconTests
 
         public bool ShowsTrayIcons => ShowsIcons;
 
+        public bool ShowsTitleAlone { get; set; }
+
+        public bool ShowsTitleWithoutImage => ShowsTitleAlone;
+
         public ITextSystem TextSystem => Inner.TextSystem;
 
         public IClipboard? Clipboard => Inner.Clipboard;
@@ -427,6 +483,8 @@ public sealed class TrayIconTests
 
         public string? ToolTip { get; private set; }
 
+        public string? Title { get; private set; }
+
         public MenuEntry[]? Menu { get; private set; }
 
         public bool IsTemplate { get; private set; }
@@ -442,6 +500,8 @@ public sealed class TrayIconTests
         public void SetImage(DecodedImage? image, Size size) => Images.Add((image, size));
 
         public void SetToolTip(string? text) => ToolTip = text;
+
+        public void SetTitle(string? text) => Title = text;
 
         public void SetMenu(MenuEntry[]? items) => Menu = items;
 

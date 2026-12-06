@@ -9,7 +9,7 @@ namespace Fuju.Apple.Tests.MacOS;
 
 /// <summary>
 /// The status item of a tray icon (<see cref="MacStatusItem"/>): created in the real menu bar and read back as AppKit
-/// holds it (image, template flag, tool tip, menu, action), changed, and removed. It is never clicked and its menu
+/// holds it (image, template flag, title, tool tip, menu, action), changed, and removed. It is never clicked and its menu
 /// never opened.
 /// </summary>
 [TestClass]
@@ -30,6 +30,7 @@ public sealed class StatusItemTests
         internal static readonly nint ItemAtIndex = ObjC.Sel("itemAtIndex:"u8);
         internal static readonly nint Title = ObjC.Sel("title"u8);
         internal static readonly nint IsSeparatorItem = ObjC.Sel("isSeparatorItem"u8);
+        internal static readonly nint ImagePosition = ObjC.Sel("imagePosition"u8);
     }
 
     private sealed class Events : ITrayIconEvents
@@ -125,6 +126,30 @@ public sealed class StatusItemTests
 
                 item.SetMenu(null);
                 Assert.AreEqual(0, Msg.Id(item.Item, Sel.Menu));
+
+                Assert.AreEqual((ulong)MacStatusItem.ImageOnly, (ulong)Msg.UInt(button, Sel.ImagePosition), "no title: the image alone");
+                item.SetTitle("3");
+                Assert.AreEqual("3", Text(button, Sel.Title));
+                Assert.AreEqual((ulong)MacStatusItem.ImageLeading, (ulong)Msg.UInt(button, Sel.ImagePosition), "the image, then the title");
+                item.SetImage(null, default);
+                Assert.AreEqual(button, item.Button, "a title keeps the status item");
+                Assert.AreEqual(0, Msg.Id(button, Sel.Image));
+                Assert.AreEqual((ulong)MacStatusItem.NoImage, (ulong)Msg.UInt(button, Sel.ImagePosition), "the title alone");
+                item.SetTitle(null);
+                Assert.AreEqual(0, item.Item, "neither image nor title removes the status item");
+                Assert.AreEqual(0, MacApplication.Instance.StatusItemCount);
+                item.SetTitle("5");
+                Assert.AreNotEqual(0, item.Item, "a title alone makes a status item");
+                Assert.AreEqual(1, MacApplication.Instance.StatusItemCount);
+                button = item.Button;
+                Assert.AreEqual("5", Text(button, Sel.Title));
+                Assert.AreEqual((ulong)MacStatusItem.NoImage, (ulong)Msg.UInt(button, Sel.ImagePosition));
+                item.SetImage(Square(16), new Size(16, 16));
+                Assert.AreEqual(button, item.Button, "the image joins the title on the same status item");
+                Assert.AreEqual((ulong)MacStatusItem.ImageLeading, (ulong)Msg.UInt(button, Sel.ImagePosition));
+                item.SetTitle(null);
+                Assert.AreEqual("", Text(button, Sel.Title), "an empty title: the button's is never nil");
+                Assert.AreEqual((ulong)MacStatusItem.ImageOnly, (ulong)Msg.UInt(button, Sel.ImagePosition));
 
                 item.SetImage(null, default);
                 Assert.AreEqual(0, item.Item, "no image removes the status item");

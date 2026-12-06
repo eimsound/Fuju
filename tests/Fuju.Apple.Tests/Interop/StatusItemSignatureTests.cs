@@ -24,6 +24,8 @@ public sealed partial class SignatureTests
         Check(f, "NSStatusBarButton", button, "setImage:", "v@:@");
         Check(f, "NSStatusBarButton", button, "setImageScaling:", "v@:Q");
         Check(f, "NSStatusBarButton", button, "setToolTip:", "v@:@");
+        Check(f, "NSStatusBarButton", button, "setTitle:", "v@:@");
+        Check(f, "NSStatusBarButton", button, "setImagePosition:", "v@:Q");
         Check(f, "NSStatusBarButton", button, "setTarget:", "v@:@");
         Check(f, "NSStatusBarButton", button, "setAction:", "v@::");
         Check(f, "NSImage", image, "setTemplate:", "v@:B");
@@ -36,6 +38,8 @@ public sealed partial class SignatureTests
         Check(f, "NSStatusItem", item, "menu", "@@:");
         Check(f, "NSStatusBarButton", button, "image", "@@:");
         Check(f, "NSStatusBarButton", button, "toolTip", "@@:");
+        Check(f, "NSStatusBarButton", button, "title", "@@:");
+        Check(f, "NSStatusBarButton", button, "imagePosition", "Q@:");
         Check(f, "NSStatusBarButton", button, "action", ":@:");
         Check(f, "NSStatusBarButton", button, "target", "@@:");
         Check(f, "NSStatusBarButton", button, "imageScaling", "Q@:");

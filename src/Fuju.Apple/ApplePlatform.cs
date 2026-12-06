@@ -121,8 +121,12 @@ public sealed class ApplePlatform : IPlatform, IPlatformScrollBarWatch, IPlatfor
     public float TrayIconScale => MacStatusItem.Scale;
 
     /// <inheritdoc/>
+    /// <remarks>A status item of text alone, as macOS shows them.</remarks>
+    public bool ShowsTitleWithoutImage => true;
+
+    /// <inheritdoc/>
     /// <remarks>
-    /// A status item in the menu bar (<c>NSStatusItem</c>), created when the icon is first given an image; see
+    /// A status item in the menu bar (<c>NSStatusItem</c>), created when the icon is first given an image or a title; see
     /// <c>MacStatusItem</c>. A click opens the icon's menu when it has one, as for the system's status items, and
     /// otherwise reports an activation.
     /// </remarks>

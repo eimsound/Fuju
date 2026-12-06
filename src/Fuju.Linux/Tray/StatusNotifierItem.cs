@@ -30,6 +30,10 @@ namespace Fuju.Linux.Tray;
 /// pick the size nearest to the one they draw. <c>ToolTip</c> has the text as its title. <c>ItemIsMenu</c> is true for
 /// an icon with a menu and no action, which tells hosts that a click opens the menu. Changes of the image and the
 /// tooltip are announced with <c>NewIcon</c> and <c>NewToolTip</c>, after which hosts read the item's properties again.
+/// The icon's title (<see cref="TrayIcon.Title"/>) is <c>XAyatanaLabel</c>, the label of Ayatana's indicators, which
+/// GNOME's AppIndicator extension shows beside the image, with an empty <c>XAyatanaLabelGuide</c> (no width to
+/// reserve); a change is announced with <c>XAyatanaNewLabel</c>, which carries the label and the guide. <c>Title</c>
+/// stays the application's name, which hosts list the item by.
 /// </para>
 /// <para>
 /// <b>Menu and <c>ItemIsMenu</c>.</b> Some hosts read these two only when an item appears: waybar maps each signal to
@@ -78,6 +82,7 @@ internal sealed class StatusNotifierItem : DBusObject, IPlatformTrayIcon
     [
         "Category", "Id", "Title", "Status", "WindowId", "IconThemePath", "IconName", "IconPixmap", "OverlayIconName",
         "OverlayIconPixmap", "AttentionIconName", "AttentionIconPixmap", "AttentionMovieName", "ToolTip", "ItemIsMenu", "Menu",
+        "XAyatanaLabel", "XAyatanaLabelGuide",
     ];
 
     private readonly StatusNotifierWatch _watch;
@@ -89,6 +94,7 @@ internal sealed class StatusNotifierItem : DBusObject, IPlatformTrayIcon
     private DBusConnection? _bus;
     private Pixmap[]? _pixmaps;
     private string? _toolTip;
+    private string? _label;
     private string? _registeredWith; // The watcher that accepted the registration.
     private string? _token;
     private TimerSource? _grace;
@@ -158,6 +164,26 @@ internal sealed class StatusNotifierItem : DBusObject, IPlatformTrayIcon
             return;
         _toolTip = string.IsNullOrEmpty(text) ? null : text;
         Announce("NewToolTip");
+    }
+
+    /// <inheritdoc/>
+    public void SetTitle(string? text)
+    {
+        if (_disposed)
+            return;
+        _label = string.IsNullOrEmpty(text) ? null : text;
+        if (Bus is not { } bus)
+            return;
+        try
+        {
+            DBusWriter body = bus.Body();
+            body.String(_label ?? "");
+            body.String(""); // The guide.
+            bus.Emit(ItemPath, ItemInterface, "XAyatanaNewLabel", "ss");
+        }
+        catch (IOException)
+        {
+        }
     }
 
     /// <inheritdoc/>
@@ -355,6 +381,8 @@ internal sealed class StatusNotifierItem : DBusObject, IPlatformTrayIcon
           <property name="ToolTip" type="(sa(iiay)ss)" access="read"/>
           <property name="ItemIsMenu" type="b" access="read"/>
           <property name="Menu" type="o" access="read"/>
+          <property name="XAyatanaLabel" type="s" access="read"/>
+          <property name="XAyatanaLabelGuide" type="s" access="read"/>
           <method name="ProvideXdgActivationToken"><arg name="token" type="s" direction="in"/></method>
           <method name="Activate"><arg name="x" type="i" direction="in"/><arg name="y" type="i" direction="in"/></method>
           <method name="SecondaryActivate"><arg name="x" type="i" direction="in"/><arg name="y" type="i" direction="in"/></method>
@@ -366,6 +394,7 @@ internal sealed class StatusNotifierItem : DBusObject, IPlatformTrayIcon
           <signal name="NewMenu"/>
           <signal name="NewToolTip"/>
           <signal name="NewStatus"><arg name="status" type="s"/></signal>
+          <signal name="XAyatanaNewLabel"><arg name="label" type="s"/><arg name="guide" type="s"/></signal>
          </interface>
 
         """;
@@ -413,6 +442,12 @@ internal sealed class StatusNotifierItem : DBusObject, IPlatformTrayIcon
             case "ItemIsMenu":
                 body.Variant("b");
                 body.Boolean(ItemIsMenu);
+                break;
+            case "XAyatanaLabel":
+                StringValue(body, _label ?? "");
+                break;
+            case "XAyatanaLabelGuide":
+                StringValue(body, "");
                 break;
             case "Menu":
                 body.Variant("o");

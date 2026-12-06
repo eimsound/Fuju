@@ -207,7 +207,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`TitleBarStyle`](#titlebarstyle) | Who draws a window's title bar. |
 | [`ToggleMenuFlyoutItemEntry`](#togglemenuflyoutitementry) | A menu item with a check mark that a click turns on and off (WinUI's `ToggleMenuFlyoutItem`). |
 | [`ToolTipBehaviour`](#tooltipbehaviour) | A tooltip attached with `.ToolTip(...)`, for accessibility and tests. Accessibility: while it shows, the owner's description is the tooltip's text, unless that text is the owner's name; the popup is a tooltip (role tooltip, not focusable). It describes the owner beside the owner's own control behaviour (see `Node.AddSemanticBehaviour`). |
-| [`TrayIcon`](#trayicon) | An icon of the application in the system's tray: the status area of the menu bar on macOS, the notification area of the taskbar on Windows, the panel's tray of the desktops that host StatusNotifierItems on Linux. It has an image, a tooltip, a menu and an action, each of which can change while it is shown. |
+| [`TrayIcon`](#trayicon) | An icon of the application in the system's tray: the status area of the menu bar on macOS, the notification area of the taskbar on Windows, the panel's tray of the desktops that host StatusNotifierItems on Linux. It has an image, a title, a tooltip, a menu and an action, each of which can change while it is shown. |
 | [`TreeViewDropPosition`](#treeviewdropposition) | Where a dragged tree item is positioned relative to the hovered target row. |
 | [`TreeViewItemSemantics`](#treeviewitemsemantics) | What a tree item is: UI Automation's TreeItem with ExpandCollapse and SelectionItem, and its place in the hierarchy (Level, PositionInSet, SizeOfSet; ARIA's `aria-level`, `aria-posinset`, `aria-setsize`, `aria-expanded`). |
 | [`TreeViewNode`](#treeviewnode) | The non-generic part of a tree, for its rows. |
@@ -4925,7 +4925,7 @@ None that is public or protected.
 
 `sealed class TrayIcon : IDisposable`
 
-An icon of the application in the system's tray: the status area of the menu bar on macOS, the notification area of the taskbar on Windows, the panel's tray of the desktops that host StatusNotifierItems on Linux. It has an image, a tooltip, a menu and an action, each of which can change while it is shown.
+An icon of the application in the system's tray: the status area of the menu bar on macOS, the notification area of the taskbar on Windows, the panel's tray of the desktops that host StatusNotifierItems on Linux. It has an image, a title, a tooltip, a menu and an action, each of which can change while it is shown.
 
 **Constructors**
 
@@ -4934,11 +4934,12 @@ An icon of the application in the system's tray: the status area of the menu bar
 **Properties**
 
 - `Action? Activated { get; set; }`: What runs when the user activates the icon, by the system's convention (see the remarks of `Fuju.TrayIcon`).
-- `ImageSource? Icon { get; set; }`: The image, or `null` (the default) for none, which leaves the icon out of the tray. A square image fills the tray's slot; another is fitted into it. Changing it reads and decodes the new image, and the old one shows until the new one is ready.
+- `ImageSource? Icon { get; set; }`: The image, or `null` (the default) for none, which leaves the icon out of the tray (on macOS, unless it has a `TrayIcon.Title`). A square image fills the tray's slot; another is fitted into it. Changing it reads and decodes the new image, and the old one shows until the new one is ready.
 - `MenuEntry[]? Menu { get; set; }`: The menu the icon opens, described with the same entries as a drawn menu; `null` (the default) for none. The array is read when it is set: set a new one to change the entries' texts or structure.
 - `bool IsTemplate { get; set; }`: On macOS, whether the image is a template image: only its opacity is used, and the system draws it in the menu bar's colour, light or dark, as it draws its own status items. Elsewhere it does nothing. `false` by default.
-- `bool KeepsApplicationRunning { get; set; }`: Whether the application keeps running after its last window has closed while the system shows this icon; `false` by default. It then runs until `App.Quit` is called, or until no icon shown with this setting is left: disposing the icon, setting this to `false` or `TrayIcon.Icon` to `null` then ends it. Where the system has no tray (`TrayIcon.IsSupported` is `false`) nothing is shown, and the application ends with its last window. A hidden window (`AppWindow.Hide`) is not a closed one: it keeps the application running whatever this says.
+- `bool KeepsApplicationRunning { get; set; }`: Whether the application keeps running after its last window has closed while the system shows this icon; `false` by default. It then runs until `App.Quit` is called, or until no icon shown with this setting is left: disposing the icon, setting this to `false` or `TrayIcon.Icon` to `null` (on macOS, with no `TrayIcon.Title` either) then ends it. Where the system has no tray (`TrayIcon.IsSupported` is `false`) nothing is shown, and the application ends with its last window. A hidden window (`AppWindow.Hide`) is not a closed one: it keeps the application running whatever this says.
 - `static bool IsSupported { get; }`: Whether the system of the running application has a tray that shows the icon now: `true` on macOS and Windows; on Linux while the desktop has a panel that hosts tray icons, which can change while the application runs.
+- `string? Title { get; set; }`: The text the system shows beside the image in the tray; `null` (the default) or empty for none.
 - `string? ToolTip { get; set; }`: The text the system shows when the pointer rests on the icon; `null` (the default) for none.
 
 **Methods**

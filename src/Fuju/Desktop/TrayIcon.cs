@@ -5,8 +5,8 @@ namespace Fuju;
 
 /// <summary>
 /// An icon of the application in the system's tray: the status area of the menu bar on macOS, the notification area
-/// of the taskbar on Windows, the panel's tray of the desktops that host StatusNotifierItems on Linux. It has an image, a tooltip, a menu and an action, each of which can change while it is
-/// shown.
+/// of the taskbar on Windows, the panel's tray of the desktops that host StatusNotifierItems on Linux. It has an image, a
+/// title, a tooltip, a menu and an action, each of which can change while it is shown.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -17,7 +17,8 @@ namespace Fuju;
 /// sharp at the display's scale: a file's high-DPI variants (<c>tray@2x.png</c>) are read as for
 /// <see cref="UI.Image(ImageSource)"/>, and an <see cref="SvgSource"/> is rasterised at that size. Only the first frame of
 /// an animated image is shown. Until an image has loaded, and while <see cref="Icon"/> is <see langword="null"/>, the
-/// system shows no icon; an image that cannot be read or decoded leaves the image shown before, if any.
+/// system shows no icon, except on macOS for an icon with a <see cref="Title"/>, which shows the title alone; an image
+/// that cannot be read or decoded leaves the image shown before, if any.
 /// <see cref="Dispose"/> removes the icon, and every tray icon is removed when the application ends.
 /// </para>
 /// <para>
@@ -27,7 +28,8 @@ namespace Fuju;
 /// dark theme of the taskbar (Windows 10 version 1903 and later); <see cref="ToolTip"/> shows when the pointer rests
 /// on the icon. The icon is added again when Explorer restarts, and decoded again when the display's scale changes. On
 /// macOS a click opens <see cref="Menu"/> as an <c>NSMenu</c> below the icon when there is one, as status items do,
-/// and runs <see cref="Activated"/> otherwise; <see cref="ToolTip"/> is the icon's tool tip; <see cref="IsTemplate"/>
+/// and runs <see cref="Activated"/> otherwise; <see cref="Title"/> shows after the image in the menu bar's font;
+/// <see cref="ToolTip"/> is the icon's tool tip; <see cref="IsTemplate"/>
 /// lets the system tint the image for a light or dark menu bar. The menus show the entries' texts, separators,
 /// headers (on macOS a section header, on Windows a disabled item), submenus and check marks, and read whether an entry is enabled, checked or selected each time they open, as
 /// <see cref="Modifiers.NativeContextMenu{T}(T, MenuEntry[])"/> does; icons are not shown.
@@ -76,6 +78,9 @@ public sealed class TrayIcon : IDisposable
     private readonly Resident? _resident;
     private ImageSource? _icon;
     private string? _toolTip;
+    private string? _title;
+    private string? _sentTitle; // The title the platform has: null while there is none, or while it is held back.
+    private bool _awaitingImage; // Nothing is shown yet and the first image is loading: the title waits for it.
     private MenuEntry[]? _menu;
     private bool _isTemplate;
     private bool _keepsRunning;
@@ -110,9 +115,9 @@ public sealed class TrayIcon : IDisposable
     public static bool IsSupported => Platform is IPlatformTrayIcons { ShowsTrayIcons: true };
 
     /// <summary>
-    /// The image, or <see langword="null"/> (the default) for none, which leaves the icon out of the tray. A square
-    /// image fills the tray's slot; another is fitted into it. Changing it reads and decodes the new image, and the
-    /// old one shows until the new one is ready.
+    /// The image, or <see langword="null"/> (the default) for none, which leaves the icon out of the tray (on macOS,
+    /// unless it has a <see cref="Title"/>). A square image fills the tray's slot; another is fitted into it. Changing
+    /// it reads and decodes the new image, and the old one shows until the new one is ready.
     /// </summary>
     public ImageSource? Icon
     {
@@ -138,6 +143,36 @@ public sealed class TrayIcon : IDisposable
             _toolTip = value;
             if (!_disposed)
                 _native?.SetToolTip(value);
+        }
+    }
+
+    /// <summary>
+    /// The text the system shows beside the image in the tray; <see langword="null"/> (the default) or empty for none.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// On macOS it is the status item's title, after the image, in the menu bar's font; an icon with a title and no
+    /// <see cref="Icon"/> is the title alone, which is shown and keeps the application running
+    /// (<see cref="KeepsApplicationRunning"/>) as an image does. While the first image of an icon not yet shown is
+    /// loading, the title waits for it, so that the icon appears whole.
+    /// </para>
+    /// <para>
+    /// On Linux it is the label the panel shows beside the image where the panel shows one (GNOME with the
+    /// AppIndicator extension, through <c>XAyatanaLabel</c>); other panels show the image only, and no panel shows a
+    /// title without an image. On Windows, whose notification area shows images only, it does nothing.
+    /// </para>
+    /// </remarks>
+    public string? Title
+    {
+        get => _title;
+        set
+        {
+            if (string.Equals(_title, value, StringComparison.Ordinal))
+                return;
+            _title = value;
+            bool wasShown = IsShown;
+            UpdateTitle();
+            ShownMayHaveChanged(wasShown);
         }
     }
 
@@ -201,9 +236,10 @@ public sealed class TrayIcon : IDisposable
     /// Whether the application keeps running after its last window has closed while the system shows this icon;
     /// <see langword="false"/> by default. It then runs until <see cref="App.Quit"/> is called, or until no icon shown
     /// with this setting is left: disposing the icon, setting this to <see langword="false"/> or <see cref="Icon"/> to
-    /// <see langword="null"/> then ends it. Where the system has no tray (<see cref="IsSupported"/> is
-    /// <see langword="false"/>) nothing is shown, and the application ends with its last window. A hidden window
-    /// (<see cref="AppWindow.Hide"/>) is not a closed one: it keeps the application running whatever this says.
+    /// <see langword="null"/> (on macOS, with no <see cref="Title"/> either) then ends it. Where the system has no tray
+    /// (<see cref="IsSupported"/> is <see langword="false"/>) nothing is shown, and the application ends with its last
+    /// window. A hidden window (<see cref="AppWindow.Hide"/>) is not a closed one: it keeps the application running
+    /// whatever this says.
     /// </summary>
     /// <remarks>
     /// On Linux the icon is shown only while the desktop has a panel that hosts tray icons: closing the last window
@@ -236,8 +272,12 @@ public sealed class TrayIcon : IDisposable
             App.RemoveResident(_resident);
     }
 
-    /// <summary>Whether the system shows the icon: it has an image and the platform shows it.</summary>
-    internal bool IsShown => _hasImage && !_disposed && _native is { IsShown: true };
+    /// <summary>
+    /// Whether the system shows the icon: it has an image, or a title where the system shows one alone, and the
+    /// platform shows it.
+    /// </summary>
+    internal bool IsShown =>
+        !_disposed && _native is { IsShown: true } && (_hasImage || (_sentTitle is not null && _tray is { ShowsTitleWithoutImage: true }));
 
     private static IPlatform? Platform => App.RunningPlatform ?? WindowHost.Ambient?.Platform ?? UIDispatcher.Current?.Platform;
 
@@ -249,15 +289,16 @@ public sealed class TrayIcon : IDisposable
             return;
         if (_icon is not { } source)
         {
+            bool wasShown = IsShown;
             _native.SetImage(null, default);
-            if (_hasImage)
-            {
-                _hasImage = false;
-                App.OnResidentChanged();
-            }
-
+            _hasImage = false;
+            _awaitingImage = false;
+            UpdateTitle();
+            ShownMayHaveChanged(wasShown);
             return;
         }
+
+        _awaitingImage = !_hasImage && _sentTitle is null;
 
         // Resumes on the UI thread whatever scope set the icon, and whether or not that scope lasts.
         Scope.Activation activation = Scope.EnterNone();
@@ -281,17 +322,43 @@ public sealed class TrayIcon : IDisposable
         }
         catch (Exception)
         {
-            return; // The icon keeps the image it has, if any.
+            decoded = null; // The icon keeps the image it has, if any.
         }
 
         if (load != _load || _disposed || _native is null)
             return;
-        _native.SetImage(decoded.Image, decoded.Size);
-        if (!_hasImage)
+        bool wasShown = IsShown;
+        if (decoded is not null)
         {
+            _native.SetImage(decoded.Image, decoded.Size);
             _hasImage = true;
-            App.OnResidentChanged();
         }
+
+        _awaitingImage = false;
+        UpdateTitle();
+        ShownMayHaveChanged(wasShown);
+    }
+
+    /// <summary>
+    /// Gives the platform the title, or none. A title waits while the first image of an icon not yet shown loads, so
+    /// that a system that shows a title alone does not show it first and the image after.
+    /// </summary>
+    private void UpdateTitle()
+    {
+        if (_disposed || _native is null)
+            return;
+        string? title = string.IsNullOrEmpty(_title) || _awaitingImage ? null : _title;
+        if (string.Equals(title, _sentTitle, StringComparison.Ordinal))
+            return;
+        _sentTitle = title;
+        _native.SetTitle(title);
+    }
+
+    /// <summary>Tells the application when the icon starts or stops being shown, which decides whether it keeps running.</summary>
+    private void ShownMayHaveChanged(bool wasShown)
+    {
+        if (IsShown != wasShown)
+            App.OnResidentChanged();
     }
 
     /// <summary>Reads the image and decodes it to fit <paramref name="box"/>, keeping its aspect ratio. Off the UI thread.</summary>

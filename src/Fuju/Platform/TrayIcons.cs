@@ -40,7 +40,15 @@ public interface IPlatformTrayIcons
     bool ShowsTrayIcons => true;
 
     /// <summary>
-    /// Creates an icon, not yet shown: the system shows it once it has an image (<see cref="IPlatformTrayIcon.SetImage"/>).
+    /// Whether the system shows an icon that has a title (<see cref="IPlatformTrayIcon.SetTitle"/>) and no image: the
+    /// title alone, as macOS shows a status item of text. <see langword="false"/> unless a platform says otherwise: the
+    /// icon is then shown only while it has an image.
+    /// </summary>
+    bool ShowsTitleWithoutImage => false;
+
+    /// <summary>
+    /// Creates an icon, not yet shown: the system shows it once it has an image (<see cref="IPlatformTrayIcon.SetImage"/>),
+    /// or a title where <see cref="ShowsTitleWithoutImage"/>.
     /// </summary>
     /// <param name="events">Receives the user's activations and choices, on the UI thread.</param>
     IPlatformTrayIcon CreateTrayIcon(ITrayIconEvents events);
@@ -54,8 +62,9 @@ public interface IPlatformTrayIcons
 public interface IPlatformTrayIcon : IDisposable
 {
     /// <summary>
-    /// Shows the icon with an image, or changes its image; <see langword="null"/> removes the icon from the system until
-    /// the next image, keeping its other settings.
+    /// Shows the icon with an image, or changes its image; <see langword="null"/> removes the image, keeping the icon's
+    /// other settings, and the icon with it until the next image, unless it has a title that the system shows alone
+    /// (<see cref="IPlatformTrayIcons.ShowsTitleWithoutImage"/>).
     /// </summary>
     /// <param name="image">
     /// The image's first frame is used: premultiplied RGBA at the size decoded, which covers
@@ -66,6 +75,16 @@ public interface IPlatformTrayIcon : IDisposable
 
     /// <summary>Sets the text the system shows when the pointer rests on the icon; <see langword="null"/> or empty for none.</summary>
     void SetToolTip(string? text);
+
+    /// <summary>
+    /// Sets the text the system shows beside the image in the tray (<see cref="TrayIcon.Title"/>); <see langword="null"/>
+    /// for none, never empty. Where <see cref="IPlatformTrayIcons.ShowsTitleWithoutImage"/>, an icon with a title and no
+    /// image shows the title alone. A platform whose system shows no text in its tray ignores it.
+    /// </summary>
+    /// <param name="text">The title, or <see langword="null"/> for none.</param>
+    void SetTitle(string? text)
+    {
+    }
 
     /// <summary>
     /// Sets the menu the icon opens; <see langword="null"/> for none. The platform reads titles, accelerators and
@@ -91,9 +110,10 @@ public interface IPlatformTrayIcon : IDisposable
     }
 
     /// <summary>
-    /// Whether the system shows the icon now that it has an image. <see langword="true"/> unless a platform says
-    /// otherwise; one whose desktop can stop showing icons by itself (Linux, when the panel that hosts them goes) reports
-    /// each change with <see cref="ITrayIconEvents.OnShownChanged"/>. Read only while the icon has an image.
+    /// Whether the system shows the icon now that it has an image (or a title shown alone). <see langword="true"/> unless
+    /// a platform says otherwise; one whose desktop can stop showing icons by itself (Linux, when the panel that hosts
+    /// them goes) reports each change with <see cref="ITrayIconEvents.OnShownChanged"/>. Read only while the icon has an
+    /// image, or a title where <see cref="IPlatformTrayIcons.ShowsTitleWithoutImage"/>.
     /// </summary>
     bool IsShown => true;
 }

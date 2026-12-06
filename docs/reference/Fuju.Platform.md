@@ -605,14 +605,15 @@ One icon in the system's tray, created by `IPlatformTrayIcons.CreateTrayIcon`.
 
 **Properties**
 
-- `bool IsShown { get; }`: Whether the system shows the icon now that it has an image. `true` unless a platform says otherwise; one whose desktop can stop showing icons by itself (Linux, when the panel that hosts them goes) reports each change with `ITrayIconEvents.OnShownChanged`. Read only while the icon has an image.
+- `bool IsShown { get; }`: Whether the system shows the icon now that it has an image (or a title shown alone). `true` unless a platform says otherwise; one whose desktop can stop showing icons by itself (Linux, when the panel that hosts them goes) reports each change with `ITrayIconEvents.OnShownChanged`. Read only while the icon has an image, or a title where `IPlatformTrayIcons.ShowsTitleWithoutImage`.
 
 **Methods**
 
 - `void SetActivates(bool activates)`: Whether `TrayIcon.Activated` is set; `false` until the first call. A system that lets an icon say that a click opens its menu (Linux's `ItemIsMenu`) says so for an icon with a menu and no action. Ignored where the system has no such setting.
-- `void SetImage(DecodedImage? image, Size size)`: Shows the icon with an image, or changes its image; `null` removes the icon from the system until the next image, keeping its other settings.
+- `void SetImage(DecodedImage? image, Size size)`: Shows the icon with an image, or changes its image; `null` removes the image, keeping the icon's other settings, and the icon with it until the next image, unless it has a title that the system shows alone (`IPlatformTrayIcons.ShowsTitleWithoutImage`).
 - `void SetMenu(MenuEntry[]? items)`: Sets the menu the icon opens; `null` for none. The platform reads titles, accelerators and structure during the call and reads the enabled, checked and selected state each time the menu opens.
 - `void SetTemplate(bool template)`: Whether the image is a template, which the system tints for the light or dark menu bar (macOS). A platform whose system has no such images ignores it.
+- `void SetTitle(string? text)`: Sets the text the system shows beside the image in the tray (`TrayIcon.Title`); `null` for none, never empty. Where `IPlatformTrayIcons.ShowsTitleWithoutImage`, an icon with a title and no image shows the title alone. A platform whose system shows no text in its tray ignores it.
 - `void SetToolTip(string? text)`: Sets the text the system shows when the pointer rests on the icon; `null` or empty for none.
 
 
@@ -625,12 +626,13 @@ Icons in the system's tray (`Fuju.TrayIcon`). A platform implements it alongside
 **Properties**
 
 - `PixelSize TrayIconPixelSize { get; }`: The size, in device pixels, the system shows a tray icon's image at: the core decodes the image to cover it. Read each time an image is decoded, and again after `ITrayIconEvents.OnIconSizeChanged`.
+- `bool ShowsTitleWithoutImage { get; }`: Whether the system shows an icon that has a title (`IPlatformTrayIcon.SetTitle`) and no image: the title alone, as macOS shows a status item of text. `false` unless a platform says otherwise: the icon is then shown only while it has an image.
 - `bool ShowsTrayIcons { get; }`: Whether the system shows tray icons now: `TrayIcon.IsSupported`. `true` unless a platform says otherwise; a platform whose desktop can gain or lose its tray while the application runs (Linux) answers for the moment it is asked.
 - `float TrayIconScale { get; }`: Device pixels per logical pixel where the tray shows: decides which high-DPI variant of an image file is read (`logo@2x.png`).
 
 **Methods**
 
-- `IPlatformTrayIcon CreateTrayIcon(ITrayIconEvents events)`: Creates an icon, not yet shown: the system shows it once it has an image (`IPlatformTrayIcon.SetImage`).
+- `IPlatformTrayIcon CreateTrayIcon(ITrayIconEvents events)`: Creates an icon, not yet shown: the system shows it once it has an image (`IPlatformTrayIcon.SetImage`), or a title where `IPlatformTrayIcons.ShowsTitleWithoutImage`.
 
 
 ## IPlatformUriLauncher

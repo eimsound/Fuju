@@ -143,6 +143,7 @@ public sealed class TrayIconTests
 
         (StatusNotifierItem item, _) = Shown(platform, tray);
         item.SetToolTip("Sync is idle");
+        item.SetTitle("3 uploads");
         string name = item.UniqueName!;
         Dictionary<string, object> all = GetAll(platform, tray, name, "/StatusNotifierItem", ItemInterface);
         Assert.AreEqual("ApplicationStatus", all["Category"]);
@@ -155,6 +156,8 @@ public sealed class TrayIconTests
         Assert.AreEqual(("", Array.Empty<Pixmap>().Length, "Sync is idle", ""), ToolTip(all["ToolTip"]));
         Assert.AreEqual("/NO_DBUSMENU", all["Menu"], "no menu, and none served");
         Assert.IsFalse((bool)all["ItemIsMenu"]);
+        Assert.AreEqual("3 uploads", all["XAyatanaLabel"], "the title, as the label GNOME's AppIndicator extension shows");
+        Assert.AreEqual("", all["XAyatanaLabelGuide"]);
 
         DBusMessage one = Wait(platform, tray.Call(name, "/StatusNotifierItem", Properties, "Get", "ss", b =>
         {
@@ -191,6 +194,7 @@ public sealed class TrayIconTests
             ["<interface name=\"org.kde.StatusNotifierItem\">", "<method name=\"Activate\">", "<method name=\"SecondaryActivate\">",
              "<method name=\"Scroll\">", "<method name=\"ProvideXdgActivationToken\">", "<property name=\"IconPixmap\" type=\"a(iiay)\"",
              "<property name=\"ToolTip\" type=\"(sa(iiay)ss)\"", "<property name=\"Menu\" type=\"o\"", "<signal name=\"NewIcon\"/>",
+             "<signal name=\"XAyatanaNewLabel\">",
              "<interface name=\"org.freedesktop.DBus.Properties\">", "<interface name=\"org.freedesktop.DBus.Introspectable\">"])
             StringAssert.Contains(xml, expected);
         Assert.IsFalse(xml.Contains("ContextMenu", StringComparison.Ordinal), "not served");
@@ -567,6 +571,14 @@ public sealed class TrayIconTests
         Assert.IsFalse((bool)HostView()["ItemIsMenu"], "an action now: the host's click activates");
         Assert.IsTrue(platform.Pump(() => tray.Items.Length == 1, 5000), "the item before it is gone");
         item.SetToolTip("Changed");
+        while (tray.Signals.TryDequeue(out _))
+        {
+        }
+        item.SetTitle(null);
+        ItemSignal? label = null;
+        Assert.IsTrue(platform.Pump(() => (label = tray.Signals.FirstOrDefault(s => s.Member == "XAyatanaNewLabel")) is not null, 5000));
+        DBusReader l = label!.Message.Reader();
+        Assert.AreEqual(("", ""), (l.String(), l.String()), "the label, none now, and the guide");
         Assert.IsTrue(platform.Pump(() => tray.View(item.UniqueName + "/StatusNotifierItem") is { } v && ToolTip(v["ToolTip"]).Item3 == "Changed", 5000),
             "the host still follows the item's signals");
 

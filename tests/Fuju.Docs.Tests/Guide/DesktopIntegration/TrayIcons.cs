@@ -43,6 +43,7 @@ public sealed partial class UploadStatus : Component
         return Button("Upload", () =>
         {
             Uploads++;
+            _tray.Title = Uploads.ToString(); // Beside the image: macOS, and GNOME with its AppIndicator extension.
             _tray.ToolTip = Uploads == 1 ? "1 upload" : $"{Uploads} uploads"; // Changes in place.
         });
     }

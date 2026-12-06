@@ -19,12 +19,13 @@ namespace Fuju.Apple.MacOS
 {
     /// <summary>
     /// A tray icon (<see cref="IPlatformTrayIcon"/>): a status item in the menu bar (<c>NSStatusItem</c>), with the image,
-    /// tool tip and menu on its button.
+    /// title, tool tip and menu on its button.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The status item exists while the icon has an image: it is created, at the end of the status items the system
-    /// orders, when the first image is set, and removed when the image is set to none or the icon is disposed. The
+    /// The status item exists while the icon has an image or a title: it is created, at the end of the status items the
+    /// system orders, when the first of them is set, and removed when both are none or the icon is disposed. The title
+    /// is the button's (<c>setTitle:</c>), drawn after the image (<c>NSImageLeading</c>), or alone (<c>NSNoImage</c>). The
     /// image is an <c>NSImage</c> of the decoded pixels whose size in points is the image's natural size, scaled down to
     /// <see cref="MaxHeight"/> points tall if it is taller; the pixels are decoded for the main screen's scale, so the
     /// image is sharp there. A template image (<c>setTemplate:</c>) is drawn by the system in the menu bar's colour.
@@ -49,6 +50,8 @@ namespace Fuju.Apple.MacOS
             internal static readonly nint SetImage = ObjC.Sel("setImage:"u8);
             internal static readonly nint SetImageScaling = ObjC.Sel("setImageScaling:"u8);
             internal static readonly nint SetToolTip = ObjC.Sel("setToolTip:"u8);
+            internal static readonly nint SetTitle = ObjC.Sel("setTitle:"u8);
+            internal static readonly nint SetImagePosition = ObjC.Sel("setImagePosition:"u8);
             internal static readonly nint SetAction = ObjC.Sel("setAction:"u8);
             internal static readonly nint SetTemplate = ObjC.Sel("setTemplate:"u8);
             internal static readonly nint MainScreen = ObjC.Sel("mainScreen"u8);
@@ -60,6 +63,15 @@ namespace Fuju.Apple.MacOS
 
         /// <summary><c>NSImageScaleProportionallyDown</c>.</summary>
         private const nuint ImageScaleProportionallyDown = 0;
+
+        /// <summary><c>NSNoImage</c>: the title alone.</summary>
+        internal const nuint NoImage = 0;
+
+        /// <summary><c>NSImageOnly</c>: the image alone.</summary>
+        internal const nuint ImageOnly = 1;
+
+        /// <summary><c>NSImageLeading</c>: the image, then the title.</summary>
+        internal const nuint ImageLeading = 7;
 
         /// <summary>
         /// The tallest image, in points.
@@ -87,6 +99,7 @@ namespace Fuju.Apple.MacOS
         private MacMenu? _menu;
         private nint _nsMenu;
         private string? _toolTip;
+        private string? _title;
         private bool _template;
         private bool _disposed;
 
@@ -148,8 +161,17 @@ namespace Fuju.Apple.MacOS
             {
                 if (image is null)
                 {
-                    RemoveItem();
                     ReleaseImage();
+                    if (_title is null)
+                    {
+                        RemoveItem();
+                    }
+                    else if (_item != 0)
+                    {
+                        Msg.Void(Button, Sel.SetImage, (nint)0);
+                        ApplyTitle();
+                    }
+
                     return;
                 }
 
@@ -159,9 +181,38 @@ namespace Fuju.Apple.MacOS
                 ReleaseImage();
                 _image = nsImage;
                 if (_item == 0)
+                {
                     CreateItem();
+                }
                 else
+                {
                     Msg.Void(Button, Sel.SetImage, _image);
+                    ApplyTitle();
+                }
+            }
+        }
+
+        /// <inheritdoc/>
+        public void SetTitle(string? text)
+        {
+            _title = string.IsNullOrEmpty(text) ? null : text;
+            if (_disposed)
+                return;
+            using (ObjC.AutoreleasePool())
+            {
+                if (_item == 0)
+                {
+                    if (_title is not null)
+                        CreateItem();
+                }
+                else if (_title is null && _image == 0)
+                {
+                    RemoveItem();
+                }
+                else
+                {
+                    ApplyTitle();
+                }
             }
         }
 
@@ -242,6 +293,7 @@ namespace Fuju.Apple.MacOS
             Msg.Void(button, Sel.SetImage, _image);
             Msg.Void(button, MacMenu.Sel.SetTarget, _target);
             Msg.Void(button, Sel.SetAction, Sel.Clicked);
+            ApplyTitle();
             ApplyToolTip();
             if (_nsMenu != 0)
                 Msg.Void(_item, Sel.SetMenu, _nsMenu);
@@ -266,6 +318,16 @@ namespace Fuju.Apple.MacOS
             Msg.Void(Button, Sel.SetToolTip, text);
             if (text != 0)
                 ObjC.Release(text);
+        }
+
+        /// <summary>Gives the button the title, or an empty one, and places the image beside it, alone or not at all.</summary>
+        private void ApplyTitle()
+        {
+            nint button = Button;
+            nint text = Foundation.NewString(_title ?? string.Empty); // The button's title is never nil.
+            Msg.Void(button, Sel.SetTitle, text);
+            ObjC.Release(text);
+            Msg.Void(button, Sel.SetImagePosition, _image == 0 ? NoImage : _title is null ? ImageOnly : ImageLeading);
         }
 
         private void ReleaseImage()
