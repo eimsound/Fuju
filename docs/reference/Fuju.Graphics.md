@@ -25,6 +25,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`LayerComposite`](#layercomposite) | Draws an offscreen layer's content back into the layer it was painted in: with one opacity for the whole group, optionally confined to a rounded shape, and optionally running a backdrop/effect chain over what is already behind it or its own content. All coordinates are in device pixels. Created by `Scene.PopLayer`. |
 | [`LayerEffectData`](#layereffectdata) | Describes one layer's effect chain inside a `Graphics.Scene`, with device-pixel metrics. |
 | [`LayerInfo`](#layerinfo) | A layer of a scene: content drawn into its own target and composited back by a `Graphics.LayerComposite`. |
+| [`LayerMask`](#layermask) | A path mask confining an offscreen layer's composite (see `LayerOptions.Mask`), rasterised alongside `Graphics.PathFill` into the frame's coverage texture (`Graphics.PathCoverageLayout`). CPU-only metadata. |
 | [`LayerOptions`](#layeroptions) | How a layer is composited back; the argument of `Scene.PushLayer`. Device pixels. |
 | [`MonoSprite`](#monosprite) | A rectangle textured with a single-channel coverage mask and tinted with one colour. All coordinates are in device pixels. |
 | [`NativeGraphicsApi`](#nativegraphicsapi) | Identifies the native GPU graphics API backing a window renderer. |
@@ -224,9 +225,13 @@ None that is public or protected.
 - `void FillPath(VectorPath path, Color color, Point origin = default, float scale = 1f)`: Fills a path whose point (0, 0) is at `origin`, scaled by `scale` logical pixels per unit.
 - `void FillRect(Rect bounds, Color color)`: Fills a rectangle with one colour.
 - `void FillRoundedRect(Rect bounds, CornerRadii cornerRadii, Color color)`: Fills a rectangle with rounded corners.
-- `void PopClip()`: Ends the innermost clip started by `CanvasContext.PushClip`.
+- `void PopClip()`: Ends the innermost clip started by `CanvasContext.PushClip` or its overloads.
 - `void PopLayer()`: Ends the innermost group started by `CanvasContext.PushLayer` or its overloads.
+- `void PushClip(IShape shape)`: Confines what is drawn until the matching `CanvasContext.PopClip` to an `Fuju.IShape` sized to the content box.
+- `void PushClip(IShape shape, Rect bounds)`: Confines what is drawn until the matching `CanvasContext.PopClip` to an `Fuju.IShape` resolved within `bounds`.
+- `void PushClip(PathBuilder path)`: Confines what is drawn until the matching `CanvasContext.PopClip` to a shape built in a builder from `CanvasContext.NewPath`, in logical pixels.
 - `void PushClip(Rect bounds, CornerRadii cornerRadii = default)`: Confines what is drawn until the matching `CanvasContext.PopClip` to a rectangle, rounded or not, inside the current clip. Clips the callback leaves open are closed after it.
+- `void PushClip(VectorPath path, Point origin = default, float scale = 1f)`: Confines what is drawn until the matching `CanvasContext.PopClip` to a `Fuju.VectorPath` whose point (0, 0) is at `origin`, scaled by `scale` logical pixels per unit.
 - `void PushLayer(Rect bounds, CornerRadii cornerRadii, EffectPass pass, ReadOnlySpan<Vector4> parameters = default, float opacity = 1f)`: Starts a shaped layer executing one 2D effect pass until the matching `CanvasContext.PopLayer`.
 - `void PushLayer(Rect bounds, CornerRadii cornerRadii, ReadOnlySpan<EffectPass> passes, ReadOnlySpan<Vector4> parameters = default, float opacity = 1f)`: Starts a shaped layer executing a 2D effect chain until the matching `CanvasContext.PopLayer`.
 - `void PushLayer(Rect bounds, CornerRadii cornerRadii, float opacity = 1f)`: Starts a shaped layer confined to a rounded rectangle and composited at `opacity`.
@@ -526,10 +531,11 @@ Receives what a window paints as drawing commands grouped by node, instead of a 
 - `void EndNode()`: Ends the node started by `IPaintSink.BeginNode`.
 - `void FillQuad(Rect bounds, Color background, Color borderColor, Edges borderWidths, CornerRadii cornerRadii)`: Fills a rectangle with optional border and rounded corners.
 - `void PlaceTextField(IPlatformNativeTextField field, Rect bounds)`: Places a native text field (`Platform.IPlatformNativeTextField`) here in the paint order, filling `bounds`.
-- `void PopClip()`: Ends the clip started by the innermost `IPaintSink.PushClip`.
+- `void PopClip()`: Ends the clip started by the innermost `IPaintSink.PushClip` overload.
 - `void PopLayer()`: Ends the layer started by the innermost `IPaintSink.PushLayer`.
 - `void PopTransform()`: Ends the transform started by the innermost `IPaintSink.PushTransform`.
 - `void PushClip(Rect bounds, CornerRadii cornerRadii)`: Confines subsequent drawing inside the current node to a rounded rectangle.
+- `void PushClip(in PaintPath path)`: Confines subsequent drawing inside the current node to a vector path.
 - `void PushLayer(in PaintLayer layer)`: Starts an isolated compositing layer.
 - `void PushTransform(in PaintTransform transform)`: Applies a shown translation and scale around a pivot point.
 
@@ -580,18 +586,19 @@ Draws an offscreen layer's content back into the layer it was painted in: with o
 - `Rect ContentBounds`: The bounds of the layer's content, on whole device pixels. A renderer may make the layer's texture smaller by intersecting this with the target it is composited into.
 - `const uint BackdropFlag = 2`: Flag: the composite reads the enclosing layer's backdrop.
 - `const uint EffectFlag = 4`: Flag: the composite executes an effect chain in `Scene.LayerEffects`.
+- `const uint PathMaskFlag = 8`: Flag: the composite is masked by its layer's `LayerInfo.Mask` coverage.
 - `const uint ShapeFlag = 1`: Flag: `LayerComposite.Bounds` and `LayerComposite.CornerRadii` are a shape the result is confined to.
 - `float BackdropReach`: Total device-pixel margin outside `LayerComposite.Bounds` read from the backdrop, when `LayerComposite.BackdropFlag` is set.
 - `float Opacity`: The opacity applied to the whole group, from 0 to 1.
 - `uint Clip`: Index into the scene's clip table. Zero means not clipped.
 - `uint Effect`: One-based index into `Scene.LayerEffects` for the layer's effect chain, or zero for none.
-- `uint Flags`: `LayerComposite.ShapeFlag`, `LayerComposite.BackdropFlag` and `LayerComposite.EffectFlag`.
+- `uint Flags`: `LayerComposite.ShapeFlag`, `LayerComposite.BackdropFlag`, `LayerComposite.EffectFlag` and `LayerComposite.PathMaskFlag`.
 - `uint Order`: The draw order. Assigned by the scene.
 - `uint Source`: The index in `Scene.Layers` of the layer whose content this draws.
 
 **Properties**
 
-- `Rect PaintBounds { get; }`: The rectangle the composite reads or writes: `LayerComposite.Bounds`, grown by `LayerComposite.BackdropReach` when it reads its backdrop.
+- `Rect PaintBounds { get; }`: The rectangle the composite reads or writes: `LayerComposite.Bounds` (expanded to whole pixels when `LayerComposite.PathMaskFlag` is set), grown by `LayerComposite.BackdropReach` when it reads its backdrop.
 
 
 ## LayerEffectData
@@ -647,6 +654,7 @@ A layer of a scene: content drawn into its own target and composited back by a `
 - `int BatchStart { get; init; }`: The index of its first batch in `Scene.Batches`.
 - `int Composite { get; init; }`: The index of its composite in `Scene.LayerComposites`; -1 for layer zero and for a layer that is not drawn.
 - `int Parent { get; init; }`: The layer this one is composited into; zero for layer zero.
+- `uint Mask { get; init; }`: One-based index into `Scene.LayerMasks` for this layer's path clip mask, or zero for none.
 
 **Methods**
 
@@ -658,6 +666,23 @@ A layer of a scene: content drawn into its own target and composited back by a `
 
 - `static bool operator !=(LayerInfo left, LayerInfo right)`: Whether two descriptions differ.
 - `static bool operator ==(LayerInfo left, LayerInfo right)`: Whether two descriptions are equal.
+
+
+## LayerMask
+
+`struct LayerMask`
+
+A path mask confining an offscreen layer's composite (see `LayerOptions.Mask`), rasterised alongside `Graphics.PathFill` into the frame's coverage texture (`Graphics.PathCoverageLayout`). CPU-only metadata.
+
+**Fields**
+
+- `DrawTransform Transform`: The transform mapping painted pixels to target pixels when composited under a `Graphics.DrawTransform`.
+- `Rect Bounds`: The tight bounds of the mask's triangles, in painted device pixels before `LayerMask.Transform`.
+- `Rect VisibleClip`: The composite's clip bounds in target pixels, filled when the layer's composite is emitted.
+- `bool IsEmitted`: Whether this layer emitted a `Graphics.LayerComposite` and therefore needs coverage rasterised.
+- `uint PieceCount`: The number of pieces in `Scene.PathPieces`.
+- `uint PieceStart`: Index of the first piece in `Scene.PathPieces`.
+- `uint VertexStart`: Index of the first vertex in `Scene.PathVertices`.
 
 
 ## LayerOptions
@@ -673,6 +698,7 @@ How a layer is composited back; the argument of `Scene.PushLayer`. Device pixels
 - `float Opacity`: The opacity applied to the whole group, from 0 to 1.
 - `uint Clip`: The clip the composite is drawn with: an index in the scene's clip table, zero for none.
 - `uint Effect`: One-based index into `Scene.LayerEffects`, or zero for a plain opacity/shape layer.
+- `uint Mask`: One-based index into `Scene.LayerMasks` for an arbitrary path clip mask, or zero for none.
 
 
 ## MonoSprite
@@ -797,7 +823,12 @@ None that is public or protected.
 - `PaintContext.TransformState PushAlignedVerticalCenter(float logicalHeight, bool subpixel)`: Translates vertically so that `logicalHeight`'s logical centre aligns with the snapped vertical centre of a `PaintContext.SnapRect` of that height at the current origin, and optionally enables subpixel quad emission. Undo with `PaintContext.PopTransform`.
 - `PaintContext.TransformState PushTransform(float translateX, float translateY, float scale, float pivotX, float pivotY, bool subpixel = false)`: Applies a paint-time transform to what follows, for styling: a translation, then a uniform scale about a pivot, both in the current node's logical coordinates. Undo with `PaintContext.PopTransform`. Opacity is not part of it: it is a layer (`PaintContext.PushLayer`).
 - `PaintContext.TransformState PushTransform(float translateX, float translateY, float scale, float pivotX, float pivotY, float shownTranslateX, float shownTranslateY, float shownScale)`: Applies a transform that is painted at one value and shown at another, for a translation or scale that animates: what follows is painted (laid out, snapped, rasterised) with `translateX`, `translateY` and `scale`, as `PaintContext.PushTransform` does, and drawn by the renderer moved and scaled to the shown values. The scene records it as a transform of the next node's range, so that what that range painted replays under any shown value without being painted again. The pivot is in the current node's logical coordinates. Undo with `PaintContext.PopTransform`, after the node's range ends.
+- `bool PushClip(IShape shape, Size size, bool rightToLeft = false)`: Confines what follows to a resolved `Fuju.IShape` for `size`, intersected with the current clip.
+- `bool PushClip(PathBuilder path, Point origin = default, float scale = 1f)`: Confines what follows to what a `Fuju.PathBuilder` holds now, intersected with the current clip, without creating a `Fuju.VectorPath`: for a clip path rebuilt every frame.
+- `bool PushClip(PathBuilder path, Point origin, float scale, bool snap)`: Confines what follows to what a `Fuju.PathBuilder` holds now, optionally snapping its origin to a whole device pixel.
 - `bool PushClip(Rect bounds, CornerRadii cornerRadii)`: Confines what follows to a rectangle, intersected with the current clip.
+- `bool PushClip(VectorPath path, Point origin = default, float scale = 1f)`: Confines what follows to an arbitrary `Fuju.VectorPath`, intersected with the current clip.
+- `bool PushClip(VectorPath path, Point origin, float scale, bool snap)`: Confines what follows to an arbitrary `Fuju.VectorPath`, optionally snapping its origin to a whole device pixel.
 - `bool PushSubpixel(bool subpixel)`: Enables or disables subpixel quad emission without integer snapping, returning the previous flag.
 - `bool Supports(EffectShader shader)`: Returns whether this context's renderer supports compiling and executing `shader`. When `false`, layers using the shader fall back to built-in passes or omit it.
 - `void DrawExternalTexture(ExternalTexture texture, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1f, bool nearest = false)`: Draws an external zero-copy GPU texture scaled into a rectangle, optionally rounded and translucent.
@@ -817,7 +848,7 @@ None that is public or protected.
 - `void FillQuad(Rect bounds, Color background, Color borderColor, Edges borderWidths, CornerRadii cornerRadii)`: Fills a rectangle with optional border and rounded corners. Nothing is emitted if both the fill and the border are invisible.
 - `void FillRect(Rect bounds, Color color)`: Fills a rectangle with one colour.
 - `void FillRectKeepingPlace(Rect bounds, Color color)`: Fills a rectangle with one colour, emitting it even fully transparent: for something that shows and hides from frame to frame (a caret), whose paint then keeps its shape and is patched in place (PaintContext.Patch.cs).
-- `void PopClip()`: Ends what the last `PaintContext.PushClip` that returned `true` confined.
+- `void PopClip()`: Ends what the last `PaintContext.PushClip` or path clip overload that returned `true` confined.
 - `void PopLayer()`: Ends the innermost open layer, started by `PaintContext.PushLayer` or `PaintContext.PushLayer`, and composites it.
 - `void PopSubpixel(bool previous)`: Restores the subpixel emission flag returned by `PaintContext.PushSubpixel`.
 - `void PopTransform(in PaintContext.TransformState saved)`: Restores the transform saved by `PaintContext.PushTransform`.
@@ -1073,14 +1104,17 @@ What a renderer needs to draw a scene's paths (see `Graphics.PathFill`) into tex
 - `ReadOnlySpan<PathColorDraw> ColorDraws { get; }`: The draws of the colour pass, those of each colour path in order, layer by layer.
 - `ReadOnlySpan<PathCoverageDraw> Draws { get; }`: The draws of the coverage pass, one per piece of every path filled with one colour and per silhouette of a shadow, layer by layer.
 - `ReadOnlySpan<PathPaintUniforms> Uniforms { get; }`: What the fragments of `PathCoverageLayout.BlurDraws` and `PathCoverageLayout.ColorDraws` read (their `Uniforms`).
+- `ReadOnlySpan<Point> MaskOffsets { get; }`: The offset of each layer mask of `Scene.LayerMasks`, in its order; zero for one left out.
 - `ReadOnlySpan<Point> Offsets { get; }`: The offset of each path of `Scene.PathFills`, in its order; zero for one left out.
 - `ReadOnlySpan<Point> Vertices { get; }`: The points of every draw's triangles, in texels of the coverage texture.
 - `ReadOnlySpan<bool> Colors { get; }`: Whether a path of `Scene.PathFills` is a colour path, held by the colour texture.
 - `ReadOnlySpan<int> Layers { get; }`: The layer of the coverage texture each path of `Scene.PathFills` is in, in its order.
+- `ReadOnlySpan<int> MaskLayers { get; }`: The layer of the coverage texture each layer mask of `Scene.LayerMasks` is in, in its order; `-1` for one left out.
 - `int BlurLayerCount { get; }`: The number of layers the blur texture must have, at least; zero when no shadow is drawn.
 - `int ColorLayerCount { get; }`: The number of layers the colour texture must have, at least; zero when no colour path is drawn.
 - `int Height { get; }`: The height the coverage texture must have, at least: what the rectangles of its fullest layer take.
 - `int LayerCount { get; }`: The number of layers the coverage texture must have, at least; zero when no path is drawn.
+- `int MaskCount { get; }`: The number of layer masks laid out: every mask of `Scene.LayerMasks`.
 - `int PathCount { get; }`: The number of paths laid out: every path of the scene.
 - `int Width { get; }`: The width the coverage texture must have: a power of two.
 
@@ -1307,6 +1341,7 @@ One frame's worth of primitives, in the form a renderer consumes.
 - `ReadOnlySpan<LayerComposite> LayerComposites { get; }`: The layer composites, sorted by draw order once `Scene.Finish` has run.
 - `ReadOnlySpan<LayerEffectData> LayerEffects { get; }`: The layer effect chains referenced by `LayerComposite.Effect` (1-based indices).
 - `ReadOnlySpan<LayerInfo> Layers { get; }`: The layers, layer zero first. Valid once `Scene.Finish` has run; a scene without layers has exactly one, holding every batch.
+- `ReadOnlySpan<LayerMask> LayerMasks { get; }`: The layer path masks referenced by `LayerOptions.Mask` and `LayerInfo.Mask` (1-based indices).
 - `ReadOnlySpan<MonoSprite> MonoSprites { get; }`: The monochrome sprites, sorted by draw order once `Scene.Finish` has run.
 - `ReadOnlySpan<PathFill> PathFills { get; }`: The filled paths, sorted by draw order once `Scene.Finish` has run.
 - `ReadOnlySpan<PathPaint> PathPaints { get; }`: The paints of the pieces of colour paths (`PathFill.PaintStart`).

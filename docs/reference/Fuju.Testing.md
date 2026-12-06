@@ -256,6 +256,7 @@ A paint sink that keeps what each node painted, for tests of a window that paint
 - `void PopLayer()`: (Inherited documentation.)
 - `void PopTransform()`: (Inherited documentation.)
 - `void PushClip(Rect bounds, CornerRadii cornerRadii)`: (Inherited documentation.)
+- `void PushClip(in PaintPath path)`: (Inherited documentation.)
 - `void PushLayer(in PaintLayer layer)`: (Inherited documentation.)
 - `void PushTransform(in PaintTransform transform)`: (Inherited documentation.)
 

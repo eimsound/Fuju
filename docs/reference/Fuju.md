@@ -65,6 +65,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`IOSBlurStyle`](#iosblurstyle) | `UIBlurEffectStyle`'s system materials, by Apple's names and values (iOS 27 SDK, `UIBlurEffect.h`): the styles that adapt to light and dark, from the thinnest to the thickest. The traditional styles and the always-light and always-dark variants are left out: the material takes the content's theme. |
 | [`IOSGlassStyle`](#iosglassstyle) | `UIGlassEffectStyle`. |
 | [`ISelectionParticipant`](#iselectionparticipant) | Content of a node of one's own that takes part in the selection of the `Fuju.SelectionArea` around it, as text does: an image, a formula, a chart with a caption. Attach it with `.SelectionParticipant(participant)`. |
+| [`IShape`](#ishape) | A zero-allocation geometric shape description that resolves into a `Fuju.ShapeOutline` for a bounding size and layout direction. |
 | [`IconNode`](#iconnode) | A vector icon: a `Fuju.VectorPath` filled with one colour or its own embedded colours and gradients. Created with `UI.Icon`. |
 | [`ImageLoadState`](#imageloadstate) | Where an image node is in loading its source. |
 | [`ImageNode`](#imagenode) | An image: a raster or SVG `ImageNode.ImageSource`, loaded off the UI thread and drawn at the size shown. Created with `UI.Image`. |
@@ -159,6 +160,9 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`SelectionMovement`](#selectionmovement) | How far a keyboard movement goes inside a `Fuju.ISelectionParticipant`. |
 | [`SelectionPart`](#selectionpart) | The part of a selection that lies inside a container that supplies its own content (`.SelectionContent(...)`): whether its whole subtree is selected, and otherwise the first and the last selected participants with their positions. |
 | [`Setting<T>`](#settingt) | One of the application's settings (see `Fuju.AppSettings`): a typed value kept across runs, tracked. |
+| [`ShapeOutline`](#shapeoutline) | The resolved geometry produced by an `Fuju.IShape` for a layout box: either an analytic rounded rectangle, an immutable `Fuju.VectorPath`, or contours written into a caller-supplied `Fuju.PathBuilder`. |
+| [`ShapeOutlineKind`](#shapeoutlinekind) | The kind of geometry held by a resolved `Fuju.ShapeOutline`. |
+| [`Shapes`](#shapes) | Built-in `Fuju.IShape` implementations for rectangles, circles, capsules and vector paths. |
 | [`ShowNode`](#shownode) | Creates a subtree while a condition holds and destroys it when the condition stops holding. Created with `UI.Show`. |
 | [`Signal<T>`](#signalt) | A single tracked value as an object of its own, for the cases where one piece of state has to be passed around. State normally lives in properties of an `Fuju.Observable`. |
 | [`Size`](#size) | A width and a height. |
@@ -1633,6 +1637,17 @@ Content of a node of one's own that takes part in the selection of the `Fuju.Sel
 - `void SetSelection(int start, int end)`: Which part is selected now, from `start` to `end`; equal when none is.
 
 
+## IShape
+
+`interface IShape`
+
+A zero-allocation geometric shape description that resolves into a `Fuju.ShapeOutline` for a bounding size and layout direction.
+
+**Methods**
+
+- `ShapeOutline Outline(Size size, bool rightToLeft, PathBuilder path)`: Resolves the shape for a box of `size`.
+
+
 ## IconNode
 
 `sealed class IconNode : Node`
@@ -2540,7 +2555,7 @@ Marks the fixed-value form of a modifier. The source generator adds the two othe
 
 Accessibility modifiers: what a node is to assistive technologies (screen readers, voice control, switch access). The built-in controls need none of them: their behaviours say what they are.
 
-411 members, not listed here; see the XML documentation.
+418 members, not listed here; see the XML documentation.
 
 ## NamedKey
 
@@ -2655,6 +2670,7 @@ An element of the interface tree. A node is created once and lives as long as it
 - `Color BorderColor { get; set; }`: The colour of the border, as last set as a fixed value (a token reads as transparent).
 - `CornerRadii CornerRadii { get; set; }`: The radii of the background's and border's corners, and of the clip if the node clips, as last set as values: physical corners. Radii set in start/end terms (`Fuju.RelativeCornerRadii`) read as they resolve in the node's direction; setting this property makes them physical.
 - `ISemanticBehaviour? SemanticBehaviour { get; set; }`: The behaviour that makes the node a control for assistive technology: the one `.Checkable`, `.Selectable`, `.Adjustable` and the others attach, or a control's own. It describes the node after the node describes itself and acts for it when the node's own handling leaves a request; setting it replaces the one before. What a tooltip, a flyout or a menu adds is not kept here: see `Node.AddSemanticBehaviour`.
+- `IShape? ClipShape { get; set; }`: An arbitrary geometric clip applied to this node's background, border, content and descendants (leaving outer shadows and focus rings unclipped) and to pointer hit testing. `null` draws unclipped.
 - `Insets BorderWidths { get; set; }`: The border width on each side, in direction-relative terms (the start width is on the left in left-to-right layout, on the right in right-to-left layout). The border is drawn inside the node's bounds and takes no layout space.
 - `Insets ContentPadding { get; set; }`: Space between the node's edges and its content, in direction-relative terms: the start inset is on the left in left-to-right layout and on the right in right-to-left layout.
 - `LayoutDirection FlowDirection { get; set; }`: The direction set on this node for itself and its subtree, or `LayoutDirection.Inherit` (the default) to follow the parent.
@@ -3774,6 +3790,76 @@ None that is public or protected.
 **Methods**
 
 - `void Reset()`: Forgets the stored value: the setting goes back to `Setting`.
+
+
+## ShapeOutline
+
+`readonly struct ShapeOutline : IEquatable<ShapeOutline>`
+
+The resolved geometry produced by an `Fuju.IShape` for a layout box: either an analytic rounded rectangle, an immutable `Fuju.VectorPath`, or contours written into a caller-supplied `Fuju.PathBuilder`.
+
+**Properties**
+
+- `CornerRadii CornerRadii { get; }`: For `ShapeOutlineKind.RoundedRect`, the physical corner radii.
+- `Point Origin { get; }`: Where the path's origin `(0, 0)` maps in local logical coordinates.
+- `Rect Bounds { get; }`: For `ShapeOutlineKind.RoundedRect`, the rectangle in local logical coordinates.
+- `ShapeOutlineKind Kind { get; }`: What kind of geometry describes this outline.
+- `VectorPath? Path { get; }`: For `ShapeOutlineKind.VectorPath`, the path.
+- `float MirrorAxis { get; }`: The vertical line in path units about which x is mirrored, or `Single.NaN` when unmirrored.
+- `float Scale { get; }`: Logical pixels per path unit.
+- `static ShapeOutline Empty { get; }`: An empty outline that covers no area.
+
+**Methods**
+
+- `bool Equals(ShapeOutline other)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+- `static ShapeOutline FromBuilder(Point origin = default, float scale = 1f)`: An outline backed by the contours written into the `Fuju.PathBuilder` passed to `IShape.Outline`.
+- `static ShapeOutline FromPath(VectorPath path, Point origin = default, float scale = 1f, float mirrorAxis = float.NaN)`: An outline backed by an immutable `Fuju.VectorPath`.
+- `static ShapeOutline Rectangle(Rect bounds)`: A plain rectangular outline with sharp corners.
+- `static ShapeOutline RoundedRect(Rect bounds, CornerRadii cornerRadii)`: An analytic rounded-rectangle outline.
+
+**Operators**
+
+- `static bool operator !=(ShapeOutline left, ShapeOutline right)`: Whether two shape outlines differ.
+- `static bool operator ==(ShapeOutline left, ShapeOutline right)`: Whether two shape outlines are equal.
+
+
+## ShapeOutlineKind
+
+`enum ShapeOutlineKind : byte`
+
+The kind of geometry held by a resolved `Fuju.ShapeOutline`.
+
+**Fields**
+
+- `Empty = 0`: An empty shape that covers no area.
+- `PathBuilder = 3`: Contours written into the caller-supplied `Fuju.PathBuilder` passed to `IShape.Outline`.
+- `RoundedRect = 1`: An axis-aligned rectangle with optional rounded corners, handled on the fast analytic path.
+- `VectorPath = 2`: An immutable `Fuju.VectorPath` placed in local coordinates.
+
+
+## Shapes
+
+`static class Shapes`
+
+Built-in `Fuju.IShape` implementations for rectangles, circles, capsules and vector paths.
+
+**Properties**
+
+- `static IShape Capsule { get; }`: A pill / stadium shape covering the bounding rectangle with fully rounded ends.
+- `static IShape Circle { get; }`: The largest circle centred within the bounding rectangle.
+- `static IShape Rectangle { get; }`: The full bounding rectangle with square corners.
+
+**Methods**
+
+- `static IShape Custom(Action<PathBuilder, Size, bool> build)`: A shape whose contours are built into a reused `Fuju.PathBuilder` for the box size and layout direction.
+- `static IShape Custom(Action<PathBuilder, Size> build)`: A shape whose contours are built into a reused `Fuju.PathBuilder` for the box size.
+- `static IShape FittedPath(VectorPath path)`: A `Fuju.VectorPath` whose `VectorPath.ViewBox` scales uniformly and centres inside the node, mirroring horizontally in right-to-left layout when `VectorPath.MirroredWhenRightToLeft` is set.
+- `static IShape Path(VectorPath path, Point origin = default, float scale = 1f)`: A fixed `Fuju.VectorPath` placed in logical coordinates (`1` path unit = `1` logical pixel by default).
+- `static IShape RoundedRect(CornerRadii radii)`: A rectangle with physical per-corner radii.
+- `static IShape RoundedRect(RelativeCornerRadii radii)`: A rectangle with direction-relative corners that mirror in right-to-left layout.
+- `static IShape RoundedRect(float radius)`: A rectangle with every corner rounded by `radius`.
 
 
 ## ShowNode
@@ -5170,6 +5256,7 @@ None that is public or protected.
 - `VectorPath WithFillRule(FillRule fillRule)`: The same geometry with another fill rule.
 - `VectorPath WithMirroredWhenRightToLeft(bool mirrored = true)`: The same geometry with `VectorPath.MirroredWhenRightToLeft` set as given. Shares the geometry and its cached rasterisations.
 - `VectorPath WithViewBox(Rect viewBox)`: The same geometry with a different `VectorPath.ViewBox`. Shares the geometry and its cached rasterisations.
+- `bool Contains(Point point)`: Whether a point in path units lies inside the path's fill.
 - `bool Equals(VectorPath? other)`: Whether two paths have the same geometry, view box and mirroring.
 - `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)

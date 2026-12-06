@@ -15,11 +15,11 @@ It covers the assemblies an application uses directly: `Fuju` (the core), `Fuju.
 
 | Namespace | Assembly | Types |
 |---|---|---:|
-| [`Fuju`](Fuju.md) | Fuju, Fuju.Icons.Fluent | 222 |
+| [`Fuju`](Fuju.md) | Fuju, Fuju.Icons.Fluent | 226 |
 | [`Fuju.Accessibility`](Fuju.Accessibility.md) | Fuju | 9 |
 | [`Fuju.Animation`](Fuju.Animation.md) | Fuju | 11 |
 | [`Fuju.Fluent`](Fuju.Fluent.md) | Fuju.Fluent | 133 |
-| [`Fuju.Graphics`](Fuju.Graphics.md) | Fuju | 62 |
+| [`Fuju.Graphics`](Fuju.Graphics.md) | Fuju | 63 |
 | [`Fuju.Imaging`](Fuju.Imaging.md) | Fuju | 15 |
 | [`Fuju.Input`](Fuju.Input.md) | Fuju | 11 |
 | [`Fuju.Platform`](Fuju.Platform.md) | Fuju | 69 |
