@@ -482,8 +482,8 @@ input. A platform without AccessKit (the web, later) reads the same tree through
 
 ### Optional members
 
-Members added after the first platform have default implementations, so a platform can be brought up without them
-(`TheDefaultsLetAPlatformIgnoreTheNewMembers`). The defaults and who leaves them:
+Members added after the first platform have default implementations, so a platform can be brought up without them.
+The defaults and who leaves them:
 
 | Member | Default | Left at the default by |
 |---|---|---|
