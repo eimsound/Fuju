@@ -8,7 +8,7 @@ namespace Fuju.Platform;
 /// <remarks>
 /// <para>
 /// macOS implements it with the screen's menu bar: the application menu the platform creates comes first, then one
-/// menu for each <see cref="MenuBarItem"/>. Windows and Linux do not implement it, and
+/// menu for each <see cref="MenuBarItem"/>. The other platforms do not implement it, and
 /// <see cref="SystemMenuBar.Set(MenuBarItem[])"/> does nothing there.
 /// </para>
 /// <para>

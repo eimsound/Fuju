@@ -824,7 +824,7 @@ internal static unsafe class MacClasses
     {
         try
         {
-            // Button numbers above 2 (extra mouse buttons) have no PointerButton yet.
+            // Button numbers above 2 (extra mouse buttons) have no PointerButton and are not reported.
             if (Msg.Int(ev, AppKit.Sel.ButtonNumber) == 2)
                 WindowOfView(self)?.OnPointer(ev, kind, PointerButton.Middle);
         }

@@ -14,14 +14,15 @@ namespace Fuju.Platform;
 /// creates nothing for it either: it answers the system's first question for the window (macOS's
 /// <c>accessibilityChildren</c>, Windows's <c>WM_GETOBJECT</c>, AT-SPI's activation) by activating the tree, which
 /// builds it from the current layout, and from then on the core keeps it current and calls
-/// <see cref="IPlatformAccessibility.TreeChanged"/> after any frame that changed it, and when focus moves.
+/// <see cref="IPlatformAccessibility.TreeChanged"/> after any frame that changed it, and when focus moves. The web
+/// platform, which no system asks, activates the tree when it connects it.
 /// </para>
 /// <para>
-/// <b>AccessKit.</b> The desktop platforms connect through AccessKit's adapters (in Fuju's native library). For
-/// them the tree provides the callbacks AccessKit's C interface takes, as function pointers whose user data is
-/// <see cref="AccessKitUserData"/>; they turn the tree into AccessKit's tree updates and AccessKit's action requests
-/// into <see cref="Perform"/>. A platform without AccessKit (the web, later: a parallel DOM) reads the same tree
-/// through the neutral members instead; nothing in the tree depends on AccessKit.
+/// <b>AccessKit.</b> macOS, Windows, Linux, iOS and Android connect through AccessKit's adapters (in Fuju's native
+/// library). For them the tree provides the callbacks AccessKit's C interface takes, as function pointers whose user
+/// data is <see cref="AccessKitUserData"/>; they turn the tree into AccessKit's tree updates and AccessKit's action
+/// requests into <see cref="Perform"/>. A platform without AccessKit (the web, which mirrors the tree in a hidden DOM
+/// tree) reads the same tree through the neutral members instead; nothing in the tree depends on AccessKit.
 /// </para>
 /// <para>
 /// <b>Threads.</b> Every member is for the UI thread except <see cref="RequestActivation"/>, <see cref="Deactivate"/>
@@ -30,7 +31,7 @@ namespace Fuju.Platform;
 /// <para>
 /// <b>Coordinates</b> are logical pixels from the top-left corner of the window's content, multiplied by
 /// <see cref="CoordinateScale"/>, the window's scale: UI Automation on Windows works in physical pixels of the client
-/// area, and AccessKit's adapters on macOS and Linux take physical pixels too.
+/// area, and AccessKit's adapters on macOS, Linux, iOS and Android are given physical pixels too.
 /// </para>
 /// </remarks>
 public abstract unsafe class AccessibilityTree

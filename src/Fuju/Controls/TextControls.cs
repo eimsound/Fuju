@@ -67,8 +67,8 @@ public static partial class UI
     /// <remarks>
     /// Its frame is WinUI's <c>TextBox</c>: <see cref="TextFieldPresenter.Field"/>, 32 px tall at the body size. It takes
     /// focus by click or <c>Tab</c> (which selects all), and edits with the platform's keys (on macOS the system's key
-    /// bindings, through <c>interpretKeyEvents:</c>; elsewhere the Windows text box keys), the clipboard and the input
-    /// method. <c>Enter</c> inserts nothing and goes on to the ancestors' handlers. Pasted line breaks become spaces.
+    /// bindings, through <c>interpretKeyEvents:</c>; on iOS and on the web on Apple systems the macOS text keys;
+    /// elsewhere the Windows text box keys), the clipboard and the input method. <c>Enter</c> inserts nothing and goes on to the ancestors' handlers. Pasted line breaks become spaces.
     /// </remarks>
     public static TextEditorNode TextField(Func<string> text, Action<string> onChanged) => Bind(CreateField(multiline: false, password: false), text, onChanged);
 

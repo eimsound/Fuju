@@ -47,10 +47,11 @@
 
     After Publish, FujuPackage runs the targets the platform's build file lists in FujuPackageDependsOn
     (Fuju.Apple: the .app bundle and its archive; Fuju.Windows: the executable with its resources and an
-    archive; Fuju.Linux: a tarball with the executable, desktop entry, metainfo and icons, and a Flatpak manifest)
-    and prints where the artefact is. A platform without packaging stops with an error naming it.
+    archive; Fuju.Linux: a tarball with the executable, desktop entry, metainfo and icons, and a Flatpak manifest;
+    Fuju.Web: the static site and its archive) and prints where the artefact is. A platform without packaging (iOS
+    and Android, whose workloads' own publishing makes the application) stops with an error naming it.
 
-    For a new platform (the web), its package's build file appends its target, as Fuju.Linux does:
+    A platform package appends its target in its build file, as Fuju.Linux does:
 
       <PropertyGroup>
         <FujuPackageDependsOn>$(FujuPackageDependsOn);FujuPackageLinux</FujuPackageDependsOn>
@@ -155,7 +156,7 @@
 
   <Target Name="_FujuCheckPackagePlatform">
     <Error Condition="'$(FujuPackageDependsOn)' == ''"
-           Text="FujuPackage: the platform package of this build ($(RuntimeIdentifier)) does not package applications yet." />
+           Text="FujuPackage: the platform package of this build ($(RuntimeIdentifier)) does not package applications: on iOS and Android the workload's own publishing makes the application." />
     <Error Condition="'$(PublishAot)' != 'true' and '$(RuntimeIdentifier)' != 'browser-wasm'"
            Text="FujuPackage packages Native AOT executables; set PublishAot to true." />
   </Target>

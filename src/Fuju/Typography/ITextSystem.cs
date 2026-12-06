@@ -334,7 +334,7 @@ public interface ITextSystem
     /// Placement is <see cref="RasterizeGlyph"/>'s. The core draws a colour glyph in its own colours at full opacity,
     /// as Core Text and Direct2D do whatever the alpha of the text colour, ordered with the run's other glyphs, and caches
     /// the result per face, glyph, size and scale; it places colour glyphs on whole device pixels and passes a
-    /// <paramref name="subpixelX"/> of zero today.
+    /// <paramref name="subpixelX"/> of zero.
     /// </para>
     /// <para>
     /// <paramref name="foreground"/> is the text colour, opaque, for the parts of a glyph drawn in "the text colour";

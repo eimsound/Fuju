@@ -28,7 +28,7 @@ namespace Fuju;
 /// build sets to <c>FujuAppName</c>) and icon. The first notification registers the application with the notification
 /// centre for the current user under its identifier (<c>FujuApplicationId</c>, else <c>FujuBundleIdentifier</c>, else
 /// the executable's name): a key under <c>HKEY_CURRENT_USER\Software\Classes\AppUserModelId</c> and a copy of the
-/// icon under <c>%LOCALAPPDATA%\Fuju\Notifications</c>. Both are removed when the application ends with none of its
+/// icon as <c>%LOCALAPPDATA%\&lt;id&gt;\NotificationIcon.png</c>. Both are removed when the application ends with none of its
 /// notifications left in the notification centre.</item>
 /// <item>On Linux the desktop's notification service shows it (<c>org.freedesktop.Notifications</c> on the
 /// session bus), and in a Flatpak sandbox the desktop portal. Without a session bus or a notification service,

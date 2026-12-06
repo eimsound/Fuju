@@ -19,7 +19,7 @@ namespace Fuju;
 /// setting it with no items leaves only the application menu.
 /// </para>
 /// <para>
-/// On Windows and Linux, which have no menu bar of the system's own, <see cref="Set"/> does nothing and
+/// On the other systems (Windows, Linux, iOS, Android and the web) <see cref="Set"/> does nothing and
 /// <see cref="IsSupported"/> is <see langword="false"/>. There an application shows the drawn
 /// <see cref="UI.MenuBar(Fuju.MenuBarItem[])"/> with the same items in its window when <see cref="IsSupported"/> is
 /// <see langword="false"/>, so the menus are described once for every system.

@@ -10,9 +10,9 @@ internal enum EntryKind
     Main,
 
     /// <summary>
-    /// A shared library loaded by a Java shell. The only export is <c>JNI_OnLoad</c>, which must be generated in
-    /// the published assembly because Native AOT exports functions from that assembly alone; it hands over at
-    /// once to the platform, which registers its native methods with <c>RegisterNatives</c>.
+    /// An Android activity, <c>MainActivity</c>, a <c>FujuActivity</c> that the system starts as the launcher
+    /// activity and that creates the application. An application that opens documents also gets intent filters
+    /// for their media types and a <c>WindowActivity</c> for its other windows.
     /// </summary>
     AndroidActivity,
 
@@ -36,7 +36,7 @@ internal enum EntryKind
 /// <param name="Assembly">The assembly that declares it.</param>
 /// <param name="Kind">The shape of its entry point.</param>
 /// <param name="Incomplete">
-/// When the platform type exists but cannot yet run on this target, what is missing (reported as a warning).
+/// When the platform type exists but cannot run on this target, what is missing (reported as a warning).
 /// </param>
 internal sealed record PlatformTarget(string Id, string DisplayName, string PlatformType, string Assembly, EntryKind Kind, string? Incomplete)
 {

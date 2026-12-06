@@ -2788,7 +2788,7 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
     /// </summary>
     internal Action? ContentsLost { get; set; }
 
-    /// <summary>The bytes of all live textures' full-size levels: what the copies kept for device loss used to take as well.</summary>
+    /// <summary>The bytes of all live textures' full-size levels.</summary>
     internal long TextureBytes { get; private set; }
 
     /// <summary>A device call reported the device removed or reset.</summary>

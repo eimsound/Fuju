@@ -956,7 +956,7 @@ public interface IPlatform
 
     /// <summary>
     /// Hands control to the operating system's event loop. <paramref name="onReady"/> is called once
-    /// the application may create windows. On desktop platforms the call returns after <see cref="Quit"/>,
+    /// the application may create windows. On macOS, Windows and Linux the call returns after <see cref="Quit"/>,
     /// or when the user quits the application through the system (Cmd+Q on macOS); on platforms where the
     /// system owns the process lifetime it may never return.
     /// </summary>

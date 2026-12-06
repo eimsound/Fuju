@@ -38,9 +38,9 @@ public enum TextInputPurpose : byte
 /// <remarks>
 /// macOS reports them in the marked text's attributes (<c>NSMarkedClauseSegment</c>, <c>NSUnderlineStyle</c>: thick for
 /// the selected clause); Windows in <c>GCS_COMPCLAUSE</c> and <c>GCS_COMPATTR</c> (<c>ATTR_TARGET_CONVERTED</c> and
-/// <c>ATTR_TARGET_NOTCONVERTED</c> mark the target). Linux reports none yet (Wayland's <c>text-input-v3</c> has a preedit
+/// <c>ATTR_TARGET_NOTCONVERTED</c> mark the target). Linux reports none (Wayland's <c>text-input-v3</c> has a preedit
 /// cursor but no clauses; IBus and Fcitx have attributes the platform does not read), so a composition there is one
-/// clause; the web's composition events carry none either.
+/// clause; iOS, Android and the web report none either.
 /// </remarks>
 public readonly struct CompositionClause
 {

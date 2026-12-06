@@ -4,9 +4,10 @@ namespace Fuju;
 
 /// <summary>
 /// Marks the application class. The source generator emits the entry point of the platform the project
-/// is built for (the desktop <c>Main</c> on macOS, Windows and Linux), which creates the platform and runs the
-/// application on it. Mobile and web systems are deferred: the generator knows the entry point their hosts would
-/// call, but no platform for them exists.
+/// is built for, which creates the platform and runs the application on it: a <c>Main</c> that calls
+/// <see cref="App.Run"/> on macOS, Windows and Linux, a <c>Main</c> that enters UIKit on iOS, the activity Android
+/// starts (<c>MainActivity</c>), and on the web a <c>Main</c> that starts the application and returns to the
+/// browser.
 /// </summary>
 /// <remarks>
 /// <para>

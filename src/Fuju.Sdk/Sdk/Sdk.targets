@@ -61,7 +61,7 @@
   <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" Condition="'$(_FujuSdkImportsNet)' == 'true'" />
 
   <Target Name="_FujuCheckSdkPlatform" BeforeTargets="CollectPackageReferences;ResolveAssemblyReferences" Condition="'$(FujuReferencePackages)' != 'false' and '$(_FujuPlatformPackage)' == '' and '$(_FujuExternalPlatformPackage)' == ''">
-    <Error Text="Fuju has no platform package for this build yet (platform '$(_FujuAppPlatform)', runtime identifier '$(RuntimeIdentifier)', FujuPlatform '$(FujuPlatform)'). Supported so far: macOS, Windows, Linux, Android, iOS and the browser (browser-wasm)." />
+    <Error Text="Fuju has no platform package for this build (platform '$(_FujuAppPlatform)', runtime identifier '$(RuntimeIdentifier)', FujuPlatform '$(FujuPlatform)'). Fuju's platforms: macOS, Windows, Linux, Android, iOS and the browser (browser-wasm); another platform's package is named with FujuPlatformPackage." />
   </Target>
 
   <Target Name="_FujuCheckPlatformPackageVersion" BeforeTargets="CollectPackageReferences;ResolveAssemblyReferences" Condition="'$(FujuReferencePackages)' != 'false' and '$(_FujuExternalPlatformPackage)' != '' and '$(FujuPlatformPackageVersion)' == ''">

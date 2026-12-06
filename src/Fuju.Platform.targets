@@ -49,7 +49,7 @@
   <Import Project="$(MSBuildThisFileDirectory)Fuju/build/Fuju.targets" Condition="'$(_FujuCoreTargetsImported)' != 'true'" />
 
   <Target Name="_FujuCheckAppPlatform" BeforeTargets="ResolveProjectReferences" Condition="'$(_FujuAppPlatform)' != 'macos' and '$(_FujuAppPlatform)' != 'windows' and '$(_FujuAppPlatform)' != 'linux' and '$(_FujuAppPlatform)' != 'browser' and '$(_FujuAppPlatform)' != 'android' and '$(_FujuAppPlatform)' != 'ios'">
-    <Error Text="Fuju has no platform assembly for this build yet (runtime identifier '$(RuntimeIdentifier)', FujuPlatform '$(FujuPlatform)'). Supported so far: macOS, Windows, Linux, Android, iOS and the browser (browser-wasm)." />
+    <Error Text="Fuju has no platform assembly for this build (runtime identifier '$(RuntimeIdentifier)', FujuPlatform '$(FujuPlatform)'). Fuju's platforms: macOS, Windows, Linux, Android, iOS and the browser (browser-wasm)." />
   </Target>
 
 </Project>

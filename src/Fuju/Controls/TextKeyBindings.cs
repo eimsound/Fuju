@@ -37,8 +37,8 @@ internal readonly struct EditBinding
 
 /// <summary>
 /// The editing keys of one platform's text fields. The core picks the table from the platform's primary modifier:
-/// <c>Command</c> means macOS conventions (<see cref="Mac"/>), <c>Control</c> Windows' (<see cref="Windows"/>), which
-/// Linux desktops share.
+/// <c>Command</c> means macOS conventions (<see cref="Mac"/>), which iOS and the web on Apple systems share,
+/// <c>Control</c> Windows' (<see cref="Windows"/>), which Linux, Android and the web elsewhere share.
 /// </summary>
 /// <remarks>
 /// A movement bound without <c>Shift</c> is also bound with it, extending the selection. Keys that produce text are
@@ -64,7 +64,7 @@ internal sealed class EditingKeyBindings
     /// <summary>The table for a platform whose shortcuts use <paramref name="primary"/>.</summary>
     public static EditingKeyBindings For(KeyModifiers primary) => primary == KeyModifiers.Meta ? Mac : Windows;
 
-    /// <summary>The Windows text box keys (also used on Linux).</summary>
+    /// <summary>The Windows text box keys (also used on Linux, Android and the web outside Apple systems).</summary>
     public static EditingKeyBindings Windows => s_windows ??= new EditingKeyBindings(WithShift(
     [
         new(NamedKey.ArrowLeft, KeyModifiers.None, TextCommand.MoveLeft),

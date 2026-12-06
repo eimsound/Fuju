@@ -1,7 +1,7 @@
 # Working on Fuju
 
-Fuju is a C# UI framework: Native AOT, its own windows and drawing, the Fluent look, on macOS, Windows and Linux, with
-the web and mobile systems to follow. These are the owner's rules for anyone, agent or person, who changes it. Where a
+Fuju is a C# UI framework: Native AOT, its own windows and drawing, the Fluent look, on macOS, Windows, Linux, iOS,
+Android and the web. These are the owner's rules for anyone, agent or person, who changes it. Where a
 rule answers a question, act on it instead of asking.
 
 ## What belongs in the repository

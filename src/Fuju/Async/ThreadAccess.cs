@@ -16,9 +16,10 @@ namespace Fuju;
 /// before. In a Debug build (development, <c>dotnet watch</c>, <c>dotnet test</c>) it is true.
 /// </para>
 /// <para>
-/// The UI thread is claimed by <see cref="App.Run"/> for as long as it runs. While no thread has
-/// claimed it (before an application starts, after it ends, or for a window opened without
-/// <see cref="App.Run"/>), state may be used from any thread.
+/// The UI thread is claimed by <see cref="App.Start"/> (which <see cref="App.Run"/> calls) until the
+/// session ends, and by a window opened without an application until the last such window closes. While
+/// no thread has claimed it (before an application starts, after it ends), state may be used from any
+/// thread.
 /// </para>
 /// </remarks>
 internal static class ThreadAccess

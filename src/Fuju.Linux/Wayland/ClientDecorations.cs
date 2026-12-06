@@ -15,7 +15,7 @@ namespace Fuju.Linux.Wayland;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>The visual design is provisional</b>: a flat title bar in the Fluent base shade (light or dark, and a muted shade
+/// <b>The visual design</b> is a flat title bar in the Fluent base shade (light or dark, and a muted shade
 /// while the window is inactive), the window title shaped and rasterised on the CPU through <see cref="ITextSystem"/>,
 /// and three glyph-less buttons drawn as strokes. It is the minimum that makes a window movable, resizable and closable.
 /// </para>

@@ -15,8 +15,8 @@ public static partial class FluentUI
     /// <param name="onClick">Called when it is clicked (released over it, or <c>Space</c> or <c>Enter</c>).</param>
     /// <remarks>
     /// <para>
-    /// WinUI's <c>NavigateUri</c>, which launches the default handler for a URI, is left to the handler: Fuju has no
-    /// launcher contract yet. As WinUI 3 does, the text is not underlined.
+    /// WinUI's <c>NavigateUri</c>, which launches the default handler for a URI, is left to the handler, which can call
+    /// <see cref="UriLauncher.Open(Uri)"/>. As WinUI 3 does, the text is not underlined.
     /// </para>
     /// <para>Accessibility: role hyperlink; Invoke pattern; name from the label.</para>
     /// </remarks>

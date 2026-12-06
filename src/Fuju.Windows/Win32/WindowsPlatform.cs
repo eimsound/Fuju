@@ -263,7 +263,7 @@ public sealed unsafe class WindowsPlatform : IPlatform, IPlatformScrollBarWatch,
     /// <remarks>
     /// A toast in the notification centre under the executable's name and icon. The first one registers the
     /// application for the current user under <c>HKEY_CURRENT_USER\Software\Classes\AppUserModelId</c>, with a copy
-    /// of the icon under <c>%LOCALAPPDATA%\Fuju\Notifications</c>; disposing the platform removes both when no
+    /// of the icon as <c>%LOCALAPPDATA%\&lt;id&gt;\NotificationIcon.png</c>; disposing the platform removes both when no
     /// notification of the application is left in the notification centre. See <see cref="Win32Notifications"/>.
     /// </remarks>
     public IPlatformNotification? ShowNotification(string title, string? body, INotificationEvents events)
