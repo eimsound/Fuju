@@ -193,12 +193,16 @@ public static class Shapes
     /// by default).
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="scale"/> is not positive and finite.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="scale"/> is not positive and finite, or <paramref name="origin"/> is not finite.
+    /// </exception>
     public static IShape Path(VectorPath path, Point origin = default, float scale = 1)
     {
         ArgumentNullException.ThrowIfNull(path);
-        if (!(scale > 0) || !float.IsFinite(scale) || !float.IsFinite(origin.X) || !float.IsFinite(origin.Y))
-            throw new ArgumentOutOfRangeException(nameof(scale), "Path placement must have a positive finite scale and finite origin.");
+        if (!(scale > 0) || !float.IsFinite(scale))
+            throw new ArgumentOutOfRangeException(nameof(scale), "A path's scale must be positive and finite.");
+        if (!float.IsFinite(origin.X) || !float.IsFinite(origin.Y))
+            throw new ArgumentOutOfRangeException(nameof(origin), "A path's origin must be finite.");
         return new VectorPathShape(path, origin, scale);
     }
 
