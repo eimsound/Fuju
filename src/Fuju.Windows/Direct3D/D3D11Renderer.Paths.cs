@@ -73,7 +73,8 @@ public sealed unsafe partial class D3D11Renderer
     {
         PathCoverageLayout paths = _pathLayout;
         paths.Build(scene, size, MaxTextureSize, damage);
-        UploadPaths(scene.PathFills);
+        if (!scene.PathFills.IsEmpty)
+            UploadPaths(scene.PathFills);
         // The path batches read the coverage texture even when no path is drawn: it exists once a scene has a path.
         EnsurePathTargets(paths.Width, paths.Height, paths.LayerCount, paths.ColorLayerCount, paths.BlurLayerCount);
         ReadOnlySpan<PathCoverageDraw> draws = paths.Draws;

@@ -40,6 +40,7 @@ public sealed unsafe partial class MetalRenderer
 
     private readonly PathCoverageLayout _pathLayout = new();
     private nint _pathCoverage;
+    private nint _dummyPathCoverage;
     private nint _pathSamples;
     private nint _pathStencil;
     private nint _pathBlur;
@@ -59,7 +60,8 @@ public sealed unsafe partial class MetalRenderer
         PathCoverageLayout paths = _pathLayout;
         paths.Build(scene, size, MaxTextureDimension, damage);
         byte* contents = (byte*)Msg.Id(slot.Instances, Sel.Contents);
-        paths.WriteOffsets(new Span<byte>(contents + layout.PathOffset, scene.PathFills.Length * PathStride));
+        if (!scene.PathFills.IsEmpty)
+            paths.WriteOffsets(new Span<byte>(contents + layout.PathOffset, scene.PathFills.Length * PathStride));
         // The path batches read the coverage and colour textures even when no path is drawn: they exist once a scene has a path.
         EnsurePathTargets(paths.Width, paths.Height, paths.LayerCount, paths.ColorLayerCount, paths.BlurLayerCount);
         ReadOnlySpan<PathCoverageDraw> draws = paths.Draws;
@@ -326,6 +328,14 @@ public sealed unsafe partial class MetalRenderer
         if (texture == 0)
             throw new InvalidOperationException("Metal could not create a path coverage texture.");
         return texture;
+    }
+
+    private nint DummyPathCoverage()
+    {
+        if (_dummyPathCoverage != 0)
+            return _dummyPathCoverage;
+        _dummyPathCoverage = NewPathTexture(MTL.PixelFormatR8Unorm, 1, 1, 1, samples: 1, MTL.TextureUsageShaderRead);
+        return _dummyPathCoverage;
     }
 
     private void ReleasePathTargets()

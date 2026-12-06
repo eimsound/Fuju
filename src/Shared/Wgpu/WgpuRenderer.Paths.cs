@@ -39,6 +39,9 @@ public sealed unsafe partial class WgpuRenderer
     private WGPUTextureView[] _pathLayerViews = [];
     private WGPUBindGroup _pathCoverageGroup;
     private WGPUBindGroup _pathCoverageSourceGroup;
+    private WGPUTexture _dummyPathCoverage;
+    private WGPUTextureView _dummyPathCoverageView;
+    private uint _pathCoverageGeneration;
     private WGPUTexture _pathSamples;
     private WGPUTextureView _pathSamplesView;
     private WGPUTexture _pathStencil;
@@ -65,17 +68,19 @@ public sealed unsafe partial class WgpuRenderer
     private int _pathBlurLayers;
 
     /// <summary>
-    /// Lays out the scene's paths on the path textures for a frame of <paramref name="size"/> (only those touching
-    /// <paramref name="damage"/> when only it is drawn) and returns the bytes of the renderer's copy of
+    /// Lays out the scene's paths and layer masks on the path textures for a frame of <paramref name="size"/> (only
+    /// those touching <paramref name="damage"/> when only it is drawn) and returns the bytes of the renderer's copy of
     /// <see cref="Scene.PathFills"/>, which hold whether each path is a colour path, its layer and its offset; empty
-    /// without paths.
+    /// without <see cref="Scene.PathFills"/>.
     /// </summary>
     private ReadOnlySpan<byte> LayOutPaths(Scene scene, PixelSize size, ReadOnlySpan<PixelRect> damage)
     {
         ReadOnlySpan<byte> paths = MemoryMarshal.AsBytes(scene.PathFills);
-        if (paths.IsEmpty)
+        if (paths.IsEmpty && scene.LayerMasks.IsEmpty)
             return default;
         _pathLayout.Build(scene, size, MaxTextureSize, damage);
+        if (paths.IsEmpty)
+            return default;
         if (_pathCopy.Length < paths.Length)
             _pathCopy = new byte[System.Numerics.BitOperations.RoundUpToPowerOf2((uint)paths.Length)];
         Span<byte> copy = _pathCopy.AsSpan(0, paths.Length);
@@ -85,17 +90,17 @@ public sealed unsafe partial class WgpuRenderer
     }
 
     /// <summary>The number of <see cref="PathPaintUniforms"/> the paths <see cref="LayOutPaths"/> laid out for this scene use.</summary>
-    private int PathPaintCount(Scene scene) => scene.PathFills.IsEmpty ? 0 : _pathLayout.Uniforms.Length;
+    private int PathPaintCount(Scene scene) => scene.PathFills.IsEmpty && scene.LayerMasks.IsEmpty ? 0 : _pathLayout.Uniforms.Length;
 
     /// <summary>
     /// Encodes the passes of the paths <see cref="LayOutPaths"/> laid out, a render pass per layer of each: the coverage
     /// pass, each draw a stencil fill and a cover inside the path's rectangle; the blur pass, each draw a quad; and the
     /// colour pass, each draw a stencil fill or a quad. The coverage and colour textures exist afterwards whenever the
-    /// scene has a path, so a path batch whose paths were all left out still binds them.
+    /// scene has a path or layer mask, so a path batch or masked composite whose items were all left out still binds them.
     /// </summary>
     private void EncodePaths(WGPUCommandEncoder encoder, Scene scene)
     {
-        if (scene.PathFills.IsEmpty)
+        if (scene.PathFills.IsEmpty && scene.LayerMasks.IsEmpty)
             return;
         PathCoverageLayout paths = _pathLayout;
         EnsurePathTargets(paths.Width, paths.Height, paths.LayerCount, paths.ColorLayerCount, paths.BlurLayerCount);
@@ -348,6 +353,7 @@ public sealed unsafe partial class WgpuRenderer
 
             _pathCoverage = CreatePathArray(WGPUTextureFormat.R8Unorm, width, h, l, WGPUTextureUsage.TextureBinding | WGPUTextureUsage.RenderAttachment,
                 out _pathCoverageView, out _pathLayerViews);
+            _pathCoverageGeneration++;
             _pathCoverageSourceGroup = CreatePathSourceGroup(_pathCoverageView);
             _pathSamples = CreatePathTexture(WGPUTextureFormat.R8Unorm, width, h, 1, WgpuContext.PathSampleCount, WGPUTextureUsage.RenderAttachment);
             _pathSamplesView = wgpuTextureCreateView(_pathSamples, null);
@@ -487,8 +493,21 @@ public sealed unsafe partial class WgpuRenderer
     }
 
     /// <summary>Releases the paths' targets; they are made again, empty, by the next frame with a path.</summary>
+    private WGPUTextureView CurrentPathCoverageView => !_pathCoverageView.IsNull ? _pathCoverageView : DummyPathCoverageView();
+
+    private WGPUTextureView DummyPathCoverageView()
+    {
+        if (!_dummyPathCoverageView.IsNull)
+            return _dummyPathCoverageView;
+        _dummyPathCoverage = CreatePathArray(WGPUTextureFormat.R8Unorm, 1, 1, 2, WGPUTextureUsage.TextureBinding,
+            out _dummyPathCoverageView, out _);
+        return _dummyPathCoverageView;
+    }
+
     private void ReleasePathTargets()
     {
+        if (!_pathCoverageView.IsNull)
+            _pathCoverageGeneration++;
         ReleaseGroup(ref _pathCoverageGroup);
         ReleaseGroup(ref _pathCoverageSourceGroup);
         ReleasePathArray(ref _pathCoverage, ref _pathCoverageView, ref _pathLayerViews);
@@ -538,6 +557,7 @@ public sealed unsafe partial class WgpuRenderer
     private void ReleasePathObjects()
     {
         ReleasePathTargets();
+        ReleasePathTexture(ref _dummyPathCoverage, ref _dummyPathCoverageView);
         ReleaseGroup(ref _pathPassGroup);
         if (!_pathVertices.IsNull)
             wgpuBufferRelease(_pathVertices);

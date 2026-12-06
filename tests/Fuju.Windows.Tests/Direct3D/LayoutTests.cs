@@ -197,6 +197,8 @@ public sealed unsafe class LayoutTests
             ["content_rect"] = Offset(ref u, ref u.ContentX),
             ["backdrop_rect"] = Offset(ref u, ref u.BackdropX),
             ["backdrop_size"] = Offset(ref u, ref u.BackdropWidth),
+            ["mask_offset"] = Offset(ref u, ref u.MaskOffsetX),
+            ["mask_layer"] = Offset(ref u, ref u.MaskLayer),
         };
     }
 
@@ -289,7 +291,7 @@ public sealed unsafe class LayoutTests
             (ReflectedShaderBytecode.PathCoverPixel.ToArray(), [("PathUniforms", D3D11Renderer.RegisterPathUniforms)]),
             (ReflectedShaderBytecode.PathBlurPixel.ToArray(), [("path_coverage", D3D11Renderer.SlotPathCoverage), ("PathPaintUniforms", D3D11Renderer.RegisterPathPaintUniforms)]),
             (ReflectedShaderBytecode.PathPaintPixel.ToArray(), [("path_blur", D3D11Renderer.SlotPathBlur), ("PathPaintUniforms", D3D11Renderer.RegisterPathPaintUniforms)]),
-            (ReflectedShaderBytecode.CompositePixel.ToArray(), [("composites", D3D11Renderer.SlotComposites), ("image", D3D11Renderer.SlotImage), ("backdrop", D3D11Renderer.SlotBackdrop), ("CompositeUniforms", D3D11Renderer.RegisterCompositeUniforms)]),
+            (ReflectedShaderBytecode.CompositePixel.ToArray(), [("composites", D3D11Renderer.SlotComposites), ("image", D3D11Renderer.SlotImage), ("backdrop", D3D11Renderer.SlotBackdrop), ("path_coverage", D3D11Renderer.SlotPathCoverage), ("CompositeUniforms", D3D11Renderer.RegisterCompositeUniforms)]),
             (ReflectedShaderBytecode.BlurPixel.ToArray(), [("image", D3D11Renderer.SlotImage), ("BlurUniforms", D3D11Renderer.RegisterBlurUniforms), ("linear_sampler", 0)]),
             (ReflectedShaderBytecode.DownsamplePixel.ToArray(), [("image", D3D11Renderer.SlotImage), ("BlurUniforms", D3D11Renderer.RegisterBlurUniforms)]),
             (ReflectedShaderBytecode.FillPixel.ToArray(), [("FillUniforms", D3D11Renderer.RegisterFillUniforms)]),

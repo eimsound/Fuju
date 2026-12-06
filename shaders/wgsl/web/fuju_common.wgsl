@@ -162,10 +162,12 @@ struct CompositeUniforms {
     content_rect: vec4<f32>,  // where the layer's texture lies, window pixels (x, y, width, height)
     backdrop_rect: vec4<f32>, // x, y: window position of the blurred backdrop's texel (0, 0); z: window pixels per texel
     backdrop_size: vec2<f32>, // the backdrop texture's size, in texels
+    mask_offset: vec2<f32>,   // window position + mask_offset = texel in coverage
+    mask_layer: u32,          // the mask's slice in coverage
     // Non-zero where render targets store their rows bottom to top (WebGL 2): the layer's texture and the
     // backdrop are then read upside down. Reserved in Fuju.metal.
     flip_y: u32,
-    reserved: u32,
+    reserved: vec2<f32>,
 }
 
 // What a draw of the paths' blur and colour passes reads, mirrored by Fuju.Graphics.PathPaintUniforms, which documents
@@ -839,6 +841,10 @@ fn composite_vertex(@builtin(vertex_index) vertex_id: u32, @builtin(instance_ind
         lo -= vec2<f32>(1.0);
         hi += vec2<f32>(1.0);
     }
+    if ((composite.flags & 8u) != 0u) {
+        lo = floor(lo);
+        hi = ceil(hi);
+    }
 
     let corner = clamp_corner(vertex_id, lo, hi, clip.bounds);
     var output: CompositeVaryings;
@@ -878,14 +884,19 @@ fn composite_fragment(input: CompositeVaryings) -> @location(0) vec4<f32> {
         color += blurred * (1.0 - color.a);
     }
 
-    var coverage = composite.opacity;
+    var alpha = composite.opacity;
+    if ((composite.flags & 8u) != 0u) {
+        let last = vec2<f32>(textureDimensions(coverage, 0)) - 1.0;
+        let slice = min(layer.mask_layer, textureNumLayers(coverage) - 1u);
+        alpha *= textureLoad(coverage, vec2<i32>(clamp(floor(p + layer.mask_offset), vec2<f32>(0.0), last)), slice, 0).r;
+    }
     if ((composite.flags & 1u) != 0u) {
-        coverage *= saturate(antialias_threshold - rounded_rect_sdf(p, composite.bounds, composite.corner_radii));
+        alpha *= saturate(antialias_threshold - rounded_rect_sdf(p, composite.bounds, composite.corner_radii));
     }
     if (input.rounded_clip != 0u) {
-        coverage *= clip_coverage(p, read_clip(input.rounded_clip));
+        alpha *= clip_coverage(p, read_clip(input.rounded_clip));
     }
-    return color * coverage;
+    return color * alpha;
 }
 
 // ---- Paths -----------------------------------------------------------------------------------------

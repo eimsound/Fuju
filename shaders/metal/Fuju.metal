@@ -226,10 +226,13 @@ struct CompositeUniforms
     float4 content_rect;  // where the layer's texture lies, window pixels (x, y, width, height)
     float4 backdrop_rect; // x, y: window position of the blurred backdrop's texel (0, 0); z: window pixels per texel; w: unused
     float2 backdrop_size; // the backdrop texture's size, in texels
+    float2 mask_offset;   // window position + mask_offset = texel in path_coverage
+    uint mask_layer;      // the mask's slice in path_coverage
+    uint flip_y;          // reserved
     float2 reserved;
 };
 
-static_assert(sizeof(CompositeUniforms) == 48, "CompositeUniforms must be 48 bytes");
+static_assert(sizeof(CompositeUniforms) == 64, "CompositeUniforms must be 64 bytes");
 
 // The most taps of one blur pass, mirrored by MetalRenderer.MaxBlurTaps.
 constant uint max_blur_taps = 32;
@@ -1229,6 +1232,11 @@ vertex CompositeVaryings composite_vertex(
         lo -= 1.0;
         hi += 1.0;
     }
+    if ((composite.flags & 8u) != 0u)
+    {
+        lo = floor(lo);
+        hi = ceil(hi);
+    }
 
     CompositeVaryings out;
     out.position = to_clip_space(clamp_corner(vertex_id, lo, hi, clip.bounds), uniforms);
@@ -1247,7 +1255,8 @@ fragment float4 composite_fragment(
     constant Uniforms &uniforms [[buffer(BufferIndexUniforms)]],
     constant CompositeUniforms &layer [[buffer(BufferIndexComposite)]],
     texture2d<float, access::read> content [[texture(TextureIndexMask)]],
-    texture2d<float> backdrop [[texture(TextureIndexBackdrop)]])
+    texture2d<float> backdrop [[texture(TextureIndexBackdrop)]],
+    texture2d_array<float, access::read> path_coverage [[texture(TextureIndexPathColor)]])
 {
     constexpr sampler linear_sampler(coord::normalized, address::clamp_to_edge, filter::linear);
 
@@ -1267,6 +1276,12 @@ fragment float4 composite_fragment(
     }
 
     float coverage = composite.opacity;
+    if ((composite.flags & 8u) != 0u)
+    {
+        float2 last = float2(path_coverage.get_width() - 1, path_coverage.get_height() - 1);
+        uint slice = min(layer.mask_layer, path_coverage.get_array_size() - 1);
+        coverage *= path_coverage.read(uint2(clamp(floor(point + layer.mask_offset), float2(0.0), last)), slice).r;
+    }
     if ((composite.flags & 1u) != 0u)
         coverage *= saturate(antialias_threshold - rounded_rect_sdf(point, composite.bounds, composite.corner_radii));
     if (in.rounded_clip != 0u)

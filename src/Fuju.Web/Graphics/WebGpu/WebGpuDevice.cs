@@ -330,7 +330,7 @@ internal sealed class WebGpuDevice : IDisposable
         scene[0].Buffer.MinBindingSize = (ulong)sizeof(Shaders.Uniforms);
         SceneLayout = CreateLayout(device, scene, 9);
 
-        WGPUBindGroupLayoutEntry* entries = stackalloc WGPUBindGroupLayoutEntry[4];
+        WGPUBindGroupLayoutEntry* entries = stackalloc WGPUBindGroupLayoutEntry[5];
         entries[0] = TextureEntry(0, WGPUTextureSampleType.UnfilterableFloat);
         MaskLayout = CreateLayout(device, entries, 1);
         ReadbackLayout = CreateLayout(device, entries, 1);
@@ -355,7 +355,8 @@ internal sealed class WebGpuDevice : IDisposable
         entries[1] = TextureEntry(3, WGPUTextureSampleType.UnfilterableFloat);
         entries[2] = TextureEntry(4, WGPUTextureSampleType.Float);
         entries[3] = UniformEntry(5, sizeof(Shaders.CompositeUniforms));
-        CompositeLayout = CreateLayout(device, entries, 4);
+        entries[4] = ArrayTextureEntry(6);
+        CompositeLayout = CreateLayout(device, entries, 5);
 
         entries[0] = UniformEntry(0, sizeof(Shaders.BlurUniforms));
         entries[1] = TextureEntry(1, WGPUTextureSampleType.Float);

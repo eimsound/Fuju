@@ -154,6 +154,9 @@ struct CompositeUniforms {
     content_rect: vec4<f32>,  // where the layer's texture lies, window pixels (x, y, width, height)
     backdrop_rect: vec4<f32>, // x, y: window position of the blurred backdrop's texel (0, 0); z: window pixels per texel
     backdrop_size: vec2<f32>, // the backdrop texture's size, in texels
+    mask_offset: vec2<f32>,   // window position + mask_offset = texel in path_coverage
+    mask_layer: u32,          // the mask's slice in path_coverage
+    flip_y: u32,              // unused on desktop
     reserved: vec2<f32>,
 }
 
@@ -1049,6 +1052,10 @@ fn composite_vertex(@builtin(vertex_index) vertex_id: u32, @builtin(instance_ind
         lo -= vec2<f32>(1.0);
         hi += vec2<f32>(1.0);
     }
+    if ((composite.flags & 8u) != 0u) {
+        lo = floor(lo);
+        hi = ceil(hi);
+    }
 
     var output: CompositeVaryings;
     output.position = to_clip_space(clamp_corner(vertex_id, lo, hi, clip.bounds));
@@ -1079,6 +1086,12 @@ fn composite_fragment(input: CompositeVaryings) -> @location(0) vec4<f32> {
     }
 
     var coverage = composite.opacity;
+    if ((composite.flags & 8u) != 0u) {
+        let last = vec2<f32>(textureDimensions(path_coverage) - vec2<u32>(1u));
+        let coverage_layer = min(layer.mask_layer, textureNumLayers(path_coverage) - 1u);
+        let texel = vec2<i32>(clamp(floor(point + layer.mask_offset), vec2<f32>(0.0), last));
+        coverage *= textureLoad(path_coverage, texel, i32(coverage_layer), 0).r;
+    }
     if ((composite.flags & 1u) != 0u) {
         coverage *= saturate(antialias_threshold - rounded_rect_sdf(point, composite.bounds, composite.corner_radii));
     }

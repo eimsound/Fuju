@@ -66,8 +66,12 @@ internal static partial class Shaders
         public float Reserved0;
         public float BackdropWidth;
         public float BackdropHeight;
+        public float MaskOffsetX;
+        public float MaskOffsetY;
+        public uint MaskLayer;
         public uint FlipY;
-        public uint Reserved1;
+        public float Reserved1;
+        public float Reserved2;
     }
 
     /// <summary>Matches <c>struct BlurUniforms</c> in <c>blur.wgsl</c>.</summary>

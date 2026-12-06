@@ -44,6 +44,8 @@ internal sealed unsafe partial class WebGpuRenderer
     private WGPUBindGroup _pathGroup;
     private WGPUBindGroup _pathBlurGroup;
     private WGPUBindGroup _pathPaintGroup;
+    private WGPUTexture _dummyPathCoverage;
+    private WGPUTextureView _dummyPathCoverageView;
     private bool _pathGroupsStale;
     private int _pathTargetWidth;
     private int _pathTargetHeight;
@@ -58,10 +60,12 @@ internal sealed unsafe partial class WebGpuRenderer
     private bool UploadPaths(Scene scene, PixelSize size)
     {
         ReadOnlySpan<byte> paths = MemoryMarshal.AsBytes(scene.PathFills);
-        if (paths.IsEmpty)
+        if (paths.IsEmpty && scene.LayerMasks.IsEmpty)
             return Upload(ref _paths, paths, 0, Shaders.PathStride);
 
         _pathLayout.Build(scene, size, MaxTextureSize);
+        if (paths.IsEmpty)
+            return Upload(ref _paths, paths, 0, Shaders.PathStride);
         if (_pathCopy.Length < paths.Length)
             _pathCopy = new byte[(int)BitOperations.RoundUpToPowerOf2((uint)paths.Length)];
         Span<byte> copy = _pathCopy.AsSpan(0, paths.Length);
@@ -385,10 +389,28 @@ internal sealed unsafe partial class WebGpuRenderer
         return wgpuDeviceCreateTexture(_gpu.Device, &descriptor);
     }
 
+    private WGPUTextureView CurrentPathCoverageView => !_pathCoverageView.IsNull ? _pathCoverageView : DummyPathCoverageView();
+
+    private WGPUTextureView DummyPathCoverageView()
+    {
+        if (!_dummyPathCoverageView.IsNull)
+            return _dummyPathCoverageView;
+        _dummyPathCoverage = CreatePathTexture(WGPUTextureFormat.R8Unorm, 1, 1, 2, 1, WGPUTextureUsage.TextureBinding);
+        WGPUTextureViewDescriptor view = default;
+        view.Dimension = WGPUTextureViewDimension.D2Array;
+        view.MipLevelCount = 1;
+        view.ArrayLayerCount = 2;
+        view.Aspect = WGPUTextureAspect.All;
+        _dummyPathCoverageView = wgpuTextureCreateView(_dummyPathCoverage, &view);
+        return _dummyPathCoverageView;
+    }
+
     /// <summary>Releases the path textures, their views and bind groups, and the buffers of the paths, their points and paints.</summary>
     private void ReleasePathObjects()
     {
         ReleasePathTargets();
+        ReleaseView(ref _dummyPathCoverageView);
+        ReleaseTexture(ref _dummyPathCoverage);
         ReleaseBuffer(ref _paths.Buffer);
         _paths = default;
         ReleaseBuffer(ref _pathPaints.Buffer);

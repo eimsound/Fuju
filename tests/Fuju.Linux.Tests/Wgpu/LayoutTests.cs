@@ -156,6 +156,7 @@ public sealed unsafe partial class LayoutTests
         WgpuRenderer.CompositeUniforms layer = default;
         AssertLayout(source, "CompositeUniforms", sizeof(WgpuRenderer.CompositeUniforms),
             ("content_rect", At(&layer, &layer.ContentX)), ("backdrop_rect", At(&layer, &layer.BackdropX)), ("backdrop_size", At(&layer, &layer.BackdropWidth)),
+            ("mask_offset", At(&layer, &layer.MaskOffsetX)), ("mask_layer", At(&layer, &layer.MaskLayer)), ("flip_y", At(&layer, &layer.FlipY)),
             ("reserved", At(&layer, &layer.Reserved1)));
 
         WgpuRenderer.BlurUniforms blur = default;

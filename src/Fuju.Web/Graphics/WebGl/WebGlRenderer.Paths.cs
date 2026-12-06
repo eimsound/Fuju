@@ -51,6 +51,7 @@ internal sealed unsafe partial class WebGlRenderer
     private uint _pathColorSamples;
     private uint _pathStencil;
     private uint _pathCoverage;
+    private uint _pathDummyCoverage;
     private uint _pathBlur;
     private uint _pathColor;
     private int _pathTargetWidth;
@@ -98,6 +99,7 @@ internal sealed unsafe partial class WebGlRenderer
         _pathColorFramebuffer = framebuffer;
         glGenFramebuffers(1, &framebuffer);
         _pathResolveFramebuffer = framebuffer;
+        _pathDummyCoverage = CreateArrayTexture(UnitCoverage, R8, 1, 1, 1);
     }
 
     /// <summary>
@@ -107,13 +109,18 @@ internal sealed unsafe partial class WebGlRenderer
     private void UploadPaths(Scene scene, PixelSize size)
     {
         ReadOnlySpan<byte> paths = MemoryMarshal.AsBytes(scene.PathFills);
-        if (paths.IsEmpty)
+        if (paths.IsEmpty && scene.LayerMasks.IsEmpty)
         {
             Upload(ref _paths, UnitPaths, paths, 0);
             return;
         }
 
         _pathLayout.Build(scene, size, _maxTextureSize);
+        if (paths.IsEmpty)
+        {
+            Upload(ref _paths, UnitPaths, paths, 0);
+            return;
+        }
         if (_pathCopy.Length < paths.Length)
             _pathCopy = new byte[(int)BitOperations.RoundUpToPowerOf2((uint)paths.Length)];
         Span<byte> copy = _pathCopy.AsSpan(0, paths.Length);
@@ -477,6 +484,7 @@ internal sealed unsafe partial class WebGlRenderer
     private void DeletePathObjects()
     {
         DeletePathTargets();
+        DeleteTexture(ref _pathDummyCoverage);
         DeleteTexture(ref _paths.Handle);
         DeleteFramebuffer(ref _pathFramebuffer);
         DeleteFramebuffer(ref _pathColorFramebuffer);
@@ -500,7 +508,7 @@ internal sealed unsafe partial class WebGlRenderer
         _paths = default;
         _pathVertexArray = _pathVertexBuffer = _pathPaintBuffer = 0;
         _pathFramebuffer = _pathColorFramebuffer = _pathResolveFramebuffer = 0;
-        _pathSamples = _pathColorSamples = _pathStencil = _pathCoverage = _pathBlur = _pathColor = 0;
+        _pathSamples = _pathColorSamples = _pathStencil = _pathCoverage = _pathDummyCoverage = _pathBlur = _pathColor = 0;
         _pathVertexCapacity = _pathPaintCapacity = 0;
         _pathTargetWidth = _pathTargetHeight = _pathTargetLayers = _pathBlurLayers = _pathColorLayers = 0;
     }

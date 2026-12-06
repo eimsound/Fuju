@@ -290,6 +290,10 @@ public sealed unsafe partial class MetalRenderer : IRenderer
         public float Reserved0;
         public float BackdropWidth;
         public float BackdropHeight;
+        public float MaskOffsetX;
+        public float MaskOffsetY;
+        public uint MaskLayer;
+        public uint FlipY;
         public float Reserved1;
         public float Reserved2;
     }
@@ -971,6 +975,7 @@ public sealed unsafe partial class MetalRenderer : IRenderer
             ObjC.Release(_targets[i].Texture);
         _targetCount = 0;
         ObjC.Release(_dummyTexture);
+        ReleaseTexture(ref _dummyPathCoverage);
         ReleasePathTargets();
         ObjC.Release(_offscreenTarget);
         ForgetDrawables();
@@ -1107,7 +1112,7 @@ public sealed unsafe partial class MetalRenderer : IRenderer
     private void EncodeScene(nint commandBuffer, nint target, PixelSize size, Scene scene, Color clear, ref FrameSlot slot, FrameLayout layout,
         bool targetReadable, ReadOnlySpan<PixelRect> damage = default)
     {
-        if (!scene.PathFills.IsEmpty)
+        if (!scene.PathFills.IsEmpty || !scene.LayerMasks.IsEmpty)
             EncodePaths(commandBuffer, size, scene, ref slot, layout, damage);
         ReadOnlySpan<LayerInfo> layers = scene.Layers;
         var surface = new PxRect(0, 0, size.Width, size.Height);
@@ -1402,7 +1407,7 @@ public sealed unsafe partial class MetalRenderer : IRenderer
                 BackdropWidth = 1,
                 BackdropHeight = 1,
             };
-            DrawComposite(encoder, layout, index, layerTarget, -1, ref simple);
+            DrawComposite(encoder, layout, index, layerTarget, -1, ref simple, scene);
             return encoder;
         }
 
@@ -1553,7 +1558,7 @@ public sealed unsafe partial class MetalRenderer : IRenderer
             if (frontTarget < 0 && backTarget < 0)
                 return encoder;
 
-            DrawComposite(encoder, layout, index, frontTarget, backTarget, ref values);
+            DrawComposite(encoder, layout, index, frontTarget, backTarget, ref values, scene);
             return encoder;
         }
 
@@ -1621,16 +1626,32 @@ public sealed unsafe partial class MetalRenderer : IRenderer
                 SetScissor(encoder, scissor);
         }
         if (blurIdx >= 0 || layerTarget >= 0)
-            DrawComposite(encoder, layout, index, layerTarget, blurIdx, ref blurValues);
+            DrawComposite(encoder, layout, index, layerTarget, blurIdx, ref blurValues, scene);
         return encoder;
     }
 
-    private void DrawComposite(nint encoder, FrameLayout layout, int index, int frontTarget, int backTarget, ref CompositeUniforms values)
+    private void DrawComposite(nint encoder, FrameLayout layout, int index, int frontTarget, int backTarget, ref CompositeUniforms values, Scene scene)
     {
+        ref readonly LayerComposite composite = ref scene.LayerComposites[index];
+        if ((composite.Flags & LayerComposite.PathMaskFlag) != 0)
+        {
+            int source = (int)composite.Source;
+            uint maskId = (uint)source < (uint)scene.Layers.Length ? scene.Layers[source].Mask : 0;
+            int maskIndex = (int)maskId - 1;
+            int maskLayer = (uint)maskIndex < (uint)_pathLayout.MaskCount ? _pathLayout.MaskLayers[maskIndex] : -1;
+            if (maskLayer < 0)
+                return;
+            Point maskOffset = _pathLayout.MaskOffsets[maskIndex];
+            values.MaskOffsetX = maskOffset.X;
+            values.MaskOffsetY = maskOffset.Y;
+            values.MaskLayer = (uint)maskLayer;
+        }
+
         nint dummy = DummyTexture();
         Msg.Void(encoder, Sel.SetRenderPipelineState, _context.CompositePipeline);
         MetalMsg.Void(encoder, Sel.SetFragmentTextureAtIndex, frontTarget >= 0 ? _targets[frontTarget].Texture : dummy, TextureIndexMask);
         MetalMsg.Void(encoder, Sel.SetFragmentTextureAtIndex, backTarget >= 0 ? _targets[backTarget].Texture : dummy, TextureIndexBackdrop);
+        MetalMsg.Void(encoder, Sel.SetFragmentTextureAtIndex, _pathCoverage != 0 ? _pathCoverage : DummyPathCoverage(), TextureIndexPathColor);
         fixed (CompositeUniforms* ptr = &values)
             MetalMsg.Void(encoder, Sel.SetFragmentBytesLengthAtIndex, ptr, (nuint)sizeof(CompositeUniforms), BufferIndexComposite);
         nuint offset = layout.CompositeOffset + (nuint)index * CompositeStride;
@@ -1671,7 +1692,7 @@ public sealed unsafe partial class MetalRenderer : IRenderer
             return encoder;
         }
 
-        DrawComposite(encoder, layout, index, layerTarget, blurred, ref values);
+        DrawComposite(encoder, layout, index, layerTarget, blurred, ref values, scene);
         return encoder;
     }
 

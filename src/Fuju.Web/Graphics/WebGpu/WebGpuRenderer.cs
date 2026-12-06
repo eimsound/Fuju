@@ -1060,7 +1060,7 @@ internal sealed unsafe partial class WebGpuRenderer : IRenderer
         }
         if (grown)
             CreateSceneGroup();
-        if (batches.Length > 0 && !scene.PathFills.IsEmpty)
+        if (batches.Length > 0 && (!scene.PathFills.IsEmpty || !scene.LayerMasks.IsEmpty))
             EncodePaths(encoder, scene);
 
         var surface = new PixelRect(0, 0, size.Width, size.Height);
@@ -1266,7 +1266,7 @@ internal sealed unsafe partial class WebGpuRenderer : IRenderer
                 BackdropWidth = 1,
                 BackdropHeight = 1,
             };
-            DrawComposite(pass, passOffset, index, layerTarget, -1, ref simple);
+            DrawComposite(pass, passOffset, index, layerTarget, -1, ref simple, scene);
             return pass;
         }
 
@@ -1412,7 +1412,7 @@ internal sealed unsafe partial class WebGpuRenderer : IRenderer
             if (frontTarget < 0 && backTarget < 0)
                 return pass;
 
-            DrawComposite(pass, passOffset, index, frontTarget, backTarget, ref values);
+            DrawComposite(pass, passOffset, index, frontTarget, backTarget, ref values, scene);
             return pass;
         }
 
@@ -1470,16 +1470,31 @@ internal sealed unsafe partial class WebGpuRenderer : IRenderer
             wgpuRenderPassEncoderSetBindGroup(pass, 0, _sceneGroup, 1, &passOffset);
         }
         if (blurIdx >= 0 || layerTarget >= 0)
-            DrawComposite(pass, passOffset, index, layerTarget, blurIdx, ref blurValues);
+            DrawComposite(pass, passOffset, index, layerTarget, blurIdx, ref blurValues, scene);
         return pass;
     }
 
     private void DrawComposite(WGPURenderPassEncoder pass, uint passOffset, int index, int frontTarget, int backTarget,
-        ref Shaders.CompositeUniforms values)
+        ref Shaders.CompositeUniforms values, Scene scene)
     {
+        ref readonly LayerComposite composite = ref scene.LayerComposites[index];
+        if ((composite.Flags & LayerComposite.PathMaskFlag) != 0)
+        {
+            int source = (int)composite.Source;
+            uint maskId = (uint)source < (uint)scene.Layers.Length ? scene.Layers[source].Mask : 0;
+            int maskIndex = (int)maskId - 1;
+            int maskLayer = (uint)maskIndex < (uint)_pathLayout.MaskCount ? _pathLayout.MaskLayers[maskIndex] : -1;
+            if (maskLayer < 0)
+                return;
+            Point offset = _pathLayout.MaskOffsets[maskIndex];
+            values.MaskOffsetX = offset.X;
+            values.MaskOffsetY = offset.Y;
+            values.MaskLayer = (uint)maskLayer;
+        }
+
         uint compositeOffset = Push(ref _compositeUniforms, CompositeSlot, values);
-        WGPUBindGroupEntry* entries = stackalloc WGPUBindGroupEntry[4];
-        for (int i = 0; i < 4; i++)
+        WGPUBindGroupEntry* entries = stackalloc WGPUBindGroupEntry[5];
+        for (int i = 0; i < 5; i++)
             entries[i] = default;
         entries[0].Binding = 2;
         entries[0].Sampler = _gpu.LinearSampler.Handle;
@@ -1490,7 +1505,9 @@ internal sealed unsafe partial class WebGpuRenderer : IRenderer
         entries[3].Binding = 5;
         entries[3].Buffer = _compositeUniforms.Buffer;
         entries[3].Size = (ulong)sizeof(Shaders.CompositeUniforms);
-        WGPUBindGroup group = CreateGroup(_gpu.CompositeLayout, entries, 4);
+        entries[4].Binding = 6;
+        entries[4].TextureView = CurrentPathCoverageView;
+        WGPUBindGroup group = CreateGroup(_gpu.CompositeLayout, entries, 5);
         Track(group);
 
         wgpuRenderPassEncoderSetPipeline(pass, _gpu.CompositePipeline);
@@ -1529,7 +1546,7 @@ internal sealed unsafe partial class WebGpuRenderer : IRenderer
             return pass;
         }
 
-        DrawComposite(pass, passOffset, index, layerTarget, blurred, ref values);
+        DrawComposite(pass, passOffset, index, layerTarget, blurred, ref values, scene);
         return pass;
     }
 

@@ -170,6 +170,9 @@ cbuffer CompositeUniforms : register(b1)
     float4 content_rect;  // where the layer's texture lies, window pixels (x, y, width, height)
     float4 backdrop_rect; // x, y: window position of the blurred backdrop's texel (0, 0); z: window pixels per texel; w: unused
     float2 backdrop_size; // the backdrop texture's size, in texels
+    float2 mask_offset;   // window position + mask_offset = texel in path_coverage
+    uint mask_layer;      // the mask's slice in path_coverage
+    uint composite_flip_y;
     float2 composite_reserved;
 };
 
@@ -1141,6 +1144,11 @@ CompositeVaryings composite_vertex(uint vertex_id : SV_VertexID, uint instance :
         lo -= 1.0;
         hi += 1.0;
     }
+    if ((composite.flags & 8u) != 0u)
+    {
+        lo = floor(lo);
+        hi = ceil(hi);
+    }
 
     CompositeVaryings output;
     output.position = to_clip_space(clamp_corner(vertex_id, lo, hi, clip.bounds));
@@ -1171,6 +1179,17 @@ float4 composite_fragment(CompositeVaryings input) : SV_Target
     }
 
     float coverage = composite.opacity;
+    if ((composite.flags & 8u) != 0u)
+    {
+        uint width;
+        uint height;
+        uint layers;
+        path_coverage.GetDimensions(width, height, layers);
+        float2 last = float2(width, height) - 1.0;
+        uint slice = min(mask_layer, layers - 1u);
+        int2 texel = int2(clamp(floor(p + mask_offset), (float2)0.0, last));
+        coverage *= path_coverage.Load(int4(texel, (int)slice, 0));
+    }
     if ((composite.flags & 1u) != 0u)
         coverage *= saturate(antialias_threshold - rounded_rect_sdf(p, composite.bounds, composite.corner_radii));
     if (input.rounded_clip != 0u)

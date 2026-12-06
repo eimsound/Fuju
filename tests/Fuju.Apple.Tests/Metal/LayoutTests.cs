@@ -164,6 +164,8 @@ public sealed unsafe class LayoutTests
             ["content_rect"] = Offset(ref u, ref u.ContentX),
             ["backdrop_rect"] = Offset(ref u, ref u.BackdropX),
             ["backdrop_size"] = Offset(ref u, ref u.BackdropWidth),
+            ["mask_offset"] = Offset(ref u, ref u.MaskOffsetX),
+            ["mask_layer"] = Offset(ref u, ref u.MaskLayer),
         };
     }
 

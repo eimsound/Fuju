@@ -156,6 +156,8 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
     private WGPUTexture _dummyTexture;
     private WGPUTextureView _dummyView;
     private WGPUBindGroup _dummyGroup;
+    private WGPUBindGroup _dummyCompositeGroup;
+    private uint _dummyCompositeCoverageGeneration;
 
     /// <summary>One of the scene's arrays on the GPU: a storage buffer, or a data texture and its view.</summary>
     private struct InstanceArray
@@ -202,6 +204,8 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
         public WGPUTexture Texture;
         public WGPUTextureView View;
         public WGPUBindGroup Group;
+        public WGPUBindGroup CompositeGroup;
+        public uint CompositeCoverageGeneration;
         public int Width;
         public int Height;
         public uint LastUsed;
@@ -269,6 +273,10 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
         public float Reserved0;
         public float BackdropWidth;
         public float BackdropHeight;
+        public float MaskOffsetX;
+        public float MaskOffsetY;
+        public uint MaskLayer;
+        public uint FlipY;
         public float Reserved1;
         public float Reserved2;
     }
@@ -900,6 +908,8 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
         for (int i = 0; i < _targetCount; i++)
             ReleaseTarget(ref _targets[i]);
         _targetCount = 0;
+        ReleaseGroup(ref _dummyCompositeGroup);
+        _dummyCompositeCoverageGeneration = 0;
         ReleaseGroup(ref _dummyGroup);
         if (!_dummyView.IsNull)
             wgpuTextureViewRelease(_dummyView);
@@ -1244,7 +1254,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
                 BackdropWidth = 1,
                 BackdropHeight = 1,
             };
-            DrawComposite(pass, format, uniformOffset, index, layerTarget, -1, ref simple);
+            DrawComposite(pass, format, uniformOffset, index, layerTarget, -1, ref simple, scene);
             return pass;
         }
 
@@ -1394,7 +1404,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
             if (frontTarget < 0 && backTarget < 0)
                 return pass;
 
-            DrawComposite(pass, format, uniformOffset, index, frontTarget, backTarget, ref values);
+            DrawComposite(pass, format, uniformOffset, index, frontTarget, backTarget, ref values, scene);
             return pass;
         }
 
@@ -1456,22 +1466,38 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
                 SetScissor(pass, scissor);
         }
         if (blurIdx >= 0 || layerTarget >= 0)
-            DrawComposite(pass, format, uniformOffset, index, layerTarget, blurIdx, ref blurValues);
+            DrawComposite(pass, format, uniformOffset, index, layerTarget, blurIdx, ref blurValues, scene);
         return pass;
     }
 
     private void DrawComposite(WGPURenderPassEncoder pass, WGPUTextureFormat format, uint uniformOffset, int index,
-        int frontTarget, int backTarget, ref CompositeUniforms values)
+        int frontTarget, int backTarget, ref CompositeUniforms values, Scene scene)
     {
+        ref readonly LayerComposite composite = ref scene.LayerComposites[index];
+        if ((composite.Flags & LayerComposite.PathMaskFlag) != 0)
+        {
+            int source = (int)composite.Source;
+            uint maskId = (uint)source < (uint)scene.Layers.Length ? scene.Layers[source].Mask : 0;
+            int maskIndex = (int)maskId - 1;
+            int maskLayer = (uint)maskIndex < (uint)_pathLayout.MaskCount ? _pathLayout.MaskLayers[maskIndex] : -1;
+            if (maskLayer < 0)
+                return;
+            Point offset = _pathLayout.MaskOffsets[maskIndex];
+            values.MaskOffsetX = offset.X;
+            values.MaskOffsetY = offset.Y;
+            values.MaskLayer = (uint)maskLayer;
+        }
+
         uint* offsets = stackalloc uint[2];
         offsets[0] = uniformOffset;
         fixed (CompositeUniforms* ptr = &values)
             offsets[1] = PushUniforms(ptr, (uint)sizeof(CompositeUniforms));
-        WGPUBindGroup dummy = DummyGroup();
+        WGPUBindGroup front = CompositeTargetGroup(frontTarget);
+        WGPUBindGroup back = backTarget >= 0 ? _targets[backTarget].Group : DummyGroup();
         wgpuRenderPassEncoderSetPipeline(pass, _context.GetPipeline(format, WgpuPipeline.Composite));
         wgpuRenderPassEncoderSetBindGroup(pass, 0, _kindGroups[(int)PrimitiveKind.Layer], 2, offsets);
-        wgpuRenderPassEncoderSetBindGroup(pass, 1, frontTarget >= 0 ? _targets[frontTarget].Group : dummy, 0, null);
-        wgpuRenderPassEncoderSetBindGroup(pass, 2, backTarget >= 0 ? _targets[backTarget].Group : dummy, 0, null);
+        wgpuRenderPassEncoderSetBindGroup(pass, 1, front, 0, null);
+        wgpuRenderPassEncoderSetBindGroup(pass, 2, back, 0, null);
         wgpuRenderPassEncoderDraw(pass, 4, 1, 0, (uint)index);
     }
 
@@ -1508,7 +1534,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
             return pass;
         }
 
-        DrawComposite(pass, format, uniformOffset, index, layerTarget, blurred, ref values);
+        DrawComposite(pass, format, uniformOffset, index, layerTarget, blurred, ref values, scene);
         return pass;
     }
 
@@ -2378,6 +2404,51 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
         return wgpuDeviceCreateBindGroup(_context.Device, &descriptor);
     }
 
+    /// <summary>A bind group of the composite texture layout: <paramref name="view"/>, the linear sampler and <paramref name="coverageView"/>.</summary>
+    private WGPUBindGroup CreateCompositeTextureGroup(WGPUTextureView view, WGPUTextureView coverageView)
+    {
+        WGPUBindGroupEntry* entries = stackalloc WGPUBindGroupEntry[3];
+        new Span<WGPUBindGroupEntry>(entries, 3).Clear();
+        entries[0].Binding = 0;
+        entries[0].TextureView = view;
+        entries[1].Binding = 1;
+        entries[1].Sampler = _context.LinearSampler;
+        entries[2].Binding = WgpuContext.PathCoverageBinding;
+        entries[2].TextureView = coverageView;
+        WGPUBindGroupDescriptor descriptor = default;
+        descriptor.Layout = _context.CompositeTextureLayout;
+        descriptor.EntryCount = 3;
+        descriptor.Entries = entries;
+        return wgpuDeviceCreateBindGroup(_context.Device, &descriptor);
+    }
+
+    private WGPUBindGroup CompositeTargetGroup(int targetIndex)
+    {
+        WGPUTextureView coverageView = CurrentPathCoverageView;
+        if (targetIndex < 0)
+        {
+            if (_dummyCompositeGroup.IsNull || _dummyCompositeCoverageGeneration != _pathCoverageGeneration)
+            {
+                DummyGroup();
+                ReleaseGroup(ref _dummyCompositeGroup);
+                _dummyCompositeGroup = CreateCompositeTextureGroup(_dummyView, coverageView);
+                _dummyCompositeCoverageGeneration = _pathCoverageGeneration;
+            }
+
+            return _dummyCompositeGroup;
+        }
+
+        ref PooledTarget target = ref _targets[targetIndex];
+        if (target.CompositeGroup.IsNull || target.CompositeCoverageGeneration != _pathCoverageGeneration)
+        {
+            ReleaseGroup(ref target.CompositeGroup);
+            target.CompositeGroup = CreateCompositeTextureGroup(target.View, coverageView);
+            target.CompositeCoverageGeneration = _pathCoverageGeneration;
+        }
+
+        return target.CompositeGroup;
+    }
+
     private static void ReleaseGroup(ref WGPUBindGroup group)
     {
         if (!group.IsNull)
@@ -2450,6 +2521,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
 
     private static void ReleaseTarget(ref PooledTarget target)
     {
+        ReleaseGroup(ref target.CompositeGroup);
         ReleaseGroup(ref target.Group);
         if (!target.View.IsNull)
             wgpuTextureViewRelease(target.View);

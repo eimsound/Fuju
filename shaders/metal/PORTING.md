@@ -47,9 +47,9 @@ them. Metal, Direct3D 11, wgpu and the web's renderers implement all of them.
 | `ShadowPrimitive` (shader struct `Shadow`) | 112 | 0 `order` u32, 4 `clip` u32, 8 layer (ignore), 12 `inset` u32, 16 `bounds` f4, 32 `corner_radii` f4, 48 `shape_bounds` f4, 64 `shape_radii` f4, 80 `color` f4, 96 `sigma` f32, 100..111 reserved |
 | `Underline` | 64 | 0 `order`, 4 `clip`, 8 `wavy` u32, 12 layer, 16 `bounds` f4, 32 `color` f4, 48 `thickness`, 52 `amplitude`, 56 `wavelength`, 60 reserved |
 | `PolySprite` | 96 | 0 `order`, 4 `clip`, 8 `texture` u32, 12 layer, 16 `bounds` f4, 32 `source` f4 (texels), 48 `corner_radii` f4, 64 `tint` f4, 80 `nearest` u32, 84..95 reserved |
-| `LayerComposite` | 80 | 0 `order`, 4 `clip`, 8 layer, 12 `source` u32 (layer index), 16 `bounds` f4, 32 `corner_radii` f4, 48 `content_bounds` f4, 64 `opacity`, 68 `backdrop_sigma`, 72 `flags` u32 (1 shape, 2 backdrop), 76 reserved |
+| `LayerComposite` | 80 | 0 `order`, 4 `clip`, 8 layer, 12 `source` u32 (layer index), 16 `bounds` f4, 32 `corner_radii` f4, 48 `content_bounds` f4, 64 `opacity`, 68 `backdrop_sigma`, 72 `flags` u32 (1 shape, 2 backdrop, 4 effect, 8 path mask), 76 reserved |
 | `Uniforms` | 32 | 0 `viewport` f2, 8 `clip_count` u32, 12 reserved, 16 `origin` f2, 24 reserved f2 |
-| `CompositeUniforms` | 48 | 0 `content_rect` f4, 16 `backdrop_rect` f4 (x, y, texels per pixel scale in z), 32 `backdrop_size` f2, 40 reserved |
+| `CompositeUniforms` | 64 | 0 `content_rect` f4, 16 `backdrop_rect` f4 (x, y, texels per pixel scale in z), 32 `backdrop_size` f2, 40 `mask_offset` f2, 48 `mask_layer` u32, 52 `flip_y` u32, 56 reserved |
 | `BlurUniforms` | 560 | 0 `source_offset` f2, 8 `source_scale` f2, 16 `inverse_source_size` f2, 24 `direction` f2, 32 `tap_count` u32, 36..47 reserved, 48 `taps` f4[32] (x offset, y weight) |
 
 HLSL constant buffers pack `float2` pairs into 16-byte registers exactly as above; declare the
@@ -64,7 +64,7 @@ reserved members explicitly. WGSL uniform arrays need a 16-byte stride, which `t
 | `shadow_vertex` | `shadow_fragment` | same | shadows (t0/b0), clips, uniforms |
 | `underline_vertex` | `underline_fragment` | same | underlines, clips, uniforms |
 | `poly_sprite_vertex` | `poly_sprite_fragment` | same | poly_sprites, clips, uniforms; texture slot 0; linear sampler, clamp, linear mip filter |
-| `composite_vertex` | `composite_fragment` | same | composites, clips, uniforms, `CompositeUniforms` at buffer 3; slot 0 the layer's texture (texel loads), slot 1 the blurred backdrop (linear, clamp) |
+| `composite_vertex` | `composite_fragment` | same | composites, clips, uniforms, `CompositeUniforms` at buffer 3; slot 0 the layer's texture (texel loads), slot 1 the blurred backdrop (linear, clamp), slot 2 the path coverage array texture (`texture2d_array`, flag 8) |
 | `fullscreen_vertex` | `blur_fragment` | **none** | `BlurUniforms` at buffer 2 (fragment); slot 0 the source; linear, clamp |
 | `fullscreen_vertex` | `downsample_fragment` | **none** | same; also the plain copy (`tap_count` 1, scale 1) |
 | `fullscreen_vertex` | `fill_fragment` | **none** | one premultiplied `float4` at buffer 3 (fragment); HLSL `FillUniforms` at b3; WGSL the first tap of `BlurUniforms`, with the blur passes' bind groups |

@@ -297,6 +297,10 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
         public float Reserved0;
         public float BackdropWidth;
         public float BackdropHeight;
+        public float MaskOffsetX;
+        public float MaskOffsetY;
+        public uint MaskLayer;
+        public uint FlipY;
         public float Reserved1;
         public float Reserved2;
     }
@@ -1217,7 +1221,7 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
         ID3D11DeviceContext* context = _context.Context;
         GenerateStaleMipmaps();
         UploadScene(scene);
-        if (!scene.PathFills.IsEmpty)
+        if (!scene.PathFills.IsEmpty || !scene.LayerMasks.IsEmpty)
             DrawPathPasses(scene, size, damage);
 
         ReadOnlySpan<LayerInfo> layers = scene.Layers;
@@ -1529,7 +1533,7 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
                     for (int c = 0; c < batch.Count; c++)
                         DrawComposite(view, shaderView, rect, width, height, clipCount, batch.Start + c, scene, scissor);
                     kind = null; // The composite rebinds shaders and textures, and may have restarted the pass.
-                    boundMask = boundImage = null;
+                    boundMask = boundImage = boundCoverage = null;
                     continue;
 
                 default:
@@ -1577,7 +1581,7 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
                 BackdropWidth = 1,
                 BackdropHeight = 1,
             };
-            EmitComposite(index, layerTarget >= 0 ? _targets[layerTarget].ShaderView : null, null, ref simple);
+            EmitComposite(index, layerTarget >= 0 ? _targets[layerTarget].ShaderView : null, null, ref simple, scene);
             return;
         }
 
@@ -1717,7 +1721,7 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
                 return;
 
             EmitComposite(index, frontTarget >= 0 ? _targets[frontTarget].ShaderView : null,
-                backTarget >= 0 ? _targets[backTarget].ShaderView : null, ref values);
+                backTarget >= 0 ? _targets[backTarget].ShaderView : null, ref values, scene);
             return;
         }
 
@@ -1763,12 +1767,27 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
         if (blurIdx >= 0 || layerTarget >= 0)
         {
             EmitComposite(index, layerTarget >= 0 ? _targets[layerTarget].ShaderView : null,
-                blurIdx >= 0 ? _targets[blurIdx].ShaderView : null, ref blurValues);
+                blurIdx >= 0 ? _targets[blurIdx].ShaderView : null, ref blurValues, scene);
         }
     }
 
-    private void EmitComposite(int index, void* frontView, void* backView, ref CompositeUniforms values)
+    private void EmitComposite(int index, void* frontView, void* backView, ref CompositeUniforms values, Scene scene)
     {
+        ref readonly LayerComposite composite = ref scene.LayerComposites[index];
+        if ((composite.Flags & LayerComposite.PathMaskFlag) != 0)
+        {
+            int source = (int)composite.Source;
+            uint maskId = (uint)source < (uint)scene.Layers.Length ? scene.Layers[source].Mask : 0;
+            int maskIndex = (int)maskId - 1;
+            int maskLayer = (uint)maskIndex < (uint)_pathLayout.MaskCount ? _pathLayout.MaskLayers[maskIndex] : -1;
+            if (maskLayer < 0)
+                return;
+            Point offset = _pathLayout.MaskOffsets[maskIndex];
+            values.MaskOffsetX = offset.X;
+            values.MaskOffsetY = offset.Y;
+            values.MaskLayer = (uint)maskLayer;
+        }
+
         ID3D11DeviceContext* context = _context.Context;
         D3D11_MAPPED_SUBRESOURCE mapped;
         CheckDevice(context->Map(_context.CompositeUniformBuffer, 0, D3D.D3D11_MAP_WRITE_DISCARD, 0, &mapped), "Map(composite uniforms)");
@@ -1777,6 +1796,8 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
 
         void** textures = stackalloc void*[2] { frontView, backView };
         context->PSSetShaderResources(SlotImage, 2, textures);
+        void* coverage = _pathCoverageView;
+        context->PSSetShaderResources(SlotPathCoverage, 1, &coverage);
         context->VSSetShader(_context.CompositeVertexShader, null, 0);
         context->PSSetShader(_context.CompositePixelShader, null, 0);
         context->DrawInstanced(4, 1, 0, (uint)index);
@@ -1812,7 +1833,7 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
             return;
         }
 
-        EmitComposite(index, layerTarget >= 0 ? _targets[layerTarget].ShaderView : null, blurred, ref values);
+        EmitComposite(index, layerTarget >= 0 ? _targets[layerTarget].ShaderView : null, blurred, ref values, scene);
     }
 
     private void ResolveCompositeFinal(in SceneEffectPass finalPass,

@@ -1028,7 +1028,7 @@ internal sealed unsafe partial class WebGlRenderer : IRenderer
             UploadPaths(scene, size);
         }
 
-        if (batches.Length > 0 && !scene.PathFills.IsEmpty)
+        if (batches.Length > 0 && (!scene.PathFills.IsEmpty || !scene.LayerMasks.IsEmpty))
             DrawPaths(scene);
         glBindVertexArray(_vertexArray);
         var surface = new PixelRect(0, 0, size.Width, size.Height);
@@ -1209,6 +1209,21 @@ internal sealed unsafe partial class WebGlRenderer : IRenderer
         if (content.IsEmpty && !backdrop)
             return;
 
+        float maskOffsetX = 0, maskOffsetY = 0;
+        uint maskLayer = 0;
+        if ((composite.Flags & LayerComposite.PathMaskFlag) != 0)
+        {
+            uint maskId = (uint)source < (uint)scene.Layers.Length ? scene.Layers[source].Mask : 0;
+            int maskIndex = (int)maskId - 1;
+            int slice = (uint)maskIndex < (uint)_pathLayout.MaskCount ? _pathLayout.MaskLayers[maskIndex] : -1;
+            if (slice < 0)
+                return;
+            Point offset = _pathLayout.MaskOffsets[maskIndex];
+            maskOffsetX = offset.X;
+            maskOffsetY = offset.Y;
+            maskLayer = (uint)slice;
+        }
+
         Shaders.CompositeUniforms values = new()
         {
             ContentX = content.X,
@@ -1218,6 +1233,9 @@ internal sealed unsafe partial class WebGlRenderer : IRenderer
             BackdropScale = 1,
             BackdropWidth = 1,
             BackdropHeight = 1,
+            MaskOffsetX = maskOffsetX,
+            MaskOffsetY = maskOffsetY,
+            MaskLayer = maskLayer,
             FlipY = 1,
         };
 
@@ -1241,11 +1259,15 @@ internal sealed unsafe partial class WebGlRenderer : IRenderer
         glBindTexture(TEXTURE_2D, layerTarget >= 0 ? _targets[layerTarget].Texture : _transparent);
         glActiveTexture(TEXTURE0 + UnitBackdrop);
         glBindTexture(TEXTURE_2D, blurred != 0 ? blurred : _transparent);
+        glActiveTexture(TEXTURE0 + UnitCoverage);
+        glBindTexture(TEXTURE_2D_ARRAY, _pathCoverage != 0 ? _pathCoverage : _pathDummyCoverage);
         glUseProgram(_compositeProgram.Handle);
         if (_compositeProgram.FirstInstance >= 0)
             glUniform1ui(_compositeProgram.FirstInstance, (uint)index);
         glDrawArraysInstanced(TRIANGLE_STRIP, 0, 4, 1);
         // Unbind the layer textures, which later passes may draw into (WebGL forbids a feedback loop).
+        glBindTexture(TEXTURE_2D_ARRAY, 0);
+        glActiveTexture(TEXTURE0 + UnitBackdrop);
         glBindTexture(TEXTURE_2D, 0);
         glActiveTexture(TEXTURE0 + UnitImage);
         glBindTexture(TEXTURE_2D, 0);

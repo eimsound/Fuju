@@ -57,6 +57,8 @@ public sealed unsafe partial class WgpuRenderer
         for (int i = 0; i < _targetCount; i++)
             ReleaseTarget(ref _targets[i]);
         _targetCount = 0;
+        ReleaseGroup(ref _dummyCompositeGroup);
+        _dummyCompositeCoverageGeneration = 0;
         ReleaseGroup(ref _dummyGroup);
         if (!_dummyView.IsNull)
             wgpuTextureViewRelease(_dummyView);

@@ -312,6 +312,9 @@ internal sealed unsafe class WgpuContext : IDisposable
     /// <summary>Layout of bind groups 1 and 2: one filterable texture and the linear sampler.</summary>
     public WGPUBindGroupLayout TextureLayout { get; private set; }
 
+    /// <summary>Layout of bind group 1 of the composites: the layer's texture, the linear sampler and the path coverage array texture.</summary>
+    public WGPUBindGroupLayout CompositeTextureLayout { get; private set; }
+
     /// <summary>Layout of bind group 1 of the video conversion pass: the luma plane, the sampler and the chroma plane.</summary>
     public WGPUBindGroupLayout VideoLayout { get; private set; }
 
@@ -473,6 +476,8 @@ internal sealed unsafe class WgpuContext : IDisposable
             wgpuBindGroupLayoutRelease(BlurLayout);
         if (!TextureLayout.IsNull)
             wgpuBindGroupLayoutRelease(TextureLayout);
+        if (!CompositeTextureLayout.IsNull)
+            wgpuBindGroupLayoutRelease(CompositeTextureLayout);
         if (!VideoLayout.IsNull)
             wgpuBindGroupLayoutRelease(VideoLayout);
         if (!PathCoverageLayout.IsNull)
@@ -492,6 +497,7 @@ internal sealed unsafe class WgpuContext : IDisposable
         EffectLayout = default;
         BlurLayout = default;
         TextureLayout = default;
+        CompositeTextureLayout = default;
         VideoLayout = default;
         PathCoverageLayout = default;
         PathSourceLayout = default;
@@ -694,6 +700,24 @@ internal sealed unsafe class WgpuContext : IDisposable
         coverageDescriptor.EntryCount = 2;
         PathCoverageLayout = wgpuDeviceCreateBindGroupLayout(Device, &coverageDescriptor);
 
+        // Bind group 1 of the composites: the layer's texture (0), the linear sampler (1), and the path coverage array (3).
+        new Span<WGPUBindGroupLayoutEntry>(entries, 4).Clear();
+        entries[0].Binding = 0;
+        entries[0].Visibility = WGPUShaderStage.Fragment;
+        entries[0].Texture.SampleType = WGPUTextureSampleType.Float;
+        entries[0].Texture.ViewDimension = WGPUTextureViewDimension.D2;
+        entries[1].Binding = 1;
+        entries[1].Visibility = WGPUShaderStage.Fragment;
+        entries[1].Sampler.Type = WGPUSamplerBindingType.Filtering;
+        entries[2].Binding = PathCoverageBinding;
+        entries[2].Visibility = WGPUShaderStage.Fragment;
+        entries[2].Texture.SampleType = WGPUTextureSampleType.Float;
+        entries[2].Texture.ViewDimension = WGPUTextureViewDimension.D2Array;
+        WGPUBindGroupLayoutDescriptor compositeDescriptor = default;
+        compositeDescriptor.EntryCount = 3;
+        compositeDescriptor.Entries = entries;
+        CompositeTextureLayout = wgpuDeviceCreateBindGroupLayout(Device, &compositeDescriptor);
+
         // Bind group 0 of the paths' passes: their Uniforms (the targets' size), read by path_coverage_vertex, and a
         // draw's PathPaintUniforms, read by the blur and paint fragments.
         new Span<WGPUBindGroupLayoutEntry>(entries, 4).Clear();
@@ -742,7 +766,12 @@ internal sealed unsafe class WgpuContext : IDisposable
             else
             {
                 layouts[0] = _kindLayouts[which];
-                layouts[1] = which == (int)WgpuPipeline.Path ? PathCoverageLayout : TextureLayout;
+                layouts[1] = which switch
+                {
+                    (int)WgpuPipeline.Path => PathCoverageLayout,
+                    (int)WgpuPipeline.Composite => CompositeTextureLayout,
+                    _ => TextureLayout,
+                };
                 layouts[2] = TextureLayout;
                 count = which switch
                 {
