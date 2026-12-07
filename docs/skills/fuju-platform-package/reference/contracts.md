@@ -92,6 +92,18 @@ what the core keeps and what it hands over:
 platforms connect:
 [platforms, "Accessibility adapters"](https://github.com/eimsound/Fuju/blob/main/docs/architecture/platforms.md#accessibility-adapters).
 
+## Files
+
+File pickers and kept access: `IPlatformFilePicker` (`PickAsync`, and `SaveAsync`, whose default asks and then
+writes), `FilePickerRequest`, `IPlatformStorageAccess`:
+[`FilePicker.cs`](https://github.com/eimsound/Fuju/blob/main/src/Fuju/Platform/FilePicker.cs). The items a picker
+returns subclass `FileItem` and `FolderItem` through their protected constructors (`OpenReadAsync`, `OpenWriteAsync`,
+`CanWrite`, `GetItemsAsync`, `CreateFileAsync`, `Remember`):
+[`StorageItems.cs`](https://github.com/eimsound/Fuju/blob/main/src/Fuju/Desktop/StorageItems.cs). A `SaveAsync`
+override writes the chosen file through its `OpenWriteAsync` as the default does (the member's remarks); a platform's
+`Remember` tokens carry a prefix of its own, `file:` being the core's. The core's side is guarded by
+`FilePickerTests` and `StorageItemTests` (`tests/Fuju.Tests/Desktop`).
+
 ## Selection by an application
 
 `FujuPlatformPackage`, `FujuPlatformPackageVersion`, `FujuPlatformPackagePlatform` in `Fuju.Sdk`:

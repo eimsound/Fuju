@@ -105,6 +105,12 @@ public interface IPlatformFilePicker
     /// (<see cref="PickAsync"/>) and then writes into the chosen file; a system that can only export a file that exists
     /// (iOS) overrides it to write first and then ask.
     /// </summary>
+    /// <remarks>
+    /// An override writes a file as the default does, through the public members of the file it writes: it opens a
+    /// stream (<see cref="FileItem.OpenWriteAsync"/>, or one of its own for a file it stages), awaits
+    /// <paramref name="write"/> with it, awaits <see cref="Stream.FlushAsync(CancellationToken)"/> and disposes it. An
+    /// exception from <paramref name="write"/> or the stream fails the returned task, and what was written before stays.
+    /// </remarks>
     /// <param name="request">What the picker shows; <see cref="FilePickerRequest.Kind"/> is <see cref="FilePickerKind.Save"/>.</param>
     /// <param name="write">Writes the content into the stream it is given; runs on the UI thread.</param>
     /// <param name="cancellationToken">Closes the picker, and is passed to <paramref name="write"/>.</param>
@@ -124,6 +130,10 @@ public interface IPlatformFilePicker
 /// security-scoped bookmark, a persisted URI permission, a stored handle). A platform implements it alongside
 /// <see cref="IPlatform"/>; <see cref="StorageItem.RestoreAsync"/> asks it for every token it does not understand itself.
 /// </summary>
+/// <remarks>
+/// A token that starts with <c>file:</c> is the core's (a path's <c>file:</c> URI) and never reaches the platform: a
+/// platform's own tokens start with a prefix of its own, which its <see cref="RestoreAsync"/> recognises.
+/// </remarks>
 public interface IPlatformStorageAccess
 {
     /// <summary>
