@@ -86,6 +86,14 @@ own. Write the platform, windows, sink, text system and native fields as steps 2
   `OnStarted`), which runs the action on the UI thread for as long as the application runs, also after that window has
   closed; whatever the package receives on other threads (a socket's messages) reaches its windows' `IWindowEvents`
   only through that `Post`.
+- **Errors.** An exception thrown inside an action posted there, the core's `IWindowEvents` callbacks included, ends
+  the application's event loop and `App.Run` throws it, as an exception from a synchronous event handler in the
+  application's own windows does (`App.OnUnhandledException` receives asynchronous errors only). The package catches
+  the errors of its own work (a dropped connection, a malformed message) before they reach the `Post`; it does not
+  catch the application's.
+- **Process-wide font settings.** SVG text is drawn once per process for every window, so fonts the package's text
+  system gives `SvgFontFamilies.AddFontData` reach the application's SVG text as well, which only adds families; in a
+  session the package leaves `SvgFontFamilies.SansSerif`, `Serif` and `Monospace` to the application's platform.
 - **Services.** Code in the package's windows that opens a link, shows a notification or restores a remembered item
   is served by the package's platform where it implements `IPlatformUriLauncher`, `IPlatformNotifications` or
   `IPlatformStorageAccess`, and by the application's otherwise; file pickers and drags go through the window as
