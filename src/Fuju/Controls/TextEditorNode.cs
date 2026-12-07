@@ -508,7 +508,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         InvalidateOwnLayout(); // Places the caret node; nothing is shaped again and the size cannot change.
         UpdateBlinking();
         if (_nativeField is { } nativeField && !_fromNativeSelection && !_fromNativeEdit)
-            nativeField.SetSelection(_editor.Anchor, _editor.Caret);
+            PushNativeSelection(nativeField);
 
         // Scrolling containers around the field follow the caret too (a text area taller than the page it is on),
         // once layout has placed it.
@@ -1054,7 +1054,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         InvalidatePaint();
         if (_nativeField is { } field && !_fromNativeFocus)
         {
-            field.SetFocused(focused);
+            SetNativeFocused(field, focused);
             if (!focused)
                 EndNativeCompositionHere(); // Taking the focus ends the field's composition, whether it reports so or not.
         }
@@ -1070,7 +1070,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         _blinker.Restart();
         UpdateBlinking();
         if (focused && _nativeField is { } field)
-            field.SetFocused(true);
+            SetNativeFocused(field, true);
     }
 
     /// <summary>Runs the blink animator while the caret is shown, and stops it otherwise.</summary>

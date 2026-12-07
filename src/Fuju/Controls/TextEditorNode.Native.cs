@@ -24,6 +24,8 @@ public sealed partial class TextEditorNode
     private bool _nativePushPending; // The field's text differs from the document's while it composes: set it when it ends.
     private int _nativeShift; // While composing, the field's position of the composition less the document's.
     private int _nativeCompositionLength; // While composing, the composition's length in the field's text.
+    private int _nativeCalls; // Calls into the field under way: a report within one answers the core, it is not new input.
+    private bool _nativePushed; // The field was given the document's text since this was last cleared.
 
     /// <summary>Whether this editor is backed by a platform native text field instead of Fuju's drawn viewport.</summary>
     internal bool IsNativeTextField => _nativeField is not null;
@@ -58,16 +60,19 @@ public sealed partial class TextEditorNode
         _nativeFieldChecked = true;
         if (window is not IPlatformNativeTextFields provider)
             return;
-        if (provider.CreateTextField(_nativeClient ??= new NativeClient(this)) is not { } field)
+        // A client for each field, so that a report from a field that has gone is known.
+        var client = new NativeClient(this);
+        if (provider.CreateTextField(client) is not { } field)
             return;
 
+        _nativeClient = client;
         _nativeField = field;
         _viewport.IsVisible = false;
         ClearChunksForNativeMode();
         _blinker.Stop();
         PushNativeTextAndSelection();
         if (IsFocused)
-            field.SetFocused(true);
+            SetNativeFocused(field, true);
     }
 
     private void DisposeNativeTextField()
@@ -75,6 +80,7 @@ public sealed partial class TextEditorNode
         if (_nativeField is { } field)
         {
             _nativeField = null;
+            _nativeClient = null;
             _hasNativeState = false;
             _nativeComposing = false;
             _nativePushPending = false;
@@ -107,8 +113,73 @@ public sealed partial class TextEditorNode
         _nativePushPending = false;
         _nativeShift = 0;
         _nativeCompositionLength = 0;
-        field.SetText(_editor.Text);
-        field.SetSelection(_editor.Anchor, _editor.Caret);
+        _nativePushed = true;
+        _nativeCalls++;
+        try
+        {
+            field.SetText(_editor.Text);
+            field.SetSelection(_editor.Anchor, _editor.Caret);
+        }
+        finally
+        {
+            _nativeCalls--;
+        }
+    }
+
+    /// <summary>Gives the field the document's selection.</summary>
+    private void PushNativeSelection(IPlatformNativeTextField field)
+    {
+        _nativeCalls++;
+        try
+        {
+            field.SetSelection(_editor.Anchor, _editor.Caret);
+        }
+        finally
+        {
+            _nativeCalls--;
+        }
+    }
+
+    /// <summary>Gives the field the keyboard focus or takes it away; a commit it reports within the call answers the core.</summary>
+    private void SetNativeFocused(IPlatformNativeTextField field, bool focused)
+    {
+        _nativeCalls++;
+        try
+        {
+            field.SetFocused(focused);
+        }
+        finally
+        {
+            _nativeCalls--;
+        }
+    }
+
+    /// <summary>
+    /// Handles a report from the field as an event of the window (<see cref="WindowHost.Handle"/>): work the application
+    /// left pending runs first, so that the report applies to the bound values as the application last set them (the
+    /// text, read-only, enabled, the length limit), or finds the field removed. Not within a call of the core into the
+    /// field, which a report then answers.
+    /// </summary>
+    /// <param name="host">The editor's window.</param>
+    /// <param name="replaced">
+    /// The text the field held when the report was made, if the pending work gave the field another: the report's
+    /// positions are in it.
+    /// </param>
+    /// <param name="wasComposing">Whether the field was composing when the report was made.</param>
+    private WindowHost.HandlingScope EnterNativeReport(WindowHost host, out string? replaced, out bool wasComposing)
+    {
+        replaced = null;
+        wasComposing = _nativeComposing;
+        if (_nativeCalls > 0)
+            return new WindowHost.HandlingScope(host);
+        if (!Reactive.HasPendingWork)
+            return host.Handle();
+        string before = _editor.Text;
+        _nativePushed = false;
+        WindowHost.HandlingScope scope = host.Handle();
+        if (_nativePushed)
+            replaced = before;
+        return scope;
     }
 
     private void SyncNativeState(IPlatformNativeTextField field)
@@ -149,14 +220,38 @@ public sealed partial class TextEditorNode
         {
             _hasNativeState = true;
             _lastNativeState = state;
-            field.Update(in state);
+            _nativeCalls++;
+            try
+            {
+                field.Update(in state);
+            }
+            finally
+            {
+                _nativeCalls--;
+            }
         }
     }
 
-    private void OnNativeTextReplaced(int start, int length, ReadOnlySpan<char> text)
+    /// <summary>
+    /// The user edited the field's text. A report made against text the field no longer holds (<paramref name="replaced"/>,
+    /// the application set another before it arrived) is read in the text the field was given: an edit is applied to it
+    /// and the field gets the result, and a change the input method composed is given up, as setting the text ended the
+    /// composition.
+    /// </summary>
+    private void OnNativeTextReplaced(int start, int length, ReadOnlySpan<char> text, string? replaced, bool wasComposing)
     {
         if (!IsMounted || _nativeField is null)
             return;
+        if (replaced is not null)
+        {
+            if (wasComposing)
+                return;
+            string current = _editor.Text;
+            int end = MapThroughRewrite(replaced, current, Math.Clamp(start + Math.Max(0, length), 0, replaced.Length));
+            start = MapThroughRewrite(replaced, current, Math.Clamp(start, 0, replaced.Length));
+            length = Math.Max(0, end - start);
+        }
+
         if (!IsEffectivelyEnabled || _editor.IsReadOnly)
         {
             // Reverted, which ends the field's composition: what the editor composed before it turned read-only or
@@ -193,7 +288,8 @@ public sealed partial class TextEditorNode
         {
             PrepareForInput();
             bool changed = _editor.ReplaceFromInputMethod(clampedStart, clampedStart + clampedLength, text);
-            if (_nativeCorrected ||
+            if (replaced is not null ||
+                _nativeCorrected ||
                 hasSingleLineBreak ||
                 _editor.Document.Length != expectedLength ||
                 (!changed && (clampedLength > 0 || !text.IsEmpty)))
@@ -435,14 +531,50 @@ public sealed partial class TextEditorNode
     /// What the platform's field reports to: a separate object, so that the control's own type does not carry the
     /// client interface.
     /// </summary>
+    /// <remarks>
+    /// A report is handled as an event of the window (<see cref="EnterNativeReport"/>). One made against text the field
+    /// no longer holds moves no selection and starts no composition: the field was given the document's selection with
+    /// the text, and setting the text ended the composition.
+    /// </remarks>
     private sealed class NativeClient(TextEditorNode owner) : INativeTextFieldClient
     {
-        public void OnTextReplaced(int start, int length, ReadOnlySpan<char> text) => owner.OnNativeTextReplaced(start, length, text);
+        /// <summary>Whether this is the client of the editor's field now: not of one disposed, by the pending work too.</summary>
+        private bool IsCurrent => ReferenceEquals(owner._nativeClient, this);
 
-        public void OnSelectionChanged(int anchor, int caret) => owner.OnNativeSelectionChanged(anchor, caret);
+        public void OnTextReplaced(int start, int length, ReadOnlySpan<char> text)
+        {
+            if (!IsCurrent || owner.Host is not { } host)
+                return;
+            using WindowHost.HandlingScope handling = owner.EnterNativeReport(host, out string? replaced, out bool wasComposing);
+            if (IsCurrent)
+                owner.OnNativeTextReplaced(start, length, text, replaced, wasComposing);
+        }
 
-        public void OnFocusChanged(bool focused) => owner.OnNativeFocusChanged(focused);
+        public void OnSelectionChanged(int anchor, int caret)
+        {
+            if (!IsCurrent || owner.Host is not { } host)
+                return;
+            using WindowHost.HandlingScope handling = owner.EnterNativeReport(host, out string? replaced, out _);
+            if (IsCurrent && replaced is null)
+                owner.OnNativeSelectionChanged(anchor, caret);
+        }
 
-        public void OnCompositionChanged(bool composing) => owner.OnNativeCompositionChanged(composing);
+        public void OnFocusChanged(bool focused)
+        {
+            if (!IsCurrent || owner.Host is not { } host)
+                return;
+            using WindowHost.HandlingScope handling = owner.EnterNativeReport(host, out _, out _);
+            if (IsCurrent)
+                owner.OnNativeFocusChanged(focused);
+        }
+
+        public void OnCompositionChanged(bool composing)
+        {
+            if (!IsCurrent || owner.Host is not { } host)
+                return;
+            using WindowHost.HandlingScope handling = owner.EnterNativeReport(host, out string? replaced, out _);
+            if (IsCurrent && !(composing && replaced is not null))
+                owner.OnNativeCompositionChanged(composing);
+        }
     }
 }

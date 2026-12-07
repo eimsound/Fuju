@@ -199,6 +199,57 @@ public sealed class NativeTextFieldTests
     }
 
     [TestMethod]
+    public void AnEditReportedWhileTheBindingHasAValuePendingIsAppliedToThatValue()
+    {
+        var draft = new Signal<string>("hello");
+        TextEditorNode field = null!;
+        using var ui = Harness.Open(NativeOptions, () =>
+            Column(field = TextField(() => draft.Value, v => draft.Value = v).Width(200)));
+        TestNativeTextField native = ui.Window.NativeTextFields.Single();
+        native.Focus();
+        native.Select(5, 5);
+        ui.Settle();
+
+        // The application clears the field, and the user types before a frame has brought the value to it.
+        draft.Value = "";
+        native.Type("x");
+        Assert.AreEqual("x", field.Text);
+        Assert.AreEqual("x", native.Text, "the field is given the text its edit made of the new value");
+        Assert.AreEqual(1, native.Caret);
+        ui.Settle();
+        Assert.AreEqual("x", draft.Value);
+        Assert.AreEqual("x", field.Text);
+        Assert.AreEqual("x", native.Text);
+    }
+
+    [TestMethod]
+    public void ACompositionReportedWhileTheBindingHasAValuePendingIsGivenUpWithIt()
+    {
+        var draft = new Signal<string>("hello");
+        TextEditorNode field = null!;
+        using var ui = Harness.Open(NativeOptions, () =>
+            Column(field = TextField(() => draft.Value, v => draft.Value = v).Width(200)));
+        TestNativeTextField native = ui.Window.NativeTextFields.Single();
+        native.Focus();
+        native.Select(5, 5);
+        native.CompositionStart();
+        native.CompositionUpdate("k");
+        ui.Settle();
+
+        // The application clears the field while the input method composes, and the input method changes what it
+        // composes before a frame: setting the text ended the composition, so the change is given up.
+        draft.Value = "";
+        native.CompositionUpdate("ka");
+        Assert.AreEqual("", field.Text);
+        Assert.AreEqual("", native.Text);
+        Assert.IsFalse(field.IsComposing);
+        native.Type("y");
+        ui.Settle();
+        Assert.AreEqual("y", draft.Value);
+        Assert.AreEqual("y", native.Text);
+    }
+
+    [TestMethod]
     public void TakingTheFocusFromAComposingFieldCommitsWhatItComposed()
     {
         var draft = new Signal<string>("ab");

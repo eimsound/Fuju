@@ -64,6 +64,22 @@ public interface IPlatformNativeTextField : IDisposable
 }
 
 /// <summary>Callbacks raised by an <see cref="IPlatformNativeTextField"/> to synchronize user changes back to Fuju.</summary>
+/// <remarks>
+/// <para>
+/// A report is an event of the window, as a key is: reported between frames, it first runs the work the application
+/// left pending (<see cref="Reactive.Flush"/>), so that it applies to the bound values as the application last set
+/// them (the text, read-only, enabled, the length limit), or finds the field removed and is ignored. A report within
+/// one of the core's calls into the field answers that call and runs nothing first. A platform may report at any time
+/// between frames, and may flush itself before it reports: flushing again finds nothing to run.
+/// </para>
+/// <para>
+/// When the pending work sets the field's text (<see cref="IPlatformNativeTextField.SetText"/>), a report made before
+/// the field had it is read in the text the field was given: an edit's positions move as the new text moved the text
+/// around them, the edit is applied, and the field is given the result; a change the input method composed is given
+/// up, as setting the text ended the composition; and a selection or the start of a composition is ignored, the field
+/// having been given the document's selection with the text.
+/// </para>
+/// </remarks>
 public interface INativeTextFieldClient
 {
     /// <summary>Reports that the user replaced <paramref name="length"/> UTF-16 code units starting at <paramref name="start"/> with <paramref name="text"/>.</summary>
