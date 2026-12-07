@@ -385,7 +385,9 @@ The three ways to go on without a window on the screen have one role each:
 (`CanClose` or `CanCloseAsync`), the most recently opened first and one at a time; if all agree, the windows close
 and `App.Run` returns, with the exit code `Quit(exitCode)` was given. If one refuses, nothing closes and the task's
 result is `false`. `OnStarted()` is the application's start-up hook: it runs once the platform is ready and the
-main window is open, in the main window's scope, so `AppWindow.Current` is the main window there.
+main window is open, in the main window's scope, so `AppWindow.Current` is the main window there (on a platform
+without windows of its own it runs outside every window; see
+[An application without windows of its own](#an-application-without-windows-of-its-own)).
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Windows/ReachingTheWindow.cs#quit -->
 ```csharp
@@ -451,6 +453,21 @@ What a window's code asks of the system goes to the window's platform where that
 with `UriLauncher`, a notification shown with `SystemNotification`, a remembered item restored with
 `StorageItem.RestoreAsync` (the application's platform is asked too, for a token it issued), and file pickers. Settings,
 tray icons and the menu bar are the application's, and stay on its platform.
+
+### An application without windows of its own
+
+A package may also run the application where there is no screen, a server whose windows are all on other platforms
+(the pages that connect to it): its platform says it has no windows (`IPlatform.HasWindows` is false), and the
+application starts there through `App.Run` as anywhere else, or through the package's own entry point. Then:
+
+- No main window opens. `OnStarted` still runs once, when the platform is ready, but outside every window:
+  `AppWindow.Current` throws there, an `await` resumes on the UI thread until the application ends, and what needs a
+  window (a dialog, a file picker without an owner) is done from a window's code. `ShowMainWindow` does nothing, and
+  `HasOpenWindows` stays false.
+- The application runs with no window open, and windows on other platforms opening and closing never end it. It ends
+  when it quits (`App.Quit`, whose exit code `App.Run` returns, after `App.Ending`) or when the platform's loop ends.
+- Settings, `App.TextSystem` and `App.ImageDecoder` are the application's platform's; a window on another platform is
+  served by its own platform where it offers a service, as above.
 
 ## Custom title bars
 

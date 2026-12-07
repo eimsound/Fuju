@@ -1055,6 +1055,18 @@ public interface IPlatform
     bool RunsWithoutWindows => false;
 
     /// <summary>
+    /// Whether the application has windows of its own on this platform: <see langword="true"/>, the default, on every
+    /// system with a screen; <see langword="false"/> on a platform with none, such as a server whose only windows are
+    /// those other platforms show (<see cref="App.OpenMainWindow(IPlatform)"/>). Without them the core never calls
+    /// <see cref="CreateWindow"/>: when the platform is ready (the callback of <see cref="Run"/>, or
+    /// <see cref="AppSession.OpenMainWindow"/>) it starts the application without a main window, calling
+    /// <see cref="App.OnStarted"/> outside every window, and the application runs until it quits
+    /// (<see cref="App.Quit"/>, then <see cref="Quit"/>) or the loop ends; windows on other platforms coming and going
+    /// never end it. <see cref="RunsWithoutWindows"/> is not read then.
+    /// </summary>
+    bool HasWindows => true;
+
+    /// <summary>
     /// Whether windows have buttons (close, minimise, maximise): <see langword="true"/>, the default, on desktop systems;
     /// <see langword="false"/> on Android and iOS, where the system sizes, places and closes windows. Without
     /// them, <see cref="AppWindow.SystemDrawsWindowButtons"/> is <see langword="true"/>, so that a custom title bar draws

@@ -533,6 +533,7 @@ Members with default implementations let a platform be brought up without them. 
 | `Appearance`, `ObserveAppearance` | light, no accent; never changes | none |
 | `ObserveQuitRequests` | nothing | Linux, iOS, Android, the web |
 | `RunsWithoutWindows`, `HasDock`, `SetShowsInDock`, `ObserveReopenRequests` | false; nothing | all but macOS |
+| `HasWindows` | true | none (a platform package's server sets false) |
 | `HasWindowButtons` | true | macOS, Windows, Linux, the web |
 | `IPlatformScrollBarWatch` (optional interface) | not implemented | Linux (it needs none), iOS, Android, the web |
 | `IPlatformFilePicker` (optional interface) | not implemented | none |
@@ -570,6 +571,12 @@ A platform package built outside this repository implements the same public cont
   way an application ends, whatever ended it: it raises `App.Ending`, closes the windows on other platforms, then the
   application's own, removes tray icons and uninstalls the dispatcher; the application's platform, with its text
   system, is disposed after that by whoever created it. Guarded by `OtherPlatformWindowTests`.
+- **An application without windows of its own.** A package that serves an application from a machine with no screen
+  runs it on a platform of its own whose `HasWindows` is false, through `App.Run` or `App.Start` like any other: when the
+  platform is ready, `Session.OnReady` calls `App.OnStarted` outside every window instead of opening the main window,
+  and the application runs until it quits or the loop ends, its only windows those it opens on other platforms with
+  `App.OpenMainWindow(IPlatform)`. The platform's `CreateWindow` is never called, `ShowMainWindow` and
+  `AppSession.OpenNewWindow` do nothing. Guarded by `WindowlessAppTests`.
 
 How to build, test, package and release such a package, with a public one as the worked example, is the skill
 [`docs/skills/fuju-platform-package`](../skills/fuju-platform-package/SKILL.md): copy the folder into a project's skills

@@ -103,6 +103,13 @@ own. Write the platform, windows, sink, text system and native fields as steps 2
   `OnStarted`), which runs the action on the UI thread for as long as the application runs, also after that window has
   closed; whatever the package receives on other threads (a socket's messages) reaches its windows' `IWindowEvents`
   only through that `Post`.
+- **Without a screen.** To serve an application from a machine with no desktop (a server), the package also writes
+  the application's own platform: `HasWindows` is `false`, `CreateWindow` is never called, `Run(onReady)` posts
+  `onReady` and runs what is posted, in order, sleeping while nothing is, until `Quit`. The package's entry point calls
+  `App.Run(app, platform)`: the application starts without a main window (`App.OnStarted` runs outside every window),
+  runs with no page open, and returns `App.Quit`'s exit code once it quits. With no main window, the pages' platforms forward their `Post` to that platform's `Post`, and
+  the package starts serving from inside its `Run` (after posting `onReady`, so that `OnStarted` runs first) or from
+  `OnStarted`.
 - **Errors.** An exception thrown inside an action posted there, the core's `IWindowEvents` callbacks included, ends
   the application's event loop and `App.Run` throws it, as an exception from a synchronous event handler in the
   application's own windows does (`App.OnUnhandledException` receives asynchronous errors only). The package catches

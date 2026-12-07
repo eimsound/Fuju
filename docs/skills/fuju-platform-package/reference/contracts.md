@@ -40,7 +40,9 @@ description on it (`src/Fuju/Hosting/App.Lifetime.cs`), and the main window's `A
 from any thread (`src/Fuju/Hosting/AppWindow.Services.cs`); `App.TextSystem` and `App.ImageDecoder` are the
 application's platform's own, and `App.Ending` is raised before the windows still open close when the application ends
 (`src/Fuju/Hosting/App.Lifetime.cs`, the order in `Session.Stop` in `src/Fuju/Hosting/App.cs`); guarded by
-`OtherPlatformWindowTests` (`tests/Fuju.Tests/Hosting`).
+`OtherPlatformWindowTests` (`tests/Fuju.Tests/Hosting`). An application without windows of its own (a server):
+`IPlatform.HasWindows` false on the application's platform, started with `App.Run` (or `App.Start` and
+`AppSession.OpenMainWindow`); guarded by `WindowlessAppTests`.
 
 ## Registration
 

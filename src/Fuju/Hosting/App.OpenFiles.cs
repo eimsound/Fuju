@@ -31,7 +31,8 @@ public abstract partial class App
     /// <para>
     /// The system offers the application only for the kinds of file its project declares with <c>FujuDocumentType</c>
     /// items, and an application that declares none is never called. On Windows and Linux every launch is a new process,
-    /// which gets its files from its command line.
+    /// which gets its files from its command line. On a platform without windows of its own
+    /// (<see cref="IPlatform.HasWindows"/> is <see langword="false"/>) it is never called.
     /// </para>
     /// </remarks>
     /// <param name="items">The files and folders, never empty.</param>

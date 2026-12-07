@@ -22,7 +22,9 @@ public sealed class AppSession : IDisposable
 
     /// <summary>
     /// Opens the application's main window from <see cref="App.MainWindow"/> and calls <see cref="App.OnStarted"/>
-    /// once the platform is ready. Calling it again after the main window has opened does nothing.
+    /// once the platform is ready. On a platform without windows of its own (<see cref="IPlatform.HasWindows"/> is
+    /// <see langword="false"/>) it starts the application without one: it calls <see cref="App.OnStarted"/> outside
+    /// every window. Calling it again does nothing.
     /// </summary>
     /// <exception cref="ObjectDisposedException">The session has been disposed.</exception>
     public void OpenMainWindow()
@@ -36,7 +38,8 @@ public sealed class AppSession : IDisposable
     /// the application for a new window of its own accord: the user opens a new window of the application from iPadOS's
     /// menus, or the system brings back a window the application did not ask for. Before the main window has opened it
     /// opens the main window, as <see cref="OpenMainWindow"/> does. The window is one of the application's windows like
-    /// any other: the application ends when the last of them closes.
+    /// any other: the application ends when the last of them closes. On a platform without windows of its own it opens
+    /// nothing.
     /// </summary>
     /// <exception cref="ObjectDisposedException">The session has been disposed.</exception>
     public void OpenNewWindow()
@@ -72,7 +75,17 @@ public abstract partial class App
     /// <c>Build</c> does: <see cref="AppWindow.Current"/> is the main window, and an <c>await</c> resumes on the UI thread
     /// for as long as the main window is open. The default does nothing.
     /// </summary>
-    /// <remarks>Load what the application needs and open further windows here; the main window's description is <see cref="MainWindow"/>.</remarks>
+    /// <remarks>
+    /// <para>Load what the application needs and open further windows here; the main window's description is <see cref="MainWindow"/>.</para>
+    /// <para>
+    /// On a platform without windows of its own (<see cref="IPlatform.HasWindows"/> is <see langword="false"/>, a server
+    /// whose windows are other platforms'), no main window opens: this runs outside every window, as code after the last
+    /// window closed does. <see cref="AppWindow.Current"/> throws there; an <c>await</c> resumes on the UI thread until the
+    /// application ends; and
+    /// what needs a window (a file picker without an owner, a dialog) is reached from a window's code instead, such as
+    /// one opened with <see cref="OpenMainWindow(IPlatform)"/>.
+    /// </para>
+    /// </remarks>
     protected virtual void OnStarted()
     {
     }
@@ -126,7 +139,8 @@ public abstract partial class App
     /// Brings the main window to the user: activates it (<see cref="AppWindow.Activate"/>) if it is open, shown or
     /// hidden, and otherwise opens it again from <see cref="MainWindow"/>, with the state the application keeps (its
     /// <see cref="Window.Control"/> and its components' own state are whatever the description gives), and brings it to
-    /// the front. What a tray icon's "Show" and a click on the Dock icon do.
+    /// the front. What a tray icon's "Show" and a click on the Dock icon do. On a platform without windows of its own
+    /// (<see cref="IPlatform.HasWindows"/> is <see langword="false"/>) it does nothing.
     /// </summary>
     /// <exception cref="InvalidOperationException">This application is not running.</exception>
     public void ShowMainWindow() => Running.ShowMainWindow();
@@ -397,6 +411,8 @@ public abstract partial class App
 
         public void ShowMainWindow()
         {
+            if (!platform.HasWindows)
+                return; // The application has no window of its own to show.
             if (_windows.Count > 0)
             {
                 _windows[0].AppWindow.Activate();
@@ -474,6 +490,20 @@ public abstract partial class App
             finally
             {
                 WindowHost.ExitHandling(outer);
+                Scope.Exit(activation);
+            }
+        }
+
+        /// <summary>The platform is ready and has no windows of its own: the application's start-up hook runs outside every window.</summary>
+        private void StartedWithoutWindow()
+        {
+            Scope.Activation activation = Scope.EnterNone();
+            try
+            {
+                app.OnStarted();
+            }
+            finally
+            {
                 Scope.Exit(activation);
             }
         }

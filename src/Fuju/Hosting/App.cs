@@ -275,7 +275,9 @@ public abstract partial class App
     /// when the event loop ends, which happens when the last window closes (unless a shown
     /// <see cref="TrayIcon"/> has <see cref="TrayIcon.KeepsApplicationRunning"/>) or when the platform is told to
     /// quit (<see cref="IPlatform.Quit"/>, or Cmd+Q on macOS). Windows still open at that point are closed
-    /// and their trees torn down, and tray icons removed, before this method returns.
+    /// and their trees torn down, and tray icons removed, before this method returns. On a platform without windows of
+    /// its own (<see cref="IPlatform.HasWindows"/> is <see langword="false"/>) the application starts without a main
+    /// window (see <see cref="OnStarted"/>) and runs until it quits or the platform's loop ends.
     /// </summary>
     /// <remarks>
     /// The calling thread is the UI thread while this runs: every <c>await</c> in application code
@@ -302,7 +304,7 @@ public abstract partial class App
 
         private readonly List<WindowHost> _windows = [];
         private bool _opened; // The main window has opened: from then on, the last window to close ends the application.
-        private bool _mainWindowOpened;
+        private bool _started; // The platform is ready: the main window has opened, or the application started without one.
         private UIDispatcher? _dispatcher;
         private Action<Exception>? _previousErrorHandler;
         private int _previousOwner;
@@ -381,9 +383,15 @@ public abstract partial class App
 
         public void OnReady()
         {
-            if (_mainWindowOpened || _stopping)
+            if (_started || _stopping)
                 return;
-            _mainWindowOpened = true;
+            _started = true;
+            if (!platform.HasWindows)
+            {
+                StartedWithoutWindow();
+                return;
+            }
+
             WindowHost host = OpenMain();
             _opened = true;
             ObserveReopenFromStart();
@@ -396,13 +404,14 @@ public abstract partial class App
         {
             if (_stopping)
                 return;
-            if (!_mainWindowOpened)
+            if (!_started)
             {
                 OnReady();
                 return;
             }
 
-            OpenMain();
+            if (platform.HasWindows)
+                OpenMain();
         }
 
         /// <summary>Opens the main window from the application's description.</summary>
