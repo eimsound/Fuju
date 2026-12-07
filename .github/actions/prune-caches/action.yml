@@ -2,7 +2,9 @@ name: Prune caches
 description: >
   Deletes this branch's caches whose key starts with the prefix, except the one just saved, so that each kind of cache
   is kept once and the repository stays within GitHub's 10 GB of caches (beyond it, GitHub evicts the least recently
-  used, which can be one still needed). Needs the workflow's token to have actions: write; without it nothing is
+  used, which can be one still needed). A key is of the same kind when what follows the prefix has as many
+  dash-separated parts as in the key kept: native-aarch64-apple-ios- prunes native-aarch64-apple-ios-<key>, not
+  native-aarch64-apple-ios-sim-<key>. Needs the workflow's token to have actions: write; without it nothing is
   deleted and the job carries on.
 inputs:
   prefix:
@@ -22,10 +24,11 @@ runs:
       with:
         script: |
           const { PREFIX: prefix, KEEP: keep } = process.env;
+          const parts = key => key.slice(prefix.length).split('-').length;
           const caches = await github.paginate(github.rest.actions.getActionsCacheList,
             { ...context.repo, key: prefix, ref: context.ref, per_page: 100 });
           for (const cache of caches) {
-            if (!cache.key.startsWith(prefix) || cache.key === keep) continue;
+            if (!cache.key.startsWith(prefix) || cache.key === keep || parts(cache.key) !== parts(keep)) continue;
             await github.rest.actions.deleteActionsCacheById({ ...context.repo, cache_id: cache.id });
             core.info(`Deleted ${cache.key} (${Math.round(cache.size_in_bytes / 1e6)} MB)`);
           }
