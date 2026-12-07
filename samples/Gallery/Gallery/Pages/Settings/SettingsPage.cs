@@ -32,7 +32,7 @@ public sealed class SettingsPage : Component
                     i => { s.ScrollBars = i switch { 1 => ScrollBarMode.AutoHide, 2 => ScrollBarMode.AlwaysShown, 3 => ScrollBarMode.AlwaysBeside, _ => null }; s.Apply(); },
                     "Use the system setting", "Hide when not scrolling", "Always shown, over the content", "Always shown, beside the content").TestId("settings-scrollbars")),
                 Card("Source code", ToggleSwitch("Show the source code under each example", () => s.ShowsSource, v => s.ShowsSource = v)),
-                Card("Window backdrop", ComboBox(() => s.WindowBackdrop, v => { s.WindowBackdrop = v; AppWindow.Current.Backdrop = Backdrops.ForWindow(v); }, Backdrops.Names).TestId("settings-backdrop")),
+                Card("Window backdrop", ComboBox(() => s.WindowBackdrop, v => { s.WindowBackdrop = v; AppWindow.Current.Backdrop = Backdrops.ForWindow(v); }, Backdrops.Names).AccessibleName("Window backdrop").TestId("settings-backdrop")),
                 Section("Reset"),
                 Row(
                     Button("Restore the defaults", s.Reset).TestId("settings-reset"),

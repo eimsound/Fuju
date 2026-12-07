@@ -35,7 +35,7 @@ public static class Examples
             note is null ? Spacer().Height(0) : Text(note).Wrap().Color(FluentColors.TextFillColorSecondary),
             Column(
                 new T().AlignSelf(Align.Stretch).Padding(16).Background(GalleryTokens.ExampleBackground),
-                ExampleCode.Of(T.SourceCode, AppState.Key.Get()?.Settings.ShowsSource ?? true))
+                ExampleCode.Of(id, T.SourceCode, AppState.Key.Get()?.Settings.ShowsSource ?? true))
             .Border(1, GalleryTokens.PageBorder)
             .CornerRadius(FluentMetrics.OverlayCornerRadius)
             .Clip())

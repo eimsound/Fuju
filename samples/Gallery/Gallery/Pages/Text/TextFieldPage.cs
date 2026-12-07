@@ -29,7 +29,7 @@ public sealed partial class TextFieldPage : Component
         [State] public partial string Name { get; set; } = "";
 
         protected override Node Build() => Column(
-            TextField(() => Name, v => Name = v).Placeholder("Your name").Width(280).TestId("text-field-name"),
+            TextField(() => Name, v => Name = v).Placeholder("Your name").AccessibleName("Name").Width(280).TestId("text-field-name"),
             Text(() => Name.Length == 0 ? "Hello, whoever you are." : $"Hello, {Name}!").TestId("text-field-greeting"),
             Row(Button("Set from code", () => Name = "Ada Lovelace"), Button("Clear", () => Name = "")).Gap(8))
             .Gap(8);
@@ -94,6 +94,7 @@ public sealed partial class TextFieldPage : Component
         protected override Node Build() => Column(
             TextField(() => Query, v => Query = v)
                 .Placeholder("Search the gallery")
+                .AccessibleName("Search")
                 .EndButton(FluentIcons.Search16Regular, "Search", Search)
                 .OnKeyDown(e => { if (e.Key == NamedKey.Enter) { Search(); e.Handled = true; } })
                 .Width(320)

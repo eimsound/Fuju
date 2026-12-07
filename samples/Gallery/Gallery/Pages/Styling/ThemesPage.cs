@@ -36,7 +36,7 @@ public sealed partial class ThemesPage : Component
                 Text(title).TextStyle(FluentTextStyles.BodyStrong),
                 Row(Button("Button", () => { }), AccentButton("Accent", () => { })).Gap(8),
                 CheckBox("Check box", () => Checked, v => Checked = v),
-                ToggleSwitch(() => On, v => On = v))
+                ToggleSwitch(() => On, v => On = v).AccessibleName("Toggle switch"))
             .Gap(12)
             .Padding(16)
             .Grow()
@@ -54,7 +54,7 @@ public sealed partial class ThemesPage : Component
 
         protected override Node Build() => Column(
                 Text("Inside this panel the accent fill is a brand green and controls are square."),
-                Row(AccentButton("Accent", () => { }), ToggleSwitch(() => On, v => On = v)).Gap(12).AlignItems(Align.Center))
+                Row(AccentButton("Accent", () => { }), ToggleSwitch(() => On, v => On = v).AccessibleName("Toggle switch")).Gap(12).AlignItems(Align.Center))
             .Gap(12)
             .Padding(16)
             .Background(FluentColors.CardBackgroundFillColorDefault)

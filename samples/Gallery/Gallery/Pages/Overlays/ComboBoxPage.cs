@@ -42,7 +42,7 @@ public sealed partial class ComboBoxPage : Component
         [State] public partial Font? Selected { get; set; }
 
         protected override Node Build() => Column(
-                ComboBox(() => Selected, f => Selected = f, () => Fonts, f => f.Id, f => f.Name, placeholder: "Pick a size").Width(200),
+                ComboBox(() => Selected, f => Selected = f, () => Fonts, f => f.Id, f => f.Name, placeholder: "Pick a size").Width(200).AccessibleName("Size"),
                 Text(() => Selected is null ? "No size selected" : "The quick brown fox").FontSize(() => Selected?.Size ?? 14))
             .Gap(12);
     }
@@ -53,8 +53,8 @@ public sealed partial class ComboBoxPage : Component
         [State] public partial string? Choice { get; set; }
 
         protected override Node Build() => Row(
-                ComboBox(() => Choice, v => Choice = v, ["One", "Two", "Three"], placeholder: "Choose one").Width(160),
-                ComboBox(() => "Disabled", _ => { }, ["Disabled"]).Width(160).Enabled(false))
+                ComboBox(() => Choice, v => Choice = v, ["One", "Two", "Three"], placeholder: "Choose one").Width(160).AccessibleName("Choice"),
+                ComboBox(() => "Disabled", _ => { }, ["Disabled"]).Width(160).Enabled(false).AccessibleName("Disabled choice"))
             .Gap(12);
     }
 
@@ -65,6 +65,6 @@ public sealed partial class ComboBoxPage : Component
 
         [State] public partial string? Item { get; set; } = "Item 50";
 
-        protected override Node Build() => ComboBox(() => Item, v => Item = v, Numbers).Width(200).TestId("combo-long-box");
+        protected override Node Build() => ComboBox(() => Item, v => Item = v, Numbers).Width(200).AccessibleName("Item").TestId("combo-long-box");
     }
 }

@@ -44,7 +44,7 @@ public sealed partial class PopupsPage : Component
                     Row(
                         RadioButtons(() => Direction, i => Direction = i, "Below", "Above", "Start", "End"),
                         RadioButtons(() => Alignment, i => Alignment = i, "Start", "Center", "End"),
-                        Column(Text(() => $"Gap {Distance:0} px"), Slider(() => Distance, v => Distance = (float)v, 0, 32).Width(160)).Gap(4))
+                        Column(Text(() => $"Gap {Distance:0} px"), Slider(() => Distance, v => Distance = (float)v, 0, 32).Width(160).AccessibleName("Gap")).Gap(4))
                     .Gap(32),
                     Stack(anchor).AlignItems(Align.Center).Padding(48),
                     // PopupOptions is fixed when the popup is created, so the popup is created again when a choice changes.

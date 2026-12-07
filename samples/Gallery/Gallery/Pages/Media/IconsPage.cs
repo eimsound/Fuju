@@ -151,7 +151,7 @@ public sealed partial class IconsPage : Component
 
         protected override Node Build() => Column(
                 Row(
-                    TextField(() => Filter, v => Filter = v).Placeholder("Filter, for example: arrow 20 filled").Width(320).TestId("icons-filter"),
+                    TextField(() => Filter, v => Filter = v).Placeholder("Filter, for example: arrow 20 filled").AccessibleName("Filter").Width(320).TestId("icons-filter"),
                     Text(() => Matches.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) + " icons").Color(FluentColors.TextFillColorSecondary).TestId("icons-count"))
                     .Gap(12).AlignItems(Align.Center),
                 List(Rows, r => r.Items[0], RowOf).Height(360).TestId("icons-list"),

@@ -13,15 +13,19 @@ namespace Gallery;
 /// </summary>
 public static class ExampleCode
 {
-    /// <summary>The foot of an example card for a piece of source.</summary>
+    /// <summary>
+    /// The foot of an example card for a piece of source. Its toggle's test identifier is <c>code-toggle:</c> and its
+    /// copy button's <c>code-copy:</c>, each followed by the card's.
+    /// </summary>
+    /// <param name="card">The test identifier of the example's card.</param>
     /// <param name="source">The example's source code.</param>
     /// <param name="shown">Whether the code shows at first.</param>
-    public static Node Of(string source, bool shown)
+    public static Node Of(string card, string source, bool shown)
     {
         var open = new Signal<bool>(shown);
         return Column(
             Row(
-                CodeToggle(() => open.Value, v => open.Value = v).TestId("code-toggle"),
+                CodeToggle(() => open.Value, v => open.Value = v).TestId("code-toggle:" + card),
                 Spacer(),
                 StripButton(FluentIcons.Copy16Regular, "Copy").Clickable(async () =>
                 {
@@ -29,7 +33,7 @@ public static class ExampleCode
                     AppWindow window = AppWindow.Current;
                     if (window.Clipboard is { } clipboard && await clipboard.SetTextAsync(source))
                         window.Announce("Copied");
-                }).TestId("code-copy"))
+                }).TestId("code-copy:" + card))
             .AlignItems(Align.Center)
             .Padding(8, 6),
             Show(() => open.Value, () => CodeView.Of(source)))

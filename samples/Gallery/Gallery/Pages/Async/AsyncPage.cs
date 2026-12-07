@@ -79,7 +79,7 @@ public sealed partial class AsyncPage : Component
         }, debounce: TimeSpan.FromMilliseconds(250));
 
         protected override Node Build() => Column(
-            TextField(() => Query, v => Query = v).Placeholder("Search fruit").Width(240),
+            TextField(() => Query, v => Query = v).Placeholder("Search fruit").AccessibleName("Search").Width(240),
             Row(
                 Show(() => Matches.IsLoading, () => ProgressRing().Width(16).Height(16)),
                 Text(() => Matches.HasValue ? $"{Matches.Value!.Length} found" : "")).Gap(8).AlignItems(Align.Center),

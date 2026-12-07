@@ -52,7 +52,7 @@ public sealed partial class TabViewPage : Component
 
         protected override Node Build() =>
             TabView(() => Documents, d => d.Id,
-                    d => TabViewItem(d.Name, () => TextArea("The text of " + d.Name + ".").Height(100).Padding(12), () => Documents.Remove(d)),
+                    d => TabViewItem(d.Name, () => TextArea("The text of " + d.Name + ".").Height(100).Padding(12).AccessibleName(d.Name), () => Documents.Remove(d)),
                     () => Current, id => Current = id,
                     move: (d, index) => Documents.Move(Documents.IndexOf(d), index),
                     add: () =>

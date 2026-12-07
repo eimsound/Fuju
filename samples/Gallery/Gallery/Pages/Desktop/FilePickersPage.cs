@@ -48,7 +48,7 @@ public sealed partial class FilePickersPage : Component
         private FileItem? _document;
 
         protected override Node Build() => Column(
-                TextArea(() => Notes, v => Notes = v).Height(80),
+                TextArea(() => Notes, v => Notes = v).Height(80).AccessibleName("Notes"),
                 Row(
                     Button("Save", async () =>
                     {

@@ -80,8 +80,8 @@ public sealed partial class HomePage : Component
                 Card("Text and pickers", "text-field", Column(
                         TextField(() => Name, v => Name = v).Header("Name").Placeholder("Your name"),
                         PasswordBox(() => Password, v => Password = v).Header("Password"),
-                        ComboBox(() => Flavour, v => Flavour = v, Flavours, "Pick a flavour"),
-                        DatePicker(() => Date, v => Date = v))
+                        ComboBox(() => Flavour, v => Flavour = v, Flavours, "Pick a flavour").AccessibleName("Flavour"),
+                        DatePicker(() => Date, v => Date = v).AccessibleName("Date"))
                     .Gap(12)
                     .AlignItems(Align.Stretch)),
                 Card("List view", "list-view", Column(

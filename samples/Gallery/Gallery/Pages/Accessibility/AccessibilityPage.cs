@@ -120,7 +120,7 @@ public sealed partial class AccessibilityPage : Component
                     .Selectable(() => false, () => Last = "Opened " + m)
                     .AccessibleAction("Archive", () => { Messages.Remove(m); Last = "Archived " + m; })
                     .AccessibleAction("Reply", () => Last = "Replying to " + m)
-                    .TestId("accessibility-message")),
+                    .TestId("accessibility-message:" + m)),
             Text(() => Last).TestId("accessibility-last-action"),
             Button("Restore the messages", () => { Messages.Clear(); Messages.Add("Lunch on Friday?"); Messages.Add("Your order has shipped"); Messages.Add("Meeting notes"); }))
             .Gap(6);

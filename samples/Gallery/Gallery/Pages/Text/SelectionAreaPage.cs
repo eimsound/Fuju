@@ -32,7 +32,7 @@ public sealed partial class SelectionAreaPage : Component
                     Text(Span("Version 2 lets the reader select across paragraphs. See "), Hyperlink("the guide", () => { }), Span(" for the details.")).Wrap(),
                     Text("A double click selects a word and a triple click a paragraph; dragging after either goes on by words or paragraphs.").Wrap(),
                     Row(Button("Download", () => Downloads++), Text(() => $"Downloaded {Downloads} times")).Gap(12).AlignItems(Align.Center),
-                    TextField("Search the notes"),
+                    TextField("Search the notes").AccessibleName("Search"),
                     Column(Text("Sponsored: this block is not part of the selection.").Wrap())
                         .Padding(8).Background(FluentColors.SubtleFillColorSecondary).SelectionArea(false),
                     Text("Shift with the arrow keys moves the selection's end from one paragraph into the next.").Wrap(),

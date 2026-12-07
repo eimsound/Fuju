@@ -34,7 +34,7 @@ public sealed partial class SemanticTreePage : Component
                     Count = Root?.DescendantsAndSelf().Count() ?? 0;
                     Selected = null;
                 }).TestId("semantic-tree-read"),
-                TextField(() => Filter, v => Filter = v).Placeholder("Filter by role or name").Width(240).TestId("semantic-tree-filter"),
+                TextField(() => Filter, v => Filter = v).Placeholder("Filter by role or name").AccessibleName("Filter").Width(240).TestId("semantic-tree-filter"),
                 Text(() => Root is null ? "Not read yet" : $"{Count} elements").Color(FluentColors.TextFillColorSecondary))
                 .Gap(12)
                 .AlignItems(Align.Center),

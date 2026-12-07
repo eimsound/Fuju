@@ -31,7 +31,7 @@ public sealed partial class KeyboardPage : Component
             Wrap(
                 Button("Button", () => { }).OnFocusChanged(f => Track(f, "the button")),
                 CheckBox("Check box", () => On, v => On = v).OnFocusChanged(f => Track(f, "the check box")),
-                Slider(() => Volume, v => Volume = v).Width(160).OnFocusChanged(f => Track(f, "the slider")),
+                Slider(() => Volume, v => Volume = v).Width(160).AccessibleName("Volume").OnFocusChanged(f => Track(f, "the slider")),
                 Stack(Text("A custom focusable node"))
                     .Padding(12, 6)
                     .Border(1, FluentColors.ControlStrokeColorDefault)
