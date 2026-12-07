@@ -40,6 +40,7 @@ jobs:
     outputs:
       properties: ${{ steps.version.outputs.properties }}
       version: ${{ steps.version.outputs.version }}
+      native: ${{ steps.native.outputs.native }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Work out the version
@@ -67,6 +68,11 @@ jobs:
           echo "properties=$properties" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Version $version" >> "$GITHUB_STEP_SUMMARY"
+
+      # The key under which CI keeps the native library of this commit (.github/actions/native).
+      - name: Work out the native library's key
+        id: native
+        run: echo "native=$(sh .github/actions/native/key.sh)" >> "$GITHUB_OUTPUT"
 
   pack:
     name: Pack on ${{ matrix.system }}
@@ -112,7 +118,7 @@ jobs:
 
       - name: Install the native library's build tools
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang libclang-dev llvm
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang libclang-dev llvm lld
 
       # As the iOS job of build.yml does, whose native library this job takes from the cache.
       - name: Select the newest Xcode
@@ -145,19 +151,32 @@ jobs:
         if: matrix.system == 'iOS'
         run: dotnet workload install ios
 
+      # The native library's smoke test links with its Emscripten, should the library have to be built here.
+      - name: Install the .NET WebAssembly workload
+        if: matrix.system == 'Web'
+        run: dotnet workload install wasm-tools
+
+      # The native library CI kept for the commit; built here, and not kept, only if the cache has lost it. Each target
+      # is packed by one of these jobs, so it is built in at most one place.
       - uses: ./.github/actions/native
         with:
           target: ${{ matrix.target }}
+          key: ${{ needs.version.outputs.native }}
+          mode: restore-or-build
 
       - uses: ./.github/actions/native
         if: matrix.system == 'Android'
         with:
           target: x86_64-linux-android
+          key: ${{ needs.version.outputs.native }}
+          mode: restore-or-build
 
       - uses: ./.github/actions/native
         if: matrix.system == 'iOS'
         with:
           target: aarch64-apple-ios-sim
+          key: ${{ needs.version.outputs.native }}
+          mode: restore-or-build
 
       - name: Pack
         shell: bash

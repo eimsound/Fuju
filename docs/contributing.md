@@ -13,9 +13,11 @@ the licence covers the whole repository.
 Two GitHub Actions workflows build, verify and release Fuju, and they are how it is built: what runs there is what
 counts. `.github/workflows/build.yml` runs on every push to `main` and every pull request, on GitHub-hosted runners. A
 pull request's newer push cancels its older run; on `main` a run always finishes, and of the pushes made meanwhile only
-the newest waits to run after it. Each job builds the native library (cached by what it is built from,
-`.github/actions/native`) and starts from the build output of the last run on `main` (only what changed is compiled
-again, `.github/actions/build-cache`):
+the newest waits to run after it. The native library is built once per target and run: a first job works out its key
+from the files it is built from and looks each target up in the cache, a job per target the cache lacks builds it and
+runs its smoke test (`native/tests/run.sh`, in an iOS simulator for `aarch64-apple-ios-sim`), and the jobs below only
+take it (`.github/actions/native`). Each of them starts from the build output of the last run on `main` (only what
+changed is compiled again, `.github/actions/build-cache`):
 
 - **Linux** (x64 and arm64, in a Fedora container) and **Windows** (x64), each in five jobs: the core's tests under the
   JIT, the platform's tests, the other test projects of the system's solution, the core's tests as a Native AOT
@@ -23,7 +25,8 @@ again, `.github/actions/build-cache`):
   under a German locale (`LANG=de_DE.UTF-8`, `FUJU_TESTS_EXPECTED_CULTURE=de-DE`).
 - **macOS** (Apple silicon), in one job: the solution's tests under the JIT except the core's, which run as a Native
   AOT executable, and the delivery check.
-- **iOS** and **Android**: the system's solution is built and the delivery check run.
+- **iOS** and **Android**: the system's solution is built and the delivery check run (on Android with both native
+  libraries, `android-arm64` and `android-x64`).
 - **The web** (`browser-wasm`): `Fuju.Web` is built, `Fuju.Web.Tests` run, and the delivery check runs with the
   Chromium of Playwright, through uv.
 
@@ -346,7 +349,7 @@ that part.
 | Hand-written native signatures and tables match what they call | macOS: `SignatureTests` and the other `*SignatureTests` (the Objective-C type encodings of the selectors they list, against the runtime; a selector not listed is not checked). Linux: `ProtocolTableTests` (the Wayland protocol tables, against wayland-scanner's). AccessKit: `AccessKitTests.TheBindingsMatchTheHeader` (struct sizes, the action request's offsets and some enum values, against `accesskit.h`). Shader structs: each renderer's `LayoutTests`. Every other hand-written layout, slot and signature (Win32, COM, DirectWrite, Core Text, X11, HarfRust, wgpu): reviewers check it against the headers |
 | Tests pass under the JIT and inside a Native AOT executable | CI runs the core's tests as a Native AOT executable on macOS, Windows and Linux and under the JIT on Linux and Windows, and every other test project under the JIT on its systems, for every push (`.github/workflows/build.yml`). The other test projects' Native AOT form is not run by CI |
 | Every test runs and passes; zero skipped tests | CI streams each test log cleanly and fails if any test is skipped or zero tests run (`.github/actions/run-tests`, `.github/actions/core-tests`, and `.github/workflows/build.yml`) |
-| Native static library links cleanly and exercises each target's components | `.github/actions/native/action.yml` runs `sh native/tests/run.sh <target>` after building each desktop, mobile and WebAssembly target |
+| Native static library links cleanly and exercises each target's components | `.github/actions/native/action.yml` runs `sh native/tests/run.sh <target>` after building each desktop, mobile and WebAssembly target, before the library is kept in the cache |
 | The core's internals are seen only by the framework's own tests | `InternalsAccessTests` (`Fuju.Testing` and every package an application uses get no `InternalsVisibleTo`) |
 | Third-party licences are on the allow-list and the notices are current | `LicenceTests.TheThirdPartyNoticesAreCurrent`; `ThirdPartyNotices.cs -- --check` in `e2e-macos.sh`, which fails on a licence outside the allow-list |
 | Documentation examples match their sources and run | `SnippetTests.EveryPageMatchesItsSources` (`sh tools/docs/snippets.sh --check`); the other tests of `tests/Fuju.Docs.Tests` run the examples |

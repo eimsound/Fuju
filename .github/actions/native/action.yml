@@ -1,26 +1,70 @@
 name: Native library
 description: >
-  Builds Fuju's native library for one target and its -notext variant (native/build.sh) into native/out/, on macOS also
-  the -images variant (the macOS set plus the Linux image decoders), or restores them from the cache when nothing they
-  are built from has changed.
+  Fuju's native library for one target in native/out/ (native/build.sh): the library, its -notext variant and, for
+  aarch64-apple-darwin, the -images variant (the macOS set plus the Linux image decoders). The cache keeps them under
+  native-<target>-<key>, where the key (key.sh, worked out once per run) hashes what they are built from. Modes:
+  lookup says whether the cache lacks them (output missing) without downloading them; build builds them, links and
+  runs native/tests/run.sh, hands them to the run's other jobs as the artifact native-<target>, and with save keeps
+  them in the cache (only after the smoke test passed); restore takes them from that artifact when this run built them
+  (built), otherwise from the cache, and fails if they are absent; restore-or-build takes them from the cache, or
+  builds and tests them when it lacks them, keeping nothing. Every cache step uses the same paths and allows another
+  system's archive, so that a lookup on Linux finds what a Windows job saved.
 inputs:
   target:
     description: The Rust target, such as x86_64-unknown-linux-gnu.
     required: true
+  key:
+    description: The output of key.sh.
+    required: true
+  mode:
+    description: lookup, build, restore or restore-or-build.
+    required: true
+  built:
+    description: With restore, 'true' when a job of this run built the library (take it from the artifact).
+    default: 'false'
+  save:
+    description: With build, keep the library in the cache and delete the target's earlier ones.
+    default: 'false'
+outputs:
+  missing:
+    description: With lookup, 'true' when the cache lacks the library.
+    value: ${{ steps.lookup.outputs.cache-hit != 'true' }}
 runs:
   using: composite
   steps:
-    - name: Restore the native library
-      id: cache
+    - name: Look the native library up
+      id: lookup
+      if: inputs.mode == 'lookup'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           native/out/${{ inputs.target }}
           native/out/variants/${{ inputs.target }}-*
-        key: native-${{ inputs.target }}-${{ hashFiles('native/Cargo.toml', 'native/Cargo.lock', 'native/rust-toolchain.toml', 'native/build.sh', 'native/fetch.sh', 'native/patches/**', 'native/fuju-native/**', 'native/include/**', 'native/tests/**') }}
+        key: native-${{ inputs.target }}-${{ inputs.key }}
+        lookup-only: true
+        enableCrossOsArchive: true
+
+    - name: Take the native library this run built
+      if: inputs.mode == 'restore' && inputs.built == 'true'
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: native-${{ inputs.target }}
+        path: native/out
+
+    - name: Restore the native library
+      id: cache
+      if: (inputs.mode == 'restore' && inputs.built != 'true') || inputs.mode == 'restore-or-build'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          native/out/${{ inputs.target }}
+          native/out/variants/${{ inputs.target }}-*
+        key: native-${{ inputs.target }}-${{ inputs.key }}
+        fail-on-cache-miss: ${{ inputs.mode == 'restore' }}
+        enableCrossOsArchive: true
 
     - name: Install the Rust toolchain of rust-toolchain.toml
-      if: steps.cache.outputs.cache-hit != 'true'
+      if: inputs.mode == 'build' || (inputs.mode == 'restore-or-build' && steps.cache.outputs.cache-hit != 'true')
       shell: bash
       run: |
         # The hosted images have rustup; a container (the Linux jobs' Fedora) gets it here.
@@ -32,8 +76,10 @@ runs:
         toolchain=$(sed -n 's/^channel = "\(.*\)"$/\1/p' native/rust-toolchain.toml)
         rustup toolchain install "$toolchain" --profile minimal --target "${{ inputs.target }}"
 
-    - name: Build the native library
-      if: steps.cache.outputs.cache-hit != 'true'
+    # One variant after another: build.sh builds every feature set of a target in the one target directory, whose
+    # lock serialises cargo, and copies the library from the same path for each.
+    - name: Build and test the native library
+      if: inputs.mode == 'build' || (inputs.mode == 'restore-or-build' && steps.cache.outputs.cache-hit != 'true')
       shell: bash
       run: |
         sh native/build.sh "${{ inputs.target }}"
@@ -44,19 +90,30 @@ runs:
         fi
         sh native/tests/run.sh "${{ inputs.target }}"
 
-    # Saved as soon as it is built, so that a later failing step does not lose it.
+    - name: Hand the native library to the run's other jobs
+      if: inputs.mode == 'build'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: native-${{ inputs.target }}
+        path: |
+          native/out/${{ inputs.target }}
+          native/out/variants/${{ inputs.target }}-*
+        if-no-files-found: error
+        retention-days: 1
+
     - name: Save the native library
-      if: steps.cache.outputs.cache-hit != 'true'
+      if: inputs.mode == 'build' && inputs.save == 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           native/out/${{ inputs.target }}
           native/out/variants/${{ inputs.target }}-*
-        key: ${{ steps.cache.outputs.cache-primary-key }}
+        key: native-${{ inputs.target }}-${{ inputs.key }}
+        enableCrossOsArchive: true
 
     - name: Delete the earlier native library
-      if: steps.cache.outputs.cache-hit != 'true'
+      if: inputs.mode == 'build' && inputs.save == 'true'
       uses: ./.github/actions/prune-caches
       with:
         prefix: native-${{ inputs.target }}-
-        keep: ${{ steps.cache.outputs.cache-primary-key }}
+        keep: native-${{ inputs.target }}-${{ inputs.key }}
