@@ -4,12 +4,13 @@ Generated from Fuju.Testing by `tools/docs/ApiReference.cs`; do not edit. [All n
 
 | Type | Summary |
 |---|---|
+| [`Expectation`](#expectation) | What a test expects of one node: the node with a test identifier (`UITest.Expect`), a node found (`UITest.Expect`) or the text node with a text (`UITest.ExpectText`), in the whole window or within a container (`ui.Within("card").ExpectText("Draft").IsVisible()`): `ui.Expect("welcome").HasText("Welcome, Ada")`, `ui.Expect("agree").IsChecked()`, `ui.Expect("error").IsAbsent()`, `ui.ExpectText("No results").IsAbsent()`. Each member checks once, now, and throws a `Testing.UITestException` that says what was expected, what the node has instead, where the node is and what the window holds. Members return the expectation, so several chain: `ui.Expect("sign-in").IsVisible().IsEnabled().HasText("Sign in")`. |
 | [`Image`](#image) | Pixels captured from a renderer or read from a file: RGBA, 8 bits per channel, rows top to bottom, with premultiplied alpha, as `IRenderer.RenderToPixels` returns them. |
 | [`ImageComparison`](#imagecomparison) | Compares images pixel by pixel with a tolerance per channel, and against reference images stored as PNG files. |
 | [`ImageDifference`](#imagedifference) | The result of comparing two images. |
 | [`KeyCodes`](#keycodes) | The physical keys that give logical keys on a US keyboard layout, for simulated key events. |
 | [`ManualTimeProvider`](#manualtimeprovider) | A clock that moves only when a test says so: pass it wherever the code under test takes a `System.TimeProvider` (`Resource.Create(..., timeProvider: ui.Time)`, `Task.Delay(delay, time)`). Timers fire synchronously inside `ManualTimeProvider.Advance`, on the calling thread, in order of their due times. |
-| [`NodeQuery`](#nodequery) | Finds nodes inside one part of a window: the subtree of a container, from `UITest.Within` or `UITest.Within`. It has the finding methods of `Testing.UITest`, which search the whole window, limited to that subtree, so a test can name a node by what is unique in its part of the window: `ui.Within("card").FindByText("Delete")`, `ui.Within("card").FindByTestId("title")`. |
+| [`NodeQuery`](#nodequery) | Finds nodes inside one part of a window: the subtree of a container, from `UITest.Within` or `UITest.Within`. It has the finding methods of `Testing.UITest`, which search the whole window, limited to that subtree, so a test can name a node by what is unique in its part of the window: `ui.Within("card").FindByText("Delete")`, `ui.Within("message:25").FindByRole(SemanticRole.Button, "Delete")`, `ui.Within("card").ExpectText("Draft").IsVisible()`. A test identifier is on one node in the window (`UITest.Audit`), so what is repeated in every container is found within it by role, label or text. |
 | [`Pixel`](#pixel) | One premultiplied RGBA pixel. |
 | [`Png`](#png) | Reads and writes PNG files with the base class library's `Compression.ZLibStream`, for reference images. |
 | [`RecordingPaintSink`](#recordingpaintsink) | A paint sink that keeps what each node painted, for tests of a window that paints into a sink. |
@@ -31,6 +32,49 @@ Generated from Fuju.Testing by `tools/docs/ApiReference.cs`; do not edit. [All n
 | [`TextureContents`](#texturecontents) | A texture's size, format and contents: rows top to bottom, tightly packed. |
 | [`UITest`](#uitest) | One window of a Fuju application under test, on a `Testing.TestPlatform`: no operating system window opens. Mount a component (`UITest.Mount`), a window description (`UITest.Mount`) or run a whole application (`UITest.Run`); then act as a user would (`UITest.Click`, `UITest.Type`, `UITest.Press`), find nodes and check them, control time and asynchronous work, change the environment, and capture what is drawn. |
 | [`UITestException`](#uitestexception) | A failed expectation of Fuju.Testing: a node that was not found, a click on a node that something else covers, a capture that differs from its reference image, work that never finished. Test frameworks report it as a failed test like any other exception. |
+
+## Expectation
+
+`sealed class Expectation`
+
+What a test expects of one node: the node with a test identifier (`UITest.Expect`), a node found (`UITest.Expect`) or the text node with a text (`UITest.ExpectText`), in the whole window or within a container (`ui.Within("card").ExpectText("Draft").IsVisible()`): `ui.Expect("welcome").HasText("Welcome, Ada")`, `ui.Expect("agree").IsChecked()`, `ui.Expect("error").IsAbsent()`, `ui.ExpectText("No results").IsAbsent()`. Each member checks once, now, and throws a `Testing.UITestException` that says what was expected, what the node has instead, where the node is and what the window holds. Members return the expectation, so several chain: `ui.Expect("sign-in").IsVisible().IsEnabled().HasText("Sign in")`.
+
+**Constructors**
+
+None that is public or protected.
+
+**Methods**
+
+- `Expectation ContainsText(string text)`: The text a user reads in the node (as `Expectation.HasText` reads it) contains `text`.
+- `Expectation Exists()`: The node is in the window: its tree, an overlay or an open popup.
+- `Expectation HasBackground(Color color)`: The node's background (`Node.ResolvedColors`) is a colour.
+- `Expectation HasBackground(ColorToken token)`: The node's background (`Node.ResolvedColors`) is a theme token's colour in the theme of the window (or popup) the node is in, `UITest.Theme` for the window's own tree; a subtree's `.Theme(...)` is not applied to the token, so check such a subtree with `Expectation.HasBackground`. The colour is the one the node settles on: let a transition run first (`UITest.RunAnimations`).
+- `Expectation HasBorder(Color color)`: The main colour of the node's border (`Stroke.Main`) is a colour.
+- `Expectation HasBorder(ColorToken token)`: The main colour of the node's border (`Stroke.Main`) is a theme token's colour in the theme of the window (or popup) the node is in, as `Expectation.HasBackground` resolves it.
+- `Expectation HasForeground(Color color)`: The colour of the node's text and icons, its own or inherited, is a colour.
+- `Expectation HasForeground(ColorToken token)`: The colour of the node's text and icons, its own or inherited, is a theme token's colour in the theme of the window (or popup) the node is in, as `Expectation.HasBackground` resolves it.
+- `Expectation HasName(string name)`: The name a screen reader says for the node is `name`: its own, or its label's.
+- `Expectation HasSelected(string option)`: The one item chosen in the control is the one named `option`: the radio button of a group, the segment of a segmented control, the tab of a tab view or selector bar, the item of a list. It reads whichever of "on" and "selected" the control's items report.
+- `Expectation HasText(string text)`: The text a user reads in the node is exactly `text`: a text node's content, a text field's text, and for any other node the content of the text nodes inside it, in tree order, joined by a space.
+- `Expectation HasValue(double value, double tolerance = 0)`: The control's number, as it tells assistive technology, is `value`, give or take `tolerance`: a slider's, a number box's, a progress bar's.
+- `Expectation HasValue(string value)`: The control's value, as it tells assistive technology, is `value`: a text field's text, a combo box's chosen item, a date or time picker's date or time as it shows it.
+- `Expectation IsAbsent()`: The node is not in the window: no node has the test identifier (`ui.Expect("error").IsAbsent()`), no text node has the text (`ui.ExpectText("No results").IsAbsent()`), or the node found is no longer there. A node that is still in the window but not shown is `Expectation.IsHidden`. A node that is leaving (`Node.IsExiting`) is still there: run its exit to the end first (`UITest.RunAnimations`).
+- `Expectation IsChecked()`: The control is on: a checked check box, a switch that is on, a pressed toggle button, a chosen radio button.
+- `Expectation IsCollapsed()`: The control is collapsed.
+- `Expectation IsDisabled()`: The node or a node around it is disabled.
+- `Expectation IsEnabled()`: The node and every node around it is enabled.
+- `Expectation IsExpanded()`: The control is expanded: an expander, a tree item, a combo box whose list is open.
+- `Expectation IsFocused()`: The node, or a node inside it, has keyboard focus. A control made of several nodes (a toggle switch, a number box) keeps focus on a part of itself, so the test names the control and not the part.
+- `Expectation IsHidden()`: The node is in the window and not shown: it or a node around it is not visible, or it has no size.
+- `Expectation IsIndeterminate()`: The control is neither on nor off: a three-state check box in its third state.
+- `Expectation IsInvalid()`: The control tells assistive technology its value is not valid (`Invalid` in its semantics).
+- `Expectation IsNotFocused()`: Neither the node nor a node inside it has keyboard focus.
+- `Expectation IsNotSelected()`: The item is not selected.
+- `Expectation IsSelected()`: The item is the selected one of its set: a tab, a list item, a tree item, an option.
+- `Expectation IsUnchecked()`: The control is off.
+- `Expectation IsValid()`: The control does not tell assistive technology its value is not valid.
+- `Expectation IsVisible()`: The node is in the window and shown: it and every node around it is visible, and it has a size.
+
 
 ## Image
 
@@ -142,7 +186,7 @@ A clock that moves only when a test says so: pass it wherever the code under tes
 
 `sealed class NodeQuery`
 
-Finds nodes inside one part of a window: the subtree of a container, from `UITest.Within` or `UITest.Within`. It has the finding methods of `Testing.UITest`, which search the whole window, limited to that subtree, so a test can name a node by what is unique in its part of the window: `ui.Within("card").FindByText("Delete")`, `ui.Within("card").FindByTestId("title")`.
+Finds nodes inside one part of a window: the subtree of a container, from `UITest.Within` or `UITest.Within`. It has the finding methods of `Testing.UITest`, which search the whole window, limited to that subtree, so a test can name a node by what is unique in its part of the window: `ui.Within("card").FindByText("Delete")`, `ui.Within("message:25").FindByRole(SemanticRole.Button, "Delete")`, `ui.Within("card").ExpectText("Draft").IsVisible()`. A test identifier is on one node in the window (`UITest.Audit`), so what is repeated in every container is found within it by role, label or text.
 
 **Constructors**
 
@@ -154,10 +198,15 @@ None that is public or protected.
 
 **Methods**
 
+- `Expectation Expect(string testId)`: What the test expects of the node in the subtree with a test identifier, as `UITest.Expect` does for the whole window, and expecting it to be inside the container: `ui.Within("dialog").Expect("confirm").IsEnabled()`. The node is found in the subtree each time a member of the `Testing.Expectation` is called.
+- `Expectation ExpectText(string text)`: What the test expects of the one text node in the subtree whose content is exactly `text`, as `UITest.ExpectText` does for the whole window: `ui.Within("card").ExpectText("Draft").IsVisible()`. The node is found in the subtree each time a member of the `Testing.Expectation` is called.
 - `List<Node> FindAll(Func<Node, bool> predicate)`: Every node in the subtree that satisfies a predicate, in tree order (depth first, parents before children).
+- `List<Node> FindAllByRole(SemanticRole role)`: The nodes of every accessible element in the subtree with a role, in tree order.
 - `List<T> FindAll<T>() where T : Node`: Every node of a type in the subtree, in tree order.
 - `List<TextNode> FindAllContainingText(string text)`: Every text node in the subtree whose content contains `text`, in tree order.
 - `Node Find(Func<Node, bool> predicate, string? description = null)`: The one node in the subtree that satisfies a predicate.
+- `Node FindByLabel(string label)`: The node of the one control in the subtree a screen reader names `label`, as `UITest.FindByLabel` finds it in the whole window.
+- `Node FindByRole(SemanticRole role, string? name = null)`: The node of the one accessible element in the subtree with a role and, if given, a name, as `UITest.FindByRole` finds it in the whole window.
 - `Node FindByTestId(string id)`: The one node in the subtree with a test identifier (the `TestId` modifier).
 - `Node? TryFind(Func<Node, bool> predicate)`: The node in the subtree that satisfies a predicate, or `null`.
 - `NodeQuery Within(Node container)`: A query limited to a node's subtree, inside this one.
@@ -939,22 +988,29 @@ None that is public or protected.
 **Methods**
 
 - `AccessibleElement FindAccessible(SemanticRole role, string? name = null)`: The one accessible element with a role and, if given, a name.
-- `AccessibleElement? AccessibleElementOf(Node node)`: The accessible element of a node, if the node is exposed on its own.
+- `AccessibleElement? AccessibleElementOf(Node node)`: The accessible element of a node: its own, or, for a control that is no element itself, the element of the node that stands in for it (`Node.SemanticStandIn`: a number box's field, an expander's header, a tab view's tab list), which carries the control's state and test identifier. `null` if neither is exposed.
 - `DragEffects DragAndDrop(Node source, Node target, KeyModifiers modifiers = KeyModifiers.None)`: Drags a drag source (`.DragSource(...)`) onto a node of the window, as a user does: presses on the source, moves past the drag threshold, which starts the system drag, then carries the drag to the target's centre and drops it there, and tells the source what the drop did. Runs until idle after each step.
 - `DragEffects Drop(Node target, TestDragData data, DragEffects allowed = DragEffects.Copy | DragEffects.Move | DragEffects.Link, KeyModifiers modifiers = KeyModifiers.None)`: Drags data from another application into the window, over a node's centre, and drops it there, then runs until idle.
 - `DragEffects DropFiles(Node target, params StorageItem[] items)`: Drops files and folders from another application onto a node, such as `Testing.TestFile`s, then runs until idle.
 - `DragEffects DropFiles(Node target, params string[] paths)`: Drops files from another application (a file manager) onto a node, then runs until idle.
 - `DragEffects DropText(Node target, string text)`: Drops text from another application onto a node, then runs until idle.
+- `Expectation Expect(Node node)`: What the test expects of a node it has found: `ui.Expect(ui.FindByText("Sign in")).IsEnabled()`.
+- `Expectation Expect(string testId)`: What the test expects of the node with a test identifier: `ui.Expect("welcome").HasText("Welcome, Ada")`. The node is found when a member of the `Testing.Expectation` is called, so the node need not exist yet, and `ui.Expect("error").IsAbsent()` expects that it does not.
+- `Expectation ExpectText(string text)`: What the test expects of the one text node whose content is exactly `text`, as `UITest.FindByText` finds it: `ui.ExpectText("Saved").IsVisible()`. The node is found when a member of the `Testing.Expectation` is called, so the text need not be shown yet, and `ui.ExpectText("No results").IsAbsent()` expects that no text node shows it.
 - `Image Capture()`: Runs until idle and draws the window's last frame through the capture renderer (the software renderer unless `TestOptions.CreateRenderer` gives another): premultiplied RGBA at the window's pixel size.
+- `List<AccessibleElement> FindAllAccessible(SemanticRole role)`: Every accessible element with a role, in tree order, as a screen reader sees them now.
 - `List<Node> FindAll(Func<Node, bool> predicate)`: Every node that satisfies a predicate, in tree order (depth first, parents before children).
+- `List<Node> FindAllByRole(SemanticRole role)`: The nodes of every accessible element with a role, in tree order: `ui.FindAllByRole(SemanticRole.CheckBox)`.
 - `List<T> FindAll<T>() where T : Node`: Every node of a type, in tree order.
 - `List<TextNode> FindAllContainingText(string text)`: Every text node whose content contains `text`, in tree order.
 - `MaterialRequest MaterialOf(PopupNode popup)`: The material the platform was last asked to show behind an open popup's content: which material, behind which rounded rectangle of the popup's surface, at which opacity. Default (a solid backdrop) when the popup asked for none or the platform offers none.
 - `Node Find(Func<Node, bool> predicate, string? description = null)`: The one node that satisfies a predicate.
+- `Node FindByLabel(string label)`: The node of the one control a screen reader names `label`: by its own name (`CheckBox("Agree", ...)`, `.AccessibleName("Volume")`) or its label's (`.LabelledBy(label)`). Text that only reads as itself is not a control: find it with `UITest.FindByText`.
+- `Node FindByRole(SemanticRole role, string? name = null)`: The node of the one accessible element with a role and, if given, a name: `ui.Click(ui.FindByRole(SemanticRole.Button, "Sign in"))`. It finds a control by what a screen reader calls it, whatever nodes it is made of.
 - `Node FindByTestId(string id)`: The one node with a test identifier (the `TestId` modifier).
 - `Node? TryFind(Func<Node, bool> predicate)`: The node that satisfies a predicate, or `null`.
 - `NodeQuery Within(Node container)`: Finds inside one container only: `ui.Within(card).FindByText("Delete")` finds the "Delete" of that card when other parts of the window have one too.
-- `NodeQuery Within(string testId)`: Finds inside the one node with a test identifier: `ui.Within("card").FindByTestId("title")`. Queries nest (`ui.Within("page").Within("card")`).
+- `NodeQuery Within(string testId)`: Finds inside the one node with a test identifier: `ui.Within("message:25").FindByRole(SemanticRole.Button, "Delete")` finds the delete button of that message, by role, label or text, as each message has one. Queries nest (`ui.Within("page").Within("card")`).
 - `T Await<T>(Task<T> task, TimeSpan? timeout = null)`: Runs the window until a task has completed, then returns its result (or throws its exception).
 - `T Find<T>() where T : Node`: The one node of a type.
 - `T Find<T>(Func<T, bool> predicate) where T : Node`: The one node of a type that satisfies a predicate.
@@ -965,6 +1021,7 @@ None that is public or protected.
 - `TextNode FindByText(string text)`: The one text node whose content is exactly `text`.
 - `TimeSpan RunAnimations(TimeSpan? limit = null)`: Moves time forward until no animation or transition runs.
 - `bool Focus(Node node)`: Moves focus to a node directly (as a program does with `Node.Focus`), then runs until idle.
+- `bool Focus(string testId)`: Moves focus to the node with a test identifier, as `UITest.Focus` does.
 - `bool PerformAccessibilityAction(AccessibleElement element, SemanticAction action)`: Asks an element to perform an action as an assistive technology would, then runs until idle; whether it was handled.
 - `bool PerformAccessibilityAction(AccessibleElement element, in SemanticActionRequest request)`: Asks an element to perform an action with its data (a value to set, a selection), then runs until idle; whether it was handled.
 - `bool Press(Key key, KeyModifiers modifiers = KeyModifiers.None)`: Presses and releases a key with modifiers, then runs until idle. Returns whether the press was handled.
@@ -980,21 +1037,41 @@ None that is public or protected.
 - `static void Run(App app, Action<UITest> script, TestOptions? options = null)`: Runs an application with `App.Run` on a test platform: its main window opens, the script drives it, and when the script returns the event loop ends and the application closes its windows, as when a user quits. Unhandled errors of asynchronous work reach the application's `OnUnhandledException`, as they would in production; by default that rethrows them, which fails the test.
 - `void AdvanceTime(TimeSpan by)`: Moves time forward: delivers a frame every `TestOptions.FrameInterval` while the window asks for frames, advancing animations, and moves `UITest.Time` along, firing its timers; then runs until idle.
 - `void AssertMatchesReference(string name, int tolerance = 1, int allowedPixels = 0, string callerFile = "")`: Captures the window and fails unless it matches a reference image within a tolerance; see `Testing.ImageComparison` for how missing references and updates are handled.
+- `void Audit()`: Checks the window as it is now for what every window should hold, and fails naming each node that does not: a test identifier is on one node only; andevery control a user operates (a button, a link, a check box, a switch, a radio button, a slider, a text field, a combo box, a tab, a menu item) has a name a screen reader can say, its own or its label's. Call it on each screen the application has, in the state worth checking: one line guards them against a later change that drops a name or repeats an identifier. The items of a set (the messages of a list, the cards of a board) each take an identifier of their own, made from what identifies the item (`.TestId("message:" + message.Id)`), and the parts of an item are found within it by role, label or text: `ui.Within("message:25").FindByRole(SemanticRole.Button, "Delete")`, `ui.Within("message:25").ExpectText("Draft").IsVisible()`. An identifier repeated in every item would be on several nodes. Each failure locates its nodes on its own: each node an identifier is repeated on, and each unnamed control, by its node (and the start of its text, or its role), its bounds in the window and the nearest nodes around it with a test identifier or a name.
 - `void Await(Task task, TimeSpan? timeout = null)`: Runs the window until a task has completed, then rethrows its exception, if any.
+- `void Check(Node node)`: Turns a control on, as a user does, unless it is on already: a check box, a switch, a toggle button, a radio button. The test says what it wants the control to be, not whether to click.
+- `void Check(string testId)`: Turns the control with a test identifier on, as `UITest.Check` does.
 - `void Click(Node node)`: Clicks a node as a user would: scrolls it into view if it is out of view inside a scrolling container, moves the pointer to its centre, presses and releases the primary button, then runs until idle. Fails if the node is not where a user could click it even then (hidden, outside the window, or covered by another node there). Hovering, the other clicks, dragging from a node, scrolling over one and typing into one reach their node the same way.
+- `void Click(string testId)`: Clicks the node with a test identifier, as `UITest.Click` does.
+- `void Collapse(Node node)`: Collapses a control, as a user does, unless it is collapsed already.
+- `void Collapse(string testId)`: Collapses the control with a test identifier, as `UITest.Collapse` does.
 - `void Commit(string text)`: Delivers a whole string as committed text, as an input method commits a composition or a paste of typed text would: no key presses, so nothing that listens to keys (type-ahead, shortcuts) sees it. Then runs until idle.
 - `void Dispose()`: Closes the window (when the test opened it), tears its tree down and lets the next test start.
 - `void DoubleClick(Node node)`: Clicks a node twice in quick succession (click counts 1 and 2).
+- `void DoubleClick(string testId)`: Double-clicks the node with a test identifier, as `UITest.DoubleClick` does.
 - `void Drag(Node from, Node to, int steps = 8)`: Drags from one node's centre to another's.
 - `void Drag(Node from, Point to, int steps = 8)`: Drags from a node's centre to a point in window coordinates: press there, move in `steps` equal steps, release at the end; then runs until idle.
+- `void Expand(Node node)`: Expands a control, as a user does, unless it is expanded already: an expander, a tree item, a combo box.
+- `void Expand(string testId)`: Expands the control with a test identifier, as `UITest.Expand` does.
+- `void Fill(Node node, string text)`: Makes a text field hold exactly `text`, as a user who replaces what is there: clicks it, selects everything, and types the text (deletes, for an empty text). `UITest.Type` adds to what the field holds.
+- `void Fill(string testId, string text)`: Makes the text field with a test identifier hold exactly `text`, as `UITest.Fill` does.
 - `void Hover(Node node)`: Moves the pointer over a node's centre and runs until idle.
+- `void Hover(string testId)`: Moves the pointer over the node with a test identifier, as `UITest.Hover` does.
 - `void RightClick(Node node)`: Clicks a node with the secondary button.
+- `void RightClick(string testId)`: Clicks the node with a test identifier with the secondary button, as `UITest.RightClick` does.
 - `void RunUntil(Func<bool> condition, TimeSpan? timeout = null)`: Runs as `UITest.RunUntilIdle` does until a condition holds, waiting for work other threads post.
 - `void RunUntilIdle()`: Runs posted work and delivers frames, as the event loop would, until there is neither, waiting for background work that the application awaits (`Background.PendingCount`). Time does not move: frames are delivered at `UITest.Now`, and a running animation does not keep this going.
 - `void Scroll(Node node, float deltaX, float deltaY)`: Scrolls over a node's centre by a delta in logical pixels (positive y moves content up, as a wheel turned towards the user does), then runs until idle.
+- `void Select(Node node, string option)`: Chooses the item named `option` in a control, as a user does: opens a combo box and clicks the item in its list; clicks the radio button of a group, the segment of a segmented control, the tab of a tab view or selector bar, the item of a list. Does nothing when that item is chosen already.
+- `void Select(string testId, string option)`: Chooses the item named `option` in the control with a test identifier, as `UITest.Select` does.
 - `void SetThemeMode(ThemeMode mode)`: Chooses light, dark or the system's choice for the application (`AppTheme.Mode`; restored when the test is disposed), then runs until idle.
+- `void SetValue(Node node, double value)`: Sets a control's number as assistive technology does (its `SetValue` action): a slider, a number box. The control applies its own range and step, so read the result with `Expectation.HasValue`. To drive it as a hand does, `UITest.Drag` a slider or `UITest.Fill` a number box.
+- `void SetValue(string testId, double value)`: Sets the number of the control with a test identifier, as `UITest.SetValue` does.
 - `void Type(Node node, string text)`: Clicks a node to focus it, then types text into it.
+- `void Type(string testId, string text)`: Clicks the node with a test identifier, then types text into it, after what it holds, as `UITest.Type` does.
 - `void Type(string text)`: Types text as a keyboard does, then runs until idle: for each character a key press goes to the focused node (with `Shift` for a capital letter), and if nothing handled the press the character arrives as text input, as the system's text handling delivers it. A text field gets the text; a list, tree, menu or combo box that searches by typed characters (type-ahead) gets the presses. Line breaks and other control characters arrive as text only. Typing a whole string at once, as an input method commits it, is `UITest.Commit`.
+- `void Uncheck(Node node)`: Turns a control off, as a user does, unless it is off already: a check box, a switch, a toggle button.
+- `void Uncheck(string testId)`: Turns the control with a test identifier off, as `UITest.Uncheck` does.
 - `void Unhover()`: Moves the pointer out of the window and runs until idle.
 
 

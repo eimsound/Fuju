@@ -24,7 +24,7 @@ It covers the assemblies an application uses directly: `Fuju` (the core), `Fuju.
 | [`Fuju.Input`](Fuju.Input.md) | Fuju | 11 |
 | [`Fuju.Platform`](Fuju.Platform.md) | Fuju | 69 |
 | [`Fuju.Styling`](Fuju.Styling.md) | Fuju | 6 |
-| [`Fuju.Testing`](Fuju.Testing.md) | Fuju.Testing | 27 |
+| [`Fuju.Testing`](Fuju.Testing.md) | Fuju.Testing | 28 |
 | [`Fuju.Theming`](Fuju.Theming.md) | Fuju | 29 |
 | [`Fuju.Typography`](Fuju.Typography.md) | Fuju | 11 |
 | [`Fuju.Typography.Rasterization`](Fuju.Typography.Rasterization.md) | Fuju | 3 |

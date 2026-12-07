@@ -827,6 +827,8 @@ Built-in strings displayed or reported to assistive technologies by Fuju's contr
 - `string Red { get; init; }`: The accessible name of a colour picker's red input (`"Red"`).
 - `string RedShort { get; init; }`: The label shown above a colour picker's red input (`"R"`).
 - `string Restore { get; init; }`: The accessible name of a window's restore button (`"Restore"`).
+- `string ScrollTabListBackward { get; init; }`: The accessible name of a tab strip's button that scrolls its tabs back (`"Scroll tab list backward"`).
+- `string ScrollTabListForward { get; init; }`: The accessible name of a tab strip's button that scrolls its tabs forward (`"Scroll tab list forward"`).
 - `string Search { get; init; }`: The default accessible name or placeholder of a search input (`"Search"`).
 - `string SelectAll { get; init; }`: The edit menu's item that selects all the text (`"Select All"`).
 - `string SemanticZoomRole { get; init; }`: The role description announced for a semantic zoom (`"semantic zoom"`).
@@ -2688,6 +2690,7 @@ An element of the interface tree. A node is created once and lives as long as it
 - `Node? RelativeBelow { get; set; }`: Places this node below the given sibling in a `Fuju.RelativePanelLayout`, separated by row spacing.
 - `Node? RelativeEndOf { get; set; }`: Places this node to the end of the given sibling in a `Fuju.RelativePanelLayout` (to the right in left-to-right layout, to the left in right-to-left layout), separated by the panel's column spacing.
 - `Node? RelativeStartOf { get; set; }`: Places this node to the start of the given sibling in a `Fuju.RelativePanelLayout` (to the left in left-to-right layout, to the right in right-to-left layout), separated by the panel's column spacing.
+- `Node? SemanticStandIn { get; set; }`: The node inside this one whose accessibility element stands for this node, for a control that is not an element itself: a number box's field, an expander's header, a tab view's tab list. While this node has no element of its own, the stand-in's element reports this node's `Node.TestIdentifier` as its automation identifier, unless the stand-in has an identifier of its own; once this node is an element (given a name or a role, say), the identifier is its own element's. `null` if none.
 - `NodeColors ResolvedColors { get; }`: The colours the node paints with now: background, border and foreground (text and icons), with every token resolved against the theme in effect at the node (a subtree's `.Theme(...)` included) and the state styles of the states it is in (hovered, pressed, focused, disabled) applied, as they are once any transition has finished. For tests and diagnostics: Fuju.Testing reads it to check a look without comparing pixels.
 - `ReadOnlySpan<Node> Children { get; }`: The children, in paint order (back to front).
 - `Rect Bounds { get; }`: The rectangle occupied in the parent's coordinates, as of the last layout.
@@ -2736,7 +2739,7 @@ An element of the interface tree. A node is created once and lives as long as it
 - `protected Edges ResolvedPadding { get; }`: The padding as physical edges, in the direction of the last layout, rounded to device pixels as layout rounds it.
 - `protected virtual Rect FrameBounds { get; }`: Where the node's style draws its frame (shadow, background, border, focus ring): its whole bounds, except in a control that puts something outside its frame, as a text box puts its header above it.
 - `protected virtual SemanticRole SemanticRoleHint { get; }`: Whether the node is exposed on its own by what it is, without modifiers: text, images with names, scroll containers, text fields.
-- `string? TestIdentifier { get; set; }`: The identifier tests find the node by, set with the `TestId` modifier; `null` if none. Not shown to users; the accessibility tree gives it to the system as the element's automation identifier (UI Automation's `AutomationId`, `accessibilityIdentifier` on macOS, the AT-SPI accessible id on Linux).
+- `string? TestIdentifier { get; set; }`: The identifier tests find the node by, set with the `TestId` modifier; `null` if none. Not shown to users; the accessibility tree gives it to the system as the element's automation identifier (UI Automation's `AutomationId`, `accessibilityIdentifier` on macOS, the AT-SPI accessible id on Linux). A control that is no element itself gives it to the element that stands for it (see `Node.SemanticStandIn`).
 
 **Methods**
 
