@@ -40,7 +40,8 @@ Some things to know about both forms:
 
 - `Set` compares with `EqualityComparer<T>.Default`. Writing the value a property already has does nothing.
 - A write runs nothing at once. The computations that read the property are marked, and they run at the start
-  of the next frame, parents before children, each once. A computation that writes state it also reads, and so
+  of the next frame, parents before children, each once, or before the window's next event if one comes first: a
+  key typed after a button cleared a field edits the cleared text. A computation that writes state it also reads, and so
   keeps marking itself, is stopped after 100 runs in one frame with an `InvalidOperationException`.
 - Mutating an object in place (adding to a `List<T>` held in a state property, say) is not a write: the
   property still holds the same object. Use a [`StateList<T>`](#statelistt) or assign a new value.

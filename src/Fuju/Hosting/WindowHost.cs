@@ -710,8 +710,31 @@ public sealed partial class WindowHost : IWindowEvents
 
     private static WindowHost? s_handling; // Windows live on the UI thread.
 
-    /// <summary>Makes this the window being handled until the result is disposed; see <see cref="Handling"/>.</summary>
-    internal HandlingScope Handle() => new(this);
+    /// <summary>
+    /// Makes this the window being handled until the result is disposed; see <see cref="Handling"/>. An event that arrives
+    /// while no other is handled and outside a frame first runs the work the application left pending
+    /// (<see cref="Reactive.Flush"/>), as the next frame would have, so that it applies to what the application last
+    /// set: a key typed after a button cleared a field edits the cleared text.
+    /// </summary>
+    internal HandlingScope Handle()
+    {
+        bool outermost = s_handling is null;
+        var scope = new HandlingScope(this);
+        if (outermost && !_inFrame && Reactive.HasPendingWork)
+        {
+            try
+            {
+                Reactive.Flush();
+            }
+            catch
+            {
+                scope.Dispose();
+                throw;
+            }
+        }
+
+        return scope;
+    }
 
     /// <summary>Restores the window that was being handled before, when disposed.</summary>
     internal readonly ref struct HandlingScope

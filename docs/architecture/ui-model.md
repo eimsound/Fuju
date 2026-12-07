@@ -51,6 +51,12 @@ Rules:
   frame is requested and nothing runs, except one delayed frame that lowers the platform's frame-rate hint a second
   after the need for frames fell (`WindowHost.UpdateFrameRateHint`). Test: `AnIdleWindowRequestsNoFrames`
   (`tests/Fuju.Tests/Hosting/WindowHostTests.cs`).
+- **An event applies to what the application last set.** An event the window receives from the platform between
+  frames (pointer, keys, text input, scrolling, a drop, an assistive technology's action, focus, a close request,
+  a native text field's report), while no other is handled, first runs the computations that are pending
+  (`WindowHost.Handle`), as the next frame would have: a key typed after a button cleared a field edits the cleared
+  text, not the text still shown. Layout and painting wait for the frame. With nothing pending this does nothing.
+  Test: `AnEventTheWindowReceivesIsAppliedAfterWorkTheApplicationLeftPending` (`tests/Fuju.Tests/State/SchedulingTests.cs`).
 - **A wait asks for nothing until it is due.** A component that waits (the caret blink, a scroll bar's two-second
   fade delay) puts its animator to sleep in `WindowDelays`, which asks the platform for one delayed frame, at the
   earliest wait; a wait due sooner replaces the pending request. macOS implements `RequestFrameAfter` with a run-loop

@@ -86,6 +86,24 @@ public sealed class SchedulingTests
     }
 
     [TestMethod]
+    public void AnEventTheWindowReceivesIsAppliedAfterWorkTheApplicationLeftPending()
+    {
+        var draft = new Signal<string>("hello");
+        TextEditorNode field = null!;
+        using var ui = Harness.Open(() => Column(field = TextField(() => draft.Value, v => draft.Value = v).Width(200)));
+        field.Focus();
+        ui.Settle();
+
+        // The application clears the field, and the user types before a frame has brought the value to it.
+        draft.Value = "";
+        ui.Window.Type("x");
+        Assert.AreEqual("x", field.Text);
+        ui.Settle();
+        Assert.AreEqual("x", draft.Value);
+        Assert.AreEqual("x", field.Text);
+    }
+
+    [TestMethod]
     public void AComputationThatKeepsInvalidatingItselfIsReportedAsACycle()
     {
         var counter = new Signal<int>(0);

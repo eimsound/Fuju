@@ -6,7 +6,10 @@ namespace Fuju;
 /// Writes never run computations immediately. They mark the computations that read the written
 /// property dirty and ask for a frame: the window that owns the computation's scope is asked
 /// directly; a computation outside any window asks through the application. The frame begins
-/// with <see cref="Flush"/>; tests call it explicitly.
+/// with <see cref="Flush"/>, and so does an event a window receives from the platform between
+/// frames (a key, a click, typed text, a native text field's report) while work is pending, so
+/// that the event applies to what the application last set; tests call it explicitly. Flushing
+/// with nothing pending does nothing.
 /// </para>
 /// <para>
 /// A flush runs every dirty computation once, in creation order, from a binary heap keyed by
