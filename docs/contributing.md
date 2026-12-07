@@ -10,12 +10,12 @@ Contributions are accepted under the Apache License 2.0. As section 5 of the lic
 inclusion is licensed under its terms, without additional terms or conditions. Source files carry no licence header;
 the licence covers the whole repository.
 
-Two GitHub Actions workflows build, verify and release Fuju, and they are how it is built: what runs there is what
+Three GitHub Actions workflows build, verify and release Fuju, and they are how it is built: what runs there is what
 counts. `.github/workflows/build.yml` runs on every push to `main` and every pull request, on GitHub-hosted runners. A
 pull request's newer push cancels its older run; on `main` a run always finishes, and of the pushes made meanwhile only
 the newest waits to run after it. The native library is built once per target and run: a first job works out its key
 from the files it is built from and looks each target up in the cache, a job per target the cache lacks builds it and
-runs its smoke test (`native/tests/run.sh`, in an iOS simulator for `aarch64-apple-ios-sim`), and the jobs below only
+runs its smoke test (`native/tests/run.sh`; for `aarch64-apple-ios-sim` it only links), and the jobs below only
 take it (`.github/actions/native`). Each of them starts from the build output of the last run on `main` (only what
 changed is compiled again, `.github/actions/build-cache`):
 
@@ -30,7 +30,8 @@ changed is compiled again, `.github/actions/build-cache`):
   (`FujuAnalyzersOnly`, `Directory.Build.targets`); the Linux and Windows jobs run them on the rest.
 
 - **iOS**: the system's solution is built and the delivery check run, whose three applications (Debug and Native AOT
-  for the Simulator, Native AOT for a device) are built in three jobs (`FUJU_E2E_IOS_APP`).
+  for the Simulator, Native AOT for a device) are built in three jobs (`FUJU_E2E_IOS_APP`) and checked without
+  launching them. No push boots a simulator.
 
 - **Android**: the system's solution is built and the delivery check run, with both native libraries (`android-arm64`
   and `android-x64`). The job also packs `Fuju.Icons.Fluent`, the one package no delivery check packs, so that CI
@@ -39,6 +40,13 @@ changed is compiled again, `.github/actions/build-cache`):
 - **The web** (`browser-wasm`): `Fuju.Web` is built and `Fuju.Web.Tests` run in one job; the delivery check runs with
   the Chromium of Playwright, through uv, in two more, one per part (`FUJU_E2E_WEB_PART`: the application, and the
   accessibility probe).
+
+`.github/workflows/ios-simulator.yml` runs what boots an iOS simulator, which no push waits for: the native library's
+smoke test in a simulator, and the delivery check's Native AOT application launched in one (`FUJU_E2E_IOS_LAUNCH=1`).
+It runs on `main` when the native library or the iOS platform changes (`native/`, `src/Fuju.iOS/` and the sources it
+compiles from `src/Fuju.Apple/` and `src/Shared/Input/`, the `fuju-mobile` template, `e2e-ios.sh`), after that
+commit's `build.yml` run has finished, and by hand; it gates neither `build.yml` nor a release. So a push does not
+show that the iOS Simulator library runs or that an iOS application starts: that run of `ios-simulator.yml` does.
 
 `.github/workflows/release.yml`, started by a version tag of a commit CI passed (or by hand, to pack and check without
 publishing), packs every package on the system that can build it, checks the set, and publishes it to nuget.org
@@ -235,7 +243,7 @@ sh tools/delivery/e2e-macos.sh [--keep]
 powershell -NoProfile -File tools\delivery\e2e-windows.ps1 [-Keep]
 sh tools/delivery/e2e-linux.sh [--keep]
 sh tools/delivery/e2e-android.sh [--keep]      # macOS or Linux, with ANDROID_HOME; needs the -notext variant
-sh tools/delivery/e2e-ios.sh [--keep]          # macOS, with Xcode; needs native/out/aarch64-apple-ios-sim
+sh tools/delivery/e2e-ios.sh [--keep]          # macOS, with Xcode; needs native/out/aarch64-apple-ios-sim; FUJU_E2E_IOS_LAUNCH=1 boots a simulator to launch the app
 sh tools/delivery/e2e-web.sh [--keep]          # the wasm-tools workload; needs native/out/wasm32-unknown-emscripten and its -notext variant
 ```
 
@@ -369,7 +377,7 @@ that part.
 | Hand-written native signatures and tables match what they call | macOS: `SignatureTests` and the other `*SignatureTests` (the Objective-C type encodings of the selectors they list, against the runtime; a selector not listed is not checked). Linux: `ProtocolTableTests` (the Wayland protocol tables, against wayland-scanner's). AccessKit: `AccessKitTests.TheBindingsMatchTheHeader` (struct sizes, the action request's offsets and some enum values, against `accesskit.h`). Shader structs: each renderer's `LayoutTests`. Every other hand-written layout, slot and signature (Win32, COM, DirectWrite, Core Text, X11, HarfRust, wgpu): reviewers check it against the headers |
 | Tests pass under the JIT and inside a Native AOT executable | CI runs the core's tests as a Native AOT executable on macOS, Windows and Linux and under the JIT on Linux and Windows, and every other test project under the JIT on its systems, for every push (`.github/workflows/build.yml`). The other test projects' Native AOT form is not run by CI |
 | Every test runs and passes; zero skipped tests | CI streams each test log cleanly and fails if any test is skipped or zero tests run (`.github/actions/run-tests`, `.github/actions/core-tests`, and `.github/workflows/build.yml`) |
-| Native static library links cleanly and exercises each target's components | `.github/actions/native/action.yml` runs `sh native/tests/run.sh <target>` after building each desktop, mobile and WebAssembly target, before the library is kept in the cache |
+| Native static library links cleanly and exercises each target's components | `.github/actions/native/action.yml` runs `sh native/tests/run.sh <target>` after building each desktop, mobile and WebAssembly target, before the library is kept in the cache; for the iOS Simulator it only links there, and `.github/workflows/ios-simulator.yml` runs it in a simulator when the native library changes on `main` |
 | The core's internals are seen only by the framework's own tests | `InternalsAccessTests` (`Fuju.Testing` and every package an application uses get no `InternalsVisibleTo`) |
 | Third-party licences are on the allow-list and the notices are current | `LicenceTests.TheThirdPartyNoticesAreCurrent`; `ThirdPartyNotices.cs -- --check` in `e2e-macos.sh`, which fails on a licence outside the allow-list |
 | Documentation examples match their sources and run | `SnippetTests.EveryPageMatchesItsSources` (`sh tools/docs/snippets.sh --check`); the other tests of `tests/Fuju.Docs.Tests` run the examples |

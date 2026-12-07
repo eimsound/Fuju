@@ -257,13 +257,13 @@ jobs:
           mode: build
           save: ${{ github.event_name == 'push' }}
 
-  # The smoke test runs in a simulator of the newest iOS, which it waits for, boots and removes: only here.
+  # Linked, not run, like the device's: the iOS Simulator workflow (ios-simulator.yml) runs it in a simulator.
   native-ios-sim:
     name: Native library, iOS Simulator
     needs: plan
     if: needs.plan.outputs.missing-aarch64-apple-ios-sim == 'true'
     runs-on: xcode-27
-    timeout-minutes: 25
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -907,7 +907,8 @@ jobs:
 
   # What otherwise only a release builds: Fuju.iOS, and (the delivery check) an application made from the template,
   # built for the Simulator as a Debug and a Native AOT app and linked for a device: one app per job, each packing what
-  # it uses, so that the three builds run at once.
+  # it uses, so that the three builds run at once. Nothing here boots a simulator: the iOS Simulator workflow
+  # (ios-simulator.yml) launches the Native AOT app in one, after this run.
   ios:
     name: iOS arm64, ${{ matrix.app }} app
     needs: [plan, native-ios, native-ios-sim]

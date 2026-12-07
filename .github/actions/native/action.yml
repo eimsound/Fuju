@@ -4,7 +4,8 @@ description: >
   aarch64-apple-darwin, the -images variant (the macOS set plus the Linux image decoders). The cache keeps them under
   native-<target>-<key>, where the key (key.sh, worked out once per run) hashes what they are built from. Modes:
   lookup says whether the cache lacks them (output missing) without downloading them; build builds them, links and
-  runs native/tests/run.sh, hands them to the run's other jobs as the artifact native-<target>, and with save keeps
+  runs native/tests/run.sh (for aarch64-apple-ios-sim it links only: the iOS Simulator workflow runs it in a
+  simulator), hands them to the run's other jobs as the artifact native-<target>, and with save keeps
   them in the cache (only after the smoke test passed); restore takes them from that artifact when this run built them
   (built), otherwise from the cache, and fails if they are absent; restore-or-build takes them from the cache, or
   builds and tests them when it lacks them, keeping nothing. Every cache step uses the same paths and allows another
@@ -88,6 +89,8 @@ runs:
           FEATURES=macos,image-jpeg,image-webp,image-gif OUT=native/out/variants/aarch64-apple-darwin-images \
             sh native/build.sh aarch64-apple-darwin
         fi
+        # Linked only: booting a simulator is the iOS Simulator workflow's (ios-simulator.yml), not every push's.
+        if [ "${{ inputs.target }}" = aarch64-apple-ios-sim ]; then export LINK_ONLY=1; fi
         sh native/tests/run.sh "${{ inputs.target }}"
 
     - name: Hand the native library to the run's other jobs

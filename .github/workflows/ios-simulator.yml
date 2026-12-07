@@ -1,0 +1,104 @@
+# What boots an iOS Simulator, which no push waits for: the native library's smoke test in a simulator
+# (native/tests/run.sh aarch64-apple-ios-sim, which Build and test only links) and the delivery check's Native AOT app
+# launched in one (tools/delivery/e2e-ios.sh with FUJU_E2E_IOS_LAUNCH=1, which Build and test builds without
+# launching). It runs on main when the native library or the iOS platform changes (Fuju.iOS and the sources it
+# compiles from Fuju.Apple and Shared/Input, the mobile template, the delivery check), and by hand (Actions > iOS
+# Simulator > Run workflow); it gates neither Build and test nor a release.
+#
+# Its macOS job starts once the commit's Build and test run has finished, so that it takes none of the macOS runners
+# that run needs (the organisation runs five at a time), and it finds the commit's native library in the cache that
+# run filled; it builds the library itself, keeping nothing, if the cache lacks it.
+name: iOS Simulator
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - native/**
+      - .github/actions/native/**
+      - src/Fuju.iOS/**
+      - src/Fuju.Apple/**
+      - src/Shared/Input/**
+      - src/Fuju.Templates/content/fuju-mobile/**
+      - tools/delivery/e2e-ios.sh
+      - .github/workflows/ios-simulator.yml
+  workflow_dispatch:
+
+# Of the pushes made during a run, only the newest waits for it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+env:
+  DOTNET_NOLOGO: 1
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  DOTNET_CLI_UI_LANGUAGE: en
+  DOTNET_CLI_USE_MSBUILD_SERVER: 0
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  # Waits until no Build and test run of the commit is queued or running; a push's run is waited for until it
+  # appears.
+  wait:
+    name: Wait for Build and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Wait for the commit's Build and test run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 540); do
+            counts=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?head_sha=$GITHUB_SHA&per_page=100" \
+              --jq '"\(.workflow_runs | length) \([.workflow_runs[] | select(.status != "completed")] | length)"')
+            total=${counts% *} running=${counts#* }
+            if [ "$total" -gt 0 ] && [ "$running" -eq 0 ]; then echo "Build and test has finished for $GITHUB_SHA"; exit 0; fi
+            if [ "$total" -eq 0 ] && { [ "$GITHUB_EVENT_NAME" != push ] || [ "$i" -gt 30 ]; }; then
+              echo "No Build and test run of $GITHUB_SHA"; exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Build and test is still running for $GITHUB_SHA"; exit 1
+
+  simulator:
+    name: iOS Simulator
+    needs: wait
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The iOS workload builds an application only with the Xcode of its own version: the newest, not the default.
+      - name: Select the newest Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+
+      - name: Work out the native library's key
+        id: key
+        run: echo "native=$(sh .github/actions/native/key.sh)" >> "$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/native
+        with:
+          target: aarch64-apple-ios-sim
+          key: ${{ steps.key.outputs.native }}
+          mode: restore-or-build
+
+      - name: Native library smoke test in a simulator
+        run: sh native/tests/run.sh aarch64-apple-ios-sim
+
+      - name: Install the Metal toolchain
+        run: xcodebuild -downloadComponent MetalToolchain
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Install the .NET iOS workload
+        run: dotnet workload install ios
+
+      - name: Launch the delivery check's Native AOT app in a simulator
+        env:
+          FUJU_E2E_IOS_APP: simulator
+          FUJU_E2E_IOS_LAUNCH: 1
+        run: sh tools/delivery/e2e-ios.sh

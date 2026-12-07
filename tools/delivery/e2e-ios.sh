@@ -3,12 +3,14 @@
 # application from the fuju-mobile template in a temporary directory that restores from that feed (and nuget.org for
 # SDK packs), builds it for the iOS Simulator as a Debug app and as a Release Native AOT app, checks what the bundles
 # declare (the window scene, iPhone and iPad, the icon), and launches the Native AOT app in the booted Simulator if one
-# is booted. With native/out/aarch64-apple-ios it also packs Fuju.Native.ios-arm64 and links the Native AOT app for a
-# device, unsigned.
+# is booted, or with FUJU_E2E_IOS_LAUNCH=1 in one it boots for the purpose (and fails if it cannot launch it). With
+# native/out/aarch64-apple-ios it also packs Fuju.Native.ios-arm64 and links the Native AOT app for a device, unsigned.
 #
 #   sh tools/delivery/e2e-ios.sh [--keep]
 #   FUJU_E2E_IOS_APP=debug|simulator|device sh tools/delivery/e2e-ios.sh   one of the three apps (CI builds them in
 #                                                                         jobs of their own); device needs the device's library
+#   FUJU_E2E_IOS_LAUNCH=1 sh tools/delivery/e2e-ios.sh                      launch the Native AOT app in a simulator
+#                                                                         (the iOS Simulator workflow)
 #
 # Needs macOS with Xcode, the ios workload and native/out/aarch64-apple-ios-sim (sh native/build.sh
 # aarch64-apple-ios-sim).
@@ -19,12 +21,19 @@ only=${FUJU_E2E_IOS_APP:-}
 case "$only" in ""|debug|simulator|device) ;; *) echo "e2e-ios.sh: FUJU_E2E_IOS_APP is debug, simulator or device" >&2; exit 2 ;; esac
 # builds APP: whether this run builds that app.
 builds() { [ -z "$only" ] || [ "$only" = "$1" ]; }
+launch=${FUJU_E2E_IOS_LAUNCH:-}
+if [ "$launch" = 1 ] && ! builds simulator; then echo "e2e-ios.sh: FUJU_E2E_IOS_LAUNCH=1 needs the simulator app" >&2; exit 2; fi
 [ "$(uname -s)" = Darwin ] || { echo "e2e-ios.sh: runs on macOS" >&2; exit 2; }
 [ -f "$root/native/out/aarch64-apple-ios-sim/manifest.txt" ] || { echo "e2e-ios.sh: build the native library first: sh native/build.sh aarch64-apple-ios-sim" >&2; exit 2; }
 
 work=$(mktemp -d /tmp/fuju-ios-e2e.XXXXXX)
 log="$work/log.txt"
+simulator=""
 cleanup() {
+    if [ -n "$simulator" ]; then
+        xcrun simctl shutdown "$simulator" >/dev/null 2>&1 || true
+        xcrun simctl delete "$simulator" >/dev/null 2>&1 || true
+    fi
     [ "$keep" = "--keep" ] && echo "kept $work" || rm -rf "$work"
 }
 trap cleanup EXIT
@@ -152,6 +161,14 @@ fi
 app=$simulator_app
 
 booted=$(xcrun simctl list devices booted | sed -n 's/.*(\([0-9A-F-]\{36\}\)) (Booted).*/\1/p' | head -1)
+if [ -z "$booted" ] && [ "$launch" = 1 ]; then
+    step "boot a simulator"
+    start=$(date +%s)
+    minimum=$(plist "$app" MinimumOSVersion)
+    simulator=$(sh "$root/native/tests/simulator.sh" "${minimum%%.*}" fuju-e2e-ios 2>>"$log") || fail
+    booted=$simulator
+    ok "$(( $(date +%s) - start )) s"
+fi
 if [ -n "$booted" ] && [ -n "$app" ]; then
     step "launch in the booted Simulator"
     bundle_id=$(plist "$app" CFBundleIdentifier)
