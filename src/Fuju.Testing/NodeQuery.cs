@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Fuju.Accessibility;
 
 namespace Fuju.Testing;
 
@@ -7,7 +8,8 @@ namespace Fuju.Testing;
 /// Finds nodes inside one part of a window: the subtree of a container, from <see cref="UITest.Within(Node)"/> or
 /// <see cref="UITest.Within(string)"/>. It has the finding methods of <see cref="UITest"/>, which search the whole window,
 /// limited to that subtree, so a test can name a node by what is unique in its part of the window:
-/// <c>ui.Within("card").FindByText("Delete")</c>, <c>ui.Within("card").FindByTestId("title")</c>.
+/// <c>ui.Within("card").FindByText("Delete")</c>, <c>ui.Within("card").FindByTestId("title")</c>,
+/// <c>ui.Within("card").Expect("title").HasText("Invoice")</c>.
 /// </summary>
 /// <remarks>
 /// A query is not a snapshot: each call searches the container's subtree as it is now. When no node or more than one
@@ -16,15 +18,12 @@ namespace Fuju.Testing;
 public sealed class NodeQuery
 {
     private readonly Node? _container;
-    private readonly UITest? _window;
+    private readonly UITest _window;
 
-    internal NodeQuery(UITest window)
+    /// <summary>A query over a window's whole tree, overlays and popups, or over a container's subtree in it.</summary>
+    internal NodeQuery(UITest window, Node? container = null)
     {
         _window = window;
-    }
-
-    internal NodeQuery(Node container)
-    {
         _container = container;
     }
 
@@ -39,7 +38,7 @@ public sealed class NodeQuery
         if (_container is not null)
             Collect(_container, predicate, result);
         else
-            _window!.CollectWindow(predicate, result);
+            _window.CollectWindow(predicate, result);
         return result;
     }
 
@@ -133,12 +132,113 @@ public sealed class NodeQuery
         ArgumentNullException.ThrowIfNull(container);
         if (_container is not null && !IsInside(container, _container))
             throw new UITestException(Describe(container) + " is not inside " + Describe(_container) + ".");
-        return new NodeQuery(container);
+        return new NodeQuery(_window, container);
     }
 
     /// <summary>A query limited to the subtree of the one node in this one with a test identifier.</summary>
     /// <exception cref="UITestException">There is no such node, or more than one.</exception>
-    public NodeQuery Within(string testId) => new(FindByTestId(testId));
+    public NodeQuery Within(string testId) => new(_window, FindByTestId(testId));
+
+    // ---- Expectations and finding by role and name, in the subtree ----
+
+    /// <summary>
+    /// What the test expects of the node in the subtree with a test identifier, as <see cref="UITest.Expect(string)"/>
+    /// does for the whole window: <c>ui.Within("card").Expect("title").HasText("Invoice")</c>. The node is found in the
+    /// subtree each time a member of the <see cref="Expectation"/> is called.
+    /// </summary>
+    public Expectation Expect(string testId)
+    {
+        ArgumentNullException.ThrowIfNull(testId);
+        return new Expectation(_window, this, testId);
+    }
+
+    /// <summary>The node of the one accessible element in the subtree with a role and, if given, a name, as <see cref="UITest.FindByRole"/> finds it in the whole window.</summary>
+    /// <exception cref="UITestException">There is no such element in the subtree, or more than one, or the application does not keep accessibility.</exception>
+    public Node FindByRole(SemanticRole role, string? name = null)
+    {
+        AccessibleElement tree = _window.RequireTree("FindByRole");
+        var matches = new List<AccessibleElement>();
+        foreach (AccessibleElement element in tree.DescendantsAndSelf())
+        {
+            if (element.Role == role && (name is null || element.Name == name) && InScope(element))
+                matches.Add(element);
+        }
+
+        return SingleElement(matches, UITest.RoleName(role) + (name is null ? "" : " named \"" + name + "\""), tree);
+    }
+
+    /// <summary>The nodes of every accessible element in the subtree with a role, in tree order.</summary>
+    /// <exception cref="UITestException">The application does not keep accessibility.</exception>
+    public List<Node> FindAllByRole(SemanticRole role)
+    {
+        AccessibleElement tree = _window.RequireTree("FindAllByRole");
+        var result = new List<Node>();
+        foreach (AccessibleElement element in tree.DescendantsAndSelf())
+        {
+            if (element.Role == role && InScope(element))
+                result.Add(element.Node!);
+        }
+
+        return result;
+    }
+
+    /// <summary>The node of the one control in the subtree a screen reader names <paramref name="label"/>, as <see cref="UITest.FindByLabel"/> finds it in the whole window.</summary>
+    /// <exception cref="UITestException">There is no such control in the subtree, or more than one, or the application does not keep accessibility.</exception>
+    public Node FindByLabel(string label)
+    {
+        ArgumentNullException.ThrowIfNull(label);
+        AccessibleElement tree = _window.RequireTree("FindByLabel");
+        var matches = new List<AccessibleElement>();
+        foreach (AccessibleElement element in tree.DescendantsAndSelf())
+        {
+            if (element.Name == label && !UITest.IsText(element.Role) && InScope(element))
+                matches.Add(element);
+        }
+
+        return SingleElement(matches, "control named \"" + label + "\"", tree);
+    }
+
+    /// <summary>The one node in the subtree with a test identifier, null when there is none.</summary>
+    /// <exception cref="UITestException">More than one node has it.</exception>
+    internal Node? TryFindByTestId(string id)
+    {
+        List<Node> all = FindAll(n => n.TestIdentifier == id);
+        return all.Count switch
+        {
+            0 => null,
+            1 => all[0],
+            _ => throw new UITestException(Ambiguous(all, "with the test identifier \"" + id + "\"")),
+        };
+    }
+
+    /// <summary>Whether an element stands for a node in this query's part of the window.</summary>
+    private bool InScope(AccessibleElement element) =>
+        element.Node is { } node && (_container is null ? node.IsMounted : IsInside(node, _container));
+
+    private Node SingleElement(List<AccessibleElement> matches, string description, AccessibleElement tree)
+    {
+        if (matches.Count == 1)
+            return matches[0].Node!;
+        var sb = new StringBuilder();
+        if (matches.Count == 0)
+        {
+            sb.Append("No accessible ").Append(description).Append(" was found").Append(Where()).Append('.');
+        }
+        else
+        {
+            sb.Append(matches.Count.ToString(CultureInfo.InvariantCulture)).Append(" accessible elements, each ").Append(description)
+              .Append(", were found").Append(Where()).Append(", not one:");
+            int shown = Math.Min(matches.Count, 10);
+            for (int i = 0; i < shown; i++)
+                sb.Append("\n  ").Append(DescribePath(matches[i].Node!));
+            if (matches.Count > shown)
+                sb.Append("\n  and ").Append((matches.Count - shown).ToString(CultureInfo.InvariantCulture)).Append(" more");
+            sb.Append("\nName one by what is unique around it: ui.Within(\"container-id\").Find...(...).");
+        }
+
+        sb.Append('\n').Append(UITest.DescribeTree(tree));
+        throw new UITestException(sb.ToString());
+    }
 
     // ---- Shared with UITest ----
 

@@ -47,17 +47,15 @@ public sealed partial class UITest
         };
     }
 
-    /// <summary>The accessible element of a node, if the node is exposed on its own.</summary>
+    /// <summary>
+    /// The accessible element of a node: its own, or, for a control that is no element itself, the element of the node
+    /// that stands in for it (<see cref="Node.SemanticStandIn"/>: a number box's field, an expander's header, a tab view's
+    /// tab list), which carries the control's state and test identifier. <see langword="null"/> if neither is exposed.
+    /// </summary>
     public AccessibleElement? AccessibleElementOf(Node node)
     {
         ArgumentNullException.ThrowIfNull(node);
-        foreach (AccessibleElement element in Accessibility.DescendantsAndSelf())
-        {
-            if (element.Node == node)
-                return element;
-        }
-
-        return null;
+        return ElementOf(Accessibility, node, null, out _);
     }
 
     /// <summary>Asks an element to perform an action as an assistive technology would, then runs until idle; whether it was handled.</summary>

@@ -9,7 +9,7 @@ namespace Fuju.Testing;
 /// One window of a Fuju application under test, on a <see cref="TestPlatform"/>: no operating system window opens.
 /// Mount a component (<see cref="Mount(Func{Node}, TestOptions?)"/>), a window description
 /// (<see cref="Mount(Window, TestOptions?)"/>) or run a whole application (<see cref="Run"/>); then act as a user
-/// would (<see cref="Click"/>, <see cref="Type(string)"/>, <see cref="Press"/>), find nodes and check them, control
+/// would (<see cref="Click(Node)"/>, <see cref="Type(string)"/>, <see cref="Press"/>), find nodes and check them, control
 /// time and asynchronous work, change the environment, and capture what is drawn.
 /// </summary>
 /// <example>
@@ -424,7 +424,7 @@ public sealed partial class UITest : IDisposable
     public NodeQuery Within(Node container)
     {
         ArgumentNullException.ThrowIfNull(container);
-        return new NodeQuery(container);
+        return new NodeQuery(this, container);
     }
 
     /// <summary>
@@ -717,7 +717,7 @@ public sealed partial class UITest : IDisposable
     }
 
     /// <summary>The window (or popup) whose tree, or overlay, holds a node.</summary>
-    private WindowHost? HostOf(Node node)
+    internal WindowHost? HostOf(Node node)
     {
         Node top = node;
         while (top.Parent is { } parent)
