@@ -276,10 +276,16 @@ An application. Derive from it, describe the main window in `App.MainWindow`, an
 
 **Properties**
 
+- `IImageDecoder? ImageDecoder { get; }`: The image decoder of the platform the application runs on (`IPlatform.ImageDecoder`), the very instance its own windows decode with, or `null` where that platform has none; for a platform package that shows the application on another platform (`App.OpenMainWindow`) and decodes its windows' images with the system's decoder. Reachable while the application runs, with or without a window open.
+- `ITextSystem TextSystem { get; }`: The text system of the platform the application runs on, the very instance its own windows lay text out with, for a platform package that shows the application on another platform (`App.OpenMainWindow`) and measures with the system's fonts what its own text system lacks (Chinese, Japanese, Korean, emoji). Reachable while the application runs, with or without a window open.
 - `bool HasOpenWindows { get; }`: Whether the application has a window open (shown or hidden): `false` while it runs without one, on macOS after its last window closed or kept alive by a tray icon elsewhere, and while no application runs. `App.OnLastWindowClosed` and `App.OnWindowReopened` are called when it changes. Not tracked.
 - `bool ShowsInDock { get; set; }`: On macOS, whether the application is shown in the Dock, the application switcher (Cmd+Tab) and, while it is in front, the menu bar; `true` by default. Set it before the application runs (in the constructor) to start out of the Dock, or while it runs to change it. Out of the Dock (AppKit's accessory activation policy) the application has no Dock icon and no menu bar of its own, and the Dock's reopen request cannot come; its windows still show, and `AppWindow.Activate` still brings one to the front when the user asks through a tray icon or a notification. On Windows, Linux and the web, where an application is shown by its windows, setting it does nothing and it reads `true` while the application runs.
 - `protected virtual bool QuitsWithLastWindow { get; }`: Whether the application ends when its last window closes on a system whose convention is to keep it running (macOS, where it otherwise stays in the Dock until the user quits it). Override it to return `true` for a utility that has nothing to do without its window. On Windows, Linux and the web the application ends with its last window either way, unless a shown `Fuju.TrayIcon` has `TrayIcon.KeepsApplicationRunning`. `false` by default.
 - `static App Current { get; }`: The application that is running (inside `App.Run`).
+
+**Events**
+
+- `event Action? Ending`: Raised on the UI thread when the application ends, before the windows still open close, for a platform package that shows the application on another platform (`App.OpenMainWindow`) and tells its user so (a last message to a browser page while the connection is open) rather than that one window was closed.
 
 **Methods**
 
@@ -314,7 +320,7 @@ None that is public or protected.
 
 **Methods**
 
-- `void Dispose()`: Ends the session, tears down any open windows and restores process-wide state.
+- `void Dispose()`: Ends the session: raises `App.Ending`, tears down any open windows and restores process-wide state.
 - `void OpenMainWindow()`: Opens the application's main window from `App.MainWindow` and calls `App.OnStarted` once the platform is ready. Calling it again after the main window has opened does nothing.
 - `void OpenNewWindow()`: Opens another window from `App.MainWindow`, beside the windows already open, for a system that asks the application for a new window of its own accord: the user opens a new window of the application from iPadOS's menus, or the system brings back a window the application did not ask for. Before the main window has opened it opens the main window, as `AppSession.OpenMainWindow` does. The window is one of the application's windows like any other: the application ends when the last of them closes.
 

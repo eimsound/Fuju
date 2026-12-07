@@ -352,7 +352,7 @@ The operating system as the core sees it.
 **Properties**
 
 - `IClipboard? Clipboard { get; }`: The system clipboard, or `null` where the platform has none. The default is `null`.
-- `IImageDecoder? ImageDecoder { get; }`: The platform's decoder of raster images, which must read at least PNG and JPEG (see `Imaging.IImageDecoder`), or `null`, the default, where the platform has none; loading a raster image then fails. Only the image loader reads it, the first time an application loads one, so an application that shows no image keeps none of the decoder's code.
+- `IImageDecoder? ImageDecoder { get; }`: The platform's decoder of raster images, which must read at least PNG and JPEG (see `Imaging.IImageDecoder`), or `null`, the default, where the platform has none; loading a raster image then fails. Only the image loader reads it, the first time an application loads one, and `App.ImageDecoder` for a platform package, so an application that shows no image keeps none of the decoder's code.
 - `ITextSystem TextSystem { get; }`: The platform's text system.
 - `KeyModifiers PrimaryModifier { get; }`: The modifier this system's own shortcuts use, which `KeyModifiers.Primary` stands for in shortcut chords: `KeyModifiers.Meta` (`Command`) on Apple systems, `KeyModifiers.Control` elsewhere. The default is `KeyModifiers.Control`.
 - `ScrollProfile WheelScrollProfile { get; }`: The platform's smooth-scrolling profile for discrete mouse-wheel notches; continuous trackpad deltas apply directly with the system's own momentum. The default is `ScrollProfile.Default`.
