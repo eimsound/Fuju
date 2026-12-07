@@ -7,12 +7,18 @@
 # device, unsigned.
 #
 #   sh tools/delivery/e2e-ios.sh [--keep]
+#   FUJU_E2E_IOS_APP=debug|simulator|device sh tools/delivery/e2e-ios.sh   one of the three apps (CI builds them in
+#                                                                         jobs of their own); device needs the device's library
 #
 # Needs macOS with Xcode, the ios workload and native/out/aarch64-apple-ios-sim (sh native/build.sh
 # aarch64-apple-ios-sim).
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 keep=${1:-}
+only=${FUJU_E2E_IOS_APP:-}
+case "$only" in ""|debug|simulator|device) ;; *) echo "e2e-ios.sh: FUJU_E2E_IOS_APP is debug, simulator or device" >&2; exit 2 ;; esac
+# builds APP: whether this run builds that app.
+builds() { [ -z "$only" ] || [ "$only" = "$1" ]; }
 [ "$(uname -s)" = Darwin ] || { echo "e2e-ios.sh: runs on macOS" >&2; exit 2; }
 [ -f "$root/native/out/aarch64-apple-ios-sim/manifest.txt" ] || { echo "e2e-ios.sh: build the native library first: sh native/build.sh aarch64-apple-ios-sim" >&2; exit 2; }
 
@@ -39,6 +45,9 @@ for project in src/Fuju/Fuju.csproj src/Fuju.Fluent/Fuju.Fluent.csproj src/Fuju.
 done
 run dotnet pack "$root/src/Fuju.Native/Fuju.Native.csproj" -c Release "-p:FujuSourceRevisionId=$revision" -p:FujuNativeRid=iossimulator-arm64
 has_device=false
+if [ "$only" = device ] && [ ! -f "$root/native/out/aarch64-apple-ios/manifest.txt" ]; then
+    fail "no native/out/aarch64-apple-ios (sh native/build.sh aarch64-apple-ios)"
+fi
 if [ -f "$root/native/out/aarch64-apple-ios/manifest.txt" ]; then
     has_device=true
     run dotnet pack "$root/src/Fuju.Native/Fuju.Native.csproj" -c Release "-p:FujuSourceRevisionId=$revision" -p:FujuNativeRid=ios-arm64
@@ -109,25 +118,30 @@ build_app() {
     [ -d "$app" ] || fail "no $app"
 }
 
-step "Debug app (iossimulator-arm64)"
-start=$(date +%s)
-build_app Debug iossimulator-arm64
-[ "$(plist "$app" UIApplicationSceneManifest.UISceneConfigurations.UIWindowSceneSessionRoleApplication.0.UISceneDelegateClassName)" = FujuSceneDelegate ] || fail "Info.plist lacks the FujuSceneDelegate scene"
-[ "$(plist "$app" UIDeviceFamily.1)" = 2 ] || fail "Info.plist lacks iPad in UIDeviceFamily"
-[ "$(plist "$app" UIApplicationSceneManifest.UIApplicationSupportsMultipleScenes)" = true ] || fail "Info.plist does not declare multiple scenes"
-[ "$(plist "$app" CFBundleIcons.CFBundlePrimaryIcon.CFBundleIconName)" = AppIcon ] || fail "Info.plist lacks the AppIcon from FujuIcon"
-[ -f "$app/Assets.car" ] || fail "no compiled asset catalog (the icon)"
-ok "$(( $(date +%s) - start )) s"
+if builds debug; then
+    step "Debug app (iossimulator-arm64)"
+    start=$(date +%s)
+    build_app Debug iossimulator-arm64
+    [ "$(plist "$app" UIApplicationSceneManifest.UISceneConfigurations.UIWindowSceneSessionRoleApplication.0.UISceneDelegateClassName)" = FujuSceneDelegate ] || fail "Info.plist lacks the FujuSceneDelegate scene"
+    [ "$(plist "$app" UIDeviceFamily.1)" = 2 ] || fail "Info.plist lacks iPad in UIDeviceFamily"
+    [ "$(plist "$app" UIApplicationSceneManifest.UIApplicationSupportsMultipleScenes)" = true ] || fail "Info.plist does not declare multiple scenes"
+    [ "$(plist "$app" CFBundleIcons.CFBundlePrimaryIcon.CFBundleIconName)" = AppIcon ] || fail "Info.plist lacks the AppIcon from FujuIcon"
+    [ -f "$app/Assets.car" ] || fail "no compiled asset catalog (the icon)"
+    ok "$(( $(date +%s) - start )) s"
+fi
 
-step "Release Native AOT app (iossimulator-arm64)"
-start=$(date +%s)
-build_app Release iossimulator-arm64 -p:_IsPublishing=true
-! ls "$app" | grep -q '\.dll$' || fail "managed assemblies in the Native AOT bundle"
-[ -x "$app/IosE2E" ] || fail "no executable in the bundle"
-ok "$(( $(date +%s) - start )) s, $(du -sh "$app" | cut -f1)"
+simulator_app=""
+if builds simulator; then
+    step "Release Native AOT app (iossimulator-arm64)"
+    start=$(date +%s)
+    build_app Release iossimulator-arm64 -p:_IsPublishing=true
+    ! ls "$app" | grep -q '\.dll$' || fail "managed assemblies in the Native AOT bundle"
+    [ -x "$app/IosE2E" ] || fail "no executable in the bundle"
+    ok "$(( $(date +%s) - start )) s, $(du -sh "$app" | cut -f1)"
+    simulator_app=$app
+fi
 
-simulator_app=$app
-if [ "$has_device" = true ]; then
+if [ "$has_device" = true ] && builds device; then
     step "Release Native AOT app (ios-arm64, unsigned)"
     start=$(date +%s)
     build_app Release ios-arm64 -p:_IsPublishing=true -p:EnableCodeSigning=false
@@ -138,7 +152,7 @@ fi
 app=$simulator_app
 
 booted=$(xcrun simctl list devices booted | sed -n 's/.*(\([0-9A-F-]\{36\}\)) (Booted).*/\1/p' | head -1)
-if [ -n "$booted" ]; then
+if [ -n "$booted" ] && [ -n "$app" ]; then
     step "launch in the booted Simulator"
     bundle_id=$(plist "$app" CFBundleIdentifier)
     run xcrun simctl install "$booted" "$app"

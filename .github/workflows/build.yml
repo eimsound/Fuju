@@ -902,11 +902,16 @@ jobs:
           save: true
 
   # What otherwise only a release builds: Fuju.iOS, and (the delivery check) an application made from the template,
-  # built for the Simulator as a Debug and a Native AOT app and linked for a device.
+  # built for the Simulator as a Debug and a Native AOT app and linked for a device: one app per job, each packing what
+  # it uses, so that the three builds run at once.
   ios:
-    name: iOS arm64
+    name: iOS arm64, ${{ matrix.app }} app
     needs: [plan, native-ios, native-ios-sim]
     if: ${{ !failure() && !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [debug, simulator, device]
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
@@ -941,12 +946,15 @@ jobs:
           built: ${{ needs.plan.outputs.missing-aarch64-apple-ios-sim }}
 
       - name: Build
+        if: matrix.app == 'debug'
         env:
           IncludeSourceRevisionInInformationalVersion: false
           EnableSourceLink: false
         run: dotnet build Fuju.iOS.slnx
 
       - name: Delivery check
+        env:
+          FUJU_E2E_IOS_APP: ${{ matrix.app }}
         run: NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-ios.sh
 
   android:
