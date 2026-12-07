@@ -30,6 +30,9 @@ public sealed partial class TextEditorNode
     /// <summary>Whether this editor is backed by a platform native text field instead of Fuju's drawn viewport.</summary>
     internal bool IsNativeTextField => _nativeField is not null;
 
+    /// <summary>What the field reports to, for tests that deliver a report as a field across a connection does.</summary>
+    internal INativeTextFieldClient? NativeFieldClient => _nativeClient;
+
     /// <summary>
     /// Whether a key press that reached this native-backed field unhandled is one its native control acts on, which the
     /// core then leaves to it instead of passing it on up the tree (a scroller's arrow keys): the keys of the field's
@@ -280,6 +283,10 @@ public sealed partial class TextEditorNode
         int clampedStart = Math.Clamp(start, 0, beforeLength);
         int clampedLength = Math.Clamp(length, 0, beforeLength - clampedStart);
         int expectedLength = beforeLength - clampedLength + text.Length;
+
+        // A range outside the document was reported against text the field held before it was given the document's (a
+        // platform that runs the pending work itself before reporting): the field gets the result.
+        bool outside = clampedStart != start || clampedLength != length;
         bool hasSingleLineBreak = !_editor.IsMultiline && text.IndexOfAny('\r', '\n') >= 0;
 
         _fromNativeEdit = true;
@@ -289,6 +296,7 @@ public sealed partial class TextEditorNode
             PrepareForInput();
             bool changed = _editor.ReplaceFromInputMethod(clampedStart, clampedStart + clampedLength, text);
             if (replaced is not null ||
+                outside ||
                 _nativeCorrected ||
                 hasSingleLineBreak ||
                 _editor.Document.Length != expectedLength ||

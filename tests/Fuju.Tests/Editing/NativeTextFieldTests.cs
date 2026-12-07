@@ -223,6 +223,49 @@ public sealed class NativeTextFieldTests
     }
 
     [TestMethod]
+    public void AnEditOutsideTheTextAPlatformFlushedBeforeReportingIsAppliedAndGivenToTheField()
+    {
+        var draft = new Signal<string>("hello");
+        TextEditorNode field = null!;
+        using var ui = Harness.Open(NativeOptions, () =>
+            Column(field = TextField(() => draft.Value, v => draft.Value = v).Width(200)));
+        TestNativeTextField native = ui.Window.NativeTextFields.Single();
+        native.Focus();
+        native.Select(5, 5);
+        ui.Settle();
+
+        // A field across a connection: the user typed at the end of "hello", and the platform runs the pending clear
+        // itself before it delivers the report, which the field made before it was given the cleared text.
+        draft.Value = "";
+        Reactive.Flush();
+        Assert.AreEqual("", native.Text);
+        field.NativeFieldClient!.OnTextReplaced(5, 0, "x");
+        Assert.AreEqual("x", field.Text);
+        Assert.AreEqual("x", native.Text);
+        ui.Settle();
+        Assert.AreEqual("x", draft.Value);
+    }
+
+    [TestMethod]
+    public void AReportFromAFieldThePendingWorkRemovedIsIgnored()
+    {
+        var draft = new Signal<string>("hello");
+        var editing = new Signal<bool>(true);
+        using var ui = Harness.Open(NativeOptions, () =>
+            Column(Show(() => editing.Value, () => TextField(() => draft.Value, v => draft.Value = v).Width(200))));
+        TestNativeTextField native = ui.Window.NativeTextFields.Single();
+        native.Focus();
+        native.Select(5, 5);
+        ui.Settle();
+
+        editing.Value = false;
+        native.Type("x");
+        Assert.IsTrue(native.IsDisposed);
+        ui.Settle();
+        Assert.AreEqual("hello", draft.Value);
+    }
+
+    [TestMethod]
     public void ACompositionReportedWhileTheBindingHasAValuePendingIsGivenUpWithIt()
     {
         var draft = new Signal<string>("hello");

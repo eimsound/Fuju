@@ -70,7 +70,9 @@ public interface IPlatformNativeTextField : IDisposable
 /// left pending (<see cref="Reactive.Flush"/>), so that it applies to the bound values as the application last set
 /// them (the text, read-only, enabled, the length limit), or finds the field removed and is ignored. A report within
 /// one of the core's calls into the field answers that call and runs nothing first. A platform may report at any time
-/// between frames, and may flush itself before it reports: flushing again finds nothing to run.
+/// between frames, and need not flush first. One that does leaves the core nothing to run, and the core no longer sees
+/// that the work gave the field another text: it reads the report in that text as it stands, giving the field the
+/// result only when the reported range lies outside it.
 /// </para>
 /// <para>
 /// When the pending work sets the field's text (<see cref="IPlatformNativeTextField.SetText"/>), a report made before
