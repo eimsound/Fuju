@@ -36,6 +36,12 @@ public sealed class ControlStrings
     /// <summary>The accessible name of a tab strip's add button (<c>"Add New Tab"</c>).</summary>
     public string AddNewTab { get; init; } = "Add New Tab";
 
+    /// <summary>The accessible name of a tab strip's button that scrolls its tabs back (<c>"Scroll tab list backward"</c>).</summary>
+    public string ScrollTabListBackward { get; init; } = "Scroll tab list backward";
+
+    /// <summary>The accessible name of a tab strip's button that scrolls its tabs forward (<c>"Scroll tab list forward"</c>).</summary>
+    public string ScrollTabListForward { get; init; } = "Scroll tab list forward";
+
     /// <summary>The accessible name of a text box's clear button (<c>"Delete"</c>).</summary>
     public string Delete { get; init; } = "Delete";
 

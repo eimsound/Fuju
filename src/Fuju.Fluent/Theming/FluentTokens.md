@@ -574,6 +574,7 @@ User-visible English strings the controls supply themselves, for screen readers 
 |---|---|---|
 | "Close Tab" | the tabs' close buttons | `TabViewCloseButtonName` |
 | "Add New Tab" | the keyed tabs' add button | `TabViewAddButtonName` |
+| "Scroll tab list backward", "Scroll tab list forward" | the tabs' scroll buttons | `TabViewScrollDecreaseButtonTooltip`, `TabViewScrollIncreaseButtonTooltip` (WinUI shows them as the buttons' tool tips) |
 | "Close" | the info bar's close button | `InfoBarCloseButtonName` |
 | "Delete" | the text field's clear button | `UIA_TEXTBOX_DELETE` |
 | "Show Password" | the password box's reveal button | `UIA_PASSWORDBOX_REVEAL` |

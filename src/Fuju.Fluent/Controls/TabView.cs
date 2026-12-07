@@ -218,6 +218,9 @@ public sealed class TabViewNode : Layout
             .Style(TabViewStyles.ScrollButton)
             .Repeating(() => _scroll.ScrollBy(direction * ScrollStep, 0, animate: true), 50, 100)
             .Focusable(false)
+            .Semantics(direction < 0
+                ? static s => s.Name(ControlStrings.Current.ScrollTabListBackward) // Source: TabView Resources.resw, TabViewScrollDecreaseButtonTooltip.
+                : static s => s.Name(ControlStrings.Current.ScrollTabListForward)) // Source: TabView Resources.resw, TabViewScrollIncreaseButtonTooltip.
             .Visible(() => _scroll.MaxScrollOffset.X > 0.5f);
         return button;
     }

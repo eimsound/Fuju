@@ -262,6 +262,7 @@ public sealed partial class PagerControlNode : Layout
                 text: static item => item)
             .MinWidth(PagerControlStyles.ComboBoxMinWidth)
             .Enabled(() => NumberOfPages > 0)
+            .Semantics(static s => s.Name(ControlStrings.Current.Page)) // Source: PagerControl.cpp, the combo box's name, PagerControlPageText.
             .Visible(() => EffectiveDisplayMode == PagerControlDisplayMode.ComboBox);
 
         _numberBoxSlot = new PagerNumberSlot();

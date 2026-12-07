@@ -215,6 +215,18 @@ public sealed class ControlSemanticsTests
     }
 
     [TestMethod]
+    public void AKeyedTabStripThatOverflowsNamesItsScrollButtons()
+    {
+        var tabs = new StateList<string>(["One", "Two", "Three", "Four", "Five", "Six"]);
+        using var ui = Fuju.Testing.UITest.Mount(() => Column(
+            TabView(() => tabs, static s => s, static s => TabViewItem(s, () => Text(s)), () => "One", static _ => { })), new Size(320, 200));
+
+        _ = ui.FindByRole(SemanticRole.Button, "Scroll tab list backward");
+        _ = ui.FindByRole(SemanticRole.Button, "Scroll tab list forward");
+        ui.Audit();
+    }
+
+    [TestMethod]
     public void APagersPagesAreRadioButtonsCheckedForTheCurrentPage()
     {
         var page = new Signal<int>(2);
