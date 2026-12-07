@@ -1,7 +1,7 @@
 # Windows, popups and materials
 
 This page covers the windows of an application: the main window and how it is described, more windows, closing
-and quitting, custom title bars, popups, and the translucent materials each system draws behind windows and
+and quitting, windows on a second platform, custom title bars, popups, and the translucent materials each system draws behind windows and
 popups. Read [Getting started](getting-started.md) and [State and structure](state.md) first: windows and popups
 open and close with state, the same way `Show` creates and destroys a subtree.
 
@@ -419,6 +419,31 @@ The system's own requests to quit go through the same questions while a window t
 | The session ends | A log-off, restart or shutdown is first refused, with the reason "Asking whether to save changes" (shown by the system's "these apps are preventing shutdown" screen) while every window is asked; if they agree, the application quits and the system goes on. A forced shutdown is let through. | A log-out or shutdown asks every window. Agreeing quits the application, but the log-out has been cancelled by then and the user starts it again. | Not observed: the session's end closes the application without asking. |
 
 Without a window that asks, quitting is the system's own business, and none of this is in the application.
+
+## Windows on a second platform
+
+An application runs on one platform, the one it was started on. A platform package can show
+the same application somewhere else at once, a remote browser for instance, as a second platform whose windows paint
+into a sink. The package's code, called from `OnStarted`, opens the main window's description there with
+`App.Current.OpenMainWindow(platform)`. Everything still runs on the one UI thread: the second platform hands its work
+to it through the main window's `AppWindow.Post`, which keeps working after that window has closed.
+
+Each window has its own platform's text, clipboard, appearance and input, and the windows it opens (`OpenWindow`, a
+window declared with `ShowWindow`, its popups) stay on that platform. They are the second platform's user's, not the
+application's:
+
+- Closing them never ends the application or calls `OnLastWindowClosed`. While only they are open the application
+  behaves as if it had no window: `HasOpenWindows` is false, and on Windows and Linux closing the application's last
+  window of its own ends it, closing these with it.
+- `Quit` does not ask them `CanClose` or `CanCloseAsync`: nobody at the application's machine could answer. Their own
+  close button still asks.
+- `ShowMainWindow` and a click on the Dock icon never bring one of them forward.
+- They close, and their trees are torn down, when the application ends.
+
+What a window's code asks of the system goes to the window's platform where that platform offers it: a link opened
+with `UriLauncher`, a notification shown with `SystemNotification`, a remembered item restored with
+`StorageItem.RestoreAsync` (the application's platform is asked too, for a token it issued), and file pickers. Settings,
+tray icons and the menu bar are the application's, and stay on its platform.
 
 ## Custom title bars
 

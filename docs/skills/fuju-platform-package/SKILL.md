@@ -1,6 +1,6 @@
 ---
 name: fuju-platform-package
-description: A Fuju platform package built outside the Fuju repository, what is loosely called a backend, host or port of Fuju to another system. Use when presenting Fuju UI with a system's own elements (render with the DOM or a native toolkit) instead of GPU scenes, when writing, testing, packaging or releasing such a package, or when an application should select one.
+description: A Fuju platform package built outside the Fuju repository, what is loosely called a backend, host or port of Fuju to another system. Use when presenting Fuju UI with a system's own elements (render with the DOM or a native toolkit) instead of GPU scenes, when writing, testing, packaging or releasing such a package, when an application should select one, or when a desktop application should also show its windows through one (a remote browser) beside its own platform.
 ---
 
 # A platform package outside the repository
@@ -39,6 +39,7 @@ each with where it is documented and guarded. Read it before writing code in any
 | The system draws: DOM elements, a native toolkit's views, any tree of elements the system keeps | **A. Sink platform** (steps 2 to 12) |
 | Fuju draws on the GPU through a graphics API of the system | **B. Renderer platform** |
 | An application should use a package that exists | **C. Select a package** |
+| A desktop application should also show its windows through the package (a remote browser) while it runs on its own platform | **D. A second platform in a session** (after steps 2 to 8) |
 
 Done when the request is assigned to a branch.
 
@@ -62,6 +63,39 @@ others keep Fuju's packages. A version or platform without the package id draws 
 stops the build. Add whatever the package's README asks beyond that (Tryanks.Fuju.Web needs the `wasm-tools`
 workload and imports `Fuju.Sdk` explicitly around a `browser-wasm` runtime identifier). Done when the application
 publishes with no warnings and starts on the package's platform.
+
+## Branch D. A second platform in a session
+
+The package is not selected in place of a platform (branch C): the application runs on Fuju's own platform for its
+system, and the package shows the same application elsewhere at the same time, in sink windows of a platform of its
+own. Write the platform, windows, sink, text system and native fields as steps 2 to 8 say, then:
+
+- **No registration, no selection.** The package has no `PlatformEntry` for the application's system (it would compete
+  with Fuju's, FUJU0017) and the application does not name it in `FujuPlatformPackage`; it references the package as
+  any library, and calls the package from its `OnStarted`.
+- **Scene rendering stays on.** The application's own windows draw scenes, so the package's build files do not set
+  `FujuSceneRendering=false` for this use (step 9 applies to a package that replaces a platform); a window whose
+  `PaintSink` is not null paints into its sink either way.
+- **Open the window.** Holding the running `App` (`App.Current`), the package calls `app.OpenMainWindow(platform)`,
+  which opens the application's main window description on the package's platform. The windows that window opens stay
+  on that platform. They are outside the application's lifetime, are not asked before it quits, and are closed (each
+  `IPlatformWindow.Close`, then the core tears its tree down at `OnClosed`) when the application ends; a package
+  whose remote user leaves closes its windows itself (`IWindowEvents.OnCloseRequested`, or `OnClosed` from `Close`).
+- **One UI thread.** The package's platform never runs a loop: the core does not call its `Run` or `Quit`. Its `Post`
+  forwards to `AppWindow.Post` of the main window, captured when the package starts (`AppWindow.Current` in
+  `OnStarted`), which runs the action on the UI thread for as long as the application runs, also after that window has
+  closed; whatever the package receives on other threads (a socket's messages) reaches its windows' `IWindowEvents`
+  only through that `Post`.
+- **Services.** Code in the package's windows that opens a link, shows a notification or restores a remembered item
+  is served by the package's platform where it implements `IPlatformUriLauncher`, `IPlatformNotifications` or
+  `IPlatformStorageAccess`, and by the application's otherwise; file pickers and drags go through the window as
+  always. Settings, tray icons and the menu bar stay the application's.
+- **Test it in a session.** A test starts the application on `TestPlatform` (`App.Start`, then
+  `OpenMainWindow()` on the session), opens the package's window from `OnStarted`, drives the package's window, and
+  disposes the session, after which every window of the package is closed.
+
+Done when a test opens the package's window from a session on another platform, drives it, and finds it closed once
+the session is disposed.
 
 ## 2. The package project
 

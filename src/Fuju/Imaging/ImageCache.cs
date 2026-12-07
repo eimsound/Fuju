@@ -16,8 +16,8 @@ namespace Fuju.Imaging;
 /// <see cref="Bitmap"/>s, which releases their textures in every window.
 /// </para>
 /// <para>
-/// Reads and decodes of the same source and size by several nodes at once are done once. All members are used on
-/// the UI thread.
+/// Reads and decodes of the same source and size by several nodes at once are done once, once per decoder where
+/// windows of two platforms decode with different ones. All members are used on the UI thread.
 /// </para>
 /// </remarks>
 public static class ImageCache

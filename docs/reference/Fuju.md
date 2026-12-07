@@ -284,6 +284,7 @@ An application. Derive from it, describe the main window in `App.MainWindow`, an
 **Methods**
 
 - `Task<bool> Quit(int exitCode = 0)`: Asks every window to close as its close button would (each window's `Window.CanClose` or `Window.CanCloseAsync`, the most recently opened first, one at a time) and, if all agree, ends the application: the windows close and `App.Run` returns. If one refuses, nothing closes and the task's result is `false`. Quitting while a quit is being asked returns the same task. Cmd+Q and the Dock's Quit on macOS, and a log-off on Windows, come here when any window has a question to ask.
+- `WindowHost OpenMainWindow(IPlatform platform)`: Opens the window `App.MainWindow` describes on another platform beside the application's own, for a platform package that shows the application somewhere else as well (in a browser, say); call it while the application runs, typically from `App.OnStarted`. The other platform runs its work on the UI thread through the main window's `AppWindow.Post`, and its window has its own text system, clipboard, appearance and input.
 - `protected abstract Window MainWindow()`: Describes the window the application opens at start.
 - `protected static Window Window(string title, Func<Node> content)`: Describes a window of the default size.
 - `protected static Window Window(string title, Size size, Func<Node> content)`: Describes a window.
@@ -5423,7 +5424,7 @@ None that is public or protected.
 - `T GetOrCreateExtension<T>(WindowExtensionSlot<T> slot, Func<T> factory) where T : class`: Returns what is kept in `slot` for this window, making it with `factory` on first use.
 - `T GetOrCreateExtension<T>(WindowExtensionSlot<T> slot, Func<WindowHost, T> factory) where T : class`: Returns what is kept in `slot` for this window, making it with `factory` on first use.
 - `T? GetExtension<T>(WindowExtensionSlot<T> slot) where T : class`: Returns what is kept in `slot` for this window, or `null` if nothing is yet.
-- `WindowHost OpenWindow(Window description)`: Opens a new top-level window on the same platform as this window. Unlike a window declared with `UI.ShowWindow`, it is independent of this window's lifetime and stays open if this window closes; when an `Fuju.App` session is running, it is tracked alongside the application's other windows.
+- `WindowHost OpenWindow(Window description)`: Opens a new top-level window on the same platform as this window. Unlike a window declared with `UI.ShowWindow`, it is independent of this window's lifetime and stays open if this window closes; when an `Fuju.App` session is running, it is tracked alongside the application's other windows. Opened from a window on another platform than the application's (`App.OpenMainWindow`), it is closed when the application ends but, like that window, is outside the application's lifetime.
 - `bool MoveFocus(bool backward = false)`: Moves focus to the next (or previous) focusable node in traversal order, as `Tab` does.
 - `bool OnKey(in KeyEvent keyEvent)`: (Inherited documentation.)
 - `bool OnTextCommand(TextCommand command, bool extendSelection)`: (Inherited documentation.)

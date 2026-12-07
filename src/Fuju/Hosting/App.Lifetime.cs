@@ -134,8 +134,9 @@ public abstract partial class App
     /// <summary>
     /// Opens the window <see cref="MainWindow"/> describes on another platform beside the application's own, for a
     /// platform package that shows the application somewhere else as well (in a browser, say); call it while the
-    /// application runs, typically from <see cref="OnStarted"/>. The other platform wakes the UI thread through the
-    /// application's platform, and its window has its own text system, clipboard, appearance and input.
+    /// application runs, typically from <see cref="OnStarted"/>. The other platform runs its work on the UI thread through
+    /// the main window's <see cref="AppWindow.Post"/>, and its window has its own text system, clipboard, appearance and
+    /// input.
     /// </summary>
     /// <remarks>
     /// The window, and every window opened from it (<see cref="WindowHost.OpenWindow"/>, a window declared with

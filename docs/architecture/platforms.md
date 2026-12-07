@@ -557,6 +557,13 @@ A platform package built outside this repository implements the same public cont
 - **Entry-point discovery.** The platform assembly applies `[assembly: PlatformEntry(target, platformType, PlatformEntryKind)]` (`src/Fuju/Platform/PlatformEntry.cs`). The `[Main]` generator scans referenced assemblies for this attribute matching the build target (`FUJU0017` when two platform types are registered for the target; `FUJU0018` when the registration cannot be used: a registration that names no platform type, a type that cannot be found or lacks the entry member its kind needs, two kinds for one type, or an empty platform name. A name no platform has matches nothing and is not reported, and a registration with an argument that does not compile, which the compiler reports in the platform's project, is left out). `PlatformEntryKind.Main` expects a parameterless constructor and calls `App.Run(app, platform)`; `PlatformEntryKind.Async` calls `public static Task<int> RunAsync(App app)`.
 - **SDK selection.** Applications using `Fuju.Sdk` set `FujuPlatformPackage` and `FujuPlatformPackageVersion` to reference the external package instead of Fuju's platform package. It applies to whatever platform the build is for; a project that builds for several runtime identifiers sets `FujuPlatformPackagePlatform` to the one platform it replaces (`Sdk/Sdk.targets` has the example).
 - **Trimming GPU scenes.** A platform whose windows use `IPaintSink` instead of `IRenderer` can set `FujuSceneRendering=false` in its package build properties so published executables trim away `Scene`, `IRenderer` scene passes and texture atlases (see [Graphics](graphics.md#painting-into-a-sink)).
+- **A second platform in a session.** A package can also show an application that runs on Fuju's own platform somewhere
+  else at once: it opens the main window's description on a platform of its own with `App.OpenMainWindow(IPlatform)`
+  (`src/Fuju/Hosting/App.Lifetime.cs`), and posts its work to the UI thread through the main window's `AppWindow.Post`.
+  The session keeps the windows on its own platform for its lifetime (the last window, `Quit`'s questions, the Dock's
+  reopen request) and closes the others when it stops; links, notifications and restored storage items go to the
+  platform of the window whose code asks, where it offers them (`App.WindowService<T>`); trackpad latching, drags in
+  progress and shared image decodes are per window, per platform and per decoder. Guarded by `OtherPlatformWindowTests`.
 
 How to build, test, package and release such a package, with a public one as the worked example, is the skill
 [`docs/skills/fuju-platform-package`](../skills/fuju-platform-package/SKILL.md): copy the folder into a project's skills
