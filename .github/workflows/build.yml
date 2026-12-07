@@ -568,7 +568,7 @@ jobs:
         id: delivery
         if: ${{ !cancelled() && matrix.part == 'Native AOT and delivery' }}
         working-directory: ../delivery
-        run: NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-linux.sh
+        run: mkdir -p "$HOME/.nuget/packages" && NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-linux.sh
 
       - uses: ./.github/actions/build-cache
         if: ${{ !cancelled() && github.event_name == 'push' && steps.delivery.outcome == 'success' }}
@@ -693,6 +693,7 @@ jobs:
         shell: pwsh
         run: |
           $env:NUGET_FALLBACK_PACKAGES = Join-Path $HOME '.nuget\packages'
+          New-Item -ItemType Directory -Force $env:NUGET_FALLBACK_PACKAGES | Out-Null
           powershell -NoProfile -File tools\delivery\e2e-windows.ps1
 
       - uses: ./.github/actions/build-cache
@@ -896,7 +897,7 @@ jobs:
       # come only from the packed feed), instead of downloading them all again.
       - name: Delivery check
         id: delivery
-        run: NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-macos.sh
+        run: mkdir -p "$HOME/.nuget/packages" && NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-macos.sh
 
       - uses: ./.github/actions/build-cache
         if: ${{ !cancelled() && github.event_name == 'push' && steps.delivery.outcome == 'success' }}
@@ -958,7 +959,7 @@ jobs:
       - name: Delivery check
         env:
           FUJU_E2E_IOS_APP: ${{ matrix.app }}
-        run: NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-ios.sh
+        run: mkdir -p "$HOME/.nuget/packages" && NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-ios.sh
 
   android:
     name: Android
@@ -1007,7 +1008,7 @@ jobs:
         run: dotnet build Fuju.Android.slnx "-p:AndroidSdkDirectory=$ANDROID_HOME"
 
       - name: Delivery check
-        run: NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-android.sh
+        run: mkdir -p "$HOME/.nuget/packages" && NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-android.sh
 
       # The one package no delivery check packs, packed here, where the run has time to spare, so that CI packs every
       # package a release does (release.yml) and a pack that fails shows before a tag.
@@ -1100,4 +1101,4 @@ jobs:
         env:
           FUJU_E2E_REQUIRE_BROWSER: 1
           FUJU_E2E_WEB_PART: ${{ matrix.part }}
-        run: NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-web.sh
+        run: mkdir -p "$HOME/.nuget/packages" && NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-web.sh
