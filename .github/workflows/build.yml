@@ -35,10 +35,13 @@ permissions:
   contents: read
   actions: write
 
+# DOTNET_CLI_USE_MSBUILD_SERVER=0: each dotnet command builds in its own process (MSBUILDUSESERVER=0) instead of first
+# trying to reach an MSBuild server, which a fresh runner does not have running.
 env:
   DOTNET_NOLOGO: 1
   DOTNET_CLI_TELEMETRY_OPTOUT: 1
   DOTNET_CLI_UI_LANGUAGE: en
+  DOTNET_CLI_USE_MSBUILD_SERVER: 0
 
 jobs:
   # The native library's key, worked out once, and for each target whether the cache lacks it; nothing is downloaded.
