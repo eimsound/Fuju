@@ -42,12 +42,14 @@ env:
 
 jobs:
   # The native library's key, worked out once, and for each target whether the cache lacks it; nothing is downloaded.
+  # Also the key of the Linux jobs' package cache, which they restore before they have a checkout.
   plan:
     name: Plan
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       native: ${{ steps.key.outputs.native }}
+      dnf: ${{ steps.key.outputs.dnf }}
       missing-x86_64-unknown-linux-gnu: ${{ steps.x86_64-unknown-linux-gnu.outputs.missing }}
       missing-aarch64-unknown-linux-gnu: ${{ steps.aarch64-unknown-linux-gnu.outputs.missing }}
       missing-x86_64-pc-windows-msvc: ${{ steps.x86_64-pc-windows-msvc.outputs.missing }}
@@ -60,9 +62,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Work out the native library's key
+      # The package cache's key changes with this file (the packages it installs) and every week, so that what an
+      # update downloads stays small.
+      - name: Work out the keys
         id: key
-        run: echo "native=$(sh .github/actions/native/key.sh)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "native=$(sh .github/actions/native/key.sh)" >> "$GITHUB_OUTPUT"
+          echo "dnf=${{ hashFiles('.github/workflows/build.yml') }}-$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
 
       - id: x86_64-unknown-linux-gnu
         uses: ./.github/actions/native
@@ -138,21 +144,20 @@ jobs:
       image: fedora:45
     timeout-minutes: 20
     steps:
-      - name: Update the image's packages
-        run: dnf -y -q upgrade && dnf -y -q install git
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
+      # As in the Linux jobs below.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: /var/cache/libdnf5/*/packages
-          key: dnf-x64-${{ hashFiles('.github/workflows/build.yml') }}
+          path: /var/cache/libdnf5
+          key: dnf-x64-${{ needs.plan.outputs.dnf }}
           restore-keys: dnf-x64-
 
       - name: Install the build tools
         run: |
+          dnf -y -q upgrade --refresh --setopt=keepcache=True
           dnf -y -q install --setopt=install_weak_deps=False --setopt=keepcache=True \
-            tar zstd gzip which procps-ng diffutils python3 clang lld llvm clang-devel gcc glibc-devel
+            git tar zstd gzip which procps-ng diffutils python3 clang lld llvm clang-devel gcc glibc-devel
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: ./.github/actions/native
         with:
@@ -170,21 +175,20 @@ jobs:
       image: fedora:45
     timeout-minutes: 20
     steps:
-      - name: Update the image's packages
-        run: dnf -y -q upgrade && dnf -y -q install git
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
+      # As in the Linux jobs below.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: /var/cache/libdnf5/*/packages
-          key: dnf-arm64-${{ hashFiles('.github/workflows/build.yml') }}
+          path: /var/cache/libdnf5
+          key: dnf-arm64-${{ needs.plan.outputs.dnf }}
           restore-keys: dnf-arm64-
 
       - name: Install the build tools
         run: |
+          dnf -y -q upgrade --refresh --setopt=keepcache=True
           dnf -y -q install --setopt=install_weak_deps=False --setopt=keepcache=True \
-            tar zstd gzip which procps-ng diffutils python3 clang lld llvm clang-devel gcc glibc-devel
+            git tar zstd gzip which procps-ng diffutils python3 clang lld llvm clang-devel gcc glibc-devel
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: ./.github/actions/native
         with:
@@ -380,29 +384,27 @@ jobs:
       options: --cap-add=SYS_NICE
     timeout-minutes: 20
     steps:
-      # The image's own packages brought up to date first, so that what is installed matches them (zstd and libzstd);
-      # Git, so that the checkout is a repository.
-      - name: Update the image's packages
-        run: dnf -y -q upgrade && dnf -y -q install git
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # The downloaded packages, kept by the install below (after a change to this file, those of the last run); a package
-      # the mirrors have since updated is downloaded anew. Saved by the tests' job.
+      # dnf's metadata and the packages it downloaded, as the tests' job of the last run on main left them (after a
+      # change to this file or in a new week, those of an earlier one), restored first with the image's own tar and
+      # zstd: the update and the install below then download only what the mirrors have changed since.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: dnf
         with:
-          path: /var/cache/libdnf5/*/packages
-          key: dnf-${{ matrix.arch }}-${{ hashFiles('.github/workflows/build.yml') }}
+          path: /var/cache/libdnf5
+          key: dnf-${{ matrix.arch }}-${{ needs.plan.outputs.dnf }}
           restore-keys: dnf-${{ matrix.arch }}-
 
-      # The Native AOT link (clang, lld, llvm, zlib), the tests' C programs (gcc, the -devel headers: the Wayland
-      # protocol tables, the AccessKit header check), what the tests run against (Mesa's software Vulkan and GL, the
-      # compositors and X servers, their tools, D-Bus, fonts) and the delivery check's tools.
+      # The image's own packages brought up to date first, so that what is installed matches them (zstd and libzstd),
+      # against the mirrors' current metadata (--refresh), not the cache's, which may name packages they have dropped.
+      # Git, so that the checkout is a repository; the Native AOT link (clang, lld, llvm, zlib), the tests' C programs
+      # (gcc, the -devel headers: the Wayland protocol tables, the AccessKit header check), what the tests run against
+      # (Mesa's software Vulkan and GL, the compositors and X servers, their tools, D-Bus, fonts) and the delivery
+      # check's tools.
       - name: Install the system packages
         run: |
+          dnf -y -q upgrade --refresh --setopt=keepcache=True
           dnf -y -q install --setopt=install_weak_deps=False --setopt=keepcache=True \
-            tar zstd gzip which procps-ng diffutils python3 \
+            git tar zstd gzip which procps-ng diffutils python3 \
             clang lld llvm gcc glibc-devel zlib-devel libicu libicu-devel \
             wayland-devel wayland-protocols-devel libxcb-devel libxkbcommon-devel \
             libX11-xcb libxkbcommon-x11 libXcursor \
@@ -415,6 +417,8 @@ jobs:
             google-noto-sans-cjk-fonts google-noto-sans-thai-fonts google-noto-color-emoji-fonts \
             google-noto-sans-math-fonts dejavu-sans-fonts liberation-sans-fonts \
             desktop-file-utils appstream flatpak-builder
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # The container runs as root over a checkout the runner's user owns, which Git refuses to read without this; the
       # build output's cache lists the checkout's files.
@@ -503,7 +507,7 @@ jobs:
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: ${{ !cancelled() && github.event_name == 'push' && matrix.part == 'tests' && steps.dnf.outputs.cache-hit != 'true' }}
         with:
-          path: /var/cache/libdnf5/*/packages
+          path: /var/cache/libdnf5
           key: ${{ steps.dnf.outputs.cache-primary-key }}
 
       - uses: ./.github/actions/prune-caches
