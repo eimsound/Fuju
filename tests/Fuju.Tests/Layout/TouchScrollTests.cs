@@ -7,9 +7,6 @@ namespace Fuju.Tests.Layout;
 [TestClass]
 public sealed class TouchScrollTests
 {
-    [TestInitialize]
-    public void Reset() => Scroller.ResetLatch();
-
     private static void TouchDown(TestWindow window, float x, float y, uint id = 1) =>
         window.Pointer(new PointerEvent(PointerEventKind.Down, new Point(x, y), PointerButton.Primary) { PointerType = PointerType.Touch, PointerId = id });
 

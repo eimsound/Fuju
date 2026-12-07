@@ -10,9 +10,6 @@ namespace Fuju.Tests.Controls;
 [TestClass]
 public sealed class TreeViewReorderTests
 {
-    [TestInitialize]
-    public void Reset() => Scroller.ResetLatch();
-
     private sealed class MutableFolder(string name, params MutableFolder[] children)
     {
         public string Name { get; } = name;

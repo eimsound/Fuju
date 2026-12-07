@@ -10,9 +10,6 @@ namespace Fuju.Tests.Editing;
 [TestClass]
 public sealed class TextTouchTests
 {
-    [TestInitialize]
-    public void Reset() => Scroller.ResetLatch();
-
     private static void Touch(TestWindow window, PointerEventKind kind, Point at) =>
         window.Pointer(new PointerEvent(kind, at, kind == PointerEventKind.Move ? PointerButton.None : PointerButton.Primary) { PointerType = PointerType.Touch, PointerId = 1 });
 

@@ -9,9 +9,6 @@ namespace Fuju.Tests.Controls;
 [TestClass]
 public sealed class TableViewTests
 {
-    [TestInitialize]
-    public void Reset() => Scroller.ResetLatch();
-
     internal sealed record Order(int Id, string Name, int Amount, int Region);
 
     private static List<Order> Orders(int count)

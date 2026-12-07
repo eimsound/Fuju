@@ -21,9 +21,6 @@ public sealed class TableViewScrollBarTests
 
     private sealed record RowItem(int Id, string Name);
 
-    [TestInitialize]
-    public void Reset() => Scroller.ResetLatch();
-
     [TestCleanup]
     public void Cleanup() => AppTheme.Reset();
 

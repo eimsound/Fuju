@@ -10,9 +10,6 @@ namespace Fuju.Tests.Layout;
 [TestClass]
 public sealed class ListCapabilityTests
 {
-    [TestInitialize]
-    public void Reset() => Scroller.ResetLatch();
-
     private static StateList<int> Range(int count)
     {
         var items = new StateList<int>();

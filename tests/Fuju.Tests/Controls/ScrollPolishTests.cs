@@ -12,9 +12,6 @@ namespace Fuju.Tests.Controls;
 [TestClass]
 public sealed class ScrollPolishTests
 {
-    [TestInitialize]
-    public void Reset() => Scroller.ResetLatch();
-
     [TestCleanup]
     public void Cleanup() => AppTheme.Reset();
 

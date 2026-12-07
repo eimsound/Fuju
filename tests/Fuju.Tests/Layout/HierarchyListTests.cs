@@ -8,9 +8,6 @@ namespace Fuju.Tests.Layout;
 [TestClass]
 public sealed class HierarchyListTests
 {
-    [TestInitialize]
-    public void Reset() => Scroller.ResetLatch();
-
     internal sealed class Item(int id, params Item[] children)
     {
         public int Id { get; } = id;

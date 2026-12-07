@@ -10,9 +10,6 @@ namespace Fuju.Tests.Controls;
 [TestClass]
 public sealed class ListViewTests
 {
-    [TestInitialize]
-    public void Reset() => Scroller.ResetLatch();
-
     private sealed class ListItem(string name, string code = "")
     {
         public string Name { get; } = name;

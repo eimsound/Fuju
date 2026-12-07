@@ -91,8 +91,6 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
     /// <summary>The share of the viewport a page key scrolls.</summary>
     public const float PageFraction = 0.875f;
 
-    private static Scroller? s_latched;
-
     private ScrollAxes _axes;
     private Point _offset;
     private Size _viewport;
@@ -766,12 +764,13 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
             dx = -dx;
 
         bool gesture = e.Phase != ScrollPhase.None || e.IsMomentum;
-        if (gesture)
+        WindowHost? host = Host; // Each window has its own gesture: two platforms' users may scroll at once.
+        if (gesture && host is not null)
         {
             if (!e.IsMomentum && e.Phase is ScrollPhase.MayBegin or ScrollPhase.Began)
-                s_latched = null; // A new gesture: whoever moves first takes it.
+                host.LatchedScroller = null; // A new gesture: whoever moves first takes it.
 
-            Scroller? latched = s_latched;
+            Scroller? latched = host.LatchedScroller;
             if (latched is not null && latched.IsMounted && latched.IsAncestorOrSelf(e.Target))
             {
                 if (latched != this)
@@ -779,7 +778,7 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
                 Apply(dx, dy);
                 e.Handled = true;
                 if (e.Phase == ScrollPhase.Cancelled || (e.IsMomentum && e.Phase == ScrollPhase.Ended))
-                    s_latched = null;
+                    host.LatchedScroller = null;
                 return;
             }
         }
@@ -800,8 +799,8 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
 
         if (!CanMove(dx, dy))
             return;
-        if (gesture && e.Phase != ScrollPhase.MayBegin)
-            s_latched = this;
+        if (gesture && e.Phase != ScrollPhase.MayBegin && host is not null)
+            host.LatchedScroller = this;
         Apply(dx, dy);
         e.Handled = true;
     }
@@ -1046,7 +1045,4 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
             _startTicks = 0;
         }
     }
-
-    /// <summary>Forgets a latched gesture; for tests.</summary>
-    internal static void ResetLatch() => s_latched = null;
 }

@@ -109,6 +109,9 @@ public sealed partial class WindowHost : IWindowEvents
 
     internal KeyModifiers PressModifiers => _pressModifiers;
 
+    /// <summary>The scroll container the window's current trackpad gesture is latched to, if any.</summary>
+    internal Scroller? LatchedScroller { get; set; }
+
     /// <summary>Whether a finger is on the window, whatever it presses or scrolls: from a touch's press to its lift or cancel.</summary>
     internal bool IsTouchDown { get; private set; }
 

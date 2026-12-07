@@ -1,4 +1,5 @@
 using Fuju.Platform;
+using Fuju.Testing;
 using Fuju.Tests.Fakes;
 using static Fuju.UI;
 
@@ -7,9 +8,6 @@ namespace Fuju.Tests.Layout;
 [TestClass]
 public sealed class ScrollViewTests
 {
-    [TestInitialize]
-    public void Reset() => Scroller.ResetLatch();
-
     private static StackLayout Box(float width, float height) => Stack().Width(width).Height(height);
 
     [TestMethod]
@@ -130,6 +128,35 @@ public sealed class ScrollViewTests
         Assert.AreEqual(60, outer.ScrollOffset.Y);
         Gesture(ui, 10, 10, -100, ScrollPhase.Changed);
         Assert.AreEqual(0, outer.ScrollOffset.Y, "Latched to the outer one even though the inner one could now move.");
+        Assert.AreEqual(200, inner.ScrollOffset.Y);
+    }
+
+    [TestMethod]
+    public void AGestureInAnotherWindowLeavesThisWindowsGestureWhereItIs()
+    {
+        // Windows on two platforms (two users) can be scrolled at once.
+        ScrollViewNode inner = null!;
+        ScrollViewNode outer = null!;
+        using var ui = Harness.Open(
+            () => outer = ScrollView(Column(inner = ScrollView(Box(100, 300)).Height(100), Box(100, 500))).Height(300),
+            width: 300, height: 300);
+        ScrollViewNode other = null!;
+        ui.Host.OpenWindow(new Window("Other", new Size(300, 300), () => other = ScrollView(Box(100, 900)).Height(300)));
+        TestWindow second = ui.Platform.Windows[^1];
+        second.Settle();
+
+        inner.ScrollTo(new Point(0, 200));
+        ui.Pump();
+        Gesture(ui, 10, 10, 0, ScrollPhase.MayBegin);
+        Gesture(ui, 10, 10, 30, ScrollPhase.Began);
+        Assert.AreEqual(30, outer.ScrollOffset.Y, "the outer container took the gesture at the inner one's end");
+
+        second.Events.OnScroll(new ScrollEvent(new Point(10, 10), 0, 0) { IsPrecise = true, Phase = ScrollPhase.MayBegin });
+        second.Events.OnScroll(new ScrollEvent(new Point(10, 10), 0, 40) { IsPrecise = true, Phase = ScrollPhase.Began });
+        Assert.AreEqual(40, other.ScrollOffset.Y);
+
+        Gesture(ui, 10, 10, -100, ScrollPhase.Changed);
+        Assert.AreEqual(0, outer.ScrollOffset.Y, "still latched to the outer container");
         Assert.AreEqual(200, inner.ScrollOffset.Y);
     }
 

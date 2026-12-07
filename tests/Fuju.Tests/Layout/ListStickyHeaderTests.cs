@@ -16,9 +16,6 @@ public sealed class ListStickyHeaderTests
     private static readonly Color RowRed = Color.Rgb(220, 30, 30);
     private static readonly Color HeaderBlue = Color.Rgb(30, 80, 220);
 
-    [TestInitialize]
-    public void Reset() => Scroller.ResetLatch();
-
     [TestCleanup]
     public void Cleanup() => AppTheme.Reset();
 

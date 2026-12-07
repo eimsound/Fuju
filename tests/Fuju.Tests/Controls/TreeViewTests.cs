@@ -8,9 +8,6 @@ namespace Fuju.Tests.Controls;
 [TestClass]
 public sealed class TreeViewTests
 {
-    [TestInitialize]
-    public void Reset() => Scroller.ResetLatch();
-
     internal sealed class Folder(string name, params Folder[] children)
     {
         public string Name { get; } = name;

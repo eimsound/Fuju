@@ -15,9 +15,6 @@ namespace Fuju.Tests.Layout;
 [TestClass]
 public sealed class ScrollBarArrowTests
 {
-    [TestInitialize]
-    public void Reset() => Scroller.ResetLatch();
-
     [TestCleanup]
     public void Cleanup() => AppTheme.Reset();
 

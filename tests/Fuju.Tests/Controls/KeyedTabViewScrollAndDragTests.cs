@@ -12,9 +12,6 @@ namespace Fuju.Tests.Controls;
 [TestClass]
 public sealed class KeyedTabViewScrollAndDragTests
 {
-    [TestInitialize]
-    public void Init() => Scroller.ResetLatch();
-
     [TestCleanup]
     public void Cleanup() => AppTheme.Reset();
 

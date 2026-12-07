@@ -15,9 +15,6 @@ public sealed class ScrollBarModeTests
 {
     private const float Space = ScrollBar.DefaultThickness + (2 * ScrollBar.EdgeMargin);
 
-    [TestInitialize]
-    public void Reset() => Scroller.ResetLatch();
-
     [TestCleanup]
     public void Cleanup() => AppTheme.Reset();
 

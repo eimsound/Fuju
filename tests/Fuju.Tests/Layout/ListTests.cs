@@ -6,9 +6,6 @@ namespace Fuju.Tests.Layout;
 [TestClass]
 public sealed class ListTests
 {
-    [TestInitialize]
-    public void Reset() => Scroller.ResetLatch();
-
     /// <summary>A vertical list filling a 200 by 200 window, over the given items, each <paramref name="height"/> high.</summary>
     private static (Harness Ui, ListNode<int, int> List) Open(StateList<int> items, Func<int, float>? height = null)
     {

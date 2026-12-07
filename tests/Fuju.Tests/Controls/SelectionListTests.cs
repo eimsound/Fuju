@@ -16,9 +16,6 @@ namespace Fuju.Tests.Controls;
 [TestClass]
 public sealed class SelectionListTests
 {
-    [TestInitialize]
-    public void Reset() => Scroller.ResetLatch();
-
     private static string Title(int key) => "title " + key.ToString(CultureInfo.InvariantCulture);
 
     private static string Body(int key) => "body of " + key.ToString(CultureInfo.InvariantCulture);
