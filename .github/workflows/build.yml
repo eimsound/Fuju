@@ -287,9 +287,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Install the build tools and the NDK
+      # bindgen loads the libclang of the image's clang at run time; the NDK's clang builds.
+      - name: Install the NDK
         run: |
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends clang libclang-dev
           sdkmanager=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
           set +o pipefail
           yes | "$sdkmanager" --licenses >/dev/null 2>&1 || true
@@ -313,9 +313,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Install the build tools and the NDK
+      # bindgen loads the libclang of the image's clang at run time; the NDK's clang builds.
+      - name: Install the NDK
         run: |
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends clang libclang-dev
           sdkmanager=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
           set +o pipefail
           yes | "$sdkmanager" --licenses >/dev/null 2>&1 || true
