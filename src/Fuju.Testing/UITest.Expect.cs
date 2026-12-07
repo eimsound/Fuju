@@ -18,7 +18,7 @@ public sealed partial class UITest
     public Expectation Expect(string testId)
     {
         ArgumentNullException.ThrowIfNull(testId);
-        return new Expectation(this, Query, testId);
+        return new Expectation(this, Query, testId, isText: false);
     }
 
     /// <summary>What the test expects of a node it has found: <c>ui.Expect(ui.FindByText("Sign in")).IsEnabled()</c>.</summary>
@@ -27,6 +27,14 @@ public sealed partial class UITest
         ArgumentNullException.ThrowIfNull(node);
         return new Expectation(this, node);
     }
+
+    /// <summary>
+    /// What the test expects of the one text node whose content is exactly <paramref name="text"/>, as
+    /// <see cref="FindByText"/> finds it: <c>ui.ExpectText("Saved").IsVisible()</c>. The node is found when a member of the
+    /// <see cref="Expectation"/> is called, so the text need not be shown yet, and <c>ui.ExpectText("No results").IsAbsent()</c>
+    /// expects that no text node shows it.
+    /// </summary>
+    public Expectation ExpectText(string text) => Query.ExpectText(text);
 
     // ---- Finding by role and name ----
 
@@ -77,6 +85,10 @@ public sealed partial class UITest
 
     /// <summary>Moves the pointer over the node with a test identifier, as <see cref="Hover(Node)"/> does.</summary>
     public void Hover(string testId) => Hover(FindByTestId(testId));
+
+    /// <summary>Moves focus to the node with a test identifier, as <see cref="Focus(Node)"/> does.</summary>
+    /// <returns>Whether the node took focus.</returns>
+    public bool Focus(string testId) => Focus(FindByTestId(testId));
 
     /// <summary>Clicks the node with a test identifier, then types text into it, after what it holds, as <see cref="Type(Node, string)"/> does.</summary>
     public void Type(string testId, string text) => Type(FindByTestId(testId), text);
@@ -215,12 +227,30 @@ public sealed partial class UITest
     /// </list>
     /// Call it on each screen the application has, in the state worth checking: one line guards them against a later
     /// change that drops a name or repeats an identifier.
+    /// <para>
+    /// The items of a set (the messages of a list, the cards of a board) each take an identifier of their own, made from
+    /// what identifies the item (<c>.TestId("message:" + message.Id)</c>), and the parts of an item are found within it
+    /// by role, label or text: <c>ui.Within("message:25").FindByRole(SemanticRole.Button, "Delete")</c>,
+    /// <c>ui.Within("message:25").ExpectText("Draft").IsVisible()</c>. An identifier repeated in every item would be on
+    /// several nodes.
+    /// </para>
+    /// <para>
+    /// Each failure locates its nodes on its own: each node an identifier is repeated on, and each unnamed control, by its
+    /// node (and the start of its text, or its role), its bounds in the window and the nearest nodes around it with a test
+    /// identifier or a name.
+    /// </para>
     /// </summary>
     /// <exception cref="UITestException">Something fails a check; the message lists every failure. Or the application does not keep accessibility.</exception>
     public void Audit()
     {
         AccessibleElement tree = RequireTree("Audit");
         var failures = new List<string>();
+        var elements = new Dictionary<Node, AccessibleElement>();
+        foreach (AccessibleElement element in tree.DescendantsAndSelf())
+        {
+            if (element.Node is { } node)
+                elements.TryAdd(node, element);
+        }
 
         // A test identifier on one node only.
         var byId = new Dictionary<string, List<Node>>(StringComparer.Ordinal);
@@ -245,7 +275,7 @@ public sealed partial class UITest
             var sb = new StringBuilder("The test identifier \"").Append(id).Append("\" is on ")
                 .Append(nodes.Count.ToString(CultureInfo.InvariantCulture)).Append(" nodes:");
             foreach (Node n in nodes)
-                sb.Append("\n    ").Append(NodeQuery.DescribePath(n));
+                sb.Append("\n    ").Append(DescribeLocated(n, elements));
             failures.Add(sb.ToString());
         }
 
@@ -253,7 +283,7 @@ public sealed partial class UITest
         foreach (AccessibleElement element in tree.DescendantsAndSelf())
         {
             if (IsOperable(element.Role) && !element.IsHidden && string.IsNullOrWhiteSpace(element.Name))
-                failures.Add(DescribeElement(element) + " has no name a screen reader can say: give it one (.AccessibleName(...)) or a label (.LabelledBy(...)).");
+                failures.Add(DescribeUnnamed(element, elements));
         }
 
         if (failures.Count == 0)
@@ -262,7 +292,6 @@ public sealed partial class UITest
             .Append(failures.Count == 1 ? " place:" : " places:");
         foreach (string failure in failures)
             message.Append("\n  ").Append(failure);
-        message.Append('\n').Append(DescribeTree(tree));
         throw new UITestException(message.ToString());
     }
 
@@ -313,7 +342,7 @@ public sealed partial class UITest
         if (!node.IsMounted || HostOf(node) is null)
             throw new UITestException(action + " cannot act on " + NodeQuery.Describe(node) + ": it is not in the window.");
         return ElementOf(tree, node, says, out string? problem)
-            ?? throw new UITestException(action + " cannot act on " + NodeQuery.DescribePath(node) + ": " + problem + ".\n" + DescribeTree(tree));
+            ?? throw new UITestException(action + " cannot act on " + NodeQuery.DescribePath(node) + ": " + problem + ".\n" + DescribeTree(tree, node));
     }
 
     /// <summary>
@@ -411,7 +440,7 @@ public sealed partial class UITest
         if (options.Count != 1)
         {
             throw new UITestException("Select found " + (options.Count == 0 ? "no option" : options.Count.ToString(CultureInfo.InvariantCulture) + " options")
-                + " named \"" + option + "\" in the open list of " + NodeQuery.DescribePath(node) + ".\n" + DescribeTree(RequireTree("Select")));
+                + " named \"" + option + "\" in the open list of " + NodeQuery.DescribePath(node) + ".\n" + DescribeTree(RequireTree("Select"), node));
         }
 
         if (options[0].IsDisabled)
@@ -455,7 +484,7 @@ public sealed partial class UITest
         string why = items.Count == 0
             ? "it is " + Article(control.Role) + " with no items that can be chosen"
             : count == 0 ? "it has no item of that name" : count.ToString(CultureInfo.InvariantCulture) + " of its items have that name";
-        throw new UITestException("Select cannot choose \"" + option + "\" in " + NodeQuery.DescribePath(node) + ": " + why + ".\n" + DescribeTree(RequireTree("Select")));
+        throw new UITestException("Select cannot choose \"" + option + "\" in " + NodeQuery.DescribePath(node) + ": " + why + ".\n" + DescribeTree(RequireTree("Select"), node));
     }
 
     /// <summary>The items of a control that can be chosen: the first elements below it that are on or off, or selected or not.</summary>
@@ -499,7 +528,7 @@ public sealed partial class UITest
         var sb = new StringBuilder(action).Append(" expected ").Append(wanted).Append(" for ").Append(NodeQuery.Describe(node))
             .Append(", but ").Append(actual).Append(".\nWhere: ").Append(NodeQuery.DescribePath(node));
         if (ReadTree() is { } tree)
-            sb.Append('\n').Append(DescribeTree(tree));
+            sb.Append('\n').Append(DescribeTree(tree, node));
         return new UITestException(sb.ToString());
     }
 
@@ -538,63 +567,187 @@ public sealed partial class UITest
         return (name.Length > 0 && "AEIOU".Contains(name[0], StringComparison.Ordinal) ? "an " : "a ") + name;
     }
 
-    /// <summary>An element as a failure names it: its role and name, then its node and where it is, else the named elements around it.</summary>
-    internal static string DescribeElement(AccessibleElement element)
+    /// <summary>
+    /// An operable element with no name, as the audit names it: its role and node, its bounds in the window and the
+    /// nearest nodes around it with a test identifier or a name, so that two such controls of the same kind read apart.
+    /// </summary>
+    private static string DescribeUnnamed(AccessibleElement element, Dictionary<Node, AccessibleElement> elements)
     {
         var sb = new StringBuilder(RoleName(element.Role));
-        if (!string.IsNullOrEmpty(element.Name))
-            sb.Append(" \"").Append(element.Name).Append('"');
         if (element.TestId is { } id && element.Node?.TestIdentifier != id)
             sb.Append(" (test id \"").Append(id).Append("\")");
         if (element.Node is { } node)
-            sb.Append(", the node ").Append(NodeQuery.DescribePath(node));
-        for (AccessibleElement? e = element.Parent; e is not null && e.Role != SemanticRole.Window; e = e.Parent)
+            sb.Append(", the node ").Append(NodeQuery.Describe(node));
+        sb.Append(" has no name a screen reader can say: give it one (.AccessibleName(...)) or a label (.LabelledBy(...)). It is at ")
+            .Append(Describe(element.Bounds));
+        if (element.Node is { } start)
         {
-            if (!string.IsNullOrEmpty(e.Name))
-                sb.Append(" in ").Append(RoleName(e.Role)).Append(" \"").Append(e.Name).Append('"');
+            AppendAround(start, elements, sb);
+        }
+        else
+        {
+            int shown = 0;
+            for (AccessibleElement? e = element.Parent; e is not null && e.Role != SemanticRole.Window && shown < AroundShown; e = e.Parent)
+            {
+                if (e.TestId is not null)
+                    sb.Append(" in ").Append(RoleName(e.Role)).Append(" [test id \"").Append(e.TestId).Append("\"]");
+                else if (!string.IsNullOrEmpty(e.Name))
+                    sb.Append(" in ").Append(RoleName(e.Role)).Append(" \"").Append(Shorten(e.Name, 40)).Append('"');
+                else
+                    continue;
+                shown++;
+            }
         }
 
+        return sb.Append('.').ToString();
+    }
+
+    /// <summary>
+    /// A node as the audit names it among others with the same test identifier: its type and identifier, the start of the
+    /// text it shows, its bounds in the window and the nearest nodes around it with a test identifier or a name.
+    /// </summary>
+    private static string DescribeLocated(Node node, Dictionary<Node, AccessibleElement> elements)
+    {
+        var sb = new StringBuilder(NodeQuery.Describe(node));
+        string text = Expectation.TextOf(node);
+        if (text.Length > 0)
+            sb.Append(" showing \"").Append(Shorten(text, 40)).Append('"');
+        sb.Append(", at ").Append(Describe(node.BoundsInWindow));
+        AppendAround(node, elements, sb);
         return sb.ToString();
     }
+
+    /// <summary>Appends the nearest ancestors of a node with a test identifier or a name, innermost first: " in ColumnLayout "card" in Group "Settings"".</summary>
+    private static void AppendAround(Node node, Dictionary<Node, AccessibleElement> elements, StringBuilder sb)
+    {
+        int shown = 0;
+        for (Node? n = node.Parent; n is not null && shown < AroundShown; n = n.Parent)
+        {
+            if (n.TestIdentifier is not null)
+                sb.Append(" in ").Append(NodeQuery.Describe(n));
+            else if (elements.TryGetValue(n, out AccessibleElement? around) && around.Role != SemanticRole.Window && !string.IsNullOrEmpty(around.Name))
+                sb.Append(" in ").Append(RoleName(around.Role)).Append(" \"").Append(Shorten(around.Name, 40)).Append('"');
+            else
+                continue;
+            shown++;
+        }
+    }
+
+    /// <summary>How many of the identified or named nodes around an unnamed control the audit names.</summary>
+    private const int AroundShown = 3;
 
     private const int TreeLines = 40;
 
     /// <summary>
     /// The window as assistive technology sees it, for a failure: one line per element, indented by depth, with its role,
-    /// name, value, state and test identifier; text runs and unnamed containers left out, at most <see cref="TreeLines"/> lines.
+    /// name, value, state and test identifier; text runs and unnamed containers left out, at most <see cref="TreeLines"/>
+    /// lines. When the window has more, the lines kept are those of the element that stands for <paramref name="about"/>
+    /// (the node the failure is about, or its nearest ancestor with a line), its ancestors, its children and the siblings
+    /// nearest it, then the first lines of the window; each run left out is counted where it is.
     /// </summary>
-    internal static string DescribeTree(AccessibleElement tree)
+    internal static string DescribeTree(AccessibleElement tree, Node? about = null)
     {
+        var lines = new List<AccessibleElement>();
+        var depths = new List<int>();
+        var parents = new List<int>();
+        Flatten(tree, 1, -1, lines, depths, parents);
+
+        int count = lines.Count;
+        var kept = new bool[count];
+        if (count <= TreeLines)
+        {
+            Array.Fill(kept, true);
+        }
+        else
+        {
+            int used = 0;
+            int focus = about is null ? -1 : LineOf(about, lines);
+            if (focus >= 0)
+            {
+                for (int i = focus; i >= 0; i = parents[i])
+                    Keep(kept, i, ref used);
+
+                // Its children, then its siblings outwards from it, up to three quarters of the lines.
+                int near = TreeLines * 3 / 4;
+                for (int i = focus + 1; i < count && used < near; i++)
+                {
+                    if (parents[i] == focus)
+                        Keep(kept, i, ref used);
+                }
+
+                int parent = parents[focus];
+                for (int distance = 1; used < near && (focus - distance >= 0 || focus + distance < count); distance++)
+                {
+                    if (focus - distance >= 0 && parents[focus - distance] == parent)
+                        Keep(kept, focus - distance, ref used);
+                    if (used < near && focus + distance < count && parents[focus + distance] == parent)
+                        Keep(kept, focus + distance, ref used);
+                }
+            }
+
+            for (int i = 0; i < count && used < TreeLines; i++)
+                Keep(kept, i, ref used);
+        }
+
         var sb = new StringBuilder("The window as assistive technology sees it:");
-        int lines = 0, more = 0;
-        Append(tree, 1, sb, ref lines, ref more);
-        if (more > 0)
-            sb.Append("\n  and ").Append(more.ToString(CultureInfo.InvariantCulture)).Append(" more");
+        for (int i = 0; i < count;)
+        {
+            if (kept[i])
+            {
+                sb.Append('\n').Append(' ', depths[i] * 2);
+                AppendElement(lines[i], sb);
+                i++;
+                continue;
+            }
+
+            int skipped = 0, depth = depths[i];
+            for (; i < count && !kept[i]; i++)
+                skipped++;
+            sb.Append('\n').Append(' ', depth * 2).Append("and ").Append(skipped.ToString(CultureInfo.InvariantCulture)).Append(" more");
+        }
+
         return sb.ToString();
 
-        static void Append(AccessibleElement element, int depth, StringBuilder sb, ref int lines, ref int more)
+        static void Flatten(AccessibleElement element, int depth, int parent, List<AccessibleElement> lines, List<int> depths, List<int> parents)
         {
             bool shown = element.Role != SemanticRole.TextRun
                 && !(element.Role == SemanticRole.GenericContainer && string.IsNullOrEmpty(element.Name));
             if (shown)
             {
-                if (lines < TreeLines)
-                {
-                    sb.Append('\n').Append(' ', depth * 2);
-                    AppendElement(element, sb);
-                    lines++;
-                }
-                else
-                {
-                    more++;
-                }
-
+                lines.Add(element);
+                depths.Add(depth);
+                parents.Add(parent);
+                parent = lines.Count - 1;
                 depth++;
             }
 
             foreach (AccessibleElement child in element.Children)
-                Append(child, depth, sb, ref lines, ref more);
+                Flatten(child, depth, parent, lines, depths, parents);
         }
+
+        static void Keep(bool[] kept, int index, ref int used)
+        {
+            if (!kept[index])
+            {
+                kept[index] = true;
+                used++;
+            }
+        }
+    }
+
+    /// <summary>The line of the element that stands for a node: the node's own, else its nearest ancestor's; -1 when none has one.</summary>
+    private static int LineOf(Node node, List<AccessibleElement> lines)
+    {
+        for (Node? n = node; n is not null; n = n.Parent)
+        {
+            for (int i = 0; i < lines.Count; i++)
+            {
+                if (lines[i].Node == n)
+                    return i;
+            }
+        }
+
+        return -1;
     }
 
     private static void AppendElement(AccessibleElement e, StringBuilder sb)
@@ -603,7 +756,7 @@ public sealed partial class UITest
         if (!string.IsNullOrEmpty(e.Name))
             sb.Append(" \"").Append(e.Name).Append('"');
         if (e.Value is not null && e.Value != e.Name)
-            sb.Append(" value \"").Append(e.Value.Length > 40 ? e.Value[..40] + "..." : e.Value).Append('"');
+            sb.Append(" value \"").Append(Shorten(e.Value, 40)).Append('"');
         if (!double.IsNaN(e.Number))
             sb.Append(" number ").Append(Format(e.Number));
         if (e.IsMixed)
@@ -623,6 +776,26 @@ public sealed partial class UITest
     }
 
     internal static string Format(double value) => value.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// A text cut to at most <paramref name="length"/> characters, on a text element boundary so that no surrogate pair or
+    /// combining sequence is split, with "..." after it when it was cut.
+    /// </summary>
+    internal static string Shorten(string text, int length)
+    {
+        if (text.Length <= length)
+            return text;
+        int end = 0;
+        while (end < text.Length)
+        {
+            int next = StringInfo.GetNextTextElementLength(text, end);
+            if (end + next > length)
+                break;
+            end += next;
+        }
+
+        return text.Substring(0, end) + "...";
+    }
 
     internal static string Describe(Rect rect) =>
         Format(rect.X) + ", " + Format(rect.Y) + ", " + Format(rect.Width) + " x " + Format(rect.Height);

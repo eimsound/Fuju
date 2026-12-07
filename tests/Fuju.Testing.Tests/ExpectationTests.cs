@@ -1,3 +1,4 @@
+using System.Text;
 using Fuju.Accessibility;
 using Fuju.Theming;
 using static Fuju.Fluent.FluentUI;
@@ -107,19 +108,37 @@ public sealed class ExpectationTests
     }
 
     [TestMethod]
+    public void AMessageShortensAValueWithoutSplittingACharacter()
+    {
+        using UITest ui = MountSettings(out SettingsPage page);
+        page.Name = new string('a', 39) + "\U0001F600 and more";
+        var e = Assert.ThrowsExactly<UITestException>(() => ui.Expect("name").HasText("Grace"));
+        StringAssert.Contains(e.Message, "value \"" + new string('a', 39) + "...\"");
+        _ = new UTF8Encoding(false, throwOnInvalidBytes: true).GetByteCount(e.Message); // A lone surrogate throws.
+    }
+
+    [TestMethod]
     public void AnExpectationFindsItsNodeAgainOnEveryCall()
     {
         using UITest ui = MountSettings(out SettingsPage page);
         Expectation error = ui.Expect("error");
+        Expectation message = ui.ExpectText("Could not save");
         error.IsAbsent();
+        message.IsAbsent();
         ui.Click("save");
         error.IsVisible().HasText("Could not save");
+        ui.ExpectText("Could not save").IsVisible();
+        ui.Within("tabs").ExpectText("Could not save").IsAbsent();
+        ui.Within("tabs").ExpectText("p").IsVisible();
+        var notThere = Assert.ThrowsExactly<UITestException>(() => ui.Within("tabs").ExpectText("Could not save").IsVisible());
+        StringAssert.StartsWith(notThere.Message, "Expected the text \"Could not save\" inside TabViewNode \"tabs\" to be visible, but no text node has that text.");
 
         page.ShowError = false;
         var leaving = Assert.ThrowsExactly<UITestException>(() => error.IsAbsent());
         StringAssert.Contains(leaving.Message, "leaving: run its exit to the end first");
         ui.RunAnimations();
         error.IsAbsent();
+        message.IsAbsent();
     }
 
     [TestMethod]
@@ -207,20 +226,25 @@ public sealed class ExpectationTests
         var first = new Signal<bool>(true);
         var second = new Signal<bool>(false);
         using var ui = UITest.Mount(() => Column(
-            Column(CheckBox("Agree", () => first.Value, v => first.Value = v).TestId("agree")).TestId("a"),
-            Column(CheckBox("Agree", () => second.Value, v => second.Value = v).TestId("agree")).TestId("b")));
+            Column(Text("Terms"), CheckBox("Agree", () => first.Value, v => first.Value = v)).TestId("a"),
+            Column(Text("Privacy"), CheckBox("Agree", () => second.Value, v => second.Value = v)).TestId("b"),
+            Button("Continue", () => { }).TestId("continue")));
+        ui.Audit();
 
-        ui.Within("a").Expect("agree").IsChecked();
-        ui.Within("b").Expect("agree").IsUnchecked();
-        Assert.AreEqual(ui.Within("b").FindByTestId("agree"), ui.Within("b").FindByRole(SemanticRole.CheckBox, "Agree"));
-        Assert.AreEqual(ui.Within("a").FindByTestId("agree"), ui.Within("a").FindByLabel("Agree"));
+        ui.Expect(ui.Within("a").FindByRole(SemanticRole.CheckBox, "Agree")).IsChecked();
+        ui.Expect(ui.Within("b").FindByLabel("Agree")).IsUnchecked();
+        Assert.AreNotEqual(ui.Within("a").FindByLabel("Agree"), ui.Within("b").FindByRole(SemanticRole.CheckBox, "Agree"));
+        ui.Within("a").ExpectText("Terms").IsVisible();
+        ui.Within("a").ExpectText("Privacy").IsAbsent();
+        ui.Within("b").ExpectText("Privacy").IsVisible();
         Assert.HasCount(2, ui.FindAllByRole(SemanticRole.CheckBox));
         Assert.HasCount(1, ui.Within("a").FindAllByRole(SemanticRole.CheckBox));
+        ui.Expect("continue").IsEnabled();
 
         var ambiguous = Assert.ThrowsExactly<UITestException>(() => ui.FindByLabel("Agree"));
         StringAssert.StartsWith(ambiguous.Message, "2 accessible elements, each control named \"Agree\", were found, not one:");
-        var twice = Assert.ThrowsExactly<UITestException>(() => ui.Expect("agree").IsChecked());
-        StringAssert.StartsWith(twice.Message, "2 nodes with the test identifier \"agree\" were found, not one:");
+        var outside = Assert.ThrowsExactly<UITestException>(() => ui.Within("a").Expect("continue").Exists());
+        StringAssert.StartsWith(outside.Message, "Expected \"continue\" inside ColumnLayout \"a\" to be in the window, but there is no node with that test identifier.");
         var none = Assert.ThrowsExactly<UITestException>(() => ui.Within("a").FindByRole(SemanticRole.Switch));
         StringAssert.StartsWith(none.Message, "No accessible Switch was found inside ColumnLayout \"a\".");
     }
@@ -235,10 +259,20 @@ public sealed class ExpectationTests
         using var ui = UITest.Mount(() => Column(
             ToggleSwitch(() => on.Value, v => on.Value = v).TestId("switch"),
             TextField().TestId("field"),
-            Column(Text("one").TestId("row"), Text("two").TestId("row"))));
+            Column(Text("one").TestId("row"), Text("two").TestId("row")),
+            Column(Button("", () => { }), Button("", () => { })).TestId("toolbar")));
         var e = Assert.ThrowsExactly<UITestException>(ui.Audit);
-        StringAssert.StartsWith(e.Message, "The window fails its audit in 3 places:");
+        StringAssert.StartsWith(e.Message, "The window fails its audit in 5 places:");
+        string[] unnamed = e.Message.Split('\n').Where(l => l.Contains("in ColumnLayout \"toolbar\"", StringComparison.Ordinal)).ToArray();
+        Assert.HasCount(2, unnamed);
+        Assert.AreNotEqual(unnamed[0], unnamed[1], "each line locates its own button");
+        StringAssert.Contains(unnamed[0], "has no name a screen reader can say");
+        Assert.DoesNotContain("as assistive technology sees it", e.Message, "the failures are the message");
         StringAssert.Contains(e.Message, "The test identifier \"row\" is on 2 nodes:");
+        StringAssert.Contains(e.Message, "TextNode \"row\" showing \"one\", at ");
+        StringAssert.Contains(e.Message, "TextNode \"row\" showing \"two\", at ");
+        var twice = Assert.ThrowsExactly<UITestException>(() => ui.Expect("row").Exists());
+        StringAssert.StartsWith(twice.Message, "2 nodes with the test identifier \"row\" were found, not one:");
         StringAssert.Contains(e.Message, "Switch, the node ColumnLayout \"switch\" has no name a screen reader can say");
         StringAssert.Contains(e.Message, "TextInput, the node TextEditorNode \"field\" has no name a screen reader can say");
     }

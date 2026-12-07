@@ -428,7 +428,8 @@ public sealed partial class UITest : IDisposable
     }
 
     /// <summary>
-    /// Finds inside the one node with a test identifier: <c>ui.Within("card").FindByTestId("title")</c>. Queries nest
+    /// Finds inside the one node with a test identifier: <c>ui.Within("message:25").FindByRole(SemanticRole.Button, "Delete")</c>
+    /// finds the delete button of that message, by role, label or text, as each message has one. Queries nest
     /// (<c>ui.Within("page").Within("card")</c>).
     /// </summary>
     /// <exception cref="UITestException">No node has the identifier, or more than one.</exception>

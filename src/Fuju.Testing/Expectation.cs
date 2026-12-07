@@ -6,9 +6,11 @@ using Fuju.Theming;
 namespace Fuju.Testing;
 
 /// <summary>
-/// What a test expects of one node, from <see cref="UITest.Expect(string)"/>, <see cref="UITest.Expect(Node)"/> or
-/// <c>ui.Within("card").Expect("title")</c>: <c>ui.Expect("welcome").HasText("Welcome, Ada")</c>,
-/// <c>ui.Expect("agree").IsChecked()</c>, <c>ui.Expect("error").IsAbsent()</c>. Each member checks once, now, and
+/// What a test expects of one node: the node with a test identifier (<see cref="UITest.Expect(string)"/>), a node found
+/// (<see cref="UITest.Expect(Node)"/>) or the text node with a text (<see cref="UITest.ExpectText"/>), in the whole window
+/// or within a container (<c>ui.Within("card").ExpectText("Draft").IsVisible()</c>):
+/// <c>ui.Expect("welcome").HasText("Welcome, Ada")</c>, <c>ui.Expect("agree").IsChecked()</c>,
+/// <c>ui.Expect("error").IsAbsent()</c>, <c>ui.ExpectText("No results").IsAbsent()</c>. Each member checks once, now, and
 /// throws a <see cref="UITestException"/> that says what was expected, what the node has instead, where the node is
 /// and what the window holds. Members return the expectation, so several chain:
 /// <c>ui.Expect("sign-in").IsVisible().IsEnabled().HasText("Sign in")</c>.
@@ -20,8 +22,8 @@ namespace Fuju.Testing;
 /// the window until idle once before it reads, for a test that wrote state directly.
 /// </para>
 /// <para>
-/// <b>Not a snapshot.</b> An expectation made from a test identifier finds its node each time a member is called, so one
-/// kept in a variable follows the window: <c>var error = ui.Expect("error"); error.IsAbsent(); ui.Click("save");
+/// <b>Not a snapshot.</b> An expectation made from a test identifier or a text finds its node each time a member is
+/// called, so one kept in a variable follows the window: <c>var error = ui.Expect("error"); error.IsAbsent(); ui.Click("save");
 /// error.IsVisible();</c>.
 /// </para>
 /// <para>
@@ -40,13 +42,18 @@ public sealed class Expectation
     private readonly UITest _ui;
     private readonly NodeQuery? _scope;
     private readonly string? _testId;
+    private readonly string? _text;
     private readonly Node? _node;
 
-    internal Expectation(UITest ui, NodeQuery scope, string testId)
+    /// <summary>An expectation of the node in a query's part of the window with a test identifier, or of the text node with a text.</summary>
+    internal Expectation(UITest ui, NodeQuery scope, string value, bool isText)
     {
         _ui = ui;
         _scope = scope;
-        _testId = testId;
+        if (isText)
+            _text = value;
+        else
+            _testId = value;
     }
 
     internal Expectation(UITest ui, Node node)
@@ -66,7 +73,9 @@ public sealed class Expectation
     }
 
     /// <summary>
-    /// No node has the test identifier: <c>ui.Expect("error").IsAbsent()</c>. A node that is leaving
+    /// The node is not in the window: no node has the test identifier (<c>ui.Expect("error").IsAbsent()</c>), no text
+    /// node has the text (<c>ui.ExpectText("No results").IsAbsent()</c>), or the node found is no longer there. A node
+    /// that is still in the window but not shown is <see cref="IsHidden"/>. A node that is leaving
     /// (<see cref="Node.IsExiting"/>) is still there: run its exit to the end first (<see cref="UITest.RunAnimations"/>).
     /// </summary>
     public Expectation IsAbsent()
@@ -405,16 +414,45 @@ public sealed class Expectation
     /// <summary>Runs the window until idle once, before a member reads it.</summary>
     private void Begin() => _ui.RunUntilIdle();
 
-    /// <summary>The node now: the one with the test identifier (none is null; several fail), or the node given, if it is still in the window.</summary>
+    /// <summary>
+    /// The node now: the one with the test identifier, or the text node with the text (none is null; several fail), or the
+    /// node given, if it is still in the window.
+    /// </summary>
     private Node? Find()
     {
         if (_testId is not null)
             return _scope!.TryFindByTestId(_testId);
+        if (_text is not null)
+            return _scope!.TryFindByText(_text);
         return _node!.IsMounted && _ui.HostOf(_node) is not null ? _node : null;
     }
 
-    private Node Require(string expected) =>
-        Find() ?? throw Fail(expected, _testId is not null ? "there is no node with that test identifier" : "it is not in the window", null);
+    private Node Require(string expected) => Find() ?? throw Fail(expected, NotFound(), null);
+
+    /// <summary>Why there is no node, for a failure: for a text, the text nodes that contain it, if any.</summary>
+    private string NotFound()
+    {
+        if (_testId is not null)
+            return "there is no node with that test identifier";
+        if (_text is null)
+            return "it is not in the window";
+        List<TextNode> near = _scope!.FindAllContainingText(_text);
+        if (near.Count == 0)
+            return "no text node has that text";
+        var sb = new StringBuilder("no text node has exactly that text; ")
+            .Append(near.Count.ToString(CultureInfo.InvariantCulture)).Append(near.Count == 1 ? " contains it: " : " contain it: ");
+        int shown = Math.Min(near.Count, 3);
+        for (int i = 0; i < shown; i++)
+        {
+            if (i > 0)
+                sb.Append(", ");
+            sb.Append(Quote(UITest.Shorten(near[i].Content, 60)));
+        }
+
+        if (near.Count > shown)
+            sb.Append(" and ").Append((near.Count - shown).ToString(CultureInfo.InvariantCulture)).Append(" more");
+        return sb.ToString();
+    }
 
     /// <summary>The node's accessible element: its own, else its stand-in's; its stand-in's too when only that one says what <paramref name="says"/> asks.</summary>
     private AccessibleElement RequireElement(string expected, out Node node, Func<AccessibleElement, bool>? says = null)
@@ -428,10 +466,12 @@ public sealed class Expectation
             ?? throw Fail(expected, problem!, node, tree);
     }
 
-    /// <summary>The subject of a message: the test identifier, or the node given.</summary>
-    private string Subject => _testId is not null
-        ? Quote(_testId) + (_scope!.Container is { } container ? " inside " + NodeQuery.Describe(container) : "")
+    /// <summary>The subject of a message: the test identifier, the text, or the node given.</summary>
+    private string Subject => _testId is not null ? Quote(_testId) + Inside
+        : _text is not null ? "the text " + Quote(_text) + Inside
         : NodeQuery.Describe(_node!);
+
+    private string Inside => _scope!.Container is { } container ? " inside " + NodeQuery.Describe(container) : "";
 
     private UITestException Fail(string expected, string actual, Node? node) => Fail(expected, actual, node, _ui.ReadTree());
 
@@ -442,7 +482,7 @@ public sealed class Expectation
         if (node is not null)
             sb.Append("\nWhere: ").Append(NodeQuery.DescribePath(node));
         if (tree is not null)
-            sb.Append('\n').Append(UITest.DescribeTree(tree));
+            sb.Append('\n').Append(UITest.DescribeTree(tree, node ?? _scope?.Container));
         return new UITestException(sb.ToString());
     }
 

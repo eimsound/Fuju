@@ -8,8 +8,9 @@ namespace Fuju.Testing;
 /// Finds nodes inside one part of a window: the subtree of a container, from <see cref="UITest.Within(Node)"/> or
 /// <see cref="UITest.Within(string)"/>. It has the finding methods of <see cref="UITest"/>, which search the whole window,
 /// limited to that subtree, so a test can name a node by what is unique in its part of the window:
-/// <c>ui.Within("card").FindByText("Delete")</c>, <c>ui.Within("card").FindByTestId("title")</c>,
-/// <c>ui.Within("card").Expect("title").HasText("Invoice")</c>.
+/// <c>ui.Within("card").FindByText("Delete")</c>, <c>ui.Within("message:25").FindByRole(SemanticRole.Button, "Delete")</c>,
+/// <c>ui.Within("card").ExpectText("Draft").IsVisible()</c>. A test identifier is on one node in the window
+/// (<see cref="UITest.Audit"/>), so what is repeated in every container is found within it by role, label or text.
 /// </summary>
 /// <remarks>
 /// A query is not a snapshot: each call searches the container's subtree as it is now. When no node or more than one
@@ -143,13 +144,24 @@ public sealed class NodeQuery
 
     /// <summary>
     /// What the test expects of the node in the subtree with a test identifier, as <see cref="UITest.Expect(string)"/>
-    /// does for the whole window: <c>ui.Within("card").Expect("title").HasText("Invoice")</c>. The node is found in the
-    /// subtree each time a member of the <see cref="Expectation"/> is called.
+    /// does for the whole window, and expecting it to be inside the container: <c>ui.Within("dialog").Expect("confirm").IsEnabled()</c>.
+    /// The node is found in the subtree each time a member of the <see cref="Expectation"/> is called.
     /// </summary>
     public Expectation Expect(string testId)
     {
         ArgumentNullException.ThrowIfNull(testId);
-        return new Expectation(_window, this, testId);
+        return new Expectation(_window, this, testId, isText: false);
+    }
+
+    /// <summary>
+    /// What the test expects of the one text node in the subtree whose content is exactly <paramref name="text"/>, as
+    /// <see cref="UITest.ExpectText"/> does for the whole window: <c>ui.Within("card").ExpectText("Draft").IsVisible()</c>.
+    /// The node is found in the subtree each time a member of the <see cref="Expectation"/> is called.
+    /// </summary>
+    public Expectation ExpectText(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return new Expectation(_window, this, text, isText: true);
     }
 
     /// <summary>The node of the one accessible element in the subtree with a role and, if given, a name, as <see cref="UITest.FindByRole"/> finds it in the whole window.</summary>
@@ -208,6 +220,19 @@ public sealed class NodeQuery
             0 => null,
             1 => all[0],
             _ => throw new UITestException(Ambiguous(all, "with the test identifier \"" + id + "\"")),
+        };
+    }
+
+    /// <summary>The one text node in the subtree whose content is exactly <paramref name="text"/>, null when there is none.</summary>
+    /// <exception cref="UITestException">More than one node has it.</exception>
+    internal TextNode? TryFindByText(string text)
+    {
+        List<Node> all = FindAll(n => n is TextNode t && t.Content == text);
+        return all.Count switch
+        {
+            0 => null,
+            1 => (TextNode)all[0],
+            _ => throw new UITestException(Ambiguous(all, "with the text \"" + text + "\"")),
         };
     }
 
@@ -294,7 +319,7 @@ public sealed class NodeQuery
         if (node.TestIdentifier is { } id)
             name += " \"" + id + "\"";
         else if (node is TextNode text)
-            name += " \"" + (text.Content.Length > 30 ? text.Content[..30] + "..." : text.Content) + "\"";
+            name += " \"" + UITest.Shorten(text.Content, 30) + "\"";
         return name;
     }
 
