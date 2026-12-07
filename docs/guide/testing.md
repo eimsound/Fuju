@@ -416,8 +416,9 @@ public void DeletingTheTwentyFifthMessage()
 ## Test identifiers
 
 A test identifier names a node for tests and, as its automation identifier, for the system's UI automation tools
-([Accessibility](accessibility.md#test-identifiers-are-automation-identifiers)). Give one to each node a test acts on
-or checks, and keep these rules:
+([Accessibility](accessibility.md#test-identifiers-are-automation-identifiers)). Tests find any node by it; the
+system's tools see it on a node that is an accessibility element (a control, a text, a named group), and not on a
+plain layout container. Give one to each node a test acts on or checks, and keep these rules:
 
 - **One node in the window.** An identifier is on one node only: `ui.Audit()` fails when it is on two,
   `FindByTestId` and every call that takes an identifier fail when more than one node has it, and the system's UI

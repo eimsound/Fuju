@@ -9,14 +9,15 @@ namespace Fuju.Testing;
 /// One window of a Fuju application under test, on a <see cref="TestPlatform"/>: no operating system window opens.
 /// Mount a component (<see cref="Mount(Func{Node}, TestOptions?)"/>), a window description
 /// (<see cref="Mount(Window, TestOptions?)"/>) or run a whole application (<see cref="Run"/>); then act as a user
-/// would (<see cref="Click(Node)"/>, <see cref="Type(string)"/>, <see cref="Press"/>), find nodes and check them, control
+/// would (<see cref="Click(string)"/>, <see cref="Type(string)"/>, <see cref="Press"/>), say what the window should then
+/// show (<see cref="Expect(string)"/>), control
 /// time and asynchronous work, change the environment, and capture what is drawn.
 /// </summary>
 /// <example>
 /// <code>
 /// using var ui = UITest.Mount(() =&gt; new Counter());
-/// ui.Click(ui.FindByText("+"));
-/// Assert.AreEqual("Clicked 1 times", ui.FindByTestId&lt;TextNode&gt;("count").Content);
+/// ui.Click("increment");
+/// ui.Expect("count").HasText("Clicked 1 times");
 /// ui.AssertMatchesReference("counter-after-one-click");
 /// </code>
 /// </example>

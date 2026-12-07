@@ -30,7 +30,7 @@ Generated from Fuju.Testing by `tools/docs/ApiReference.cs`; do not edit. [All n
 | [`TestTextSystem`](#testtextsystem) | A text system with fixed metrics and no fonts, the same on every machine: every UTF-16 code unit is one glyph whose index is the code unit, advancing by half the font size (a font with id 3, "wide", advances by the whole size); the ascent is 0.8 and the descent 0.2 of the size. A glyph rasterises to a fully covered box as wide as its advance and as tall as the ascent, in device pixels; a space has no ink. A right-to-left run's glyphs are laid out from its end, so that the visual order is reversed, as a real shaper does. |
 | [`TestWindow`](#testwindow) | A window of a `Testing.TestPlatform`: it records what the core asks for (frames, the cursor, the text input state) and delivers the platform's events when the test calls its methods. Like a real platform window it sizes its renderer's surface itself, before it reports a resize. |
 | [`TextureContents`](#texturecontents) | A texture's size, format and contents: rows top to bottom, tightly packed. |
-| [`UITest`](#uitest) | One window of a Fuju application under test, on a `Testing.TestPlatform`: no operating system window opens. Mount a component (`UITest.Mount`), a window description (`UITest.Mount`) or run a whole application (`UITest.Run`); then act as a user would (`UITest.Click`, `UITest.Type`, `UITest.Press`), find nodes and check them, control time and asynchronous work, change the environment, and capture what is drawn. |
+| [`UITest`](#uitest) | One window of a Fuju application under test, on a `Testing.TestPlatform`: no operating system window opens. Mount a component (`UITest.Mount`), a window description (`UITest.Mount`) or run a whole application (`UITest.Run`); then act as a user would (`UITest.Click`, `UITest.Type`, `UITest.Press`), say what the window should then show (`UITest.Expect`), control time and asynchronous work, change the environment, and capture what is drawn. |
 | [`UITestException`](#uitestexception) | A failed expectation of Fuju.Testing: a node that was not found, a click on a node that something else covers, a capture that differs from its reference image, work that never finished. Test frameworks report it as a failed test like any other exception. |
 
 ## Expectation
@@ -957,7 +957,7 @@ None that is public or protected.
 
 `sealed class UITest : IDisposable`
 
-One window of a Fuju application under test, on a `Testing.TestPlatform`: no operating system window opens. Mount a component (`UITest.Mount`), a window description (`UITest.Mount`) or run a whole application (`UITest.Run`); then act as a user would (`UITest.Click`, `UITest.Type`, `UITest.Press`), find nodes and check them, control time and asynchronous work, change the environment, and capture what is drawn.
+One window of a Fuju application under test, on a `Testing.TestPlatform`: no operating system window opens. Mount a component (`UITest.Mount`), a window description (`UITest.Mount`) or run a whole application (`UITest.Run`); then act as a user would (`UITest.Click`, `UITest.Type`, `UITest.Press`), say what the window should then show (`UITest.Expect`), control time and asynchronous work, change the environment, and capture what is drawn.
 
 **Constructors**
 
