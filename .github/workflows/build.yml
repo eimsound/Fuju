@@ -983,6 +983,14 @@ jobs:
       - name: Delivery check
         run: NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-android.sh
 
+      # The one package no delivery check packs, packed here, where the run has time to spare, so that CI packs every
+      # package a release does (release.yml) and a pack that fails shows before a tag.
+      - name: Pack Fuju.Icons.Fluent
+        run: |
+          dotnet pack src/Fuju.Icons.Fluent -c Release -p:FujuSourceRevisionId=0000000000000000000000000000000000000000 \
+            -p:RunAnalyzersDuringBuild=false
+          ls artifacts/package/release/Fuju.Icons.Fluent.*.nupkg
+
   web:
     name: Web (browser-wasm)
     needs: [plan, native-web]

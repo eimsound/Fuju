@@ -1,12 +1,15 @@
 # Packs every Fuju package on the system that can build it, checks the set, and publishes it to nuget.org.
 #
-# Started by hand (Actions > Release > Run workflow) or by pushing a version tag. The version is the repository's
-# FujuVersionPrefix (Directory.Build.props) with a suffix: by hand, the suffix given ("preview.1"), none with
-# "release", or the repository's "dev" with neither; from a tag, v<prefix> is the release and v<prefix>-<suffix> a
-# preview, and the tag must match the prefix. By hand, nothing is published unless "publish" is ticked: the run stops
-# after the packages are made and checked, and they are kept as the run's "packages" artifact. A run that publishes
-# (a tag, or "publish" ticked) does so only from a commit on main on which "Build and test" (build.yml) has a
-# successful run (job "gate"). Publishing uses
+# A release pushes a version tag of a commit on main whose "Build and test" run (build.yml) passed; CI packs every
+# package this workflow packs, so a pack that fails shows there first (docs/contributing.md, "Releasing"). A run started
+# by hand (Actions > Release > Run workflow) packs and checks without publishing, unless "publish" is ticked; it is not
+# part of a release. The version is the repository's FujuVersionPrefix (Directory.Build.props) with a suffix: by hand,
+# the suffix given ("preview.1"), none with "release", or the repository's "dev" with neither; from a tag, v<prefix> is
+# the release and v<prefix>-<suffix> a preview, and the tag must match the prefix. A run that does not publish stops
+# after the packages are made and checked, and keeps them as the run's "packages" artifact. A run that publishes (a
+# tag, or "publish" ticked) does so only from a commit on main on which build.yml has a successful run (job "gate").
+# Each pack job takes the native library CI kept for the commit, and builds it (keeping nothing) only if the cache has
+# lost it. Publishing uses
 # nuget.org's trusted publishing: the job exchanges GitHub's OIDC token for a short-lived key of the nuget.org account
 # named by the repository variable NUGET_USER, whose trusted publishing policy names this repository and release.yml.
 name: Release

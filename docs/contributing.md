@@ -31,15 +31,17 @@ changed is compiled again, `.github/actions/build-cache`):
 - **iOS**: the system's solution is built and the delivery check run.
 
 - **Android**: the system's solution is built and the delivery check run, with both native libraries (`android-arm64`
-  and `android-x64`).
+  and `android-x64`). The job also packs `Fuju.Icons.Fluent`, the one package no delivery check packs, so that CI
+  packs every package a release does.
 
 - **The web** (`browser-wasm`): `Fuju.Web` is built, `Fuju.Web.Tests` run, and the delivery check runs with the
   Chromium of Playwright, through uv.
 
-`.github/workflows/release.yml`, started by hand or by a version tag, packs every package on the system that can build
-it, checks the set, and publishes it to nuget.org through trusted publishing only when asked, and only a commit on
-`main` that `build.yml` passed (see "Releasing"). To run the same steps on your own machine, read the job for your
-system and run its steps; the sections below describe them. There are no git hooks.
+`.github/workflows/release.yml`, started by a version tag of a commit CI passed (or by hand, to pack and check without
+publishing), packs every package on the system that can build it, checks the set, and publishes it to nuget.org
+through trusted publishing, only from a commit on `main` that `build.yml` passed (see "Releasing"). To run the same
+steps on your own machine, read the job for your system and run its steps; the sections below describe them. There
+are no git hooks.
 
 ## Prerequisites
 
@@ -297,24 +299,33 @@ in `native/` first; `build.sh` does it.
 
 ## Releasing
 
-A version is released from a commit on `main` by pushing its tag, `v<prefix>` for a release or
+A version is released from a commit on `main` that CI passed, by pushing its tag: `v<prefix>` for a release or
 `v<prefix>-<suffix>` for a preview (`v0.1.0-preview.11`), where the prefix is `FujuVersionPrefix` in
 `Directory.Build.props`. `.github/workflows/release.yml` packs every package, checks the set and publishes it to
-nuget.org (its header says how the version is worked out and how a run started by hand differs).
+nuget.org (its header says how the version is worked out).
 
-- **Only a commit on `main` that CI passed is published.** A run that publishes (a tag, or a run by hand with
-  `publish` ticked) has a job, `gate`, that the publishing job needs: it fails unless the commit is `main` or an
-  ancestor of it and "Build and test" (`build.yml`) has a successful run for exactly that commit. Of the pushes to
-  `main` made while a run is going, only the newest is run after it, so a commit superseded meanwhile has no run: tag
-  the commit whose run passed. A run by hand without `publish` packs and checks any commit, ungated.
+1. **Move the analyzers' new rules to the shipped file**, and push that commit to `main`. The rules in
+   `src/Fuju.Generators/AnalyzerReleases.Unshipped.md` go under a new `## Release <version>` header in
+   `AnalyzerReleases.Shipped.md`, and the unshipped file keeps its header and an empty table. The header takes a
+   `System.Version`: a preview's number is its fourth part (`0.1.0.11` for `0.1.0-preview.11`), a release has three. A
+   rule whose category or severity changed goes under `### Changed Rules`, a removed one under `### Removed Rules`
+   (the format is in the link at the top of each file).
+2. **Wait until "Build and test" is green on the commit.** Its delivery checks pack every package the release packs
+   (the Android job also packs `Fuju.Icons.Fluent`), so a package that fails to pack fails CI first. Of the pushes to
+   `main` made while a run is going, only the newest is run after it, so a commit superseded meanwhile has no run: tag
+   the commit whose run passed.
+3. **Push the tag**: `git tag v0.1.0-preview.12 <commit>` and `git push origin v0.1.0-preview.12`.
 
-Before tagging:
+The tag's run publishes only through a job, `gate`, that the publishing job needs: it fails unless the commit is
+`main` or an ancestor of it and `build.yml` has a successful run for exactly that commit. It takes the native library
+CI kept for the commit (and builds it, without keeping it, only if the cache has lost it). What it checks that CI does
+not: the set of packages against the list of every package Fuju publishes, and in each package the version, the
+commit, the licence files and source link to the commit. If it fails, nothing is published: delete the tag (`git push
+origin :v0.1.0-preview.12`), fix the cause on `main`, and tag the commit whose CI passed.
 
-- **Move the analyzers' new rules to the shipped file.** The rules in `src/Fuju.Generators/AnalyzerReleases.Unshipped.md`
-  go under a new `## Release <version>` header in `AnalyzerReleases.Shipped.md`, and the unshipped file keeps its
-  header and an empty table. The header takes a `System.Version`: a preview's number is its fourth part (`0.1.0.11` for
-  `0.1.0-preview.11`), a release has three. A rule whose category or severity changed goes under `### Changed Rules`,
-  a removed one under `### Removed Rules` (the format is in the link at the top of each file).
+A run started by hand (Actions > Release > Run workflow) packs and checks any commit without publishing, and keeps
+the packages as the run's artifact; it is not part of releasing. With `publish` ticked it publishes as a tag does,
+through the same gate.
 
 ## Commit style
 
