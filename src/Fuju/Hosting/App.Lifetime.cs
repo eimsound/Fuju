@@ -81,7 +81,7 @@ public abstract partial class App
     /// On a platform without windows of its own (<see cref="IPlatform.HasWindows"/> is <see langword="false"/>, a server
     /// whose windows are other platforms'), no main window opens: this runs outside every window, as code after the last
     /// window closed does. <see cref="AppWindow.Current"/> throws there; an <c>await</c> resumes on the UI thread until the
-    /// application ends; and
+    /// application ends; an effect started here runs again when its state changes, with or without a window open; and
     /// what needs a window (a file picker without an owner, a dialog) is reached from a window's code instead, such as
     /// one opened with <see cref="OpenMainWindow(IPlatform)"/>.
     /// </para>

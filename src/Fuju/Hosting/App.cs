@@ -322,8 +322,8 @@ public abstract partial class App
             _previousErrorHandler = AsyncErrors.Handler;
             AsyncErrors.Handler = app.OnUnhandledException;
 
-            // Computations outside any window (an effect started by application code, say) still need a
-            // frame to be flushed in; any open window will do, since a flush is global.
+            // Computations outside any window (an effect started by application code, say) are flushed in a frame of
+            // any of the application's windows, or from the platform's queue while it has none.
             Reactive.WakeRequested = RequestAnyFrame;
             if (HotReload.IsSupported)
                 HotReload.Attach(platform.Post, RequestAllFrames);
@@ -483,12 +483,34 @@ public abstract partial class App
 
         private void OnGuestClosed(WindowHost host) => _guests?.Remove(host);
 
+        private bool _flushPosted;
+        private Action? _flushPostedWork;
+
+        /// <summary>
+        /// Computations outside every window have work: a frame of one of the application's own windows runs it, since a
+        /// flush is global. With none open (before the main window, on macOS after the last closed, on a platform without
+        /// windows) it runs from the platform's queue, one post per wake: a window on another platform may not draw for a
+        /// long time (a browser page in a background tab).
+        /// </summary>
         private void RequestAnyFrame()
         {
             if (_windows.Count > 0)
+            {
                 _windows[0].RequestFlush();
-            else if (_guests is { Count: > 0 } guests)
-                guests[0].RequestFlush();
+                return;
+            }
+
+            if (_flushPosted || _stopping)
+                return;
+            _flushPosted = true;
+            platform.Post(_flushPostedWork ??= FlushPosted);
+        }
+
+        private void FlushPosted()
+        {
+            _flushPosted = false;
+            if (!_stopping)
+                Reactive.Flush();
         }
 
         private void RequestAllFrames()

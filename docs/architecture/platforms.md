@@ -576,7 +576,9 @@ A platform package built outside this repository implements the same public cont
   platform is ready, `Session.OnReady` calls `App.OnStarted` outside every window instead of opening the main window,
   and the application runs until it quits or the loop ends, its only windows those it opens on other platforms with
   `App.OpenMainWindow(IPlatform)`. The platform's `CreateWindow` is never called, `ShowMainWindow` and
-  `AppSession.OpenNewWindow` do nothing. Guarded by `WindowlessAppTests`.
+  `AppSession.OpenNewWindow` do nothing, and the work of computations outside every window is flushed from the
+  platform's queue (`Session.RequestAnyFrame`), as it is on any platform while the application has no window of its
+  own open. Guarded by `WindowlessAppTests`.
 
 How to build, test, package and release such a package, with a public one as the worked example, is the skill
 [`docs/skills/fuju-platform-package`](../skills/fuju-platform-package/SKILL.md): copy the folder into a project's skills

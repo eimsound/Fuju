@@ -111,8 +111,8 @@ disposing are O(1) (intrusive linked lists).
 
 - Writes never run computations immediately. They mark them dirty and ask for a frame: the window that owns the
   computation's scope is asked directly; a computation outside any window asks through the application
-  (`Reactive.WakeRequested`, set by `App.Start`, which `App.Run` calls). Tests flush explicitly with
-  `Reactive.Flush`.
+  (`Reactive.WakeRequested`, set by `App.Start`, which `App.Run` calls), which asks one of its own windows for a frame
+  or, with none open, posts one flush through `IPlatform.Post`. Tests flush explicitly with `Reactive.Flush`.
 - A flush runs each dirty computation once, in creation order, from a heap keyed by creation id. A computation that
   creates others (a `Show`, a `For`, a component's build) always exists before them, so parents run before
   children, and a child that its parent's run disposed is skipped.

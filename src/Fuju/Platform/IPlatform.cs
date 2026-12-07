@@ -1062,7 +1062,8 @@ public interface IPlatform
     /// <see cref="AppSession.OpenMainWindow"/>) it starts the application without a main window, calling
     /// <see cref="App.OnStarted"/> outside every window, and the application runs until it quits
     /// (<see cref="App.Quit"/>, then <see cref="Quit"/>) or the loop ends; windows on other platforms coming and going
-    /// never end it. <see cref="RunsWithoutWindows"/> is not read then.
+    /// never end it. Work the application's state has outside every window runs through <see cref="Post"/>, one post
+    /// at a time. <see cref="RunsWithoutWindows"/> is not read then.
     /// </summary>
     bool HasWindows => true;
 

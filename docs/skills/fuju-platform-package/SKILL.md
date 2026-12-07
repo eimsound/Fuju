@@ -107,7 +107,8 @@ own. Write the platform, windows, sink, text system and native fields as steps 2
   the application's own platform: `HasWindows` is `false`, `CreateWindow` is never called, `Run(onReady)` posts
   `onReady` and runs what is posted, in order, sleeping while nothing is, until `Quit`. The package's entry point calls
   `App.Run(app, platform)`: the application starts without a main window (`App.OnStarted` runs outside every window),
-  runs with no page open, and returns `App.Quit`'s exit code once it quits. With no main window, the pages' platforms forward their `Post` to that platform's `Post`, and
+  runs with no page open, and returns `App.Quit`'s exit code once it quits; the core posts one flush when state outside
+  every window changes. With no main window, the pages' platforms forward their `Post` to that platform's `Post`, and
   the package starts serving from inside its `Run` (after posting `onReady`, so that `OnStarted` runs first) or from
   `OnStarted`.
 - **Errors.** An exception thrown inside an action posted there, the core's `IWindowEvents` callbacks included, ends

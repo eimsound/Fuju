@@ -466,6 +466,8 @@ application starts there through `App.Run` as anywhere else, or through the pack
   `HasOpenWindows` stays false.
 - The application runs with no window open, and windows on other platforms opening and closing never end it. It ends
   when it quits (`App.Quit`, whose exit code `App.Run` returns, after `App.Ending`) or when the platform's loop ends.
+- State outside every window works as with windows: an effect started in `OnStarted` runs again when what it read
+  changes, with no window open, as it does on macOS after the last window closed.
 - Settings, `App.TextSystem` and `App.ImageDecoder` are the application's platform's; a window on another platform is
   served by its own platform where it offers a service, as above.
 

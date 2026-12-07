@@ -92,6 +92,34 @@ public sealed class WindowlessAppTests
     }
 
     [TestMethod]
+    public void StateOutsideEveryWindowRunsItsEffectsFromThePlatformsQueueOnePostPerChange()
+    {
+        var signal = new Signal<int>(0);
+        var runs = new List<int>();
+        var platform = new WindowlessPlatform();
+        var app = new ServerApp { Started = _ => { Effect.Start(() => runs.Add(signal.Value)); return Task.CompletedTask; } };
+        using TestPlatform page = new(new TestOptions { PaintsIntoSink = true });
+        using AppSession session = App.Start(app, platform);
+        session.OpenMainWindow();
+        platform.Drain();
+
+        int posts = platform.PostCount;
+        signal.Value = 1;
+        signal.Value = 2;
+        Assert.AreEqual(posts + 1, platform.PostCount, "one post for the changes made before it runs");
+        Assert.AreEqual(1, platform.Drain());
+        CollectionAssert.AreEqual(new[] { 0, 2 }, runs);
+        Assert.AreEqual(0, platform.Drain(), "nothing more is posted: no spin");
+
+        // A window on another platform may not draw for a long time (a page in a background tab): the queue runs it still.
+        app.OpenMainWindow(page);
+        page.DrainPosted();
+        signal.Value = 3;
+        platform.Drain();
+        CollectionAssert.AreEqual(new[] { 0, 2, 3 }, runs);
+    }
+
+    [TestMethod]
     public void WindowsOnOtherPlatformsComingAndGoingNeitherEndTheApplicationNorStayReferenced()
     {
         var platform = new WindowlessPlatform();
