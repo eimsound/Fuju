@@ -152,7 +152,8 @@ public static class SplitButtonStyles
 /// <para>
 /// Accessibility: the primary half has role button (with the Toggle pattern when made as a toggle split button); the
 /// secondary half is a button named <see cref="ControlStrings.More"/> with the menu or dialog popup semantics of what
-/// is attached to it.
+/// is attached to it. The primary half stands for the split button (<see cref="Node.SemanticStandIn"/>): it reports the
+/// split button's <c>.TestId</c>.
 /// </para>
 /// </remarks>
 public sealed partial class SplitButtonNode : Layout
@@ -170,6 +171,7 @@ public sealed partial class SplitButtonNode : Layout
         AddChild(divider);
         AddChild(primaryButton);
         AddChild(secondaryButton);
+        SemanticStandIn = primaryButton; // The primary half reports the split button's test identifier.
 
         this.OnControlKeyDown(OnKeyDown);
         if (isChecked is not null)

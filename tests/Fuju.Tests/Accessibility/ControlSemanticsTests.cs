@@ -184,6 +184,37 @@ public sealed class ControlSemanticsTests
     }
 
     [TestMethod]
+    public void AControlThatIsNoElementGivesItsTestIdentifierToTheElementThatStandsForIt()
+    {
+        // The node the application got is no element; the element that carries the control's state reports its test
+        // identifier, and exactly one element does, also when the identifier changes or the control becomes an element.
+        var expanded = new Signal<bool>(true);
+        using var ui = Fuju.Testing.UITest.Mount(() => Column(
+            Fluent.FluentUI.NumberBox(() => 4, _ => { }).TestId("quantity"),
+            Expander("Details", () => Text("Inside"), () => expanded.Value, v => expanded.Value = v).TestId("details"),
+            TabView(TabViewItem("General", () => Text("General page")), TabViewItem("Advanced", () => Text("Advanced page"))).TestId("tabs")),
+            new Size(500, 500));
+
+        AccessibleElement Only(string id) => ui.Accessibility.DescendantsAndSelf().Single(e => e.TestId == id);
+        Assert.AreEqual(SemanticRole.SpinButton, Only("quantity").Role);
+        Assert.AreEqual(4, Only("quantity").Number);
+        Assert.AreEqual(SemanticRole.Button, Only("details").Role);
+        Assert.IsTrue(Only("details").Expanded);
+        AccessibleElement tabs = Only("tabs");
+        Assert.AreEqual(SemanticRole.TabList, tabs.Role);
+        Assert.IsTrue(tabs.Children.Single(e => e.Name == "General").Selected);
+
+        Node box = ui.FindByTestId("quantity");
+        box.TestId("amount");
+        Assert.AreEqual(SemanticRole.SpinButton, Only("amount").Role);
+        Assert.IsFalse(ui.Accessibility.DescendantsAndSelf().Any(e => e.TestId == "quantity"));
+        box.AccessibleName("Amount");
+        Assert.AreEqual(SemanticRole.Group, Only("amount").Role, "a control that is an element keeps its identifier");
+        box.AccessibleName((string?)null);
+        Assert.AreEqual(SemanticRole.SpinButton, Only("amount").Role);
+    }
+
+    [TestMethod]
     public void APagersPagesAreRadioButtonsCheckedForTheCurrentPage()
     {
         var page = new Signal<int>(2);

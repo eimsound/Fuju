@@ -288,7 +288,8 @@ public sealed partial class SettingsCardNode : Layout
 /// <remarks>
 /// Accessibility: the header has role button with the ExpandCollapse pattern (expanded or collapsed; Expand, Collapse),
 /// named by <see cref="Header"/> with <see cref="Description"/> as its description; inline controls in
-/// <see cref="HeaderContent"/> and expanded item rows remain exposed to assistive technologies.
+/// <see cref="HeaderContent"/> and expanded item rows remain exposed to assistive technologies. The header stands for
+/// the expander (<see cref="Node.SemanticStandIn"/>): it reports the expander's <c>.TestId</c>.
 /// </remarks>
 public sealed partial class SettingsExpanderNode : Layout
 {
@@ -332,6 +333,7 @@ public sealed partial class SettingsExpanderNode : Layout
             .Style(() => read() ? SettingsCardStyles.ExpanderHeaderExpanded : SettingsCardStyles.ExpanderHeaderCollapsed)
             .Checkable(read, write, keypad: false);
         _headerRow.ClicksOnEnter();
+        SemanticStandIn = _headerRow; // The header reports the expander's test identifier.
         _headerRow.Role(SemanticRole.Button).Semantics(s =>
         {
             s.Name(header);

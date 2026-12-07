@@ -27,7 +27,8 @@ public static partial class FluentUI
     /// </para>
     /// <para>
     /// A click on the header, <c>Space</c> released or <c>Enter</c> toggles it. Accessibility: role button (WinUI's
-    /// expander header); ExpandCollapse pattern (expanded or collapsed; Expand, Collapse); name from the header.
+    /// expander header); ExpandCollapse pattern (expanded or collapsed; Expand, Collapse); name from the header. The
+    /// header stands for the expander (<see cref="Node.SemanticStandIn"/>): it reports the expander's <c>.TestId</c>.
     /// </para>
     /// </remarks>
     public static ColumnLayout Expander(string header, Func<Node> content, Func<bool>? isExpanded = null, Action<bool>? setExpanded = null)
@@ -56,7 +57,9 @@ public static partial class FluentUI
         chevron.Add(new ExpanderChevronNode(12, 12, read, headerRow)); // ExpanderChevronGlyphSize
 
         var body = new ExpanderBody(content, read);
-        return Column(headerRow, body).MinWidth(96).AlignItems(Align.Stretch);
+        ColumnLayout expander = Column(headerRow, body).MinWidth(96).AlignItems(Align.Stretch);
+        expander.SemanticStandIn = headerRow;
+        return expander;
     }
 }
 

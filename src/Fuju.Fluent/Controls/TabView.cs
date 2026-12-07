@@ -83,7 +83,8 @@ public static partial class FluentUI
     /// </para>
     /// <para>
     /// Accessibility: the strip's role is tab (Selection pattern, one required); each header is a tab item (SelectionItem
-    /// pattern, name from the header); a close button is a button named "Close Tab".
+    /// pattern, name from the header); a close button is a button named "Close Tab". The strip stands for the tab view
+    /// (<see cref="Node.SemanticStandIn"/>): it reports the tab view's <c>.TestId</c>.
     /// </para>
     /// </remarks>
     public static TabViewNode TabView(Func<int> selectedIndex, Action<int> select, params TabViewItem[] tabs)
@@ -126,6 +127,7 @@ public sealed class TabViewNode : Layout
         _headers = new RowLayout[tabs.Length];
         _row = new RowLayout();
         _row.Role(SemanticRole.TabList);
+        SemanticStandIn = _row; // The tab list reports the tab view's test identifier.
         for (int i = 0; i < tabs.Length; i++)
         {
             RowLayout header = Header(i);

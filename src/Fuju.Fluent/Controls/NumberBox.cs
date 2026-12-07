@@ -109,7 +109,8 @@ public static class NumberBoxStyles
 /// (<see cref="Value"/>, <see cref="Minimum"/>, <see cref="Maximum"/>, <see cref="SmallChange"/>,
 /// <see cref="LargeChange"/>; Increment, Decrement and SetValue actions) alongside its text-editing capabilities, and
 /// without a name of its own it is named or labelled as the number box is (<c>.AccessibleName</c>, <c>.LabelledBy</c>);
-/// spin buttons are named from <see cref="ControlStrings.Increase"/> and <see cref="ControlStrings.Decrease"/>.
+/// spin buttons are named from <see cref="ControlStrings.Increase"/> and <see cref="ControlStrings.Decrease"/>. The
+/// field stands for the number box (<see cref="Node.SemanticStandIn"/>): it reports the box's <c>.TestId</c>.
 /// </remarks>
 public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
 {
@@ -159,6 +160,7 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
             Field.PlaceholderText = placeholder;
         Field.Role(SemanticRole.SpinButton);
         Field.SemanticBehaviour = this;
+        SemanticStandIn = Field;
         Field.OnTextChanged(OnFieldTextChanged);
         Field.OnFocusChanged(OnFieldFocusChanged);
 

@@ -49,6 +49,7 @@ public static class AutoSuggestBoxStyles
 /// or <see cref="SemanticRole.EditableComboBox"/> otherwise; it exposes ExpandCollapse, <see cref="PopupKind.ListBox"/>,
 /// controlled popup, and active descendant while open. The suggestion list is a <see cref="SemanticRole.ListBox"/>
 /// whose rows are <see cref="SemanticRole.ListBoxOption"/>s that never steal keyboard focus from <see cref="Field"/>.
+/// The field stands for the box (<see cref="Node.SemanticStandIn"/>): it reports the box's <c>.TestId</c>.
 /// </remarks>
 public sealed partial class AutoSuggestBoxNode<T> : Layout, ISemanticBehaviour
 {
@@ -104,6 +105,7 @@ public sealed partial class AutoSuggestBoxNode<T> : Layout, ISemanticBehaviour
 
         Field.Role(queryIcon is not null ? SemanticRole.SearchInput : SemanticRole.EditableComboBox);
         Field.SemanticBehaviour = this;
+        SemanticStandIn = Field;
         Field.OnTextChanged(OnFieldTextChanged);
         Field.OnFocusChanged(OnFieldFocusChanged);
 
