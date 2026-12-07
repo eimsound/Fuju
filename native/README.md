@@ -12,14 +12,14 @@ sh native/tests/run.sh aarch64-apple-darwin  # link a C program against it, call
 
 ## Components and platforms
 
-| Component | C API (header) | macOS, iOS | Windows | Linux | Android | Web |
-|---|---|:-:|:-:|:-:|:-:|:-:|
-| wgpu-native v29.0.1.1 (WGSL front end; Vulkan + GLES), with Fuju's Vulkan interop | `include/wgpu/webgpu.h`, `wgpu.h`, `fuju_vulkan.h` | | | ✓ | ✓ | |
-| HarfRust 0.16.2 via `harfrust_capi`, with Skrifa outline export (`draw`) | `include/harfrust/hr.h`, `hr-draw.h` | | | ✓ | ✓ | ✓ |
-| HarfRust's colour glyph painting (`paint`: COLRv0/v1 paint graphs, CBDT and sbix PNG strikes, SVG documents) | `include/harfrust/hr-paint.h` | | | ✓ | ✓ | ✓ |
-| AccessKit via `accesskit-c` 0.23.2 (the target's adapter) | `include/accesskit/accesskit.h` | ✓ | ✓ | ✓ (AT-SPI) | ✓ | |
-| resvg 0.50.0 C API, full feature set (SVGZ, embedded raster images, text, system fonts) | `include/resvg/resvg.h` | ✓ | ✓ | ✓ | ✓ | ✓ (no memory-mapped fonts) |
-| JPEG (zune-jpeg 0.5.15), WebP (image-webp 0.2.4), GIF (gif 0.14.2) | `include/image/fuju_image.h` | | | ✓ | | |
+| Component | C API (header) | macOS | iOS | Windows | Linux | Android | Web |
+|---|---|:-:|:-:|:-:|:-:|:-:|:-:|
+| wgpu-native v29.0.1.1 (WGSL front end; Vulkan + GLES), with Fuju's Vulkan interop | `include/wgpu/webgpu.h`, `wgpu.h`, `fuju_vulkan.h` | | | | ✓ | ✓ | |
+| HarfRust 0.16.2 via `harfrust_capi`, with Skrifa outline export (`draw`) | `include/harfrust/hr.h`, `hr-draw.h` | ✓ | | ✓ | ✓ | ✓ | ✓ |
+| HarfRust's colour glyph painting (`paint`: COLRv0/v1 paint graphs, CBDT and sbix PNG strikes, SVG documents) | `include/harfrust/hr-paint.h` | ✓ | | ✓ | ✓ | ✓ | ✓ |
+| AccessKit via `accesskit-c` 0.23.2 (the target's adapter) | `include/accesskit/accesskit.h` | ✓ | ✓ | ✓ | ✓ (AT-SPI) | ✓ | |
+| resvg 0.50.0 C API, full feature set (SVGZ, embedded raster images, text, system fonts) | `include/resvg/resvg.h` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ (no memory-mapped fonts) |
+| JPEG (zune-jpeg 0.5.15), WebP (image-webp 0.2.4), GIF (gif 0.14.2) | `include/image/fuju_image.h` | | | | ✓ | | |
 
 The sets are Cargo features of `fuju-native/Cargo.toml` (`macos`, `ios`, `windows`, `linux`, `android`, `web`);
 `build.sh` picks the set from the target. Every symbol is reached with the module name `fuju_native`.
@@ -37,9 +37,12 @@ decoder does). WebP and GIF are on Linux because they are cheap there: resvg alr
 decoders for images embedded in SVG.
 On Android the AccessKit adapter needs no Java class of AccessKit's (only its "injecting" adapter does,
 through the `android-embedded-dex` feature, which is off).
-`hr-paint.h` (colour glyphs) is exported with the `harfrust-paint` feature, which the Linux, Android and Web sets
-enable: their text system, the HarfRust one they share (`src/Shared/Typography`), draws emoji through it
-(`ColorGlyphPainter.cs`). `hr_font_paint_glyph_or_fail`
+`hr-paint.h` (colour glyphs) is exported with the `harfrust-paint` feature, which the macOS, Windows, Linux, Android
+and Web sets enable: the Linux, Android and web text system, the HarfRust one they share (`src/Shared/Typography`),
+draws emoji through it (`ColorGlyphPainter.cs`). macOS and Windows draw their own windows' text with Core Text and
+DirectWrite; they carry HarfRust for a platform package's HarfRust text system, which a sink window shown beside the
+application's own windows uses (`App.OpenMainWindow(IPlatform)`). A Native AOT executable that uses neither keeps none
+of it (the linker strips it); the development library loaded under the JIT is about 0.8 MB larger on macOS. `hr_font_paint_glyph_or_fail`
 walks COLRv0 layers and the COLRv1 graph through the paint callbacks and hands CBDT and sbix strikes (PNG, or BGRA
 for sbix) and SVG documents to the image callback, with the strike chosen for the font's ppem. A program that never
 calls it keeps none of it.

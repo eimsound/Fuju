@@ -195,7 +195,9 @@ draws the text where Fuju placed it.
   `DirectWriteTextSystem`, `LinuxTextSystem`, `AndroidTextSystem`, `WebTextSystem`), and using it means referencing
   that package with its build files; no package outside the repository is built on one. Tryanks.Fuju.Web carries its
   own: a HarfRust text system derived from Fuju's internal sources (`src/Shared/Typography`, Apache-2.0, credited in
-  its `NOTICE`) that calls the HarfRust functions of Fuju's native library (`fuju_native`). Those functions are not a
+  its `NOTICE`) that calls the HarfRust functions of Fuju's native library (`fuju_native`), which every
+  `Fuju.Native` package carries but iOS's: on the web, Linux and Android, and on macOS and Windows for a sink window
+  shown beside a desktop application's own (branch D), colour glyph painting included. Those functions are not a
   public contract and can change with any Fuju release, which is one reason such a package is built and released
   against one Fuju version at a time (step 11). `TestTextSystem` (Fuju.Testing) draws boxes, for tests.
 - **The system must draw text at the measured widths.** A glyph run carries its source `Text` beside the shaped

@@ -42,7 +42,8 @@ case "$variant" in
     "") default_features=$preset default_out=$here/out/$target ;;
     notext)
         case "$preset" in
-            macos|ios|windows) default_features=accesskit,resvg ;;
+            macos|windows) default_features=harfrust-paint,accesskit,resvg ;;
+            ios)     default_features=accesskit,resvg ;;
             linux)   default_features=wgpu,harfrust-paint,accesskit,resvg,image-jpeg,image-webp,image-gif ;;
             android) default_features=wgpu,harfrust-paint,accesskit,resvg ;;
             web)     default_features=harfrust-paint,resvg ;;

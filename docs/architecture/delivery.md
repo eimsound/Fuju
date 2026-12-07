@@ -173,7 +173,9 @@ package's id.
   `-Ctarget-cpu=x86-64-v3`. It refuses a library left over from an older build.
 - Every application references the package of its identifier, because the core itself calls the library for SVG
   (through resvg), for AccessKit while accessibility is on, and on Linux for the image decoders, and the Linux,
-  Android and web platforms call it for HarfRust (and Linux and Android for wgpu).
+  Android and web platforms call it for HarfRust (and Linux and Android for wgpu). The macOS and Windows libraries
+  carry HarfRust too, with its colour glyph painting, for a platform package's HarfRust text system in a sink window
+  beside the application's own; iOS's does not.
 
 ## The template
 

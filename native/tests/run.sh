@@ -19,7 +19,8 @@ target=${1:?usage: run.sh <target>}
 die() { echo "run.sh: $*" >&2; exit 1; }
 
 case "$target" in
-    aarch64-apple-darwin|aarch64-apple-ios|aarch64-apple-ios-sim|x86_64-pc-windows-msvc) components="resvg accesskit" ;;
+    aarch64-apple-darwin|x86_64-pc-windows-msvc) components="harfrust paint resvg accesskit" ;;
+    aarch64-apple-ios|aarch64-apple-ios-sim) components="resvg accesskit" ;;
     *-unknown-linux-gnu) components="wgpu harfrust paint accesskit resvg image" ;;
     aarch64-linux-android|x86_64-linux-android) components="wgpu harfrust paint accesskit resvg" ;;
     wasm32-unknown-emscripten) components="harfrust paint resvg" ;;

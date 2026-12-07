@@ -41,9 +41,9 @@ image-webp = ["dep:image-webp"]
 image-gif = ["dep:gif"]
 
 # Platform sets (the decided component set per platform).
-macos = ["accesskit", "resvg-system-fonts"]
+macos = ["harfrust-paint", "accesskit", "resvg-system-fonts"]
 ios = ["accesskit", "resvg-system-fonts"]
-windows = ["accesskit", "resvg-system-fonts"]
+windows = ["harfrust-paint", "accesskit", "resvg-system-fonts"]
 linux = ["wgpu", "harfrust-paint", "accesskit", "resvg-system-fonts", "image-jpeg", "image-webp", "image-gif"]
 android = ["wgpu", "harfrust-paint", "accesskit", "resvg-system-fonts"]
 # resvg-capi 0.50.0 does not compile with "text" but without "system-fonts" (its font-file functions call
