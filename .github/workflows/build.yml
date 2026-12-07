@@ -1,10 +1,10 @@
-# Builds and tests Fuju on each system in parallel jobs (on macOS in one job, as parts run at once): the system's solution
-# and its tests under the JIT (on Linux and Windows split into the core's tests, the platform's tests and the rest; on
-# macOS the core's tests run only as Native AOT, since they do not depend on the system and run under the JIT on the
-# others), each job building what it runs; the core's tests as a Native AOT executable (the form that ships); and the
-# delivery check (tools/delivery/e2e-*), which
-# packs the packages an application on the system uses and builds, tests, publishes, packages and launches an
-# application made from the template.
+# Builds and tests Fuju on each system in parallel jobs: the system's solution and its tests under the JIT (on macOS
+# all but the core's, which run only as Native AOT there, since they do not depend on the system and run under the JIT
+# on the others); the core's tests as a Native AOT executable (the form that ships); and the delivery check
+# (tools/delivery/e2e-*), which packs the packages an application on the system uses and builds, tests, publishes,
+# packages and launches an application made from the template. Linux and Windows run them in two jobs each (the tests
+# under the JIT; the Native AOT tests and the delivery check); the comment above each other system's jobs says how it
+# divides them.
 #
 # The native library is built once per target and run: the first job (plan) works out its key from the files it is
 # built from (.github/actions/native/key.sh) and looks each target up in the cache; a job per target that the cache
@@ -351,6 +351,9 @@ jobs:
           mode: build
           save: ${{ github.event_name == 'push' }}
 
+  # Two jobs per system: "tests" builds the system's solution under the JIT and runs the core's tests, the platform's
+  # and the rest; "Native AOT and delivery" publishes the core's tests as a Native AOT executable and runs it, then runs
+  # the delivery check.
   linux:
     name: Linux ${{ matrix.arch }}, ${{ matrix.part }}
     needs: [plan, native-linux-x64, native-linux-arm64]
@@ -359,7 +362,7 @@ jobs:
       fail-fast: false
       matrix:
         arch: [x64, arm64]
-        part: [core tests, platform tests, other tests, Native AOT tests, delivery check]
+        part: [tests, Native AOT and delivery]
         include:
           - arch: x64
             runner: ubuntu-24.04
@@ -375,7 +378,7 @@ jobs:
     container:
       image: fedora:45
       options: --cap-add=SYS_NICE
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       # The image's own packages brought up to date first, so that what is installed matches them (zstd and libzstd);
       # Git, so that the checkout is a repository.
@@ -385,7 +388,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # The downloaded packages, kept by the install below (after a change to this file, those of the last run); a package
-      # the mirrors have since updated is downloaded anew. Saved by the other tests' job, which installs them all.
+      # the mirrors have since updated is downloaded anew. Saved by the tests' job.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: dnf
         with:
@@ -393,32 +396,25 @@ jobs:
           key: dnf-${{ matrix.arch }}-${{ hashFiles('.github/workflows/build.yml') }}
           restore-keys: dnf-${{ matrix.arch }}-
 
-      # The Native AOT link (clang, lld, llvm, zlib), the tests'
-      # C programs (gcc, the -devel headers: the Wayland protocol tables, the AccessKit header check), what the tests
-      # run against (Mesa's software Vulkan and GL, the compositors and X servers, their tools, D-Bus, fonts) and the
-      # delivery check's tools.
+      # The Native AOT link (clang, lld, llvm, zlib), the tests' C programs (gcc, the -devel headers: the Wayland
+      # protocol tables, the AccessKit header check), what the tests run against (Mesa's software Vulkan and GL, the
+      # compositors and X servers, their tools, D-Bus, fonts) and the delivery check's tools.
       - name: Install the system packages
         run: |
-          # The core's tests and their Native AOT form run on no system service: they need the tools only.
-          desktop=""
-          case "${{ matrix.part }}" in
-            'core tests'|'Native AOT tests') ;;
-            *) desktop="wayland-devel wayland-protocols-devel libxcb-devel libxkbcommon-devel
-              libX11-xcb libxkbcommon-x11 libXcursor
-              mesa-vulkan-drivers vulkan-loader mesa-libEGL mesa-libGLES mesa-libgbm mesa-dri-drivers xkeyboard-config
-              adwaita-cursor-theme
-              weston sway xorg-x11-server-Xvfb openbox wl-clipboard grim
-              xdotool xprop xwininfo xdpyinfo xclip xwd xrdb
-              dbus-daemon
-              fontconfig google-noto-sans-fonts google-noto-sans-hebrew-fonts google-noto-sans-arabic-fonts
-              google-noto-sans-cjk-fonts google-noto-sans-thai-fonts google-noto-color-emoji-fonts
-              google-noto-sans-math-fonts dejavu-sans-fonts liberation-sans-fonts
-              desktop-file-utils appstream flatpak-builder" ;;
-          esac
           dnf -y -q install --setopt=install_weak_deps=False --setopt=keepcache=True \
             tar zstd gzip which procps-ng diffutils python3 \
             clang lld llvm gcc glibc-devel zlib-devel libicu libicu-devel \
-            $desktop
+            wayland-devel wayland-protocols-devel libxcb-devel libxkbcommon-devel \
+            libX11-xcb libxkbcommon-x11 libXcursor \
+            mesa-vulkan-drivers vulkan-loader mesa-libEGL mesa-libGLES mesa-libgbm mesa-dri-drivers xkeyboard-config \
+            adwaita-cursor-theme \
+            weston sway xorg-x11-server-Xvfb openbox wl-clipboard grim \
+            xdotool xprop xwininfo xdpyinfo xclip xwd xrdb \
+            dbus-daemon \
+            fontconfig google-noto-sans-fonts google-noto-sans-hebrew-fonts google-noto-sans-arabic-fonts \
+            google-noto-sans-cjk-fonts google-noto-sans-thai-fonts google-noto-color-emoji-fonts \
+            google-noto-sans-math-fonts dejavu-sans-fonts liberation-sans-fonts \
+            desktop-file-utils appstream flatpak-builder
 
       # The container runs as root over a checkout the runner's user owns, which Git refuses to read without this; the
       # build output's cache lists the checkout's files.
@@ -437,49 +433,101 @@ jobs:
           built: ${{ needs.plan.outputs[format('missing-{0}', matrix.target)] }}
 
       - uses: ./.github/actions/build-cache
+        if: matrix.part == 'tests'
         with:
-          name: linux-${{ matrix.arch }}-${{ matrix.part }}
+          name: linux-${{ matrix.arch }}-tests
+
+      # The delivery check packs in a checkout of its own (../delivery, a worktree of the job's) with its own build
+      # output: its Release build of the core's chain has other properties than the Native AOT build's, so in one
+      # checkout each would compile the chain again over the other's.
+      - name: Make the checkout of the delivery check
+        if: matrix.part == 'Native AOT and delivery'
+        run: |
+          git worktree add -q --detach ../delivery HEAD
+          git config --global --add safe.directory "$(cd ../delivery && pwd)"
+          cp -R native/out ../delivery/native/
+
+      - uses: ./.github/actions/build-cache
+        if: matrix.part == 'Native AOT and delivery'
+        with:
+          name: linux-${{ matrix.arch }}-Native AOT tests
+
+      - uses: ./.github/actions/build-cache
+        if: matrix.part == 'Native AOT and delivery'
+        with:
+          name: linux-${{ matrix.arch }}-delivery check
+          directory: ../delivery
+          packages: false
 
       # The commit stays out of the assemblies (their informational version, the SDK's source link), so that an unchanged
       # project is not rebuilt.
-      # Other tests: the solution without the two test projects the parts above run.
       - name: Build
         id: build
-        if: matrix.part != 'delivery check'
+        if: matrix.part == 'tests'
         env:
           IncludeSourceRevisionInInformationalVersion: false
           EnableSourceLink: false
-        run: |
-          case "${{ matrix.part }}" in
-            'core tests') dotnet build tests/Fuju.Tests ;;
-            'platform tests') dotnet build tests/Fuju.Linux.Tests ;;
-            'other tests')
-              dotnet sln Fuju.Linux.slnx remove tests/Fuju.Tests/Fuju.Tests.csproj tests/Fuju.Linux.Tests/Fuju.Linux.Tests.csproj
-              dotnet build Fuju.Linux.slnx ;;
-            'Native AOT tests') dotnet publish tests/Fuju.Tests -c Release -r ${{ matrix.rid }} ;;
-          esac
+        run: dotnet build Fuju.Linux.slnx
 
       - name: Test the core
-        if: matrix.part == 'core tests'
+        if: matrix.part == 'tests'
         uses: ./.github/actions/core-tests
         with:
           executable: artifacts/bin/Fuju.Tests/debug/Fuju.Tests
 
-      # The same tests with culture data on, under a German locale, whose decimal separator is a comma: Fuju's own code
-      # formats, parses and compares without a culture (docs/guide/text.md, "Numbers, dates and currency"). The build
-      # only writes the executable's runtime configuration again; the test output stays English (DOTNET_CLI_UI_LANGUAGE).
-      # .NET takes the culture from LANG through ICU, which needs no glibc locale on the runner (LC_ALL, which bash also
-      # reads, would warn that there is none); FUJU_TESTS_EXPECTED_CULTURE makes the tests fail unless they run in de-DE
-      # (tests/Fuju.Tests/Localization/TestCultureTests.cs).
+      - name: Test the platform
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: ./.github/actions/run-tests
+        with:
+          command: dotnet test --project tests/Fuju.Linux.Tests --no-build
+
+      # The solution's other test projects: the two above are left out of it.
+      - name: Leave the core's and the platform's tests out of the solution
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: dotnet sln Fuju.Linux.slnx remove tests/Fuju.Tests/Fuju.Tests.csproj tests/Fuju.Linux.Tests/Fuju.Linux.Tests.csproj
+
+      - name: Test the rest
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: ./.github/actions/run-tests
+        with:
+          command: dotnet test --solution Fuju.Linux.slnx --no-build
+
+      # Saved before the build with culture data below, which compiles the core's chain again with another property.
+      - uses: ./.github/actions/build-cache
+        if: ${{ !cancelled() && github.event_name == 'push' && steps.build.outcome == 'success' }}
+        with:
+          name: linux-${{ matrix.arch }}-tests
+          save: true
+          save-packages: true
+
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ !cancelled() && github.event_name == 'push' && matrix.part == 'tests' && steps.dnf.outputs.cache-hit != 'true' }}
+        with:
+          path: /var/cache/libdnf5/*/packages
+          key: ${{ steps.dnf.outputs.cache-primary-key }}
+
+      - uses: ./.github/actions/prune-caches
+        if: ${{ !cancelled() && github.event_name == 'push' && matrix.part == 'tests' && steps.dnf.outputs.cache-hit != 'true' }}
+        with:
+          prefix: dnf-${{ matrix.arch }}-
+          keep: ${{ steps.dnf.outputs.cache-primary-key }}
+
+      # The core's tests again with culture data on, under a German locale, whose decimal separator is a comma: Fuju's
+      # own code formats, parses and compares without a culture (docs/guide/text.md, "Numbers, dates and currency").
+      # The build only writes the executable's runtime configuration again; the test output stays English
+      # (DOTNET_CLI_UI_LANGUAGE). .NET takes the culture from LANG through ICU, which needs no glibc locale on the runner
+      # (LC_ALL, which bash also reads, would warn that there is none); FUJU_TESTS_EXPECTED_CULTURE makes the tests
+      # fail unless they run in de-DE (tests/Fuju.Tests/Localization/TestCultureTests.cs).
       - name: Build the core's tests with culture data
-        if: matrix.part == 'core tests' && matrix.arch == 'x64'
+        id: culture
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.arch == 'x64' }}
         env:
           IncludeSourceRevisionInInformationalVersion: false
           EnableSourceLink: false
         run: dotnet build tests/Fuju.Tests -p:InvariantGlobalization=false
 
       - name: Test the core under a German locale
-        if: matrix.part == 'core tests' && matrix.arch == 'x64'
+        if: ${{ !cancelled() && steps.culture.outcome == 'success' }}
         env:
           LANG: de_DE.UTF-8
           FUJU_TESTS_EXPECTED_CULTURE: de-DE
@@ -487,49 +535,40 @@ jobs:
         with:
           executable: artifacts/bin/Fuju.Tests/debug/Fuju.Tests
 
-      - name: Test the platform
-        if: matrix.part == 'platform tests'
-        uses: ./.github/actions/run-tests
-        with:
-          command: dotnet test --project tests/Fuju.Linux.Tests --no-build
-
-      - name: Test the rest
-        if: matrix.part == 'other tests'
-        uses: ./.github/actions/run-tests
-        with:
-          command: dotnet test --solution Fuju.Linux.slnx --no-build
+      - name: Build the core's tests as Native AOT
+        id: aot
+        if: matrix.part == 'Native AOT and delivery'
+        env:
+          IncludeSourceRevisionInInformationalVersion: false
+          EnableSourceLink: false
+        run: dotnet publish tests/Fuju.Tests -c Release -r ${{ matrix.rid }}
 
       - name: Test as a Native AOT executable
-        if: matrix.part == 'Native AOT tests'
+        if: ${{ !cancelled() && steps.aot.outcome == 'success' }}
         uses: ./.github/actions/core-tests
         with:
           executable: artifacts/publish/Fuju.Tests/release_${{ matrix.rid }}/Fuju.Tests
 
       # The template's application also finds the third-party packages the job restored (none of Fuju's own, which
       # come only from the packed feed), instead of downloading them all again.
+      - uses: ./.github/actions/build-cache
+        if: ${{ !cancelled() && github.event_name == 'push' && steps.aot.outcome == 'success' }}
+        with:
+          name: linux-${{ matrix.arch }}-Native AOT tests
+          save: true
+
       - name: Delivery check
         id: delivery
-        if: matrix.part == 'delivery check'
+        if: ${{ !cancelled() && matrix.part == 'Native AOT and delivery' }}
+        working-directory: ../delivery
         run: NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-linux.sh
 
       - uses: ./.github/actions/build-cache
-        if: ${{ !cancelled() && github.event_name == 'push' && (steps.build.outcome == 'success' || steps.delivery.outcome == 'success') }}
+        if: ${{ !cancelled() && github.event_name == 'push' && steps.delivery.outcome == 'success' }}
         with:
-          name: linux-${{ matrix.arch }}-${{ matrix.part }}
+          name: linux-${{ matrix.arch }}-delivery check
+          directory: ../delivery
           save: true
-          save-packages: ${{ matrix.part == 'other tests' }}
-
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: github.event_name == 'push' && matrix.part == 'other tests' && steps.dnf.outputs.cache-hit != 'true'
-        with:
-          path: /var/cache/libdnf5/*/packages
-          key: ${{ steps.dnf.outputs.cache-primary-key }}
-
-      - uses: ./.github/actions/prune-caches
-        if: github.event_name == 'push' && matrix.part == 'other tests' && steps.dnf.outputs.cache-hit != 'true'
-        with:
-          prefix: dnf-${{ matrix.arch }}-
-          keep: ${{ steps.dnf.outputs.cache-primary-key }}
 
   windows:
     name: Windows x64, ${{ matrix.part }}
@@ -538,9 +577,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [core tests, platform tests, other tests, Native AOT tests, delivery check]
+        part: [tests, Native AOT and delivery]
     runs-on: windows-2025
-    timeout-minutes: 10
+    timeout-minutes: 20
     defaults:
       run:
         shell: bash
@@ -559,70 +598,111 @@ jobs:
           built: ${{ needs.plan.outputs.missing-x86_64-pc-windows-msvc }}
 
       - uses: ./.github/actions/build-cache
+        if: matrix.part == 'tests'
         with:
-          name: windows-x64-${{ matrix.part }}
+          name: windows-x64-tests
+
+      # The delivery check packs in a checkout of its own (../delivery, a worktree of the job's) with its own build
+      # output: its Release build of the core's chain has other properties than the Native AOT build's, so in one
+      # checkout each would compile the chain again over the other's.
+      - name: Make the checkout of the delivery check
+        if: matrix.part == 'Native AOT and delivery'
+        run: |
+          git worktree add -q --detach ../delivery HEAD
+          git config --global --add safe.directory "$(cd ../delivery && pwd)"
+          cp -R native/out ../delivery/native/
+
+      - uses: ./.github/actions/build-cache
+        if: matrix.part == 'Native AOT and delivery'
+        with:
+          name: windows-x64-Native AOT tests
+
+      - uses: ./.github/actions/build-cache
+        if: matrix.part == 'Native AOT and delivery'
+        with:
+          name: windows-x64-delivery check
+          directory: ../delivery
+          packages: false
 
       # The commit stays out of the assemblies (their informational version, the SDK's source link), so that an unchanged
       # project is not rebuilt.
-      # Other tests: the solution without the two test projects the parts above run.
       - name: Build
         id: build
-        if: matrix.part != 'delivery check'
+        if: matrix.part == 'tests'
         env:
           IncludeSourceRevisionInInformationalVersion: false
           EnableSourceLink: false
-        run: |
-          case "${{ matrix.part }}" in
-            'core tests') dotnet build tests/Fuju.Tests ;;
-            'platform tests') dotnet build tests/Fuju.Windows.Tests ;;
-            'other tests')
-              dotnet sln Fuju.Windows.slnx remove tests/Fuju.Tests/Fuju.Tests.csproj tests/Fuju.Windows.Tests/Fuju.Windows.Tests.csproj
-              dotnet build Fuju.Windows.slnx ;;
-            'Native AOT tests') dotnet publish tests/Fuju.Tests -c Release -r win-x64 ;;
-          esac
+        run: dotnet build Fuju.Windows.slnx
 
       - name: Test the core
-        if: matrix.part == 'core tests'
+        if: matrix.part == 'tests'
         uses: ./.github/actions/core-tests
         with:
           executable: artifacts/bin/Fuju.Tests/debug/Fuju.Tests.exe
 
       - name: Test the platform
-        if: matrix.part == 'platform tests'
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: ./.github/actions/run-tests
         with:
           command: dotnet test --project tests/Fuju.Windows.Tests --no-build
 
+      # The solution's other test projects: the two above are left out of it.
+      - name: Leave the core's and the platform's tests out of the solution
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: dotnet sln Fuju.Windows.slnx remove tests/Fuju.Tests/Fuju.Tests.csproj tests/Fuju.Windows.Tests/Fuju.Windows.Tests.csproj
+
       - name: Test the rest
-        if: matrix.part == 'other tests'
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: ./.github/actions/run-tests
         with:
           command: dotnet test --solution Fuju.Windows.slnx --no-build
 
+      - name: Build the core's tests as Native AOT
+        id: aot
+        if: matrix.part == 'Native AOT and delivery'
+        env:
+          IncludeSourceRevisionInInformationalVersion: false
+          EnableSourceLink: false
+        run: dotnet publish tests/Fuju.Tests -c Release -r win-x64
+
       - name: Test as a Native AOT executable
-        if: matrix.part == 'Native AOT tests'
+        if: ${{ !cancelled() && steps.aot.outcome == 'success' }}
         uses: ./.github/actions/core-tests
         with:
           executable: artifacts/publish/Fuju.Tests/release_win-x64/Fuju.Tests.exe
 
       # The template's application also finds the third-party packages the job restored (none of Fuju's own, which
       # come only from the packed feed), instead of downloading them all again.
+      - uses: ./.github/actions/build-cache
+        if: ${{ !cancelled() && github.event_name == 'push' && steps.aot.outcome == 'success' }}
+        with:
+          name: windows-x64-Native AOT tests
+          save: true
+
       - name: Delivery check
         id: delivery
-        if: matrix.part == 'delivery check'
+        if: ${{ !cancelled() && matrix.part == 'Native AOT and delivery' }}
+        working-directory: ../delivery
         shell: pwsh
         run: |
           $env:NUGET_FALLBACK_PACKAGES = Join-Path $HOME '.nuget\packages'
           powershell -NoProfile -File tools\delivery\e2e-windows.ps1
 
       - uses: ./.github/actions/build-cache
-        if: ${{ !cancelled() && github.event_name == 'push' && (steps.build.outcome == 'success' || steps.delivery.outcome == 'success') }}
+        if: ${{ !cancelled() && github.event_name == 'push' && steps.delivery.outcome == 'success' }}
         with:
-          name: windows-x64-${{ matrix.part }}
+          name: windows-x64-delivery check
+          directory: ../delivery
           save: true
-          save-packages: ${{ matrix.part == 'other tests' }}
 
-  # macOS runners are few, so a run takes one: the platform's tests run with the rest, and the parts that the other
+      - uses: ./.github/actions/build-cache
+        if: ${{ !cancelled() && github.event_name == 'push' && steps.build.outcome == 'success' }}
+        with:
+          name: windows-x64-tests
+          save: true
+          save-packages: true
+
+  # macOS in one job, as macOS runners are few: the platform's tests run with the rest, and the parts that the other
   # systems run as jobs run here at once, each in a checkout of its own with its own build output: the rest in the job's
   # checkout, the core's Native AOT tests in ../aot and the delivery check in ../delivery (worktrees of it). A part
   # started in the background writes its output to $RUNNER_TEMP/<part>.log and its exit code to <part>.exit, and the

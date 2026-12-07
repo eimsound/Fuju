@@ -19,14 +19,20 @@ runs its smoke test (`native/tests/run.sh`, in an iOS simulator for `aarch64-app
 take it (`.github/actions/native`). Each of them starts from the build output of the last run on `main` (only what
 changed is compiled again, `.github/actions/build-cache`):
 
-- **Linux** (x64 and arm64, in a Fedora container) and **Windows** (x64), each in five jobs: the core's tests under the
-  JIT, the platform's tests, the other test projects of the system's solution, the core's tests as a Native AOT
-  executable, and the system's delivery check. On Linux x64 the core's tests run a second time with culture data on,
-  under a German locale (`LANG=de_DE.UTF-8`, `FUJU_TESTS_EXPECTED_CULTURE=de-DE`).
+- **Linux** (x64 and arm64, in a Fedora container) and **Windows** (x64), each in two jobs: one builds the system's
+  solution and runs the core's tests under the JIT, the platform's tests and the solution's other test projects; the
+  other runs the core's tests as a Native AOT executable and the system's delivery check. On Linux x64 the core's tests
+  run a second time with culture data on, under a German locale (`LANG=de_DE.UTF-8`,
+  `FUJU_TESTS_EXPECTED_CULTURE=de-DE`).
+
 - **macOS** (Apple silicon), in one job: the solution's tests under the JIT except the core's, which run as a Native
   AOT executable, and the delivery check.
-- **iOS** and **Android**: the system's solution is built and the delivery check run (on Android with both native
-  libraries, `android-arm64` and `android-x64`).
+
+- **iOS**: the system's solution is built and the delivery check run.
+
+- **Android**: the system's solution is built and the delivery check run, with both native libraries (`android-arm64`
+  and `android-x64`).
+
 - **The web** (`browser-wasm`): `Fuju.Web` is built, `Fuju.Web.Tests` run, and the delivery check runs with the
   Chromium of Playwright, through uv.
 
