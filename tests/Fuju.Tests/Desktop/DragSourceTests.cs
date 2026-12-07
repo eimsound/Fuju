@@ -1,6 +1,7 @@
 using Fuju.Graphics;
 using Fuju.Input;
 using Fuju.Platform;
+using Fuju.Testing;
 using Fuju.Tests.Fakes;
 using static Fuju.UI;
 
@@ -72,6 +73,41 @@ public sealed class DragSourceTests
         ui.Window.RecogniseDragGesture(new Point(10, 70));
         Assert.AreEqual(1, ui.Window.BeginDragCalls, "A press on no drag source starts nothing.");
         ui.Window.Up(10, 70);
+    }
+
+    [TestMethod]
+    public void ADragInProgressBlocksAnotherOnItsPlatformOnly()
+    {
+        // A second platform (App.OpenMainWindow(IPlatform)) has its own user, who may drag while the first does.
+        using var remote = new TestPlatform();
+        var app = new TwoPlatformApp(remote, () => Stack().Width(100).Height(50).DragSource(() => new DragContent { Text = () => "x" }));
+        var platform = new TestPlatform();
+        using AppSession session = App.Start(app, platform);
+        session.OpenMainWindow();
+        TestWindow local = platform.Windows[0], other = remote.Windows[0];
+        local.Settle();
+        other.Settle();
+
+        local.Down(10, 10);
+        local.Move(30, 10);
+        Assert.AreEqual(1, local.BeginDragCalls);
+        local.Up(30, 10);
+        local.Down(10, 10);
+        local.Move(30, 10);
+        Assert.AreEqual(1, local.BeginDragCalls, "one drag at a time on a system");
+        local.Up(30, 10);
+
+        other.Down(10, 10);
+        other.Move(30, 10);
+        Assert.AreEqual(1, other.BeginDragCalls, "the other platform's drag starts while the first is in progress");
+        other.Up(30, 10);
+    }
+
+    private sealed class TwoPlatformApp(TestPlatform other, Func<Node> content) : App
+    {
+        protected override Window MainWindow() => Window("Main", new Size(200, 100), content);
+
+        protected override void OnStarted() => OpenMainWindow(other);
     }
 
     [TestMethod]

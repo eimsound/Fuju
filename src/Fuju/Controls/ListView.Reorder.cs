@@ -241,7 +241,7 @@ internal sealed class ListReorderController<T, TKey>
     {
         if (!_hoverActive)
             return;
-        if (DragSession.InProgress)
+        if (DragSession.InProgressOn(_list.Host))
         {
             UpdateHoverTarget(_lastLocalPoint, _payload);
         }

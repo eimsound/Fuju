@@ -151,7 +151,7 @@ internal sealed class DragDropBehavior : NodeBehavior, IPointerTracker
     {
         _pressedAt = position;
         // A tracker replaced by another behaviour (.Draggable) is no longer called; one still attached starts drags.
-        _armed = Start is not null && !DragSession.InProgress && _node.IsEffectivelyEnabled;
+        _armed = Start is not null && !DragSession.InProgressOn(_host) && _node.IsEffectivelyEnabled;
     }
 
     void IPointerTracker.PointerMoved(Point position)
@@ -207,14 +207,14 @@ internal sealed class DragDropBehavior : NodeBehavior, IPointerTracker
         host.OnPointer(new PointerEvent(PointerEventKind.Cancel, position, PointerButton.None));
         if (host.IsClosed)
             return;
-        DragSession.Active = session;
+        DragSession.Begin(session);
         try
         {
             platform.BeginDrag(session, image);
         }
         catch
         {
-            DragSession.Active = null;
+            DragSession.End(session);
             throw;
         }
     }
@@ -652,11 +652,36 @@ internal sealed class DragSession : IPlatformDragSource
         AllowedEffects = content.AllowedEffects;
     }
 
-    /// <summary>The drag this application has in progress, if any; a system allows one at a time.</summary>
-    internal static DragSession? Active { get; set; }
+    private static List<DragSession>? s_active; // The drags in progress: a system allows one at a time, so one per platform.
 
-    /// <summary>Whether a drag is in progress whose window is still open. A drag whose window closed no longer blocks a new one.</summary>
-    internal static bool InProgress => Active is { } active && active.Host is { IsClosed: false };
+    /// <summary>A drag starts.</summary>
+    internal static void Begin(DragSession session)
+    {
+        List<DragSession> active = s_active ??= [];
+        active.RemoveAll(static s => s.Host is not { IsClosed: false }); // A drag whose window closed is over.
+        active.Add(session);
+    }
+
+    /// <summary>A drag ended, or did not start.</summary>
+    internal static void End(DragSession session) => s_active?.Remove(session);
+
+    /// <summary>
+    /// Whether a drag is in progress, whose window is still open, on the platform of <paramref name="window"/> (on any,
+    /// without one). A drag whose window closed no longer blocks a new one, nor does a drag on another platform (a
+    /// second platform's user).
+    /// </summary>
+    internal static bool InProgressOn(WindowHost? window)
+    {
+        if (s_active is not { } active)
+            return false;
+        foreach (DragSession session in active)
+        {
+            if (session.Host is { IsClosed: false } host && (window is null || ReferenceEquals(host.Platform, window.Platform)))
+                return true;
+        }
+
+        return false;
+    }
 
     /// <summary>The window the drag started in.</summary>
     internal WindowHost? Host { get; }
@@ -728,8 +753,7 @@ internal sealed class DragSession : IPlatformDragSource
         if (_done)
             return;
         _done = true;
-        if (Active == this)
-            Active = null;
+        End(this);
         if (_ended is not { } ended || _scope is { IsDisposed: true })
             return;
         Scope.Activation activation = _scope is null ? Scope.EnterNone() : _scope.Enter();
