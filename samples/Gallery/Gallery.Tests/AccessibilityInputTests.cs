@@ -21,14 +21,16 @@ public sealed class AccessibilityInputTests
         using (ui)
         {
             ui.Expect("semantic-tree-tree").IsAbsent();
+            ui.ExpectText("Not read yet").IsVisible();
             ui.Click("semantic-tree-read");
             ui.AdvanceTime(TimeSpan.FromMilliseconds(50));
             ui.Expect("semantic-tree-tree").IsVisible();
-            Assert.IsNotNull(ui.TryFind(n => n is TextNode t && t.Content.EndsWith(" elements", StringComparison.Ordinal) && t.Content != "0 elements"));
+            ui.ExpectText("Not read yet").IsAbsent();
+            ui.ExpectText("0 elements").IsAbsent();
 
             ui.Type("semantic-tree-filter", "navigation");
             ui.Expect("semantic-tree-matches").Exists();
-            Assert.IsNotNull(ui.TryFind(n => n is TextNode t && t.Spans.Length > 0 && t.Spans[0].Text == "navigation"), "The pane is a navigation landmark.");
+            ui.Within("semantic-tree-matches").ExpectText("navigation  \"Pages\"").IsVisible(); // The pane is a navigation landmark.
         }
     }
 }

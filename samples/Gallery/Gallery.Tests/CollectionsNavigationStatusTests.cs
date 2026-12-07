@@ -23,7 +23,7 @@ public sealed class CollectionsNavigationStatusTests
         ui.RunUntilIdle();
         open.Value = true;
         ui.RunUntilIdle();
-        Assert.IsNotNull(ui.TryFind(n => n is TextNode { Content: "Retry" }));
+        ui.ExpectText("Retry").IsVisible();
     }
 
     /// <summary>
@@ -38,6 +38,6 @@ public sealed class CollectionsNavigationStatusTests
         AccessibleElement button = ui.FindAccessible(SemanticRole.Button, "Save");
         Assert.IsTrue(ui.PerformAccessibilityAction(button, SemanticAction.Click));
         ui.AdvanceTime(TimeSpan.FromMilliseconds(700));
-        Assert.IsNotNull(ui.TryFind(n => n is TextNode { Content: "Saved." }));
+        ui.ExpectText("Saved.").IsVisible();
     }
 }

@@ -7,7 +7,8 @@ namespace Gallery.Tests;
 
 /// <summary>
 /// The checks every page of the registry gets, so that a new page is covered without a new test: it mounts, it lays
-/// out without overlap or cut text in light, dark, high contrast and right to left, and every control on it responds.
+/// out without overlap or cut text in light, dark, high contrast and right to left, it passes its audit (a test
+/// identifier on one node, every control named), and every control on it responds.
 /// </summary>
 [TestClass]
 public sealed class EveryPageTests
@@ -39,6 +40,7 @@ public sealed class EveryPageTests
                 try
                 {
                     GalleryHarness.Show(ui, state, page.Id);
+                    ui.Audit();
                     Node content = GalleryHarness.PageContent(ui, page.Id);
                     foreach (string problem in GalleryHarness.LayoutProblems(ui, content))
                         failures.Add(page.Id + ": " + problem);

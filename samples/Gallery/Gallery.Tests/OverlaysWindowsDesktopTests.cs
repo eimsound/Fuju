@@ -30,7 +30,7 @@ public sealed class OverlaysWindowsDesktopTests
             ui.AdvanceTime(TimeSpan.FromMilliseconds(500));
             Fuju.Accessibility.AccessibleElement button = ui.AccessibleElementOf(ui.FindByTestId("dialog-full-open"))!;
             Assert.IsTrue(ui.PerformAccessibilityAction(button, Fuju.Accessibility.SemanticAction.Click));
-            Assert.IsNotNull(ui.TryFind(n => n is TextNode t && t.Content == "Install the update?"));
+            ui.ExpectText("Install the update?").IsVisible();
         }
     }
 }
