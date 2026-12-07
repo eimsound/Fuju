@@ -108,4 +108,20 @@ public sealed class ImageCacheTests
         Assert.IsTrue(with.IsCompletedSuccessfully, "the platform with one does");
         Assert.AreEqual((20, 20), (with.Result.Rendition!.Width, with.Result.Rendition.Height));
     }
+
+    [TestMethod]
+    public void ARenditionDecodedForALargerTextureLimitIsNotGivenToAWindowWithASmallerOne()
+    {
+        // A window painting into a sink beside one with a GPU renderer: their limits differ.
+        using var ui = Harness.Open(() => Column());
+        ImageSource source = Fake("limits", 100, 100);
+
+        Task<ImageLoad> large = ImageCache.LoadAsync(source, 1, new PixelSize(100, 100), false, 4096, ui.Platform, CancellationToken.None);
+        ui.PumpUntil(() => large.IsCompleted);
+        Task<ImageLoad> small = ImageCache.LoadAsync(source, 1, new PixelSize(100, 100), false, 64, ui.Platform, CancellationToken.None);
+        ui.PumpUntil(() => small.IsCompleted);
+
+        Assert.AreEqual((100, 100), (large.Result.Rendition!.Width, large.Result.Rendition.Height));
+        Assert.AreEqual((64, 64), (small.Result.Rendition!.Width, small.Result.Rendition.Height));
+    }
 }

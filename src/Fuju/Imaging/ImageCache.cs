@@ -97,7 +97,7 @@ public static class ImageCache
         if (needed.Width <= 0 || needed.Height <= 0)
             return new ImageLoad(entry, null);
         PixelSize size = entry.RenditionSize(needed, maxTextureSize);
-        ImageRendition? found = entry.Find(size, monochrome);
+        ImageRendition? found = entry.Find(size, monochrome, maxTextureSize);
         if (found is not null)
         {
             Touch(found);
@@ -144,7 +144,7 @@ public static class ImageCache
                 ? new PixelSize(Math.Max(1, (int)MathF.Ceiling(entry.NaturalSize.Width * scale - 0.01f)), Math.Max(1, (int)MathF.Ceiling(entry.NaturalSize.Height * scale - 0.01f)))
                 : entry.PixelSize;
         PixelSize rendition = entry.RenditionSize(needed, maxTextureSize);
-        if (entry.Find(rendition, monochrome: false) is { } found)
+        if (entry.Find(rendition, monochrome: false, maxTextureSize) is { } found)
         {
             Touch(found);
             return;
@@ -471,13 +471,16 @@ internal sealed class ImageEntry(ImageSource source, int scale)
             Math.Clamp((int)Math.Ceiling(full.Height * stepped - 1e-9), 1, full.Height));
     }
 
-    /// <summary>A rendition that serves <paramref name="size"/>: for SVG exactly that size, for raster the smallest at least as large.</summary>
-    public ImageRendition? Find(PixelSize size, bool monochrome)
+    /// <summary>
+    /// A rendition that serves <paramref name="size"/>: for SVG exactly that size, for raster the smallest at least as
+    /// large; none larger than <paramref name="maxTextureSize"/>, which one decoded for a window with a larger limit may be.
+    /// </summary>
+    public ImageRendition? Find(PixelSize size, bool monochrome, int maxTextureSize)
     {
         ImageRendition? best = null;
         foreach (ImageRendition r in _renditions)
         {
-            if (r.Monochrome != monochrome)
+            if (r.Monochrome != monochrome || r.Width > maxTextureSize || r.Height > maxTextureSize)
                 continue;
             if (IsVector ? r.Requested == size : r.Requested.Width >= size.Width && r.Requested.Height >= size.Height)
             {
