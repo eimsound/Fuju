@@ -267,7 +267,9 @@ jobs:
             identical|ahead) ;;
             *) echo "::error::$GITHUB_SHA is not on main (main is $status of it)"; exit 1 ;;
           esac
-          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=1" --jq .total_count)
+          # The runs are read by commit and their conclusions counted here: the list filtered by status=success has
+          # left a run out for more than twenty minutes after it succeeded.
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?head_sha=$GITHUB_SHA&per_page=100" --jq '[.workflow_runs[] | select(.conclusion == "success")] | length')
           [ "$runs" -gt 0 ] || { echo "::error::Build and test (build.yml) has no successful run for $GITHUB_SHA"; exit 1; }
           echo "$GITHUB_SHA is on main and passed Build and test" >> "$GITHUB_STEP_SUMMARY"
 
