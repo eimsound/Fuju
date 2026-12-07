@@ -91,4 +91,21 @@ public sealed class ImageCacheTests
         Assert.AreEqual(2, decoder.DecodeCalls, "loaded again");
         Assert.IsFalse(node.ShownRendition!.IsEvicted);
     }
+
+    [TestMethod]
+    public void AReadStartedForAPlatformWithoutTheDecoderIsNotSharedWithOneThatHasIt()
+    {
+        // Two platforms in one application: the second's windows may have no decoder, or another one.
+        using var ui = Harness.Open(() => Column());
+        using var other = new Fuju.Testing.TestPlatform();
+        ImageSource source = Fake("two platforms", 20, 20);
+
+        Task<ImageLoad> without = ImageCache.LoadAsync(source, 1, new PixelSize(20, 20), false, 4096, other, CancellationToken.None);
+        Task<ImageLoad> with = ImageCache.LoadAsync(source, 1, new PixelSize(20, 20), false, 4096, ui.Platform, CancellationToken.None);
+        ui.PumpUntil(() => without.IsCompleted && with.IsCompleted);
+
+        Assert.IsTrue(without.IsFaulted, "the platform without a decoder cannot decode it");
+        Assert.IsTrue(with.IsCompletedSuccessfully, "the platform with one does");
+        Assert.AreEqual((20, 20), (with.Result.Rendition!.Width, with.Result.Rendition.Height));
+    }
 }

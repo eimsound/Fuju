@@ -401,10 +401,12 @@ internal sealed class ImageEntry(ImageSource source, int scale)
 
     public SharedWork<ImageEntry> LoadInfo(IPlatform? platform)
     {
-        // Work whose every request has been cancelled finishes as cancelled: a new request starts afresh.
-        if (_info is not null && !_info.Token.IsCancellationRequested)
+        // Work whose every request has been cancelled finishes as cancelled: a new request starts afresh. So does one for
+        // a platform with another decoder (a second platform's windows), which may succeed where the other fails.
+        IImageDecoder? decoder = platform?.ImageDecoder;
+        if (_info is not null && !_info.Token.IsCancellationRequested && _info.Decoder == decoder)
             return _info;
-        var work = new SharedWork<ImageEntry>();
+        var work = new SharedWork<ImageEntry> { Decoder = decoder };
         _info = work;
         CancellationToken token = work.Token;
         Task<(SourceInfo Info, EncodedImage Encoded)> task = source.UsesAsyncDecoder(platform)
@@ -489,13 +491,14 @@ internal sealed class ImageEntry(ImageSource source, int scale)
 
     public SharedWork<ImageRendition> LoadRendition(PixelSize size, bool monochrome, IPlatform? platform)
     {
+        IImageDecoder? decoder = platform?.ImageDecoder;
         foreach (SharedWork<ImageRendition> pending in _pending)
         {
-            if (pending.Size == size && pending.Monochrome == monochrome && !pending.Token.IsCancellationRequested)
+            if (pending.Size == size && pending.Monochrome == monochrome && pending.Decoder == decoder && !pending.Token.IsCancellationRequested)
                 return pending;
         }
 
-        var work = new SharedWork<ImageRendition> { Size = size, Monochrome = monochrome };
+        var work = new SharedWork<ImageRendition> { Size = size, Monochrome = monochrome, Decoder = decoder };
         _pending.Add(work);
         CancellationToken token = work.Token;
         ReadOnlyMemory<byte> encoded = _encoded;
@@ -621,6 +624,9 @@ internal sealed class SharedWork<T>
     public PixelSize Size { get; init; }
 
     public bool Monochrome { get; init; }
+
+    /// <summary>The decoder the work uses; only requests for the same decoder join it.</summary>
+    public IImageDecoder? Decoder { get; init; }
 
     /// <summary>Waits for the result, as one of the requests; cancelling <paramref name="token"/> leaves the work to the others.</summary>
     public async Task<T> Join(CancellationToken token)
