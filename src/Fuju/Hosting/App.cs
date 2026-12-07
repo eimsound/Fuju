@@ -336,15 +336,12 @@ public abstract partial class App
                 return;
             _stopped = true;
             _stopping = true;
+            // Every way the application ends comes here, so this is where a second platform learns it, before its
+            // windows close.
+            app.Ending?.Invoke();
             // The loop can end with windows open (Quit, or Cmd+Q on macOS). Closing them tears their
-            // trees down and releases their platform windows, so nothing outlives Run.
-            for (int i = _windows.Count - 1; i >= 0; i--)
-            {
-                if (i < _windows.Count)
-                    _windows[i].Close();
-            }
-
-            _windows.Clear();
+            // trees down and releases their platform windows, so nothing outlives Run. Windows on other platforms
+            // close first, while the application's own are still open.
             if (_guests is { } guests)
             {
                 for (int i = guests.Count - 1; i >= 0; i--)
@@ -355,6 +352,14 @@ public abstract partial class App
 
                 _guests = null;
             }
+
+            for (int i = _windows.Count - 1; i >= 0; i--)
+            {
+                if (i < _windows.Count)
+                    _windows[i].Close();
+            }
+
+            _windows.Clear();
 
             EndResidents();
             if (Reactive.WakeRequested == RequestAnyFrame)

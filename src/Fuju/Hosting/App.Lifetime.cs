@@ -45,7 +45,9 @@ public sealed class AppSession : IDisposable
         _session.OpenNewWindow();
     }
 
-    /// <summary>Ends the session, tears down any open windows and restores process-wide state.</summary>
+    /// <summary>
+    /// Ends the session: raises <see cref="App.Ending"/>, tears down any open windows and restores process-wide state.
+    /// </summary>
     public void Dispose()
     {
         if (_disposed)
@@ -143,7 +145,7 @@ public abstract partial class App
     /// open the application behaves as if it had no window (<see cref="HasOpenWindows"/> is <see langword="false"/>);
     /// <see cref="Quit"/> does not ask them <see cref="Window.CanClose"/> or <see cref="Window.CanCloseAsync"/>; and
     /// <see cref="ShowMainWindow"/> and a click on the Dock icon do not bring them forward. They are closed, and their
-    /// scopes disposed, when the application ends.
+    /// scopes disposed, when the application ends, after <see cref="Ending"/> and before the application's own windows.
     /// The package may lay text out and decode images with the application's platform's <see cref="TextSystem"/> and
     /// <see cref="ImageDecoder"/>. Settings, tray icons and the menu bar stay the application's
     /// platform's; a link opened (<see cref="UriLauncher"/>), a notification shown (<see cref="SystemNotification"/>) or
@@ -172,7 +174,7 @@ public abstract partial class App
     /// platform. Its <see cref="Typography.FontId"/> values are its own numbers. The core gives it the fonts the
     /// application loads (<see cref="Theming.FontFamily.FromBytes"/>), so a text system that forwards to it does not
     /// forward <see cref="Typography.ITextSystem.AddFont"/>. It stays usable until the application has ended: the
-    /// application's windows on other platforms are closed before the platform that owns it
+    /// application's windows on other platforms are closed (see <see cref="Ending"/>) before the platform that owns it
     /// is disposed, which the generated <c>Main</c> does after <see cref="Run"/> returns and a host that called
     /// <see cref="Start"/> does after <see cref="AppSession.Dispose"/>.
     /// </remarks>
@@ -191,6 +193,30 @@ public abstract partial class App
     /// </remarks>
     /// <exception cref="InvalidOperationException">This application is not running.</exception>
     public Imaging.IImageDecoder? ImageDecoder => Running.Platform.ImageDecoder;
+
+    /// <summary>
+    /// Raised on the UI thread when the application ends, before any of its windows closes, for a platform package that
+    /// shows the application on another platform (<see cref="OpenMainWindow(IPlatform)"/>) and tells its user so (a last
+    /// message to a browser page while the connection is open) rather than that one window was closed.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The application ends the same way whatever ends it: <see cref="Quit"/>, its last window closing where that ends
+    /// it, the system's own quit request (Cmd+Q on macOS), the event loop ending otherwise, or
+    /// <see cref="AppSession.Dispose"/>. In that order: this event is raised; the windows on other platforms close, the
+    /// most recently opened first (each <see cref="IPlatformWindow.Close"/>, then their trees are torn down), so a
+    /// package that has seen the event knows why its windows close; the application's own windows close; tray icons are
+    /// removed; work still posted to the UI thread is dropped, including work posted from a handler; and
+    /// <see cref="Current"/> throws from then on. Last, after <see cref="Run"/> returns or <see cref="AppSession.Dispose"/>
+    /// has, the application's platform is disposed with its text system. A window closed before the event, by the
+    /// application's code or by the package, was not closed because the application ended.
+    /// </para>
+    /// <para>
+    /// The handlers stay subscribed after the application has ended. An exception thrown by one leaves the end of the
+    /// application as an exception thrown by a window's tear-down does.
+    /// </para>
+    /// </remarks>
+    public event Action? Ending;
 
     /// <summary>The session of this application, which must be running.</summary>
     private Session Running =>

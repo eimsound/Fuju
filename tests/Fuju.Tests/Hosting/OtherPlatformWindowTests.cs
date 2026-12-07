@@ -153,4 +153,29 @@ public sealed class OtherPlatformWindowTests
         Assert.ThrowsExactly<InvalidOperationException>(() => app.TextSystem);
         Assert.ThrowsExactly<InvalidOperationException>(() => app.ImageDecoder);
     }
+
+    [TestMethod]
+    public void TheApplicationEndingIsRaisedBeforeItsWindowsOnAnotherPlatformClose()
+    {
+        using TestPlatform remote = Remote();
+        var app = new TwoPlatformApp(remote, () => Text("Shown"));
+        var platform = new TestPlatform();
+        var events = new List<string>();
+        app.Ending += () => events.Add(remote.Windows[0].IsClosed ? "ending after the guest closed" : "ending");
+        using (AppSession session = App.Start(app, platform))
+        {
+            session.OpenMainWindow();
+            WindowHost more = app.Guest!.OpenWindow(new Window("More", () => Text("More")));
+            more.Closed += _ => events.Add("closed by the application's code");
+            more.Close();
+            app.Guest!.Closed += _ => events.Add(platform.Windows[0].IsClosed ? "guest closed after the application's own" : "guest closed");
+
+            Task<bool> quit = app.Quit();
+            platform.DrainPosted();
+            Assert.IsTrue(quit.Result);
+            Assert.HasCount(1, events, "asking to quit is not the end yet; the event loop ends first");
+        }
+
+        Assert.AreEqual("closed by the application's code; ending; guest closed", string.Join("; ", events));
+    }
 }
