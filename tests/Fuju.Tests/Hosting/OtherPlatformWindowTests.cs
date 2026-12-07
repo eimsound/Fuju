@@ -134,4 +134,23 @@ public sealed class OtherPlatformWindowTests
         Assert.IsTrue(UriLauncher.Open("https://example.com/outside").Result);
         Assert.HasCount(1, platform.OpenedUris, "outside every window, the application's platform");
     }
+
+    [TestMethod]
+    public void TheApplicationsTextSystemAndDecoderAreItsPlatformsOwnWithoutAWindow()
+    {
+        using TestPlatform remote = Remote();
+        var app = new TwoPlatformApp(remote, () => Text("Shown"));
+        var platform = new TestPlatform { BehavesAsMacOS = true, ImageDecoder = new FakeImageDecoder() };
+        using (AppSession session = App.Start(app, platform))
+        {
+            session.OpenMainWindow();
+            platform.Windows[0].Close();
+            Assert.IsFalse(app.HasOpenWindows, "the application runs on without a window of its own");
+            Assert.AreSame(platform.TextSystem, app.TextSystem);
+            Assert.AreSame(platform.ImageDecoder, app.ImageDecoder);
+        }
+
+        Assert.ThrowsExactly<InvalidOperationException>(() => app.TextSystem);
+        Assert.ThrowsExactly<InvalidOperationException>(() => app.ImageDecoder);
+    }
 }

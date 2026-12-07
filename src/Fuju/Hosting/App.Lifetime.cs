@@ -84,8 +84,7 @@ public abstract partial class App
     /// </summary>
     /// <param name="exitCode">What <see cref="Run"/> returns, the process's exit code, if the application quits.</param>
     /// <returns>Whether the application is quitting.</returns>
-    public Task<bool> Quit(int exitCode = 0) =>
-        (s_session is { } session && session.App == this ? session : throw new InvalidOperationException("This application is not running.")).Quit(exitCode);
+    public Task<bool> Quit(int exitCode = 0) => Running.Quit(exitCode);
 
     /// <summary>
     /// Whether the application ends when its last window closes on a system whose convention is to keep it running
@@ -128,8 +127,7 @@ public abstract partial class App
     /// the front. What a tray icon's "Show" and a click on the Dock icon do.
     /// </summary>
     /// <exception cref="InvalidOperationException">This application is not running.</exception>
-    public void ShowMainWindow() =>
-        (s_session is { } session && session.App == this ? session : throw new InvalidOperationException("This application is not running.")).ShowMainWindow();
+    public void ShowMainWindow() => Running.ShowMainWindow();
 
     /// <summary>
     /// Opens the window <see cref="MainWindow"/> describes on another platform beside the application's own, for a
@@ -145,7 +143,9 @@ public abstract partial class App
     /// open the application behaves as if it had no window (<see cref="HasOpenWindows"/> is <see langword="false"/>);
     /// <see cref="Quit"/> does not ask them <see cref="Window.CanClose"/> or <see cref="Window.CanCloseAsync"/>; and
     /// <see cref="ShowMainWindow"/> and a click on the Dock icon do not bring them forward. They are closed, and their
-    /// scopes disposed, when the application ends. Settings, tray icons and the menu bar stay the application's
+    /// scopes disposed, when the application ends.
+    /// The package may lay text out and decode images with the application's platform's <see cref="TextSystem"/> and
+    /// <see cref="ImageDecoder"/>. Settings, tray icons and the menu bar stay the application's
     /// platform's; a link opened (<see cref="UriLauncher"/>), a notification shown (<see cref="SystemNotification"/>) or
     /// a stored item restored (<see cref="StorageItem.RestoreAsync"/>) from such a window's code goes to its platform
     /// where that platform offers it.
@@ -157,8 +157,44 @@ public abstract partial class App
     public WindowHost OpenMainWindow(IPlatform platform)
     {
         ArgumentNullException.ThrowIfNull(platform);
-        return (s_session is { } session && session.App == this ? session : throw new InvalidOperationException("This application is not running.")).OpenGuest(platform);
+        return Running.OpenGuest(platform);
     }
+
+    /// <summary>
+    /// The text system of the platform the application runs on, the very instance its own windows lay text out with, for
+    /// a platform package that shows the application on another platform (<see cref="OpenMainWindow(IPlatform)"/>) and
+    /// measures with the system's fonts what its own text system lacks (Chinese, Japanese, Korean, emoji). Reachable
+    /// while the application runs, with or without a window open.
+    /// </summary>
+    /// <remarks>
+    /// Like every text system it is called on the UI thread only. Windows of several platforms may shape with it in the
+    /// same frame: each window's frame runs to its end before the next one's starts, as for several windows of one
+    /// platform. Its <see cref="Typography.FontId"/> values are its own numbers. The core gives it the fonts the
+    /// application loads (<see cref="Theming.FontFamily.FromBytes"/>), so a text system that forwards to it does not
+    /// forward <see cref="Typography.ITextSystem.AddFont"/>. It stays usable until the application has ended: the
+    /// application's windows on other platforms are closed before the platform that owns it
+    /// is disposed, which the generated <c>Main</c> does after <see cref="Run"/> returns and a host that called
+    /// <see cref="Start"/> does after <see cref="AppSession.Dispose"/>.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">This application is not running.</exception>
+    public Typography.ITextSystem TextSystem => Running.Platform.TextSystem;
+
+    /// <summary>
+    /// The image decoder of the platform the application runs on (<see cref="IPlatform.ImageDecoder"/>), the very instance
+    /// its own windows decode with, or <see langword="null"/> where that platform has none; for a platform package that
+    /// shows the application on another platform (<see cref="OpenMainWindow(IPlatform)"/>) and decodes its windows'
+    /// images with the system's decoder. Reachable while the application runs, with or without a window open.
+    /// </summary>
+    /// <remarks>
+    /// Like every decoder it is called on thread-pool threads, never on the UI thread, and may be called from several at
+    /// once. Fuju's platforms keep one decoder for the life of the process and never dispose it.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">This application is not running.</exception>
+    public Imaging.IImageDecoder? ImageDecoder => Running.Platform.ImageDecoder;
+
+    /// <summary>The session of this application, which must be running.</summary>
+    private Session Running =>
+        s_session is { } session && session.App == this ? session : throw new InvalidOperationException("This application is not running.");
 
     private bool _showsInDock = true;
 

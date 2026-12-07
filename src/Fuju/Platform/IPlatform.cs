@@ -985,8 +985,9 @@ public interface IPlatform
     /// <summary>
     /// The platform's decoder of raster images, which must read at least PNG and JPEG (see
     /// <see cref="Imaging.IImageDecoder"/>), or <see langword="null"/>, the default, where the platform has none;
-    /// loading a raster image then fails. Only the image loader reads it, the first time an application loads one,
-    /// so an application that shows no image keeps none of the decoder's code.
+    /// loading a raster image then fails. Only the image loader reads it, the first time an application loads one, and
+    /// <see cref="App.ImageDecoder"/> for a platform package, so an application that shows no image keeps none of the
+    /// decoder's code.
     /// </summary>
     Imaging.IImageDecoder? ImageDecoder => null;
 
