@@ -32,12 +32,16 @@ function Finish($code) {
 }
 function Step($name) { Write-Host -NoNewline ($name.PadRight(60)) }
 function Ok($detail) { if ($detail) { Write-Host "ok  ($detail)" } else { Write-Host 'ok' } }
+# Windows PowerShell turns each line a native command writes to a redirected stderr into an error, which 'Stop' would
+# throw on: in the functions that run one, the preference is 'Continue' and the exit code alone says whether it failed.
 function Run {
+    $ErrorActionPreference = 'Continue'
     $command = $args[0]
     $rest = @($args | Select-Object -Skip 1)
     & $command @rest *>> $log
     if ($LASTEXITCODE) { Write-Host 'FAIL'; Get-Content $log -Tail 40; Write-Host 'E2E FAIL'; Finish 1 }
 }
+function Property($name) { $ErrorActionPreference = 'Continue'; dotnet msbuild Hello "-getProperty:$name" 2>> $log }
 function Check($condition) { if (-not $condition) { Write-Host 'FAIL'; Get-Content $log -Tail 40; Write-Host 'E2E FAIL'; Finish 1 } }
 
 $feed = Join-Path $root 'artifacts\package\release'
@@ -130,8 +134,8 @@ $aot = Start-Job -ArgumentList (Join-Path $aotDir 'Hello') -ScriptBlock {
 Step 'the application carries no licence of Fuju''s'
 Check ($null -eq (Get-ChildItem -Recurse -File | Where-Object { $_.Name -match '^(LICENSE|NOTICE|THIRD-PARTY)' }))
 Check ($null -eq (Get-ChildItem -Recurse -File -Exclude *.png | Select-String -SimpleMatch 'Apache'))
-Check ([string]::IsNullOrEmpty((dotnet msbuild Hello -getProperty:PackageLicenseExpression 2>> $log)))
-Check ([string]::IsNullOrEmpty((dotnet msbuild Hello -getProperty:Copyright 2>> $log)))
+Check ([string]::IsNullOrEmpty((Property PackageLicenseExpression)))
+Check ([string]::IsNullOrEmpty((Property Copyright)))
 Ok
 
 Step 'dotnet build'
