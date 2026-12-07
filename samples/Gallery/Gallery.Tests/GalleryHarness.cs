@@ -66,7 +66,6 @@ internal static class GalleryHarness
                 state.Settings.Direction = LayoutDirection.RightToLeft;
             return new GalleryShell(state);
         }, size ?? WindowSize, options);
-        ui.RunUntilIdle();
 
         // The environment is really in effect: the theme's variant, and the pane on the right in right-to-left layout.
         Fuju.Theming.ThemeVariant expected = environment switch

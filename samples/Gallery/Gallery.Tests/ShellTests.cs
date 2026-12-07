@@ -14,13 +14,11 @@ public sealed class ShellTests
         (UITest ui, AppState state) = GalleryHarness.Mount();
         using (ui)
         {
-            ui.Type(ui.FindByTestId("search"), "toggle");
-            ui.RunUntilIdle();
-            Assert.IsNotNull(ui.TryFind(n => n.TestIdentifier == "search-results"));
-            Assert.IsNotNull(ui.TryFind(n => n.TestIdentifier == "nav:toggle-switch"));
-            Assert.IsNull(ui.TryFind(n => n.TestIdentifier == "nav:table"), "a page that does not match is not listed");
+            ui.Type("search", "toggle");
+            ui.Expect("search-results").Exists();
+            ui.Expect("nav:toggle-switch").Exists();
+            ui.Expect("nav:table").IsAbsent(); // A page that does not match is not listed.
             ui.Press(Key.Enter);
-            ui.RunUntilIdle();
             Assert.AreEqual("buttons", state.CurrentPage, "the first match in navigation order (the toggle buttons on the Buttons page)");
             Assert.AreEqual("", state.Search, "opening a result clears the search");
         }
@@ -32,11 +30,9 @@ public sealed class ShellTests
         (UITest ui, AppState state) = GalleryHarness.Mount(size: new Size(400, 860));
         using (ui)
         {
-            ui.Type(ui.FindByTestId("search"), "menus");
-            ui.RunUntilIdle();
+            ui.Type("search", "menus");
             ui.AdvanceTime(TimeSpan.FromSeconds(1)); // The pane slides in.
-            ui.Click(ui.FindByTestId("nav:menus")); // Throws unless the pane with the results has opened over the page.
-            ui.RunUntilIdle();
+            ui.Click("nav:menus"); // Throws unless the pane with the results has opened over the page.
             Assert.AreEqual("menus", state.CurrentPage);
 
             Rect title = ui.FindByTestId("page-title").BoundsInWindow;
@@ -51,14 +47,13 @@ public sealed class ShellTests
         (UITest ui, AppState _) = GalleryHarness.Mount(size: new Size(400, 860));
         using (ui)
         {
-            ui.Click(ui.FindByTestId("pane-toggle"));
+            ui.Click("pane-toggle");
             ui.AdvanceTime(TimeSpan.FromSeconds(1)); // The pane slides in.
             Node page = ui.Find<PageHost>();
             for (int i = 0; i < 40; i++)
             {
                 ui.Tab();
-                for (Node? n = ui.FocusedNode; n is not null; n = n.Parent)
-                    Assert.AreNotSame(page, n, "Tab reached the page under the pane, where its tooltip shows beside nothing.");
+                ui.Expect(page).IsNotFocused(); // Not the page under the pane, where its tooltip would show beside nothing.
             }
         }
     }
@@ -70,15 +65,12 @@ public sealed class ShellTests
         using (ui)
         {
             Assert.IsTrue(ui.PressShortcut(Key.FromCodePoint('f')));
-            ui.RunUntilIdle();
-            Assert.AreEqual(ui.FindByTestId("search"), ui.FocusedNode);
+            ui.Expect("search").IsFocused();
             ui.Type("grid");
-            ui.RunUntilIdle();
             Assert.AreEqual("grid", state.Search);
             ui.Press(Key.Escape);
-            ui.RunUntilIdle();
             Assert.AreEqual("", state.Search);
-            Assert.IsNull(ui.TryFind(n => n.TestIdentifier == "search-results"));
+            ui.Expect("search-results").IsAbsent();
         }
     }
 
@@ -88,15 +80,14 @@ public sealed class ShellTests
         (UITest ui, AppState state) = GalleryHarness.Mount();
         using (ui)
         {
-            Assert.IsFalse(ui.FindByTestId("back").IsEnabled || state.CanGoBack);
-            ui.Click(ui.FindByTestId("nav:buttons"));
-            ui.Click(ui.FindByTestId("nav:slider"));
+            ui.Expect("back").IsDisabled();
+            Assert.IsFalse(state.CanGoBack);
+            ui.Click("nav:buttons");
+            ui.Click("nav:slider");
             Assert.AreEqual("slider", state.CurrentPage);
-            ui.Click(ui.FindByTestId("back"));
-            ui.RunUntilIdle();
+            ui.Click("back");
             Assert.AreEqual("buttons", state.CurrentPage);
-            ui.Click(ui.FindByTestId("back"));
-            ui.RunUntilIdle();
+            ui.Click("back");
             Assert.AreEqual("home", state.CurrentPage);
             Assert.IsFalse(state.CanGoBack);
         }
@@ -110,17 +101,17 @@ public sealed class ShellTests
         {
             Node pane = ui.FindByTestId("navigation");
             Assert.AreEqual(GalleryTokens.PaneWidth, UITest.BoundsOf(pane).Width, 0.5f);
-            ui.Click(ui.FindByTestId("pane-toggle"));
+            ui.Click("pane-toggle");
             ui.AdvanceTime(TimeSpan.FromMilliseconds(48));
             float midway = UITest.BoundsOf(pane).Width;
             Assert.IsTrue(midway < GalleryTokens.PaneWidth - 1 && midway > GalleryTokens.CompactPaneWidth + 1, "the width moves through the frames: " + midway);
             ui.RunAnimations();
             Assert.AreEqual(GalleryTokens.CompactPaneWidth, UITest.BoundsOf(pane).Width, 0.5f);
             Assert.IsFalse(state.Settings.PaneOpen);
-            Assert.IsFalse(ui.FindByTestId("nav:buttons").Children[0].Children[1].IsVisible, "titles hide in the compact pane");
+            ui.Expect(ui.Within("nav:buttons").FindByText("Buttons")).IsHidden(); // Titles hide in the compact pane.
             foreach (string problem in GalleryHarness.LayoutProblems(ui, pane))
                 Assert.Fail(problem);
-            ui.Click(ui.FindByTestId("pane-toggle"));
+            ui.Click("pane-toggle");
             ui.RunAnimations();
             Assert.AreEqual(GalleryTokens.PaneWidth, UITest.BoundsOf(pane).Width, 0.5f);
         }
@@ -135,13 +126,9 @@ public sealed class ShellTests
         {
             state.Navigate("settings");
             ui.RunUntilIdle();
-            Node theme = ui.FindByTestId("settings-theme");
-            ui.Click(ui.FindAll(n => n.Parent is not null && Inside(n, theme) && n is TextNode t && t.Content == "Dark")[0]);
-            ui.RunUntilIdle();
+            ui.Select("settings-theme", "Dark");
             Assert.AreEqual(ThemeVariant.Dark, ui.Theme.Variant);
-            Node direction = ui.FindByTestId("settings-direction");
-            ui.Click(ui.FindAll(n => Inside(n, direction) && n is TextNode t && t.Content == "Right to left")[0]);
-            ui.RunUntilIdle();
+            ui.Select("settings-direction", "Right to left");
             Assert.IsGreaterThan(UITest.BoundsOf(ui.FindByTestId("page-host")).X, UITest.BoundsOf(ui.FindByTestId("navigation")).X, "the pane moves to the right");
             Assert.AreEqual(LayoutDirection.RightToLeft, ui.Host.AppWindow.Direction, "the setting is the window's direction");
             stored = new Dictionary<string, string>(ui.Platform.Settings); // What the system would keep between runs.
@@ -175,7 +162,7 @@ public sealed class ShellTests
             Assert.IsFalse(pane.IsPillAnimating);
             Assert.AreEqual(16f, initial.Height, 0.05f);
 
-            ui.Click(ui.FindByTestId("nav:slider"));
+            ui.Click("nav:slider");
             ui.AdvanceTime(TimeSpan.FromMilliseconds(96));
             Assert.IsTrue(pane.IsPillAnimating, "pill should animate downward");
             Rect stretchedDown = pane.CurrentPillRect!.Value;
@@ -188,7 +175,7 @@ public sealed class ShellTests
             Assert.AreEqual(16f, settledDown.Height, 0.05f);
             Assert.IsTrue(settledDown.Y > initial.Y);
 
-            ui.Click(ui.FindByTestId("nav:buttons"));
+            ui.Click("nav:buttons");
             ui.AdvanceTime(TimeSpan.FromMilliseconds(96));
             Assert.IsTrue(pane.IsPillAnimating, "pill should animate upward");
             Rect stretchedUp = pane.CurrentPillRect!.Value;
@@ -213,7 +200,7 @@ public sealed class ShellTests
             NavigationPane pane = ui.Find<NavigationPane>();
             Rect initial = pane.CurrentPillRect!.Value;
 
-            ui.Click(ui.FindByTestId("nav:slider"));
+            ui.Click("nav:slider");
             Assert.IsFalse(pane.IsPillAnimating, "reduced motion must snap pill immediately");
             Rect snapped = pane.CurrentPillRect!.Value;
             Assert.AreEqual(16f, snapped.Height, 0.05f);
@@ -224,7 +211,7 @@ public sealed class ShellTests
             Point pillEdge = new(center.X - buttons.Bounds.Width * 0.5f + 1.5f, center.Y);
             Node? hit = ui.Host.HitTest(pillEdge);
             Assert.IsNotNull(hit);
-            Assert.IsTrue(Inside(hit, buttons), "zero-size pill overlay must not intercept pointer hits");
+            Assert.IsTrue(buttons.IsAncestorOrSelf(hit), "zero-size pill overlay must not intercept pointer hits");
 
             ui.Click(buttons);
             Assert.AreEqual("buttons", state.CurrentPage);
@@ -239,7 +226,7 @@ public sealed class ShellTests
         {
             NavigationPane pane = ui.Find<NavigationPane>();
             Node nav = ui.FindByTestId("navigation");
-            ScrollViewNode scroll = (ScrollViewNode)ui.FindAll(n => Inside(n, nav) && n is ScrollViewNode)[0];
+            ScrollViewNode scroll = ui.Within(nav).FindAll<ScrollViewNode>()[0];
             Assert.IsGreaterThan(100f, scroll.MaxScrollOffset.Y, "navigation pane should overflow vertically");
 
             // Start an animation downward, then scroll the pane up mid-flight.
@@ -268,16 +255,5 @@ public sealed class ShellTests
             Rect shifted = pane.CurrentPillRect!.Value;
             Assert.AreEqual(settled.Y + 40f, shifted.Y, 0.05f, "at-rest scroll shifts pill identically");
         }
-    }
-
-    private static bool Inside(Node node, Node ancestor)
-    {
-        for (Node? n = node; n is not null; n = n.Parent)
-        {
-            if (n == ancestor)
-                return true;
-        }
-
-        return false;
     }
 }

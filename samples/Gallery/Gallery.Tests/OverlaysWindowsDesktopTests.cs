@@ -25,13 +25,11 @@ public sealed class OverlaysWindowsDesktopTests
         (UITest ui, _) = Open("dialog");
         using (ui)
         {
-            ui.Click(ui.FindByTestId("dialog-shorthand-open"));
+            ui.Click("dialog-shorthand-open");
             ui.Press(Key.Escape);
-            ui.RunUntilIdle();
             ui.AdvanceTime(TimeSpan.FromMilliseconds(500));
             Fuju.Accessibility.AccessibleElement button = ui.AccessibleElementOf(ui.FindByTestId("dialog-full-open"))!;
             Assert.IsTrue(ui.PerformAccessibilityAction(button, Fuju.Accessibility.SemanticAction.Click));
-            ui.RunUntilIdle();
             Assert.IsNotNull(ui.TryFind(n => n is TextNode t && t.Content == "Install the update?"));
         }
     }

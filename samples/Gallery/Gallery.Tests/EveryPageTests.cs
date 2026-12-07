@@ -111,7 +111,6 @@ public sealed class EveryPageTests
                                 for (int wait = 1; ; wait++)
                                 {
                                     ui.AdvanceTime(TimeSpan.FromMilliseconds(Toast.DefaultDurationMilliseconds));
-                                    ui.RunUntilIdle();
                                     GalleryHarness.Reveal(ui, node);
                                     try
                                     {
@@ -125,11 +124,9 @@ public sealed class EveryPageTests
                             }
 
                             clicked++;
-                            ui.RunUntilIdle();
                             ui.AdvanceTime(TimeSpan.FromMilliseconds(350)); // As a user waits for what the click animates (Expand/Collapse up to 333 ms).
                             // Close whatever the click opened, and come back if it navigated.
                             ui.Press(Key.Escape);
-                            ui.RunUntilIdle();
                             if (state.CurrentPage != page.Id)
                                 GalleryHarness.Show(ui, state, page.Id);
                         }

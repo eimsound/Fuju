@@ -27,10 +27,7 @@ public sealed class ExampleSourceTests
         using (ui)
         {
             GalleryHarness.Show(ui, state, "svg");
-            Node copy = ui.Within("svg-text").FindByTestId("code-copy");
-            GalleryHarness.Reveal(ui, copy);
-            ui.Click(copy);
-            ui.RunUntilIdle();
+            ui.Click("code-copy:svg-text");
 
             Assert.AreEqual(SvgPage.FromText.SourceCode, ui.Platform.TestClipboard.Text);
         }

@@ -16,18 +16,12 @@ public sealed class ApplicationTests
             Assert.AreEqual(new Point(6, 9), ui.Window.Options.WindowButtonsOffset, "macOS: the traffic lights centred in the 48-point title bar");
 
             // The copy button of a code sample reaches its window's clipboard from a plain click.
-            Node copy = ui.FindAll(n => n.TestIdentifier == "code-copy")[0];
-            GalleryHarness.Reveal(ui, copy);
-            ui.Click(copy);
-            ui.RunUntilIdle();
+            ui.Click("code-copy:windows-second");
             StringAssert.Contains(ui.Platform.TestClipboard.Text, "class Second");
 
             app.State.Navigate("settings");
             ui.RunUntilIdle();
-            Node quit = ui.FindByTestId("settings-quit");
-            GalleryHarness.Reveal(ui, quit);
-            ui.Click(quit);
-            ui.RunUntilIdle();
+            ui.Click("settings-quit");
             Assert.IsTrue(ui.Platform.QuitRequested, "Quit the gallery ends the application");
         }, new TestOptions { Settings = new() { ["lastPage"] = "windows" } });
     }
