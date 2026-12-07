@@ -39,7 +39,8 @@ example; a test fails when a page and its source differ.
 
 ## Shipping
 
-15. [Testing](testing.md): `Fuju.Testing`, mounting components without a window, input, time and pixels.
+15. [Testing](testing.md): `Fuju.Testing`, mounting components without a window, acting by test identifier and
+    intent, expectations, audits, time and pixels.
 16. [Publishing and size](publishing.md): Native AOT, packaging per system, release optimisation, what each
     feature costs and how to keep an application small.
 17. [Hot Reload](hot-reload.md): what survives an edit and what does not.

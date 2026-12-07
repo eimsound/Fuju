@@ -12,10 +12,10 @@ public sealed class CounterTests
     {
         using var ui = UITest.Mount(() => new Counter());
 
-        ui.Click(ui.FindByTestId("increment"));
-        ui.Click(ui.FindByText("+"));
+        ui.Click("increment");                  // by the test identifier the component gave the button
+        ui.Click(ui.FindByText("+"));           // or by what it shows
 
-        Assert.AreEqual("Clicked 2 times", ui.FindByTestId<TextNode>("count").Content);
+        ui.Expect("count").HasText("Clicked 2 times");
     }
 
     [TestMethod]
@@ -24,7 +24,7 @@ public sealed class CounterTests
         UITest.Run(new CounterApp(), ui =>
         {
             ui.Click(ui.FindByText("-"));
-            Assert.AreEqual(-1, ui.Find<Counter>().Count);
+            ui.Expect("count").HasText("Clicked -1 times");
         });
     }
 }

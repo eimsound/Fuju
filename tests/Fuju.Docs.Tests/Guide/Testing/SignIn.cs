@@ -11,7 +11,7 @@ public sealed partial class SignIn : Component
 
     protected override Node Build() =>
         Column(
-            TextField(() => User, v => User = v).TestId("user"),
+            TextField(() => User, v => User = v).AccessibleName("User name").TestId("user"),
             Button("Sign in", () => IsSignedIn = User.Length > 0).TestId("sign-in"),
             Show(() => IsSignedIn,
                 () => Text(() => $"Welcome, {User}").TestId("welcome")
@@ -53,14 +53,14 @@ public sealed class ReminderApp(TimeProvider clock) : App
 // A long list of messages, each a card with the same buttons: "Delete" is not unique in the window, only in a card.
 public sealed partial class Mailbox : Component
 {
-    public StateList<string> Subjects { get; } = [.. Enumerable.Range(1, 30).Select(i => "Message " + i)];
+    public StateList<int> Messages { get; } = [.. Enumerable.Range(1, 30)];
 
     protected override Node Build() =>
         ScrollView(
             Column(
-                For(() => Subjects, s => s, subject =>
-                    Row(Text(subject).Grow(), Button("Delete", () => Subjects.Remove(subject)))
-                        .Gap(8).Padding(8).TestId(subject))
+                For(() => Messages, id => id, id =>
+                    Row(Text($"Message {id}").Grow(), Button("Delete", () => Messages.Remove(id)))
+                        .Gap(8).Padding(8).TestId($"message:{id}"))
             ).Gap(4)
         ).Height(200);
 }
@@ -72,6 +72,53 @@ public sealed partial class ColourPicker : Component
     [State] public partial string Colour { get; set; } = "Red";
 
     protected override Node Build() =>
-        ComboBox(() => Colour, v => Colour = v, ["Red", "Green", "Blue", "Grey"]).TestId("colour");
+        ComboBox(() => Colour, v => Colour = v, ["Red", "Green", "Blue", "Grey"])
+            .AccessibleName("Colour").TestId("colour");
 }
 // endsnippet: picker
+
+// snippet: preferences
+// Where the application keeps what the user saved: outside the window, so a test reads it from here.
+public sealed class PreferenceStore
+{
+    public string Email { get; set; } = "";
+    public bool Newsletter { get; set; }
+    public string Language { get; set; } = "English";
+    public double FontSize { get; set; } = 14;
+}
+
+public sealed partial class Preferences(PreferenceStore store) : Component
+{
+    [State] public partial string Email { get; set; } = store.Email;
+    [State] public partial bool Newsletter { get; set; } = store.Newsletter;
+    [State] public partial string? Language { get; set; } = store.Language;
+    [State] public partial double FontSize { get; set; } = store.FontSize;
+    [State] public partial int Theme { get; set; }
+    [State] public partial bool IsSaved { get; set; }
+
+    private bool IsEmailValid => Email.Contains('@');
+
+    protected override Node Build() =>
+        Column(
+            TextField(() => Email, v => Email = v).Header("Email").TestId("email")
+                .Validation(() => Email.Length == 0 || IsEmailValid ? Validation.None : Validation.Error("Enter an email address")),
+            ToggleSwitch("Newsletter", () => Newsletter, v => Newsletter = v).TestId("newsletter"),
+            ComboBox(() => Language, v => Language = v, ["English", "French", "German"])
+                .AccessibleName("Language").TestId("language"),
+            NumberBox(() => FontSize, v => FontSize = v, minimum: 8, maximum: 32)
+                .AccessibleName("Font size").TestId("font-size"),
+            RadioButtons(() => Theme, v => Theme = v, "System", "Light", "Dark").AccessibleName("Theme").TestId("theme"),
+            AccentButton("Save", Save).Enabled(() => IsEmailValid).TestId("save"),
+            Show(() => IsSaved, () => Text("Saved"))
+        ).Padding(16).Gap(8);
+
+    private void Save()
+    {
+        store.Email = Email;
+        store.Newsletter = Newsletter;
+        store.Language = Language ?? "";
+        store.FontSize = FontSize;
+        IsSaved = true;
+    }
+}
+// endsnippet: preferences

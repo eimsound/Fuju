@@ -1,10 +1,12 @@
 // snippet: usings
 using Fuju;
+using Fuju.Accessibility;
 using Fuju.Graphics;
 using Fuju.Platform;
 using Fuju.Testing;
 using Fuju.Theming;
 // endsnippet: usings
+using static Fuju.UI;
 
 namespace Testing.Tests;
 
@@ -17,10 +19,10 @@ public sealed class SignInTests
     {
         using var ui = UITest.Mount(() => new SignIn());
 
-        ui.Type(ui.FindByTestId("user"), "Ada");
-        ui.Click(ui.FindByText("Sign in"));
+        ui.Type("user", "Ada");
+        ui.Click("sign-in");
 
-        Assert.AreEqual("Welcome, Ada", ui.FindByTestId<TextNode>("welcome").Content);
+        ui.Expect("welcome").HasText("Welcome, Ada");
     }
     // endsnippet: mount
 
@@ -31,12 +33,109 @@ public sealed class SignInTests
         UITest.Run(new SignInApp(), ui =>
         {
             Assert.AreEqual(new Size(320, 200), ui.Size);
-            ui.Type(ui.FindByTestId("user"), "Ada");
-            ui.Click(ui.FindByTestId("sign-in"));
+            ui.Type("user", "Ada");
+            ui.Click("sign-in");
             Assert.IsTrue(ui.Find<SignIn>().IsSignedIn);
         });
     }
     // endsnippet: run
+
+    // snippet: expect
+    [TestMethod]
+    public void TheFormSaysWhatItAccepts()
+    {
+        using var ui = UITest.Mount(() => new Preferences(new PreferenceStore()), new Size(360, 640));
+
+        ui.Expect("save").IsVisible().IsDisabled();
+        ui.ExpectText("Saved").IsAbsent();
+        ui.Expect("newsletter").IsUnchecked().HasName("Newsletter");
+        ui.Expect("language").HasValue("English").IsCollapsed();
+        ui.Expect("font-size").HasValue(14);
+        ui.Expect("theme").HasSelected("System");
+
+        ui.Type("email", "ada");
+        ui.Expect("email").IsFocused().IsInvalid();
+        ui.Expect("save").IsDisabled();
+
+        ui.Type("email", "@example.com");
+        ui.Expect("email").IsValid().HasText("ada@example.com");
+        ui.Expect("save").IsEnabled();
+    }
+    // endsnippet: expect
+
+    [TestMethod]
+    public void AFailedExpectationSaysWhatIsThere()
+    {
+        using var ui = UITest.Mount(() => new SignIn());
+        ui.Type("user", "Ada");
+        ui.Click("sign-in");
+
+        // snippet: expect-fails
+        var error = Assert.ThrowsExactly<UITestException>(() => ui.Expect("welcome").HasText("Welcome, Grace"));
+        StringAssert.StartsWith(error.Message, """
+            Expected "welcome" to have the text "Welcome, Grace", but it has "Welcome, Ada".
+            Where: TextNode "welcome"
+            """);
+        // endsnippet: expect-fails
+    }
+
+    // snippet: intent
+    [TestMethod]
+    public void SavingKeepsWhatTheUserChose()
+    {
+        var store = new PreferenceStore();
+        using var ui = UITest.Mount(() => new Preferences(store), new Size(360, 640));
+
+        ui.Fill("email", "ada@example.com");
+        ui.Check("newsletter");
+        ui.Select("language", "French");
+        ui.SetValue("font-size", 18);
+        ui.Select("theme", "Dark");
+        ui.Click("save");
+
+        ui.Expect("newsletter").IsChecked();
+        ui.Expect("language").HasValue("French");
+        ui.Expect("theme").HasSelected("Dark");
+        ui.ExpectText("Saved").IsVisible();
+        Assert.AreEqual("ada@example.com", store.Email);   // what the application did beyond the window
+        Assert.IsTrue(store.Newsletter);
+        Assert.AreEqual("French", store.Language);
+        Assert.AreEqual(18, store.FontSize);
+    }
+    // endsnippet: intent
+
+    // snippet: audit
+    [TestMethod]
+    public void EveryScreenPassesItsAudit()
+    {
+        using (var ui = UITest.Mount(() => new SignIn()))
+        {
+            ui.Audit();
+            ui.Type("user", "Ada");
+            ui.Click("sign-in");
+            ui.Audit();                                     // the screen after signing in, with the greeting
+        }
+
+        using (var ui = UITest.Mount(() => new Preferences(new PreferenceStore()), new Size(360, 640)))
+            ui.Audit();
+    }
+    // endsnippet: audit
+
+    [TestMethod]
+    public void AnAuditNamesWhatFails()
+    {
+        // snippet: audit-fails
+        using var ui = UITest.Mount(() => Column(
+            TextField(),                                    // no header, no accessible name
+            Button("Delete", () => { }).TestId("delete"),
+            Button("Delete all", () => { }).TestId("delete")));
+
+        var error = Assert.ThrowsExactly<UITestException>(ui.Audit);
+        StringAssert.StartsWith(error.Message, "The window fails its audit in 2 places:");
+        StringAssert.Contains(error.Message, "The test identifier \"delete\" is on 2 nodes:");
+        StringAssert.Contains(error.Message, "TextInput, the node TextEditorNode has no name a screen reader can say");
+        // endsnippet: audit-fails
+    }
 
     [TestMethod]
     public void FindingNodes()
@@ -45,6 +144,8 @@ public sealed class SignInTests
 
         // snippet: find
         Node button = ui.FindByTestId("sign-in");                           // by test identifier
+        Node field = ui.FindByLabel("User name");                           // by the name a screen reader says
+        Node same = ui.FindByRole(SemanticRole.Button, "Sign in");          // by role and name
         TextNode label = ui.FindByText("Sign in");                          // by exact text
         SignIn form = ui.Find<SignIn>();                                    // by type: the one node of it
         List<TextEditorNode> fields = ui.FindAll<TextEditorNode>();         // every node of a type
@@ -52,6 +153,8 @@ public sealed class SignInTests
         Rect bounds = UITest.BoundsOf(button);                              // where it is, in window coordinates
         // endsnippet: find
 
+        Assert.AreSame(ui.FindByTestId("user"), field);
+        Assert.AreSame(button, same);
         Assert.AreEqual(label.Parent, button);
         Assert.IsFalse(form.IsSignedIn);
         Assert.HasCount(1, fields);
@@ -77,10 +180,11 @@ public sealed class SignInTests
         using var ui = UITest.Mount(() => new Mailbox());
 
         // Out of view below the fold: the click scrolls it in first, as a person would.
-        ui.Click(ui.Within("Message 25").FindByText("Delete"));
+        ui.Click(ui.Within("message:25").FindByRole(SemanticRole.Button, "Delete"));
 
-        Assert.HasCount(29, ui.Find<Mailbox>().Subjects);
-        Assert.IsNull(ui.TryFind(n => n.TestIdentifier == "Message 25"));
+        ui.Expect("message:25").IsAbsent();
+        ui.Expect("message:26").IsVisible();
+        Assert.HasCount(29, ui.Find<Mailbox>().Messages);
     }
     // endsnippet: within
 
@@ -92,7 +196,7 @@ public sealed class SignInTests
         // snippet: ambiguous
         var error = Assert.ThrowsExactly<UITestException>(() => ui.FindByText("Delete"));
         StringAssert.StartsWith(error.Message, "30 nodes with the text \"Delete\" were found, not one:");
-        StringAssert.Contains(error.Message, "TextNode \"Delete\" in RowLayout \"Message 1\"");
+        StringAssert.Contains(error.Message, "TextNode \"Delete\" in RowLayout \"message:1\"");
         // endsnippet: ambiguous
     }
 
@@ -101,13 +205,12 @@ public sealed class SignInTests
     public void TheButtonTakesItsHoverColour()
     {
         using var ui = UITest.Mount(() => new SignIn());
-        Node button = ui.FindByTestId("sign-in");
-        Assert.AreEqual(ui.Theme.Get(FluentColors.ControlFillColorDefault), button.ResolvedColors.Background);
+        ui.Expect("sign-in").HasBackground(FluentColors.ControlFillColorDefault);
 
-        ui.Hover(button);
+        ui.Hover("sign-in");
         ui.RunAnimations();
-        Assert.AreEqual(ui.Theme.Get(FluentColors.ControlFillColorSecondary), button.ResolvedColors.Background);
-        Assert.AreEqual(ui.Theme.Get(FluentColors.TextFillColorPrimary), ui.FindByText("Sign in").ResolvedColors.Foreground);
+        ui.Expect("sign-in").HasBackground(FluentColors.ControlFillColorSecondary);
+        ui.Expect(ui.FindByText("Sign in")).HasForeground(FluentColors.TextFillColorPrimary);
     }
     // endsnippet: colours
 
@@ -117,10 +220,10 @@ public sealed class SignInTests
     {
         using var ui = UITest.Mount(() => new ColourPicker());
 
-        ui.Focus(ui.FindByTestId("colour"));
+        ui.Focus("colour");
         ui.Type("gre");                  // key presses: the combo box searches by them, as on a keyboard
 
-        Assert.AreEqual("Green", ui.Find<ColourPicker>().Colour);
+        ui.Expect("colour").HasValue("Green");
     }
     // endsnippet: type-ahead
 
@@ -130,13 +233,13 @@ public sealed class SignInTests
     {
         using var ui = UITest.Mount(() => new SignIn());
 
-        ui.Focus(ui.FindByTestId("user"));
+        ui.Focus("user");
         ui.Type("Ada");
         ui.Tab();                        // focus moves to the button
         ui.Press(Key.Space);             // and Space clicks it
 
-        Assert.IsTrue(ui.Find<SignIn>().IsSignedIn);
-        Assert.AreSame(ui.FindByTestId("sign-in"), ui.FocusedNode);
+        ui.Expect("welcome").HasText("Welcome, Ada");
+        ui.Expect("sign-in").IsFocused();
     }
     // endsnippet: keyboard
 
@@ -148,10 +251,10 @@ public sealed class SignInTests
 
         ui.Click(ui.FindByText("Remind me in 5 s"));
         ui.AdvanceTime(TimeSpan.FromSeconds(4));
-        Assert.IsFalse(ui.FindByTestId("due").IsVisible);
+        ui.Expect("due").IsHidden();
 
         ui.AdvanceTime(TimeSpan.FromSeconds(1));
-        Assert.IsTrue(ui.FindByTestId("due").IsVisible);
+        ui.Expect("due").IsVisible();
     }
     // endsnippet: time
 
@@ -164,7 +267,7 @@ public sealed class SignInTests
         {
             ui.Click(ui.FindByText("Remind me in 5 s"));
             ui.AdvanceTime(TimeSpan.FromSeconds(5)); // moves ui.Time, which is time
-            Assert.IsTrue(ui.FindByTestId("due").IsVisible);
+            ui.Expect("due").IsVisible();
         }, new TestOptions { Time = time });
     }
     // endsnippet: time-run
@@ -174,16 +277,16 @@ public sealed class SignInTests
     public void TheGreetingFadesOutWhenItGoes()
     {
         using var ui = UITest.Mount(() => new SignIn());
-        ui.Type(ui.FindByTestId("user"), "Ada");
-        ui.Click(ui.FindByText("Sign in"));
+        ui.Type("user", "Ada");
+        ui.Click("sign-in");
         Node welcome = ui.FindByTestId("welcome");
 
-        ui.Find<SignIn>().IsSignedIn = false;
+        ui.Find<SignIn>().IsSignedIn = false;           // state written directly: run the window before reading a node
         ui.RunUntilIdle();
         Assert.IsTrue(welcome.IsExiting, "time stands still: the exit waits for the test");
 
         TimeSpan took = ui.RunAnimations();
-        Assert.IsNull(ui.TryFind(n => n == welcome));
+        ui.Expect("welcome").IsAbsent();
         Assert.AreEqual(TimeSpan.FromMilliseconds(176), took); // 167 ms, in frames of 16 ms
     }
     // endsnippet: animation
@@ -199,6 +302,7 @@ public sealed class SignInTests
         new Thread(() => names.Send("Grace")).Start();
 
         ui.RunUntil(() => form.User == "Grace"); // RunUntilIdle would not wait for this thread
+        ui.Expect("user").HasText("Grace");
     }
     // endsnippet: async
 
@@ -244,7 +348,7 @@ public sealed class SignInTests
     public void TheFormLooksAsBefore()
     {
         using var ui = UITest.Mount(() => new SignIn(), new Size(240, 140));
-        ui.Type(ui.FindByTestId("user"), "Ada");
+        ui.Type("user", "Ada");
 
         ui.AssertMatchesReference("sign-in");          // References/sign-in.png next to this file
     }

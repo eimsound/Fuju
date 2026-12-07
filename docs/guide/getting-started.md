@@ -220,9 +220,10 @@ code behaves the same in both.
 ## Testing it
 
 `Fuju.Testing` mounts a component in a window that is never shown, with a software renderer and a text system
-that draw the same pixels on every machine, and lets a test click, type and read nodes:
+that draw the same pixels on every machine, and lets a test act as a user does and say what the window should
+then show:
 
-The template's `Hello.Tests/CounterTests.cs` is much like this (it also checks one pixel of a captured image):
+The template's `Hello.Tests/CounterTests.cs` is much like this (it also audits the window and checks one pixel of a captured image):
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/GettingStarted/CounterTests.cs#test -->
 ```csharp
@@ -239,10 +240,10 @@ public sealed class CounterTests
     {
         using var ui = UITest.Mount(() => new Counter());
 
-        ui.Click(ui.FindByTestId("increment"));
-        ui.Click(ui.FindByText("+"));
+        ui.Click("increment");                  // by the test identifier the component gave the button
+        ui.Click(ui.FindByText("+"));           // or by what it shows
 
-        Assert.AreEqual("Clicked 2 times", ui.FindByTestId<TextNode>("count").Content);
+        ui.Expect("count").HasText("Clicked 2 times");
     }
 
     [TestMethod]
@@ -251,7 +252,7 @@ public sealed class CounterTests
         UITest.Run(new CounterApp(), ui =>
         {
             ui.Click(ui.FindByText("-"));
-            Assert.AreEqual(-1, ui.Find<Counter>().Count);
+            ui.Expect("count").HasText("Clicked -1 times");
         });
     }
 }

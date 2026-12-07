@@ -1,8 +1,8 @@
 # Testing
 
 `Fuju.Testing` is the library for testing a Fuju application. It mounts a component, a window or the whole
-application on a platform that opens no operating system window, drives it as a user would, controls time and
-asynchronous work, and captures what is drawn as pixels. Tests run anywhere `dotnet test` runs, with any test
+application on a platform that opens no operating system window, drives it as a user would, checks what the window
+shows with expectations, controls time and asynchronous work, and captures what is drawn as pixels. Tests run anywhere `dotnet test` runs, with any test
 framework, and inside a Native AOT executable. This page assumes you have created an application from the
 template, as in [Getting started](getting-started.md), and know [components and state](state.md).
 
@@ -50,7 +50,10 @@ template, as in [Getting started](getting-started.md), and know [components and 
   (`SetTargetFramework`); the web one has no `PublishAot` and sets `FujuNativeRequired` to `false`, since the
   application it tests is built for the browser.
 
-The examples on this page test this component and application:
+## A test: mount, act, expect
+
+Every test has the same shape: mount what is tested, act on it as a user would, and say what the window should then
+show. The examples on this page test this component and application:
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Testing/SignIn.cs#component -->
 ```csharp
@@ -61,7 +64,7 @@ public sealed partial class SignIn : Component
 
     protected override Node Build() =>
         Column(
-            TextField(() => User, v => User = v).TestId("user"),
+            TextField(() => User, v => User = v).AccessibleName("User name").TestId("user"),
             Button("Sign in", () => IsSignedIn = User.Length > 0).TestId("sign-in"),
             Show(() => IsSignedIn,
                 () => Text(() => $"Welcome, {User}").TestId("welcome")
@@ -77,12 +80,14 @@ public sealed class SignInApp : App
 <!-- endsnippet -->
 
 and use these namespaces: `Fuju` for nodes, components and keys (`Key`, `NamedKey`, `KeyModifiers`), `Fuju.Testing`
-for `UITest`, `Fuju.Platform` for the system appearance a test sets, `Fuju.Graphics` and `Fuju.Theming` for colours
-and themes in pixel checks. The template's test file has the first three; this page's tests use all five:
+for `UITest`, `Fuju.Accessibility` for the roles a test finds controls by, `Fuju.Platform` for the system appearance
+a test sets, `Fuju.Graphics` and `Fuju.Theming` for colours and themes. The template's test file has `Fuju` and
+`Fuju.Testing`; this page's tests use all six:
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Testing/SignInTests.cs#usings -->
 ```csharp
 using Fuju;
+using Fuju.Accessibility;
 using Fuju.Graphics;
 using Fuju.Platform;
 using Fuju.Testing;
@@ -90,9 +95,7 @@ using Fuju.Theming;
 ```
 <!-- endsnippet -->
 
-## Mounting
-
-`UITest.Mount` opens a window on a component and returns a `UITest`, the handle every other call goes through:
+The test:
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Testing/SignInTests.cs#mount -->
 ```csharp
@@ -101,17 +104,24 @@ public void SigningInGreetsTheUser()
 {
     using var ui = UITest.Mount(() => new SignIn());
 
-    ui.Type(ui.FindByTestId("user"), "Ada");
-    ui.Click(ui.FindByText("Sign in"));
+    ui.Type("user", "Ada");
+    ui.Click("sign-in");
 
-    Assert.AreEqual("Welcome, Ada", ui.FindByTestId<TextNode>("welcome").Content);
+    ui.Expect("welcome").HasText("Welcome, Ada");
 }
 ```
 <!-- endsnippet -->
 
-- `Mount(() => new SignIn())` opens a window of the default size; `Mount(content, new Size(w, h))` chooses the size,
-  and `Mount(window)` takes a `Window` as an application's `MainWindow` returns it. Each takes `TestOptions` as a last
-  argument ([below](#options)).
+- **Mount.** `UITest.Mount` opens a window on a component and returns a `UITest`, the handle every other call goes
+  through. `Mount(() => new SignIn())` opens a window of the default size; `Mount(content, new Size(w, h))` chooses
+  the size, and `Mount(window)` takes a `Window` as an application's `MainWindow` returns it. Each takes
+  `TestOptions` as a last argument ([below](#options)).
+- **Act.** `Type("user", "Ada")` and `Click("sign-in")` name a node by its test identifier, the `.TestId(...)` the
+  component gives it, and act on it as a user would ([Acting](#acting)). Each action runs the window until it is
+  idle before it returns.
+- **Expect.** `ui.Expect("welcome")` is what the test expects of the node with that identifier, and `HasText` checks
+  one thing about it ([Expectations](#expectations)). A failed expectation throws a `UITestException`, which every
+  test framework counts as a failed test.
 - Dispose the `UITest` (`using var`): that closes the window and tears the tree down. Tests that use `UITest` run one
   at a time, even when the test framework runs tests in parallel, because the framework has one UI thread per
   process; mounting waits until the previous test has been disposed.
@@ -128,8 +138,8 @@ public void TheApplicationOpensOnTheSignInForm()
     UITest.Run(new SignInApp(), ui =>
     {
         Assert.AreEqual(new Size(320, 200), ui.Size);
-        ui.Type(ui.FindByTestId("user"), "Ada");
-        ui.Click(ui.FindByTestId("sign-in"));
+        ui.Type("user", "Ada");
+        ui.Click("sign-in");
         Assert.IsTrue(ui.Find<SignIn>().IsSignedIn);
     });
 }
@@ -144,11 +154,179 @@ asynchronous error is rethrown from the call that ran it (a `Click`, `RunUntilId
 from another thread throws there as it would in the application. Like the application's, the check exists only in
 Debug builds; the Native AOT test executable is a Release build and does not check.
 
+## Expectations
+
+`ui.Expect(testId)` returns an `Expectation`, whose members each check one thing about the node when they are called
+and return the expectation, so several chain. This form has a control of each common kind:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Testing/SignIn.cs#preferences -->
+```csharp
+// Where the application keeps what the user saved: outside the window, so a test reads it from here.
+public sealed class PreferenceStore
+{
+    public string Email { get; set; } = "";
+    public bool Newsletter { get; set; }
+    public string Language { get; set; } = "English";
+    public double FontSize { get; set; } = 14;
+}
+
+public sealed partial class Preferences(PreferenceStore store) : Component
+{
+    [State] public partial string Email { get; set; } = store.Email;
+    [State] public partial bool Newsletter { get; set; } = store.Newsletter;
+    [State] public partial string? Language { get; set; } = store.Language;
+    [State] public partial double FontSize { get; set; } = store.FontSize;
+    [State] public partial int Theme { get; set; }
+    [State] public partial bool IsSaved { get; set; }
+
+    private bool IsEmailValid => Email.Contains('@');
+
+    protected override Node Build() =>
+        Column(
+            TextField(() => Email, v => Email = v).Header("Email").TestId("email")
+                .Validation(() => Email.Length == 0 || IsEmailValid ? Validation.None : Validation.Error("Enter an email address")),
+            ToggleSwitch("Newsletter", () => Newsletter, v => Newsletter = v).TestId("newsletter"),
+            ComboBox(() => Language, v => Language = v, ["English", "French", "German"])
+                .AccessibleName("Language").TestId("language"),
+            NumberBox(() => FontSize, v => FontSize = v, minimum: 8, maximum: 32)
+                .AccessibleName("Font size").TestId("font-size"),
+            RadioButtons(() => Theme, v => Theme = v, "System", "Light", "Dark").AccessibleName("Theme").TestId("theme"),
+            AccentButton("Save", Save).Enabled(() => IsEmailValid).TestId("save"),
+            Show(() => IsSaved, () => Text("Saved"))
+        ).Padding(16).Gap(8);
+
+    private void Save()
+    {
+        store.Email = Email;
+        store.Newsletter = Newsletter;
+        store.Language = Language ?? "";
+        store.FontSize = FontSize;
+        IsSaved = true;
+    }
+}
+```
+<!-- endsnippet -->
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Testing/SignInTests.cs#expect -->
+```csharp
+[TestMethod]
+public void TheFormSaysWhatItAccepts()
+{
+    using var ui = UITest.Mount(() => new Preferences(new PreferenceStore()), new Size(360, 640));
+
+    ui.Expect("save").IsVisible().IsDisabled();
+    ui.ExpectText("Saved").IsAbsent();
+    ui.Expect("newsletter").IsUnchecked().HasName("Newsletter");
+    ui.Expect("language").HasValue("English").IsCollapsed();
+    ui.Expect("font-size").HasValue(14);
+    ui.Expect("theme").HasSelected("System");
+
+    ui.Type("email", "ada");
+    ui.Expect("email").IsFocused().IsInvalid();
+    ui.Expect("save").IsDisabled();
+
+    ui.Type("email", "@example.com");
+    ui.Expect("email").IsValid().HasText("ada@example.com");
+    ui.Expect("save").IsEnabled();
+}
+```
+<!-- endsnippet -->
+
+| Member | Passes when |
+|---|---|
+| `Exists()`, `IsAbsent()` | A node has the test identifier, or none has. A node leaving with an exit animation is still there |
+| `IsVisible()`, `IsHidden()` | The node and every node around it is visible and it has a size; or it or a node around it is not visible, or it has no size |
+| `IsEnabled()`, `IsDisabled()` | The node and every node around it is enabled, or one of them is disabled |
+| `IsFocused()`, `IsNotFocused()` | The node or a node inside it has keyboard focus, or neither has; for the exact node, compare `ui.FocusedNode` |
+| `HasText(text)`, `ContainsText(text)` | The text a user reads in the node is, or contains, the text: a text node's content, a text field's text, else the text nodes inside it joined by a space |
+| `HasValue(text)` | The control's value is the text: a text field's text, a combo box's chosen item, a date or time picker's date or time as it shows it |
+| `HasValue(number, tolerance)` | The control's number is the number, give or take the tolerance: a slider's, a number box's, a progress bar's |
+| `IsChecked()`, `IsUnchecked()`, `IsIndeterminate()` | A check box, switch, toggle button or radio button is on, off, or (a three-state check box) neither |
+| `HasSelected(option)` | The one item chosen in the control is the one named so: a radio group's button, a segmented control's segment, a tab view's or selector bar's tab, a list's item |
+| `IsSelected()`, `IsNotSelected()` | The item (a tab, a list item, a tree item, an option) is selected, or not |
+| `IsExpanded()`, `IsCollapsed()` | An expander, a tree item or a combo box is expanded, or collapsed |
+| `IsInvalid()`, `IsValid()` | The control marks its value invalid (`.Validation(Validation.Error(...))`), or does not |
+| `HasName(name)` | A screen reader says this name for the node: its own, or its label's |
+| `HasBackground(...)`, `HasForeground(...)`, `HasBorder(...)` | The colour the node paints with is a theme token's colour, or a colour ([Colours](#colours)) |
+
+`ui.Expect(node)` expects the same of a node found another way (`ui.Expect(ui.FindByLabel("Email"))`).
+
+`ui.ExpectText(text)` is the expectation of the one text node whose content is exactly the text, found again each time
+a member is called: it says that a text is or is not shown, for text that needs no identifier of its own
+(`ui.ExpectText("Saved").IsVisible()`, `ui.ExpectText("No results").IsAbsent()`). Inside one item or container,
+`ui.Within("message:25").ExpectText("Draft").IsVisible()`.
+
+**Where the values come from.** Presence, visibility, focus, text and colours are read from the node. What a control
+is set to (on or off, chosen, expanded, its value or number, invalid, its name) is read from the window's semantic
+tree, as a screen reader reads it. So one member works for every control that describes itself to assistive
+technology, built in or the application's own ([Accessibility](accessibility.md)), whatever nodes it is made of: a
+switch's test identifier is on the switch, and `IsChecked` reads it, without the test knowing which node holds the
+state. Those members need the semantic tree, which an application has unless it sets `FujuAccessibility` to `false`;
+without it they fail and say so. A member that asks a control something it does not say (`IsChecked` of a button)
+fails and says what the control is.
+
+**Nothing waits.** An expectation checks once and does not retry. It does not need to: every action has run the
+window until it is idle when it returns, and time moves only when the test moves it ([Time](#time)), so what the
+expectation reads is settled; a test that leaves something to happen later moves time or runs the window to it
+first. An expectation also runs the window until idle before it reads, so state the test wrote directly
+(`form.IsSignedIn = false`) is shown when it checks. `AdvanceTime` and every action run until idle too, so a test
+calls `RunUntilIdle()` itself only after it writes state directly or another thread posts work, and then reads a node
+without `Expect`.
+
+**An expectation is not a snapshot.** Made from a test identifier or a text, it finds its node each time a member is
+called, so one kept in a variable follows the window: `var saved = ui.ExpectText("Saved"); saved.IsAbsent();
+ui.Click("save"); saved.IsVisible();`.
+
+A failure says what was expected and what is there, where the node is, and the window as assistive technology sees
+it, with each element's role, name, value, state and test identifier:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Testing/SignInTests.cs#expect-fails -->
+```csharp
+var error = Assert.ThrowsExactly<UITestException>(() => ui.Expect("welcome").HasText("Welcome, Grace"));
+StringAssert.StartsWith(error.Message, """
+    Expected "welcome" to have the text "Welcome, Grace", but it has "Welcome, Ada".
+    Where: TextNode "welcome"
+    """);
+```
+<!-- endsnippet -->
+
+```text
+Expected "welcome" to have the text "Welcome, Grace", but it has "Welcome, Ada".
+Where: TextNode "welcome"
+The window as assistive technology sees it:
+  Window "Test"
+    TextInput "User name" value "Ada"  [test id "user"]
+    Button "Sign in"  [test id "sign-in"]
+    Label value "Welcome, Ada"  [test id "welcome"]
+```
+
+### What to read instead
+
+An expectation reads what a user sees and what assistive technology is told, and checks it: it returns no value.
+Read something else when the question is something else:
+
+- **What the application did beyond the window**: what it saved, sent or stored. Read it from the object that holds
+  it, as the last lines of the example in [Acting](#acting) read the `PreferenceStore`.
+- **A component's own state that the window does not show**, or that only a whole application can reach:
+  `ui.Find<SignIn>().IsSignedIn`, as the [`Run` example](#a-test-mount-act-expect) does.
+- **A count**: `Assert.HasCount(3, ui.FindAllByRole(SemanticRole.CheckBox))`, or the component's own list.
+- **A node in mid-change**: `node.IsExiting` while it leaves ([Animation](#animation)), a value half way through a
+  transition.
+- **A value to compute with**, such as the count a text shows before the test changes it: read the node,
+  `ui.FindByTestId<TextNode>("count").Content`.
+- **Layout and pixels**: `UITest.BoundsOf(node)` for where it is, and [captures](#capture-and-reference-images) for
+  what is drawn.
+
 ## Finding nodes
+
+An action or an expectation names its node by test identifier. When a test needs the node itself, find it, most
+stable way first:
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Testing/SignInTests.cs#find -->
 ```csharp
 Node button = ui.FindByTestId("sign-in");                           // by test identifier
+Node field = ui.FindByLabel("User name");                           // by the name a screen reader says
+Node same = ui.FindByRole(SemanticRole.Button, "Sign in");          // by role and name
 TextNode label = ui.FindByText("Sign in");                          // by exact text
 SignIn form = ui.Find<SignIn>();                                    // by type: the one node of it
 List<TextEditorNode> fields = ui.FindAll<TextEditorNode>();         // every node of a type
@@ -157,19 +335,23 @@ Rect bounds = UITest.BoundsOf(button);                              // where it 
 ```
 <!-- endsnippet -->
 
-- A test identifier is set with the `.TestId("...")` modifier. It is not shown, changes neither layout nor
-  painting, and is the most stable way to find a node: text changes with translations, structure with refactoring.
-- `FindByText` matches a text node's whole content. `FindAllContainingText` finds every text node containing a
-  string.
-- `Find<T>()`, `Find<T>(predicate)`, `Find(predicate)` and `FindAll` search by type and condition, in tree order
-  (parents before children). They search the window's tree, then its overlays (a dialog, toasts), then its open
-  popups (menus, drop-downs, tooltips).
+- **By test identifier**, set with `.TestId("...")` ([conventions below](#test-identifiers)). It is not shown,
+  changes neither layout nor painting, and changes with neither translations nor restructuring.
+- **By what a screen reader calls it**: `FindByLabel(label)` finds the one control named so, by its own name
+  (`CheckBox("Agree", ...)`, `.AccessibleName("Volume")`, a text field's `.Header`) or its label's
+  (`.LabelledBy(label)`); `FindByRole(role, name)` the one element with a role and, if given, a name;
+  `FindAllByRole(role)` every one. They read the semantic tree, so they find a control whatever nodes it is made of,
+  and return its node. `FindAllAccessible(role)` returns the elements themselves.
+- **By text**: `FindByText` matches a text node's whole content, `FindAllContainingText` finds every text node
+  containing a string. Text changes with translations; prefer it only for text that is the point of the test.
+- **By type and condition**: `Find<T>()`, `Find<T>(predicate)`, `Find(predicate)` and `FindAll`, in tree order
+  (parents before children).
+- The node finds (`FindByTestId`, `FindByText`, `Find`, `FindAll`) search the window's tree, then its overlays (a
+  dialog, toasts), then its open popups (menus, drop-downs, tooltips).
 - The `Find…` forms expect exactly one node and fail otherwise; `TryFind` returns `null` for none. When more than
   one node matches, the message lists each with the identified containers around it. `FindByTestId<T>` fails too
   when the identifier is on a node of another type as well, rather than pick the one of type `T`: a card's
   identifier given again to something inside it is a clash to fix, not to step around.
-- `Within(node)` and `Within("test-id")` search one container's subtree only, with the same `Find…` methods, so a
-  node is named by what is unique in its part of the window. Queries nest: `ui.Within("page").Within("card")`.
 - `BoundsOf` and `CenterOf` give a node's rectangle and centre in window coordinates, as of the last layout.
 
 A failure says what was looked for, and, for more than one match, where each is:
@@ -188,14 +370,14 @@ In a list of messages, each a card with a "Delete" button, the window has many "
 // A long list of messages, each a card with the same buttons: "Delete" is not unique in the window, only in a card.
 public sealed partial class Mailbox : Component
 {
-    public StateList<string> Subjects { get; } = [.. Enumerable.Range(1, 30).Select(i => "Message " + i)];
+    public StateList<int> Messages { get; } = [.. Enumerable.Range(1, 30)];
 
     protected override Node Build() =>
         ScrollView(
             Column(
-                For(() => Subjects, s => s, subject =>
-                    Row(Text(subject).Grow(), Button("Delete", () => Subjects.Remove(subject)))
-                        .Gap(8).Padding(8).TestId(subject))
+                For(() => Messages, id => id, id =>
+                    Row(Text($"Message {id}").Grow(), Button("Delete", () => Messages.Remove(id)))
+                        .Gap(8).Padding(8).TestId($"message:{id}"))
             ).Gap(4)
         ).Height(200);
 }
@@ -206,9 +388,13 @@ public sealed partial class Mailbox : Component
 ```csharp
 var error = Assert.ThrowsExactly<UITestException>(() => ui.FindByText("Delete"));
 StringAssert.StartsWith(error.Message, "30 nodes with the text \"Delete\" were found, not one:");
-StringAssert.Contains(error.Message, "TextNode \"Delete\" in RowLayout \"Message 1\"");
+StringAssert.Contains(error.Message, "TextNode \"Delete\" in RowLayout \"message:1\"");
 ```
 <!-- endsnippet -->
+
+`Within(node)` and `Within("test-id")` search one container's subtree only, with the same finding methods and
+`Expect`, so a node is named by what is unique in its part of the window. Queries nest:
+`ui.Within("page").Within("card")`.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Testing/SignInTests.cs#within -->
 ```csharp
@@ -218,18 +404,81 @@ public void DeletingTheTwentyFifthMessage()
     using var ui = UITest.Mount(() => new Mailbox());
 
     // Out of view below the fold: the click scrolls it in first, as a person would.
-    ui.Click(ui.Within("Message 25").FindByText("Delete"));
+    ui.Click(ui.Within("message:25").FindByRole(SemanticRole.Button, "Delete"));
 
-    Assert.HasCount(29, ui.Find<Mailbox>().Subjects);
-    Assert.IsNull(ui.TryFind(n => n.TestIdentifier == "Message 25"));
+    ui.Expect("message:25").IsAbsent();
+    ui.Expect("message:26").IsVisible();
+    Assert.HasCount(29, ui.Find<Mailbox>().Messages);
 }
 ```
 <!-- endsnippet -->
 
-## Input by intent
+## Test identifiers
+
+A test identifier names a node for tests and, as its automation identifier, for the system's UI automation tools
+([Accessibility](accessibility.md#test-identifiers-are-automation-identifiers)). Give one to each node a test acts on
+or checks, and keep these rules:
+
+- **One node in the window.** An identifier is on one node only: `ui.Audit()` fails when it is on two,
+  `FindByTestId` and every call that takes an identifier fail when more than one node has it, and the system's UI
+  automation tools assume it. Never give the same identifier to a node repeated in each item of a list.
+- **Each item of a set has its own, `area:item`**: `message:25`, `nav:settings`, with the item's stable key (an id, a
+  slug) after the colon. The parts of an item (each card's "Delete" button, its title) have none; they are found
+  within the item by role, label or text, which are unique there:
+  `ui.Within("message:25").FindByRole(SemanticRole.Button, "Delete")`, `ui.Within("message:25").FindByText("Delete")`.
+- **Stable words, not shown text.** `sign-in`, not `Sign in`: lower case, words joined by hyphens, which neither a
+  translation nor a change of wording touches.
+- **On the control, not on its parts.** `.TestId` goes on the node a control's factory returns (`ToggleSwitch(...)`,
+  `NumberBox(...)`). A control that is no accessibility element itself (a number box, an auto-suggest box, an
+  expander, a settings expander, a tab view, a split button) passes it to the element that stands for it, unless it
+  is given a name or a role and so becomes an element itself, which then carries the identifier. Either way tests and
+  automation tools find the control by it, and expectations read the control's state through it.
+
+## Acting
 
 The `UITest` methods act as a user would and then run the window until it is idle, so the test sees the result at
-once:
+once. These say what the test wants and do what a user does to get it, nothing when it is so already, and fail when
+the control is not so afterwards:
+
+| Method | What it does |
+|---|---|
+| `Fill(control, text)` | Makes a text field hold exactly the text: clicks it, selects everything, types the text |
+| `Check(control)`, `Uncheck(control)` | Turns a check box, switch, toggle button or (`Check` only) radio button on, or off, with clicks |
+| `Select(control, option)` | Chooses the item of that name: opens a combo box and clicks the item in its list; clicks the radio button, segment, tab or list item |
+| `SetValue(control, number)` | Sets a slider's or number box's number as assistive technology does; the control applies its range and step |
+| `Expand(control)`, `Collapse(control)` | Expands or collapses an expander, a tree item or a combo box |
+
+Each takes a node or a test identifier:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Testing/SignInTests.cs#intent -->
+```csharp
+[TestMethod]
+public void SavingKeepsWhatTheUserChose()
+{
+    var store = new PreferenceStore();
+    using var ui = UITest.Mount(() => new Preferences(store), new Size(360, 640));
+
+    ui.Fill("email", "ada@example.com");
+    ui.Check("newsletter");
+    ui.Select("language", "French");
+    ui.SetValue("font-size", 18);
+    ui.Select("theme", "Dark");
+    ui.Click("save");
+
+    ui.Expect("newsletter").IsChecked();
+    ui.Expect("language").HasValue("French");
+    ui.Expect("theme").HasSelected("Dark");
+    ui.ExpectText("Saved").IsVisible();
+    Assert.AreEqual("ada@example.com", store.Email);   // what the application did beyond the window
+    Assert.IsTrue(store.Newsletter);
+    Assert.AreEqual("French", store.Language);
+    Assert.AreEqual(18, store.FontSize);
+}
+```
+<!-- endsnippet -->
+
+These act as a hand or a keyboard does; `Click`, `DoubleClick`, `RightClick`, `Hover` and `Type(node, text)` also
+take a test identifier in place of the node:
 
 | Method | What it does |
 |---|---|
@@ -237,13 +486,13 @@ once:
 | `Hover(node)`, `Unhover()` | Moves the pointer over the node, or out of the window |
 | `Drag(from, to)` | Presses on a node, moves in steps to a point or another node, releases |
 | `Scroll(node, dx, dy)` | Scrolls over a node by a delta in logical pixels |
-| `Type(node, text)` | Clicks the node, then types the text into it |
+| `Type(node, text)` | Clicks the node, then types the text into it, after what it holds |
 | `Type(text)` | Types as a keyboard does: a key press for each character, which arrives as text where nothing handled the press |
 | `Commit(text)` | Delivers the whole text at once, as an input method commits it, without key presses |
 | `Press(key, modifiers)` | Presses and releases a key; returns whether something handled it |
 | `PressShortcut(key)` | Presses a key with the shortcut modifier, `Ctrl` unless `TestOptions.PrimaryModifier` says `Meta` (`Cmd`) |
 | `Tab()`, `Tab(backward: true)` | Moves focus |
-| `Focus(node)` | Gives a node focus directly, as a program does |
+| `Focus(node)`, `Focus("id")` | Gives a node focus directly, as a program does |
 
 A click goes where a user's would. A node out of view inside a scrolling container is scrolled into view first, as a
 person scrolls to it (every container around it, innermost first, as `Scroller.BringIntoView` does; a glide is run to
@@ -261,7 +510,8 @@ public sealed partial class ColourPicker : Component
     [State] public partial string Colour { get; set; } = "Red";
 
     protected override Node Build() =>
-        ComboBox(() => Colour, v => Colour = v, ["Red", "Green", "Blue", "Grey"]).TestId("colour");
+        ComboBox(() => Colour, v => Colour = v, ["Red", "Green", "Blue", "Grey"])
+            .AccessibleName("Colour").TestId("colour");
 }
 ```
 <!-- endsnippet -->
@@ -273,10 +523,10 @@ public void TypingTheStartOfAColourChoosesIt()
 {
     using var ui = UITest.Mount(() => new ColourPicker());
 
-    ui.Focus(ui.FindByTestId("colour"));
+    ui.Focus("colour");
     ui.Type("gre");                  // key presses: the combo box searches by them, as on a keyboard
 
-    Assert.AreEqual("Green", ui.Find<ColourPicker>().Colour);
+    ui.Expect("colour").HasValue("Green");
 }
 ```
 <!-- endsnippet -->
@@ -290,13 +540,13 @@ public void TheFormWorksFromTheKeyboard()
 {
     using var ui = UITest.Mount(() => new SignIn());
 
-    ui.Focus(ui.FindByTestId("user"));
+    ui.Focus("user");
     ui.Type("Ada");
     ui.Tab();                        // focus moves to the button
     ui.Press(Key.Space);             // and Space clicks it
 
-    Assert.IsTrue(ui.Find<SignIn>().IsSignedIn);
-    Assert.AreSame(ui.FindByTestId("sign-in"), ui.FocusedNode);
+    ui.Expect("welcome").HasText("Welcome, Ada");
+    ui.Expect("sign-in").IsFocused();
 }
 ```
 <!-- endsnippet -->
@@ -311,6 +561,51 @@ Drag and drop and file pickers have their own methods (`DragAndDrop`, `DropFiles
 `CancelFilePicker`, and the in-memory `TestFile` and `TestFolder`; see [Desktop integration](desktop-integration.md)), and so does what a screen reader sees
 (`Accessibility`, `FindAccessible`, `PerformAccessibilityAction`; see [Accessibility](accessibility.md)). A URI the
 application opens with `UriLauncher` starts nothing: `ui.Platform.OpenedUris` lists them in order.
+
+## Audit
+
+`ui.Audit()` checks the window as it is for what every window should hold, and fails naming each node that does not:
+a test identifier is on one node only, and every control a user operates (a button, a link, a check box, a switch, a
+radio button, a slider, a text field, a combo box, a tab, a menu item) has a name a screen reader can say, its own or
+its label's. A placeholder is not a name: a text field whose only label is its placeholder fails, and needs a
+`.Header(...)`, an `.AccessibleName(...)` or a label. Call it once on each screen of the application, in each state worth checking (a dialog open, a page
+filled in): one line guards the screen against a later change that drops a name or repeats an identifier.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Testing/SignInTests.cs#audit -->
+```csharp
+[TestMethod]
+public void EveryScreenPassesItsAudit()
+{
+    using (var ui = UITest.Mount(() => new SignIn()))
+    {
+        ui.Audit();
+        ui.Type("user", "Ada");
+        ui.Click("sign-in");
+        ui.Audit();                                     // the screen after signing in, with the greeting
+    }
+
+    using (var ui = UITest.Mount(() => new Preferences(new PreferenceStore()), new Size(360, 640)))
+        ui.Audit();
+}
+```
+<!-- endsnippet -->
+
+The message lists every failure, each with where its node is (its bounds, and the named or identified nodes around
+it), so that two controls of a kind can be told apart:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Testing/SignInTests.cs#audit-fails -->
+```csharp
+using var ui = UITest.Mount(() => Column(
+    TextField(),                                    // no header, no accessible name
+    Button("Delete", () => { }).TestId("delete"),
+    Button("Delete all", () => { }).TestId("delete")));
+
+var error = Assert.ThrowsExactly<UITestException>(ui.Audit);
+StringAssert.StartsWith(error.Message, "The window fails its audit in 2 places:");
+StringAssert.Contains(error.Message, "The test identifier \"delete\" is on 2 nodes:");
+StringAssert.Contains(error.Message, "TextInput, the node TextEditorNode has no name a screen reader can say");
+```
+<!-- endsnippet -->
 
 ## Time
 
@@ -354,10 +649,10 @@ public void TheReminderFiresAfterFiveSeconds()
 
     ui.Click(ui.FindByText("Remind me in 5 s"));
     ui.AdvanceTime(TimeSpan.FromSeconds(4));
-    Assert.IsFalse(ui.FindByTestId("due").IsVisible);
+    ui.Expect("due").IsHidden();
 
     ui.AdvanceTime(TimeSpan.FromSeconds(1));
-    Assert.IsTrue(ui.FindByTestId("due").IsVisible);
+    ui.Expect("due").IsVisible();
 }
 ```
 <!-- endsnippet -->
@@ -375,7 +670,7 @@ public void TheApplicationsReminderFires()
     {
         ui.Click(ui.FindByText("Remind me in 5 s"));
         ui.AdvanceTime(TimeSpan.FromSeconds(5)); // moves ui.Time, which is time
-        Assert.IsTrue(ui.FindByTestId("due").IsVisible);
+        ui.Expect("due").IsVisible();
     }, new TestOptions { Time = time });
 }
 ```
@@ -394,16 +689,16 @@ moves time until none runs and returns how long that took:
 public void TheGreetingFadesOutWhenItGoes()
 {
     using var ui = UITest.Mount(() => new SignIn());
-    ui.Type(ui.FindByTestId("user"), "Ada");
-    ui.Click(ui.FindByText("Sign in"));
+    ui.Type("user", "Ada");
+    ui.Click("sign-in");
     Node welcome = ui.FindByTestId("welcome");
 
-    ui.Find<SignIn>().IsSignedIn = false;
+    ui.Find<SignIn>().IsSignedIn = false;           // state written directly: run the window before reading a node
     ui.RunUntilIdle();
     Assert.IsTrue(welcome.IsExiting, "time stands still: the exit waits for the test");
 
     TimeSpan took = ui.RunAnimations();
-    Assert.IsNull(ui.TryFind(n => n == welcome));
+    ui.Expect("welcome").IsAbsent();
     Assert.AreEqual(TimeSpan.FromMilliseconds(176), took); // 167 ms, in frames of 16 ms
 }
 ```
@@ -417,9 +712,10 @@ caret's blink, do not keep it going; move time over them with `AdvanceTime`. To 
 
 ## Colours
 
-`Node.ResolvedColors` is what a node paints with: its background, border and foreground (the colour of text and
-icons, its own or inherited), every theme token resolved in the theme in effect at it and the state styles of the
-states it is in applied. A test checks a look with it without comparing pixels:
+`HasBackground`, `HasForeground` and `HasBorder` check a look without comparing pixels. They read
+`Node.ResolvedColors`, what a node paints with: its background, border and foreground (the colour of text and icons,
+its own or inherited), every theme token resolved in the theme in effect at it and the state styles of the states it
+is in applied. Given a token, they resolve it in the theme of the window or popup the node is in:
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Testing/SignInTests.cs#colours -->
 ```csharp
@@ -427,19 +723,19 @@ states it is in applied. A test checks a look with it without comparing pixels:
 public void TheButtonTakesItsHoverColour()
 {
     using var ui = UITest.Mount(() => new SignIn());
-    Node button = ui.FindByTestId("sign-in");
-    Assert.AreEqual(ui.Theme.Get(FluentColors.ControlFillColorDefault), button.ResolvedColors.Background);
+    ui.Expect("sign-in").HasBackground(FluentColors.ControlFillColorDefault);
 
-    ui.Hover(button);
+    ui.Hover("sign-in");
     ui.RunAnimations();
-    Assert.AreEqual(ui.Theme.Get(FluentColors.ControlFillColorSecondary), button.ResolvedColors.Background);
-    Assert.AreEqual(ui.Theme.Get(FluentColors.TextFillColorPrimary), ui.FindByText("Sign in").ResolvedColors.Foreground);
+    ui.Expect("sign-in").HasBackground(FluentColors.ControlFillColorSecondary);
+    ui.Expect(ui.FindByText("Sign in")).HasForeground(FluentColors.TextFillColorPrimary);
 }
 ```
 <!-- endsnippet -->
 
 The values are those the node settles on: during a transition what is painted is on its way to them, so let
-animations run first.
+animations run first. A subtree with a theme of its own (`.Theme(...)`) is checked with a colour
+(`HasBackground(Color)`), since the token is resolved in the window's theme.
 
 ## Asynchronous work
 
@@ -464,6 +760,7 @@ public void DataFromAnotherThreadArrives()
     new Thread(() => names.Send("Grace")).Start();
 
     ui.RunUntil(() => form.User == "Grace"); // RunUntilIdle would not wait for this thread
+    ui.Expect("user").HasText("Grace");
 }
 ```
 <!-- endsnippet -->
@@ -561,7 +858,7 @@ Assert.AreNotEqual(outside, inside);
 public void TheFormLooksAsBefore()
 {
     using var ui = UITest.Mount(() => new SignIn(), new Size(240, 140));
-    ui.Type(ui.FindByTestId("user"), "Ada");
+    ui.Type("user", "Ada");
 
     ui.AssertMatchesReference("sign-in");          // References/sign-in.png next to this file
 }
@@ -629,5 +926,9 @@ two commands are what the delivery checks in `tools/delivery/` run on macOS, Win
 The executable runs every test and exits with a non-zero code if one fails. Run it from your source tree, on the
 machine that built it: reference images are found through the paths of the test sources. A Release build has no
 thread check ([threads](state.md#threads)), so tests that assert it belong to the Debug run.
+
+An AI assistant that writes tests with you follows the skill [`docs/skills/fuju-testing`](../skills/fuju-testing/SKILL.md):
+copy the folder into your project's skills directory (`.claude/skills/fuju-testing` for Claude Code) and it loads
+when such work comes up.
 
 Next: [Publishing and size](publishing.md).

@@ -357,7 +357,11 @@ names.
 `.TestId(id)` identifies a node for `Fuju.Testing` (`ui.FindByTestId("send")`). The same identifier is given to the
 system as the element's automation identifier: UI Automation's `AutomationId` on Windows and
 `accessibilityIdentifier` on macOS, which is how the systems' UI automation tools (and test tools built on them) find
-an element. Screen readers do not read it.
+an element. Screen readers do not read it. A control that is no element itself (a number box, an auto-suggest box, an
+expander, a settings expander, a tab view, a split button) gives its identifier to the element that stands for it
+(`Node.SemanticStandIn`: a number box's field, an expander's header, a tab view's tab list), so the identifier set on
+the control is on the element that carries the control's state; once such a control is an element itself (given a
+name or a role), the identifier is on its own element.
 
 On Linux, AccessKit's adapter gives it as the AT-SPI accessible id; on the web, the page's mirror carries it as the
 element's `data-testid` attribute.
@@ -376,8 +380,11 @@ snapshot of `AccessibleElement`s (role, name, value, states, actions, bounds, ch
 `LabelledBy`, `DescribedBy` and `Controls`, the position in a set, `IsMultiselectable`, and a table's or grid's
 `RowCount`, `ColumnCount`, `RowIndex` and `ColumnIndex`);
 `ui.FindAccessible(role, name)` finds the one element with a role and name; `ui.AccessibleElementOf(node)` finds a
-node's element; `ui.PerformAccessibilityAction(element, action)` asks an element to act, as a screen reader would,
-and runs until idle.
+node's element, or for a control that is no element itself the element of its stand-in;
+`ui.PerformAccessibilityAction(element, action)` asks an element to act, as a screen reader would, and runs until
+idle. Tests of an application's behaviour read the same tree through expectations
+(`ui.Expect("notifications").IsChecked()`, `ui.Audit()`), which work alike for every control; see
+[Testing](testing.md#expectations). The tree itself is for what only it shows: relations, actions, positions in a set.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Accessibility/AccessibilityTests.cs#test -->
 ```csharp
