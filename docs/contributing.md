@@ -36,8 +36,9 @@ changed is compiled again, `.github/actions/build-cache`):
   and `android-x64`). The job also packs `Fuju.Icons.Fluent`, the one package no delivery check packs, so that CI
   packs every package a release does.
 
-- **The web** (`browser-wasm`): `Fuju.Web` is built, `Fuju.Web.Tests` run, and the delivery check runs with the
-  Chromium of Playwright, through uv.
+- **The web** (`browser-wasm`): `Fuju.Web` is built and `Fuju.Web.Tests` run in one job; the delivery check runs with
+  the Chromium of Playwright, through uv, in two more, one per part (`FUJU_E2E_WEB_PART`: the application, and the
+  accessibility probe).
 
 `.github/workflows/release.yml`, started by a version tag of a commit CI passed (or by hand, to pack and check without
 publishing), packs every package on the system that can build it, checks the set, and publishes it to nuget.org

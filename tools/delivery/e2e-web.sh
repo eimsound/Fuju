@@ -6,9 +6,17 @@
 # console/page errors in headless Chromium when Playwright and Chromium are available.
 #
 #   sh tools/delivery/e2e-web.sh [--keep]
+#   FUJU_E2E_WEB_PART=app|probe sh tools/delivery/e2e-web.sh   one part after the pack (CI runs them in jobs of their
+#                                                             own): app tests, publishes and boots the application;
+#                                                             probe publishes the second one and reads its
+#                                                             accessibility tree back
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 keep=${1:-}
+part=${FUJU_E2E_WEB_PART:-}
+case "$part" in ""|app|probe) ;; *) echo "e2e-web.sh: FUJU_E2E_WEB_PART is app or probe" >&2; exit 2 ;; esac
+# runs PART: whether this run runs that part.
+runs() { [ -z "$part" ] || [ "$part" = "$1" ]; }
 native_manifest="$root/native/out/wasm32-unknown-emscripten/manifest.txt"
 notext_manifest="$root/native/out/variants/wasm32-unknown-emscripten-notext/manifest.txt"
 [ -f "$native_manifest" ] && [ -f "$notext_manifest" ] || {
@@ -96,6 +104,12 @@ step "dotnet new install Fuju.Templates (into the temporary home)"
 run dotnet new install "$feed/Fuju.Templates.$version.nupkg"
 ok
 
+cache_arg=""
+if [ -n "${FUJU_WEB_CACHE_DIR:-}" ]; then
+    cache_arg="-p:FujuWebCacheDirectory=$FUJU_WEB_CACHE_DIR"
+fi
+
+if runs app; then
 step "dotnet new fuju-web -n Hello"
 cd "$work"
 run dotnet new fuju-web -n Hello
@@ -113,10 +127,6 @@ ok "${tests:-ok} tests ($(( $(date +%s) - start )) s)"
 
 step "dotnet publish Hello -c Release -p:FujuPackage=true"
 start=$(date +%s)
-cache_arg=""
-if [ -n "${FUJU_WEB_CACHE_DIR:-}" ]; then
-    cache_arg="-p:FujuWebCacheDirectory=$FUJU_WEB_CACHE_DIR"
-fi
 run timeout 900 dotnet publish Hello/Hello.csproj -c Release -p:FujuPackage=true $cache_arg
 output_path=$(dotnet msbuild Hello/Hello.csproj -p:Configuration=Release -getProperty:OutputPath 2>>"$log") || fail "getProperty OutputPath"
 output_path=$(printf '%s' "$output_path" | tr '\\' '/' | tr -d '\r\n')
@@ -132,8 +142,8 @@ grep -q '<title>Hello</title>' "$site_dir/index.html" || fail "index.html missin
 [ -f "$site_dir/fuju-fonts/default.ttf" ] || fail "missing fuju-fonts/default.ttf"
 [ -d "$site_dir/_framework" ] || fail "missing _framework/"
 ok "$(wc -c <"$zip_file" | tr -d ' ') bytes zip ($(( $(date +%s) - start )) s)"
+fi
 
-step "headless Chromium boot and first-frame check"
 chrome_bin="${PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH:-}"
 if [ -z "$chrome_bin" ]; then
     for candidate in chromium chromium-browser google-chrome \
@@ -157,11 +167,14 @@ elif python3 -c "import playwright" >/dev/null 2>&1; then
 fi
 
 if [ -z "$py_runner" ] || [ -z "$chrome_bin" ]; then
+    step "the browser steps"
     if [ "${FUJU_E2E_REQUIRE_BROWSER:-}" = "1" ]; then
         fail "browser smoke required but Playwright/Chromium was not found (chrome='$chrome_bin')"
     fi
     ok "skipped (no local Playwright/Chromium)"
 else
+    if runs app; then
+    step "headless Chromium boot and first-frame check"
     cat > "$work/check_browser.py" <<'PY'
 import functools
 import http.server
@@ -266,6 +279,9 @@ PY
     run $py_runner "$work/check_browser.py" "$site_dir" "$chrome_bin"
     ok "$(tail -1 "$log")"
 
+    fi
+
+    if runs probe; then
     # A second application from the template, whose page has the controls the accessibility mirror must expose: the
     # browser's own accessibility tree is read back and must follow Fuju's focus, keep the field it types into, and
     # carry each control's role and state.
@@ -308,7 +324,9 @@ public sealed partial class Counter : Component
 CS
     cd "$work/Probe"
     run timeout 900 dotnet publish Probe/Probe.csproj -c Release -p:FujuPackage=true $cache_arg
-    probe_site="Probe/${output_path}package/Probe-1.0.0-browser-wasm"
+    probe_output=$(dotnet msbuild Probe/Probe.csproj -p:Configuration=Release -getProperty:OutputPath 2>>"$log") || fail "getProperty OutputPath"
+    probe_output=$(printf '%s' "$probe_output" | tr '\\' '/' | tr -d '\r\n')
+    probe_site="Probe/${probe_output}package/Probe-1.0.0-browser-wasm"
     [ -f "$probe_site/index.html" ] || fail "missing $probe_site/index.html"
     cat > "$work/check_a11y.py" <<'PY'
 import functools
@@ -493,6 +511,7 @@ with socketserver.TCPServer(("127.0.0.1", 0), handler) as httpd:
 PY
     run $py_runner "$work/check_a11y.py" "$probe_site" "$chrome_bin"
     ok "$(tail -1 "$log")"
+    fi
 fi
 
 echo "E2E PASS"

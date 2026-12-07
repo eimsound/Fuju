@@ -1048,9 +1048,38 @@ jobs:
         with:
           command: dotnet test --project tests/Fuju.Web.Tests/Fuju.Web.Tests.csproj
 
-      # The delivery check's browser steps: uv runs them with the Playwright release e2e-web.sh names, and that release
-      # installs the Chromium they drive, named to the script so that it does not take the image's own Chrome.
-      # FUJU_E2E_REQUIRE_BROWSER makes a missing browser fail the check.
+  # The delivery check in two jobs, each after its own pack: the application's tests, publish and first frame, and the
+  # second application whose accessibility tree is read back from the browser, so that their two publishes run at once.
+  # The browser steps: uv runs them with the Playwright release e2e-web.sh names, and that release installs the Chromium
+  # they drive, named to the script so that it does not take the image's own Chrome. FUJU_E2E_REQUIRE_BROWSER makes a
+  # missing browser fail the check.
+  web-delivery:
+    name: Web (browser-wasm), delivery check, ${{ matrix.part }}
+    needs: [plan, native-web]
+    if: ${{ !failure() && !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [app, probe]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Install the .NET WebAssembly workload
+        run: dotnet workload install wasm-tools
+
+      - uses: ./.github/actions/native
+        with:
+          target: wasm32-unknown-emscripten
+          key: ${{ needs.plan.outputs.native }}
+          mode: restore
+          built: ${{ needs.plan.outputs.missing-wasm32-unknown-emscripten }}
+
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: 0.13.13
@@ -1067,4 +1096,5 @@ jobs:
       - name: Delivery check
         env:
           FUJU_E2E_REQUIRE_BROWSER: 1
+          FUJU_E2E_WEB_PART: ${{ matrix.part }}
         run: NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-web.sh
