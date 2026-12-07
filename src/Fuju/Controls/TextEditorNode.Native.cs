@@ -295,6 +295,16 @@ public sealed partial class TextEditorNode
         {
             PrepareForInput();
             bool changed = _editor.ReplaceFromInputMethod(clampedStart, clampedStart + clampedLength, text);
+
+            // The selection the editor holds is the one the application's text came with, moved by the edit. The user's
+            // caret is after what they typed, and the field's own report of it was made against the text it no longer
+            // holds, so it is given up: the caret is put there.
+            if (replaced is not null)
+            {
+                int after = Math.Clamp(clampedStart + text.Length, 0, _editor.Document.Length);
+                _editor.SelectFromInputMethod(after, after);
+            }
+
             if (replaced is not null ||
                 outside ||
                 _nativeCorrected ||

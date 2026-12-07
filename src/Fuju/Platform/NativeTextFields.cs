@@ -79,7 +79,13 @@ public interface IPlatformNativeTextField : IDisposable
 /// the field had it is read in the text the field was given: an edit's positions move as the new text moved the text
 /// around them, the edit is applied, and the field is given the result; a change the input method composed is given
 /// up, as setting the text ended the composition; and a selection or the start of a composition is ignored, the field
-/// having been given the document's selection with the text.
+/// having been given the document's selection with the text. After such an edit the field is given the caret after
+/// what was typed.
+/// </para>
+/// <para>
+/// During one report the core may set the field's text more than once: first the pending value, then the result of
+/// the edit applied to it. What the field holds when the report's call returns is the answer to it; a platform whose
+/// field is across a connection sends on only that last text and selection.
 /// </para>
 /// </remarks>
 public interface INativeTextFieldClient

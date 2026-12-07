@@ -223,6 +223,31 @@ public sealed class NativeTextFieldTests
     }
 
     [TestMethod]
+    public void TheCaretAfterAnEditAppliedToAPendingValueIsAfterWhatWasTyped()
+    {
+        var draft = new Signal<string>("hello");
+        TextEditorNode field = null!;
+        using var ui = Harness.Open(NativeOptions, () =>
+            Column(field = TextField(() => draft.Value, v => draft.Value = v).Width(200)));
+        TestNativeTextField native = ui.Window.NativeTextFields.Single();
+        native.Focus();
+        native.Select(2, 2);
+        ui.Settle();
+
+        // The application sets a longer text, and the user types two letters inside it before a frame has brought it.
+        draft.Value = "Programmatic 42";
+        native.Type("x");
+        Assert.AreEqual("Prxogrammatic 42", native.Text);
+        Assert.AreEqual(3, native.Caret, "the caret is after the letter, not at the end of the text");
+        native.Type("y");
+        Assert.AreEqual("Prxyogrammatic 42", native.Text);
+        Assert.AreEqual(4, native.Caret);
+        ui.Settle();
+        Assert.AreEqual("Prxyogrammatic 42", draft.Value);
+        Assert.AreEqual("Prxyogrammatic 42", field.Text);
+    }
+
+    [TestMethod]
     public void AnEditOutsideTheTextAPlatformFlushedBeforeReportingIsAppliedAndGivenToTheField()
     {
         var draft = new Signal<string>("hello");
