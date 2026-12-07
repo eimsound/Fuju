@@ -533,7 +533,7 @@ Members with default implementations let a platform be brought up without them. 
 | `Appearance`, `ObserveAppearance` | light, no accent; never changes | none |
 | `ObserveQuitRequests` | nothing | Linux, iOS, Android, the web |
 | `RunsWithoutWindows`, `HasDock`, `SetShowsInDock`, `ObserveReopenRequests` | false; nothing | all but macOS |
-| `HasWindows` | true | none (a platform package's server sets false) |
+| `HasWindows` | true | all six (a platform package's server sets false) |
 | `HasWindowButtons` | true | macOS, Windows, Linux, the web |
 | `IPlatformScrollBarWatch` (optional interface) | not implemented | Linux (it needs none), iOS, Android, the web |
 | `IPlatformFilePicker` (optional interface) | not implemented | none |

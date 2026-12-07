@@ -428,7 +428,8 @@ An application runs on one platform, the one it was started on. A platform packa
 the same application somewhere else at once, a remote browser for instance, as a second platform whose windows paint
 into a sink. The package's code, called from `OnStarted`, opens the main window's description there with
 `App.Current.OpenMainWindow(platform)`. Everything still runs on the one UI thread: the second platform hands its work
-to it through the main window's `AppWindow.Post`, which keeps working after that window has closed.
+to it through the main window's `AppWindow.Post`, which keeps working after that window has closed (or, where the
+application has no window of its own, through its platform's `Post`).
 
 Each window has its own platform's text, clipboard, appearance and input, and the windows it opens (`OpenWindow`, a
 window declared with `ShowWindow`, its popups) stay on that platform. They are the second platform's user's, not the
@@ -461,9 +462,10 @@ A package may also run the application where there is no screen, a server whose 
 application starts there through `App.Run` as anywhere else, or through the package's own entry point. Then:
 
 - No main window opens. `OnStarted` still runs once, when the platform is ready, but outside every window:
-  `AppWindow.Current` throws there, an `await` resumes on the UI thread until the application ends, and what needs a
-  window (a dialog, a file picker without an owner) is done from a window's code. `ShowMainWindow` does nothing, and
-  `HasOpenWindows` stays false.
+  `AppWindow.Current` throws there, and an `await` resumes on the UI thread until the application ends. A dialog and a
+  file picker without an owner throw there, as anywhere outside a window: show them from a window's code. The menu
+  bar, tray icons, notifications and links are the platform's, and where it has none their `IsSupported` is false.
+  `ShowMainWindow` does nothing, and `HasOpenWindows` stays false.
 - The application runs with no window open, and windows on other platforms opening and closing never end it. It ends
   when it quits (`App.Quit`, whose exit code `App.Run` returns, after `App.Ending`) or when the platform's loop ends.
 - State outside every window works as with windows: an effect started in `OnStarted` runs again when what it read

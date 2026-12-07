@@ -81,9 +81,10 @@ public abstract partial class App
     /// On a platform without windows of its own (<see cref="IPlatform.HasWindows"/> is <see langword="false"/>, a server
     /// whose windows are other platforms'), no main window opens: this runs outside every window, as code after the last
     /// window closed does. <see cref="AppWindow.Current"/> throws there; an <c>await</c> resumes on the UI thread until the
-    /// application ends; an effect started here runs again when its state changes, with or without a window open; and
-    /// what needs a window (a file picker without an owner, a dialog) is reached from a window's code instead, such as
-    /// one opened with <see cref="OpenMainWindow(IPlatform)"/>.
+    /// application ends; an effect started here runs again when its state changes, with or without a window open. A
+    /// dialog and a file picker without an owner throw there, as anywhere outside a window: they are shown from a window's
+    /// code, such as one opened with <see cref="OpenMainWindow(IPlatform)"/>. The menu bar, tray icons, notifications and
+    /// links are the platform's, and where it has none their <c>IsSupported</c> is <see langword="false"/>.
     /// </para>
     /// </remarks>
     protected virtual void OnStarted()
@@ -149,8 +150,8 @@ public abstract partial class App
     /// Opens the window <see cref="MainWindow"/> describes on another platform beside the application's own, for a
     /// platform package that shows the application somewhere else as well (in a browser, say); call it while the
     /// application runs, typically from <see cref="OnStarted"/>. The other platform runs its work on the UI thread through
-    /// the main window's <see cref="AppWindow.Post"/>, and its window has its own text system, clipboard, appearance and
-    /// input.
+    /// the main window's <see cref="AppWindow.Post"/> (on a platform without windows of its own, through that platform's
+    /// <see cref="IPlatform.Post"/>), and its window has its own text system, clipboard, appearance and input.
     /// </summary>
     /// <remarks>
     /// The window, and every window opened from it (<see cref="WindowHost.OpenWindow"/>, a window declared with
