@@ -144,7 +144,10 @@ public abstract partial class App
     /// open the application behaves as if it had no window (<see cref="HasOpenWindows"/> is <see langword="false"/>);
     /// <see cref="Quit"/> does not ask them <see cref="Window.CanClose"/> or <see cref="Window.CanCloseAsync"/>; and
     /// <see cref="ShowMainWindow"/> and a click on the Dock icon do not bring them forward. They are closed, and their
-    /// scopes disposed, when the application ends.
+    /// scopes disposed, when the application ends. Settings, tray icons and the menu bar stay the application's
+    /// platform's; a link opened (<see cref="UriLauncher"/>), a notification shown (<see cref="SystemNotification"/>) or
+    /// a stored item restored (<see cref="StorageItem.RestoreAsync"/>) from such a window's code goes to its platform
+    /// where that platform offers it.
     /// </remarks>
     /// <param name="platform">The other platform, supplied by a platform package.</param>
     /// <returns>The window opened.</returns>
@@ -182,6 +185,16 @@ public abstract partial class App
 
     /// <summary>The platform of the running application, if one runs.</summary>
     internal static IPlatform? RunningPlatform => s_session?.Platform;
+
+    /// <summary>
+    /// The platform that serves a system service (<typeparamref name="T"/>) to the code running now: the platform of the
+    /// window it runs in when that platform offers the service, so that a window on another platform than the
+    /// application's (<see cref="OpenMainWindow(IPlatform)"/>) is served by its own; otherwise the running application's
+    /// platform, or with none the window's or the UI dispatcher's.
+    /// </summary>
+    internal static T? WindowService<T>()
+        where T : class =>
+        WindowHost.Ambient?.Platform as T ?? (RunningPlatform ?? WindowHost.Ambient?.Platform ?? UIDispatcher.Current?.Platform) as T;
 
     /// <summary>A window with <see cref="Window.CanClose"/> or <see cref="Window.CanCloseAsync"/> opened.</summary>
     internal static void OnCloseQuestionOpened(WindowHost host) => s_session?.OnCloseQuestionOpened(host);

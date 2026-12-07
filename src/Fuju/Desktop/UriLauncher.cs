@@ -52,6 +52,10 @@ namespace Fuju;
 /// Call it on the UI thread while the application runs, from a handler of user input where possible; the
 /// <c>await</c> resumes on the UI thread. On macOS and Windows the task is already complete when it is returned.
 /// </para>
+/// <para>
+/// Called in a window on another platform than the application's (<see cref="App.OpenMainWindow(IPlatform)"/>), the
+/// URI opens on that window's platform where the platform opens URIs, and otherwise on the application's.
+/// </para>
 /// </remarks>
 public static class UriLauncher
 {
@@ -62,7 +66,7 @@ public static class UriLauncher
     /// with a desktop portal on the session bus or <c>xdg-open</c> installed.
     /// </summary>
     /// <remarks><see langword="false"/> while no application runs.</remarks>
-    public static bool IsSupported => Platform is IPlatformUriLauncher launcher && launcher.CanOpenUris;
+    public static bool IsSupported => App.WindowService<IPlatformUriLauncher>() is { CanOpenUris: true };
 
     /// <summary>Opens an <c>http</c>, <c>https</c> or <c>mailto</c> URI in the system's program for it.</summary>
     /// <param name="uri">The URI, absolute.</param>
@@ -124,12 +128,11 @@ public static class UriLauncher
 
     private static Task<bool> Launch(Uri uri)
     {
-        if (Platform is not IPlatformUriLauncher launcher || !launcher.CanOpenUris)
+        if (App.WindowService<IPlatformUriLauncher>() is not { CanOpenUris: true } launcher)
             return s_refused;
-        // A popup is not a window the system can hang a chooser off: the window that opened it is.
+        // A popup is not a window the system can hang a chooser off: the window that opened it is. A window of another
+        // platform than the launcher's is none of the launcher's.
         WindowHost? host = WindowHost.Ambient is { } ambient ? FilePicker.TopLevel(ambient) : null;
-        return launcher.OpenUriAsync(uri, host is { IsClosed: false } ? host.Window : null);
+        return launcher.OpenUriAsync(uri, host is { IsClosed: false } && ReferenceEquals(host.Platform, launcher) ? host.Window : null);
     }
-
-    private static IPlatform? Platform => App.RunningPlatform ?? WindowHost.Ambient?.Platform ?? UIDispatcher.Current?.Platform;
 }

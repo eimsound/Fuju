@@ -60,6 +60,11 @@ namespace Fuju;
 /// notification, as a <see cref="TrayIcon"/>'s and the <see cref="SystemMenuBar"/>'s actions do. Once that scope has
 /// gone, it runs outside every window's code. It runs only while the application that showed the notification runs.
 /// </para>
+/// <para>
+/// Shown from a window on another platform than the application's (<see cref="App.OpenMainWindow(IPlatform)"/>), the
+/// notification goes to that window's platform where the platform shows notifications, and otherwise to the
+/// application's.
+/// </para>
 /// </remarks>
 public sealed class SystemNotification
 {
@@ -68,14 +73,14 @@ public sealed class SystemNotification
     private bool _withdrawn;
     private bool _notShown;
 
-    private SystemNotification(string title, string? body, Action? activated, Action<string>? notShown, IPlatform platform)
+    private SystemNotification(string title, string? body, Action? activated, Action<string>? notShown, IPlatformNotifications? notifications)
     {
         Title = title;
         Body = body;
         Activated = activated;
         NotShown = notShown;
         _scope = Scope.Current;
-        if (platform is IPlatformNotifications notifications)
+        if (notifications is not null)
         {
             _native = notifications.ShowNotification(title, body, new Events(this));
             if (_native is null)
@@ -95,7 +100,7 @@ public sealed class SystemNotification
     /// bundle, on Windows, iOS and Android always, on Linux when the session bus has a notification service.
     /// </summary>
     /// <remarks><see langword="false"/> while no application runs.</remarks>
-    public static bool IsSupported => Platform is IPlatformNotifications notifications && notifications.CanShowNotifications;
+    public static bool IsSupported => App.WindowService<IPlatformNotifications>() is { CanShowNotifications: true };
 
     /// <summary>The title.</summary>
     public string Title { get; }
@@ -137,9 +142,9 @@ public sealed class SystemNotification
     public static SystemNotification Show(string title, string? body = null, Action? activated = null, Action<string>? notShown = null)
     {
         ArgumentNullException.ThrowIfNull(title);
-        IPlatform platform = Platform
-            ?? throw new InvalidOperationException("A SystemNotification is shown while the application runs, on the UI thread.");
-        return new SystemNotification(title, string.IsNullOrEmpty(body) ? null : body, activated, notShown, platform);
+        if (App.WindowService<IPlatform>() is null)
+            throw new InvalidOperationException("A SystemNotification is shown while the application runs, on the UI thread.");
+        return new SystemNotification(title, string.IsNullOrEmpty(body) ? null : body, activated, notShown, App.WindowService<IPlatformNotifications>());
     }
 
     /// <summary>
@@ -153,8 +158,6 @@ public sealed class SystemNotification
         _withdrawn = true;
         _native?.Withdraw();
     }
-
-    private static IPlatform? Platform => App.RunningPlatform ?? WindowHost.Ambient?.Platform ?? UIDispatcher.Current?.Platform;
 
     /// <summary>Runs <see cref="Activated"/> in the scope of the code that showed the notification.</summary>
     private void OnActivated()

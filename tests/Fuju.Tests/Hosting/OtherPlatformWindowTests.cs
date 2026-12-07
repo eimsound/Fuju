@@ -7,7 +7,7 @@ namespace Fuju.Tests.Hosting;
 
 /// <summary>
 /// Windows an application opens on a second platform beside its own (<see cref="App.OpenMainWindow(IPlatform)"/>):
-/// closed with the application, outside its lifetime, and not asked before it quits.
+/// closed with the application, outside its lifetime, not asked before it quits, and served by their own platform.
 /// </summary>
 [TestClass]
 public sealed class OtherPlatformWindowTests
@@ -112,5 +112,26 @@ public sealed class OtherPlatformWindowTests
         platform.DrainPosted();
         Assert.IsTrue(quit.IsCompletedSuccessfully && quit.Result);
         Assert.AreEqual(1, app.CanCloseCalls, "the application's own window is asked; the other platform's is not");
+    }
+
+    [TestMethod]
+    public void ALinkOpenedInItsWindowOpensOnItsPlatform()
+    {
+        using TestPlatform remote = Remote();
+        StackLayout? button = null;
+        // The guest window is built after the main window, so the button kept is the guest's.
+        var app = new TwoPlatformApp(remote, () => button = Button("Open", () => _ = UriLauncher.Open("https://example.com/")));
+        var platform = new TestPlatform();
+        using AppSession session = App.Start(app, platform);
+        session.OpenMainWindow();
+
+        TestWindow window = remote.Windows[0];
+        window.Settle();
+        window.Click(button!);
+        Assert.HasCount(1, remote.OpenedUris);
+        Assert.IsEmpty(platform.OpenedUris);
+
+        Assert.IsTrue(UriLauncher.Open("https://example.com/outside").Result);
+        Assert.HasCount(1, platform.OpenedUris, "outside every window, the application's platform");
     }
 }

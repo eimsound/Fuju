@@ -46,6 +46,10 @@ public abstract class StorageItem
     public virtual string? Remember() => null;
 
     /// <summary>The item a token from <see cref="Remember"/> names.</summary>
+    /// <remarks>
+    /// The platform that issued the token restores it. In a window on another platform than the application's
+    /// (<see cref="App.OpenMainWindow(Platform.IPlatform)"/>) that platform is asked first, then the application's.
+    /// </remarks>
     /// <param name="token">The token.</param>
     /// <param name="cancellationToken">Stops the restoration.</param>
     /// <returns>The item, or <see langword="null"/> when it no longer exists or access to it is gone.</returns>
@@ -54,13 +58,23 @@ public abstract class StorageItem
         ArgumentNullException.ThrowIfNull(token);
         if (PathStorage.TryRestore(token, out StorageItem? restored))
             return restored;
-        if (StorageAccess is { } access)
-            return await access.RestoreAsync(token, cancellationToken).ConfigureAwait(true);
+
+        // The platform that issued the token restores it: the window's, where it offers storage access (a window on
+        // another platform than the application's), else the application's, which is also asked when the window's does
+        // not know the token.
+        IPlatformStorageAccess? window = App.WindowService<IPlatformStorageAccess>();
+        if (window is not null && await window.RestoreAsync(token, cancellationToken).ConfigureAwait(true) is { } item)
+            return item;
+        if (PathAccess is { } application && !ReferenceEquals(application, window))
+            return await application.RestoreAsync(token, cancellationToken).ConfigureAwait(true);
         return null;
     }
 
-    /// <summary>The storage access of the platform the running application (or the window whose code runs) is on.</summary>
-    internal static IPlatformStorageAccess? StorageAccess =>
+    /// <summary>
+    /// The storage access of the platform whose file system paths are in: the running application's (or, with none, the
+    /// window's whose code runs), whichever window asks, since a path names a file on the application's own machine.
+    /// </summary>
+    internal static IPlatformStorageAccess? PathAccess =>
         (App.RunningPlatform ?? WindowHost.Ambient?.Platform ?? UIDispatcher.Current?.Platform) as IPlatformStorageAccess;
 
     /// <summary>
@@ -228,7 +242,7 @@ internal static class PathStorage
     private static string Token(string path)
     {
         string full = Path.GetFullPath(path);
-        return StorageItem.StorageAccess?.RememberPath(full) ?? new Uri(full).AbsoluteUri;
+        return StorageItem.PathAccess?.RememberPath(full) ?? new Uri(full).AbsoluteUri;
     }
 
     public sealed class File(string path) : FileItem(NameOfPath(path), path)
