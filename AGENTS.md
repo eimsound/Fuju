@@ -101,6 +101,9 @@ it.
 - `docs/guide/`: what the product does, page by page; every example in it is compiled and run by a test.
 - `docs/skills/fuju-ui/`: building a design, a control or a restyle on the core; follow it when writing or changing a
   control, a design or its tokens and styles.
+- `docs/skills/fuju-testing/`: writing an application's tests with `Fuju.Testing` (mount, act by test identifier or
+  intent, `Expect`, `Audit`); follow it when writing tests in that form, and keep it true when changing
+  `Fuju.Testing`'s expectations, actions or finding.
 - `docs/skills/fuju-platform-package/`: building a platform package outside this repository (a sink platform such as a
   DOM one, its packaging and release); keep it true when changing the platform contracts, `IPaintSink`, native text
   fields, `PlatformEntry` or the `FujuPlatformPackage` properties.

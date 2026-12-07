@@ -231,11 +231,12 @@ its scope and nothing outside the request changed.
 
 ## 3. Verify
 
-Every branch ends here. With `Fuju.Testing` (`UITest.Mount`, `Click`, `FindByText`, `FindAccessible`,
-`SetThemeMode`, `Capture`):
+Every branch ends here. With `Fuju.Testing` (`UITest.Mount`, `Click`, `Expect`, `Audit`, `SetThemeMode`,
+`Capture`; the `fuju-testing` skill says how a test is written):
 
 - the behaviour: pointer, keyboard (`Tab`, `Space`, `Enter`, arrows), disabled;
-- assistive technology sees the role and name (`FindAccessible(SemanticRole.Button, "Save")`);
+- assistive technology sees the role, name and state (`FindByRole(SemanticRole.Button, "Save")`,
+  `Expect(node).HasName(...)`, `IsChecked()`, `HasValue(...)`), and `ui.Audit()` passes;
 - light, dark and high contrast each resolve every token the control uses;
 - right-to-left layout mirrors it;
 - hover, press and steady frames allocate nothing (`GC.GetAllocatedBytesForCurrentThread` around warmed frames);
