@@ -4,6 +4,9 @@ using MyApp;
 
 namespace MyApp.Tests;
 
+// Each test mounts the component (or runs the application), acts on it by the test identifiers Counter gives its
+// nodes (.TestId), and says what the window should then show with ui.Expect. Every action runs the window until it is
+// idle, so an expectation reads the result at once and never waits.
 [TestClass]
 public sealed class CounterTests
 {
@@ -12,11 +15,11 @@ public sealed class CounterTests
     {
         using var ui = UITest.Mount(() => new Counter());
 
-        ui.Click(ui.FindByTestId("increment"));
-        ui.Click(ui.FindByTestId("increment"));
-        ui.Click(ui.FindByTestId("decrement"));
+        ui.Click("increment");
+        ui.Click("increment");
+        ui.Click("decrement");
 
-        Assert.AreEqual("Clicked 1 times", ui.FindByTestId<TextNode>("count").Content);
+        ui.Expect("count").HasText("Clicked 1 times");
     }
 
     [TestMethod]
@@ -24,12 +27,23 @@ public sealed class CounterTests
     {
         using var ui = UITest.Mount(() => new Counter());
 
-        ui.Tab(); // "-"
-        ui.Tab(); // "+"
+        ui.Tab();
+        ui.Expect("decrement").IsFocused();
+        ui.Tab();
         ui.Press(Key.Space);
         ui.Press(Key.Enter);
 
-        Assert.AreEqual("Clicked 2 times", ui.FindByTestId<TextNode>("count").Content);
+        ui.Expect("increment").IsFocused();
+        ui.Expect("count").HasText("Clicked 2 times");
+    }
+
+    [TestMethod]
+    public void TheCounterPassesItsAudit()
+    {
+        using var ui = UITest.Mount(() => new Counter());
+
+        // Each test identifier is on one node, and every control has a name a screen reader can say.
+        ui.Audit();
     }
 
     [TestMethod]
@@ -37,8 +51,8 @@ public sealed class CounterTests
     {
         UITest.Run(new MainApp(), ui =>
         {
-            ui.Click(ui.FindByText("+"));
-            Assert.AreEqual(1, ui.Find<Counter>().Count);
+            ui.Click("increment");
+            ui.Expect("count").HasText("Clicked 1 times");
         });
     }
 
