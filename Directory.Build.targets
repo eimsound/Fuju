@@ -26,6 +26,15 @@
                       PrivateAssets="all" />
   </ItemGroup>
 
+  <!--
+    FujuAnalyzersOnly, a list of project names given on the command line (separated by %3B there), runs the analyzers
+    only in those projects and skips them in every other, which still compiles with its source generators: macOS's CI
+    analyzes only what only macOS compiles, since Linux and Windows analyze the same code of the rest.
+  -->
+  <PropertyGroup Condition="'$(FujuAnalyzersOnly)' != '' and !$([System.String]::Copy(';$(FujuAnalyzersOnly);').Contains(';$(MSBuildProjectName);'))">
+    <RunAnalyzers>false</RunAnalyzers>
+  </PropertyGroup>
+
   <!-- The libraries a framework assembly lists for direct binding, which FUJU0202 checks native imports against. -->
   <ItemGroup Condition="'$(_FujuUsesGenerators)' == 'true' and '$(FujuFrameworkAssembly)' == 'true'">
     <AdditionalFiles Include="$(MSBuildProjectDirectory)/build/*.targets" />

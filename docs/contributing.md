@@ -25,8 +25,9 @@ changed is compiled again, `.github/actions/build-cache`):
   run a second time with culture data on, under a German locale (`LANG=de_DE.UTF-8`,
   `FUJU_TESTS_EXPECTED_CULTURE=de-DE`).
 
-- **macOS** (Apple silicon), in one job: the solution's tests under the JIT except the core's, which run as a Native
-  AOT executable, and the delivery check.
+- **macOS** (Apple silicon), in two jobs: the solution's tests under the JIT except the core's, which run as a Native
+  AOT executable; and the delivery check. Its build runs the analyzers only in `Fuju.Apple` and its tests
+  (`FujuAnalyzersOnly`, `Directory.Build.targets`); the Linux and Windows jobs run them on the rest.
 
 - **iOS**: the system's solution is built and the delivery check run.
 

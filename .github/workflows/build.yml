@@ -706,11 +706,11 @@ jobs:
           save: true
           save-packages: true
 
-  # macOS in one job, as macOS runners are few: the platform's tests run with the rest, and the parts that the other
-  # systems run as jobs run here at once, each in a checkout of its own with its own build output: the rest in the job's
-  # checkout, the core's Native AOT tests in ../aot and the delivery check in ../delivery (worktrees of it). A part
-  # started in the background writes its output to $RUNNER_TEMP/<part>.log and its exit code to <part>.exit, and the
-  # step named after it waits for it and prints that output.
+  # macOS in two jobs, the tests and the delivery check, so that the delivery check's compiles of the core's chain do
+  # not share the runner's three cores with the tests' two. The platform's tests run with the rest, and the core's Native AOT build runs
+  # beside the solution's build, in a checkout of its own (../aot, a worktree of the job's) with its own build output.
+  # A part started in the background writes its output to $RUNNER_TEMP/<part>.log and its exit code to <part>.exit,
+  # and the step named after it waits for it and prints that output.
   macos:
     name: macOS arm64
     needs: [plan, native-macos]
@@ -734,12 +734,10 @@ jobs:
           mode: restore
           built: ${{ needs.plan.outputs.missing-aarch64-apple-darwin }}
 
-      - name: Make the checkouts of the Native AOT tests and the delivery check
+      - name: Make the checkout of the Native AOT tests
         run: |
-          for part in aot delivery; do
-            git worktree add -q --detach "${{ runner.workspace }}/$part" HEAD
-            cp -R native/out "${{ runner.workspace }}/$part/native/"
-          done
+          git worktree add -q --detach "${{ runner.workspace }}/aot" HEAD
+          cp -R native/out "${{ runner.workspace }}/aot/native/"
 
       - uses: ./.github/actions/build-cache
         with:
@@ -751,11 +749,116 @@ jobs:
           directory: ${{ runner.workspace }}/aot
           packages: false
 
+      # The commit stays out of the assemblies of the core's tests (their informational version, the SDK's source
+      # link), so that an unchanged project is not rebuilt. Without analyzers: the rest's build runs them on the same
+      # libraries (and Linux and Windows on the core's tests), and the job is bound by its three cores.
+      - name: Start the Native AOT build of the core's tests
+        run: |
+          # start PART DIRECTORY COMMAND...: runs the command in the background; finish PART waits for it, prints its
+          # output and ends with its exit code.
+          cat > "$RUNNER_TEMP/parts.sh" <<'SCRIPT'
+          start() {
+            part=$1 directory=$2; shift 2
+            (from=$(date +%s); status=0; cd "$directory" && "$@" || status=$?
+              echo "($(( $(date +%s) - from )) s)"; echo $status > "$RUNNER_TEMP/$part.exit") \
+              > "$RUNNER_TEMP/$part.log" 2>&1 < /dev/null &
+          }
+          finish() {
+            while [ ! -f "$RUNNER_TEMP/$1.exit" ]; do sleep 1; done
+            cat "$RUNNER_TEMP/$1.log"
+            exit "$(cat "$RUNNER_TEMP/$1.exit")"
+          }
+          SCRIPT
+          . "$RUNNER_TEMP/parts.sh"
+          start aot "${{ runner.workspace }}/aot" \
+            env IncludeSourceRevisionInInformationalVersion=false EnableSourceLink=false \
+            dotnet publish tests/Fuju.Tests -c Release -r osx-arm64 -p:RunAnalyzersDuringBuild=false
+
+      # The solution without the core's tests, which run as Native AOT. The analyzers run only in what only macOS
+      # compiles (Fuju.Apple and its tests): Linux's and Windows' jobs run them on the same code of everything else.
+      - name: Build
+        id: build
+        env:
+          IncludeSourceRevisionInInformationalVersion: false
+          EnableSourceLink: false
+        run: |
+          dotnet sln Fuju.slnx remove tests/Fuju.Tests/Fuju.Tests.csproj
+          dotnet build Fuju.slnx "-p:FujuAnalyzersOnly=Fuju.Apple%3BFuju.Apple.Tests"
+
+      - name: Start the rest's tests
+        if: steps.build.outcome == 'success'
+        run: |
+          . "$RUNNER_TEMP/parts.sh"
+          start others . dotnet test --solution Fuju.slnx --no-build
+
+      - name: Build the core's tests as Native AOT
+        id: aot
+        if: ${{ !cancelled() }}
+        run: . "$RUNNER_TEMP/parts.sh" && finish aot
+
+      - uses: ./.github/actions/build-cache
+        if: ${{ !cancelled() && github.event_name == 'push' && steps.aot.outcome == 'success' }}
+        with:
+          name: macos-arm64-Native AOT tests
+          directory: ${{ runner.workspace }}/aot
+          save: true
+
+      - name: Test as a Native AOT executable
+        if: ${{ !cancelled() && steps.aot.outcome == 'success' }}
+        uses: ./.github/actions/core-tests
+        with:
+          executable: ${{ runner.workspace }}/aot/artifacts/publish/Fuju.Tests/release_osx-arm64/Fuju.Tests
+
+      - name: Test the rest
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          . "$RUNNER_TEMP/parts.sh"
+          status=0; (finish others) || status=$?
+          if [ "$status" = 0 ]; then
+            clean="$RUNNER_TEMP/others.clean.log"
+            tr -d '\r' < "$RUNNER_TEMP/others.log" | sed "s/$(printf '\033')\[[0-9;]*m//g" > "$clean"
+            if grep -Eq '^[[:space:]]*skipped:[[:space:]]*[1-9]|\[\+[0-9]+/x[0-9]+/\?[1-9]' "$clean" || ! grep -Eq '^[[:space:]]*skipped:[[:space:]]*0$' "$clean"; then
+              echo "::error::Skipped tests are forbidden on CI"
+              status=1
+            fi
+          fi
+          # The compiler and MSBuild servers left running, which the runner takes about ten seconds to find and end.
+          pkill -f 'VBCSCompiler|MSBuild\.dll' || true
+          exit $status
+
+      - uses: ./.github/actions/build-cache
+        if: ${{ !cancelled() && github.event_name == 'push' && steps.build.outcome == 'success' }}
+        with:
+          name: macos-arm64-other tests
+          save: true
+          save-packages: true
+
+  macos-delivery:
+    name: macOS arm64, delivery check
+    needs: [plan, native-macos]
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install the Metal toolchain
+        run: xcodebuild -downloadComponent MetalToolchain
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - uses: ./.github/actions/native
+        with:
+          target: aarch64-apple-darwin
+          key: ${{ needs.plan.outputs.native }}
+          mode: restore
+          built: ${{ needs.plan.outputs.missing-aarch64-apple-darwin }}
+
       - uses: ./.github/actions/build-cache
         with:
-          name: macos-arm64-delivery check
-          directory: ${{ runner.workspace }}/delivery
-          packages: false
+          name: macos-arm64-delivery
 
       # The notices check of the delivery check reads each crate's Cargo.toml and licence files from Cargo's registry,
       # which a native library restored from the cache did not fill: fetched (with the sources fetch.sh adds, which
@@ -787,104 +890,16 @@ jobs:
           keep: ${{ steps.crates.outputs.cache-primary-key }}
 
       # The template's application also finds the third-party packages the job restored (none of Fuju's own, which
-      # come only from the packed feed), instead of downloading them all again. The commit stays out of the assemblies
-      # of the core's tests (their informational version, the SDK's source link), so that an unchanged project is not
-      # rebuilt.
-      - name: Start the delivery check and the Native AOT build of the core's tests
-        run: |
-          # start PART DIRECTORY COMMAND...: runs the command in the background; finish PART waits for it, prints its
-          # output and ends with its exit code.
-          cat > "$RUNNER_TEMP/parts.sh" <<'EOF'
-          start() {
-            part=$1 directory=$2; shift 2
-            (from=$(date +%s); status=0; cd "$directory" && "$@" || status=$?
-              echo "($(( $(date +%s) - from )) s)"; echo $status > "$RUNNER_TEMP/$part.exit") \
-              > "$RUNNER_TEMP/$part.log" 2>&1 < /dev/null &
-          }
-          finish() {
-            while [ ! -f "$RUNNER_TEMP/$1.exit" ]; do sleep 1; done
-            cat "$RUNNER_TEMP/$1.log"
-            exit "$(cat "$RUNNER_TEMP/$1.exit")"
-          }
-          EOF
-          . "$RUNNER_TEMP/parts.sh"
-          start delivery "${{ runner.workspace }}/delivery" \
-            env NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-macos.sh
-          # Without analyzers: the rest's build runs them on the same libraries (and Linux and Windows on the core's
-          # tests), and the job is bound by its three cores.
-          start aot "${{ runner.workspace }}/aot" \
-            env IncludeSourceRevisionInInformationalVersion=false EnableSourceLink=false \
-            dotnet publish tests/Fuju.Tests -c Release -r osx-arm64 -p:RunAnalyzersDuringBuild=false
-
-      # The solution without the core's tests, which run as Native AOT.
-      - name: Build
-        id: build
-        env:
-          IncludeSourceRevisionInInformationalVersion: false
-          EnableSourceLink: false
-        run: |
-          dotnet sln Fuju.slnx remove tests/Fuju.Tests/Fuju.Tests.csproj
-          dotnet build Fuju.slnx
-
-      - name: Start the rest's tests
-        if: steps.build.outcome == 'success'
-        run: |
-          . "$RUNNER_TEMP/parts.sh"
-          start others . dotnet test --solution Fuju.slnx --no-build
-
-      - name: Build the core's tests as Native AOT
-        id: aot
-        if: ${{ !cancelled() }}
-        run: . "$RUNNER_TEMP/parts.sh" && finish aot
-
-      - uses: ./.github/actions/build-cache
-        if: ${{ !cancelled() && github.event_name == 'push' && steps.aot.outcome == 'success' }}
-        with:
-          name: macos-arm64-Native AOT tests
-          directory: ${{ runner.workspace }}/aot
-          save: true
-
-      - name: Test as a Native AOT executable
-        if: ${{ !cancelled() && steps.aot.outcome == 'success' }}
-        uses: ./.github/actions/core-tests
-        with:
-          executable: ${{ runner.workspace }}/aot/artifacts/publish/Fuju.Tests/release_osx-arm64/Fuju.Tests
-
+      # come only from the packed feed), instead of downloading them all again.
       - name: Delivery check
         id: delivery
-        if: ${{ !cancelled() }}
-        run: . "$RUNNER_TEMP/parts.sh" && finish delivery
+        run: NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-macos.sh
 
       - uses: ./.github/actions/build-cache
         if: ${{ !cancelled() && github.event_name == 'push' && steps.delivery.outcome == 'success' }}
         with:
-          name: macos-arm64-delivery check
-          directory: ${{ runner.workspace }}/delivery
+          name: macos-arm64-delivery
           save: true
-
-      - name: Test the rest
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: |
-          . "$RUNNER_TEMP/parts.sh"
-          status=0; (finish others) || status=$?
-          if [ "$status" = 0 ]; then
-            clean="$RUNNER_TEMP/others.clean.log"
-            tr -d '\r' < "$RUNNER_TEMP/others.log" | sed "s/$(printf '\033')\[[0-9;]*m//g" > "$clean"
-            if grep -Eq '^[[:space:]]*skipped:[[:space:]]*[1-9]|\[\+[0-9]+/x[0-9]+/\?[1-9]' "$clean" || ! grep -Eq '^[[:space:]]*skipped:[[:space:]]*0$' "$clean"; then
-              echo "::error::Skipped tests are forbidden on CI"
-              status=1
-            fi
-          fi
-          # The compiler and MSBuild servers left running, which the runner takes about ten seconds to find and end.
-          pkill -f 'VBCSCompiler|MSBuild\.dll' || true
-          exit $status
-
-      - uses: ./.github/actions/build-cache
-        if: ${{ !cancelled() && github.event_name == 'push' && steps.build.outcome == 'success' }}
-        with:
-          name: macos-arm64-other tests
-          save: true
-          save-packages: true
 
   # What otherwise only a release builds: Fuju.iOS, and (the delivery check) an application made from the template,
   # built for the Simulator as a Debug and a Native AOT app and linked for a device.
