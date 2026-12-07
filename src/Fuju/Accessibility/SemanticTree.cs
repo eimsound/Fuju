@@ -585,6 +585,7 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
         if (node is not null)
         {
             node.SemanticRecord = record;
+            OnPropertiesChangedIfElement(node.SemanticStandIn); // A control that became an element takes its identifier back.
             WindowHost host = node.Host ?? _host;
             Scope.Activation activation = host.RootScope.Enter();
             try
