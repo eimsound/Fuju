@@ -83,18 +83,20 @@ own. Write the platform, windows, sink, text system and native fields as steps 2
   whose remote user leaves closes its windows itself (`IWindowEvents.OnCloseRequested`, or `OnClosed` from `Close`).
 - **The application ending.** Subscribe to `App.Ending` when the package starts. It is raised on the UI thread
   whatever ends the application (`App.Quit`, its last window closing where that ends it, the system's quit request,
-  `AppSession.Dispose`), before any window closes; the package's windows close next, then the application's own, then
+  `AppSession.Dispose`), before the windows still open close; the package's windows close next, then the application's own, then
   the application's platform is torn down. A `Close` of a package window that comes after the event is the
   application ending, and one without it is the application's code or the package closing that window. Send a page
   its last message from the handler or from that `Close`, while its connection is open; it reaches pages with no
-  window open as well. Work posted to the UI thread from then on never runs.
+  window open as well. Under `App.Run` the event loop has ended by then, so work posted to the UI thread from the
+  handler does not run.
 - **The application's text system and decoder.** For text its own fonts lack (Chinese, Japanese, Korean, emoji), the
   package's text system may measure with `App.TextSystem`, the very instance the application's windows use (on the UI
   thread only, as every text system; its `FontId` numbers are its own, and the core already gives it the
   application's loaded fonts, so do not forward `AddFont` to it). The package's `IPlatform.ImageDecoder` may return
   `App.ImageDecoder`, the application's platform's decoder (called on thread-pool threads; Fuju's platforms never
-  dispose it). Read both from the `App` while it runs, with or without a window open; they throw
-  `InvalidOperationException` once it has ended. Neither needs the system's own types (`CoreTextSystem`,
+  dispose it). Read both once from the `App` while it runs (with or without a window open, typically when the
+  package starts) and keep the instances: reading them after the application has ended throws
+  `InvalidOperationException`, so an `ImageDecoder` that reads `App.ImageDecoder` on every call would fail late. Neither needs the system's own types (`CoreTextSystem`,
   `DirectWriteTextSystem`).
 - **One UI thread.** The package's platform never runs a loop: the core does not call its `Run` or `Quit`. Its `Post`
   forwards to `AppWindow.Post` of the main window, captured when the package starts (`AppWindow.Current` in

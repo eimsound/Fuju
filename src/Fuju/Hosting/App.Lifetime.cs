@@ -175,8 +175,9 @@ public abstract partial class App
     /// application loads (<see cref="Theming.FontFamily.FromBytes"/>), so a text system that forwards to it does not
     /// forward <see cref="Typography.ITextSystem.AddFont"/>. It stays usable until the application has ended: the
     /// application's windows on other platforms are closed (see <see cref="Ending"/>) before the platform that owns it
-    /// is disposed, which the generated <c>Main</c> does after <see cref="Run"/> returns and a host that called
-    /// <see cref="Start"/> does after <see cref="AppSession.Dispose"/>.
+    /// is disposed, which the generated <c>Main</c> does after <see cref="Run"/> returns, and a host that called
+    /// <see cref="Start"/>, such as the web's, after <see cref="AppSession.Dispose"/>. Read it once while the
+    /// application runs and keep the instance; reading it after the application has ended throws.
     /// </remarks>
     /// <exception cref="InvalidOperationException">This application is not running.</exception>
     public Typography.ITextSystem TextSystem => Running.Platform.TextSystem;
@@ -188,14 +189,15 @@ public abstract partial class App
     /// images with the system's decoder. Reachable while the application runs, with or without a window open.
     /// </summary>
     /// <remarks>
-    /// Like every decoder it is called on thread-pool threads, never on the UI thread, and may be called from several at
-    /// once. Fuju's platforms keep one decoder for the life of the process and never dispose it.
+    /// It is called as <see cref="Imaging.IImageDecoder"/> states: its synchronous methods on thread-pool threads, never
+    /// on the UI thread, and from several at once. Fuju's platforms do not dispose their decoder when they are disposed.
+    /// Read it once while the application runs and keep the instance; reading it after the application has ended throws.
     /// </remarks>
     /// <exception cref="InvalidOperationException">This application is not running.</exception>
     public Imaging.IImageDecoder? ImageDecoder => Running.Platform.ImageDecoder;
 
     /// <summary>
-    /// Raised on the UI thread when the application ends, before any of its windows closes, for a platform package that
+    /// Raised on the UI thread when the application ends, before the windows still open close, for a platform package that
     /// shows the application on another platform (<see cref="OpenMainWindow(IPlatform)"/>) and tells its user so (a last
     /// message to a browser page while the connection is open) rather than that one window was closed.
     /// </summary>
@@ -206,10 +208,12 @@ public abstract partial class App
     /// <see cref="AppSession.Dispose"/>. In that order: this event is raised; the windows on other platforms close, the
     /// most recently opened first (each <see cref="IPlatformWindow.Close"/>, then their trees are torn down), so a
     /// package that has seen the event knows why its windows close; the application's own windows close; tray icons are
-    /// removed; work still posted to the UI thread is dropped, including work posted from a handler; and
-    /// <see cref="Current"/> throws from then on. Last, after <see cref="Run"/> returns or <see cref="AppSession.Dispose"/>
-    /// has, the application's platform is disposed with its text system. A window closed before the event, by the
-    /// application's code or by the package, was not closed because the application ended.
+    /// removed; awaits in the application's code that have not resumed never do; and <see cref="Current"/> throws from
+    /// then on. Under <see cref="Run"/> the event loop has already ended, so an action posted to the UI thread (through
+    /// <see cref="AppWindow.Post"/>, say) from a handler does not run. Last, after <see cref="Run"/> returns or <see cref="AppSession.Dispose"/>
+    /// has, the application's platform is disposed with its text system. A window closed before the event (by the
+    /// application's code, by the package, or the application's own last window whose closing ends it) was not closed by
+    /// the end of the application.
     /// </para>
     /// <para>
     /// The handlers stay subscribed after the application has ended. An exception thrown by one leaves the end of the

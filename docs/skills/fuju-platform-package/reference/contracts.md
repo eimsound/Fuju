@@ -38,7 +38,7 @@ Starting an application: `App.Run(app, platform)` (blocks in `IPlatform.Run`) an
 A second platform beside the running application's: `App.OpenMainWindow(IPlatform)` opens the main window's
 description on it (`src/Fuju/Hosting/App.Lifetime.cs`), and the main window's `AppWindow.Post` reaches the UI thread
 from any thread (`src/Fuju/Hosting/AppWindow.Services.cs`); `App.TextSystem` and `App.ImageDecoder` are the
-application's platform's own, and `App.Ending` is raised before any window closes when the application ends
+application's platform's own, and `App.Ending` is raised before the windows still open close when the application ends
 (`src/Fuju/Hosting/App.Lifetime.cs`, the order in `Session.Stop` in `src/Fuju/Hosting/App.cs`); guarded by
 `OtherPlatformWindowTests` (`tests/Fuju.Tests/Hosting`).
 
