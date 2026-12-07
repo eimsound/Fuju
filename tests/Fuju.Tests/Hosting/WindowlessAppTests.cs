@@ -120,6 +120,44 @@ public sealed class WindowlessAppTests
     }
 
     [TestMethod]
+    public void StateOutsideEveryWindowRunsWhileAPageHasWorkWaitingForAFrameOrClosedWithIt()
+    {
+        var shared = new Signal<int>(0);
+        var pageState = new Signal<int>(0);
+        var runs = new List<int>();
+        var platform = new WindowlessPlatform();
+        var app = new ServerApp { Started = _ => { Effect.Start(() => runs.Add(shared.Value)); return Task.CompletedTask; } };
+        using AppSession session = App.Start(app, platform);
+        session.OpenMainWindow();
+        platform.Drain();
+
+        using TestPlatform page = new(new TestOptions { PaintsIntoSink = true });
+        WindowHost window = app.OpenMainWindow(page);
+        Effect? pageEffect = null;
+        Scope.Activation activation = window.RootScope.Enter();
+        try
+        {
+            pageEffect = Effect.Start(() => _ = pageState.Value); // The page's own work, which waits for its frame.
+        }
+        finally
+        {
+            Scope.Exit(activation);
+        }
+
+        pageState.Value = 1; // The page has work waiting for a frame it does not draw (a background tab).
+        shared.Value = 1;
+        platform.Drain();
+        CollectionAssert.AreEqual(new[] { 0, 1 }, runs, "the page's waiting work does not hold the application's back");
+
+        pageState.Value = 2;
+        window.Close(); // The page leaves with its work still waiting.
+        shared.Value = 2;
+        platform.Drain();
+        CollectionAssert.AreEqual(new[] { 0, 1, 2 }, runs);
+        Assert.IsTrue(pageEffect!.IsDisposed);
+    }
+
+    [TestMethod]
     public void WindowsOnOtherPlatformsComingAndGoingNeitherEndTheApplicationNorStayReferenced()
     {
         var platform = new WindowlessPlatform();

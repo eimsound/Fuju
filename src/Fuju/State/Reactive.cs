@@ -5,7 +5,8 @@ namespace Fuju;
 /// <para>
 /// Writes never run computations immediately. They mark the computations that read the written
 /// property dirty and ask for a frame: the window that owns the computation's scope is asked
-/// directly; a computation outside any window asks through the application. The frame begins
+/// directly; a computation outside any window asks through the application, which asks one of its
+/// windows for a frame or, with none of its own open, posts a flush to its platform. The frame begins
 /// with <see cref="Flush"/>, and so does an event a window receives from the platform between
 /// frames (a key, a click, typed text, a native text field's report) while work is pending, so
 /// that the event applies to what the application last set; tests call it explicitly. Flushing
@@ -32,8 +33,8 @@ public static class Reactive
     private static uint s_epoch;
 
     /// <summary>
-    /// Called when a computation that belongs to no window becomes dirty while nothing was pending.
-    /// The application points this at a frame request.
+    /// Called whenever a computation that belongs to no window becomes dirty. The application points this at a request
+    /// for a flush, which it makes once until the flush runs: a frame of one of its windows, or a post to its platform.
     /// </summary>
     internal static Action? WakeRequested;
 
@@ -94,14 +95,13 @@ public static class Reactive
 
     internal static void Schedule(Computation computation)
     {
-        bool wasIdle = s_count == 0;
         Push(computation);
 
         WindowHost? host = computation.Owner?.Host;
         if (host is not null)
             host.RequestFlush();
-        else if (wasIdle)
-            WakeRequested?.Invoke();
+        else
+            WakeRequested?.Invoke(); // Even with other work pending: that work's window may not draw soon, or close first.
     }
 
     private static void Push(Computation computation)
