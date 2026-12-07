@@ -353,7 +353,9 @@ public sealed partial class WindowHost : IWindowEvents
     /// <summary>
     /// Opens a new top-level window on the same platform as this window. Unlike a window declared with
     /// <see cref="UI.ShowWindow"/>, it is independent of this window's lifetime and stays open if this window closes;
-    /// when an <see cref="App"/> session is running, it is tracked alongside the application's other windows.
+    /// when an <see cref="App"/> session is running, it is tracked alongside the application's other windows. Opened from
+    /// a window on another platform than the application's (<see cref="App.OpenMainWindow(IPlatform)"/>), it is closed
+    /// when the application ends but, like that window, is outside the application's lifetime.
     /// </summary>
     /// <param name="description">What to open.</param>
     /// <exception cref="NotSupportedException">The platform has one window (<see cref="CanOpenWindows"/>).</exception>

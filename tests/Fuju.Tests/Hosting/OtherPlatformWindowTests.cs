@@ -1,0 +1,116 @@
+using Fuju.Platform;
+using Fuju.Testing;
+using Fuju.Tests.Fakes;
+using static Fuju.UI;
+
+namespace Fuju.Tests.Hosting;
+
+/// <summary>
+/// Windows an application opens on a second platform beside its own (<see cref="App.OpenMainWindow(IPlatform)"/>):
+/// closed with the application, outside its lifetime, and not asked before it quits.
+/// </summary>
+[TestClass]
+public sealed class OtherPlatformWindowTests
+{
+    /// <summary>An application that opens its main window on <see cref="Other"/> as well, when it starts.</summary>
+    private sealed class TwoPlatformApp(TestPlatform other, Func<Node> content) : App
+    {
+        public TestPlatform Other => other;
+
+        public WindowHost? Guest { get; private set; }
+
+        public int CanCloseCalls { get; private set; }
+
+        public int LastWindowClosedCalls { get; private set; }
+
+        protected override Window MainWindow() => new("Main", new Size(300, 200), content)
+        {
+            CanClose = () =>
+            {
+                CanCloseCalls++;
+                return true;
+            },
+        };
+
+        protected override void OnStarted() => Guest = OpenMainWindow(other);
+
+        protected override void OnLastWindowClosed() => LastWindowClosedCalls++;
+    }
+
+    private static TestPlatform Remote() => new(new TestOptions { PaintsIntoSink = true });
+
+    [TestMethod]
+    public void TheWindowAndThoseItOpensAreClosedWithTheApplicationAndTheirScopesDisposed()
+    {
+        using TestPlatform remote = Remote();
+        var app = new TwoPlatformApp(remote, () => Text("Shown"));
+        var platform = new TestPlatform();
+        WindowHost opened;
+        using (AppSession session = App.Start(app, platform))
+        {
+            session.OpenMainWindow();
+            Assert.HasCount(1, platform.Windows);
+            Assert.HasCount(1, remote.Windows, "opened on the other platform, from the main window's description");
+            Assert.AreEqual("Main", remote.Windows[0].Title);
+            opened = app.Guest!.OpenWindow(new Window("More", () => Text("More")));
+            Assert.HasCount(2, remote.Windows, "a window opened from it stays on its platform");
+            Assert.HasCount(1, platform.Windows);
+        }
+
+        Assert.IsTrue(remote.Windows[0].IsClosed);
+        Assert.IsTrue(remote.Windows[1].IsClosed);
+        Assert.IsTrue(app.Guest!.RootScope.IsDisposed);
+        Assert.IsTrue(opened.RootScope.IsDisposed);
+    }
+
+    [TestMethod]
+    public void ItsWindowsDoNotCountAsTheApplicationsWindows()
+    {
+        using TestPlatform remote = Remote();
+        var app = new TwoPlatformApp(remote, () => Text("Shown"));
+        var platform = new TestPlatform();
+        using AppSession session = App.Start(app, platform);
+        session.OpenMainWindow();
+        WindowHost more = app.Guest!.OpenWindow(new Window("More", () => Text("More")));
+
+        more.AppWindow.Hide();
+        Assert.IsFalse(platform.ObservesReopenRequests, "the user's request for the application never brings back another platform's window");
+
+        platform.Windows[0].Close();
+        Assert.IsFalse(app.HasOpenWindows, "only the other platform's windows are open");
+        Assert.IsTrue(platform.QuitRequested, "the application's last window closed");
+        Assert.IsFalse(more.IsClosed);
+    }
+
+    [TestMethod]
+    public void WhereTheApplicationRunsOnWithoutWindowsTheLastOfItsOwnIsWhatCloses()
+    {
+        using TestPlatform remote = Remote();
+        var app = new TwoPlatformApp(remote, () => Text("Shown"));
+        var platform = new TestPlatform { BehavesAsMacOS = true };
+        using AppSession session = App.Start(app, platform);
+        session.OpenMainWindow();
+
+        platform.Windows[0].Close();
+        Assert.AreEqual(1, app.LastWindowClosedCalls);
+        Assert.IsFalse(remote.Windows[0].IsClosed);
+        app.Guest!.Close();
+        Assert.AreEqual(1, app.LastWindowClosedCalls, "closing another platform's window is not the last window closing");
+        Assert.IsFalse(platform.QuitRequested);
+    }
+
+    [TestMethod]
+    public void QuittingDoesNotAskItsWindows()
+    {
+        using TestPlatform remote = Remote();
+        var app = new TwoPlatformApp(remote, () => Text("Shown"));
+        var platform = new TestPlatform();
+        using AppSession session = App.Start(app, platform);
+        session.OpenMainWindow();
+
+        Task<bool> quit = app.Quit();
+        platform.DrainPosted();
+        Assert.IsTrue(quit.IsCompletedSuccessfully && quit.Result);
+        Assert.AreEqual(1, app.CanCloseCalls, "the application's own window is asked; the other platform's is not");
+    }
+}

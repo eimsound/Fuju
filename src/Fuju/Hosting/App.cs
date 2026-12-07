@@ -345,6 +345,17 @@ public abstract partial class App
             }
 
             _windows.Clear();
+            if (_guests is { } guests)
+            {
+                for (int i = guests.Count - 1; i >= 0; i--)
+                {
+                    if (i < guests.Count)
+                        guests[i].Close();
+                }
+
+                _guests = null;
+            }
+
             EndResidents();
             if (Reactive.WakeRequested == RequestAnyFrame)
                 Reactive.WakeRequested = null;
@@ -411,25 +422,70 @@ public abstract partial class App
                 QuitIfIdle();
         }
 
-        /// <summary>Registers an independently opened window with the running session so closing it participates in application lifetime.</summary>
+        /// <summary>
+        /// Registers an independently opened window with the running session: one on the session's platform takes part
+        /// in the application's lifetime, one on another platform is only closed with the session.
+        /// </summary>
         public void TrackWindow(WindowHost host)
         {
-            if (_stopping || _stopped || _windows.Contains(host))
+            if (_stopping || _stopped)
+                return;
+            if (!IsOwn(host))
+            {
+                if (_guests?.Contains(host) == true)
+                    return;
+                (_guests ??= []).Add(host);
+                host.Closed += _onGuestClosed ??= OnGuestClosed;
+                return;
+            }
+
+            if (_windows.Contains(host))
                 return;
             host.Closed += OnWindowClosed;
             _windows.Add(host);
         }
 
+        /// <summary>Opens the main window's description on another platform, as a window outside the application's lifetime.</summary>
+        public WindowHost OpenGuest(IPlatform other)
+        {
+            if (ReferenceEquals(other, platform))
+                throw new ArgumentException("The application's own platform opens its main window with ShowMainWindow.", nameof(other));
+            if (_stopping)
+                throw new InvalidOperationException("The application is ending.");
+            WindowHost host = WindowHost.Open(other, app.MainWindow());
+            TrackWindow(host);
+            return host;
+        }
+
+        /// <summary>
+        /// Whether a window is on the session's platform, and so one of the application's windows. A window on another
+        /// platform (opened with <see cref="OpenGuest"/>, or from such a window) does not count for the application's
+        /// lifetime, is not asked before quitting, and is not brought back when the user asks for the application.
+        /// </summary>
+        public bool IsOwn(WindowHost host) => ReferenceEquals(host.Platform, platform);
+
+        private List<WindowHost>? _guests; // Open windows on other platforms, closed when the session stops.
+        private Action<WindowHost>? _onGuestClosed;
+
+        private void OnGuestClosed(WindowHost host) => _guests?.Remove(host);
+
         private void RequestAnyFrame()
         {
             if (_windows.Count > 0)
                 _windows[0].RequestFlush();
+            else if (_guests is { Count: > 0 } guests)
+                guests[0].RequestFlush();
         }
 
         private void RequestAllFrames()
         {
             foreach (WindowHost host in _windows)
                 host.RequestFlush();
+            if (_guests is { } guests)
+            {
+                foreach (WindowHost host in guests)
+                    host.RequestFlush();
+            }
         }
     }
 }

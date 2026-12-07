@@ -131,6 +131,31 @@ public abstract partial class App
     public void ShowMainWindow() =>
         (s_session is { } session && session.App == this ? session : throw new InvalidOperationException("This application is not running.")).ShowMainWindow();
 
+    /// <summary>
+    /// Opens the window <see cref="MainWindow"/> describes on another platform beside the application's own, for a
+    /// platform package that shows the application somewhere else as well (in a browser, say); call it while the
+    /// application runs, typically from <see cref="OnStarted"/>. The other platform wakes the UI thread through the
+    /// application's platform, and its window has its own text system, clipboard, appearance and input.
+    /// </summary>
+    /// <remarks>
+    /// The window, and every window opened from it (<see cref="WindowHost.OpenWindow"/>, a window declared with
+    /// <see cref="UI.ShowWindow"/>, its popups), stays on that platform. Such windows are outside the application's
+    /// lifetime: closing them never ends the application or calls <see cref="OnLastWindowClosed"/>; while only they are
+    /// open the application behaves as if it had no window (<see cref="HasOpenWindows"/> is <see langword="false"/>);
+    /// <see cref="Quit"/> does not ask them <see cref="Window.CanClose"/> or <see cref="Window.CanCloseAsync"/>; and
+    /// <see cref="ShowMainWindow"/> and a click on the Dock icon do not bring them forward. They are closed, and their
+    /// scopes disposed, when the application ends.
+    /// </remarks>
+    /// <param name="platform">The other platform, supplied by a platform package.</param>
+    /// <returns>The window opened.</returns>
+    /// <exception cref="ArgumentException"><paramref name="platform"/> is the application's own platform.</exception>
+    /// <exception cref="InvalidOperationException">This application is not running, or is ending.</exception>
+    public WindowHost OpenMainWindow(IPlatform platform)
+    {
+        ArgumentNullException.ThrowIfNull(platform);
+        return (s_session is { } session && session.App == this ? session : throw new InvalidOperationException("This application is not running.")).OpenGuest(platform);
+    }
+
     private bool _showsInDock = true;
 
     /// <summary>
@@ -247,6 +272,8 @@ public abstract partial class App
 
         public void OnVisibilityChanged(WindowHost host, bool visible)
         {
+            if (!IsOwn(host))
+                return; // The user's request for the application never brings back a window on another platform.
             if (visible)
             {
                 _hidden?.Remove(host);
@@ -381,6 +408,8 @@ public abstract partial class App
 
         public void OnCloseQuestionOpened(WindowHost host)
         {
+            if (!IsOwn(host))
+                return; // Quitting does not ask a window on another platform: whoever could answer may not be there.
             (_asking ??= []).Add(host);
             host.Closed += closed => _asking?.Remove(closed);
             _quitRoute ??= new PlatformQuitRoute(this);
