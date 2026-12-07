@@ -23,15 +23,21 @@ public abstract partial class Node
     /// The identifier tests find the node by, set with the <c>TestId</c> modifier; <see langword="null"/> if none.
     /// Not shown to users; the accessibility tree gives it to the system as the element's automation identifier
     /// (UI Automation's <c>AutomationId</c>, <c>accessibilityIdentifier</c> on macOS, the AT-SPI accessible id on Linux).
+    /// A control that is no element itself gives it to the element that stands for it (see <see cref="SemanticStandIn"/>).
     /// </summary>
     public string? TestIdentifier
     {
         get => _extras?.TestIdentifier;
         set
         {
-            if (value is null && _extras is null)
+            if (value == _extras?.TestIdentifier)
                 return;
             Extras.TestIdentifier = value;
+            if (_host?.ActiveSemantics is { } tree)
+            {
+                tree.OnPropertiesChangedIfElement(this);
+                tree.OnPropertiesChangedIfElement(SemanticStandIn);
+            }
         }
     }
 }

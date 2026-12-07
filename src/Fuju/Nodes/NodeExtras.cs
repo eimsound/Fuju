@@ -38,6 +38,12 @@ internal sealed class NodeExtras
     /// <summary>The node's element in the semantic tree, while an assistive technology is attached and the node is exposed.</summary>
     public Accessibility.SemanticRecord? SemanticRecord;
 
+    /// <summary>See <see cref="Node.SemanticStandIn"/>.</summary>
+    public Node? SemanticStandIn;
+
+    /// <summary>The node whose <see cref="Node.SemanticStandIn"/> this node is, if any.</summary>
+    public Node? StandsInFor;
+
     /// <summary>A fragment attached to the node (a popup it declares); see <see cref="Node.AttachFragment"/>.</summary>
     public Node? Attached;
 

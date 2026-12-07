@@ -35,6 +35,37 @@ public abstract partial class Node
         }
     }
 
+    /// <summary>
+    /// The node inside this one whose accessibility element stands for this node, for a control that is not an element
+    /// itself: a number box's field, an expander's header, a tab view's tab list. While this node has no element of its
+    /// own, the stand-in's element reports this node's <see cref="TestIdentifier"/> as its automation identifier, unless
+    /// the stand-in has an identifier of its own; once this node is an element (given a name or a role, say), the
+    /// identifier is its own element's. <see langword="null"/> if none.
+    /// </summary>
+    public Node? SemanticStandIn
+    {
+        get => _extras?.SemanticStandIn;
+        set
+        {
+            Node? old = _extras?.SemanticStandIn;
+            if (old == value)
+                return;
+            if (old?._extras is { } oldExtras && oldExtras.StandsInFor == this)
+                oldExtras.StandsInFor = null;
+            Extras.SemanticStandIn = value;
+            if (value is not null)
+                value.Extras.StandsInFor = this;
+            if (_host?.ActiveSemantics is { } tree)
+            {
+                tree.OnPropertiesChangedIfElement(old);
+                tree.OnPropertiesChangedIfElement(value);
+            }
+        }
+    }
+
+    /// <summary>The node whose <see cref="SemanticStandIn"/> this node is, if any.</summary>
+    internal Node? StandsInFor => _extras?.StandsInFor;
+
     /// <summary>Whether the node is exposed on its own by what it is, without modifiers: text, images with names, scroll containers, text fields.</summary>
     /// <remarks>Overridden by built-in node types (in their <c>*.Semantics.cs</c> files); the default is not.</remarks>
     protected internal virtual SemanticRole SemanticRoleHint => SemanticRole.None;

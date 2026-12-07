@@ -222,6 +222,15 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
     {
         if (SemanticParent(node) is { } parent)
             Mark(Element(parent), SemanticDirt.Children);
+        // A control that becomes an element, or stops being one, takes its test identifier from its stand-in or gives it back.
+        OnPropertiesChangedIfElement(node.SemanticStandIn);
+    }
+
+    /// <summary>Something <paramref name="node"/>'s own element reports changed; nothing if it has none.</summary>
+    internal void OnPropertiesChangedIfElement(Node? node)
+    {
+        if (node is not null)
+            Mark(Find(node), SemanticDirt.Properties);
     }
 
     /// <summary>The enabled state of <paramref name="node"/> changed: every element inside it is described again.</summary>
@@ -746,12 +755,21 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
                 properties.LabelledBy = ownerData.LabelledBy;
         }
 
-        properties.AuthorId = node.TestIdentifier;
+        properties.AuthorId = node.TestIdentifier ?? StoodForIdentifier(node);
         if (node.ClipsContent || node.ClipShape is not null)
             properties.Flags |= SemanticFlags.ClipsChildren;
         if (properties.Role == SemanticRole.None)
             properties.Role = properties.Name is not null ? SemanticRole.Group : SemanticRole.GenericContainer;
     }
+
+    /// <summary>
+    /// The test identifier of the control an element stands for (<see cref="Node.SemanticStandIn"/>) while the control has
+    /// no element of its own, so that exactly one element carries it.
+    /// </summary>
+    private static string? StoodForIdentifier(Node node) =>
+        node.StandsInFor is { } control && control.SemanticStandIn == node && control.IsAncestorOrSelf(node) && !IsExposed(control, fold: false)
+            ? control.TestIdentifier
+            : null;
 
     private static bool IsTextField(SemanticRole role) => role is SemanticRole.TextInput or SemanticRole.MultilineTextInput or
         SemanticRole.PasswordInput or SemanticRole.SearchInput or SemanticRole.EditableComboBox or SemanticRole.SpinButton or SemanticRole.NumberInput;
