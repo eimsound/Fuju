@@ -438,7 +438,14 @@ application's:
 - `Quit` does not ask them `CanClose` or `CanCloseAsync`: nobody at the application's machine could answer. Their own
   close button still asks.
 - `ShowMainWindow` and a click on the Dock icon never bring one of them forward.
-- They close, and their trees are torn down, when the application ends.
+- They close, and their trees are torn down, when the application ends: first `App.Ending` is raised, then these
+  windows close, then the application's own, whatever ended it (`Quit`, the last window, Cmd+Q, the end of the
+  session). A package reads the event to tell its user that the application has ended rather than that one window
+  was closed.
+
+The package may lay text out and decode images with the application's platform's own text system and decoder,
+`App.TextSystem` and `App.ImageDecoder`, without naming the system's types; both are there while the application
+runs, with a window open or none.
 
 What a window's code asks of the system goes to the window's platform where that platform offers it: a link opened
 with `UriLauncher`, a notification shown with `SystemNotification`, a remembered item restored with

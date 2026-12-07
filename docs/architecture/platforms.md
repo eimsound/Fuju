@@ -563,7 +563,13 @@ A platform package built outside this repository implements the same public cont
   The session keeps the windows on its own platform for its lifetime (the last window, `Quit`'s questions, the Dock's
   reopen request) and closes the others when it stops; links, notifications and restored storage items go to the
   platform of the window whose code asks, where it offers them (`App.WindowService<T>`); trackpad latching, drags in
-  progress and shared image decodes are per window, per platform and per decoder. Guarded by `OtherPlatformWindowTests`.
+  progress and shared image decodes are per window, per platform and per decoder. The package reaches the application's
+  platform's text system and image decoder through `App.TextSystem` and `App.ImageDecoder` (the session's instances,
+  not new ones; the platform itself stays out of reach, so that nothing outside the session calls its `Run`, `Quit` or
+  `CreateWindow` or replaces the observers the core sets on it). `Session.Stop` (`src/Fuju/Hosting/App.cs`) is the one
+  way an application ends, whatever ended it: it raises `App.Ending`, closes the windows on other platforms, then the
+  application's own, removes tray icons and uninstalls the dispatcher; the application's platform, with its text
+  system, is disposed after that by whoever created it. Guarded by `OtherPlatformWindowTests`.
 
 How to build, test, package and release such a package, with a public one as the worked example, is the skill
 [`docs/skills/fuju-platform-package`](../skills/fuju-platform-package/SKILL.md): copy the folder into a project's skills

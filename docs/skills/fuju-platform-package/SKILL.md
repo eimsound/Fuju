@@ -81,6 +81,21 @@ own. Write the platform, windows, sink, text system and native fields as steps 2
   on that platform. They are outside the application's lifetime, are not asked before it quits, and are closed (each
   `IPlatformWindow.Close`, then the core tears its tree down at `OnClosed`) when the application ends; a package
   whose remote user leaves closes its windows itself (`IWindowEvents.OnCloseRequested`, or `OnClosed` from `Close`).
+- **The application ending.** Subscribe to `App.Ending` when the package starts. It is raised on the UI thread
+  whatever ends the application (`App.Quit`, its last window closing where that ends it, the system's quit request,
+  `AppSession.Dispose`), before any window closes; the package's windows close next, then the application's own, then
+  the application's platform is torn down. A `Close` of a package window that comes after the event is the
+  application ending, and one without it is the application's code or the package closing that window. Send a page
+  its last message from the handler or from that `Close`, while its connection is open; it reaches pages with no
+  window open as well. Work posted to the UI thread from then on never runs.
+- **The application's text system and decoder.** For text its own fonts lack (Chinese, Japanese, Korean, emoji), the
+  package's text system may measure with `App.TextSystem`, the very instance the application's windows use (on the UI
+  thread only, as every text system; its `FontId` numbers are its own, and the core already gives it the
+  application's loaded fonts, so do not forward `AddFont` to it). The package's `IPlatform.ImageDecoder` may return
+  `App.ImageDecoder`, the application's platform's decoder (called on thread-pool threads; Fuju's platforms never
+  dispose it). Read both from the `App` while it runs, with or without a window open; they throw
+  `InvalidOperationException` once it has ended. Neither needs the system's own types (`CoreTextSystem`,
+  `DirectWriteTextSystem`).
 - **One UI thread.** The package's platform never runs a loop: the core does not call its `Run` or `Quit`. Its `Post`
   forwards to `AppWindow.Post` of the main window, captured when the package starts (`AppWindow.Current` in
   `OnStarted`), which runs the action on the UI thread for as long as the application runs, also after that window has
@@ -100,7 +115,7 @@ own. Write the platform, windows, sink, text system and native fields as steps 2
   always. Settings, tray icons and the menu bar stay the application's.
 - **Test it in a session.** A test starts the application on `TestPlatform` (`App.Start`, then
   `OpenMainWindow()` on the session), opens the package's window from `OnStarted`, drives the package's window, and
-  disposes the session, after which every window of the package is closed.
+  disposes the session, after which every window of the package is closed, each after `App.Ending` was raised.
 
 Done when a test opens the package's window from a session on another platform, drives it, and finds it closed once
 the session is disposed.
@@ -205,7 +220,8 @@ draws the text where Fuju placed it.
   own: a HarfRust text system derived from Fuju's internal sources (`src/Shared/Typography`, Apache-2.0, credited in
   its `NOTICE`) that calls the HarfRust functions of Fuju's native library (`fuju_native`), which every
   `Fuju.Native` package carries but iOS's: on the web, Linux and Android, and on macOS and Windows for a sink window
-  shown beside a desktop application's own (branch D), colour glyph painting included. Those functions are not a
+  shown beside a desktop application's own (branch D, which also measures what its fonts lack with the
+  application's `App.TextSystem`), colour glyph painting included. Those functions are not a
   public contract and can change with any Fuju release, which is one reason such a package is built and released
   against one Fuju version at a time (step 11). `TestTextSystem` (Fuju.Testing) draws boxes, for tests.
 - **The system must draw text at the measured widths.** A glyph run carries its source `Text` beside the shaped
