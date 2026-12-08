@@ -40,6 +40,18 @@ public sealed class LayoutTests
     }
 
     [TestMethod]
+    public void AChildOfFixedSizeAlongTheAxisDoesNotMakeItsContainerFillIt()
+    {
+        StackLayout divider = Box(40, 1).Grow();
+        ColumnLayout column = null!;
+        using var ui = Harness.Open(() => Loose(column = Column(Box(40, 20), divider, Box(40, 30)).MaxHeight(200)), width: 300, height: 400);
+
+        // The divider has a grow factor and one height: it cannot take the 149 the column could still be given.
+        Assert.AreEqual(1, divider.Size.Height);
+        Assert.AreEqual(51, column.Size.Height);
+    }
+
+    [TestMethod]
     public void TextIsShapedAgainOnlyWhenAnInputChanges()
     {
         TextNode text = null!;

@@ -8,8 +8,10 @@ namespace Fuju;
 /// the growing children in proportion to their factors, and the container fills that axis. A growing
 /// child's minimum and maximum along the axis (<c>.MinWidth</c>, <c>.MaxWidth</c>, a fixed
 /// <c>.Width</c>, and the same for heights) are honoured: a child whose share would break a limit is
-/// held at it and the rest is divided between the others. With an unbounded axis, growing children
-/// are measured like the others.
+/// held at it and the rest is divided between the others. A child whose limits leave it one size along
+/// the axis (a fixed <c>.Height</c> in a column, as a <c>Spacer().Height(1)</c> rule has) cannot grow
+/// and is not a growing child: it does not make the container fill the axis. With an unbounded axis,
+/// growing children are measured like the others.
 /// </para>
 /// <para>
 /// Across the axis each child gets the container's maximum, and is forced to it when its alignment
@@ -119,7 +121,7 @@ public abstract class LinearLayout : Layout
         for (int i = 0; i < count; i++)
         {
             LayoutChild child = children[i];
-            if (child.Grow > 0 && canGrow)
+            if (canGrow && Grows(child.Node, row))
             {
                 growing++;
                 continue;
@@ -138,10 +140,9 @@ public abstract class LinearLayout : Layout
             for (int i = 0; i < count; i++)
             {
                 Node node = children[i].Node;
-                float grow = node.GrowFactor;
-                if (grow <= 0)
+                if (!Grows(node, row))
                     continue;
-                _weights[k] = grow;
+                _weights[k] = node.GrowFactor;
                 MainLimits(node, row, out _mins[k], out _maxs[k]);
                 k++;
             }
@@ -153,7 +154,7 @@ public abstract class LinearLayout : Layout
             for (int i = 0; i < count; i++)
             {
                 LayoutChild child = children[i];
-                if (child.Grow <= 0)
+                if (!Grows(child.Node, row))
                     continue;
                 float share = _shares[k++];
                 float crossMin = crossBounded && CrossAlignment(child.Node) == Align.Stretch ? maxCross : 0;
@@ -226,6 +227,15 @@ public abstract class LinearLayout : Layout
 
     private Align CrossAlignment(Node node) =>
         (_horizontal ? node.VerticalSelfAlignment : node.HorizontalSelfAlignment) ?? _alignItems;
+
+    /// <summary>Whether a child takes a share of the free space: it has a grow factor and its limits leave it a range.</summary>
+    private static bool Grows(Node node, bool row)
+    {
+        if (node.GrowFactor <= 0)
+            return false;
+        MainLimits(node, row, out float min, out float max);
+        return max > min;
+    }
 
     /// <summary>A child's own limits along the axis: a fixed size, else its minimum and maximum.</summary>
     private static void MainLimits(Node node, bool row, out float min, out float max)

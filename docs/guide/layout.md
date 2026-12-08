@@ -180,8 +180,10 @@ public static Node Split() =>
 <!-- endsnippet -->
 
 A growing child's minimum and maximum are honoured: a child whose share would break one is held at it, and the
-rest is shared between the others. Along an unbounded axis there is nothing to share, and growing children are
-measured like the others. `Spacer()` is a node with a grow factor of one.
+rest is shared between the others. A child with one size along the axis (a fixed `.Height(...)` in a column)
+cannot grow and does not make its container fill the axis: a column with `.MaxHeight(...)` whose only spacers are
+`Spacer().Height(1)` rules is as tall as its content. Along an unbounded axis there is nothing to share, and
+growing children are measured like the others. `Spacer()` is a node with a grow factor of one.
 
 ## Sizing
 
