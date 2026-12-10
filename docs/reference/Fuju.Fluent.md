@@ -1297,6 +1297,13 @@ The modifiers of the Fluent controls: `group.RadioButton(...)`, `.TeachingTip(..
 - `static AnnotatedScrollBarNode DetailLabel(this AnnotatedScrollBarNode bar, Action<AnnotatedScrollBarDetailEventArgs> handler)`: Registers a handler to customize or suppress the floating detail callout shown while scrubbing an `Fluent.AnnotatedScrollBarNode`.
 - `static KeyedTabViewNode<T, TKey> OnTabTearOut<T, TKey>(this KeyedTabViewNode<T, TKey> tabs, Action<TabTearOutEventArgs<T>> onTearOut, Func<T, bool>? canTearOut = null, float threshold = 40f) where TKey : notnull`: Enables tearing tabs vertically outside the strip of a `Fluent.KeyedTabViewNode` and calls `onTearOut` on drop when the pointer is at least `threshold` logical pixels outside the strip bounds.
 - `static KeyedTabViewNode<T, TKey> TearOutToWindow<T, TKey>(this KeyedTabViewNode<T, TKey> tabs, Action<T> removeFromSource, Func<TabTearOutEventArgs<T>, Window>? createWindow = null, Size? defaultWindowSize = null, Func<T, bool>? canTearOut = null, Action<T, WindowHost>? onWindowOpened = null, float threshold = 40f) where TKey : notnull`: Configures a `Fluent.KeyedTabViewNode` so dragging a tab outside the strip removes it from the source collection via `removeFromSource` and opens it in a new top-level window via `WindowHost.OpenWindow`. Where the application can open no other window (`WindowHost.CanOpenWindows`: an iPhone, an Android phone showing one application) no tab tears out.
+- `static NavigationViewNode OpenPaneLength(this NavigationViewNode node, Func<float> length)`: Sets the width of the navigation view's open pane, in logical pixels.
+- `static NavigationViewNode OpenPaneLength(this NavigationViewNode node, Signal<float> length)`: Sets the width of the navigation view's open pane, in logical pixels.
+- `static NavigationViewNode OpenPaneLength(this NavigationViewNode node, float length)`: Sets the width of the navigation view's open pane, in logical pixels.
+- `static NavigationViewNode PaneResizable(this NavigationViewNode node, float minimumLength = 200f, float maximumLength = 480f)`: Lets the user resize the navigation view's open pane by dragging its end edge, or with the arrow keys on it, between two widths in logical pixels; see `NavigationViewNode.MakePaneResizable`.
+- `static NavigationViewNode PaneToggleButtonVisible(this NavigationViewNode node, Func<bool> visible)`: Sets whether the navigation view's pane shows its own toggle button. Without it the application opens and closes the pane with `NavigationViewNode.TogglePane`, from a title bar's pane button for one.
+- `static NavigationViewNode PaneToggleButtonVisible(this NavigationViewNode node, Signal<bool> visible)`: Sets whether the navigation view's pane shows its own toggle button. Without it the application opens and closes the pane with `NavigationViewNode.TogglePane`, from a title bar's pane button for one.
+- `static NavigationViewNode PaneToggleButtonVisible(this NavigationViewNode node, bool visible)`: Sets whether the navigation view's pane shows its own toggle button. Without it the application opens and closes the pane with `NavigationViewNode.TogglePane`, from a title bar's pane button for one.
 - `static PagerControlNode DisplayMode(this PagerControlNode node, Func<PagerControlDisplayMode> mode)`: Sets how the pager control's page selector is displayed.
 - `static PagerControlNode DisplayMode(this PagerControlNode node, Func<bool> when, PagerControlDisplayMode mode, PagerControlDisplayMode otherwise)`: Sets how the pager control's page selector is displayed.
 - `static PagerControlNode DisplayMode(this PagerControlNode node, PagerControlDisplayMode mode)`: Sets how the pager control's page selector is displayed.
@@ -1929,13 +1936,18 @@ None that is public or protected.
 **Properties**
 
 - `NavigationPaneMode PaneMode { get; }`: The pane display mode configured for this navigation view.
+- `Node? PaneResizeGrip { get; }`: The grip at the open pane's end edge that resizes it, once the pane is resizable; for tests and styling.
 - `bool IsPaneOpen { get; set; }`: Whether the navigation pane is open; tracked.
+- `bool IsPaneToggleButtonVisible { get; set; }`: Whether the pane shows its own toggle button; tracked. Hidden, the pane opens and closes through `NavigationViewNode.TogglePane` or `NavigationViewNode.IsPaneOpen` alone, from a button elsewhere (a title bar's, say). A minimal pane's header strip, left with nothing in it, takes no room. Top mode has no toggle button.
 - `float CompactThreshold { get; }`: The minimum width for compact mode when `NavigationViewNode.PaneMode` is `NavigationPaneMode.Auto`.
 - `float ExpandedThreshold { get; }`: The minimum width for expanded mode when `NavigationViewNode.PaneMode` is `NavigationPaneMode.Auto`.
+- `float OpenPaneLength { get; set; }`: The pane's width when open, in logical pixels; tracked. It is more than `NavigationViewStyles.CompactPaneWidth` and starts at `NavigationViewStyles.ExpandedPaneWidth`. An open pane takes a new width at once, and dragging the grip of a resizable pane writes it. Top mode has no pane to size.
 
 **Methods**
 
 - `protected override Size Arrange(LayoutChildren children, Constraints constraints)`: (Inherited documentation.)
+- `void MakePaneResizable(float minimumLength, float maximumLength)`: Lets the user resize the open pane between two widths: a 9 px grip at its end edge shows the column resize cursor and is dragged, and takes focus, where the keyboard is `.Adjustable`'s: the arrow keys move the edge to the next multiple of 8 px (left and right mirrored in right-to-left layout) and `Home` and `End` take it to the limits. The width is `NavigationViewNode.OpenPaneLength`. Does nothing in top mode.
+- `void TogglePane()`: Opens the pane when it is closed and closes it when it is open, as its toggle button does.
 
 
 ## NavigationViewStyles

@@ -292,6 +292,12 @@ public static partial class FluentUI
     /// mode they are tabs, as WinUI's are. Each item has its position among its siblings. The keyboard is that of those
     /// widgets: the items, and the footer's, are each one <c>Tab</c> stop, on the selected item, and the arrow keys and
     /// <c>Home</c> and <c>End</c> move between them (right and left also expand and collapse an item with children).
+    /// <para>
+    /// The pane's own toggle button gives way to one elsewhere with <c>.PaneToggleButtonVisible(false)</c> and
+    /// <see cref="NavigationViewNode.TogglePane"/>, which a <c>TitleBar</c> takes as its
+    /// <c>onPaneToggle</c>. The open pane is 280 px wide unless <c>.OpenPaneLength(...)</c> says otherwise, and the
+    /// user resizes it once it is <c>.PaneResizable(...)</c>.
+    /// </para>
     /// </remarks>
     /// <param name="selectedKey">Returns the currently selected item key; tracked.</param>
     /// <param name="select">Called when an item is selected with its key.</param>
@@ -348,6 +354,12 @@ public sealed partial class NavigationViewNode : Layout
     private const byte TierCompact = 1;
     private const byte TierMinimal = 2;
 
+    // The resize grip's width and an arrow key's step, as SplitPanel's divider has them. The grip lies over the page
+    // but for its first pixels, which leaves the pane's scroll bar to the pointer.
+    private const float ResizeGrip = 9;
+    private const float ResizeGripInside = 2;
+    private const float ResizeKeyboardStep = 8;
+
     // Asymmetric stretch-and-slide matching WinUI NavigationView's selection indicator.
     // Source: WinUI NavigationView selection indicator animation (NavigationViewItem.cpp).
     private static readonly Motion LeadingMotion = Motion.Milliseconds(167, Easing.FastOutSlowIn);
@@ -363,6 +375,12 @@ public sealed partial class NavigationViewNode : Layout
     private readonly string _settingsKey;
     private readonly float _compactThreshold;
     private readonly float _expandedThreshold;
+    private readonly bool _showBackButton;
+    private bool _isPaneToggleButtonVisible = true;
+    private float _openPaneLength = NavigationViewStyles.ExpandedPaneWidth;
+    private float _minOpenPaneLength;
+    private float _maxOpenPaneLength;
+    private float _dragStartLength;
 
     private readonly Signal<bool> _isPaneOpen;
     private readonly Signal<byte> _tierSignal;
@@ -390,6 +408,7 @@ public sealed partial class NavigationViewNode : Layout
     private readonly RowLayout? _minimalHeader;
     private readonly StackLayout? _paneToggleButton;
     private readonly StackLayout? _minimalToggleButton;
+    private StackLayout? _paneResizeGrip;
 
     private Node? _trackedItem;
     private Scroller? _trackedScroll;
@@ -426,6 +445,7 @@ public sealed partial class NavigationViewNode : Layout
         _footerItems = footerItems ?? [];
         _showSettings = showSettings;
         _settingsKey = settingsKey;
+        _showBackButton = showBackButton;
         PaneMode = paneMode;
         _compactThreshold = compactThreshold;
         _expandedThreshold = expandedThreshold;
@@ -480,7 +500,7 @@ public sealed partial class NavigationViewNode : Layout
                 .Focusable(false);
 
             _minimalHeader = BuildMinimalHeader(showBackButton, onBack, isBackEnabled, out _minimalToggleButton);
-            _minimalHeader.Visible(() => _tierSignal.Value == TierMinimal);
+            _minimalHeader.Visible(() => _tierSignal.Value == TierMinimal && (_showBackButton || IsPaneToggleButtonVisible));
 
             AddChild(_contentFrame);
             AddChild(_minimalHeader);
@@ -511,6 +531,92 @@ public sealed partial class NavigationViewNode : Layout
         set => _isPaneOpen.Value = value;
     }
 
+    /// <summary>
+    /// Whether the pane shows its own toggle button; tracked. Hidden, the pane opens and closes through
+    /// <see cref="TogglePane"/> or <see cref="IsPaneOpen"/> alone, from a button elsewhere (a title bar's, say). A
+    /// minimal pane's header strip, left with nothing in it, takes no room. Top mode has no toggle button.
+    /// </summary>
+    public bool IsPaneToggleButtonVisible
+    {
+        get => Get(ref _isPaneToggleButtonVisible);
+        set
+        {
+            if (Set(ref _isPaneToggleButtonVisible, value))
+                InvalidateLayout();
+        }
+    }
+
+    /// <summary>
+    /// The pane's width when open, in logical pixels; tracked. It is more than
+    /// <see cref="NavigationViewStyles.CompactPaneWidth"/> and starts at
+    /// <see cref="NavigationViewStyles.ExpandedPaneWidth"/>. An open pane takes a new width at once, and dragging the
+    /// grip of a resizable pane writes it. Top mode has no pane to size.
+    /// </summary>
+    public float OpenPaneLength
+    {
+        get => Get(ref _openPaneLength);
+        set
+        {
+            if (!float.IsFinite(value) || value <= NavigationViewStyles.CompactPaneWidth)
+                throw new ArgumentOutOfRangeException(nameof(value));
+            if (!Set(ref _openPaneLength, value))
+                return;
+            if (PaneMode != NavigationPaneMode.Top && _isPaneOpen.Peek())
+                _paneWidth.SnapTo(value);
+            InvalidateLayout();
+            _paneResizeGrip?.InvalidateSemantics(); // Its value is the open pane's width.
+        }
+    }
+
+    /// <summary>The grip at the open pane's end edge that resizes it, once the pane is resizable; for tests and styling.</summary>
+    public Node? PaneResizeGrip => _paneResizeGrip;
+
+    /// <summary>Opens the pane when it is closed and closes it when it is open, as its toggle button does.</summary>
+    public void TogglePane() => IsPaneOpen = !IsPaneOpen;
+
+    /// <summary>
+    /// Lets the user resize the open pane between two widths: a 9 px grip at its end edge shows the column resize
+    /// cursor and is dragged, and takes focus, where the keyboard is <c>.Adjustable</c>'s: the arrow keys move the edge
+    /// to the next multiple of 8 px (left and right mirrored in right-to-left layout) and <c>Home</c> and <c>End</c>
+    /// take it to the limits. The width is <see cref="OpenPaneLength"/>. Does nothing in top mode.
+    /// </summary>
+    /// <remarks>Accessibility: the grip's role is splitter, with a range value: the open pane's width.</remarks>
+    /// <param name="minimumLength">The narrowest the user makes the open pane, more than <see cref="NavigationViewStyles.CompactPaneWidth"/>.</param>
+    /// <param name="maximumLength">The widest the user makes the open pane.</param>
+    public void MakePaneResizable(float minimumLength, float maximumLength)
+    {
+        if (!float.IsFinite(minimumLength) || minimumLength <= NavigationViewStyles.CompactPaneWidth)
+            throw new ArgumentOutOfRangeException(nameof(minimumLength));
+        if (!float.IsFinite(maximumLength) || maximumLength < minimumLength)
+            throw new ArgumentOutOfRangeException(nameof(maximumLength));
+        if (PaneMode == NavigationPaneMode.Top)
+            return;
+        _minOpenPaneLength = minimumLength;
+        _maxOpenPaneLength = maximumLength;
+        if (_paneResizeGrip is not null)
+            RemoveChildAt(IndexOfChild(_paneResizeGrip)); // The grip's range is fixed when it is made.
+
+        _paneResizeGrip = UI.Stack()
+            .Style(SplitPanelStyles.Divider)
+            .Cursor(CursorShape.ResizeColumn)
+            .Draggable(OnResizeDrag)
+            .Adjustable(() => OpenPaneLength, length => ResizePane((float)length), minimumLength, maximumLength,
+                smallChange: ResizeKeyboardStep, largeChange: ResizeKeyboardStep, orientation: Orientation.Vertical)
+            .Role(SemanticRole.Splitter)
+            .Visible(() => _isPaneOpen.Value);
+        AddChild(_paneResizeGrip);
+    }
+
+    private void ResizePane(float length) => OpenPaneLength = Math.Clamp(length, _minOpenPaneLength, _maxOpenPaneLength);
+
+    private void OnResizeDrag(DragEventArgs e)
+    {
+        if (e.Phase == DragPhase.Started)
+            _dragStartLength = _openPaneLength;
+        else if (e.Phase is DragPhase.Moved or DragPhase.Ended)
+            ResizePane(_dragStartLength + (IsRightToLeft ? -e.Total.X : e.Total.X));
+    }
+
     /// <summary>The pane display mode configured for this navigation view.</summary>
     public NavigationPaneMode PaneMode { get; }
 
@@ -534,7 +640,7 @@ public sealed partial class NavigationViewNode : Layout
 
     private float PaneOpenFraction => Math.Clamp(
         (_paneWidth.Value - NavigationViewStyles.CompactPaneWidth) /
-        (NavigationViewStyles.ExpandedPaneWidth - NavigationViewStyles.CompactPaneWidth), 0f, 1f);
+        (OpenPaneLength - NavigationViewStyles.CompactPaneWidth), 0f, 1f);
 
     private float PaneLabelOpacity =>
         Math.Clamp((_paneWidth.Value - (NavigationViewStyles.CompactPaneWidth + 8f)) / 72f, 0f, 1f);
@@ -542,8 +648,6 @@ public sealed partial class NavigationViewNode : Layout
     private float PaneHeaderOpacity => Math.Clamp((PaneOpenFraction - 0.35f) / 0.45f, 0f, 1f);
 
     private float PaneSeparatorOpacity => Math.Clamp(1f - (PaneOpenFraction / 0.35f), 0f, 1f);
-
-    private void TogglePane() => IsPaneOpen = !IsPaneOpen;
 
     private void OnPaneOpenChanged(bool open)
     {
@@ -562,7 +666,7 @@ public sealed partial class NavigationViewNode : Layout
     private float TargetPaneWidth(bool open, byte tier)
     {
         if (open)
-            return NavigationViewStyles.ExpandedPaneWidth;
+            return _openPaneLength;
         return tier == TierMinimal ? 0f : NavigationViewStyles.CompactPaneWidth;
     }
 
@@ -608,20 +712,22 @@ public sealed partial class NavigationViewNode : Layout
 
         bool open = _isPaneOpen.Peek();
         bool overlay = PaneMode == NavigationPaneMode.LeftCompact || (PaneMode == NavigationPaneMode.Auto && tier != TierExpanded);
-        float animatedW = Math.Clamp(_paneWidth.Value, 0f, NavigationViewStyles.ExpandedPaneWidth);
+        float animatedW = Math.Clamp(_paneWidth.Value, 0f, _openPaneLength);
         float inlineW = tier == TierMinimal ? 0f : (overlay ? NavigationViewStyles.CompactPaneWidth : animatedW);
         float overlayW = MathF.Min(animatedW, width);
+        float paneW = overlay ? overlayW : inlineW;
+        bool hasHeader = tier == TierMinimal && (_showBackButton || _isPaneToggleButtonVisible);
 
         float headerH = 0f;
         for (int i = 0; i < children.Count; i++)
         {
             if (children[i].Node == _minimalHeader)
             {
-                Size mh = tier == TierMinimal
+                Size mh = hasHeader
                     ? children[i].Measure(new Constraints(width, width, 0, height))
                     : children[i].Measure(Constraints.Tight(default));
                 children[i].Place(0, 0);
-                if (tier == TierMinimal)
+                if (hasHeader)
                     headerH = mh.Height;
             }
         }
@@ -647,10 +753,14 @@ public sealed partial class NavigationViewNode : Layout
             }
             else if (node == _pane)
             {
-                float pw = overlay ? overlayW : inlineW;
-                bool show = tier != TierMinimal || open || pw > 0.5f;
-                child.Measure(Constraints.Tight(show ? new Size(pw, height) : default));
+                bool show = tier != TierMinimal || open || paneW > 0.5f;
+                child.Measure(Constraints.Tight(show ? new Size(paneW, height) : default));
                 child.Place(0, 0);
+            }
+            else if (node == _paneResizeGrip)
+            {
+                child.Measure(Constraints.Tight(open ? new Size(ResizeGrip, height) : default));
+                child.Place(paneW - ResizeGripInside, 0);
             }
         }
 
@@ -681,6 +791,9 @@ public sealed partial class NavigationViewNode : Layout
         headerWrap.LineSpacing = 4;
         headerWrap.ItemAlignment = Align.Center;
         headerWrap.Padding(4, 4);
+        bool hasOwnHeader = showBackButton || paneHeader is not null;
+        headerWrap.Visible(() => hasOwnHeader || IsPaneToggleButtonVisible);
+        headerWrap.MinHeight(44); // A button's height and the padding, whether or not the row has one, so that closing the pane moves no item.
 
         if (showBackButton)
             headerWrap.Add(CreateBackButton(onBack, isBackEnabled));
@@ -689,7 +802,9 @@ public sealed partial class NavigationViewNode : Layout
 
         if (paneHeader is not null)
         {
-            headerWrap.Add(UI.Stack(paneHeader)
+            headerWrap.Add(UI.Row(paneHeader)
+                .AlignItems(Align.Center)
+                .MinHeight(36) // A button's height: centred in the row when no button holds it open.
                 .Padding(start: 8)
                 .AlignSelf(Align.Center)
                 .Opacity(() => PaneLabelOpacity)
@@ -716,7 +831,7 @@ public sealed partial class NavigationViewNode : Layout
         AddLeftEntries(mainColumn, _items, depth: 0, mainTree, CountItems(_items));
 
         ScrollViewNode scroll = UI.ScrollView(mainColumn);
-        scroll.ScrollBars(() => _isPaneOpen.Value && _paneWidth.Value >= NavigationViewStyles.ExpandedPaneWidth - 1f);
+        scroll.ScrollBars(() => _isPaneOpen.Value && _paneWidth.Value >= OpenPaneLength - 1f);
         scroll.Focusable(false);
         pane.Add(scroll.Grow());
 
@@ -911,7 +1026,7 @@ public sealed partial class NavigationViewNode : Layout
             .Opacity(() => PaneLabelOpacity)
             .Visible(() => IsPaneVisualExpanded);
         if (item.Badge is null && expanded is null)
-            label.MaxWidth(MathF.Max(40f, NavigationViewStyles.ExpandedPaneWidth - 60f - (28f * depth)));
+            label.MaxWidth(() => MathF.Max(40f, OpenPaneLength - 60f - (28f * depth)));
         else
             label.Grow();
         row.Add(label);
@@ -985,7 +1100,7 @@ public sealed partial class NavigationViewNode : Layout
         NavItemRecord record = _keyMap[_settingsKey];
         TextNode label = UI.Text(() => ControlStrings.Current.Settings)
             .MaxLines(1)
-            .MaxWidth(NavigationViewStyles.ExpandedPaneWidth - 60f)
+            .MaxWidth(() => MathF.Max(40f, OpenPaneLength - 60f))
             .Opacity(() => PaneLabelOpacity)
             .Visible(() => IsPaneVisualExpanded);
         RowLayout row = UI.Row(UI.Icon(Glyphs.Settings).Width(16).Height(16), label)
@@ -1205,7 +1320,8 @@ public sealed partial class NavigationViewNode : Layout
             .Style(NavigationViewStyles.PaneButton)
             .Clickable(TogglePane)
             .Semantics(s => s.Name(ControlStrings.Current.NavigationToggle).Expanded(IsPaneOpen))
-            .ToolTip(() => UI.Text(ControlStrings.Current.NavigationToggle));
+            .ToolTip(() => UI.Text(ControlStrings.Current.NavigationToggle))
+            .Visible(() => IsPaneToggleButtonVisible);
 
     private string? ResolveVisualKey(string? selectedKey)
     {
@@ -1508,10 +1624,8 @@ public sealed partial class NavigationViewNode : Layout
         if (e.Key.Named == NamedKey.Escape && IsOverlayOpen)
         {
             IsPaneOpen = false;
-            if (_tierSignal.Peek() == TierMinimal)
-                _minimalToggleButton?.Focus();
-            else
-                _paneToggleButton?.Focus();
+            if (_isPaneToggleButtonVisible)
+                (_tierSignal.Peek() == TierMinimal ? _minimalToggleButton : _paneToggleButton)?.Focus();
             e.Handled = true;
         }
     }
@@ -1726,5 +1840,37 @@ public sealed partial class NavigationViewNode : Layout
             _afterLayout();
             return size;
         }
+    }
+}
+
+public static partial class FluentModifiers
+{
+    /// <summary>
+    /// Sets whether the navigation view's pane shows its own toggle button. Without it the application opens and closes
+    /// the pane with <see cref="NavigationViewNode.TogglePane"/>, from a title bar's pane button for one.
+    /// </summary>
+    [Modifier]
+    public static NavigationViewNode PaneToggleButtonVisible(this NavigationViewNode node, bool visible)
+    {
+        node.IsPaneToggleButtonVisible = visible;
+        return node;
+    }
+
+    /// <summary>Sets the width of the navigation view's open pane, in logical pixels.</summary>
+    [Modifier]
+    public static NavigationViewNode OpenPaneLength(this NavigationViewNode node, float length)
+    {
+        node.OpenPaneLength = length;
+        return node;
+    }
+
+    /// <summary>
+    /// Lets the user resize the navigation view's open pane by dragging its end edge, or with the arrow keys on it,
+    /// between two widths in logical pixels; see <see cref="NavigationViewNode.MakePaneResizable"/>.
+    /// </summary>
+    public static NavigationViewNode PaneResizable(this NavigationViewNode node, float minimumLength = 200, float maximumLength = 480)
+    {
+        node.MakePaneResizable(minimumLength, maximumLength);
+        return node;
     }
 }
