@@ -465,7 +465,6 @@ first `Task` (about 250 KB), a tracked value of an enum type (about 83 KB), `Htt
 |---|---|---|
 | Windows and Linux on x64 | The published program does not start; on Windows a message box says "Processor not supported" | The processor has no AVX2. Publish with `<IlcInstructionSet>x86-64-v2</IlcInstructionSet>` to support it ([x64 processors need AVX2](publishing.md#x64-processors-need-avx2)) |
 | macOS | macOS refuses to open a downloaded application, saying that Apple cannot check it | The bundle has only an ad-hoc signature. Sign with a Developer ID (`FujuCodesignIdentity`) and notarise it ([macOS](publishing.md#macos)) |
-| Windows 10 | The window has no Mica or Acrylic, emoji look flat, or corners are square | Windows 10 lacks those features and the application leaves them out; Windows 11 is the supported system ([Windows 10](what-is-fuju.md#windows-10)) |
 | Windows | SmartScreen warns on first launch | The executable is not signed: set `FujuSignCommand` ([Windows](publishing.md#windows)) |
 | Windows | Tests that open real windows fail when run over SSH or as a service | They need the interactive desktop session; a service or SSH login runs in session 0, which has no visible desktop. Tests written with `Fuju.Testing` open no real window and run anywhere. This matters only for tests, never for an application users start |
 

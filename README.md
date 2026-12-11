@@ -35,7 +35,7 @@ with `dotnet run --project samples/Gallery/Gallery`.
 
 | | macOS | Windows | Linux |
 |---|---|---|---|
-| Systems | macOS 27, Apple silicon | Windows 11, x64 with AVX2; Windows 10 starts, [without what needs Windows 11](docs/guide/what-is-fuju.md#windows-10) | Wayland or X11; x64 with AVX2, or arm64 |
+| Systems | macOS 27, Apple silicon | Windows 11, x64 with AVX2 | Wayland or X11; x64 with AVX2, or arm64 |
 | Windows and input | AppKit | Win32 | Wayland, X11 |
 | Rendering | Metal | Direct3D 11 | wgpu: Vulkan or OpenGL ES |
 | Text | Core Text | DirectWrite | fontconfig, HarfRust |

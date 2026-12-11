@@ -35,8 +35,8 @@ These are decisions of the project, and they explain much of what you will meet:
 
 - **Only the newest systems.** Fuju supports the current major release of each system: macOS 27 on Apple silicon,
   Windows 11, and current Linux distributions (a published executable needs the glibc of the machine it was published
-  on, or later). Nothing is written twice to support an older release, with one exception: an
-  application also starts and runs on Windows 10, without what needs Windows 11 ([Windows 10](#windows-10)).
+  on, or later). Nothing is written twice to support an older release; an older release may run an application,
+  and nothing is promised there.
 - **Speed is preferred over size** wherever the two trade off. Release builds take every option that makes the
   application faster, however long publishing takes. On x64 (Windows and Linux) they require a processor with
   AVX2 (x86-64-v3, every Intel and AMD processor since about 2015); on a processor without it the application
@@ -73,7 +73,7 @@ page says otherwise. The table says how each system is supported.
 
 | | macOS | Windows | Linux |
 |---|---|---|---|
-| Versions | macOS 27, Apple silicon only | Windows 11, x64 (AVX2); Windows 10 starts ([below](#windows-10)) | Wayland or X11; the glibc it was published with, or later; x64 (AVX2) or arm64 |
+| Versions | macOS 27, Apple silicon only | Windows 11, x64 (AVX2) | Wayland or X11; the glibc it was published with, or later; x64 (AVX2) or arm64 |
 | Windows and input | AppKit | Win32 | Wayland (xdg-shell) or X11 (Xlib and XCB), chosen at start-up |
 | Rendering | Metal | Direct3D 11 | wgpu: Vulkan, or OpenGL ES where Vulkan cannot present |
 | Text | Core Text | DirectWrite | fontconfig, HarfRust, Fuju's rasteriser (no hinting) |
@@ -92,23 +92,6 @@ The per-system pages
 ([Windows, popups and materials](windows.md), [Desktop integration](desktop-integration.md),
 [Accessibility](accessibility.md), [Text input](controls/text-input.md)) give the differences in detail.
 
-### Windows 10
-
-Windows 11 is the supported system. On Windows 10 (version 1709 or later) an application starts and runs, without
-guarantee, and leaves out what only Windows 11 has:
-
-- The window has no Mica, Mica Alt or Acrylic: the solid background colour shows. A transparent window stays
-  transparent.
-- Menus and other popups show their solid colour where Windows 10 does not give them acrylic.
-- Emoji come from Windows 10's Segoe UI Emoji, in its flat colour style. A colour glyph that a font has only as a
-  COLRv1 paint graph is drawn as its outline in the text colour; colour glyphs in COLRv0 layers, SVG or bitmaps are
-  drawn in colour.
-- Text set in Segoe UI Variable, the Fluent type ramp's font, is set in Segoe UI, which takes its place where Segoe
-  UI Variable is not installed.
-- Windows have square corners, and pointing at the maximise button shows no snap layouts.
-- Animations still run at the display's refresh rate; the frames follow the desktop window manager's compositions
-  instead of the compositor clock.
-
 ### iOS and Android
 
 An application made from the `fuju-mobile` template builds for both, beside the desktop. On a phone, one window fills
@@ -118,7 +101,7 @@ window.
 
 | | iOS | Android |
 |---|---|---|
-| Versions | iOS and iPadOS 27, iPhone and iPad | Android 11 (API 30) or later, arm64 or x64 |
+| Versions | iOS and iPadOS 27, iPhone and iPad | The current Android release, arm64 or x64 |
 | Windows and input | UIKit: a window scene per window; touch, a keyboard, a pointer | An activity with a `SurfaceView` per window; touch, a keyboard, a mouse; the back gesture closes popups |
 | Rendering | Metal | wgpu: Vulkan, or OpenGL ES where Vulkan cannot present |
 | Text | Core Text | The system's fonts, HarfRust, Fuju's rasteriser |

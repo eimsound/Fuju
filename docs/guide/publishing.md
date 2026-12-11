@@ -142,9 +142,7 @@ The executable is the artefact: one `.exe`. Every build of it (not only packagin
 what ships) embeds:
 
 - a manifest that runs it as the invoking user and declares Windows 10 and 11, per-monitor DPI awareness (v2) and
-  long paths; `FujuWindowsManifest=false` embeds none, and a project's own `ApplicationManifest` wins. Windows 11 is
-  the supported system; on Windows 10 the executable starts and runs without what needs Windows 11
-  ([Windows 10](what-is-fuju.md#windows-10));
+  long paths; `FujuWindowsManifest=false` embeds none, and a project's own `ApplicationManifest` wins;
 - a version resource from the assembly's attributes, whose file description and product name are `FujuAppName`;
 - the icon from `FujuIcon`: an `.ico` as it is, or a PNG converted to an `.ico` of 16 to 256 pixels (the conversion
   needs Windows).
