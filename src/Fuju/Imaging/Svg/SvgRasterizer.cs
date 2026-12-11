@@ -136,14 +136,32 @@ internal static unsafe class SvgRasterizer
     private static bool HasText(ReadOnlySpan<byte> svg) =>
         svg.IndexOf("<text"u8) >= 0 || (svg.Length > 2 && svg[0] == 0x1F && svg[1] == 0x8B);
 
-    private static void SetFamily(nint options, string? family, delegate*<nint, byte*, void> set)
+    /// <summary>The families of <see cref="SvgFontFamilies"/> an options object is told.</summary>
+    private enum Family
+    {
+        Default,
+        SansSerif,
+        Serif,
+        Monospace,
+    }
+
+    // Each of resvg's setters is called by name: a pointer to an imported function cannot be called in a browser.
+    private static void SetFamily(nint options, string? family, Family which)
     {
         if (string.IsNullOrEmpty(family))
             return;
         byte[] name = new byte[System.Text.Encoding.UTF8.GetByteCount(family) + 1];
         System.Text.Encoding.UTF8.GetBytes(family, name);
         fixed (byte* p = name)
-            set(options, p);
+        {
+            switch (which)
+            {
+                case Family.Default: Resvg.OptionsSetFontFamily(options, p); break;
+                case Family.SansSerif: Resvg.OptionsSetSansSerifFamily(options, p); break;
+                case Family.Serif: Resvg.OptionsSetSerifFamily(options, p); break;
+                default: Resvg.OptionsSetMonospaceFamily(options, p); break;
+            }
+        }
     }
 
     private static void LoadFontDataList(nint options, byte[][] fonts)
@@ -200,10 +218,10 @@ internal static unsafe class SvgRasterizer
                 Resvg.OptionsLoadSystemFonts(created);
             LoadFontDataList(created, svgFonts);
             LoadFontDataList(created, loadedFonts);
-            SetFamily(created, SvgFontFamilies.SansSerif, &Resvg.OptionsSetSansSerifFamily);
-            SetFamily(created, SvgFontFamilies.SansSerif, &Resvg.OptionsSetFontFamily);
-            SetFamily(created, SvgFontFamilies.Serif, &Resvg.OptionsSetSerifFamily);
-            SetFamily(created, SvgFontFamilies.Monospace, &Resvg.OptionsSetMonospaceFamily);
+            SetFamily(created, SvgFontFamilies.SansSerif, Family.SansSerif);
+            SetFamily(created, SvgFontFamilies.SansSerif, Family.Default);
+            SetFamily(created, SvgFontFamilies.Serif, Family.Serif);
+            SetFamily(created, SvgFontFamilies.Monospace, Family.Monospace);
 
             active = new FontOptionsEntry(created, svgVersion, loadedCount);
             if (!active.TryAcquire())

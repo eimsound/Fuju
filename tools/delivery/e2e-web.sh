@@ -307,6 +307,7 @@ public sealed partial class Counter : Component
     protected override Node Build() =>
         Row(Column(
             Text("Probe").Heading(1),
+            Image(Fuju.Imaging.SvgSource.FromText("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"120\" height=\"24\"><text x=\"0\" y=\"18\" font-size=\"16\" font-family=\"sans-serif\">SVG text</text></svg>")).Width(120).Height(24),
             TextField(() => Name ?? "", v => Name = v).AccessibleName("Name").TestId("field"),
             Text(() => "Echo " + Name).TestId("echo"),
             ToggleButton("Bold", () => Bold, v => Bold = v).TestId("toggle"),
