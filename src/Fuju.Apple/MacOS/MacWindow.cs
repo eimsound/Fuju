@@ -58,7 +58,7 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
         double height = Math.Max(1, options.Size.Height);
         CGRect frame = new(0, 0, width, height);
 
-        _window = Msg.Id(Msg.Id(ObjC.Class("NSWindow"u8), Foundation.Sel.Alloc), AppKit.Sel.InitWithContentRect, frame,
+        _window = Msg.Id(Msg.Id(MacClasses.Window, Foundation.Sel.Alloc), AppKit.Sel.InitWithContentRect, frame,
             StyleMaskFor(options), AppKit.BackingStoreBuffered, (byte)0);
         if (_window == 0)
             throw new InvalidOperationException("AppKit could not create a window.");

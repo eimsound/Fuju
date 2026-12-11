@@ -587,6 +587,8 @@ public sealed unsafe partial class SignatureTests
             Check(f, "FujuView", view, action, "v@:@");
         CheckProtocol(f, view, "NSUserInterfaceValidations"u8, "validateUserInterfaceItem:", required: true);
 
+        Check(f, "FujuWindow", MacClasses.Window, "sendEvent:", "v@:@");
+
         CheckProtocol(f, MacClasses.WindowDelegate, "NSWindowDelegate"u8, "windowShouldClose:");
         CheckProtocol(f, MacClasses.WindowDelegate, "NSWindowDelegate"u8, "windowWillClose:");
         CheckProtocol(f, MacClasses.WindowDelegate, "NSWindowDelegate"u8, "windowWillMove:");

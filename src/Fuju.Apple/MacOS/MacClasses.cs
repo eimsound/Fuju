@@ -32,6 +32,11 @@ internal static unsafe class MacClasses
         internal static readonly nint WindowShouldClose = ObjC.Sel("windowShouldClose:"u8);
         internal static readonly nint WindowWillClose = ObjC.Sel("windowWillClose:"u8);
         internal static readonly nint WindowWillMove = ObjC.Sel("windowWillMove:"u8);
+        internal static readonly nint SendEvent = ObjC.Sel("sendEvent:"u8);
+        internal static readonly nint Type = ObjC.Sel("type"u8);
+        internal static readonly nint ContentView = ObjC.Sel("contentView"u8);
+        internal static readonly nint Frame = ObjC.Sel("frame"u8);
+        internal static readonly nint Delegate = ObjC.Sel("delegate"u8);
         internal static readonly nint WindowWillStartLiveResize = ObjC.Sel("windowWillStartLiveResize:"u8);
         internal static readonly nint WindowDidMiniaturize = ObjC.Sel("windowDidMiniaturize:"u8);
         internal static readonly nint WindowDidDeminiaturize = ObjC.Sel("windowDidDeminiaturize:"u8);
@@ -106,6 +111,8 @@ internal static unsafe class MacClasses
     private static bool s_registered;
     private static nint s_applicationDelegate;
     private static nint s_windowDelegate;
+    private static nint s_window;
+    private static nint s_windowSuperclass;
     private static nint s_view;
     private static nint s_viewSuperclass;
     private static nint s_applicationOwnerOffset;
@@ -129,6 +136,19 @@ internal static unsafe class MacClasses
         {
             EnsureRegistered();
             return s_windowDelegate;
+        }
+    }
+
+    /// <summary>
+    /// The class of a window that is not a popup, <c>FujuWindow</c>: an <c>NSWindow</c> that asks its popups to close on a
+    /// press above its content, on the system's title bar, which reaches no view of Fuju's.
+    /// </summary>
+    internal static nint Window
+    {
+        get
+        {
+            EnsureRegistered();
+            return s_window;
         }
     }
 
@@ -190,6 +210,11 @@ internal static unsafe class MacClasses
         window.AddMethod(Sel.WindowDidResignKey, (delegate* unmanaged<nint, nint, nint, void>)&WindowKeyChanged, "v@:@"u8);
         s_windowDelegate = window.Register();
         s_windowDelegateOwnerOffset = ObjC.IvarOffset(s_windowDelegate, "fujuOwner"u8);
+
+        s_windowSuperclass = ObjC.Class("NSWindow"u8);
+        ObjC.ClassBuilder owner = ObjC.DefineClass(s_windowSuperclass, "FujuWindow"u8);
+        owner.AddMethod(Sel.SendEvent, (delegate* unmanaged<nint, nint, nint, void>)&WindowSendEvent, "v@:@"u8);
+        s_window = owner.Register();
 
         s_viewSuperclass = ObjC.Class("NSView"u8);
         ObjC.ClassBuilder view = ObjC.DefineClass(s_viewSuperclass, "FujuView"u8);
@@ -430,6 +455,33 @@ internal static unsafe class MacClasses
         {
             CallbackErrors.Report(e);
         }
+    }
+
+    /// <summary>
+    /// <c>sendEvent:</c> of a window: a press of any button above the content view (the system's title bar, whose
+    /// presses no view of Fuju's sees) asks the window's popups to close, as a press on its content does through the
+    /// core. A press that starts a drag of the window asks again through <c>windowWillMove:</c>, which is harmless.
+    /// </summary>
+    [UnmanagedCallersOnly]
+    private static void WindowSendEvent(nint self, nint cmd, nint ev)
+    {
+        try
+        {
+            nuint type = Msg.UInt(ev, Sel.Type);
+            if (type is AppKit.EventTypeLeftMouseDown or AppKit.EventTypeRightMouseDown or AppKit.EventTypeOtherMouseDown)
+            {
+                CGRect content = Msg.Rect(Msg.Id(self, Sel.ContentView), Sel.Frame);
+                if (Msg.Point(ev, AppKit.Sel.LocationInWindow).Y >= content.Origin.Y + content.Size.Height)
+                    WindowOfDelegate(Msg.Id(self, Sel.Delegate))?.RequestPopupsClose();
+            }
+        }
+        catch (Exception e)
+        {
+            CallbackErrors.Report(e);
+        }
+
+        Msg.Super super = new() { Receiver = self, SuperClass = s_windowSuperclass };
+        Msg.SuperVoid(&super, cmd, ev);
     }
 
     [UnmanagedCallersOnly]

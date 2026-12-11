@@ -190,6 +190,28 @@ public sealed unsafe class PopupTests
     }
 
     /// <summary>
+    /// A press on the system's title bar reaches no view, so the window itself asks; a press on the content is the
+    /// core's to act on, and the window asks nothing. The secondary button, since AppKit tracks a primary press on
+    /// the title bar until its release.
+    /// </summary>
+    [TestMethod]
+    public void APressOnTheSystemTitleBarAsksThePopupToClose()
+    {
+        int afterContent = -1, afterTitleBar = -1;
+        WithPopup((owner, _, events) =>
+        {
+            nint number = (nint)Msg.Int(owner.NativeWindow, ObjC.Sel("windowNumber"u8));
+            double top = Msg.Rect(Msg.Id(owner.NativeWindow, ObjC.Sel("contentView"u8)), SelFrame).Size.Height;
+            Msg.Void(owner.NativeWindow, ObjC.Sel("sendEvent:"u8), NativeEvents.Mouse(NativeEvents.RightMouseDown, 20, top - 10, number));
+            afterContent = events.CloseRequests;
+            Msg.Void(owner.NativeWindow, ObjC.Sel("sendEvent:"u8), NativeEvents.Mouse(NativeEvents.RightMouseDown, 120, top + 10, number));
+            afterTitleBar = events.CloseRequests;
+        });
+        Assert.AreEqual(0, afterContent);
+        Assert.AreEqual(1, afterTitleBar);
+    }
+
+    /// <summary>
     /// After a system menu closed, a move over a shown popup goes to the popup, whichever window AppKit gives it to,
     /// until the pointer leaves the popups. The moves are handed to the resync as its event monitor would hand them.
     /// </summary>

@@ -13,9 +13,7 @@ public sealed partial class PopupsPage : Component
             Example<Placement>("popups-placement", "Direction, alignment and gap",
                 "Choose where the popup opens. Move the window near a screen edge, or onto a second monitor with a different scale, and open it again: it flips to the other side, slides along the anchor, or shrinks to stay on the screen, and is drawn at that monitor's scale."),
             Example<Dismissal>("popups-dismissal", "Light dismissal or not", "A light-dismissed popup closes on a press outside, Escape or the window losing focus; the other closes only when its condition stops holding."),
-            Example<AnchorAndOffset>("popups-anchor", "An anchor rectangle, an offset, the anchor's width, a size limit", "AnchorRect puts the popup where you clicked; Offset shifts it; MatchesAnchorWidth makes it at least as wide as the anchor; MaxSize bounds its content."),
-            SystemNote("macOS", OperatingSystem.IsMacOS(), "Known gap on macOS: a press on the window's title bar that starts no drag does not close an open popup."),
-            SystemNote("Linux", OperatingSystem.IsLinux(), "On Linux, popups are not dismissed by presses on panels, the desktop or the window manager's decorations."))
+            Example<AnchorAndOffset>("popups-anchor", "An anchor rectangle, an offset, the anchor's width, a size limit", "AnchorRect puts the popup where you clicked; Offset shifts it; MatchesAnchorWidth makes it at least as wide as the anchor; MaxSize bounds its content."))
         .Gap(24)
         .AlignItems(Align.Stretch);
 

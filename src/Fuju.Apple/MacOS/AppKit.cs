@@ -171,6 +171,9 @@ internal static class AppKit
     internal const nuint BackingStoreBuffered = 2;
     internal const long ActivationPolicyRegular = 0;
     internal const long ActivationPolicyAccessory = 1;
+    internal const nuint EventTypeLeftMouseDown = 1;
+    internal const nuint EventTypeRightMouseDown = 3;
+    internal const nuint EventTypeOtherMouseDown = 25;
     internal const nuint EventTypeApplicationDefined = 15;
     internal const nuint TerminateCancel = 0;
 

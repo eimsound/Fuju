@@ -229,6 +229,11 @@ internal static unsafe partial class Msg
     internal static void Void(nint self, nint sel, char* a, NSRange b) =>
         ((delegate* unmanaged<nint, nint, char*, NSRange, void>)s_send)(self, sel, a, b);
 
+    /// <summary><c>void (id)</c> sent to the superclass implementation — <c>v@:@</c>.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void SuperVoid(Super* super, nint sel, nint a) =>
+        ((delegate* unmanaged<Super*, nint, nint, void>)s_sendSuper)(super, sel, a);
+
     /// <summary><c>void (void)</c> sent to the superclass implementation — <c>v@:</c>.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static void SuperVoid(Super* super, nint sel) =>

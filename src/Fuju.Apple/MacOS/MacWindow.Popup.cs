@@ -26,8 +26,8 @@ namespace Fuju.Apple.MacOS;
 /// <para>
 /// <b>Input and dismissal.</b> Mouse events reach the panel's own view. Its text-input state is moved into the owner's
 /// view and applied there, since the owner has the keyboard and its input context. The owner asks its popups to close
-/// when it starts to move (<c>windowWillMove:</c>), to be resized (<c>windowWillStartLiveResize:</c>) or is
-/// minimised; its loss of key status or the application's deactivation reaches the core as a loss of focus.
+/// when it starts to move (<c>windowWillMove:</c>), to be resized (<c>windowWillStartLiveResize:</c>), is
+/// minimised or is pressed on the system's title bar (<c>sendEvent:</c> of <c>FujuWindow</c>); its loss of key status or the application's deactivation reaches the core as a loss of focus.
 /// </para>
 /// </remarks>
 internal sealed unsafe partial class MacWindow : IPlatformPopup
@@ -219,7 +219,7 @@ internal sealed unsafe partial class MacWindow : IPlatformPopup
         Msg.Void(_window, PopupSel.SetAlphaValue, 1.0);
     }
 
-    /// <summary>The owner starts to move, to be resized or is minimised: its popups are asked to close.</summary>
+    /// <summary>The owner starts to move, to be resized, is minimised or is pressed on the system's title bar: its popups are asked to close.</summary>
     internal void RequestPopupsClose()
     {
         if (_popups is not { Count: > 0 } popups)
