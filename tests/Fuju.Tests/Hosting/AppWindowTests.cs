@@ -18,12 +18,14 @@ public sealed class AppWindowTests
     private sealed class Seen
     {
         public AppWindow? Window;
+        public AppWindow? Asked;
         public Scope? Scope;
         public int Runs;
 
         public void Record()
         {
             Window = AppWindow.Current;
+            AppWindow.TryGetCurrent(out Asked);
             Scope = Scope.CurrentScope;
             Runs++;
         }
@@ -62,11 +64,15 @@ public sealed class AppWindowTests
 
         AppWindow window = ui.Host.AppWindow;
         Assert.AreSame(window, probe.BuildWindow, "Build");
+        Assert.IsFalse(AppWindow.TryGetCurrent(out AppWindow? outside), "the test's own code is outside every window");
+        Assert.IsNull(outside);
         Assert.IsNotNull(probe.BuildScope);
 
         void Check(string kind)
         {
             Assert.AreSame(window, seen.Window, kind);
+            Assert.AreSame(window, seen.Asked, kind + ": TryGetCurrent");
+            seen.Asked = null;
             Assert.AreSame(probe.BuildScope, seen.Scope, kind + ": the scope the node was built in");
             seen.Window = null;
             seen.Scope = null;

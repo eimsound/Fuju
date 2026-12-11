@@ -146,7 +146,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`ScrollAlignment`](#scrollalignment) | Where scrolling puts something it brings into view. |
 | [`ScrollAxes`](#scrollaxes) | The axes a scrolling container scrolls along. |
 | [`ScrollBar`](#scrollbar) | One scroll bar of a `Fuju.Scroller`, in the Windows 11 look: an overlay along the container's end edge (vertical) or bottom (horizontal) that shows a thin indicator while the content moves or the pointer moves over the container, fades away when they stop, and expands into a full bar, with a track and arrows, while the pointer rests on it. Where the window's setting asks for bars that never hide (`ScrollBarMode.AlwaysShown`, `ScrollBarMode.AlwaysBeside`), the bar stays expanded instead, and beside the content in the second case. |
-| [`ScrollBarColors`](#scrollbarcolors) | The colour tokens of the scroll bars, after WinUI's `ScrollBar_themeresources.xaml`: in light and dark the values of the Fluent tokens WinUI's keys name, in high contrast the user's system colours. Set them in a theme to restyle every scroll bar. |
+| [`ScrollBarColors`](#scrollbarcolors) | The colour tokens of the scroll bars, after WinUI's `ScrollBar_themeresources.xaml`: in light and dark the core's tokens for the Fluent tokens WinUI's keys name (the track, which WinUI fills with a brush of its own, has its own values), in high contrast the user's system colours. Set them in a theme to restyle every scroll bar. |
 | [`ScrollBarMode`](#scrollbarmode) | How the system shows scroll bars: the user's "always show scroll bars" setting, together with where the system puts a bar that stays: over the content or beside it (`SystemAppearance.ScrollBars`). |
 | [`ScrollBarThumb`](#scrollbarthumb) | The draggable part of a `Fuju.ScrollBar`. |
 | [`ScrollViewNode`](#scrollviewnode) | A scrolling container: shows its content through a viewport, clipped to its bounds, and scrolls it vertically, horizontally or both. Created with `UI.ScrollView(content)`. |
@@ -390,6 +390,7 @@ An open window as application code sees it: its title, size, position and state 
 - `bool SupportsExternalTexture(ExternalTextureKind kind)`: Reports whether this window's renderer can import external GPU surfaces of the given kind.
 - `static AppWindow Of(Node node)`: The window a node is in (for a node in a popup, the window that opened the popup).
 - `static AppWindow Of(Scope scope)`: The window a scope belongs to: the window of the component, `Show` branch or `For` item that owns it.
+- `static bool TryGetCurrent(out AppWindow? window)`: Gives the window whose code is running now, as `AppWindow.Current` does, and says whether there is one: code that also runs outside every window asks here instead of catching `AppWindow.Current`'s exception.
 - `void Activate()`: Brings the window to the front and gives it the keyboard focus: shows it first if it is hidden, and restores it if it is minimised. What the user is doing decides, by each system's rules for taking the focus: in response to the user's click on the application's tray icon, its notification, its Dock icon or its own content the window comes to the front; otherwise the system may only show it and draw the user's attention to it (Windows flashes its taskbar button, a Wayland compositor may mark it as wanting attention). Does nothing while the window is not open, except that a window that has not opened yet opens shown.
 - `void Announce(string message, LiveRegion urgency = LiveRegion.Polite)`: Announces a message to assistive technologies (a screen reader reads it) without moving focus: "Saved", "3 results". Does nothing while no assistive technology is attached or the window is not open.
 - `void Hide()`: Hides the window. It stays open: its content, state, size and position are kept, its code keeps running, and the application does not end because of it. It leaves the screen and the system's lists of windows (the taskbar, the window switcher, the Dock's window list), and its popups close. `AppWindow.Show` or `AppWindow.Activate` brings it back. Where the system cannot hide a window, it stays on the screen; see the guide's per-system table.
@@ -3516,7 +3517,7 @@ None that is public or protected.
 
 `static class ScrollBarColors`
 
-The colour tokens of the scroll bars, after WinUI's `ScrollBar_themeresources.xaml`: in light and dark the values of the Fluent tokens WinUI's keys name, in high contrast the user's system colours. Set them in a theme to restyle every scroll bar.
+The colour tokens of the scroll bars, after WinUI's `ScrollBar_themeresources.xaml`: in light and dark the core's tokens for the Fluent tokens WinUI's keys name (the track, which WinUI fills with a brush of its own, has its own values), in high contrast the user's system colours. Set them in a theme to restyle every scroll bar.
 
 **Fields**
 

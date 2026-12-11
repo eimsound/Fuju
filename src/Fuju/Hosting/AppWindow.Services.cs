@@ -28,6 +28,18 @@ public sealed partial class AppWindow
         throw new InvalidOperationException(
             "No window's code is running. AppWindow.Current is read in code the framework runs for a window: a component's Build, a binding, an event handler, or an await continuation in one of them. Elsewhere use AppWindow.Of(node).");
 
+    /// <summary>
+    /// Gives the window whose code is running now, as <see cref="Current"/> does, and says whether there is one: code
+    /// that also runs outside every window asks here instead of catching <see cref="Current"/>'s exception.
+    /// </summary>
+    /// <param name="window">The window whose code is running, or <see langword="null"/> when none is.</param>
+    /// <returns>Whether a window's code is running.</returns>
+    public static bool TryGetCurrent([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out AppWindow? window)
+    {
+        window = WindowHost.Ambient?.AppWindow;
+        return window is not null;
+    }
+
     /// <summary>The window a node is in (for a node in a popup, the window that opened the popup).</summary>
     /// <exception cref="InvalidOperationException">The node is in no window: it is not mounted yet (a node created in <c>Build</c> is mounted after <c>Build</c> returns; use <see cref="Current"/> there) or it has been removed.</exception>
     public static AppWindow Of(Node node)

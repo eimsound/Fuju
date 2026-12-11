@@ -101,7 +101,8 @@ three ways:
 
 - `AppWindow.Current` from any code Fuju runs for a window: a component's `Build`, a binding, an effect, every
   event handler (a click, a key, a shortcut, a menu item, an accessibility action, a context request, a scroll), and
-  an `await` continuation in any of them. Outside every window's code it throws, saying so.
+  an `await` continuation in any of them. Outside every window's code it throws, saying so; code that runs in both
+  places asks `AppWindow.TryGetCurrent(out AppWindow? window)`, which answers `false` there.
 - `AppWindow.Of(node)` for a mounted node, and `AppWindow.Of(scope)` for code that holds only a scope. A node that is
   not mounted yet (one created in `Build`, before `Build` returns) has no window: use `AppWindow.Current` there.
 - The `Window` property of a key, scroll, context-menu or drop event.
