@@ -601,6 +601,8 @@ The colours the core draws with itself: text and icons that set no colour, the w
 - `static readonly ColorToken SelectionBackground`: The background of selected text: the accent colour, Window in high contrast.
 - `static readonly ColorToken SelectionForeground`: Selected text: white, WindowText in high contrast.
 - `static readonly ColorToken StrongBorder`: A line that must stand out, such as a column's resize line: `#72000000` light, `#8BFFFFFF` dark, Highlight in high contrast.
+- `static readonly ColorToken StrongFill`: A fill that must stand out on any background, such as a scroll bar's thumb: `#72000000` light, `#8BFFFFFF` dark, ButtonText in high contrast.
+- `static readonly ColorToken StrongFillDisabled`: `ThemeColors.StrongFill` of a disabled part: `#51000000` light, `#3FFFFFFF` dark, GrayText in high contrast.
 - `static readonly ColorToken Success`: What reports success: green, WindowText in high contrast.
 - `static readonly ColorToken Surface`: The fill of a popup's surface (a flyout, a menu, a tooltip): white light, `#2B2B2B` dark, Window in high contrast.
 - `static readonly ColorToken SurfaceBorder`: The border of a popup's surface: black at 12% light, white at 20% dark, WindowText in high contrast.

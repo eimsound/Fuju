@@ -132,7 +132,7 @@ It must invalidate exactly its node's paint and come with a replay test in `Reta
 - **The core's tokens** are what the core draws itself (`src/Fuju/Theming/ThemeTokens.cs`), named for their use:
   `ThemeColors` (text: `Foreground`, `ForegroundSecondary`, `ForegroundDisabled`; `WindowBackground`; the focus visual's
   `FocusOuter` and `FocusInner`; selected text; links; a popup's `Surface` and `SurfaceBorder`; `HoverFill`,
-  `PressedFill` and the `HoverForeground` on them; `Divider`, `StrongBorder`; `Accent`, `AccentDisabled`, `OnAccent`,
+  `PressedFill` and the `HoverForeground` on them; `Divider`, `StrongBorder`, `StrongFill`, `StrongFillDisabled`; `Accent`, `AccentDisabled`, `OnAccent`,
   `OnAccentDisabled`; `Critical`, `Caution`, `Success`), `ThemeMetrics` (`CornerRadius` and the focus visual's metrics),
   `ThemeTextStyles` (`Default`, `Small`), `ThemeMotion` (`Enter`, `Exit`, `StateChange`) and `ThemeElevation.Popup`. The
   scroll bar's own tokens (`ScrollBarColors`) are WinUI's values as fixed colours in light and dark (one follows
@@ -374,7 +374,8 @@ Each family has a public token class and a public style class (`CheckBoxTokens` 
 - A colour a Fluent control draws is a token of its family, defined as an alias of the global token WinUI's
   `*_themeresources.xaml` names for it, with the high-contrast system colour WinUI's high-contrast dictionary gives
   (`ColorToken.DefineAlias(token, role)`). A colour a core control draws is a token of its family that aliases one of
-  the core's tokens. A theme restyles a family by setting its tokens, and every family that follows a global token by
+  the core's tokens, or is transparent in light and dark; the scroll bar's track, a colour no other part has, carries
+  its own values. A theme restyles a family by setting its tokens, and every family that follows a global token by
   setting that one.
 - The four interaction states of one part are a `StateTokens` (`src/Fuju/Controls/StateTokens.cs`).
 - Lengths, motions and text styles come from the theme's metric, motion and text-style tokens where Fluent has one;

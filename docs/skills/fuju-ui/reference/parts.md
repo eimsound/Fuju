@@ -45,7 +45,7 @@ Guide: [mental model](https://github.com/eimsound/Fuju/blob/main/docs/guide/ment
   A token may follow only one defined before it. `StateTokens` holds the four state colours of one part.
 - The core's own tokens, which a design gives its values: `ThemeColors` (`Foreground`, `ForegroundSecondary`,
   `ForegroundDisabled`, `WindowBackground`, `Surface`, `SurfaceBorder`, `HoverFill`, `PressedFill`, `HoverForeground`,
-  `Divider`, `StrongBorder`, `Accent`, `AccentDisabled`, `OnAccent`, `OnAccentDisabled`, `Link*`, `Selection*`,
+  `Divider`, `StrongBorder`, `StrongFill*`, `Accent`, `AccentDisabled`, `OnAccent`, `OnAccentDisabled`, `Link*`, `Selection*`,
   `Focus*`, `Critical`, `Caution`, `Success`), `ThemeMetrics`, `ThemeTextStyles`, `ThemeMotion`, `ThemeElevation`:
   [`ThemeTokens.cs`](https://github.com/eimsound/Fuju/blob/main/src/Fuju/Theming/ThemeTokens.cs).
 - Themes: `Theme.Light`, `Theme.Dark`, `Theme.HighContrast`, `Theme.Create(variant, accent)`;

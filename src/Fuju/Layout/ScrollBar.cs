@@ -743,16 +743,17 @@ public sealed class ScrollBarThumb : Node, IPointerTracker
 
 /// <summary>
 /// The colour tokens of the scroll bars, after WinUI's <c>ScrollBar_themeresources.xaml</c>: in light and dark the
-/// values of the Fluent tokens WinUI's keys name, in high contrast the user's system colours. Set them in a theme to
+/// core's tokens for the Fluent tokens WinUI's keys name (the track, which WinUI fills with a brush of its own, has its
+/// own values), in high contrast the user's system colours. Set them in a theme to
 /// restyle every scroll bar.
 /// </summary>
 public static class ScrollBarColors
 {
     /// <summary><c>ScrollBarThumbBackground</c> and <c>ScrollBarPanningThumbBackground</c>: <c>ControlStrongFillColorDefault</c>; ButtonText in high contrast.</summary>
-    public static readonly ColorToken Thumb = CustomTokens.DefineAlias(Color.Argb(0x72000000), Color.Argb(0x8BFFFFFF), HighContrastRole.ButtonText); // Source: Common_themeresources_any.xaml, ControlStrongFillColorDefault.
+    public static readonly ColorToken Thumb = CustomTokens.DefineAlias(ThemeColors.StrongFill, HighContrastRole.ButtonText);
 
     /// <summary><c>ScrollBarThumbFillDisabled</c>: <c>ControlStrongFillColorDisabled</c>; GrayText in high contrast.</summary>
-    public static readonly ColorToken ThumbDisabled = CustomTokens.DefineAlias(Color.Argb(0x51000000), Color.Argb(0x3FFFFFFF), HighContrastRole.GrayText); // Source: Common_themeresources_any.xaml, ControlStrongFillColorDisabled.
+    public static readonly ColorToken ThumbDisabled = CustomTokens.DefineAlias(ThemeColors.StrongFillDisabled, HighContrastRole.GrayText);
 
     /// <summary>
     /// <c>ScrollBarTrackFill</c>: WinUI's in-app acrylic, drawn as its fallback colour (<c>#F9F9F9</c> light,
@@ -767,14 +768,14 @@ public static class ScrollBarColors
     public static readonly ColorToken TrackStroke = CustomTokens.DefineAlias(Color.Argb(0x00FFFFFF), Color.Argb(0x00FFFFFF), HighContrastRole.ButtonText); // Source: Common_themeresources_any.xaml, ControlFillColorTransparent.
 
     /// <summary><c>ScrollBarButtonArrowForeground</c>: <c>ControlStrongFillColorDefault</c>; ButtonText in high contrast.</summary>
-    public static readonly ColorToken Arrow = CustomTokens.DefineAlias(Color.Argb(0x72000000), Color.Argb(0x8BFFFFFF), HighContrastRole.ButtonText); // Source: Common_themeresources_any.xaml, ControlStrongFillColorDefault.
+    public static readonly ColorToken Arrow = CustomTokens.DefineAlias(ThemeColors.StrongFill, HighContrastRole.ButtonText);
 
     /// <summary><c>ScrollBarButtonArrowForegroundPointerOver</c>: <c>TextFillColorPrimary</c>; Highlight in high contrast.</summary>
     public static readonly ColorToken ArrowPointerOver = CustomTokens.DefineAlias(ThemeColors.Foreground, HighContrastRole.Highlight);
 
     /// <summary><c>ScrollBarButtonArrowForegroundPressed</c>: <c>ControlStrongFillColorDefault</c>; Highlight in high contrast.</summary>
-    public static readonly ColorToken ArrowPressed = CustomTokens.DefineAlias(Color.Argb(0x72000000), Color.Argb(0x8BFFFFFF), HighContrastRole.Highlight); // Source: Common_themeresources_any.xaml, ControlStrongFillColorDefault.
+    public static readonly ColorToken ArrowPressed = CustomTokens.DefineAlias(ThemeColors.StrongFill, HighContrastRole.Highlight);
 
     /// <summary><c>ScrollBarButtonArrowForegroundDisabled</c>: <c>ControlStrongFillColorDisabled</c>; GrayText in high contrast.</summary>
-    public static readonly ColorToken ArrowDisabled = CustomTokens.DefineAlias(Color.Argb(0x51000000), Color.Argb(0x3FFFFFFF), HighContrastRole.GrayText); // Source: Common_themeresources_any.xaml, ControlStrongFillColorDisabled.
+    public static readonly ColorToken ArrowDisabled = CustomTokens.DefineAlias(ThemeColors.StrongFillDisabled, HighContrastRole.GrayText);
 }

@@ -101,6 +101,14 @@ public static class ThemeColors
     // Source: WinUI's ControlStrongStrokeColorDefault.
     public static readonly ColorToken StrongBorder = ColorToken.Define(Color.Argb(0x72000000), Color.Argb(0x8BFFFFFF), HighContrastRole.Highlight);
 
+    /// <summary>A fill that must stand out on any background, such as a scroll bar's thumb: <c>#72000000</c> light, <c>#8BFFFFFF</c> dark, ButtonText in high contrast.</summary>
+    // Source: WinUI's ControlStrongFillColorDefault.
+    public static readonly ColorToken StrongFill = ColorToken.Define(Color.Argb(0x72000000), Color.Argb(0x8BFFFFFF), HighContrastRole.ButtonText);
+
+    /// <summary><see cref="StrongFill"/> of a disabled part: <c>#51000000</c> light, <c>#3FFFFFFF</c> dark, GrayText in high contrast.</summary>
+    // Source: WinUI's ControlStrongFillColorDisabled.
+    public static readonly ColorToken StrongFillDisabled = ColorToken.Define(Color.Argb(0x51000000), Color.Argb(0x3FFFFFFF), HighContrastRole.GrayText);
+
     /// <summary>What reports an error, such as a field's validation: red, WindowText in high contrast.</summary>
     // Ours: a red that reads on either background.
     public static readonly ColorToken Critical = ColorToken.Define(Color.Argb(0xFFD13438), Color.Argb(0xFFFF6B6B), HighContrastRole.WindowText);

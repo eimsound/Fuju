@@ -63,6 +63,8 @@ public class FluentDesign : Design
                 .Set(ThemeColors.OnAccent, FluentColors.TextOnAccentFillColorPrimary)
                 .Set(ThemeColors.OnAccentDisabled, FluentColors.TextOnAccentFillColorDisabled)
                 .Set(ThemeColors.StrongBorder, FluentColors.ControlStrongStrokeColorDefault)
+                .Set(ThemeColors.StrongFill, FluentColors.ControlStrongFillColorDefault)
+                .Set(ThemeColors.StrongFillDisabled, FluentColors.ControlStrongFillColorDisabled)
                 .Set(ThemeColors.Critical, FluentColors.SystemFillColorCritical)
                 .Set(ThemeColors.Caution, FluentColors.SystemFillColorCaution)
                 .Set(ThemeColors.Success, FluentColors.SystemFillColorSuccess);
