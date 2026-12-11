@@ -183,6 +183,7 @@ public sealed class NativeMenuTests
         ];
         OnMain(() =>
         {
+            _ = MacApplication.Instance.NativeApplication; // AppKit validates a menu's items through the application.
             var built = new MacMenu(Invoke);
             nint menu = built.Build(string.Empty, entries);
             try
@@ -231,6 +232,7 @@ public sealed class NativeMenuTests
         ];
         OnMain(() =>
         {
+            _ = MacApplication.Instance.NativeApplication; // AppKit validates a menu's items through the application.
             var built = new MacMenu(Invoke);
             nint menu = built.Build(string.Empty, entries);
             try
