@@ -59,7 +59,7 @@ Graphics backends: Metal on macOS and iOS and Direct3D 11 on Windows, both hand-
 |---|---|
 | One frame | [architecture/ui-model.md](architecture/ui-model.md#one-frame) |
 | State tracking | [architecture/ui-model.md](architecture/ui-model.md#state-tracking) |
-| Nodes (factories, modifiers, `Show`, `For`, `Dynamic`, components, enter and exit, behaviours, and the rule that a node property may not share a name with a modifier) | [architecture/ui-model.md](architecture/ui-model.md#nodes) |
+| Nodes (factories, modifiers, `Show`, `For`, `Dynamic`, components, enter and exit, behaviours, and the rule that a delegate-typed node member does not take a modifier's name) | [architecture/ui-model.md](architecture/ui-model.md#nodes) |
 | Source generators; Migrating a hand-written modifier | [architecture/ui-model.md](architecture/ui-model.md#source-generators) |
 | Asynchronous work | [architecture/ui-model.md](architecture/ui-model.md#asynchronous-work) |
 | Hot Reload | [architecture/ui-model.md](architecture/ui-model.md#hot-reload) |

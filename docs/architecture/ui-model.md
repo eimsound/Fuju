@@ -251,14 +251,15 @@ state styles and interaction state in `Interaction` and `NodeInput`. A node that
 null field. Anything new that only some nodes use goes there, not into
 `Node`'s own fields.
 
-**A node property may not share a name with a modifier.** C# does not fall back to an extension method when member
-lookup finds a property of the same name, so a property called `Padding` would make `.Padding(16)` a compile error.
-Modifiers take the short name (`Padding`, `Gap`, `Width`, `Grow`, `Background`, `Border`, `CornerRadius`, `Clip`,
+**A node member of a delegate type does not take a modifier's name.** When C# resolves `node.Sort(...)` it leaves out
+members that cannot be invoked, so a property of an ordinary type may share a modifier's name and the modifier is
+still found; a member of a delegate type is invoked in the modifier's place, and the modifier stops compiling on that
+type (FUJU0100). Modifiers take the short name (`Padding`, `Gap`, `Width`, `Grow`, `Background`, `Border`, `CornerRadius`, `Clip`,
 `FontSize`, `Color`, `Font`, `AlignItems`, `Justify`, `Visible`, `Enabled`, `Direction`, `Opacity`); the property
 they set is a qualified noun (`ContentPadding`, `Spacing`, `FixedWidth`, `GrowFactor`, `BackgroundColor`,
 `BorderWidths`, `CornerRadii`, `ClipsContent`, `TextSize`, `TextColor`, `FontDescriptor`, `ItemAlignment`,
 `Justification`, `FlowDirection`, `GroupOpacity`), and a Boolean property starts with `Is` (`IsVisible`,
-`IsEnabled`). FUJU0100 reports a violation.
+`IsEnabled`).
 
 ## Source generators
 

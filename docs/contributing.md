@@ -365,7 +365,7 @@ that part.
 | File-scoped namespaces | `.editorconfig` (`csharp_style_namespace_declarations = file_scoped:warning`), shown only in the editor: the build does not enforce code style. Reviewers check it |
 | `internal` unless a type is part of the public API | Not checked: reviewers check it. FUJU0300 and FUJU0301 check the names of public types |
 | The FUJU analyzers | `src/Fuju.Generators`, ids in [diagnostics.md](diagnostics.md). Errors and warnings alike fail the build. FUJU02xx, FUJU03xx and FUJU0400 apply to framework assemblies only (`FujuFrameworkAssembly`, everything under `src/`) |
-| A node property may not share a name with a modifier | FUJU0100 |
+| A node member of a delegate type does not take a modifier's name | FUJU0100 |
 | Value types are plain structs, not record structs | FUJU0200. Hand-written `IEquatable<T>`, `==`/`!=` and no `ToString` override: reviewers check them |
 | Size traps | FUJU0201 (array range slicing), FUJU0203 (delegates over tuples holding references), FUJU0204 (enums through `EqualityComparer`, hashed, formatted or boxed), FUJU0205 (delegates over enums or time values), FUJU0206 (generic `ThrowIf…` over non-primitives). No analyzer for arrays or stack spans of an enum type, a `TimeSpan` field in a struct, `IReadOnlyList<T>` casts, `Math.Round` with a rounding mode, `Array.Sort(keys, items)`, `double.Parse`, or wide `ReadOnlySpan` static data |
 | Direct binding of native imports | FUJU0202 (an import whose library is not a `DirectPInvoke` item of the assembly's `build/*.targets`) |
