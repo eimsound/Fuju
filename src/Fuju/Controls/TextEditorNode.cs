@@ -1203,6 +1203,8 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
 
     private void OnScrollWheel(ScrollEventArgs args)
     {
+        if (Scroller.IsZoomChord(args.Modifiers))
+            return; // A zoom request, as for a scroller: it bubbles.
         TextLayout layout = _editor.Layout;
         float maxX = Math.Max(0, layout.AlignWidth + CaretWidth - _contentSize.Width);
         double maxY = Math.Max(0, layout.TotalHeight - _contentSize.Height);

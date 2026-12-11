@@ -326,7 +326,7 @@ public sealed class SemanticZoomNode : Layout, ISemanticBehaviour
 
         this.Focusable(true)
             .TabStop(false)
-            .OnPreviewScroll(OnPreviewScroll)
+            .OnScroll(OnZoomScroll)
             .OnPointerPressed(OnTouchDown)
             .OnPointerMoved(OnTouchMove)
             .OnPointerReleased(OnTouchUp)
@@ -511,7 +511,7 @@ public sealed class SemanticZoomNode : Layout, ISemanticBehaviour
         return false;
     }
 
-    private void OnPreviewScroll(ScrollEventArgs e)
+    private void OnZoomScroll(ScrollEventArgs e)
     {
         if (!IsEffectivelyEnabled || !CanChangeViewsUntracked || e.DeltaY == 0f)
             return;

@@ -51,42 +51,4 @@ public sealed class OpenWindowTests
         Assert.IsFalse(app.HasOpenWindows);
         Assert.IsTrue(platform.QuitRequested, "Closing the last independent window quits the app.");
     }
-
-    [TestMethod]
-    public void PreviewScrollRunsBeforeChildScrollAndCancelsWhenHandled()
-    {
-        var log = new List<string>();
-        bool consume = true;
-        ScrollViewNode scroller = null!;
-
-        using var ui = Harness.Open(() =>
-            Column(
-                scroller = ScrollView(
-                        Column(
-                            Text("Top"),
-                            Spacer().Height(600),
-                            Text("Bottom")).Width(200))
-                    .Width(200)
-                    .Height(150)
-                    .OnScroll(_ => log.Add("child-scroll")))
-                .OnPreviewScroll(e =>
-                {
-                    log.Add("preview");
-                    if (consume)
-                        e.Handled = true;
-                }),
-            width: 300, height: 200);
-
-        ui.Window.Scroll(50, 50, 0, 60);
-        ui.Settle();
-        CollectionAssert.AreEqual(new[] { "preview" }, log);
-        Assert.AreEqual(0f, scroller.ScrollOffset.Y, "Handled preview scroll must stop child ScrollView from scrolling.");
-
-        log.Clear();
-        consume = false;
-        ui.Window.Scroll(50, 50, 0, 60);
-        ui.Settle();
-        CollectionAssert.AreEqual(new[] { "preview", "child-scroll" }, log);
-        Assert.IsGreaterThan(0f, scroller.ScrollOffset.Y, "Unhandled preview scroll allows child ScrollView to scroll.");
-    }
 }

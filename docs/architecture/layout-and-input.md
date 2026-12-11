@@ -401,9 +401,8 @@ and `src/Fuju/Hosting/WindowHost.cs`; tests are in `tests/Fuju.Tests/Input/`. Wh
   Meta, and a named key the field left unhandled (Escape, a function key) matches as usual
   (`PointerEventTests.EscapeIsAShortcutWhileATextFieldHasFocus`).
 - **Scroll events** go to the deepest node under the pointer and bubble until handled, skipping disabled subtrees.
-  Before they bubble, `.OnPreviewScroll(...)` handlers run from the root down to that node, and one that sets
-  `Handled` keeps the event from the nodes below it (a `Control` + wheel zoom over an inner scroller); an application
-  that adds none skips that pass.
+  A wheel turned with Control or Meta (and without Alt) asks for a zoom: a scroller that does not zoom and a text
+  field leave it unhandled, so it reaches the nearest ancestor that zooms (a zooming `ScrollView`, a semantic zoom).
   **The cursor** is that of the nearest enabled node that sets one, starting from the captured node or else the
   hovered one; otherwise the arrow. A node can set one under a condition on where the pointer is (a selection area
   shows the text cursor over its text only); where the condition fails, the search goes on up the tree.

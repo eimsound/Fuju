@@ -227,7 +227,7 @@ change its properties; they never rebuild it.
   `.Checkable`, `.Adjustable`, `.Selectable`, `.Repeating`, `.Draggable`, `.DragSource`, `.DropTarget` (with
   `.OnDragEnter`, `.OnDragOver`, `.OnDragLeave` and `.OnDrop`), `.Focusable`, `.TabStop`, `.FocusOrder`,
   `.FocusScope`, `.OnFocusChanged`, `.OnKeyDown`, `.OnControlKeyDown`, `.OnKeyUp`, `.Shortcut`, `.OnPointerPressed`,
-  `.OnPointerMoved`, `.OnPointerReleased`, `.OnDoubleClick`, `.OnScroll`, `.OnPreviewScroll`, `.OnContextRequested`
+  `.OnPointerMoved`, `.OnPointerReleased`, `.OnDoubleClick`, `.OnScroll`, `.OnContextRequested`
   and `.Cursor` (`src/Fuju/Modifiers*.cs`, `src/Fuju/Controls/`). Built-in
   controls such as `Button` are composed from basic nodes, styles and behaviours; there is no template mechanism.
   A behaviour that must know when its node enters and leaves a window derives from the internal `NodeBehavior`

@@ -737,6 +737,10 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
 
     // ---- Events ----
 
+    /// <summary>Whether a wheel turned with these modifiers asks for a zoom: Control or Meta, without Alt.</summary>
+    internal static bool IsZoomChord(KeyModifiers modifiers) =>
+        (modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0 && (modifiers & KeyModifiers.Alt) == 0;
+
     /// <summary>Allows a zooming subclass to handle wheel zoom input before scrolling.</summary>
     private protected virtual bool HandleZoomScroll(ScrollEventArgs e) => false;
 
@@ -745,8 +749,8 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
 
     private void OnScrollEvent(ScrollEventArgs e)
     {
-        if (HandleZoomScroll(e))
-            return;
+        if (HandleZoomScroll(e) || IsZoomChord(e.Modifiers))
+            return; // A wheel turned with Control or Meta asks for a zoom, never for a scroll: it bubbles to whoever zooms.
         float dx = e.DeltaX;
         float dy = e.DeltaY;
         bool shifted = (e.Modifiers & KeyModifiers.Shift) != 0;

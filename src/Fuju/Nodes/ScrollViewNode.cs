@@ -346,8 +346,7 @@ public sealed class ScrollViewNode : Scroller
     {
         if (_zoomMode != ScrollZoomMode.Enabled || e.DeltaY == 0)
             return false;
-        KeyModifiers mods = e.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta);
-        if ((mods & (KeyModifiers.Control | KeyModifiers.Meta)) == 0 || (mods & KeyModifiers.Alt) != 0)
+        if (!IsZoomChord(e.Modifiers))
             return false;
 
         float gx = 0, gy = 0;
@@ -367,8 +366,7 @@ public sealed class ScrollViewNode : Scroller
     {
         if (_zoomMode != ScrollZoomMode.Enabled || e.Kind != KeyEventKind.Down || e.Key.Named != NamedKey.Character)
             return false;
-        KeyModifiers mods = e.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta);
-        if ((mods & (KeyModifiers.Control | KeyModifiers.Meta)) == 0 || (mods & KeyModifiers.Alt) != 0)
+        if (!IsZoomChord(e.Modifiers))
             return false;
 
         switch (e.Key.CodePoint)
