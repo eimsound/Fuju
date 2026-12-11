@@ -357,7 +357,7 @@ that part.
 
 | Rule | How it is enforced |
 |---|---|
-| One target framework, `net11.0` | Set in `Directory.Build.props`. Nothing fails if a project sets another: reviewers check it |
+| One .NET version, .NET 11 | `net11.0` in `Directory.Build.props`; `Fuju.iOS` and `Fuju.Android` name their system with it (`net11.0-ios`, `net11.0-android`). Nothing fails if a project sets another version: reviewers check it |
 | No packages beyond those already referenced | Not checked: reviewers check it. The only package references are the compiler in the generators (`src/Fuju.Generators` and the Gallery's), the generators' tests, and the test SDK in `global.json` |
 | No reflection; trim- and AOT-safe | `IsAotCompatible` (`Directory.Build.props`, every project, executables included, except the generators (Fuju's and the Gallery's) and their tests) turns on the trim and AOT analyzers, whose warnings are errors (`TreatWarningsAsErrors`). Native AOT publishes pass `--warnaserror` to ILC (`IlcTreatWarningsAsErrors` follows `TreatWarningsAsErrors`), so publishing the test executables checks the whole program. Reflection that raises no warning is not checked: reviewers check it |
 | Warnings are errors | `TreatWarningsAsErrors` in `Directory.Build.props` |
