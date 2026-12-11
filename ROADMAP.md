@@ -9,20 +9,8 @@ separate packages, one per component, kept together in one extensions repository
 application references only the ones it uses. A component gets a repository of its own only where it must: one that
 builds a native engine.
 
-- **`Fuju.Editor`**: a code editor.
-- **`Fuju.RichText`**: a rich text editor. Today the text field and the text area edit plain text.
-- **`Fuju.Charts`**: a chart library.
-- **`Fuju.Markdown`**: renders Markdown in the GitHub Flavored Markdown dialect (tables, task lists, strikethrough,
-  autolinks, fenced code), its text selectable and copyable across the whole document.
-- **`Fuju.Rating`**: a row of stars to read or set a rating (WinUI's `RatingControl`).
-- **`Fuju.FlipView`**: one item of a collection at a time, flipped through with buttons, the keyboard or a swipe
-  (WinUI's `FlipView`).
-- **`Fuju.PullToRefresh`**: pulling a scrolled list past its start to refresh it (WinUI's `RefreshContainer`).
-- **`Fuju.Swipe`**: commands revealed by swiping an item sideways (WinUI's `SwipeControl`).
-- **`Fuju.Lottie`**: plays Lottie animations (WinUI's `AnimatedVisualPlayer`).
-- **`Fuju.Maps`**: an interactive map (WinUI's `MapControl`).
-- **`Fuju.Camera`**: a live camera preview (WinUI's `CaptureElement`).
-- More components are added there as they are needed, each named `Fuju.<what it is>`, in one word where one will do.
+The components written and those planned are listed in the extensions repository,
+[Fuju.Toolkit](https://github.com/eimsound/Fuju.Toolkit), which keeps its own plan.
 
 ## Localisation
 
