@@ -11,6 +11,20 @@ index c2034e8..b65f8c9 100644
  
  [dependencies]
  log = "0.4"
+diff --git a/crates/c-api/lib.rs b/crates/c-api/lib.rs
+index a0a7d30..de067c9 100644
+--- a/crates/c-api/lib.rs
++++ b/crates/c-api/lib.rs
+@@ -470,7 +470,8 @@ pub extern "C" fn resvg_options_load_font_file(
+ #[unsafe(no_mangle)]
+ #[allow(unused_variables)]
+ pub extern "C" fn resvg_options_load_system_fonts(opt: *mut resvg_options) {
+-    #[cfg(feature = "text")]
++    // Fuju: a browser has no system fonts, and fontdb's search for them does not run there.
++    #[cfg(all(feature = "text", not(target_os = "emscripten")))]
+     {
+         cast_opt(opt).fontdb_mut().load_system_fonts();
+     }
 diff --git a/crates/usvg/Cargo.toml b/crates/usvg/Cargo.toml
 index e613ec4..93b4cd6 100644
 --- a/crates/usvg/Cargo.toml

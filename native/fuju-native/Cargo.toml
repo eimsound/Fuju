@@ -48,7 +48,8 @@ linux = ["wgpu", "harfrust-paint", "accesskit", "resvg-system-fonts", "image-jpe
 android = ["wgpu", "harfrust-paint", "accesskit", "resvg-system-fonts"]
 # resvg-capi 0.50.0 does not compile with "text" but without "system-fonts" (its font-file functions call
 # fontdb's `fs` methods under cfg(feature = "text") only), so the web set enables resvg's system-fonts too:
-# file loading works on Emscripten's virtual file system; there are no system fonts to find. No memmap.
+# file loading works on Emscripten's virtual file system; there are no system fonts to find, and
+# patches/resvg.patch makes resvg_options_load_system_fonts do nothing there. No memmap.
 # Remove resvg_capi/system-fonts from this set when a resvg release compiles resvg-capi with "text" alone and the
 # web build still renders SVG text with a bundled font.
 web = ["harfrust-paint", "resvg-text", "resvg_capi/system-fonts"]

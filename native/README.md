@@ -154,7 +154,8 @@ refused. It also fails if the linker reports a duplicate symbol or a CRT conflic
 - `panic = "abort"`: a bug that panics inside any component (for example a decoder on malformed input) ends
   the process. Unwinding would not help: a panic cannot cross the C ABI either way.
 - resvg-capi 0.50.0 does not compile with `text` but without `system-fonts`; the web set enables
-  `system-fonts` too (fonts load from Emscripten's virtual file system; there are no system fonts).
+  `system-fonts` too (fonts load from Emscripten's virtual file system; there are no system fonts, and
+  `resvg_options_load_system_fonts` does nothing in that library: `patches/resvg.patch`).
 - Duplicates left in the graph by upstream version requirements: `miniz_oxide` 0.8 (flate2, SVGZ) and 0.9
   (png); on Linux also `roxmltree` 0.20 (fontconfig-parser) next to 0.21 (usvg), and three `hashbrown`
   versions (only instantiated code is kept, so the cost is small).

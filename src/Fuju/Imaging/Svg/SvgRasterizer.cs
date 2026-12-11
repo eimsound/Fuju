@@ -214,8 +214,7 @@ internal static unsafe class SvgRasterizer
             }
 
             nint created = Resvg.OptionsCreate();
-            if (!OperatingSystem.IsBrowser())
-                Resvg.OptionsLoadSystemFonts(created);
+            Resvg.OptionsLoadSystemFonts(created); // Does nothing in the web's library: a browser has none.
             LoadFontDataList(created, svgFonts);
             LoadFontDataList(created, loadedFonts);
             SetFamily(created, SvgFontFamilies.SansSerif, Family.SansSerif);
