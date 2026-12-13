@@ -33,7 +33,7 @@ public sealed class AppFontTests
     public void StyleNamesNameFaces()
     {
         using var text = new CoreTextSystem();
-        AppFontChecks.StyleNamesNameFaces(text);
+        AppFontChecks.StyleNamesNameFaces(text, "Helvetica");
     }
 
     [TestMethod]

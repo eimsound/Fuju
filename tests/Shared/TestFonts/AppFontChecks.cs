@@ -142,9 +142,12 @@ internal static class AppFontChecks
     /// <summary>
     /// A style name names a face: a face of the family whose own style name it is (one whose words say nothing, so that
     /// only the name can find it), a variable face's named instance, and otherwise the weight its words give. A family
-    /// the system lacks is reported missing.
+    /// the system lacks is reported missing, and an installed one found, the interface font's own family too, which
+    /// resolves to the face a description without a family does.
     /// </summary>
-    public static void StyleNamesNameFaces(ITextSystem text)
+    /// <param name="text">The text system.</param>
+    /// <param name="installedFamily">An installed family: the interface font's, where the system names it.</param>
+    public static void StyleNamesNameFaces(ITextSystem text, string installedFamily)
     {
         string family = NewFamily();
         text.AddFont(TestFontBuilder.Face(family, 400, false, advance: 500));
@@ -162,6 +165,7 @@ internal static class AppFontChecks
 
         Assert.IsFalse(text.TryResolveFont(FontDescriptor.FromStyleName(NewFamily(), "Bold"), out FontId missing), "a family not loaded is missing");
         Assert.AreEqual(text.ResolveFont(new FontDescriptor(null, 700)), missing, "and resolves to the interface font at the name's weight");
+        Assert.IsTrue(text.TryResolveFont(new FontDescriptor(installedFamily), out _), "an installed family is found");
     }
 
     /// <summary>

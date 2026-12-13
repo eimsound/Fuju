@@ -32,7 +32,7 @@ public sealed class AppFontTests
     public void StyleNamesNameFaces()
     {
         using var text = new DirectWriteTextSystem();
-        AppFontChecks.StyleNamesNameFaces(text);
+        AppFontChecks.StyleNamesNameFaces(text, text.SystemFamilyName);
     }
 
     [TestMethod]

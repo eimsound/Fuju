@@ -319,6 +319,39 @@ internal sealed unsafe class FontTable : IDisposable
     /// <summary>The installed families <c>serif</c> stands for, in order.</summary>
     private static readonly string[] s_serif = ["Times New Roman", "Georgia"];
 
+    /// <summary>
+    /// Whether a family is in the collection (the application's and the system's), or a generic one: <c>sans-serif</c>
+    /// and <c>system-ui</c> always, <c>serif</c> and <c>monospace</c> when one of their families is installed.
+    /// </summary>
+    public bool HasFamily(string family)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (string.IsNullOrWhiteSpace(family))
+        {
+            return false;
+        }
+
+        if (family.Equals("sans-serif", StringComparison.OrdinalIgnoreCase) || family.Equals("system-ui", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        string[]? generic = family.Equals("monospace", StringComparison.OrdinalIgnoreCase) ? s_monospace
+            : family.Equals("serif", StringComparison.OrdinalIgnoreCase) ? s_serif
+            : null;
+        foreach (string name in generic ?? [family])
+        {
+            IDWriteFontFamily* found = FindFamily(name);
+            if (found != null)
+            {
+                Com.Release(found);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private FontId CreateFace(in FontDescriptor descriptor)
     {
         IDWriteFontFamily* family = null;

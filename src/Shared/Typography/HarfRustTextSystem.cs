@@ -304,6 +304,17 @@ internal sealed unsafe class HarfRustTextSystem : ITextSystem, IDisposable
 
     // ---- Fonts ----
 
+    /// <inheritdoc/>
+    public bool HasFamily(string family)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(family);
+        if (string.IsNullOrWhiteSpace(family))
+            return false;
+        return (_matchApp is { } match && match(family, 400, false, null) is not null)
+            || (_catalog is not null && _catalog.Match(family, 400, false, out _));
+    }
+
     private int Resolve(in FontDescriptor descriptor)
     {
         int weight = descriptor.Weight <= 0 ? 400 : Math.Clamp(descriptor.Weight, 1, 1000);

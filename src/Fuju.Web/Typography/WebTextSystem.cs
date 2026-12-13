@@ -33,6 +33,9 @@ public sealed class WebTextSystem : ITextSystem, IDisposable
     public FontId ResolveFont(in FontDescriptor descriptor) => _inner.ResolveFont(descriptor);
 
     /// <inheritdoc/>
+    public bool HasFamily(string family) => _inner.HasFamily(family);
+
+    /// <inheritdoc/>
     public FontMetrics GetFontMetrics(FontId font, float size) => _inner.GetFontMetrics(font, size);
 
     /// <inheritdoc/>

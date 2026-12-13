@@ -552,6 +552,39 @@ internal sealed unsafe class FontTable : IDisposable
     }
 
     /// <summary>
+    /// Whether a family is an application's, an installed one, or a generic one: <c>sans-serif</c> and
+    /// <c>system-ui</c> always, <c>serif</c> and <c>monospace</c> when the system has their design.
+    /// </summary>
+    public bool HasFamily(string family)
+    {
+        if (string.IsNullOrWhiteSpace(family))
+        {
+            return false;
+        }
+
+        if (GenericDesign(family, out void* design))
+        {
+            return design != null || family.Equals("sans-serif", StringComparison.OrdinalIgnoreCase)
+                || family.Equals("system-ui", StringComparison.OrdinalIgnoreCase);
+        }
+
+        for (int i = 0; i < _appFaceCount; i++)
+        {
+            FontFaceInfo info = _appFaces![i].Info;
+            if (info.Family.Equals(family, StringComparison.OrdinalIgnoreCase) || info.LegacyFamily.Equals(family, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        void* traits = CreateTraits(0, italic: false);
+        void* font = CreateFamilyFont(family, traits);
+        CF.Release(traits);
+        CF.Release(font);
+        return font != null;
+    }
+
+    /// <summary>
     /// Whether a family is a generic one the interface font stands for, and the system design it takes (null: the
     /// interface font as it is, or a design the system lacks).
     /// </summary>

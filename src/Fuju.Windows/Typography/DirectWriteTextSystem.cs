@@ -300,6 +300,14 @@ public sealed unsafe class DirectWriteTextSystem : ITextSystem, IDisposable
     }
 
     /// <inheritdoc/>
+    public bool HasFamily(string family)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(family);
+        return _fonts.HasFamily(family);
+    }
+
+    /// <inheritdoc/>
     /// <remarks>
     /// From the face's <c>DWRITE_FONT_METRICS</c> at the run's em size (the size times the face's em scale, which
     /// is not one only for scaled fallback faces).

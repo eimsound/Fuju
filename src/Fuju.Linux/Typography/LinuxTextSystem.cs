@@ -86,6 +86,9 @@ public sealed class LinuxTextSystem : ITextSystem, IDisposable
     public FontId ResolveFont(in FontDescriptor descriptor) => _inner.ResolveFont(descriptor);
 
     /// <inheritdoc/>
+    public bool HasFamily(string family) => _inner.HasFamily(family);
+
+    /// <inheritdoc/>
     /// <remarks>From the face's tables (see <see cref="FontFace"/>), scaled to the size.</remarks>
     /// <exception cref="ArgumentOutOfRangeException">The font is not from this text system, or the size is not positive and finite.</exception>
     public FontMetrics GetFontMetrics(FontId font, float size) => _inner.GetFontMetrics(font, size);

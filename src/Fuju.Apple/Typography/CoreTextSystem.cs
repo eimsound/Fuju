@@ -271,6 +271,15 @@ public sealed unsafe class CoreTextSystem : ITextSystem, IDisposable
         return _fonts.Resolve(descriptor);
     }
 
+    /// <inheritdoc/>
+    public bool HasFamily(string family)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(family);
+        using var pool = AutoreleasePool.Push();
+        return _fonts.HasFamily(family);
+    }
+
     /// <summary>
     /// Shapes a whole line in one <c>CTLine</c>, with Core Text's own bidirectional reordering and a paragraph
     /// direction taken from the first strong character. Not part of <see cref="ITextSystem"/>: the core lays text out

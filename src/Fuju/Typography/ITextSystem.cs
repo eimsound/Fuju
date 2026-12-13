@@ -330,6 +330,20 @@ public interface ITextSystem
     FontId ResolveFont(in FontDescriptor descriptor);
 
     /// <summary>
+    /// Whether the text system has a family by a name, ignoring case: one the application added with
+    /// <see cref="AddFont"/> (by any of its names) or one installed, as <see cref="ResolveFont"/> would find it.
+    /// </summary>
+    /// <remarks>
+    /// A generic name (<c>"sans-serif"</c>, <c>"serif"</c>, <c>"monospace"</c>, <c>"system-ui"</c>) is a family when the
+    /// system has one of that kind. The answer comes from the system's own lookup, so the family of the interface font,
+    /// named, is found although it resolves to the face a description without a family does. The default
+    /// implementation, for text systems that tests write, compares the two: a family resolved to a face other than the
+    /// interface font's is found.
+    /// </remarks>
+    /// <param name="family">The family name.</param>
+    bool HasFamily(string family) => ResolveFont(new FontDescriptor(family)) != ResolveFont(new FontDescriptor(null));
+
+    /// <summary>
     /// Makes the faces of an application's font available to <see cref="ResolveFont"/>, for this process only: an
     /// OpenType or TrueType file (<c>.otf</c>, <c>.ttf</c>) or a collection (<c>.ttc</c>, <c>.otc</c>), whole, in memory.
     /// </summary>

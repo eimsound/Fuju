@@ -33,7 +33,7 @@ public sealed class AppFontTests
     public void StyleNamesNameFaces()
     {
         using var text = new LinuxTextSystem();
-        AppFontChecks.StyleNamesNameFaces(text);
+        AppFontChecks.StyleNamesNameFaces(text, text.FamilyOf(text.ResolveFont(default)));
     }
 
     [TestMethod]
