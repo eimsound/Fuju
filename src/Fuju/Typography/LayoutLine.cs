@@ -16,6 +16,14 @@ public struct LayoutLine
     /// <summary>One past the last character that belongs to the line; equals <see cref="End"/> unless an ellipsis cut it short.</summary>
     public int ContentEnd { get; internal set; }
 
+    /// <summary>
+    /// Whether a line break inside the paragraph ends the line: U+2028 LINE SEPARATOR, which a
+    /// <see cref="TextSource"/> may keep in a paragraph's text, as its last character (before <see cref="End"/>). It
+    /// has no advance and draws nothing, and the caret stops before it, at the line's end, and after it, at the next
+    /// line's start; never after it on this line, as at a wrap.
+    /// </summary>
+    public bool EndsWithLineBreak { get; internal set; }
+
     /// <summary>The visual runs, in <see cref="ParagraphLayout"/>'s run list.</summary>
     internal int RunStart { get; set; }
 

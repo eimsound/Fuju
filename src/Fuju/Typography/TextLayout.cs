@@ -537,7 +537,7 @@ public sealed partial class TextLayout
         if (lines.IsEmpty)
             return _source.ParagraphStart(p);
         int local = paragraph.HitTest(l, point.X - LineLeft(paragraph, lines[l]));
-        upstream = l < lines.Length - 1 && local == lines[l].End;
+        upstream = l < lines.Length - 1 && local == lines[l].End && !lines[l].EndsWithLineBreak;
         return _source.ParagraphStart(p) + local;
     }
 
@@ -581,8 +581,9 @@ public sealed partial class TextLayout
                 for (int i = 0; i < n && count < rects.Length; i++)
                     rects[count++] = new Rect(left + extents[2 * i], top, extents[(2 * i) + 1] - extents[2 * i], line.Height);
 
-                // Past the paragraph's end (its separator is selected): a sliver at the end side.
-                if (lastLine && e > paragraph.Length && count < rects.Length)
+                // Past the paragraph's end, or the line's (its separator or line break is selected): a sliver at the end side.
+                bool pastEnd = lastLine ? e > paragraph.Length : line.EndsWithLineBreak && e >= line.End && s < line.End;
+                if (pastEnd && count < rects.Length)
                 {
                     const float Sliver = 6;
                     float x = paragraph.IsRightToLeft ? left - Sliver : left + line.FullWidth;

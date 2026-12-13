@@ -73,6 +73,9 @@ public sealed class LineDocument : TextSource
 
 - **Indices** are UTF-16 code units from the start of the whole text, separators included.
 - **A paragraph's text** may come from a buffer you reuse: the core reads it before it asks for another paragraph.
+- **A line break inside a paragraph**, a rich text editor's Shift+Enter, is U+2028 LINE SEPARATOR kept in the
+  paragraph's text. The line ends after it (`LayoutLine.EndsWithLineBreak`), the caret stops before and after it as at
+  a paragraph's end and the next one's start, and the paragraph's formatting goes on across it.
 - **Fonts** for a part of a paragraph come from `ParagraphStyles`, as `StyleSpan`s: a font, a size, feature settings,
   and a style index of yours that comes back on each `VisualRun`. Colour is not a style: it is chosen when you paint,
   so colouring tokens anew lays nothing out again.

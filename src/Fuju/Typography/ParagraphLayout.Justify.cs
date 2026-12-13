@@ -35,7 +35,7 @@ public sealed partial class ParagraphLayout
     /// <remarks>
     /// <para>
     /// <b>Which lines.</b> Every line except the paragraph's last (which a hard break or the end of the text ends) and
-    /// a line cut short with an ellipsis; those stay at the start, as <c>text-align-last: auto</c> puts them. A line
+    /// a line cut short with an ellipsis, and one a line break inside the paragraph (U+2028) ends; those stay at the start, as <c>text-align-last: auto</c> puts them. A line
     /// without an expansion opportunity, or one already as wide as the space (an overflowing word), is left as it is.
     /// </para>
     /// <para>
@@ -77,8 +77,8 @@ public sealed partial class ParagraphLayout
             for (int l = 0; l < paragraph._lineCount; l++)
             {
                 ref LayoutLine line = ref paragraph._lines[l];
-                if (line.End >= paragraph._length || line.End != line.ContentEnd || EndsWithEllipsis(paragraph, line))
-                    continue; // The paragraph's last line, or one cut short with an ellipsis.
+                if (line.End >= paragraph._length || line.EndsWithLineBreak || line.End != line.ContentEnd || EndsWithEllipsis(paragraph, line))
+                    continue; // The paragraph's last line, one a line break ends, or one cut short with an ellipsis.
                 JustifyLine(paragraph, text, ref line, width);
             }
         }

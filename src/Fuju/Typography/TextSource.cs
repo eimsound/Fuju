@@ -13,6 +13,13 @@ namespace Fuju.Typography;
 /// <see cref="ParagraphText"/>.
 /// </para>
 /// <para>
+/// A paragraph's text holds no separator, except U+2028 LINE SEPARATOR where the source keeps it as a line break
+/// inside the paragraph: a rich text editor's Shift+Enter, which starts a new line but not a new paragraph with its own
+/// formatting. The layout ends the line after it (<see cref="LayoutLine.EndsWithLineBreak"/>), whatever the wrapping;
+/// it has no advance, and the caret stops before it and after it as at a paragraph's end and the next one's start.
+/// The core's own sources split paragraphs at it instead, as at the other separators.
+/// </para>
+/// <para>
 /// The members are read often (a caret step reads the paragraph it is in) and must answer without allocating:
 /// <see cref="ParagraphText"/> returns a span over storage the source keeps, valid until the text changes or the source
 /// is asked for another paragraph's text: a rope may copy each paragraph into one buffer it reuses. The core reads one
@@ -85,6 +92,9 @@ public abstract class TextSource
         }
     }
 
-    /// <summary>Whether a character separates paragraphs: CR, LF, VT, FF, NEL, LS or PS.</summary>
+    /// <summary>
+    /// Whether a character separates paragraphs in plain text, as the core's own sources split it: CR, LF, VT, FF, NEL,
+    /// LS or PS. A source may keep LS inside a paragraph instead, as a line break.
+    /// </summary>
     public static bool IsSeparator(char c) => c is '\n' or '\r' or '\u000B' or '\u000C' or '\u0085' or '\u2028' or '\u2029';
 }

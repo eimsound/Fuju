@@ -103,6 +103,13 @@ nodes use (justification's internals, inline objects, padding, effects) stays in
   line breaks; `Wrap` breaks where UAX #14 allows and breaks a word wider than the line between grapheme clusters,
   which is also how Thai, Lao, Khmer and Myanmar text without spaces breaks;
   `WrapAnywhere` breaks between any two clusters. Trailing spaces hang. Lines are reordered with rules L1 and L2.
+- **Line breaks inside a paragraph.** A `TextSource` may keep U+2028 LINE SEPARATOR in a paragraph's text (the
+  core's own sources split paragraphs at it). `FindLineEnd` ends the line after it whatever the wrapping, and a
+  break at the paragraph's end is followed by an empty line. It is an item of its own (`Item.IsBreak`), never shaped,
+  with no advance; it hangs like a trailing space, so alignment leaves it out, and a line it ends is not justified.
+  `LayoutLine.EndsWithLineBreak` marks the line: the caret stops before the break (`HitTest`'s end caret,
+  `TextLayout.LineEnd`) and after it at the next line's start, where `LineOf` ignores the upstream affinity a wrap
+  takes; `GetRangeRects` shows a selected break as the sliver of a selected paragraph separator.
 - **Semantic paint sinks.** When a window paints into an `IPaintSink` ([Painting into a sink](graphics.md#painting-into-a-sink)), `TextPainter`, `TextNode` and `TextEditorNode` pass the underlying `ReadOnlySpan<char>` slice and `TextStart` cluster base alongside the shaped glyph positions in `PaintGlyphRun`, allocating nothing.
 - **Line limit and ellipsis** (`.MaxLines(n)`, `TextNode.LineLimit`): the limit applies across paragraphs, the last
   shown line ends with U+2026 in the style of the character it follows, and a single line wider than the space is

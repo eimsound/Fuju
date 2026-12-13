@@ -34,8 +34,8 @@ public sealed partial class TextLayout
 
         // Mixed directions: the nearest boundary on this line on that side of the caret's x.
         float x = CaretRect(caret, from.IsUpstream).X;
-        bool wrapped = l < paragraph.LineCount - 1;
-        int lineEnd = wrapped ? line.End : paragraph.Length;
+        bool wrapped = l < paragraph.LineCount - 1 && !line.EndsWithLineBreak;
+        int lineEnd = l == paragraph.LineCount - 1 ? paragraph.Length : line.EndsWithLineBreak ? line.End - 1 : line.End;
         int best = -1;
         float bestDistance = float.MaxValue;
         ReadOnlySpan<char> text = _source.ParagraphText(p);
@@ -70,8 +70,9 @@ public sealed partial class TextLayout
 
     /// <summary>
     /// The logical end of the line a position is on, as <c>End</c> moves on Windows: before the paragraph's separator on
-    /// its last line, and on a wrapped line after its trailing white space, upstream, so that the caret shows at the end
-    /// of that line and not at the start of the next.
+    /// its last line, before the line break that ends a line inside the paragraph (<see cref="LayoutLine.EndsWithLineBreak"/>),
+    /// and on a wrapped line after its trailing white space, upstream, so that the caret shows at the end of that line
+    /// and not at the start of the next.
     /// </summary>
     /// <param name="position">The position.</param>
     public TextPosition LineEnd(TextPosition position)
@@ -80,6 +81,8 @@ public sealed partial class TextLayout
             return new TextPosition(Math.Clamp(position.Index, 0, _source.TotalLength));
         if (l == paragraph.LineCount - 1)
             return new TextPosition(start + paragraph.Length);
+        if (paragraph.LineAt(l).EndsWithLineBreak)
+            return new TextPosition(start + paragraph.LineAt(l).End - 1);
         return new TextPosition(start + paragraph.LineAt(l).End, TextAffinity.Upstream);
     }
 

@@ -82,6 +82,11 @@ public sealed partial class ParagraphLayout
 
     /// <summary>OBJECT REPLACEMENT CHARACTER, which stands for an inline object in the text.</summary>
     internal const char ObjectChar = '\ufffc';
+
+    /// <summary>
+    /// LINE SEPARATOR, which a source may keep inside a paragraph's text as a line break (<see cref="LayoutLine.EndsWithLineBreak"/>).
+    /// </summary>
+    internal const char LineSeparator = '\u2028';
     private const byte ClusterStartFlag = 1;
 
     /// <summary>
@@ -477,7 +482,7 @@ public sealed partial class ParagraphLayout
     {
         foreach (char c in text)
         {
-            if (c >= '\u0590' && c != ObjectChar)
+            if (c >= '\u0590' && c != ObjectChar && c != LineSeparator)
                 return true;
         }
 
@@ -600,14 +605,15 @@ public sealed partial class ParagraphLayout
 
             byte level = _levels[i];
             bool tab = text[i] == Tab;
+            bool lineBreak = text[i] == LineSeparator;
             byte inline = span.Object != 0 && text[i] == ObjectChar ? span.Object : (byte)0;
             int end = i + 1;
             int reach = i + 1;
-            if (!tab && inline == 0)
+            if (!tab && !lineBreak && inline == 0)
             {
                 // Scan to one past the longest item, so that whether it is cut depends on nothing beyond that.
                 int scanEnd = Math.Min(spanEnd, i + MaxItemLength + 1);
-                while (end < scanEnd && _levels[end] == level && text[end] != Tab)
+                while (end < scanEnd && _levels[end] == level && text[end] != Tab && text[end] != LineSeparator)
                     end++;
                 reach = end + 1;
                 if (end - i > MaxItemLength)
@@ -621,8 +627,8 @@ public sealed partial class ParagraphLayout
                 Array.Resize(ref _items, _items.Length * 2);
 
             // Padding at the span's true ends only, and never on a tab, whose advance is its stop.
-            float padStart = !tab && i == span.Start ? span.PaddingStart : 0;
-            float padEnd = !tab && end == span.Start + span.Length ? span.PaddingEnd : 0;
+            float padStart = !tab && !lineBreak && i == span.Start ? span.PaddingStart : 0;
+            float padEnd = !tab && !lineBreak && end == span.Start + span.Length ? span.PaddingEnd : 0;
             _items[_itemCount++] = new Item
             {
                 Start = i,
@@ -633,8 +639,9 @@ public sealed partial class ParagraphLayout
                 Font = span.Font,
                 Size = span.Size,
                 Features = inline == 0 && span.LetterSpacing != 0 ? FontFeatures.WithoutOptionalLigatures(span.Features) : span.Features,
-                LetterSpacing = tab || inline != 0 ? 0 : span.LetterSpacing,
+                LetterSpacing = tab || lineBreak || inline != 0 ? 0 : span.LetterSpacing,
                 IsTab = tab,
+                IsBreak = lineBreak,
                 PadStart = padStart,
                 PadEnd = padEnd,
                 Object = inline,
@@ -701,7 +708,7 @@ public sealed partial class ParagraphLayout
                     stable = item.Start;
             }
 
-            if (item.IsTab)
+            if (item.IsTab || item.IsBreak)
             {
                 item.GlyphCount = 0;
                 item.Width = 0;
@@ -897,9 +904,9 @@ public sealed partial class ParagraphLayout
     private void ShapedAdvances(int k, Span<float> advances, Span<byte> flags)
     {
         ref Item item = ref _items[k];
-        if (item.IsTab)
+        if (item.IsTab || item.IsBreak)
         {
-            advances[0] = 0; // A tab's advance is its stop, found when lines are broken.
+            advances[0] = 0; // A tab's advance is its stop, found when lines are broken; a line break has none.
             flags[0] = (byte)((flags[0] & InsideGraphemeFlag) | ClusterStartFlag);
             return;
         }
@@ -1124,11 +1131,15 @@ public sealed partial class ParagraphLayout
         }
 
         float tabWidth = options.TabWidth > 0 ? options.TabWidth : 4 * (_itemCount > 0 ? _items[0].Size : _defaultSize);
+        bool emptyLast;
         do
         {
             bool lastAllowed = options.MaxLines > 0 && _lineCount == options.MaxLines - 1;
             int end = FindLineEnd(text, start, options, wrap, tabWidth, out int reach);
-            bool more = end < _length;
+
+            // A line break inside the paragraph ends the line, and one at the end is followed by an empty line.
+            bool broken = end > start && text[end - 1] == LineSeparator;
+            bool more = end < _length || broken;
             bool cut = lastAllowed && (more || options.MoreFollows);
             bool overflows = options.Ellipsis && float.IsFinite(options.MaxWidth) && LogicalWidth(text, start, end, tabWidth, out _) > options.MaxWidth;
             if ((cut || overflows) && options.Ellipsis)
@@ -1139,6 +1150,7 @@ public sealed partial class ParagraphLayout
             }
 
             BuildLine(textSystem, text, start, end, end, options, tabWidth, ref top, ellipsis: false, reach);
+            _lines[_lineCount - 1].EndsWithLineBreak = broken;
             if (cut)
             {
                 _truncated = true;
@@ -1146,8 +1158,9 @@ public sealed partial class ParagraphLayout
             }
 
             start = end;
+            emptyLast = broken && end == _length;
         }
-        while (start < _length);
+        while (start < _length || emptyLast);
 
         // The last line depends on where the text ends.
         _lines[_lineCount - 1].Reach = int.MaxValue;
@@ -1204,7 +1217,15 @@ public sealed partial class ParagraphLayout
     {
         reach = int.MaxValue;
         if (!wrap)
-            return _length;
+        {
+            // A line break inside the paragraph ends the line; the line read up to it.
+            int at = text[start.._length].IndexOf(LineSeparator);
+            if (at < 0)
+                return _length;
+            reach = start + at + 1;
+            return reach;
+        }
+
         float max = options.MaxWidth;
         float x = 0;
         int lastBreak = -1;
@@ -1229,6 +1250,12 @@ public sealed partial class ParagraphLayout
 
             // Spaces hang: they never make the line overflow.
             x += advance;
+            if (c == LineSeparator)
+            {
+                reach = i + 1;
+                return i + 1; // A line break inside the paragraph: the line ends after it, wherever it stands.
+            }
+
             if (_breaks[i] != (byte)LineBreakOpportunity.None && i + 1 < _length)
                 lastBreak = i + 1;
         }
@@ -1262,7 +1289,8 @@ public sealed partial class ParagraphLayout
     }
 
     /// <summary>White space that hangs at the end of a line (Bidi_Class WS or a tab is not; spaces and ideographic spaces are).</summary>
-    private static bool IsHangingSpace(char c) => c is ' ' or '\u3000' or '\u1680' or (>= '\u2000' and <= '\u200A' and not '\u2007') or '\u205F';
+    private static bool IsHangingSpace(char c) =>
+        c is ' ' or '\u3000' or '\u1680' or (>= '\u2000' and <= '\u200A' and not '\u2007') or '\u205F' or LineSeparator;
 
     /// <summary>The logical advance of a range, with tabs placed; and the trailing white space's share.</summary>
     private float LogicalWidth(ReadOnlySpan<char> text, int start, int end, float tabWidth, out float trailing)
@@ -1673,7 +1701,7 @@ public sealed partial class ParagraphLayout
             IsObject = item.Object != 0,
         };
 
-        if (item.IsTab || item.Object != 0)
+        if (item.IsTab || item.IsBreak || item.Object != 0)
         {
             run.Width = _advances[ps];
             AddRun(run);
@@ -1805,7 +1833,7 @@ public sealed partial class ParagraphLayout
         {
             ref LayoutLine line = ref _lines[l];
             if (index < line.End || l == _lineCount - 1)
-                return upstream && l > 0 && index == line.Start ? l - 1 : l;
+                return upstream && l > 0 && index == line.Start && !_lines[l - 1].EndsWithLineBreak ? l - 1 : l;
         }
 
         return 0;
@@ -1853,8 +1881,10 @@ public sealed partial class ParagraphLayout
         int lineEnd = Math.Min(line.End, line.ContentEnd);
         bool lastLine = lineIndex == _lineCount - 1;
 
-        // A line's end excludes the space it was broken after, except on the last line, so that a click past it stays on this line.
-        int endCaret = lastLine || lineEnd == line.Start || line.TrailingWidth <= 0 ? lineEnd : lineEnd - 1;
+        // A line's end excludes the space it was broken after, except on the last line, so that a click past it stays on
+        // this line; and the line break that ends it, after which the next line starts.
+        int endCaret = line.EndsWithLineBreak && lineEnd == line.End ? lineEnd - 1
+            : lastLine || lineEnd == line.Start || line.TrailingWidth <= 0 ? lineEnd : lineEnd - 1;
         if (runs.IsEmpty)
             return line.Start;
         if (x <= runs[0].X)
@@ -2023,6 +2053,9 @@ public sealed partial class ParagraphLayout
         public float Width;
         public bool IsTab;
 
+        /// <summary>Whether the item is a line break inside the paragraph (<see cref="LineSeparator"/>): never shaped, no advance.</summary>
+        public bool IsBreak;
+
         /// <summary>The padding before the item's first character and after its last (the span's, where the item holds its ends).</summary>
         public float PadStart;
         public float PadEnd;
@@ -2035,11 +2068,11 @@ public sealed partial class ParagraphLayout
         public readonly int End => Start + Length;
 
         /// <summary>Whether the item is shaped text (not a tab or an inline object), which a shaper reads context around.</summary>
-        public readonly bool IsShaped => !IsTab && Object == 0;
+        public readonly bool IsShaped => !IsTab && !IsBreak && Object == 0;
 
         /// <summary>Whether another item starts at the same character with the same level and style, so that the shaper is asked the same of both up to where their texts differ.</summary>
         public readonly bool SameRun(in Item other) =>
-            Start == other.Start && Level == other.Level && Style == other.Style && Font == other.Font && Size.Equals(other.Size) && IsTab == other.IsTab &&
+            Start == other.Start && Level == other.Level && Style == other.Style && Font == other.Font && Size.Equals(other.Size) && IsTab == other.IsTab && IsBreak == other.IsBreak &&
             PadStart.Equals(other.PadStart) && Object == other.Object && LetterSpacing.Equals(other.LetterSpacing) &&
             FontFeatures.Same(Features, other.Features);
     }

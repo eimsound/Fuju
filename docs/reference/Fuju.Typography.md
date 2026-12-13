@@ -417,6 +417,7 @@ One line of a laid-out paragraph (`ParagraphLayout.Lines`): the characters it sh
 
 **Properties**
 
+- `bool EndsWithLineBreak { get; }`: Whether a line break inside the paragraph ends the line: U+2028 LINE SEPARATOR, which a `Typography.TextSource` may keep in a paragraph's text, as its last character (before `LayoutLine.End`). It has no advance and draws nothing, and the caret stops before it, at the line's end, and after it, at the next line's start; never after it on this line, as at a wrap.
 - `float Ascent { get; }`: How far the line's tallest run reaches above the baseline.
 - `float Baseline { get; }`: The baseline, relative to the paragraph's top.
 - `float Bottom { get; }`: The line's bottom, relative to the paragraph's top.
@@ -612,7 +613,7 @@ A text of one or more paragraphs laid out, as the core's text nodes and text box
 - `ParagraphLayout Paragraph(int index)`: A paragraph's layout; with lazy shaping (`TextLayout.UseLazyShaping`) it is shaped now if it is not yet.
 - `Rect CaretRect(TextPosition position, double originY = 0)`: The caret at a position: its x, and its line's top and height, in layout coordinates; zero wide. At a wrap, an upstream position's caret is at the end of the earlier line.
 - `TextPosition HitTest(Point point, double originY = 0)`: The caret position nearest to a point: a grapheme boundary on the line the point's y is in (the first or last line above or below the text), upstream where it is a wrapped line's end.
-- `TextPosition LineEnd(TextPosition position)`: The logical end of the line a position is on, as `End` moves on Windows: before the paragraph's separator on its last line, and on a wrapped line after its trailing white space, upstream, so that the caret shows at the end of that line and not at the start of the next.
+- `TextPosition LineEnd(TextPosition position)`: The logical end of the line a position is on, as `End` moves on Windows: before the paragraph's separator on its last line, before the line break that ends a line inside the paragraph (`LayoutLine.EndsWithLineBreak`), and on a wrapped line after its trailing white space, upstream, so that the caret shows at the end of that line and not at the start of the next.
 - `TextPosition LineStart(TextPosition position)`: The logical start of the line a position is on, as `Home` moves on Windows.
 - `TextPosition MoveVisually(TextPosition from, bool right)`: One caret stop to the left or right on the screen, as an arrow key moves: on a line of one direction the next or previous grapheme boundary (a paragraph separator is one step), on a line that mixes directions the nearest caret position on that side by x, and past the line's last one on that side, a logical step into the neighbouring line.
 - `bool Layout(ITextSystem textSystem, in TextLayoutOptions options)`: Lays out what changed since the last call: shapes the paragraphs whose text, styles or shaping options changed, and breaks lines where the width or the line options changed.
@@ -728,7 +729,7 @@ A text as paragraphs: where the core's layout, text boundaries and caret movemen
 - `abstract ReadOnlySpan<char> ParagraphText(int paragraph)`: A paragraph's text, without its separator. The span may be over a buffer the source reuses: it is read before the source is asked for another paragraph.
 - `abstract int ParagraphStart(int paragraph)`: The index of a paragraph's first character in the whole text.
 - `abstract int SeparatorLength(int paragraph)`: The length of the separator after a paragraph: 0 for the last, 2 for CR LF, else 1.
-- `static bool IsSeparator(char c)`: Whether a character separates paragraphs: CR, LF, VT, FF, NEL, LS or PS.
+- `static bool IsSeparator(char c)`: Whether a character separates paragraphs in plain text, as the core's own sources split it: CR, LF, VT, FF, NEL, LS or PS. A source may keep LS inside a paragraph instead, as a line break.
 - `virtual ReadOnlySpan<StyleSpan> ParagraphStyles(int paragraph)`: A paragraph's style spans (fonts, sizes, features and the caller's style indices), relative to the paragraph, sorted and not overlapping; empty (the default) for the layout's own font throughout. Like `TextSource.ParagraphText`, the span may be over a buffer the source reuses, and is read before the source is asked for another paragraph. A change of a paragraph's styles is a change of the paragraph (`TextLayout.InvalidateParagraph`); a change of colour alone need not be a style at all.
 - `virtual int ParagraphOf(int index)`: The paragraph holding a whole-text index; an index at a separator belongs to the paragraph it ends. The default searches `TextSource.ParagraphStart` by halves; a source with an index of its own answers faster.
 

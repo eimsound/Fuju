@@ -1,3 +1,4 @@
+using Fuju.Editing;
 using Fuju.Typography;
 
 namespace Fuju.Tests.Typography;
@@ -89,5 +90,68 @@ public sealed class RichTextLayoutTests
         Assert.IsFalse(new StyleSpan(0, 1, Font, 14).IsObject);
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => StyleSpan.InlineObject(0, Font, 14, float.NaN, 1));
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => StyleSpan.InlineObject(0, Font, 14, 1, -1));
+    }
+
+    [TestMethod]
+    public void ALineSeparatorInsideAParagraphEndsTheLineAndTheCaretStopsOnEachSideOfIt()
+    {
+        var source = new RichSource("one\u2028two", "x");
+        TextLayout layout = Lay(source);
+        ParagraphLayout paragraph = layout.Paragraph(0);
+        Assert.AreEqual(2, paragraph.LineCount, "a line break, not a paragraph");
+        Assert.AreEqual(2, layout.ParagraphCount);
+        LayoutLine first = paragraph.LineAt(0);
+        Assert.AreEqual((0, 4, true, 3 * Advance), (first.Start, first.End, first.EndsWithLineBreak, first.Width));
+        Assert.IsFalse(paragraph.LineAt(1).EndsWithLineBreak);
+        foreach (VisualRun run in paragraph.RunsOf(first))
+        {
+            foreach (ShapedGlyph glyph in paragraph.GlyphsOf(run))
+                Assert.AreNotEqual(0x2028, glyph.Glyph, "never shaped, so no system draws it");
+        }
+
+        // Before it is the first line's end; after it, whatever the affinity, the second line's start.
+        Assert.AreEqual(new Rect(3 * Advance, 0, 0, 14), layout.CaretRect(new TextPosition(3)));
+        Assert.AreEqual(new Rect(0, 14, 0, 14), layout.CaretRect(new TextPosition(4)));
+        Assert.AreEqual(new Rect(0, 14, 0, 14), layout.CaretRect(new TextPosition(4, TextAffinity.Upstream)));
+        Assert.AreEqual(new TextPosition(3), layout.HitTest(new Point(100, 5)), "a click past the line's end stays on it");
+        Assert.AreEqual(new TextPosition(4), layout.HitTest(new Point(-5, 20)));
+        Assert.AreEqual(new TextPosition(3), layout.LineEnd(new TextPosition(1)));
+        Assert.AreEqual(new TextPosition(7), layout.LineEnd(new TextPosition(5)));
+        Assert.AreEqual(new TextPosition(4), layout.LineStart(new TextPosition(6)));
+        Assert.AreEqual(new TextPosition(4), layout.MoveVisually(new TextPosition(3), right: true));
+        Assert.AreEqual(new TextPosition(3), layout.MoveVisually(new TextPosition(4), right: false));
+        Assert.IsTrue(layout.TryMoveToLine(new TextPosition(1), Advance, down: true, out TextPosition down));
+        Assert.AreEqual(new TextPosition(5), down);
+        Assert.IsTrue(layout.TryMoveToLine(new TextPosition(6), 100, down: false, out TextPosition up));
+        Assert.AreEqual(new TextPosition(3), up);
+
+        // A selection across it shows the break as the sliver a paragraph's end shows.
+        Span<Rect> rects = stackalloc Rect[8];
+        int count = layout.GetRangeRects(2, 6, rects);
+        Assert.AreEqual(3, count);
+        Assert.AreEqual(new Rect(2 * Advance, 0, Advance, 14), rects[0]);
+        Assert.AreEqual(new Rect(3 * Advance, 0, 6, 14), rects[1]);
+        Assert.AreEqual(new Rect(0, 14, 2 * Advance, 14), rects[2]);
+
+        // Aligned without it; a break at the end leaves an empty last line; wrapping breaks around it as before.
+        layout.AlignWidth = 35;
+        layout.Alignment = TextAlignment.Center;
+        Assert.AreEqual(7f, layout.LineLeft(paragraph, paragraph.LineAt(0)));
+        TextLayout trailing = Lay(new RichSource("ab\u2028"));
+        Assert.AreEqual(2, trailing.Paragraph(0).LineCount);
+        Assert.AreEqual(new Rect(0, 14, 0, 14), trailing.CaretRect(new TextPosition(3)));
+        Assert.AreEqual(new TextPosition(2), trailing.LineEnd(new TextPosition(0)));
+        TextLayout wrapped = Lay(new RichSource("one two three\u2028x"), 8 * Advance, TextWrapping.Wrap);
+        Assert.AreEqual(3, wrapped.Paragraph(0).LineCount);
+        Assert.AreEqual((8, false), (wrapped.Paragraph(0).LineAt(0).End, wrapped.Paragraph(0).LineAt(0).EndsWithLineBreak));
+        Assert.AreEqual((14, true), (wrapped.Paragraph(0).LineAt(1).End, wrapped.Paragraph(0).LineAt(1).EndsWithLineBreak));
+
+        // Right to left: the break is at the line's left, its end.
+        TextLayout hebrew = Lay(new RichSource("\u05D0\u05D1\u2028\u05D2"));
+        Assert.IsTrue(hebrew.Paragraph(0).IsRightToLeft);
+        Assert.AreEqual(2, hebrew.Paragraph(0).LineCount);
+        Assert.AreEqual(new TextPosition(2), hebrew.HitTest(new Point(-100, 5)));
+        Assert.AreEqual(0f, hebrew.CaretRect(new TextPosition(2)).X);
+        Assert.AreEqual(2 * Advance, hebrew.CaretRect(new TextPosition(0)).X);
     }
 }

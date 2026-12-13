@@ -248,7 +248,7 @@ public sealed class TextLayoutEditTests
                 LayoutLine el = e.LineAt(l);
                 LayoutLine al = a.LineAt(l);
                 string line = at + ", line " + l;
-                Assert.AreEqual((el.Start, el.End, el.ContentEnd, el.RunCount, el.Reach), (al.Start, al.End, al.ContentEnd, al.RunCount, al.Reach), line);
+                Assert.AreEqual((el.Start, el.End, el.ContentEnd, el.RunCount, el.Reach, el.EndsWithLineBreak), (al.Start, al.End, al.ContentEnd, al.RunCount, al.Reach, al.EndsWithLineBreak), line);
                 Assert.AreEqual((el.FullWidth, el.TrailingWidth, el.Top, el.Height, el.Baseline), (al.FullWidth, al.TrailingWidth, al.Top, al.Height, al.Baseline), line + ": metrics");
                 ReadOnlySpan<VisualRun> er = e.RunsOf(el);
                 ReadOnlySpan<VisualRun> ar = a.RunsOf(al);
@@ -339,6 +339,59 @@ public sealed class TextLayoutEditTests
         ];
         for (int i = 0; i < parameters.Length; i++)
             RunRandomEdits(600 + i, parameters[i], styled: true, usesContext: i % 2 == 0, decorated: true);
+    }
+
+    /// <summary>One paragraph whose text keeps U+2028 as line breaks inside it, as a rich text editor's source does.</summary>
+    private sealed class OneParagraph(string text) : TextSource
+    {
+        public string Text { get; set; } = text;
+
+        public override int ParagraphCount => 1;
+
+        public override int ParagraphStart(int paragraph) => 0;
+
+        public override ReadOnlySpan<char> ParagraphText(int paragraph) => Text;
+
+        public override int SeparatorLength(int paragraph) => 0;
+    }
+
+    [TestMethod]
+    public void RandomEditsOfAParagraphWithLineBreaksInsideItLayOutAsAFreshLayout()
+    {
+        const string alphabet = "abcdefghij  klmnfiAVx\t.,-אבגمرحبا 12 中文\u2028\u2028";
+        TextLayoutParams[] parameters =
+        [
+            Parameters(float.PositiveInfinity, TextWrapping.NoWrap),
+            Parameters(70, TextWrapping.Wrap),
+            Parameters(55, TextWrapping.WrapAnywhere),
+            Parameters(90, TextWrapping.Wrap, justify: true),
+            Parameters(70, TextWrapping.Wrap, maxLines: 3),
+            Parameters(75, TextWrapping.Wrap, rightToLeft: true, direction: TextDirection.Auto),
+        ];
+        for (int i = 0; i < parameters.Length; i++)
+        {
+            var random = new Random(700 + i);
+            var system = new ShapingTextSystem { UsesContext = i % 2 == 0 };
+            var source = new OneParagraph("");
+            var layout = new TextLayout(source);
+            layout.Layout(system, parameters[i]);
+            for (int step = 0; step < 150; step++)
+            {
+                string text = source.Text;
+                int at = random.Next(text.Length + 1);
+                int removed = random.Next(3) == 0 ? Math.Min(text.Length - at, random.Next(6)) : 0;
+                var inserted = new char[random.Next(4) == 0 ? 0 : 1 + random.Next(8)];
+                for (int c = 0; c < inserted.Length; c++)
+                    inserted[c] = alphabet[random.Next(alphabet.Length)];
+                source.Text = string.Concat(text.AsSpan(0, at), inserted, text.AsSpan(at + removed));
+                layout.EditParagraphs(0, 1, 1, at);
+                layout.Layout(system, parameters[i]);
+
+                var fresh = new TextLayout(new OneParagraph(source.Text));
+                fresh.Layout(system, parameters[i]);
+                AssertSameLayout(fresh, layout, $"parameters {i}, step {step}, text \"{source.Text}\"");
+            }
+        }
     }
 
     [TestMethod]
