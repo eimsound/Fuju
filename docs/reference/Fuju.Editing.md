@@ -5,6 +5,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | Type | Summary |
 |---|---|
 | [`CaretBlinker`](#caretblinker) | A text caret's blinking, as the system blinks its own: on and off for the system's half period (`SystemAppearance.CaretBlinkMilliseconds`, else WinUI's 500 ms), solid again after every edit or move, steady where the user turned blinking off, and solid with reduced motion. It repaints the node that draws the caret at each toggle and nothing else, and sleeps between toggles, so a caret blinking in an idle window asks for one frame per toggle, not one per display refresh, and its frames allocate nothing. |
+| [`EdgeScroller`](#edgescroller) | Scrolling while a drag that selects is held beyond the edge of a scrolling container, as text views and browsers scroll a selection: the container moves on each frame, the faster the further beyond its edge the pointer is, while the pointer stays still, and the owner extends its selection to the content that comes under the edge. |
 | [`TextBoundaries`](#textboundaries) | Grapheme and word boundaries, as the core's text boxes step by them: where caret movement, deletion and double-click selection stop. Over a whole text (`Typography.TextSource`, whole-text indices, every paragraph separator a boundary of every kind) or over one paragraph's text (a span, indices within it). |
 | [`TextEditingConvention`](#texteditingconvention) | Whose text editing conventions a window follows: which keys edit text, and the few movements that differ beyond the keys. The core takes it from the platform's primary modifier (`IPlatform.PrimaryModifier`): `Command` means `TextEditingConvention.Mac`, `Control` means `TextEditingConvention.Windows`. |
 | [`TextKeyBinding`](#textkeybinding) | One entry of a `Editing.TextKeyBindings` table: a key pressed with exactly these modifiers runs a command. |
@@ -30,6 +31,26 @@ A text caret's blinking, as the system blinks its own: on and off for the system
 - `void Restart()`: Shows the caret solid from the next frame, starting a new period: after an edit or a move.
 - `void Start()`: Starts blinking, from a solid caret, on the caret node's window; nothing while the node is in no window or already blinks there.
 - `void Stop()`: Stops blinking and leaves the caret on, for when it is not to be seen.
+
+
+## EdgeScroller
+
+`sealed class EdgeScroller : IAnimator`
+
+Scrolling while a drag that selects is held beyond the edge of a scrolling container, as text views and browsers scroll a selection: the container moves on each frame, the faster the further beyond its edge the pointer is, while the pointer stays still, and the owner extends its selection to the content that comes under the edge.
+
+**Constructors**
+
+- `EdgeScroller(Node node, Action<Point> follow)`: Creates the edge scrolling of a node that selects by dragging.
+
+**Properties**
+
+- `bool IsScrolling { get; }`: Whether a container is being scrolled because the pointer is held beyond its edge.
+
+**Methods**
+
+- `Point Track(Point window, Node? from = null)`: Follows the pointer of a drag that selects: starts scrolling when it is beyond the edge of a container that can move that way, and stops when it is back inside.
+- `void Stop()`: Stops scrolling: the drag ended or was cancelled.
 
 
 ## TextBoundaries
