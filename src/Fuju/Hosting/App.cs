@@ -327,6 +327,8 @@ public abstract partial class App
             Reactive.WakeRequested = RequestAnyFrame;
             if (HotReload.IsSupported)
                 HotReload.Attach(platform.Post, RequestAllFrames);
+            // The system ending the application ends it here, inside the system's notice: nothing may run afterwards.
+            platform.ObserveTermination(Stop);
         }
 
         private bool _stopping;
@@ -364,6 +366,7 @@ public abstract partial class App
             _windows.Clear();
 
             EndResidents();
+            platform.ObserveTermination(null);
             LifecycleMonitor.Forget(platform);
             if (Reactive.WakeRequested == RequestAnyFrame)
                 Reactive.WakeRequested = null;

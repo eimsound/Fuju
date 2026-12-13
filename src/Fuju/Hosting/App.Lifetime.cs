@@ -219,8 +219,8 @@ public abstract partial class App
     /// <remarks>
     /// <para>
     /// The application ends the same way whatever ends it: <see cref="Quit"/>, its last window closing where that ends
-    /// it, the system's own quit request (Cmd+Q on macOS), the event loop ending otherwise, or
-    /// <see cref="AppSession.Dispose"/>. In that order: this event is raised; the windows on other platforms close, the
+    /// it, the system's own quit request (Cmd+Q on macOS), the system ending it (see below), the event loop ending
+    /// otherwise, or <see cref="AppSession.Dispose"/>. In that order: this event is raised; the windows on other platforms close, the
     /// most recently opened first (each <see cref="IPlatformWindow.Close"/>, then their trees are torn down), so a
     /// package that has seen the event knows why its windows close; the application's own windows close; tray icons are
     /// removed; awaits in the application's code that have not resumed never do; and <see cref="Current"/> throws from
@@ -229,6 +229,22 @@ public abstract partial class App
     /// has, the application's platform is disposed with its text system. A window closed before the event (by the
     /// application's code, by the package, or the application's own last window whose closing ends it) was not closed by
     /// the end of the application.
+    /// </para>
+    /// <para>
+    /// <b>When the system ends the application.</b> Where the system says so, the application ends inside the system's
+    /// notice, in the order above, and the process may be gone as soon as the handlers and the windows' clean-up have
+    /// returned: save what must be kept synchronously, within a second or two. The notices are: the end of the user's
+    /// session on macOS (a log-out, restart or shutdown) and on Windows (<c>WM_ENDSESSION</c>); on Linux the end of the
+    /// session where the desktop's portal announces it; <c>SIGTERM</c>, <c>SIGINT</c> and <c>SIGHUP</c> on macOS and
+    /// Linux, after which <see cref="Run"/> returns; on iOS the user removing the application from the switcher while it
+    /// runs (<c>applicationWillTerminate:</c>); on the web the page being unloaded (<c>pagehide</c>).
+    /// </para>
+    /// <para>
+    /// <b>No system promises the notice.</b> iOS and Android end an application in the background without one, a browser
+    /// discards a hidden tab without one, and on every system a process can be killed outright (a forced quit, the
+    /// computer losing power). What must survive is saved when it changes, or when <see cref="AppLifecycle.State"/>
+    /// drops to <see cref="AppState.Background"/>, which every system reports before it may end the application; this
+    /// event is for what is only worth doing at the end.
     /// </para>
     /// <para>
     /// The handlers stay subscribed after the application has ended. An exception thrown by one leaves the end of the

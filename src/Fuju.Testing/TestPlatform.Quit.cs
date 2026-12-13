@@ -55,4 +55,25 @@ public sealed partial class TestPlatform
         else
             Quit();
     }
+
+    private Action? _terminationObserver;
+
+    /// <summary>Whether the core listens for the system ending the application (while an application runs).</summary>
+    public bool ObservesTermination => _terminationObserver is not null;
+
+    /// <inheritdoc/>
+    public void ObserveTermination(Action? terminating) => _terminationObserver = terminating;
+
+    /// <summary>
+    /// Ends the application as the system does without asking it (the session ending, a termination signal, the page
+    /// unloading): the application has ended when this returns (<see cref="App.Ending"/> raised, its windows closed),
+    /// and the event loop ends as after <see cref="Platform.IPlatform.Quit"/>. Does nothing while no application runs.
+    /// </summary>
+    public void TerminateFromSystem()
+    {
+        if (_terminationObserver is not { } observer)
+            return;
+        observer();
+        Quit();
+    }
 }

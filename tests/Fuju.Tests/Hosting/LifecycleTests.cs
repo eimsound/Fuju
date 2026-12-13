@@ -1,5 +1,6 @@
 using Fuju.Animation;
 using Fuju.Imaging;
+using Fuju.Platform;
 using Fuju.Testing;
 using Fuju.Tests.Fakes;
 using static Fuju.UI;
@@ -149,5 +150,45 @@ public sealed class LifecycleTests
 
         Assert.IsTrue(critical);
         Assert.AreEqual(0, sizeWhenWarned);
+    }
+
+    private sealed class Held(List<string> events) : Component
+    {
+        protected override Node Build() => Stack();
+
+        protected override void OnUnmount()
+        {
+            events.Add("the window's tree let go");
+            base.OnUnmount();
+        }
+    }
+
+    private sealed class SavingApp(List<string> events) : App
+    {
+        protected override Window MainWindow() => new("Main", new Size(200, 100), () => new Held(events));
+    }
+
+    [TestMethod]
+    public void TheSystemEndingTheApplicationEndsItInsideTheNotice()
+    {
+        var events = new List<string>();
+        var platform = new TestPlatform();
+        var app = new SavingApp(events);
+        app.Ending += () => events.Add(platform.Windows[0].IsClosed ? "ending after the window closed" : "ending");
+        using (AppSession session = App.Start(app, platform))
+        {
+            session.OpenMainWindow();
+            Assert.IsTrue(platform.ObservesTermination);
+
+            // The session ends, or the process is told to terminate: nothing may run after the notice returns.
+            platform.TerminateFromSystem();
+            Assert.AreEqual("ending; the window's tree let go", string.Join("; ", events));
+            Assert.IsTrue(platform.Windows[0].IsClosed);
+            Assert.IsTrue(platform.QuitRequested, "the event loop ends where the process goes on");
+            Assert.IsFalse(platform.ObservesTermination);
+            Assert.ThrowsExactly<InvalidOperationException>(() => App.Current);
+        }
+
+        Assert.HasCount(2, events, "ended once");
     }
 }

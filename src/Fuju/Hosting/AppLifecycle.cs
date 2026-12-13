@@ -51,10 +51,11 @@ public enum AppState : byte
 /// application's platform's.
 /// </para>
 /// <para>
-/// There is no notice that the application is about to end that the systems give reliably: iOS, Android and the
-/// browsers end an application in the background without one. <see cref="App.Ending"/> is raised when the application
-/// ends by its own or its user's request; what must survive the system ending it is saved when <see cref="State"/>
-/// drops to <see cref="AppState.Background"/>.
+/// The end of the application is <see cref="App.Ending"/>, which is raised whatever ends it where the system says
+/// that it does: the user quitting, the session ending on a desktop, a termination signal, the page unloading. No
+/// system promises that notice: iOS, Android and the browsers end an application in the background without one. So
+/// what must survive the system ending the application is saved when <see cref="State"/> drops to
+/// <see cref="AppState.Background"/>, the last notice every system gives.
 /// </para>
 /// </remarks>
 public static class AppLifecycle

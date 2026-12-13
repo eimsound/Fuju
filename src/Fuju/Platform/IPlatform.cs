@@ -1167,6 +1167,21 @@ public interface IPlatform
     }
 
     /// <summary>
+    /// Sets the callback the platform calls, on the UI thread, when the system ends the application without asking it:
+    /// the user's session ends (a log-out, restart or shutdown the application did not refuse), the system or another
+    /// process tells the process to terminate (<c>SIGTERM</c>, <c>SIGINT</c>, <c>SIGHUP</c>), the user removes the
+    /// application (iOS), the page is unloaded (the web). <see langword="null"/> stops it. The core sets one while an
+    /// application runs and ends the application inside the callback (<see cref="App.Ending"/> is raised and its windows
+    /// close), so the platform calls it from the system's own notice and lets the system go on when it returns: the
+    /// process may be gone right after. Where the process goes on running (a signal), the platform ends its event loop
+    /// after the callback, as <see cref="Quit"/> does. The default does nothing: the system gives no such notice.
+    /// </summary>
+    /// <param name="terminating">The callback, or <see langword="null"/>.</param>
+    void ObserveTermination(Action? terminating)
+    {
+    }
+
+    /// <summary>
     /// Sets the callback the platform calls, on the UI thread, when the system warns that memory is short:
     /// <see langword="false"/> when it asks applications to give back what they can rebuild, <see langword="true"/> when
     /// it is about to end applications to free memory. <see langword="null"/> stops it. The core sets one once it keeps
