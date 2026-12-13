@@ -55,7 +55,7 @@
   <Target Name="_FujuReadDeclarations" DependsOnTargets="_FujuDeclarationInputs"
           Inputs="@(_FujuDeclarationAssembly);$(_FujuDeclarationReferencesFile);$(MSBuildThisFileFullPath);$(MSBuildThisFileDirectory)Fuju.Declarations.cs"
           Outputs="$(_FujuDeclarationsFile)">
-    <FujuReadDeclarations Assemblies="@(_FujuDeclarationAssembly)">
+    <FujuReadDeclarations Assemblies="@(_FujuDeclarationAssembly)" References="@(ReferencePath)">
       <Output TaskParameter="Declarations" ItemName="_FujuReadDeclaration" />
     </FujuReadDeclarations>
     <WriteLinesToFile File="$(_FujuDeclarationsFile)" Lines="@(_FujuReadDeclaration->'%(Kind)|%(Source)|%(Identity)')" Overwrite="true" />

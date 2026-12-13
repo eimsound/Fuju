@@ -10,7 +10,9 @@ namespace Fuju.Packaging.Tests;
 /// (Fuju.Declarations.targets) from the assemblies an application references, by project and by package alike, and
 /// written where each system reads it.
 /// </summary>
+// One after the other: both build the same stand-in component, whose files two builds at once would contend for.
 [TestClass]
+[DoNotParallelize]
 public sealed class DeclarationTests
 {
     private static string Src(string path) => Path.Combine(MSBuild.Root, "src", path);

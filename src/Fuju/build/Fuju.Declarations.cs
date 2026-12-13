@@ -30,6 +30,9 @@ namespace Fuju.Build
     {
         [Required] public ITaskItem[] Assemblies { get; set; } = Array.Empty<ITaskItem>();
 
+        /// <summary>Every assembly referenced, the framework's too, which resolve the attributes' types; none read.</summary>
+        public ITaskItem[] References { get; set; } = Array.Empty<ITaskItem>();
+
         [Output] public ITaskItem[] Declarations { get; set; } = Array.Empty<ITaskItem>();
 
         public override bool Execute()
@@ -46,11 +49,25 @@ namespace Fuju.Build
                 return true;
             }
 
-            // The running runtime's own assemblies resolve the core library; the referenced ones, each other.
-            string runtime = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
-            var paths = new List<string>(Directory.GetFiles(runtime, "*.dll"));
-            foreach (ITaskItem assembly in Assemblies)
-                paths.Add(assembly.GetMetadata("FullPath"));
+            // The references resolve each other and the core library, one file per assembly name (an assembly loaded
+            // twice into one context fails); the running runtime's assemblies only where nothing else is given.
+            var paths = new List<string>();
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (ITaskItem assembly in References.Concat(Assemblies))
+            {
+                string path = assembly.GetMetadata("FullPath");
+                if (names.Add(Path.GetFileName(path)))
+                    paths.Add(path);
+            }
+
+            if (References.Length == 0)
+            {
+                foreach (string path in Directory.GetFiles(Path.GetDirectoryName(typeof(object).Assembly.Location)!, "*.dll"))
+                {
+                    if (names.Add(Path.GetFileName(path)))
+                        paths.Add(path);
+                }
+            }
             object resolver = Activator.CreateInstance(loader.GetType("System.Reflection.PathAssemblyResolver", true)!, new object[] { paths })!;
             Type contextType = loader.GetType("System.Reflection.MetadataLoadContext", true)!;
             var context = (IDisposable)Activator.CreateInstance(contextType, new object?[] { resolver, null })!;
@@ -71,7 +88,7 @@ namespace Fuju.Build
 
                     foreach (CustomAttributeData data in Attributes(assembly))
                     {
-                        string? kind = Declaration.Kind(data.AttributeType.FullName);
+                        string? kind = Declaration.Kind(AttributeName(data));
                         if (kind is null || data.ConstructorArguments.Count != 1 || data.ConstructorArguments[0].Value is not string value || value.Length == 0)
                             continue;
                         var declaration = new TaskItem(value);
@@ -96,9 +113,26 @@ namespace Fuju.Build
             {
                 return assembly.GetCustomAttributesData();
             }
-            catch (FileNotFoundException)
+            catch (IOException)
             {
                 return Array.Empty<CustomAttributeData>(); // An attribute of an assembly not referenced here.
+            }
+        }
+
+        /// <summary>The attribute's type's full name, or null where its assembly cannot be found: then it is none of ours.</summary>
+        private static string? AttributeName(CustomAttributeData data)
+        {
+            try
+            {
+                return data.AttributeType.FullName;
+            }
+            catch (IOException)
+            {
+                return null;
+            }
+            catch (TypeLoadException)
+            {
+                return null;
             }
         }
     }
