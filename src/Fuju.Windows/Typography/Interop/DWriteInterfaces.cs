@@ -124,6 +124,8 @@ internal unsafe struct IDWriteFontCollection
 
     private IDWriteFontCollection* Self => (IDWriteFontCollection*)Unsafe.AsPointer(ref this);
 
+    public uint GetFontFamilyCount() => ((delegate* unmanaged[Stdcall]<IDWriteFontCollection*, uint>)_vtbl[Slots.IDWriteFontCollection_GetFontFamilyCount])(Self);
+
     public int GetFontFamily(uint index, IDWriteFontFamily** family) =>
         ((delegate* unmanaged[Stdcall]<IDWriteFontCollection*, uint, IDWriteFontFamily**, int>)_vtbl[Slots.IDWriteFontCollection_GetFontFamily])(Self, index, family);
 

@@ -401,12 +401,18 @@ internal sealed unsafe class FontTable : IDisposable
         IDWriteFontResource* resource = null;
         try
         {
-            // A style name chooses the family's face of that name, and the text formats match its own weight, style
-            // and stretch; else an application's variable face's named instance of that name sets its axes, under
+            // A style name chooses the family's face of that name, or the face of that name in a family named after
+            // the family and the style's other words, and the text formats name that family and match its own weight,
+            // style and stretch; else an application's variable face's named instance of that name sets its axes, under
             // those the description sets; else the weight and slant its words name, already in the description, do.
             if (descriptor.StyleName is { } styleName && !borrowedSystem)
             {
                 font = FontNamed(family, styleName);
+                if (font == null)
+                {
+                    font = FontNamedInStyledFamily(familyName, styleName, ref familyName);
+                }
+
                 named = font != null;
                 if (named)
                 {
@@ -509,6 +515,74 @@ internal sealed unsafe class FontTable : IDisposable
             finally
             {
                 Com.Release(font);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The font (+1) named the style name in a family of the collection whose name is the family's followed by more
+    /// words; null when none is. DirectWrite's weight, stretch and style family model keeps a style name's other words
+    /// in the family's name, so that a face styled "W300" or "Condensed Display" is in a family of its own ("Family
+    /// W300"), not in the family it names. Only a style name the family does not have looks here.
+    /// </summary>
+    /// <param name="familyName">The family's name.</param>
+    /// <param name="styleName">The style name.</param>
+    /// <param name="styledFamilyName">Set to the name of the family the font is in, which the text formats then name.</param>
+    private IDWriteFont* FontNamedInStyledFamily(string familyName, string styleName, ref string styledFamilyName)
+    {
+        uint count = _collection->GetFontFamilyCount();
+        Span<char> buffer = stackalloc char[128];
+        for (uint i = 0; i < count; i++)
+        {
+            IDWriteFontFamily* candidate = null;
+            IDWriteLocalizedStrings* names = null;
+            try
+            {
+                if (_collection->GetFontFamily(i, &candidate) < 0 || candidate == null
+                    || candidate->GetFamilyNames(&names) < 0 || names == null)
+                {
+                    continue;
+                }
+
+                uint nameCount = names->GetCount();
+                for (uint n = 0; n < nameCount; n++)
+                {
+                    uint length;
+                    if (names->GetStringLength(n, &length) < 0 || length <= (uint)familyName.Length || length >= (uint)buffer.Length)
+                    {
+                        continue;
+                    }
+
+                    fixed (char* p = buffer)
+                    {
+                        if (names->GetString(n, p, length + 1) < 0)
+                        {
+                            continue;
+                        }
+                    }
+
+                    ReadOnlySpan<char> name = buffer[..(int)length];
+                    if (name[familyName.Length] != ' ' || !name.StartsWith(familyName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    IDWriteFont* font = FontNamed(candidate, styleName);
+                    if (font != null)
+                    {
+                        styledFamilyName = name.ToString();
+                        return font;
+                    }
+
+                    break;
+                }
+            }
+            finally
+            {
+                Com.Release(names);
+                Com.Release(candidate);
             }
         }
 

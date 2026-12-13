@@ -353,8 +353,10 @@ Per system:
 - **Core Text** matches the style attribute in the family (`FontTable.CreateFamilyStyleFont`) and an application
   face's named instance; outlines are `CTFontCreatePathForGlyph` of the sized font, read with `CGPathApply`, y flipped.
 - **DirectWrite** compares the family's fonts' face names in every language, then their Win32 and typographic
-  subfamily names, which its face names, derived from weight, stretch and style, need not be (`FontTable.FontNamed`),
-  and gives the text formats the chosen font's own weight, style, stretch and axis values, so that a layout selects it again; an
+  subfamily names, which its face names, derived from weight, stretch and style, need not be (`FontTable.FontNamed`).
+  Its weight, stretch and style family model keeps a style's other words in the family's name, so a face styled "W300"
+  is in a family "Family W300" of its own; a style name the family lacks is looked for in the families named after it
+  with more words (`FontNamedInStyledFamily`), whose name the text formats then give. It gives the text formats the chosen font's own weight, style, stretch and axis values, so that a layout selects it again; an
   application's variable face's named instance comes from its `fvar`. Outlines are `GetGlyphRunOutline` into a geometry
   sink written in C# (`GeometrySink`), with the face's simulations.
 - **`Fuju.Testing`'s text system** outlines each glyph as the box it fills, so tests of strokes and outlines see exact

@@ -51,6 +51,7 @@ internal static class Slots
 
     public const int IDWriteGdiInterop_CreateFontFromLOGFONT = 3;
 
+    public const int IDWriteFontCollection_GetFontFamilyCount = 3;
     public const int IDWriteFontCollection_GetFontFamily = 4;
     public const int IDWriteFontCollection_FindFamilyName = 5;
     public const int IDWriteFontCollection_GetFontFromFontFace = 6;
