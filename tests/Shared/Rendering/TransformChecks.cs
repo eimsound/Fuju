@@ -344,6 +344,41 @@ internal static class TransformChecks
                 return InsideRoundedRect(x, y, targetClip, targetRadii) && InsideRoundedRect(p.X, p.Y, shape, shapeRadii);
             }, "layer turned");
         }
+
+        // A chain of six entries, each a square in a frame turned once more: a renderer follows the whole chain.
+        using (IRenderer renderer = create())
+        {
+            var scene = new Scene();
+            var square = new Rect(12, 12, 40, 40);
+            AffineTransform step = AffineTransform.CreateRotationDegrees(13, new Point(32, 32));
+            AffineTransform map = AffineTransform.Identity;
+            var inverses = new AffineTransform[6];
+            uint clip = 0;
+            for (int i = 0; i < inverses.Length; i++)
+            {
+                map = step * map;
+                Assert.IsTrue(map.TryInvert(out inverses[i]));
+                clip = scene.AddClip(new ClipRect
+                {
+                    Bounds = map.MapBounds(square), Shape = square, Frame = new DrawTransform(inverses[i]), Outer = clip,
+                });
+            }
+
+            scene.Add(new Quad { Clip = clip, Bounds = new Rect(0, 0, Size, Size), Background = Color.White });
+            scene.Finish();
+            byte[] pixels = Render(renderer, scene, Color.Transparent);
+            AssertCoverage(pixels, (x, y) =>
+            {
+                foreach (AffineTransform inverse in inverses)
+                {
+                    Point p = inverse.Map(new Point(x, y));
+                    if (!InsideRoundedRect(p.X, p.Y, square, default))
+                        return false;
+                }
+
+                return true;
+            }, "six entries chained", edgeTolerance: 0.25f); // Coverages multiply: at the intersection's many corners two ramps share a pixel.
+        }
     }
 
     // ---- Helpers

@@ -273,8 +273,7 @@ An entry of a scene's clip table: where the primitives that reference it are dra
 - `DrawTransform Transform`: How the coordinates of the primitives that reference this entry map to the target's pixels. A default value (all zero) is the identity: `Scene.AddClip` stores it as one.
 - `Rect Bounds`: A box in the target's pixels holding everything the entry lets through: its shape (mapped) and its chain cut by one another. For a clip in the target's frame without a chain, the clip rectangle itself.
 - `Rect Shape`: The clip's rounded rectangle, in the coordinates `ClipRect.Frame` maps to. Empty: `ClipRect.Bounds`.
-- `const int MaxChain = 4`: The longest chain a renderer follows from an entry through `ClipRect.Outer`, the entry included: a constant bound for the loop in every shader. The scene never builds a longer one.
-- `uint Outer`: The index of another entry whose shape confines the primitives too, or zero.
+- `uint Outer`: The index of another entry whose shape confines the primitives too, or zero: always an earlier entry than this one, so that a renderer follows the chain to its end, however long, and the walk ends within the table.
 
 **Properties**
 

@@ -1812,8 +1812,7 @@ public sealed partial class PaintContext
             return false;
         }
 
-        // Radii belong to the innermost clipping node. Where an inner rounded clip is cut by an outer
-        // one, the intersection is approximated by the rectangle with the inner radii.
+        // A clip inside a rounded one keeps its own corners and those of the clip around it (ClipEntry).
         CornerRadii radii = cornerRadii.Scale(Scale * _k).Clamp(snapped.Width, snapped.Height);
         PushDeviceClip(new ClipRect { Bounds = snapped, CornerRadii = radii }, device);
         return true;
@@ -2078,10 +2077,11 @@ public sealed partial class PaintContext
     /// </summary>
     /// <remarks>
     /// Where the transform keeps rectangles axis-aligned (and corners round, for a rounded clip) the clip is a rectangle of
-    /// the target's, cut by the clip around it if that is one too, as nested clips always were. Otherwise it is a shape in
-    /// the frame painted in, cut by the clip around it if that is in the same frame, and chained to it if not; a chain at
-    /// its longest is cut at the clip's box, which a clip that only opens a mask layer (whose mask confines what it draws)
-    /// leaves to the mask.
+    /// the target's, cut by the box of the clip around it if that is one too, and chained to it where it reaches that
+    /// clip's rounded corners. Otherwise it is a shape in the frame painted in, cut by the clip around it if that is in
+    /// the same frame, and chained to it if not. A chain is as long as the clips nested in different frames; every
+    /// renderer follows it to its end. A clip that only opens a mask layer (whose mask confines what it draws) leaves its
+    /// shape to the mask.
     /// </remarks>
     private ClipRect ClipEntry(in ClipRect uncut, Rect visible, bool hasLayer)
     {
@@ -2089,7 +2089,7 @@ public sealed partial class PaintContext
         CornerRadii radii = uncut.CornerRadii;
         bool rounded = radii.TopLeft != 0 || radii.TopRight != 0 || radii.BottomRight != 0 || radii.BottomLeft != 0;
         if (_transformDepth == 0)
-            return new ClipRect { Bounds = visible, CornerRadii = radii, Transform = _transform, Outer = around.Outer };
+            return Nested(new ClipRect { Bounds = visible, CornerRadii = radii, Transform = _transform }, uncut.Bounds, around);
 
         if (_transform.IsRectilinearSimilarity || (_transform.IsRectilinear && !rounded))
         {
@@ -2097,7 +2097,7 @@ public sealed partial class PaintContext
             var entry = new ClipRect { Bounds = box, CornerRadii = Scene.MapRadii(radii, _transform), Transform = _transform };
             if (around.Frame.IsIdentity)
             {
-                entry.Outer = around.Outer;
+                entry = Nested(entry, _transform.Map(uncut.Bounds), around);
             }
             else
             {
@@ -2120,22 +2120,22 @@ public sealed partial class PaintContext
 
         if (!around.Frame.IsIdentity && around.Frame == frame)
         {
-            // In the frame of the clip around it: the two intersect there, with the inner radii, as in the target's.
+            // In the frame of the clip around it: a plain clip and the one around intersect there. A rounded clip the one
+            // around cuts keeps its own shape, which that entry then cuts; and one that reaches the rounded corners of the
+            // one around chains to it.
             Rect shape = around.Shape.Intersect(visible);
+            bool cut = rounded && shape != uncut.Bounds;
             return new ClipRect
             {
                 Bounds = _transform.Map(shape).Intersect(around.Bounds),
                 CornerRadii = radii,
                 Transform = _transform,
-                Shape = shape,
+                Shape = cut ? uncut.Bounds : shape,
                 Frame = frame,
-                Outer = around.Outer,
+                Outer = cut || ReachesRoundedCorner(shape, around) ? _clip.Index : around.Outer,
             };
         }
 
-        uint outer = _clip.Index;
-        if (ChainLength(outer) >= ClipRect.MaxChain)
-            outer = _scene.Clips[(int)outer].Outer; // At its longest: the box of what is dropped still cuts it.
         return new ClipRect
         {
             Bounds = _transform.Map(visible).Intersect(around.Bounds),
@@ -2143,22 +2143,41 @@ public sealed partial class PaintContext
             Transform = _transform,
             Shape = visible,
             Frame = frame,
-            Outer = outer,
+            Outer = _clip.Index,
         };
     }
 
-    private int ChainLength(uint index)
+    /// <summary>
+    /// An entry of the target's axes (<paramref name="entry"/>, whose box is the clip cut by the box around it) inside
+    /// another of them: rounded, it keeps its own shape (<paramref name="shape"/>) where the box around cut it, so that its
+    /// radii stay at its own corners; and it chains to the entry around it where its box reaches one of that entry's
+    /// rounded corners, which the box alone would square off. Elsewhere the entry around adds nothing the box does not,
+    /// and the chain goes on from that entry's own outer.
+    /// </summary>
+    private ClipRect Nested(ClipRect entry, Rect shape, in ClipRect around)
     {
-        int n = 0;
-        ReadOnlySpan<ClipRect> clips = _scene.Clips;
-        while (index != 0 && n <= ClipRect.MaxChain)
-        {
-            n++;
-            index = clips[(int)index].Outer;
-        }
-
-        return n;
+        if (HasRadii(entry.CornerRadii) && entry.Bounds != shape)
+            entry.Shape = shape;
+        entry.Outer = ReachesRoundedCorner(entry.Bounds, around) ? _clip.Index : around.Outer;
+        return entry;
     }
+
+    private static bool ReachesRoundedCorner(Rect box, in ClipRect around)
+    {
+        CornerRadii r = around.CornerRadii;
+        if (!HasRadii(r))
+            return false;
+        Rect s = around.Shape.IsEmpty ? around.Bounds : around.Shape;
+        return Overlaps(box, new Rect(s.X, s.Y, r.TopLeft, r.TopLeft)) ||
+            Overlaps(box, new Rect(s.Right - r.TopRight, s.Y, r.TopRight, r.TopRight)) ||
+            Overlaps(box, new Rect(s.Right - r.BottomRight, s.Bottom - r.BottomRight, r.BottomRight, r.BottomRight)) ||
+            Overlaps(box, new Rect(s.X, s.Bottom - r.BottomLeft, r.BottomLeft, r.BottomLeft));
+    }
+
+    private static bool HasRadii(in CornerRadii r) => r.TopLeft != 0 || r.TopRight != 0 || r.BottomRight != 0 || r.BottomLeft != 0;
+
+    private static bool Overlaps(Rect a, Rect b) =>
+        b.Width > 0 && b.Height > 0 && a.X < b.Right && b.X < a.Right && a.Y < b.Bottom && b.Y < a.Bottom;
 
     // ---- Retained paint ----
 

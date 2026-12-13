@@ -400,18 +400,18 @@ fn shape_coverage(p: vec2<f32>, clip: ClipRect) -> f32 {
     return edge_coverage(q, clip.shape, clip.corner_radii, clip.frame);
 }
 
-// Coverage of a pixel by an entry's shape and those of the entries it chains to (at most four,
-// ClipRect.MaxChain).
+// Coverage of a pixel by an entry's shape and those of the entries it chains to, to the end of the chain: an entry's
+// outer is an earlier entry, so the walk ends within the table.
 fn clip_coverage(p: vec2<f32>, clip_index: u32) -> f32 {
     var coverage = 1.0;
     var index = clip_index;
-    for (var i = 0u; i < 4u; i++) {
+    for (var i = 0u; i < uniforms.clip_count; i++) {
         if (index == 0u || index >= uniforms.clip_count) {
             break;
         }
         let clip = read_clip(index);
         coverage *= shape_coverage(p, clip);
-        index = clip.outer;
+        index = select(0u, clip.outer, clip.outer < index);
     }
     return coverage;
 }

@@ -81,6 +81,77 @@ public sealed class TransformTests
         }, "painted under a turn");
     }
 
+    [TestMethod]
+    public void ClipsNestedInAnyNumberOfFramesAndInsideRoundedCornersKeepEveryShape()
+    {
+        // Six squares, each pushed under one more turn about the centre: each clip is an entry of its own frame chained to
+        // the one around it, and what they hold is inside all six.
+        var square = new Rect(12, 12, 40, 40);
+        AffineTransform step = AffineTransform.CreateRotationDegrees(13, new Point(32, 32));
+        var turned = new Canvas(Size, Size, ctx =>
+        {
+            var saved = new PaintContext.TransformState[6];
+            for (int i = 0; i < saved.Length; i++)
+            {
+                saved[i] = ctx.PushTransform(step);
+                Assert.IsTrue(ctx.PushClip(square, default));
+            }
+
+            ctx.FillRect(new Rect(-32, -32, 2 * Size, 2 * Size), Color.White);
+            for (int i = saved.Length - 1; i >= 0; i--)
+            {
+                ctx.PopClip();
+                ctx.PopTransform(saved[i]);
+            }
+        });
+        using (var ui = Harness.Open(() => turned, Size, Size))
+        {
+            using var software = new SoftwareRenderer();
+            TransformChecks.AssertCoverage(TransformChecks.Render(software, ui.Scene, Color.Transparent), (x, y) =>
+            {
+                AffineTransform map = AffineTransform.Identity;
+                for (int i = 0; i < 6; i++)
+                {
+                    map = step * map;
+                    Assert.IsTrue(map.TryInvert(out AffineTransform inverse));
+                    Point p = inverse.Map(new Point(x, y));
+                    if (!TransformChecks.InsideRoundedRect(p.X, p.Y, square, default))
+                        return false;
+                }
+
+                return true;
+            }, "six clips in six frames", edgeTolerance: 0.25f); // Coverages multiply: at the intersection's many corners two ramps share a pixel.
+        }
+
+        // Untransformed: a clip inside a rounded one keeps that one's corners, and a rounded clip cut by a plain one keeps
+        // its own corners where they are, not on the corners of the cut.
+        var outer = new Rect(6, 6, 40, 40);
+        var outerRadii = new CornerRadii(14);
+        var inner = new Rect(24, 24, 36, 36);
+        var innerRadii = new CornerRadii(10);
+        var nested = new Canvas(Size, Size, ctx =>
+        {
+            Assert.IsTrue(ctx.PushClip(outer, outerRadii));
+            Assert.IsTrue(ctx.PushClip(new Rect(0, 0, 30, Size), default));
+            ctx.FillRect(new Rect(0, 0, Size, Size), Color.White);
+            ctx.PopClip();
+            ctx.PopClip();
+            Assert.IsTrue(ctx.PushClip(new Rect(0, 0, 50, 50), default));
+            Assert.IsTrue(ctx.PushClip(inner, innerRadii));
+            ctx.FillRect(new Rect(0, 0, Size, Size), Color.White);
+            ctx.PopClip();
+            ctx.PopClip();
+        });
+        using (var ui = Harness.Open(() => nested, Size, Size))
+        {
+            using var software = new SoftwareRenderer();
+            TransformChecks.AssertCoverage(TransformChecks.Render(software, ui.Scene, Color.Transparent), (x, y) =>
+                (TransformChecks.InsideRoundedRect(x, y, outer, outerRadii) && x < 30) ||
+                (TransformChecks.InsideRoundedRect(x, y, inner, innerRadii) && x < 50 && y < 50),
+                "nested in a rounded clip, and rounded cut by a plain one");
+        }
+    }
+
     // A turn about (64, 0) by a quarter: (70, 20, 10, 10), outside a 64 × 64 window, is drawn at (34, 6, 10, 10) in it.
     private static readonly AffineTransform QuarterAboutTopRight = AffineTransform.CreateRotationDegrees(90, new Point(64, 0));
 

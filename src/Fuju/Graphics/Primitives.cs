@@ -963,18 +963,15 @@ public struct ClipRect
     /// </summary>
     public DrawTransform Frame;
 
-    /// <summary>The index of another entry whose shape confines the primitives too, or zero.</summary>
+    /// <summary>
+    /// The index of another entry whose shape confines the primitives too, or zero: always an earlier entry than this one,
+    /// so that a renderer follows the chain to its end, however long, and the walk ends within the table.
+    /// </summary>
     public uint Outer;
 
     private uint _reserved0;
     private uint _reserved1;
     private uint _reserved2;
-
-    /// <summary>
-    /// The longest chain a renderer follows from an entry through <see cref="Outer"/>, the entry included: a constant
-    /// bound for the loop in every shader. The scene never builds a longer one.
-    /// </summary>
-    public const int MaxChain = 4;
 
     /// <summary>
     /// Whether the entry's shapes must be evaluated at each pixel: its shape is rounded, in another frame than the

@@ -442,17 +442,19 @@ float shape_coverage(float2 p, ClipRect clip)
     return coverage;
 }
 
-// Coverage of a pixel by an entry's shape and those of the entries it chains to (at most four, ClipRect.MaxChain).
+// Coverage of a pixel by an entry's shape and those of the entries it chains to, to the end of the chain: an entry's
+// outer is an earlier entry, so the walk ends within the table.
 float clip_coverage(float2 p, uint index)
 {
     float coverage = 1.0;
-    for (uint i = 0u; i < 4u; i++)
+    [loop]
+    for (uint i = 0u; i < clip_count; i++)
     {
         if (index == 0u || index >= clip_count)
             break;
         ClipRect clip = clips[index];
         coverage *= shape_coverage(p, clip);
-        index = clip.outer;
+        index = clip.outer < index ? clip.outer : 0u;
     }
 
     return coverage;

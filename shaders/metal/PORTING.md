@@ -203,7 +203,7 @@ shrunk, recreated empty on a reset. Once a scene has a path the coverage texture
 | 64 | `shape` f4 | The clip's rounded rectangle (x, y, width, height) in its own frame. |
 | 80 | `frame` f4 | m11, m12, m21, m22 of the map from the target to the shape's frame (the identity when the shape is in the target's pixels). |
 | 96 | `frame_offset` f4 | offset x, offset y, two reserved floats. |
-| 112 | `outer` u32 | Another entry whose shape applies too (and its `outer`, at most `ClipRect.MaxChain` = 4 entries in all), or 0. |
+| 112 | `outer` u32 | Another entry whose shape applies too (and its `outer`, to the end of the chain), or 0; always an earlier entry, so a loop bounded by the clip count follows the whole chain. |
 | 116 | 3 × u32 | Reserved. |
 
 The core writes entry 0 as the identity with no shape, normalises a zero `transform` or `frame` to the identity and an

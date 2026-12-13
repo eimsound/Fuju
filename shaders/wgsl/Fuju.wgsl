@@ -392,18 +392,19 @@ fn shape_coverage(point: vec2<f32>, clip: ClipRect) -> f32 {
     return edge_coverage(q, clip.shape, clip.corner_radii, clip.frame);
 }
 
-// Coverage of a pixel by an entry's shape and those of the entries it chains to (at most four, ClipRect.MaxChain).
-// (WGSL parameters are immutable, hence the copy of the index.)
+// Coverage of a pixel by an entry's shape and those of the entries it chains to, to the end of the chain: an entry's
+// outer is an earlier entry, so the walk ends within the table. (WGSL parameters are immutable, hence the copy of the
+// index.)
 fn clip_coverage(point: vec2<f32>, index_in: u32) -> f32 {
     var coverage = 1.0;
     var index = index_in;
-    for (var i = 0u; i < 4u; i++) {
+    for (var i = 0u; i < uniforms.clip_count; i++) {
         if (index == 0u || index >= uniforms.clip_count) {
             break;
         }
         let clip = load_clip(index);
         coverage *= shape_coverage(point, clip);
-        index = clip.outer;
+        index = select(0u, clip.outer, clip.outer < index);
     }
 
     return coverage;

@@ -102,13 +102,11 @@ internal static class Shading
     internal static float ClipChainCoverage(float px, float py, ReadOnlySpan<ClipRect> clips, uint index)
     {
         float coverage = 1;
-        for (int i = 0; i < ClipRect.MaxChain; i++)
+        while (index != 0 && index < (uint)clips.Length)
         {
-            if (index == 0 || index >= (uint)clips.Length)
-                break;
             ref readonly ClipRect clip = ref clips[(int)index];
             coverage *= ShapeCoverage(px, py, clip);
-            index = clip.Outer;
+            index = clip.Outer < index ? clip.Outer : 0; // An earlier entry, so the walk ends.
         }
 
         return coverage;

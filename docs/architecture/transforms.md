@@ -74,8 +74,9 @@ Clip entries carry the frames (`ClipRect`, 128 bytes; offsets in [`graphics.md`]
 own rectangle and radii in its own coordinates (`Shape`), the map from the target's pixels to them (`Frame`), the map of
 the primitives that reference it to the target's pixels (`Transform`), its bounds in the target's pixels and an outer
 entry (`Outer`), so that an entry is clipped by every entry it was pushed in, each in its frame: coverage is the product
-of the chain's coverages, at most four long (`MaxChain`). A clip pushed under a transform is a new entry chained to the
-one around it; a transform pushed under a clip makes the current entry's `Transform` the composed map
+of the chain's coverages. A chain is as long as the clips nested in different frames, and every renderer follows it to
+its end: `Outer` is always an earlier entry, so the walk ends within the table. A clip pushed under a transform is a new
+entry chained to the one around it; a transform pushed under a clip makes the current entry's `Transform` the composed map
 (`Scene.AddUnpushedClip`: one clip record per entry, which keeps patched frames possible while transforms are in the
 scene).
 
