@@ -13,8 +13,9 @@ internal static class TransformChecks
 {
     private const int Size = 64;
 
-    // Quarter turns, mirrors and a transposition, each about the target's centre.
-    private static readonly DrawTransform[] Rectilinear =
+    // Quarter turns, mirrors and a transposition, each about the target's centre. Made at each call: under Native AOT on
+    // arm64 a preinitialised static array of them is read through an address that is not relocated, and crashes.
+    private static DrawTransform[] Rectilinear() =>
     [
         new(0, 1, -1, 0, Size, 0),
         new(-1, 0, 0, -1, Size, Size),
@@ -30,7 +31,7 @@ internal static class TransformChecks
         // symmetric, so that a corner, side or texel put in the wrong place shows.
         byte[] mask = Texels(7, 5, 1, (x, y, _) => (byte)((x * 37 + y * 53) % 256));
         byte[] image = Texels(6, 9, 4, (x, y, c) => c == 3 ? (byte)255 : (byte)((x * 41 + y * 23 + c * 70) % 256));
-        foreach (DrawTransform map in Rectilinear)
+        foreach (DrawTransform map in Rectilinear())
         {
             using IRenderer renderer = create();
             TextureId maskTexture = Upload(renderer, mask, 7, 5, TextureFormat.Alpha8);
@@ -151,7 +152,7 @@ internal static class TransformChecks
         TextureId maskTexture = Upload(renderer, mask, 7, 5, TextureFormat.Alpha8);
         TextureId imageTexture = Upload(renderer, image, 6, 9, TextureFormat.Rgba8Premultiplied);
         byte[] plain = Render(renderer, Build(0));
-        foreach (DrawTransform map in Rectilinear)
+        foreach (DrawTransform map in Rectilinear())
         {
             var scene = new Scene();
             byte[] actual = Render(renderer, Build(scene.AddClip(new ClipRect { Bounds = new Rect(-1e9f, -1e9f, 2e9f, 2e9f), Transform = map }), scene));
