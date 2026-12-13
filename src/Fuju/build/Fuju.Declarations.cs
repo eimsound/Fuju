@@ -296,7 +296,12 @@ namespace Fuju.Build
                     dict.Add(new XElement("key", key), new XElement("true"));
             }
 
-            return (document.Declaration?.ToString() ?? "<?xml version=\"1.0\" encoding=\"UTF-8\"?>") + "\n" + document.ToString() + "\n";
+            // An empty internal subset would be written as "[]" after the DOCTYPE, which codesign does not read.
+            if (document.DocumentType is { } type && string.IsNullOrEmpty(type.InternalSubset))
+                type.InternalSubset = null;
+            // The system's own reader of entitlements takes <true/> and not <true />, which is how an empty element is written here.
+            string body = document.ToString().Replace("<true />", "<true/>").Replace("<false />", "<false/>");
+            return (document.Declaration?.ToString() ?? "<?xml version=\"1.0\" encoding=\"UTF-8\"?>") + "\n" + body + "\n";
         }
     }
 }

@@ -119,15 +119,20 @@ public sealed class DeclarationTests
 
         string own = Path.Combine(RealDirectory("Entitlements"), "own.entitlements");
         File.WriteAllText(own, UsageDescriptions.Plist("\n\t<key>com.apple.security.device.camera</key>\n\t<false/>\n\t<key>com.apple.security.network.client</key>\n\t<true/>"));
-        string told = App("Told", ByProject, "<FujuUsageDescription Include=\"NSCameraUsageDescription\" Text=\"Scans notes &amp; receipts.\" />", Packaging);
+        string told = App("Told", ByProject, "<FujuUsageDescription Include=\"NSCameraUsageDescription\" Text=\"Scans notes &amp; receipts.\" />"
+            + "<FujuUsageDescription Include=\"NSMicrophoneUsageDescription\" Text=\"Records notes.\" />", Packaging);
         Evaluation app = MSBuild.Evaluate(told, new Dictionary<string, string> { ["FujuCodesignEntitlements"] = own },
             ["_FujuPlistUsage", "_FujuMacEntitlements"], target: "ResolveAssemblyReferences;_FujuMacDeclarations", restore: true);
-        Assert.AreEqual("\n\t<key>NSCameraUsageDescription</key>\n\t<string>Scans notes &amp; receipts.</string>", app.Property("_FujuPlistUsage"));
+        StringAssert.StartsWith(app.Property("_FujuPlistUsage"), "\n\t<key>NSCameraUsageDescription</key>\n\t<string>Scans notes &amp; receipts.</string>");
 
-        // The application turned the camera off itself: its value stays, and nothing is added twice.
+        // The application turned the camera off itself: its value stays, and nothing is added twice. A use the
+        // application describes itself (the microphone) brings the hardened runtime's entitlement for it.
         string merged = File.ReadAllText(Path.Combine(Path.GetDirectoryName(told)!, app.Property("_FujuMacEntitlements")));
         List<XElement> entries = [.. XDocument.Parse(merged).Root!.Element("dict")!.Elements()];
-        CollectionAssert.AreEqual(new[] { "key", "false", "key", "true" }, entries.Select(e => e.Name.LocalName).ToArray());
+        CollectionAssert.AreEqual(new[] { "key", "false", "key", "true", "key", "true" }, entries.Select(e => e.Name.LocalName).ToArray());
+        Assert.AreEqual("com.apple.security.device.audio-input", entries[4].Value);
+        // As codesign reads it: no empty internal subset after the DOCTYPE, and <true/> without a space.
+        Assert.IsFalse(merged.Contains("[]") || merged.Contains("<true />"), merged);
 
         // A key the application's own Info.plist entries already have is left to them.
         Assert.AreEqual("", UsageDescriptions.Entries([new("NSCameraUsageDescription", "Scans.")], "<key>NSCameraUsageDescription</key><string>Own.</string>"));

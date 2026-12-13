@@ -21,7 +21,8 @@
 
     The components' declarations (Fuju.Declarations.targets): each usage description a component declares needs a
     FujuUsageDescription item (or the key in FujuInfoPlist), whose text goes into Info.plist; the macOS entitlements
-    they declare are merged into FujuCodesignEntitlements, where the application's own value wins.
+    they declare, and the entitlement that goes with each FujuUsageDescription the application gives (the camera's
+    with NSCameraUsageDescription), are merged into FujuCodesignEntitlements, where the application's own value wins.
 
     Items:
       FujuDocumentType         the kinds of file the application opens (see Fuju.targets), as CFBundleDocumentTypes:
@@ -165,6 +166,19 @@ $(_FujuPlistDocumentTypes)$(_FujuPlistUsage)$(_FujuPlistExtra)
       <_FujuDeclaredUsage Include="@(FujuDeclaration->WithMetadataValue('Kind', 'AppleUsageDescription'))" />
       <_FujuDeclaredMacEntitlement Include="@(FujuDeclaration->WithMetadataValue('Kind', 'MacEntitlement'))" />
       <_FujuOwnInfoPlist Include="$(FujuInfoPlist)" Condition="'$(FujuInfoPlist)' != ''" />
+      <!--
+        The entitlement the hardened runtime wants for each use the application describes: without it the system
+        refuses the camera, the microphone or the location without asking the user, whatever Info.plist says.
+      -->
+      <_FujuDeclaredMacEntitlement Include="com.apple.security.device.camera" Source="$(MSBuildProjectName)" Condition="'@(FujuUsageDescription->AnyHaveMetadataValue('Identity', 'NSCameraUsageDescription'))' == 'true'" />
+      <_FujuDeclaredMacEntitlement Include="com.apple.security.device.audio-input" Source="$(MSBuildProjectName)" Condition="'@(FujuUsageDescription->AnyHaveMetadataValue('Identity', 'NSMicrophoneUsageDescription'))' == 'true'" />
+      <_FujuDeclaredMacEntitlement Include="com.apple.security.personal-information.location" Source="$(MSBuildProjectName)" Condition="'@(FujuUsageDescription->AnyHaveMetadataValue('Identity', 'NSLocationUsageDescription'))' == 'true'" />
+      <_FujuDeclaredMacEntitlement Include="com.apple.security.personal-information.location" Source="$(MSBuildProjectName)" Condition="'@(FujuUsageDescription->AnyHaveMetadataValue('Identity', 'NSLocationWhenInUseUsageDescription'))' == 'true'" />
+      <_FujuDeclaredMacEntitlement Include="com.apple.security.personal-information.addressbook" Source="$(MSBuildProjectName)" Condition="'@(FujuUsageDescription->AnyHaveMetadataValue('Identity', 'NSContactsUsageDescription'))' == 'true'" />
+      <_FujuDeclaredMacEntitlement Include="com.apple.security.personal-information.calendars" Source="$(MSBuildProjectName)" Condition="'@(FujuUsageDescription->AnyHaveMetadataValue('Identity', 'NSCalendarsUsageDescription'))' == 'true'" />
+      <_FujuDeclaredMacEntitlement Include="com.apple.security.personal-information.calendars" Source="$(MSBuildProjectName)" Condition="'@(FujuUsageDescription->AnyHaveMetadataValue('Identity', 'NSCalendarsFullAccessUsageDescription'))' == 'true'" />
+      <_FujuDeclaredMacEntitlement Include="com.apple.security.personal-information.photos-library" Source="$(MSBuildProjectName)" Condition="'@(FujuUsageDescription->AnyHaveMetadataValue('Identity', 'NSPhotoLibraryUsageDescription'))' == 'true'" />
+      <_FujuDeclaredMacEntitlement Include="com.apple.security.automation.apple-events" Source="$(MSBuildProjectName)" Condition="'@(FujuUsageDescription->AnyHaveMetadataValue('Identity', 'NSAppleEventsUsageDescription'))' == 'true'" />
     </ItemGroup>
     <FujuAppleUsageDescriptions Condition="'@(_FujuDeclaredUsage)' != '' or '@(FujuUsageDescription)' != ''"
                                 Declared="@(_FujuDeclaredUsage)" Given="@(FujuUsageDescription)" Existing="@(_FujuOwnInfoPlist)">
