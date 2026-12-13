@@ -151,15 +151,15 @@ internal sealed class DragDropBehavior : NodeBehavior, IPointerTracker
 
     void IPointerTracker.PointerPressed(in PointerEvent pointerEvent)
     {
-        _touch = pointerEvent.PointerType == PointerType.Touch;
-        _pressedTicks = _host?.Delays.Now ?? 0;
+        _touch = TouchScroll.Pans(pointerEvent.PointerType);
+        _pressedTicks = _host?.InputNow ?? 0;
         ((IPointerTracker)this).PointerPressed(pointerEvent.Position);
     }
 
-    // A finger on a drag source inside a scroller pans the scroller, unless it was first held still for the system's
+    // A finger (or a pen's tip) on a drag source inside a scroller pans the scroller, unless it was first held still for the system's
     // long-press time: then it lifts the item, as a held finger does in WinUI's lists. Where the system lifts items with a
     // gesture of its own (iOS, Android), that gesture decides.
-    bool IPointerTracker.ClaimsTouchDrag(Point moved) => _touch && IsHeld;
+    bool IPointerTracker.ClaimsPan(PointerType pointer, Point moved) => _touch && IsHeld;
 
     bool IPointerTracker.LiftsOnHold => _touch && IsHeld;
 
@@ -176,7 +176,7 @@ internal sealed class DragDropBehavior : NodeBehavior, IPointerTracker
 
     private bool IsHeld =>
         _armed && _host is { } host && DragGesture.Find(host) is not { IsEnabled: true } &&
-        host.Delays.Now - _pressedTicks >= host.SystemAppearance.LongPressOrDefault * TimeSpan.TicksPerMillisecond;
+        host.InputNow - _pressedTicks >= host.SystemAppearance.LongPressOrDefault * TimeSpan.TicksPerMillisecond;
 
     void IPointerTracker.PointerPressed(Point position)
     {

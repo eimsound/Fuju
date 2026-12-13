@@ -210,7 +210,7 @@ internal sealed class SelectionHandle : Node, IPointerTracker, IActsForFocusedNo
 
     bool IPointerTracker.TracksPointer => true;
 
-    bool IPointerTracker.PreventsTouchScroll => true;
+    bool IPointerTracker.PreventsPan(PointerType pointer) => true;
 
     void IPointerTracker.PointerPressed(Point position) => Owner?.BeginHandleDrag(this, position);
 

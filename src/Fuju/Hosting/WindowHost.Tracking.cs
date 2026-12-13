@@ -34,7 +34,7 @@ public sealed partial class WindowHost
     /// </summary>
     internal void HandPressTo(Node owner, IPointerTracker tracker, Point start)
     {
-        if (_captured is null || _capturedPointerType != (byte)PointerType.Touch)
+        if (_captured is null || !TouchScroll.Pans((PointerType)_capturedPointerType))
             return;
         _touchFocusPending = false;
         _touchFocusTarget = null;
@@ -46,7 +46,7 @@ public sealed partial class WindowHost
         _trackerNode = owner;
         var press = new PointerEvent(PointerEventKind.Down, start, PointerButton.Primary)
         {
-            PointerType = PointerType.Touch,
+            PointerType = (PointerType)_capturedPointerType,
             PointerId = _capturedPointerId,
             Modifiers = _pressModifiers,
             ClickCount = _pressClickCount,
