@@ -32,7 +32,7 @@ namespace Fuju.Windows;
 /// stops the message loop and is rethrown, with its original stack trace, by <see cref="Run"/>.
 /// </para>
 /// </remarks>
-public sealed unsafe class WindowsPlatform : IPlatform, IPlatformScrollBarWatch, IPlatformSettingsStore, IPlatformTrayIcons, IPlatformNotifications, IPlatformUriLauncher, IPlatformOpenRequests, IDisposable
+public sealed unsafe partial class WindowsPlatform : IPlatform, IPlatformScrollBarWatch, IPlatformSettingsStore, IPlatformTrayIcons, IPlatformNotifications, IPlatformUriLauncher, IPlatformOpenRequests, IDisposable
 {
     /// <summary>Posted to the message window to deliver the ready callback of <see cref="Run"/>.</summary>
     private const uint MessageReady = User32.WM_APP + 1;

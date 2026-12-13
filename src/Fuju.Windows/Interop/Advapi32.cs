@@ -8,7 +8,11 @@ internal static unsafe partial class Advapi32
     /// <summary><c>HKEY_CURRENT_USER</c>: <c>(HKEY)(ULONG_PTR)(LONG)0x80000001</c>, sign-extended.</summary>
     internal const nint HKEY_CURRENT_USER = -2147483647;
 
+    /// <summary><c>HKEY_LOCAL_MACHINE</c>: <c>(HKEY)(ULONG_PTR)(LONG)0x80000002</c>, sign-extended.</summary>
+    internal const nint HKEY_LOCAL_MACHINE = -2147483646;
+
     internal const uint REG_BINARY = 3;
+    internal const uint RRF_RT_REG_SZ = 0x00000002;
     internal const uint RRF_RT_REG_BINARY = 0x00000008;
     internal const uint RRF_RT_REG_DWORD = 0x00000010;
     internal const int ERROR_SUCCESS = 0;
@@ -57,5 +61,22 @@ internal static unsafe partial class Advapi32
         fixed (byte* data = buffer)
             status = RegGetValueW(key, sub, name, RRF_RT_REG_BINARY, null, data, &size);
         return status == ERROR_SUCCESS ? (int)size : -1;
+    }
+
+    /// <summary>Reads a <c>REG_SZ</c> value into <paramref name="buffer"/>: its characters, or an empty span if it is missing, of another type or longer.</summary>
+    internal static ReadOnlySpan<char> TryReadString(nint key, ReadOnlySpan<char> subKey, ReadOnlySpan<char> value, Span<char> buffer)
+    {
+        uint size = (uint)(buffer.Length * sizeof(char));
+        int status;
+        fixed (char* sub = subKey)
+        fixed (char* name = value)
+        fixed (char* data = buffer)
+            status = RegGetValueW(key, sub, name, RRF_RT_REG_SZ, null, data, &size);
+        if (status != ERROR_SUCCESS)
+            return [];
+        int length = (int)(size / sizeof(char));
+        if (length > 0 && buffer[length - 1] == '\0')
+            length--; // The size counts the terminating null.
+        return buffer[..length];
     }
 }

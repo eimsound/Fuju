@@ -15,6 +15,10 @@ internal static unsafe partial class Kernel32
     [LibraryImport(Libraries.Kernel32)]
     internal static partial nint GetModuleHandleW(char* moduleName);
 
+    /// <summary>The process's package's family name, where it runs from a package (MSIX); <c>APPMODEL_ERROR_NO_PACKAGE</c> where it does not. Returns a Win32 error code.</summary>
+    [LibraryImport(Libraries.Kernel32)]
+    internal static partial int GetCurrentPackageFamilyName(uint* length, char* name);
+
     /// <summary>Searches only the system directory: a system library cannot be replaced by a file beside the executable.</summary>
     internal const uint LOAD_LIBRARY_SEARCH_SYSTEM32 = 0x00000800;
 
