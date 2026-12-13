@@ -16,11 +16,19 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`GlyphBitmap`](#glyphbitmap) | A rasterised glyph: an 8-bit coverage mask and where it sits relative to the glyph origin; or, for a colour glyph, `GlyphBitmap.ColorGlyph`, the word that the glyph is drawn by `ITextSystem.RasterizeColorGlyph` instead. |
 | [`GlyphBuffer`](#glyphbuffer) | A growable list of shaped glyphs that `ITextSystem.ShapeRun` appends to. The core owns it and reuses it, so shaping into it allocates nothing once it has grown to the size of the text. |
 | [`ITextSystem`](#itextsystem) | Font matching, shaping and glyph rasterisation. Each platform supplies its own implementation on its native text stack, or on the bundled one where the platform has none. |
+| [`LayoutLine`](#layoutline) | One line of a laid-out paragraph (`ParagraphLayout.Lines`): the characters it shows and its metrics. Indices are relative to the paragraph; x is relative to the line's left end (`TextLayout.LineLeft`), y to the paragraph's top. |
 | [`OpticalSizing`](#opticalsizing) | Whether a variable font's optical size follows the text's size: CSS's `font-optical-sizing`. |
+| [`ParagraphLayout`](#paragraphlayout) | One paragraph of a `Typography.TextLayout`, shaped and broken into lines (`TextLayout.Paragraph`): bidirectional levels, runs of one style and level shaped through the text system, lines, their visual runs and glyphs, and the geometry editing needs within the paragraph (caret positions, hit testing, range extents). Indices are relative to the paragraph, x to a line's left end and y to the paragraph's top; the `Typography.TextLayout` gives each paragraph's place. |
 | [`ShapedGlyph`](#shapedglyph) | One positioned glyph of a shaped line. |
 | [`ShapedLine`](#shapedline) | The result of shaping one line of text. |
 | [`ShapingRun`](#shapingrun) | One run for `ITextSystem.ShapeRun`: a range of a paragraph in one font, size and direction. |
+| [`StyleSpan`](#stylespan) | A stretch of a paragraph in one font, size and set of font features: what a `Typography.TextSource` gives `Typography.TextLayout` for each paragraph (`TextSource.ParagraphStyles`), in paragraph-local indices. |
+| [`TextAffinity`](#textaffinity) | Which side of an index a caret belongs to where one index is two places on the screen: the end of a wrapped line and the start of the next. |
+| [`TextLayout`](#textlayout) | A text of one or more paragraphs laid out, as the core's text nodes and text boxes lay theirs out: each paragraph a `Typography.ParagraphLayout` (bidirectional text, shaping with font fallback, line breaking by UAX #14, tabs, grapheme clusters as caret stops), stacked, with the line limit applied across them, alignment, the geometry queries an editor needs in whole-text indices (carets, hit tests, range rectangles), caret movement in visual order, and painting. |
+| [`TextLayoutOptions`](#textlayoutoptions) | What a `Typography.TextLayout` lays its text out with besides the text and its styles: the font of text no span covers, the direction, and how lines are broken. |
+| [`TextPosition`](#textposition) | A caret's place in a laid-out text: an index in whole-text UTF-16 code units, and the side it belongs to at a wrap (`Typography.TextAffinity`), as `NSTextSelection`'s affinity and Flutter's `TextPosition` carry it. |
 | [`TextSource`](#textsource) | A text as paragraphs: where the core's layout, text boundaries and caret movement read text from. A document kept in another form (a rope, a list of lines, a rich text model) implements it to be laid out and stepped through without becoming one string. |
+| [`VisualRun`](#visualrun) | A visual run of a line (`ParagraphLayout.RunsOf`): characters of one style and one bidirectional level, with their glyphs (`ParagraphLayout.GlyphsOf`). A line's runs are in visual order, left to right. |
 
 ## ColorGlyphBitmap
 
@@ -384,6 +392,28 @@ Font matching, shaping and glyph rasterisation. Each platform supplies its own i
 - `void ShapeRun(ReadOnlySpan<char> text, in ShapingRun run, GlyphBuffer output)`: Shapes one run of text: one requested font and size, one bidirectional level.
 
 
+## LayoutLine
+
+`struct LayoutLine`
+
+One line of a laid-out paragraph (`ParagraphLayout.Lines`): the characters it shows and its metrics. Indices are relative to the paragraph; x is relative to the line's left end (`TextLayout.LineLeft`), y to the paragraph's top.
+
+**Properties**
+
+- `float Ascent { get; }`: How far the line's tallest run reaches above the baseline.
+- `float Baseline { get; }`: The baseline, relative to the paragraph's top.
+- `float Bottom { get; }`: The line's bottom, relative to the paragraph's top.
+- `float Descent { get; }`: How far the line's deepest run reaches below the baseline.
+- `float FullWidth { get; }`: The advance of everything on the line, trailing white space and ellipsis included.
+- `float Height { get; }`: The line's height: its ascent and descent, or the line height asked for.
+- `float Top { get; }`: The line's top, relative to the paragraph's top.
+- `float TrailingWidth { get; }`: The advance of the trailing white space, which hangs past the aligned edge and is not aligned.
+- `float Width { get; }`: The width that counts for alignment and measuring: without the trailing white space.
+- `int ContentEnd { get; }`: One past the last character that belongs to the line; equals `LayoutLine.End` unless an ellipsis cut it short.
+- `int End { get; }`: One past the last character shown, trailing white space included (before an ellipsis, where the line was cut).
+- `int Start { get; }`: The first character.
+
+
 ## OpticalSizing
 
 `enum OpticalSizing : byte`
@@ -394,6 +424,37 @@ Whether a variable font's optical size follows the text's size: CSS's `font-opti
 
 - `Auto = 0`: The optical size axis (`opsz`) of a face that has one is set to the font size, in points (a logical pixel counts as a point), so small text gets the sturdier forms and large text the finer ones the font draws for them. The default, as in CSS and Core Text.
 - `None = 1`: The optical size axis stays at the face's default (or what `Typography.FontVariations` set).
+
+
+## ParagraphLayout
+
+`sealed class ParagraphLayout`
+
+One paragraph of a `Typography.TextLayout`, shaped and broken into lines (`TextLayout.Paragraph`): bidirectional levels, runs of one style and level shaped through the text system, lines, their visual runs and glyphs, and the geometry editing needs within the paragraph (caret positions, hit testing, range extents). Indices are relative to the paragraph, x to a line's left end and y to the paragraph's top; the `Typography.TextLayout` gives each paragraph's place.
+
+**Constructors**
+
+None that is public or protected.
+
+**Properties**
+
+- `ReadOnlySpan<LayoutLine> Lines { get; }`: The lines, top to bottom.
+- `bool IsRightToLeft { get; }`: Whether the paragraph's base direction is right to left.
+- `bool IsTruncated { get; }`: Whether `ParagraphLayout.Break` stopped before the end of the text (a line limit) or cut a line with an ellipsis.
+- `float Height { get; }`: The height of all lines.
+- `float Width { get; }`: The width of the widest line, without trailing white space.
+- `int Length { get; }`: The paragraph's length in code units, without its separator.
+- `int LineCount { get; }`: The number of lines.
+
+**Methods**
+
+- `ReadOnlySpan<ShapedGlyph> GlyphsOf(in VisualRun run)`: A run's glyphs, positioned relative to the run's left edge on the baseline, each with the index of the character that starts its cluster (relative to the paragraph). Draw them with `PaintContext.DrawGlyphs` at the run's size.
+- `ReadOnlySpan<VisualRun> RunsOf(in LayoutLine line)`: A line's visual runs, in visual order from left to right.
+- `float CaretX(int lineIndex, int index)`: The caret's x position for a character index on a line, relative to the line's left end: the leading edge of the character at the index, or the trailing edge of the one before it when the index ends the line.
+- `int GetRangeExtents(int lineIndex, int start, int end, Span<float> extents)`: The horizontal extents, on one line, covered by the characters from `start` to `end`, relative to the line's left end, left to right; adjacent extents are merged. A range in text of both directions covers several.
+- `int HitTest(int lineIndex, float x)`: The caret stop nearest to an x position on a line: a grapheme boundary, relative to the paragraph. A wrapped line's end does not count the space it broke after, so that a click past it stays on the line.
+- `int LineOf(int index, TextAffinity affinity = TextAffinity.Downstream)`: The line holding a character index: an index where one line ends and the next starts belongs to the next line, unless its affinity is `TextAffinity.Upstream`.
+- `ref readonly LayoutLine LineAt(int index)`: A line.
 
 
 ## ShapedGlyph
@@ -462,6 +523,164 @@ One run for `ITextSystem.ShapeRun`: a range of a paragraph in one font, size and
 - `static bool operator ==(ShapingRun left, ShapingRun right)`: Whether two runs are equal.
 
 
+## StyleSpan
+
+`readonly struct StyleSpan`
+
+A stretch of a paragraph in one font, size and set of font features: what a `Typography.TextSource` gives `Typography.TextLayout` for each paragraph (`TextSource.ParagraphStyles`), in paragraph-local indices.
+
+**Constructors**
+
+- `StyleSpan(int start, int length, FontId font, float size, int style = 0)`: Creates a span.
+
+**Properties**
+
+- `FontFeatures? Features { get; init; }`: The OpenType feature settings the span is shaped with, or null for none.
+- `FontId Font { get; init; }`: The font.
+- `float LetterSpacing { get; init; }`: Space added after each character (each grapheme or shaped cluster), in logical pixels; zero for none.
+- `float Size { get; init; }`: The size, in logical pixels.
+- `int End { get; }`: The index after the span's last character.
+- `int Length { get; init; }`: The length, in UTF-16 code units.
+- `int Start { get; init; }`: The first character, in the paragraph's text.
+- `int Style { get; init; }`: The caller's index for colour and decorations; the layout only carries it through.
+
+
+## TextAffinity
+
+`enum TextAffinity : byte`
+
+Which side of an index a caret belongs to where one index is two places on the screen: the end of a wrapped line and the start of the next.
+
+**Fields**
+
+- `Downstream = 0`: With the character after the index: at a wrap, the start of the next line. The default.
+- `Upstream = 1`: With the character before the index: at a wrap, the end of the earlier line.
+
+
+## TextLayout
+
+`sealed class TextLayout`
+
+A text of one or more paragraphs laid out, as the core's text nodes and text boxes lay theirs out: each paragraph a `Typography.ParagraphLayout` (bidirectional text, shaping with font fallback, line breaking by UAX #14, tabs, grapheme clusters as caret stops), stacked, with the line limit applied across them, alignment, the geometry queries an editor needs in whole-text indices (carets, hit tests, range rectangles), caret movement in visual order, and painting.
+
+**Constructors**
+
+- `TextLayout(TextSource source)`: Creates a layout of a text; nothing is laid out until `TextLayout.Layout`.
+
+**Properties**
+
+- `TextAlignment Alignment { get; set; }`: How lines are placed across `TextLayout.AlignWidth`, from the side `TextLayoutOptions.IsRightToLeft` says. `TextAlignment.Justify` stretches wrapped lines only after `TextLayout.UseJustification`.
+- `TextSource Source { get; }`: The text laid out.
+- `bool IsLazy { get; }`: Whether paragraphs are shaped only as they are needed (see `TextLayout.UseLazyShaping`).
+- `bool IsTruncated { get; }`: Whether a line limit or an ellipsis left text out.
+- `double ChangedTop { get; }`: How far down the last `TextLayout.Layout` left the lines as they were: everything drawn above this y is unchanged; infinity when it changed nothing. A layer drawn over part of the text repaints only when this reaches it.
+- `double TotalHeight { get; }`: The height of every line laid out, in double precision: a lazily shaped document of a million lines is taller than a float can place to the pixel. Its paragraphs not yet shaped count at an estimate.
+- `float AlignWidth { get; set; }`: The width lines are aligned in: the width of the box the text is shown in, usually `TextLayout.Width` or the width lines wrap at. Set before painting or hit testing; zero by default.
+- `float Height { get; }`: The height of every line laid out (see `TextLayout.TotalHeight` for a tall text).
+- `float Width { get; }`: The width of the widest line, without trailing white space.
+- `int LineCount { get; }`: The number of lines laid out; with lazy shaping, those of the paragraphs shaped.
+- `int ParagraphCount { get; }`: The number of paragraphs laid out: fewer than the source's when a line limit cut the text short.
+
+**Methods**
+
+- `ParagraphLayout Paragraph(int index)`: A paragraph's layout; with lazy shaping (`TextLayout.UseLazyShaping`) it is shaped now if it is not yet.
+- `Rect CaretRect(TextPosition position, double originY = 0)`: The caret at a position: its x, and its line's top and height, in layout coordinates; zero wide. At a wrap, an upstream position's caret is at the end of the earlier line.
+- `TextPosition HitTest(Point point, double originY = 0)`: The caret position nearest to a point: a grapheme boundary on the line the point's y is in (the first or last line above or below the text), upstream where it is a wrapped line's end.
+- `TextPosition LineEnd(TextPosition position)`: The logical end of the line a position is on, as `End` moves on Windows: before the paragraph's separator on its last line, and on a wrapped line after its trailing white space, upstream, so that the caret shows at the end of that line and not at the start of the next.
+- `TextPosition LineStart(TextPosition position)`: The logical start of the line a position is on, as `Home` moves on Windows.
+- `TextPosition MoveVisually(TextPosition from, bool right)`: One caret stop to the left or right on the screen, as an arrow key moves: on a line of one direction the next or previous grapheme boundary (a paragraph separator is one step), on a line that mixes directions the nearest caret position on that side by x, and past the line's last one on that side, a logical step into the neighbouring line.
+- `bool Layout(ITextSystem textSystem, in TextLayoutOptions options)`: Lays out what changed since the last call: shapes the paragraphs whose text, styles or shaping options changed, and breaks lines where the width or the line options changed.
+- `bool TryMoveByDistance(TextPosition from, float x, double distance, out TextPosition to)`: The caret position a distance above or below the caret, nearest to an x, as page movement moves it (the distance a page's height). False, leaving `to` at `from`, where that falls outside the text.
+- `bool TryMoveToLine(TextPosition from, float x, bool down, out TextPosition to)`: The caret position on the line above or below, nearest to an x: the goal an editor keeps while the caret moves up and down, so that it comes back to its column after a shorter line. False, leaving `to` at `from`, above the first line or below the last, where each convention decides (the Mac goes to the text's start or end, Windows stays).
+- `double ParagraphTop(int index)`: Where a paragraph's first line starts, in double precision; see `TextLayout.TotalHeight`.
+- `float LineLeft(ParagraphLayout paragraph, in LayoutLine line)`: The x of a line's left end after alignment within `TextLayout.AlignWidth`.
+- `int GetRangeRects(int start, int end, Span<Rect> rects, double originY = 0)`: The rectangles that cover a whole-text range, line by line, in layout coordinates: a selection's highlight. A line of both directions gives a rectangle for each stretch of the range on it, left to right. A range that takes a paragraph's separator covers a sliver past the paragraph's end, on its end side, as selections show.
+- `int ParagraphAtY(double y)`: The paragraph whose lines span a y position (clamped to the first and last).
+- `int ParagraphOf(int index)`: The paragraph holding a whole-text index (a separator belongs to the paragraph it ends), among those laid out.
+- `int ParagraphStart(int index)`: A paragraph's first character, in whole-text indices (the source's).
+- `void EditParagraphs(int index, int removed, int inserted, int localStart)`: An edit replaced paragraphs `index` to `index` + `removed` with `inserted` new ones, the first of which starts where the old first did and has the same text and styles before `localStart`: typing, or a deletion, in one paragraph. That paragraph keeps its layout and lays out again only what the edit can have changed (see `Typography.ParagraphLayout`); the others are laid out anew, and the paragraphs outside the edit keep theirs.
+- `void InvalidateAll()`: The whole text changed.
+- `void InvalidateParagraph(int index)`: One paragraph's text or styles changed.
+- `void Paint(PaintContext context, Point origin, Color color, int start = 0, int end = 2147483647, double originY = 0)`: Draws the glyphs of a range of the text in one colour: the whole text, or the part in view, or one colour of a text coloured by range (a code editor's tokens), which is painted range by range without laying out again. A glyph is drawn when the character its cluster starts with is in the range. Colour glyphs (emoji) keep their own colours.
+- `void PaintComposition(PaintContext context, Point origin, int start, int length, ReadOnlySpan<CompositionClause> clauses, Color color, double originY = 0)`: Underlines an input method's composition as the systems do: a thin line under each clause with a gap between clauses, and a thick one under the clause being converted (`CompositionClause.IsTarget`); a thin line under the whole composition when the input method gives no clauses.
+- `void PaintSelectedText(PaintContext context, Point origin, int start, int end, Color color, double originY = 0)`: Draws the selected glyphs again in the selected text's colour, over the text painted by `TextLayout.Paint`: clipped to the selection, so that a ligature or a cluster the selection cuts changes colour where the highlight is. Colour glyphs keep their colours and are not drawn again.
+- `void PaintSelectionBackground(PaintContext context, Point origin, int start, int end, Color color, double originY = 0)`: Fills a selection's highlight: the rectangles of `TextLayout.GetRangeRects`, and a sliver past the end of each paragraph whose separator the range takes. Paint it before the text.
+- `void ReplaceParagraphs(int index, int removed, int inserted)`: Paragraphs `index` to `index` + `removed` were replaced by `inserted` new ones; the layouts of the others are kept.
+- `void SetSource(TextSource source)`: Replaces the source and drops every paragraph's layout.
+- `void SetViewRange(double top, double bottom)`: With lazy shaping, the vertical range (in layout coordinates) that `TextLayout.Layout` shapes and breaks, beyond which paragraphs keep an estimated height until they are needed. Ignored otherwise.
+- `void UseJustification()`: Makes `TextAlignment.Justify` stretch wrapped lines to the width. Only code that justifies calls it, so that other programs carry none of justification's code.
+- `void UseLazyShaping()`: Shapes paragraphs only as they are needed, for a large document in a text area: those in the view range (`TextLayout.SetViewRange`) at each `TextLayout.Layout`, and any other as soon as it is asked for (`TextLayout.Paragraph`: the caret's, one a selection or a movement reaches). The rest count at an estimated height, so that opening a document of a million lines shapes a screenful, and paragraph tops are prefix sums (`Typography.PrefixIndex`) that an edit updates in O(log n).
+
+
+## TextLayoutOptions
+
+`readonly struct TextLayoutOptions : IEquatable<TextLayoutOptions>`
+
+What a `Typography.TextLayout` lays its text out with besides the text and its styles: the font of text no span covers, the direction, and how lines are broken.
+
+**Constructors**
+
+- `TextLayoutOptions(FontId font, float size)`: Creates options for text in a font and size, unwrapped, left to right where the text does not say.
+
+**Properties**
+
+- `FontFeatures? Features { get; init; }`: The OpenType feature settings of text no style span covers, or null.
+- `FontId Font { get; init; }`: The font of text no style span covers.
+- `TextDirection Direction { get; init; }`: How each paragraph's base direction is chosen; `TextDirection.Auto` by default.
+- `TextWrapping Wrapping { get; init; }`: How lines are broken when they are wider than `TextLayoutOptions.MaxWidth`; `TextWrapping.NoWrap` by default.
+- `bool Ellipsis { get; init; }`: Whether a line cut short by `TextLayoutOptions.MaxLines` or `TextLayoutOptions.MaxWidth` unwrapped ends with an ellipsis.
+- `bool IsRightToLeft { get; init; }`: Whether the surface the text is in is laid out right to left: the direction `TextDirection.Auto` falls back to and `TextDirection.Inherit` takes, and the side `TextLayout.Alignment` starts from (`Node.IsRightToLeft`).
+- `float LetterSpacing { get; init; }`: The letter spacing of text no style span covers, in logical pixels.
+- `float LineHeight { get; init; }`: The height of every line, in logical pixels, or NaN (the default) for each line's own ascent and descent.
+- `float MaxWidth { get; init; }`: The width lines are broken to fit, or infinity (the default) for none.
+- `float PixelScale { get; init; }`: The device pixels per logical pixel (`WindowHost.Scale`), to whose grid each line's extent above and below its baseline is rounded so that baselines land on whole device pixels; zero (the default) for none.
+- `float Size { get; init; }`: The size of text no style span covers, in logical pixels.
+- `float TabWidth { get; init; }`: The distance between tab stops, in logical pixels, or NaN (the default) for four times the paragraph's first font size.
+- `int MaxLines { get; init; }`: The most lines laid out, across paragraphs; zero (the default) for no limit. Ignored by lazy shaping.
+- `int Style { get; init; }`: The style index of text no style span covers (`VisualRun.Style`).
+- `string? Language { get; init; }`: The language of the text, a BCP 47 tag, for the shaper's language-specific forms; null for none.
+
+**Methods**
+
+- `bool Equals(TextLayoutOptions other)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(TextLayoutOptions left, TextLayoutOptions right)`: Whether two sets of options lay text out differently.
+- `static bool operator ==(TextLayoutOptions left, TextLayoutOptions right)`: Whether two sets of options lay text out alike.
+
+
+## TextPosition
+
+`readonly struct TextPosition : IEquatable<TextPosition>`
+
+A caret's place in a laid-out text: an index in whole-text UTF-16 code units, and the side it belongs to at a wrap (`Typography.TextAffinity`), as `NSTextSelection`'s affinity and Flutter's `TextPosition` carry it.
+
+**Constructors**
+
+- `TextPosition(int index, TextAffinity affinity = TextAffinity.Downstream)`: A caret's place in a laid-out text: an index in whole-text UTF-16 code units, and the side it belongs to at a wrap (`Typography.TextAffinity`), as `NSTextSelection`'s affinity and Flutter's `TextPosition` carry it.
+
+**Properties**
+
+- `TextAffinity Affinity { get; }`: The side the position belongs to where its index ends one line and starts the next.
+- `bool IsUpstream { get; }`: Whether the position belongs with the character before it (`TextAffinity.Upstream`).
+- `int Index { get; }`: The index, in whole-text UTF-16 code units.
+
+**Methods**
+
+- `bool Equals(TextPosition other)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+- `override string ToString()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(TextPosition left, TextPosition right)`: Whether two positions differ in index or side.
+- `static bool operator ==(TextPosition left, TextPosition right)`: Whether two positions are the same index on the same side.
+
+
 ## TextSource
 
 `abstract class TextSource`
@@ -479,8 +698,32 @@ A text as paragraphs: where the core's layout, text boundaries and caret movemen
 
 **Methods**
 
-- `abstract ReadOnlySpan<char> ParagraphText(int paragraph)`: A paragraph's text, without its separator, over storage that stays as it is until the text changes.
+- `abstract ReadOnlySpan<char> ParagraphText(int paragraph)`: A paragraph's text, without its separator. The span may be over a buffer the source reuses: it is read before the source is asked for another paragraph.
 - `abstract int ParagraphStart(int paragraph)`: The index of a paragraph's first character in the whole text.
 - `abstract int SeparatorLength(int paragraph)`: The length of the separator after a paragraph: 0 for the last, 2 for CR LF, else 1.
 - `static bool IsSeparator(char c)`: Whether a character separates paragraphs: CR, LF, VT, FF, NEL, LS or PS.
+- `virtual ReadOnlySpan<StyleSpan> ParagraphStyles(int paragraph)`: A paragraph's style spans (fonts, sizes, features and the caller's style indices), relative to the paragraph, sorted and not overlapping; empty (the default) for the layout's own font throughout. Like `TextSource.ParagraphText`, the span may be over a buffer the source reuses, and is read before the source is asked for another paragraph. A change of a paragraph's styles is a change of the paragraph (`TextLayout.InvalidateParagraph`); a change of colour alone need not be a style at all.
 - `virtual int ParagraphOf(int index)`: The paragraph holding a whole-text index; an index at a separator belongs to the paragraph it ends. The default searches `TextSource.ParagraphStart` by halves; a source with an index of its own answers faster.
+
+
+## VisualRun
+
+`struct VisualRun`
+
+A visual run of a line (`ParagraphLayout.RunsOf`): characters of one style and one bidirectional level, with their glyphs (`ParagraphLayout.GlyphsOf`). A line's runs are in visual order, left to right.
+
+**Properties**
+
+- `FontId Font { get; }`: The font the glyphs are in: the span's, or the one fallback found for characters it lacks.
+- `bool IsEllipsis { get; }`: Whether the run is the ellipsis that ends a line cut short.
+- `bool IsObject { get; }`: Whether the run is an inline object's box: no glyphs, its advance the object's width and padding.
+- `bool IsRightToLeft { get; }`: Whether the run goes right to left (its level is odd).
+- `bool IsTab { get; }`: Whether the run is a tab: no glyphs, its advance to the next tab stop.
+- `byte Level { get; }`: The bidirectional embedding level (UAX #9): even for left to right, odd for right to left.
+- `float Size { get; }`: The size the glyphs were shaped at, in logical pixels.
+- `float Width { get; }`: The run's advance.
+- `float X { get; }`: The run's left edge, relative to the line's left end.
+- `int End { get; }`: One past the run's last character.
+- `int Length { get; }`: The number of characters, in UTF-16 code units.
+- `int Start { get; }`: The first character, relative to the paragraph; for an ellipsis, where it stands in for the rest.
+- `int Style { get; }`: The caller's style index (`StyleSpan.Style`), or the layout's own for text no span covers.

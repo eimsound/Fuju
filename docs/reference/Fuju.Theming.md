@@ -21,7 +21,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`StrokeDefinition`](#strokedefinition) | What a border brush token is in one variant: `StrokeToken.Define`. |
 | [`StrokeEdge`](#strokeedge) | Which edge of a `Theming.Stroke` is drawn in its edge colour. |
 | [`StrokeToken`](#stroketoken) | A border brush that each theme defines: a main colour with one edge drawn in another, which is how the Fluent elevation borders are drawn (see `FluentStrokes`). |
-| [`TextStyle`](#textstyle) | An entry of a type ramp: a font, a size and a line height, and optionally the letter spacing, OpenType features and variable axes the entry is set with. |
+| [`TextStyle`](#textstyle) | An entry of a type ramp: a font, a size and a line height, and optionally the letter spacing, OpenType features, variable axes and optical sizing the entry is set with. |
 | [`TextStyleToken`](#textstyletoken) | An entry of the type ramp that each theme defines, such as `FluentTextStyles.Body`. |
 | [`Theme`](#theme) | One set of token values: colours, border brushes, lengths, the type ramp, motion and elevation. Nodes refer to tokens, never to a theme's values, and resolve them when they paint (or, for text metrics, when they are laid out), so changing the theme of a window or a subtree repaints it without rebuilding anything; it lays out again only if a length or the type ramp differs. |
 | [`ThemeBuilder`](#themebuilder) | Collects token changes for `Theme.With`. |
@@ -464,17 +464,18 @@ A border brush that each theme defines: a main colour with one edge drawn in ano
 
 `readonly struct TextStyle : IEquatable<TextStyle>`
 
-An entry of a type ramp: a font, a size and a line height, and optionally the letter spacing, OpenType features and variable axes the entry is set with.
+An entry of a type ramp: a font, a size and a line height, and optionally the letter spacing, OpenType features, variable axes and optical sizing the entry is set with.
 
 **Constructors**
 
-- `TextStyle(FontFamily? Family, float Size, float LineHeight = float.NaN, int Weight = 400, bool Italic = false, float LetterSpacing = 0f, FontFeatures? Features = null, FontVariations? Variations = null)`: Creates a text style.
+- `TextStyle(FontFamily? Family, float Size, float LineHeight = float.NaN, int Weight = 400, bool Italic = false, float LetterSpacing = 0f, FontFeatures? Features = null, FontVariations? Variations = null, OpticalSizing? OpticalSizing = null)`: Creates a text style.
 
 **Properties**
 
 - `FontFamily? Family { get; init; }`: The family list; `null` for the platform's interface font.
 - `FontFeatures? Features { get; init; }`: OpenType feature settings the style adds, or `null` for none.
 - `FontVariations? Variations { get; init; }`: Variable font axis settings the style adds, or `null` for none.
+- `OpticalSizing? OpticalSizing { get; init; }`: Whether a variable font's optical size follows the size, or `null` to leave it to the text (where nothing sets it, it follows). A ramp whose families name fixed optical sizes sets `OpticalSizing.None`.
 - `bool Italic { get; init; }`: Whether the style is italic.
 - `float LetterSpacing { get; init; }`: The space added after each character, in ems (fractions of the font size); zero for none.
 - `float LineHeight { get; init; }`: The height of a line, in logical pixels; `Single.NaN` for the font's own.

@@ -152,7 +152,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`ScrollBarThumb`](#scrollbarthumb) | The draggable part of a `Fuju.ScrollBar`. |
 | [`ScrollViewNode`](#scrollviewnode) | A scrolling container: shows its content through a viewport, clipped to its bounds, and scrolls it vertically, horizontally or both. Created with `UI.ScrollView(content)`. |
 | [`ScrollZoomMode`](#scrollzoommode) | Whether a `Fuju.ScrollViewNode` lets the user zoom its content in and out. |
-| [`Scroller`](#scroller) | The base of scrolling containers: `Fuju.ScrollViewNode` and the lazy list (`Fuju.ListNode`). It owns the scroll offset and extents, reacts to the wheel, the trackpad and the keyboard, and shows scroll bars. |
+| [`Scroller`](#scroller) | The base of scrolling containers: `Fuju.ScrollViewNode`, the lazy list (`Fuju.ListNode`), and a node of your own that shows content it places or draws itself, such as a text editor's lines. It owns the scroll offset and extents, reacts to the wheel, the trackpad, fingers and the keyboard, glides, bounces where the system does, and shows scroll bars. |
 | [`SelectableBehaviour`](#selectablebehaviour) | What a selectable node is, for accessibility and tests: whether it is selected and how to select it. Attached by `.Selectable(...)`, kept in the node's interaction data (`Interaction.Semantics`). |
 | [`SelectionArea`](#selectionarea) | A part of the tree with one text selection across all the text in it (`.SelectionArea()`), or a text node that is a selection of its own (`.Selectable()`): what code and tests use to read, change and copy the selection. |
 | [`SelectionAreaMode`](#selectionareamode) | How a selection area (`.SelectionArea(mode)`) stands to an area around it. |
@@ -2095,6 +2095,7 @@ None that is public or protected.
 - `int LastVisibleIndex { get; }`: The index of the last item visible in the viewport, as of the last layout, or -1 when the list is empty. Tracked. With `ListNode.FirstVisibleIndex` it is the visible range: what a screen reader announces as the rows on screen, or what an application loads data for.
 - `int PinnedHeaderIndex { get; }`: The source index of the section header currently pinned at the start edge of the viewport, as of the last layout, or -1 if none. Tracked.
 - `protected override SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
+- `protected sealed override bool KnowsExtents { get; }`: (Inherited documentation.)
 
 **Methods**
 
@@ -2103,6 +2104,10 @@ None that is public or protected.
 - `protected override void DescribeSemantics(SemanticsBuilder semantics)`: (Inherited documentation.)
 - `protected override void OnUnmount()`: (Inherited documentation.)
 - `protected override void PaintChildren(PaintContext context)`: (Inherited documentation.)
+- `protected sealed override bool CanScroll(bool vertical, bool forward)`: (Inherited documentation.)
+- `protected sealed override void RevealCore(Node descendant, ScrollAlignment alignment)`: (Inherited documentation.)
+- `protected sealed override void ScrollByCore(float dx, float dy)`: (Inherited documentation.)
+- `protected sealed override void ScrollToCore(Point offset)`: (Inherited documentation.)
 - `void ScrollToIndex(int index, ScrollAlignment alignment = ScrollAlignment.Start)`: Scrolls so that an item is visible, aligned as asked, at the next layout.
 
 
@@ -3609,6 +3614,8 @@ None that is public or protected.
 - `protected override Node? HitTestChildren(float lx, float ly)`: (Inherited documentation.)
 - `protected override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)`: (Inherited documentation.)
 - `protected override void PaintChildren(PaintContext context)`: (Inherited documentation.)
+- `protected sealed override void RevealCore(Node descendant, ScrollAlignment alignment)`: (Inherited documentation.)
+- `protected sealed override void ScrollToCore(Point offset)`: (Inherited documentation.)
 - `void ChangeZoom(float factor, Point? focalPoint = null)`: Sets `ScrollViewNode.ZoomFactor` clamped to `ScrollViewNode.MinZoomFactor`..`ScrollViewNode.MaxZoomFactor`, keeping the content under `focalPoint` (in viewport coordinates, or the viewport centre when `null`) stationary.
 - `void ResetZoom()`: Resets `ScrollViewNode.ZoomFactor` to `1`.
 
@@ -3629,11 +3636,11 @@ Whether a `Fuju.ScrollViewNode` lets the user zoom its content in and out.
 
 `abstract class Scroller : Node, IAnimator`
 
-The base of scrolling containers: `Fuju.ScrollViewNode` and the lazy list (`Fuju.ListNode`). It owns the scroll offset and extents, reacts to the wheel, the trackpad and the keyboard, and shows scroll bars.
+The base of scrolling containers: `Fuju.ScrollViewNode`, the lazy list (`Fuju.ListNode`), and a node of your own that shows content it places or draws itself, such as a text editor's lines. It owns the scroll offset and extents, reacts to the wheel, the trackpad, fingers and the keyboard, glides, bounces where the system does, and shows scroll bars.
 
 **Constructors**
 
-None that is public or protected.
+- `protected Scroller(ScrollAxes axes)`: Creates a scroller along some axes; the subclass adds its content, then the bars (`Scroller.AddBars`).
 
 **Fields**
 
@@ -3652,13 +3659,24 @@ None that is public or protected.
 - `bool IsScrollAnimating { get; }`: Whether an animated scroll is in progress.
 - `bool ShowsScrollBars { get; set; }`: Whether scroll bars are shown while the content overflows. On by default.
 - `protected override SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
+- `protected virtual bool KnowsExtents { get; }`: Whether the recorded content size is exact, so that a glide's end can be tested against the edges; false for content whose size is an estimate (a lazy list), whose glides run until `Scroller.CanScroll` stops them.
 - `static Easing SmoothScrollEasing { get; }`: The curve of a programmatic animated scroll (cubic ease-out; discrete wheel notches use `IPlatform.WheelScrollProfile`).
 
 **Methods**
 
+- `protected abstract void RevealCore(Node descendant, ScrollAlignment alignment)`: Scrolls so that a descendant node is visible, aligned as asked (`Scroller.ScrollIntoView`, `Scroller.BringIntoView`, focus moving onto it); `Scroller.RevealOffset` computes the offset along an axis. A scroller whose content is drawn, not nodes, reveals what it draws its own way and does nothing here.
+- `protected abstract void ScrollToCore(Point offset)`: Moves the content to an offset already restricted to the axes the container scrolls (a thumb dragged, `Home` and `End`, `Scroller.ScrollTo`), clamping it to the content, and records the result with `Scroller.SetMetrics`.
+- `protected float BesideSpace(ScrollBar? bar)`: The space a bar beside the content takes across its axis (the bar and its margin on both sides), when the window's setting is `ScrollBarMode.AlwaysBeside` and the container shows that bar; else zero. A container gives this space to the bar, at the end edge or the bottom, while its content overflows.
 - `protected override void DescribeSemantics(SemanticsBuilder semantics)`: (Inherited documentation.)
 - `protected override void OnUnmount()`: (Inherited documentation.)
 - `protected sealed override TextLine GetFirstLine()`: None: what is in view moves as it scrolls, so a scrolling container has no line for others to align by.
+- `protected static float RevealOffset(float start, float length, float offset, float viewport, ScrollAlignment alignment)`: The scroll position that reveals a span of content along one axis.
+- `protected virtual bool CanScroll(bool vertical, bool forward)`: Whether the container can move along an axis in a direction: where it cannot, a wheel turn or a key goes on to the container around it. The default compares the recorded offset with the recorded extents.
+- `protected virtual void ScrollByCore(float dx, float dy)`: Moves the content by an amount (the wheel, a glide's step, a finger, an arrow key): what keeps an exact position of its own adds the amount to it, so that a long document moves by the pixel wherever it is. The default moves to the recorded offset plus the amount (`Scroller.ScrollToCore`).
+- `protected void AddBars()`: Appends the scroll bars; subclasses call it once, after adding their first content, so that the bars are above it.
+- `protected void LayoutBars(LayoutPass pass, Size box, bool besideVertical = false, bool besideHorizontal = false)`: Measures and places the scroll bars over a box of the container's full size, and applies the window's scroll-bar setting to them. A bar whose space the container keeps (`besideVertical`, `besideHorizontal`) is shown even if the content has come to fit. Call it in every layout, after `Scroller.SetMetrics`.
+- `protected void SetMetrics(Point offset, Size viewport, Size content)`: Records the metrics of a layout or a scroll, notifying what reads them (`Scroller.ScrollOffset`, `Scroller.ViewportSize`, `Scroller.ContentSize`), and moves the thumbs. Bars are laid out again when the extents change.
+- `protected void StopScrollAnimation()`: Stops a glide, a wheel's glide or a fling where it is: a direct scroll, a drag or a gesture takes over, or the content was replaced.
 - `static TimeSpan SmoothScrollDuration(float distance)`: How long a glide over a distance takes: WinUI's `ScrollPresenter` default for an animated scroll, 5 ms per pixel, at least 50 ms and at most one second. A retarget starts a glide again from the current position, timed by the distance left.
 - `static void BringIntoView(Node node, ScrollAlignment alignment = ScrollAlignment.Nearest)`: Scrolls every scrolling container around a node, innermost first, so that the node is visible. This is what keyboard focus moving onto a node should call (see the remarks on focus in the lazy list).
 - `void ScrollBy(float dx, float dy)`: Scrolls by an amount, clamped to the content: positive x towards the end edge, positive y down.
