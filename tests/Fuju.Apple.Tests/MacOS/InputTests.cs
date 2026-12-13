@@ -26,6 +26,8 @@ public sealed unsafe partial class InputTests
         public readonly List<KeyEvent> Keys = [];
         public readonly List<string> Text = [];
         public readonly List<ScrollEvent> Scrolls = [];
+        public readonly List<PinchEvent> Pinches = [];
+        public void OnPinch(in PinchEvent e) => Pinches.Add(e);
         public Func<KeyEvent, bool>? Handle;
 
         public void OnFrame(TimeSpan timestamp)
@@ -353,6 +355,52 @@ public sealed unsafe partial class InputTests
         nint ev = Msg.Id(ObjC.Class("NSEvent"u8), ObjC.Sel("eventWithCGEvent:"u8), cgEvent);
         CFRelease(cgEvent);
         Send(window, "scrollWheel:"u8, ev);
+    }
+
+    [LibraryImport(Libraries.CoreGraphics)]
+    private static partial nint CGEventCreate(nint source);
+    [LibraryImport(Libraries.CoreGraphics)]
+    private static partial void CGEventSetType(nint ev, uint type);
+    [LibraryImport(Libraries.CoreGraphics)]
+    private static partial void CGEventSetDoubleValueField(nint ev, uint field, double value);
+
+    // A gesture event as the window server makes it: an event of the gesture type whose fields say which gesture, its
+    // phase and its step (the magnification, or the degrees turned).
+    private static void Gesture(MacWindow window, bool rotate, long phase, double value)
+    {
+        nint cgEvent = CGEventCreate(0);
+        CGEventSetType(cgEvent, 29);
+        CGEventSetIntegerValueField(cgEvent, 110, rotate ? 5 : 8);
+        CGEventSetIntegerValueField(cgEvent, 132, phase);
+        CGEventSetDoubleValueField(cgEvent, 113, value);
+        nint ev = Msg.Id(ObjC.Class("NSEvent"u8), ObjC.Sel("eventWithCGEvent:"u8), cgEvent);
+        CFRelease(cgEvent);
+        Send(window, rotate ? "rotateWithEvent:"u8 : "magnifyWithEvent:"u8, ev);
+    }
+
+    [TestMethod]
+    public void MagnifyingAndRotatingAtOnceIsOnePinch()
+    {
+        Recorder events = WithWindow((window, _) =>
+        {
+            Gesture(window, rotate: false, phase: 1, 0);
+            Gesture(window, rotate: true, phase: 1, 0);
+            Gesture(window, rotate: false, phase: 2, 0.1);
+            Gesture(window, rotate: true, phase: 2, 10); // Counterclockwise, in degrees.
+            Gesture(window, rotate: false, phase: 4, 0);
+            Gesture(window, rotate: true, phase: 2, 5);
+            Gesture(window, rotate: true, phase: 4, 0);
+        });
+
+        CollectionAssert.AreEqual(
+            new[] { Fuju.Input.PinchPhase.Started, Fuju.Input.PinchPhase.Changed, Fuju.Input.PinchPhase.Changed, Fuju.Input.PinchPhase.Changed, Fuju.Input.PinchPhase.Ended },
+            events.Pinches.ConvertAll(e => e.Phase).ToArray(), "it starts with the first to begin and ends with the last to end");
+        Assert.AreEqual(1.1f, events.Pinches[1].Scale, 0.0001f);
+        Assert.AreEqual(0, events.Pinches[1].Rotation);
+        Assert.AreEqual(1.1f, events.Pinches[2].Scale, 0.0001f);
+        Assert.AreEqual(-10 * MathF.PI / 180, events.Pinches[2].Rotation, 0.0001f);
+        Assert.AreEqual(1.1f, events.Pinches[4].Scale, 0.0001f);
+        Assert.AreEqual(-15 * MathF.PI / 180, events.Pinches[4].Rotation, 0.0001f, "clockwise, in radians");
     }
 
     [TestMethod]
