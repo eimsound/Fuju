@@ -170,6 +170,7 @@ public sealed partial class PipsPagerNode : Layout
     private int _windowStart;
     private int _visibleCount;
     private bool _pipFocusMovePending;
+    private bool _pressed;
 
     internal PipsPagerNode(
         Func<int> numberOfPages,
@@ -379,13 +380,20 @@ public sealed partial class PipsPagerNode : Layout
     // PipsPager.cpp: the buttons are visible while "m_isPointerOver || m_isFocused"; OnPointerEntered sets the first for
     // any kind of pointer, so a finger's press does, and OnPointerExited keeps it for a pointer that is still within the
     // pager's bounds, which is where a finger that lifts is: the buttons stay for the next tap. OnPointerCanceled clears
-    // it. The second is focus the keyboard brought (OnGotFocus tests for FocusState::Keyboard).
+    // it. The second is focus that a pointer did not bring (OnGotFocus tests "btn.FocusState() != FocusState::Pointer"),
+    // which here is focus shown as the keyboard's.
     //
     // Ours: a finger tells the window nothing after it lifts, so what ends its turn is the focus its tap gave the pager
-    // moving out of it, or a mouse or pen coming over the pager and leaving.
+    // moving out of it, a press that ends without having given it focus (the finger went on to pan what is around the
+    // pager), or a mouse or pen coming over the pager and leaving.
     private void OnHoverStateChanged()
     {
-        bool hovered = GetInteraction() is { IsHovered: true };
+        var interaction = GetInteraction();
+        bool pressed = interaction is { IsPressed: true };
+        if (_pressed && !pressed && !(WindowHost?.FocusedNode is { } focused && IsAncestorOrSelf(focused)))
+            _touched.Value = false;
+        _pressed = pressed;
+        bool hovered = interaction is { IsHovered: true };
         if (!hovered && _pointerOver.Peek())
             _touched.Value = false;
         _pointerOver.Value = hovered;

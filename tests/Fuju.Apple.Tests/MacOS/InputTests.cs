@@ -364,8 +364,10 @@ public sealed unsafe partial class InputTests
     [LibraryImport(Libraries.CoreGraphics)]
     private static partial void CGEventSetDoubleValueField(nint ev, uint field, double value);
 
-    // A gesture event as the window server makes it: an event of the gesture type whose fields say which gesture, its
-    // phase and its step (the magnification, or the degrees turned).
+    // A gesture event as the window server makes it: an event of the gesture type (29) whose fields say which gesture
+    // (110: 8 magnifies, 5 rotates), its phase (132) and its step (113: the magnification, or the degrees turned). Core
+    // Graphics declares none of these; AppKit reads such an event back as a magnify or a rotate event with that phase
+    // and value, which is what the window is given.
     private static void Gesture(MacWindow window, bool rotate, long phase, double value)
     {
         nint cgEvent = CGEventCreate(0);
