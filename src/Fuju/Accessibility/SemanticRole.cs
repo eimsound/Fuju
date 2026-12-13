@@ -2,9 +2,11 @@ namespace Fuju.Accessibility;
 
 /// <summary>
 /// What an element of the semantic tree is to assistive technologies: the role a screen reader announces and the
-/// operations it offers. The set follows AccessKit's roles (and through them ARIA's), which each platform maps to
-/// its own (NSAccessibility roles on macOS, UI Automation control types on Windows, AT-SPI roles on Linux, ARIA
-/// roles on the web); the numbering is Fuju's own.
+/// operations it offers. The set holds WAI-ARIA 1.2's roles, the graphics roles of the WAI-ARIA Graphics Module, and
+/// the few that systems have beyond them (a title bar, a terminal, video and audio), which each platform maps to its own
+/// (UI Automation control types on Windows, NSAccessibility roles and subroles on macOS, AT-SPI roles on Linux,
+/// Android's class names, UIKit's traits on iOS, ARIA roles on the web); the numbering is Fuju's own. The mapping
+/// table is in the architecture document (<c>docs/architecture/accessibility.md</c>).
 /// </summary>
 /// <remarks>
 /// A node gets a role from the behaviour that makes it a control (<c>.Clickable</c> makes a button,
@@ -210,4 +212,120 @@ public enum SemanticRole : byte
 
     /// <summary>A run of text inside a text field or selectable text, one per line; created by the framework for text navigation, not for <c>.Role(...)</c>.</summary>
     TextRun,
+
+    // ---- Landmarks: the regions a screen reader lists and jumps between ----
+
+    /// <summary>The window's header: its name, logo or search, at the top of every screen (ARIA's <c>banner</c>).</summary>
+    Banner,
+
+    /// <summary>The window's footer: information about the content, such as copyrights and links (ARIA's <c>contentinfo</c>).</summary>
+    ContentInfo,
+
+    /// <summary>A part that supports the main content but is meaningful apart from it, such as a side panel (ARIA's <c>complementary</c>).</summary>
+    Complementary,
+
+    /// <summary>The region that holds a search: its field and its options (ARIA's <c>search</c> landmark; a search field itself is <see cref="SearchInput"/>).</summary>
+    Search,
+
+    // ---- Document structure ----
+
+    /// <summary>A self-contained composition: a message, a post, a card that stands on its own.</summary>
+    Article,
+
+    /// <summary>A scrolling list of articles that loads more as it is read (ARIA's <c>feed</c>).</summary>
+    Feed,
+
+    /// <summary>Content that is referred to as a unit: an illustration, a chart with its caption, a code listing.</summary>
+    Figure,
+
+    /// <summary>The caption of a <see cref="Figure"/> or a <see cref="Table"/>.</summary>
+    Caption,
+
+    /// <summary>A quotation from another source.</summary>
+    Blockquote,
+
+    /// <summary>Computer code within text.</summary>
+    Code,
+
+    /// <summary>Text that is stressed (ARIA's <c>emphasis</c>).</summary>
+    Emphasis,
+
+    /// <summary>Text that is important (ARIA's <c>strong</c>).</summary>
+    Strong,
+
+    /// <summary>Text marked as relevant, as a search highlights its matches (ARIA's <c>mark</c>).</summary>
+    Mark,
+
+    /// <summary>Text that was removed, in a document that shows its changes (ARIA's <c>deletion</c>).</summary>
+    Deletion,
+
+    /// <summary>Text that was added, in a document that shows its changes (ARIA's <c>insertion</c>).</summary>
+    Insertion,
+
+    /// <summary>A proposed change: an <see cref="Insertion"/> and a <see cref="Deletion"/> together (ARIA's <c>suggestion</c>).</summary>
+    Suggestion,
+
+    /// <summary>A comment on content, as a review leaves beside a document (ARIA's <c>comment</c>).</summary>
+    Comment,
+
+    /// <summary>A note that adds to the main content: a tip, a remark.</summary>
+    Note,
+
+    /// <summary>A word or phrase that a <see cref="Definition"/> explains.</summary>
+    Term,
+
+    /// <summary>The definition of a <see cref="Term"/>.</summary>
+    Definition,
+
+    /// <summary>A date or a time.</summary>
+    Time,
+
+    /// <summary>A mathematical expression.</summary>
+    Math,
+
+    /// <summary>A group of rows of a table or grid: its header, its body or its footer (ARIA's <c>rowgroup</c>).</summary>
+    RowGroup,
+
+    // ---- Live regions with a meaning of their own (each is announced without a <c>.LiveRegion</c>) ----
+
+    /// <summary>A log: new entries are added in order and announced politely, as a chat's messages or a build's output.</summary>
+    Log,
+
+    /// <summary>A clock or a countdown whose changes are not announced.</summary>
+    Timer,
+
+    /// <summary>Information that changes on its own and is not important, as a ticker's; its changes are not announced.</summary>
+    Marquee,
+
+    // ---- Graphics (WAI-ARIA Graphics Module): charts, maps, diagrams ----
+
+    /// <summary>
+    /// A graphic whose parts have meanings of their own and can be explored one by one: a chart, a map, a diagram (ARIA's
+    /// <c>graphics-document</c>). Give it a <see cref="SemanticsBuilder.RoleDescription"/> ("bar chart", "map") so that
+    /// screen readers say what kind of graphic it is.
+    /// </summary>
+    GraphicsDocument,
+
+    /// <summary>A part of a <see cref="GraphicsDocument"/> made of other parts: a chart's series, a map's layer (ARIA's <c>graphics-object</c>).</summary>
+    GraphicsObject,
+
+    /// <summary>One mark of a <see cref="GraphicsDocument"/> with a meaning of its own: a data point, a marker on a map (ARIA's <c>graphics-symbol</c>).</summary>
+    GraphicsSymbol,
+
+    // ---- Applications and media ----
+
+    /// <summary>A region that handles its own keys, which screen readers pass to it instead of using them to read (ARIA's <c>application</c>).</summary>
+    Application,
+
+    /// <summary>A terminal: text a program writes and keys it reads.</summary>
+    Terminal,
+
+    /// <summary>A window's title bar, drawn by the application (UI Automation's title bar).</summary>
+    TitleBar,
+
+    /// <summary>Moving pictures: a video, a camera's preview.</summary>
+    Video,
+
+    /// <summary>Sound without pictures, with its controls.</summary>
+    Audio,
 }

@@ -49,6 +49,7 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
     private readonly List<SemanticRecord> _pending = [];
     private readonly Stack<List<Node>> _nodeLists = new();
     private readonly Stack<List<SemanticRecord>> _recordLists = new();
+    private readonly Stack<List<ulong>> _keyLists = new();
     private readonly SemanticsBuilder _builder = new();
     private readonly Dictionary<Node, (float X, float Y, float Scale)> _transformed = [];
     private IPlatformAccessibility? _platform;
@@ -256,6 +257,30 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
     /// <summary>Something <paramref name="node"/> exposes changed that its computation cannot see (text, an image's source).</summary>
     internal void OnPropertiesChanged(Node node) => Mark(Element(node), SemanticDirt.Properties);
 
+    /// <summary>The application said that something <paramref name="node"/> exposes changed (<see cref="Node.InvalidateSemantics"/>): its element and its items.</summary>
+    internal void OnInvalidated(Node node)
+    {
+        OnPropertiesChanged(node);
+        if (node.SemanticRecord is { Items: not null })
+            OnItemsChanged(node);
+    }
+
+    /// <summary><paramref name="node"/>'s items changed: they are listed and described again, and the focus may have moved among them.</summary>
+    internal void OnItemsChanged(Node node)
+    {
+        if (Find(node) is not { } record)
+            return;
+        Mark(record, SemanticDirt.Children);
+        if (record.Items is { } items)
+        {
+            foreach (SemanticRecord item in items.Values)
+                Mark(item, SemanticDirt.Properties | SemanticDirt.Children);
+        }
+
+        if (_host.KeyboardHost.FocusedNode == node)
+            _focusChanged = true;
+    }
+
     /// <summary>The application changed <paramref name="node"/>'s accessibility data.</summary>
     internal void OnSemanticsDataChanged(Node node)
     {
@@ -278,6 +303,13 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
                 // its container reports (a table's rows) may have changed even when the same items exist.
                 MarkChildren(record, SemanticDirt.Properties);
                 Mark(record.Parent, SemanticDirt.Properties);
+            }
+
+            // Items are placed by the node's layout, which a describer need not read as tracked state.
+            if (record.Items is { } items)
+            {
+                foreach (SemanticRecord item in items.Values)
+                    Mark(item, SemanticDirt.Properties);
             }
         }
         else
@@ -530,7 +562,12 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
     private SemanticRecord? FocusTarget()
     {
         WindowHost keyboard = _host.KeyboardHost;
-        return ElementAt(keyboard.FocusedNode) ?? _root;
+        SemanticRecord? focused = ElementAt(keyboard.FocusedNode);
+        // The item the focused node says has the focus among its items (a chart's current point).
+        if (focused is { Items: { } items, Node: { } node } && node == keyboard.FocusedNode && node.SemanticItems is { FocusedItem: not 0 and var key } &&
+            items.TryGetValue(key, out SemanticRecord? item) && !item.Dropped)
+            return item;
+        return focused ?? _root;
     }
 
     /// <summary>The identifier of the focused element, as it is to be sent.</summary>
@@ -578,15 +615,28 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
 
     // ---- Building ----
 
-    private SemanticRecord CreateRecord(Node? node, SemanticRecord? parent, SemanticRecordKind kind)
+    private SemanticRecord CreateRecord(Node? node, SemanticRecord? parent, SemanticRecordKind kind, Node? itemOwner = null, ulong itemKey = 0,
+        SemanticRecord? itemHost = null)
     {
-        var record = new SemanticRecord(++_nextId, node, kind) { Parent = parent };
+        var record = new SemanticRecord(++_nextId, node, kind) { Parent = parent, ItemOwner = itemOwner, ItemKey = itemKey, ItemHost = itemHost };
         _records.Add(record.Id, record);
         if (node is not null)
         {
             node.SemanticRecord = record;
             OnPropertiesChangedIfElement(node.SemanticStandIn); // A control that became an element takes its identifier back.
-            WindowHost host = node.Host ?? _host;
+
+            // An element that relates to a node which only now has an element (or holds one) is sent again, since a
+            // relation is written only to an element already sent.
+            for (int i = 0; i < _related.Count; i++)
+            {
+                if (!_related[i].Dropped)
+                    MarkPending(_related[i]);
+            }
+        }
+
+        if ((node ?? itemOwner) is { } described)
+        {
+            WindowHost host = described.Host ?? _host;
             Scope.Activation activation = host.RootScope.Enter();
             try
             {
@@ -633,6 +683,25 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
             properties.Role = SemanticRole.Window;
             properties.Name = _host.Title;
         }
+        else if (record.Kind == SemanticRecordKind.Item)
+        {
+            if (record.ItemOwner is not { } owner || owner.SemanticItems is not { } items)
+                return;
+            _builder.Begin(owner, properties);
+            items.Describe(record.ItemKey, _builder);
+            if (!owner.IsEffectivelyEnabled)
+                properties.Flags |= SemanticFlags.Disabled;
+            if (properties.Role == SemanticRole.None)
+                properties.Role = properties.Name is not null ? SemanticRole.Group : SemanticRole.GenericContainer;
+            Rect bounds = items.GetBounds(record.ItemKey);
+            if (bounds != record.ItemBounds)
+            {
+                record.ItemBounds = bounds;
+                UpdateGeometry(record);
+                for (int i = 0; i < record.ChildCount; i++)
+                    UpdateGeometry(record.Children[i]); // Its items are placed relative to it.
+            }
+        }
         else if (node is not null)
         {
             _builder.Begin(node, properties);
@@ -648,6 +717,14 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
 
             if (properties.Name is null && FoldsContent(properties.Role))
                 properties.Name = TextContent(node);
+            // The live regions ARIA's roles imply, so that their changes are announced on every system.
+            if (properties.Live == LiveRegion.Off)
+                properties.Live = properties.Role switch
+                {
+                    SemanticRole.Alert => LiveRegion.Assertive,
+                    SemanticRole.Status or SemanticRole.Log => LiveRegion.Polite,
+                    _ => LiveRegion.Off,
+                };
         }
         else
         {
@@ -692,7 +769,7 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
                 // The description of an element described by this one is sent resolved: send it again.
                 for (int i = 0; i < _related.Count; i++)
                 {
-                    if (_related[i].Properties.DescribedBy == node)
+                    if (_related[i].Properties.Relates(SemanticRelation.DescribedBy, node))
                         MarkPending(_related[i]);
                 }
             }
@@ -744,7 +821,7 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
             properties.Actions |= SemanticActions.Focus;
 
         node.SemanticsDataOrNull?.Apply(builder);
-        if (properties.Name is null && properties.LabelledBy is null && interaction?.Semantics is Node owner && owner != node &&
+        if (properties.Name is null && properties.First(SemanticRelation.LabelledBy) is null && interaction?.Semantics is Node owner && owner != node &&
             owner.IsAncestorOrSelf(node) && owner.SemanticsDataOrNull is { } ownerData && IsTextField(properties.Role))
         {
             // A text field that is part of a control (a number box's, whose behaviour the control is) and has no name of
@@ -753,7 +830,7 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
             if (ownerData.HasName)
                 properties.Name = ownerData.Name;
             else
-                properties.LabelledBy = ownerData.LabelledBy;
+                properties.SetRelation(SemanticRelation.LabelledBy, ownerData.Relation(SemanticRelation.LabelledBy));
         }
 
         properties.AuthorId = node.TestIdentifier ?? StoodForIdentifier(node);
@@ -775,9 +852,7 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
     private static bool IsTextField(SemanticRole role) => role is SemanticRole.TextInput or SemanticRole.MultilineTextInput or
         SemanticRole.PasswordInput or SemanticRole.SearchInput or SemanticRole.EditableComboBox or SemanticRole.SpinButton or SemanticRole.NumberInput;
 
-    private static bool HasRelations(SemanticProperties p) =>
-        p.LabelledBy is not null || p.DescribedBy is not null || p.Controls is not null || p.Owns is not null || p.Details is not null ||
-        p.ErrorMessage is not null || p.ActiveDescendant is not null || p.PopupFor is not null;
+    private static bool HasRelations(SemanticProperties p) => p.Relations.Count > 0;
 
     /// <summary>Whether an element of a role takes its name from the text inside it, which is then not exposed separately.</summary>
     internal static bool FoldsContent(SemanticRole role) => role switch
@@ -851,8 +926,8 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
         if (fold && hint is SemanticRole.Label or SemanticRole.Image)
             return false;
         if (node.SemanticsDataOrNull is { } data &&
-            (data.Role != SemanticRole.None || data.HasName || data.HasDescription || data.Describe is not null || data.Live != LiveRegion.Off ||
-             data.CustomActionNames is not null || data.LabelledBy is not null || data.HeadingLevel > 0 || data.Behaviour is not null))
+            (data.Role != SemanticRole.None || data.HasName || data.HasDescription || data.Describe is not null || data.Live != LiveRegion.Off || data.Items is not null ||
+             data.CustomActionNames is not null || data.Relations is not null || data.Current is not null || data.HeadingLevel > 0 || data.Behaviour is not null))
             return true;
         if (node.InteractionState is { } interaction &&
             (interaction.Click is not null || interaction.Semantics is ISemanticBehaviour || interaction.AttachedSemantics is not null ||
@@ -868,7 +943,7 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
     private void UpdateChildren(SemanticRecord record)
     {
         Node? node = record.Node;
-        if (node is null && record.Kind != SemanticRecordKind.Window)
+        if (node is null && record.Kind is not (SemanticRecordKind.Window or SemanticRecordKind.Item))
             return;
         List<Node> nodes = RentNodes();
         List<SemanticRecord> children = RentRecords();
@@ -877,6 +952,10 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
             if (node is not null)
             {
                 Collect(node, record.Folds, nodes);
+            }
+            else if (record.Kind == SemanticRecordKind.Item)
+            {
+                // An item's children are items only.
             }
             else
             {
@@ -906,6 +985,7 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
                 children.Add(existing);
             }
 
+            AppendItems(record, children);
             AppendMadeChildren(record, children);
             if (record.SameChildren(children))
                 return;
@@ -938,13 +1018,64 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
         for (int i = 0; i < record.ChildCount; i++)
         {
             SemanticRecord child = record.Children[i];
-            if (child.Node is null && !child.Dropped)
+            if (child.Node is null && child.Kind != SemanticRecordKind.Item && !child.Dropped)
                 children.Add(child);
         }
 
         if (record == _root && _announcer is { Dropped: false } announcer && !children.Contains(announcer))
             children.Add(announcer);
     }
+
+    /// <summary>Adds the items a node (or an item) lists under its element, making elements for the new ones.</summary>
+    private void AppendItems(SemanticRecord record, List<SemanticRecord> children)
+    {
+        SemanticRecord? host = record.Kind == SemanticRecordKind.Item ? record.ItemHost : record;
+        Node? owner = record.Kind == SemanticRecordKind.Item ? record.ItemOwner : record.Node;
+        if (host is null || owner?.SemanticItems is not { } items)
+            return;
+        items.Attach(owner);
+        List<ulong> keys = RentKeys();
+        try
+        {
+            items.GetChildren(record.Kind == SemanticRecordKind.Item ? record.ItemKey : 0, keys);
+            if (keys.Count == 0)
+                return;
+            Dictionary<ulong, SemanticRecord> known = host.Items ??= [];
+            foreach (ulong key in keys)
+            {
+                if (key == 0)
+                    continue;
+                if (!known.TryGetValue(key, out SemanticRecord? item) || item.Dropped)
+                {
+                    item = CreateRecord(null, record, SemanticRecordKind.Item, owner, key, host);
+                    known[key] = item;
+                    Build(item);
+                }
+                else if (item.Parent != record)
+                {
+                    item.Parent = record; // Moved to another parent item.
+                    UpdateGeometry(item);
+                    MarkPending(item);
+                }
+
+                if (!item.Seen)
+                {
+                    item.Seen = true; // A key listed twice is one element.
+                    children.Add(item);
+                }
+            }
+
+            foreach (SemanticRecord child in children)
+                child.Seen = false;
+        }
+        finally
+        {
+            keys.Clear();
+            _keyLists.Push(keys);
+        }
+    }
+
+    private List<ulong> RentKeys() => _keyLists.TryPop(out List<ulong>? list) ? list : [];
 
     private void MarkChildren(SemanticRecord record, SemanticDirt dirt)
     {
@@ -1015,6 +1146,15 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
         else if (record.Kind == SemanticRecordKind.Window)
         {
             size = _host.Size;
+        }
+        else if (record.Kind == SemanticRecordKind.Item)
+        {
+            // In its owner's coordinates, which are its owner's element's; relative to a parent item's corner.
+            Rect bounds = record.ItemBounds;
+            Point origin = record.Parent is { Kind: SemanticRecordKind.Item } parentItem ? parentItem.ItemBounds.Origin : default;
+            x = bounds.X - origin.X;
+            y = bounds.Y - origin.Y;
+            size = bounds.Size;
         }
         else
         {
@@ -1131,7 +1271,7 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
             for (int i = 0; i < record.ChildCount; i++)
             {
                 SemanticRecord child = record.Children[i];
-                if (child.Node is not null)
+                if (child.Node is not null || child.Kind == SemanticRecordKind.Item)
                     children.Add(child);
                 else if (!child.Seen)
                     Drop(child);
@@ -1171,6 +1311,8 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
         _records.Remove(record.Id);
         if (record == _announcer)
             _announcer = null;
+        if (record.ItemHost?.Items is { } items && items.TryGetValue(record.ItemKey, out SemanticRecord? known) && known == record)
+            items.Remove(record.ItemKey);
 
         // An element that relates to the one that went is sent again, so that AccessKit never holds a dangling relation.
         for (int i = _related.Count - 1; i >= 0; i--)
@@ -1201,21 +1343,47 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
     internal static SemanticRecord? Find(Node node) => node.SemanticRecord is { Dropped: false } record ? record : null;
 
     /// <summary>
-    /// The text a relation's target gives the element that names or describes itself by it (<c>.LabelledBy</c>,
-    /// <c>.DescribedBy</c>), as AccessKit's adapters resolve a label: a label's value (its text), else the target's own
-    /// name; <see langword="null"/> when the target is not an element.
+    /// The element a relation to a node points at: the node's own, or, for a node that is no element (a layout container
+    /// around a label's text), the first element inside it; <see langword="null"/> if there is none.
+    /// </summary>
+    internal static SemanticRecord? RelationElement(Node node)
+    {
+        if (Find(node) is { } own)
+            return own;
+        foreach (Node child in node.Children)
+        {
+            if (RelationElement(child) is { } inner)
+                return inner;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The text the targets of a relation give the element that names or describes itself by them (<c>.LabelledBy</c>,
+    /// <c>.DescribedBy</c>), joined with spaces, as AccessKit's adapters resolve a label: a label's value (its text), else
+    /// the target's own name; <see langword="null"/> when no target is an element with text.
     /// </summary>
     /// <remarks>
     /// AccessKit (accesskit_consumer 0.39, <c>NodeRef::label</c>) resolves <c>labelled_by</c> into the name itself, so
     /// the name is sent as the relation and only <see cref="AccessibleElement.Name"/> resolves it; no adapter reads
     /// <c>described_by</c>, so the description is sent resolved, beside the relation.
     /// </remarks>
-    internal static string? RelationText(Node? target)
+    internal static string? RelationText(SemanticProperties properties, SemanticRelation relation)
     {
-        if (target is null || Find(target) is not { } element)
-            return null;
-        SemanticProperties p = element.Properties;
-        return p.Role == SemanticRole.Label ? p.Value : p.Name;
+        string? result = null;
+        foreach (SemanticRelationTarget entry in properties.Relations)
+        {
+            if (entry.Relation != relation || RelationElement(entry.Target) is not { } element)
+                continue;
+            SemanticProperties p = element.Properties;
+            string? text = p.Role == SemanticRole.Label ? p.Value : p.Name;
+            if (string.IsNullOrEmpty(text))
+                continue;
+            result = result is null ? text : string.Concat(result, " ", text);
+        }
+
+        return result;
     }
 
     /// <summary>
@@ -1234,7 +1402,7 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
             return false;
         // The action runs the element's handlers as the pointer or the keyboard would: in its window (a popup's, for an
         // element in one), so that what they show without naming a node finds it.
-        using WindowHost.HandlingScope handling = ((record.Node ?? record.Parent?.Node)?.Host ?? _host).Handle();
+        using WindowHost.HandlingScope handling = ((record.Node ?? record.ItemOwner ?? record.Parent?.Node)?.Host ?? _host).Handle();
         if (request.Action == SemanticAction.SetTextSelection && (request.AnchorRun != 0 || request.FocusRun != 0))
         {
             // An adapter's positions in text runs, as offsets of the element's text.

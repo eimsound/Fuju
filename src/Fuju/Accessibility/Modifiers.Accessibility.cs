@@ -70,62 +70,72 @@ public static partial class Modifiers
         return node;
     }
 
-    /// <summary>Names the node by another node's text: a text field by the label next to it. A name set with <c>.AccessibleName</c> wins.</summary>
-    public static T LabelledBy<T>(this T node, Node label)
-        where T : Node
-    {
-        ArgumentNullException.ThrowIfNull(label);
-        if (!SemanticTree.IsSupported)
-            return node; // Without accessibility, nothing is kept: the switch is trimmed to a constant.
-        node.SemanticsData.LabelledBy = label;
-        node.OnSemanticsDataChanged();
-        return node;
-    }
+    /// <summary>
+    /// Names the node by other nodes' text, joined in order: a text field by the label next to it. A name set with
+    /// <c>.AccessibleName</c> wins.
+    /// </summary>
+    public static T LabelledBy<T>(this T node, params Node[] labels)
+        where T : Node => node.Relate(SemanticRelation.LabelledBy, labels);
 
-    /// <summary>Describes the node by another node's text (a hint below a field).</summary>
-    public static T DescribedBy<T>(this T node, Node description)
-        where T : Node
-    {
-        ArgumentNullException.ThrowIfNull(description);
-        if (!SemanticTree.IsSupported)
-            return node; // Without accessibility, nothing is kept: the switch is trimmed to a constant.
-        node.SemanticsData.DescribedBy = description;
-        node.OnSemanticsDataChanged();
-        return node;
-    }
+    /// <summary>Describes the node by other nodes' text, joined in order (a hint below a field).</summary>
+    public static T DescribedBy<T>(this T node, params Node[] descriptions)
+        where T : Node => node.Relate(SemanticRelation.DescribedBy, descriptions);
 
-    /// <summary>Says that the node controls another: a tab its panel, a button the region it shows.</summary>
-    public static T Controls<T>(this T node, Node controlled)
-        where T : Node
-    {
-        ArgumentNullException.ThrowIfNull(controlled);
-        if (!SemanticTree.IsSupported)
-            return node; // Without accessibility, nothing is kept: the switch is trimmed to a constant.
-        node.SemanticsData.Controls = controlled;
-        node.OnSemanticsDataChanged();
-        return node;
-    }
+    /// <summary>Says that the node controls others: a tab its panel, a button the region it shows.</summary>
+    public static T Controls<T>(this T node, params Node[] controlled)
+        where T : Node => node.Relate(SemanticRelation.Controls, controlled);
 
-    /// <summary>Says that the node owns another that sits elsewhere in the tree (a menu button the menu in its popup).</summary>
-    public static T Owns<T>(this T node, Node owned)
-        where T : Node
-    {
-        ArgumentNullException.ThrowIfNull(owned);
-        if (!SemanticTree.IsSupported)
-            return node; // Without accessibility, nothing is kept: the switch is trimmed to a constant.
-        node.SemanticsData.Owns = owned;
-        node.OnSemanticsDataChanged();
-        return node;
-    }
+    /// <summary>Says that the node owns others that sit elsewhere in the tree (a menu button the menu in its popup).</summary>
+    public static T Owns<T>(this T node, params Node[] owned)
+        where T : Node => node.Relate(SemanticRelation.Owns, owned);
+
+    /// <summary>Says that other nodes give more about this one: a footnote, a longer explanation, a chart's data table.</summary>
+    public static T Details<T>(this T node, params Node[] details)
+        where T : Node => node.Relate(SemanticRelation.Details, details);
+
+    /// <summary>Says that another node shows what is wrong with this one's value (an error below a field); read when the node is invalid.</summary>
+    public static T ErrorMessage<T>(this T node, Node message)
+        where T : Node => node.Relate(SemanticRelation.ErrorMessage, [message]);
+
+    /// <summary>
+    /// Says that reading goes on at other nodes after this one, where the order to read in is not the order of the tree
+    /// (a column of an article continued elsewhere); a screen reader offers to follow it.
+    /// </summary>
+    public static T FlowsTo<T>(this T node, params Node[] next)
+        where T : Node => node.Relate(SemanticRelation.FlowsTo, next);
 
     /// <summary>Says that the node is the popup of another: a menu of the button that opened it.</summary>
     public static T PopupFor<T>(this T node, Node owner)
+        where T : Node => node.Relate(SemanticRelation.PopupFor, [owner]);
+
+    private static T Relate<T>(this T node, SemanticRelation relation, Node[] targets)
         where T : Node
     {
-        ArgumentNullException.ThrowIfNull(owner);
+        ArgumentNullException.ThrowIfNull(targets);
+        foreach (Node target in targets)
+            ArgumentNullException.ThrowIfNull(target, nameof(targets));
         if (!SemanticTree.IsSupported)
             return node; // Without accessibility, nothing is kept: the switch is trimmed to a constant.
-        node.SemanticsData.PopupFor = owner;
+        node.SemanticsData.SetRelation(relation, targets.Length == 0 ? null : targets);
+        node.OnSemanticsDataChanged();
+        return node;
+    }
+
+    /// <summary>
+    /// Says that the node is the current one among related nodes, and of which kind: the page a navigation shows, the step
+    /// a wizard is at, today in a calendar. <see langword="null"/> takes it back. A selected item of a list or tab strip
+    /// is selected, not current; current is for what has no selection to show it.
+    /// </summary>
+    [Modifier]
+    public static T AccessibleCurrent<T>(this T node, SemanticCurrent? current)
+        where T : Node
+    {
+        if (!SemanticTree.IsSupported)
+            return node; // Without accessibility, nothing is kept: the switch is trimmed to a constant.
+        NodeSemantics data = node.SemanticsData;
+        if (data.Current == current)
+            return node;
+        data.Current = current;
         node.OnSemanticsDataChanged();
         return node;
     }
@@ -219,6 +229,22 @@ public static partial class Modifiers
         if (!SemanticTree.IsSupported)
             return node; // Without accessibility, nothing is kept: the switch is trimmed to a constant.
         node.SemanticsData.Behaviour = behaviour;
+        node.OnSemanticsDataChanged();
+        return node;
+    }
+
+    /// <summary>
+    /// Attaches elements that are not nodes to the node: the parts of what it draws that a user explores one by one (the
+    /// points of a chart drawn on a canvas, the markers of a map). See <see cref="Accessibility.SemanticItems"/>. A node
+    /// has one set of items: attaching another replaces it.
+    /// </summary>
+    public static T SemanticItems<T>(this T node, SemanticItems items)
+        where T : Node
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        if (!SemanticTree.IsSupported)
+            return node; // Without accessibility, nothing is kept: the switch is trimmed to a constant.
+        node.SemanticsData.Items = items;
         node.OnSemanticsDataChanged();
         return node;
     }

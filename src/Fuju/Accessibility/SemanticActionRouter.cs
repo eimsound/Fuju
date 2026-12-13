@@ -9,6 +9,8 @@ internal static class SemanticActionRouter
 {
     public static bool Perform(SemanticRecord record, in SemanticActionRequest request)
     {
+        if (record.Kind == SemanticRecordKind.Item)
+            return PerformItem(record, request);
         if (record.Node is not { } node)
             return record.Parent is { } owner && record.Kind == SemanticRecordKind.TextRun && Perform(owner, request);
         if (!node.IsMounted)
@@ -19,6 +21,36 @@ internal static class SemanticActionRouter
         try
         {
             return Perform(node, record, request);
+        }
+        finally
+        {
+            Handlers.Exit(entered);
+        }
+    }
+
+    /// <summary>A request for an item: its node's items carry it out, as the node's handlers would; focus and scrolling fall back to the node.</summary>
+    private static bool PerformItem(SemanticRecord record, in SemanticActionRequest request)
+    {
+        if (record.ItemOwner is not { IsMounted: true } owner || owner.SemanticItems is not { } items)
+            return false;
+        bool enabled = owner.IsEffectivelyEnabled;
+        if (!enabled && request.Action is not (SemanticAction.Focus or SemanticAction.ScrollIntoView or SemanticAction.ScrollToPoint))
+            return false;
+        Handlers.Entered entered = Handlers.Enter(owner);
+        try
+        {
+            if (items.Perform(record.ItemKey, request))
+                return true;
+            switch (request.Action)
+            {
+                case SemanticAction.Focus:
+                    return owner.Focus();
+                case SemanticAction.ScrollIntoView:
+                    Scroller.BringIntoView(owner);
+                    return true;
+                default:
+                    return false;
+            }
         }
         finally
         {
@@ -54,9 +86,10 @@ internal static class SemanticActionRouter
         switch (request.Action)
         {
             case SemanticAction.CustomAction:
-                if (enabled && node.SemanticsDataOrNull?.CustomActions is { } actions && (uint)request.CustomAction < (uint)actions.Length)
+                // The application's own (.AccessibleAction), numbered below zero; a behaviour's took theirs above.
+                if (enabled && node.SemanticsDataOrNull?.ApplicationAction(request.CustomAction) is { } action)
                 {
-                    actions[request.CustomAction]();
+                    action();
                     return true;
                 }
 

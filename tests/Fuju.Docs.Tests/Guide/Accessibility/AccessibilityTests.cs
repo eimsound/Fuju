@@ -39,7 +39,7 @@ public sealed class AccessibilityTests
         using (var ui = UITest.Mount(() => new Message()))
         {
             AccessibleElement row = ui.FindAccessible(SemanticRole.Button);
-            ui.PerformAccessibilityAction(row, new SemanticActionRequest(SemanticAction.CustomAction) { CustomAction = 0, Number = double.NaN });
+            ui.PerformAccessibilityAction(row, "Delete");
             Assert.IsTrue(ui.Find<Message>().Deleted);
         }
 

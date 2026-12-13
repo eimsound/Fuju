@@ -15,10 +15,12 @@ public sealed class AccessibleElement
         SemanticProperties p = record.Properties;
         Id = record.Id;
         Node = record.Node;
+        ItemOwner = record.ItemOwner;
+        ItemKey = record.ItemKey;
         Parent = parent;
         Role = record.Kind == SemanticRecordKind.TextRun ? SemanticRole.TextRun : p.Role;
-        Name = p.Name ?? SemanticTree.RelationText(p.LabelledBy);
-        Description = p.Description ?? SemanticTree.RelationText(p.DescribedBy);
+        Name = p.Name ?? SemanticTree.RelationText(p, SemanticRelation.LabelledBy);
+        Description = p.Description ?? SemanticTree.RelationText(p, SemanticRelation.DescribedBy);
         Value = p.Value;
         Placeholder = p.Placeholder;
         RoleDescription = p.RoleDescription;
@@ -32,9 +34,30 @@ public sealed class AccessibleElement
         IsRequired = (p.Flags & SemanticFlags.Required) != 0;
         IsInvalid = (p.Flags & SemanticFlags.Invalid) != 0;
         IsHidden = (p.Flags & SemanticFlags.Hidden) != 0;
+        IsBusy = (p.Flags & SemanticFlags.Busy) != 0;
+        IsModal = (p.Flags & SemanticFlags.Modal) != 0;
+        IsVisited = (p.Flags & SemanticFlags.Visited) != 0;
+        IsLiveAtomic = (p.Flags & SemanticFlags.LiveAtomic) != 0;
         Number = p.Number;
         Minimum = p.Minimum;
         Maximum = p.Maximum;
+        Step = p.Step;
+        Jump = p.Jump;
+        KeyboardShortcut = p.KeyboardShortcut;
+        Url = p.Url;
+        Orientation = p.Orientation == 0 ? null : (Orientation)(p.Orientation - 1);
+        HasPopup = p.HasPopup == 0 ? null : (PopupKind)(p.HasPopup - 1);
+        Current = p.Current == 0 ? null : (SemanticCurrent)(p.Current - 1);
+        Sort = p.SortDirection == 0 ? null : (SortDirection)(p.SortDirection - 1);
+        RowSpan = p.RowSpan;
+        ColumnSpan = p.ColumnSpan;
+        ScrollX = p.ScrollX;
+        ScrollXMax = p.ScrollXMax;
+        ScrollY = p.ScrollY;
+        ScrollYMax = p.ScrollYMax;
+        SelectionAnchor = p.SelectionAnchor;
+        SelectionFocus = p.SelectionFocus;
+        CustomActions = p.CustomActions.Count == 0 ? [] : p.CustomActions.ToArray();
         Level = p.Level;
         PositionInSet = p.PositionInSet;
         SizeOfSet = p.SizeOfSet;
@@ -48,20 +71,23 @@ public sealed class AccessibleElement
         Bounds = bounds;
         TestId = p.AuthorId;
         Children = s_none;
-        _labelledBy = p.LabelledBy;
-        _describedBy = p.DescribedBy;
-        _controls = p.Controls;
+        _relationTargets = p.Relations.Count == 0 ? null : p.Relations.ToArray();
     }
 
-    private readonly Node? _labelledBy;
-    private readonly Node? _describedBy;
-    private readonly Node? _controls;
+    private readonly SemanticRelationTarget[]? _relationTargets;
+    private AccessibleElement[]?[]? _relations; // By relation.
 
     /// <summary>The element's identifier, as assistive technologies know it (AccessKit's node identifier).</summary>
     public ulong Id { get; }
 
-    /// <summary>The node the element stands for; <see langword="null"/> for the window and for elements the tree makes (text runs, announcements).</summary>
+    /// <summary>The node the element stands for; <see langword="null"/> for the window, for a node's items (see <see cref="ItemOwner"/>) and for elements the tree makes (text runs, announcements).</summary>
     public Node? Node { get; }
+
+    /// <summary>For one of a node's <see cref="SemanticItems"/>: the node; otherwise <see langword="null"/>.</summary>
+    public Node? ItemOwner { get; }
+
+    /// <summary>For one of a node's <see cref="SemanticItems"/>: its key; otherwise 0.</summary>
+    public ulong ItemKey { get; }
 
     /// <summary>The element above, or <see langword="null"/> for the window.</summary>
     public AccessibleElement? Parent { get; }
@@ -83,17 +109,35 @@ public sealed class AccessibleElement
     /// </summary>
     public string? Description { get; private set; }
 
-    /// <summary>The element that names this one (<c>.LabelledBy</c>), or <see langword="null"/>.</summary>
-    public AccessibleElement? LabelledBy { get; private set; }
+    /// <summary>The first element that names this one (<c>.LabelledBy</c>), or <see langword="null"/>; all of them are <see cref="Related"/>'s.</summary>
+    public AccessibleElement? LabelledBy => First(SemanticRelation.LabelledBy);
 
-    /// <summary>The element that describes this one (<c>.DescribedBy</c>), or <see langword="null"/>.</summary>
-    public AccessibleElement? DescribedBy { get; private set; }
+    /// <summary>The first element that describes this one (<c>.DescribedBy</c>), or <see langword="null"/>.</summary>
+    public AccessibleElement? DescribedBy => First(SemanticRelation.DescribedBy);
 
     /// <summary>
-    /// The element whose content or presence this one controls (<c>.Controls</c>): the open popup of a control that
+    /// The first element whose content or presence this one controls (<c>.Controls</c>): the open popup of a control that
     /// opens one, the scroll view a scroll bar scrolls, or <see langword="null"/>.
     /// </summary>
-    public AccessibleElement? Controls { get; private set; }
+    public AccessibleElement? Controls => First(SemanticRelation.Controls);
+
+    /// <summary>
+    /// The elements this one relates to by a relation, in order: for a target node that is no element, the first element
+    /// inside it; targets that are not in the tree are left out.
+    /// </summary>
+    public IReadOnlyList<AccessibleElement> Related(SemanticRelation relation) =>
+        _relations is { } all && all[(int)relation] is { } targets ? targets : s_none;
+
+    private AccessibleElement? First(SemanticRelation relation) => Related(relation) is { Count: > 0 } targets ? targets[0] : null;
+
+    /// <summary>The actions offered under a name besides the standard ones (<see cref="SemanticActions.CustomAction"/>), in order.</summary>
+    public IReadOnlyList<SemanticCustomAction> CustomActions { get; }
+
+    /// <summary>The kind of current item it is among related ones, or <see langword="null"/>.</summary>
+    public SemanticCurrent? Current { get; }
+
+    /// <summary>How a column or row header's column or row is sorted, or <see langword="null"/>.</summary>
+    public SortDirection? Sort { get; }
 
     /// <summary>The value as text (a label's text, a field's text).</summary>
     public string? Value { get; }
@@ -130,6 +174,60 @@ public sealed class AccessibleElement
 
     /// <summary>Whether its value is marked invalid (a text box with an error, <c>.Validation(Validation.Error(...))</c>).</summary>
     public bool IsInvalid { get; }
+
+    /// <summary>Whether it is being updated (<see cref="SemanticsBuilder.Busy"/>).</summary>
+    public bool IsBusy { get; }
+
+    /// <summary>Whether nothing outside it can be used while it shows (a dialog).</summary>
+    public bool IsModal { get; }
+
+    /// <summary>Whether a link was visited.</summary>
+    public bool IsVisited { get; }
+
+    /// <summary>Whether a live region is read whole on a change, not only what changed.</summary>
+    public bool IsLiveAtomic { get; }
+
+    /// <summary>The keyboard shortcut that activates it, as text, or <see langword="null"/>.</summary>
+    public string? KeyboardShortcut { get; }
+
+    /// <summary>The address a link goes to, or <see langword="null"/>.</summary>
+    public string? Url { get; }
+
+    /// <summary>The axis of a slider, scroll bar, list, splitter or tool bar, or <see langword="null"/>.</summary>
+    public Orientation? Orientation { get; }
+
+    /// <summary>The kind of popup it opens, or <see langword="null"/>.</summary>
+    public PopupKind? HasPopup { get; }
+
+    /// <summary>A range's small step (an arrow key's), or <see cref="double.NaN"/>.</summary>
+    public double Step { get; }
+
+    /// <summary>A range's large step (a page key's), or <see cref="double.NaN"/>.</summary>
+    public double Jump { get; }
+
+    /// <summary>How many rows a cell spans, or 0.</summary>
+    public int RowSpan { get; }
+
+    /// <summary>How many columns a cell spans, or 0.</summary>
+    public int ColumnSpan { get; }
+
+    /// <summary>A scroll container's horizontal offset in logical pixels, or <see cref="double.NaN"/> where it does not scroll across.</summary>
+    public double ScrollX { get; }
+
+    /// <summary>The largest <see cref="ScrollX"/>, or <see cref="double.NaN"/>.</summary>
+    public double ScrollXMax { get; }
+
+    /// <summary>A scroll container's vertical offset in logical pixels, or <see cref="double.NaN"/> where it does not scroll down.</summary>
+    public double ScrollY { get; }
+
+    /// <summary>The largest <see cref="ScrollY"/>, or <see cref="double.NaN"/>.</summary>
+    public double ScrollYMax { get; }
+
+    /// <summary>Where the selection of its text starts (UTF-16 offset), or -1 without text.</summary>
+    public int SelectionAnchor { get; }
+
+    /// <summary>Where the selection of its text ends and the caret is (UTF-16 offset), or -1 without text.</summary>
+    public int SelectionFocus { get; }
 
     /// <summary>Whether it is hidden from assistive technologies: an unnamed image or icon. (Nodes under <c>.AccessibilityHidden</c> are not in the tree at all.)</summary>
     public bool IsHidden { get; }
@@ -198,37 +296,52 @@ public sealed class AccessibleElement
         }
     }
 
-    /// <summary>Builds the snapshot of a tree, with the names and descriptions its relations give resolved.</summary>
+    /// <summary>Builds the snapshot of a tree, with its relations, and the names and descriptions they give, resolved.</summary>
     internal static AccessibleElement ReadTree(SemanticRecord root)
     {
         AccessibleElement tree = Read(root, null, 1, 0, 0);
         Dictionary<Node, AccessibleElement>? byNode = null;
         foreach (AccessibleElement element in tree.DescendantsAndSelf())
         {
-            if (element._labelledBy is null && element._describedBy is null && element._controls is null)
+            if (element._relationTargets is not { } targets)
                 continue;
             byNode ??= IndexByNode(tree);
-            if (element._labelledBy is { } label && Resolve(byNode, label) is { } labelElement)
+            var resolved = new AccessibleElement[]?[(int)SemanticRelation.PopupFor + 1];
+            foreach (SemanticRelationTarget target in targets)
             {
-                element.LabelledBy = labelElement;
-                if (TextOf(labelElement) is { Length: > 0 } text)
-                    element.Name = text;
+                if (Resolve(byNode, target.Target) is not { } related)
+                    continue;
+                int at = (int)target.Relation;
+                resolved[at] = resolved[at] is { } known ? [.. known, related] : [related];
             }
 
-            if (element._controls is { } controlled)
-                element.Controls = Resolve(byNode, controlled);
+            element._relations = resolved;
+        }
 
-            if (element._describedBy is { } description && Resolve(byNode, description) is { } descriptionElement)
-            {
-                element.DescribedBy = descriptionElement;
-                if (TextOf(descriptionElement) is { Length: > 0 } text)
-                    element.Description = text;
-            }
+        foreach (AccessibleElement element in tree.DescendantsAndSelf())
+        {
+            // As the accessible name computation does: the related elements' texts joined, each its name or its content's.
+            if (JoinedText(element.Related(SemanticRelation.LabelledBy)) is { Length: > 0 } name)
+                element.Name = name;
+            if (JoinedText(element.Related(SemanticRelation.DescribedBy)) is { Length: > 0 } description)
+                element.Description = description;
         }
 
         foreach (AccessibleElement element in tree.DescendantsAndSelf())
             element.Description = SemanticTree.ExposedDescription(element.Description, element.Name);
         return tree;
+    }
+
+    private static string? JoinedText(IReadOnlyList<AccessibleElement> elements)
+    {
+        string? joined = null;
+        foreach (AccessibleElement element in elements)
+        {
+            if (TextOf(element) is { Length: > 0 } text)
+                joined = joined is null ? text : joined + " " + text;
+        }
+
+        return joined;
     }
 
     private static Dictionary<Node, AccessibleElement> IndexByNode(AccessibleElement tree)

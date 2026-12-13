@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Text;
 using Fuju.Accessibility;
 using Fuju.Accessibility.AccessKit;
 using Fuju.Tests.Fakes;
@@ -118,6 +119,73 @@ public sealed unsafe class AccessKitTests
         }
     }
 
+    /// <summary>Two points drawn by one node, each an element with a custom action.</summary>
+    private sealed class TwoPoints : SemanticItems
+    {
+        protected internal override void GetChildren(ulong parent, List<ulong> keys)
+        {
+            if (parent == 0)
+            {
+                keys.Add(1);
+                keys.Add(2);
+            }
+        }
+
+        protected internal override void Describe(ulong key, SemanticsBuilder semantics) =>
+            semantics.Role(SemanticRole.GraphicsSymbol).Name("Point " + key.ToString(CultureInfo.InvariantCulture)).CustomAction(7, "Inspect");
+
+        protected internal override Rect GetBounds(ulong key) => new((int)key * 10, 0, 8, 8);
+    }
+
+    [TestMethod]
+    public void RelationsCustomActionsTheCurrentItemSortingAndItemsAreWritten()
+    {
+        Node? label = null, error = null, next = null;
+        // A node that exists before it has an element: shown later.
+        Node panel = Text("Panel").Role(SemanticRole.Region).AccessibleName("Panel");
+        var showPanel = new Signal<bool>(false);
+        SemanticTree tree = Open(() => Column(
+            label = Text("Amount"),
+            error = Text("Too large"),
+            Row().Width(20).Height(20).Focusable().Semantics(s => s.Role(SemanticRole.TextInput).Invalid().LabelledBy(label).ErrorMessage(error)
+                .Controls(panel).FlowsTo(next).Current(SemanticCurrent.Step)),
+            Text("Name").Semantics(s => s.Role(SemanticRole.ColumnHeader).Sort(SortDirection.Descending)),
+            Text("Row").AccessibleAction("Archive", () => { }),
+            Row().Width(30).Height(10).Role(SemanticRole.Figure).AccessibleName("Chart").SemanticItems(new TwoPoints()),
+            Show(() => showPanel.Value, () => panel),
+            next = Button("Next", () => { })), out Harness h);
+        using (h)
+        {
+            nint update = AccessKitWriter.Write(tree, full: true);
+            string text = Debug(update);
+            AccessKitNative.TreeUpdateFree(update);
+            ulong labelId = SemanticTree.Find(label!)!.Id, errorId = SemanticTree.Find(error!)!.Id, nextId = SemanticTree.Find(next!)!.Id;
+            StringAssert.Contains(text, "labelled_by: [#" + labelId.ToString(CultureInfo.InvariantCulture) + "]");
+            StringAssert.Contains(text, "error_message: #" + errorId.ToString(CultureInfo.InvariantCulture));
+            StringAssert.Contains(text, "flow_to: [#" + nextId.ToString(CultureInfo.InvariantCulture) + "]");
+            StringAssert.Contains(text, "aria_current: Step");
+            StringAssert.Contains(text, "sort_direction: Descending");
+            StringAssert.Contains(text, "description: \"Archive\"");
+            StringAssert.Contains(text, "GraphicsSymbol");
+            StringAssert.Contains(text, "\"Point 2\"");
+            StringAssert.Contains(text, "description: \"Inspect\"");
+            StringAssert.Contains(text, "Figure");
+            Assert.IsFalse(text.Contains("controls:", StringComparison.Ordinal), "no relation to a node that has no element");
+
+            // The panel gets an element: the field is sent again, now with the relation to it.
+            string? delivered = null;
+            h.Window.Accessibility!.Delivery = t =>
+            {
+                nint changes = AccessKitWriter.Write((SemanticTree)t, full: false);
+                delivered = Debug(changes);
+                AccessKitNative.TreeUpdateFree(changes);
+            };
+            showPanel.Value = true;
+            h.Settle();
+            StringAssert.Contains(delivered ?? "", "controls: [#" + SemanticTree.Find(panel)!.Id.ToString(CultureInfo.InvariantCulture) + "]");
+        }
+    }
+
     [TestMethod]
     public void TheBindingsMatchTheHeader()
     {
@@ -126,6 +194,10 @@ public sealed unsafe class AccessKitTests
         try
         {
             string source = IOPath.Combine(dir, "probe.c");
+            // Every role, by AccessKit's name for it.
+            var roles = new StringBuilder();
+            foreach (SemanticRole role in Enum.GetValues<SemanticRole>())
+                roles.Append("P(\"ROLE_").Append(role).Append("\", ACCESSKIT_ROLE_").Append(AccessKitRoleName(role)).Append(");\n");
             File.WriteAllText(source, """
                 #include <stdio.h>
                 #include <stddef.h>
@@ -148,19 +220,16 @@ public sealed unsafe class AccessKitTests
                     P("SHOW_CONTEXT_MENU", ACCESSKIT_ACTION_SHOW_CONTEXT_MENU);
                     P("SET_TEXT_SELECTION", ACCESSKIT_ACTION_SET_TEXT_SELECTION);
                     P("DATA_SET_TEXT_SELECTION", ACCESSKIT_ACTION_DATA_SET_TEXT_SELECTION);
-                    P("ROLE_WINDOW", ACCESSKIT_ROLE_WINDOW);
-                    P("ROLE_BUTTON", ACCESSKIT_ROLE_BUTTON);
-                    P("ROLE_SWITCH", ACCESSKIT_ROLE_SWITCH);
-                    P("ROLE_TAB_LIST", ACCESSKIT_ROLE_TAB_LIST);
-                    P("ROLE_SPLITTER", ACCESSKIT_ROLE_SPLITTER);
-                    P("ROLE_TREE_GRID", ACCESSKIT_ROLE_TREE_GRID);
-                    P("ROLE_DISCLOSURE_TRIANGLE", ACCESSKIT_ROLE_DISCLOSURE_TRIANGLE);
+                    ROLES
                     P("TOGGLED_MIXED", ACCESSKIT_TOGGLED_MIXED);
                     P("LIVE_ASSERTIVE", ACCESSKIT_LIVE_ASSERTIVE);
                     P("HAS_POPUP_DIALOG", ACCESSKIT_HAS_POPUP_DIALOG);
+                    P("ARIA_CURRENT_TRUE", ACCESSKIT_ARIA_CURRENT_TRUE);
+                    P("ARIA_CURRENT_TIME", ACCESSKIT_ARIA_CURRENT_TIME);
+                    P("SORT_DIRECTION_OTHER", ACCESSKIT_SORT_DIRECTION_OTHER);
                     return 0;
                 }
-                """);
+                """.Replace("ROLES", roles.ToString(), StringComparison.Ordinal));
             string exe = IOPath.Combine(dir, OperatingSystem.IsWindows() ? "probe.exe" : "probe");
             CompileProbe(dir, header, source, exe);
             var values = new Dictionary<string, long>();
@@ -186,20 +255,37 @@ public sealed unsafe class AccessKitTests
             Assert.AreEqual(values["SHOW_CONTEXT_MENU"], AccessKitWriter.Action(SemanticAction.ShowContextMenu));
             Assert.AreEqual(values["SET_TEXT_SELECTION"], AccessKitWriter.Action(SemanticAction.SetTextSelection));
             Assert.AreEqual(AccessKitNative.DataSetTextSelection, values["DATA_SET_TEXT_SELECTION"]);
-            Assert.AreEqual(values["ROLE_WINDOW"], AccessKitWriter.Role(SemanticRole.Window));
-            Assert.AreEqual(values["ROLE_BUTTON"], AccessKitWriter.Role(SemanticRole.Button));
-            Assert.AreEqual(values["ROLE_SWITCH"], AccessKitWriter.Role(SemanticRole.Switch));
-            Assert.AreEqual(values["ROLE_TAB_LIST"], AccessKitWriter.Role(SemanticRole.TabList));
-            Assert.AreEqual(values["ROLE_SPLITTER"], AccessKitWriter.Role(SemanticRole.Splitter));
-            Assert.AreEqual(values["ROLE_TREE_GRID"], AccessKitWriter.Role(SemanticRole.TreeGrid));
-            Assert.AreEqual(values["ROLE_DISCLOSURE_TRIANGLE"], AccessKitWriter.Role(SemanticRole.DisclosureTriangle));
+            foreach (SemanticRole role in Enum.GetValues<SemanticRole>())
+                Assert.AreEqual(values["ROLE_" + role], AccessKitWriter.Role(role), role.ToString());
             Assert.AreEqual(2, values["TOGGLED_MIXED"]);
             Assert.AreEqual((long)LiveRegion.Assertive, values["LIVE_ASSERTIVE"]);
             Assert.AreEqual((long)PopupKind.Dialog, values["HAS_POPUP_DIALOG"]);
+            Assert.AreEqual(1 + (long)SemanticCurrent.Item, values["ARIA_CURRENT_TRUE"]);
+            Assert.AreEqual(1 + (long)SemanticCurrent.Time, values["ARIA_CURRENT_TIME"]);
+            Assert.AreEqual((long)SortDirection.Other, values["SORT_DIRECTION_OTHER"]);
         }
         finally
         {
             Directory.Delete(dir, recursive: true);
+        }
+
+        // AccessKit's name for a role: the same words, except where Fuju's role is ARIA's.
+        static string AccessKitRoleName(SemanticRole role)
+        {
+            if (role is SemanticRole.None)
+                return "GENERIC_CONTAINER";
+            if (role is SemanticRole.Deletion or SemanticRole.Insertion)
+                return "CONTENT_" + role.ToString().ToUpperInvariant();
+            string name = role.ToString();
+            var snake = new StringBuilder();
+            for (int i = 0; i < name.Length; i++)
+            {
+                if (i > 0 && char.IsUpper(name[i]))
+                    snake.Append('_');
+                snake.Append(char.ToUpperInvariant(name[i]));
+            }
+
+            return snake.ToString();
         }
 
         static long Offset(string field)

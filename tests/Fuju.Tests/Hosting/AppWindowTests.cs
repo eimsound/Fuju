@@ -91,7 +91,7 @@ public sealed class AppWindowTests
         Check("shortcut");
         element = ui.AccessibleElementOf(accessible);
         Assert.IsNotNull(element);
-        Assert.IsTrue(ui.PerformAccessibilityAction(element, new SemanticActionRequest(SemanticAction.CustomAction) { CustomAction = 0 }));
+        Assert.IsTrue(ui.PerformAccessibilityAction(element, "Do"));
         Check("accessibility action");
         ui.Scroll(scroll, 0, 10);
         Check("scroll");

@@ -11,7 +11,15 @@ public abstract partial class Node
     /// a value a describer reads that is not tracked state. Tracked state, text, visibility, the enabled state,
     /// layout and focus are followed without it. Does nothing while no assistive technology is attached.
     /// </summary>
-    public void InvalidateSemantics() => _host?.ActiveSemantics?.OnPropertiesChanged(this);
+    /// <remarks>The node's <see cref="SemanticItems"/>, if it has any, are listed and described again as well.</remarks>
+    public void InvalidateSemantics() => _host?.ActiveSemantics?.OnInvalidated(this);
+
+    /// <summary>
+    /// The elements this node draws itself, which are not nodes (a chart's data points, a map's markers), or
+    /// <see langword="null"/>: by default those attached with <c>.SemanticItems(...)</c>. A node type that draws such parts
+    /// overrides it; see <see cref="Accessibility.SemanticItems"/>.
+    /// </summary>
+    protected internal virtual SemanticItems? SemanticItems => _extras?.Semantics?.Items;
 
     /// <summary>What the application set with the accessibility modifiers, if anything.</summary>
     internal NodeSemantics? SemanticsDataOrNull => _extras?.Semantics;

@@ -2584,7 +2584,7 @@ Marks the fixed-value form of a modifier. The source generator adds the two othe
 
 Accessibility modifiers: what a node is to assistive technologies (screen readers, voice control, switch access). The built-in controls need none of them: their behaviours say what they are.
 
-439 members, not listed here; see the XML documentation.
+446 members, not listed here; see the XML documentation.
 
 ## NamedKey
 
@@ -2765,6 +2765,7 @@ An element of the interface tree. A node is created once and lives as long as it
 - `int GridRowSpan { get; set; }`: How many grid rows the node spans; one by default.
 - `protected Edges ResolvedPadding { get; }`: The padding as physical edges, in the direction of the last layout, rounded to device pixels as layout rounds it.
 - `protected virtual Rect FrameBounds { get; }`: Where the node's style draws its frame (shadow, background, border, focus ring): its whole bounds, except in a control that puts something outside its frame, as a text box puts its header above it.
+- `protected virtual SemanticItems? SemanticItems { get; }`: The elements this node draws itself, which are not nodes (a chart's data points, a map's markers), or `null`: by default those attached with `.SemanticItems(...)`. A node type that draws such parts overrides it; see `Accessibility.SemanticItems`.
 - `protected virtual SemanticRole SemanticRoleHint { get; }`: Whether the node is exposed on its own by what it is, without modifiers: text, images with names, scroll containers, text fields.
 - `string? TestIdentifier { get; set; }`: The identifier tests find the node by, set with the `TestId` modifier; `null` if none. Not shown to users; the accessibility tree gives it to the system as the element's automation identifier (UI Automation's `AutomationId`, `accessibilityIdentifier` on macOS, the AT-SPI accessible id on Linux). A control that is no element itself gives it to the element that stands for it (see `Node.SemanticStandIn`).
 

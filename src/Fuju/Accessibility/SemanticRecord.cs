@@ -50,6 +50,17 @@ internal sealed class SemanticRecord
     public float Width;
     public float Height;
 
+    /// <summary>For an item (<see cref="SemanticRecordKind.Item"/>): its key, the node whose items it is, and that node's element.</summary>
+    public ulong ItemKey;
+    public Node? ItemOwner;
+    public SemanticRecord? ItemHost;
+
+    /// <summary>For an item: where it is in its owner node's coordinates, as last described.</summary>
+    public Rect ItemBounds;
+
+    /// <summary>For a node with items: its items' elements by key, at any depth.</summary>
+    public Dictionary<ulong, SemanticRecord>? Items;
+
     /// <summary>For a text run: the text, and its characters' lengths (UTF-16), positions and widths, in its own coordinates.</summary>
     public TextRunData? Run;
 
@@ -119,6 +130,9 @@ internal enum SemanticRecordKind : byte
 
     /// <summary>An announcement made with <see cref="WindowHost.Announce"/>.</summary>
     Announcement,
+
+    /// <summary>An element a node lists as one of its <see cref="SemanticItems"/>.</summary>
+    Item,
 }
 
 /// <summary>What must be looked at again in a record at the next flush.</summary>

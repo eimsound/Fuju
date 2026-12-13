@@ -1,0 +1,238 @@
+# The semantic model
+
+What an element of the semantic tree can say, how each system receives it, and what it does not yet reach. How the
+tree is built, kept current and sent is in [Accessibility](layout-and-input.md#accessibility) (the mechanism); the
+adapters that connect it to the systems are in [Accessibility adapters](platforms.md#accessibility-adapters). The
+types are in `src/Fuju/Accessibility/`; the guide for application authors is
+[`guide/accessibility.md`](../guide/accessibility.md).
+
+The model follows WAI-ARIA 1.2 and its accessibility API mappings (Core-AAM, Graphics-AAM, HTML-AAM): a role with its
+states and properties, a name and a description, relations to other elements, actions. The systems' own models (UI
+Automation, NSAccessibility, AT-SPI, Android's `AccessibilityNodeInfo`, UIAccessibility) are reached through AccessKit,
+whose schema is ARIA's; the web reaches ARIA itself, through a hidden DOM mirror (`WebAccessibility`). A concept is in
+the model when one of the six systems can say it, even if AccessKit's adapters drop it today: an application describes
+what it means once, and each adapter that learns to say it says it without a change to the application.
+
+## What an element carries
+
+- **A role** (`SemanticRole`): one of controls (button, check box, switch, slider, text inputs, combo boxes, tabs, menu
+  items), containers (group, list, list box, tree, table, grid, row group, tab list, menu, toolbar, dialog), landmarks
+  (banner, main, navigation, complementary, content info, search, form, region), document structure (article, feed,
+  figure, caption, blockquote, code, emphasis, strong, mark, deletion, insertion, suggestion, comment, note, term,
+  definition, time, math), live regions (alert, status, log, timer, marquee), graphics (Graphics-AAM's document,
+  object and symbol: a chart, a chart's series, a data point), and application, terminal, title bar, video and audio.
+  The table below gives each role on each system. A role is chosen for what the systems make of it, as
+  [Accessibility](layout-and-input.md#accessibility) says under "What a role promises"; `.RoleDescription(...)` says
+  more where no role fits (a rating control is a slider described as "rating").
+- **Text**: a name, a description, a value, a placeholder, a role description, a state description, a keyboard
+  shortcut, a URL. A name or description may come from other elements (`LabelledBy`, `DescribedBy`): the texts of the
+  targets joined in order.
+- **States**: disabled, read only, required, invalid, modal, busy, hidden, multiselectable, visited, toggled (with
+  mixed), selected, expanded, the orientation, the popup it opens, the text direction, and the *current item*
+  (`SemanticCurrent`: the page, step, location, date or time a set of links or tabs is at, ARIA's `aria-current`).
+- **A range**: value, minimum, maximum, step and the larger jump, for sliders, spin buttons, progress bars and meters.
+- **A place in a collection**: position and size of its set, a level, a table's rows and columns, a row's index, a
+  cell's row, column and spans, and a column header's sort direction (`SortDirection`). Positions are in the whole
+  source, so a virtualised list or table that shows a few rows of many says where each is
+  (`AVirtualisedTableAndATreeGiveCountsAndPositionsOfTheWholeSource`).
+- **Relations** (`SemanticRelation`): labelled by, described by, controls, owns, details, error message, flows to,
+  active descendant, popup for. Each is a list of nodes, kept in the order given (labelled by and described by join
+  their targets' texts in it); error message, active descendant and popup for take one. A target that is not an element
+  stands for the first element inside it. A relation is written only to an element already sent, and an element that
+  relates to others is sent again when an element appears or goes, so that AccessKit, which aborts on a relation to an
+  unknown node, never holds a dangling one and gets each relation once its target exists
+  (`RelationsCustomActionsTheCurrentItemSortingAndItemsAreWritten`).
+- **Actions** (`SemanticActions`): click, focus, blur, expand, collapse, increment, decrement, set value, replace the
+  selected text, set the selection, scroll in four directions, scroll into view, show the context menu; and **custom
+  actions**, each a name and an identifier (`SemanticCustomAction`): what a swipe, a context menu or a button that shows
+  on hover does for a pointer user ("Delete", "Archive"). A describer offers them with `SemanticsBuilder.CustomAction`
+  (identifiers 0 and up, handed back in `SemanticActionRequest.CustomAction` to the describer's `Perform`); an
+  application's `.AccessibleAction(name, handler)` takes negative identifiers, so the two never meet on one element.
+- **A live region**: polite or assertive, atomic or not. Alert is assertive and status and log are polite without being
+  told, as ARIA's roles imply; an explicit setting wins
+  (`RolesThatAreLiveRegionsAreLiveWithoutBeingToldAndAnExplicitSettingWins`).
+- **Text runs**: a text field's or selectable text's lines, with the selection (see "Popups, text, announcements" in
+  [Accessibility](layout-and-input.md#accessibility)).
+
+### Items: elements that are not nodes
+
+A node that draws many things itself (a chart's points, a map's markers, a diagram's shapes) exposes them as
+**items** (`SemanticItems`, attached by `Node.SemanticItems` or `.SemanticItems(items)`). The node lists the items
+under it, and under each item, by keys of its choosing (`GetChildren`); describes each as a node is described
+(`Describe`, with the same `SemanticsBuilder`); says where each is in its own coordinates (`GetBounds`); and carries
+out actions on them (`Perform`). The tree makes a record of kind `Item` for each, a child of the node's element after
+its nodes' elements, under the item's parent item.
+
+- **Identity.** A key is the item's identity: the same key in the next listing is the same element, so an assistive
+  technology keeps its place on a point while the series around it changes; a key that comes back after it was gone is
+  a new element (`ANodesItemsAreElementsUnderItKeptCurrentWithTheStateTheyRead`).
+- **Tracked.** `Describe` and `GetBounds` run in the item's own computation, so state they read describes the item again
+  when it changes. The keys are listed again when the node's element is looked at again: after
+  `SemanticItems.Invalidate`, `Node.InvalidateSemantics` or a change of the node's own accessibility data. The node's
+  layout describes its items again, since their bounds follow it.
+- **Geometry.** An item's bounds are relative to its parent (the node's element or the parent item), so they follow the
+  node through scrolling and any transform as a node's children do (`AnItemIsWhereItsNodeIsScrolledAndScaled`).
+- **Focus and actions.** While the node has the keyboard focus, the item `FocusedItem` names has it for assistive
+  technologies (a chart's point that the arrow keys reach). An action on an item goes to `Perform` first, in the
+  node's handler scope; an unhandled focus focuses the node and an unhandled scroll into view brings the node into view;
+  a disabled node takes only focus and scrolling (`AnItemsActionsReachTheItemsAndFocusGoesToTheNodeAndTheFocusedItem`).
+- **Cost.** Items cost what elements cost. A node with very many lists those near the view, or groups the rest (a
+  thousand points as ten ranges), with each listed item's place in the whole, as a virtualised list does. Nothing runs
+  while no assistive technology is attached, and a steady frame allocates nothing
+  (`ChurnWithItemsKeepsTheTreeConsistentAndSteadyFramesAllocateNothing`).
+
+## Roles on each system
+
+The role each system receives: the web mirror's ARIA role, the AccessKit role `AccessKitWriter.Role` writes, and what
+AccessKit's adapters make of it (accesskit 0.25.2: UI Automation's control type with the ARIA role it reports in
+`AriaRole`, from `accesskit_windows` 0.35.2; the NSAccessibility role and subrole, from `accesskit_macos` 0.27.2; the
+AT-SPI role, from `accesskit_atspi_common` 0.21.1; Android's class name, from `accesskit_android` 0.9.1; iOS's traits,
+from `accesskit_ios` 0.2.2). "or" is a choice the adapter makes from the element's state (a toggle button is a check
+box on macOS). `View` is Android's plain `android.view.View`; "—" is none. `GivesEveryRoleAnAriaRoleUnlessItIsGenericOnPurpose` checks the web column and `TheBindingsMatchTheHeader` the
+AccessKit numbering.
+
+| `SemanticRole` | ARIA (web) | AccessKit | UI Automation (ARIA role) | macOS (subrole) | AT-SPI | Android | iOS traits |
+|---|---|---|---|---|---|---|---|
+| None | — | GenericContainer | Group (generic) | AXUnknownRole | Section | View | — |
+| GenericContainer | — | GenericContainer | Group (generic) | AXUnknownRole | Section | View | — |
+| Window | region | Window | Window (region) | AXGroupRole | Frame | View | — |
+| Group | group | Group | Group (group) | AXGroupRole (AXApplicationGroup) | Panel | View | — |
+| Label | — | Label | Text | AXStaticTextRole | Label | TextView | StaticText |
+| Heading | heading | Heading | Text (heading) | Heading | Heading | View | Header |
+| Paragraph | paragraph | Paragraph | Group (paragraph) | AXGroupRole | Paragraph | View | — |
+| Image | img | Image | Image (img) | AXImageRole | Image | ImageView | Image |
+| Button | button | Button | Button (button) | AXCheckBoxRole or AXButtonRole | ToggleButton or Button | ToggleButton or Button | Button |
+| DefaultButton | button | DefaultButton | Button (button) | AXButtonRole | Button | View | Button |
+| Link | link | Link | Hyperlink (link) | AXLinkRole | Link | View | Link |
+| CheckBox | checkbox | CheckBox | CheckBox (checkbox) | AXCheckBoxRole | CheckBox | CheckBox | Button |
+| Switch | switch | Switch | Button (switch) | AXCheckBoxRole (AXSwitchSubrole) | ToggleButton | ToggleButton | Button |
+| RadioButton | radio | RadioButton | RadioButton (radio) | AXRadioButtonRole | RadioButton | RadioButton | Button |
+| RadioGroup | radiogroup | RadioGroup | Group (radiogroup) | AXRadioGroupRole | Panel | RadioGroup | — |
+| Slider | slider | Slider | Slider (slider) | AXSliderRole | Slider | SeekBar | Adjustable |
+| SpinButton | spinbutton | SpinButton | Spinner (spinbutton) | AXIncrementorRole | SpinButton | View | Adjustable |
+| ProgressIndicator | progressbar | ProgressIndicator | ProgressBar (progressbar) | AXProgressIndicatorRole | ProgressBar | ProgressBar | — |
+| Meter | meter | Meter | ProgressBar (meter) | AXLevelIndicatorRole (AXMeter) | LevelBar | ProgressBar | — |
+| TextInput | textbox | TextInput | Edit (textbox) | AXTextFieldRole | Entry | EditText | — |
+| MultilineTextInput | textbox | MultilineTextInput | Edit (textbox) | AXTextAreaRole | Entry | EditText | — |
+| PasswordInput | textbox | PasswordInput | Edit (textbox) | AXTextFieldRole (AXSecureTextFieldSubrole) | PasswordText | EditText | — |
+| SearchInput | searchbox | SearchInput | Edit (searchbox) | AXTextFieldRole (AXSearchFieldSubrole) | Entry | EditText | SearchField |
+| NumberInput | spinbutton | NumberInput | Edit (textbox) | AXTextFieldRole | Entry | EditText | — |
+| ComboBox | combobox | ComboBox | ComboBox (combobox) | AXPopUpButtonRole | ComboBox | Spinner | — |
+| EditableComboBox | combobox | EditableComboBox | ComboBox (combobox) | AXComboBoxRole | ComboBox | Spinner | — |
+| List | list | List | List (list) | AXListRole | List | ListView | — |
+| ListItem | listitem | ListItem | ListItem (listitem) | AXGroupRole | ListItem | View | — |
+| ListBox | listbox | ListBox | List (listbox) | AXListRole | ListBox | ListView | — |
+| ListBoxOption | option | ListBoxOption | ListItem (option) | AXStaticTextRole | ListItem | View | — |
+| Table | table | Table | Table (table) | AXTableRole | Table | GridView | — |
+| Grid | grid | Grid | DataGrid (grid) | AXTableRole | Table | GridView | — |
+| Row | row | Row | DataItem (row) | AXRowRole | TableRow | View | — |
+| Cell | cell | Cell | DataItem (cell) | AXCellRole | TableCell | View | — |
+| GridCell | gridcell | GridCell | DataItem (gridcell) | AXCellRole | TableCell | View | — |
+| ColumnHeader | columnheader | ColumnHeader | DataItem (columnheader) | AXCellRole | ColumnHeader | View | — |
+| RowHeader | rowheader | RowHeader | DataItem (rowheader) | AXCellRole | RowHeader | View | — |
+| Tree | tree | Tree | Tree (tree) | AXOutlineRole | Tree | View | — |
+| TreeItem | treeitem | TreeItem | TreeItem (treeitem) | AXRowRole (AXOutlineRowSubrole) | TreeItem | View | — |
+| TreeGrid | treegrid | TreeGrid | DataGrid (treegrid) | AXTableRole | TreeTable | GridView | — |
+| TabList | tablist | TabList | Tab (tablist) | AXTabGroupRole | PageTabList | TabWidget | — |
+| Tab | tab | Tab | TabItem (tab) | AXRadioButtonRole (AXTabButtonSubrole) | PageTab | View | Button |
+| TabPanel | tabpanel | TabPanel | Pane (tabpanel) | AXGroupRole (AXTabPanel) | ScrollPane | View | — |
+| Menu | menu | Menu | Menu (menu) | AXMenuRole | Menu | View | — |
+| MenuBar | menubar | MenuBar | MenuBar (menubar) | AXMenuBarRole | MenuBar | View | — |
+| MenuItem | menuitem | MenuItem | MenuItem (menuitem) | AXMenuItemRole | MenuItem | MenuItem | — |
+| MenuItemCheckBox | menuitemcheckbox | MenuItemCheckBox | CheckBox (menuitemcheckbox) | AXMenuItemRole | CheckMenuItem | MenuItem | Button |
+| MenuItemRadio | menuitemradio | MenuItemRadio | RadioButton (menuitemradio) | AXMenuItemRole | RadioMenuItem | MenuItem | Button |
+| Toolbar | toolbar | Toolbar | ToolBar (toolbar) | AXToolbarRole | ToolBar | View | — |
+| Tooltip | tooltip | Tooltip | ToolTip (tooltip) | AXGroupRole (AXUserInterfaceTooltip) | ToolTip | View | — |
+| Dialog | dialog | Dialog | Pane or Window (dialog) | AXWindowRole (AXDialogSubrole) | Dialog | android.app.Dialog | — |
+| AlertDialog | alertdialog | AlertDialog | Pane or Window (alertdialog) | AXWindowRole (AXDialogSubrole) | Alert | View | — |
+| Alert | alert | Alert | Text (alert) | AXGroupRole (AXApplicationAlert) | Notification | View | — |
+| Status | status | Status | StatusBar (status) | AXGroupRole (AXApplicationStatus) | StatusBar | View | — |
+| ScrollView | region | ScrollView | Pane (region) | AXUnknownRole | Panel | ListView | — |
+| ScrollBar | scrollbar | ScrollBar | ScrollBar (scrollbar) | AXScrollBarRole | ScrollBar | View | — |
+| Splitter | separator | Splitter | Separator (separator) | AXSplitterRole | Separator | View | — |
+| Pane | region | Pane | Pane (region) | AXUnknownRole | Panel | View | — |
+| Document | document | Document | Document (document) | AXGroupRole (AXDocument) | DocumentFrame | View | — |
+| Form | form | Form | Group (form) | AXGroupRole (AXLandmarkForm) | Form | View | — |
+| Navigation | navigation | Navigation | Group (navigation) | AXGroupRole (AXLandmarkNavigation) | Landmark | View | — |
+| Region | region | Region | Group (region) | AXGroupRole (AXLandmarkRegion) | Landmark | View | — |
+| Main | main | Main | Group (main) | AXGroupRole (AXLandmarkMain) | Landmark | View | — |
+| Canvas | img | Canvas | Image (img) | AXImageRole | Canvas | ImageView | — |
+| DisclosureTriangle | button | DisclosureTriangle | Button | AXButtonRole | ToggleButton | View | Button |
+| TextRun | — | TextRun | Custom | AXUnknownRole | Static | View | — |
+| Banner | banner | Banner | Group (banner) | AXGroupRole (AXLandmarkBanner) | Landmark | View | — |
+| ContentInfo | contentinfo | ContentInfo | Group (contentinfo) | AXGroupRole (AXLandmarkContentInfo) | Landmark | View | — |
+| Complementary | complementary | Complementary | Group (complementary) | AXGroupRole (AXLandmarkComplementary) | Landmark | View | — |
+| Search | search | Search | Group (search) | AXGroupRole (AXLandmarkSearch) | Landmark | View | — |
+| Article | article | Article | Group (article) | AXGroupRole (AXDocumentArticle) | Article | View | — |
+| Feed | feed | Feed | Group (feed) | AXUnknownRole (AXApplicationGroup) | Panel | View | — |
+| Figure | figure | Figure | Group (figure) | AXGroupRole | Panel | View | — |
+| Caption | caption | Caption | Text (caption) | AXGroupRole | Caption | View | — |
+| Blockquote | blockquote | Blockquote | Group (blockquote) | AXGroupRole | BlockQuote | View | — |
+| Code | code | Code | Text (code) | AXGroupRole (AXCodeStyleGroup) | Static | View | — |
+| Emphasis | emphasis | Emphasis | Text (emphasis) | AXGroupRole (AXEmphasisStyleGroup) | Static | View | — |
+| Strong | strong | Strong | Text (strong) | AXGroupRole (AXStrongStyleGroup) | Static | View | — |
+| Mark | mark | Mark | Text (marker) | AXGroupRole | Static | View | — |
+| Deletion | deletion | ContentDeletion | Group (deletion) | AXGroupRole (AXDeleteStyleGroup) | ContentDeletion | View | — |
+| Insertion | insertion | ContentInsertion | Group (insertion) | AXGroupRole (AXInsertStyleGroup) | ContentInsertion | View | — |
+| Suggestion | suggestion | Suggestion | Group (suggestion) | AXGroupRole | Section | View | — |
+| Comment | comment | Comment | Group (comment) | AXGroupRole | Section | View | — |
+| Note | note | Note | Group (note) | AXGroupRole (AXDocumentNote) | Comment | View | — |
+| Term | term | Term | ListItem (term) | AXGroupRole (AXTerm) | DescriptionTerm | View | — |
+| Definition | definition | Definition | Group (definition) | AXGroupRole (AXDefinition) | DescriptionValue | View | — |
+| Time | time | Time | Text (time) | AXGroupRole (AXTimeGroup) | Static | View | — |
+| Math | math | Math | Group (math) | AXGroupRole (AXDocumentMath) | Math | View | — |
+| RowGroup | rowgroup | RowGroup | Group (rowgroup) | AXGroupRole | Panel | View | — |
+| Log | log | Log | Group (log) | AXGroupRole (AXApplicationLog) | Log | View | — |
+| Timer | timer | Timer | Pane (timer) | AXGroupRole (AXApplicationTimer) | Timer | View | — |
+| Marquee | marquee | Marquee | Text (marquee) | AXGroupRole (AXApplicationMarquee) | Marquee | View | — |
+| GraphicsDocument | graphics-document | GraphicsDocument | Document (graphics-document) | AXGroupRole (AXDocument) | DocumentFrame | View | — |
+| GraphicsObject | graphics-object | GraphicsObject | Pane (graphics-object) | AXGroupRole | Panel | View | — |
+| GraphicsSymbol | graphics-symbol | GraphicsSymbol | Image (graphics-symbol) | AXImageRole | Image | View | — |
+| Application | application | Application | Pane (application) | AXGroupRole (AXWebApplication) | Embedded | View | — |
+| Terminal | document | Terminal | Document (document) | AXTextAreaRole | Terminal | View | — |
+| TitleBar | group | TitleBar | Pane (group) | AXStaticTextRole | TitleBar | View | — |
+| Video | group | Video | Group (group) | AXGroupRole | Video | View | — |
+| Audio | group | Audio | Group (group) | AXGroupRole | Audio | View | — |
+
+Two of AccessKit's mappings are wrong: on macOS a heading's role is the string `Heading` rather than `AXHeading`, and on
+Windows a mark's ARIA role is `marker` rather than `mark`. Android and iOS distinguish few roles: most document,
+landmark and graphics roles reach them as plain views, so the name, role description and value carry the meaning there.
+
+## What reaches each system
+
+What each part of the model reaches, by system, with AccessKit's adapters at the versions above. "Name" means the
+adapter folds the relation into the element's name; "—" means the adapter drops it.
+
+| Part of the model | Web | Windows | macOS | Linux (AT-SPI) | Android | iOS |
+|---|---|---|---|---|---|---|
+| Role, name, value, states toggled, selected, expanded, disabled | yes | yes | yes | yes | yes | yes |
+| Description | `aria-description` | yes | yes | yes | yes | yes |
+| Labelled by | `aria-labelledby` | name | name | name | name | name |
+| Described by | `aria-describedby` | description (sent resolved) | description (sent resolved) | description (sent resolved) | description (sent resolved) | description (sent resolved) |
+| Controls | `aria-controls` | ControllerFor | linked elements | `ControllerFor` relation | — | — |
+| Owns, details, error message, flows to, popup for | `aria-details`, `aria-errormessage` (while invalid), `aria-flowto` | — | — | — | — | — |
+| Active descendant | `aria-activedescendant` | effective focus | effective focus | effective focus | effective focus | effective focus |
+| Custom actions | a button each, named by `aria-actions` | — | — | — | — | — |
+| Current item | `aria-current` | ARIA properties | — | — | — | — |
+| Sort direction | `aria-sort` | ARIA properties | — | — | — | — |
+| Invalid, state description, keyboard shortcut | `aria-invalid` | — | — | — | — | — |
+| Table and grid size, row and column index and span | `aria-rowcount`, `aria-colindex` and the rest | — | — | — | — | — |
+| Live regions | `aria-live` (and the roles that imply it) | name changes announced | name changes announced | name changes announced | name changes announced | name changes announced |
+| Text runs: text, selection, caret | the field itself | text pattern | text attributes | Text interface | text and selection of edit texts | value only |
+| Items | elements | elements | elements | elements | elements | elements |
+
+What no system receives yet is still worth saying: the web mirror says all of it, Fuju.Testing reads all of it
+(`ui.FindAccessible`, `ui.PerformAccessibilityAction(element, "Delete")`, `ui.Audit()`), and each AccessKit adapter that
+learns a property says it without a change to the application. Closing the "—" cells means changing AccessKit's
+adapters: the native library already builds patched crates (`native/patches/`, `[patch.crates-io]`), which is where
+such changes would go until they are released upstream.
+
+## What the model does not say yet
+
+- **Large and self-drawn text.** Text runs come from a `TextLayout` (`SemanticTextSource`, internal): a text field's, a
+  selectable text's. An editor that draws its own text has no way to expose its lines, selection and caret as runs, and
+  AccessKit's text range covers only runs present in the tree, so a document's lines out of view are not in it.
+  Annotations on ranges of text (spelling and grammar errors, search matches, diagnostics) have no place either; AccessKit
+  has flags for some of them on a run, which no adapter reads.
+- **Table semantics on the systems.** Tables and grids carry their counts and positions, which only the web receives
+  (see above).

@@ -55,6 +55,14 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
         if (_disposed || _window.IsClosed)
             return;
 
+        if (TryReadActionMirrorId(elementId, out ulong owner, out int customAction))
+        {
+            // The button of a custom action, clicked.
+            if (actionKind == 0)
+                _tree.Perform(owner, new SemanticActionRequest(SemanticAction.CustomAction) { CustomAction = customAction, Number = double.NaN });
+            return;
+        }
+
         SemanticActionRequest? request = actionKind switch
         {
             0 => new SemanticActionRequest(SemanticAction.Click) { Number = double.NaN },
@@ -157,6 +165,39 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
         SemanticRole.Form => ("div", "form", null),
         SemanticRole.Navigation => ("div", "navigation", null),
         SemanticRole.Main => ("div", "main", null),
+        SemanticRole.Banner => ("div", "banner", null),
+        SemanticRole.ContentInfo => ("div", "contentinfo", null),
+        SemanticRole.Complementary => ("div", "complementary", null),
+        SemanticRole.Search => ("div", "search", null),
+        SemanticRole.Article => ("div", "article", null),
+        SemanticRole.Feed => ("div", "feed", null),
+        SemanticRole.Figure => ("div", "figure", null),
+        SemanticRole.Caption => ("div", "caption", null),
+        SemanticRole.Blockquote => ("div", "blockquote", null),
+        SemanticRole.Code => ("span", "code", null),
+        SemanticRole.Emphasis => ("span", "emphasis", null),
+        SemanticRole.Strong => ("span", "strong", null),
+        SemanticRole.Mark => ("span", "mark", null),
+        SemanticRole.Deletion => ("span", "deletion", null),
+        SemanticRole.Insertion => ("span", "insertion", null),
+        SemanticRole.Suggestion => ("span", "suggestion", null),
+        SemanticRole.Comment => ("div", "comment", null),
+        SemanticRole.Note => ("div", "note", null),
+        SemanticRole.Term => ("span", "term", null),
+        SemanticRole.Definition => ("div", "definition", null),
+        SemanticRole.Time => ("span", "time", null),
+        SemanticRole.Math => ("div", "math", null),
+        SemanticRole.RowGroup => ("div", "rowgroup", null),
+        SemanticRole.Log => ("div", "log", null),
+        SemanticRole.Timer => ("div", "timer", null),
+        SemanticRole.Marquee => ("div", "marquee", null),
+        SemanticRole.GraphicsDocument => ("div", "graphics-document", null),
+        SemanticRole.GraphicsObject => ("div", "graphics-object", null),
+        SemanticRole.GraphicsSymbol => ("div", "graphics-symbol", null),
+        SemanticRole.Application => ("div", "application", null),
+        // ARIA has no role for these; HTML-AAM exposes <video> and <audio> as groups, and a terminal is a document to read.
+        SemanticRole.Terminal => ("div", "document", null),
+        SemanticRole.TitleBar or SemanticRole.Video or SemanticRole.Audio => ("div", "group", null),
         _ => ("div", null, null),
     };
 
@@ -207,9 +248,14 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
         "spinbutton" or "textbox" or "searchbox" or "switch" or "grid" or "listbox" or "menu" or "menubar" or "radiogroup" or "tablist" or "tree" or
         "treegrid" or "row" or "toolbar" or "columnheader" or "rowheader" or "treeitem";
 
+    // The roles that cannot be named (WAI-ARIA 1.2 and 1.3, "Name From: prohibited"): their text is their content.
+    private static bool ProhibitsName(string? role) => role is null or "paragraph" or "caption" or "code" or "deletion" or "emphasis" or "insertion" or
+        "mark" or "strong" or "suggestion";
+
     // The roles whose name comes from their content (WAI-ARIA 1.2, "Name From: contents").
     private static bool NamedByContent(string? role) => role is "button" or "cell" or "checkbox" or "columnheader" or "gridcell" or "heading" or "link" or
-        "menuitem" or "menuitemcheckbox" or "menuitemradio" or "option" or "radio" or "row" or "rowheader" or "switch" or "tab" or "tooltip" or "treeitem";
+        "menuitem" or "menuitemcheckbox" or "menuitemradio" or "option" or "radio" or "row" or "rowheader" or "switch" or "tab" or "term" or "tooltip" or
+        "treeitem";
 
     // The roles whose descendants are presentational ("Children Presentational: True"): a control inside one is lost.
     private static bool ChildrenPresentational(string? role) => role is "button" or "checkbox" or "img" or "menuitemcheckbox" or "menuitemradio" or
@@ -229,11 +275,14 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
         public string? InputType;
         public readonly List<Mirror> Children = [];
 
-        /// <summary>The element written for the one <see cref="AccessibleElement.Controls"/> names, or null.</summary>
-        public Mirror? Controls;
+        /// <summary>The elements written for those the element's relations name, each with its ARIA attribute, in order.</summary>
+        public List<(string Attribute, Mirror Target)>? Relations;
 
-        /// <summary>Whether another element names this one (aria-controls), so that it is written with an id.</summary>
+        /// <summary>Whether another element names this one (aria-controls, aria-labelledby, aria-actions), so that it is written with an id.</summary>
         public bool Referenced;
+
+        /// <summary>For the button written for one of the element's custom actions, the action; otherwise null.</summary>
+        public SemanticCustomAction? Action;
 
         public bool IsTextField => Tag == "textarea" || (Tag == "input" && InputType is "text" or "search" or "password");
     }
@@ -268,7 +317,29 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
         else if (element.Role == SemanticRole.GenericContainer && !string.IsNullOrEmpty(element.Name))
             mirror.Role = "group"; // a generic element cannot be named
         CollectChildren(mirror, element.Children, focusedElementId, ref announcement);
+        // ARIA has no custom actions but aria-actions (WAI-ARIA 1.3), which names buttons: a button for each action, after
+        // the element's content, so that a screen reader reaches it in browse mode as well.
+        foreach (SemanticCustomAction action in element.CustomActions)
+        {
+            if (ActionMirrorId(element.Id, action.Id) != 0) // 0: an element or an action beyond the identifier's room
+                mirror.Children.Add(new Mirror(element) { Tag = "button", Role = "button", Action = action, Referenced = true });
+        }
+
         return mirror;
+    }
+
+    // The identifier the page knows a custom action's button by: the element's (below 2^32) in the low half, the high bit
+    // and the action's identifier (31 bits, signed) in the high half; 0 for an action whose identifier does not fit.
+    private const ulong ActionBit = 1UL << 63;
+
+    internal static ulong ActionMirrorId(ulong element, int action) =>
+        element <= uint.MaxValue && action is >= -(1 << 30) and < (1 << 30) ? ActionBit | ((ulong)((uint)action & 0x7FFF_FFFF) << 32) | element : 0;
+
+    internal static bool TryReadActionMirrorId(ulong id, out ulong element, out int action)
+    {
+        element = id & uint.MaxValue;
+        action = (int)((uint)(id >> 32) << 1) >> 1;
+        return (id & ActionBit) != 0;
     }
 
     private static void CollectChildren(Mirror parent, IReadOnlyList<AccessibleElement> children, ulong focusedElementId, ref AccessibleElement? announcement)
@@ -325,7 +396,7 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
         for (int i = 0; i < mirror.Children.Count; i++)
         {
             Mirror child = mirror.Children[i];
-            if (all || (child.Element.Actions & Operable) != 0 || (child.Role is not null && HoldsControl(child)))
+            if (all || child.Action is not null || (child.Element.Actions & Operable) != 0 || (child.Role is not null && HoldsControl(child)))
             {
                 lifted.Add(child);
                 mirror.Children.RemoveAt(i--);
@@ -341,7 +412,7 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
     {
         foreach (Mirror child in mirror.Children)
         {
-            if ((child.Element.Actions & Operable) != 0 || HoldsControl(child))
+            if (child.Action is not null || (child.Element.Actions & Operable) != 0 || HoldsControl(child))
                 return true;
         }
 
@@ -447,13 +518,33 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
 
     private static void Relate(Mirror root, Mirror mirror, ref Dictionary<ulong, Mirror>? written)
     {
-        if (mirror.Element.Controls is { } controlled)
+        if (mirror.Action is null)
         {
-            written ??= Index(root, new Dictionary<ulong, Mirror>());
-            if (FirstWritten(controlled, written) is { } target && target != mirror)
+            for (int kind = 0; kind <= (int)SemanticRelation.PopupFor; kind++)
             {
-                mirror.Controls = target;
-                target.Referenced = true;
+                // aria-owns would move the element in the browser's tree, where the mirror already places a popup under its
+                // opener; a popup's relation to its opener is the opener's aria-controls.
+                string? attribute = (SemanticRelation)kind switch
+                {
+                    SemanticRelation.LabelledBy => "aria-labelledby",
+                    SemanticRelation.DescribedBy => "aria-describedby",
+                    SemanticRelation.Controls => "aria-controls",
+                    SemanticRelation.Details => "aria-details",
+                    SemanticRelation.ErrorMessage => mirror.Element.IsInvalid ? "aria-errormessage" : null,
+                    SemanticRelation.FlowsTo => "aria-flowto",
+                    SemanticRelation.ActiveDescendant => "aria-activedescendant",
+                    _ => null,
+                };
+                if (attribute is null)
+                    continue;
+                foreach (AccessibleElement related in mirror.Element.Related((SemanticRelation)kind))
+                {
+                    written ??= Index(root, new Dictionary<ulong, Mirror>());
+                    if (FirstWritten(related, written) is not { } target || target == mirror)
+                        continue;
+                    (mirror.Relations ??= []).Add((attribute, target));
+                    target.Referenced = true;
+                }
             }
         }
 
@@ -463,7 +554,8 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
 
     private static Dictionary<ulong, Mirror> Index(Mirror mirror, Dictionary<ulong, Mirror> written)
     {
-        written[mirror.Element.Id] = mirror;
+        if (mirror.Action is null)
+            written[mirror.Element.Id] = mirror;
         foreach (Mirror child in mirror.Children)
             Index(child, written);
         return written;
@@ -484,7 +576,9 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
 
     // The id of an element another names: unique in the page, which may hold several windows' mirrors.
     private static string IdOf(Mirror mirror, int windowId) =>
-        "fuju-a11y-" + windowId.ToString(CultureInfo.InvariantCulture) + "-" + mirror.Element.Id.ToString(CultureInfo.InvariantCulture);
+        "fuju-a11y-" + windowId.ToString(CultureInfo.InvariantCulture) + "-" + MirrorId(mirror).ToString(CultureInfo.InvariantCulture);
+
+    private static ulong MirrorId(Mirror mirror) => mirror.Action is { } action ? ActionMirrorId(mirror.Element.Id, action.Id) : mirror.Element.Id;
 
     // ARIA counts rows and columns from 1.
     private static bool IsTableContainer(string? role) => role is "table" or "grid" or "treegrid";
@@ -495,6 +589,12 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
     // parent's, positioned absolutely; the window's are relative to the content.
     private static void Write(Utf8JsonWriter writer, Mirror mirror, Mirror? parent, ulong focusedElementId, AccessibleElement? announcement, int windowId)
     {
+        if (mirror.Action is { } customAction)
+        {
+            WriteAction(writer, mirror, customAction, parent, windowId);
+            return;
+        }
+
         AccessibleElement element = mirror.Element;
         string? role = mirror.Role;
         string tag = mirror.Tag;
@@ -513,17 +613,49 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
             writer.WriteString("data-testid", element.TestId);
         if (mirror.Referenced)
             writer.WriteString("id", IdOf(mirror, windowId));
-        if (mirror.Controls is { } controls)
-            writer.WriteString("aria-controls", IdOf(controls, windowId));
+        if (mirror.Relations is { } relations)
+        {
+            for (int i = 0; i < relations.Count; i++)
+            {
+                string attribute = relations[i].Attribute;
+                if (i > 0 && relations[i - 1].Attribute == attribute)
+                    continue; // written with the first of its kind
+                var ids = new StringBuilder(IdOf(relations[i].Target, windowId));
+                for (int j = i + 1; j < relations.Count && relations[j].Attribute == attribute; j++)
+                {
+                    if (attribute is "aria-errormessage" or "aria-activedescendant")
+                        break; // one target
+                    ids.Append(' ').Append(IdOf(relations[j].Target, windowId));
+                }
+
+                writer.WriteString(attribute, ids.ToString());
+            }
+        }
+
+        if (element.CustomActions.Count > 0)
+        {
+            // The buttons Collect wrote for them, wherever Place put them.
+            var ids = new StringBuilder();
+            foreach (SemanticCustomAction action in element.CustomActions)
+            {
+                ulong id = ActionMirrorId(element.Id, action.Id);
+                if (id != 0)
+                    ids.Append(ids.Length == 0 ? "" : " ").Append("fuju-a11y-").Append(windowId.ToString(CultureInfo.InvariantCulture)).Append('-')
+                        .Append(id.ToString(CultureInfo.InvariantCulture));
+            }
+
+            if (ids.Length > 0)
+                writer.WriteString("aria-actions", ids.ToString());
+        }
 
         // The name: the element's text where its role takes the name from its content (and nothing else is inside it)
         // or cannot be named (generic text, a paragraph), and a live region's (whose changes are announced from its
         // content); otherwise aria-label. A select-only combo box shows its value as its content.
         string? name = NullIfEmpty(element.Name);
         string? value = NullIfEmpty(element.Value);
-        bool live = element.Live != LiveRegion.Off || role is "status" or "alert";
+        bool live = element.Live != LiveRegion.Off || role is "status" or "alert" or "log";
         string? text = null;
-        if (role is null or "paragraph" || live)
+        if (ProhibitsName(role) || live)
             text = name ?? value;
         else if (role == "combobox" && !native)
         {
@@ -610,12 +742,46 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
 
         if (SupportsExpanded(role) && (element.Expanded is not null || role == "combobox"))
             writer.WriteString("aria-expanded", element.Expanded == true ? "true" : "false");
+        if (element.Current is { } current)
+        {
+            writer.WriteString("aria-current", current switch
+            {
+                SemanticCurrent.Page => "page",
+                SemanticCurrent.Step => "step",
+                SemanticCurrent.Location => "location",
+                SemanticCurrent.Date => "date",
+                SemanticCurrent.Time => "time",
+                _ => "true",
+            });
+        }
+
         if (element.Selected is bool selected && !radio)
         {
             if (SupportsSelected(role))
                 writer.WriteString("aria-selected", selected ? "true" : "false");
-            else if (selected)
+            else if (selected && element.Current is null)
                 writer.WriteString("aria-current", "true"); // the chosen one of a set, where the role has no selection
+        }
+
+        if (element.Sort is { } sort && role is "columnheader" or "rowheader")
+            writer.WriteString("aria-sort", sort switch { SortDirection.Ascending => "ascending", SortDirection.Descending => "descending", _ => "other" });
+        if (element.IsBusy)
+            writer.WriteString("aria-busy", "true");
+        if (element.IsModal && role is "dialog" or "alertdialog")
+            writer.WriteString("aria-modal", "true");
+        if (element.Orientation is { } orientation && role is "scrollbar" or "separator" or "slider" or "tablist" or "toolbar" or "listbox" or "menu" or
+            "menubar" or "radiogroup" or "tree" or "treegrid")
+            writer.WriteString("aria-orientation", orientation == Orientation.Vertical ? "vertical" : "horizontal");
+        if (element.HasPopup is { } popup && role is "button" or "combobox" or "gridcell" or "link" or "menuitem" or "slider" or "tab" or "textbox" or "treeitem")
+        {
+            writer.WriteString("aria-haspopup", popup switch
+            {
+                PopupKind.ListBox => "listbox",
+                PopupKind.Tree => "tree",
+                PopupKind.Grid => "grid",
+                PopupKind.Dialog => "dialog",
+                _ => "menu",
+            });
         }
 
         if (element.IsMultiselectable && role is "listbox" or "grid" or "tree" or "treegrid" or "tablist")
@@ -632,9 +798,17 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
             writer.WriteString("aria-rowindex", (element.RowIndex + 1).ToString(CultureInfo.InvariantCulture));
         if (element.ColumnIndex >= 0 && IsCell(role))
             writer.WriteString("aria-colindex", (element.ColumnIndex + 1).ToString(CultureInfo.InvariantCulture));
+        if (element.RowSpan > 1 && IsCell(role))
+            writer.WriteString("aria-rowspan", element.RowSpan.ToString(CultureInfo.InvariantCulture));
+        if (element.ColumnSpan > 1 && IsCell(role))
+            writer.WriteString("aria-colspan", element.ColumnSpan.ToString(CultureInfo.InvariantCulture));
 
         if (element.Live != LiveRegion.Off)
+        {
             writer.WriteString("aria-live", element.Live == LiveRegion.Assertive ? "assertive" : "polite");
+            if (element.IsLiveAtomic)
+                writer.WriteString("aria-atomic", "true");
+        }
         if (element.Level > 0 && SupportsLevel(role) && !(tag.Length == 2 && tag[0] == 'h'))
             writer.WriteString("aria-level", element.Level.ToString(CultureInfo.InvariantCulture));
         if (SupportsPositionInSet(role))
@@ -727,6 +901,30 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
             writer.WriteEndArray();
         }
 
+        writer.WriteEndObject();
+    }
+
+    // The button of a custom action: named by the action, placed over its element, clicked as the action.
+    private static void WriteAction(Utf8JsonWriter writer, Mirror mirror, SemanticCustomAction action, Mirror? parent, int windowId)
+    {
+        ulong id = MirrorId(mirror);
+        writer.WriteStartObject();
+        writer.WriteNumber("lo", (uint)id);
+        writer.WriteNumber("hi", (uint)(id >> 32));
+        writer.WriteString("tag", "button");
+        writer.WriteStartObject("attrs");
+        writer.WriteString("id", IdOf(mirror, windowId));
+        writer.WriteEndObject();
+        writer.WriteString("text", action.Name);
+        Rect bounds = mirror.Element.Bounds;
+        Rect origin = parent?.Element.Bounds ?? default;
+        writer.WriteStartArray("bounds");
+        writer.WriteNumberValue(Finite(Math.Round(bounds.X - origin.X, 1)));
+        writer.WriteNumberValue(Finite(Math.Round(bounds.Y - origin.Y, 1)));
+        writer.WriteNumberValue(Finite(Math.Max(0, Math.Round(bounds.Width, 1))));
+        writer.WriteNumberValue(Finite(Math.Max(0, Math.Round(bounds.Height, 1))));
+        writer.WriteEndArray();
+        writer.WriteBoolean("click", true);
         writer.WriteEndObject();
     }
 

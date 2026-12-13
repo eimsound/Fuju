@@ -175,7 +175,10 @@ public readonly struct SemanticActionRequest : IEquatable<SemanticActionRequest>
     /// <summary>Where <see cref="SemanticAction.SetTextSelection"/>'s selection ends (where the caret goes).</summary>
     public int SelectionFocus { get; init; }
 
-    /// <summary>The index of the custom action, as added with <c>.AccessibleAction(...)</c>, for <see cref="SemanticAction.CustomAction"/>.</summary>
+    /// <summary>
+    /// For <see cref="SemanticAction.CustomAction"/>: the identifier of the action, as the element offered it
+    /// (<see cref="SemanticsBuilder.CustomAction"/>); those added with <c>.AccessibleAction(...)</c> have negative ones.
+    /// </summary>
     public int CustomAction { get; init; }
 
     /// <summary>For a selection an adapter gives as positions in text runs: the run of the anchor, whose character index is in <see cref="SelectionAnchor"/>; zero once resolved to an offset.</summary>

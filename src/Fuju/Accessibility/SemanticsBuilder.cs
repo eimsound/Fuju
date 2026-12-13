@@ -301,67 +301,110 @@ public sealed class SemanticsBuilder
         return this;
     }
 
-    /// <summary>The element is named by another's text (a label next to a field). Its own name, if set, wins.</summary>
-    public SemanticsBuilder LabelledBy(Node? label)
+    /// <summary>
+    /// Says that the element is the current one among related elements, and of which kind (a navigation view's selected
+    /// page, a calendar's today); <see langword="null"/> takes it back.
+    /// </summary>
+    public SemanticsBuilder Current(SemanticCurrent? current)
     {
-        _properties.LabelledBy = label;
+        _properties.Current = current is { } value ? (byte)(1 + (int)value) : (byte)0;
         return this;
     }
+
+    /// <summary>Says how a column header's or row header's column or row is sorted; <see langword="null"/> takes it back.</summary>
+    public SemanticsBuilder Sort(SortDirection? direction)
+    {
+        _properties.SortDirection = direction is { } value ? (byte)(1 + (int)value) : (byte)0;
+        return this;
+    }
+
+    /// <summary>
+    /// Relates the element to others, replacing what an earlier describer set for the same relation; no targets remove
+    /// it. A target that is not an element is related through the first element inside it. <see cref="SemanticRelation.ErrorMessage"/>,
+    /// <see cref="SemanticRelation.ActiveDescendant"/> and <see cref="SemanticRelation.PopupFor"/> take one target.
+    /// </summary>
+    public SemanticsBuilder Relation(SemanticRelation relation, params ReadOnlySpan<Node> targets)
+    {
+        if (targets.Length > 1 && relation is SemanticRelation.ErrorMessage or SemanticRelation.ActiveDescendant or SemanticRelation.PopupFor)
+            targets = targets[..1];
+        _properties.SetRelation(relation, targets);
+        return this;
+    }
+
+    /// <summary>The element is named by another's text (a label next to a field). Its own name, if set, wins.</summary>
+    public SemanticsBuilder LabelledBy(Node? label) => Relation(SemanticRelation.LabelledBy, label is null ? [] : [label]);
 
     /// <summary>The element is described by another's text.</summary>
-    public SemanticsBuilder DescribedBy(Node? description)
-    {
-        _properties.DescribedBy = description;
-        return this;
-    }
+    public SemanticsBuilder DescribedBy(Node? description) => Relation(SemanticRelation.DescribedBy, description is null ? [] : [description]);
 
     /// <summary>The element controls another (a tab its panel, a combo box its list).</summary>
-    public SemanticsBuilder Controls(Node? controlled)
-    {
-        _properties.Controls = controlled;
-        return this;
-    }
+    public SemanticsBuilder Controls(Node? controlled) => Relation(SemanticRelation.Controls, controlled is null ? [] : [controlled]);
 
     /// <summary>The element owns another that is elsewhere in the tree (a menu button the menu in its popup).</summary>
-    public SemanticsBuilder Owns(Node? owned)
-    {
-        _properties.Owns = owned;
-        return this;
-    }
+    public SemanticsBuilder Owns(Node? owned) => Relation(SemanticRelation.Owns, owned is null ? [] : [owned]);
 
     /// <summary>Another element gives details about this one.</summary>
-    public SemanticsBuilder Details(Node? details)
-    {
-        _properties.Details = details;
-        return this;
-    }
+    public SemanticsBuilder Details(Node? details) => Relation(SemanticRelation.Details, details is null ? [] : [details]);
 
     /// <summary>Another element shows the error of this one's value.</summary>
-    public SemanticsBuilder ErrorMessage(Node? message)
-    {
-        _properties.ErrorMessage = message;
-        return this;
-    }
+    public SemanticsBuilder ErrorMessage(Node? message) => Relation(SemanticRelation.ErrorMessage, message is null ? [] : [message]);
+
+    /// <summary>Reading goes on at another element after this one, where reading order is not the tree's.</summary>
+    public SemanticsBuilder FlowsTo(Node? next) => Relation(SemanticRelation.FlowsTo, next is null ? [] : [next]);
 
     /// <summary>The descendant that is active while this element keeps focus (a list's current item, a menu's highlighted item).</summary>
-    public SemanticsBuilder ActiveDescendant(Node? descendant)
-    {
-        _properties.ActiveDescendant = descendant;
-        return this;
-    }
+    public SemanticsBuilder ActiveDescendant(Node? descendant) => Relation(SemanticRelation.ActiveDescendant, descendant is null ? [] : [descendant]);
 
     /// <summary>This element is the popup of another (a menu of the button that opened it).</summary>
-    public SemanticsBuilder PopupFor(Node? owner)
+    public SemanticsBuilder PopupFor(Node? owner) => Relation(SemanticRelation.PopupFor, owner is null ? [] : [owner]);
+
+    /// <summary>
+    /// Offers an action under a name besides the element's standard ones ("Delete", "Archive", "Reply"): what a swipe, a
+    /// context menu or a button that shows on hover does for a pointer user. The identifier, 0 or more, comes back in
+    /// <see cref="SemanticActionRequest.CustomAction"/> to the <see cref="ISemanticBehaviour.Perform"/> (or
+    /// <see cref="Node.PerformSemanticAction"/>) of the describer that offered it; an action offered again with the same
+    /// identifier replaces the earlier one. Actions are described like any value, so a control offers those its state
+    /// allows.
+    /// </summary>
+    /// <param name="id">The action's identifier, unique on the element.</param>
+    /// <param name="name">What an assistive technology calls it.</param>
+    public SemanticsBuilder CustomAction(int id, string name)
     {
-        _properties.PopupFor = owner;
+        ArgumentOutOfRangeException.ThrowIfNegative(id);
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        return AddCustomAction(id, name);
+    }
+
+    /// <summary>Removes a custom action offered before.</summary>
+    public SemanticsBuilder RemoveCustomAction(int id)
+    {
+        List<SemanticCustomAction> actions = _properties.CustomActions;
+        for (int i = actions.Count - 1; i >= 0; i--)
+        {
+            if (actions[i].Id == id)
+                actions.RemoveAt(i);
+        }
+
+        if (actions.Count == 0)
+            _properties.Actions &= ~SemanticActions.CustomAction;
         return this;
     }
 
-    internal SemanticsBuilder CustomActions(string[]? names)
+    /// <summary>Adds a custom action with any identifier: the application's own (<c>.AccessibleAction</c>) are negative.</summary>
+    internal SemanticsBuilder AddCustomAction(int id, string name)
     {
-        _properties.CustomActions = names;
-        if (names is { Length: > 0 })
-            _properties.Actions |= SemanticActions.CustomAction;
+        List<SemanticCustomAction> actions = _properties.CustomActions;
+        for (int i = 0; i < actions.Count; i++)
+        {
+            if (actions[i].Id == id)
+            {
+                actions[i] = new SemanticCustomAction(id, name);
+                return this;
+            }
+        }
+
+        actions.Add(new SemanticCustomAction(id, name));
+        _properties.Actions |= SemanticActions.CustomAction;
         return this;
     }
 

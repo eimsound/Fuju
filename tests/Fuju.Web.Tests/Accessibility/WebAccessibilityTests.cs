@@ -301,6 +301,74 @@ public sealed class WebAccessibilityTests
     }
 
     [TestMethod]
+    public void GivesEveryRoleAnAriaRoleUnlessItIsGenericOnPurpose()
+    {
+        // Generic in HTML too: a container without meaning, plain text (whose text is its parent's content), a text run.
+        SemanticRole[] generic = [SemanticRole.None, SemanticRole.GenericContainer, SemanticRole.Label, SemanticRole.TextRun];
+        foreach (SemanticRole role in Enum.GetValues<SemanticRole>())
+        {
+            (string tag, string? aria, _) = WebAccessibility.MapRole(role, 2);
+            if (Array.IndexOf(generic, role) >= 0)
+                Assert.IsNull(aria, role.ToString());
+            else
+                Assert.IsNotNull(aria, role + " has no ARIA role");
+            Assert.IsFalse(string.IsNullOrEmpty(tag));
+        }
+    }
+
+    [TestMethod]
+    public void WritesRelationsCurrentSortAndCustomActionsAsAriaAttributes()
+    {
+        Node first = UI.Text("Given"), last = UI.Text("name"), error = UI.Text("Required"), next = UI.Text("Next").Clickable(() => { }).Role(SemanticRole.Button);
+        JsonElement root = Serialize(() => UI.Column(first, last, error, next,
+            UI.Text("Field").Focusable().Role(SemanticRole.TextInput).LabelledBy(first, last).ErrorMessage(error).FlowsTo(next)
+                .Semantics(s => s.Invalid()).TestId("field"),
+            UI.Text("Home").Clickable(() => { }).Role(SemanticRole.Link).AccessibleCurrent(SemanticCurrent.Page).TestId("home"),
+            UI.Text("Name").Role(SemanticRole.ColumnHeader).Semantics(s => s.Sort(SortDirection.Ascending)).TestId("header"),
+            UI.Text("Message").TestId("row").AccessibleAction("Archive", () => { }).AccessibleAction("Delete", () => { })));
+
+        JsonElement field = ByTestId(root, "field");
+        string[] labels = Attr(field, "aria-labelledby")!.Split(' ');
+        Assert.HasCount(2, labels);
+        Assert.IsNotNull(Attr(field, "aria-errormessage"));
+        Assert.AreEqual("true", Attr(field, "aria-invalid"));
+        string flow = Attr(field, "aria-flowto")!;
+        Assert.AreEqual("Next", Collect(root).Single(e => Attr(e, "id") == flow).GetProperty("text").GetString());
+        Assert.AreEqual("page", Attr(ByTestId(root, "home"), "aria-current"));
+        Assert.AreEqual("ascending", Attr(ByTestId(root, "header"), "aria-sort"));
+
+        JsonElement row = ByTestId(root, "row");
+        string[] actions = Attr(row, "aria-actions")!.Split(' ');
+        CollectionAssert.AreEqual(new[] { "Archive", "Delete" },
+            actions.Select(id => Collect(root).Single(e => Attr(e, "id") == id)).Select(e => e.GetProperty("text").GetString()).ToArray());
+        foreach (string id in actions)
+        {
+            JsonElement button = Collect(root).Single(e => Attr(e, "id") == id);
+            Assert.AreEqual("button", button.GetProperty("tag").GetString());
+            ulong mirror = button.GetProperty("lo").GetUInt32() | (ulong)button.GetProperty("hi").GetUInt32() << 32;
+            Assert.IsTrue(WebAccessibility.TryReadActionMirrorId(mirror, out ulong element, out int action));
+            Assert.IsLessThan(0, action, "an application's actions have negative identifiers");
+            Assert.AreEqual(element, (ulong)row.GetProperty("lo").GetUInt32() | (ulong)row.GetProperty("hi").GetUInt32() << 32);
+        }
+    }
+
+    [TestMethod]
+    public void AnActionButtonsIdentifierCarriesItsElementAndActionAndNothingThatDoesNotFit()
+    {
+        foreach (int action in new[] { 0, 1, -1, -7, (1 << 30) - 1, -(1 << 30) })
+        {
+            ulong id = WebAccessibility.ActionMirrorId(123_456, action);
+            Assert.IsTrue(WebAccessibility.TryReadActionMirrorId(id, out ulong element, out int read));
+            Assert.AreEqual(123_456UL, element);
+            Assert.AreEqual(action, read);
+        }
+
+        Assert.IsFalse(WebAccessibility.TryReadActionMirrorId(123_456, out _, out _), "an element's own identifier is not an action's");
+        Assert.AreEqual(0UL, WebAccessibility.ActionMirrorId(1UL << 32, 0), "an element beyond 32 bits");
+        Assert.AreEqual(0UL, WebAccessibility.ActionMirrorId(5, 1 << 30), "an action beyond 31 bits");
+    }
+
+    [TestMethod]
     public void PutsNavigationItemsInTheirListBoxTreeOrTabListAndASwitchSaysItsStateOnce()
     {
         NavigationEntry[] flat = [FluentUI.NavigationViewItem("home", "Home"), FluentUI.NavigationViewItem("music", "Music")];

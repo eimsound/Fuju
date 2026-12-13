@@ -270,6 +270,15 @@ internal static unsafe partial class AccessKitNative
     [LibraryImport(Library, EntryPoint = "accesskit_node_push_detail")]
     public static partial void PushDetail(nint node, ulong item);
 
+    [LibraryImport(Library, EntryPoint = "accesskit_node_push_flow_to")]
+    public static partial void PushFlowTo(nint node, ulong item);
+
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_aria_current")]
+    public static partial void SetAriaCurrent(nint node, byte value);
+
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_sort_direction")]
+    public static partial void SetSortDirection(nint node, byte value);
+
     [LibraryImport(Library, EntryPoint = "accesskit_node_set_error_message")]
     public static partial void SetErrorMessage(nint node, ulong value);
 

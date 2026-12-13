@@ -449,7 +449,9 @@ The core builds, for each top-level window, a *semantic tree*: the elements assi
 UI automation) see, derived from the node tree. It is in `src/Fuju/Accessibility/`; the platform contract it is handed
 through is `src/Fuju/Platform/Accessibility.cs` (`AccessibilityTree`, `IPlatformAccessibility`,
 `IPlatformWindow.ConnectAccessibility`), and the adapters that connect it to the systems are in
-[`platforms.md`](platforms.md). Tests are in `tests/Fuju.Tests/Accessibility/`.
+[`platforms.md`](platforms.md). What an element can say (roles and their mapping on each system, relations, custom
+actions, items a node draws itself, what reaches which system) is in [`accessibility.md`](accessibility.md). Tests are
+in `tests/Fuju.Tests/Accessibility/`.
 
 - **Pay for use.** The feature switch `Fuju.Accessibility.IsSupported` (`SemanticTree.IsSupported`), set from the
   MSBuild property `FujuAccessibility` (true by default; `src/Fuju/build/Fuju.targets`), decides whether an application
@@ -479,8 +481,9 @@ through is `src/Fuju/Platform/Accessibility.cs` (`AccessibilityTree`, `IPlatform
   tables, trees, overlays, in `Accessibility/Behaviours/`); what the popups attached to it add (a tooltip, a flyout, a
   menu, a context menu: `Interaction.AttachedSemantics`, `Node.AddSemanticBehaviour`), in the order attached;
   focusability; the application's modifiers
-  (`NodeSemantics`, from `.Role`, `.AccessibleName`, `.AccessibleDescription`, `.LabelledBy`, `.Heading`,
-  `.LiveRegion`, `.Semantics(...)`, `.AccessibleAction`, in `Modifiers.Accessibility.cs`); the test id, exposed as the
+  (`NodeSemantics`, from `.Role`, `.AccessibleName`, `.AccessibleDescription`, the relations (`.LabelledBy`,
+  `.DescribedBy`, `.Controls` and the rest), `.AccessibleCurrent`, `.Heading`, `.LiveRegion`, `.Semantics(...)`,
+  `.AccessibleAction`, `.SemanticItems`, in `Modifiers.Accessibility.cs`); the test id, exposed as the
   author identifier (UI Automation's AutomationId, macOS's accessibility identifier). Buttons, check boxes, switches,
   radio buttons, links, tabs, menu items, list box options, list items, headings, header and data cells, tooltips,
   disclosure triangles and tree items take the text inside them (and the names of images in it) as their name, and
@@ -542,9 +545,10 @@ through is `src/Fuju/Platform/Accessibility.cs` (`AccessibilityTree`, `IPlatform
 - **Actions** (`AccessibilityTree.Perform`, `SemanticActionRouter`) take the paths the pointer and the keyboard take:
   the behaviour the application attached (`.Semantics(ISemanticBehaviour)`) first, then the node type, then its
   control behaviour (`ISemanticBehaviour.Perform`) and the popups' contributions in the order attached, then the
-  application's custom actions, then the framework's routing (a click or an expand or collapse goes to the click
+  application's custom actions (`.AccessibleAction`, whose identifiers are negative), then the framework's routing (a click or an expand or collapse goes to the click
   handler, focus to `Node.Focus`, blur clears focus, scrolling to the scroller or, to bring a node into view, the
-  enclosing scrollers). A disabled control does nothing except focus and scrolling
+  enclosing scrollers). An action on an item a node draws itself goes to its `SemanticItems.Perform`, then focus and
+  scrolling to the node. A disabled control does nothing except focus and scrolling
   (`ADisabledNodeAndEverythingInItAreDisabled`, `ScrollActionsBlurDisabledScrollIntoViewRestartAndTransformBoundsWorkCleanly`).
   Requests that arrive on another thread are copied and posted to the UI thread.
 - **Popups, text, announcements.** A popup's content is the child of its `PopupNode`, placed where its surface is,
@@ -555,7 +559,7 @@ through is `src/Fuju/Platform/Accessibility.cs` (`AccessibilityTree`, `IPlatform
   adds a live region to the window (`AnAnnouncementIsALiveRegionOfTheWindow`).
 - **Consistency.** AccessKit aborts the process on an inconsistent update. `ChurnKeepsTheTreeConsistent` adds,
   removes and moves `For` items, switches a `Dynamic`, opens popups, scrolls a list and edits a field, and checks every
-  update.
+  update; `ChurnWithItemsKeepsTheTreeConsistentAndSteadyFramesAllocateNothing` does the same with a node's items.
 - **Rule for contributors.** A node type that exposes something overrides `SemanticRoleHint`, `DescribeSemantics` and
   `PerformSemanticAction` in a `*.Semantics.cs` partial file; a control behaviour implements `ISemanticBehaviour` and
   stores itself in `Interaction.Semantics`, and what a popup adds to its target goes through

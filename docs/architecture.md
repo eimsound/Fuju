@@ -2,7 +2,7 @@
 
 This document and the files under [`architecture/`](architecture/) state the design that implementation work must follow. Where code and these documents disagree, fix one of them in the same change. The XML documentation of the contracts in `src/Fuju/Platform/`, `src/Fuju/Graphics/IRenderer.cs` and `src/Fuju/Typography/ITextSystem.cs` is their specification; these documents summarise it.
 
-This file holds what every change must respect: the principles, the assemblies, how the repository builds, the coding rules with the table of constructs that bloat a Native AOT binary. The rest of the design is in seven files, listed in [Where each part of the design is described](#where-each-part-of-the-design-is-described). How to build and test on each system is in [the contributor's guide](contributing.md); the analyzers' diagnostics are in [diagnostics.md](diagnostics.md); the guide for application authors is [`guide/`](guide/README.md) and the generated API reference [`reference/`](reference/README.md).
+This file holds what every change must respect: the principles, the assemblies, how the repository builds, the coding rules with the table of constructs that bloat a Native AOT binary. The rest of the design is in the files listed in [Where each part of the design is described](#where-each-part-of-the-design-is-described). How to build and test on each system is in [the contributor's guide](contributing.md); the analyzers' diagnostics are in [diagnostics.md](diagnostics.md); the guide for application authors is [`guide/`](guide/README.md) and the generated API reference [`reference/`](reference/README.md).
 
 ## Principles
 
@@ -66,6 +66,7 @@ Graphics backends: Metal on macOS and iOS and Direct3D 11 on Windows, both hand-
 | Layout (The protocol; Invalidation and relayout boundaries; Direction; Sizing limits; Row, Column and Stack; Grid; Wrap; ScrollView; The lazy List; The hierarchy list) | [architecture/layout-and-input.md](architecture/layout-and-input.md#layout) |
 | Input routing and focus; Selection in tables and trees | [architecture/layout-and-input.md](architecture/layout-and-input.md#input-routing-and-focus) |
 | Accessibility (the semantic tree) | [architecture/layout-and-input.md](architecture/layout-and-input.md#accessibility) |
+| The semantic model (roles and their mapping on each system, relations, custom actions, items, what reaches each system) | [architecture/accessibility.md](architecture/accessibility.md) |
 | Styling, themes and animation (Styles; Themes and tokens; Animation) | [architecture/styling.md](architecture/styling.md#styling-themes-and-animation) |
 | Controls (How controls are built; Control tokens; Adding a control; Design values and their sources) | [architecture/styling.md](architecture/styling.md#controls) |
 | Text (The text system contract; Paragraph layout; Rich text and links; Selection; Text effects; Text editing; Unicode algorithms; The glyph rasteriser; The text stack of each system) | [architecture/text.md](architecture/text.md) |

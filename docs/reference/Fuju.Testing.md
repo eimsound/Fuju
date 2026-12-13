@@ -1034,6 +1034,7 @@ None that is public or protected.
 - `bool Focus(string testId)`: Moves focus to the node with a test identifier, as `UITest.Focus` does.
 - `bool PerformAccessibilityAction(AccessibleElement element, SemanticAction action)`: Asks an element to perform an action as an assistive technology would, then runs until idle; whether it was handled.
 - `bool PerformAccessibilityAction(AccessibleElement element, in SemanticActionRequest request)`: Asks an element to perform an action with its data (a value to set, a selection), then runs until idle; whether it was handled.
+- `bool PerformAccessibilityAction(AccessibleElement element, string customAction)`: Runs one of an element's custom actions, found by its name ("Delete"), as an assistive technology would, then runs until idle; whether it was handled.
 - `bool Press(Key key, KeyModifiers modifiers = KeyModifiers.None)`: Presses and releases a key with modifiers, then runs until idle. Returns whether the press was handled.
 - `bool PressShortcut(Key key, KeyModifiers extra = KeyModifiers.None)`: Presses the platform's standard shortcut for a key: `Ctrl` or `Cmd` (`TestOptions.PrimaryModifier`) with it.
 - `bool Tab(bool backward = false)`: Presses `Tab` (or `Shift+Tab`) to move focus, then runs until idle.

@@ -62,6 +62,28 @@ public sealed partial class UITest
     public bool PerformAccessibilityAction(AccessibleElement element, SemanticAction action) =>
         PerformAccessibilityAction(element, new SemanticActionRequest(action) { Number = double.NaN });
 
+    /// <summary>
+    /// Runs one of an element's custom actions, found by its name ("Delete"), as an assistive technology would, then runs
+    /// until idle; whether it was handled.
+    /// </summary>
+    /// <exception cref="UITestException">The element offers no custom action by that name.</exception>
+    public bool PerformAccessibilityAction(AccessibleElement element, string customAction)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(customAction);
+        foreach (SemanticCustomAction action in element.CustomActions)
+        {
+            if (string.Equals(action.Name, customAction, StringComparison.Ordinal))
+                return PerformAccessibilityAction(element, new SemanticActionRequest(SemanticAction.CustomAction) { CustomAction = action.Id, Number = double.NaN });
+        }
+
+        var offered = new System.Text.StringBuilder();
+        foreach (SemanticCustomAction action in element.CustomActions)
+            offered.Append(offered.Length == 0 ? "" : ", ").Append('"').Append(action.Name).Append('"');
+        throw new UITestException("The element offers no custom action named \"" + customAction + "\"" +
+            (offered.Length == 0 ? "; it offers none." : "; it offers " + offered + "."));
+    }
+
     /// <summary>Asks an element to perform an action with its data (a value to set, a selection), then runs until idle; whether it was handled.</summary>
     public bool PerformAccessibilityAction(AccessibleElement element, in SemanticActionRequest request)
     {

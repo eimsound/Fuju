@@ -50,7 +50,8 @@ internal static unsafe class AccessKitWriter
 
         WithUtf8(p.Name, node, &SetLabel);
         // No adapter reads described_by, and none leaves out a description that repeats the name.
-        WithUtf8(SemanticTree.ExposedDescription(p.Description ?? SemanticTree.RelationText(p.DescribedBy), p.Name ?? SemanticTree.RelationText(p.LabelledBy)), node, &SetDescription);
+        WithUtf8(SemanticTree.ExposedDescription(p.Description ?? SemanticTree.RelationText(p, SemanticRelation.DescribedBy),
+            p.Name ?? SemanticTree.RelationText(p, SemanticRelation.LabelledBy)), node, &SetDescription);
         WithUtf8(p.Value, node, &SetValue);
         WithUtf8(p.Placeholder, node, &SetPlaceholder);
         WithUtf8(p.RoleDescription, node, &SetRoleDescription);
@@ -157,24 +158,37 @@ internal static unsafe class AccessKitWriter
                 AddAction(node, Action((SemanticAction)bit));
         }
 
-        if (p.CustomActions is { } custom)
+        foreach (SemanticCustomAction custom in p.CustomActions)
         {
-            for (int i = 0; i < custom.Length; i++)
-            {
-                nint action = CustomActionNew(i);
-                WithUtf8(custom[i], action, &CustomActionSetDescription);
-                PushCustomAction(node, action);
-            }
+            nint action = CustomActionNew(custom.Id);
+            WithUtf8(custom.Name, action, &CustomActionSetDescription);
+            PushCustomAction(node, action);
         }
 
-        WriteRelation(p.LabelledBy, node, &PushLabelledBy);
-        WriteRelation(p.DescribedBy, node, &PushDescribedBy);
-        WriteRelation(p.Controls, node, &PushControlled);
-        WriteRelation(p.Owns, node, &PushOwned);
-        WriteRelation(p.Details, node, &PushDetail);
-        WriteRelation(p.ErrorMessage, node, &SetErrorMessage);
-        WriteRelation(p.ActiveDescendant, node, &SetActiveDescendant);
-        WriteRelation(p.PopupFor, node, &SetPopupFor);
+        if (p.Current != 0)
+            SetAriaCurrent(node, p.Current); // ACCESSKIT_ARIA_CURRENT_TRUE (1) ... _TIME: SemanticCurrent's order, after FALSE.
+        if (p.SortDirection != 0)
+            SetSortDirection(node, (byte)(p.SortDirection - 1)); // ACCESSKIT_SORT_DIRECTION_*: SortDirection's order.
+
+        foreach (SemanticRelationTarget relation in p.Relations)
+        {
+            // Only a target that is an element, or holds one, and has been sent: AccessKit aborts on a relation to an unknown node.
+            if (SemanticTree.RelationElement(relation.Target) is not { Sent: true, Dropped: false } element)
+                continue;
+            delegate*<nint, ulong, void> write = relation.Relation switch
+            {
+                SemanticRelation.LabelledBy => &PushLabelledBy,
+                SemanticRelation.DescribedBy => &PushDescribedBy,
+                SemanticRelation.Controls => &PushControlled,
+                SemanticRelation.Owns => &PushOwned,
+                SemanticRelation.Details => &PushDetail,
+                SemanticRelation.ErrorMessage => &SetErrorMessage,
+                SemanticRelation.FlowsTo => &PushFlowTo,
+                SemanticRelation.ActiveDescendant => &SetActiveDescendant,
+                _ => &SetPopupFor,
+            };
+            write(node, element.Id);
+        }
 
         WriteChildren(record, node);
         WriteGeometry(record, node, coordinateScale);
@@ -293,13 +307,6 @@ internal static unsafe class AccessKitWriter
         }
     }
 
-    private static void WriteRelation(Node? target, nint node, delegate*<nint, ulong, void> push)
-    {
-        // Only a target that is an element itself and has been sent: AccessKit aborts on a relation to an unknown node.
-        if (target is not null && SemanticTree.Find(target) is { Sent: true, Dropped: false } element)
-            push(node, element.Id);
-    }
-
     private static void WithUtf8(string? text, nint target, delegate*<nint, byte*, nuint, void> set)
     {
         if (text is null)
@@ -387,6 +394,40 @@ internal static unsafe class AccessKitWriter
         SemanticRole.Canvas => 51,
         SemanticRole.DisclosureTriangle => 67,
         SemanticRole.TextRun => 1,
+        SemanticRole.Banner => 49,
+        SemanticRole.ContentInfo => 62,
+        SemanticRole.Complementary => 58,
+        SemanticRole.Search => 109,
+        SemanticRole.Article => 47,
+        SemanticRole.Feed => 71,
+        SemanticRole.Figure => 73,
+        SemanticRole.Caption => 52,
+        SemanticRole.Blockquote => 50,
+        SemanticRole.Code => 54,
+        SemanticRole.Emphasis => 70,
+        SemanticRole.Strong => 117,
+        SemanticRole.Mark => 90,
+        SemanticRole.Deletion => 60,
+        SemanticRole.Insertion => 61,
+        SemanticRole.Suggestion => 118,
+        SemanticRole.Comment => 59,
+        SemanticRole.Note => 99,
+        SemanticRole.Term => 123,
+        SemanticRole.Definition => 63,
+        SemanticRole.Time => 124,
+        SemanticRole.Math => 92,
+        SemanticRole.RowGroup => 23,
+        SemanticRole.Log => 88,
+        SemanticRole.Timer => 125,
+        SemanticRole.Marquee => 91,
+        SemanticRole.GraphicsDocument => 136,
+        SemanticRole.GraphicsObject => 137,
+        SemanticRole.GraphicsSymbol => 138,
+        SemanticRole.Application => 46,
+        SemanticRole.Terminal => 181,
+        SemanticRole.TitleBar => 126,
+        SemanticRole.Video => 131,
+        SemanticRole.Audio => 48,
         _ => 0,
     };
 
