@@ -194,7 +194,13 @@ internal static unsafe class AccessKitWriter
         WriteChildren(record, node);
         WriteGeometry(record, node, coordinateScale);
         if (record.Run is { } run)
+        {
             WriteRun(run, node);
+            if (record.PreviousOnLine is { Dropped: false } previous)
+                SetPreviousOnLine(node, previous.Id);
+            if (record.NextOnLine is { Dropped: false } next)
+                SetNextOnLine(node, next.Id);
+        }
         if (p.SelectionFocus >= 0 && SelectionOf(record, p.SelectionAnchor, p.SelectionFocus) is { } selection)
             SetTextSelection(node, selection);
         return node;

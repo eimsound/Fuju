@@ -40,6 +40,8 @@ public sealed class SemanticTextTests
 
         public override TextSource Source => source;
 
+        public Lines Lines { set => source = value; }
+
         protected internal override (int First, int Last) ExposedParagraphs => (top.Peek(), Math.Min(source.ParagraphCount, top.Peek() + 10));
 
         protected internal override Rect LineBounds(int paragraph, int line)
@@ -131,6 +133,53 @@ public sealed class SemanticTextTests
 
             return null;
         }
+    }
+
+    [TestMethod]
+    public void ALineLongerThanARunCanBeIsRunsChainedAlongItCutAtWordStarts()
+    {
+        // A minified line of 300 words "ab;" (900 characters), a word of 600, and a short line.
+        string minified = string.Concat(Enumerable.Repeat("ab; ", 300)).TrimEnd();
+        var text = new Signal<string[]>([minified, new string('x', 600), "short"]);
+        var view = new EditorView(new Lines(text.Peek()), new Signal<int>(0));
+        using var h = Harness.Open(() => Row().Width(300).Height(100).Focusable().SemanticText(view)
+            .Semantics(new Selection(new Signal<(int, int)>((0, 0)))), 400, 200);
+        SemanticTree tree = Activate(h);
+
+        SemanticRecord[] runs = Runs(tree);
+        SemanticRecord[] first = [.. runs.Where(r => r.Run!.Paragraph == 0)];
+        Assert.IsGreaterThan(3, first.Length);
+        Assert.AreEqual(minified + "\n", string.Concat(first.Select(r => r.Run!.Text)), "the runs hold the line, in order");
+        for (int i = 0; i < first.Length; i++)
+        {
+            TextRunData run = first[i].Run!;
+            Assert.IsLessThanOrEqualTo(SemanticTextRuns.MaxCharacters, run.CharacterCount);
+            Assert.AreEqual(i, run.Segment);
+            Assert.AreEqual(0, run.WordStarts[0], "each run starts at a word: no word is split");
+            Assert.AreEqual(0f, run.Positions[0], "positions from the run's own left edge");
+            Assert.AreEqual(4 + (run.Start * 7), first[i].Transform.OffsetX, 0.01, "placed where its characters are");
+            Assert.AreEqual(i == 0 ? null : first[i - 1], first[i].PreviousOnLine);
+            Assert.AreEqual(i == first.Length - 1 ? null : first[i + 1], first[i].NextOnLine);
+        }
+
+        // A word too long for a run is cut where the run is full, and the line break ends the last run.
+        SemanticRecord[] word = [.. runs.Where(r => r.Run!.Paragraph == 1)];
+        Assert.AreEqual(new string('x', 600) + "\n", string.Concat(word.Select(r => r.Run!.Text)));
+        Assert.AreEqual(SemanticTextRuns.MaxCharacters - 1, word[0].Run!.CharacterCount);
+        Assert.IsNull(runs.Single(r => r.Run!.Paragraph == 2).NextOnLine);
+        CheckConsistent(tree);
+
+        // The long line gets short: its first run is all of it, and ends the line.
+        ulong id = first[0].Id;
+        text.Value = ["ab; ab;", new string('x', 600), "short"];
+        view.Lines = new Lines(text.Peek());
+        view.Invalidate();
+        Settle(h);
+        SemanticRecord only = Runs(tree).Single(r => r.Run!.Paragraph == 0);
+        Assert.AreEqual(id, only.Id);
+        Assert.AreEqual("ab; ab;\n", only.Run!.Text);
+        Assert.IsNull(only.NextOnLine);
+        CheckConsistent(tree);
     }
 
     [TestMethod]

@@ -306,6 +306,12 @@ internal static unsafe partial class AccessKitNative
     [LibraryImport(Library, EntryPoint = "accesskit_node_set_word_starts")]
     public static partial void SetWordStarts(nint node, nuint length, byte* values);
 
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_previous_on_line")]
+    public static partial void SetPreviousOnLine(nint node, ulong value);
+
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_next_on_line")]
+    public static partial void SetNextOnLine(nint node, ulong value);
+
     [LibraryImport(Library, EntryPoint = "accesskit_node_set_text_selection")]
     public static partial void SetTextSelection(nint node, TextSelection value);
 

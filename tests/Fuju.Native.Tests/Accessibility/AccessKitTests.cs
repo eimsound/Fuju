@@ -252,6 +252,67 @@ public sealed unsafe class AccessKitTests
         }
     }
 
+    private sealed class LongLine : SemanticText
+    {
+        private readonly Typography.TextSource _source = new Line();
+
+        public override Typography.TextSource Source => _source;
+
+        protected internal override Rect LineBounds(int paragraph, int line) => new(0, 0, 600 * 7, 10);
+
+        protected internal override (float Left, float Width) CharacterBounds(int paragraph, int line, int start, int end) =>
+            (start * 7, (end - start) * 7);
+
+        private sealed class Line : Typography.TextSource
+        {
+            private static readonly string s_text = string.Concat(Enumerable.Repeat("word ", 120));
+
+            public override int ParagraphCount => 1;
+
+            public override int ParagraphStart(int paragraph) => 0;
+
+            public override ReadOnlySpan<char> ParagraphText(int paragraph) => s_text;
+
+            public override int SeparatorLength(int paragraph) => 0;
+        }
+    }
+
+    [TestMethod]
+    public void ALineLongerThanARunCanBeIsWrittenAsRunsLinkedAlongTheLine()
+    {
+        // 600 characters: AccessKit finds a run's word starts by a byte, so the line is three runs, each linked to the
+        // runs beside it, which AccessKit reads as one line.
+        SemanticTree tree = Open(() => Row().Width(100).Height(100).Focusable().SemanticText(new LongLine())
+            .Semantics(s => s.Role(SemanticRole.MultilineTextInput).TextSelection(0, 0)), out Harness h);
+        using (h)
+        {
+            nint update = AccessKitWriter.Write(tree, full: true);
+            string text = Debug(update);
+            AccessKitNative.TreeUpdateFree(update);
+            ulong[] runs = [.. FindRuns(tree)];
+            Assert.HasCount(3, runs);
+            StringAssert.Contains(text, $"next_on_line: #{runs[1]}");
+            StringAssert.Contains(text, $"next_on_line: #{runs[2]}");
+            StringAssert.Contains(text, $"previous_on_line: #{runs[0]}");
+            StringAssert.Contains(text, $"previous_on_line: #{runs[1]}");
+        }
+
+        static IEnumerable<ulong> FindRuns(SemanticTree tree)
+        {
+            var stack = new Stack<SemanticRecord>([tree.Root!]);
+            var found = new List<ulong>();
+            while (stack.TryPop(out SemanticRecord? record))
+            {
+                if (record.Kind == SemanticRecordKind.TextRun)
+                    found.Add(record.Id);
+                for (int i = record.ChildCount - 1; i >= 0; i--)
+                    stack.Push(record.Children[i]);
+            }
+
+            return found;
+        }
+    }
+
     [TestMethod]
     public void TheBindingsMatchTheHeader()
     {

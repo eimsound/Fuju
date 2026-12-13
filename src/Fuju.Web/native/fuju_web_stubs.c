@@ -119,6 +119,8 @@ STUB_VOID(accesskit_node_set_character_lengths, (void* node, size_t length, cons
 STUB_VOID(accesskit_node_set_character_positions, (void* node, size_t length, const float* values))
 STUB_VOID(accesskit_node_set_character_widths, (void* node, size_t length, const float* values))
 STUB_VOID(accesskit_node_set_word_starts, (void* node, size_t length, const uint8_t* values))
+STUB_VOID(accesskit_node_set_previous_on_line, (void* node, uint64_t value))
+STUB_VOID(accesskit_node_set_next_on_line, (void* node, uint64_t value))
 STUB_VOID(accesskit_node_set_text_selection, (void* node, fuju_ak_text_selection value))
 STUB_RET(void*, accesskit_custom_action_new, (int32_t id))
 STUB_VOID(accesskit_custom_action_set_description_with_length, (void* action, const void* value, size_t length))

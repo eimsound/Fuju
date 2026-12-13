@@ -99,6 +99,11 @@ its own lines (the code editor, a terminal) writes one over its own layout.
   (`ALineKeepsItsElementWhileItStaysExposedAndReadingUnchangedLinesAllocatesNothing`). The lines are read after the
   node's layout, after the selection changes, and after `SemanticText.Invalidate`, which an editor calls when it scrolls
   or edits without a layout.
+- **Long lines.** AccessKit finds a run's word starts by a byte index, so a run holds at most 255 characters. A longer
+  line (minified code, a paragraph that does not wrap) is cut at its last word start before that point into runs
+  linked along the line (`previous_on_line`, `next_on_line`), which AccessKit reads as one line. Each run is placed
+  where its characters are (`ALineLongerThanARunCanBeIsRunsChainedAlongItCutAtWordStarts`,
+  `ALineLongerThanARunCanBeIsWrittenAsRunsLinkedAlongTheLine`).
 - **Large documents.** A document of a hundred thousand lines exposes the paragraphs it names in `ExposedParagraphs`
   (those in and near the view), plus the paragraphs holding the selection's two ends wherever they are. The caret is
   therefore always in a line the system knows, and a selection far out of view still has both ends

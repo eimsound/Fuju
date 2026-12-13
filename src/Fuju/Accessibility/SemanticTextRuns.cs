@@ -50,9 +50,18 @@ internal abstract class LayoutSemanticText : SemanticText
     }
 }
 
-/// <summary>Builds and updates an element's text runs (AccessKit's model of text): one per exposed line.</summary>
+/// <summary>
+/// Builds and updates an element's text runs (AccessKit's model of text): one per exposed line, or several chained
+/// along a line longer than a run can be.
+/// </summary>
 internal static class SemanticTextRuns
 {
+    /// <summary>
+    /// The most characters a run holds: AccessKit indexes a run's characters by a byte where it finds word starts, so a
+    /// longer line is cut, at a word start where there is one, into runs linked as one line.
+    /// </summary>
+    internal const int MaxCharacters = 255;
+
     // What a line is read into before it is compared with what its run holds: a run is made again only when it changed.
     [ThreadStatic] private static byte[]? t_lengths;
     [ThreadStatic] private static float[]? t_positions;
@@ -132,39 +141,85 @@ internal static class SemanticTextRuns
             int end = l + 1 < lines ? paragraphStart + Math.Clamp(text.LineStart(paragraph, l + 1), 0, content.Length) : contentEnd + separator;
             end = Math.Max(start, end);
             Rect bounds = text.LineBounds(paragraph, l);
-            SemanticRecord run = Match(tree, record, old, ref existing, paragraph, l);
-
-            (int characters, int words) = Read(text, source, paragraph, l, start, end, contentEnd, bounds.X);
-            ReadOnlySpan<char> shown = content.Slice(start - paragraphStart, Math.Min(end, contentEnd) - start);
-            int separatorHere = end > contentEnd ? end - contentEnd : 0;
-            bool changed = run.Run is not { } previous || !Same(previous, start, shown, separatorHere, characters, words, rightToLeft);
-            if (changed)
-                run.Run = Make(paragraph, l, start, shown, separatorHere, characters, words, rightToLeft);
-
-            var place = AffineTransform.CreateTranslation(bounds.X, bounds.Y);
-            if (changed || run.Transform != place || run.Width != bounds.Width || run.Height != bounds.Height)
+            SemanticRecord? before = null;
+            for (int segment = 0, at = start; ; segment++)
             {
-                run.Transform = place;
-                run.Width = bounds.Width;
-                run.Height = bounds.Height;
-                run.Properties.Role = SemanticRole.TextRun;
-                run.Properties.Value = run.Run!.Text;
-                tree.Changed(run);
+                SemanticRecord run = Match(tree, record, old, ref existing, paragraph, l, segment);
+                (int characters, int words, int stop) = Read(text, source, paragraph, l, at, end, contentEnd, bounds.X);
+
+                // A whole line is placed where the line is; a part of a long one where its characters are.
+                float left = 0, width = bounds.Width;
+                if (at != start || stop != end)
+                    (left, width) = Extent(characters);
+
+                ReadOnlySpan<char> shown = content.Slice(at - paragraphStart, Math.Max(0, Math.Min(stop, contentEnd) - at));
+                int separatorHere = stop > contentEnd ? stop - contentEnd : 0;
+                bool changed = run.Run is not { } previous || !Same(previous, at, shown, separatorHere, characters, words, rightToLeft);
+                if (changed)
+                    run.Run = Make(paragraph, l, segment, at, shown, separatorHere, characters, words, rightToLeft);
+
+                var place = AffineTransform.CreateTranslation(bounds.X + left, bounds.Y);
+                if (changed || run.Transform != place || run.Width != width || run.Height != bounds.Height || run.PreviousOnLine != before)
+                {
+                    run.Transform = place;
+                    run.Width = width;
+                    run.Height = bounds.Height;
+                    run.PreviousOnLine = before;
+                    run.Properties.Role = SemanticRole.TextRun;
+                    run.Properties.Value = run.Run!.Text;
+                    tree.Changed(run);
+                }
+
+                if (before is not null && before.NextOnLine != run)
+                {
+                    before.NextOnLine = run;
+                    tree.Changed(before);
+                }
+
+                runs.Add(run);
+                before = run;
+                if (stop >= end)
+                    break;
+                at = stop;
             }
 
-            runs.Add(run);
+            if (before!.NextOnLine is not null)
+            {
+                before.NextOnLine = null; // the line got shorter: its last run ends it
+                tree.Changed(before);
+            }
         }
     }
 
+    /// <summary>Where the characters read are across the line, made relative to their own left edge.</summary>
+    private static (float Left, float Width) Extent(int characters)
+    {
+        float[] positions = t_positions!, widths = t_widths!;
+        float left = float.PositiveInfinity, right = float.NegativeInfinity;
+        for (int i = 0; i < characters; i++)
+        {
+            left = MathF.Min(left, positions[i]);
+            right = MathF.Max(right, positions[i] + widths[i]);
+        }
+
+        if (characters == 0 || float.IsInfinity(left))
+            return (0, 0);
+        for (int i = 0; i < characters; i++)
+            positions[i] -= left;
+        return (left, right - left);
+    }
+
     /// <summary>The existing run of a line, passing over (and so dropping) those of lines no longer exposed, or a new one.</summary>
-    private static SemanticRecord Match(SemanticTree tree, SemanticRecord owner, Span<SemanticRecord> children, ref int index, int paragraph, int line)
+    private static SemanticRecord Match(SemanticTree tree, SemanticRecord owner, Span<SemanticRecord> children, ref int index, int paragraph, int line, int segment)
     {
         for (; index < children.Length; index++)
         {
             SemanticRecord child = children[index];
             if (child.Kind != SemanticRecordKind.TextRun || child.Dropped || child.Run is not { } data)
                 continue;
-            int order = data.Paragraph != paragraph ? data.Paragraph.CompareTo(paragraph) : data.Line.CompareTo(line);
+            int order = data.Paragraph != paragraph ? data.Paragraph.CompareTo(paragraph)
+                : data.Line != line ? data.Line.CompareTo(line)
+                : data.Segment.CompareTo(segment);
             if (order > 0)
                 break; // this line comes before the next existing one: it is new
             if (order == 0)
@@ -178,10 +233,13 @@ internal static class SemanticTextRuns
     }
 
     /// <summary>
-    /// Reads a line's characters (grapheme clusters), their positions and widths along the line and its word starts
-    /// (where the editor's word movement stops, so that a screen reader's next word is the caret's) into the buffers.
+    /// Reads a line's characters (grapheme clusters) from <paramref name="start"/>, their positions and widths along the
+    /// line and its word starts (where the editor's word movement stops, so that a screen reader's next word is the
+    /// caret's) into the buffers: up to <paramref name="end"/>, or to the last word start before
+    /// <see cref="MaxCharacters"/> characters (to <see cref="MaxCharacters"/> in a word that long), where the next run
+    /// of the line starts.
     /// </summary>
-    private static (int Characters, int Words) Read(SemanticText text, TextSource source, int paragraph, int line, int start, int end, int contentEnd, float left)
+    private static (int Characters, int Words, int Stop) Read(SemanticText text, TextSource source, int paragraph, int line, int start, int end, int contentEnd, float left)
     {
         int capacity = Math.Max(1, end - start);
         byte[] lengths = Rent(ref t_lengths, capacity);
@@ -192,7 +250,9 @@ internal static class SemanticTextRuns
         bool oneWord = text.IsOneWord;
         int count = 0, words = 0;
         float lastRight = 0;
-        for (int i = start; i < end;)
+        int i = start;
+        // The last place is kept for the separator, which ends the run its line's last characters are in.
+        while (i < end && (count < MaxCharacters - 1 || (i >= contentEnd && count < MaxCharacters)))
         {
             int next = Math.Min(end, Math.Min(i + 255, Math.Max(i + 1, TextBoundaries.NextGrapheme(source, breaker, i))));
             if (i < contentEnd)
@@ -210,13 +270,23 @@ internal static class SemanticTextRuns
 
             lengths[count] = (byte)(next - i);
             bool wordStart = oneWord ? i == 0 : TextBoundaries.IsWordStart(source, breaker, i);
-            if (wordStart && words < 256 && count < 256)
+            if (wordStart)
                 wordStarts[words++] = (byte)count;
             count++;
             i = next;
         }
 
-        return (count, words);
+        // Cut short: the next run starts at the last word start, so that no word is split between two runs.
+        if (i < end && words > 0 && wordStarts[words - 1] > 0)
+        {
+            int cut = wordStarts[--words];
+            i = start;
+            for (int k = 0; k < cut; k++)
+                i += lengths[k];
+            count = cut;
+        }
+
+        return (count, words, i);
     }
 
     private static T[] Rent<T>(ref T[]? buffer, int capacity)
@@ -237,7 +307,7 @@ internal static class SemanticTextRuns
                data.WordStarts.AsSpan(0, words).SequenceEqual(t_words.AsSpan(0, words));
     }
 
-    private static TextRunData Make(int paragraph, int line, int start, ReadOnlySpan<char> shown, int separator, int characters, int words, bool rightToLeft)
+    private static TextRunData Make(int paragraph, int line, int segment, int start, ReadOnlySpan<char> shown, int separator, int characters, int words, bool rightToLeft)
     {
         // A separator is read as a line break: CR LF for two characters, LF for one.
         string text = separator switch
@@ -251,6 +321,7 @@ internal static class SemanticTextRuns
         {
             Paragraph = paragraph,
             Line = line,
+            Segment = segment,
             Start = start,
             Text = text,
             RightToLeft = rightToLeft,

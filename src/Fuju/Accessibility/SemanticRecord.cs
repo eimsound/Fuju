@@ -64,6 +64,9 @@ internal sealed class SemanticRecord
     /// <summary>For a text run: the text, and its characters' lengths (UTF-16), positions and widths, in its own coordinates.</summary>
     public TextRunData? Run;
 
+    /// <summary>For a text run that is part of a long line: the runs before and after it on the line.</summary>
+    public SemanticRecord? PreviousOnLine, NextOnLine;
+
     public SemanticDirt Dirt;
     public bool Queued;
     public bool Pending;
@@ -151,9 +154,13 @@ internal enum SemanticDirt : byte
 /// <summary>A line of text exposed as a text run (AccessKit's model of editable and selectable text).</summary>
 internal sealed class TextRunData
 {
-    /// <summary>The line's paragraph and its index among the paragraph's lines: its identity, kept while it is exposed.</summary>
+    /// <summary>
+    /// The line's paragraph, its index among the paragraph's lines, and the run's among the line's: its identity, kept
+    /// while it is exposed. A line is one run unless it is longer than a run can be (<c>SemanticTextRuns.MaxCharacters</c>).
+    /// </summary>
     public int Paragraph;
     public int Line;
+    public int Segment;
 
     /// <summary>The offset of the line's first character in the owner's text (UTF-16).</summary>
     public int Start;
