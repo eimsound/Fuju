@@ -79,6 +79,18 @@ public enum StyleProperties : uint
     /// <summary>The language of the text (a BCP 47 tag), inherited. Changes layout: it steers font fallback and shaping.</summary>
     Language = 1 << 22,
 
+    /// <summary>OpenType feature settings, inherited and combined per feature. Changes layout.</summary>
+    FontFeatures = 1 << 23,
+
+    /// <summary>Variable font axis settings, inherited and combined per axis. Changes layout.</summary>
+    FontVariations = 1 << 24,
+
+    /// <summary>The letter spacing, inherited. Changes layout.</summary>
+    LetterSpacing = 1 << 25,
+
+    /// <summary>Whether a variable font's optical size follows the font size, inherited. Changes layout.</summary>
+    OpticalSizing = 1 << 26,
+
     /// <summary>The colours: background, border and foreground.</summary>
     Colors = Background | BorderColor | Foreground,
 
@@ -89,7 +101,7 @@ public enum StyleProperties : uint
     Paint = 0xFFFF,
 
     /// <summary>The inherited text properties that change layout.</summary>
-    Text = FontFamily | FontSize | FontWeight | Italic | LineHeight | TextStyle | Language,
+    Text = FontFamily | FontSize | FontWeight | Italic | LineHeight | TextStyle | Language | FontFeatures | FontVariations | LetterSpacing | OpticalSizing,
 }
 
 /// <summary>A colour given as a value or as a theme token.</summary>

@@ -63,6 +63,12 @@ internal struct TextLayoutParams : IEquatable<TextLayoutParams>
 
     public int DefaultStyle;
 
+    /// <summary>The feature settings of text no style span covers, or null.</summary>
+    public FontFeatures? DefaultFeatures;
+
+    /// <summary>The letter spacing of text no style span covers, in logical pixels.</summary>
+    public float DefaultLetterSpacing;
+
     /// <summary>The language of the whole text (<see cref="ShapingRun.Language"/>), or null.</summary>
     public string? Language;
 
@@ -70,7 +76,8 @@ internal struct TextLayoutParams : IEquatable<TextLayoutParams>
 
     public readonly bool ShapingEquals(in TextLayoutParams other) =>
         Direction == other.Direction && RightToLeft == other.RightToLeft && DefaultFont == other.DefaultFont && DefaultSize == other.DefaultSize &&
-        DefaultStyle == other.DefaultStyle && TextLanguage.Same(Language, other.Language);
+        DefaultStyle == other.DefaultStyle && TextLanguage.Same(Language, other.Language) && FontFeatures.Same(DefaultFeatures, other.DefaultFeatures) &&
+        DefaultLetterSpacing.Equals(other.DefaultLetterSpacing);
 
     public readonly bool Equals(TextLayoutParams other) => ShapingEquals(other) && Lines.Equals(other.Lines);
 
@@ -332,7 +339,8 @@ internal sealed partial class TextLayout
             ParagraphLayout paragraph = _paragraphs[p];
             ReadOnlySpan<char> text = _source.ParagraphText(p);
             paragraph.Shape(textSystem, text, _source.ParagraphStyles(p), parameters.Direction, parameters.RightToLeft,
-                parameters.DefaultFont, parameters.DefaultSize, parameters.DefaultStyle, parameters.Lines.Breaker, parameters.Language);
+                parameters.DefaultFont, parameters.DefaultSize, parameters.DefaultStyle, parameters.Lines.Breaker, parameters.Language,
+                parameters.DefaultFeatures, parameters.DefaultLetterSpacing);
             LineOptions own = options;
             if (limited)
             {

@@ -83,7 +83,7 @@ internal sealed partial class TextLayout
             TextSource source = owner._source;
             ReadOnlySpan<char> text = source.ParagraphText(p);
             layout.Shape(_textSystem!, text, source.ParagraphStyles(p), _params.Direction, _params.RightToLeft, _params.DefaultFont,
-                _params.DefaultSize, _params.DefaultStyle, _params.Lines.Breaker, _params.Language);
+                _params.DefaultSize, _params.DefaultStyle, _params.Lines.Breaker, _params.Language, _params.DefaultFeatures, _params.DefaultLetterSpacing);
             layout.Break(_textSystem!, text, _params.Lines);
             if (_synced)
                 _heights.Set(p, layout.Height);

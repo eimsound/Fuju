@@ -279,21 +279,16 @@ public sealed class CanvasContext
             // What the node inherits, as text inside it would; resolved once per run.
             Theme theme = Environment.Theme;
             var inherited = default(TextInheritance);
-            for (Node? n = _node; n is not null && !inherited.IsComplete; n = n.Parent)
-            {
-                if (n.StyleDataOrNull is { } style)
-                    inherited.Add(style.Local, theme);
-            }
-
-            if (!inherited.IsComplete)
-                inherited.Add(theme.Get(ThemeTextStyles.Default));
+            inherited.Collect(_node, theme);
             _text = inherited;
-            _font = FontFallback.Resolve(textSystem, inherited.Family, inherited.Weight, inherited.Italic);
+            _font = FontFallback.Resolve(textSystem, inherited.Family, inherited.Weight, inherited.Italic, inherited.Variations, inherited.OpticalSizing);
             _textResolved = true;
         }
 
         float size = fontSize > 0 ? fontSize : _text.Size > 0 ? _text.Size : TextNode.DefaultFontSize;
-        FontId font = weight > 0 && weight != _text.Weight ? FontFallback.Resolve(textSystem, _text.Family, weight, _text.Italic) : _font;
+        FontId font = weight > 0 && weight != _text.Weight
+            ? FontFallback.Resolve(textSystem, _text.Family, weight, _text.Italic, _text.Variations, _text.OpticalSizing)
+            : _font;
         var key = new TextKey(text, size, font);
         if (!_texts.TryGetValue(key, out CanvasText? shaped))
         {
@@ -308,6 +303,8 @@ public sealed class CanvasContext
             RightToLeft = _node.IsRightToLeft,
             DefaultFont = font,
             DefaultSize = size,
+            DefaultFeatures = _text.Features,
+            DefaultLetterSpacing = _text.LetterSpacing * size,
             Lines = new LineOptions { MaxWidth = float.PositiveInfinity, LineHeight = float.NaN, TabWidth = float.NaN },
         };
         TextLayout layout = shaped.Layout;

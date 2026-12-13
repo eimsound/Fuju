@@ -1,22 +1,37 @@
 using Fuju.Theming;
+using Fuju.Typography;
 
 namespace Fuju.Styling;
 
 /// <summary>
 /// Collects a text node's font properties from itself, its ancestors and its theme: for each property the
 /// nearest level that sets it wins, and a level's text style token fills what that level does not set itself.
+/// Feature and axis settings are combined across every level instead, per feature and per axis, the nearest
+/// setting of each winning.
 /// </summary>
 internal struct TextInheritance
 {
-    private const int HasFamily = 1, HasSize = 2, HasWeight = 4, HasItalic = 8, HasLineHeight = 16, All = 31;
+    private const int HasFamily = 1, HasSize = 2, HasWeight = 4, HasItalic = 8, HasLineHeight = 16, HasLetterSpacing = 32, HasOpticalSizing = 64,
+        All = 127;
 
     public FontFamily? Family;
     public float Size;
     public int Weight;
     public bool Italic;
     public float LineHeight;
+
+    /// <summary>The letter spacing, in ems.</summary>
+    public float LetterSpacing;
+    public OpticalSizing OpticalSizing;
+
+    /// <summary>The feature settings of every level, the nearest winning per feature; null for none.</summary>
+    public FontFeatures? Features;
+
+    /// <summary>The axis settings of every level, the nearest winning per axis; null for none.</summary>
+    public FontVariations? Variations;
     private int _has;
 
+    /// <summary>Whether every property that one level sets whole is set; features and axes still gather from farther levels.</summary>
     public readonly bool IsComplete => _has == All;
 
     public void TakeFamily(FontFamily? family)
@@ -59,6 +74,66 @@ internal struct TextInheritance
         _has |= HasLineHeight;
     }
 
+    public void TakeLetterSpacing(float em)
+    {
+        if ((_has & HasLetterSpacing) != 0)
+            return;
+        LetterSpacing = em;
+        _has |= HasLetterSpacing;
+    }
+
+    public void TakeOpticalSizing(OpticalSizing sizing)
+    {
+        if ((_has & HasOpticalSizing) != 0)
+            return;
+        OpticalSizing = sizing;
+        _has |= HasOpticalSizing;
+    }
+
+    /// <summary>Adds a farther level's feature settings: those already taken win.</summary>
+    public void AddFeatures(FontFeatures? features)
+    {
+        if (features is null || features.IsEmpty)
+            return;
+        Features = Features is null ? features : features.With(Features);
+    }
+
+    /// <summary>Adds a farther level's axis settings: those already taken win.</summary>
+    public void AddVariations(FontVariations? variations)
+    {
+        if (variations is null || variations.IsEmpty)
+            return;
+        Variations = Variations is null ? variations : variations.With(Variations);
+    }
+
+    /// <summary>
+    /// Takes what <paramref name="start"/> and its ancestors set, nearest first: at each node its own style, then the
+    /// style its state picked, then (at <paramref name="start"/>) <paramref name="ownTextStyle"/>; then the theme's
+    /// default text style for whatever none of them sets. Every text resolves its font through this one walk: text
+    /// nodes, text editors and canvas text.
+    /// </summary>
+    /// <param name="start">The node whose text is resolved.</param>
+    /// <param name="theme">The theme that holds the tokens.</param>
+    /// <param name="ownTextStyle">A text style token of the node's own (<see cref="TextNode"/>'s <c>.TextStyle(...)</c>), or zero.</param>
+    public void Collect(Node start, Theme theme, int ownTextStyle = 0)
+    {
+        // To the root, whatever is complete: feature and axis settings gather from every level.
+        for (Node? node = start; node is not null; node = node.Parent)
+        {
+            if (node.StyleDataOrNull is { } style)
+            {
+                Add(style.Local, theme);
+                if (style.Variant is { } picked)
+                    Add(picked, theme); // Under the node's own, as the picked style's paint is.
+            }
+
+            if (node == start && ownTextStyle != 0)
+                Add(theme.Get(new TextStyleToken(ownTextStyle)));
+        }
+
+        Add(theme.Get(ThemeTextStyles.Default));
+    }
+
     /// <summary>Takes what a node's own style sets.</summary>
     public void Add(Style local, Theme theme)
     {
@@ -75,6 +150,14 @@ internal struct TextInheritance
             TakeItalic(local.ItalicValue);
         if ((set & StyleProperties.LineHeight) != 0)
             TakeLineHeight(local.LineHeightValue);
+        if ((set & StyleProperties.LetterSpacing) != 0)
+            TakeLetterSpacing(local.LetterSpacingValue);
+        if ((set & StyleProperties.OpticalSizing) != 0)
+            TakeOpticalSizing((OpticalSizing)local.OpticalSizingValue);
+        if ((set & StyleProperties.FontFeatures) != 0)
+            AddFeatures(local.FontFeaturesValue);
+        if ((set & StyleProperties.FontVariations) != 0)
+            AddVariations(local.FontVariationsValue);
         if ((set & StyleProperties.TextStyle) != 0)
             Add(theme.Get(new TextStyleToken(local.TextStyleToken)));
     }
@@ -87,5 +170,8 @@ internal struct TextInheritance
         TakeWeight(style.Weight);
         TakeItalic(style.Italic);
         TakeLineHeight(style.LineHeight);
+        TakeLetterSpacing(style.LetterSpacing);
+        AddFeatures(style.Features);
+        AddVariations(style.Variations);
     }
 }

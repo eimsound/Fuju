@@ -351,6 +351,50 @@ public static partial class Modifiers
         return SetText(node, static (s, v) => s.TextStyle(v), style);
     }
 
+    /// <summary>
+    /// Sets OpenType feature settings: a text node's own, or those inherited by the text in a subtree. They join the
+    /// settings of the ancestors per feature, the nearer setting of a feature winning, and a span's join its text's.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Features choose among a font's glyphs: <see cref="Typography.FontFeatures.TabularFigures"/> for numbers that line
+    /// up in columns and keep their place as they change, <see cref="Typography.FontFeatures.NoLigatures"/> for code,
+    /// <see cref="Typography.FontFeatures.SmallCaps"/>, <see cref="Typography.FontFeatures.StylisticSet"/> and any other
+    /// tag through <see cref="Typography.FontFeatures.Of(string, int)"/>. A feature the font lacks does nothing. Changing
+    /// them lays the text out again.
+    /// </para>
+    /// </remarks>
+    [Modifier]
+    public static T FontFeatures<T>(this T node, Typography.FontFeatures features)
+        where T : Node => SetText(node, static (s, v) => s.FontFeatures(v), features);
+
+    /// <summary>
+    /// Sets variable font axis settings: a text node's own, or those inherited by the text in a subtree, joined per axis
+    /// with those of the ancestors. Each applies to a face that has the axis, clamped to its range; <c>wght</c> wins over
+    /// the weight, <c>ital</c> and <c>slnt</c> over the slant, <c>opsz</c> over automatic optical sizing.
+    /// </summary>
+    [Modifier]
+    public static T FontVariations<T>(this T node, Typography.FontVariations variations)
+        where T : Node => SetText(node, static (s, v) => s.FontVariations(v), variations);
+
+    /// <summary>
+    /// Sets the space added after each character, in ems (fractions of the font size, so that it scales with the text):
+    /// a text node's own, or that inherited by the text in a subtree. 0.05 adds a twentieth of the font size; negative
+    /// values tighten. As with CSS's <c>letter-spacing</c>, a grapheme cluster counts as one character and text with
+    /// spacing is shaped without its optional ligatures (<c>liga</c>, <c>clig</c>, <c>dlig</c>, <c>hlig</c>) unless
+    /// <see cref="FontFeatures{T}(T, Typography.FontFeatures)"/> turns them on.
+    /// </summary>
+    [Modifier]
+    public static T LetterSpacing<T>(this T node, float em)
+        where T : Node => SetText(node, static (s, v) => s.LetterSpacing(v), em);
+
+    /// <summary>
+    /// Sets whether a variable font's optical size axis follows the font size (<see cref="Typography.OpticalSizing.Auto"/>,
+    /// the default) or stays at the font's default: a text node's own, or that inherited by the text in a subtree.
+    /// </summary>
+    public static T OpticalSizing<T>(this T node, Typography.OpticalSizing sizing)
+        where T : Node => SetText(node, static (s, v) => s.OpticalSizing((Typography.OpticalSizing)v), (byte)sizing);
+
     // ---- Opacity and transforms ----
 
     /// <summary>

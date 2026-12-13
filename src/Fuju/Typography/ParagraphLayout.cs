@@ -14,6 +14,12 @@ internal struct StyleSpan
     /// <summary>The caller's index for colour and decorations; the layout only carries it through.</summary>
     public int Style;
 
+    /// <summary>The OpenType feature settings the span is shaped with, or null for none.</summary>
+    public FontFeatures? Features;
+
+    /// <summary>Space added after each character (each grapheme or shaped cluster), in logical pixels; zero for none.</summary>
+    public float LetterSpacing;
+
     /// <summary>
     /// Space before the span's first character, in logical pixels, laid out as part of that character's advance; zero
     /// on a stretch cut from a span that starts earlier (a span across a paragraph break).
@@ -260,6 +266,8 @@ internal sealed partial class ParagraphLayout
     private FontId _defaultFont;
     private float _defaultSize;
     private int _defaultStyle;
+    private FontFeatures? _defaultFeatures;
+    private float _defaultLetterSpacing;
     private string? _language;
     private TextDirection _direction;
     private bool _rightToLeft;
@@ -395,15 +403,19 @@ internal sealed partial class ParagraphLayout
     /// (unwrapped text that is not edited or selected, which carries no grapheme tables) they are the clusters' characters.
     /// </param>
     /// <param name="language">The language of the text (<see cref="ShapingRun.Language"/>), or null.</param>
+    /// <param name="defaultFeatures">The feature settings of text no span covers, or null.</param>
+    /// <param name="defaultLetterSpacing">The letter spacing of text no span covers, in logical pixels.</param>
     public void Shape(ITextSystem textSystem, ReadOnlySpan<char> text, ReadOnlySpan<StyleSpan> styles, TextDirection direction, bool rightToLeft,
-        FontId defaultFont, float defaultSize, int defaultStyle, TextBreaker? breaker = null, string? language = null)
+        FontId defaultFont, float defaultSize, int defaultStyle, TextBreaker? breaker = null, string? language = null,
+        FontFeatures? defaultFeatures = null, float defaultLetterSpacing = 0)
     {
         if (ReferenceEquals(_shapedWith, textSystem) && ReferenceEquals(_shapedBreaker, breaker))
         {
             if (_editFrom == int.MaxValue)
                 return;
             if (direction == _direction && rightToLeft == _rightToLeft && defaultFont == _defaultFont && defaultSize.Equals(_defaultSize) &&
-                defaultStyle == _defaultStyle && TextLanguage.Same(language, _language) &&
+                defaultStyle == _defaultStyle && TextLanguage.Same(language, _language) && FontFeatures.Same(defaultFeatures, _defaultFeatures) &&
+                defaultLetterSpacing.Equals(_defaultLetterSpacing) &&
                 ShapeEdited(textSystem, text, styles, direction, rightToLeft, breaker))
                 return;
         }
@@ -415,6 +427,8 @@ internal sealed partial class ParagraphLayout
         _defaultFont = defaultFont;
         _defaultSize = defaultSize;
         _defaultStyle = defaultStyle;
+        _defaultFeatures = defaultFeatures;
+        _defaultLetterSpacing = defaultLetterSpacing;
         _language = language;
         _direction = direction;
         _rightToLeft = rightToLeft;
@@ -695,7 +709,7 @@ internal sealed partial class ParagraphLayout
                 spanIndex++;
             StyleSpan span = spanIndex < styles.Length && styles[spanIndex].Start <= i
                 ? styles[spanIndex]
-                : new StyleSpan(i, text.Length - i, _defaultFont, _defaultSize, _defaultStyle);
+                : new StyleSpan(i, text.Length - i, _defaultFont, _defaultSize, _defaultStyle) { Features = _defaultFeatures, LetterSpacing = _defaultLetterSpacing };
             int spanEnd = Math.Min(text.Length, span.Start + span.Length);
             if (spanIndex < styles.Length && styles[spanIndex].Start > i)
                 spanEnd = Math.Min(spanEnd, styles[spanIndex].Start);
@@ -734,6 +748,8 @@ internal sealed partial class ParagraphLayout
                 Style = span.Style,
                 Font = span.Font,
                 Size = span.Size,
+                Features = inline == 0 && span.LetterSpacing != 0 ? FontFeatures.WithoutOptionalLigatures(span.Features) : span.Features,
+                LetterSpacing = tab || inline != 0 ? 0 : span.LetterSpacing,
                 IsTab = tab,
                 PadStart = padStart,
                 PadEnd = padEnd,
@@ -831,12 +847,12 @@ internal sealed partial class ParagraphLayout
             }
 
             buffer.Clear();
-            textSystem.ShapeRun(text, new ShapingRun(item.Start, item.Length, item.Font, item.Size, item.Level, _language), buffer);
+            float shaped = ShapePiece(textSystem, text, item.Start, item.Length, item, item.Level, buffer);
             float shift = PaddingShift(item.Level, item.PadStart, item.PadEnd);
             if (shift != 0)
                 ShiftGlyphs(buffer.GlyphsForWriting, shift);
             ReadOnlySpan<ShapedGlyph> glyphs = buffer.Glyphs;
-            item.Width = (buffer.RunCount > 0 ? buffer.RunWidths[0] : 0) + item.PadStart + item.PadEnd;
+            item.Width = shaped + item.PadStart + item.PadEnd;
             item.GlyphCount = glyphs.Length;
             if (matching)
             {
@@ -859,6 +875,58 @@ internal sealed partial class ParagraphLayout
         }
 
         return stable;
+    }
+
+    /// <summary>
+    /// Shapes <paramref name="length"/> characters at <paramref name="start"/> in an item's style at a level, into an
+    /// empty buffer: its features, then its letter spacing. Returns the piece's advance.
+    /// </summary>
+    private float ShapePiece(ITextSystem textSystem, ReadOnlySpan<char> text, int start, int length, in Item item, byte level, GlyphBuffer buffer)
+    {
+        textSystem.ShapeRun(text, new ShapingRun(start, length, item.Font, item.Size, level, _language, item.Features), buffer);
+        float width = buffer.RunCount > 0 ? buffer.RunWidths[0] : 0;
+        if (item.LetterSpacing != 0)
+            width += SpaceLetters(buffer.GlyphsForWriting, text, item.LetterSpacing, (level & 1) != 0);
+        return width;
+    }
+
+    /// <summary>
+    /// Adds letter spacing to shaped glyphs in visual order: after each character, a grapheme cluster or a shaped
+    /// cluster (a ligature) being one, as CSS's <c>letter-spacing</c> adds it. In left-to-right text the space follows a
+    /// character on its right, in right-to-left text on its left, so the run grows at its end side. Returns the space added.
+    /// </summary>
+    private float SpaceLetters(Span<ShapedGlyph> glyphs, ReadOnlySpan<char> text, float spacing, bool rightToLeft)
+    {
+        int units = 0;
+        int previous = int.MinValue;
+        for (int g = 0; g < glyphs.Length; g++)
+        {
+            int cluster = glyphs[g].Cluster;
+            if (cluster != previous && (previous == int.MinValue || !ContinuesCharacter(text, cluster)))
+                units++;
+            previous = cluster;
+            glyphs[g].X += spacing * (rightToLeft ? units : units - 1);
+        }
+
+        return spacing * units;
+    }
+
+    /// <summary>
+    /// Whether the character at <paramref name="index"/> continues the one before it for letter spacing: it is inside a
+    /// grapheme cluster (marked when the paragraph has a breaker), or, without the tables, a mark, a joiner, a variation
+    /// selector, the second half of a surrogate pair or what follows a zero-width joiner.
+    /// </summary>
+    private bool ContinuesCharacter(ReadOnlySpan<char> text, int index)
+    {
+        if ((uint)index >= (uint)text.Length)
+            return false;
+        if (_shapedBreaker is not null)
+            return (_flags[index] & InsideGraphemeFlag) != 0;
+        char c = text[index];
+        if (char.IsLowSurrogate(c) || c == '\u200D' || c is >= '\uFE00' and <= '\uFE0F' || (index > 0 && text[index - 1] == '\u200D'))
+            return true;
+        return System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) is System.Globalization.UnicodeCategory.NonSpacingMark
+            or System.Globalization.UnicodeCategory.SpacingCombiningMark or System.Globalization.UnicodeCategory.EnclosingMark;
     }
 
     private static bool SameGlyph(in ShapedGlyph a, in ShapedGlyph b) =>
@@ -1066,7 +1134,7 @@ internal sealed partial class ParagraphLayout
                 left = glyphs[g].X - shift;
                 while (next < glyphs.Length && glyphs[next].Cluster == cluster)
                     left = Math.Min(left, glyphs[next++].X - shift);
-                left = Math.Max(left, previous >= 0 ? previousLeft : 0);
+                left = previous >= 0 ? Math.Max(left, previousLeft) : 0; // The first cluster from the run's edge: no part of the advance is lost.
             }
 
             if (previous >= 0)
@@ -1330,6 +1398,20 @@ internal sealed partial class ParagraphLayout
         return x - trailing;
     }
 
+    /// <summary>Shapes the ellipsis in an item's style, its features and letter spacing, at the paragraph's level.</summary>
+    private float ShapeEllipsis(ITextSystem textSystem, ReadOnlySpan<char> ellipsis, in Item styleItem, GlyphBuffer buffer)
+    {
+        textSystem.ShapeRun(ellipsis, new ShapingRun(0, 1, styleItem.Font, styleItem.Size, _level, _language, styleItem.Features), buffer);
+        float width = buffer.RunCount > 0 ? buffer.RunWidths[0] : 0;
+        if (styleItem.LetterSpacing != 0)
+        {
+            ShiftGlyphs(buffer.GlyphsForWriting, (_level & 1) != 0 ? styleItem.LetterSpacing : 0);
+            width += styleItem.LetterSpacing;
+        }
+
+        return width;
+    }
+
     private void BuildEllipsisLine(ITextSystem textSystem, ReadOnlySpan<char> text, int start, int end, in LineOptions options, float tabWidth, ref float top)
     {
         // The ellipsis takes the style of the last character it follows.
@@ -1338,8 +1420,7 @@ internal sealed partial class ParagraphLayout
         GlyphBuffer buffer = s_buffer;
         buffer.Clear();
         ReadOnlySpan<char> ellipsis = [EllipsisChar];
-        textSystem.ShapeRun(ellipsis, new ShapingRun(0, 1, styleItem.Font, styleItem.Size, _level, _language), buffer);
-        float ellipsisWidth = buffer.RunCount > 0 ? buffer.RunWidths[0] : 0;
+        float ellipsisWidth = ShapeEllipsis(textSystem, ellipsis, styleItem, buffer);
 
         // As many whole clusters as fit before the ellipsis.
         float max = float.IsFinite(options.MaxWidth) ? options.MaxWidth : float.PositiveInfinity;
@@ -1365,7 +1446,7 @@ internal sealed partial class ParagraphLayout
         // Building the line may have reshaped through the buffer: shape the ellipsis again, then append it at the
         // paragraph's end side.
         buffer.Clear();
-        textSystem.ShapeRun(ellipsis, new ShapingRun(0, 1, styleItem.Font, styleItem.Size, _level, _language), buffer);
+        ShapeEllipsis(textSystem, ellipsis, styleItem, buffer);
         ref LayoutLine line = ref _lines[_lineCount - 1];
         EnsureGlyphCapacity(ref _lineGlyphs, _lineGlyphCount + buffer.Count);
         buffer.Glyphs.CopyTo(_lineGlyphs.AsSpan(_lineGlyphCount));
@@ -1722,7 +1803,7 @@ internal sealed partial class ParagraphLayout
         {
             GlyphBuffer buffer = s_buffer;
             buffer.Clear();
-            textSystem.ShapeRun(text, new ShapingRun(ps, pe - ps, item.Font, item.Size, level, _language), buffer);
+            float shaped = ShapePiece(textSystem, text, ps, pe - ps, item, level, buffer);
 
             // The span's padding where the piece holds its ends, as for the whole item.
             float padStart = ps == item.Start ? item.PadStart : 0;
@@ -1735,7 +1816,6 @@ internal sealed partial class ParagraphLayout
             glyphs.CopyTo(_lineGlyphs.AsSpan(_lineGlyphCount));
             _lineGlyphCount += glyphs.Length;
             run.GlyphCount = glyphs.Length;
-            float shaped = buffer.RunCount > 0 ? buffer.RunWidths[0] : 0;
             run.Width = shaped + padStart + padEnd;
             ComputeAdvances(glyphs, ps, shaped, _advances.AsSpan(ps, pe - ps), _flags.AsSpan(ps, pe - ps), shift);
             AddPadding(_advances.AsSpan(ps, pe - ps), padStart, padEnd);
@@ -2019,6 +2099,12 @@ internal sealed partial class ParagraphLayout
         public int Style;
         public FontId Font;
         public float Size;
+
+        /// <summary>The feature settings shaped with: the span's, with the optional ligatures off under letter spacing.</summary>
+        public FontFeatures? Features;
+
+        /// <summary>The letter spacing, in logical pixels.</summary>
+        public float LetterSpacing;
         public int GlyphStart;
         public int GlyphCount;
         /// <summary>The advance: the shaped glyphs' with the padding, or an inline object's box with its padding.</summary>
@@ -2042,7 +2128,8 @@ internal sealed partial class ParagraphLayout
         /// <summary>Whether another item starts at the same character with the same level and style, so that the shaper is asked the same of both up to where their texts differ.</summary>
         public readonly bool SameRun(in Item other) =>
             Start == other.Start && Level == other.Level && Style == other.Style && Font == other.Font && Size.Equals(other.Size) && IsTab == other.IsTab &&
-            PadStart.Equals(other.PadStart) && Object == other.Object;
+            PadStart.Equals(other.PadStart) && Object == other.Object && LetterSpacing.Equals(other.LetterSpacing) &&
+            FontFeatures.Same(Features, other.Features);
     }
 
     private struct MetricsEntry

@@ -192,7 +192,7 @@ public sealed partial class TextEditorNode
         if (!_fontResolved && Host is { } host)
         {
             _textSystem = host.TextSystem;
-            (_font, _size, _lineHeight) = TextFonts.Resolve(this, _textSystem);
+            ApplyFont(TextFonts.Resolve(this, _textSystem));
             _language = TextFonts.Language(this);
             _fontResolved = true;
         }

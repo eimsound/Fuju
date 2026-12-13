@@ -1,5 +1,6 @@
 using Fuju.Styling;
 using Fuju.Theming;
+using Fuju.Typography;
 
 namespace Fuju;
 
@@ -43,6 +44,9 @@ public class TextSpan
     private sbyte _italic = -1;
     private float _size = float.NaN;
     private FontFamily? _family;
+    private FontFeatures? _features;
+    private FontVariations? _variations;
+    private float _letterSpacing = float.NaN;
     private ColorValue _color;
     private bool _hasColor;
     private TextDecorations _decorations;
@@ -170,11 +174,20 @@ public class TextSpan
 
     internal FontFamily? Family => _family;
 
+    /// <summary>The span's own feature settings, joined to its text's, or <see langword="null"/>.</summary>
+    public FontFeatures? Features => _features;
+
+    /// <summary>The span's own axis settings, joined to its text's, or <see langword="null"/>.</summary>
+    public FontVariations? Variations => _variations;
+
+    /// <summary>The span's own letter spacing in ems, or <see cref="float.NaN"/> to take the node's.</summary>
+    public float SpanLetterSpacing => _letterSpacing;
+
     internal bool HasColor => _hasColor;
 
     internal ColorValue ColorValue => _color;
 
-    internal bool AffectsFont => _weight > 0 || _italic >= 0 || _family is not null;
+    internal bool AffectsFont => _weight > 0 || _italic >= 0 || _family is not null || _variations is not null;
 
     /// <summary>
     /// Whether another span asks for the same font, size and padding, so that its text lays out as this one's would;
@@ -182,7 +195,8 @@ public class TextSpan
     /// </summary>
     internal bool SameFont(TextSpan other) =>
         _weight == other._weight && _italic == other._italic && _size.Equals(other._size) && ReferenceEquals(_family, other._family) &&
-        _padding.Equals(other._padding) && !_fixedText && !other._fixedText;
+        _padding.Equals(other._padding) && Typography.FontFeatures.Same(_features, other._features) && Typography.FontVariations.Same(_variations, other._variations) &&
+        _letterSpacing.Equals(other._letterSpacing) && !_fixedText && !other._fixedText;
 
     /// <summary>Sets the weight on the usual 100 to 900 scale.</summary>
     public TextSpan FontWeight(int weight)
@@ -218,6 +232,37 @@ public class TextSpan
     public TextSpan FontSize(float size)
     {
         _size = size;
+        Owner?.OnSpanFontChanged(this);
+        return this;
+    }
+
+    /// <summary>
+    /// Sets OpenType feature settings, joined per feature to those of the text: the span's setting of a feature wins
+    /// (see <c>.FontFeatures(...)</c> on a node).
+    /// </summary>
+    public TextSpan FontFeatures(FontFeatures features)
+    {
+        ArgumentNullException.ThrowIfNull(features);
+        _features = features.IsEmpty ? null : features;
+        Owner?.OnSpanFontChanged(this);
+        return this;
+    }
+
+    /// <summary>Sets variable font axis settings, joined per axis to those of the text: the span's setting of an axis wins.</summary>
+    public TextSpan FontVariations(FontVariations variations)
+    {
+        ArgumentNullException.ThrowIfNull(variations);
+        _variations = variations.IsEmpty ? null : variations;
+        Owner?.OnSpanFontChanged(this);
+        return this;
+    }
+
+    /// <summary>Sets the space added after each character, in ems (see <c>.LetterSpacing(...)</c> on a node).</summary>
+    public TextSpan LetterSpacing(float em)
+    {
+        if (!float.IsFinite(em))
+            throw new ArgumentOutOfRangeException(nameof(em));
+        _letterSpacing = em;
         Owner?.OnSpanFontChanged(this);
         return this;
     }

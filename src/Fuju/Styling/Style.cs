@@ -51,6 +51,10 @@ public sealed class Style
     internal float LineHeightValue;
     internal int TextStyleToken;
     internal string? LanguageValue;
+    internal Typography.FontFeatures? FontFeaturesValue;
+    internal Typography.FontVariations? FontVariationsValue;
+    internal float LetterSpacingValue;
+    internal byte OpticalSizingValue;
 
     // Applied to the node when the style is: they belong to layout and input, not to this storage.
     internal Insets? PaddingValue;
@@ -385,6 +389,51 @@ public sealed class Style
         return this;
     }
 
+    /// <summary>
+    /// Sets OpenType feature settings, such as <see cref="Typography.FontFeatures.TabularFigures"/>, inherited by text in
+    /// the subtree and combined per feature with those its ancestors set: the nearer setting of a feature wins.
+    /// </summary>
+    public Style FontFeatures(Typography.FontFeatures features)
+    {
+        ArgumentNullException.ThrowIfNull(features);
+        Change(StyleProperties.FontFeatures);
+        FontFeaturesValue = features;
+        return this;
+    }
+
+    /// <summary>
+    /// Sets variable font axis settings, such as <c>FontVariations.Width(85)</c>, inherited by text in the subtree and
+    /// combined per axis with those its ancestors set: the nearer setting of an axis wins.
+    /// </summary>
+    public Style FontVariations(Typography.FontVariations variations)
+    {
+        ArgumentNullException.ThrowIfNull(variations);
+        Change(StyleProperties.FontVariations);
+        FontVariationsValue = variations;
+        return this;
+    }
+
+    /// <summary>
+    /// Sets the space added after each character, in ems (fractions of the font size: 0.05 adds a twentieth of it),
+    /// inherited by text in the subtree; negative tightens.
+    /// </summary>
+    public Style LetterSpacing(float em)
+    {
+        if (!float.IsFinite(em))
+            throw new ArgumentOutOfRangeException(nameof(em));
+        Change(StyleProperties.LetterSpacing);
+        LetterSpacingValue = em;
+        return this;
+    }
+
+    /// <summary>Sets whether a variable font's optical size follows the font size, inherited by text in the subtree.</summary>
+    public Style OpticalSizing(Typography.OpticalSizing sizing)
+    {
+        Change(StyleProperties.OpticalSizing);
+        OpticalSizingValue = (byte)sizing;
+        return this;
+    }
+
     // ---- Applied to the node ----
 
     /// <summary>
@@ -530,6 +579,14 @@ public sealed class Style
             TextStyleToken = other.TextStyleToken;
         if ((set & StyleProperties.Language) != 0)
             LanguageValue = other.LanguageValue;
+        if ((set & StyleProperties.FontFeatures) != 0)
+            FontFeaturesValue = other.FontFeaturesValue;
+        if ((set & StyleProperties.FontVariations) != 0)
+            FontVariationsValue = other.FontVariationsValue;
+        if ((set & StyleProperties.LetterSpacing) != 0)
+            LetterSpacingValue = other.LetterSpacingValue;
+        if ((set & StyleProperties.OpticalSizing) != 0)
+            OpticalSizingValue = other.OpticalSizingValue;
         Set |= set;
     }
 

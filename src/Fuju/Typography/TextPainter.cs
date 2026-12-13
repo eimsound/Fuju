@@ -10,27 +10,34 @@ internal static class TextFonts
     /// <summary>The language a node's text inherits (see <see cref="Node.LanguageAt"/>).</summary>
     public static string? Language(Node node) => TextLanguage.Resolver?.Invoke(node);
 
-    /// <summary>The font, size and line height a node inherits, as a text node without its own settings would.</summary>
-    public static (FontId Font, float Size, float LineHeight) Resolve(Node node, ITextSystem textSystem)
+    /// <summary>The font, size, line height, features and letter spacing a node inherits, as a text node without its own settings would.</summary>
+    public static InheritedFont Resolve(Node node, ITextSystem textSystem)
     {
         Theme theme = node.ThemeAt();
         var text = default(TextInheritance);
-        for (Node? n = node; n is not null && !text.IsComplete; n = n.Parent)
-        {
-            if (n.StyleDataOrNull is { } style)
-            {
-                text.Add(style.Local, theme);
-                if (style.Variant is { } picked)
-                    text.Add(picked, theme);
-            }
-        }
-
-        if (!text.IsComplete)
-            text.Add(theme.Get(ThemeTextStyles.Default));
+        text.Collect(node, theme);
         float textScale = node.Host?.TextScale ?? 1; // SystemAppearance.TextScale, as text nodes apply it.
         float size = (text.Size > 0 ? text.Size : TextNode.DefaultFontSize) * textScale;
-        return (FontFallback.Resolve(textSystem, text.Family, text.Weight, text.Italic), size, text.LineHeight * textScale);
+        FontId font = FontFallback.Resolve(textSystem, text.Family, text.Weight, text.Italic, text.Variations, text.OpticalSizing);
+        return new InheritedFont(font, size, text.LineHeight * textScale, text.Features, text.LetterSpacing * size);
     }
+}
+
+/// <summary>What a node's text inherits, resolved: see <see cref="TextFonts.Resolve"/>.</summary>
+internal readonly struct InheritedFont(FontId font, float size, float lineHeight, FontFeatures? features, float letterSpacing)
+{
+    public FontId Font { get; } = font;
+
+    /// <summary>The size, in logical pixels.</summary>
+    public float Size { get; } = size;
+
+    /// <summary>The line height, in logical pixels, or NaN for the font's own.</summary>
+    public float LineHeight { get; } = lineHeight;
+
+    public FontFeatures? Features { get; } = features;
+
+    /// <summary>The letter spacing, in logical pixels.</summary>
+    public float LetterSpacing { get; } = letterSpacing;
 }
 
 /// <summary>

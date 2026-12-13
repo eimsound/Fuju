@@ -89,6 +89,27 @@ public sealed class FontFamily
     /// <summary>The platform's interface font and nothing else.</summary>
     public static readonly FontFamily System = new();
 
+    /// <summary>
+    /// The system's own sans-serif family (the generic name <c>sans-serif</c>): on most systems the interface font
+    /// itself, on Linux and Android what their font configuration names.
+    /// </summary>
+    public static FontFamily SansSerif => field ??= new("sans-serif");
+
+    /// <summary>
+    /// The system's own serif family (the generic name <c>serif</c>): New York on Apple systems, Times New Roman on
+    /// Windows, what the font configuration names on Linux and Android, and on the web a serif font the application
+    /// bundled.
+    /// </summary>
+    public static FontFamily Serif => field ??= new("serif");
+
+    /// <summary>
+    /// The system's own monospaced family (the generic name <c>monospace</c>), for code and for text set in columns: SF
+    /// Mono on Apple systems, Cascadia Mono (else Consolas) on Windows, what the font configuration names on Linux and
+    /// Android, and on the web a monospaced font the application bundled. Put it last in a list of preferred families,
+    /// <c>new FontFamily("JetBrains Mono", "monospace")</c>, so that text stays monospaced where none of them is found.
+    /// </summary>
+    public static FontFamily Monospace => field ??= new("monospace");
+
     /// <summary>Creates a family list.</summary>
     /// <param name="names">The names, most preferred first. The interface font follows them implicitly.</param>
     public FontFamily(params string[] names)
@@ -175,7 +196,14 @@ public sealed class FontFamily
     internal string[] NameArray { get; }
 }
 
-/// <summary>An entry of a type ramp: a font, a size and a line height.</summary>
+/// <summary>
+/// An entry of a type ramp: a font, a size and a line height, and optionally the letter spacing, OpenType features and
+/// variable axes the entry is set with.
+/// </summary>
+/// <remarks>
+/// Text with the style takes each of its properties unless the text or a nearer ancestor sets that property itself. Its
+/// features and axes join those of the text's ancestors per feature and axis, as everywhere.
+/// </remarks>
 public readonly struct TextStyle : IEquatable<TextStyle>
 {
     /// <summary>Creates a text style.</summary>
@@ -184,13 +212,20 @@ public readonly struct TextStyle : IEquatable<TextStyle>
     /// <param name="LineHeight">The height of a line, in logical pixels; <see cref="float.NaN"/> for the font's own.</param>
     /// <param name="Weight">The weight, 100 to 900; 400 is regular.</param>
     /// <param name="Italic">Whether the style is italic.</param>
-    public TextStyle(FontFamily? Family, float Size, float LineHeight = float.NaN, int Weight = 400, bool Italic = false)
+    /// <param name="LetterSpacing">The space added after each character, in ems; zero for none.</param>
+    /// <param name="Features">OpenType feature settings, or <see langword="null"/> for none.</param>
+    /// <param name="Variations">Variable font axis settings, or <see langword="null"/> for none.</param>
+    public TextStyle(FontFamily? Family, float Size, float LineHeight = float.NaN, int Weight = 400, bool Italic = false, float LetterSpacing = 0,
+        FontFeatures? Features = null, FontVariations? Variations = null)
     {
         this.Family = Family;
         this.Size = Size;
         this.LineHeight = LineHeight;
         this.Weight = Weight;
         this.Italic = Italic;
+        this.LetterSpacing = LetterSpacing;
+        this.Features = Features;
+        this.Variations = Variations;
     }
 
     /// <summary>The family list; <see langword="null"/> for the platform's interface font.</summary>
@@ -208,16 +243,26 @@ public readonly struct TextStyle : IEquatable<TextStyle>
     /// <summary>Whether the style is italic.</summary>
     public bool Italic { get; init; }
 
+    /// <summary>The space added after each character, in ems (fractions of the font size); zero for none.</summary>
+    public float LetterSpacing { get; init; }
+
+    /// <summary>OpenType feature settings the style adds, or <see langword="null"/> for none.</summary>
+    public FontFeatures? Features { get; init; }
+
+    /// <summary>Variable font axis settings the style adds, or <see langword="null"/> for none.</summary>
+    public FontVariations? Variations { get; init; }
+
     /// <inheritdoc/>
     public bool Equals(TextStyle other) =>
         ReferenceEquals(Family, other.Family) && Size.Equals(other.Size) && LineHeight.Equals(other.LineHeight) &&
-        Weight == other.Weight && Italic == other.Italic;
+        Weight == other.Weight && Italic == other.Italic && LetterSpacing.Equals(other.LetterSpacing) &&
+        FontFeatures.Same(Features, other.Features) && FontVariations.Same(Variations, other.Variations);
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is TextStyle other && Equals(other);
 
     /// <inheritdoc/>
-    public override int GetHashCode() => HashCode.Combine(Family, Size, LineHeight, Weight, Italic);
+    public override int GetHashCode() => HashCode.Combine(Family, Size, LineHeight, Weight, Italic, LetterSpacing, FontVariations.HashOf(Variations));
 
     /// <summary>Whether two styles are equal.</summary>
     public static bool operator ==(TextStyle left, TextStyle right) => left.Equals(right);

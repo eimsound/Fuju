@@ -366,6 +366,8 @@ public sealed partial class TextNode : Node
             DefaultFont = _styles[0].Font,
             DefaultSize = _styles[0].Size,
             DefaultStyle = 0,
+            DefaultFeatures = _styles[0].Features,
+            DefaultLetterSpacing = _styles[0].LetterSpacing,
             Language = _resolvedLanguage,
             Lines = new LineOptions
             {
@@ -451,23 +453,11 @@ public sealed partial class TextNode : Node
             text.TakeFamily(null);
             text.TakeWeight(_font.Weight);
             text.TakeItalic(_font.Italic);
+            text.TakeOpticalSizing(_font.OpticalSizing);
+            text.AddVariations(_font.Variations);
         }
 
-        for (Node? node = this; node is not null && !text.IsComplete; node = node.Parent)
-        {
-            if (node.StyleDataOrNull is { } style)
-            {
-                text.Add(style.Local, theme);
-                if (style.Variant is { } picked)
-                    text.Add(picked, theme); // Under the node's own, as the picked style's paint is.
-            }
-
-            if (node == this && _textStyle != 0)
-                text.Add(theme.Get(new TextStyleToken(_textStyle)));
-        }
-
-        if (!text.IsComplete)
-            text.Add(theme.Get(ThemeTextStyles.Default));
+        text.Collect(this, theme, _textStyle);
 
         // The system's text scale (SystemAppearance.TextScale) applies to every size and absolute line height.
         float textScale = Host?.TextScale ?? 1;
@@ -476,8 +466,10 @@ public sealed partial class TextNode : Node
         _resolvedLanguage = TextLanguage.Resolver?.Invoke(this);
         _inherited = text;
         _textScale = textScale;
-        _baseFont = _hasFont ? textSystem.ResolveFont(_font) : FontFallback.Resolve(textSystem, text.Family, text.Weight, text.Italic);
-        _styles[0] = ResolvedRunStyle.Create(textSystem, _baseFont, _resolvedSize, default);
+        _baseFont = _hasFont
+            ? textSystem.ResolveFont(_font with { Variations = text.Variations })
+            : FontFallback.Resolve(textSystem, text.Family, text.Weight, text.Italic, text.Variations, text.OpticalSizing);
+        _styles[0] = ResolvedRunStyle.Create(textSystem, _baseFont, _resolvedSize, text.Features, text.LetterSpacing * _resolvedSize, default);
         for (int i = 0; i < _spanCount; i++)
             ResolveSpanStyle(textSystem, _spanList![i]);
     }
@@ -502,12 +494,15 @@ public sealed partial class TextNode : Node
         {
             int weight = span.Weight > 0 ? span.Weight : (_hasFont ? _font.Weight : text.Weight);
             bool italic = span.IsItalic ?? (_hasFont ? _font.Italic : text.Italic);
+            FontVariations? variations = text.Variations is null ? span.Variations : text.Variations.With(span.Variations);
             font = _hasFont && span.Family is null
-                ? textSystem.ResolveFont(new FontDescriptor(_font.Family, weight, italic))
-                : FontFallback.Resolve(textSystem, span.Family ?? (_hasFont ? null : text.Family), weight, italic);
+                ? textSystem.ResolveFont(new FontDescriptor(_font.Family, weight, italic, variations, text.OpticalSizing))
+                : FontFallback.Resolve(textSystem, span.Family ?? (_hasFont ? null : text.Family), weight, italic, variations, text.OpticalSizing);
         }
 
-        _styles[span.StyleId] = ResolvedRunStyle.Create(textSystem, font, size, span);
+        FontFeatures? features = text.Features is null ? span.Features : text.Features.With(span.Features);
+        float spacing = float.IsNaN(span.SpanLetterSpacing) ? text.LetterSpacing : span.SpanLetterSpacing;
+        _styles[span.StyleId] = ResolvedRunStyle.Create(textSystem, font, size, features, spacing * size, span);
         span.NeedsStyle = false;
     }
 
@@ -568,6 +563,12 @@ internal struct ResolvedRunStyle
 {
     public FontId Font;
     public float Size;
+
+    /// <summary>The feature settings the run is shaped with, or null.</summary>
+    public FontFeatures? Features;
+
+    /// <summary>The letter spacing, in logical pixels.</summary>
+    public float LetterSpacing;
     public float UnderlineOffset;
     public float UnderlineThickness;
     public float StrikethroughOffset;
@@ -579,9 +580,9 @@ internal struct ResolvedRunStyle
     public bool IsLink;
 
     /// <summary>Resolves a style; a span's colour and decorations are read from the span when painting.</summary>
-    public static ResolvedRunStyle Create(ITextSystem textSystem, FontId font, float size, TextSpan? span)
+    public static ResolvedRunStyle Create(ITextSystem textSystem, FontId font, float size, FontFeatures? features, float letterSpacing, TextSpan? span)
     {
-        var style = new ResolvedRunStyle { Font = font, Size = size };
+        var style = new ResolvedRunStyle { Font = font, Size = size, Features = features, LetterSpacing = letterSpacing };
         if (span is null)
             return style;
         style.IsLink = span is HyperlinkSpan;

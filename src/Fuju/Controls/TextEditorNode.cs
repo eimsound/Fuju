@@ -41,6 +41,8 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     private FontId _font;
     private string? _language;
     private float _size = TextNode.DefaultFontSize;
+    private FontFeatures? _features;
+    private float _letterSpacing;
     private float _lineHeight = float.NaN;
     private bool _fontResolved;
     private ITextSystem? _textSystem;
@@ -328,7 +330,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         if (_textSystem is not null || Host is not { } host)
             return;
         _textSystem = host.TextSystem;
-        (_font, _size, _lineHeight) = TextFonts.Resolve(this, _textSystem);
+        ApplyFont(TextFonts.Resolve(this, _textSystem));
         _language = TextFonts.Language(this);
         _fontResolved = true;
         _editor.LayOut(_textSystem, new TextLayoutParams
@@ -337,6 +339,8 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
             RightToLeft = IsRightToLeft,
             DefaultFont = _font,
             DefaultSize = _size,
+            DefaultFeatures = _features,
+            DefaultLetterSpacing = _letterSpacing,
             Language = _language,
             Lines = new LineOptions { MaxWidth = float.PositiveInfinity, Breaker = _editor.Breaker, LineHeight = _lineHeight, TabWidth = float.NaN, Scale = host.Scale },
         });
@@ -592,7 +596,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         if (!ReferenceEquals(textSystem, _textSystem) || !_fontResolved)
         {
             _textSystem = textSystem;
-            (_font, _size, _lineHeight) = TextFonts.Resolve(this, textSystem);
+            ApplyFont(TextFonts.Resolve(this, textSystem));
             _language = TextFonts.Language(this);
             _fontResolved = true;
         }
@@ -631,6 +635,8 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
                 RightToLeft = pass.RightToLeft,
                 DefaultFont = _font,
                 DefaultSize = _size,
+                DefaultFeatures = _features,
+                DefaultLetterSpacing = _letterSpacing,
                 Language = _language,
                 Lines = new LineOptions
                 {
@@ -995,7 +1001,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         PaintEnvironment environment = Host!.PaintEnvironment;
         Theme theme = environment.Theme;
         _placeholderLayout ??= new PlaceholderLayout();
-        TextLayout layout = _placeholderLayout.Layout(textSystem, _placeholder, _font, _size, _lineHeight, IsRightToLeft, _contentSize.Width, LayoutGrid.Scale);
+        TextLayout layout = _placeholderLayout.Layout(textSystem, _placeholder, _font, _size, _features, _letterSpacing, _lineHeight, IsRightToLeft, _contentSize.Width, LayoutGrid.Scale);
         Color color = theme.Get(environment.DisabledDepth > 0 ? ThemeColors.ForegroundDisabled : ThemeColors.ForegroundSecondary);
         Edges padding = ResolvedPadding;
         TextPainter.Paint(context, layout, new Point(ViewportLeft(padding, IsRightToLeft), TextTop(padding)), color, default, -1, -1, default, -1, -1, -1, 0);
@@ -1373,6 +1379,16 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         }
     }
 
+    /// <summary>Takes the font, size, line height, features and letter spacing the editor's text inherits.</summary>
+    private void ApplyFont(in InheritedFont font)
+    {
+        _font = font.Font;
+        _size = font.Size;
+        _lineHeight = font.LineHeight;
+        _features = font.Features;
+        _letterSpacing = font.LetterSpacing;
+    }
+
     /// <summary>The placeholder's own small layout.</summary>
     private sealed class PlaceholderLayout
     {
@@ -1382,7 +1398,8 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
 
         public PlaceholderLayout() => _layout = new TextLayout(_source);
 
-        public TextLayout Layout(ITextSystem textSystem, string text, FontId font, float size, float lineHeight, bool rightToLeft, float width, float scale)
+        public TextLayout Layout(ITextSystem textSystem, string text, FontId font, float size, FontFeatures? features, float letterSpacing, float lineHeight,
+            bool rightToLeft, float width, float scale)
         {
             if (!ReferenceEquals(text, _text))
             {
@@ -1397,6 +1414,8 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
                 RightToLeft = rightToLeft,
                 DefaultFont = font,
                 DefaultSize = size,
+                DefaultFeatures = features,
+                DefaultLetterSpacing = letterSpacing,
                 Lines = new LineOptions { MaxWidth = width, MaxLines = 1, Ellipsis = true, LineHeight = lineHeight, TabWidth = float.NaN, Scale = scale },
             });
             _layout.AlignWidth = width;

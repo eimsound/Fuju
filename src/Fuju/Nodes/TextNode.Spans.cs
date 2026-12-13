@@ -592,6 +592,8 @@ public sealed partial class TextNode
             {
                 PaddingStart = span.HorizontalPadding,
                 PaddingEnd = span.HorizontalPadding,
+                Features = style.Features,
+                LetterSpacing = style.LetterSpacing,
             };
             if (span is InlineObjectSpan inline)
                 DescribeObject(inline, ref styleSpan);

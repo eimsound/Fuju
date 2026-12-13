@@ -31,25 +31,27 @@ internal static class FontFallback
     /// <summary>Makes sure a text system has every font the application loaded; call before resolving through it directly.</summary>
     public static void Ready(ITextSystem textSystem) => Prepare?.Invoke(textSystem);
 
-    public static FontId Resolve(ITextSystem textSystem, FontFamily? family, int weight, bool italic)
+    public static FontId Resolve(ITextSystem textSystem, FontFamily? family, int weight, bool italic, FontVariations? variations = null,
+        OpticalSizing opticalSizing = OpticalSizing.Auto)
     {
         Prepare?.Invoke(textSystem);
         if (family is null || family.NameArray.Length == 0)
-            return textSystem.ResolveFont(new FontDescriptor(null, weight, italic));
+            return textSystem.ResolveFont(new FontDescriptor(null, weight, italic, variations, opticalSizing));
 
         for (int i = 0; i < CacheSize; i++)
         {
             ref Entry entry = ref s_cache[i];
-            if (ReferenceEquals(entry.TextSystem, textSystem) && ReferenceEquals(entry.Family, family) && entry.Weight == weight && entry.Italic == italic)
+            if (ReferenceEquals(entry.TextSystem, textSystem) && ReferenceEquals(entry.Family, family) && entry.Weight == weight && entry.Italic == italic &&
+                entry.OpticalSizing == (byte)opticalSizing && FontVariations.Same(entry.Variations, variations))
                 return entry.Font;
         }
 
-        FontId system = textSystem.ResolveFont(new FontDescriptor(null, weight, italic));
+        FontId system = textSystem.ResolveFont(new FontDescriptor(null, weight, italic, variations, opticalSizing));
         FontId result = system;
         string[] names = family.NameArray;
         for (int i = 0; i < names.Length; i++)
         {
-            FontId candidate = textSystem.ResolveFont(new FontDescriptor(names[i], weight, italic));
+            FontId candidate = textSystem.ResolveFont(new FontDescriptor(names[i], weight, italic, variations, opticalSizing));
             if (candidate != system)
             {
                 result = candidate;
@@ -57,7 +59,11 @@ internal static class FontFallback
             }
         }
 
-        s_cache[s_next] = new Entry { TextSystem = textSystem, Family = family, Weight = weight, Italic = italic, Font = result };
+        s_cache[s_next] = new Entry
+        {
+            TextSystem = textSystem, Family = family, Weight = weight, Italic = italic, Variations = variations, OpticalSizing = (byte)opticalSizing,
+            Font = result,
+        };
         s_next = (s_next + 1) % CacheSize;
         return result;
     }
@@ -71,6 +77,8 @@ internal static class FontFallback
         public FontFamily? Family;
         public int Weight;
         public bool Italic;
+        public FontVariations? Variations;
+        public byte OpticalSizing;
         public FontId Font;
     }
 }
