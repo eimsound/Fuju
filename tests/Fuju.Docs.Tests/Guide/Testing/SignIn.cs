@@ -122,3 +122,15 @@ public sealed partial class Preferences(PreferenceStore store) : Component
     }
 }
 // endsnippet: preferences
+
+// snippet: meter
+// A level the application draws itself, changing on every frame while it records.
+public sealed partial class LevelMeter : Component
+{
+    [State] public partial float Level { get; set; }
+
+    protected override Node Build() =>
+        Canvas(c => c.FillRect(new Rect(0, 0, c.Size.Width * Level, c.Size.Height), c.Foreground))
+            .Height(8).AlignSelf(Align.Stretch).AccessibleName("Level");
+}
+// endsnippet: meter

@@ -306,6 +306,21 @@ public sealed class SignInTests
     }
     // endsnippet: async
 
+    // snippet: allocations
+    [TestMethod]
+    public void TheMeterDrawsEveryLevelWithoutAllocating()
+    {
+        using var ui = UITest.Mount(() => new LevelMeter());
+        LevelMeter meter = ui.Find<LevelMeter>();
+
+        Allocations.AssertNone(60, i =>
+        {
+            meter.Level = i / 60f;
+            ui.AdvanceTime(TimeSpan.FromMilliseconds(16));
+        }, "frames of a changing level");
+    }
+    // endsnippet: allocations
+
     // snippet: environment
     [TestMethod]
     public void TheFormFollowsTheSystemAndTheWindow()

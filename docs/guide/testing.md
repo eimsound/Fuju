@@ -915,6 +915,58 @@ The factories are `MetalRenderer.CreateOffscreen` (in `Fuju.Apple`), `D3D11Rende
 platform package, and runs only on that system and on a machine with that GPU. The example above is not run on a GPU by this
 guide's tests, which pass the software renderer to it.
 
+## Allocations
+
+A frame that only changes values (an animation, a level, a scroll position) can allocate nothing, so that it leaves
+no garbage for the collector to pause on. `Allocations.AssertNone` checks that for code the test gives as a step,
+here the frames of a level meter the application draws:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Testing/SignIn.cs#meter -->
+```csharp
+// A level the application draws itself, changing on every frame while it records.
+public sealed partial class LevelMeter : Component
+{
+    [State] public partial float Level { get; set; }
+
+    protected override Node Build() =>
+        Canvas(c => c.FillRect(new Rect(0, 0, c.Size.Width * Level, c.Size.Height), c.Foreground))
+            .Height(8).AlignSelf(Align.Stretch).AccessibleName("Level");
+}
+```
+<!-- endsnippet -->
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Testing/SignInTests.cs#allocations -->
+```csharp
+[TestMethod]
+public void TheMeterDrawsEveryLevelWithoutAllocating()
+{
+    using var ui = UITest.Mount(() => new LevelMeter());
+    LevelMeter meter = ui.Find<LevelMeter>();
+
+    Allocations.AssertNone(60, i =>
+    {
+        meter.Level = i / 60f;
+        ui.AdvanceTime(TimeSpan.FromMilliseconds(16));
+    }, "frames of a changing level");
+}
+```
+<!-- endsnippet -->
+
+- **Every step runs twice.** The steps run once with 0 to `steps - 1` to warm up, then again to be measured, so the
+  measured calls follow paths already taken: buffers have grown, caches are filled and, under Native AOT, every
+  interface call site has made its dispatch cache on its first call. A step that alternates between states (`i % 2`)
+  covers each in the warm-up. A test that counts what its step does counts it twice.
+- **A failure names the steps that allocated**, and what the warm-up allocated: `frames of a changing level allocated
+  48 bytes in 2 of 60 steps (step 3: 24, step 40: 24); the warm-up allocated 1840`.
+- **Why not `GC.GetAllocatedBytesForCurrentThread` around a loop.** A garbage collection that runs meanwhile, a
+  background one in particular, can make that counter report up to a few kilobytes nothing allocated; whether one runs
+  depends on what earlier tests left behind and on time, so such a test fails now and then. `Allocations` measures in
+  a region no garbage collection runs in, and waits for one in progress before it starts.
+- **A bound rather than nothing:** `Allocations.Measure` returns the bytes of each step and of the warm-up.
+- **The test's thread only.** Work a step hands to another thread is not counted.
+- **Run them as a Native AOT executable too** (below): the form that ships has allocations of its own, such as the
+  dispatch caches, that the JIT does not.
+
 ## Running the tests as a Native AOT executable
 
 An application ships compiled ahead of time, where trimming removes code and reflection is not available, so a test
