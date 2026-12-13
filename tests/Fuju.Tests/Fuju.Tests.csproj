@@ -3,14 +3,6 @@
   <PropertyGroup>
     <!-- Tests must be able to run inside a Native AOT executable, the form that actually ships. -->
     <PublishAot>true</PublishAot>
-    <!--
-      Workstation GC without background collection. A background GC retires the test thread's allocation buffer, and
-      GC.GetAllocatedBytesForCurrentThread then counts the unused rest of it (up to 8 KB) as allocated: the allocation
-      tests' one-off failures of a few kilobytes, never the same size twice, that depended on what ran before (any test
-      that leaves garbage for a background GC). Shown by a thread that allocates nothing between two readings: with
-      background GC it reads allocations of up to 8104 bytes, without it none. Settable only for the whole process.
-    -->
-    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
 

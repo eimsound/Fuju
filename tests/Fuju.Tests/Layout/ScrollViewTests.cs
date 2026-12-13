@@ -385,7 +385,7 @@ public sealed class ScrollViewTests
         float expectedRtlX = Math.Clamp((rtlOffsetXBefore + startX) * (rtlZoomAfter / rtlZoomBefore) - startX, 0f, scroll.MaxScrollOffset.X);
         Assert.AreEqual(expectedRtlX, scroll.ScrollOffset.X, 0.1f);
 
-        // Steady-state zero allocation while zooming and scrolling after warm-up.
+        // Zooming and scrolling allocate nothing once warm.
         scroll.OnZoomChanged = _ => { };
         void Step()
         {
@@ -395,13 +395,7 @@ public sealed class ScrollViewTests
             scroll.ScrollTo(30, 20);
             ui.Settle();
         }
-        Step();
-        Step();
-        Step();
-        long beforeAlloc = GC.GetAllocatedBytesForCurrentThread();
-        Step();
-        Step();
-        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - beforeAlloc);
+        Allocations.AssertNone(2, _ => Step(), "zooming and scrolling");
     }
 
     /// <summary>A column that counts how often it is arranged.</summary>

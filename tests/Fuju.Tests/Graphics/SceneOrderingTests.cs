@@ -218,11 +218,7 @@ public sealed class SceneOrderingTests
             scene.Finish();
         }
 
-        Fill();
-        Fill();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        Fill();
-        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Allocations.AssertNone(2, _ => Fill(), "filling, sorting and batching the scene");
     }
 
     [TestMethod]

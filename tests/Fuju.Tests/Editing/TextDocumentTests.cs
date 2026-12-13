@@ -160,26 +160,13 @@ public sealed class TextDocumentTests
         Frames(ui);
         area.Select(document.GetLineStart(5) + 2, document.GetLineStart(5) + 2);
         Frames(ui);
-        for (int i = 0; i < 20; i++)
+        AllocationMeasurement typing = Allocations.Measure(20, _ =>
         {
             ui.Window.Type("x");
             Frames(ui, 1);
-        }
+        });
 
-        long best = long.MaxValue;
-        for (int round = 0; round < 2; round++)
-        {
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 20; i++)
-            {
-                ui.Window.Type("x");
-                Frames(ui, 1);
-            }
-
-            best = Math.Min(best, (GC.GetAllocatedBytesForCurrentThread() - before) / 20);
-        }
-
-        Assert.IsLessThan(2048, best, $"bytes a keystroke ({best}), against the whole document as a string for the string binding");
+        Assert.IsLessThan(2048, typing.Bytes / typing.Steps, $"bytes a keystroke ({typing}), against the whole document as a string for the string binding");
     }
 
     private static int ShapedCount(TextLayout layout)

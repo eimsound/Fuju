@@ -97,17 +97,8 @@ public sealed class OwnEditorAllocationTests
             ui.RunUntilIdle();
         }
 
-        for (int i = 0; i < 3; i++)
-            Round();
         int follows = pad.Follows;
-
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 20; i++)
-            Round();
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-
-        Console.WriteLine("allocation: 20 rounds of caret moves, blinks and edge scrolling: " + bytes.ToString(System.Globalization.CultureInfo.InvariantCulture) + " bytes");
+        Allocations.AssertNone(20, _ => Round(), "rounds of caret moves, blinks and edge scrolling");
         Assert.IsGreaterThan(follows, pad.Follows, "The edge scrolled and the editor followed it.");
-        Assert.AreEqual(0, bytes);
     }
 }

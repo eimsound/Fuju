@@ -248,16 +248,7 @@ public sealed class LayerEffectTests
             renderer.Render(scene, Color.White);
         }
 
-        // Warm up buffers, pooled targets, and interface dispatch caches before measuring.
-        for (int pass = 0; pass < 2; pass++)
-        {
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 8; i++)
-                Frame(i % 2);
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-            if (pass == 1)
-                Assert.AreEqual(0, allocated);
-        }
+        Allocations.AssertNone(8, i => Frame(i % 2));
     }
 
     [TestMethod]

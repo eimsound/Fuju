@@ -73,19 +73,7 @@ public sealed class TransitionTests
         {
             Point center = UITest.CenterOf(node);
             ui.Window.Move(center.X, center.Y);
-            for (int i = 0; i < 4; i++)
-                ui.Window.Frame();
-
-            long bytes = 0;
-            for (int pass = 0; pass < 2; pass++)
-            {
-                long before = GC.GetAllocatedBytesForCurrentThread();
-                for (int i = 0; i < 100; i++)
-                    ui.Window.Frame();
-                bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-            }
-
-            Assert.AreEqual(0, bytes, node == faded ? "opacity" : "foreground");
+            Allocations.AssertNone(100, _ => ui.Window.Frame(), node == faded ? "opacity frames" : "foreground frames");
             Assert.IsTrue(ui.Window.FramePending, "still running");
             Assert.IsGreaterThan(0, ui.Host.PaintContext!.PaintedNodes);
         }

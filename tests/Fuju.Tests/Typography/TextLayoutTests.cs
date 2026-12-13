@@ -224,19 +224,10 @@ public sealed class TextLayoutTests
         var layout = new TextLayout(source);
         TextLayoutParams narrow = Parameters(12 * Advance);
         TextLayoutParams wide = Parameters(30 * Advance);
-        for (int i = 0; i < 4; i++)
+        Allocations.AssertNone(100, _ =>
         {
             layout.Layout(Text, narrow);
             layout.Layout(Text, wide);
-        }
-
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 100; i++)
-        {
-            layout.Layout(Text, narrow);
-            layout.Layout(Text, wide);
-        }
-
-        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before, "breaking lines again at alternating widths");
+        }, "breaking lines again at alternating widths");
     }
 }

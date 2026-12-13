@@ -5,7 +5,7 @@ using static Fuju.UI;
 
 namespace Fuju.Tests.Input;
 
-/// <summary>Input events in steady state allocate nothing, measured as in <c>AllocationTests</c>.</summary>
+/// <summary>Input events in steady state allocate nothing.</summary>
 [TestClass]
 public sealed class InputAllocationTests
 {
@@ -85,20 +85,12 @@ public sealed class InputAllocationTests
             ui.Settle();
         }
 
-        for (int i = 0; i < 3; i++)
-            Round();
-
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 50; i++)
-            Round();
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-
-        Console.WriteLine("allocation: 50 rounds of keyboard, focus, text, scroll and cursor input: " + bytes.ToString(System.Globalization.CultureInfo.InvariantCulture) + " bytes");
-        Assert.AreEqual(0, bytes);
-        Assert.AreEqual(106, clicks, "Space and Enter each clicked once per round.");
+        // Eight rounds to warm up and eight measured.
+        Allocations.AssertNone(8, _ => Round(), "rounds of keyboard, focus, text, scroll and cursor input");
+        Assert.AreEqual(32, clicks, "Space and Enter each clicked once per round.");
         Assert.IsGreaterThan(0, keys);
-        Assert.AreEqual(53, shortcuts);
-        Assert.AreEqual(53, scrolls, "Only the upward scroll is left unhandled by the inner node.");
+        Assert.AreEqual(16, shortcuts);
+        Assert.AreEqual(16, scrolls, "Only the upward scroll is left unhandled by the inner node.");
         Assert.IsGreaterThan(0, field.Characters);
     }
 }

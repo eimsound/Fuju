@@ -189,7 +189,7 @@ public sealed class HierarchyListTests
         Assert.IsTrue(syncList.IsExpanded(tree.Children[0]));
         Controls.ControlTestSupport.AssertSameAsFullRepaint(syncUi, "hierarchylist after ExpandAll in RTL");
 
-        // Warm scrolling within already-realized rows and verify 0 bytes allocated in steady-state scroll frames.
+        // Scrolling within rows already realized allocates nothing.
         void ScrollCycle()
         {
             syncUi.Window.Scroll(50, 50, 0, 10);
@@ -199,11 +199,6 @@ public sealed class HierarchyListTests
         }
         syncUi.Window.Scroll(50, 50, 0, 5);
         syncUi.Settle();
-        ScrollCycle();
-        ScrollCycle();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        ScrollCycle();
-        ScrollCycle();
-        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Allocations.AssertNone(2, _ => ScrollCycle(), "scrolling");
     }
 }

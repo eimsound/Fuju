@@ -1,4 +1,3 @@
-using System.Globalization;
 using Fuju.Tests.Fakes;
 using static Fuju.UI;
 
@@ -6,13 +5,11 @@ namespace Fuju.Tests.Async;
 
 /// <summary>
 /// The asynchronous model must not cost anything in the steady state: frames and state writes allocate
-/// nothing because of it, and reading and writing state costs what it did (reported here).
+/// nothing because of it.
 /// </summary>
 [TestClass]
 public sealed class AsyncAllocationTests
 {
-    public TestContext TestContext { get; set; } = null!;
-
     private sealed class Dashboard : Component
     {
         public int Count { get => Get(ref field); set => Set(ref field, value); }
@@ -37,28 +34,10 @@ public sealed class AsyncAllocationTests
         // context to the scope's and back.
         Dashboard dashboard = null!;
         using var ui = Harness.Open(() => dashboard = new Dashboard());
-        for (int i = 0; i < 4; i++)
+        Allocations.AssertNone(100, _ =>
         {
             dashboard.Count++;
             ui.Settle();
-        }
-
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 100; i++)
-        {
-            dashboard.Count++;
-            ui.Settle();
-        }
-
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-        Report("state write and its frame in a component scope (average of 100)", bytes / 100);
-        Assert.AreEqual(0, bytes);
-    }
-
-    private void Report(string what, long bytes)
-    {
-        string line = "allocation: " + what + ": " + bytes.ToString(CultureInfo.InvariantCulture) + " bytes";
-        Console.WriteLine(line);
-        TestContext.WriteLine(line);
+        }, "state writes and their frames in a component scope");
     }
 }

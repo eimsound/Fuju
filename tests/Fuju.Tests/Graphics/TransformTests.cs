@@ -168,15 +168,7 @@ public sealed class TransformTests
             renderer.Render(scene, Color.Black);
         }
 
-        for (int pass = 0; pass < 2; pass++)
-        {
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 8; i++)
-                Frame(-28 + i);
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-            if (pass == 1)
-                Assert.AreEqual(0, allocated);
-        }
+        Allocations.AssertNone(8, i => Frame(-28 + i));
     }
 
     private static void AssertPixel(Scene scene, int x, int y, Color expected, string what)

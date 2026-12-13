@@ -338,16 +338,7 @@ public sealed class PaintSinkTests
             ui.Settle();
         }
 
-        long bytes = 0;
-        for (int pass = 0; pass < 2; pass++)
-        {
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 40; i++)
-                Frame(i);
-            bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-        }
-
-        Assert.AreEqual(0, bytes);
+        Allocations.AssertNone(40, Frame);
     }
 
     [TestMethod]

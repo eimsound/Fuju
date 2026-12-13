@@ -361,18 +361,11 @@ public sealed class DynamicTests
             return null;
         }))))
         {
-            for (int i = 0; i < 4; i++)
+            Allocations.AssertNone(100, _ =>
             {
                 steadyCount.Value++;
                 steadyUi.Settle();
-            }
-
-            long allocated = PerStep(() =>
-            {
-                steadyCount.Value++;
-                steadyUi.Settle();
-            });
-            Assert.AreEqual(0, allocated);
+            }, "re-running a Dynamic that returns null");
         }
 
         var phase = new Signal<int>(0);
@@ -431,23 +424,5 @@ public sealed class DynamicTests
             Assert.AreNotSame(hostOwnedSpare, unownedSpare);
             Assert.IsFalse(unownedSpare!.IsDisposed);
         }
-    }
-
-    /// <summary>
-    /// The bytes one step allocates: the lowest average over three passes of 100, so that a buffer some earlier test
-    /// left small, growing once, does not count.
-    /// </summary>
-    private static long PerStep(Action step)
-    {
-        long best = long.MaxValue;
-        for (int pass = 0; pass < 3; pass++)
-        {
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 100; i++)
-                step();
-            best = Math.Min(best, (GC.GetAllocatedBytesForCurrentThread() - before) / 100);
-        }
-
-        return best;
     }
 }

@@ -300,31 +300,22 @@ public sealed class StateTransitionLayersTests
         ui.Host.Input.ClearFocus();
         ui.Settle();
 
-        long bytes = 0;
-        for (int pass = 0; pass < 3; pass++)
+        Allocations.AssertNone(4, _ =>
         {
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 4; i++)
-            {
-                ui.Window.Click(pc.X, pc.Y);
-                ui.Settle();
-                ui.Window.Tab();
-                ui.Settle();
-                ui.Window.Tab();
-                ui.Settle();
-                ui.Window.DragOver(pc.X, pc.Y);
-                ui.Settle();
-                ui.Window.DragOver(390, 290);
-                ui.Settle();
-                ui.Host.Input.ClearFocus();
-                ui.Settle();
-            }
-
-            bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-        }
-
+            ui.Window.Click(pc.X, pc.Y);
+            ui.Settle();
+            ui.Window.Tab();
+            ui.Settle();
+            ui.Window.Tab();
+            ui.Settle();
+            ui.Window.DragOver(pc.X, pc.Y);
+            ui.Settle();
+            ui.Window.DragOver(390, 290);
+            ui.Settle();
+            ui.Host.Input.ClearFocus();
+            ui.Settle();
+        }, "steady state-layer transitions");
         ui.Window.DragLeave();
-        Assert.AreEqual(0, bytes, "steady-state state-layer transitions must not allocate");
     }
 
     [TestMethod]

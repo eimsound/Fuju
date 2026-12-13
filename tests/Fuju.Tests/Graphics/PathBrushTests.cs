@@ -128,20 +128,11 @@ public sealed class PathBrushTests
             c.DrawPath(builder, new Point(10, 10), 1, PaintBrush.RadialGradient(new Point(20, 20), 10 + k, stops).Stroked(2));
         }), width: 60, height: 60);
 
-        long allocated = 0;
-        for (int pass = 0; pass < 2; pass++)
+        Allocations.AssertNone(16, i =>
         {
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 16; i++)
-            {
-                t.Value = (i & 1) == 0 ? 2 : 6 + i;
-                ui.Settle();
-            }
-
-            allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        }
-
-        Assert.AreEqual(0L, allocated);
+            t.Value = (i & 1) == 0 ? 2 : 6 + i;
+            ui.Settle();
+        });
     }
 
     [TestMethod]

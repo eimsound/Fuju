@@ -559,43 +559,20 @@ public sealed class StateListSpliceTests
             width: 200,
             height: 200);
 
-        for (int w = 0; w < 3; w++)
+        Allocations.AssertNone(20, _ =>
         {
             tick.Value++;
             ui.Settle();
-        }
-
-        long beforeTick = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 20; i++)
-        {
-            tick.Value++;
-            ui.Settle();
-        }
-
-        long tickBytes = GC.GetAllocatedBytesForCurrentThread() - beforeTick;
+        }, "re-evaluating an unchanged StateList in For and List");
         Assert.AreEqual(0, forNode.LastCreated);
         Assert.AreEqual(0, list.LastCreated);
-        Assert.AreEqual(0, tickBytes, "Re-evaluating unchanged StateList in For and List allocates nothing");
 
-        // Warm off-screen / materialized moves
-        for (int w = 0; w < 3; w++)
+        Allocations.AssertNone(20, _ =>
         {
             items.Move(50, 90);
             ui.Settle();
             items.Move(90, 50);
             ui.Settle();
-        }
-
-        long beforeMove = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 20; i++)
-        {
-            items.Move(50, 90);
-            ui.Settle();
-            items.Move(90, 50);
-            ui.Settle();
-        }
-
-        long moveBytes = GC.GetAllocatedBytesForCurrentThread() - beforeMove;
-        Assert.AreEqual(0, moveBytes, "Warm StateList moves in For and List allocate nothing");
+        }, "warm StateList moves in For and List");
     }
 }

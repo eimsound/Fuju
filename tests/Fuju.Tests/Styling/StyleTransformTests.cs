@@ -229,20 +229,11 @@ public sealed class StyleTransformTests
             for (int i = 0; i < 4; i++)
                 ui.Window.Frame();
 
-            long bytes = 0;
-            for (int pass = 0; pass < 2; pass++)
+            Allocations.AssertNone(100, i =>
             {
-                long before = GC.GetAllocatedBytesForCurrentThread();
-                for (int i = 0; i < 100; i++)
-                {
-                    ui.Window.Move(center.X + (i % 3), center.Y);
-                    ui.Window.Frame();
-                }
-
-                bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-            }
-
-            Assert.AreEqual(0, bytes, "hovering card " + Array.IndexOf(cards, card));
+                ui.Window.Move(center.X + (i % 3), center.Y);
+                ui.Window.Frame();
+            }, "hovering card " + Array.IndexOf(cards, card));
             Assert.IsTrue(ui.Window.FramePending, "still running");
             Assert.IsTrue(card.IsHovered);
         }

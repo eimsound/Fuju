@@ -239,20 +239,11 @@ public sealed class SemanticModelTests
         values.Value = [1, 2, 3, 4, 5];
         items.Invalidate();
         Settle(h);
-        for (int i = 0; i < 3; i++)
+        Allocations.AssertNone(50, _ =>
         {
             h.Root.InvalidateOwnPaint();
             Settle(h);
-        }
-
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 50; i++)
-        {
-            h.Root.InvalidateOwnPaint();
-            Settle(h);
-        }
-
-        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before, "repaints of a window with items allocate nothing");
+        }, "repaints of a window with items");
     }
 
     [TestMethod]

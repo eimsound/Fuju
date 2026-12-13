@@ -406,15 +406,7 @@ public sealed class PathClipTests
 
         // Steady-state SoftwareRenderer allocation check with path masks (warm pass + measured pass).
         byte[] scratch = new byte[320 * 240 * 4];
-        long allocated = 0;
-        for (int pass = 0; pass < 2; pass++)
-        {
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 16; i++)
-                fullRenderer.RenderToPixels(f2, size, Color.Black, scratch);
-            allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        }
-        Assert.AreEqual(0L, allocated);
+        Allocations.AssertNone(16, _ => fullRenderer.RenderToPixels(f2, size, Color.Black, scratch));
 
         // Steady-state frame allocation of a Node with dynamic Shapes.Custom clip shape.
         var clipOffset = new Signal<float>(0);
@@ -426,18 +418,11 @@ public sealed class PathClipTests
                 b.MoveTo(box.Width * 0.5f, o).LineTo(box.Width - o, box.Height * 0.5f)
                     .LineTo(box.Width * 0.5f, box.Height - o).LineTo(o, box.Height * 0.5f).Close();
             })).Padding(10), width: 100, height: 100);
-        long uiAllocated = 0;
-        for (int pass = 0; pass < 2; pass++)
+        Allocations.AssertNone(16, i =>
         {
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 16; i++)
-            {
-                clipOffset.Value = (i & 1) == 0 ? 2f : 4f;
-                steadyUi.Settle();
-            }
-            uiAllocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        }
-        Assert.AreEqual(0L, uiAllocated);
+            clipOffset.Value = (i & 1) == 0 ? 2f : 4f;
+            steadyUi.Settle();
+        });
     }
 
     private sealed class CustomPaintNode(Size fixedSize, Action<PaintContext> paint) : Node

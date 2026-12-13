@@ -204,15 +204,7 @@ public sealed class ThemeTests
         Assert.AreEqual(solid, ui.Window.Popups[0].TestRenderer.LastScene!.Quads[0].Background);
 
         // Steady-state frames under ReducesTransparency allocate nothing.
-        long bytes = 0;
-        for (int pass = 0; pass < 2; pass++)
-        {
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 20; i++)
-                ui.Window.Events.OnFrame(TimeSpan.FromMilliseconds(i * 16));
-            bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-        }
-        Assert.AreEqual(0, bytes);
+        Allocations.AssertNone(20, i => ui.Window.Events.OnFrame(TimeSpan.FromMilliseconds(i * 16)));
 
         // Explicit AppTheme.ReducesTransparency override wins over SystemAppearance and triggers repaint.
         AppTheme.ReducesTransparency = false;

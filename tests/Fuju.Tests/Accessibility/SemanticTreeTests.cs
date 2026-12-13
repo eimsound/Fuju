@@ -211,22 +211,11 @@ public sealed class SemanticTreeTests
         using var h = Harness.Open(() => Counter(count));
         Activate(h);
         Node root = h.Root;
-        for (int i = 0; i < 3; i++)
+        Allocations.AssertNone(50, _ =>
         {
             root.InvalidateOwnPaint();
             Settle(h);
-        }
-
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 50; i++)
-        {
-            root.InvalidateOwnPaint();
-            Settle(h);
-        }
-
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-        Console.WriteLine("allocation: 50 repaints with an active semantic tree: " + bytes.ToString(CultureInfo.InvariantCulture) + " bytes");
-        Assert.AreEqual(0, bytes);
+        }, "repaints with an active semantic tree");
     }
 
     [TestMethod]

@@ -321,15 +321,6 @@ public sealed class RetainedPaintTests
 
         // Under Native AOT the first call through an interface call site that is not devirtualized allocates
         // the site's dispatch cache, so a whole pass runs before the measured one.
-        long bytes = 0;
-        for (int pass = 0; pass < 2; pass++)
-        {
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 40; i++)
-                Frame(i);
-            bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-        }
-
-        Assert.AreEqual(0, bytes);
+        Allocations.AssertNone(40, Frame);
     }
 }

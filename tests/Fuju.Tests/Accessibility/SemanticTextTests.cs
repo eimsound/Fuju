@@ -228,27 +228,15 @@ public sealed class SemanticTextTests
         CheckConsistent(tree);
 
         // The lines read again with nothing changed, and the caret moved inside the view: nothing allocated.
-        for (int i = 0; i < 3; i++)
-        {
-            view.Invalidate();
-            Settle(h);
-            selection.Value = (source.ParagraphStart(23) + i, source.ParagraphStart(23) + i);
-            Settle(h);
-        }
-
         int reads = view.Reads;
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 20; i++)
+        Allocations.AssertNone(20, i =>
         {
             view.Invalidate();
             Settle(h);
             int at = source.ParagraphStart(24) + (i % 5);
             selection.Value = (at, at);
             Settle(h);
-        }
-
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        }, "reading lines that did not change and moving the caret");
         Assert.IsGreaterThan(reads, view.Reads, "the lines were read again");
-        Assert.AreEqual(0, bytes, "reading lines that did not change and moving the caret allocate nothing");
     }
 }
