@@ -23,6 +23,12 @@ use each part below.
 `Spacer`, `ScrollView`, `List`, `Text`, `Icon`, `Show`, `For`, `Dynamic`, `Await`. Modifiers set a node's properties and
 return it, as a fixed value or a tracked `Func`: `.Padding`, `.Gap`, `.Width`, `.MinHeight`, `.Grow`, `.AlignItems`,
 `.AlignSelf`, `.Background`, `.TestId`.
+Text properties are inherited by the text inside a node: `.TextStyle`, `.Font(FontFamily)`, `.FontSize`, `.FontWeight`,
+`.Italic`, `.LineHeight`, `.LetterSpacing(em)`, `.FontFeatures(...)`, `.FontVariations(...)`, `.OpticalSizing(...)`;
+features and axes add up per tag down the tree. A control that shows numbers which change in place or line up (a
+count, a time, a value, an axis's labels) sets `.FontFeatures(FontFeatures.TabularFigures)` on those texts, as the
+Fluent controls do; code takes `FontFeatures.NoLigatures` where ligatures would hide the characters typed, and a
+family list ending in `"monospace"`.
 A glyph beside a label (a check box's box and its text, an icon and a caption) goes in
 `Row(glyph, label).AlignItems(Align.Baseline)`: the label's first line decides, the glyph is centred on its letters, and
 it is right with every system's fonts, where a top padding measured for one font is not. Use it in place of
@@ -58,6 +64,7 @@ and "Designs" sections.
 ## Styles
 
 `new Style()` with `.Background`, `.Foreground`, `.Border`, `.CornerRadius`, `.Padding`, `.TextStyle`, `.FontSize`,
+`.FontFeatures`, `.LetterSpacing`,
 `.Cursor`, `.Elevation`, `.BackgroundInsideBorder()`, `.FocusVisual()`; state layers `.Hover`, `.Pressed`,
 `.Disabled`, `.FocusVisible`, `.Focused`, `.DragOver` (paint properties only); `.Transition(StyleProperties.X,
 motionToken)`. A style is frozen at its first use; build each in a static property. On a node: `.Style(shared)` (its
