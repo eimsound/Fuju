@@ -218,14 +218,22 @@ public sealed class PathBrushTests
     }
 
     [TestMethod]
-    public void AFocalGradientWhoseFocusIsOutsideItsCircleLeavesWhatNoCircleReachesUnpainted()
+    public void AFocalGradientWhoseFocusIsOutsideItsCircleHasItMovedInsideAsSvgDoes()
     {
-        // A cone: the focus (a point) is two radii from the centre, so only a wedge towards the centre is reached.
+        // The focus is two radii from the centre; it is moved onto the line to the centre, just inside the circle, so the
+        // whole circle is painted and nothing is a cone.
+        PaintBrush brush = PaintBrush.FocalRadialGradient(new Point(10.5f, 20.5f), 8, new Point(32.5f, 20.5f), 0, RedToBlue);
+        Assert.AreEqual(0.999f, brush.FocalPoint.X, 1e-5f);
+        Assert.AreEqual(0f, brush.FocalPoint.Y, 1e-6f);
         byte[] pixels = RenderBrush(() => PaintBrush.FocalRadialGradient(new Point(10.5f, 20.5f), 8, new Point(32.5f, 20.5f), 0, RedToBlue));
-        (byte r, byte g, byte b) inside = Sample(pixels, 41, 14, 20), behind = Sample(pixels, 41, 38, 20), beside = Sample(pixels, 41, 30, 4);
-        Assert.IsTrue(inside.r > 0 || inside.b > 0, "the wedge between the focus and the circle is painted");
-        Assert.AreEqual((byte)0, (byte)(behind.r | behind.g | behind.b), "behind the focus nothing is painted");
-        Assert.AreEqual((byte)0, (byte)(beside.r | beside.g | beside.b), "beside the cone nothing is painted");
+        foreach ((int x, int y) in new[] { (14, 20), (4, 20), (10, 15), (10, 26), (17, 20) })
+        {
+            (byte r, byte g, byte b) = Sample(pixels, 41, x, y);
+            Assert.IsTrue(r > 0 || b > 0, $"({x}, {y}) in the circle is painted");
+        }
+
+        PaintBrush inside = PaintBrush.FocalRadialGradient(new Point(10.5f, 20.5f), 8, new Point(14.5f, 20.5f), 0, RedToBlue);
+        Assert.AreEqual(0.5f, inside.FocalPoint.X, 1e-6f, "a focus inside the circle is kept");
     }
 
     [TestMethod]

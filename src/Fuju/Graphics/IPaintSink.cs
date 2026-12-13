@@ -455,6 +455,9 @@ public readonly ref struct PaintBrush
             isStroke: false, 0, default, default, 0);
     }
 
+    /// <summary>How far from the centre, in radii, a focus is kept (SVG 1.1 moves a focus outside the circle onto it).</summary>
+    private const float MaxFocusDistance = 0.999f;
+
     /// <summary>A fill with a circular radial gradient in path units (pad spread); see <see cref="LinearGradient"/>.</summary>
     /// <param name="center">The centre, at offset 0.</param>
     /// <param name="radius">The radius, at offset 1; positive.</param>
@@ -471,8 +474,9 @@ public readonly ref struct PaintBrush
 
     /// <summary>
     /// A fill with a radial gradient whose unit circle (centre at offset 0, radius 1 at offset 1) <paramref name="transform"/>
-    /// maps into path units (pad spread): an elliptical or skewed gradient, or one whose focus is moved; see
-    /// <see cref="LinearGradient"/>.
+    /// maps into path units (pad spread): an elliptical or skewed gradient; see
+    /// <see cref="LinearGradient"/>. An affine map keeps offset 0 at the image of the centre, so it cannot move the focus: for a
+    /// gradient with its focus off the centre use <see cref="FocalRadialGradient(Point, float, Point, float, ReadOnlySpan{GradientStop}, float)"/>.
     /// </summary>
     /// <param name="transform">The map from the unit circle to path units (SVG <c>gradientTransform</c>).</param>
     /// <param name="stops">The colour stops, at least one, in order of offset.</param>
@@ -496,7 +500,11 @@ public readonly ref struct PaintBrush
     /// </summary>
     /// <param name="center">The centre of the circle at offset 1.</param>
     /// <param name="radius">The radius of the circle at offset 1; positive.</param>
-    /// <param name="focus">The centre of the focal circle, at offset 0.</param>
+    /// <param name="focus">
+    /// The centre of the focal circle, at offset 0. As SVG 1.1 does, a focus outside the circle at offset 1 (or on its edge) is
+    /// moved onto the line to the centre, to 0.999 of the radius from the centre, so that the gradient stays a radial one with no
+    /// unpainted cone; a focus inside is kept. For a full two-point conical gradient use the overload that takes a transform.
+    /// </param>
     /// <param name="focusRadius">The radius of the focal circle; not negative.</param>
     /// <param name="stops">The colour stops, at least one, in order of offset.</param>
     /// <param name="opacity">An opacity the whole gradient is multiplied by, from 0 to 1.</param>
@@ -511,8 +519,17 @@ public readonly ref struct PaintBrush
         CheckFinite(center.Y, nameof(center));
         CheckFinite(focus.X, nameof(focus));
         CheckFinite(focus.Y, nameof(focus));
+        float fx = (focus.X - center.X) / radius, fy = (focus.Y - center.Y) / radius;
+        float distance = MathF.Sqrt(fx * fx + fy * fy);
+        if (distance > MaxFocusDistance)
+        {
+            float k = MaxFocusDistance / distance;
+            fx *= k;
+            fy *= k;
+        }
+
         return FocalRadialGradient(new AffineTransform(radius, 0, 0, radius, center.X, center.Y),
-            new Point((focus.X - center.X) / radius, (focus.Y - center.Y) / radius), focusRadius / radius, stops, opacity);
+            new Point(fx, fy), focusRadius / radius, stops, opacity);
     }
 
     /// <summary>
