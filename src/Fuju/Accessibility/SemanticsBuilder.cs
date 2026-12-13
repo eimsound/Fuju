@@ -61,7 +61,7 @@ public sealed class SemanticsBuilder
     }
 
     /// <summary>Sets the description: more about the element, read after its name and role.</summary>
-    /// <remarks>Every system receives it; Android reads it after the name (<c>docs/architecture/accessibility.md</c>, "What a control can count on").</remarks>
+    /// <remarks>Every system but Android receives it (<c>docs/architecture/accessibility.md</c>, "What a control can count on").</remarks>
     public SemanticsBuilder Description(string? description)
     {
         _properties.Description = description;
@@ -83,7 +83,7 @@ public sealed class SemanticsBuilder
     }
 
     /// <summary>Sets what a screen reader calls the role instead of its usual name ("toggle switch" for a button that toggles).</summary>
-    /// <remarks>The web, Windows, macOS and Linux receive it; on Android and iOS, a role they show as a plain view reads it after the name, and a role they name themselves (a button, a switch) does not (<c>docs/architecture/accessibility.md</c>, "What a control can count on").</remarks>
+    /// <remarks>The web, Windows, macOS and Linux receive it; Android and iOS do not (<c>docs/architecture/accessibility.md</c>, "What a control can count on").</remarks>
     public SemanticsBuilder RoleDescription(string? description)
     {
         _properties.RoleDescription = description;
@@ -91,7 +91,7 @@ public sealed class SemanticsBuilder
     }
 
     /// <summary>Sets text that describes the element's state, read instead of the platform's wording for it.</summary>
-    /// <remarks>Every system reads it in the description (a range's as its value's text when it has no other), except beside a toggled state, which says itself: set it beside a state the systems know, never instead of one (<c>docs/architecture/accessibility.md</c>, "What a control can count on").</remarks>
+    /// <remarks>Every system but Android reads it in the description, except beside a toggled state, which says itself: set it beside a state the systems know, never instead of one (<c>docs/architecture/accessibility.md</c>, "What a control can count on").</remarks>
     public SemanticsBuilder StateDescription(string? description)
     {
         _properties.StateDescription = description;
@@ -179,7 +179,7 @@ public sealed class SemanticsBuilder
     public SemanticsBuilder Required(bool required = true) => Flag(SemanticFlags.Required, required);
 
     /// <summary>Marks a field's value as invalid.</summary>
-    /// <remarks>Every system reads the <see cref="ErrorMessage"/>'s text, or "Invalid entry" (<see cref="ControlStrings.InvalidEntry"/>) without one, in the description; the web receives the state itself (<c>docs/architecture/accessibility.md</c>, "What a control can count on").</remarks>
+    /// <remarks>Every system but Android reads the <see cref="ErrorMessage"/>'s text, or "Invalid entry" (<see cref="ControlStrings.InvalidEntry"/>) without one, in the description; the web receives the state itself (<c>docs/architecture/accessibility.md</c>, "What a control can count on").</remarks>
     public SemanticsBuilder Invalid(bool invalid = true) => Flag(SemanticFlags.Invalid, invalid);
 
     /// <summary>Marks the element as modal: while it is shown, nothing outside it can be used (a dialog).</summary>
@@ -313,7 +313,7 @@ public sealed class SemanticsBuilder
     /// Says that the element is the current one among related elements, and of which kind (a breadcrumb's last page, a
     /// calendar's today); <see langword="null"/> takes it back. A selected item is selected, not current.
     /// </summary>
-    /// <remarks>The web and Windows receive it as a state; the other systems read its kind in the description ("Current page") (<c>docs/architecture/accessibility.md</c>, "What a control can count on").</remarks>
+    /// <remarks>The web and Windows receive it as a state; macOS, Linux and iOS read its kind in the description ("Current page"); Android does not receive it (<c>docs/architecture/accessibility.md</c>, "What a control can count on").</remarks>
     public SemanticsBuilder Current(SemanticCurrent? current)
     {
         _properties.Current = current is { } value ? (byte)(1 + (int)value) : (byte)0;
@@ -321,7 +321,7 @@ public sealed class SemanticsBuilder
     }
 
     /// <summary>Says how a column header's or row header's column or row is sorted; <see langword="null"/> takes it back.</summary>
-    /// <remarks>The web and Windows receive it as a state; the other systems read it in the description ("Sorted ascending") (<c>docs/architecture/accessibility.md</c>, "What a control can count on").</remarks>
+    /// <remarks>The web and Windows receive it as a state; macOS, Linux and iOS read it in the description ("Sorted ascending"); Android does not receive it (<c>docs/architecture/accessibility.md</c>, "What a control can count on").</remarks>
     public SemanticsBuilder Sort(SortDirection? direction)
     {
         _properties.SortDirection = direction is { } value ? (byte)(1 + (int)value) : (byte)0;
@@ -355,7 +355,7 @@ public sealed class SemanticsBuilder
     public SemanticsBuilder Details(Node? details) => Relation(SemanticRelation.Details, details is null ? [] : [details]);
 
     /// <summary>Another element shows the error of this one's value.</summary>
-    /// <remarks>While the element is invalid, the web receives the relation and every system the message in the description (<c>docs/architecture/accessibility.md</c>, "What a control can count on").</remarks>
+    /// <remarks>While the element is invalid, the web receives the relation and every system but Android the message in the description (<c>docs/architecture/accessibility.md</c>, "What a control can count on").</remarks>
     public SemanticsBuilder ErrorMessage(Node? message) => Relation(SemanticRelation.ErrorMessage, message is null ? [] : [message]);
 
     /// <summary>Reading goes on at another element after this one, where reading order is not the tree's.</summary>

@@ -782,13 +782,12 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
                 MarkChildren(record, SemanticDirt.Properties); // A field it is the behaviour of may be named as it is.
             if (node is not null)
             {
-                // The description of an element described by this one, or whose error message this is, is sent resolved,
-                // and so is the name of one it labels where the writer folds text after the name: send it again.
+                // The description of an element described by this one, or whose error message this is, is sent resolved:
+                // send it again.
                 for (int i = 0; i < _related.Count; i++)
                 {
                     SemanticProperties related = _related[i].Properties;
-                    if (related.Relates(SemanticRelation.DescribedBy, node) || related.Relates(SemanticRelation.ErrorMessage, node)
-                        || related.Relates(SemanticRelation.LabelledBy, node))
+                    if (related.Relates(SemanticRelation.DescribedBy, node) || related.Relates(SemanticRelation.ErrorMessage, node))
                         MarkPending(_related[i]);
                 }
             }
