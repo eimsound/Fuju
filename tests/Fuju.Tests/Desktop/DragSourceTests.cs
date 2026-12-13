@@ -76,6 +76,51 @@ public sealed class DragSourceTests
     }
 
     [TestMethod]
+    public void AFingerInAScrollerPansUnlessHeldFirstAndAHeldOneAsksForTheMenuOnlyLater()
+    {
+        int menus = 0;
+        ScrollViewNode scroll = null!;
+        StackLayout row = null!;
+        using var ui = UITest.Mount(
+            () => scroll = ScrollView(Column(
+                row = Stack().Width(300).Height(50).DragSource(() => new DragContent { Text = () => "x" }).OnContextRequested(e =>
+                {
+                    menus++;
+                    e.Handled = true;
+                }),
+                Stack().Height(600))).Height(200),
+            new Size(300, 200));
+        Point p = UITest.CenterOf(row);
+
+        // At once: the finger pans.
+        ui.Swipe(row, 0, -40);
+        Assert.AreEqual(0, ui.Window.BeginDragCalls);
+        Assert.IsTrue(scroll.ScrollOffset.Y > 0);
+        scroll.ScrollTo(new Point(0, 0));
+        ui.RunAnimations();
+
+        // Held still for the long-press time, then moved: the row lifts, and nothing pans or asks for a menu.
+        ui.Window.TouchDown(p);
+        ui.AdvanceTime(TimeSpan.FromMilliseconds(520));
+        ui.Window.TouchMove(new Point(p.X, p.Y + 30));
+        Assert.AreEqual(1, ui.Window.BeginDragCalls);
+        Assert.AreEqual(0f, scroll.ScrollOffset.Y);
+        ui.Window.EndDrag(DragEffects.None);
+        ui.Window.TouchUp(new Point(p.X, p.Y + 30));
+        ui.AdvanceTime(TimeSpan.FromMilliseconds(600));
+        Assert.AreEqual(0, menus);
+
+        // Held still half a second longer: the menu.
+        ui.Window.TouchDown(p);
+        ui.AdvanceTime(TimeSpan.FromMilliseconds(700));
+        Assert.AreEqual(0, menus, "not yet: the row was only made ready to lift");
+        ui.AdvanceTime(TimeSpan.FromMilliseconds(400));
+        Assert.AreEqual(1, menus);
+        ui.Window.TouchUp(p);
+        Assert.AreEqual(1, ui.Window.BeginDragCalls);
+    }
+
+    [TestMethod]
     public void ADragInProgressBlocksAnotherOnItsPlatformOnly()
     {
         // A second platform (App.OpenMainWindow(IPlatform)) has its own user, who may drag while the first does.

@@ -93,6 +93,12 @@ internal sealed class ContextRequests : ContextRouting
     /// </summary>
     internal const float HoldSlop = 10;
 
+    /// <summary>
+    /// How much longer a finger held on a drag source must stay still before it asks for a context menu. Source: WinUI's
+    /// <c>CONTEXT_REQUEST_ON_HOLD_DELAY_MSEC</c> (<c>ContextMenuProcessor.cpp</c> 21), waited on a draggable element.
+    /// </summary>
+    internal const long DraggableHoldDelayTicks = 500 * TimeSpan.TicksPerMillisecond;
+
     public static void Install() => Installed ??= new ContextRequests();
 
     public override bool OnPointer(WindowHost host, in PointerEvent pointerEvent)
@@ -220,6 +226,7 @@ internal sealed class ContextRequests : ContextRouting
         private bool _argsInUse;
         private Point _holdStart;
         private int _slot = -1;
+        private bool _deferred;
 
         public bool SwallowRelease;
 
@@ -262,6 +269,7 @@ internal sealed class ContextRequests : ContextRouting
         {
             CancelHold();
             Holding = true;
+            _deferred = false;
             HoldPointer = pointer;
             _holdStart = position;
             // The system's long-press time. WinUI requests the context menu when the system's gesture recogniser reports a
@@ -290,6 +298,14 @@ internal sealed class ContextRequests : ContextRouting
         {
             if (!Holding)
                 return false;
+            if (!_deferred && host.PressTracker(out _) is { LiftsOnHold: true })
+            {
+                // A held drag source is ready to be lifted: the menu waits until the finger has stayed still this much longer.
+                _deferred = true;
+                host.Delays.WakeAt(this, host.Delays.After(TimeSpan.FromTicks(DraggableHoldDelayTicks)));
+                return false;
+            }
+
             Holding = false;
             Point at = _holdStart;
             Node? target = host.HitTest(at);

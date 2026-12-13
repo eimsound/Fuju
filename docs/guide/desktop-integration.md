@@ -348,7 +348,9 @@ source removes the original), or `Link`.
 Drag and drop works on Windows, macOS and Linux (Wayland's data devices and X11's XDND, as source and as target), and
 on iOS and Android. There a drag starts as the system's own do: a long press of a finger lifts the drag source, and so
 does a press of a pointer or mouse that moves; a finger that moves at once scrolls. Text and URLs leave the application;
-custom formats and, on Android, files stay within it. In a browser there is no drag and drop: `DropTarget` and
+custom formats and, on Android, files stay within it. On a touch screen on Windows and Linux, a finger on a drag source
+inside a scrolling container scrolls it, unless it was first held still for the long-press time, which lifts the source
+as in WinUI's lists; a finger held still half a second longer asks for the context menu instead. In a browser there is no drag and drop: `DropTarget` and
 `DragSource` do nothing there.
 
 ### Dropping onto the application

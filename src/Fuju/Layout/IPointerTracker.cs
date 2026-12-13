@@ -24,6 +24,12 @@ internal interface IPointerTracker
     /// </summary>
     bool ClaimsTouchDrag(Point moved) => PreventsTouchScroll;
 
+    /// <summary>
+    /// Whether a finger held still on this tracker has just made it ready to lift what it presses (a drag source): the
+    /// held finger then asks for a context menu only if it stays still longer, as WinUI waits on a draggable element.
+    /// </summary>
+    bool LiftsOnHold => false;
+
     /// <summary>The primary button went down over the node.</summary>
     void PointerPressed(Point position);
 

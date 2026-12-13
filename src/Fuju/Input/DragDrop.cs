@@ -20,6 +20,8 @@ internal sealed class DragDropBehavior : NodeBehavior, IPointerTracker
     // Drag source: the press that may become a drag.
     private Point _pressedAt;
     private bool _armed;
+    private bool _touch;           // A finger pressed: inside a scroller it drags only once held, else the scroller pans.
+    private long _pressedTicks;
 
     private DragDropBehavior(Node node)
     {
@@ -147,6 +149,35 @@ internal sealed class DragDropBehavior : NodeBehavior, IPointerTracker
     // the pointer and the release never reaches the window, so the source cancels the press itself (BeginDrag) instead
     // of reporting a drag from PointerReleased. A release before the threshold is an ordinary click.
 
+    void IPointerTracker.PointerPressed(in PointerEvent pointerEvent)
+    {
+        _touch = pointerEvent.PointerType == PointerType.Touch;
+        _pressedTicks = _host?.Delays.Now ?? 0;
+        ((IPointerTracker)this).PointerPressed(pointerEvent.Position);
+    }
+
+    // A finger on a drag source inside a scroller pans the scroller, unless it was first held still for the system's
+    // long-press time: then it lifts the item, as a held finger does in WinUI's lists. Where the system lifts items with a
+    // gesture of its own (iOS, Android), that gesture decides.
+    bool IPointerTracker.ClaimsTouchDrag(Point moved) => _touch && IsHeld;
+
+    bool IPointerTracker.LiftsOnHold => _touch && IsHeld;
+
+    private bool InScroller()
+    {
+        for (Node? node = _node.Parent; node is not null; node = node.Parent)
+        {
+            if (node is ITouchScrollable)
+                return true;
+        }
+
+        return false;
+    }
+
+    private bool IsHeld =>
+        _armed && _host is { } host && DragGesture.Find(host) is not { IsEnabled: true } &&
+        host.Delays.Now - _pressedTicks >= host.SystemSettings.LongPressOrDefault * TimeSpan.TicksPerMillisecond;
+
     void IPointerTracker.PointerPressed(Point position)
     {
         _pressedAt = position;
@@ -158,6 +189,8 @@ internal sealed class DragDropBehavior : NodeBehavior, IPointerTracker
     {
         if (!_armed || _host is not { } host || host.Window is not IPlatformDragDrop platform || DragGesture.Find(host) is { IsEnabled: true })
             return;
+        if (_touch && !IsHeld && InScroller())
+            return; // The scroller around decides at its slop; it pans, or leaves the finger to nothing.
         float dx = position.X - _pressedAt.X;
         float dy = position.Y - _pressedAt.Y;
         float threshold = platform.DragThreshold;
