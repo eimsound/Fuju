@@ -240,7 +240,9 @@ public sealed partial class UITest
     /// <item><description>every control a user operates (a button, a link, a check box, a switch, a radio button, a slider, a text
     /// field, a combo box, a tab, a menu item) and every graphic a user explores (a chart, a data point, a marker) has a
     /// name a screen reader can say, its own or its label's;</description></item>
-    /// <item><description>no element offers two custom actions under one name, which a screen reader could not tell apart; and</description></item>
+    /// <item><description>no element offers two custom actions under one name, which a screen reader could not tell apart;</description></item>
+    /// <item><description>every error, warning or remark on text (a <see cref="TextAnnotation"/> of those kinds) has a note that
+    /// says what it is; and</description></item>
     /// <item><description>where a window has several landmarks of one kind (navigation regions, side panels, search regions),
     /// each has a name of its own, by which a screen reader's list of landmarks tells them apart.</description></item>
     /// </list>
@@ -320,6 +322,22 @@ public sealed partial class UITest
                         i = actions.Count;
                         break;
                     }
+                }
+            }
+        }
+
+        // A diagnostic on text says what it is.
+        foreach (AccessibleElement element in tree.DescendantsAndSelf())
+        {
+            if (element.Role == SemanticRole.TextRun)
+                continue;
+            foreach (TextAnnotation annotation in element.TextAnnotations)
+            {
+                if (annotation.Kind is TextAnnotationKind.Error or TextAnnotationKind.Warning or TextAnnotationKind.Information && string.IsNullOrWhiteSpace(annotation.Note))
+                {
+                    failures.Add(DescribeElement(element, elements, "has " + Describe(annotation.Kind) + " on \"" + Shorten(element.AnnotatedText(annotation), 40) +
+                        "\" without a note: a screen reader has nothing to say about it. Give the annotation the message as its note."));
+                    break;
                 }
             }
         }
@@ -848,11 +866,48 @@ public sealed partial class UITest
             sb.Append(", disabled");
         if (e.IsInvalid)
             sb.Append(", invalid");
+        if (e.Role != SemanticRole.TextRun && e.TextAnnotations.Count > 0)
+            sb.Append(", ").Append(DescribeAnnotations(e));
         if (e.TestId is not null)
             sb.Append("  [test id \"").Append(e.TestId).Append("\"]");
     }
 
     internal static string Format(double value) => value.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>An annotation's kind in words.</summary>
+    internal static string KindName(TextAnnotationKind kind) => kind switch
+    {
+        TextAnnotationKind.SpellingError => "spelling error",
+        TextAnnotationKind.GrammarError => "grammar error",
+        TextAnnotationKind.SearchMatch => "search match",
+        TextAnnotationKind.Suggestion => "suggestion",
+        TextAnnotationKind.Error => "error",
+        TextAnnotationKind.Warning => "warning",
+        _ => "remark",
+    };
+
+    /// <summary>An annotation's kind in words, with its article.</summary>
+    internal static string Describe(TextAnnotationKind kind) => (kind == TextAnnotationKind.Error ? "an " : "a ") + KindName(kind);
+
+    /// <summary>The annotations of an element's exposed text, the first few: "it has a spelling error on "teh"".</summary>
+    internal static string DescribeAnnotations(AccessibleElement element)
+    {
+        IReadOnlyList<TextAnnotation> annotations = element.TextAnnotations;
+        if (annotations.Count == 0)
+            return "it has no annotations";
+        var sb = new StringBuilder("it has ");
+        const int Shown = 4;
+        for (int i = 0; i < annotations.Count && i < Shown; i++)
+        {
+            sb.Append(i == 0 ? "" : ", ").Append(Describe(annotations[i].Kind)).Append(" on \"").Append(Shorten(element.AnnotatedText(annotations[i]), 40)).Append('"');
+            if (annotations[i].Note is { } note)
+                sb.Append(" (\"").Append(Shorten(note, 60)).Append("\")");
+        }
+
+        if (annotations.Count > Shown)
+            sb.Append(" and ").Append((annotations.Count - Shown).ToString(CultureInfo.InvariantCulture)).Append(" more");
+        return sb.ToString();
+    }
 
     /// <summary>
     /// A text cut to at most <paramref name="length"/> characters, on a text element boundary so that no surrogate pair or

@@ -20,7 +20,7 @@ editing keys, input methods and the caret's blink.
 | `TextBoundaries` | Grapheme clusters and words, as the text boxes step and select by them. |
 | `ITextInputTarget`, `KeyEventArgs.InterpretEditingKey()` | Typed text, input methods' compositions, and the platform's editing keys as `TextCommand`s. |
 | `CaretBlinker` | The caret's blink at the system's rate, on the window's clock. |
-| `SemanticText`, `DescribeSemantics`, `PerformSemanticAction` | The lines, the selection and the edits a screen reader reads and makes. |
+| `TextLayoutSemanticText` (`SemanticText`), `DescribeSemantics`, `PerformSemanticAction` | The lines, the annotations, the selection and the edits a screen reader reads and makes. |
 | `Scroller`, `EdgeScroller` | Scrolling a long document by the pixel, and on past the edge while a drag selects. |
 | `LayoutPass.TextSystem`, `WindowHost.TextSystem`, `WindowHost.EditingConvention`, `WindowHost.SystemAppearance` | The window's text system, whether its keys follow Windows or the Mac, and the system's settings. |
 
@@ -405,31 +405,39 @@ public sealed partial class NoteEditor
     // The lines as the layout placed them, read after each layout. The core finds the characters and words.
     protected override SemanticText SemanticText => _semanticText ??= new NoteText(this);
 
-    private sealed class NoteText(NoteEditor editor) : SemanticText
+    /// <summary>What a checker found in the text: spelling errors, a search's matches, diagnostics.</summary>
+    public IReadOnlyList<TextAnnotation> Annotations
     {
-        private TextLayout Layout => editor._layout;
-
-        // Nothing until every paragraph of the document is laid out (an edit not yet laid out).
-        public override TextSource? Source => Layout.ParagraphCount == editor._document.ParagraphCount ? editor._document : null;
-
-        protected override int LineCount(int paragraph) => Layout.Paragraph(paragraph).LineCount;
-
-        protected override int LineStart(int paragraph, int line) => Layout.Paragraph(paragraph).Lines[line].Start;
-
-        protected override bool IsRightToLeft(int paragraph) => Layout.Paragraph(paragraph).IsRightToLeft;
-
-        protected override Rect LineBounds(int paragraph, int line)
+        get => _annotations;
+        set
         {
-            ParagraphLayout laid = Layout.Paragraph(paragraph);
-            LayoutLine row = laid.Lines[line];
-            return new Rect(Layout.LineLeft(laid, row), (float)Layout.ParagraphTop(paragraph) + row.Top, row.FullWidth, row.Height);
+            _annotations = value;
+            _semanticText?.Invalidate(); // The lines are read again, cut where an annotation starts and ends.
         }
+    }
 
-        protected override (float Left, float Width) CharacterBounds(int paragraph, int line, int start, int end)
+    private IReadOnlyList<TextAnnotation> _annotations = [];
+
+    private sealed class NoteText(NoteEditor editor) : TextLayoutSemanticText
+    {
+        protected override TextLayout Layout => editor._layout;
+
+        // Those over the paragraph, in whole-text indices; as many as there are, however many fit.
+        protected override int GetAnnotations(int paragraph, Span<TextAnnotation> annotations)
         {
-            float x0 = Layout.CaretRect(new TextPosition(start)).X;
-            float x1 = Layout.CaretRect(new TextPosition(end, TextAffinity.Upstream)).X; // this line's end, not the next line's start
-            return (MathF.Min(x0, x1), MathF.Abs(x1 - x0));
+            int start = editor._document.ParagraphStart(paragraph), end = start + editor._document.ParagraphText(paragraph).Length;
+            int count = 0;
+            foreach (TextAnnotation annotation in editor._annotations)
+            {
+                if (annotation.Start < end && annotation.End > start)
+                {
+                    if (count < annotations.Length)
+                        annotations[count] = annotation;
+                    count++;
+                }
+            }
+
+            return count;
         }
     }
 }
@@ -440,12 +448,40 @@ public sealed partial class NoteEditor
   it (`.AccessibleName("Notes")`), as it would a text area.
 - **Its selection.** `DescribeSemantics` gives the selection's anchor and caret, read again after each
   `InvalidateSemantics()`, which the editor calls when the selection or the text changes.
-- **Its lines.** The `SemanticText` gives the document and, from the layout, where each line starts and is, and where a
-  character is across its line. They are read again after each layout of the editor; one that scrolls or changes its
-  lines without a layout calls `Invalidate()`. A long document exposes the lines near its view
-  (`ExposedParagraphs`), never all of them.
+- **Its lines.** A `TextLayoutSemanticText` gives the document and, from the layout, where each line starts and is, and
+  where a character is across its line; the editor says which layout, and where its origin is (`Origin`) when that is
+  not its own corner (padding, its scroll). They are read again after each layout of the editor; one that scrolls or
+  changes its lines without a layout calls `Invalidate()`. A long document exposes the lines near its view
+  (`ExposedParagraphs`), never all of them. An editor laid out another way (a terminal's grid) derives from
+  `SemanticText` and gives the lines itself.
 - **What it is asked.** `PerformSemanticAction` takes the selection a screen reader sets and the text it puts in the
   selection's place (dictation, a correction), as whole-text indices whichever line it named.
+- **What was found in it.** `GetAnnotations` gives the spelling errors, search matches and diagnostics on a
+  paragraph: a range, a kind and, for a diagnostic, its message as the note. `Invalidate()` when they change.
+  [Known issues](accessibility.md#known-issues) says where they are heard; a test reads them:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/TextEditors/TextEditorsTests.cs#annotations -->
+```csharp
+[TestMethod]
+public void WhatACheckerFoundIsOnTheTextAScreenReaderReads()
+{
+    var editor = new NoteEditor();
+    using var ui = UITest.Mount(() => editor.AccessibleName("Notes"), new Size(400, 100));
+    ui.Focus(editor);
+    ui.Type("call teh foo");
+    editor.Annotations =
+    [
+        new TextAnnotation(5, 8, TextAnnotationKind.SpellingError),
+        new TextAnnotation(9, 12, TextAnnotationKind.Error, "The name 'foo' does not exist"),
+    ];
+
+    ui.Expect(editor).HasAnnotation(TextAnnotationKind.SpellingError, "teh")
+        .HasAnnotation(TextAnnotationKind.Error, "foo", "The name 'foo' does not exist")
+        .HasNoAnnotation(TextAnnotationKind.SearchMatch);
+    ui.Audit(); // An error without a note would fail it: a screen reader would have nothing to say.
+}
+```
+<!-- endsnippet -->
 
 ## A long document
 

@@ -22,6 +22,9 @@ internal static class SemanticTextRuns
     [ThreadStatic] private static float[]? t_widths;
     [ThreadStatic] private static byte[]? t_words;
 
+    // The annotations of the paragraph being read, and, first among them after Covering, those over the run being read.
+    [ThreadStatic] private static TextAnnotation[]? t_annotations;
+
     public static void Update(SemanticTree tree, SemanticRecord record, Node node)
     {
         List<SemanticRecord> runs = tree.RentRecords();
@@ -89,6 +92,7 @@ internal static class SemanticTextRuns
         int separator = paragraph < source.ParagraphCount - 1 ? source.SeparatorLength(paragraph) : 0;
         int lines = Math.Max(1, text.LineCount(paragraph));
         bool rightToLeft = text.IsRightToLeft(paragraph);
+        int annotations = Annotations(text, paragraph, paragraphStart, contentEnd);
         for (int l = 0; l < lines; l++)
         {
             int start = paragraphStart + Math.Clamp(text.LineStart(paragraph, l), 0, content.Length);
@@ -99,7 +103,11 @@ internal static class SemanticTextRuns
             for (int segment = 0, at = start; ; segment++)
             {
                 SemanticRecord run = Match(tree, record, old, ref existing, paragraph, l, segment);
-                (int characters, int words, int stop) = Read(text, source, paragraph, l, at, end, contentEnd, bounds.X);
+
+                // A run ends where an annotation starts or ends, so that every annotation is over the whole of it.
+                int limit = annotations == 0 ? end : NextEdge(source, text.Breaker, annotations, at, end, contentEnd);
+                (int characters, int words, int stop) = Read(text, source, paragraph, l, at, limit, contentEnd, bounds.X);
+                int covering = annotations == 0 ? 0 : Covering(annotations, at, Math.Max(stop, at + 1));
 
                 // A whole line is placed where the line is; a part of a long one where its characters are.
                 float left = 0, width = bounds.Width;
@@ -108,9 +116,9 @@ internal static class SemanticTextRuns
 
                 ReadOnlySpan<char> shown = content.Slice(at - paragraphStart, Math.Max(0, Math.Min(stop, contentEnd) - at));
                 int separatorHere = stop > contentEnd ? stop - contentEnd : 0;
-                bool changed = run.Run is not { } previous || !Same(previous, at, shown, separatorHere, characters, words, rightToLeft);
+                bool changed = run.Run is not { } previous || !Same(previous, at, shown, separatorHere, characters, words, rightToLeft, covering);
                 if (changed)
-                    run.Run = Make(paragraph, l, segment, at, shown, separatorHere, characters, words, rightToLeft);
+                    run.Run = Make(paragraph, l, segment, at, shown, separatorHere, characters, words, rightToLeft, covering);
 
                 var place = AffineTransform.CreateTranslation(bounds.X + left, bounds.Y);
                 if (changed || run.Transform != place || run.Width != width || run.Height != bounds.Height || run.PreviousOnLine != before)
@@ -143,6 +151,76 @@ internal static class SemanticTextRuns
                 tree.Changed(before);
             }
         }
+    }
+
+    /// <summary>
+    /// Reads a paragraph's annotations into the buffer, keeping those that cover some of its text
+    /// (<paramref name="start"/> to <paramref name="end"/>), and returns how many.
+    /// </summary>
+    private static int Annotations(SemanticText text, int paragraph, int start, int end)
+    {
+        TextAnnotation[] buffer = t_annotations ??= new TextAnnotation[16];
+        int count = text.GetAnnotations(paragraph, buffer);
+        if (count > buffer.Length)
+        {
+            buffer = t_annotations = new TextAnnotation[Math.Max(count, buffer.Length * 2)];
+            count = Math.Min(text.GetAnnotations(paragraph, buffer), buffer.Length);
+        }
+
+        int kept = 0;
+        for (int i = 0; i < count; i++)
+        {
+            TextAnnotation annotation = buffer[i];
+            if (annotation.End > annotation.Start && annotation.Start < end && annotation.End > start)
+                buffer[kept++] = annotation;
+        }
+
+        return kept;
+    }
+
+    /// <summary>
+    /// Where the run that starts at <paramref name="at"/> ends: the nearest start or end of an annotation after it,
+    /// moved back to a character's (a grapheme cluster's) start, or <paramref name="end"/>. An edge at the end of the
+    /// paragraph's text cuts nothing: the separator stays with the line's last characters.
+    /// </summary>
+    private static int NextEdge(TextSource source, TextBreaker breaker, int annotations, int at, int end, int contentEnd)
+    {
+        TextAnnotation[] buffer = t_annotations!;
+        int limit = end;
+        for (int i = 0; i < annotations; i++)
+        {
+            Consider(buffer[i].Start);
+            Consider(buffer[i].End);
+        }
+
+        return limit;
+
+        void Consider(int edge)
+        {
+            if (edge <= at || edge >= limit || edge >= contentEnd)
+                return;
+            edge = TextBoundaries.SnapToGrapheme(source, breaker, edge);
+            if (edge > at)
+                limit = edge;
+        }
+    }
+
+    /// <summary>Moves the annotations over a run's text to the front of the buffer, in the order given, and returns how many.</summary>
+    private static int Covering(int annotations, int start, int end)
+    {
+        TextAnnotation[] buffer = t_annotations!;
+        int covering = 0;
+        for (int i = 0; i < annotations; i++)
+        {
+            if (buffer[i].Start < end && buffer[i].End > start)
+            {
+                if (i != covering)
+                    (buffer[covering], buffer[i]) = (buffer[i], buffer[covering]);
+                covering++;
+            }
+        }
+
+        return covering;
     }
 
     /// <summary>Where the characters read are across the line, made relative to their own left edge.</summary>
@@ -250,8 +328,10 @@ internal static class SemanticTextRuns
         return buffer;
     }
 
-    private static bool Same(TextRunData data, int start, ReadOnlySpan<char> shown, int separator, int characters, int words, bool rightToLeft)
+    private static bool Same(TextRunData data, int start, ReadOnlySpan<char> shown, int separator, int characters, int words, bool rightToLeft, int annotations)
     {
+        if (!data.Annotations.AsSpan().SequenceEqual(t_annotations.AsSpan(0, annotations)))
+            return false;
         if (data.Start != start || data.CharacterCount != characters || data.WordCount != words || data.RightToLeft != rightToLeft ||
             data.Text.Length != shown.Length + separator || !data.Text.AsSpan(0, shown.Length).SequenceEqual(shown))
             return false;
@@ -261,7 +341,7 @@ internal static class SemanticTextRuns
                data.WordStarts.AsSpan(0, words).SequenceEqual(t_words.AsSpan(0, words));
     }
 
-    private static TextRunData Make(int paragraph, int line, int segment, int start, ReadOnlySpan<char> shown, int separator, int characters, int words, bool rightToLeft)
+    private static TextRunData Make(int paragraph, int line, int segment, int start, ReadOnlySpan<char> shown, int separator, int characters, int words, bool rightToLeft, int annotations)
     {
         // A separator is read as a line break: CR LF for two characters, LF for one.
         string text = separator switch
@@ -285,6 +365,7 @@ internal static class SemanticTextRuns
             WordStarts = t_words.AsSpan(0, Math.Max(1, words)).ToArray(),
             CharacterCount = characters,
             WordCount = words,
+            Annotations = annotations == 0 ? [] : t_annotations.AsSpan(0, annotations).ToArray(),
         };
     }
 

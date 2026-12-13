@@ -247,6 +247,7 @@ public void TheFormSaysWhatItAccepts()
 | `IsExpanded()`, `IsCollapsed()` | An expander, a tree item or a combo box is expanded, or collapsed |
 | `IsInvalid()`, `IsValid()` | The control marks its value invalid (`.Validation(Validation.Error(...))`), or does not |
 | `HasName(name)` | A screen reader says this name for the node: its own, or its label's |
+| `HasAnnotation(kind, text, note)`, `HasNoAnnotation(kind)` | The text an editor exposes has an annotation of the kind on exactly the text (a spelling error, a search match, a diagnostic with its note), or none of the kind, in its exposed lines |
 | `HasBackground(...)`, `HasForeground(...)`, `HasBorder(...)` | The colour the node paints with is a theme token's colour, or a colour ([Colours](#colours)) |
 
 `ui.Expect(node)` expects the same of a node found another way (`ui.Expect(ui.FindByLabel("Email"))`).
@@ -570,7 +571,8 @@ a test identifier is on one node only, and every control a user operates (a butt
 radio button, a slider, a text field, a combo box, a tab, a menu item) has a name a screen reader can say, its own or
 its label's. A placeholder is not a name: a text field whose only label is its placeholder fails, and needs a
 `.Header(...)`, an `.AccessibleName(...)` or a label. Two landmarks of one kind (two navigation panes) need
-different names, and so do the custom actions of one element, or a screen reader cannot tell them apart. Call it once on each screen of the application, in each state worth checking (a dialog open, a page
+different names, and so do the custom actions of one element, or a screen reader cannot tell them apart. An error,
+warning or remark on an editor's text needs a note that says what it is. Call it once on each screen of the application, in each state worth checking (a dialog open, a page
 filled in): one line guards the screen against a later change that drops a name or repeats an identifier.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Testing/SignInTests.cs#audit -->

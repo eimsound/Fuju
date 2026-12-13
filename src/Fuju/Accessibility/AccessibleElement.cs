@@ -73,6 +73,9 @@ public sealed class AccessibleElement
         Bounds = bounds;
         TestId = p.AuthorId;
         Children = s_none;
+        TextStart = record.Run?.Start ?? -1;
+        if (record.Run is { Annotations.Length: > 0 } run)
+            _annotations = run.Annotations;
         _relationTargets = p.Relations.Count == 0 ? null : p.Relations.ToArray();
     }
 
@@ -281,6 +284,60 @@ public sealed class AccessibleElement
 
     /// <summary>The node's test identifier (<c>.TestId</c>), which assistive technologies see as UI Automation's AutomationId and macOS's accessibility identifier.</summary>
     public string? TestId { get; }
+
+    /// <summary>
+    /// The annotations on the element's text (<see cref="SemanticText.GetAnnotations"/>): of a text run, those over it;
+    /// of an element with text runs, those of its exposed lines, each once, in the order of the lines.
+    /// </summary>
+    public IReadOnlyList<TextAnnotation> TextAnnotations => _annotations ??= CollectAnnotations();
+
+    private IReadOnlyList<TextAnnotation>? _annotations;
+
+    /// <summary>For a text run: the index in the whole text of its first character; otherwise -1.</summary>
+    public int TextStart { get; }
+
+    /// <summary>
+    /// The text an annotation is on, as far as the element's exposed lines hold it: a text run's own part of it, or
+    /// that of every text run of the element.
+    /// </summary>
+    /// <param name="annotation">The annotation.</param>
+    public string AnnotatedText(TextAnnotation annotation)
+    {
+        if (Role == SemanticRole.TextRun)
+        {
+            string text = Value ?? "";
+            int start = Math.Clamp(annotation.Start - TextStart, 0, text.Length);
+            int end = Math.Clamp(annotation.End - TextStart, start, text.Length);
+            return text.Substring(start, end - start);
+        }
+
+        string? all = null;
+        foreach (AccessibleElement child in Children)
+        {
+            if (child.Role == SemanticRole.TextRun)
+                all += child.AnnotatedText(annotation);
+        }
+
+        return all ?? "";
+    }
+
+    private IReadOnlyList<TextAnnotation> CollectAnnotations()
+    {
+        List<TextAnnotation>? all = null;
+        HashSet<TextAnnotation>? seen = null;
+        foreach (AccessibleElement child in Children)
+        {
+            if (child.Role != SemanticRole.TextRun)
+                continue;
+            foreach (TextAnnotation annotation in child.TextAnnotations)
+            {
+                if ((seen ??= []).Add(annotation))
+                    (all ??= []).Add(annotation);
+            }
+        }
+
+        return all is null ? [] : all;
+    }
 
     /// <summary>The elements below, in order.</summary>
     public IReadOnlyList<AccessibleElement> Children { get; private set; }

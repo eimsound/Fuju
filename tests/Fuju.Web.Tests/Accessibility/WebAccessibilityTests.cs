@@ -389,6 +389,65 @@ public sealed class WebAccessibilityTests
         Assert.IsNotNull(Attr(code, "readonly"));
     }
 
+    private sealed class Checked : SemanticText
+    {
+        private readonly TextSource _source = new Words();
+
+        public override TextSource Source => _source;
+
+        protected override Rect LineBounds(int paragraph, int line) => new(0, 0, 90, 10);
+
+        protected override (float Left, float Width) CharacterBounds(int paragraph, int line, int start, int end) => (start * 5, (end - start) * 5);
+
+        protected override int GetAnnotations(int paragraph, Span<TextAnnotation> annotations)
+        {
+            if (annotations.Length >= 2)
+            {
+                annotations[0] = new TextAnnotation(5, 8, TextAnnotationKind.SpellingError);
+                annotations[1] = new TextAnnotation(9, 12, TextAnnotationKind.Error, "No such name");
+            }
+
+            return 2;
+        }
+
+        private sealed class Words : TextSource
+        {
+            public override int ParagraphCount => 1;
+
+            public override int ParagraphStart(int paragraph) => 0;
+
+            public override ReadOnlySpan<char> ParagraphText(int paragraph) => "call teh foo now";
+
+            public override int SeparatorLength(int paragraph) => 0;
+        }
+    }
+
+    [TestMethod]
+    public void AFieldsAnnotationsAreAListItNamesAsItsDetails()
+    {
+        // The page's field holds plain text, and ARIA marks no range of it: the annotations follow the field as a list.
+        Node help = UI.Text("About this field");
+        JsonElement root = Serialize(() => UI.Column(help, UI.Row().Width(100).Height(40).Focusable().SemanticText(new Checked())
+            .Role(SemanticRole.MultilineTextInput).AccessibleName("Code").Semantics(s => s.Details(help)).TestId("code")));
+        JsonElement code = ByTestId(root, "code");
+        Assert.AreEqual("call teh foo now", code.GetProperty("value").GetString(), "the text is whole, whatever cut its runs");
+        Assert.IsFalse(code.TryGetProperty("children", out _), "a field holds nothing");
+
+        string[] details = Attr(code, "aria-details")!.Split(' ');
+        Assert.HasCount(2, details, "the element's own details, then its annotations");
+        JsonElement list = Collect(root).Single(e => Attr(e, "id") == details[1]);
+        Assert.AreEqual("list", Attr(list, "role"));
+        Assert.AreEqual("Annotations", Attr(list, "aria-label"));
+        JsonElement[] items = [.. list.GetProperty("children").EnumerateArray()];
+        CollectionAssert.AreEqual(new[] { "Spelling error: teh", "Error: foo (No such name)" }, items.Select(i => i.GetProperty("text").GetString()).ToArray());
+        Assert.IsTrue(items.All(i => Attr(i, "role") == "listitem"));
+
+        // Each has an identifier of its own, which is no element's and no action's.
+        ulong[] ids = [.. items.Append(list).Append(code).Select(e => e.GetProperty("lo").GetUInt32() | (ulong)e.GetProperty("hi").GetUInt32() << 32)];
+        Assert.HasCount(4, ids.Distinct().ToArray());
+        Assert.IsFalse(ids.Any(id => WebAccessibility.TryReadActionMirrorId(id, out _, out _)));
+    }
+
     [TestMethod]
     public void AnActionButtonsIdentifierCarriesItsElementAndActionAndNothingThatDoesNotFit()
     {

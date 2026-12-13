@@ -30,7 +30,7 @@ namespace Fuju.Testing;
 /// <b>Where the values come from.</b> Presence, visibility, focus, text and colours are read from the node. What a
 /// control is set to (<see cref="IsChecked"/>, <see cref="IsSelected"/>, <see cref="IsExpanded"/>,
 /// <see cref="HasValue(string)"/>, <see cref="HasValue(double, double)"/>, <see cref="HasSelected"/>,
-/// <see cref="HasName"/>, <see cref="IsInvalid"/>) is read from the window's semantic tree, as a screen reader reads it,
+/// <see cref="HasName"/>, <see cref="IsInvalid"/>, <see cref="HasAnnotation"/>) is read from the window's semantic tree, as a screen reader reads it,
 /// so the same call works for every control, built in or the application's own, that describes itself to assistive
 /// technology (<c>.Semantics(...)</c>). Those members fail with a message that says so when the application does not
 /// keep accessibility (<c>FujuAccessibility</c> is false), and when the node says nothing of that kind (a button is
@@ -339,6 +339,45 @@ public sealed class Expectation
         AccessibleElement element = RequireElement("not to be marked invalid", out Node node, static e => e.IsInvalid);
         if (element.IsInvalid)
             throw Fail("not to be marked invalid", "it is", node);
+        return this;
+    }
+
+    /// <summary>
+    /// The text the node exposes (a text box's, an editor's <see cref="SemanticText"/>) has an annotation of
+    /// <paramref name="kind"/> on exactly <paramref name="text"/>, in its exposed lines: a spelling error, a search
+    /// match, a diagnostic.
+    /// </summary>
+    /// <param name="kind">The annotation's kind.</param>
+    /// <param name="text">The text it is on.</param>
+    /// <param name="note">Its note, or <see langword="null"/> for any or none.</param>
+    public Expectation HasAnnotation(TextAnnotationKind kind, string text, string? note = null)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        Begin();
+        string expected = "to have " + UITest.Describe(kind) + " on " + Quote(text) + (note is null ? "" : " with the note " + Quote(note));
+        AccessibleElement element = RequireElement(expected, out Node node, static e => e.TextAnnotations.Count > 0);
+        foreach (TextAnnotation annotation in element.TextAnnotations)
+        {
+            if (annotation.Kind == kind && (note is null || annotation.Note == note) && element.AnnotatedText(annotation) == text)
+                return this;
+        }
+
+        throw Fail(expected, UITest.DescribeAnnotations(element), node);
+    }
+
+    /// <summary>The text the node exposes has no annotation of <paramref name="kind"/> in its exposed lines.</summary>
+    /// <param name="kind">The annotation's kind.</param>
+    public Expectation HasNoAnnotation(TextAnnotationKind kind)
+    {
+        Begin();
+        string expected = "to have no " + UITest.KindName(kind);
+        AccessibleElement element = RequireElement(expected, out Node node, static e => e.TextAnnotations.Count > 0);
+        foreach (TextAnnotation annotation in element.TextAnnotations)
+        {
+            if (annotation.Kind == kind)
+                throw Fail(expected, UITest.DescribeAnnotations(element), node);
+        }
+
         return this;
     }
 

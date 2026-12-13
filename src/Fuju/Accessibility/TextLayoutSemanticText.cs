@@ -15,7 +15,8 @@ namespace Fuju.Accessibility;
 /// <para>
 /// Every paragraph is exposed unless <see cref="SemanticText.ExposedParagraphs"/> is overridden. An editor of a large
 /// document, lazily shaped (<see cref="TextLayout.UseLazyShaping"/>), overrides it to give the paragraphs in and near
-/// its view: listing them all would shape them all.
+/// its view: listing them all would shape them all. Annotations are the editor's
+/// (<see cref="SemanticText.GetAnnotations"/>).
 /// </para>
 /// </remarks>
 public abstract class TextLayoutSemanticText : SemanticText

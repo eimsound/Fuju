@@ -284,6 +284,21 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
         /// <summary>For the button written for one of the element's custom actions, the action; otherwise null.</summary>
         public SemanticCustomAction? Action;
 
+        /// <summary>
+        /// For what is written for the annotations of the element's text: 0 for their list, the place of one (from 1) for
+        /// its item; otherwise -1.
+        /// </summary>
+        public int Annotation = -1;
+
+        /// <summary>For an annotation's item, what it says.</summary>
+        public string? Text;
+
+        /// <summary>The list of the element's annotations, when its text has some.</summary>
+        public Mirror? Annotations;
+
+        /// <summary>Whether it is written for a part of the element (a custom action, its annotations), not for the element itself.</summary>
+        public bool IsPart => Action is not null || Annotation >= 0;
+
         public bool IsTextField => Tag == "textarea" || (Tag == "input" && InputType is "text" or "search" or "password");
     }
 
@@ -325,8 +340,46 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
                 mirror.Children.Add(new Mirror(element) { Tag = "button", Role = "button", Action = action, Referenced = true });
         }
 
+        // A field's text is plain in the page, and nothing in ARIA marks a range of it: the annotations on its exposed
+        // lines are a list after it, which it names as its details (aria-details).
+        IReadOnlyList<TextAnnotation> annotations = element.TextAnnotations;
+        if (annotations.Count > 0 && element.Id <= uint.MaxValue)
+        {
+            ControlStrings strings = ControlStrings.Current;
+            var list = new Mirror(element) { Role = "list", Annotation = 0, Referenced = true };
+            for (int i = 0; i < annotations.Count && i < MaxAnnotations; i++)
+            {
+                TextAnnotation annotation = annotations[i];
+                string said = AnnotationLabel(strings, annotation.Kind) + ": " + element.AnnotatedText(annotation);
+                if (!string.IsNullOrEmpty(annotation.Note))
+                    said += " (" + annotation.Note + ")";
+                list.Children.Add(new Mirror(element) { Role = "listitem", Annotation = i + 1, Text = said });
+            }
+
+            mirror.Children.Add(list);
+            mirror.Annotations = list;
+        }
+
         return mirror;
     }
+
+    // As many annotations as a list is worth reading: those of the lines in view of a document full of errors.
+    private const int MaxAnnotations = 200;
+
+    private static string AnnotationLabel(ControlStrings strings, TextAnnotationKind kind) => kind switch
+    {
+        TextAnnotationKind.SpellingError => strings.AnnotationSpellingError,
+        TextAnnotationKind.GrammarError => strings.AnnotationGrammarError,
+        TextAnnotationKind.SearchMatch => strings.AnnotationSearchMatch,
+        TextAnnotationKind.Suggestion => strings.AnnotationSuggestion,
+        TextAnnotationKind.Error => strings.AnnotationError,
+        TextAnnotationKind.Warning => strings.AnnotationWarning,
+        _ => strings.AnnotationInformation,
+    };
+
+    // The identifier the page knows the list of an element's annotations and its items by: the element's (below 2^32) in
+    // the low half, the bit below a custom action's and the item's place (0 for the list) in the high half.
+    private const ulong AnnotationBit = 1UL << 62;
 
     // The identifier the page knows a custom action's button by: the element's (below 2^32) in the low half, the high bit
     // and the action's identifier (31 bits, signed) in the high half; 0 for an action whose identifier does not fit.
@@ -456,7 +509,7 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
         {
             foreach (Mirror child in mirror.Children)
             {
-                if (child.Role is "list" or "listbox" or "tree" && child.Element.Role is not (SemanticRole.List or SemanticRole.ListBox or SemanticRole.Tree))
+                if (child.Role is "list" or "listbox" or "tree" && !child.IsPart && child.Element.Role is not (SemanticRole.List or SemanticRole.ListBox or SemanticRole.Tree))
                 {
                     if (child.Role == "tree" || (child.Role == "listbox" && mirror.Role != "tree") || mirror.Role is null)
                         mirror.Role = child.Role;
@@ -518,7 +571,7 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
 
     private static void Relate(Mirror root, Mirror mirror, ref Dictionary<ulong, Mirror>? written)
     {
-        if (mirror.Action is null)
+        if (!mirror.IsPart)
         {
             for (int kind = 0; kind <= (int)SemanticRelation.ActiveDescendant; kind++)
             {
@@ -543,6 +596,9 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
                     (mirror.Relations ??= []).Add((attribute, target));
                     target.Referenced = true;
                 }
+
+                if ((SemanticRelation)kind == SemanticRelation.Details && mirror.Annotations is { } annotations)
+                    (mirror.Relations ??= []).Add((attribute, annotations));
             }
         }
 
@@ -552,7 +608,7 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
 
     private static Dictionary<ulong, Mirror> Index(Mirror mirror, Dictionary<ulong, Mirror> written)
     {
-        if (mirror.Action is null)
+        if (!mirror.IsPart)
             written[mirror.Element.Id] = mirror;
         foreach (Mirror child in mirror.Children)
             Index(child, written);
@@ -576,7 +632,10 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
     private static string IdOf(Mirror mirror, int windowId) =>
         "fuju-a11y-" + windowId.ToString(CultureInfo.InvariantCulture) + "-" + MirrorId(mirror).ToString(CultureInfo.InvariantCulture);
 
-    private static ulong MirrorId(Mirror mirror) => mirror.Action is { } action ? ActionMirrorId(mirror.Element.Id, action.Id) : mirror.Element.Id;
+    private static ulong MirrorId(Mirror mirror) =>
+        mirror.Action is { } action ? ActionMirrorId(mirror.Element.Id, action.Id)
+        : mirror.Annotation >= 0 ? AnnotationBit | ((ulong)mirror.Annotation << 32) | mirror.Element.Id
+        : mirror.Element.Id;
 
     // ARIA counts rows and columns from 1.
     private static bool IsTableContainer(string? role) => role is "table" or "grid" or "treegrid";
@@ -590,6 +649,12 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
         if (mirror.Action is { } customAction)
         {
             WriteAction(writer, mirror, customAction, parent, windowId);
+            return;
+        }
+
+        if (mirror.Annotation >= 0)
+        {
+            WriteAnnotations(writer, mirror, parent, windowId);
             return;
         }
 
@@ -933,6 +998,44 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
         writer.WriteNumberValue(Finite(Math.Max(0, Math.Round(bounds.Height, 1))));
         writer.WriteEndArray();
         writer.WriteBoolean("click", true);
+        writer.WriteEndObject();
+    }
+
+    // The list of an element's annotations, placed over the element, or one of its items.
+    private static void WriteAnnotations(Utf8JsonWriter writer, Mirror mirror, Mirror? parent, int windowId)
+    {
+        ulong id = MirrorId(mirror);
+        writer.WriteStartObject();
+        writer.WriteNumber("lo", (uint)id);
+        writer.WriteNumber("hi", (uint)(id >> 32));
+        writer.WriteString("tag", "div");
+        writer.WriteStartObject("attrs");
+        writer.WriteString("role", mirror.Role);
+        if (mirror.Annotation == 0)
+        {
+            writer.WriteString("id", IdOf(mirror, windowId));
+            writer.WriteString("aria-label", ControlStrings.Current.TextAnnotations);
+        }
+
+        writer.WriteEndObject();
+        if (mirror.Text is not null)
+            writer.WriteString("text", mirror.Text);
+        Rect bounds = mirror.Element.Bounds;
+        Rect origin = parent?.Element.Bounds ?? default;
+        writer.WriteStartArray("bounds");
+        writer.WriteNumberValue(Finite(Math.Round(bounds.X - origin.X, 1)));
+        writer.WriteNumberValue(Finite(Math.Round(bounds.Y - origin.Y, 1)));
+        writer.WriteNumberValue(Finite(Math.Max(0, Math.Round(bounds.Width, 1))));
+        writer.WriteNumberValue(Finite(Math.Max(0, Math.Round(bounds.Height, 1))));
+        writer.WriteEndArray();
+        if (mirror.Children.Count > 0)
+        {
+            writer.WriteStartArray("children");
+            foreach (Mirror child in mirror.Children)
+                WriteAnnotations(writer, child, mirror, windowId);
+            writer.WriteEndArray();
+        }
+
         writer.WriteEndObject();
     }
 

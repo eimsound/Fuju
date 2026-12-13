@@ -346,6 +346,15 @@ public sealed unsafe class AccessKitTests
         protected internal override (float Left, float Width) CharacterBounds(int paragraph, int line, int start, int end) =>
             (start * 7, (end - start) * 7);
 
+        public TextAnnotation[] Annotations = [];
+
+        protected internal override int GetAnnotations(int paragraph, Span<TextAnnotation> annotations)
+        {
+            if (Annotations.Length <= annotations.Length)
+                Annotations.CopyTo(annotations);
+            return Annotations.Length;
+        }
+
         private sealed class Line : Typography.TextSource
         {
             private static readonly string s_text = string.Concat(Enumerable.Repeat("word ", 120));
@@ -393,6 +402,31 @@ public sealed unsafe class AccessKitTests
             }
 
             return found;
+        }
+    }
+
+    [TestMethod]
+    public void AnAnnotatedRunCarriesTheFlagAccessKitHasForItsKind()
+    {
+        // The first words of the line, one of each kind AccessKit has a flag for, and an error, which it has none for.
+        var line = new LongLine
+        {
+            Annotations =
+            [
+                new TextAnnotation(0, 4, TextAnnotationKind.SpellingError), new TextAnnotation(5, 9, TextAnnotationKind.GrammarError),
+                new TextAnnotation(10, 14, TextAnnotationKind.SearchMatch), new TextAnnotation(15, 19, TextAnnotationKind.Suggestion),
+                new TextAnnotation(20, 24, TextAnnotationKind.Error, "No such word"),
+            ],
+        };
+        SemanticTree tree = Open(() => Row().Width(100).Height(100).Focusable().SemanticText(line)
+            .Semantics(s => s.Role(SemanticRole.MultilineTextInput).TextSelection(0, 0)), out Harness h);
+        using (h)
+        {
+            nint update = AccessKitWriter.Write(tree, full: true);
+            string text = Debug(update);
+            AccessKitNative.TreeUpdateFree(update);
+            foreach (string flag in new[] { "is_spelling_error", "is_grammar_error", "is_search_match", "is_suggestion" })
+                Assert.AreEqual(1, text.Split(flag).Length - 1, flag + ": on the one run under its annotation\n" + text);
         }
     }
 

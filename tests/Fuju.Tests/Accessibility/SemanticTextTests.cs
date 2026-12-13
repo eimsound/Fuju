@@ -54,6 +54,27 @@ public sealed class SemanticTextTests
             (4 + ((start - source.ParagraphStart(paragraph)) * 7), (end - start) * 7);
     }
 
+    /// <summary>An editor's view whose lines carry the annotations given for each paragraph.</summary>
+    private sealed class AnnotatedView(Lines source) : SemanticText
+    {
+        public TextAnnotation[][] Annotations = [];
+
+        public override TextSource Source => source;
+
+        protected internal override Rect LineBounds(int paragraph, int line) => new(4, paragraph * 10, source.ParagraphText(paragraph).Length * 7, 10);
+
+        protected internal override (float Left, float Width) CharacterBounds(int paragraph, int line, int start, int end) =>
+            (4 + ((start - source.ParagraphStart(paragraph)) * 7), (end - start) * 7);
+
+        protected internal override int GetAnnotations(int paragraph, Span<TextAnnotation> annotations)
+        {
+            TextAnnotation[] own = paragraph < Annotations.Length ? Annotations[paragraph] : [];
+            if (own.Length <= annotations.Length)
+                own.CopyTo(annotations);
+            return own.Length;
+        }
+    }
+
     /// <summary>The editor's selection and the requests it carries out, as its describer and handler.</summary>
     private sealed class Selection(Signal<(int Anchor, int Caret)> selection) : ISemanticBehaviour
     {
@@ -190,6 +211,83 @@ public sealed class SemanticTextTests
         Assert.AreEqual(first.Length, again.Length);
         Assert.AreEqual(id, again[0].Id);
         Assert.AreSame(again[1], again[0].NextOnLine);
+        CheckConsistent(tree);
+    }
+
+    [TestMethod]
+    public void AnAnnotatedLineIsRunsCutAtTheAnnotationsEdgesEachCarryingThoseOverIt()
+    {
+        // "call teh foo now" with a spelling error on "teh", an error on "teh foo" over it, and a match inside "now";
+        // the second line has twenty annotations, more than are read at first.
+        var source = new Lines(["call teh foo now", string.Concat(Enumerable.Repeat("ab ", 20)).TrimEnd(), "plain"]);
+        var spelling = new TextAnnotation(5, 8, TextAnnotationKind.SpellingError);
+        var error = new TextAnnotation(5, 12, TextAnnotationKind.Error, "No such name");
+        var match = new TextAnnotation(14, 15, TextAnnotationKind.SearchMatch);
+        int second = source.ParagraphStart(1);
+        var view = new AnnotatedView(source)
+        {
+            Annotations =
+            [
+                [error, spelling, match],
+                [.. Enumerable.Range(0, 20).Select(i => new TextAnnotation(second + (i * 3), second + (i * 3) + 2, TextAnnotationKind.SearchMatch))],
+            ],
+        };
+        var selection = new Signal<(int, int)>((0, 0));
+        using var h = Harness.Open(() => Row().Width(300).Height(100).Focusable().SemanticText(view).Semantics(new Selection(selection)), 400, 200);
+        SemanticTree tree = Activate(h);
+
+        SemanticRecord[] first = [.. Runs(tree).Where(r => r.Run!.Paragraph == 0)];
+        CollectionAssert.AreEqual(new[] { "call ", "teh", " foo", " n", "o", "w\n" }, first.Select(r => r.Run!.Text).ToArray());
+        CollectionAssert.AreEqual(new[] { 0, 2, 1, 0, 1, 0 }, first.Select(r => r.Run!.Annotations.Length).ToArray());
+        CollectionAssert.AreEquivalent(new[] { error, spelling }, first[1].Run!.Annotations);
+        CollectionAssert.AreEqual(new[] { error }, first[2].Run!.Annotations);
+        CollectionAssert.AreEqual(new[] { match }, first[4].Run!.Annotations);
+        for (int i = 0; i < first.Length; i++)
+        {
+            Assert.AreEqual(i == 0 ? null : first[i - 1], first[i].PreviousOnLine, "the parts of a line are chained, as a long line's are");
+            Assert.AreEqual(4 + (first[i].Run!.Start * 7), first[i].Transform.OffsetX, 0.01, "each placed where its characters are");
+        }
+
+        // A word cut by an annotation starts in one run and goes on in the next, which starts no word.
+        Assert.AreEqual(1, first[3].Run!.WordCount, "\"now\" starts in \" n\"");
+        Assert.AreEqual(0, first[4].Run!.WordCount);
+        Assert.AreEqual(39, Runs(tree).Count(r => r.Run!.Paragraph == 1), "every annotation of a paragraph with many is read: twenty matches and the spaces between");
+        Assert.AreEqual(1, Runs(tree).Count(r => r.Run!.Paragraph == 2));
+        CheckConsistent(tree);
+
+        // A selection given in a part's characters arrives as whole-text indices.
+        ulong owner = FindElement(tree, SemanticRole.MultilineTextInput, "Code").Id;
+        Assert.IsTrue(tree.Perform(owner, new SemanticActionRequest(SemanticAction.SetTextSelection)
+        {
+            AnchorRun = first[1].Id, SelectionAnchor = 1, FocusRun = first[2].Id, SelectionFocus = 4,
+        }));
+        Assert.AreEqual((6, 12), selection.Peek());
+        Settle(h);
+
+        // What a test and the web page's mirror read: each annotation once, with the text it is on.
+        AccessibleElement element = h.Host.ReadAccessibility()!.DescendantsAndSelf().Single(e => e.Role == SemanticRole.MultilineTextInput);
+        Assert.HasCount(23, element.TextAnnotations);
+        Assert.AreEqual("teh foo", element.AnnotatedText(error));
+        Assert.AreEqual("o", element.AnnotatedText(match));
+
+        // Read again with nothing changed: nothing allocated, and the runs are the same elements.
+        ulong[] ids = [.. Runs(tree).Select(r => r.Id)];
+        Allocations.AssertNone(20, _ =>
+        {
+            view.Invalidate();
+            Settle(h);
+        }, "reading annotated lines that did not change");
+        CollectionAssert.AreEqual(ids, Runs(tree).Select(r => r.Id).ToArray());
+
+        // The checker finds nothing any more: the line is one run again, its first.
+        view.Annotations = [];
+        view.Invalidate();
+        Settle(h);
+        SemanticRecord whole = Runs(tree).Single(r => r.Run!.Paragraph == 0);
+        Assert.AreEqual(first[0].Id, whole.Id);
+        Assert.AreEqual("call teh foo now\n", whole.Run!.Text);
+        Assert.IsEmpty(whole.Run.Annotations);
+        Assert.IsNull(whole.NextOnLine);
         CheckConsistent(tree);
     }
 

@@ -167,6 +167,7 @@ checks and returns no value.
 | Is it open? | `IsExpanded()`, `IsCollapsed()` |
 | Does it report an invalid value? | `IsInvalid()`, `IsValid()` |
 | What does a screen reader call it? | `HasName(name)` |
+| What did a checker or a search mark in an editor's text? | `HasAnnotation(TextAnnotationKind.SpellingError, "teh")`, `HasAnnotation(TextAnnotationKind.Error, "foo", "No such name")`, `HasNoAnnotation(kind)` |
 | Which colour does it paint? | `HasBackground(token)`, `HasForeground(token)`, `HasBorder(token)` (or a `Color`) |
 
 What a control is set to is read from the semantic tree, as a screen reader reads it, so it works for every control

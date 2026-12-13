@@ -108,6 +108,30 @@ public sealed class ControlStrings
     /// <summary>What a screen reader hears for the current time (<c>"Current time"</c>), where the system reads no current state.</summary>
     public string CurrentTime { get; init; } = "Current time";
 
+    /// <summary>The name of the list of a text's annotations in the web page's mirror (<c>"Annotations"</c>).</summary>
+    public string TextAnnotations { get; init; } = "Annotations";
+
+    /// <summary>What a screen reader hears for a spelling error on text (<c>"Spelling error"</c>).</summary>
+    public string AnnotationSpellingError { get; init; } = "Spelling error";
+
+    /// <summary>What a screen reader hears for a grammar error on text (<c>"Grammar error"</c>).</summary>
+    public string AnnotationGrammarError { get; init; } = "Grammar error";
+
+    /// <summary>What a screen reader hears for a search match on text (<c>"Search match"</c>).</summary>
+    public string AnnotationSearchMatch { get; init; } = "Search match";
+
+    /// <summary>What a screen reader hears for a suggestion on text (<c>"Suggestion"</c>).</summary>
+    public string AnnotationSuggestion { get; init; } = "Suggestion";
+
+    /// <summary>What a screen reader hears for an error on text, a compiler's or a checker's (<c>"Error"</c>).</summary>
+    public string AnnotationError { get; init; } = "Error";
+
+    /// <summary>What a screen reader hears for a warning on text (<c>"Warning"</c>).</summary>
+    public string AnnotationWarning { get; init; } = "Warning";
+
+    /// <summary>What a screen reader hears for a remark on text (<c>"Information"</c>).</summary>
+    public string AnnotationInformation { get; init; } = "Information";
+
     /// <summary>The accessible description of a column sorted descending (<c>"Sorted descending"</c>).</summary>
     public string SortedDescending { get; init; } = "Sorted descending";
 

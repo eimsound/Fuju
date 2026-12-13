@@ -74,6 +74,27 @@ public sealed class TextEditorsTests
         }
     }
 
+    // snippet: annotations
+    [TestMethod]
+    public void WhatACheckerFoundIsOnTheTextAScreenReaderReads()
+    {
+        var editor = new NoteEditor();
+        using var ui = UITest.Mount(() => editor.AccessibleName("Notes"), new Size(400, 100));
+        ui.Focus(editor);
+        ui.Type("call teh foo");
+        editor.Annotations =
+        [
+            new TextAnnotation(5, 8, TextAnnotationKind.SpellingError),
+            new TextAnnotation(9, 12, TextAnnotationKind.Error, "The name 'foo' does not exist"),
+        ];
+
+        ui.Expect(editor).HasAnnotation(TextAnnotationKind.SpellingError, "teh")
+            .HasAnnotation(TextAnnotationKind.Error, "foo", "The name 'foo' does not exist")
+            .HasNoAnnotation(TextAnnotationKind.SearchMatch);
+        ui.Audit(); // An error without a note would fail it: a screen reader would have nothing to say.
+    }
+    // endsnippet: annotations
+
     [TestMethod]
     public void AnEditorOfOnesOwnIsDrawnInTheFontItsPlaceInherits()
     {

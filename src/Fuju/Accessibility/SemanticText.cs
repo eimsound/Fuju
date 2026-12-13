@@ -83,8 +83,25 @@ public abstract class SemanticText
     protected internal virtual bool IsRightToLeft(int paragraph) => false;
 
     /// <summary>
-    /// Tells the semantic tree that the lines changed in a way it cannot see: the text, the view, or where lines are
-    /// drawn, without a layout of the node. Does nothing while no assistive technology is attached.
+    /// The annotations on a paragraph's text: spelling and grammar errors, search matches, suggestions, diagnostics.
+    /// None by default.
+    /// </summary>
+    /// <param name="paragraph">The paragraph.</param>
+    /// <param name="annotations">Where to write them, in any order; they may overlap, and one that crosses paragraphs is given for each.</param>
+    /// <returns>
+    /// How many the paragraph has. When that is more than <paramref name="annotations"/> holds, write as many as fit:
+    /// the method is called again with room for all.
+    /// </returns>
+    /// <remarks>
+    /// Read with the lines: call <see cref="Invalidate"/> when the annotations change (a checker finished, the search
+    /// changed). A line is exposed in parts cut where an annotation starts or ends, each part carrying the annotations
+    /// over it. Writing them must not allocate, so that reading lines that did not change allocates nothing.
+    /// </remarks>
+    protected internal virtual int GetAnnotations(int paragraph, Span<TextAnnotation> annotations) => 0;
+
+    /// <summary>
+    /// Tells the semantic tree that the lines changed in a way it cannot see: the text, the view, the annotations, or where
+    /// lines are drawn, without a layout of the node. Does nothing while no assistive technology is attached.
     /// </summary>
     public void Invalidate()
     {

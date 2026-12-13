@@ -179,6 +179,9 @@ internal sealed class TextRunData
     public int WordCount;
     public bool RightToLeft;
 
+    /// <summary>The annotations over the run's text, every one over the whole of it: a line is cut where one starts or ends.</summary>
+    public TextAnnotation[] Annotations = [];
+
     public bool SameAs(TextRunData other)
     {
         if (Start != other.Start || CharacterCount != other.CharacterCount || WordCount != other.WordCount || RightToLeft != other.RightToLeft ||
@@ -187,6 +190,7 @@ internal sealed class TextRunData
         return Lengths.AsSpan(0, CharacterCount).SequenceEqual(other.Lengths.AsSpan(0, CharacterCount)) &&
                Positions.AsSpan(0, CharacterCount).SequenceEqual(other.Positions.AsSpan(0, CharacterCount)) &&
                Widths.AsSpan(0, CharacterCount).SequenceEqual(other.Widths.AsSpan(0, CharacterCount)) &&
-               WordStarts.AsSpan(0, WordCount).SequenceEqual(other.WordStarts.AsSpan(0, WordCount));
+               WordStarts.AsSpan(0, WordCount).SequenceEqual(other.WordStarts.AsSpan(0, WordCount)) &&
+               Annotations.AsSpan().SequenceEqual(other.Annotations);
     }
 }

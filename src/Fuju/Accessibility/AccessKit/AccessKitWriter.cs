@@ -327,6 +327,26 @@ internal static unsafe class AccessKitWriter
         fixed (byte* starts = run.WordStarts)
             SetWordStarts(node, (nuint)run.WordCount, starts);
         SetTextDirection(node, run.RightToLeft ? (byte)1 : (byte)0);
+
+        // The four annotations AccessKit has a flag for; it has none for a diagnostic, nor for an annotation's note.
+        foreach (TextAnnotation annotation in run.Annotations)
+        {
+            switch (annotation.Kind)
+            {
+                case TextAnnotationKind.SpellingError:
+                    SetIsSpellingError(node);
+                    break;
+                case TextAnnotationKind.GrammarError:
+                    SetIsGrammarError(node);
+                    break;
+                case TextAnnotationKind.SearchMatch:
+                    SetIsSearchMatch(node);
+                    break;
+                case TextAnnotationKind.Suggestion:
+                    SetIsSuggestion(node);
+                    break;
+            }
+        }
     }
 
     /// <summary>A selection given in UTF-16 offsets of an element's text, as positions in its text runs.</summary>

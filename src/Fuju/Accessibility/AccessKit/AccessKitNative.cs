@@ -171,6 +171,18 @@ internal static unsafe partial class AccessKitNative
     [LibraryImport(Library, EntryPoint = "accesskit_node_set_required")]
     public static partial void SetRequired(nint node);
 
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_is_spelling_error")]
+    public static partial void SetIsSpellingError(nint node);
+
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_is_grammar_error")]
+    public static partial void SetIsGrammarError(nint node);
+
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_is_search_match")]
+    public static partial void SetIsSearchMatch(nint node);
+
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_is_suggestion")]
+    public static partial void SetIsSuggestion(nint node);
+
     [LibraryImport(Library, EntryPoint = "accesskit_node_set_modal")]
     public static partial void SetModal(nint node);
 
