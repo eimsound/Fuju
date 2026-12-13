@@ -393,6 +393,21 @@ internal abstract partial class LinuxWindow : IPlatformWindow, ITextSource
     }
 
     /// <summary>Reports a scroll event.</summary>
+    /// <summary>A touchpad's pinch over the window's content, as the compositor recognised it.</summary>
+    public void ReportPinch(in PinchEvent pinchEvent)
+    {
+        if (_closed || Platform.HasPendingError)
+            return;
+        try
+        {
+            Events.OnPinch(pinchEvent);
+        }
+        catch (Exception e)
+        {
+            Platform.ReportCallbackError(e);
+        }
+    }
+
     protected void ReportScroll(in ScrollEvent scrollEvent)
     {
         if (_closed || Platform.HasPendingError)

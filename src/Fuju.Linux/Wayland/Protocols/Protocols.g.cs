@@ -2986,11 +2986,141 @@ internal static unsafe partial class XdgActivationTokenV1
     }
 }
 
+/// <summary><c>zwp_pointer_gestures_v1</c> (pointer-gestures-unstable-v1.xml): touchpad gestures.</summary>
+internal static unsafe partial class ZwpPointerGesturesV1
+{
+    /// <summary>The highest version these bindings know.</summary>
+    internal const uint MaxVersion = 3;
+
+    /// <summary>The wl_interface table; set by <see cref="WaylandProtocols.Load"/>.</summary>
+    internal static WlInterface* Interface;
+
+    /// <summary>Request <c>get_swipe_gesture(new_id id, object pointer)</c>: get swipe gesture.</summary>
+    internal static nint GetSwipeGesture(nint proxy, nint pointer)
+    {
+        WlArgument* a = stackalloc WlArgument[2];
+        a[0].O = 0;
+        a[1].O = pointer;
+        return WaylandClient.ProxyMarshalArrayFlags(proxy, 0, ZwpPointerGestureSwipeV1.Interface, WaylandClient.ProxyGetVersion(proxy), 0, a);
+    }
+
+    /// <summary>Request <c>get_pinch_gesture(new_id id, object pointer)</c>: get pinch gesture.</summary>
+    internal static nint GetPinchGesture(nint proxy, nint pointer)
+    {
+        WlArgument* a = stackalloc WlArgument[2];
+        a[0].O = 0;
+        a[1].O = pointer;
+        return WaylandClient.ProxyMarshalArrayFlags(proxy, 1, ZwpPointerGesturePinchV1.Interface, WaylandClient.ProxyGetVersion(proxy), 0, a);
+    }
+
+    /// <summary>Request <c>release()</c>, since version 2, a destructor: destroy the pointer gesture object.</summary>
+    internal static void Release(nint proxy)
+    {
+        WlArgument* a = stackalloc WlArgument[1];
+        a[0] = default;
+        WaylandClient.ProxyMarshalArrayFlags(proxy, 2, null, WaylandClient.ProxyGetVersion(proxy), WaylandClient.MarshalFlagDestroy, a);
+    }
+
+    /// <summary>Request <c>get_hold_gesture(new_id id, object pointer)</c>, since version 3: get hold gesture.</summary>
+    internal static nint GetHoldGesture(nint proxy, nint pointer)
+    {
+        WlArgument* a = stackalloc WlArgument[2];
+        a[0].O = 0;
+        a[1].O = pointer;
+        return WaylandClient.ProxyMarshalArrayFlags(proxy, 3, ZwpPointerGestureHoldV1.Interface, WaylandClient.ProxyGetVersion(proxy), 0, a);
+    }
+}
+
+/// <summary><c>zwp_pointer_gesture_swipe_v1</c> (pointer-gestures-unstable-v1.xml): a swipe gesture object.</summary>
+internal static unsafe partial class ZwpPointerGestureSwipeV1
+{
+    /// <summary>The highest version these bindings know.</summary>
+    internal const uint MaxVersion = 3;
+
+    /// <summary>The wl_interface table; set by <see cref="WaylandProtocols.Load"/>.</summary>
+    internal static WlInterface* Interface;
+
+    /// <summary>Request <c>destroy()</c>, a destructor: destroy the pointer swipe gesture object.</summary>
+    internal static void Destroy(nint proxy)
+    {
+        WlArgument* a = stackalloc WlArgument[1];
+        a[0] = default;
+        WaylandClient.ProxyMarshalArrayFlags(proxy, 0, null, WaylandClient.ProxyGetVersion(proxy), WaylandClient.MarshalFlagDestroy, a);
+    }
+
+    /// <summary>Event opcodes.</summary>
+    internal static class Events
+    {
+        /// <summary><c>begin(uint serial, uint time, object surface, uint fingers)</c>: multi-finger swipe begin.</summary>
+        internal const uint Begin = 0;
+        /// <summary><c>update(uint time, fixed dx, fixed dy)</c>: multi-finger swipe motion.</summary>
+        internal const uint Update = 1;
+        /// <summary><c>end(uint serial, uint time, int cancelled)</c>: multi-finger swipe end.</summary>
+        internal const uint End = 2;
+    }
+}
+
+/// <summary><c>zwp_pointer_gesture_pinch_v1</c> (pointer-gestures-unstable-v1.xml): a pinch gesture object.</summary>
+internal static unsafe partial class ZwpPointerGesturePinchV1
+{
+    /// <summary>The highest version these bindings know.</summary>
+    internal const uint MaxVersion = 3;
+
+    /// <summary>The wl_interface table; set by <see cref="WaylandProtocols.Load"/>.</summary>
+    internal static WlInterface* Interface;
+
+    /// <summary>Request <c>destroy()</c>, a destructor: destroy the pinch gesture object.</summary>
+    internal static void Destroy(nint proxy)
+    {
+        WlArgument* a = stackalloc WlArgument[1];
+        a[0] = default;
+        WaylandClient.ProxyMarshalArrayFlags(proxy, 0, null, WaylandClient.ProxyGetVersion(proxy), WaylandClient.MarshalFlagDestroy, a);
+    }
+
+    /// <summary>Event opcodes.</summary>
+    internal static class Events
+    {
+        /// <summary><c>begin(uint serial, uint time, object surface, uint fingers)</c>: multi-finger pinch begin.</summary>
+        internal const uint Begin = 0;
+        /// <summary><c>update(uint time, fixed dx, fixed dy, fixed scale, fixed rotation)</c>: multi-finger pinch motion.</summary>
+        internal const uint Update = 1;
+        /// <summary><c>end(uint serial, uint time, int cancelled)</c>: multi-finger pinch end.</summary>
+        internal const uint End = 2;
+    }
+}
+
+/// <summary><c>zwp_pointer_gesture_hold_v1</c> (pointer-gestures-unstable-v1.xml): a hold gesture object.</summary>
+internal static unsafe partial class ZwpPointerGestureHoldV1
+{
+    /// <summary>The highest version these bindings know.</summary>
+    internal const uint MaxVersion = 3;
+
+    /// <summary>The wl_interface table; set by <see cref="WaylandProtocols.Load"/>.</summary>
+    internal static WlInterface* Interface;
+
+    /// <summary>Request <c>destroy()</c>, since version 3, a destructor: destroy the hold gesture object.</summary>
+    internal static void Destroy(nint proxy)
+    {
+        WlArgument* a = stackalloc WlArgument[1];
+        a[0] = default;
+        WaylandClient.ProxyMarshalArrayFlags(proxy, 0, null, WaylandClient.ProxyGetVersion(proxy), WaylandClient.MarshalFlagDestroy, a);
+    }
+
+    /// <summary>Event opcodes.</summary>
+    internal static class Events
+    {
+        /// <summary><c>begin(uint serial, uint time, object surface, uint fingers)</c>, since version 3: multi-finger hold begin.</summary>
+        internal const uint Begin = 0;
+        /// <summary><c>end(uint serial, uint time, int cancelled)</c>, since version 3: multi-finger hold end.</summary>
+        internal const uint End = 1;
+    }
+}
+
 /// <summary>The wl_interface tables of every generated interface; see the generator for where each comes from.</summary>
 internal static unsafe partial class WaylandProtocols
 {
     /// <summary>Number of interfaces, core and extension; interface number <c>n</c> is entry <c>n - 1</c> of <see cref="All"/>.</summary>
-    internal const int InterfaceCount = 43;
+    internal const int InterfaceCount = 47;
 
     /// <summary>Number of interfaces of wayland.xml, which come first.</summary>
     internal const int CoreCount = 20;
@@ -2998,7 +3128,7 @@ internal static unsafe partial class WaylandProtocols
     /// <summary>The names of libwayland-client's data symbols for the core interfaces, NUL-separated, in interface order.</summary>
     internal static ReadOnlySpan<byte> CoreSymbols => "wl_display_interface\0wl_registry_interface\0wl_callback_interface\0wl_compositor_interface\0wl_shm_pool_interface\0wl_shm_interface\0wl_buffer_interface\0wl_data_offer_interface\0wl_data_source_interface\0wl_data_device_interface\0wl_data_device_manager_interface\0wl_surface_interface\0wl_seat_interface\0wl_pointer_interface\0wl_keyboard_interface\0wl_touch_interface\0wl_output_interface\0wl_region_interface\0wl_subcompositor_interface\0wl_subsurface_interface\0"u8;
 
-    /// <summary>The description of the 23 extension interfaces (format: see the generator).</summary>
+    /// <summary>The description of the 27 extension interfaces (format: see the generator).</summary>
     internal static ReadOnlySpan<byte> ExtensionTables =>
     [
         0x78, 0x64, 0x67, 0x5F, 0x77, 0x6D, 0x5F, 0x62, 0x61, 0x73, 0x65, 0x00, 0x07, 0x04, 0x01, 0x64, 0x65, 0x73, 0x74, 0x72, 0x6F, 0x79, 0x00, 0x00, 
@@ -3099,7 +3229,22 @@ internal static unsafe partial class WaylandProtocols
         0x31, 0x00, 0x01, 0x05, 0x01, 0x73, 0x65, 0x74, 0x5F, 0x73, 0x65, 0x72, 0x69, 0x61, 0x6C, 0x00, 0x75, 0x6F, 0x00, 0x02, 0x00, 0x0D, 0x73, 0x65, 
         0x74, 0x5F, 0x61, 0x70, 0x70, 0x5F, 0x69, 0x64, 0x00, 0x73, 0x00, 0x01, 0x00, 0x73, 0x65, 0x74, 0x5F, 0x73, 0x75, 0x72, 0x66, 0x61, 0x63, 0x65, 
         0x00, 0x6F, 0x00, 0x01, 0x0C, 0x63, 0x6F, 0x6D, 0x6D, 0x69, 0x74, 0x00, 0x00, 0x00, 0x64, 0x65, 0x73, 0x74, 0x72, 0x6F, 0x79, 0x00, 0x00, 0x00, 
-        0x64, 0x6F, 0x6E, 0x65, 0x00, 0x73, 0x00, 0x01, 0x00, 
+        0x64, 0x6F, 0x6E, 0x65, 0x00, 0x73, 0x00, 0x01, 0x00, 0x7A, 0x77, 0x70, 0x5F, 0x70, 0x6F, 0x69, 0x6E, 0x74, 0x65, 0x72, 0x5F, 0x67, 0x65, 0x73, 
+        0x74, 0x75, 0x72, 0x65, 0x73, 0x5F, 0x76, 0x31, 0x00, 0x03, 0x04, 0x00, 0x67, 0x65, 0x74, 0x5F, 0x73, 0x77, 0x69, 0x70, 0x65, 0x5F, 0x67, 0x65, 
+        0x73, 0x74, 0x75, 0x72, 0x65, 0x00, 0x6E, 0x6F, 0x00, 0x02, 0x2D, 0x0E, 0x67, 0x65, 0x74, 0x5F, 0x70, 0x69, 0x6E, 0x63, 0x68, 0x5F, 0x67, 0x65, 
+        0x73, 0x74, 0x75, 0x72, 0x65, 0x00, 0x6E, 0x6F, 0x00, 0x02, 0x2E, 0x0E, 0x72, 0x65, 0x6C, 0x65, 0x61, 0x73, 0x65, 0x00, 0x32, 0x00, 0x00, 0x67, 
+        0x65, 0x74, 0x5F, 0x68, 0x6F, 0x6C, 0x64, 0x5F, 0x67, 0x65, 0x73, 0x74, 0x75, 0x72, 0x65, 0x00, 0x33, 0x6E, 0x6F, 0x00, 0x02, 0x2F, 0x0E, 0x7A, 
+        0x77, 0x70, 0x5F, 0x70, 0x6F, 0x69, 0x6E, 0x74, 0x65, 0x72, 0x5F, 0x67, 0x65, 0x73, 0x74, 0x75, 0x72, 0x65, 0x5F, 0x73, 0x77, 0x69, 0x70, 0x65, 
+        0x5F, 0x76, 0x31, 0x00, 0x03, 0x01, 0x03, 0x64, 0x65, 0x73, 0x74, 0x72, 0x6F, 0x79, 0x00, 0x00, 0x00, 0x62, 0x65, 0x67, 0x69, 0x6E, 0x00, 0x75, 
+        0x75, 0x6F, 0x75, 0x00, 0x04, 0x00, 0x00, 0x0C, 0x00, 0x75, 0x70, 0x64, 0x61, 0x74, 0x65, 0x00, 0x75, 0x66, 0x66, 0x00, 0x03, 0x00, 0x00, 0x00, 
+        0x65, 0x6E, 0x64, 0x00, 0x75, 0x75, 0x69, 0x00, 0x03, 0x00, 0x00, 0x00, 0x7A, 0x77, 0x70, 0x5F, 0x70, 0x6F, 0x69, 0x6E, 0x74, 0x65, 0x72, 0x5F, 
+        0x67, 0x65, 0x73, 0x74, 0x75, 0x72, 0x65, 0x5F, 0x70, 0x69, 0x6E, 0x63, 0x68, 0x5F, 0x76, 0x31, 0x00, 0x03, 0x01, 0x03, 0x64, 0x65, 0x73, 0x74, 
+        0x72, 0x6F, 0x79, 0x00, 0x00, 0x00, 0x62, 0x65, 0x67, 0x69, 0x6E, 0x00, 0x75, 0x75, 0x6F, 0x75, 0x00, 0x04, 0x00, 0x00, 0x0C, 0x00, 0x75, 0x70, 
+        0x64, 0x61, 0x74, 0x65, 0x00, 0x75, 0x66, 0x66, 0x66, 0x66, 0x00, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00, 0x65, 0x6E, 0x64, 0x00, 0x75, 0x75, 0x69, 
+        0x00, 0x03, 0x00, 0x00, 0x00, 0x7A, 0x77, 0x70, 0x5F, 0x70, 0x6F, 0x69, 0x6E, 0x74, 0x65, 0x72, 0x5F, 0x67, 0x65, 0x73, 0x74, 0x75, 0x72, 0x65, 
+        0x5F, 0x68, 0x6F, 0x6C, 0x64, 0x5F, 0x76, 0x31, 0x00, 0x03, 0x01, 0x02, 0x64, 0x65, 0x73, 0x74, 0x72, 0x6F, 0x79, 0x00, 0x33, 0x00, 0x00, 0x62, 
+        0x65, 0x67, 0x69, 0x6E, 0x00, 0x33, 0x75, 0x75, 0x6F, 0x75, 0x00, 0x04, 0x00, 0x00, 0x0C, 0x00, 0x65, 0x6E, 0x64, 0x00, 0x33, 0x75, 0x75, 0x69, 
+        0x00, 0x03, 0x00, 0x00, 0x00, 
     ];
 
     /// <summary>Stores the table of every interface in its class, in interface order.</summary>
@@ -3148,5 +3293,9 @@ internal static unsafe partial class WaylandProtocols
         ExtBackgroundEffectSurfaceV1.Interface = all[40];
         XdgActivationV1.Interface = all[41];
         XdgActivationTokenV1.Interface = all[42];
+        ZwpPointerGesturesV1.Interface = all[43];
+        ZwpPointerGestureSwipeV1.Interface = all[44];
+        ZwpPointerGesturePinchV1.Interface = all[45];
+        ZwpPointerGestureHoldV1.Interface = all[46];
     }
 }

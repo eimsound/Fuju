@@ -1,3 +1,4 @@
+using Fuju.Input;
 using Fuju.Linux.Wayland.Interop;
 using Fuju.Linux.Wayland.Protocols;
 using Fuju.Platform;
@@ -46,6 +47,9 @@ internal sealed unsafe partial class WaylandSeat : WaylandListener, IDisposable
     private nint _pointer;
     private nint _keyboard;
     private nint _touch;
+    private nint _pinch;
+    private WaylandWindow? _pinchWindow;
+    private float _pinchScale = 1;
     private WaylandCursor? _cursor;
     private WaylandTextInput? _textInput;
     private WaylandClipboard? _clipboard;
@@ -181,6 +185,7 @@ internal sealed unsafe partial class WaylandSeat : WaylandListener, IDisposable
         _textInput?.Dispose();
         _clipboard?.Dispose();
         _cursor?.Dispose();
+        DestroyPinch();
         ReleaseDevice(ref _pointer, &WlPointer.Release);
         ReleaseDevice(ref _keyboard, &WlKeyboard.Release);
         ReleaseDevice(ref _touch, &WlTouch.Release);
@@ -223,6 +228,10 @@ internal sealed unsafe partial class WaylandSeat : WaylandListener, IDisposable
         {
             OnTouch(opcode, args);
         }
+        else if (proxy == _pinch)
+        {
+            OnPinch(opcode, args);
+        }
     }
 
     private void OnCapabilities(uint capabilities)
@@ -237,10 +246,16 @@ internal sealed unsafe partial class WaylandSeat : WaylandListener, IDisposable
             Listen(_pointer);
             _cursor ??= new WaylandCursor(_display, this);
             _cursor.OnPointerCreated();
+            if (_display.PointerGestures != 0)
+            {
+                _pinch = ZwpPointerGesturesV1.GetPinchGesture(_display.PointerGestures, _pointer);
+                Listen(_pinch);
+            }
         }
         else if (!pointer && _pointer != 0)
         {
             _cursor?.OnPointerDestroyed();
+            DestroyPinch();
             ReleaseDevice(ref _pointer, &WlPointer.Release);
             _pointerWindow = null;
         }
@@ -269,6 +284,38 @@ internal sealed unsafe partial class WaylandSeat : WaylandListener, IDisposable
             ReleaseDevice(ref _touch, &WlTouch.Release);
             _touches.Clear();
         }
+    }
+
+    // ---- A touchpad's pinch (zwp_pointer_gesture_pinch_v1) ----
+
+    private void OnPinch(uint opcode, WlArgument* args)
+    {
+        switch (opcode)
+        {
+            case ZwpPointerGesturePinchV1.Events.Begin:
+                // On the surface under the pointer, which the pinch is centred on; a decoration's surface takes none.
+                _pinchWindow = _display.WindowOf(args[2].O) is { } window && window.IsContentSurface(args[2].O) ? window : null;
+                _pinchScale = 1;
+                _pinchWindow?.ReportPinch(new PinchEvent(PinchPhase.Started, _pointerPosition, 1));
+                return;
+            case ZwpPointerGesturePinchV1.Events.Update:
+                _pinchScale = (float)WaylandClient.FromFixed(args[3].I); // Since the begin, as the core's scale is.
+                _pinchWindow?.ReportPinch(new PinchEvent(PinchPhase.Changed, _pointerPosition, _pinchScale));
+                return;
+            case ZwpPointerGesturePinchV1.Events.End:
+                _pinchWindow?.ReportPinch(new PinchEvent(args[2].I != 0 ? PinchPhase.Cancelled : PinchPhase.Ended, _pointerPosition, _pinchScale));
+                _pinchWindow = null;
+                return;
+        }
+    }
+
+    private void DestroyPinch()
+    {
+        if (_pinch == 0)
+            return;
+        ZwpPointerGesturePinchV1.Destroy(_pinch);
+        _pinch = 0;
+        _pinchWindow = null;
     }
 
     // ---- Pointer ----

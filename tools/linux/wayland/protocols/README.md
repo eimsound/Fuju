@@ -16,6 +16,7 @@ the machine it is generated on; update them by copying newer releases over them 
 | `xdg-foreign-unstable-v2.xml` | wayland-protocols 1.50 | `625d83fbb068f48e69e739eafde507f10cdfe7480146f3ac10af9a2ddf551c80` |
 | `ext-background-effect-v1.xml` (staging) | wayland-protocols 1.50 | `e463b7863c97d7be05489b52b15cd0b3a5d8290b51340f62023b47d03b4217e3` |
 | `xdg-activation-v1.xml` (staging) | wayland-protocols 1.50 | `d8418be2d5738d50aff788bef1c7574f33f26659aa045447ff2ef9b78c58fe01` |
+| `pointer-gestures-unstable-v1.xml` | wayland-protocols 1.50 | `9f7b6ad542f444001312113395b8de6f24e59d6f0c57c9b44f6c3c498ef004d7` |
 
 The copies come from Fedora 45's `wayland-devel` and `wayland-protocols-devel` packages
 (`/usr/share/wayland/wayland.xml`, `/usr/share/wayland-protocols/`), which ship the upstream files unchanged. The
@@ -27,7 +28,7 @@ libwayland-client exports its own (`wl_surface_interface`, ...). `cursor-shape-v
 libwayland accepts (the interface of an object argument is only checked when it is set) and which the table test
 expects.
 
-`ext-background-effect-v1.xml` was downloaded from the wayland-protocols 1.50 tag (`staging/ext-background-effect/`
+`ext-background-effect-v1.xml` and `pointer-gestures-unstable-v1.xml` were downloaded from the wayland-protocols 1.50 tag (`staging/ext-background-effect/`
 on freedesktop.org's GitLab). Do not replace it with the 1.45 release, where the protocol first appeared: there
 `capability.blur` has the value 0, which is useless in a bit field (fixed by merge request !424, released in 1.46).
 

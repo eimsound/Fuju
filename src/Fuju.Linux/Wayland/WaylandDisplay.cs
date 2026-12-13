@@ -18,6 +18,7 @@ namespace Fuju.Linux.Wayland;
 /// offered: <c>wl_subcompositor</c> (client-side decorations), <c>zxdg_decoration_manager_v1</c> (server-side
 /// decorations), <c>wp_viewporter</c> and <c>wp_fractional_scale_manager_v1</c> (fractional scales),
 /// <c>wp_cursor_shape_manager_v1</c> (cursors by name; otherwise the cursor theme through libwayland-cursor),
+/// <c>zwp_pointer_gestures_v1</c> (a touchpad's pinch),
 /// <c>zwp_text_input_manager_v3</c> (input methods), <c>wl_data_device_manager</c> (the clipboard), the first
 /// <c>wl_seat</c>, and <c>zxdg_exporter_v2</c> (the parents of file dialogs; bound by the first dialog). Each is bound at the lower of the compositor's version, libwayland-client's (for core interfaces)
 /// and the highest version this code handles.
@@ -39,6 +40,7 @@ internal sealed unsafe partial class WaylandDisplay : DisplayBackend
     private const uint ViewporterVersion = 1;
     private const uint FractionalScaleVersion = 1;
     private const uint CursorShapeVersion = 1;
+    private const uint PointerGesturesVersion = 1;
     private const uint TextInputVersion = 1;
     private const uint DataDeviceManagerVersion = 3;
     private const uint SeatVersion = 9;
@@ -138,6 +140,8 @@ internal sealed unsafe partial class WaylandDisplay : DisplayBackend
     public nint FractionalScaleManager { get; private set; }
 
     public nint CursorShapeManager { get; private set; }
+
+    public nint PointerGestures { get; private set; }
 
     public nint TextInputManager { get; private set; }
 
@@ -273,6 +277,8 @@ internal sealed unsafe partial class WaylandDisplay : DisplayBackend
             ZwpTextInputManagerV3.Destroy(TextInputManager);
         if (CursorShapeManager != 0)
             WpCursorShapeManagerV1.Destroy(CursorShapeManager);
+        if (PointerGestures != 0)
+            WaylandClient.ProxyDestroy(PointerGestures); // release is since version 2.
         if (FractionalScaleManager != 0)
             WpFractionalScaleManagerV1.Destroy(FractionalScaleManager);
         if (Viewporter != 0)
@@ -361,6 +367,11 @@ internal sealed unsafe partial class WaylandDisplay : DisplayBackend
         {
             Bind(name, WpCursorShapeManagerV1.Interface, version, CursorShapeVersion, out proxy);
             CursorShapeManager = proxy;
+        }
+        else if (iface.SequenceEqual("zwp_pointer_gestures_v1"u8))
+        {
+            Bind(name, ZwpPointerGesturesV1.Interface, version, PointerGesturesVersion, out proxy);
+            PointerGestures = proxy;
         }
         else if (iface.SequenceEqual("zwp_text_input_manager_v3"u8))
         {

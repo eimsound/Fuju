@@ -35,7 +35,7 @@ string[] extensions =
 [
     "xdg-shell.xml", "xdg-decoration-unstable-v1.xml", "viewporter.xml", "fractional-scale-v1.xml",
     "cursor-shape-v1.xml", "text-input-unstable-v3.xml", "xdg-foreign-unstable-v2.xml", "ext-background-effect-v1.xml",
-    "xdg-activation-v1.xml",
+    "xdg-activation-v1.xml", "pointer-gestures-unstable-v1.xml",
 ];
 
 var interfaces = new List<Iface>();
