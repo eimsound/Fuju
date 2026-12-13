@@ -6,6 +6,9 @@
 # it again), then edited in place, with a comment, and reopened if it was closed, only when the findings change. An
 # issue closed by hand stays closed until they do. When nothing needs a person the issue is closed. A run that cannot
 # check (an upstream it cannot reach or read, a pin, patch or table row it cannot account for) fails.
+#
+# GitHub disables the schedule of a public repository after 60 days without activity, silently; every run enables the
+# workflow again, which counts as activity, in a job of its own that alone may write to Actions.
 name: Upstream
 
 on:
@@ -17,15 +20,27 @@ concurrency:
   group: upstream
   cancel-in-progress: false
 
-permissions:
-  contents: read
-  issues: write
+permissions: {}
 
 jobs:
+  keep-enabled:
+    name: Keep the schedule enabled
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/upstream.yml/enable"
+
   check:
     name: Check upstream
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
