@@ -1,4 +1,5 @@
 using Fuju.Apple.Interop;
+using Fuju.Input;
 using Fuju.Platform;
 
 namespace Fuju.Apple.MacOS;
@@ -423,6 +424,39 @@ internal sealed unsafe partial class MacWindow
         };
         _events.OnScroll(scrollEvent);
     }
+
+    /// <summary>
+    /// <c>magnifyWithEvent:</c>: a trackpad's pinch. AppKit reports each step's change in magnification; the steps
+    /// multiply into the pinch's scale since it began, as AppKit's own views apply them.
+    /// </summary>
+    internal void OnMagnify(nint ev)
+    {
+        if (_closed)
+            return;
+        CGPoint inWindow = Msg.Point(ev, AppKit.Sel.LocationInWindow);
+        CGPoint inView = Msg.Point(_view, AppKit.Sel.ConvertPointFromView, inWindow, 0);
+        var at = new Point((float)inView.X, (float)inView.Y);
+        float step = (float)Msg.Double(ev, AppKit.Sel.Magnification);
+        switch (Msg.UInt(ev, AppKit.Sel.Phase))
+        {
+            case AppKit.EventPhaseBegan:
+                _pinchScale = 1;
+                _events.OnPinch(new PinchEvent(PinchPhase.Started, at, 1));
+                break;
+            case AppKit.EventPhaseChanged:
+                _pinchScale *= 1 + step;
+                _events.OnPinch(new PinchEvent(PinchPhase.Changed, at, _pinchScale));
+                break;
+            case AppKit.EventPhaseEnded:
+                _events.OnPinch(new PinchEvent(PinchPhase.Ended, at, _pinchScale));
+                break;
+            case AppKit.EventPhaseCancelled:
+                _events.OnPinch(new PinchEvent(PinchPhase.Cancelled, at, _pinchScale));
+                break;
+        }
+    }
+
+    private float _pinchScale = 1;
 
     internal static ScrollPhase Phase(nuint phase) => phase switch
     {

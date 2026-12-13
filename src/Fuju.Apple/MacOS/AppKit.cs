@@ -109,6 +109,7 @@ internal static class AppKit
         internal static readonly nint HasPreciseScrollingDeltas = ObjC.Sel("hasPreciseScrollingDeltas"u8);
         internal static readonly nint Phase = ObjC.Sel("phase"u8);
         internal static readonly nint MomentumPhase = ObjC.Sel("momentumPhase"u8);
+        internal static readonly nint Magnification = ObjC.Sel("magnification"u8);
 
         // Focus and geometry: NSWindow, NSApplication, NSView
         internal static readonly nint IsKeyWindow = ObjC.Sel("isKeyWindow"u8);

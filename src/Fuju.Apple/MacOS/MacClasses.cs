@@ -74,6 +74,7 @@ internal static unsafe class MacClasses
         internal static readonly nint KeyUp = ObjC.Sel("keyUp:"u8);
         internal static readonly nint FlagsChanged = ObjC.Sel("flagsChanged:"u8);
         internal static readonly nint ScrollWheel = ObjC.Sel("scrollWheel:"u8);
+        internal static readonly nint MagnifyWithEvent = ObjC.Sel("magnifyWithEvent:"u8);
         internal static readonly nint CursorUpdate = ObjC.Sel("cursorUpdate:"u8);
 
         // NSTextInputClient
@@ -242,6 +243,7 @@ internal static unsafe class MacClasses
         view.AddMethod(Sel.KeyUp, (delegate* unmanaged<nint, nint, nint, void>)&KeyUp, "v@:@"u8);
         view.AddMethod(Sel.FlagsChanged, (delegate* unmanaged<nint, nint, nint, void>)&FlagsChanged, "v@:@"u8);
         view.AddMethod(Sel.ScrollWheel, (delegate* unmanaged<nint, nint, nint, void>)&ScrollWheel, "v@:@"u8);
+        view.AddMethod(Sel.MagnifyWithEvent, (delegate* unmanaged<nint, nint, nint, void>)&MagnifyWithEvent, "v@:@"u8);
         view.AddMethod(Sel.CursorUpdate, (delegate* unmanaged<nint, nint, nint, void>)&CursorUpdate, "v@:@"u8);
         view.AddMethod(Sel.InsertTextReplacementRange, (delegate* unmanaged<nint, nint, nint, NSRange, void>)&InsertText, "v@:@{_NSRange=QQ}"u8);
         view.AddMethod(Sel.DoCommandBySelector, (delegate* unmanaged<nint, nint, nint, void>)&DoCommandBySelector, "v@::"u8);
@@ -663,6 +665,19 @@ internal static unsafe class MacClasses
         try
         {
             WindowOfView(self)?.OnScroll(ev);
+        }
+        catch (Exception e)
+        {
+            CallbackErrors.Report(e);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void MagnifyWithEvent(nint self, nint cmd, nint ev)
+    {
+        try
+        {
+            WindowOfView(self)?.OnMagnify(ev);
         }
         catch (Exception e)
         {
