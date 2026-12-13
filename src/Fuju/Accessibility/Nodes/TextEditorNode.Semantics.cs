@@ -66,11 +66,11 @@ public sealed partial class TextEditorNode
         }
     }
 
-    private sealed class EditorTextSource(TextEditorNode node) : LayoutSemanticText
+    private sealed class EditorTextSource(TextEditorNode node) : TextLayoutSemanticText
     {
-        public override TextLayout? Layout => node._editor.Layout;
+        protected override TextLayout? Layout => node._editor.Layout;
 
-        public override Point Origin
+        protected override Point Origin
         {
             get
             {
@@ -80,17 +80,22 @@ public sealed partial class TextEditorNode
             }
         }
 
-        public override (int First, int Last) RunParagraphs(TextLayout layout)
+        protected internal override (int First, int Last) ExposedParagraphs
         {
-            if (!layout.IsLazy)
-                return (0, layout.ParagraphCount);
+            get
+            {
+                if (node._editor.Layout is not { } layout)
+                    return (0, 0);
+                if (!layout.IsLazy)
+                    return (0, layout.ParagraphCount);
 
-            // A lazily shaped document exposes the lines of the chunks in view (as many as are nodes), not a million:
-            // listing them all would shape them all. Moving the view moves the lines exposed.
-            int count = layout.ParagraphCount;
-            int first = count == 0 ? 0 : layout.ParagraphAtY(node._scrollY) / ChunkSize * ChunkSize;
-            int last = count == 0 ? 0 : Math.Min(count, ((layout.ParagraphAtY(node._scrollY + node._contentSize.Height) / ChunkSize) + 1) * ChunkSize);
-            return (first, last);
+                // A lazily shaped document exposes the lines of the chunks in view (as many as are nodes), not a million:
+                // listing them all would shape them all. Moving the view moves the lines exposed.
+                int count = layout.ParagraphCount;
+                int first = count == 0 ? 0 : layout.ParagraphAtY(node._scrollY) / ChunkSize * ChunkSize;
+                int last = count == 0 ? 0 : Math.Min(count, ((layout.ParagraphAtY(node._scrollY + node._contentSize.Height) / ChunkSize) + 1) * ChunkSize);
+                return (first, last);
+            }
         }
 
         internal override TextBreaker Breaker => node._editor.Breaker;

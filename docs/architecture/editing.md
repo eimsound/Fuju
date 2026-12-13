@@ -205,6 +205,9 @@ An editor's text reaches assistive technologies through the semantic model's `Se
 ([accessibility.md](accessibility.md)): the editor gives its `TextSource` and, from the public layout, each line's
 start (`ParagraphLayout.Lines`), its bounds (`TextLayout.LineLeft`, `ParagraphTop`, the line's metrics) and a
 character's extent across it (`CaretRect` at its two ends, the end upstream); the semantic tree finds characters and
-words with `TextBoundaries`, the text boxes' rules. The core's text boxes give theirs the same way, through an internal
-adapter over `TextLayout`. `NoteEditor.Semantics.cs` in `tests/Fuju.Docs.Tests/Guide/TextEditors/` is the example
+words with `TextBoundaries`, the text boxes' rules. `TextLayoutSemanticText` does all of it for an editor laid out
+by a `TextLayout`, which says only which layout and where its origin is (its padding, less its scroll); an editor of a
+long document also says which paragraphs are exposed, and one laid out another way (a terminal's grid) derives from
+`SemanticText` itself. The core's text boxes and selectable text give theirs through the same class.
+`NoteEditor.Semantics.cs` in `tests/Fuju.Docs.Tests/Guide/TextEditors/` is the example
 (`AnEditorOfOnesOwnGivesAssistiveTechnologiesItsWrappedLinesItsSelectionAndItsEdits`).

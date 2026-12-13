@@ -5,59 +5,6 @@ using Fuju.Typography;
 namespace Fuju.Accessibility;
 
 /// <summary>
-/// The core's own text, laid out by a <see cref="TextLayout"/> (a text field's, a text area's, a selectable text's),
-/// exposed through the same public model an editor outside the core uses.
-/// </summary>
-internal abstract class LayoutSemanticText : SemanticText
-{
-    /// <summary>The laid-out text, or <see langword="null"/> before the first layout.</summary>
-    public abstract TextLayout? Layout { get; }
-
-    /// <summary>Where the layout's origin is in the node's own coordinates (padding, and a field's own scrolling).</summary>
-    public abstract Point Origin { get; }
-
-    /// <summary>The paragraphs whose lines are exposed: all of them, or a large lazily shaped document's in view.</summary>
-    public virtual (int First, int Last) RunParagraphs(TextLayout layout) => (0, layout.ParagraphCount);
-
-    // Nothing while the layout is behind its source (a text changed since): the layout that follows reads the lines
-    // again. A text a line limit cut short has fewer paragraphs laid out than its source, and exposes those.
-    public sealed override TextSource? Source =>
-        Layout is { ParagraphCount: > 0 } layout &&
-        (layout.ParagraphCount == layout.Source.ParagraphCount || (layout.IsTruncated && layout.ParagraphCount < layout.Source.ParagraphCount))
-            ? layout.Source
-            : null;
-
-    protected internal sealed override (int First, int Last) ExposedParagraphs => Layout is { } layout ? RunParagraphs(layout) : (0, 0);
-
-    protected internal sealed override int LineCount(int paragraph) => Math.Max(1, Layout!.Paragraph(paragraph).Lines.Length);
-
-    // A paragraph not broken into lines yet (inserted since the layout) is read as one line at its start.
-    protected internal sealed override int LineStart(int paragraph, int line) =>
-        Layout!.Paragraph(paragraph).Lines is { Length: > 0 } lines ? lines[Math.Min(line, lines.Length - 1)].Start : 0;
-
-    protected internal sealed override bool IsRightToLeft(int paragraph) => Layout!.Paragraph(paragraph).IsRightToLeft;
-
-    protected internal sealed override Rect LineBounds(int paragraph, int line)
-    {
-        TextLayout layout = Layout!;
-        ParagraphLayout laid = layout.Paragraph(paragraph);
-        if (laid.Lines.IsEmpty)
-            return new Rect(Origin.X, Origin.Y + (float)layout.ParagraphTop(paragraph), 0, 0);
-        ref readonly LayoutLine row = ref laid.Lines[Math.Min(line, laid.Lines.Length - 1)];
-        Point origin = Origin;
-        return new Rect(origin.X + layout.LineLeft(laid, row), origin.Y + (float)layout.ParagraphTop(paragraph) + row.Top, row.FullWidth, row.Height);
-    }
-
-    protected internal sealed override (float Left, float Width) CharacterBounds(int paragraph, int line, int start, int end)
-    {
-        TextLayout layout = Layout!;
-        float x0 = layout.CaretRect(start, upstream: false).X;
-        float x1 = layout.CaretRect(end, upstream: true).X; // the end of this line's last character, not the next line's start
-        return (Origin.X + MathF.Min(x0, x1), MathF.Abs(x1 - x0));
-    }
-}
-
-/// <summary>
 /// Builds and updates an element's text runs (AccessKit's model of text): one per exposed line, or several chained
 /// along a line longer than a run can be.
 /// </summary>

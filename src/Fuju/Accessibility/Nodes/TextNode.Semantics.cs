@@ -46,13 +46,13 @@ public sealed partial class TextNode
 
     private bool ResolvedDirectionIsRightToLeft() => _layout is { ParagraphCount: > 0 } layout ? layout.Paragraph(0).IsRightToLeft : IsRightToLeft;
 
-    private sealed class SelectableTextSource(TextNode node) : LayoutSemanticText
+    private sealed class SelectableTextSource(TextNode node) : TextLayoutSemanticText
     {
-        public override TextLayout? Layout => node._layout;
+        protected override TextLayout? Layout => node._layout;
 
         internal override TextBreaker Breaker => node._behavior!.Breaker!;
 
-        public override Point Origin
+        protected override Point Origin
         {
             get
             {
