@@ -198,12 +198,12 @@ public sealed class CanvasContext
             Context.FillPath(path, origin, scale, color);
     }
 
-    /// <summary>Strokes a path whose point (0, 0) is at <paramref name="origin"/>; the width is in the path's units.</summary>
+    /// <summary>Strokes a path whose point (0, 0) is at <paramref name="origin"/>; the width and the <paramref name="dash"/> lengths are in the path's units.</summary>
     public void StrokePath(VectorPath path, Color color, float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt,
-        Point origin = default, float scale = 1)
+        Point origin = default, float scale = 1, DashPattern? dash = null)
     {
         if (_emptyClips == 0)
-            Context.StrokePath(path, origin, scale, color, width, join, cap);
+            Context.StrokePath(path, origin, scale, color, width, join, cap, 4, dash);
     }
 
     /// <summary>Fills a shape built in a builder from <see cref="NewPath"/>, in logical pixels.</summary>
@@ -214,12 +214,12 @@ public sealed class CanvasContext
             Context.FillPath(path, default, 1, color);
     }
 
-    /// <summary>Strokes a shape built in a builder from <see cref="NewPath"/>, in logical pixels.</summary>
-    public void StrokePath(PathBuilder path, Color color, float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt)
+    /// <summary>Strokes a shape built in a builder from <see cref="NewPath"/>, in logical pixels; <paramref name="dash"/> cuts the stroke into dashes.</summary>
+    public void StrokePath(PathBuilder path, Color color, float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, DashPattern? dash = null)
     {
         CheckOwn(path);
         if (_emptyClips == 0)
-            Context.StrokePath(path, default, 1, color, width, join, cap);
+            Context.StrokePath(path, default, 1, color, width, join, cap, 4, dash);
     }
 
     private void CheckOwn(PathBuilder path)

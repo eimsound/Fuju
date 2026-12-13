@@ -36,6 +36,8 @@ internal sealed class PathStroker : IPathStroker
     private float[] _lengths = new float[32];  // per line: its length
     private bool[] _merges = new bool[32];     // per vertex: the strip runs on through it
     private float[] _scratch = new float[64];
+    private float[] _source = new float[256];  // x, y pairs of a subpath being cut into dashes
+    private bool[] _sourceSmooth = new bool[128];
 
     /// <summary>Feeds the stroke outline of a path, mapped by <paramref name="transform"/>, into <paramref name="sink"/>.</summary>
     /// <param name="sink">A rasteriser between <c>Begin</c> (with the identity transform) and <c>Finish</c>.</param>
@@ -46,10 +48,14 @@ internal sealed class PathStroker : IPathStroker
     /// <param name="join">The join.</param>
     /// <param name="cap">The cap.</param>
     /// <param name="miterLimit">The miter limit, as SVG's <c>stroke-miterlimit</c>: the largest ratio of miter length to stroke width.</param>
-    public void Stroke(IOutlineSink sink, ReadOnlySpan<byte> verbs, ReadOnlySpan<float> p, in OutlineTransform transform, float halfWidth, StrokeJoin join, StrokeCap cap, float miterLimit)
+    /// <param name="dash">The dashes, in path units, or <see langword="null"/> for a solid stroke.</param>
+    public void Stroke(IOutlineSink sink, ReadOnlySpan<byte> verbs, ReadOnlySpan<float> p, in OutlineTransform transform, float halfWidth, StrokeJoin join, StrokeCap cap, float miterLimit, DashPattern? dash = null)
     {
         if (!(halfWidth > 0))
             return;
+        if (dash is { IsSolid: true })
+            dash = null;
+        float scale = MathF.Sqrt(MathF.Abs(transform.M11 * transform.M22 - transform.M12 * transform.M21));
         int c = 0;
         bool closed = false;
         _count = 0;
@@ -60,7 +66,7 @@ internal sealed class PathStroker : IPathStroker
             switch ((OutlineVerb)verb)
             {
                 case OutlineVerb.MoveTo:
-                    Flush(sink, closed, halfWidth, join, cap, miterLimit);
+                    Flush(sink, closed, halfWidth, join, cap, miterLimit, dash, scale);
                     closed = false;
                     Map(transform, p[c], p[c + 1], out x, out y);
                     Add(x, y, false);
@@ -118,13 +124,13 @@ internal sealed class PathStroker : IPathStroker
 
                 default:
                     closed = true;
-                    Flush(sink, closed, halfWidth, join, cap, miterLimit);
+                    Flush(sink, closed, halfWidth, join, cap, miterLimit, dash, scale);
                     closed = false;
                     break;
             }
         }
 
-        Flush(sink, closed, halfWidth, join, cap, miterLimit);
+        Flush(sink, closed, halfWidth, join, cap, miterLimit, dash, scale);
     }
 
     private static void Map(in OutlineTransform t, float x, float y, out float dx, out float dy)
@@ -159,8 +165,114 @@ internal sealed class PathStroker : IPathStroker
         _count++;
     }
 
-    /// <summary>Strokes the subpath gathered so far and starts the next one where it ended.</summary>
-    private void Flush(IOutlineSink sink, bool closed, float h, StrokeJoin join, StrokeCap cap, float miterLimit)
+    /// <summary>Strokes the subpath gathered so far, cut into dashes if there is a pattern, and starts the next one where it ended.</summary>
+    private void Flush(IOutlineSink sink, bool closed, float h, StrokeJoin join, StrokeCap cap, float miterLimit, DashPattern? dash, float scale)
+    {
+        if (dash is null || _count == 0)
+        {
+            FlushLine(sink, closed, h, join, cap, miterLimit);
+            return;
+        }
+
+        // A move alone, a pattern too fine to see, or a scale that is not one: stroke it whole.
+        float period = dash.Length * scale;
+        if (_count < 2 && !closed || !(period >= 0.25f) || !float.IsFinite(period))
+        {
+            FlushLine(sink, closed, h, join, cap, miterLimit);
+            return;
+        }
+
+        int count = _count;
+        if (closed && count > 1)
+            count++;
+        if (_source.Length < 2 * count)
+        {
+            Array.Resize(ref _source, Math.Max(2 * count, _source.Length * 2));
+            Array.Resize(ref _sourceSmooth, _source.Length / 2);
+        }
+
+        Array.Copy(_line, _source, 2 * _count);
+        Array.Copy(_smooth, _sourceSmooth, _count);
+        if (count > _count)
+        {
+            _source[2 * _count] = _source[0];
+            _source[2 * _count + 1] = _source[1];
+            _sourceSmooth[_count] = false;
+        }
+
+        if (count < 2)
+        {
+            FlushLine(sink, closed, h, join, cap, miterLimit);
+            return;
+        }
+
+        // Where the pattern stands at the start: the offset, taken modulo the period, is how far into it we are.
+        ReadOnlySpan<float> intervals = dash.Intervals;
+        float phase = dash.Offset * scale % period;
+        if (phase < 0)
+            phase += period;
+        int index = 0;
+        while (phase > intervals[index] * scale)
+        {
+            phase -= intervals[index] * scale;
+            if (++index == intervals.Length)
+            {
+                index = 0; // Rounding left the phase past the last interval.
+                phase = 0;
+            }
+        }
+
+        float remaining = intervals[index] * scale - phase; // What is left of the current interval.
+        bool on = (index & 1) == 0;
+        _count = 0;
+        _hadSegment = false;
+        if (on)
+        {
+            Add(_source[0], _source[1], false);
+            _hadSegment = true;
+        }
+
+        for (int i = 1; i < count; i++)
+        {
+            float x0 = _source[2 * i - 2], y0 = _source[2 * i - 1], x1 = _source[2 * i], y1 = _source[2 * i + 1];
+            float dx = x1 - x0, dy = y1 - y0;
+            float length = MathF.Sqrt(dx * dx + dy * dy);
+            float along = 0;
+            while (length - along > remaining)
+            {
+                along += remaining;
+                float t = along / length;
+                float px = x0 + dx * t, py = y0 + dy * t;
+                if (on)
+                {
+                    Add(px, py, false);
+                    FlushLine(sink, false, h, join, cap, miterLimit);
+                }
+                else
+                {
+                    _count = 0;
+                    Add(px, py, false);
+                    _hadSegment = true;
+                }
+
+                on = !on;
+                index = (index + 1) % intervals.Length;
+                remaining = intervals[index] * scale;
+            }
+
+            remaining -= length - along;
+            if (on)
+                Add(x1, y1, _sourceSmooth[i]);
+        }
+
+        if (on)
+            FlushLine(sink, false, h, join, cap, miterLimit);
+        _count = 0;
+        _hadSegment = false;
+    }
+
+    /// <summary>Strokes the subpath gathered so far as it is and starts the next one where it ended.</summary>
+    private void FlushLine(IOutlineSink sink, bool closed, float h, StrokeJoin join, StrokeCap cap, float miterLimit)
     {
         int n = _count;
         if (n == 0)
@@ -507,7 +619,7 @@ internal sealed class PathStroker : IPathStroker
 internal interface IPathStroker
 {
     /// <summary>See <see cref="PathStroker.Stroke"/>.</summary>
-    void Stroke(IOutlineSink sink, ReadOnlySpan<byte> verbs, ReadOnlySpan<float> coordinates, in OutlineTransform transform, float halfWidth, StrokeJoin join, StrokeCap cap, float miterLimit);
+    void Stroke(IOutlineSink sink, ReadOnlySpan<byte> verbs, ReadOnlySpan<float> coordinates, in OutlineTransform transform, float halfWidth, StrokeJoin join, StrokeCap cap, float miterLimit, DashPattern? dash = null);
 }
 
 /// <summary>The shape of a stroke where two of its lines or curves meet at an angle (SVG <c>stroke-linejoin</c>).</summary>
@@ -536,8 +648,8 @@ public enum StrokeCap : byte
     Square,
 }
 
-/// <summary>How a path is stroked: its width (zero for a fill), join, cap and miter limit.</summary>
-internal readonly struct StrokeStyle(float width, StrokeJoin join, StrokeCap cap, float miterLimit) : IEquatable<StrokeStyle>
+/// <summary>How a path is stroked: its width (zero for a fill), join, cap, miter limit and dashes.</summary>
+internal readonly struct StrokeStyle(float width, StrokeJoin join, StrokeCap cap, float miterLimit, DashPattern? dash = null) : IEquatable<StrokeStyle>
 {
     public float Width { get; } = width;
 
@@ -547,10 +659,12 @@ internal readonly struct StrokeStyle(float width, StrokeJoin join, StrokeCap cap
 
     public float MiterLimit { get; } = miterLimit;
 
+    public DashPattern? Dash { get; } = dash is { IsSolid: true } ? null : dash;
+
     public bool Equals(StrokeStyle other) =>
-        Width.Equals(other.Width) && Join == other.Join && Cap == other.Cap && MiterLimit.Equals(other.MiterLimit);
+        Width.Equals(other.Width) && Join == other.Join && Cap == other.Cap && MiterLimit.Equals(other.MiterLimit) && Equals(Dash, other.Dash);
 
     public override bool Equals(object? obj) => obj is StrokeStyle other && Equals(other);
 
-    public override int GetHashCode() => HashCode.Combine(Width, (int)Join | ((int)Cap << 8), MiterLimit);
+    public override int GetHashCode() => HashCode.Combine(Width, (int)Join | ((int)Cap << 8), MiterLimit, Dash);
 }

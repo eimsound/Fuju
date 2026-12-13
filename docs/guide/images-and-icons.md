@@ -356,7 +356,7 @@ public sealed partial class Sparkline : Component
 <!-- endsnippet -->
 
 - **What it draws.** `FillRect`, `FillRoundedRect`, `DrawRect` (fill and border), `DrawLine`, `StrokePolyline`,
-  `FillCircle`; any shape with `NewPath()` and `FillPath` or `StrokePath` (joins and caps as in SVG); a `VectorPath`;
+  `FillCircle`; any shape with `NewPath()` and `FillPath` or `StrokePath` (joins, caps and a `DashPattern`, as in SVG); a `VectorPath`;
   one line of text with `DrawText` and `MeasureText`, in the font the node inherits; a `Bitmap` with `DrawImage`; and
   `PushClip`/`PopClip` (rectangles, rounded rectangles, `VectorPath`, `PathBuilder` or `IShape`) and
   `PushLayer`/`PopLayer` for clipping and group opacity.

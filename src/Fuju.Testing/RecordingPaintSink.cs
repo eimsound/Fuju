@@ -355,6 +355,7 @@ public sealed class RecordingPaintSink : IPaintSink
             ByteC = (byte)brush.StrokeJoin,
             ByteD = (byte)brush.StrokeCap,
             Hash = HashPath(path, brush),
+            Dash = brush.Dash,
         });
     }
 
@@ -485,7 +486,7 @@ public sealed class RecordingPaintSink : IPaintSink
                 !a.FloatA.Equals(b.FloatA) || !a.FloatB.Equals(b.FloatB) || !a.FloatC.Equals(b.FloatC) || !a.FloatD.Equals(b.FloatD) ||
                 a.IntA != b.IntA || a.IntB != b.IntB || a.IntC != b.IntC || a.ByteA != b.ByteA || a.ByteB != b.ByteB ||
                 a.ByteC != b.ByteC || a.ByteD != b.ByteD || a.Flag != b.Flag || a.FlagB != b.FlagB || a.Hash != b.Hash ||
-                !Equals(a.Features, b.Features) || a.Stroke != b.Stroke)
+                !Equals(a.Features, b.Features) || a.Stroke != b.Stroke || !Equals(a.Dash, b.Dash))
                 return false;
         }
 
@@ -527,6 +528,7 @@ public sealed class RecordingPaintSink : IPaintSink
         hash.Add(brush.GradientEnd);
         hash.Add(brush.RadialTransform);
         hash.Add(brush.MiterLimit);
+        hash.Add(brush.Dash);
         return hash.ToHashCode();
     }
 
@@ -652,6 +654,7 @@ public sealed class RecordingPaintSink : IPaintSink
                           _ => "Solid",
                       })
                       .Append(" stroke=").Append(cmd.Flag ? Fmt(cmd.FloatC) : "0")
+                      .Append(cmd.Dash is { } dash ? " dash=" + string.Join(',', dash.Intervals.ToArray().Select(Fmt)) + "@" + Fmt(dash.Offset) : "")
                       .Append(" color=").Append(FormatColor(cmd.ColorA))
                       .Append(" opacity=").Append(Fmt(cmd.FloatD));
                     break;
@@ -759,6 +762,7 @@ public sealed class RecordingPaintSink : IPaintSink
         public FontFeatures? Features;
         public TextStroke Stroke;
         public Bitmap? Bitmap;
+        public DashPattern? Dash;
         public int Hash; // Of what is recorded only by its length: glyphs, path geometry, gradient stops, layer passes.
     }
 

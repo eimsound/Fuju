@@ -42,8 +42,6 @@ to come, each on every renderer (Metal, Direct3D 11, wgpu, WebGPU, WebGL 2, the 
     a camera cycles through a pool.
 - **Brushes**: gradients on rectangles, text and strokes; image and pattern brushes; two-point conical radial gradients
   with a focal point (SVG's `fx`/`fy`, Lottie's highlight) and sweep (conic) gradients.
-- **Stroke dashes**: dash arrays and an offset for stroked paths and borders, cut in the path's own units so that they
-  hold under any transform.
 - **Compositing**:
   - **Blend modes.** A layer composited by any of the 16 blend modes of W3C Compositing (those of After Effects and
     Lottie, including hue, saturation, colour and luminosity), reading the backdrop under it.

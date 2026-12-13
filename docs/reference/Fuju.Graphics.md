@@ -10,6 +10,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`BoxShadow`](#boxshadow) | A box shadow, as in CSS `box-shadow`. Lengths are in logical pixels. |
 | [`CanvasContext`](#canvascontext) | What a `Fuju.CanvasNode`'s callback draws with: shapes, paths, strokes, text and images in the node's content box, and the theme in effect at the node to resolve tokens with. Valid only during the callback. |
 | [`ClipRect`](#cliprect) | An entry of a scene's clip table: where the primitives that reference it are drawn (`ClipRect.Transform`), and what confines them (`ClipRect.Bounds`, a shape and the entries it chains to). |
+| [`DashPattern`](#dashpattern) | The lengths of the dashes and gaps along a stroke, as SVG's `stroke-dasharray` and `stroke-dashoffset` give them. Lengths are in the path's own units, so the dashes scale and turn with the path. |
 | [`DrawTransform`](#drawtransform) | An affine map from the device pixels a primitive was painted in to the pixels of the target it is drawn into: `target = (M11 · x + M21 · y + OffsetX, M12 · x + M22 · y + OffsetY)`, as `Graphics.AffineTransform`. The transform of a subtree shown otherwise than it was painted: turned, skewed, mirrored, or moved and scaled while it animates, so that what it painted is drawn transformed without being painted again. |
 | [`EffectPass`](#effectpass) | One step in a layer's 2D effect chain passed to `PaintContext.PushLayer`. |
 | [`EffectPassKind`](#effectpasskind) | The kind of step represented by an `Graphics.EffectPass`. |
@@ -261,8 +262,8 @@ None that is public or protected.
 - `void PushLayer(Rect bounds, CornerRadii cornerRadii, ReadOnlySpan<EffectPass> passes, ReadOnlySpan<Vector4> parameters = default, float opacity = 1f)`: Starts a shaped layer executing a 2D effect chain until the matching `CanvasContext.PopLayer`.
 - `void PushLayer(Rect bounds, CornerRadii cornerRadii, float opacity = 1f)`: Starts a shaped layer confined to a rounded rectangle and composited at `opacity`.
 - `void PushLayer(float opacity)`: Starts a group drawn offscreen and composited at an opacity until the matching `CanvasContext.PopLayer`, so that its overlapping shapes do not show through one another. Layers the callback leaves open are closed after it.
-- `void StrokePath(PathBuilder path, Color color, float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt)`: Strokes a shape built in a builder from `CanvasContext.NewPath`, in logical pixels.
-- `void StrokePath(VectorPath path, Color color, float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, Point origin = default, float scale = 1f)`: Strokes a path whose point (0, 0) is at `origin`; the width is in the path's units.
+- `void StrokePath(PathBuilder path, Color color, float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, DashPattern? dash = null)`: Strokes a shape built in a builder from `CanvasContext.NewPath`, in logical pixels; `dash` cuts the stroke into dashes.
+- `void StrokePath(VectorPath path, Color color, float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, Point origin = default, float scale = 1f, DashPattern? dash = null)`: Strokes a path whose point (0, 0) is at `origin`; the width and the `dash` lengths are in the path's units.
 - `void StrokePolyline(ReadOnlySpan<Point> points, Color color, float width = 1f, StrokeJoin join = StrokeJoin.Round, StrokeCap cap = StrokeCap.Round)`: Strokes the open line through a sequence of points, as a line chart draws its series.
 
 
@@ -284,6 +285,30 @@ An entry of a scene's clip table: where the primitives that reference it are dra
 **Properties**
 
 - `bool NeedsShape { get; }`: Whether the entry's shapes must be evaluated at each pixel: its shape is rounded, in another frame than the target's, or chained. Otherwise `ClipRect.Bounds` alone is the clip.
+
+
+## DashPattern
+
+`sealed class DashPattern : IEquatable<DashPattern>`
+
+The lengths of the dashes and gaps along a stroke, as SVG's `stroke-dasharray` and `stroke-dashoffset` give them. Lengths are in the path's own units, so the dashes scale and turn with the path.
+
+**Constructors**
+
+- `DashPattern(ReadOnlySpan<float> intervals, float offset = 0f)`: Makes a pattern, copying `intervals`.
+
+**Properties**
+
+- `ReadOnlySpan<float> Intervals { get; }`: The lengths of dash, gap, dash, gap and so on, an even number of them; empty when the pattern `DashPattern.IsSolid`.
+- `bool IsSolid { get; }`: Whether the pattern draws the stroke whole: it had no intervals, an invalid one, or they were all zero.
+- `float Length { get; }`: The length of one repeat of the pattern, in path units; zero when it `DashPattern.IsSolid`.
+- `float Offset { get; }`: How far into the pattern each subpath starts, in path units.
+
+**Methods**
+
+- `bool Equals(DashPattern? other)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
 
 
 ## DrawTransform
@@ -851,6 +876,7 @@ Describes how a `Graphics.PaintPath` is filled or stroked.
 
 - `AffineTransform RadialTransform { get; }`: For `PaintBrushKind.RadialGradient`, the map from the gradient's unit circle (centre `(0, 0)`, at offset 0; radius 1, at offset 1) to path units: the SVG `gradientTransform` of a `userSpaceOnUse` gradient.
 - `Color Color { get; }`: The colour for a `PaintBrushKind.Solid` brush.
+- `DashPattern? Dash { get; }`: The dashes the stroke is cut into, in path units, when `PaintBrush.IsStroke` is `true`; `null` for a solid stroke.
 - `PaintBrushKind Kind { get; }`: The paint kind.
 - `Point GradientEnd { get; }`: For `PaintBrushKind.LinearGradient`, the end point at offset 1 in path units.
 - `Point GradientStart { get; }`: For `PaintBrushKind.LinearGradient`, the start point at offset 0 in path units.
@@ -864,6 +890,7 @@ Describes how a `Graphics.PaintPath` is filled or stroked.
 
 **Methods**
 
+- `PaintBrush Dashed(DashPattern? dash)`: This brush with its stroke cut into dashes; it has no effect on a fill.
 - `PaintBrush Stroked(float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, float miterLimit = 4f)`: This brush's paint laid along a stroke instead of filling the shape.
 - `static PaintBrush LinearGradient(Point start, Point end, ReadOnlySpan<GradientStop> stops, float opacity = 1f)`: A fill with a linear gradient in path units (pad spread), for `PaintContext.DrawPath`: what a shape whose gradient changes every frame (an animation's) paints with, since it keeps the stops it is given rather than a copy.
 - `static PaintBrush RadialGradient(AffineTransform transform, ReadOnlySpan<GradientStop> stops, float opacity = 1f)`: A fill with a radial gradient whose unit circle (centre at offset 0, radius 1 at offset 1) `transform` maps into path units (pad spread): an elliptical or skewed gradient, or one whose focus is moved; see `PaintBrush.LinearGradient`.
@@ -945,8 +972,8 @@ None that is public or protected.
 - `void PushLayer(Rect bounds, CornerRadii cornerRadii, ReadOnlySpan<EffectPass> passes, ReadOnlySpan<Vector4> parameters = default, float opacity = 1f)`: Starts a layer with a multi-pass 2D effect chain confined to a rounded rectangle.
 - `void PushLayer(Rect bounds, CornerRadii cornerRadii, float opacity = 1f)`: Starts a layer confined to a rounded rectangle and composites it at `opacity`.
 - `void PushLayer(float opacity = 1f)`: Starts a layer: what is painted until `PaintContext.PopLayer` is drawn offscreen and composited back as one, at `opacity`. Overlapping content inside it does not show through itself, unlike content that is each made translucent on its own.
-- `void StrokePath(PathBuilder path, Point origin, float scale, Color color, float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, float miterLimit = 4f)`: Strokes the shape a builder holds now, as `PaintContext.StrokePath` strokes a path, without creating a `Fuju.VectorPath`; see `PaintContext.FillPath`.
-- `void StrokePath(VectorPath path, Point origin, float scale, Color color, float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, float miterLimit = 4f)`: Strokes a path with one colour, as SVG's `stroke` does.
+- `void StrokePath(PathBuilder path, Point origin, float scale, Color color, float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, float miterLimit = 4f, DashPattern? dash = null)`: Strokes the shape a builder holds now, as `PaintContext.StrokePath` strokes a path, without creating a `Fuju.VectorPath`; see `PaintContext.FillPath`.
+- `void StrokePath(VectorPath path, Point origin, float scale, Color color, float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, float miterLimit = 4f, DashPattern? dash = null)`: Strokes a path with one colour, as SVG's `stroke` does.
 
 
 ## PaintContext.TransformState

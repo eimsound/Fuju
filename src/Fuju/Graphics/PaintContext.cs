@@ -812,19 +812,20 @@ public sealed partial class PaintContext
     /// <param name="join">The shape of corners; SVG's default is <see cref="StrokeJoin.Miter"/>.</param>
     /// <param name="cap">The shape of open ends; SVG's default is <see cref="StrokeCap.Butt"/>.</param>
     /// <param name="miterLimit">The largest ratio of a miter's length to the stroke width before it is bevelled, as SVG's <c>stroke-miterlimit</c>; at least one.</param>
+    /// <param name="dash">The dashes to cut the stroke into, in path units, or <see langword="null"/> for a solid stroke.</param>
     /// <remarks>
     /// The stroke is turned into a fill outline on the CPU and drawn as <see cref="FillPath(VectorPath, Point, float, Color)"/>
     /// draws a path; the outline is always filled with the non-zero rule.
     /// </remarks>
     public void StrokePath(VectorPath path, Point origin, float scale, Color color, float width,
-        StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, float miterLimit = 4)
+        StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, float miterLimit = 4, DashPattern? dash = null)
     {
         ArgumentNullException.ThrowIfNull(path);
         if (!(width > 0))
             return;
         if (SceneRendering.IsSupported && _sink is null)
             _stroker ??= new PathStroker();
-        DrawPath(path, origin, scale, color, new StrokeStyle(width, join, cap, MathF.Max(1, miterLimit)), float.NaN, snap: false);
+        DrawPath(path, origin, scale, color, new StrokeStyle(width, join, cap, MathF.Max(1, miterLimit), dash), float.NaN, snap: false);
     }
 
     /// <summary>
@@ -847,7 +848,7 @@ public sealed partial class PaintContext
     }
 
     /// <summary>
-    /// Strokes the shape a builder holds now, as <see cref="StrokePath(VectorPath, Point, float, Color, float, StrokeJoin, StrokeCap, float)"/>
+    /// Strokes the shape a builder holds now, as <see cref="StrokePath(VectorPath, Point, float, Color, float, StrokeJoin, StrokeCap, float, DashPattern)"/>
     /// strokes a path, without creating a <see cref="VectorPath"/>; see <see cref="FillPath(PathBuilder, Point, float, Color)"/>.
     /// </summary>
     /// <param name="path">The builder.</param>
@@ -858,21 +859,22 @@ public sealed partial class PaintContext
     /// <param name="join">The shape of corners.</param>
     /// <param name="cap">The shape of open ends.</param>
     /// <param name="miterLimit">The miter limit; at least one.</param>
+    /// <param name="dash">The dashes to cut the stroke into, in path units, or <see langword="null"/> for a solid stroke.</param>
     public void StrokePath(PathBuilder path, Point origin, float scale, Color color, float width,
-        StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, float miterLimit = 4)
+        StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, float miterLimit = 4, DashPattern? dash = null)
     {
         ArgumentNullException.ThrowIfNull(path);
         if (!(width > 0))
             return;
         if (SceneRendering.IsSupported && _sink is null)
             _stroker ??= new PathStroker();
-        DrawPath(path, origin, scale, color, new StrokeStyle(width, join, cap, MathF.Max(1, miterLimit)), snap: false);
+        DrawPath(path, origin, scale, color, new StrokeStyle(width, join, cap, MathF.Max(1, miterLimit), dash), snap: false);
     }
 
     /// <summary>
     /// Fills or strokes what a builder holds (see <see cref="FillPath(PathBuilder, Point, float, Color)"/>); with
     /// <paramref name="snap"/>, the origin is rounded to a whole device pixel, as an icon's is. A stroke needs the
-    /// stroker installed first (<see cref="StrokePath(PathBuilder, Point, float, Color, float, StrokeJoin, StrokeCap, float)"/> does it).
+    /// stroker installed first (<see cref="StrokePath(PathBuilder, Point, float, Color, float, StrokeJoin, StrokeCap, float, DashPattern)"/> does it).
     /// </summary>
     internal void DrawPath(PathBuilder path, Point origin, float scale, Color color, in StrokeStyle stroke, bool snap) =>
         DrawPath(path, origin, scale, color, stroke, snap, default);
@@ -916,7 +918,7 @@ public sealed partial class PaintContext
                 scale,
                 float.NaN);
             PaintBrush brush = stroke.Width > 0
-                ? PaintBrush.SolidStroke(color, stroke.Width, stroke.Join, stroke.Cap, stroke.MiterLimit)
+                ? PaintBrush.SolidStroke(color, stroke.Width, stroke.Join, stroke.Cap, stroke.MiterLimit, stroke.Dash)
                 : PaintBrush.SolidFill(color);
             sink.DrawPath(in paintPath, in brush);
             return;
@@ -950,7 +952,7 @@ public sealed partial class PaintContext
         ArgumentNullException.ThrowIfNull(path);
         if (brush.IsStroke && !(brush.StrokeWidth > 0))
             return;
-        var stroke = brush.IsStroke ? new StrokeStyle(brush.StrokeWidth, brush.StrokeJoin, brush.StrokeCap, brush.MiterLimit) : default;
+        var stroke = brush.IsStroke ? new StrokeStyle(brush.StrokeWidth, brush.StrokeJoin, brush.StrokeCap, brush.MiterLimit, brush.Dash) : default;
         if (brush.Kind == PaintBrushKind.Solid)
         {
             if (stroke.Width > 0 && SceneRendering.IsSupported && _sink is null)
@@ -1044,7 +1046,7 @@ public sealed partial class PaintContext
                 scale,
                 mirrorAxis);
             PaintBrush brush = stroke.Width > 0
-                ? PaintBrush.SolidStroke(color, stroke.Width, stroke.Join, stroke.Cap, stroke.MiterLimit)
+                ? PaintBrush.SolidStroke(color, stroke.Width, stroke.Join, stroke.Cap, stroke.MiterLimit, stroke.Dash)
                 : PaintBrush.SolidFill(color);
             sink.DrawPath(in paintPath, in brush);
             return;
@@ -1104,7 +1106,7 @@ public sealed partial class PaintContext
         if (stroke.Width > 0)
         {
             _stroker!.Stroke(triangles, verbs, coordinates, new OutlineTransform(mirrored ? -s : s, 0, 0, s, 0, 0),
-                stroke.Width * s / 2, stroke.Join, stroke.Cap, stroke.MiterLimit);
+                stroke.Width * s / 2, stroke.Join, stroke.Cap, stroke.MiterLimit, stroke.Dash);
             return;
         }
 

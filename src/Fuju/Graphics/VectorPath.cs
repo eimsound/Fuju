@@ -15,7 +15,7 @@ public enum FillRule : byte
 
 /// <summary>
 /// An immutable vector shape: contours of straight lines and quadratic and cubic Bézier curves, filled with
-/// <see cref="Graphics.PaintContext.FillPath(VectorPath, Point, float, Color)"/> or stroked with <see cref="Graphics.PaintContext.StrokePath(VectorPath, Point, float, Color, float, Graphics.StrokeJoin, Graphics.StrokeCap, float)"/> and drawn by
+/// <see cref="Graphics.PaintContext.FillPath(VectorPath, Point, float, Color)"/> or stroked with <see cref="Graphics.PaintContext.StrokePath(VectorPath, Point, float, Color, float, Graphics.StrokeJoin, Graphics.StrokeCap, float, Graphics.DashPattern)"/> and drawn by
 /// <c>UI.Icon</c>. Built with a <see cref="PathBuilder"/> or parsed from SVG path data with <see cref="Parse"/>.
 /// </summary>
 /// <remarks>

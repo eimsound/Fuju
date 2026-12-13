@@ -339,7 +339,8 @@ public readonly ref struct PaintBrush
         float strokeWidth,
         StrokeJoin strokeJoin,
         StrokeCap strokeCap,
-        float miterLimit)
+        float miterLimit,
+        DashPattern? dash = null)
     {
         Kind = kind;
         Color = color;
@@ -353,15 +354,16 @@ public readonly ref struct PaintBrush
         StrokeJoin = strokeJoin;
         StrokeCap = strokeCap;
         MiterLimit = miterLimit;
+        Dash = dash is { IsSolid: true } ? null : dash;
     }
 
     internal static PaintBrush SolidFill(Color color, float opacity = 1f) =>
         new(PaintBrushKind.Solid, color, opacity, default, default, default, default,
             isStroke: false, 0, default, default, 0);
 
-    internal static PaintBrush SolidStroke(Color color, float width, StrokeJoin join, StrokeCap cap, float miterLimit) =>
+    internal static PaintBrush SolidStroke(Color color, float width, StrokeJoin join, StrokeCap cap, float miterLimit, DashPattern? dash) =>
         new(PaintBrushKind.Solid, color, 1f, default, default, default, default,
-            isStroke: true, width, join, cap, miterLimit);
+            isStroke: true, width, join, cap, miterLimit, dash);
 
     /// <summary>A fill with one colour.</summary>
     /// <param name="color">The colour.</param>
@@ -433,7 +435,13 @@ public readonly ref struct PaintBrush
     /// <param name="miterLimit">The miter limit; at least one.</param>
     public PaintBrush Stroked(float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, float miterLimit = 4) =>
         new(Kind, Color, Opacity, Stops, GradientStart, GradientEnd, RadialTransform,
-            isStroke: true, float.IsFinite(width) ? width : 0, join, cap, MathF.Max(1, miterLimit));
+            isStroke: true, float.IsFinite(width) ? width : 0, join, cap, MathF.Max(1, miterLimit), Dash);
+
+    /// <summary>This brush with its stroke cut into dashes; it has no effect on a fill.</summary>
+    /// <param name="dash">The dashes, in path units, or <see langword="null"/> for a solid stroke.</param>
+    public PaintBrush Dashed(DashPattern? dash) =>
+        new(Kind, Color, Opacity, Stops, GradientStart, GradientEnd, RadialTransform,
+            IsStroke, StrokeWidth, StrokeJoin, StrokeCap, MiterLimit, dash);
 
     private static void CheckFinite(float value, string name)
     {
@@ -493,6 +501,9 @@ public readonly ref struct PaintBrush
 
     /// <summary>The miter limit ratio when <see cref="IsStroke"/> is <see langword="true"/>.</summary>
     public float MiterLimit { get; }
+
+    /// <summary>The dashes the stroke is cut into, in path units, when <see cref="IsStroke"/> is <see langword="true"/>; <see langword="null"/> for a solid stroke.</summary>
+    public DashPattern? Dash { get; }
 }
 
 /// <summary>Describes an isolated compositing layer passed to <see cref="IPaintSink.PushLayer"/>.</summary>
