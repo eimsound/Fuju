@@ -578,7 +578,7 @@ public sealed unsafe partial class SignatureTests
             "viewDidChangeBackingProperties", "mouseDown:", "mouseUp:", "rightMouseDown:", "rightMouseUp:",
             "otherMouseDown:", "otherMouseUp:", "mouseMoved:", "mouseDragged:", "rightMouseDragged:",
             "otherMouseDragged:", "mouseExited:", "acceptsFirstResponder", "keyDown:", "keyUp:", "flagsChanged:",
-            "scrollWheel:", "magnifyWithEvent:", "cursorUpdate:", "accessibilityChildren", "accessibilityFocusedUIElement",
+            "scrollWheel:", "magnifyWithEvent:", "rotateWithEvent:", "cursorUpdate:", "accessibilityChildren", "accessibilityFocusedUIElement",
             "accessibilityHitTest:",
         })
         {

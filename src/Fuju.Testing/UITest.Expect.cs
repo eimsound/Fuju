@@ -98,8 +98,8 @@ public sealed partial class UITest
     /// <summary>Swipes a finger from the node with a test identifier, as <see cref="Swipe(Node, float, float, int)"/> does.</summary>
     public void Swipe(string testId, float deltaX, float deltaY) => Swipe(FindByTestId(testId), deltaX, deltaY);
 
-    /// <summary>Pinches over the node with a test identifier, as <see cref="Pinch(Node, float, float, int)"/> does.</summary>
-    public void Pinch(string testId, float scale) => Pinch(FindByTestId(testId), scale);
+    /// <summary>Pinches over the node with a test identifier, as <see cref="Pinch(Node, float, float, int, float)"/> does.</summary>
+    public void Pinch(string testId, float scale, float rotation = 0) => Pinch(FindByTestId(testId), scale, rotation: rotation);
 
     /// <summary>Moves focus to the node with a test identifier, as <see cref="Focus(Node)"/> does.</summary>
     /// <returns>Whether the node took focus.</returns>

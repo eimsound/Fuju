@@ -113,7 +113,7 @@ A test names nodes by `.TestId("...")`. Add identifiers to the application's UI 
 | An expander, tree item or combo box open or closed | `ui.Expand("id")`, `ui.Collapse("id")` |
 | Keyboard | `ui.Focus("id")`, `ui.Type(text)`, `ui.Press(Key.Enter)`, `ui.PressShortcut('s')`, `ui.Tab()` |
 | A drag, a scroll | `ui.Drag(from, to)`, `ui.Scroll(node, dx, dy)` |
-| A finger: a tap, a double tap, a press and hold, a swipe, a pinch | `ui.Tap("id")`, `DoubleTap`, `LongPress`, `ui.Swipe("id", dx, dy)`, `ui.Pinch("id", scale)`; raw touches with their own ids are `ui.Window.TouchDown(point, id)`, `TouchMove`, `TouchUp`, `TouchCancel` |
+| A finger: a tap, a double tap, a press and hold, a swipe, a pinch | `ui.Tap("id")`, `DoubleTap`, `LongPress`, `ui.Swipe("id", dx, dy)`, `ui.Pinch("id", scale)` (and `rotation:`, radians clockwise); raw touches with their own ids are `ui.Window.TouchDown(point, id)`, `TouchMove`, `TouchUp`, `TouchCancel` |
 
 The intent calls (`Fill`, `Check`, `Uncheck`, `Select`, `SetValue`, `Expand`, `Collapse`) do nothing when the control
 is so already and fail when it is not so afterwards. Each call takes a node where it takes an identifier. A node

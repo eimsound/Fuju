@@ -253,6 +253,14 @@ internal sealed unsafe class WebPopup : IPlatformPopup, IWebSurface, IWebPopupOw
         _events.OnScroll(scroll);
     }
 
+    public void DeliverPinch(in PinchEvent pinchEvent)
+    {
+        if (_closed)
+            return;
+        _pointer = pinchEvent.Position;
+        _events.OnPinch(pinchEvent);
+    }
+
     public void DeliverContext(bool restored)
     {
         if (_closed || _renderer is not WebGlRenderer gl)

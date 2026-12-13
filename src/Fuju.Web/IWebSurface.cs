@@ -22,6 +22,8 @@ internal interface IWebSurface
 
     void DeliverWheel(double x, double y, double deltaX, double deltaY, int deltaMode, bool notched, int modifiers);
 
+    void DeliverPinch(in PinchEvent pinchEvent);
+
     void DeliverContext(bool restored);
 
     void DeliverCloseRequested();

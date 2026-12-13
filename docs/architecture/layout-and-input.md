@@ -253,10 +253,13 @@ finger's pull past an edge shows the content beyond it, where the platform shows
   that lands while the first is down belongs, with the first, to the nearest node around both that takes a pinch
   (`.OnPinch`, a `ScrollViewNode` whose zoom is enabled, which zooms about the point between the fingers and pans as it
   moves): the first finger's press, long press and pan end, and no other node sees the fingers until they lift. The
-  pinch starts, its scale counting from there, once the distance between the fingers has changed by more than twice
-  the touch slop (Android's `ScaleGestureDetector`; UIKit gives no figure); Android's least span for a pinch, 27 mm, is
-  not applied. A trackpad's
-  pinch, as the platform reports it (`IWindowEvents.OnPinch`), goes to the nearest taker under the pointer. Tests:
+  pinch starts, its scale and its rotation counting from there, once the distance between the fingers has changed by
+  more than twice the touch slop (Android's `ScaleGestureDetector`; UIKit gives no figure), or the fingers have turned
+  round each other by an arc as long (Fuju's own rule); Android's least span for a pinch, 27 mm, is not applied. The
+  rotation is the turn of the line between the fingers, in radians clockwise, added up move by move so that it goes on
+  past half a turn. A trackpad's pinch and rotation, as the platform reports them as one (`IWindowEvents.OnPinch`:
+  macOS' magnify and rotate, UIKit's pinch and rotation recognizers, Wayland's pinch, Safari's gesture events), go to
+  the nearest taker under the pointer. Tests:
   `tests/Fuju.Tests/Input/PinchTests.cs`.
 - **Keys.** The focused scroller, and one an unhandled key bubbles to, handles the arrows (`LineStep`), Page Up/Down and
   Space (seven eighths of the viewport) and Home/End, without Control, Alt or Meta; a key that cannot move it is left

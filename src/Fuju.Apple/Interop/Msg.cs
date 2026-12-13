@@ -296,6 +296,11 @@ internal static unsafe partial class Msg
     internal static double Double(nint self, nint sel) =>
         ((delegate* unmanaged<nint, nint, double>)s_send)(self, sel);
 
+    /// <summary><c>float (void)</c> — <c>f@:</c>.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static float Float(nint self, nint sel) =>
+        ((delegate* unmanaged<nint, nint, float>)s_send)(self, sel);
+
     /// <summary><c>CGRect (void)</c> — <c>{CGRect=…}@:</c>.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static CGRect Rect(nint self, nint sel) =>

@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using Fuju.Imaging;
+using Fuju.Input;
 using Fuju.Platform;
 using Fuju.Theming;
 using Fuju.Typography;
@@ -739,6 +740,7 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
         callbacks[Browser.Callbacks.State] = (delegate* unmanaged<int, int, void>)&OnState;
         callbacks[Browser.Callbacks.File] = (delegate* unmanaged<int, int, int, double, int, void>)&OnFile;
         callbacks[Browser.Callbacks.Lifecycle] = (delegate* unmanaged<int, int, void>)&OnLifecycle;
+        callbacks[Browser.Callbacks.Pinch] = (delegate* unmanaged<int, int, double, double, double, double, void>)&OnPinch;
         _page = Browser.fuju_web_init(callbacks, Browser.Callbacks.Count, _scratch, _scratchChars);
         _pageHidden = (_page & Browser.PageFlags.Hidden) != 0;
         _clipboard = new WebClipboard(this);
@@ -867,6 +869,26 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
         try
         {
             Surface(id)?.DeliverWheel(x, y, deltaX, deltaY, deltaMode, notched != 0, modifiers);
+        }
+        catch (Exception e)
+        {
+            ReportCallbackError(e);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void OnPinch(int id, int phase, double x, double y, double scale, double rotation)
+    {
+        try
+        {
+            var at = new Point((float)x, (float)y);
+            PinchEvent pinchEvent = phase switch
+            {
+                0 => new PinchEvent(PinchPhase.Started, at, 1),
+                1 => new PinchEvent(PinchPhase.Changed, at, (float)scale, (float)(rotation * (Math.PI / 180))),
+                _ => new PinchEvent(PinchPhase.Ended, at, (float)scale, (float)(rotation * (Math.PI / 180))),
+            };
+            Surface(id)?.DeliverPinch(pinchEvent);
         }
         catch (Exception e)
         {

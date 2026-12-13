@@ -3,9 +3,10 @@ using Fuju.Input;
 namespace Fuju.Platform;
 
 /// <summary>
-/// A trackpad's pinch, as the system recognises it (macOS' magnify gesture, a pinch on an iPad's trackpad, Wayland's
-/// pointer gestures). A touch screen's fingers are not reported this way: they arrive as
-/// pointer events, and the core recognises their pinch itself.
+/// A trackpad's pinch or rotation, as the system recognises it (macOS' magnify and rotate gestures, a pinch or rotation
+/// on an iPad's trackpad, Wayland's pointer gestures, Safari's gesture events). A touch screen's fingers are not reported
+/// this way: they arrive as pointer events, and the core recognises their pinch itself. A system that recognises the
+/// pinch and the rotation as two gestures reports them as one: it starts with the first and ends with the last.
 /// </summary>
 public readonly struct PinchEvent : IEquatable<PinchEvent>
 {
@@ -16,11 +17,16 @@ public readonly struct PinchEvent : IEquatable<PinchEvent>
     /// The magnification since the pinch began: 1 at the start, above 1 as the fingers spread. A system that reports
     /// steps (macOS' <c>magnification</c>) adds them up.
     /// </param>
-    public PinchEvent(PinchPhase Phase, Point Position, float Scale)
+    /// <param name="Rotation">
+    /// How far the fingers have turned since the pinch began, in radians, clockwise on the screen: 0 at the start. A system
+    /// that reports steps (macOS' <c>rotation</c>, Wayland's) adds them up.
+    /// </param>
+    public PinchEvent(PinchPhase Phase, Point Position, float Scale, float Rotation = 0)
     {
         this.Phase = Phase;
         this.Position = Position;
         this.Scale = Scale;
+        this.Rotation = Rotation;
     }
 
     /// <summary>Where the pinch is.</summary>
@@ -32,14 +38,18 @@ public readonly struct PinchEvent : IEquatable<PinchEvent>
     /// <summary>The magnification since the pinch began: 1 at the start, above 1 as the fingers spread.</summary>
     public float Scale { get; init; }
 
+    /// <summary>How far the fingers have turned since the pinch began, in radians, clockwise on the screen.</summary>
+    public float Rotation { get; init; }
+
     /// <inheritdoc/>
-    public bool Equals(PinchEvent other) => Phase == other.Phase && Position.Equals(other.Position) && Scale.Equals(other.Scale);
+    public bool Equals(PinchEvent other) =>
+        Phase == other.Phase && Position.Equals(other.Position) && Scale.Equals(other.Scale) && Rotation.Equals(other.Rotation);
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is PinchEvent other && Equals(other);
 
     /// <inheritdoc/>
-    public override int GetHashCode() => HashCode.Combine((int)Phase, Position, Scale);
+    public override int GetHashCode() => HashCode.Combine((int)Phase, Position, Scale, Rotation);
 
     /// <summary>Whether two events are equal.</summary>
     public static bool operator ==(PinchEvent left, PinchEvent right) => left.Equals(right);

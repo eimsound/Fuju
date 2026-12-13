@@ -248,7 +248,7 @@ your own gets the same mouse, keyboard, focus and accessibility handling:
 | `.Draggable(e => ..., threshold)` | reports a pointer drag, with its phase and distance; with `axis:`, only a drag along that axis, leaving a finger moving across it to the scroll view around (a flip view, a list item's swipe, a slider), and with `pointers:`, only from those kinds of pointer (`DragPointers.HeldTouch`: a finger only once held still, as tabs are lifted) |
 | `.OnDoubleClick(action)` | a double click with the primary button, by the system's double-click speed |
 | `.OnPointerPressed(e => ...)`, `.OnPointerMoved`, `.OnPointerReleased`, `.OnPointerCanceled` | every press, move and release over the node, any button, and a pointer the system took away |
-| `.OnPinch(e => ...)` | two fingers pinching over the node, or a trackpad's pinch: the scale since it started and the point between the fingers |
+| `.OnPinch(e => ...)` | two fingers pinching over the node, or a trackpad's pinch: the scale and the turn (radians, clockwise) since it started and the point between the fingers |
 | `.TabStop(false)` | keeps a focusable node out of `Tab` order |
 | `.InteractionStateFrom(node)` | a part that shows another node's hover, press and focus |
 

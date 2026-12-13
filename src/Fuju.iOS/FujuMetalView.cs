@@ -37,13 +37,20 @@ internal sealed partial class FujuMetalView : UIView
         };
         AddGestureRecognizer(panScroll);
 
-        // A trackpad's pinch. Fingers on the screen are not this recognizer's: the core recognises their pinch from
-        // the touches themselves.
+        // A trackpad's pinch and rotation, recognised together. Fingers on the screen are not these recognizers': the
+        // core recognises their pinch from the touches themselves.
         var pinch = new UIPinchGestureRecognizer(OnPinchGesture)
         {
             AllowedTouchTypes = [new NSNumber((long)UITouchType.IndirectPointer)],
+            ShouldRecognizeSimultaneously = static (_, other) => other is UIRotationGestureRecognizer,
         };
         AddGestureRecognizer(pinch);
+        var rotation = new UIRotationGestureRecognizer(OnRotationGesture)
+        {
+            AllowedTouchTypes = [new NSNumber((long)UITouchType.IndirectPointer)],
+            ShouldRecognizeSimultaneously = static (_, other) => other is UIPinchGestureRecognizer,
+        };
+        AddGestureRecognizer(rotation);
     }
 
     [Export("layerClass")]
@@ -129,7 +136,10 @@ internal sealed partial class FujuMetalView : UIView
     }
 
     private void OnPinchGesture(UIPinchGestureRecognizer recognizer) =>
-        _window?.OnPinch(recognizer.State, recognizer.LocationInView(this), (float)recognizer.Scale);
+        _window?.OnPinch(recognizer.State, recognizer.LocationInView(this), rotate: false, (float)recognizer.Scale);
+
+    private void OnRotationGesture(UIRotationGestureRecognizer recognizer) =>
+        _window?.OnPinch(recognizer.State, recognizer.LocationInView(this), rotate: true, (float)recognizer.Rotation);
 
     private void OnScrollGesture(UIPanGestureRecognizer recognizer)
     {

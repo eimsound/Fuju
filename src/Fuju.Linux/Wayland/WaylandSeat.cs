@@ -50,6 +50,7 @@ internal sealed unsafe partial class WaylandSeat : WaylandListener, IDisposable
     private nint _pinch;
     private WaylandWindow? _pinchWindow;
     private float _pinchScale = 1;
+    private float _pinchRotation;
     private WaylandCursor? _cursor;
     private WaylandTextInput? _textInput;
     private WaylandClipboard? _clipboard;
@@ -296,14 +297,19 @@ internal sealed unsafe partial class WaylandSeat : WaylandListener, IDisposable
                 // On the surface under the pointer, which the pinch is centred on; a decoration's surface takes none.
                 _pinchWindow = _display.WindowOf(args[2].O) is { } window && window.IsContentSurface(args[2].O) ? window : null;
                 _pinchScale = 1;
+                _pinchRotation = 0;
                 _pinchWindow?.ReportPinch(new PinchEvent(PinchPhase.Started, _pointerPosition, 1));
                 return;
             case ZwpPointerGesturePinchV1.Events.Update:
                 _pinchScale = (float)WaylandClient.FromFixed(args[3].I); // Since the begin, as the core's scale is.
-                _pinchWindow?.ReportPinch(new PinchEvent(PinchPhase.Changed, _pointerPosition, _pinchScale));
+                // Degrees clockwise since the last update (Source: pointer-gestures-unstable-v1.xml, the update event's
+                // rotation); the core's is in radians since the begin.
+                _pinchRotation += (float)WaylandClient.FromFixed(args[4].I) * (MathF.PI / 180);
+                _pinchWindow?.ReportPinch(new PinchEvent(PinchPhase.Changed, _pointerPosition, _pinchScale, _pinchRotation));
                 return;
             case ZwpPointerGesturePinchV1.Events.End:
-                _pinchWindow?.ReportPinch(new PinchEvent(args[2].I != 0 ? PinchPhase.Cancelled : PinchPhase.Ended, _pointerPosition, _pinchScale));
+                _pinchWindow?.ReportPinch(new PinchEvent(args[2].I != 0 ? PinchPhase.Cancelled : PinchPhase.Ended, _pointerPosition, _pinchScale,
+                    _pinchRotation));
                 _pinchWindow = null;
                 return;
         }

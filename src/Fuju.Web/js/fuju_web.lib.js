@@ -60,7 +60,7 @@ addToLibrary({
     // Callback slots; the order matches Browser.Callbacks in C#.
     FRAME: 0, RESIZE: 1, POINTER: 2, WHEEL: 3, KEY: 4, TEXT: 5, FOCUS: 6, CLIPBOARD: 7, POSTED: 8,
     CONTEXT: 9, SCRATCH: 10, APPEARANCE: 11, FETCH: 12, IMAGE: 13, CLOSE_REQUESTED: 14,
-    SAFE_AREA: 15, ACCESSIBILITY: 16, STATE: 17, FILE: 18, LIFECYCLE: 19,
+    SAFE_AREA: 15, ACCESSIBILITY: 16, STATE: 17, FILE: 18, LIFECYCLE: 19, PINCH: 20,
 
     call(slot, ...args) {
       return FujuWeb.callbacks[slot](...args);
@@ -521,21 +521,32 @@ addToLibrary({
         if (e.pointerType === 'touch') w.fingers = Math.max(0, (w.fingers || 0) - 1);
         FujuWeb.pointer(w, e, FujuWeb.CANCEL, 0, 0);
       });
-      // Safari's pinch on a trackpad comes as its gesture events, where other browsers send the wheel with Control: it
-      // is passed on in that form, each step as the wheel delta the core's zoom turns back into the same scale
-      // (exp(-delta * 0.0025), ScrollViewNode). Fingers on a touch screen make gesture events too; the core pinches
-      // them from their pointer events, so these are dropped while a finger is down.
-      let gestureScale = 1;
-      on('gesturestart', (e) => { e.preventDefault(); gestureScale = 1; });
-      on('gesturechange', (e) => {
-        e.preventDefault(); // the page must not zoom
-        if (w.fingers > 0 || !(e.scale > 0)) return;
-        const step = e.scale / gestureScale;
-        gestureScale = e.scale;
+      // Safari's pinch and rotation on a trackpad come as its gesture events (other browsers send only the pinch, as
+      // the wheel with Control): passed on as the platform's pinch, its scale and its rotation (degrees clockwise)
+      // since the gesture began. Fingers on a touch screen make gesture events too; the core pinches them from their
+      // pointer events, so a gesture that begins while a finger is down is dropped. The phase: 0 started, 1 changed,
+      // 2 ended.
+      let gesturing = false;
+      const gesture = (e, phase) => {
         const [x, y] = FujuWeb.position(w, e);
-        FujuWeb.deliver(() => FujuWeb.call(FujuWeb.WHEEL, w.id, x, y, 0, -Math.log(step) / 0.0025, 0, 0, FujuWeb.modifiers(e) | 2));
+        const scale = e.scale > 0 ? e.scale : 1;
+        const rotation = Number.isFinite(e.rotation) ? e.rotation : 0;
+        FujuWeb.deliver(() => FujuWeb.call(FujuWeb.PINCH, w.id, phase, x, y, scale, rotation));
+      };
+      on('gesturestart', (e) => {
+        e.preventDefault(); // the page must not zoom
+        gesturing = !(w.fingers > 0);
+        if (gesturing) gesture(e, 0);
       });
-      on('gestureend', (e) => e.preventDefault());
+      on('gesturechange', (e) => {
+        e.preventDefault();
+        if (gesturing) gesture(e, 1);
+      });
+      on('gestureend', (e) => {
+        e.preventDefault();
+        if (gesturing) gesture(e, 2);
+        gesturing = false;
+      });
       on('pointerleave', (e) => FujuWeb.pointer(w, e, FujuWeb.LEAVE, 0, 0));
       on('contextmenu', (e) => e.preventDefault());
       on('wheel', (e) => {

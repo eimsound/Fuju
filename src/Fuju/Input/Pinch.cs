@@ -6,14 +6,18 @@ namespace Fuju.Input;
 public enum PinchPhase : byte
 {
     /// <summary>
-    /// Two fingers moved enough to be a pinch, or a trackpad's pinch began: <see cref="PinchEventArgs.Scale"/> is 1.
+    /// Two fingers moved enough to be a pinch, or a trackpad's pinch began: <see cref="PinchEventArgs.Scale"/> is 1 and
+    /// <see cref="PinchEventArgs.Rotation"/> 0.
     /// </summary>
     Started,
 
     /// <summary>The fingers moved.</summary>
     Changed,
 
-    /// <summary>A finger lifted, or the trackpad's pinch ended: the last <see cref="PinchEventArgs.Scale"/> stands.</summary>
+    /// <summary>
+    /// A finger lifted, or the trackpad's pinch ended: the last <see cref="PinchEventArgs.Scale"/> and
+    /// <see cref="PinchEventArgs.Rotation"/> stand.
+    /// </summary>
     Ended,
 
     /// <summary>The system took the fingers away (they became a system gesture): undo what the pinch did, if anything.</summary>
@@ -22,7 +26,8 @@ public enum PinchPhase : byte
 
 /// <summary>
 /// A pinch on its way to the node that takes it (<c>.OnPinch(...)</c>): two fingers on a touch screen, or a trackpad's
-/// pinch where the system reports one.
+/// pinch or rotation where the system reports one. The fingers spread or come together (<see cref="Scale"/>), turn
+/// (<see cref="Rotation"/>) and move (<see cref="Centre"/>) at once; a handler uses what it needs.
 /// </summary>
 /// <remarks>
 /// A window reuses one instance for every event, so the object is only valid during the handler call.
@@ -42,6 +47,12 @@ public sealed class PinchEventArgs
     /// </summary>
     public float Scale { get; private set; }
 
+    /// <summary>
+    /// How far the fingers have turned since the pinch started, in radians, clockwise on the screen (as a rotation in CSS):
+    /// the line between them for two fingers, the system's rotation for a trackpad. It keeps counting past a whole turn.
+    /// </summary>
+    public float Rotation { get; private set; }
+
     /// <summary>The point between the fingers (for a trackpad, the pointer) in logical window coordinates.</summary>
     public Point WindowCentre { get; private set; }
 
@@ -51,10 +62,11 @@ public sealed class PinchEventArgs
     /// </summary>
     public Point Centre { get; private set; }
 
-    internal void Reset(Node node, PinchPhase phase, float scale, Point centre)
+    internal void Reset(Node node, PinchPhase phase, float scale, float rotation, Point centre)
     {
         Phase = phase;
         Scale = scale;
+        Rotation = rotation;
         WindowCentre = centre;
         Centre = PointerTracking.ToLocal(node, centre);
     }
@@ -114,7 +126,7 @@ internal static class PinchTargets
         return node is IPinchTarget { CanPinch: true } || node.InteractionState?.Input?.Pinch is not null;
     }
 
-    public static void Raise(Node node, PinchPhase phase, float scale, Point centre)
+    public static void Raise(Node node, PinchPhase phase, float scale, float rotation, Point centre)
     {
         if (node.InteractionState?.Input?.Pinch is { } handler)
         {
@@ -122,7 +134,7 @@ internal static class PinchTargets
             s_args = null; // A handler that pinches again (it should not) gets an instance of its own.
             try
             {
-                args.Reset(node, phase, scale, centre);
+                args.Reset(node, phase, scale, rotation, centre);
                 Handlers.Invoke(node, handler, args);
             }
             finally
@@ -174,8 +186,9 @@ internal sealed class PinchRecognizer : PinchRouting
                 {
                     state.Trackpad = node;
                     state.TrackpadScale = 1;
+                    state.TrackpadRotation = 0;
                     state.TrackpadAt = pinchEvent.Position;
-                    PinchTargets.Raise(node, PinchPhase.Started, 1, pinchEvent.Position);
+                    PinchTargets.Raise(node, PinchPhase.Started, 1, 0, pinchEvent.Position);
                     break;
                 }
             }
@@ -188,8 +201,9 @@ internal sealed class PinchRecognizer : PinchRouting
         if (pinchEvent.Phase == PinchPhase.Changed && target.IsMounted)
         {
             state.TrackpadScale = pinchEvent.Scale;
+            state.TrackpadRotation = pinchEvent.Rotation;
             state.TrackpadAt = pinchEvent.Position;
-            PinchTargets.Raise(target, PinchPhase.Changed, pinchEvent.Scale, pinchEvent.Position);
+            PinchTargets.Raise(target, PinchPhase.Changed, pinchEvent.Scale, pinchEvent.Rotation, pinchEvent.Position);
         }
         else
         {
@@ -232,6 +246,8 @@ internal sealed class PinchRecognizer : PinchRouting
         private Point _second;
         private float _startSpread;
         private float _scale;
+        private float _angle; // The line from the first finger to the second, as of the last move.
+        private float _rotation; // How far it has turned: since the fingers landed, then since the pinch started.
         private bool _started; // The fingers have moved enough to be a pinch: Started was raised.
 
         // A finger of an ended pinch that is still down: its moves and its lift belong to nothing.
@@ -241,6 +257,7 @@ internal sealed class PinchRecognizer : PinchRouting
         // A trackpad's pinch in progress: the node that took it and its last scale.
         public Node? Trackpad;
         public float TrackpadScale;
+        public float TrackpadRotation;
         public Point TrackpadAt;
 
         public static HostState? Find(WindowHost host) => host.GetExtension(s_slot);
@@ -251,7 +268,7 @@ internal sealed class PinchRecognizer : PinchRouting
                 return;
             Trackpad = null;
             if (target.IsMounted)
-                PinchTargets.Raise(target, cancelled ? PinchPhase.Cancelled : PinchPhase.Ended, TrackpadScale, TrackpadAt);
+                PinchTargets.Raise(target, cancelled ? PinchPhase.Cancelled : PinchPhase.Ended, TrackpadScale, TrackpadRotation, TrackpadAt);
         }
 
         public static HostState Of(WindowHost host) => host.GetOrCreateExtension(s_slot, static _ => new HostState());
@@ -286,6 +303,8 @@ internal sealed class PinchRecognizer : PinchRouting
             _second = position;
             _startSpread = Distance(_first, position);
             _scale = 1;
+            _angle = Angle(_first, position);
+            _rotation = 0;
             _started = false;
 
             // The first finger's press, long press and pan end: the two fingers are the pinch's, which starts once they
@@ -319,18 +338,36 @@ internal sealed class PinchRecognizer : PinchRouting
             }
 
             float spread = Distance(_first, _second);
+            if (spread > 0)
+            {
+                // The turn since the last move, the shorter way round: the fingers cannot turn half round between moves.
+                float angle = Angle(_first, _second);
+                float turn = angle - _angle;
+                if (turn > MathF.PI)
+                    turn -= 2 * MathF.PI;
+                else if (turn < -MathF.PI)
+                    turn += 2 * MathF.PI;
+                _angle = angle;
+                _rotation += turn;
+            }
+
             if (!_started)
             {
-                if (MathF.Abs(spread - _startSpread) <= SpanSlop || spread <= 0)
+                // Moved enough to be a pinch: apart or together by the slop, or round each other by as much (Ours: the
+                // turn's distance along the circle measured as the spread's is).
+                bool spreads = MathF.Abs(spread - _startSpread) > SpanSlop;
+                bool turns = _startSpread * MathF.Abs(_rotation) > SpanSlop;
+                if ((!spreads && !turns) || spread <= 0)
                     return true;
-                _started = true; // The scale counts from here, as UIKit's and Android's do.
+                _started = true; // The scale and the turn count from here, as UIKit's and Android's do.
                 _startSpread = spread;
-                PinchTargets.Raise(_target, PinchPhase.Started, 1, Centre(_first, _second));
+                _rotation = 0;
+                PinchTargets.Raise(_target, PinchPhase.Started, 1, 0, Centre(_first, _second));
                 return true;
             }
 
             _scale = spread / _startSpread;
-            PinchTargets.Raise(_target, PinchPhase.Changed, _scale, Centre(_first, _second));
+            PinchTargets.Raise(_target, PinchPhase.Changed, _scale, _rotation, Centre(_first, _second));
             return true;
         }
 
@@ -368,7 +405,7 @@ internal sealed class PinchRecognizer : PinchRouting
             _target = null;
             ClearFirst();
             if (_started && target.IsMounted)
-                PinchTargets.Raise(target, cancelled ? PinchPhase.Cancelled : PinchPhase.Ended, _scale, centre);
+                PinchTargets.Raise(target, cancelled ? PinchPhase.Cancelled : PinchPhase.Ended, _scale, _rotation, centre);
         }
 
         private void ClearFirst()
@@ -396,6 +433,9 @@ internal sealed class PinchRecognizer : PinchRouting
             float dx = b.X - a.X, dy = b.Y - a.Y;
             return MathF.Sqrt((dx * dx) + (dy * dy));
         }
+
+        /// <summary>The direction from one point to another, in radians, clockwise on the screen from the right.</summary>
+        private static float Angle(Point from, Point to) => MathF.Atan2(to.Y - from.Y, to.X - from.X);
 
         private static Point Centre(Point a, Point b) => new((a.X + b.X) / 2, (a.Y + b.Y) / 2);
     }

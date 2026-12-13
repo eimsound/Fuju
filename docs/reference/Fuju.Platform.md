@@ -51,7 +51,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`MaterialSupport`](#materialsupport) | How much of a material a platform draws; what the core paints over it depends on it. |
 | [`NativeTextFieldState`](#nativetextfieldstate) | Snapshot of styling and configuration properties for an `Platform.IPlatformNativeTextField`. |
 | [`OpenRequestQueue`](#openrequestqueue) | Holds a platform's open requests (`Platform.IPlatformOpenRequests`) until the core observes them, and delivers them in order. UI thread only. |
-| [`PinchEvent`](#pinchevent) | A trackpad's pinch, as the system recognises it (macOS' magnify gesture, a pinch on an iPad's trackpad, Wayland's pointer gestures). A touch screen's fingers are not reported this way: they arrive as pointer events, and the core recognises their pinch itself. |
+| [`PinchEvent`](#pinchevent) | A trackpad's pinch or rotation, as the system recognises it (macOS' magnify and rotate gestures, a pinch or rotation on an iPad's trackpad, Wayland's pointer gestures, Safari's gesture events). A touch screen's fingers are not reported this way: they arrive as pointer events, and the core recognises their pinch itself. A system that recognises the pinch and the rotation as two gestures reports them as one: it starts with the first and ends with the last. |
 | [`PlatformEntryAttribute`](#platformentryattribute) | Declares, on a platform's assembly, the platform an application's `[Main]` entry point starts when the application is built for `PlatformEntryAttribute.Platform` and references the assembly. |
 | [`PlatformEntryKind`](#platformentrykind) | How a platform's host starts an application: the shape of the entry point `[Main]` generates for it. |
 | [`PointerButton`](#pointerbutton) | A pointer button. |
@@ -1090,16 +1090,17 @@ Holds a platform's open requests (`Platform.IPlatformOpenRequests`) until the co
 
 `readonly struct PinchEvent : IEquatable<PinchEvent>`
 
-A trackpad's pinch, as the system recognises it (macOS' magnify gesture, a pinch on an iPad's trackpad, Wayland's pointer gestures). A touch screen's fingers are not reported this way: they arrive as pointer events, and the core recognises their pinch itself.
+A trackpad's pinch or rotation, as the system recognises it (macOS' magnify and rotate gestures, a pinch or rotation on an iPad's trackpad, Wayland's pointer gestures, Safari's gesture events). A touch screen's fingers are not reported this way: they arrive as pointer events, and the core recognises their pinch itself. A system that recognises the pinch and the rotation as two gestures reports them as one: it starts with the first and ends with the last.
 
 **Constructors**
 
-- `PinchEvent(PinchPhase Phase, Point Position, float Scale)`: Creates a pinch event.
+- `PinchEvent(PinchPhase Phase, Point Position, float Scale, float Rotation = 0f)`: Creates a pinch event.
 
 **Properties**
 
 - `PinchPhase Phase { get; init; }`: Where the pinch is.
 - `Point Position { get; init; }`: The pointer, in logical pixels relative to the top-left of the window's content.
+- `float Rotation { get; init; }`: How far the fingers have turned since the pinch began, in radians, clockwise on the screen.
 - `float Scale { get; init; }`: The magnification since the pinch began: 1 at the start, above 1 as the fingers spread.
 
 **Methods**

@@ -102,6 +102,46 @@ public sealed class PinchTests
     }
 
     [TestMethod]
+    public void FingersTurningRoundEachOtherAreAPinchThatCountsTheTurnClockwiseInRadians()
+    {
+        var phases = new List<PinchPhase>();
+        var rotations = new List<float>();
+        Node pad = null!;
+        using var ui = UITest.Mount(
+            () => pad = Stack().Width(400).Height(400).OnPinch(e =>
+            {
+                phases.Add(e.Phase);
+                rotations.Add(e.Rotation);
+            }),
+            new Size(400, 400));
+
+        // The second finger circles the first, 100 px away: the spread never changes, only the turn.
+        var first = new Point(200, 200);
+        void TurnTo(float angle) => ui.Window.TouchMove(new Point(first.X + (100 * MathF.Cos(angle)), first.Y + (100 * MathF.Sin(angle))), id: 2);
+        ui.Window.TouchDown(first, id: 1);
+        ui.Window.TouchDown(new Point(300, 200), id: 2);
+        TurnTo(0.1f);
+        Assert.IsEmpty(phases, "a turn whose arc is within the slop is not a pinch yet");
+        TurnTo(0.2f); // A 20 px arc: it starts, and the turn counts from here.
+        TurnTo(0.2f + (MathF.PI / 2)); // Down the screen from the right: clockwise.
+        TurnTo(0.2f + (MathF.PI * 5 / 4)); // On past half a turn.
+        ui.Window.TouchUp(first, id: 1);
+        ui.RunUntilIdle();
+        CollectionAssert.AreEqual(new[] { PinchPhase.Started, PinchPhase.Changed, PinchPhase.Changed, PinchPhase.Ended }, phases);
+        Assert.AreEqual(0f, rotations[0]);
+        Assert.AreEqual(MathF.PI / 2, rotations[1], 1e-4f);
+        Assert.AreEqual(MathF.PI * 5 / 4, rotations[2], 1e-4f);
+        Assert.AreEqual(MathF.PI * 5 / 4, rotations[3], 1e-4f);
+
+        // A trackpad's rotation, as its platform reports it, reaches the handler as it is.
+        rotations.Clear();
+        ui.Window.Pinch(new PinchEvent(PinchPhase.Started, first, 1));
+        ui.Window.Pinch(new PinchEvent(PinchPhase.Changed, first, 1, -0.5f));
+        ui.Window.Pinch(new PinchEvent(PinchPhase.Ended, first, 1, -0.5f));
+        CollectionAssert.AreEqual(new[] { 0f, -0.5f, -0.5f }, rotations);
+    }
+
+    [TestMethod]
     public void ATrackpadsPinchZoomsTheScrollViewUnderThePointerAboutThePointer()
     {
         ScrollViewNode scroll = null!;

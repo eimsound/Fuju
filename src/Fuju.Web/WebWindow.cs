@@ -398,6 +398,14 @@ internal sealed unsafe partial class WebWindow : IPlatformWindow, IWebSurface, I
         _events.OnScroll(scroll);
     }
 
+    public void DeliverPinch(in PinchEvent pinchEvent)
+    {
+        if (_closed)
+            return;
+        _pointer = pinchEvent.Position;
+        _events.OnPinch(pinchEvent);
+    }
+
     internal bool DeliverKey(bool up, ReadOnlySpan<char> code, ReadOnlySpan<char> key, int modifierBits, bool repeat)
     {
         if (_closed)

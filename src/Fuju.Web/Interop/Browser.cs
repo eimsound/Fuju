@@ -332,6 +332,12 @@ internal static unsafe class Browser
         /// resumes it, or keeps it in its back-forward cache and shows it again.
         /// </summary>
         public const int Lifecycle = 19;
-        public const int Count = 20;
+
+        /// <summary>
+        /// Safari's pinch or rotation on a trackpad: (id, phase, x, y, scale, rotation), the phase 0 started, 1 changed,
+        /// 2 ended; the scale and the rotation (degrees clockwise) since it began.
+        /// </summary>
+        public const int Pinch = 20;
+        public const int Count = 21;
     }
 }

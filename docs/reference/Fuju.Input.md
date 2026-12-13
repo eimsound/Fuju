@@ -14,7 +14,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`ITextInputTarget`](#itextinputtarget) | Implemented by a node that takes typed text, such as a text field. While such a node has focus, the window enables the platform's text input, sends it committed text and input-method compositions, and tells the platform where its caret is. |
 | [`KeyChord`](#keychord) | A key combination that triggers a shortcut: modifiers and either a logical key (what the layout produces) or a physical key (where it is). |
 | [`KeyEventArgs`](#keyeventargs) | A key press or release on its way from the focused node up through its ancestors. Set `KeyEventArgs.Handled` to stop it. |
-| [`PinchEventArgs`](#pincheventargs) | A pinch on its way to the node that takes it (`.OnPinch(...)`): two fingers on a touch screen, or a trackpad's pinch where the system reports one. |
+| [`PinchEventArgs`](#pincheventargs) | A pinch on its way to the node that takes it (`.OnPinch(...)`): two fingers on a touch screen, or a trackpad's pinch or rotation where the system reports one. The fingers spread or come together (`PinchEventArgs.Scale`), turn (`PinchEventArgs.Rotation`) and move (`PinchEventArgs.Centre`) at once; a handler uses what it needs. |
 | [`PinchPhase`](#pinchphase) | Where a pinch is. |
 | [`PointerEventArgs`](#pointereventargs) | A pointer press, release or move on its way from the deepest node under the pointer up through its ancestors. Set `PointerEventArgs.Handled` to stop it there. |
 | [`ScrollEventArgs`](#scrolleventargs) | A wheel or trackpad scroll on its way from the node under the pointer up through its ancestors. Set `ScrollEventArgs.Handled` once a node has scrolled. |
@@ -253,7 +253,7 @@ None that is public or protected.
 
 `sealed class PinchEventArgs`
 
-A pinch on its way to the node that takes it (`.OnPinch(...)`): two fingers on a touch screen, or a trackpad's pinch where the system reports one.
+A pinch on its way to the node that takes it (`.OnPinch(...)`): two fingers on a touch screen, or a trackpad's pinch or rotation where the system reports one. The fingers spread or come together (`PinchEventArgs.Scale`), turn (`PinchEventArgs.Rotation`) and move (`PinchEventArgs.Centre`) at once; a handler uses what it needs.
 
 **Constructors**
 
@@ -264,6 +264,7 @@ None that is public or protected.
 - `PinchPhase Phase { get; }`: Whether the pinch started, changed or is over.
 - `Point Centre { get; }`: The point between the fingers (for a trackpad, the pointer) relative to the top-left corner of the node whose handler is running, as of its last layout, in logical pixels. As it moves, two fingers pan.
 - `Point WindowCentre { get; }`: The point between the fingers (for a trackpad, the pointer) in logical window coordinates.
+- `float Rotation { get; }`: How far the fingers have turned since the pinch started, in radians, clockwise on the screen (as a rotation in CSS): the line between them for two fingers, the system's rotation for a trackpad. It keeps counting past a whole turn.
 - `float Scale { get; }`: How far the fingers are apart now over how far they were when the pinch started: above 1 they spread (zoom in), below 1 they came together (zoom out). For a trackpad, the system's magnification since the start, in the same terms.
 
 
@@ -277,8 +278,8 @@ Where a pinch is.
 
 - `Cancelled = 3`: The system took the fingers away (they became a system gesture): undo what the pinch did, if anything.
 - `Changed = 1`: The fingers moved.
-- `Ended = 2`: A finger lifted, or the trackpad's pinch ended: the last `PinchEventArgs.Scale` stands.
-- `Started = 0`: Two fingers moved enough to be a pinch, or a trackpad's pinch began: `PinchEventArgs.Scale` is 1.
+- `Ended = 2`: A finger lifted, or the trackpad's pinch ended: the last `PinchEventArgs.Scale` and `PinchEventArgs.Rotation` stand.
+- `Started = 0`: Two fingers moved enough to be a pinch, or a trackpad's pinch began: `PinchEventArgs.Scale` is 1 and `PinchEventArgs.Rotation` 0.
 
 
 ## PointerEventArgs

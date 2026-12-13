@@ -72,40 +72,49 @@ public sealed partial class UITest
     /// Pinches over a node with two fingers: they land on either side of its centre, <paramref name="spread"/> logical
     /// pixels apart along the horizontal, move apart (or together) one frame later just far enough to be a pinch, move on
     /// in <paramref name="steps"/> steps one frame apart until they are <paramref name="scale"/> times as far apart as
-    /// when the pinch started (above 1 spreads them, a zoom in; below 1 brings them together, a zoom out), and lift; then
-    /// runs until idle. The pinch's last scale is <paramref name="scale"/>.
+    /// when the pinch started (above 1 spreads them, a zoom in; below 1 brings them together, a zoom out) and have turned
+    /// <paramref name="rotation"/> radians round their centre (above 0 clockwise), and lift; then runs until idle. The
+    /// pinch's last scale is <paramref name="scale"/> and its last rotation <paramref name="rotation"/>.
     /// </summary>
-    public void Pinch(Node node, float scale, float spread = 100, int steps = 8)
+    public void Pinch(Node node, float scale, float spread = 100, int steps = 8, float rotation = 0)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(scale);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(spread);
         if (scale < 1)
             ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(spread, 2 * PinchStartReach);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(steps);
+        if (!(MathF.Abs(rotation) < MathF.PI * steps))
+            throw new ArgumentOutOfRangeException(nameof(rotation), rotation, "Each step must turn the fingers less than half round.");
         Point centre = ReachableCenter(node);
         float half = spread / 2;
-        PointerWindow.TouchDown(new Point(centre.X - half, centre.Y), id: 1);
-        PointerWindow.TouchDown(new Point(centre.X + half, centre.Y), id: 2);
+        Touch((at, id) => PointerWindow.TouchDown(at, id), half, 0);
         RunUntilIdle();
         // Just past the distance the fingers' spread must change by before they are a pinch, from where the scale counts.
         float start = half + (scale >= 1 ? PinchStartReach : -PinchStartReach);
         float reach = start;
+        float angle = 0;
         AdvanceTime(_options.FrameInterval);
-        PointerWindow.TouchMove(new Point(centre.X - reach, centre.Y), id: 1);
-        PointerWindow.TouchMove(new Point(centre.X + reach, centre.Y), id: 2);
+        Touch((at, id) => PointerWindow.TouchMove(at, id), reach, angle);
         RunUntilIdle();
         for (int i = 1; i <= steps; i++)
         {
             reach = start * (1 + ((scale - 1) * i / steps));
+            angle = rotation * i / steps;
             AdvanceTime(_options.FrameInterval);
-            PointerWindow.TouchMove(new Point(centre.X - reach, centre.Y), id: 1);
-            PointerWindow.TouchMove(new Point(centre.X + reach, centre.Y), id: 2);
+            Touch((at, id) => PointerWindow.TouchMove(at, id), reach, angle);
             RunUntilIdle();
         }
 
-        PointerWindow.TouchUp(new Point(centre.X - reach, centre.Y), id: 1);
-        PointerWindow.TouchUp(new Point(centre.X + reach, centre.Y), id: 2);
+        Touch((at, id) => PointerWindow.TouchUp(at, id), reach, angle);
         RunUntilIdle();
+
+        // Both fingers, distance from the centre on either side, the second turned clockwise from the right by turn.
+        void Touch(Action<Point, uint> touch, float distance, float turn)
+        {
+            var offset = new Point(distance * MathF.Cos(turn), distance * MathF.Sin(turn));
+            touch(new Point(centre.X - offset.X, centre.Y - offset.Y), 1);
+            touch(new Point(centre.X + offset.X, centre.Y + offset.Y), 2);
+        }
     }
 
     // Source: the core's pinch slop, AOSP ScaleGestureDetector's mSpanSlop (twice the 8 dp touch slop), split between the

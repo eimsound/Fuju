@@ -429,36 +429,73 @@ internal sealed unsafe partial class MacWindow
     /// <c>magnifyWithEvent:</c>: a trackpad's pinch. AppKit reports each step's change in magnification; the steps
     /// multiply into the pinch's scale since it began, as AppKit's own views apply them.
     /// </summary>
-    internal void OnMagnify(nint ev)
+    internal void OnMagnify(nint ev) => OnPinchPart(ev, rotate: false);
+
+    /// <summary>
+    /// <c>rotateWithEvent:</c>: a trackpad's rotation. AppKit reports each step's turn in degrees, counterclockwise
+    /// (Source: NSEvent's <c>rotation</c>, "Positive values indicate counterclockwise rotation"); the steps add up.
+    /// </summary>
+    internal void OnRotate(nint ev) => OnPinchPart(ev, rotate: true);
+
+    /// <summary>
+    /// A step of the magnify or the rotate gesture, which AppKit reports apart and at once: they make one pinch, which
+    /// starts with the first to begin and ends with the last to end.
+    /// </summary>
+    private void OnPinchPart(nint ev, bool rotate)
     {
         if (_closed)
             return;
         CGPoint inWindow = Msg.Point(ev, AppKit.Sel.LocationInWindow);
         CGPoint inView = Msg.Point(_view, AppKit.Sel.ConvertPointFromView, inWindow, 0);
         var at = new Point((float)inView.X, (float)inView.Y);
-        float step = (float)Msg.Double(ev, AppKit.Sel.Magnification);
+        ref bool part = ref rotate ? ref _rotating : ref _magnifying;
         switch (Msg.UInt(ev, AppKit.Sel.Phase))
         {
             case AppKit.EventPhaseBegan:
+                if (part)
+                    break;
+                part = true;
+                if (_magnifying && _rotating)
+                    break; // The other began it.
                 _pinchScale = 1;
+                _pinchRotation = 0;
+                _pinchCancelled = false;
                 _events.OnPinch(new PinchEvent(PinchPhase.Started, at, 1));
                 break;
             case AppKit.EventPhaseChanged:
-                // Source: Apple's Event Handling Guide, "you add the value from the magnification accessor to 1.0 to get
-                // the scale factor" (Listing 8-1 multiplies the size by it), as WebKit's ViewGestureControllerMac does.
-                _pinchScale *= 1 + step;
-                _events.OnPinch(new PinchEvent(PinchPhase.Changed, at, _pinchScale));
+                if (!part)
+                    break;
+                if (rotate)
+                {
+                    _pinchRotation -= Msg.Float(ev, AppKit.Sel.Rotation) * (MathF.PI / 180); // Clockwise, in radians.
+                }
+                else
+                {
+                    // Source: Apple's Event Handling Guide, "you add the value from the magnification accessor to 1.0 to
+                    // get the scale factor" (Listing 8-1 multiplies the size by it), as WebKit's ViewGestureControllerMac
+                    // does.
+                    _pinchScale *= 1 + (float)Msg.Double(ev, AppKit.Sel.Magnification);
+                }
+                _events.OnPinch(new PinchEvent(PinchPhase.Changed, at, _pinchScale, _pinchRotation));
                 break;
             case AppKit.EventPhaseEnded:
-                _events.OnPinch(new PinchEvent(PinchPhase.Ended, at, _pinchScale));
-                break;
             case AppKit.EventPhaseCancelled:
-                _events.OnPinch(new PinchEvent(PinchPhase.Cancelled, at, _pinchScale));
+                if (!part)
+                    break;
+                part = false;
+                _pinchCancelled |= Msg.UInt(ev, AppKit.Sel.Phase) == AppKit.EventPhaseCancelled;
+                if (!_magnifying && !_rotating)
+                {
+                    _events.OnPinch(new PinchEvent(_pinchCancelled ? PinchPhase.Cancelled : PinchPhase.Ended, at, _pinchScale,
+                        _pinchRotation));
+                }
                 break;
         }
     }
 
     private float _pinchScale = 1;
+    private float _pinchRotation;
+    private bool _magnifying, _rotating, _pinchCancelled;
 
     internal static ScrollPhase Phase(nuint phase) => phase switch
     {

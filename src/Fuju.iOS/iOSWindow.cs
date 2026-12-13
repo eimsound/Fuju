@@ -62,6 +62,9 @@ internal sealed partial class iOSWindow : IPlatformWindow
     private nint _systemPastePress; // The ⌘V press left to the system (IsSystemPaste).
     private TapCounter _taps;
     private PointerButton _pointerButton = PointerButton.Primary; // The button the indirect pointer pressed.
+    private float _pinchScale = 1; // The trackpad's pinch, as last reported.
+    private float _pinchRotation;
+    private bool _magnifying, _rotating, _pinchCancelled; // Which of its recognizers are on, and whether one was cancelled.
     private bool _focused;
     private bool _occluded; // The window's scene is in the background, or the window has none yet.
     private bool _frameRequested;
@@ -734,29 +737,57 @@ internal sealed partial class iOSWindow : IPlatformWindow
         _events.OnPointer(in pointerEvent);
     }
 
-    internal void OnPinch(UIGestureRecognizerState state, CGPoint location, float scale)
+    /// <summary>
+    /// A step of the trackpad's pinch (<paramref name="value"/> its scale) or rotation (its turn in radians, clockwise
+    /// on the screen), each since its recognizer began. UIKit recognises them apart and at once: they make one pinch,
+    /// which starts with the first to begin and ends with the last to end.
+    /// </summary>
+    internal void OnPinch(UIGestureRecognizerState state, CGPoint location, bool rotate, float value)
     {
         if (_closed)
             return;
-        PinchPhase? phase = (int)state switch
-        {
-            (int)UIGestureRecognizerState.Began => PinchPhase.Started,
-            (int)UIGestureRecognizerState.Changed => PinchPhase.Changed,
-            (int)UIGestureRecognizerState.Ended => PinchPhase.Ended,
-            (int)UIGestureRecognizerState.Cancelled or (int)UIGestureRecognizerState.Failed => PinchPhase.Cancelled,
-            _ => null,
-        };
-        if (phase is not { } p)
-            return;
         var at = new FujuPoint((float)location.X, (float)location.Y);
-        if (p == PinchPhase.Started)
+        ref bool part = ref rotate ? ref _rotating : ref _magnifying;
+        switch ((int)state)
         {
-            // UIKit begins with the fingers already apart: the core's pinch starts at 1 and takes that step as a change.
-            _events.OnPinch(new PinchEvent(PinchPhase.Started, at, 1));
-            p = PinchPhase.Changed;
-        }
+            case (int)UIGestureRecognizerState.Began:
+            case (int)UIGestureRecognizerState.Changed:
+                if (!part)
+                {
+                    if (state != UIGestureRecognizerState.Began)
+                        return;
+                    part = true;
+                    if (!(rotate ? _magnifying : _rotating))
+                    {
+                        _pinchScale = 1;
+                        _pinchRotation = 0;
+                        _pinchCancelled = false;
+                        _events.OnPinch(new PinchEvent(PinchPhase.Started, at, 1));
+                    }
+                }
 
-        _events.OnPinch(new PinchEvent(p, at, scale));
+                // UIKit begins with the fingers already apart or turned: the core's pinch starts at 1 and 0 and takes
+                // that step as a change.
+                if (rotate)
+                    _pinchRotation = value;
+                else
+                    _pinchScale = value;
+                _events.OnPinch(new PinchEvent(PinchPhase.Changed, at, _pinchScale, _pinchRotation));
+                return;
+            case (int)UIGestureRecognizerState.Ended:
+            case (int)UIGestureRecognizerState.Cancelled:
+            case (int)UIGestureRecognizerState.Failed:
+                if (!part)
+                    return;
+                part = false;
+                _pinchCancelled |= state != UIGestureRecognizerState.Ended;
+                if (!_magnifying && !_rotating)
+                {
+                    _events.OnPinch(new PinchEvent(_pinchCancelled ? PinchPhase.Cancelled : PinchPhase.Ended, at, _pinchScale,
+                        _pinchRotation));
+                }
+                return;
+        }
     }
 
     internal void OnScroll(UIPanGestureRecognizer recognizer, CGPoint location, CGPoint delta)
