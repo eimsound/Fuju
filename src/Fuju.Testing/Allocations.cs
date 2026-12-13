@@ -55,8 +55,16 @@ public static class Allocations
             long warmUp = readings[steps] - readings[0];
 
             bool region = GC.TryStartNoGCRegion(RegionBytes);
-            Run(step, readings);
-            bool interrupted = !(region && EndRegion());
+            bool interrupted;
+            try
+            {
+                Run(step, readings);
+            }
+            finally
+            {
+                // Ended even when a step throws, so that the process does not stay in the region.
+                interrupted = !(region && EndRegion());
+            }
 
             long[] bytes = new long[steps];
             for (int i = 0; i < steps; i++)

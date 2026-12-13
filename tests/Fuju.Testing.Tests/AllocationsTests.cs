@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime;
 
 namespace Fuju.Testing.Tests;
 
@@ -32,6 +33,18 @@ public sealed class AllocationsTests
         GC.KeepAlive(live);
         Assert.AreEqual(0L, measurement.Bytes, measurement.ToString());
         Assert.IsFalse(measurement.Interrupted);
+    }
+
+    [TestMethod]
+    public void AStepThatThrowsLeavesNoRegionBehind()
+    {
+        int calls = 0;
+        Assert.ThrowsExactly<InvalidOperationException>(() => Allocations.Measure(1, _ =>
+        {
+            if (calls++ == 1)
+                throw new InvalidOperationException("the measured call");
+        }));
+        Assert.AreNotEqual(GCLatencyMode.NoGCRegion, GCSettings.LatencyMode);
     }
 
     [TestMethod]
