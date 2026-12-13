@@ -299,8 +299,8 @@ internal static class TransformChecks
         var ownClip = new Rect(10, 14, 44, 30);
 
         // A triangle path, its points in its own coordinates, under the turn, clipped by a rounded clip of the target's
-        // and a clip of its own frame chained to it. Paths are covered at four samples a pixel, so a pixel may be off by
-        // what one sample stands for and a little more.
+        // and a clip of its own frame chained to it. Paths are covered at four samples a pixel, so a pixel an edge crosses
+        // may be off by what one sample stands for and a little more; one wholly inside or outside is not.
         using (IRenderer renderer = create())
         {
             var scene = new Scene();
@@ -321,7 +321,7 @@ internal static class TransformChecks
             {
                 Point p = inverse.Map(new Point(x, y));
                 return InsideRoundedRect(x, y, targetClip, targetRadii) && InsideRoundedRect(p.X, p.Y, ownClip, default) && InsideTriangle(p, a, b, c);
-            }, "turned path", 0.4f);
+            }, "turned path", edgeTolerance: 0.4f);
         }
 
         // A layer whose composite has a rounded shape in the turned frame: the shape becomes a clip entry of its own frame,
@@ -356,9 +356,12 @@ internal static class TransformChecks
     public static void AssertCoverage(byte[] pixels, Func<float, float, bool> inside, string what, params Point[] corners) =>
         AssertCoverage(pixels, inside, what, 0.1f, corners);
 
-    /// <summary>As above, within <paramref name="tolerance"/> everywhere.</summary>
-    public static void AssertCoverage(byte[] pixels, Func<float, float, bool> inside, string what, float tolerance) =>
-        AssertCoverage(pixels, inside, what, tolerance, []);
+    /// <summary>
+    /// As above, within <paramref name="edgeTolerance"/> where an edge crosses the pixel (its geometry covers part of it)
+    /// and within 0.1 where none does.
+    /// </summary>
+    public static void AssertCoverage(byte[] pixels, Func<float, float, bool> inside, string what, float edgeTolerance) =>
+        AssertCoverage(pixels, inside, what, edgeTolerance, []);
 
     private static void AssertCoverage(byte[] pixels, Func<float, float, bool> inside, string what, float edgeTolerance, Point[] corners)
     {
@@ -379,7 +382,7 @@ internal static class TransformChecks
 
                 float expected = hits / 256f;
                 float actual = pixels[(y * Size + x) * 4 + 3] / 255f;
-                float tolerance = edgeTolerance;
+                float tolerance = expected is > 0 and < 1 ? edgeTolerance : 0.1f;
                 foreach (Point c in corners)
                 {
                     if (MathF.Abs(c.X - (x + 0.5f)) < 1.5f && MathF.Abs(c.Y - (y + 0.5f)) < 1.5f)
