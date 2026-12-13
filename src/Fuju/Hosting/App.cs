@@ -364,6 +364,7 @@ public abstract partial class App
             _windows.Clear();
 
             EndResidents();
+            LifecycleMonitor.Forget(platform);
             if (Reactive.WakeRequested == RequestAnyFrame)
                 Reactive.WakeRequested = null;
             if (HotReload.IsSupported)

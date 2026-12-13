@@ -834,6 +834,47 @@ public sealed partial class UITest : IDisposable
         }
     }
 
+    /// <summary>
+    /// Whether the system reports that nothing of the window can be seen; setting it occludes the window or brings it back
+    /// (the application to the background on a phone, a tab hidden in a browser), then runs until idle. The window's
+    /// <see cref="AppWindow.IsOnScreen"/> and the application's <see cref="AppLifecycle.State"/> follow.
+    /// </summary>
+    public bool WindowOccluded
+    {
+        get => Window.IsOccluded;
+        set
+        {
+            ThrowIfDisposed();
+            Window.SetOccluded(value);
+            RunUntilIdle();
+        }
+    }
+
+    /// <summary>
+    /// Whether the system has suspended the application; setting it suspends or resumes it (the computer going to sleep,
+    /// a browser freezing the page), then runs until idle. <see cref="AppLifecycle.State"/> is
+    /// <see cref="AppState.Suspended"/> meanwhile.
+    /// </summary>
+    public bool Suspended
+    {
+        get => Platform.IsSuspended;
+        set
+        {
+            ThrowIfDisposed();
+            Platform.SetSuspended(value);
+            RunUntilIdle();
+        }
+    }
+
+    /// <summary>The system warns that memory is short (<see cref="AppLifecycle.MemoryWarning"/>), then runs until idle.</summary>
+    /// <param name="critical">Whether the system is about to end applications to free memory.</param>
+    public void WarnMemory(bool critical = false)
+    {
+        ThrowIfDisposed();
+        Platform.WarnMemory(critical);
+        RunUntilIdle();
+    }
+
     // ---- Capture ----
 
     /// <summary>

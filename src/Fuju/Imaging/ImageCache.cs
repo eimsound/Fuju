@@ -76,6 +76,7 @@ public static class ImageCache
         {
             entry = new ImageEntry(source, key.Scale);
             s_entries.Add(key, entry);
+            WatchMemory();
         }
 
         return entry;
@@ -198,6 +199,45 @@ public static class ImageCache
         var key = new EntryKey(entry.Source, entry.Scale);
         if (entry.IsIdle && s_entries.TryGetValue(key, out ImageEntry? current) && current == entry)
             s_entries.Remove(key);
+    }
+
+    private static bool s_watchingMemory;
+
+    /// <summary>Starts giving back what is not shown when the system warns that memory is short; once.</summary>
+    private static void WatchMemory()
+    {
+        if (s_watchingMemory)
+            return;
+        s_watchingMemory = true;
+        LifecycleMonitor.CoreMemoryWarning += OnMemoryWarning;
+        LifecycleMonitor.WatchMemory();
+    }
+
+    /// <summary>
+    /// The system warned that memory is short (<see cref="AppLifecycle.MemoryWarning"/>): renditions no node shows are
+    /// evicted down to half the capacity; when the shortage is critical, all of them, and the encoded bytes kept for
+    /// sources no load is reading.
+    /// Renditions just decoded are evicted too: the nodes that asked for them decode them again if they still need them.
+    /// </summary>
+    internal static void OnMemoryWarning(bool critical)
+    {
+        if (critical)
+        {
+            Clear();
+            foreach (ImageEntry entry in s_entries.Values)
+                entry.DropEncoded();
+            PruneEntries();
+            return;
+        }
+
+        long target = s_capacity / 2;
+        for (ImageRendition? r = s_oldest; r is not null && Size > target;)
+        {
+            ImageRendition? next = r.Newer;
+            if (r.References == 0)
+                Evict(r);
+            r = next;
+        }
     }
 
     private static void Touch(ImageRendition rendition)

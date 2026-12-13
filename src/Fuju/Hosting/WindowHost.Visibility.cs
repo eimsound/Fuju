@@ -27,6 +27,7 @@ public sealed partial class WindowHost
             _extensions?.HidePopups();
         _window?.SetVisible(visible);
         App.OnWindowVisibilityChanged(this, visible);
+        UpdateOnScreen();
         if (visible)
             RequestFrame(); // Frames that waited while it was hidden.
     }
@@ -42,8 +43,12 @@ public sealed partial class WindowHost
         if (wasHidden)
         {
             App.OnWindowVisibilityChanged(this, true);
+            UpdateOnScreen();
             RequestFrame();
         }
+
+        if (_minimized && _window is { State: not WindowState.Minimized })
+            OnMinimizedChanged(WindowState.Normal); // Restored; the platform reports the state as well.
     }
 
     /// <summary>What the user's request to close the window does instead; see <see cref="Window.HidesOnClose"/>.</summary>

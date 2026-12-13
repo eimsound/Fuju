@@ -37,6 +37,28 @@ public sealed partial class AppWindow
         }
     }
 
+    private bool _onScreen;
+
+    /// <summary>
+    /// Whether the user can see the window now, as far as its system says; tracked. <see langword="false"/> while it is
+    /// hidden (<see cref="IsVisible"/>), minimised, or occluded as the system reports it: covered whole or on a space
+    /// that is not shown on macOS, cloaked on another virtual desktop or found occluded on Windows, suspended by a Wayland
+    /// compositor or hidden by an X11 window manager, its scene or activity in the background on iOS and Android, its tab
+    /// not shown on the web; and while it is not open. A window covered by others counts as seen on Windows and X11,
+    /// which do not report it.
+    /// </summary>
+    /// <remarks>
+    /// While it is <see langword="false"/> the window draws nothing: its animations and timed frames wait, and effects
+    /// that follow the application's state still run. A component that uses something of the system's only for what the
+    /// window shows (a camera preview, a sensor feeding a view) releases it when this drops and takes it again when it
+    /// comes back; a drop is reported before the system's notice returns, with the effects that read it run by then. For
+    /// the whole application, read <see cref="AppLifecycle.State"/>.
+    /// </remarks>
+    public bool IsOnScreen => Get(ref _onScreen);
+
+    /// <summary>The window came on the screen or went off it.</summary>
+    private void OnScreenChanged(bool onScreen) => Set(ref _onScreen, onScreen);
+
     /// <summary>
     /// Hides the window. It stays open: its content, state, size and position are kept, its code keeps running, and the
     /// application does not end because of it. It leaves the screen and the system's lists of windows (the taskbar, the

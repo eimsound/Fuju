@@ -444,6 +444,22 @@ public partial class TestWindow : IPlatformWindow
         Events.OnFocusChanged(focused);
     }
 
+    /// <inheritdoc/>
+    public bool IsOccluded { get; private set; }
+
+    /// <summary>
+    /// The system reports that nothing of the window can be seen (covered, on another desktop, its application in the
+    /// background), or that it can be seen again, as its notice would: the core has done what the change asks before this
+    /// returns. Raw: nothing else runs; see <see cref="UITest.WindowOccluded"/>.
+    /// </summary>
+    public void SetOccluded(bool occluded)
+    {
+        if (IsOccluded == occluded)
+            return;
+        IsOccluded = occluded;
+        Events.OnOcclusionChanged(occluded);
+    }
+
     /// <summary>The user asks to close the window (its close button).</summary>
     public void RequestClose() => Events.OnCloseRequested();
 

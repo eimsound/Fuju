@@ -615,6 +615,17 @@ public interface IWindowEvents
     void OnSafeAreaChanged()
     {
     }
+
+    /// <summary>
+    /// Whether the system says that nothing of the window can be seen changed (<see cref="IPlatformWindow.IsOccluded"/>).
+    /// Called on the UI thread; the core holds the window's frames while it is occluded and has done what the change
+    /// asks of the application (<see cref="AppLifecycle.State"/>, <see cref="AppWindow.IsOnScreen"/>) before this returns,
+    /// so a platform calls it from the system's own callback, which may be the application's last chance to run.
+    /// </summary>
+    /// <param name="occluded">Whether the window is occluded now.</param>
+    void OnOcclusionChanged(bool occluded)
+    {
+    }
 }
 
 /// <summary>A native window and the surface inside it.</summary>
@@ -951,6 +962,16 @@ public interface IPlatformWindow : IDisposable
     /// Changes are reported through <see cref="IWindowEvents.OnSafeAreaChanged"/>.
     /// </summary>
     Edges KeyboardInsets => default;
+
+    /// <summary>
+    /// Whether the system says that nothing of the window can be seen now, although the application has not hidden it
+    /// (<see cref="SetVisible"/>) and it is not minimised: covered by other windows, on a virtual desktop or workspace
+    /// that is not shown, its application hidden (Cmd+H on macOS), its scene or activity in the background (iOS,
+    /// Android), its page in a tab that is not shown (the web). Changes are reported through
+    /// <see cref="IWindowEvents.OnOcclusionChanged"/>. The default, for a platform that cannot tell, is
+    /// <see langword="false"/>: the window counts as seen while it is shown and not minimised.
+    /// </summary>
+    bool IsOccluded => false;
 }
 
 /// <summary>The operating system as the core sees it.</summary>
@@ -1128,6 +1149,32 @@ public interface IPlatform
     /// </summary>
     /// <param name="requested">The callback, or <see langword="null"/>.</param>
     void ObserveReopenRequests(Func<bool>? requested)
+    {
+    }
+
+    /// <summary>
+    /// Sets the callback the platform calls, on the UI thread, when the system is about to stop running the application's
+    /// code (<see langword="true"/>) and when it runs it again (<see langword="false"/>): the computer going to sleep and
+    /// waking on a desktop, the browser freezing a page and resuming it. <see langword="null"/> stops it. The core sets one
+    /// once code reads <see cref="AppLifecycle.State"/>, and has done what the change asks of the application before the
+    /// callback returns, so the platform calls it from the system's own notice, which may be the last chance to run. The
+    /// default does nothing: the system gives no such notice (iOS and Android suspend an application in the background
+    /// without one).
+    /// </summary>
+    /// <param name="changed">The callback, or <see langword="null"/>.</param>
+    void ObserveSuspension(Action<bool>? changed)
+    {
+    }
+
+    /// <summary>
+    /// Sets the callback the platform calls, on the UI thread, when the system warns that memory is short:
+    /// <see langword="false"/> when it asks applications to give back what they can rebuild, <see langword="true"/> when
+    /// it is about to end applications to free memory. <see langword="null"/> stops it. The core sets one once it keeps
+    /// something it can give back (decoded images) or code subscribes to <see cref="AppLifecycle.MemoryWarning"/>. The
+    /// default does nothing: the system gives no such warning (the web).
+    /// </summary>
+    /// <param name="warned">The callback, given whether the shortage is critical; or <see langword="null"/>.</param>
+    void ObserveMemoryPressure(Action<bool>? warned)
     {
     }
 }

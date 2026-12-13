@@ -172,6 +172,8 @@ public sealed partial class WindowHost
     {
         if (_closed || due >= _delayedFrameAt)
             return;
+        if (HoldFrame())
+            return; // Off the screen: nothing is drawn until the window comes back, which asks for a frame then.
         _delayedFrameAt = due;
         _window?.RequestFrameAfter(TimeSpan.FromTicks(Math.Max(0, due - FrameClockNow().Ticks)));
     }

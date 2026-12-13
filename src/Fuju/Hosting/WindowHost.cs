@@ -438,6 +438,7 @@ public sealed partial class WindowHost : IWindowEvents
     private void Attach(IPlatformWindow window)
     {
         _window = window;
+        StartLifecycle(window);
         _size = window.Size;
         _scale = window.Scale;
         if (window.PaintSink is { } sink)
@@ -472,7 +473,12 @@ public sealed partial class WindowHost : IWindowEvents
     // ---- Frame requests ----
 
     /// <summary>A computation owned by this window became dirty.</summary>
-    internal void RequestFlush() => RequestFrame();
+    internal void RequestFlush()
+    {
+        if (!_closed && _attached && HoldFrame())
+            return; // Off the screen: the effects run from the platform's queue.
+        RequestFrame();
+    }
 
     /// <summary>Paints the window's content into <paramref name="sink"/> instead of scenes.</summary>
     internal void AttachSink(IPaintSink sink)
@@ -564,7 +570,7 @@ public sealed partial class WindowHost : IWindowEvents
     private void RequestFrame()
     {
         // Within a frame, before painting, whatever gets dirty is handled by the same frame.
-        if (_frameRequested || _inFrame || !_attached || _closed)
+        if (_frameRequested || _inFrame || !_attached || _closed || HoldFrame())
             return;
         _frameRequested = true;
         _window!.RequestFrame();
@@ -1118,6 +1124,7 @@ public sealed partial class WindowHost : IWindowEvents
         {
             Input.OnFocusChanged(focused);
             _extensions?.OnFocusChanged(focused);
+            _lifecycle?.Update();
         }
     }
 
@@ -1145,6 +1152,7 @@ public sealed partial class WindowHost : IWindowEvents
             return;
         _extensions?.OnClosing(); // A popup closes before its owner, and overlays before teardown.
         _closed = true;
+        EndLifecycle();
         CloseSemantics();
 
         Node? root = _root;

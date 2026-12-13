@@ -179,6 +179,8 @@ public sealed partial class AppWindow : Observable
         public abstract void OnDirectionChanged();
 
         public abstract void OnSafeAreaChanged();
+
+        public abstract void OnScreenChanged(bool onScreen);
     }
 
     private sealed class Bound(AppWindow control) : ControlBinding
@@ -206,6 +208,8 @@ public sealed partial class AppWindow : Observable
         public override void OnDirectionChanged() => control.OnDirectionChanged();
 
         public override void OnSafeAreaChanged() => control.OnSafeAreaChanged();
+
+        public override void OnScreenChanged(bool onScreen) => control.OnScreenChanged(onScreen);
     }
 
     /// <summary>Applies what was set before the window opened to the options it opens with.</summary>
@@ -233,6 +237,7 @@ public sealed partial class AppWindow : Observable
         Set(ref _backdrop, options.Backdrop);
         Set(ref _windowButtonsOffset, options.WindowButtonsOffset);
         Set(ref _visible, !host.IsHidden);
+        Set(ref _onScreen, host.PlatformWindow is not null ? host.IsOnScreen : WindowHost.StartsOnScreen(window, host.IsHidden));
         _stateWaits = false;
         _host = host;
         if (_hasDirection)

@@ -64,8 +64,10 @@ public sealed partial class WindowHost
     /// <inheritdoc/>
     public void OnStateChanged(WindowState state)
     {
-        if (!_closed)
-            _extensions?.OnStateChanged(state);
+        if (_closed)
+            return;
+        _extensions?.OnStateChanged(state);
+        OnMinimizedChanged(state);
     }
 
     /// <inheritdoc/>
