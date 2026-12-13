@@ -2,9 +2,11 @@
 
 A component that holds something of the system's (a camera, a microphone, a location, a sensor, a media session, a
 connection that feeds only what is shown) needs the same few things on every system: to know when the user can no
-longer see it, so that it lets go; to know when memory is short; to ask the user for access and hear the answer; and
-to declare at build time what the application must state to the system. This file describes what the core provides
-for each, how each system's own model maps onto it, and what a platform implements.
+longer see it, so that it lets go; to know when memory is short; and to ask the user for access and hear the answer.
+This file describes what the core provides for each, how each system's own model maps onto it, and what a platform
+implements. What the application must declare to the system for a component (a usage description in Apple's
+Info.plist, an entitlement, a Flatpak permission) the application still declares itself; Android merges a component's
+`[assembly: UsesPermission]` into the application's manifest, by package or by project reference.
 
 ## The application's lifecycle
 
@@ -94,3 +96,41 @@ cover a window, `TestPlatform.SetSuspended` the platform, and `TestPlatform.Warn
 same as properties that run until idle: `WindowOccluded`, `WindowFocused`, `Suspended`, `WarnMemory`. A component's
 test drives its window off the screen and back and checks that it let go and took the resource again.
 `TestPlatform.ObservesSuspension` and `ObservesMemoryPressure` say whether the core is listening.
+
+## Permissions
+
+### The model
+
+A component creates one `SystemPermission` per kind (`"camera"`, `"location"`) and keeps it. `Status` is tracked:
+`NotDetermined`, `Granted`, `Denied` or `Restricted` (a policy the user cannot change). `RequestAsync` asks the user
+where the system asks; a request while another is open returns the open one, and its answer, from whatever thread the
+system gives it, reaches `Status` on the UI thread. `OpenSettingsAsync` shows the system's settings where the user
+changes a refusal, where `CanOpenSettings`.
+
+Who answers, in order:
+
+1. **The platform**, where its system has a channel that works by name (`IPlatformPermissions`, found by a type test).
+2. **The component's `PermissionSource`**, its own code for the system's framework: AVFoundation or CoreLocation on
+   Apple's systems, a desktop portal on Linux, a browser API that asks when used.
+3. **Neither**: the system asks nothing, and the permission is `Granted`.
+
+The status is read on its first read, after each request, when the platform announces a change, and whenever the
+application becomes `Active` (`LifecycleMonitor.BecameActive`), which is when a change the user made in the system's
+settings shows.
+
+### Each system
+
+| System | Status | Request | Settings |
+| --- | --- | --- | --- |
+| Android | `AndroidPermissions` names: granted if any is; denied once the user has answered for one | one queue for the process through the activity in front (`onRequestPermissionsResult`); a dismissed question leaves the status | the application's details page |
+| The web | `WebPermission` through the Permissions API, followed by its change events; a name the browser does not know is `NotDetermined` | none: the browser asks when its API is used | none |
+| Windows | `WindowsCapability` from the privacy settings (`CapabilityAccessManager\ConsentStore`): the computer's switch off is `Restricted`; the user's switch for all applications, or for desktop applications (for a packaged application, its own), off is `Denied` | none: Windows asks a desktop application nothing | `ms-settings:privacy-<page>` |
+| iOS | the source | the source | the application's page of Settings |
+| macOS, Linux | the source | the source | the source's `SettingsUri` |
+
+### Testing
+
+`TestPlatform` answers for every permission by its name, so a component's tests never reach its source:
+`SetPermission` sets a status (announced, or left for the return to `Active` to find), `AnswerPermissionRequests`
+answers every request from then on, and `PendingPermissionRequests` with `AnswerPermissionRequest` hold a request open
+and answer it from any thread. `PermissionRequests` and `OpenedPermissionSettings` record what was asked.

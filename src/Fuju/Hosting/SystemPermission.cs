@@ -81,8 +81,9 @@ public abstract class PermissionSource
 /// <see cref="OpenSettingsAsync"/> shows the system's settings where they can change their mind.
 /// </para>
 /// <para>
-/// What the application must declare for the system to let it ask (a usage description on Apple's systems, the
-/// permission in Android's manifest) is described in the guide's page on permissions.
+/// The system lets the application ask only for what it declares: on Apple's systems a usage description in its
+/// Info.plist (<c>NSCameraUsageDescription</c>; without it the system ends the process when asked), on Android the
+/// permission in its manifest (a component's <c>[assembly: UsesPermission]</c> is merged into it).
 /// </para>
 /// </remarks>
 public sealed class SystemPermission : Observable
