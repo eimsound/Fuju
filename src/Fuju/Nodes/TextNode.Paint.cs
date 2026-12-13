@@ -63,6 +63,7 @@ public sealed partial class TextNode
         float originX = offset.X + padding.Left;
         float originY = offset.Y + padding.Top;
         int first = float.IsFinite(firstY) ? layout.ParagraphAtY(firstY - originY) : 0;
+        bool strokePasses = context.StrokesGlyphsAcrossRuns && HasStroke();
         for (int p = first; p < layout.ParagraphCount; p++)
         {
             float top = (float)layout.ParagraphTop(p);
@@ -83,55 +84,102 @@ public sealed partial class TextNode
                 float decorationStart = left + (paragraph.IsRightToLeft ? line.TrailingWidth : 0);
                 float decorationEnd = decorationStart + line.Width;
                 ReadOnlySpan<VisualRun> runs = paragraph.RunsOf(line);
-                for (int r = 0; r < runs.Length; r++)
+
+                // A line with strokes is drawn in three passes: the strokes under the fill, the fills, the strokes over
+                // it, each run of strokes alike as one path. So the halo of a run (text of another font, a span) never
+                // covers its neighbour's glyphs, and where two runs' strokes meet they are one shape, blended once.
+                int passes = strokePasses ? 3 : 1;
+                for (int pass = 0; pass < passes; pass++)
                 {
-                    ref readonly VisualRun run = ref runs[r];
-                    if (run.IsTab || run.IsObject)
-                        continue;
-                    ref readonly ResolvedRunStyle style = ref _styles[run.Style];
-                    if (only >= 0 ? run.Style != only : (style.IsLink && !linkStyles))
-                        continue;
-                    TextSpan? span = run.Style > 0 && _spans is { } spans ? spans[run.Style - 1] : null;
-                    Color runColor = color ?? (span is { HasColor: true } && only < 0 ? span.ColorValue.Resolve(theme) : baseColor);
-                    float x = left + run.X;
-                    TextDecorations decorations = span is null || run.IsEllipsis ? TextDecorations.None
-                        : noUnderline ? span.Decorations & ~TextDecorations.Underline : span.Decorations;
-                    TextStroke runStroke = (span?.TextStroke ?? _stroke) is { IsVisible: true } own ? own.ResolvedIn(theme) : default;
-                    if (_effects is { } effects && !run.IsEllipsis && effects.Touches(paragraphStart + run.Start, paragraphStart + run.End))
+                    TextStroke pending = default;
+                    for (int r = 0; r < runs.Length; r++)
                     {
-                        // A run a revealed range touches is drawn cluster by cluster, each in its effect's state.
-                        var decorated = new DecorationSpan(decorations, decorationStart, decorationEnd, runStroke);
-                        effects.PaintRun(context, paragraph, paragraphText, run, paragraphStart, new Point(x, baseline), runColor, color is not null, style, decorated);
-                        continue;
+                        ref readonly VisualRun run = ref runs[r];
+                        if (run.IsTab || run.IsObject)
+                            continue;
+                        ref readonly ResolvedRunStyle style = ref _styles[run.Style];
+                        if (only >= 0 ? run.Style != only : (style.IsLink && !linkStyles))
+                            continue;
+                        TextSpan? span = run.Style > 0 && _spans is { } spans ? spans[run.Style - 1] : null;
+                        Color runColor = color ?? (span is { HasColor: true } && only < 0 ? span.ColorValue.Resolve(theme) : baseColor);
+                        float x = left + run.X;
+                        TextDecorations decorations = span is null || run.IsEllipsis ? TextDecorations.None
+                            : noUnderline ? span.Decorations & ~TextDecorations.Underline : span.Decorations;
+                        TextStroke runStroke = (span?.TextStroke ?? _stroke) is { IsVisible: true } own ? own.ResolvedIn(theme) : default;
+                        bool revealed = _effects is { } touching && !run.IsEllipsis && touching.Touches(paragraphStart + run.Start, paragraphStart + run.End);
+                        if (strokePasses && !revealed)
+                        {
+                            if (pass != 1)
+                            {
+                                if (!runStroke.IsVisible || runStroke.Color.A <= 0 || runStroke.OverFill != (pass == 2))
+                                    continue;
+                                if (pending.IsVisible && pending != runStroke)
+                                    context.StrokeGlyphOutlines(pending, 1);
+                                context.AddGlyphOutlines(paragraph.GlyphsOf(run), new Point(x, baseline), run.Size);
+                                pending = runStroke;
+                                continue;
+                            }
+
+                            runStroke = default; // Drawn by the passes before and after this one.
+                        }
+                        else if (strokePasses && pass != 1)
+                        {
+                            continue; // A revealed run draws its strokes cluster by cluster, with its fill.
+                        }
+
+                        if (revealed)
+                        {
+                            // A run a revealed range touches is drawn cluster by cluster, each in its effect's state.
+                            var decorated = new DecorationSpan(decorations, decorationStart, decorationEnd, runStroke);
+                            _effects!.PaintRun(context, paragraph, paragraphText, run, paragraphStart, new Point(x, baseline), runColor, color is not null, style, decorated);
+                            continue;
+                        }
+
+                        ReadOnlySpan<ShapedGlyph> glyphs = paragraph.GlyphsOf(run);
+                        ReadOnlySpan<char> runText;
+                        int textStart;
+                        if (run.IsEllipsis)
+                        {
+                            runText = "\u2026".AsSpan();
+                            textStart = glyphs.IsEmpty ? 0 : glyphs[0].Cluster;
+                        }
+                        else
+                        {
+                            int s = Math.Clamp(run.Start, 0, paragraphText.Length);
+                            int e = Math.Clamp(run.End, s, paragraphText.Length);
+                            runText = paragraphText.Slice(s, e - s);
+                            textStart = s;
+                        }
+
+                        context.DrawGlyphs(glyphs, new Point(x, baseline), run.Size, runColor, colorGlyphs: true, opacity: 1,
+                            runText, textStart, run.Width, run.IsRightToLeft, run.Features, runStroke);
+                        if (decorations != TextDecorations.None)
+                        {
+                            float start = MathF.Max(x, decorationStart), end = MathF.Min(x + run.Width, decorationEnd);
+                            if (end > start)
+                                PaintDecorations(context, style, decorations, start, baseline, end - start, runColor);
+                        }
                     }
 
-                    ReadOnlySpan<ShapedGlyph> glyphs = paragraph.GlyphsOf(run);
-                    ReadOnlySpan<char> runText;
-                    int textStart;
-                    if (run.IsEllipsis)
-                    {
-                        runText = "\u2026".AsSpan();
-                        textStart = glyphs.IsEmpty ? 0 : glyphs[0].Cluster;
-                    }
-                    else
-                    {
-                        int s = Math.Clamp(run.Start, 0, paragraphText.Length);
-                        int e = Math.Clamp(run.End, s, paragraphText.Length);
-                        runText = paragraphText.Slice(s, e - s);
-                        textStart = s;
-                    }
-
-                    context.DrawGlyphs(glyphs, new Point(x, baseline), run.Size, runColor, colorGlyphs: true, opacity: 1,
-                        runText, textStart, run.Width, run.IsRightToLeft, run.Features, runStroke);
-                    if (decorations != TextDecorations.None)
-                    {
-                        float start = MathF.Max(x, decorationStart), end = MathF.Min(x + run.Width, decorationEnd);
-                        if (end > start)
-                            PaintDecorations(context, style, decorations, start, baseline, end - start, runColor);
-                    }
+                    if (pending.IsVisible)
+                        context.StrokeGlyphOutlines(pending, 1);
                 }
             }
         }
+    }
+
+    /// <summary>Whether the node or one of its spans has a stroke that shows.</summary>
+    private bool HasStroke()
+    {
+        if (_stroke.IsVisible)
+            return true;
+        for (int i = 0; i < _spanCount; i++)
+        {
+            if (_spanList![i].TextStroke is { IsVisible: true })
+                return true;
+        }
+
+        return false;
     }
 
     internal static void PaintDecorations(PaintContext context, in ResolvedRunStyle style, TextDecorations decorations, float x, float baseline, float width, Color color)

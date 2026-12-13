@@ -65,6 +65,21 @@ public sealed class TextStrokeTests
     }
 
     [TestMethod]
+    public void TheStrokesOfALinesRunsAreOneShapeUnderOrOverEveryRunsFill()
+    {
+        // Two runs, "A" at x 8 to 18 and a bold "A" at 18 to 28: the second's halo reaches 2 px into the first's glyph.
+        using (var ui = Harness.Open(() => Column(Text(Span("A"), Span("A").Bold()).FontSize(20).Color(Green).TextStroke(new TextStroke(Red, 4))).Padding(8), Size, Size))
+        {
+            AssertPixel(ui, 17, 16, Green, "the first run's fill, over the second run's halo");
+            AssertPixel(ui, 19, 16, Green, "the second run's fill, over the first run's halo");
+        }
+
+        // Over the fill and translucent: where the two runs' strokes overlap they are blended once.
+        using (var ui = Harness.Open(() => Column(Text(Span("A"), Span("A").Bold()).FontSize(20).Color(Green).TextStroke(new TextStroke(Red.WithAlpha(0.5f), 4, overFill: true))).Padding(8), Size, Size))
+            AssertPixel(ui, 17, 16, Color.Rgb(128, 80, 0), "half red over green, once");
+    }
+
+    [TestMethod]
     public void ASinkGetsTheStrokeWithTheRunAndASpansOwnReplacesTheNodes()
     {
         TextNode text = null!;

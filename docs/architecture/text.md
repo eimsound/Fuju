@@ -351,7 +351,12 @@ The conclusions:
   `PathBuilder` and strokes it with the path primitives, under the atlas's masks or over them. Each glyph's outline is
   placed where the mask is drawn (its origin on the same quarter pixel across, its baseline on the same whole pixel),
   so the stroke meets the fill. Strokes are rebuilt when the text is painted again, not every frame: a retained node
-  replays them.
+  replays them. A text node draws a line that has strokes in three passes (the strokes under the fill, every run's
+  fill, the strokes over it), neighbouring runs of one stroke as one path (`TextNode.PaintGlyphs`): a run's halo never
+  covers the glyphs of the run beside it (text of a fallback font, a span), and where two runs' strokes meet a
+  translucent one is blended once (`TheStrokesOfALinesRunsAreOneShapeUnderOrOverEveryRunsFill`). A selection is
+  highlighted over the text and the selected glyphs stroked again over the highlight, clipped to it, so a translucent
+  stroke is blended once there too.
 - **Sinks** get the stroke with the run (`PaintGlyphRun.Stroke`, its colour resolved), as they get the features: a
   sink that draws the text as text strokes it itself. A run whose fill is transparent but whose stroke is not is still
   passed: outlined text.
