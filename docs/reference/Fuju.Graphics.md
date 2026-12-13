@@ -209,6 +209,7 @@ How a layer's contents are combined with what is already drawn behind it, as def
 - `Multiply = 1`: The colours are multiplied, so the result is never lighter than either.
 - `Normal = 0`: The layer is drawn over what is behind it; the layer's colours are not mixed with the backdrop's.
 - `Overlay = 3`: Multiplies or screens depending on how light the backdrop is.
+- `PlusLighter = 16`: The colours and the alpha are added, each at most 1: `min(1, S + D)` on premultiplied values. Lottie's "add" blend. A layer with this mode is composited as a `LayerOperator.Plus` operator layer, because the sum cannot be produced by drawing over the backdrop; a paint sink still receives `BlendMode.PlusLighter`.
 - `Saturation = 13`: The saturation of the layer with the hue and luminosity of the backdrop.
 - `Screen = 2`: The colours are inverted, multiplied and inverted again, so the result is never darker than either.
 - `SoftLight = 9`: A softer `BlendMode.HardLight`: darkens or lightens the backdrop depending on the layer's colour.
@@ -916,6 +917,7 @@ How a layer's content is composited with what is already drawn behind it, so tha
 - `LumaOut = 8`: The content scaled by one minus the luminance of the backdrop: `S · (1 − L(D))`. An inverted luma track matte.
 - `Maximum = 9`: The larger of the two, per channel and in alpha: `max(S, D)`. Lottie's "lighten" mask mode.
 - `Minimum = 10`: The smaller of the two, per channel and in alpha: `min(S, D)`. Lottie's "darken" mask mode.
+- `Plus = 11`: The sum, at most 1, per channel and in alpha: `min(1, S + D)`. Lottie's "add" blend; `BlendMode.PlusLighter`.
 - `SourceAtop = 2`: The content over the backdrop, but only where the backdrop is: `S · αD + D · (1 − αS)`.
 - `SourceIn = 0`: The content where the backdrop is: `S · αD`. The backdrop is replaced; an alpha track matte.
 - `SourceOut = 1`: The content where the backdrop is not: `S · (1 − αD)`. An inverted alpha track matte.
@@ -1022,6 +1024,7 @@ Describes how a `Graphics.PaintPath` is filled or stroked.
 
 - `AffineTransform ImageTransform { get; }`: For `PaintBrushKind.Image`, the map from the picture's texels to path units (the same value as `PaintBrush.RadialTransform`).
 - `AffineTransform RadialTransform { get; }`: For `PaintBrushKind.RadialGradient`, `PaintBrushKind.FocalRadialGradient` and `PaintBrushKind.SweepGradient`, the map from the gradient's unit circle (centre `(0, 0)`, at offset 0; radius 1, at offset 1) to path units: the SVG `gradientTransform` of a `userSpaceOnUse` gradient.
+- `Bitmap? Bitmap { get; }`: For a `PaintBrushKind.Image` brush made from a `Graphics.Bitmap`, that bitmap; `null` for one made from a texture. Its `PaintBrush.ImageSource` is then in the bitmap's own pixels, and `PaintBrush.Texture` is not set: the paint context finds the bitmap's place in its image atlas when it draws.
 - `BrushWrap WrapX { get; }`: For `PaintBrushKind.Image`, what is read left and right of the picture.
 - `BrushWrap WrapY { get; }`: For `PaintBrushKind.Image`, what is read above and below the picture.
 - `Color Color { get; }`: The colour for a `PaintBrushKind.Solid` brush.
@@ -1039,6 +1042,7 @@ Describes how a `Graphics.PaintPath` is filled or stroked.
 - `bool IsStroke { get; }`: `true` to stroke the path; `false` to fill it with `PaintPath.FillRule`.
 - `bool Nearest { get; }`: For `PaintBrushKind.Image`, whether the nearest texel is read instead of a mix of four.
 - `bool StraightAlpha { get; }`: For `PaintBrushKind.Image`, whether the texture's alpha is straight rather than premultiplied.
+- `float Blur { get; }`: The standard deviation, in path units, of the Gaussian blur a solid brush is drawn with (`PaintBrush.Blurred`); zero for a sharp brush.
 - `float EndAngle { get; }`: For `PaintBrushKind.SweepGradient`, the angle of offset 1, in degrees, measured as `PaintBrush.StartAngle` is.
 - `float FocalRadius { get; }`: For `PaintBrushKind.FocalRadialGradient`, the radius of the focal circle in the unit circle's space; not negative.
 - `float MiterLimit { get; }`: The miter limit ratio when `PaintBrush.IsStroke` is `true`.
@@ -1048,15 +1052,18 @@ Describes how a `Graphics.PaintPath` is filled or stroked.
 
 **Methods**
 
+- `PaintBrush Blurred(float sigma)`: This brush as a Gaussian-blurred silhouette: a path painted with it (`PaintContext.DrawPath`, `PaintContext.FillRect`) is drawn as a soft copy of itself, at the same place, in the brush's colour, as a text halo's blur is. The brush's stroke, if it has one, is what blurs.
 - `PaintBrush Dashed(DashPattern? dash)`: This brush with its stroke cut into dashes; it has no effect on a fill.
 - `PaintBrush Stroked(float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, float miterLimit = 4f)`: This brush's paint laid along a stroke instead of filling the shape.
 - `static PaintBrush FocalRadialGradient(AffineTransform transform, Point focus, float focusRadius, ReadOnlySpan<GradientStop> stops, float opacity = 1f)`: A fill with a focal radial gradient (see `PaintBrush.FocalRadialGradient`) whose unit circle (the circle at offset 1) `transform` maps into path units, as for `PaintBrush.RadialGradient`: an elliptical or skewed gradient.
 - `static PaintBrush FocalRadialGradient(Point center, float radius, Point focus, float focusRadius, ReadOnlySpan<GradientStop> stops, float opacity = 1f)`: A fill with a radial gradient that has a focal circle (a two-point conical gradient: SVG's `fx`, `fy` and `fr`, Lottie's highlight), in path units (pad spread); see `PaintBrush.LinearGradient`. Offset 0 is the focal circle and offset 1 the circle of `center` and `radius`; the colour at a point is the one of the largest offset whose circle (between those two, with a radius that is not negative) passes through it, and a point no such circle reaches, which is possible when the focal circle is not inside the other, is not painted.
+- `static PaintBrush Image(Bitmap bitmap, Rect source, AffineTransform imageToLocal, BrushWrap wrapX = BrushWrap.Clamp, BrushWrap wrapY = BrushWrap.Clamp, bool nearest = false, float opacity = 1f)`: A fill with a picture that is part of a `Graphics.Bitmap`, as `PaintBrush.Image`: the brush keeps the bitmap, and the paint context that draws it uploads the bitmap to its image atlas (as `PaintContext.DrawImage` does) and reads the picture from there, wrapping inside `source`. The atlas keeps the bitmap while a frame that draws it is the current or the previous one.
 - `static PaintBrush Image(TextureId texture, Rect source, AffineTransform imageToLocal, BrushWrap wrapX = BrushWrap.Clamp, BrushWrap wrapY = BrushWrap.Clamp, bool nearest = false, float opacity = 1f, bool straightAlpha = false)`: A fill with a picture that is part of a texture (an image in an atlas): as `PaintBrush.Image`, the picture being the texels of `source`, whose top-left corner is the picture's `(0, 0)`; wrapping stays inside it.
 - `static PaintBrush Image(TextureId texture, Size textureSize, AffineTransform imageToLocal, BrushWrap wrapX = BrushWrap.Clamp, BrushWrap wrapY = BrushWrap.Clamp, bool nearest = false, float opacity = 1f, bool straightAlpha = false)`: A fill with a picture: a texture of the window's renderer (see `Graphics.TextureId`), in `TextureFormat.Rgba8Premultiplied` unless `straightAlpha` says otherwise. The picture is the whole of the texture's first `textureSize` texels, its pixel `(i, j)` lying at `imageToLocal` applied to `(i, j)` in path units, and what lies beyond the picture is read as `wrapX` and `wrapY` say. The picture is filtered (bilinear) where a shape's pixel falls between its texels, or not (`nearest`). It paints nothing where the texture does not exist; a texture that is not RGBA (`TextureFormat.Alpha8`) is read as red. Nothing is allocated; see `PaintContext.DrawPath`.
 - `static PaintBrush LinearGradient(Point start, Point end, ReadOnlySpan<GradientStop> stops, float opacity = 1f)`: A fill with a linear gradient in path units (pad spread), for `PaintContext.DrawPath`: what a shape whose gradient changes every frame (an animation's) paints with, since it keeps the stops it is given rather than a copy.
+- `static PaintBrush Pattern(Bitmap bitmap, Rect source, AffineTransform tiling, float opacity = 1f)`: A fill with part of a bitmap repeated both ways as a pattern, such as a sprite cell: `tiling` maps one copy (the cell `source`, in the bitmap's own pixels, its top-left corner at `(0, 0)`) into path units, and the copies tile the plane from there. See `PaintBrush.Image`.
 - `static PaintBrush Pattern(TextureId texture, Size textureSize, Size tileSize, Point origin, bool nearest = false, float opacity = 1f, bool straightAlpha = false)`: A fill with a picture repeated both ways as a pattern: one copy, scaled to `tileSize` path units, has its top-left corner at `origin`, and the copies tile the plane from there.
-- `static PaintBrush RadialGradient(AffineTransform transform, ReadOnlySpan<GradientStop> stops, float opacity = 1f)`: A fill with a radial gradient whose unit circle (centre at offset 0, radius 1 at offset 1) `transform` maps into path units (pad spread): an elliptical or skewed gradient, or one whose focus is moved; see `PaintBrush.LinearGradient`.
+- `static PaintBrush RadialGradient(AffineTransform transform, ReadOnlySpan<GradientStop> stops, float opacity = 1f)`: A fill with a radial gradient whose unit circle (centre at offset 0, radius 1 at offset 1) `transform` maps into path units (pad spread): an elliptical or skewed gradient; see `PaintBrush.LinearGradient`. An affine map keeps offset 0 at the image of the centre, so it cannot move the focus: for a gradient with its focus off the centre use `PaintBrush.FocalRadialGradient`.
 - `static PaintBrush RadialGradient(Point center, float radius, ReadOnlySpan<GradientStop> stops, float opacity = 1f)`: A fill with a circular radial gradient in path units (pad spread); see `PaintBrush.LinearGradient`.
 - `static PaintBrush Solid(Color color)`: A fill with one colour.
 - `static PaintBrush SweepGradient(AffineTransform transform, float startAngle, float endAngle, ReadOnlySpan<GradientStop> stops, float opacity = 1f)`: A fill with a sweep gradient (see `PaintBrush.SweepGradient`) whose angles are measured in the space `transform` maps into path units, its origin the centre: an elliptical or skewed sweep.
@@ -1118,6 +1125,7 @@ None that is public or protected.
 - `void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, Color color)`: Draws positioned glyphs, as `PaintContext.DrawGlyphs` does a line's.
 - `void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, Color color, in TextStroke stroke)`: Draws positioned glyphs and strokes their outlines, under their fill or over it as `stroke` says: a text halo or an outlined title. A transparent `color` draws the stroke alone.
 - `void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, in PaintBrush brush)`: Draws positioned glyphs filled with a brush: a colour, or a gradient across the text.
+- `void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, ReadOnlySpan<AffineTransform> transforms, float fontSize, Color color)`: Draws glyphs that each have a transform of their own, such as the letters of a street name laid along a bend: `transforms[i]` carries glyph `i` from its own space to the painting node's.
 - `void DrawGlyphs(ShapedLine line, Point baselineOrigin, float fontSize, Color color)`: Draws a shaped line of text.
 - `void DrawImage(Bitmap bitmap, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1f, bool nearest = false)`: Draws a bitmap scaled to a rectangle.
 - `void DrawImage(Bitmap bitmap, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest = false)`: Draws part of a bitmap scaled to a rectangle, multiplied by a tint.

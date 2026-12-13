@@ -363,6 +363,7 @@ public sealed class RecordingPaintSink : IPaintSink
             Dash = brush.Dash,
             Texture = brush.Texture.Value,
             Bitmap = brush.Bitmap,
+            Blur = brush.Blur,
             RectA = brush.ImageSource,
             Matrix = brush.ImageTransform,
             Wrap = (byte)((int)brush.WrapX | ((int)brush.WrapY << 2) | (brush.Nearest ? 16 : 0) | (brush.StraightAlpha ? 32 : 0)),
@@ -496,7 +497,7 @@ public sealed class RecordingPaintSink : IPaintSink
                 a.Point != b.Point || a.PointB != b.PointB || a.ColorA != b.ColorA || a.ColorB != b.ColorB ||
                 a.Edges != b.Edges || a.Radii != b.Radii || !a.Shadow.Equals(b.Shadow) || a.Matrix != b.Matrix ||
                 !a.FloatA.Equals(b.FloatA) || !a.FloatB.Equals(b.FloatB) || !a.FloatC.Equals(b.FloatC) || !a.FloatD.Equals(b.FloatD) ||
-                !a.FloatE.Equals(b.FloatE) || !a.FloatF.Equals(b.FloatF) ||
+                !a.FloatE.Equals(b.FloatE) || !a.FloatF.Equals(b.FloatF) || !a.Blur.Equals(b.Blur) ||
                 a.IntA != b.IntA || a.IntB != b.IntB || a.IntC != b.IntC || a.ByteA != b.ByteA || a.ByteB != b.ByteB ||
                 a.ByteC != b.ByteC || a.ByteD != b.ByteD || a.Texture != b.Texture || a.Wrap != b.Wrap || a.Flag != b.Flag || a.FlagB != b.FlagB || a.Hash != b.Hash ||
                 !Equals(a.Features, b.Features) || a.Stroke != b.Stroke || !Equals(a.Dash, b.Dash))
@@ -548,6 +549,7 @@ public sealed class RecordingPaintSink : IPaintSink
         hash.Add(brush.EndAngle);
         hash.Add(brush.Texture);
         hash.Add(brush.Bitmap);
+        hash.Add(brush.Blur);
         hash.Add(brush.ImageSource);
         hash.Add((int)brush.WrapX | ((int)brush.WrapY << 2) | (brush.Nearest ? 16 : 0) | (brush.StraightAlpha ? 32 : 0));
         hash.Add(brush.MiterLimit);
@@ -693,6 +695,7 @@ public sealed class RecordingPaintSink : IPaintSink
                               " nearest=" + ((cmd.Wrap & 16) != 0 ? '1' : '0') + " straight=" + ((cmd.Wrap & 32) != 0 ? '1' : '0'),
                           _ => "Solid",
                       })
+                      .Append(cmd.Blur > 0 ? " blur=" + Fmt(cmd.Blur) : "")
                       .Append(" stroke=").Append(cmd.Flag ? Fmt(cmd.FloatC) : "0")
                       .Append(cmd.Dash is { } dash ? " dash=" + string.Join(',', dash.Intervals.ToArray().Select(Fmt)) + "@" + Fmt(dash.Offset) : "")
                       .Append(" color=").Append(FormatColor(cmd.ColorA))
@@ -795,6 +798,7 @@ public sealed class RecordingPaintSink : IPaintSink
         public float FloatD;
         public float FloatE;
         public float FloatF;
+        public float Blur;
         public int IntA;
         public int IntB;
         public int IntC;

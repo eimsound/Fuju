@@ -395,8 +395,10 @@ public readonly ref struct PaintBrush
         BrushWrap wrapY = BrushWrap.Clamp,
         bool nearest = false,
         bool straightAlpha = false,
-        Bitmap? bitmap = null)
+        Bitmap? bitmap = null,
+        float blur = 0)
     {
+        Blur = blur;
         Bitmap = bitmap;
         Kind = kind;
         Color = color;
@@ -729,14 +731,36 @@ public readonly ref struct PaintBrush
     public PaintBrush Stroked(float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, float miterLimit = 4) =>
         new(Kind, Color, Opacity, Stops, GradientStart, GradientEnd, RadialTransform,
             isStroke: true, float.IsFinite(width) ? width : 0, join, cap, MathF.Max(1, miterLimit), Dash,
-            FocalPoint, FocalRadius, StartAngle, EndAngle, Texture, ImageSource, WrapX, WrapY, Nearest, StraightAlpha, Bitmap);
+            FocalPoint, FocalRadius, StartAngle, EndAngle, Texture, ImageSource, WrapX, WrapY, Nearest, StraightAlpha, Bitmap, Blur);
 
     /// <summary>This brush with its stroke cut into dashes; it has no effect on a fill.</summary>
     /// <param name="dash">The dashes, in path units, or <see langword="null"/> for a solid stroke.</param>
     public PaintBrush Dashed(DashPattern? dash) =>
         new(Kind, Color, Opacity, Stops, GradientStart, GradientEnd, RadialTransform,
             IsStroke, StrokeWidth, StrokeJoin, StrokeCap, MiterLimit, dash, FocalPoint, FocalRadius, StartAngle, EndAngle,
-            Texture, ImageSource, WrapX, WrapY, Nearest, StraightAlpha, Bitmap);
+            Texture, ImageSource, WrapX, WrapY, Nearest, StraightAlpha, Bitmap, Blur);
+
+    /// <summary>
+    /// This brush as a Gaussian-blurred silhouette: a path painted with it (<see cref="PaintContext.DrawPath(PathBuilder, Point, float, in PaintBrush)"/>,
+    /// <see cref="PaintContext.FillRect(Rect, CornerRadii, in PaintBrush)"/>) is drawn as a soft copy of itself, at the same place, in
+    /// the brush's colour, as a text halo's blur is. The brush's stroke, if it has one, is what blurs.
+    /// </summary>
+    /// <param name="sigma">
+    /// The standard deviation of the blur, in path units like a stroke's width; zero is a sharp brush.
+    /// The peak of a blurred shape thinner than the blur is lower than the colour's alpha.
+    /// </param>
+    /// <exception cref="ArgumentException">The brush is not a solid colour: only solid brushes blur.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="sigma"/> is negative or not finite.</exception>
+    public PaintBrush Blurred(float sigma)
+    {
+        if (!float.IsFinite(sigma) || sigma < 0)
+            throw new ArgumentOutOfRangeException(nameof(sigma), "A blur's sigma must be finite and not negative.");
+        if (sigma > 0 && Kind != PaintBrushKind.Solid)
+            throw new ArgumentException("Only a solid brush can be blurred.", nameof(sigma));
+        return new(Kind, Color, Opacity, Stops, GradientStart, GradientEnd, RadialTransform,
+            IsStroke, StrokeWidth, StrokeJoin, StrokeCap, MiterLimit, Dash, FocalPoint, FocalRadius, StartAngle, EndAngle,
+            Texture, ImageSource, WrapX, WrapY, Nearest, StraightAlpha, Bitmap, sigma);
+    }
 
     private static void CheckTransform(AffineTransform transform)
     {
@@ -773,6 +797,9 @@ public readonly ref struct PaintBrush
 
     /// <summary>The colour for a <see cref="PaintBrushKind.Solid"/> brush.</summary>
     public Color Color { get; }
+
+    /// <summary>The standard deviation, in path units, of the Gaussian blur a solid brush is drawn with (<see cref="Blurred"/>); zero for a sharp brush.</summary>
+    public float Blur { get; }
 
     /// <summary>An overall opacity multiplier from 0 to 1 applied to the brush.</summary>
     public float Opacity { get; }

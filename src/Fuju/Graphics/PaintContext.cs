@@ -369,7 +369,7 @@ public sealed partial class PaintContext
     /// </remarks>
     public void FillRect(Rect bounds, CornerRadii cornerRadii, in PaintBrush brush)
     {
-        if (brush.Kind == PaintBrushKind.Solid && !brush.IsStroke)
+        if (brush.Kind == PaintBrushKind.Solid && !brush.IsStroke && !(brush.Blur > 0))
         {
             FillQuad(bounds, brush.Color.WithAlpha(brush.Color.A * brush.Opacity), default, default, cornerRadii);
             return;
@@ -1099,6 +1099,12 @@ public sealed partial class PaintContext
         if (brush.IsStroke && !(brush.StrokeWidth > 0))
             return;
         var stroke = brush.IsStroke ? new StrokeStyle(brush.StrokeWidth, brush.StrokeJoin, brush.StrokeCap, brush.MiterLimit, brush.Dash) : default;
+        if (brush.Kind == PaintBrushKind.Solid && brush.Blur > 0)
+        {
+            DrawBlurredPath(path, origin, scale, in brush, stroke);
+            return;
+        }
+
         if (brush.Kind == PaintBrushKind.Solid)
         {
             if (stroke.Width > 0 && SceneRendering.IsSupported && _sink is null)
@@ -1179,6 +1185,51 @@ public sealed partial class PaintContext
         // Ours: a painted path's colour multiplies its paints; white at full alpha leaves them as they are.
         _scene.Add(new PathFill { Clip = _clip.Index, Bounds = bounds, Color = new Color(1, 1, 1, 1) },
             triangles.Pieces, triangles.Points, _paints.AsSpan(0, 1), _stops.AsSpan(0, stopCount));
+    }
+
+    /// <summary>
+    /// A solid brush with a blur: the path's silhouette (filled, or the stroke's) blurred by a Gaussian at the brush's colour, with
+    /// no offset, as a colour path's shadow is drawn, and nothing sharp over it.
+    /// </summary>
+    private void DrawBlurredPath(PathBuilder path, Point origin, float scale, in PaintBrush brush, in StrokeStyle stroke)
+    {
+        Color color = brush.Color.WithAlpha(brush.Color.A * brush.Opacity);
+        if (color.A <= 0 || path.Commands.IsEmpty || !(scale > 0) || !float.IsFinite(scale))
+            return;
+        if (_sink is { } sink)
+        {
+            var paintPath = new PaintPath(null, path.Commands, path.Coordinates, stroke.Width > 0 ? FillRule.NonZero : path.FillRule,
+                new Point(origin.X + _ix, origin.Y + _iy), scale, float.NaN);
+            PaintBrush sunk = (stroke.Width > 0
+                ? PaintBrush.SolidStroke(color, stroke.Width, stroke.Join, stroke.Cap, stroke.MiterLimit, stroke.Dash)
+                : PaintBrush.SolidFill(color)).Blurred(brush.Blur);
+            sink.DrawPath(in paintPath, in sunk);
+            return;
+        }
+
+        if (!SceneRendering.IsSupported)
+            return;
+
+        if (stroke.Width > 0)
+            _stroker ??= new PathStroker();
+        PathOrigin(origin, scale, float.NaN, snap: false, out float s, out float ox, out float oy);
+        float sigma = brush.Blur * s;
+        PathTriangulator triangles = _triangulator ??= new PathTriangulator();
+        triangles.Reset();
+        Outline(triangles, path.Commands, path.Coordinates, s, mirrored: false, stroke);
+        triangles.EndPiece(new PathPiece(0, stroke.Width <= 0 && path.FillRule == FillRule.EvenOdd, 1u), 0);
+        // The bounds hold the blur: it reaches three sigma beyond the silhouette.
+        triangles.Finish(default, 3 * sigma + 1);
+        if (triangles.Points.IsEmpty)
+            return;
+        var bounds = new Rect(MathF.Round((ox + triangles.Bounds.X) * 256) / 256, MathF.Round((oy + triangles.Bounds.Y) * 256) / 256,
+            triangles.Bounds.Width, triangles.Bounds.Height);
+        if (_paints.Length < 1)
+            _paints = new PathPaint[4];
+        _paints[0] = new PathPaint { Kind = PathPaintKind.Shadow, Color = color, A = 0, B = 0, C = sigma };
+        // Ours: the shadow paint carries the colour; white at full alpha leaves it as it is.
+        _scene.Add(new PathFill { Clip = _clip.Index, Bounds = bounds, Color = new Color(1, 1, 1, 1) },
+            triangles.Pieces, triangles.Points, _paints.AsSpan(0, 1), default);
     }
 
     /// <summary>
