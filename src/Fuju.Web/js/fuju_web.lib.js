@@ -60,7 +60,7 @@ addToLibrary({
     // Callback slots; the order matches Browser.Callbacks in C#.
     FRAME: 0, RESIZE: 1, POINTER: 2, WHEEL: 3, KEY: 4, TEXT: 5, FOCUS: 6, CLIPBOARD: 7, POSTED: 8,
     CONTEXT: 9, SCRATCH: 10, APPEARANCE: 11, FETCH: 12, IMAGE: 13, CLOSE_REQUESTED: 14,
-    SAFE_AREA: 15, ACCESSIBILITY: 16, STATE: 17, FILE: 18, LIFECYCLE: 19, PINCH: 20,
+    SAFE_AREA: 15, ACCESSIBILITY: 16, STATE: 17, FILE: 18, LIFECYCLE: 19, PINCH: 20, PERMISSION: 21,
 
     call(slot, ...args) {
       return FujuWeb.callbacks[slot](...args);
@@ -1941,6 +1941,29 @@ addToLibrary({
     const palette = ['Canvas', 'CanvasText', 'ButtonFace', 'ButtonText', 'Highlight', 'HighlightText', 'GrayText', 'LinkText'];
     for (let i = 0; i < palette.length; i++) colour(palette[i], 5 + i * 4);
     HEAPF64[values >> 3] = flags;
+  },
+
+  // A permission's state, now and on each change: 0 prompt (also for a name the browser does not know), 1 granted,
+  // 2 denied.
+  fuju_web_permission_watch__deps: ['$FujuWeb'],
+  fuju_web_permission_watch: (id, namePtr, nameLength) => {
+    const name = FujuWeb.text(namePtr, nameLength);
+    const state = (s) => s === 'granted' ? 1 : s === 'denied' ? 2 : 0;
+    const report = (value) => FujuWeb.deliver(() => FujuWeb.call(FujuWeb.PERMISSION, id, value));
+    let query;
+    try {
+      query = navigator.permissions ? navigator.permissions.query({ name }) : null;
+    } catch {
+      query = null;
+    }
+    if (!query) {
+      queueMicrotask(() => report(0));
+      return;
+    }
+    query.then((status) => {
+      report(state(status.state));
+      status.addEventListener('change', () => report(state(status.state)));
+    }, () => report(0));
   },
 
   fuju_web_observe_appearance__deps: ['$FujuWeb'],

@@ -211,6 +211,14 @@ internal static unsafe class Browser
     /// <summary>The number of doubles <see cref="fuju_web_appearance"/> writes.</summary>
     public const int AppearanceValues = 1 + 9 * 4;
 
+    /// <summary>
+    /// Queries a permission by its Permissions API name and follows its changes: its state arrives through
+    /// <see cref="Callbacks.Permission"/> with <paramref name="id"/>, now and on every change; prompt where the browser
+    /// does not know the name.
+    /// </summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_permission_watch(int id, char* name, int nameLength);
+
     /// <summary>Starts (1) or stops (0) the <see cref="Callbacks.Appearance"/> callback on changes of the appearance media queries.</summary>
     [DllImport(Libraries.Browser)]
     public static extern void fuju_web_observe_appearance(int observe);
@@ -338,6 +346,9 @@ internal static unsafe class Browser
         /// 2 ended; the scale and the rotation (degrees clockwise) since it began.
         /// </summary>
         public const int Pinch = 20;
-        public const int Count = 21;
+
+        /// <summary>A permission's state from the Permissions API: (number, state), the state 0 prompt, 1 granted, 2 denied.</summary>
+        public const int Permission = 21;
+        public const int Count = 22;
     }
 }

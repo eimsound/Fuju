@@ -56,7 +56,7 @@ namespace Fuju.Web;
 /// are uploaded again.
 /// </para>
 /// </remarks>
-public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IPlatformSettingsStore, IPlatformStorageAccess, IDisposable
+public sealed partial class WebPlatform : IPlatform, IPlatformUriLauncher, IPlatformSettingsStore, IPlatformStorageAccess, IDisposable
 {
     private const int InitialScratchChars = 256;
 
@@ -741,6 +741,7 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
         callbacks[Browser.Callbacks.File] = (delegate* unmanaged<int, int, int, double, int, void>)&OnFile;
         callbacks[Browser.Callbacks.Lifecycle] = (delegate* unmanaged<int, int, void>)&OnLifecycle;
         callbacks[Browser.Callbacks.Pinch] = (delegate* unmanaged<int, int, double, double, double, double, void>)&OnPinch;
+        callbacks[Browser.Callbacks.Permission] = (delegate* unmanaged<int, int, void>)&OnPermission;
         _page = Browser.fuju_web_init(callbacks, Browser.Callbacks.Count, _scratch, _scratchChars);
         _pageHidden = (_page & Browser.PageFlags.Hidden) != 0;
         _clipboard = new WebClipboard(this);
