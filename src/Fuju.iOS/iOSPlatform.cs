@@ -32,7 +32,7 @@ namespace Fuju.iOS;
 /// that connects later starts it again.
 /// </para>
 /// </remarks>
-public sealed class iOSPlatform : IPlatform, IPlatformUriLauncher, IPlatformSettingsStore, IPlatformNotifications, IPlatformOpenRequests, IPlatformStorageAccess, IDisposable
+public sealed partial class iOSPlatform : IPlatform, IPlatformUriLauncher, IPlatformSettingsStore, IPlatformNotifications, IPlatformOpenRequests, IPlatformStorageAccess, IDisposable
 {
     private static Func<App>? s_pendingAppFactory;
     private static iOSPlatform? s_shared;
