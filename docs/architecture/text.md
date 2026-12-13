@@ -82,8 +82,8 @@ paragraph (`ParagraphLayout.cs`). `TextNode` (`src/Fuju/Nodes/TextNode.cs`) and 
 not public.
 
 - **Paragraphs.** A text is split at CR, LF, CR LF, VT, FF, NEL, LS and PS (`TextSource.IsSeparator`); an empty
-  text is one empty paragraph. The source is abstract (`TextSource`): `StringTextSource` for a label, the editor's
-  paragraph buffer for a text box.
+  text is one empty paragraph. The source is abstract and public (`TextSource`, `src/Fuju/Typography/TextSource.cs`):
+  `StringTextSource` for a label, the editor's paragraph buffer for a text box, an outside editor's own document.
 - **Direction.** Each paragraph is resolved by UAX #9 with its own base direction, chosen by `TextDirection`
   (`src/Fuju/Typography/TextOptions.cs`, `.TextDirection(...)`, `TextNode.ReadingDirection`): `Auto` (the default)
   takes the first strong character (rules P2 and P3) and falls back to the node's direction; `Inherit` takes the
@@ -402,7 +402,8 @@ translation, scale and colour. It is a transition into the text's own look, so n
   classed by the code point it starts with: letters, digits and marks; ideographs; kana; Hangul; white space; any
   other cluster (punctuation, a symbol, an emoji with its modifiers, a flag, a ZWJ sequence) is a word of its own,
   forward and backward. Every word boundary is a grapheme boundary, so word movement, word deletion and double-click
-  never split a cluster or leave a lone surrogate (`WordBoundariesFallBetweenGraphemeClusters`).
+  never split a cluster or leave a lone surrogate (`WordBoundariesFallBetweenGraphemeClusters`). The boundaries are
+  public, for an editor outside the core ([editing.md](editing.md#text-and-its-boundaries)).
 - **The caret blinks** through the public `CaretBlinker` ([editing.md](editing.md#what-the-window-gives-an-editor)),
   on the window's animation clock with the system's half period
   (`SystemAppearance.CaretBlinkMilliseconds`: `GetCaretBlinkTime` on Windows, GNOME's `cursor-blink-time` through

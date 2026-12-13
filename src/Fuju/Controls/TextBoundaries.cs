@@ -6,20 +6,35 @@ using Fuju.Typography;
 namespace Fuju.Editing;
 
 /// <summary>
-/// Word and grapheme boundaries over a <see cref="TextSource"/>, in whole-text indices: what caret movement,
-/// deletion and double-click selection step by. Paragraph separators are boundaries of every kind.
+/// Grapheme and word boundaries, as the core's text boxes step by them: where caret movement, deletion and double-click
+/// selection stop. Over a whole text (<see cref="TextSource"/>, whole-text indices, every paragraph separator a boundary of
+/// every kind) or over one paragraph's text (a span, indices within it).
 /// </summary>
 /// <remarks>
-/// Words are runs of grapheme clusters of one class, a cluster taking the class of the code point it starts with:
-/// letters, digits, marks and connector punctuation; Han ideographs; kana; Hangul; white space; and any other cluster
-/// on its own, in both directions (punctuation and symbols; an emoji with its modifiers, a flag or a ZWJ sequence
-/// whole). Every index the word functions return is a grapheme cluster boundary (UAX #29: a word boundary never falls
-/// inside a cluster), so no word movement, deletion or selection splits a cluster or a surrogate pair. This follows
-/// the word boundaries the desktop systems' text fields use closely for alphabetic text and for CJK without a
-/// dictionary (a run of ideographs is one word); Thai, Lao, Khmer and Myanmar runs are one word, as there is no
-/// dictionary.
+/// <para>
+/// <b>Graphemes</b> are UAX #29's extended grapheme clusters (Unicode 18): an accented letter, an emoji with its
+/// modifiers, a flag, a ZWJ sequence or a CR LF is one step, and no step ends inside a surrogate pair.
+/// </para>
+/// <para>
+/// <b>Words</b> are runs of grapheme clusters of one class, a cluster taking the class of the code point it starts with:
+/// letters, digits, marks and connector punctuation (so <c>snake_case</c> is one word); Han ideographs; kana; Hangul;
+/// white space; and any other cluster on its own, in both directions (punctuation and symbols; an emoji with its
+/// modifiers, a flag or a ZWJ sequence whole). Every index the word functions return is a grapheme boundary, so no word
+/// movement, deletion or selection splits a cluster. This follows the word boundaries the desktop systems' text fields
+/// use closely for alphabetic text and for CJK without a dictionary (a run of ideographs is one word); Thai, Lao, Khmer
+/// and Myanmar runs are one word, as there is no dictionary.
+/// </para>
+/// <para>
+/// The movements of each convention: Windows' <c>Control</c>+<c>Right</c> goes to <see cref="NextWordStart(TextSource, int)"/>,
+/// the Mac's <c>Option</c>+<c>Right</c> to <see cref="NextWordEnd(TextSource, int)"/>, and both conventions' word step to
+/// the left to <see cref="PreviousWordStart(TextSource, int)"/>.
+/// </para>
+/// <para>
+/// The grapheme tables are in an application only once it calls these (or uses wrapping, selection or a text box).
+/// Nothing allocates, except that the first word function over a span on a thread takes a buffer it reuses.
+/// </para>
 /// </remarks>
-internal static class TextBoundaries
+public static class TextBoundaries
 {
     private enum WordClass : byte
     {
@@ -32,8 +47,135 @@ internal static class TextBoundaries
         Separator,
     }
 
+    // ---- Over a whole text ----
+
+    /// <summary>The next grapheme boundary after an index; a paragraph separator (CR LF included) is one step.</summary>
+    /// <param name="source">The text.</param>
+    /// <param name="index">A whole-text index.</param>
+    public static int NextGrapheme(TextSource source, int index) =>
+        NextGrapheme(source, UnicodeTextBreaker.Instance, Clamp(source, index));
+
+    /// <summary>The previous grapheme boundary before an index; a paragraph separator is one step.</summary>
+    /// <param name="source">The text.</param>
+    /// <param name="index">A whole-text index.</param>
+    public static int PreviousGrapheme(TextSource source, int index) =>
+        PreviousGrapheme(source, UnicodeTextBreaker.Instance, Clamp(source, index));
+
+    /// <summary>The grapheme boundary at or before an index: where a hit test or an index from elsewhere may put a caret.</summary>
+    /// <param name="source">The text.</param>
+    /// <param name="index">A whole-text index.</param>
+    public static int SnapToGrapheme(TextSource source, int index) =>
+        SnapToGrapheme(source, UnicodeTextBreaker.Instance, Clamp(source, index));
+
+    /// <summary>The start of the next word after an index, past white space: Windows' word step to the right.</summary>
+    /// <param name="source">The text.</param>
+    /// <param name="index">A whole-text index.</param>
+    public static int NextWordStart(TextSource source, int index) =>
+        NextWordStart(source, UnicodeTextBreaker.Instance, Clamp(source, index));
+
+    /// <summary>The end of the word at or after an index, past white space before it: the Mac's word step to the right.</summary>
+    /// <param name="source">The text.</param>
+    /// <param name="index">A whole-text index.</param>
+    public static int NextWordEnd(TextSource source, int index) =>
+        NextWordEnd(source, UnicodeTextBreaker.Instance, Clamp(source, index));
+
+    /// <summary>The start of the word at or before an index, past white space: the word step to the left, and word deletion backwards.</summary>
+    /// <param name="source">The text.</param>
+    /// <param name="index">A whole-text index.</param>
+    public static int PreviousWordStart(TextSource source, int index) =>
+        PreviousWordStart(source, UnicodeTextBreaker.Instance, Clamp(source, index));
+
+    /// <summary>
+    /// The word around an index, for a double click: the run of one class it is in (a run of white space included), or
+    /// the run before it at a paragraph's end; an empty range in an empty paragraph.
+    /// </summary>
+    /// <param name="source">The text.</param>
+    /// <param name="index">A whole-text index.</param>
+    public static (int Start, int End) WordAt(TextSource source, int index) =>
+        WordAt(source, UnicodeTextBreaker.Instance, Clamp(source, index));
+
+    // ---- Over one paragraph ----
+
+    /// <summary>The next grapheme boundary after an index in a paragraph's text, or its length.</summary>
+    /// <param name="text">The text of one paragraph.</param>
+    /// <param name="index">An index in it.</param>
+    public static int NextGrapheme(ReadOnlySpan<char> text, int index) => UnicodeTextBreaker.Instance.NextGrapheme(text, Math.Clamp(index, 0, text.Length));
+
+    /// <summary>The previous grapheme boundary before an index in a paragraph's text, or 0.</summary>
+    /// <param name="text">The text of one paragraph.</param>
+    /// <param name="index">An index in it.</param>
+    public static int PreviousGrapheme(ReadOnlySpan<char> text, int index) => UnicodeTextBreaker.Instance.PreviousGrapheme(text, Math.Clamp(index, 0, text.Length));
+
+    /// <summary>Whether a grapheme boundary falls at an index of a paragraph's text (its start and end are boundaries).</summary>
+    /// <param name="text">The text of one paragraph.</param>
+    /// <param name="index">An index in it.</param>
+    public static bool IsGraphemeBoundary(ReadOnlySpan<char> text, int index) =>
+        (uint)index <= (uint)text.Length && UnicodeTextBreaker.Instance.IsGraphemeBoundary(text, index);
+
+    /// <summary>The start of the next word after an index in a paragraph's text, past white space, or its length.</summary>
+    /// <param name="text">The text of one paragraph.</param>
+    /// <param name="index">An index in it.</param>
+    public static int NextWordStart(ReadOnlySpan<char> text, int index) => 
+        NextWordStart(SingleParagraph.Of(text), UnicodeTextBreaker.Instance, Math.Clamp(index, 0, text.Length));
+
+    /// <summary>The end of the word at or after an index in a paragraph's text, or its length.</summary>
+    /// <param name="text">The text of one paragraph.</param>
+    /// <param name="index">An index in it.</param>
+    public static int NextWordEnd(ReadOnlySpan<char> text, int index) => 
+        NextWordEnd(SingleParagraph.Of(text), UnicodeTextBreaker.Instance, Math.Clamp(index, 0, text.Length));
+
+    /// <summary>The start of the word at or before an index in a paragraph's text, past white space, or 0.</summary>
+    /// <param name="text">The text of one paragraph.</param>
+    /// <param name="index">An index in it.</param>
+    public static int PreviousWordStart(ReadOnlySpan<char> text, int index) => 
+        PreviousWordStart(SingleParagraph.Of(text), UnicodeTextBreaker.Instance, Math.Clamp(index, 0, text.Length));
+
+    /// <summary>The word around an index in a paragraph's text, as <see cref="WordAt(TextSource, int)"/>.</summary>
+    /// <param name="text">The text of one paragraph.</param>
+    /// <param name="index">An index in it.</param>
+    public static (int Start, int End) WordAt(ReadOnlySpan<char> text, int index) => 
+        WordAt(SingleParagraph.Of(text), UnicodeTextBreaker.Instance, Math.Clamp(index, 0, text.Length));
+
+    private static int Clamp(TextSource source, int index)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return Math.Clamp(index, 0, source.TotalLength);
+    }
+
+    /// <summary>A copy of one paragraph's text, reused per thread, so that the word functions read a span as a source.</summary>
+    private sealed class SingleParagraph : TextSource
+    {
+        [ThreadStatic]
+        private static SingleParagraph? t_instance;
+
+        private char[] _text = new char[64];
+        private int _length;
+
+        public static SingleParagraph Of(ReadOnlySpan<char> text)
+        {
+            SingleParagraph source = t_instance ??= new SingleParagraph();
+            if (source._text.Length < text.Length)
+                source._text = new char[Math.Max(text.Length, source._text.Length * 2)];
+            text.CopyTo(source._text);
+            source._length = text.Length;
+            return source;
+        }
+
+        public override int ParagraphCount => 1;
+
+        public override int ParagraphStart(int paragraph) => 0;
+
+        public override ReadOnlySpan<char> ParagraphText(int paragraph) => new(_text, 0, _length);
+
+        public override int SeparatorLength(int paragraph) => 0;
+
+        public override int ParagraphOf(int index) => 0;
+    }
+
+    // ---- With a breaker, for the core's own callers ----
+
     /// <summary>The next grapheme boundary after an index (a separator is one step).</summary>
-    public static int NextGrapheme(TextSource source, TextBreaker breaker, int index)
+    internal static int NextGrapheme(TextSource source, TextBreaker breaker, int index)
     {
         int total = source.TotalLength;
         if (index >= total)
@@ -48,7 +190,7 @@ internal static class TextBoundaries
     }
 
     /// <summary>The previous grapheme boundary before an index.</summary>
-    public static int PreviousGrapheme(TextSource source, TextBreaker breaker, int index)
+    internal static int PreviousGrapheme(TextSource source, TextBreaker breaker, int index)
     {
         if (index <= 0)
             return 0;
@@ -61,7 +203,7 @@ internal static class TextBoundaries
     }
 
     /// <summary>Snaps an index to the grapheme boundary at or before it.</summary>
-    public static int SnapToGrapheme(TextSource source, TextBreaker breaker, int index)
+    internal static int SnapToGrapheme(TextSource source, TextBreaker breaker, int index)
     {
         int p = ParagraphOf(source, index);
         int start = source.ParagraphStart(p);
@@ -71,7 +213,7 @@ internal static class TextBoundaries
     }
 
     /// <summary>The start of the next word after an index, past white space (Windows' <c>Control</c>+<c>Right</c>).</summary>
-    public static int NextWordStart(TextSource source, TextBreaker breaker, int index)
+    internal static int NextWordStart(TextSource source, TextBreaker breaker, int index)
     {
         int total = source.TotalLength;
         if (index >= total)
@@ -88,7 +230,7 @@ internal static class TextBoundaries
     }
 
     /// <summary>The end of the word at or after an index (macOS' <c>Option</c>+<c>Right</c>).</summary>
-    public static int NextWordEnd(TextSource source, TextBreaker breaker, int index)
+    internal static int NextWordEnd(TextSource source, TextBreaker breaker, int index)
     {
         int total = source.TotalLength;
         if (index >= total)
@@ -106,7 +248,7 @@ internal static class TextBoundaries
     }
 
     /// <summary>The start of the word at or before an index, past white space (<c>Control</c>+<c>Left</c>, <c>Option</c>+<c>Left</c>).</summary>
-    public static int PreviousWordStart(TextSource source, TextBreaker breaker, int index)
+    internal static int PreviousWordStart(TextSource source, TextBreaker breaker, int index)
     {
         if (index <= 0)
             return 0;
@@ -132,9 +274,9 @@ internal static class TextBoundaries
 
     /// <summary>
     /// Whether the cluster at <paramref name="index"/> (a grapheme boundary) starts a word: whether
-    /// <see cref="NextWordStart"/> from before it stops there. It looks only at the cluster and the one before it.
+    /// <see cref="NextWordStart(TextSource, int)"/> from before it stops there. It looks only at the cluster and the one before it.
     /// </summary>
-    public static bool IsWordStart(TextSource source, TextBreaker breaker, int index)
+    internal static bool IsWordStart(TextSource source, TextBreaker breaker, int index)
     {
         if (index >= source.TotalLength)
             return false;
@@ -148,7 +290,7 @@ internal static class TextBoundaries
     }
 
     /// <summary>The word around an index, for double-click selection: a run of one class (white space included).</summary>
-    public static (int Start, int End) WordAt(TextSource source, TextBreaker breaker, int index)
+    internal static (int Start, int End) WordAt(TextSource source, TextBreaker breaker, int index)
     {
         int total = source.TotalLength;
         if (total == 0)
@@ -170,7 +312,7 @@ internal static class TextBoundaries
     }
 
     /// <summary>The paragraph around an index, for triple-click selection: its text and its separator.</summary>
-    public static (int Start, int End) ParagraphAt(TextSource source, int index)
+    internal static (int Start, int End) ParagraphAt(TextSource source, int index)
     {
         int p = ParagraphOf(source, index);
         int start = source.ParagraphStart(p);
@@ -204,22 +346,22 @@ internal static class TextBoundaries
         return i;
     }
 
-    public static int ParagraphOf(TextSource source, int index) => source.ParagraphOf(index);
+    internal static int ParagraphOf(TextSource source, int index) => source.ParagraphOf(index);
 
     /// <summary>The value <see cref="WordClassAt"/> gives a letter or a digit of a script written with spaces.</summary>
-    public const byte LetterClass = (byte)WordClass.Letter;
+    internal const byte LetterClass = (byte)WordClass.Letter;
 
     /// <summary>The value <see cref="WordClassAt"/> gives white space.</summary>
-    public const byte SpaceClass = (byte)WordClass.Space;
+    internal const byte SpaceClass = (byte)WordClass.Space;
 
     /// <summary>The value <see cref="WordClassAt"/> gives a character that is a word on its own (punctuation, a symbol, an emoji).</summary>
-    public const byte OtherClass = (byte)WordClass.Other;
+    internal const byte OtherClass = (byte)WordClass.Other;
 
     /// <summary>
     /// The word class of the character at <paramref name="local"/> in a paragraph's text, as a byte: characters of one
-    /// class next to each other are one word (<see cref="WordAt"/>), except <see cref="OtherClass"/>, which is one word each.
+    /// class next to each other are one word (<see cref="WordAt(TextSource, int)"/>), except <see cref="OtherClass"/>, which is one word each.
     /// </summary>
-    public static byte WordClassAt(ReadOnlySpan<char> text, int local) => (byte)ClassOf(text, local);
+    internal static byte WordClassAt(ReadOnlySpan<char> text, int local) => (byte)ClassOf(text, local);
 
     private static WordClass ClassAt(TextSource source, int index)
     {

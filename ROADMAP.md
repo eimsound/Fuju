@@ -15,13 +15,11 @@ The components written and those planned are listed in the extensions repository
 ## Text editing surfaces
 
 An editor written outside the core (a code editor, a rich text editor) is to be built on the same public model as
-`TextEditorNode`; the editing keys, the window's text system and settings and the caret's blink are public
-([editing.md](docs/architecture/editing.md)). Still internal:
+`TextEditorNode`; the editing keys, the window's text system and settings, the caret's blink, the text source and its
+grapheme and word boundaries are public ([editing.md](docs/architecture/editing.md)). Still internal:
 
-- **Text boundaries**: grapheme clusters and words as the core's text boxes step by them (`TextBoundaries`,
-  `TextBreaker`).
 - **Paragraph layout**: shaping style runs, bidirectional levels, wrapping, lines and visual runs, carets, hit tests
-  and range rectangles (`TextLayout`, `ParagraphLayout`, `TextSource`), and painting them.
+  and range rectangles (`TextLayout`, `ParagraphLayout`), and painting them.
 - **Caret movement** by grapheme, word, line, page and document in visual order over a layout, which `TextEditor`
   then takes from it.
 - **Scrolling of virtualised content**: a scroller whose content keeps its own position in double precision, which a

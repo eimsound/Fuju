@@ -1,54 +1,5 @@
 namespace Fuju.Typography;
 
-/// <summary>Where a <see cref="TextLayout"/> gets its paragraphs from.</summary>
-internal abstract class TextSource
-{
-    /// <summary>The number of paragraphs; at least one (an empty text is one empty paragraph).</summary>
-    public abstract int ParagraphCount { get; }
-
-    /// <summary>The index of a paragraph's first character in the whole text.</summary>
-    public abstract int ParagraphStart(int paragraph);
-
-    /// <summary>A paragraph's text, without its separator.</summary>
-    public abstract ReadOnlySpan<char> ParagraphText(int paragraph);
-
-    /// <summary>The separator's length after a paragraph: 0 for the last, 2 for CR LF, else 1.</summary>
-    public abstract int SeparatorLength(int paragraph);
-
-    /// <summary>The paragraph holding a whole-text index; an index at a separator belongs to the paragraph it ends.</summary>
-    public virtual int ParagraphOf(int index)
-    {
-        int lo = 0;
-        int hi = ParagraphCount - 1;
-        while (lo < hi)
-        {
-            int mid = (lo + hi + 1) >> 1;
-            if (ParagraphStart(mid) <= index)
-                lo = mid;
-            else
-                hi = mid - 1;
-        }
-
-        return lo;
-    }
-
-    /// <summary>A paragraph's style spans, relative to the paragraph; empty for one style throughout.</summary>
-    public virtual ReadOnlySpan<StyleSpan> ParagraphStyles(int paragraph) => default;
-
-    /// <summary>The length of the whole text.</summary>
-    public int TotalLength
-    {
-        get
-        {
-            int last = ParagraphCount - 1;
-            return ParagraphStart(last) + ParagraphText(last).Length;
-        }
-    }
-
-    /// <summary>Whether a character separates paragraphs: CR, LF, VT, FF, NEL, LS or PS.</summary>
-    public static bool IsSeparator(char c) => c is '\n' or '\r' or '\u000B' or '\u000C' or '\u0085' or '\u2028' or '\u2029';
-}
-
 /// <summary>Everything a <see cref="TextLayout"/> is laid out with besides its text.</summary>
 internal struct TextLayoutParams : IEquatable<TextLayoutParams>
 {

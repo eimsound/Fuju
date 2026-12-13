@@ -158,7 +158,7 @@ internal static class SemanticTextRuns
 
     /// <summary>
     /// A line's text, characters (grapheme clusters), their positions and widths, and its word starts: where the
-    /// editor's word movement stops (<see cref="TextBoundaries.NextWordStart"/>), so that a screen reader's next word
+    /// editor's word movement stops (<see cref="TextBoundaries.NextWordStart(Typography.TextSource, int)"/>), so that a screen reader's next word
     /// is the caret's (<see cref="TextBoundaries.IsWordStart"/>).
     /// </summary>
     private static void Fill(TextRunData data, TextLayout layout, TextBreaker breaker, bool oneWord, string text, int start, int end, float left, bool rightToLeft)

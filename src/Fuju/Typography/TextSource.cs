@@ -1,0 +1,81 @@
+namespace Fuju.Typography;
+
+/// <summary>
+/// A text as paragraphs: where the core's layout, text boundaries and caret movement read text from. A document kept in
+/// another form (a rope, a list of lines, a rich text model) implements it to be laid out and stepped through without
+/// becoming one string.
+/// </summary>
+/// <remarks>
+/// <para>
+/// A paragraph is the text between two separators (<see cref="IsSeparator"/>: CR, LF, CR LF, VT, FF, NEL, LS, PS); an empty
+/// text is one empty paragraph. Indices are UTF-16 code units from the start of the whole text, separators included, so
+/// paragraph <c>p</c> starts at <see cref="ParagraphStart"/> and its separator follows its
+/// <see cref="ParagraphText"/>.
+/// </para>
+/// <para>
+/// The members are read often (a caret step reads the paragraph it is in) and must answer without allocating:
+/// <see cref="ParagraphText"/> returns a span over storage the source keeps, valid until the text changes (the core may
+/// hold two paragraphs' spans at once). Not thread-safe: the UI thread's.
+/// </para>
+/// </remarks>
+public abstract class TextSource
+{
+    /// <summary>Creates a source.</summary>
+    protected TextSource()
+    {
+    }
+
+    /// <summary>The number of paragraphs; at least one (an empty text is one empty paragraph).</summary>
+    public abstract int ParagraphCount { get; }
+
+    /// <summary>The index of a paragraph's first character in the whole text.</summary>
+    /// <param name="paragraph">The paragraph, from 0 to <see cref="ParagraphCount"/> - 1.</param>
+    public abstract int ParagraphStart(int paragraph);
+
+    /// <summary>
+    /// A paragraph's text, without its separator, over storage that stays as it is until the text changes.
+    /// </summary>
+    /// <param name="paragraph">The paragraph, from 0 to <see cref="ParagraphCount"/> - 1.</param>
+    public abstract ReadOnlySpan<char> ParagraphText(int paragraph);
+
+    /// <summary>The length of the separator after a paragraph: 0 for the last, 2 for CR LF, else 1.</summary>
+    /// <param name="paragraph">The paragraph, from 0 to <see cref="ParagraphCount"/> - 1.</param>
+    public abstract int SeparatorLength(int paragraph);
+
+    /// <summary>
+    /// The paragraph holding a whole-text index; an index at a separator belongs to the paragraph it ends. The default
+    /// searches <see cref="ParagraphStart"/> by halves; a source with an index of its own answers faster.
+    /// </summary>
+    /// <param name="index">The index, from 0 to <see cref="TotalLength"/>.</param>
+    public virtual int ParagraphOf(int index)
+    {
+        int lo = 0;
+        int hi = ParagraphCount - 1;
+        while (lo < hi)
+        {
+            int mid = (lo + hi + 1) >> 1;
+            if (ParagraphStart(mid) <= index)
+                lo = mid;
+            else
+                hi = mid - 1;
+        }
+
+        return lo;
+    }
+
+    /// <summary>A paragraph's style spans, relative to the paragraph; empty for one style throughout.</summary>
+    internal virtual ReadOnlySpan<StyleSpan> ParagraphStyles(int paragraph) => default;
+
+    /// <summary>The length of the whole text.</summary>
+    public int TotalLength
+    {
+        get
+        {
+            int last = ParagraphCount - 1;
+            return ParagraphStart(last) + ParagraphText(last).Length;
+        }
+    }
+
+    /// <summary>Whether a character separates paragraphs: CR, LF, VT, FF, NEL, LS or PS.</summary>
+    public static bool IsSeparator(char c) => c is '\n' or '\r' or '\u000B' or '\u000C' or '\u0085' or '\u2028' or '\u2029';
+}

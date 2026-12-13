@@ -284,7 +284,7 @@ internal sealed class StringTextSource : TextSource
     public override int ParagraphOf(int index) => OldParagraphOf(index);
 
     /// <summary>The style spans that overlap a paragraph, found by binary search, relative to it.</summary>
-    public override ReadOnlySpan<StyleSpan> ParagraphStyles(int paragraph)
+    internal override ReadOnlySpan<StyleSpan> ParagraphStyles(int paragraph)
     {
         if (_spanCount == 0)
             return default;

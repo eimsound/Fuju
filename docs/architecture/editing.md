@@ -82,3 +82,24 @@ outside the core drives the same route on every convention (`EditingKeyTests` in
   so an idle editor asks for one frame per toggle and allocates nothing; it repaints only the caret's node. The owner
   starts it while the caret is to be seen and stops it otherwise, and may give a condition it checks at each toggle.
   `TextEditorNode` blinks its caret with one (`ABlinkingCaretAsksForAFrameOnlyWhenItChanges`).
+
+## Text and its boundaries
+
+- **The text.** An editor keeps its document as it likes and shows it to the core as a `TextSource`
+  (`src/Fuju/Typography/TextSource.cs`): paragraphs, each with its text and the length of the separator after it, in
+  whole-text indices. A subclass gives the paragraph count, each paragraph's start, text and separator length;
+  `ParagraphOf` is a binary search over the starts, which a document that knows faster overrides;
+  `TextSource.IsSeparator` says which characters split paragraphs where the core splits a string. The core's labels
+  use one over a string and its text boxes one over a paragraph buffer, both internal.
+- **The boundaries.** `TextBoundaries` (`src/Fuju/Controls/TextBoundaries.cs`) gives where the core's text boxes stop:
+  the next and previous grapheme (UAX #29's extended clusters), the grapheme boundary at or before an index, the next
+  word's start (Windows' word step to the right), the word's end (the Mac's), the previous word's start (both
+  conventions' step to the left and word deletion backwards), and the word around an index (a double click). Each is
+  given over a `TextSource`, where a paragraph separator is one step and a boundary of every kind, and over one
+  paragraph's span, so that an editor whose lines are not a source steps within a line and decides itself what is
+  across one. Indices out of range are clamped.
+- **One set of rules.** The core's own callers pass the breaker the layout uses (`TextBreaker`, internal), which is the
+  same Unicode breaker; the public functions take it themselves. So an outside editor's words and graphemes are the
+  text boxes', the screen reader's word stops and the double click's, and it reads no tables of its own. The tables are in an application only once something calls these. Over a source nothing allocates; over a
+  span the word functions copy the span into a buffer each thread keeps
+  (`AnEditorsOwnDocumentStepsAsTheTextBoxesDoAndAParagraphsSpanAsItsSource`).
