@@ -123,6 +123,8 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`Observable`](#observable) | The base class of every object with tracked state. A state property is written as `public int Count { get => Get(ref field); set => Set(ref field, value); }`. |
 | [`Orientation`](#orientation) | The axis a wrapping container or a lazy list flows along. |
 | [`PathBuilder`](#pathbuilder) | Builds a `Fuju.VectorPath` command by command. Coordinates are absolute, in path units, x to the right and y down. |
+| [`PermissionSource`](#permissionsource) | A component's own code for a permission on the system it runs on, where the system's framework has its own question and answer (AVFoundation's and CoreLocation's authorisation on Apple's systems, a desktop portal on Linux, a browser API whose use asks): `SystemPermission.Source`. |
+| [`PermissionStatus`](#permissionstatus) | Where a `Fuju.SystemPermission` stands with the user and the system. |
 | [`PixelGrid`](#pixelgrid) | The device pixel grid of a window in logical pixels: the multiples of `1 / ``PixelGrid.Scale`. Layout results lie on it: every node's size and its position relative to its parent are whole numbers of device pixels. |
 | [`PixelRect`](#pixelrect) | A rectangle of whole device pixels, given by its top-left corner and its size. |
 | [`PixelSize`](#pixelsize) | A size in whole device pixels. |
@@ -180,6 +182,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`StretchDirection`](#stretchdirection) | Which way a `Fuju.ViewboxNode` may scale its child relative to its natural size. |
 | [`SystemMenuBar`](#systemmenubar) | The application's menus in the system's menu bar: on macOS, the menu bar at the top of the screen. |
 | [`SystemNotification`](#systemnotification) | A notification shown by the system: in Notification Centre on macOS, as a toast in the notification centre on Windows, by the desktop's notification service on Linux, in the notification centre on iOS and the notification shade on Android. It has a title, a text, and an action that runs when the user activates it. |
+| [`SystemPermission`](#systempermission) | A permission the user gives the application to reach something of theirs through the system: a camera, a microphone, the location, notifications. A component creates one per kind, keeps it for the application's run, and reads `SystemPermission.Status` (tracked) before it uses what the permission covers. |
 | [`TableViewColumn<T>`](#tableviewcolumnt) | A column of a table; see `UI.TableViewColumn`. |
 | [`TableViewColumnHeaderSemantics`](#tableviewcolumnheadersemantics) | What a table's header cell is: a column header (UI Automation HeaderItem, ARIA `columnheader`) with Invoke when the column sorts, and its sort state (`aria-sort`). |
 | [`TableViewColumnMenuEventArgs`](#tableviewcolumnmenueventargs) | What a request for a column's menu carries; see `.OnColumnMenu(…)`. |
@@ -2973,6 +2976,40 @@ Builds a `Fuju.VectorPath` command by command. Coordinates are absolute, in path
 - `VectorPath ToPath()`: Creates a path from the commands so far. The builder keeps them.
 
 
+## PermissionSource
+
+`abstract class PermissionSource`
+
+A component's own code for a permission on the system it runs on, where the system's framework has its own question and answer (AVFoundation's and CoreLocation's authorisation on Apple's systems, a desktop portal on Linux, a browser API whose use asks): `SystemPermission.Source`.
+
+**Constructors**
+
+- `protected PermissionSource()`
+
+**Properties**
+
+- `virtual Uri? SettingsUri { get; }`: The system's settings page where the user changes the permission, opened by `SystemPermission.OpenSettingsAsync` where the platform has no page of its own for it; for example `x-apple.systempreferences:com.apple.preference.security?Privacy_Camera` on macOS. The default is `null`: none.
+
+**Methods**
+
+- `abstract PermissionStatus Query()`: The status as the system has it now. Called on the UI thread; cheap.
+- `virtual Task<PermissionStatus> RequestAsync()`: Asks the user where the system asks; completes, on any thread, with the status after the answer. The default asks nothing and answers `PermissionSource.Query`.
+
+
+## PermissionStatus
+
+`enum PermissionStatus : byte`
+
+Where a `Fuju.SystemPermission` stands with the user and the system.
+
+**Fields**
+
+- `Denied = 2`: The user refused, or turned it off in the system's settings. Where the system lets an application ask again (Android, once more after a first refusal) `SystemPermission.RequestAsync` asks; elsewhere only the system's settings change it (`SystemPermission.OpenSettingsAsync`).
+- `Granted = 1`: The user allowed it, or the system asks nothing for it.
+- `NotDetermined = 0`: The user has not been asked: `SystemPermission.RequestAsync` asks.
+- `Restricted = 3`: A policy the user cannot change refuses it: parental controls, the device's management, an administrator's setting for the whole computer.
+
+
 ## PixelGrid
 
 `readonly struct PixelGrid : IEquatable<PixelGrid>`
@@ -4226,6 +4263,34 @@ None that is public or protected.
 
 - `static SystemNotification Show(string title, string? body = null, Action? activated = null, Action<string>? notShown = null)`: Asks the system to show a notification.
 - `void Withdraw()`: Removes the notification from the screen and from the system's list of notifications, if it is still there. `SystemNotification.Activated` does not run afterwards.
+
+
+## SystemPermission
+
+`sealed class SystemPermission : Observable`
+
+A permission the user gives the application to reach something of theirs through the system: a camera, a microphone, the location, notifications. A component creates one per kind, keeps it for the application's run, and reads `SystemPermission.Status` (tracked) before it uses what the permission covers.
+
+**Constructors**
+
+- `SystemPermission(string name, PermissionSource? source = null)`: Creates a permission.
+
+**Properties**
+
+- `IReadOnlyList<string> AndroidPermissions { get; init; }`: The Android runtime permissions it is, asked together (`android.permission.CAMERA`; for a location, `ACCESS_FINE_LOCATION` and `ACCESS_COARSE_LOCATION`). It is granted when the system grants any of them: the user may give an approximate location only. Each must also be in the application's manifest. Empty where Android has none for it.
+- `PermissionSource? Source { get; }`: The component's code for the permission on the system it runs on, or `null`.
+- `PermissionStatus Status { get; }`: Where the permission stands now. Tracked; read on the UI thread. The first read asks the system, and the status follows the system from then on (see the remarks of `Fuju.SystemPermission`).
+- `bool CanOpenSettings { get; }`: Whether `SystemPermission.OpenSettingsAsync` can show the system's settings for the permission: on Android, iOS and Windows (for a `SystemPermission.WindowsCapability`) the platform's page, elsewhere the `PermissionSource.SettingsUri` of the source, where it has one.
+- `bool IsGranted { get; }`: Whether the user has given the permission (`SystemPermission.Status` is `PermissionStatus.Granted`). Tracked.
+- `string Name { get; }`: The permission's name, the same on every system.
+- `string? WebPermission { get; init; }`: The name the web's Permissions API knows it by (`"camera"`, `"microphone"`, `"geolocation"`), or `null`. A browser that does not know the name reports `PermissionStatus.NotDetermined`.
+- `string? WindowsCapability { get; init; }`: The Windows capability whose privacy setting covers it (`"webcam"`, `"microphone"`, `"location"`), or `null`: Windows then asks nothing.
+
+**Methods**
+
+- `Task<PermissionStatus> RequestAsync()`: Asks the user for the permission where the system asks, and completes, on the UI thread, with the status after the answer; `SystemPermission.Status` has it by then. Where the status is not `PermissionStatus.NotDetermined` the system may answer at once without asking. A request while another is open returns the open one.
+- `Task<bool> OpenSettingsAsync()`: Shows the system's settings where the user changes the permission (see `SystemPermission.CanOpenSettings`); whether the system showed them. The status is read again when the application becomes active.
+- `void Refresh()`: Asks the system for the status again, and updates `SystemPermission.Status`. For a component whose source learns of a change by itself (a system notice, a failed use), and for platforms. Call on the UI thread.
 
 
 ## TableViewColumn<T>

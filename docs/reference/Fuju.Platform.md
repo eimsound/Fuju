@@ -33,6 +33,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`IPlatformNotification`](#iplatformnotification) | A notification shown by `IPlatformNotifications.ShowNotification`. |
 | [`IPlatformNotifications`](#iplatformnotifications) | Notifications shown by the system (`Fuju.SystemNotification`). A platform implements it alongside `Platform.IPlatform` where the system has a notification service; the core finds it by a type test, so an application that never shows a notification keeps none of it. |
 | [`IPlatformOpenRequests`](#iplatformopenrequests) | The system's requests to open files with the application: those it was started with (a double-click in the file manager, "Open with") and those it is given while it runs (a file dropped on its Dock icon, a document opened in it on iOS or Android). A platform implements it alongside `Platform.IPlatform`; the core finds it by a type test. |
+| [`IPlatformPermissions`](#iplatformpermissions) | The system's own channel for the user's permissions, where it has one that works by name for any permission (`Fuju.SystemPermission`): Android's runtime permissions, the web's Permissions API, Windows' privacy settings, the system's settings page. A platform implements it alongside `Platform.IPlatform`; the core finds it by a type test, so an application that never asks for a permission keeps none of it. |
 | [`IPlatformPopup`](#iplatformpopup) | A popup: a surface of its own, owned by another window, that never takes keyboard focus from it. Created with `IPlatformWindow.CreatePopup`. |
 | [`IPlatformScrollBarWatch`](#iplatformscrollbarwatch) | Optional for an `Platform.IPlatform` whose "always show scroll bars" setting (`SystemAppearance.ScrollBars`) takes code of its own to read or watch: Windows' registry watcher, macOS's scroller style and its notification. |
 | [`IPlatformSettingsStore`](#iplatformsettingsstore) | Where the system keeps an application's settings (`Fuju.AppSettings`): string values by key, per user and per application, kept across runs. A platform implements it alongside `Platform.IPlatform`; the core finds it by a type test the first time a setting is read, so an application without settings keeps none of it. |
@@ -552,6 +553,21 @@ The system's requests to open files with the application: those it was started w
 **Methods**
 
 - `void ObserveOpenRequests(Action<StorageItem[]>? requested)`: Sets the callback the platform calls, on the UI thread, with the files and folders the system asks the application to open (never an empty array), or `null` to stop. Requests that arrived while none was set are delivered to the new callback before this returns.
+
+
+## IPlatformPermissions
+
+`interface IPlatformPermissions`
+
+The system's own channel for the user's permissions, where it has one that works by name for any permission (`Fuju.SystemPermission`): Android's runtime permissions, the web's Permissions API, Windows' privacy settings, the system's settings page. A platform implements it alongside `Platform.IPlatform`; the core finds it by a type test, so an application that never asks for a permission keeps none of it.
+
+**Methods**
+
+- `Task<PermissionStatus>? RequestAsync(SystemPermission permission, IPlatformWindow? window)`: Asks the user, where the platform has a channel to ask through; `null` where it has none. The task completes, on any thread, with the status after the user's answer, or with the status as it is when the question was dismissed or could not be shown.
+- `Task<bool> OpenSettingsAsync(SystemPermission permission)`: Shows the system's settings for the permission; whether the system showed them.
+- `bool CanOpenSettings(SystemPermission permission)`: Whether the platform can show the system's settings where the user changes the permission (the application's page of the system's settings, or the page of the permission's kind). The default is `false`.
+- `bool TryQuery(SystemPermission permission, out PermissionStatus status)`: The permission's status, where the platform has a channel for it (Android: its `SystemPermission.AndroidPermissions`; the web: its `SystemPermission.WebPermission`; Windows: its `SystemPermission.WindowsCapability`); `false` where it has none. Cheap: a platform whose system answers asynchronously keeps the last answer and refreshes the permission when the next arrives (`SystemPermission.Refresh`).
+- `void Watch(SystemPermission permission)`: Starts reporting changes of the permission that the system announces, by calling `SystemPermission.Refresh` on the UI thread. Called once per permission, the first time its status is read. The default reports nothing: the core reads the status again whenever the application becomes active, which is when a change made in the system's settings shows.
 
 
 ## IPlatformPopup

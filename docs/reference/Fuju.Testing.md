@@ -675,7 +675,7 @@ How a `Testing.UITest` or `Testing.TestPlatform` sets up its platform and window
 
 ## TestPlatform
 
-`sealed class TestPlatform : IPlatform, IPlatformUriLauncher, IDisposable, IPlatformOpenRequests, IPlatformSettingsStore`
+`sealed class TestPlatform : IPlatform, IPlatformUriLauncher, IDisposable, IPlatformOpenRequests, IPlatformPermissions, IPlatformSettingsStore`
 
 A platform without an operating system: windows are `Testing.TestWindow`s that a test drives, posted work waits in a queue until the test runs it, and the clipboard and the system appearance are values the test sets.
 
@@ -694,6 +694,8 @@ A platform without an operating system: windows are `Testing.TestWindow`s that a
 - `List<TestScreen> Screens { get; }`: The screens, in screen units (device pixels); one 1920 by 1080 screen at `TestPlatform.Scale` unless set.
 - `List<TestWindow> Windows { get; }`: The windows opened so far, in order, including closed ones.
 - `List<Uri> OpenedUris { get; }`: The URIs the application opened with `Fuju.UriLauncher`, in order: nothing is started, they are recorded. A URI that `Fuju.UriLauncher` refused (a relative one, a scheme not allowed) is not among them.
+- `List<string> OpenedPermissionSettings { get; }`: The permissions whose page of the system's settings the application opened, by name, in order.
+- `List<string> PermissionRequests { get; }`: The permissions whose question the user was shown, by name, in order.
 - `MaterialSupport MaterialSupport { get; set; }`: How much of a system material every window draws (`IPlatformWindow.GetMaterialSupport`, whatever the material); setting it tells every open window, as a change of the system's transparency setting does.
 - `ScrollProfile WheelScrollProfile { get; set; }`: (Inherited documentation.)
 - `SystemAppearance Appearance { get; set; }`: The appearance reported to the core; setting it notifies the core, as a change of the system setting does.
@@ -718,12 +720,14 @@ A platform without an operating system: windows are `Testing.TestWindow`s that a
 - `bool SupportsPopups { get; set; }`: Whether windows can open popups (true by default); a platform without them returns none.
 - `float Scale { get; set; }`: The scale of windows opened from now on.
 - `int MaxTextureSize { get; }`: The largest texture size of the windows' default renderers.
+- `int PendingPermissionRequests { get; }`: How many questions wait for the test to answer them (`TestPlatform.AnswerPermissionRequest`).
 - `int PendingPosts { get; }`: The number of posted actions not yet run.
 - `int PostCount { get; }`: How many times `TestPlatform.Post` has been called, from any thread.
 
 **Methods**
 
 - `IPlatformWindow CreateWindow(in WindowOptions options, IWindowEvents events)`: (Inherited documentation.)
+- `PermissionStatus GetPermission(string name)`: What the system has for a permission now.
 - `Task<bool> OpenUriAsync(Uri uri, IPlatformWindow? owner)`: (Inherited documentation.)
 - `TestScreen ScreenAt(Point point)`: The screen containing a point in screen units, else the nearest.
 - `bool RequestReopenFromSystem()`: Asks for the application as the system does when none of its windows shows (a click on its Dock icon on macOS). Returns whether the application showed a window; `false` while the core does not observe these requests.
@@ -731,6 +735,8 @@ A platform without an operating system: windows are `Testing.TestWindow`s that a
 - `bool WaitForPost(TimeSpan timeout)`: Blocks until something is posted or the timeout passes; returns whether anything is waiting.
 - `int DrainPosted()`: Runs posted actions, including ones they post, until none is left; returns how many ran.
 - `string? ReadSetting(string key)`: (Inherited documentation.)
+- `void AnswerPermissionRequest(string name, PermissionStatus answer)`: The user answers the oldest question for a permission that waits: its status becomes the answer, and the request completes on the UI thread with it. May be called from any thread.
+- `void AnswerPermissionRequests(string name, PermissionStatus answer)`: Sets what the user answers to every question for a permission from now on: each request is answered at once, and the permission's status becomes the answer.
 - `void Dispose()`: Disposes the windows' renderers.
 - `void ObserveAppearance(Action? changed)`: (Inherited documentation.)
 - `void ObserveMemoryPressure(Action<bool>? warned)`: (Inherited documentation.)
@@ -743,6 +749,7 @@ A platform without an operating system: windows are `Testing.TestWindow`s that a
 - `void RequestOpenFromSystem(params StorageItem[] items)`: Asks the application to open files as the system does (a double-click in the file manager, a file dropped on the Dock icon): delivered to `App.OnOpenFiles` at once while the application runs, or held, as a platform holds the files it was started with, until it has started. Call it before `App.Run` for the files the application starts with.
 - `void RequestQuitFromSystem()`: Asks the application to quit as the system would (Cmd+Q on macOS, a log-off on Windows): through the core while it observes quit requests, otherwise by ending the event loop as a platform does on its own.
 - `void Run(Action onReady)`: (Inherited documentation.)
+- `void SetPermission(string name, PermissionStatus status, bool announced = true)`: Sets what the system has for a permission, as the user would in the system's settings. Where the system announces the change, the permissions of that name that have been read are told at once; otherwise they read it when the application next becomes active. Raw: on the UI thread, and nothing else runs.
 - `void SetShowsInDock(bool shows)`: (Inherited documentation.)
 - `void SetSuspended(bool suspended)`: The system suspends the application (the computer goes to sleep, the browser freezes the page) or resumes it, as its notice would: the core has done what the change asks before this returns. Raw: nothing else runs; see `UITest.Suspended`.
 - `void WarnMemory(bool critical)`: The system warns that memory is short, as its notice would. Raw: nothing else runs; see `UITest.WarnMemory`.
