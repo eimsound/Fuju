@@ -29,6 +29,7 @@ internal static class Slots
     public const int IDWriteFactory_GetSystemFontCollection = 3;
     public const int IDWriteFactory_CreateRenderingParams = 10; // overload HRESULT(IDWriteRenderingParams**)
     public const int IDWriteFactory_CreateTextFormat = 15;
+    public const int IDWriteFactory_CreateTypography = 16;
     public const int IDWriteFactory_GetGdiInterop = 17;
     public const int IDWriteFactory_CreateTextLayout = 18;
     public const int IDWriteFactory2_CreateGlyphRunAnalysis = 30; // overload HRESULT(DWRITE_GLYPH_RUN const*, DWRITE_MATRIX const*, DWRITE_RENDERING_MODE, DWRITE_MEASURING_MODE, DWRITE_GRID_FIT_MODE, DWRITE_TEXT_ANTIALIAS_MODE, FLOAT, FLOAT, IDWriteGlyphRunAnalysis**)
@@ -85,6 +86,7 @@ internal static class Slots
     public const int IDWriteTextFormat_SetReadingDirection = 6;
     public const int IDWriteTextLayout_SetFontFamilyName = 31;
     public const int IDWriteTextLayout_SetFontSize = 35;
+    public const int IDWriteTextLayout_SetTypography = 40;
     public const int IDWriteTextLayout_SetLocaleName = 41;
     public const int IDWriteTextLayout_Draw = 58;
     public const int IDWriteTextLayout_GetMetrics = 60;
@@ -96,6 +98,8 @@ internal static class Slots
     public const int IDWriteFontSetBuilder_AddFontSet = 5;
     public const int IDWriteFontSetBuilder_CreateFontSet = 6;
     public const int IDWriteFontSetBuilder1_AddFontFile = 7;
+
+    public const int IDWriteTypography_AddFontFeature = 3;
 
     public const int IDWriteGlyphRunAnalysis_GetAlphaTextureBounds = 3;
     public const int IDWriteGlyphRunAnalysis_CreateAlphaTexture = 4;

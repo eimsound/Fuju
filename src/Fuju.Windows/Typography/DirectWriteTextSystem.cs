@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using Fuju.Typography;
 using Fuju.Windows.Interop;
@@ -98,6 +99,7 @@ public sealed unsafe class DirectWriteTextSystem : ITextSystem, IDisposable
     private ColorGlyphRasterizer? _colorRasterizer;
     private readonly LineShaper _shaper;
     private GCHandle _shaperHandle;
+    private readonly Dictionary<FontFeatures, nint> _typographies = [];  // IDWriteTypography*, one per feature set
     private char[] _textScratch = new char[256];
     private bool _disposed;
 
@@ -354,7 +356,7 @@ public sealed unsafe class DirectWriteTextSystem : ITextSystem, IDisposable
         ref FontTable.Face face = ref _fonts.FaceAt(run.Font);
         float em = run.Size * face.Scale;
         _shaper.Begin(run.Size, face.Ascent * em, face.Descent * em);
-        DrawLayout(text.Slice(run.Start, run.Length), run.Font, run.Size, _shaper, GCHandle.ToIntPtr(_shaperHandle), run.IsRightToLeft ? 1 : 0, run.Language);
+        DrawLayout(text.Slice(run.Start, run.Length), run.Font, run.Size, _shaper, GCHandle.ToIntPtr(_shaperHandle), run.IsRightToLeft ? 1 : 0, run.Language, run.Features);
         _shaper.FinishInto(output, run.Start - 1, skipBelow: 1);
     }
 
@@ -460,6 +462,7 @@ public sealed unsafe class DirectWriteTextSystem : ITextSystem, IDisposable
             _renderer = null;
         }
 
+        ReleaseTypographies();
         _rasterizer?.Dispose();
         _colorRasterizer?.Dispose();
         _fonts?.Dispose();
@@ -492,7 +495,9 @@ public sealed unsafe class DirectWriteTextSystem : ITextSystem, IDisposable
     /// <param name="handle">A <see cref="GCHandle"/> to <paramref name="sink"/>, as an integer.</param>
     /// <param name="direction">0 for left to right, 1 for right to left, -1 for the first strong character's direction.</param>
     /// <param name="language">The text's language (<see cref="ShapingRun.Language"/>), set as the layout's locale, or null for the user's.</param>
-    internal void DrawLayout(ReadOnlySpan<char> text, FontId font, float size, GlyphRunSink sink, nint handle, int direction = -1, string? language = null)
+    /// <param name="features">The run's features (<see cref="ShapingRun.Features"/>), set as the layout's typography, which every face takes.</param>
+    internal void DrawLayout(ReadOnlySpan<char> text, FontId font, float size, GlyphRunSink sink, nint handle, int direction = -1, string? language = null,
+        FontFeatures? features = null)
     {
         ref FontTable.Face face = ref _fonts.FaceAt(font);
         IDWriteTextFormat* format = _fonts.GetFormat(ref face);
@@ -533,6 +538,11 @@ public sealed unsafe class DirectWriteTextSystem : ITextSystem, IDisposable
                     Com.Check(layout->SetLocaleName(locale, new DWRITE_TEXT_RANGE { StartPosition = 0, Length = (uint)copy.Length }), "IDWriteTextLayout::SetLocaleName");
                 }
             }
+            if (features is not null)
+            {
+                Com.Check(layout->SetTypography(Typography(features), new DWRITE_TEXT_RANGE { StartPosition = 0, Length = (uint)copy.Length }), "IDWriteTextLayout::SetTypography");
+            }
+
             if (direction < 0 ? ParagraphDirection.IsRightToLeft(text) : direction == 1)
             {
                 Com.Check(layout->SetReadingDirection(DW.DWRITE_READING_DIRECTION_RIGHT_TO_LEFT), "IDWriteTextLayout::SetReadingDirection");
@@ -551,6 +561,41 @@ public sealed unsafe class DirectWriteTextSystem : ITextSystem, IDisposable
         {
             Com.Release(layout);
         }
+    }
+
+    /// <summary>The typography of a feature set (borrowed), made once; the cache is emptied past a bound.</summary>
+    private IDWriteTypography* Typography(FontFeatures features)
+    {
+        if (_typographies.TryGetValue(features, out nint cached))
+        {
+            return (IDWriteTypography*)cached;
+        }
+
+        if (_typographies.Count >= 64)
+        {
+            ReleaseTypographies();
+        }
+
+        IDWriteTypography* typography;
+        Com.Check(_factory->CreateTypography(&typography), "IDWriteFactory::CreateTypography");
+        foreach (FontFeature setting in features.Settings)
+        {
+            var feature = new DWRITE_FONT_FEATURE { NameTag = BinaryPrimitives.ReverseEndianness(setting.Tag), Parameter = (uint)setting.Value };
+            Com.Check(typography->AddFontFeature(feature), "IDWriteTypography::AddFontFeature");
+        }
+
+        _typographies.Add(features, (nint)typography);
+        return typography;
+    }
+
+    private void ReleaseTypographies()
+    {
+        foreach (nint typography in _typographies.Values)
+        {
+            Com.Release((void*)typography);
+        }
+
+        _typographies.Clear();
     }
 
     private const char TextPresentation = '\uFE0E';

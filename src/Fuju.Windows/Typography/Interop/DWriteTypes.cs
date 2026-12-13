@@ -162,6 +162,16 @@ internal struct DWRITE_TEXT_RANGE
     public uint Length;
 }
 
+/// <summary>
+/// <c>DWRITE_FONT_FEATURE</c>: a feature's tag, its first character in the lowest byte
+/// (<c>DWRITE_MAKE_OPENTYPE_TAG</c>), and its value.
+/// </summary>
+internal struct DWRITE_FONT_FEATURE
+{
+    public uint NameTag;
+    public uint Parameter;
+}
+
 /// <summary><c>DWRITE_TEXT_METRICS</c>.</summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct DWRITE_TEXT_METRICS

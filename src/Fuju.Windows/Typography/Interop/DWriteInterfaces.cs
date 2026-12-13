@@ -33,6 +33,9 @@ internal unsafe struct DWriteFactory
     public int CreateTextFormat(char* family, IDWriteFontCollection* collection, int weight, int style, int stretch, float size, char* locale, IDWriteTextFormat** format) =>
         ((delegate* unmanaged[Stdcall]<DWriteFactory*, char*, IDWriteFontCollection*, int, int, int, float, char*, IDWriteTextFormat**, int>)_vtbl[Slots.IDWriteFactory_CreateTextFormat])(Self, family, collection, weight, style, stretch, size, locale, format);
 
+    public int CreateTypography(IDWriteTypography** typography) =>
+        ((delegate* unmanaged[Stdcall]<DWriteFactory*, IDWriteTypography**, int>)_vtbl[Slots.IDWriteFactory_CreateTypography])(Self, typography);
+
     public int GetGdiInterop(IDWriteGdiInterop** interop) =>
         ((delegate* unmanaged[Stdcall]<DWriteFactory*, IDWriteGdiInterop**, int>)_vtbl[Slots.IDWriteFactory_GetGdiInterop])(Self, interop);
 
@@ -299,11 +302,23 @@ internal unsafe struct IDWriteTextLayout
     public int SetFontSize(float size, DWRITE_TEXT_RANGE range) =>
         ((delegate* unmanaged[Stdcall]<IDWriteTextLayout*, float, DWRITE_TEXT_RANGE, int>)_vtbl[Slots.IDWriteTextLayout_SetFontSize])(Self, size, range);
 
+    public int SetTypography(IDWriteTypography* typography, DWRITE_TEXT_RANGE range) =>
+        ((delegate* unmanaged[Stdcall]<IDWriteTextLayout*, IDWriteTypography*, DWRITE_TEXT_RANGE, int>)_vtbl[Slots.IDWriteTextLayout_SetTypography])(Self, typography, range);
+
     public int Draw(void* context, void* renderer, float originX, float originY) =>
         ((delegate* unmanaged[Stdcall]<IDWriteTextLayout*, void*, void*, float, float, int>)_vtbl[Slots.IDWriteTextLayout_Draw])(Self, context, renderer, originX, originY);
 
     public int GetMetrics(DWRITE_TEXT_METRICS* metrics) =>
         ((delegate* unmanaged[Stdcall]<IDWriteTextLayout*, DWRITE_TEXT_METRICS*, int>)_vtbl[Slots.IDWriteTextLayout_GetMetrics])(Self, metrics);
+}
+
+/// <summary><c>IDWriteTypography</c>: the OpenType features a layout applies over a range.</summary>
+internal unsafe struct IDWriteTypography
+{
+    private readonly void** _vtbl;
+
+    public int AddFontFeature(DWRITE_FONT_FEATURE feature) =>
+        ((delegate* unmanaged[Stdcall]<IDWriteTypography*, DWRITE_FONT_FEATURE, int>)_vtbl[Slots.IDWriteTypography_AddFontFeature])((IDWriteTypography*)Unsafe.AsPointer(ref this), feature);
 }
 
 internal unsafe struct IDWriteGlyphRunAnalysis
