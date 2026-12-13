@@ -38,6 +38,7 @@ internal static class Blending
             case LayerOperator.LumaIn: return s * luma;
             case LayerOperator.Maximum: return new Rgba(MathF.Max(s.R, d.R), MathF.Max(s.G, d.G), MathF.Max(s.B, d.B), MathF.Max(s.A, d.A));
             case LayerOperator.Minimum: return new Rgba(MathF.Min(s.R, d.R), MathF.Min(s.G, d.G), MathF.Min(s.B, d.B), MathF.Min(s.A, d.A));
+            case LayerOperator.Plus: return new Rgba(MathF.Min(1, s.R + d.R), MathF.Min(1, s.G + d.G), MathF.Min(1, s.B + d.B), MathF.Min(1, s.A + d.A));
             default: return s * (1 - luma);
         }
     }

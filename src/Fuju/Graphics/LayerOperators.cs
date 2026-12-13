@@ -34,6 +34,7 @@ public static class LayerOperators
                 case 7u: { return s * luma; }
                 case 9u: { return max(s, d); }
                 case 10u: { return min(s, d); }
+                case 11u: { return min(s + d, vec4<f32>(1.0)); }
                 default: { return s * (1.0 - luma); }
             }
         }
@@ -66,6 +67,8 @@ public static class LayerOperators
                 r = max(s, d);
             else if (op == 10u)
                 r = min(s, d);
+            else if (op == 11u)
+                r = min(s + d, float4(1.0, 1.0, 1.0, 1.0));
             return r;
         }
         """u8,
@@ -97,6 +100,8 @@ public static class LayerOperators
                 r = max(s, d);
             else if (op == 10u)
                 r = min(s, d);
+            else if (op == 11u)
+                r = min(s + d, float4(1.0, 1.0, 1.0, 1.0));
             return r;
         }
         """u8);
@@ -112,12 +117,12 @@ public static class LayerOperators
 
     private static Vector4[] CreateParameters()
     {
-        var parameters = new Vector4[(int)LayerOperator.Minimum + 1];
+        var parameters = new Vector4[(int)LayerOperator.Plus + 1];
         for (int i = 0; i < parameters.Length; i++)
             parameters[i] = new Vector4(i, 0, 0, 0);
         return parameters;
     }
 
     /// <summary>Whether <paramref name="op"/> is one of the defined operators.</summary>
-    internal static bool IsDefined(LayerOperator op) => (int)op <= (int)LayerOperator.Minimum;
+    internal static bool IsDefined(LayerOperator op) => (int)op <= (int)LayerOperator.Plus;
 }

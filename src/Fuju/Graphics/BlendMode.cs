@@ -54,4 +54,11 @@ public enum BlendMode : byte
 
     /// <summary>The luminosity of the layer with the hue and saturation of the backdrop.</summary>
     Luminosity,
+
+    /// <summary>
+    /// The colours and the alpha are added, each at most 1: <c>min(1, S + D)</c> on premultiplied values. Lottie's "add"
+    /// blend. A layer with this mode is composited as a <see cref="LayerOperator.Plus"/> operator layer, because the sum
+    /// cannot be produced by drawing over the backdrop; a paint sink still receives <see cref="PlusLighter"/>.
+    /// </summary>
+    PlusLighter,
 }

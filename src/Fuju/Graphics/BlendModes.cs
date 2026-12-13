@@ -380,5 +380,5 @@ public static class BlendModes
     }
 
     /// <summary>Whether <paramref name="mode"/> is one of the sixteen defined modes.</summary>
-    internal static bool IsDefined(BlendMode mode) => (int)mode <= (int)BlendMode.Luminosity;
+    internal static bool IsDefined(BlendMode mode) => (int)mode <= (int)BlendMode.PlusLighter;
 }

@@ -1618,6 +1618,12 @@ public sealed partial class PaintContext
             return;
         }
 
+        if (mode == BlendMode.PlusLighter)
+        {
+            PushLayer(bounds, cornerRadii, LayerOperator.Plus, opacity);
+            return;
+        }
+
         if (!SceneRendering.IsSupported || !Supports(BlendModes.Shader))
         {
             PushLayer(bounds, cornerRadii, opacity);

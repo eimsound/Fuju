@@ -29,7 +29,7 @@ internal static class OperatorChecks
         using IRenderer renderer = create();
         using var reference = new SoftwareRenderer();
         Assert.IsTrue(renderer.SupportsEffect(LayerOperators.Shader), "The renderer runs the operator shader.");
-        for (int o = 0; o <= (int)LayerOperator.Minimum; o++)
+        for (int o = 0; o <= (int)LayerOperator.Plus; o++)
             Compare(renderer, reference, BuildGrid((LayerOperator)o), new PixelSize(Columns * Cell, Rows * Cell), $"Operator {o}");
     }
 

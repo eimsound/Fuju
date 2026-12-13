@@ -41,6 +41,34 @@ public sealed class BlendModeTests
     }
 
     [TestMethod]
+    public void PlusLighterAddsPremultipliedColoursAndAlphaUpToOne()
+    {
+        using var software = new SoftwareRenderer();
+        byte[] pixels = Render(software, BlendMode.PlusLighter, 1);
+        for (int row = 0; row < Rows; row++)
+        {
+            for (int col = 0; col < Columns; col++)
+            {
+                double ab = s_backdropAlphas[row], asrc = s_sourceAlphas[col % 2];
+                double[] cb = s_backdrops[col / 2], cs = s_sources[col / 2];
+                double[] expected =
+                [
+                    Math.Min(1, cs[0] * asrc + cb[0] * ab), Math.Min(1, cs[1] * asrc + cb[1] * ab),
+                    Math.Min(1, cs[2] * asrc + cb[2] * ab), Math.Min(1, asrc + ab),
+                ];
+                AssertPixel(pixels, col, row, expected, $"plus-lighter, column {col}, row {row}");
+            }
+        }
+    }
+
+    [TestMethod]
+    public void ASinkReceivesPlusLighterAsABlendMode()
+    {
+        using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true }, () => new BlendNode(BlendMode.PlusLighter, 1));
+        StringAssert.Contains(ui.Window.RecordingSink!.Describe(), $"blend={(int)BlendMode.PlusLighter}");
+    }
+
+    [TestMethod]
     public void OpacityScalesTheBlendedResult()
     {
         using var software = new SoftwareRenderer();

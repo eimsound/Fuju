@@ -25,7 +25,7 @@ public sealed class LayerOperatorTests
     public void EachOperatorOverAKnownBackdropMatchesItsFormula()
     {
         using var software = new SoftwareRenderer();
-        for (int o = 0; o <= (int)LayerOperator.Minimum; o++)
+        for (int o = 0; o <= (int)LayerOperator.Plus; o++)
         {
             var op = (LayerOperator)o;
             byte[] pixels = Render(software, Cell * Columns, Cell * Rows, () => new GridNode(op, 1));
@@ -283,6 +283,7 @@ public sealed class LayerOperatorTests
                 LayerOperator.LumaIn => s[c] * luma,
                 LayerOperator.Maximum => Math.Max(s[c], d[c]),
                 LayerOperator.Minimum => Math.Min(s[c], d[c]),
+                LayerOperator.Plus => Math.Min(1, s[c] + d[c]),
                 _ => s[c] * (1 - luma),
             };
         }

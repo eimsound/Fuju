@@ -70,4 +70,7 @@ public enum LayerOperator : byte
 
     /// <summary>The smaller of the two, per channel and in alpha: <c>min(S, D)</c>. Lottie's "darken" mask mode.</summary>
     Minimum,
+
+    /// <summary>The sum, at most 1, per channel and in alpha: <c>min(1, S + D)</c>. Lottie's "add" blend; <see cref="BlendMode.PlusLighter"/>.</summary>
+    Plus,
 }
