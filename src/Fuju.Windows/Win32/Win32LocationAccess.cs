@@ -92,8 +92,8 @@ internal static unsafe class Win32LocationAccess
     /// thread with the status afterwards. <see langword="null"/> where the question cannot be asked.
     /// </summary>
     /// <param name="platform">The platform whose UI thread this is.</param>
-    /// <param name="status">Reads the status once Windows has answered, where the answer itself does not say.</param>
-    internal static Task<PermissionStatus>? Request(WindowsPlatform platform, Func<PermissionStatus> status)
+    /// <param name="status">Reads the status once Windows has answered; the answer itself decides only where that is undetermined.</param>
+    internal static Task<PermissionStatus>? Request(WindowsPlatform platform, PermissionSource status)
     {
         void* statics = null, operation = null, handler = null;
         try
@@ -143,7 +143,7 @@ internal static unsafe class Win32LocationAccess
     }
 
     /// <summary>A question Windows has not answered yet: the operation, and what completes when its handler runs.</summary>
-    private sealed class Pending(WindowsPlatform platform, void* operation, Func<PermissionStatus> status) : ComOwner(platform)
+    private sealed class Pending(WindowsPlatform platform, void* operation, PermissionSource status) : ComOwner(platform)
     {
         private int _answered;
 
@@ -172,7 +172,7 @@ internal static unsafe class Win32LocationAccess
             PermissionStatus answer;
             try
             {
-                answer = status();
+                answer = status.Query();
                 if (read && answer == PermissionStatus.NotDetermined)
                 {
                     answer = access switch

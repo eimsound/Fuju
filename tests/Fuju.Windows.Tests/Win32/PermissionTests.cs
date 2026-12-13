@@ -48,6 +48,11 @@ public sealed class PermissionTests
         }
     }
 
+    private sealed class Known(PermissionStatus status) : PermissionSource
+    {
+        public override PermissionStatus Query() => status;
+    }
+
     [TestMethod]
     public void WindowsAnswersForTheLocationThroughTheInterfacesAsTheirHeadersLayThemOut()
     {
@@ -58,7 +63,7 @@ public sealed class PermissionTests
             Loop.Run(platform, () =>
             {
                 before = Fuju.Windows.Win32.Win32LocationAccess.Check();
-                Task<PermissionStatus>? asked = Fuju.Windows.Win32.Win32LocationAccess.Request(platform, () => before ?? PermissionStatus.Denied);
+                Task<PermissionStatus>? asked = Fuju.Windows.Win32.Win32LocationAccess.Request(platform, new Known(before ?? PermissionStatus.Denied));
                 if (asked is null)
                 {
                     platform.Quit();
