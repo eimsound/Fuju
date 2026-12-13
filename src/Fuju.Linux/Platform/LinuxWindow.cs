@@ -48,6 +48,7 @@ internal abstract partial class LinuxWindow : IPlatformWindow, ITextSource
     private float _scale = 1;
     private PixelSize _pixelSize;
     private bool _focused;
+    private bool _occluded;
     private CursorShape _cursor;
     private TextInputState _textInput;
     private TimerSource? _delayTimer;
@@ -104,6 +105,14 @@ internal abstract partial class LinuxWindow : IPlatformWindow, ITextSource
 
     /// <inheritdoc />
     public WindowState State => _state;
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// On Wayland, while the compositor reports the toplevel <c>suspended</c> (<c>xdg_toplevel</c> version 6: the window
+    /// is minimised, on another workspace, entirely covered, or the screen is locked, as the compositor judges). X11
+    /// reports no occlusion: a window the window manager hides is reported minimised.
+    /// </remarks>
+    public bool IsOccluded => _occluded;
 
     /// <summary>The cursor last asked for.</summary>
     internal CursorShape Cursor => _cursor;
@@ -439,6 +448,27 @@ internal abstract partial class LinuxWindow : IPlatformWindow, ITextSource
 
     /// <summary>Sets the state the window starts with, without reporting it.</summary>
     protected void InitializeState(WindowState state) => _state = state;
+
+    /// <summary>Sets whether the window starts occluded, without reporting it.</summary>
+    protected void InitializeOcclusion(bool occluded) => _occluded = occluded;
+
+    /// <summary>Records a change of the window's occlusion and reports it through <see cref="IWindowEvents.OnOcclusionChanged"/>.</summary>
+    protected void ReportOcclusion(bool occluded)
+    {
+        if (_closed || occluded == _occluded)
+            return;
+        _occluded = occluded;
+        if (Platform.HasPendingError)
+            return;
+        try
+        {
+            Events.OnOcclusionChanged(occluded);
+        }
+        catch (Exception e)
+        {
+            Platform.ReportCallbackError(e);
+        }
+    }
 
     /// <summary>Records a change of the window's state and reports it through <see cref="IWindowEvents.OnStateChanged"/>.</summary>
     protected void ReportState(WindowState state)

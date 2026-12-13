@@ -379,6 +379,7 @@ public sealed partial class LinuxPlatform : IPlatform, IDisposable
         _portal?.Dispose();
         _endTray?.Invoke();
         DisposeSessionBus();
+        CloseSystemBus();
         _backend.Dispose();
         _loop.Dispose();
         _ownTextSystem?.Dispose();

@@ -81,6 +81,7 @@ internal sealed unsafe partial class WaylandWindow : LinuxWindow
     private bool _pendingFullscreen;
     private bool _pendingTiled;
     private bool _pendingActivated;
+    private bool _pendingSuspended;
 
     public WaylandWindow(WaylandDisplay display, in WindowOptions options, IWindowEvents events)
         : base(display.Platform, events)
@@ -130,6 +131,7 @@ internal sealed unsafe partial class WaylandWindow : LinuxWindow
         _frame?.SetStates(_pendingMaximized, _pendingFullscreen, _pendingTiled, _pendingActivated);
         ApplyConfiguredSize();
         InitializeState(ConfiguredState);
+        InitializeOcclusion(_pendingSuspended);
         PixelSize pixels = ComputePixelSize();
         ApplySurfaceScale();
         InitializeGeometry(new Size(_width, _height), CurrentScale, pixels);
@@ -400,7 +402,7 @@ internal sealed unsafe partial class WaylandWindow : LinuxWindow
     {
         _pendingWidth = width;
         _pendingHeight = height;
-        _pendingMaximized = _pendingFullscreen = _pendingTiled = _pendingActivated = false;
+        _pendingMaximized = _pendingFullscreen = _pendingTiled = _pendingActivated = _pendingSuspended = false;
         if (states != null)
         {
             uint* state = (uint*)states->Data;
@@ -417,6 +419,9 @@ internal sealed unsafe partial class WaylandWindow : LinuxWindow
                         break;
                     case XdgToplevel.State.Activated:
                         _pendingActivated = true;
+                        break;
+                    case XdgToplevel.State.Suspended:
+                        _pendingSuspended = true;
                         break;
                     case XdgToplevel.State.TiledLeft or XdgToplevel.State.TiledRight or XdgToplevel.State.TiledTop or XdgToplevel.State.TiledBottom:
                         _pendingTiled = true;
@@ -453,6 +458,7 @@ internal sealed unsafe partial class WaylandWindow : LinuxWindow
         }
         if (state != State)
             ReportState(state);
+        ReportOcclusion(_pendingSuspended);
         _stateRequests?.AfterConfigure(state);
     }
 
