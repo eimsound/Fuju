@@ -366,21 +366,20 @@ float4 premultiply(float4 color)
 // Radius of the corner in the quadrant of `center_to_point`.
 float pick_corner_radius(float2 center_to_point, float4 radii)
 {
-    if (center_to_point.x < 0.0)
-        return center_to_point.y < 0.0 ? radii.x : radii.w;
-    return center_to_point.y < 0.0 ? radii.y : radii.z;
+    float2 side = center_to_point.x < 0.0 ? radii.xw : radii.yz;
+    return center_to_point.y < 0.0 ? side.x : side.y;
 }
 
 // Signed distance to a rounded rectangle, given the point's offset from the centre of the nearest
 // corner's circle after mirroring into one quadrant.
 float rounded_rect_sdf_impl(float2 corner_center_to_point, float corner_radius)
 {
-    if (corner_radius == 0.0)
-        return max(corner_center_to_point.x, corner_center_to_point.y);
-
+    // One return: fxc reports a value returned early from a function inlined into a loop that breaks (clip_coverage) as
+    // possibly uninitialised (X4000).
+    float square = max(corner_center_to_point.x, corner_center_to_point.y);
     float outside = length(max((float2)0.0, corner_center_to_point));
-    float inside = min(0.0, max(corner_center_to_point.x, corner_center_to_point.y));
-    return outside + inside - corner_radius;
+    float inside = min(0.0, square);
+    return corner_radius == 0.0 ? square : outside + inside - corner_radius;
 }
 
 // Signed distance from `p` to a rounded rectangle (x, y, width, height); negative inside.
@@ -401,9 +400,10 @@ float2 rounded_rect_normal(float2 p, float4 bounds, float4 radii)
     float corner_radius = pick_corner_radius(center_to_point, radii);
     float2 k = abs(center_to_point) - half_size + corner_radius;
     float2 side = float2(center_to_point.x < 0.0 ? -1.0 : 1.0, center_to_point.y < 0.0 ? -1.0 : 1.0);
+    float2 normal = k.x > k.y ? float2(side.x, 0.0) : float2(0.0, side.y);
     if (corner_radius > 0.0 && k.x > 0.0 && k.y > 0.0)
-        return side * k / length(k);
-    return k.x > k.y ? float2(side.x, 0.0) : float2(0.0, side.y);
+        normal = side * k / length(k);
+    return normal;
 }
 
 // Coverage of a pixel by a rounded rectangle in a primitive's own coordinates, for the inverse of its transform.
@@ -427,11 +427,19 @@ bool needs_shape(ClipRect clip)
 // Coverage of a pixel by one entry's shape, in the shape's frame.
 float shape_coverage(float2 p, ClipRect clip)
 {
+    float coverage;
     if (is_identity_frame(clip))
-        return saturate(antialias_threshold - rounded_rect_sdf(p, clip.shape, clip.corner_radii));
-    float2 q = float2(clip.frame.x * p.x + clip.frame.z * p.y, clip.frame.y * p.x + clip.frame.w * p.y) +
-        clip.frame_offset.xy;
-    return edge_coverage(q, clip.shape, clip.corner_radii, clip.frame);
+    {
+        coverage = saturate(antialias_threshold - rounded_rect_sdf(p, clip.shape, clip.corner_radii));
+    }
+    else
+    {
+        float2 q = float2(clip.frame.x * p.x + clip.frame.z * p.y, clip.frame.y * p.x + clip.frame.w * p.y) +
+            clip.frame_offset.xy;
+        coverage = edge_coverage(q, clip.shape, clip.corner_radii, clip.frame);
+    }
+
+    return coverage;
 }
 
 // Coverage of a pixel by an entry's shape and those of the entries it chains to (at most four, ClipRect.MaxChain).
