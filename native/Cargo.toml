@@ -4,9 +4,11 @@ members = ["fuju-native"]
 exclude = ["third_party"]
 resolver = "3"
 
-# wgpu-hal with the one change in patches/wgpu-hal.patch (fetch.sh).
+# wgpu-hal and two AccessKit adapters, each with the one change in its patch in patches/ (fetch.sh).
 [patch.crates-io]
 wgpu-hal = { path = "third_party/wgpu-hal-29.0.4" }
+accesskit_macos = { path = "third_party/accesskit_macos-0.27.2" }
+accesskit_windows = { path = "third_party/accesskit_windows-0.35.2" }
 
 # One profile for every target. Why each line: README.md, "Profile".
 [profile.release]

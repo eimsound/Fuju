@@ -130,6 +130,72 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
+accesskit_macos 0.27.2
+Licence: MIT OR Apache-2.0 (used under MIT)
+Source: https://crates.io/crates/accesskit_macos/0.27.2
+Crates: accesskit_macos 0.27.2
+In: Fuju.Native
+
+Patched by native/patches/accesskit_macos.patch, which gives a heading the role AXHeading.
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+----------------------------------------------------------------------------------------------------
+accesskit_windows 0.35.2
+Licence: MIT OR Apache-2.0 (used under MIT)
+Source: https://crates.io/crates/accesskit_windows/0.35.2
+Crates: accesskit_windows 0.35.2
+In: Fuju.Native
+
+Patched by native/patches/accesskit_windows.patch, which gives a mark the ARIA role mark.
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+----------------------------------------------------------------------------------------------------
 addr2line (in the Rust standard library) 0.27.1 (Rust 1.100.1)
 Licence: Apache-2.0 OR MIT (used under MIT)
 Source: https://crates.io/crates/addr2line/0.27.1
@@ -653,16 +719,14 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
-Crates from crates.io (293)
+Crates from crates.io (291)
 
 accesskit 0.25.2: MIT OR Apache-2.0 (used under MIT)
 accesskit_android 0.9.1: MIT OR Apache-2.0 (used under MIT)
 accesskit_atspi_common 0.21.1: MIT OR Apache-2.0 (used under MIT)
 accesskit_consumer 0.39.2: MIT OR Apache-2.0 (used under MIT)
 accesskit_ios 0.2.2: MIT OR Apache-2.0 (used under MIT)
-accesskit_macos 0.27.2: MIT OR Apache-2.0 (used under MIT)
 accesskit_unix 0.24.1: MIT OR Apache-2.0 (used under MIT)
-accesskit_windows 0.35.2: MIT OR Apache-2.0 (used under MIT)
 adler2 2.0.1: 0BSD OR MIT OR Apache-2.0 (used under MIT)
 aho-corasick 1.1.5: Unlicense OR MIT (used under MIT)
 allocator-api2 0.2.22: MIT OR Apache-2.0 (used under MIT)
@@ -950,7 +1014,7 @@ zvariant_derive 5.15.1: MIT
 zvariant_utils 4.2.0: MIT
 
 ----------------------------------------------------------------------------------------------------
-accesskit 0.25.2, accesskit_android 0.9.1, accesskit_atspi_common 0.21.1, accesskit_consumer 0.39.2, accesskit_ios 0.2.2, accesskit_macos 0.27.2, accesskit_unix 0.24.1, accesskit_windows 0.35.2
+accesskit 0.25.2, accesskit_android 0.9.1, accesskit_atspi_common 0.21.1, accesskit_consumer 0.39.2, accesskit_ios 0.2.2, accesskit_unix 0.24.1
 
 The crate ships no MIT licence file. Authors: The AccessKit contributors. The text of MIT is in "Licence texts" below.
 
@@ -5808,7 +5872,7 @@ authorization of the copyright holder.
 ====================================================================================================
 Inputs (sha256, line endings as LF)
 cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30  LICENSE
-a87d73555bb2bfd90875188f01368727ebab5ad219a616ec9747cef01e515c22  native/Cargo.lock
+67ace2e149de35e2f0d448062e2096f061ea0a3c459fc09fa6d308b15b7196dd  native/Cargo.lock
 23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3  native/include/accesskit/LICENSE
 3a7c3f0b887abb7c638faf022d29257418458614c6724b120ceeffb279f9c7d2  native/include/harfrust/LICENSE
 f5d934dc281b44e0003ee461ac740b18b6629a454decd872c774d34e4ee0b21d  native/include/resvg/LICENSE
@@ -5816,6 +5880,8 @@ c7fea58d1cfe49634cd92e54fc10a9d871f4b275321a4cd8c09e449122caaeb4  native/include
 71e1f5bf865131b5d9996e76a78372146283e5089e50f900ae927a6458b62101  tests/data/pngsuite/PngSuite.LICENSE
 2678c5c4484d96efc8275a837fbdaa5acfe5fdfe7efcbf108ff353df40dc5225  tools/licenses/ThirdPartyNotices.cs
 5441223442491aabd41e6d9d40d6d2297db990e6aa6058b931b765f6750b8003  tools/licenses/components/accesskit-c.txt
+c7e2ba5e29781d4835e77325e5bb37afd47a29f365c92b8c543225bb95f2b085  tools/licenses/components/accesskit-macos.txt
+275fab34ec3e947024b7e3bc63e7cd18091f083bce0e40fad3d8192234322ebe  tools/licenses/components/accesskit-windows.txt
 90d86a49981aff4e5fa306bc15848aa5dc7d93b74fc7346b30e9f266b4cddefc  tools/licenses/components/fluent-system-icons.txt
 db1f2bfcc2e9b8be86cfc0d4f0c2d35727c75d26727baedb7217571b1f317bc5  tools/licenses/components/harfrust-capi.txt
 0f0eae9421b987a0507688e47838bc4ae86621eb97d475e10a822a72166e8e94  tools/licenses/components/harfrust-test-font.txt
@@ -5871,4 +5937,4 @@ d8418be2d5738d50aff788bef1c7574f33f26659aa045447ff2ef9b78c58fe01  tools/linux/wa
 68753c4a85a28659e3aa1fe0f138329a8bf3dff0b4789f4663a2c7fedbfecf2f  tools/linux/wayland/protocols/xdg-decoration-unstable-v1.xml
 625d83fbb068f48e69e739eafde507f10cdfe7480146f3ac10af9a2ddf551c80  tools/linux/wayland/protocols/xdg-foreign-unstable-v2.xml
 8cd3980d0783e1f55d12901ac51533204af71487cc4dc69ee00bb7096647d9de  tools/linux/wayland/protocols/xdg-shell.xml
-80c26c2145becaa91dd3720ec3964f66c5bec18c38362be9512d04655909e281  (this file above the inputs)
+3c44bb51652d23689074840ba2170ac55a81e2c6f381f7506a8a5bd1623a323f  (this file above the inputs)

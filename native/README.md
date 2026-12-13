@@ -56,7 +56,9 @@ dependency's crate type. `fetch.sh` therefore fetches each at a pinned identity 
 lists, features, build scripts) is used as published. `patches/README.md` lists the patches, including one
 real backport: resvg's upstream commit `1938e970a6` (harfrust 0.15 → 0.16, skrifa 0.49 → 0.50, manifest
 only), without which SVG text would link a second HarfRust, Skrifa and read-fonts wherever HarfRust is also
-exported. wgpu-native and wgpu-hal also carry Fuju's Vulkan interop (above). The wrapper crate names each dependency with `extern crate` (an unreferenced dependency is not
+exported. wgpu-native and wgpu-hal also carry Fuju's Vulkan interop (above). Two AccessKit adapters, `accesskit_macos` and
+`accesskit_windows`, are fetched from crates.io at the versions `Cargo.lock` holds and put in place by
+`[patch.crates-io]`, each with one wrong role name corrected. The wrapper crate names each dependency with `extern crate` (an unreferenced dependency is not
 linked); their `#[no_mangle]` functions are then exported from the static library.
 
 | Source | Pinned by |

@@ -1,0 +1,13 @@
+diff --git a/src/node.rs b/src/node.rs
+index f4a97e3..d554aa4 100644
+--- a/src/node.rs
++++ b/src/node.rs
+@@ -328,7 +328,7 @@ impl NodeWrapper<'_> {
+             Role::ListItem => Some("listitem"),
+             Role::Log => Some("log"),
+             Role::Main => Some("main"),
+-            Role::Mark => Some("marker"),
++            Role::Mark => Some("mark"),
+             Role::Marquee => Some("marquee"),
+             Role::Math => Some("math"),
+             Role::Menu => Some("menu"),

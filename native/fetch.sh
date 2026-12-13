@@ -10,7 +10,8 @@
 # Why a fetch step at all: each of these crates declares `crate-type = ["cdylib", "staticlib"]` (no rlib),
 # so Cargo cannot link it into another crate. The change made to them is that one line, set to ["rlib"],
 # and, in wgpu-native and wgpu-hal (which Cargo.toml's [patch.crates-io] puts in place of the crates.io
-# copy), Fuju's Vulkan interop; see patches/README.md. Everything else (their dependency lists, features,
+# copy), Fuju's Vulkan interop, and in two AccessKit adapters (put in place the same way) a wrong role name each;
+# see patches/README.md. Everything else (their dependency lists, features,
 # build scripts) is used exactly as published. All other crates come from crates.io through Cargo.lock.
 set -eu
 
@@ -28,6 +29,9 @@ RESVG="resvg https://github.com/linebender/resvg.git v0.50.0 5bdbae64eefadc4bf0c
 # name | version | sha256 of the .crate file
 HARFRUST_CAPI="harfrust_capi 0.16.2 539e2386261d977b85c8e11c2fb5b847964c3ed07ecdbcf600e851345ea4eee8"
 WGPU_HAL="wgpu-hal 29.0.4 97ace1c17727311c22a46e4e3faf56ea6de81af99dcc839bdfb54857b94d448d"
+# The versions Cargo.lock holds; each must move with accesskit-c (patches/README.md).
+ACCESSKIT_MACOS="accesskit_macos 0.27.2 123828ceeec755b05255e3976cb0852993202de98a0626c97dd8d34246991f84"
+ACCESSKIT_WINDOWS="accesskit_windows 0.35.2 498668b90da9995302a0055aaecad4756932333da2ddef6baee1c00844c430fc"
 
 die() { echo "fetch.sh: $*" >&2; exit 1; }
 
@@ -91,3 +95,9 @@ patch_source "$tp/harfrust_capi-0.16.2" "$here/patches/harfrust_capi.patch"
 
 set -- $WGPU_HAL; crate_source "$@"
 patch_source "$tp/wgpu-hal-29.0.4" "$here/patches/wgpu-hal.patch"
+
+set -- $ACCESSKIT_MACOS; crate_source "$@"
+patch_source "$tp/accesskit_macos-0.27.2" "$here/patches/accesskit_macos.patch"
+
+set -- $ACCESSKIT_WINDOWS; crate_source "$@"
+patch_source "$tp/accesskit_windows-0.35.2" "$here/patches/accesskit_windows.patch"
