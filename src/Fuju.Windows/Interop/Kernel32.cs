@@ -71,6 +71,12 @@ internal static unsafe partial class Kernel32
     [LibraryImport(Libraries.Kernel32)]
     internal static partial int UnregisterWaitEx(nint wait, nint completion);
 
+    /// <summary>
+    /// An event signalled while available physical memory is low (<paramref name="type"/> 0) or high (1); 0 on failure.
+    /// </summary>
+    [LibraryImport(Libraries.Kernel32, SetLastError = true)]
+    internal static partial nint CreateMemoryResourceNotification(int type);
+
     [LibraryImport(Libraries.Kernel32)]
     internal static partial uint WaitForMultipleObjects(uint count, nint* handles, int waitAll, uint milliseconds);
 

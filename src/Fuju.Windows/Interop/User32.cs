@@ -617,6 +617,10 @@ internal static unsafe partial class User32
 
     internal const uint WM_SYSCOLORCHANGE = 0x0015;
     internal const uint WM_SETTINGCHANGE = 0x001A;
+    internal const uint WM_POWERBROADCAST = 0x0218;
+    internal const nint PBT_APMSUSPEND = 0x4;
+    internal const nint PBT_APMRESUMESUSPEND = 0x7;
+    internal const nint PBT_APMRESUMEAUTOMATIC = 0x12;
     internal const uint WM_THEMECHANGED = 0x031A;
     internal const uint WM_DWMCOLORIZATIONCOLORCHANGED = 0x0320;
     internal const uint SPI_GETHIGHCONTRAST = 0x0042;

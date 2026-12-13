@@ -104,6 +104,7 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
     private bool _minimized;
     private bool _occluded;
     private bool _cloaked;
+    private bool _reportedOccluded; // Cloaked or occluded, as last told to the core.
     private bool _cloakTimerArmed;
     private bool _trackingLeave;
     private int _buttonsDown;
@@ -216,7 +217,14 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
     internal bool IsMinimized => _minimized;
 
     /// <summary>Whether frames are held back because the last present found the window invisible.</summary>
-    internal bool IsOccluded => _occluded;
+    internal bool IsPresentOccluded => _occluded;
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// While the desktop window manager cloaks the window (it is on another virtual desktop, or the shell hides it) or
+    /// a present found it invisible (the screen is locked or off). A window covered by other windows is not reported.
+    /// </remarks>
+    public bool IsOccluded => _reportedOccluded;
 
     /// <summary>Whether frames are held back because the desktop window manager has cloaked the window.</summary>
     internal bool IsCloaked => _cloaked;
@@ -375,6 +383,10 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
             case User32.WM_THEMECHANGED:
             case User32.WM_DWMCOLORIZATIONCOLORCHANGED:
                 _platform.OnSystemSettingsChanged();
+                break;
+
+            case User32.WM_POWERBROADCAST:
+                _platform.OnPowerBroadcast(wParam);
                 break;
 
             case User32.WM_ERASEBKGND:
@@ -678,6 +690,7 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
             return;
         _occluded = true;
         User32.SetTimer(_window, OcclusionTimer, VisibilityPollMilliseconds, null);
+        ReportOcclusion();
     }
 
     /// <summary>The occlusion timer: resumes frames once a test present finds the window visible.</summary>
@@ -687,6 +700,7 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
             return;
         _occluded = false;
         User32.KillTimer(_window, OcclusionTimer);
+        ReportOcclusion();
         Resume();
     }
 
@@ -696,6 +710,7 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
         if (_closed || cloaked == _cloaked)
             return;
         _cloaked = cloaked;
+        ReportOcclusion();
         if (cloaked)
         {
             if (_frameRequested)
@@ -705,6 +720,16 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
 
         StopCloakTimer();
         Resume();
+    }
+
+    /// <summary>Tells the core when the window has become occluded or seen again, cloaked or found so by a present.</summary>
+    private void ReportOcclusion()
+    {
+        bool occluded = _cloaked || _occluded;
+        if (_closed || occluded == _reportedOccluded)
+            return;
+        _reportedOccluded = occluded;
+        _events.OnOcclusionChanged(occluded);
     }
 
     /// <summary>

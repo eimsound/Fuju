@@ -329,6 +329,46 @@ public sealed unsafe class WindowsPlatform : IPlatform, IPlatformScrollBarWatch,
     /// </summary>
     internal Win32Window.SessionEndHandler? SessionEnd { get; private set; }
 
+    private Action<bool>? _suspension;
+    private bool _suspended;
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Suspended from <c>PBT_APMSUSPEND</c> to <c>PBT_APMRESUMEAUTOMATIC</c> (or <c>PBT_APMRESUMESUSPEND</c>), which
+    /// Windows broadcasts in <c>WM_POWERBROADCAST</c> to the top-level windows: each open window passes them on, and the
+    /// callback runs once per change. The system gives the application about two seconds before it sleeps. With no
+    /// window open, sleep is not reported.
+    /// </remarks>
+    public void ObserveSuspension(Action<bool>? changed)
+    {
+        RequireUiThread();
+        _suspension = changed;
+    }
+
+    /// <summary>A window received <c>WM_POWERBROADCAST</c>.</summary>
+    internal void OnPowerBroadcast(nint kind)
+    {
+        bool suspended;
+        if (kind == User32.PBT_APMSUSPEND)
+            suspended = true;
+        else if (kind is User32.PBT_APMRESUMEAUTOMATIC or User32.PBT_APMRESUMESUSPEND)
+            suspended = false;
+        else
+            return;
+        if (suspended == _suspended)
+            return;
+        _suspended = suspended;
+        _suspension?.Invoke(suspended);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>The system's low-memory notification, reported as critical; see <see cref="Win32Memory"/>.</remarks>
+    public void ObserveMemoryPressure(Action<bool>? warned)
+    {
+        RequireUiThread();
+        Win32Memory.Observe(this, warned);
+    }
+
     /// <inheritdoc />
     /// <remarks>
     /// The system broadcasts changes to top-level windows (<c>WM_SETTINGCHANGE</c>, <c>WM_SYSCOLORCHANGE</c>,
@@ -522,6 +562,7 @@ public sealed unsafe class WindowsPlatform : IPlatform, IPlatformScrollBarWatch,
     public void Dispose()
     {
         _stopScrollBarWatch?.Invoke();
+        Win32Memory.Observe(this, null);
         if (_appearanceChanged is not null)
             Win32TextScale.Observe(this, false);
         lock (_postLock)

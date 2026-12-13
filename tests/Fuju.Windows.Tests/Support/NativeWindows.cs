@@ -196,6 +196,7 @@ internal sealed class Recorder : IWindowEvents
     public readonly List<TimeSpan> Frames = new(1024);
     public readonly List<(Size Size, float Scale)> Resizes = [];
     public readonly List<PointerEvent> Pointers = [];
+    public readonly List<bool> Occlusions = [];
     public int CloseRequests;
     public int Closed;
     public Action<TimeSpan>? Frame;
@@ -226,6 +227,8 @@ internal sealed class Recorder : IWindowEvents
     public void OnClosed() => Closed++;
 
     public void OnRendererReset() => RendererReset?.Invoke();
+
+    public void OnOcclusionChanged(bool occluded) => Occlusions.Add(occluded);
 }
 
 /// <summary>Runs a platform's event loop with a watchdog, and schedules work inside it.</summary>

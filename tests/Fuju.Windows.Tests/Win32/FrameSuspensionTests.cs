@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Fuju.Windows.Interop;
 using Fuju.Windows.Tests.Support;
 using Fuju.Windows.Win32;
 
@@ -102,6 +103,49 @@ public sealed partial class FrameSuspensionTests
         });
 
         Assert.IsTrue(cloaked, "the cloak event arrived");
+        List<bool> occlusions = events.Occlusions; // A window may be cloaked a moment as it is created, and told so.
+        Assert.IsTrue(occlusions.Contains(true) && !occlusions[^1], "the core is told the window is occluded, then seen again");
+        for (int i = 1; i < occlusions.Count; i++)
+            Assert.AreNotEqual(occlusions[i - 1], occlusions[i], "each change is told once");
+    }
+
+    [TestMethod]
+    public void TheComputersSleepIsToldOnceFromTheWindowsBroadcastsAndMemoryIsWatchedWhileAsked()
+    {
+        InteractiveSession.Require();
+        List<bool> sleep = [];
+        bool watching = false, watchingAfter = true;
+        Recorder first = new(), second = new();
+        UiThread.Run(() =>
+        {
+            using WindowsPlatform platform = new();
+            Loop.Run(platform, () =>
+            {
+                var a = (Win32Window)platform.CreateWindow(WindowTests.SmallWindow, first);
+                var b = (Win32Window)platform.CreateWindow(WindowTests.SmallWindow, second);
+                platform.ObserveSuspension(sleep.Add);
+                // Windows broadcasts each to every top-level window.
+                foreach (nint kind in new[] { User32.PBT_APMSUSPEND, User32.PBT_APMRESUMEAUTOMATIC, User32.PBT_APMRESUMESUSPEND })
+                {
+                    User32.SendMessageW(a.NativeWindow, User32.WM_POWERBROADCAST, kind, 0);
+                    User32.SendMessageW(b.NativeWindow, User32.WM_POWERBROADCAST, kind, 0);
+                }
+                platform.ObserveSuspension(null);
+
+                platform.ObserveMemoryPressure(static _ => { });
+                watching = Win32Memory.IsWatching;
+                platform.ObserveMemoryPressure(null);
+                watchingAfter = Win32Memory.IsWatching;
+                a.Close();
+                b.Close();
+                a.Dispose();
+                b.Dispose();
+            });
+        });
+
+        CollectionAssert.AreEqual(new[] { true, false }, sleep, "suspended once, resumed once");
+        Assert.IsTrue(watching, "the low-memory notification is watched");
+        Assert.IsFalse(watchingAfter);
     }
 
     [TestMethod]
