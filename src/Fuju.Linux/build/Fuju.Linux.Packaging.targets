@@ -62,7 +62,8 @@
       FujuLinuxArchive     tar.gz or none
       FujuFlatpak          false: no Flatpak manifest
       FujuFlatpakRuntimeVersion  the freedesktop runtime's version; default: 26.08
-      FujuFlatpakFinishArgs      more finish-args, separated by ';', each as flatpak-builder takes it
+      FujuFlatpakFinishArgs      more finish-args, separated by ';', each as flatpak-builder takes it; the
+                                 components' [assembly: FlatpakPermission] declarations are added to them
 
     The package runs only on Linux, where the executable is published (tar, part of every distribution). Where
     desktop-file-validate (desktop-file-utils) and appstreamcli (AppStream) are installed, the desktop entry and the
@@ -194,6 +195,7 @@
       <_FujuLinuxFinishArg Include="--socket=wayland;--socket=fallback-x11;--share=ipc;--device=dri" />
       <_FujuLinuxFinishArg Include="--talk-name=org.a11y.Bus" Condition="'$(FujuAccessibility)' != 'false'" />
       <_FujuLinuxFinishArg Include="$(FujuFlatpakFinishArgs)" />
+      <_FujuLinuxFinishArg Include="@(FujuDeclaration->WithMetadataValue('Kind', 'FlatpakPermission'))" />
     </ItemGroup>
     <GetFileHash Condition="'$(FujuLinuxArchive)' == 'tar.gz' and Exists('$(_FujuLinuxArchive)')" Files="$(_FujuLinuxArchive)" Algorithm="SHA256" HashEncoding="hex">
       <Output TaskParameter="Hash" PropertyName="_FujuLinuxArchiveHash" />

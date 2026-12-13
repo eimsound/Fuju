@@ -19,6 +19,10 @@
       FujuInfoPlist            extra Info.plist entries: a file whose contents (key/value elements) are inserted
                                into the generated dictionary
 
+    The components' declarations (Fuju.Declarations.targets): each usage description a component declares needs a
+    FujuUsageDescription item (or the key in FujuInfoPlist), whose text goes into Info.plist; the macOS entitlements
+    they declare are merged into FujuCodesignEntitlements, where the application's own value wins.
+
     Items:
       FujuDocumentType         the kinds of file the application opens (see Fuju.targets), as CFBundleDocumentTypes:
                                LSItemContentTypes where ContentTypes are given, else CFBundleTypeExtensions and
@@ -38,7 +42,7 @@
     <FujuPackageDependsOn>$(FujuPackageDependsOn);FujuPackageMacApp</FujuPackageDependsOn>
   </PropertyGroup>
 
-  <Target Name="FujuPackageMacApp">
+  <Target Name="FujuPackageMacApp" DependsOnTargets="_FujuMacDeclarations">
     <Error Condition="!$([MSBuild]::IsOSPlatform('OSX'))" Text="A macOS application bundle can only be made on macOS (codesign)." />
 
     <PropertyGroup>
@@ -66,7 +70,7 @@
       <_FujuMinimumSystemVersion Condition="'$(_FujuMinimumSystemVersion)' == ''">27.0</_FujuMinimumSystemVersion>
       <_FujuCodesignOptions>--force --options runtime --sign &quot;$(FujuCodesignIdentity)&quot;</_FujuCodesignOptions>
       <_FujuCodesignOptions Condition="'$(FujuCodesignIdentity)' != '-'">$(_FujuCodesignOptions) --timestamp</_FujuCodesignOptions>
-      <_FujuCodesignOptions Condition="'$(FujuCodesignEntitlements)' != ''">$(_FujuCodesignOptions) --entitlements &quot;$(FujuCodesignEntitlements)&quot;</_FujuCodesignOptions>
+      <_FujuCodesignOptions Condition="'$(_FujuMacEntitlements)' != ''">$(_FujuCodesignOptions) --entitlements &quot;$(_FujuMacEntitlements)&quot;</_FujuCodesignOptions>
     </PropertyGroup>
 
     <Error Condition="!Exists('$(_FujuAppExecutable)')" Text="FujuPackage: the published executable $(_FujuAppExecutable) is missing." />
@@ -129,7 +133,7 @@
 	&lt;true/&gt;
 	&lt;key&gt;NSPrincipalClass&lt;/key&gt;
 	&lt;string&gt;NSApplication&lt;/string&gt;$(_FujuPlistIcon)$(_FujuPlistCategory)$(_FujuPlistCopyright)
-$(_FujuPlistDocumentTypes)$(_FujuPlistExtra)
+$(_FujuPlistDocumentTypes)$(_FujuPlistUsage)$(_FujuPlistExtra)
 &lt;/dict&gt;
 &lt;/plist&gt;</_FujuInfoPlistText>
     </PropertyGroup>
@@ -150,6 +154,27 @@ $(_FujuPlistDocumentTypes)$(_FujuPlistExtra)
       <FujuPackageOutput Include="$(_FujuArchiveBase).zip" Condition="$(FujuMacArchive.Contains('zip'))" />
       <FujuPackageOutput Include="$(_FujuArchiveBase).dmg" Condition="$(FujuMacArchive.Contains('dmg'))" />
     </ItemGroup>
+  </Target>
+
+  <!-- The usage descriptions for Info.plist and the entitlements for codesign, with the components' declarations. -->
+  <Target Name="_FujuMacDeclarations">
+    <PropertyGroup>
+      <_FujuMacEntitlements>$(FujuCodesignEntitlements)</_FujuMacEntitlements>
+    </PropertyGroup>
+    <ItemGroup>
+      <_FujuDeclaredUsage Include="@(FujuDeclaration->WithMetadataValue('Kind', 'AppleUsageDescription'))" />
+      <_FujuDeclaredMacEntitlement Include="@(FujuDeclaration->WithMetadataValue('Kind', 'MacEntitlement'))" />
+      <_FujuOwnInfoPlist Include="$(FujuInfoPlist)" Condition="'$(FujuInfoPlist)' != ''" />
+    </ItemGroup>
+    <FujuAppleUsageDescriptions Condition="'@(_FujuDeclaredUsage)' != '' or '@(FujuUsageDescription)' != ''"
+                                Declared="@(_FujuDeclaredUsage)" Given="@(FujuUsageDescription)" Existing="@(_FujuOwnInfoPlist)">
+      <Output TaskParameter="Entries" PropertyName="_FujuPlistUsage" />
+    </FujuAppleUsageDescriptions>
+    <PropertyGroup Condition="'@(_FujuDeclaredMacEntitlement)' != ''">
+      <_FujuMacEntitlements>$(IntermediateOutputPath)fuju-entitlements.plist</_FujuMacEntitlements>
+    </PropertyGroup>
+    <FujuMacEntitlements Condition="'@(_FujuDeclaredMacEntitlement)' != ''"
+                         Declared="@(_FujuDeclaredMacEntitlement)" AppEntitlements="$(FujuCodesignEntitlements)" File="$(_FujuMacEntitlements)" />
   </Target>
 
 </Project>

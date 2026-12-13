@@ -48,9 +48,12 @@ internal static class MSBuild
     }
 
     /// <param name="target">A target to run first; the properties are then read after it (for those set in targets).</param>
-    public static Evaluation Evaluate(string project, IReadOnlyDictionary<string, string>? properties, string[] propertyNames, string[]? itemTypes = null, string? target = null)
+    /// <param name="restore">Whether to restore first, for a project with references.</param>
+    public static Evaluation Evaluate(string project, IReadOnlyDictionary<string, string>? properties, string[] propertyNames, string[]? itemTypes = null, string? target = null, bool restore = false)
     {
         var arguments = new StringBuilder("msbuild \"").Append(project).Append("\" -nologo");
+        if (restore)
+            arguments.Append(" -restore");
         if (target is not null)
             arguments.Append(" -t:").Append(target);
         // Two names at least, so that the output is always JSON.

@@ -1,4 +1,8 @@
 using Fuju.Linux.DBus;
+using Fuju.Platform;
+
+// A Flatpak sandbox reaches logind on the system bus only by name.
+[assembly: FlatpakPermission("--system-talk-name=org.freedesktop.login1")]
 
 namespace Fuju.Linux;
 
@@ -37,7 +41,8 @@ public sealed partial class LinuxPlatform
     /// </para>
     /// <para>
     /// Where there is no system bus to reach (a Flatpak sandbox without <c>--system-talk-name=org.freedesktop.login1</c>
-    /// in its finish arguments, a system without logind), sleep is not reported.
+    /// in its finish arguments, which this assembly declares so that Fuju's Flatpak manifest has it; a system without
+    /// logind), sleep is not reported.
     /// </para>
     /// </remarks>
     public void ObserveSuspension(Action<bool>? changed)

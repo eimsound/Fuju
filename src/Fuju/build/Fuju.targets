@@ -115,6 +115,9 @@
     <RuntimeHostConfigurationOption Include="Fuju.OpenFiles.IsSupported" Value="true" Trim="true" Condition="'@(FujuDocumentType)' != ''" />
   </ItemGroup>
 
+  <!-- What components declare for the systems: usage descriptions, entitlements, Apple frameworks, Flatpak permissions. -->
+  <Import Project="$(MSBuildThisFileDirectory)Fuju.Declarations.targets" />
+
   <!-- Writes Apple's declarations of the document types (Fuju.Apple's packaging, Fuju.iOS's app manifest). -->
   <UsingTask TaskName="FujuAppleDocumentTypes" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
     <Task><Code Type="Class" Language="cs" Source="$(MSBuildThisFileDirectory)Fuju.DocumentTypes.cs" /></Task>

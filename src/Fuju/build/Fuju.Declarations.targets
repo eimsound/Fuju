@@ -1,0 +1,83 @@
+<Project>
+
+  <!--
+    What components declare for the systems (src/Fuju/Platform/Declarations.cs), carried to where each system reads it.
+    Imported by Fuju.targets, so every executable that references Fuju has it, and the declarations of an assembly
+    referenced by package and one referenced by project are read the same way: from the assemblies themselves.
+
+    FujuDeclarations runs after ResolveAssemblyReferences in an executable that is not a test project. It reads the
+    declaration attributes of every referenced assembly that is not the framework's (FujuReadDeclarations, again only
+    when a reference changed: the result is kept in obj/) into FujuDeclaration items: the value as the item, and Kind
+    (AppleUsageDescription, MacEntitlement, iOSEntitlement, AppleFramework, FlatpakPermission) and Source (the
+    declaring assembly) as metadata. Here an AppleFramework becomes a DirectPInvoke and a -framework linker argument
+    for a macOS or iOS runtime identifier; the platforms' build files take the rest:
+
+      AppleUsageDescription   Fuju.Apple.Packaging.targets (the bundle's Info.plist) and Fuju.iOS.targets (a partial
+                              app manifest), with the text of the application's FujuUsageDescription item:
+                                <FujuUsageDescription Include="NSCameraUsageDescription" Text="Scans documents." />
+                              A declared key the application gives no text for, by an item or in its own plist, stops
+                              the build. A macOS run that is not packaged has no Info.plist of its own: the system asks
+                              on behalf of the terminal or the IDE that started it.
+      MacEntitlement          Fuju.Apple.Packaging.targets: merged into FujuCodesignEntitlements for codesign.
+      iOSEntitlement          Fuju.iOS.targets: CustomEntitlements.
+      FlatpakPermission       Fuju.Linux.Packaging.targets: the Flatpak manifest's finish-args.
+
+    Android needs nothing here: its workload merges a library's [assembly: UsesPermission] and [UsesFeature] into the
+    application's manifest, by package and by project reference alike. A component's build steps (native code built
+    for the application's target) are not declarations: they stay in the component's buildTransitive file, which an
+    application referencing the component by project imports itself.
+  -->
+
+  <UsingTask TaskName="FujuReadDeclarations" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <Task><Code Type="Class" Language="cs" Source="$(MSBuildThisFileDirectory)Fuju.Declarations.cs" /></Task>
+  </UsingTask>
+  <UsingTask TaskName="FujuAppleUsageDescriptions" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <Task><Code Type="Class" Language="cs" Source="$(MSBuildThisFileDirectory)Fuju.Declarations.cs" /></Task>
+  </UsingTask>
+  <UsingTask TaskName="FujuMacEntitlements" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <Task><Code Type="Class" Language="cs" Source="$(MSBuildThisFileDirectory)Fuju.Declarations.cs" /></Task>
+  </UsingTask>
+
+  <Target Name="_FujuDeclarationInputs">
+    <PropertyGroup>
+      <_FujuDeclarationsFile>$(IntermediateOutputPath)fuju-declarations.txt</_FujuDeclarationsFile>
+      <_FujuDeclarationReferencesFile>$(IntermediateOutputPath)fuju-declarations.references.txt</_FujuDeclarationReferencesFile>
+    </PropertyGroup>
+    <ItemGroup>
+      <_FujuDeclarationAssembly Include="@(ReferencePath)" Condition="'%(ReferencePath.FrameworkReferenceName)' == ''" />
+      <FileWrites Include="$(_FujuDeclarationsFile);$(_FujuDeclarationReferencesFile)" />
+    </ItemGroup>
+    <!-- Rewritten only when the set of references changes, so that a removed reference reads them again. -->
+    <MakeDir Directories="$(IntermediateOutputPath)" />
+    <WriteLinesToFile File="$(_FujuDeclarationReferencesFile)" Lines="@(_FujuDeclarationAssembly->'%(FullPath)')" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
+
+  <Target Name="_FujuReadDeclarations" DependsOnTargets="_FujuDeclarationInputs"
+          Inputs="@(_FujuDeclarationAssembly);$(_FujuDeclarationReferencesFile);$(MSBuildThisFileFullPath);$(MSBuildThisFileDirectory)Fuju.Declarations.cs"
+          Outputs="$(_FujuDeclarationsFile)">
+    <FujuReadDeclarations Assemblies="@(_FujuDeclarationAssembly)">
+      <Output TaskParameter="Declarations" ItemName="_FujuReadDeclaration" />
+    </FujuReadDeclarations>
+    <WriteLinesToFile File="$(_FujuDeclarationsFile)" Lines="@(_FujuReadDeclaration->'%(Kind)|%(Source)|%(Identity)')" Overwrite="true" />
+    <Touch Files="$(_FujuDeclarationsFile)" AlwaysCreate="true" />
+  </Target>
+
+  <Target Name="FujuDeclarations" AfterTargets="ResolveAssemblyReferences" DependsOnTargets="_FujuReadDeclarations"
+          Condition="'$(FujuTesting)' != 'true' and ('$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe' or '$(AndroidApplication)' == 'true')">
+    <ReadLinesFromFile File="$(_FujuDeclarationsFile)">
+      <Output TaskParameter="Lines" ItemName="_FujuDeclarationLine" />
+    </ReadLinesFromFile>
+    <ItemGroup>
+      <FujuDeclaration Include="$([System.String]::Copy('%(_FujuDeclarationLine.Identity)').Split('|')[2])"
+                       Kind="$([System.String]::Copy('%(_FujuDeclarationLine.Identity)').Split('|')[0])"
+                       Source="$([System.String]::Copy('%(_FujuDeclarationLine.Identity)').Split('|')[1])"
+                       Condition="'@(_FujuDeclarationLine)' != ''" />
+      <_FujuAppleFramework Include="@(FujuDeclaration->WithMetadataValue('Kind', 'AppleFramework')->Distinct())" />
+    </ItemGroup>
+    <ItemGroup Condition="'@(_FujuAppleFramework)' != '' and ($(RuntimeIdentifier.StartsWith('osx')) or $(RuntimeIdentifier.StartsWith('ios')) or $(RuntimeIdentifier.StartsWith('maccatalyst')))">
+      <DirectPInvoke Include="@(_FujuAppleFramework->'/System/Library/Frameworks/%(Identity).framework/%(Identity)')" />
+      <LinkerArg Include="@(_FujuAppleFramework->'-framework %(Identity)')" />
+    </ItemGroup>
+  </Target>
+
+</Project>

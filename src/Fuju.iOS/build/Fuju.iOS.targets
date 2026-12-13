@@ -41,6 +41,40 @@
   </Target>
 
   <!--
+    The components' declarations (Fuju.Declarations.targets): the usage descriptions they declare, with the text of the
+    application's FujuUsageDescription items, in a partial app manifest (a key the application's Info.plist or another
+    partial manifest already has is left to it; a declared key with no text anywhere stops the build), and the iOS
+    entitlements they declare as CustomEntitlements, unless the application sets them itself.
+  -->
+  <PropertyGroup>
+    <CollectAppManifestsDependsOn>$(CollectAppManifestsDependsOn);FujuIosUsageDescriptions</CollectAppManifestsDependsOn>
+    <_CompileEntitlementsDependsOn>$(_CompileEntitlementsDependsOn);_FujuIosEntitlements</_CompileEntitlementsDependsOn>
+  </PropertyGroup>
+
+  <Target Name="FujuIosUsageDescriptions" Condition="'$(FujuTesting)' != 'true'">
+    <PropertyGroup>
+      <_FujuIosUsageDescriptions>$(IntermediateOutputPath)fuju-usage-descriptions.plist</_FujuIosUsageDescriptions>
+    </PropertyGroup>
+    <ItemGroup>
+      <_FujuDeclaredUsage Include="@(FujuDeclaration->WithMetadataValue('Kind', 'AppleUsageDescription'))" />
+      <_FujuOwnAppManifest Include="$(AppBundleManifest);@(PartialAppManifest)" Condition="'$(AppBundleManifest)' != '' or '@(PartialAppManifest)' != ''" />
+    </ItemGroup>
+    <FujuAppleUsageDescriptions Condition="'@(_FujuDeclaredUsage)' != '' or '@(FujuUsageDescription)' != ''"
+                                Declared="@(_FujuDeclaredUsage)" Given="@(FujuUsageDescription)" Existing="@(_FujuOwnAppManifest)" File="$(_FujuIosUsageDescriptions)" />
+    <ItemGroup Condition="Exists('$(_FujuIosUsageDescriptions)') and ('@(_FujuDeclaredUsage)' != '' or '@(FujuUsageDescription)' != '')">
+      <PartialAppManifest Include="$(_FujuIosUsageDescriptions)" />
+      <FileWrites Include="$(_FujuIosUsageDescriptions)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_FujuIosEntitlements">
+    <ItemGroup>
+      <_FujuIosEntitlement Include="@(FujuDeclaration->WithMetadataValue('Kind', 'iOSEntitlement')->Distinct())" Exclude="@(CustomEntitlements)" />
+      <CustomEntitlements Include="@(_FujuIosEntitlement)" Type="Boolean" Value="true" />
+    </ItemGroup>
+  </Target>
+
+  <!--
     The application icon (FujuIcon, a 1024 x 1024 PNG) as the asset catalog's app icon, which the system scales to every
     size it shows, unless the project names one of its own (AppIcon).
   -->
