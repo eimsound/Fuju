@@ -5,6 +5,8 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | Type | Summary |
 |---|---|
 | [`AccessibilityTree`](#accessibilitytree) | A window's semantic tree as a platform sees it: what the core gives `IPlatformWindow.ConnectAccessibility`. The core implements it; the platform connects it to the system's accessibility interface and forwards what assistive technologies ask. |
+| [`AppleFrameworkAttribute`](#appleframeworkattribute) | Says that the component's native imports call into the Apple system framework `name` (`CoreMedia`, `AVFoundation`): a Native AOT executable for macOS or iOS binds them directly (`DirectPInvoke` of `/System/Library/Frameworks/<name>.framework/<name>`) and links the framework (`-framework <name>`). |
+| [`AppleUsageDescriptionAttribute`](#appleusagedescriptionattribute) | Says that the component uses something Apple's systems ask the user about, and that the application's Info.plist must therefore say why under `key` (`NSCameraUsageDescription`, `NSMicrophoneUsageDescription`, `NSLocationWhenInUseUsageDescription`): without it, macOS and iOS end the process when the component asks. The application gives the sentence, which the system shows in its question, with a `FujuUsageDescription` item; a macOS bundle or an iOS application that references the component and gives none stops its build with an error naming the key and the component. |
 | [`ClipboardContent`](#clipboardcontent) | What is put on the clipboard: plain text, which every clipboard takes, and other formats by MIME type. |
 | [`CompositionClause`](#compositionclause) | One clause of an input method's composition, as the input method marks it: the parts it converts separately (the words of a Japanese phrase), one of which is the target the candidate window applies to. Text boxes underline each clause thinly and the target thickly, with a gap between clauses, as the system's own text views do. |
 | [`DataFormat`](#dataformat) | A kind of data that a drag can carry: text, a URL, files, or a format the application defines. |
@@ -13,6 +15,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`DragImage`](#dragimage) | The picture that follows the pointer during a drag: a rendered node. |
 | [`FilePickerKind`](#filepickerkind) | Which file picker to show. |
 | [`FilePickerRequest`](#filepickerrequest) | What the core asks a platform's file picker to show: the application's options, copied when it asked. |
+| [`FlatpakPermissionAttribute`](#flatpakpermissionattribute) | Says that the component needs a permission of Flatpak's sandbox on Linux: `finishArgument` as `flatpak-builder` takes it in a manifest's `finish-args` (`--device=all` for cameras, `--system-talk-name=org.freedesktop.login1`). Added to the Flatpak manifest Fuju's packaging writes. |
 | [`FrameRateCategory`](#frameratecategory) | What a window's content needs from the display (`IPlatformWindow.SetFrameRateHint`), from least to most: the choice of a rate the system makes on a display that adapts its refresh rate (ProMotion on iOS, Android's adaptive refresh rate), which picks the lowest rate that fits what moves. |
 | [`IClipboard`](#iclipboard) | The system clipboard, as a platform provides it through `IPlatform.Clipboard`. |
 | [`IDropEvents`](#idropevents) | A window's drop targets as the platform sees them: the core implements it and passes it to `IPlatformDragDrop.EnableDrop`. All calls arrive on the UI thread. |
@@ -48,6 +51,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`KeyCode`](#keycode) | A physical key: where the key is on the keyboard, whatever the layout prints on it. Modelled on the `code` values of the W3C UI Events specification; each member's name is the value that specification uses. |
 | [`KeyEvent`](#keyevent) | A key press or release delivered to a window. |
 | [`KeyEventKind`](#keyeventkind) | The kind of a key event. |
+| [`MacEntitlementAttribute`](#macentitlementattribute) | Says that the component needs the macOS entitlement `key`, a Boolean set to true, in the application's signature: `com.apple.security.device.camera`, `com.apple.security.device.audio-input` and `com.apple.security.personal-information.location` for what the hardened runtime, with which a packaged application is signed, refuses without them. Merged into the application's own entitlements (`FujuCodesignEntitlements`), where its value wins. |
 | [`MaterialRequest`](#materialrequest) | What the core asks a popup's surface to show behind its content: a backdrop, behind a rounded rectangle, at an opacity. It describes the shape in the surface's own logical pixels, never as a platform mechanism. |
 | [`MaterialSupport`](#materialsupport) | How much of a material a platform draws; what the core paints over it depends on it. |
 | [`NativeTextFieldState`](#nativetextfieldstate) | Snapshot of styling and configuration properties for an `Platform.IPlatformNativeTextField`. |
@@ -76,6 +80,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`TouchOverscroll`](#touchoverscroll) | What a scrolling container shows when a finger drags or flings its content past an edge. |
 | [`WindowFeature`](#windowfeature) | A window feature that `Platform.WindowOptions` asks a platform for; see `WindowOptions.ApplyFeatures`. |
 | [`WindowOptions`](#windowoptions) | What an application asks for when it opens a window. |
+| [`iOSEntitlementAttribute`](#iosentitlementattribute) | Says that the component needs the iOS entitlement `key`, a Boolean set to true, in the application's signature (`com.apple.developer.healthkit`), which its provisioning profile must also allow. Added to the iOS build's `CustomEntitlements`, unless the application sets the entitlement itself. |
 
 ## AccessibilityTree
 
@@ -108,6 +113,36 @@ None that is public or protected.
 - `abstract void Activate()`: Builds the tree now, on the UI thread, if it is not active yet.
 - `abstract void Deactivate()`: The assistive technologies have gone (AT-SPI says so; macOS and Windows never do): drops the tree. Any thread.
 - `abstract void RequestActivation()`: Asks for the tree to be built on the UI thread, from any thread; the platform then gets a full tree through `IPlatformAccessibility.TreeChanged`.
+
+
+## AppleFrameworkAttribute
+
+`sealed class AppleFrameworkAttribute : Attribute`
+
+Says that the component's native imports call into the Apple system framework `name` (`CoreMedia`, `AVFoundation`): a Native AOT executable for macOS or iOS binds them directly (`DirectPInvoke` of `/System/Library/Frameworks/<name>.framework/<name>`) and links the framework (`-framework <name>`).
+
+**Constructors**
+
+- `AppleFrameworkAttribute(string name)`: Says that the component's native imports call into the Apple system framework `name` (`CoreMedia`, `AVFoundation`): a Native AOT executable for macOS or iOS binds them directly (`DirectPInvoke` of `/System/Library/Frameworks/<name>.framework/<name>`) and links the framework (`-framework <name>`).
+
+**Properties**
+
+- `string Name { get; }`: The framework's name.
+
+
+## AppleUsageDescriptionAttribute
+
+`sealed class AppleUsageDescriptionAttribute : Attribute`
+
+Says that the component uses something Apple's systems ask the user about, and that the application's Info.plist must therefore say why under `key` (`NSCameraUsageDescription`, `NSMicrophoneUsageDescription`, `NSLocationWhenInUseUsageDescription`): without it, macOS and iOS end the process when the component asks. The application gives the sentence, which the system shows in its question, with a `FujuUsageDescription` item; a macOS bundle or an iOS application that references the component and gives none stops its build with an error naming the key and the component.
+
+**Constructors**
+
+- `AppleUsageDescriptionAttribute(string key)`: Says that the component uses something Apple's systems ask the user about, and that the application's Info.plist must therefore say why under `key` (`NSCameraUsageDescription`, `NSMicrophoneUsageDescription`, `NSLocationWhenInUseUsageDescription`): without it, macOS and iOS end the process when the component asks. The application gives the sentence, which the system shows in its question, with a `FujuUsageDescription` item; a macOS bundle or an iOS application that references the component and gives none stops its build with an error naming the key and the component.
+
+**Properties**
+
+- `string Key { get; }`: The Info.plist key.
 
 
 ## ClipboardContent
@@ -260,6 +295,21 @@ None that is public or protected.
 **Methods**
 
 - `static FilePickerRequest Create(FilePickerKind kind, bool allowsMultiple = false, string? title = null, FileType[]? types = null, StorageItem? startIn = null, string? suggestedName = null)`: Creates a request; for platforms' tests.
+
+
+## FlatpakPermissionAttribute
+
+`sealed class FlatpakPermissionAttribute : Attribute`
+
+Says that the component needs a permission of Flatpak's sandbox on Linux: `finishArgument` as `flatpak-builder` takes it in a manifest's `finish-args` (`--device=all` for cameras, `--system-talk-name=org.freedesktop.login1`). Added to the Flatpak manifest Fuju's packaging writes.
+
+**Constructors**
+
+- `FlatpakPermissionAttribute(string finishArgument)`: Says that the component needs a permission of Flatpak's sandbox on Linux: `finishArgument` as `flatpak-builder` takes it in a manifest's `finish-args` (`--device=all` for cameras, `--system-talk-name=org.freedesktop.login1`). Added to the Flatpak manifest Fuju's packaging writes.
+
+**Properties**
+
+- `string FinishArgument { get; }`: The finish argument.
 
 
 ## FrameRateCategory
@@ -999,6 +1049,21 @@ The kind of a key event.
 - `Up = 1`: A key was released.
 
 
+## MacEntitlementAttribute
+
+`sealed class MacEntitlementAttribute : Attribute`
+
+Says that the component needs the macOS entitlement `key`, a Boolean set to true, in the application's signature: `com.apple.security.device.camera`, `com.apple.security.device.audio-input` and `com.apple.security.personal-information.location` for what the hardened runtime, with which a packaged application is signed, refuses without them. Merged into the application's own entitlements (`FujuCodesignEntitlements`), where its value wins.
+
+**Constructors**
+
+- `MacEntitlementAttribute(string key)`: Says that the component needs the macOS entitlement `key`, a Boolean set to true, in the application's signature: `com.apple.security.device.camera`, `com.apple.security.device.audio-input` and `com.apple.security.personal-information.location` for what the hardened runtime, with which a packaged application is signed, refuses without them. Merged into the application's own entitlements (`FujuCodesignEntitlements`), where its value wins.
+
+**Properties**
+
+- `string Key { get; }`: The entitlement.
+
+
 ## MaterialRequest
 
 `readonly struct MaterialRequest : IEquatable<MaterialRequest>`
@@ -1681,3 +1746,18 @@ What an application asks for when it opens a window.
 
 - `static bool operator !=(WindowOptions left, WindowOptions right)`: Whether two sets of options differ.
 - `static bool operator ==(WindowOptions left, WindowOptions right)`: Whether two sets of options are equal.
+
+
+## iOSEntitlementAttribute
+
+`sealed class iOSEntitlementAttribute : Attribute`
+
+Says that the component needs the iOS entitlement `key`, a Boolean set to true, in the application's signature (`com.apple.developer.healthkit`), which its provisioning profile must also allow. Added to the iOS build's `CustomEntitlements`, unless the application sets the entitlement itself.
+
+**Constructors**
+
+- `iOSEntitlementAttribute(string key)`: Says that the component needs the iOS entitlement `key`, a Boolean set to true, in the application's signature (`com.apple.developer.healthkit`), which its provisioning profile must also allow. Added to the iOS build's `CustomEntitlements`, unless the application sets the entitlement itself.
+
+**Properties**
+
+- `string Key { get; }`: The entitlement.
