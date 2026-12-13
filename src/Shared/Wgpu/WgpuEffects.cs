@@ -45,15 +45,10 @@ internal unsafe struct EffectUniforms
     [FieldOffset(56)] public float CornerBottomRight;
     [FieldOffset(60)] public float CornerBottomLeft;
 
-    [FieldOffset(64)] public float ClipX;
-    [FieldOffset(68)] public float ClipY;
-    [FieldOffset(72)] public float ClipWidth;
-    [FieldOffset(76)] public float ClipHeight;
-
-    [FieldOffset(80)] public float ClipTopLeft;
-    [FieldOffset(84)] public float ClipTopRight;
-    [FieldOffset(88)] public float ClipBottomRight;
-    [FieldOffset(92)] public float ClipBottomLeft;
+    // The composite's clip entry, whose chain the final pass is clipped by (0 when it needs no shape), and the entries
+    // in the clip table: the walk's bound.
+    [FieldOffset(64)] public float ClipIndex;
+    [FieldOffset(68)] public float ClipCount;
 
     [FieldOffset(96)] public float LogicalScale;
     [FieldOffset(100)] public float Opacity;
@@ -100,8 +95,8 @@ struct FujuEffectUniforms {
     quad_rect: vec4<f32>,
     bounds: vec4<f32>,
     corner_radii: vec4<f32>,
-    clip_bounds: vec4<f32>,
-    clip_radii: vec4<f32>,
+    clip_chain: vec4<f32>,
+    reserved_clip: vec4<f32>,
     layer_meta: vec4<f32>,
     in0_origin: vec4<f32>,
     in0_size: vec4<f32>,
@@ -110,6 +105,20 @@ struct FujuEffectUniforms {
     param_info: vec4<f32>,
     reserved: vec4<f32>,
     params: array<vec4<f32>, 64>,
+}
+
+struct FujuClipRect {
+    bounds: vec4<f32>,
+    corner_radii: vec4<f32>,
+    transform: vec4<f32>,
+    transform_offset: vec4<f32>,
+    shape: vec4<f32>,
+    frame: vec4<f32>,
+    frame_offset: vec4<f32>,
+    outer: u32,
+    reserved0: u32,
+    reserved1: u32,
+    reserved2: u32,
 }
 
 struct EffectInput {
@@ -174,7 +183,91 @@ fn fuju_input1(point: vec2<f32>) -> vec4<f32> {
 
 """);
 
+    // How the final pass reads the clip table, bound to bind group 0 as the primitives' shaders bind it: a storage buffer, or
+    // the data texture of devices whose vertex stage cannot read storage buffers (Fuju.storage.wgsl and Fuju.texels.wgsl).
+    private static readonly byte[] WgslClipStorage = Encoding.UTF8.GetBytes("""
+
+@group(0) @binding(3) var<storage, read> fuju_clips: array<FujuClipRect>;
+
+fn fuju_load_clip(index: u32) -> FujuClipRect {
+    return fuju_clips[index];
+}
+""");
+
+    private static readonly byte[] WgslClipTexels = Encoding.UTF8.GetBytes("""
+
+@group(0) @binding(3) var fuju_clip_texels: texture_2d<u32>;
+
+fn fuju_fetch_clip_texel(index: u32) -> vec4<u32> {
+    return textureLoad(fuju_clip_texels, vec2<i32>(i32(index % 2048u), i32(index / 2048u)), 0);
+}
+
+fn fuju_load_clip(index: u32) -> FujuClipRect {
+    let base = index * 8u;
+    let last = fuju_fetch_clip_texel(base + 7u);
+    var clip: FujuClipRect;
+    clip.bounds = bitcast<vec4<f32>>(fuju_fetch_clip_texel(base));
+    clip.corner_radii = bitcast<vec4<f32>>(fuju_fetch_clip_texel(base + 1u));
+    clip.transform = bitcast<vec4<f32>>(fuju_fetch_clip_texel(base + 2u));
+    clip.transform_offset = bitcast<vec4<f32>>(fuju_fetch_clip_texel(base + 3u));
+    clip.shape = bitcast<vec4<f32>>(fuju_fetch_clip_texel(base + 4u));
+    clip.frame = bitcast<vec4<f32>>(fuju_fetch_clip_texel(base + 5u));
+    clip.frame_offset = bitcast<vec4<f32>>(fuju_fetch_clip_texel(base + 6u));
+    clip.outer = last.x;
+    return clip;
+}
+""");
+
     private static readonly byte[] WgslSuffix = Encoding.UTF8.GetBytes("""
+
+fn fuju_clip_sdf(point: vec2<f32>, bounds: vec4<f32>, radii: vec4<f32>) -> f32 {
+    let half_size = bounds.zw * 0.5;
+    let center_to_point = point - (bounds.xy + half_size);
+    let r = fuju_pick_corner_radius(center_to_point, radii);
+    let k = abs(center_to_point) - half_size + vec2<f32>(r);
+    if (r == 0.0) {
+        return max(k.x, k.y);
+    }
+    return length(max(vec2<f32>(0.0), k)) + min(0.0, max(k.x, k.y)) - r;
+}
+
+fn fuju_clip_normal(point: vec2<f32>, bounds: vec4<f32>, radii: vec4<f32>) -> vec2<f32> {
+    let half_size = bounds.zw * 0.5;
+    let center_to_point = point - (bounds.xy + half_size);
+    let r = fuju_pick_corner_radius(center_to_point, radii);
+    let k = abs(center_to_point) - half_size + vec2<f32>(r);
+    let side = vec2<f32>(select(1.0, -1.0, center_to_point.x < 0.0), select(1.0, -1.0, center_to_point.y < 0.0));
+    if (r > 0.0 && k.x > 0.0 && k.y > 0.0) {
+        return side * k / length(k);
+    }
+    return select(vec2<f32>(0.0, side.y), vec2<f32>(side.x, 0.0), k.x > k.y);
+}
+
+fn fuju_shape_coverage(point: vec2<f32>, clip: FujuClipRect) -> f32 {
+    if (all(clip.frame == vec4<f32>(1.0, 0.0, 0.0, 1.0)) && all(clip.frame_offset.xy == vec2<f32>(0.0))) {
+        return saturate(0.5 - fuju_clip_sdf(point, clip.shape, clip.corner_radii));
+    }
+    let q = vec2<f32>(clip.frame.x * point.x + clip.frame.z * point.y, clip.frame.y * point.x + clip.frame.w * point.y) +
+        clip.frame_offset.xy;
+    let n = fuju_clip_normal(q, clip.shape, clip.corner_radii);
+    let w = length(vec2<f32>(n.x * clip.frame.x + n.y * clip.frame.y, n.x * clip.frame.z + n.y * clip.frame.w));
+    return saturate(0.5 - fuju_clip_sdf(q, clip.shape, clip.corner_radii) / w);
+}
+
+// The product of the coverages of an entry's shape and of the entries it chains to, as clip_coverage in Fuju.wgsl.
+fn fuju_clip_coverage(point: vec2<f32>, index_in: u32, count: u32) -> f32 {
+    var coverage = 1.0;
+    var index = index_in;
+    for (var i = 0u; i < count; i++) {
+        if (index == 0u || index >= count) {
+            break;
+        }
+        let clip = fuju_load_clip(index);
+        coverage *= fuju_shape_coverage(point, clip);
+        index = select(0u, clip.outer, clip.outer < index);
+    }
+    return coverage;
+}
 
 struct FujuEffectVaryings {
     @builtin(position) position: vec4<f32>,
@@ -208,7 +301,7 @@ fn fuju_effect_fragment(@builtin(position) frag_position: vec4<f32>) -> @locatio
             coverage *= clamp(0.5 - fuju_rounded_rect_sdf(point, fuju_u.bounds, fuju_u.corner_radii), 0.0, 1.0);
         }
         if ((flags & 4u) != 0u) {
-            coverage *= clamp(0.5 - fuju_rounded_rect_sdf(point, fuju_u.clip_bounds, fuju_u.clip_radii), 0.0, 1.0);
+            coverage *= fuju_clip_coverage(point, u32(fuju_u.clip_chain.x), u32(fuju_u.clip_chain.y));
         }
         if ((flags & 8u) != 0u) {
             color = mix(fuju_input1(point), color, coverage);
@@ -335,13 +428,15 @@ fn fuju_effect_fragment(@builtin(position) frag_position: vec4<f32>) -> @locatio
 
     private static WGPUShaderModule CompileModule(WgpuContext context, ReadOnlySpan<byte> body, out string? error)
     {
-        nuint length = (nuint)(WgslPrefix.Length + body.Length + WgslSuffix.Length);
+        byte[] clipAccess = context.UsesTexelData ? WgslClipTexels : WgslClipStorage;
+        nuint length = (nuint)(WgslPrefix.Length + body.Length + clipAccess.Length + WgslSuffix.Length);
         byte* source = (byte*)NativeMemory.Alloc(length);
         try
         {
             WgslPrefix.CopyTo(new Span<byte>(source, WgslPrefix.Length));
             body.CopyTo(new Span<byte>(source + WgslPrefix.Length, body.Length));
-            WgslSuffix.CopyTo(new Span<byte>(source + WgslPrefix.Length + body.Length, WgslSuffix.Length));
+            clipAccess.CopyTo(new Span<byte>(source + WgslPrefix.Length + body.Length, clipAccess.Length));
+            WgslSuffix.CopyTo(new Span<byte>(source + WgslPrefix.Length + body.Length + clipAccess.Length, WgslSuffix.Length));
 
             wgpuDevicePushErrorScope(context.Device, WGPUErrorFilter.Validation);
             WGPUShaderSourceWGSL wgsl = default;

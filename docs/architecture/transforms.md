@@ -98,9 +98,13 @@ keep a one-pixel ramp. The clip box is tested per fragment and `clip_coverage` w
 struct, the chain and each stage; the per-backend checks are `TransformChecks` (`tests/Shared/Rendering`), which every
 renderer's suite runs.
 
-**Known limit.** A custom effect's last pass (`BuildEffectUniforms`) clips by its composite's own entry, a rectangle with
-rounded corners in the target's pixels, and not by the entries chained to it: under a turned clip, what an effect spreads
-beyond the clip shows within the clip's upright bounds. The content inside the layer is clipped by the whole chain.
+A layer effect's last pass is clipped as every other primitive is: the effect's host wrapper (Metal, Direct3D 11, wgpu,
+WebGPU) is given the clip table and its composite's entry (`ClipIndex` and `ClipCount` in `EffectUniforms`, zero when the
+entry needs no shape) and multiplies the pass's coverage (opacity, shape, and for a replacing pass the `k` of
+`mix(D, op, k)`) by `clip_coverage` over the whole chain, each entry in its frame; the rectangle it covers is the
+composite's bounds inside the entry's box. The software renderer does the same (`Shading.ClipChainCoverage`).
+`EffectClipChecks` (`tests/Shared/Rendering`) draws a blend layer and an operator layer inside a clip turned by 30° with
+rounded corners and a plain one in it.
 
 ## Into a sink
 

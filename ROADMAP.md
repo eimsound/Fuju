@@ -34,8 +34,6 @@ to come, each on every renderer (Metal, Direct3D 11, wgpu, WebGPU, WebGL 2, the 
 - **Video and external textures**:
   - **Imported surfaces.** DMA-BUF frames with a format modifier and up to four planes on wgpu's Vulkan on Linux, converted
     to RGB on the GPU when they are notified updated, as the other renderers' imported surfaces are.
-- **Custom effects under turned clips**: an effect's last pass clipped by the whole chain of clip entries, each in its
-  frame, as other primitives are; today by its composite's own entry.
 - **Geometry kept on the GPU**:
   - **Cache by scale.** Paths flattened once per octave of the scale they are drawn at, not per exact scale.
   - **Recordings.** A recording of paint calls drawn again under any transform without going back through the CPU,

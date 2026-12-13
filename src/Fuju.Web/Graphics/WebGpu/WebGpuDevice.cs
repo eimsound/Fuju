@@ -371,7 +371,11 @@ internal sealed class WebGpuDevice : IDisposable
 
         entries[0] = UniformEntry(0, sizeof(EffectUniforms));
         entries[0].Visibility = WGPUShaderStage.Vertex | WGPUShaderStage.Fragment;
-        EffectLayout = CreateLayout(device, entries, 1);
+        entries[1] = default;
+        entries[1].Binding = 1;
+        entries[1].Visibility = WGPUShaderStage.Fragment;
+        entries[1].Buffer.Type = WGPUBufferBindingType.ReadOnlyStorage;
+        EffectLayout = CreateLayout(device, entries, 2);
 
         entries[0] = TextureEntry(0, WGPUTextureSampleType.Float);
         entries[1] = SamplerEntry(1);

@@ -43,15 +43,10 @@ internal unsafe struct EffectUniforms
     [FieldOffset(56)] public float CornerBottomRight;
     [FieldOffset(60)] public float CornerBottomLeft;
 
-    [FieldOffset(64)] public float ClipX;
-    [FieldOffset(68)] public float ClipY;
-    [FieldOffset(72)] public float ClipWidth;
-    [FieldOffset(76)] public float ClipHeight;
-
-    [FieldOffset(80)] public float ClipTopLeft;
-    [FieldOffset(84)] public float ClipTopRight;
-    [FieldOffset(88)] public float ClipBottomRight;
-    [FieldOffset(92)] public float ClipBottomLeft;
+    // The composite's clip entry, whose chain the final pass is clipped by (0 when it needs no shape), and the entries
+    // in the clip table: the walk's bound.
+    [FieldOffset(64)] public float ClipIndex;
+    [FieldOffset(68)] public float ClipCount;
 
     [FieldOffset(96)] public float LogicalScale;
     [FieldOffset(100)] public float Opacity;
@@ -101,8 +96,8 @@ struct FujuEffectUniforms {
     float4 quad_rect;
     float4 bounds;
     float4 corner_radii;
-    float4 clip_bounds;
-    float4 clip_radii;
+    float4 clip_chain;
+    float4 reserved_clip;
     float4 layer_meta;
     float4 in0_origin;
     float4 in0_size;
@@ -111,6 +106,20 @@ struct FujuEffectUniforms {
     float4 param_info;
     float4 reserved;
     float4 params[64];
+};
+
+struct FujuClipRect {
+    float4 bounds;
+    float4 corner_radii;
+    float4 transform;
+    float4 transform_offset;
+    float4 shape;
+    float4 frame;
+    float4 frame_offset;
+    uint outer;
+    uint reserved0;
+    uint reserved1;
+    uint reserved2;
 };
 
 struct EffectInput {
@@ -134,6 +143,54 @@ inline float fuju_rounded_rect_sdf(float2 pt, float4 bounds, float4 radii) {
     float r = fuju_pick_corner_radius(p, radii);
     float2 q = abs(p) - half_size + float2(r);
     return length(max(q, float2(0.0f))) + min(max(q.x, q.y), 0.0f) - r;
+}
+
+inline float fuju_clip_sdf(float2 pt, float4 bounds, float4 radii) {
+    float2 half_size = bounds.zw * 0.5f;
+    float2 center_to_point = pt - (bounds.xy + half_size);
+    float r = fuju_pick_corner_radius(center_to_point, radii);
+    float2 k = abs(center_to_point) - half_size + float2(r);
+    if (r == 0.0f) {
+        return max(k.x, k.y);
+    }
+    return length(max(float2(0.0f), k)) + min(0.0f, max(k.x, k.y)) - r;
+}
+
+inline float2 fuju_clip_normal(float2 pt, float4 bounds, float4 radii) {
+    float2 half_size = bounds.zw * 0.5f;
+    float2 center_to_point = pt - (bounds.xy + half_size);
+    float r = fuju_pick_corner_radius(center_to_point, radii);
+    float2 k = abs(center_to_point) - half_size + float2(r);
+    float2 side = float2(center_to_point.x < 0.0f ? -1.0f : 1.0f, center_to_point.y < 0.0f ? -1.0f : 1.0f);
+    if (r > 0.0f && k.x > 0.0f && k.y > 0.0f) {
+        return side * k / length(k);
+    }
+    return k.x > k.y ? float2(side.x, 0.0f) : float2(0.0f, side.y);
+}
+
+inline float fuju_shape_coverage(float2 pt, FujuClipRect clip) {
+    if (all(clip.frame == float4(1.0f, 0.0f, 0.0f, 1.0f)) && all(clip.frame_offset.xy == float2(0.0f))) {
+        return saturate(0.5f - fuju_clip_sdf(pt, clip.shape, clip.corner_radii));
+    }
+    float2 q = float2(clip.frame.x * pt.x + clip.frame.z * pt.y, clip.frame.y * pt.x + clip.frame.w * pt.y) +
+        clip.frame_offset.xy;
+    float2 n = fuju_clip_normal(q, clip.shape, clip.corner_radii);
+    float w = length(float2(n.x * clip.frame.x + n.y * clip.frame.y, n.x * clip.frame.z + n.y * clip.frame.w));
+    return saturate(0.5f - fuju_clip_sdf(q, clip.shape, clip.corner_radii) / w);
+}
+
+// The product of the coverages of an entry's shape and of the entries it chains to, as clip_coverage in Fuju.metal.
+inline float fuju_clip_coverage(float2 pt, device const FujuClipRect *clips, uint index, uint count) {
+    float coverage = 1.0f;
+    for (uint i = 0u; i < count; i++) {
+        if (index == 0u || index >= count) {
+            break;
+        }
+        FujuClipRect clip = clips[index];
+        coverage *= fuju_shape_coverage(pt, clip);
+        index = clip.outer < index ? clip.outer : 0u;
+    }
+    return coverage;
 }
 
 inline float4 _fuju_param(constant FujuEffectUniforms& u, uint index) {
@@ -198,6 +255,7 @@ vertex FujuEffectVaryings fuju_effect_vertex(
 fragment float4 fuju_effect_fragment(
     FujuEffectVaryings frag_in [[stage_in]],
     constant FujuEffectUniforms &fuju_u [[buffer(2)]],
+    device const FujuClipRect *fuju_clips [[buffer(1)]],
     texture2d<float> fuju_tex0 [[texture(0)]],
     texture2d<float> fuju_tex1 [[texture(1)]])
 {
@@ -217,7 +275,7 @@ fragment float4 fuju_effect_fragment(
             coverage *= clamp(0.5f - fuju_rounded_rect_sdf(pt, fuju_u.bounds, fuju_u.corner_radii), 0.0f, 1.0f);
         }
         if ((flags & 4u) != 0u) {
-            coverage *= clamp(0.5f - fuju_rounded_rect_sdf(pt, fuju_u.clip_bounds, fuju_u.clip_radii), 0.0f, 1.0f);
+            coverage *= fuju_clip_coverage(pt, fuju_clips, uint(fuju_u.clip_chain.x), uint(fuju_u.clip_chain.y));
         }
         if ((flags & 8u) != 0u) {
             float4 backdrop = _fuju_sample_input(fuju_tex1, fuju_u.in1_origin, fuju_u.in1_size, pt);

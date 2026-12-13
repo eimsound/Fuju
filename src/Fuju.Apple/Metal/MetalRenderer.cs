@@ -1580,7 +1580,7 @@ public sealed unsafe partial class MetalRenderer : IRenderer
                 var quadRect = new Rect(extent.X, extent.Y, vw * divisor, vh * divisor);
                 PooledTarget dst = _targets[outTarget];
                 EffectUniforms effectUniforms = BuildEffectUniforms(
-                    in p, in effect, in composite, in clip, clipIndex != 0,
+                    in p, in effect, in composite, 0, clips.Length,
                     extent.X, extent.Y, dst.Width, dst.Height, divisor, isFinal: false,
                     quadRect, layerTarget, content, backdropCopy, backdropCopyRect,
                     passTargets, passOriginX, passOriginY, passScales, passValidW, passValidH, passMode, scene,
@@ -1590,6 +1590,7 @@ public sealed unsafe partial class MetalRenderer : IRenderer
                 Msg.Void(subPass, Sel.SetRenderPipelineState, interPipe);
                 MetalMsg.Void(subPass, Sel.SetVertexBytesLengthAtIndex, &effectUniforms, (nuint)sizeof(EffectUniforms), BufferIndexUniforms);
                 MetalMsg.Void(subPass, Sel.SetFragmentBytesLengthAtIndex, &effectUniforms, (nuint)sizeof(EffectUniforms), BufferIndexUniforms);
+                MetalMsg.Void(subPass, Sel.SetFragmentBufferOffsetAtIndex, slot.Instances, layout.ClipOffset, BufferIndexClips);
                 MetalMsg.Void(subPass, Sel.SetFragmentTextureAtIndex, tex0, TextureIndexMask);
                 MetalMsg.Void(subPass, Sel.SetFragmentTextureAtIndex, tex1, TextureIndexBackdrop);
                 MetalMsg.Void(subPass, Sel.DrawPrimitives, MTL.PrimitiveTypeTriangleStrip, 0, 4, (nuint)1);
@@ -1646,7 +1647,7 @@ public sealed unsafe partial class MetalRenderer : IRenderer
             }
 
             EffectUniforms effectUniforms = BuildEffectUniforms(
-                in finalPass, in effect, in composite, in clip, clipIndex != 0,
+                in finalPass, in effect, in composite, clip.NeedsShape ? clipIndex : 0u, clips.Length,
                 rect.X, rect.Y, width, height, pixelScale: 1, isFinal: true,
                 new Rect(region.X, region.Y, region.Width, region.Height),
                 layerTarget, content, backdropCopy, backdropCopyRect,
@@ -1852,7 +1853,7 @@ public sealed unsafe partial class MetalRenderer : IRenderer
 
     private EffectUniforms BuildEffectUniforms(
         in SceneEffectPass pass, in LayerEffectData effect, in LayerComposite composite,
-        in ClipRect clip, bool hasRoundedClip,
+        uint clipShape, int clipCount,
         float targetOriginX, float targetOriginY, int targetWidth, int targetHeight, int pixelScale, bool isFinal,
         in Rect quadRect, int layerTarget, PxRect content, int backdropCopy, PxRect backdropCopyRect,
         ReadOnlySpan<int> passTargets, ReadOnlySpan<int> passOriginX, ReadOnlySpan<int> passOriginY,
@@ -1863,8 +1864,7 @@ public sealed unsafe partial class MetalRenderer : IRenderer
         uint flags = isFinal ? EffectUniforms.FlagFinal : 0u;
         if (isFinal && (composite.Flags & LayerComposite.ShapeFlag) != 0)
             flags |= EffectUniforms.FlagShape;
-        if (isFinal && hasRoundedClip && (clip.CornerRadii.TopLeft > 0 || clip.CornerRadii.TopRight > 0 ||
-            clip.CornerRadii.BottomRight > 0 || clip.CornerRadii.BottomLeft > 0))
+        if (isFinal && clipShape != 0)
             flags |= EffectUniforms.FlagRoundedClip;
         if (isFinal && pass.ReplacesBackdrop)
             flags |= EffectUniforms.FlagReplace;
@@ -1887,14 +1887,8 @@ public sealed unsafe partial class MetalRenderer : IRenderer
             CornerTopRight = composite.CornerRadii.TopRight,
             CornerBottomRight = composite.CornerRadii.BottomRight,
             CornerBottomLeft = composite.CornerRadii.BottomLeft,
-            ClipX = clip.Bounds.X,
-            ClipY = clip.Bounds.Y,
-            ClipWidth = clip.Bounds.Width,
-            ClipHeight = clip.Bounds.Height,
-            ClipTopLeft = clip.CornerRadii.TopLeft,
-            ClipTopRight = clip.CornerRadii.TopRight,
-            ClipBottomRight = clip.CornerRadii.BottomRight,
-            ClipBottomLeft = clip.CornerRadii.BottomLeft,
+            ClipIndex = clipShape,
+            ClipCount = clipCount,
             LogicalScale = effect.LogicalScale,
             Opacity = composite.Opacity,
             PixelScale = pixelScale,

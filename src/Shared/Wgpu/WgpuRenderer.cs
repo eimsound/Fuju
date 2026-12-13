@@ -1361,7 +1361,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
                 var quadRect = new Rect(extent.X, extent.Y, vw * divisor, vh * divisor);
                 PooledTarget dst = _targets[outTarget];
                 EffectUniforms uniforms = BuildEffectUniforms(
-                    in p, in effect, in composite, in clip, clipIndex != 0,
+                    in p, in effect, in composite, 0, clips.Length,
                     extent.X, extent.Y, dst.Width, dst.Height, divisor, isFinal: false,
                     quadRect, layerTarget, content, backdropCopy, backdropCopyRect,
                     passTargets, passOriginX, passOriginY, passScales, passValidW, passValidH, passMode, scene,
@@ -1425,7 +1425,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
             }
 
             EffectUniforms uniforms = BuildEffectUniforms(
-                in finalPass, in effect, in composite, in clip, clipIndex != 0,
+                in finalPass, in effect, in composite, clip.NeedsShape ? clipIndex : 0u, clips.Length,
                 rect.X, rect.Y, width, height, pixelScale: 1, isFinal: true,
                 new Rect(region.X, region.Y, region.Width, region.Height),
                 layerTarget, content, backdropCopy, backdropCopyRect,
@@ -1628,7 +1628,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
 
     private EffectUniforms BuildEffectUniforms(
         in SceneEffectPass pass, in LayerEffectData effect, in LayerComposite composite,
-        in ClipRect clip, bool hasRoundedClip,
+        uint clipShape, int clipCount,
         float targetOriginX, float targetOriginY, int targetWidth, int targetHeight, int pixelScale, bool isFinal,
         in Rect quadRect, int layerTarget, PxRect content, int backdropCopy, PxRect backdropCopyRect,
         ReadOnlySpan<int> passTargets, ReadOnlySpan<int> passOriginX, ReadOnlySpan<int> passOriginY,
@@ -1639,8 +1639,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
         uint flags = isFinal ? EffectUniforms.FlagFinal : 0u;
         if (isFinal && (composite.Flags & LayerComposite.ShapeFlag) != 0)
             flags |= EffectUniforms.FlagShape;
-        if (isFinal && hasRoundedClip && (clip.CornerRadii.TopLeft > 0 || clip.CornerRadii.TopRight > 0 ||
-            clip.CornerRadii.BottomRight > 0 || clip.CornerRadii.BottomLeft > 0))
+        if (isFinal && clipShape != 0)
             flags |= EffectUniforms.FlagRoundedClip;
         if (isFinal && pass.ReplacesBackdrop)
             flags |= EffectUniforms.FlagReplace;
@@ -1663,14 +1662,8 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
             CornerTopRight = composite.CornerRadii.TopRight,
             CornerBottomRight = composite.CornerRadii.BottomRight,
             CornerBottomLeft = composite.CornerRadii.BottomLeft,
-            ClipX = clip.Bounds.X,
-            ClipY = clip.Bounds.Y,
-            ClipWidth = clip.Bounds.Width,
-            ClipHeight = clip.Bounds.Height,
-            ClipTopLeft = clip.CornerRadii.TopLeft,
-            ClipTopRight = clip.CornerRadii.TopRight,
-            ClipBottomRight = clip.CornerRadii.BottomRight,
-            ClipBottomLeft = clip.CornerRadii.BottomLeft,
+            ClipIndex = clipShape,
+            ClipCount = clipCount,
             LogicalScale = effect.LogicalScale,
             Opacity = composite.Opacity,
             PixelScale = pixelScale,
@@ -2363,8 +2356,10 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
             entries[0].Binding = 0;
             entries[0].Buffer = _uniformBuffer;
             entries[0].Size = (ulong)sizeof(EffectUniforms);
+            entries[1] = default;
+            SetArrayEntry(ref entries[1], WgpuContext.ClipBinding, _clips);
             descriptor.Layout = _context.EffectLayout;
-            descriptor.EntryCount = 1;
+            descriptor.EntryCount = 2;
             descriptor.Entries = entries;
             ReleaseGroup(ref _effectGroup);
             _effectGroup = wgpuDeviceCreateBindGroup(_context.Device, &descriptor);

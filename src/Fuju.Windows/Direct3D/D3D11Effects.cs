@@ -43,15 +43,10 @@ internal unsafe struct EffectUniforms
     [FieldOffset(56)] public float CornerBottomRight;
     [FieldOffset(60)] public float CornerBottomLeft;
 
-    [FieldOffset(64)] public float ClipX;
-    [FieldOffset(68)] public float ClipY;
-    [FieldOffset(72)] public float ClipWidth;
-    [FieldOffset(76)] public float ClipHeight;
-
-    [FieldOffset(80)] public float ClipTopLeft;
-    [FieldOffset(84)] public float ClipTopRight;
-    [FieldOffset(88)] public float ClipBottomRight;
-    [FieldOffset(92)] public float ClipBottomLeft;
+    // The composite's clip entry, whose chain the final pass is clipped by (0 when it needs no shape), and the entries
+    // in the clip table: the walk's bound.
+    [FieldOffset(64)] public float ClipIndex;
+    [FieldOffset(68)] public float ClipCount;
 
     [FieldOffset(96)] public float LogicalScale;
     [FieldOffset(100)] public float Opacity;
@@ -102,8 +97,8 @@ cbuffer FujuEffectUniforms : register(b6)
     float4 fuju_quad_rect;
     float4 fuju_bounds;
     float4 fuju_corner_radii;
-    float4 fuju_clip_bounds;
-    float4 fuju_clip_radii;
+    float4 fuju_clip_chain;
+    float4 fuju_reserved_clip;
     float4 fuju_layer_meta;
     float4 fuju_in0_origin;
     float4 fuju_in0_size;
@@ -123,6 +118,22 @@ struct EffectInput
     float opacity;
 };
 
+struct FujuClipRect
+{
+    float4 bounds;
+    float4 corner_radii;
+    float4 transform;
+    float4 transform_offset;
+    float4 shape;
+    float4 frame;
+    float4 frame_offset;
+    uint outer;
+    uint reserved0;
+    uint reserved1;
+    uint reserved2;
+};
+
+StructuredBuffer<FujuClipRect> fuju_clips : register(t2);
 Texture2D<float4> fuju_tex0 : register(t8);
 Texture2D<float4> fuju_tex1 : register(t9);
 SamplerState fuju_linear_sampler : register(s0);
@@ -141,6 +152,65 @@ float fuju_rounded_rect_sdf(float2 pt, float4 bounds, float4 radii)
     float r = fuju_pick_corner_radius(p, radii);
     float2 q = abs(p) - half_size + float2(r, r);
     return length(max(q, float2(0.0, 0.0))) + min(max(q.x, q.y), 0.0) - r;
+}
+
+float fuju_clip_sdf(float2 pt, float4 bounds, float4 radii)
+{
+    float2 half_size = bounds.zw * 0.5;
+    float2 center_to_point = pt - (bounds.xy + half_size);
+    float r = fuju_pick_corner_radius(center_to_point, radii);
+    float2 k = abs(center_to_point) - half_size + float2(r, r);
+    float square = max(k.x, k.y);
+    float outside = length(max(float2(0.0, 0.0), k));
+    float inside = min(0.0, square);
+    return r == 0.0 ? square : outside + inside - r;
+}
+
+float2 fuju_clip_normal(float2 pt, float4 bounds, float4 radii)
+{
+    float2 half_size = bounds.zw * 0.5;
+    float2 center_to_point = pt - (bounds.xy + half_size);
+    float r = fuju_pick_corner_radius(center_to_point, radii);
+    float2 k = abs(center_to_point) - half_size + float2(r, r);
+    float2 side = float2(center_to_point.x < 0.0 ? -1.0 : 1.0, center_to_point.y < 0.0 ? -1.0 : 1.0);
+    float2 normal = k.x > k.y ? float2(side.x, 0.0) : float2(0.0, side.y);
+    if (r > 0.0 && k.x > 0.0 && k.y > 0.0)
+        normal = side * k / length(k);
+    return normal;
+}
+
+float fuju_shape_coverage(float2 pt, FujuClipRect clip)
+{
+    float coverage;
+    if (all(clip.frame == float4(1.0, 0.0, 0.0, 1.0)) && all(clip.frame_offset.xy == float2(0.0, 0.0)))
+    {
+        coverage = saturate(0.5 - fuju_clip_sdf(pt, clip.shape, clip.corner_radii));
+    }
+    else
+    {
+        float2 q = float2(clip.frame.x * pt.x + clip.frame.z * pt.y, clip.frame.y * pt.x + clip.frame.w * pt.y) +
+            clip.frame_offset.xy;
+        float2 n = fuju_clip_normal(q, clip.shape, clip.corner_radii);
+        float w = length(float2(n.x * clip.frame.x + n.y * clip.frame.y, n.x * clip.frame.z + n.y * clip.frame.w));
+        coverage = saturate(0.5 - fuju_clip_sdf(q, clip.shape, clip.corner_radii) / w);
+    }
+    return coverage;
+}
+
+// The product of the coverages of an entry's shape and of the entries it chains to, as clip_coverage in Fuju.hlsl.
+float fuju_clip_coverage(float2 pt, uint index, uint count)
+{
+    float coverage = 1.0;
+    [loop]
+    for (uint i = 0u; i < count; i++)
+    {
+        if (index == 0u || index >= count)
+            break;
+        FujuClipRect clip = fuju_clips[index];
+        coverage *= fuju_shape_coverage(pt, clip);
+        index = clip.outer < index ? clip.outer : 0u;
+    }
+    return coverage;
 }
 
 float4 fuju_param(uint index)
@@ -215,7 +285,7 @@ float4 fuju_effect_fragment(FujuEffectVaryings frag_in) : SV_Target
         if ((flags & 2u) != 0u)
             coverage *= saturate(0.5 - fuju_rounded_rect_sdf(pt, fuju_bounds, fuju_corner_radii));
         if ((flags & 4u) != 0u)
-            coverage *= saturate(0.5 - fuju_rounded_rect_sdf(pt, fuju_clip_bounds, fuju_clip_radii));
+            coverage *= fuju_clip_coverage(pt, (uint)fuju_clip_chain.x, (uint)fuju_clip_chain.y);
         if ((flags & 8u) != 0u)
             color = lerp(fuju_input1(pt), color, coverage);
         else

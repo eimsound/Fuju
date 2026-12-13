@@ -647,7 +647,7 @@ internal sealed unsafe class WgpuContext : IDisposable
         blurDescriptor.Entries = entries;
         BlurLayout = wgpuDeviceCreateBindGroupLayout(Device, &blurDescriptor);
 
-        // Bind group 0 of custom effect passes: their EffectUniforms, at a dynamic offset.
+        // Bind group 0 of custom effect passes: their EffectUniforms, at a dynamic offset, and the clip table.
         new Span<WGPUBindGroupLayoutEntry>(entries, 4).Clear();
         entries[0].Binding = 0;
         entries[0].Visibility = both;
@@ -655,7 +655,9 @@ internal sealed unsafe class WgpuContext : IDisposable
         entries[0].Buffer.HasDynamicOffset = 1;
         entries[0].Buffer.MinBindingSize = (ulong)sizeof(EffectUniforms);
         WGPUBindGroupLayoutDescriptor effectDescriptor = default;
-        effectDescriptor.EntryCount = 1;
+        // The final pass reads the clip table, to clip by the whole chain of the composite's entries.
+        SetArrayLayout(ref entries[1], ClipBinding, WGPUShaderStage.Fragment);
+        effectDescriptor.EntryCount = 2;
         effectDescriptor.Entries = entries;
         EffectLayout = wgpuDeviceCreateBindGroupLayout(Device, &effectDescriptor);
 
