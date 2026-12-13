@@ -211,16 +211,40 @@ internal sealed unsafe class FontTable : IDisposable
     /// <summary>Scales are compared at four decimals, so float noise in em sizes does not split a face.</summary>
     private static int QuantizeScale(float scale) => (int)MathF.Round(scale * ScaleUnits);
 
+    /// <summary>The installed families <c>monospace</c> stands for, in order.</summary>
+    private static readonly string[] s_monospace = ["Cascadia Mono", "Consolas", "Courier New"];
+
+    /// <summary>The installed families <c>serif</c> stands for, in order.</summary>
+    private static readonly string[] s_serif = ["Times New Roman", "Georgia"];
+
     private FontId CreateFace(in FontDescriptor descriptor)
     {
         IDWriteFontFamily* family = null;
         string familyName = _systemFamilyName;
-        if (descriptor.Family != null)
+        string? name = descriptor.Family;
+        if (name != null)
         {
-            family = FindFamily(descriptor.Family);
+            // The generic families: sans-serif and system-ui are the interface font; serif and monospace the first of
+            // their installed families.
+            string[]? generic = name.Equals("monospace", StringComparison.OrdinalIgnoreCase) ? s_monospace
+                : name.Equals("serif", StringComparison.OrdinalIgnoreCase) ? s_serif
+                : null;
+            if (generic != null)
+            {
+                for (int i = 0; i < generic.Length && family == null; i++)
+                {
+                    family = FindFamily(generic[i]);
+                    name = generic[i];
+                }
+            }
+            else if (!name.Equals("sans-serif", StringComparison.OrdinalIgnoreCase) && !name.Equals("system-ui", StringComparison.OrdinalIgnoreCase))
+            {
+                family = FindFamily(name);
+            }
+
             if (family != null)
             {
-                familyName = descriptor.Family;
+                familyName = name;
             }
         }
 

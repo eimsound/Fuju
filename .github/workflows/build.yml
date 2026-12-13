@@ -418,7 +418,7 @@ jobs:
             dbus-daemon \
             fontconfig google-noto-sans-fonts google-noto-sans-hebrew-fonts google-noto-sans-arabic-fonts \
             google-noto-sans-cjk-fonts google-noto-sans-thai-fonts google-noto-color-emoji-fonts \
-            google-noto-sans-math-fonts dejavu-sans-fonts liberation-sans-fonts \
+            google-noto-sans-math-fonts dejavu-sans-fonts dejavu-sans-mono-fonts dejavu-serif-fonts liberation-sans-fonts \
             desktop-file-utils appstream flatpak-builder
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
