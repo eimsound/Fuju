@@ -59,7 +59,7 @@ Scroll bars follow the user's "always show scroll bars" setting, which each syst
 
 An application can override the system for all its windows with `AppTheme.ScrollBars = ScrollBarMode.AlwaysShown` (or
 `AlwaysBeside`, or `null` to follow the system again). `.ScrollBars(false)` hides one container's bars; it still
-scrolls.
+scrolls. `ScrollBarAxes` on the container hides the bar of one axis only.
 
 ### The lazy list
 

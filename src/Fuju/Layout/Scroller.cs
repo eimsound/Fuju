@@ -107,7 +107,7 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
     private Point _offset;
     private Size _viewport;
     private Size _content;
-    private bool _showsBars = true;
+    private ScrollAxes _barAxes = ScrollAxes.Both;
 
     // Smooth scrolling: a track for programmatic ScrollTo/ScrollBy(animate: true) and a monotonic cubic Hermite
     // glide for discrete wheel notches, both applied as deltas (a list's offsets are estimates).
@@ -174,12 +174,22 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
     /// <summary>Whether scroll bars are shown while the content overflows. On by default.</summary>
     public bool ShowsScrollBars
     {
-        get => _showsBars;
+        get => _barAxes != ScrollAxes.None;
+        set => ScrollBarAxes = value ? ScrollAxes.Both : ScrollAxes.None;
+    }
+
+    /// <summary>
+    /// The axes whose scroll bar is shown while the content overflows along them: both by default. A container that
+    /// scrolls along an axis without showing a bar for it (a text box's lines that do not wrap) leaves that axis out.
+    /// </summary>
+    public ScrollAxes ScrollBarAxes
+    {
+        get => _barAxes;
         set
         {
-            if (value == _showsBars)
+            if (value == _barAxes)
                 return;
-            _showsBars = value;
+            _barAxes = value;
             InvalidateLayout();
         }
     }
@@ -751,7 +761,9 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
     /// </summary>
     /// <param name="bar">The bar, <see cref="VerticalBar"/> or <see cref="HorizontalBar"/>.</param>
     protected float BesideSpace(ScrollBar? bar) =>
-        bar is not null && _showsBars && Host is { ScrollBars: ScrollBarMode.AlwaysBeside } ? LayoutGrid.Round(bar.Thickness + (2 * ScrollBar.EdgeMargin)) : 0;
+        bar is not null && Shows(bar) && Host is { ScrollBars: ScrollBarMode.AlwaysBeside } ? LayoutGrid.Round(bar.Thickness + (2 * ScrollBar.EdgeMargin)) : 0;
+
+    private bool Shows(ScrollBar bar) => (_barAxes & (bar == VerticalBar ? ScrollAxes.Vertical : ScrollAxes.Horizontal)) != 0;
 
     /// <summary>
     /// Measures and places the scroll bars over a box of the container's full size, and applies the window's
@@ -766,8 +778,8 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
     protected void LayoutBars(LayoutPass pass, Size box, bool besideVertical = false, bool besideHorizontal = false)
     {
         bool rtl = pass.RightToLeft;
-        bool vertical = VerticalBar is not null && _showsBars && (besideVertical || _content.Height > _viewport.Height + 0.5f);
-        bool horizontal = HorizontalBar is not null && _showsBars && (besideHorizontal || _content.Width > _viewport.Width + 0.5f);
+        bool vertical = VerticalBar is not null && (_barAxes & ScrollAxes.Vertical) != 0 && (besideVertical || _content.Height > _viewport.Height + 0.5f);
+        bool horizontal = HorizontalBar is not null && (_barAxes & ScrollAxes.Horizontal) != 0 && (besideHorizontal || _content.Width > _viewport.Width + 0.5f);
         ScrollBarMode mode = Host?.ScrollBars ?? ScrollBarMode.AutoHide;
         const float m = ScrollBar.EdgeMargin;
         if (VerticalBar is { } v)
