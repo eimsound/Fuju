@@ -72,20 +72,16 @@ public sealed partial class PaintContext
 
         // The count of clips pushed when it started.
         public int ClipPushes;
-
-        // The count of shown transforms pushed when it started.
-        public int TransformPushes;
     }
 
     private int _clipPushes;
 
-    // The transform from the coordinates being painted in to the target's pixels: the identity but under a transform pushed
-    // with a shown scale or translation other than the painted one (PushTransform). _clip.Bounds is in the coordinates
-    // painted in, and the clip entry _clip.Index carries this transform. How many such transforms are open, and how many
-    // were pushed (a range that pushes one does not replay).
+    // The transform from the coordinates being painted in to the target's pixels: the identity but under a transform of the
+    // scene's (PushTransform: one shown other than it is painted, or one that is not a scale and a translation).
+    // _clip.Bounds is in the coordinates painted in, and the clip entry _clip.Index carries this transform. How many such
+    // transforms are open.
     private DrawTransform _transform = DrawTransform.Identity;
     private int _transformDepth;
-    private int _transformPushes;
     private bool _patchTransform;
 
     private static readonly Rect Unbounded = new(-1e9f, -1e9f, 2e9f, 2e9f);
@@ -1525,22 +1521,22 @@ public sealed partial class PaintContext
             return new TransformState(_x, _y, _k, _ix, _fx, _iy, _fy, _subpixel);
 
         // Where the node's origin is and how large a logical pixel is before the transform, in the coordinates painted in.
-        float ox = _ix + _fx, oy = _iy + _fy, s = Scale * _k;
+        float s = Scale * _k;
         var saved = new TransformState(_x, _y, _k, _ix, _fx, _iy, _fy, _subpixel, _clip, _transform, pushed: false);
+        var record = new TransformRecord { Ix = _ix, Fx = _fx, Iy = _iy, Fy = _fy };
         Translate(translateX + pivotX * (1 - scale), translateY + pivotY * (1 - scale));
         _k *= scale;
         _subpixel = _subpixel || MathF.Abs(scale - 1f) > 1e-5f;
 
         // From what is painted to what is shown, in the coordinates around: x = O + s·(t + p + k·(q − p)) for a node point q,
-        // painted with (t, k) and shown with (t', k'); so shown = f·painted + (1 − f)·O + s·(t' + p) − f·s·(t + p), f = k'/k.
+        // painted with (t, k) and shown with (t', k'); so shown = O + f·(painted − O) + s·(t' + p) − f·s·(t + p), f = k'/k.
         float f = shownScale / scale;
-        var relative = new DrawTransform(
-            f,
-            (1 - f) * ox + s * (shownTranslateX + pivotX) - f * s * (translateX + pivotX),
-            (1 - f) * oy + s * (shownTranslateY + pivotY) - f * s * (translateY + pivotY));
-        if (!relative.IsIdentity && f > 0 && float.IsFinite(f))
+        record.M11 = record.M22 = f;
+        record.ShiftX = s * (shownTranslateX + pivotX) - f * s * (translateX + pivotX);
+        record.ShiftY = s * (shownTranslateY + pivotY) - f * s * (translateY + pivotY);
+        if (!record.Relative.IsIdentity && f > 0 && float.IsFinite(f))
         {
-            PushSceneTransform(relative);
+            PushSceneTransform(record);
             saved = new TransformState(saved.X, saved.Y, saved.K, saved.Ix, saved.Fx, saved.Iy, saved.Fy, saved.Subpixel, saved.Clip, saved.Transform, pushed: true);
         }
 
@@ -1605,17 +1601,18 @@ public sealed partial class PaintContext
         float sigma = painted.MaxScale * (painted.IsRectilinear ? 1 : 2);
         if (!(sigma > 0) || !float.IsFinite(sigma))
             return saved;
-        float ox = _ix + _fx, oy = _iy + _fy, s = Scale * _k;
+        float s = Scale * _k;
         saved = new TransformState(_x, _y, _k, _ix, _fx, _iy, _fy, _subpixel, _clip, _transform, pushed: false);
+        var record = new TransformRecord
+        {
+            M11 = shown.M11 / sigma, M12 = shown.M12 / sigma, M21 = shown.M21 / sigma, M22 = shown.M22 / sigma,
+            Ix = _ix, Fx = _fx, Iy = _iy, Fy = _fy, ShiftX = s * shown.OffsetX, ShiftY = s * shown.OffsetY,
+        };
         _k *= sigma;
         _subpixel = true;
-        float a = shown.M11 / sigma, b = shown.M12 / sigma, c = shown.M21 / sigma, d = shown.M22 / sigma;
-        var relative = new DrawTransform(a, b, c, d,
-            ox - (a * ox) - (c * oy) + (s * shown.OffsetX),
-            oy - (b * ox) - (d * oy) + (s * shown.OffsetY));
-        if (!relative.IsIdentity)
+        if (!record.Relative.IsIdentity)
         {
-            PushSceneTransform(relative);
+            PushSceneTransform(record);
             saved = new TransformState(saved.X, saved.Y, saved.K, saved.Ix, saved.Fx, saved.Iy, saved.Fy, saved.Subpixel, saved.Clip, saved.Transform, pushed: true);
         }
 
@@ -1626,23 +1623,43 @@ public sealed partial class PaintContext
     private static bool IsScaleTranslate(in AffineTransform t) => t.M12 == 0 && t.M21 == 0 && t.M11 == t.M22 && t.M11 > 0 && float.IsFinite(t.M11);
 
     /// <summary>
-    /// Records a transform of the scene's for the next node's range: <paramref name="relative"/> maps what is painted
-    /// from now on to the coordinates painted in so far. The clip entry the range's primitives reference is the current
-    /// one with the composed transform.
+    /// Records a transform of the scene's for the next node's range: the record's map takes what is painted from now on
+    /// to the coordinates painted in so far. The clip entry the range's primitives reference is the current one with the
+    /// composed transform.
     /// </summary>
-    private void PushSceneTransform(in DrawTransform relative)
+    private void PushSceneTransform(in TransformRecord record)
     {
         if (_patching)
             _patchTransform = true; // A patched frame writes ranges in place; this one's transform lies outside them.
+        DrawTransform relative = record.Relative;
         _transform = _transform.After(relative);
         ClipRect entry = _scene.Clips[(int)_clip.Index];
         entry.Transform = _transform;
         uint index = _scene.AddClip(entry);
         _clip = new ClipState { Bounds = _clip.Bounds == Unbounded ? Unbounded : relative.Unmap(_clip.Bounds), Index = index };
-        _scene.PushTransform(relative);
+        _scene.PushTransform(record);
         _transformDepth++;
-        _transformPushes++;
     }
+
+    /// <summary>Pushes a transform a replayed range recorded, as <see cref="PushSceneTransform"/> pushed it.</summary>
+    private void PushReplayedTransform(in TransformRecord record)
+    {
+        if (_replayTransformDepth == _replayTransforms.Length)
+            Array.Resize(ref _replayTransforms, Math.Max(4, _replayTransforms.Length * 2));
+        _replayTransforms[_replayTransformDepth++] = (_transform, _clip);
+        PushSceneTransform(record);
+    }
+
+    /// <summary>Ends what <see cref="PushReplayedTransform"/> started.</summary>
+    private void PopReplayedTransform()
+    {
+        (_transform, _clip) = _replayTransforms[--_replayTransformDepth];
+        _transformDepth--;
+        _scene.PopTransform();
+    }
+
+    private (DrawTransform Transform, ClipState Clip)[] _replayTransforms = [];
+    private int _replayTransformDepth;
 
     /// <summary>Restores the transform saved by <see cref="PushTransform(float, float, float, float, float, bool)"/>.</summary>
     public void PopTransform(in TransformState saved)
@@ -2168,8 +2185,8 @@ public sealed partial class PaintContext
             return false;
 
         Scene? previous = _previous;
-        if (previous is null || record.Version == 0 || record.K != _k || record.HasTransforms)
-            return false; // A range is recorded at one painted scale; one that pushes a shown transform paints again.
+        if (previous is null || record.Version == 0 || record.K != _k)
+            return false; // A range is recorded at one painted scale.
         ref Frame parent = ref _frames[_frameDepth - 1];
         if (parent.OldStart < 0 || record.ParentVersion != parent.OldVersion)
             return false;
@@ -2293,7 +2310,6 @@ public sealed partial class PaintContext
             NewIy = _iy,
             Incomplete = _incomplete,
             ClipPushes = _clipPushes,
-            TransformPushes = _transformPushes,
         };
 
         if (_previous is not null && record.Version != 0 && !record.Dropped && parent.OldStart >= 0 && record.ParentVersion == parent.OldVersion)
@@ -2361,7 +2377,6 @@ public sealed partial class PaintContext
         record.Count = _scene.OpCount - frame.NewStart;
         record.Incomplete = _incomplete != frame.Incomplete;
         record.HasClips = _clipPushes != frame.ClipPushes;
-        record.HasTransforms = _transformPushes != frame.TransformPushes;
     }
 
     /// <summary>
@@ -2406,7 +2421,16 @@ public sealed partial class PaintContext
                 _vanish[depth++] = current;
                 current = bounds;
             }
-            else if (kind == Scene.OpClipPop && depth > 0)
+            else if (kind == Scene.OpTransformPush)
+            {
+                // What follows is in the coordinates painted under the transform, as the clips it pushes are.
+                if (depth == _vanish.Length)
+                    Array.Resize(ref _vanish, depth * 2);
+                _vanish[depth++] = current;
+                if (current != Unbounded)
+                    current = source.RecordedTransform(op).Moved(dx, dy).Relative.Unmap(current);
+            }
+            else if ((kind == Scene.OpClipPop || kind == Scene.OpTransformPop) && depth > 0)
             {
                 current = _vanish[--depth];
             }
@@ -2512,6 +2536,18 @@ public sealed partial class PaintContext
 
                 case Scene.OpClipPop:
                     PopClip();
+                    break;
+
+                case Scene.OpTransformPush:
+                {
+                    // Pushed again about the origin moved with the range: the transform painting it here pushes.
+                    TransformRecord transform = source.RecordedTransform(op);
+                    PushReplayedTransform(moved ? transform.Moved(dx, dy) : transform);
+                    break;
+                }
+
+                case Scene.OpTransformPop:
+                    PopReplayedTransform();
                     break;
 
                 case Scene.OpLayerPush:
@@ -2628,9 +2664,6 @@ internal struct PaintRecord
 
     /// <summary>Whether the range pushes clips, which may leave nothing visible once it moves.</summary>
     public bool HasClips;
-
-    /// <summary>Whether the range pushes a shown transform (a descendant's scale or translation animating).</summary>
-    public bool HasTransforms;
 
     /// <summary>The painted scale the range was recorded at.</summary>
     public float K;

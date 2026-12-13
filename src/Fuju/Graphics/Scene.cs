@@ -302,7 +302,7 @@ public sealed partial class Scene
     private int _clipCount;
     private ClipRect[] _clipRecords = [];
     private int _clipRecordCount;
-    private DrawTransform[] _transformRecords = [];
+    private TransformRecord[] _transformRecords = [];
     private int _transformRecordCount;
     private DrawTransform _pendingTransform = DrawTransform.Identity;
     private SummaryEntry[] _mappedEntries = new SummaryEntry[SummarySize];
@@ -2374,15 +2374,15 @@ public sealed partial class Scene
     internal void PopClip() => Record(OpClipPop, 0, 0);
 
     /// <summary>
-    /// Maps what the next node space holds, by <paramref name="relative"/>, from its coordinates to those of the space
-    /// around it: that space orders and culls it where it is drawn. The clip entries of what the space holds carry the
-    /// transform to the target (the caller's); this only places the space. Ended by <see cref="PopTransform"/>, after the
-    /// space ends.
+    /// Maps what the next node space holds, by the record's <see cref="TransformRecord.Relative"/>, from its coordinates to
+    /// those of the space around it: that space orders and culls it where it is drawn. The clip entries of what the space
+    /// holds carry the transform to the target (the caller's); this only places the space. Ended by
+    /// <see cref="PopTransform"/>, after the space ends.
     /// </summary>
-    internal void PushTransform(in DrawTransform relative)
+    internal void PushTransform(in TransformRecord record)
     {
-        _pendingTransform = relative;
-        Record(OpTransformPush, Append(ref _transformRecords, ref _transformRecordCount, relative), 0);
+        _pendingTransform = record.Relative;
+        Record(OpTransformPush, Append(ref _transformRecords, ref _transformRecordCount, record), 0);
     }
 
     /// <summary>Ends what <see cref="PushTransform"/> started.</summary>
@@ -2395,8 +2395,8 @@ public sealed partial class Scene
     /// <summary>Whether the scene holds a shown transform (<see cref="PushTransform"/>).</summary>
     internal bool HasTransforms => _transformRecordCount > 0;
 
-    /// <summary>The relative transform of a transform operation.</summary>
-    internal ref readonly DrawTransform RecordedTransform(uint op) => ref _transformRecords[op & IndexMask];
+    /// <summary>What a transform operation recorded.</summary>
+    internal ref readonly TransformRecord RecordedTransform(uint op) => ref _transformRecords[op & IndexMask];
 
     // ---- Sorting ----
     //
@@ -2703,5 +2703,41 @@ internal static class KeySort
         from.Slice(a, middle - a).CopyTo(to.Slice(o));
         o += middle - a;
         from.Slice(b, right - b).CopyTo(to.Slice(o));
+    }
+}
+
+/// <summary>
+/// A transform of the scene's as a paint context pushes it: the map from what is painted from then on to the coordinates
+/// painted in before, <c>R(y) = O + L·(y − O) + shift</c>, kept as its parts, so that a range replayed moved by whole
+/// pixels pushes, with its origin moved, the very transform that painting it there pushes.
+/// </summary>
+internal struct TransformRecord
+{
+    /// <summary>The linear part <c>L</c>: <c>(m11 x + m21 y, m12 x + m22 y)</c>.</summary>
+    public float M11, M12, M21, M22;
+
+    /// <summary>The origin <c>O</c> it maps about, in whole pixels and the fraction of one, as the paint context keeps it.</summary>
+    public float Ix, Fx, Iy, Fy;
+
+    /// <summary>The part of the offset that does not depend on the origin.</summary>
+    public float ShiftX, ShiftY;
+
+    /// <summary>The map, from the parts.</summary>
+    public readonly DrawTransform Relative
+    {
+        get
+        {
+            float ox = Ix + Fx, oy = Iy + Fy;
+            return new DrawTransform(M11, M12, M21, M22, ox - ((M11 * ox) + (M21 * oy)) + ShiftX, oy - ((M12 * ox) + (M22 * oy)) + ShiftY);
+        }
+    }
+
+    /// <summary>The same transform for an origin moved by whole pixels.</summary>
+    public readonly TransformRecord Moved(float dx, float dy)
+    {
+        TransformRecord moved = this;
+        moved.Ix += dx;
+        moved.Iy += dy;
+        return moved;
     }
 }

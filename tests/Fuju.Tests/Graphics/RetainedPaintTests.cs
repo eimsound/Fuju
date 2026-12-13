@@ -48,7 +48,7 @@ public sealed class RetainedPaintTests
     }
 
     /// <summary>Everything a renderer reads from a scene, copied.</summary>
-    private sealed record Snapshot(Quad[] Quads, MonoSprite[] Sprites, PolySprite[] ColorSprites, ShadowPrimitive[] Shadows, Underline[] Underlines, LayerComposite[] Composites, Rect[] Clips, CornerRadii[] ClipRadii, DrawTransform[] ClipTransforms, Batch[] Batches, LayerInfo[] Layers)
+    private sealed record Snapshot(Quad[] Quads, MonoSprite[] Sprites, PolySprite[] ColorSprites, ShadowPrimitive[] Shadows, Underline[] Underlines, LayerComposite[] Composites, Rect[] Clips, CornerRadii[] ClipRadii, DrawTransform[] ClipTransforms, ClipRect[] ClipEntries, Batch[] Batches, LayerInfo[] Layers)
     {
         public static Snapshot Of(Scene scene)
         {
@@ -63,7 +63,7 @@ public sealed class RetainedPaintTests
             }
 
             return new(scene.Quads.ToArray(), scene.MonoSprites.ToArray(), scene.PolySprites.ToArray(), scene.Shadows.ToArray(),
-                scene.Underlines.ToArray(), scene.LayerComposites.ToArray(), clips, radii, transforms, scene.Batches.ToArray(), scene.Layers.ToArray());
+                scene.Underlines.ToArray(), scene.LayerComposites.ToArray(), clips, radii, transforms, scene.Clips.ToArray(), scene.Batches.ToArray(), scene.Layers.ToArray());
         }
 
         public void AssertSameAs(Snapshot other)
@@ -77,6 +77,7 @@ public sealed class RetainedPaintTests
             CollectionAssert.AreEqual(other.Clips, Clips, "clips");
             CollectionAssert.AreEqual(other.ClipRadii, ClipRadii, "clip radii");
             CollectionAssert.AreEqual(other.ClipTransforms, ClipTransforms, "clip transforms");
+            CollectionAssert.AreEqual(other.ClipEntries, ClipEntries, "clip entries");
             CollectionAssert.AreEqual(other.Batches, Batches, "batches");
             CollectionAssert.AreEqual(other.Layers, Layers, "layers");
         }
@@ -180,6 +181,51 @@ public sealed class RetainedPaintTests
         (painted, replayed) = AssertSameAsFullRepaint(ui);
         Assert.IsGreaterThan(5, replayed);
         Assert.IsLessThan(40, painted);
+    }
+
+    [TestMethod]
+    [DataRow(1f)]
+    [DataRow(2f)]
+    public void ScrollingByWholePixelsReplaysTurnedAndScaledContentMoved(float scale)
+    {
+        // Each row holds a square that turns what it paints and a box that the Scale modifier shrinks: both push a
+        // transform of the scene's inside the row's range, which replays with the transform pushed again where the row
+        // is now.
+        ColumnLayout content = Column().Gap(2);
+        for (int r = 0; r < 20; r++)
+            content.Add(Row(new TurnedSquare(Red, 10 + 7 * r), Stack(Text("ab").Color(Blue)).Width(30).Height(20).Background(Green).Scale(0.75f)).Gap(2));
+        var scroll = new ScrollBox();
+        StackLayout viewport = Stack(scroll).Clip().Width(120).Height(100);
+        using var ui = Harness.Open(() =>
+        {
+            scroll.Add(content);
+            return Stack(viewport);
+        }, scale: scale);
+        Assert.IsTrue(ui.Scene.Clips.ToArray().Any(c => !c.Transform.IsScaleTranslate), "the squares are turned");
+
+        foreach (float offset in new[] { 45f, 13f, 0f })
+        {
+            scroll.Offset = offset;
+            ui.Settle();
+            (int painted, int replayed) = AssertSameAsFullRepaint(ui);
+            Assert.IsGreaterThan(5, replayed, "the rows still in view replay, moved, at " + offset);
+            // The nodes above the rows and two rows of four coming into view; every row still in view replays whole.
+            Assert.IsLessThanOrEqualTo(16, painted, "at " + offset + ": " + painted);
+        }
+    }
+
+    /// <summary>A square painted turned about its centre.</summary>
+    private sealed class TurnedSquare(Color color, float degrees) : Node
+    {
+        protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding) =>
+            constraints.Constrain(new Size(20, 20));
+
+        protected override void PaintContent(PaintContext context)
+        {
+            PaintContext.TransformState saved = context.PushTransform(AffineTransform.CreateRotationDegrees(degrees, new Point(10, 10)));
+            context.FillRect(new Rect(3, 3, 14, 14), color);
+            context.PopTransform(saved);
+        }
     }
 
     [TestMethod]
