@@ -31,15 +31,39 @@ Transforms are any 2D affine map, on every renderer and a sink ([transforms.md](
 to come, each on every renderer (Metal, Direct3D 11, wgpu, WebGPU, WebGL 2, the software renderer) and through
 `IPaintSink`:
 
+- **Video and external textures**:
+  - **Formats.** Video textures in NV12 and YUY2 (packed 4:2:2), written from the CPU on every renderer, including
+    Metal, Direct3D 11 and the software renderer, which have none today.
+  - **Imported surfaces.** Two-plane NV12 `IOSurface`s on Metal; NV12 and YUY2 shared textures on Direct3D 11; DMA-BUF
+    frames with a format modifier and up to four planes on wgpu's Vulkan on Linux. Each is converted to RGB on the GPU
+    when it is notified updated, as video textures are.
+  - **Opaque surfaces.** An opaque flag, so that the unused byte of an RGB32 surface is not read as alpha.
+  - **Fences.** Direct3D 11 surfaces shared between devices synchronised by a keyed mutex (NT handles) or an
+    `ID3D11Fence`, waited on before the frame reads them and signalled after; today only a flush and the producer's
+    discipline order them.
+  - **Replacing a surface.** Allocates nothing and does not open it again: the last few imported surfaces are kept, as
+    a camera cycles through a pool.
+  - **Drawing.** A source rectangle and an orientation (the eight EXIF ones: quarter turns, mirrors) on
+    `DrawVideoTexture` and `DrawExternalTexture`, with the source a `Stretch` (such as `UniformToFill`) gives.
+  - **Tests.** The software and test renderers draw video textures and the real pixels of a software surface, and
+    replace one without allocating, so that a component tests its pixels and its steady frames.
+- **Brushes**: gradients on rectangles, text and strokes; image and pattern brushes; two-point conical radial gradients
+  with a focal point (SVG's `fx`/`fy`, Lottie's highlight) and sweep (conic) gradients.
+- **Stroke dashes**: dash arrays and an offset for stroked paths and borders, cut in the path's own units so that they
+  hold under any transform.
+- **Compositing**:
+  - **Blend modes.** A layer composited by any of the 16 blend modes of W3C Compositing (those of After Effects and
+    Lottie, including hue, saturation, colour and luminosity), reading the backdrop under it.
+  - **Content masks.** A layer's content as the mask of another (a track matte): by alpha or by luminance, inverted or
+    not.
+  - **Masks combined.** Paths combined in order (add, subtract, intersect, lighten, darken, difference), each inverted
+    or not, with its own opacity and feather.
 - **Custom effects under turned clips**: an effect's last pass clipped by the whole chain of clip entries, each in its
   frame, as other primitives are; today by its composite's own entry.
-- **Stroke dashes**: dash arrays and an offset for stroked paths and borders.
-- **Brushes**: gradients on rectangles, text and strokes; image and pattern brushes; focal radial and sweep (conic)
-  gradients.
-- **Compositing**: blend modes; a layer's content as a mask (by alpha or luminance, inverted or not), masks combined,
-  feathered and faded.
-- **Geometry kept on the GPU**: paths triangulated once and drawn again under another transform without being built
-  again, for content with as many paths as a map.
+- **Geometry kept on the GPU**:
+  - **Cache by scale.** Paths flattened once per octave of the scale they are drawn at, not per exact scale.
+  - **Recordings.** A recording of paint calls drawn again under any transform without going back through the CPU,
+    for content whose shapes stay while their transforms animate (an animation's layers, a map).
 - **Text under transforms**: glyphs rasterised at the angle and scale they are drawn at instead of upright and
   resampled; text along a path.
 
