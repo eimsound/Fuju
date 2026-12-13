@@ -14,8 +14,9 @@ namespace Fuju.Typography;
 /// </para>
 /// <para>
 /// The members are read often (a caret step reads the paragraph it is in) and must answer without allocating:
-/// <see cref="ParagraphText"/> returns a span over storage the source keeps, valid until the text changes (the core may
-/// hold two paragraphs' spans at once). Not thread-safe: the UI thread's.
+/// <see cref="ParagraphText"/> returns a span over storage the source keeps, valid until the text changes or the source
+/// is asked for another paragraph's text: a rope may copy each paragraph into one buffer it reuses. The core reads one
+/// paragraph's span at a time. Not thread-safe: the UI thread's.
 /// </para>
 /// </remarks>
 public abstract class TextSource
@@ -33,7 +34,8 @@ public abstract class TextSource
     public abstract int ParagraphStart(int paragraph);
 
     /// <summary>
-    /// A paragraph's text, without its separator, over storage that stays as it is until the text changes.
+    /// A paragraph's text, without its separator. The span may be over a buffer the source reuses: it is read before the
+    /// source is asked for another paragraph.
     /// </summary>
     /// <param name="paragraph">The paragraph, from 0 to <see cref="ParagraphCount"/> - 1.</param>
     public abstract ReadOnlySpan<char> ParagraphText(int paragraph);
