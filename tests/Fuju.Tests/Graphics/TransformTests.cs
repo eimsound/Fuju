@@ -139,6 +139,46 @@ public sealed class TransformTests
         }
     }
 
+    [TestMethod]
+    public void AWarmFrameOfTurnedQuadsPathsClipsAndLayersAllocatesNothingInTheSoftwareRenderer()
+    {
+        var scene = new Scene();
+        using var renderer = new SoftwareRenderer();
+        renderer.Resize(new PixelSize(Size, Size));
+        AffineTransform turn = AffineTransform.CreateRotationDegrees(-28, new Point(32, 32));
+        Assert.IsTrue(turn.TryInvert(out AffineTransform inverse));
+        Point[] points = [new(0, 34), new(58, 0), new(48, 56)];
+
+        void Frame(float angle)
+        {
+            scene.Clear();
+            AffineTransform t = AffineTransform.CreateRotationDegrees(angle, new Point(32, 32));
+            uint outer = scene.AddClip(new ClipRect { Bounds = new Rect(4, 8, 56, 50), CornerRadii = new CornerRadii(12) });
+            uint clip = scene.AddClip(new ClipRect
+            {
+                Bounds = new Rect(4, 8, 56, 50), Transform = new DrawTransform(t), Shape = new Rect(10, 14, 44, 30),
+                Frame = new DrawTransform(inverse), Outer = outer,
+            });
+            scene.Add(new Quad { Clip = clip, Bounds = new Rect(8, 12, 40, 30), Background = Color.Rgb(200, 40, 40), CornerRadii = new CornerRadii(6), BorderWidths = new Edges(2), BorderColor = Color.White });
+            scene.Add(new PathFill { Clip = clip, Bounds = new Rect(2, 6, 58, 56), Color = Color.White }, [new PathPiece(3, false, 1f)], points);
+            scene.PushLayer(new LayerOptions { Clip = clip, Opacity = 0.5f, HasShape = true, Shape = new ClipRect { Bounds = new Rect(8, 18, 48, 28), CornerRadii = new CornerRadii(7) } });
+            scene.Add(new Quad { Bounds = new Rect(0, 0, Size, Size), Background = Color.Rgb(40, 40, 220) });
+            scene.PopLayer();
+            scene.Finish();
+            renderer.Render(scene, Color.Black);
+        }
+
+        for (int pass = 0; pass < 2; pass++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 8; i++)
+                Frame(-28 + i);
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            if (pass == 1)
+                Assert.AreEqual(0, allocated);
+        }
+    }
+
     private static void AssertPixel(Scene scene, int x, int y, Color expected, string what)
     {
         using var software = new SoftwareRenderer();

@@ -211,6 +211,46 @@ public sealed class StyleTransformTests
     }
 
     [TestMethod]
+    public void FramesOfATurnASkewAndAMirrorAndThePointerMovingOverThemAllocateNothing()
+    {
+        var skew = new AffineTransform(1, 0, 0.5f, 1, 0, 0);
+        var cards = new StackLayout[]
+        {
+            Card().Hover(s => s.Rotate(180)).Transition(StyleProperties.Rotation, Motion.Milliseconds(1_000_000)),
+            Card().Hover(s => s.Transform(skew)).Transition(StyleProperties.Matrix, Motion.Milliseconds(1_000_000)),
+            Card().Hover(s => s.Scale(-1, 1)).Transition(StyleProperties.Scale, Motion.Milliseconds(1_000_000)),
+        };
+        using var ui = Harness.Open(() => Column(cards).Gap(40).Padding(40));
+
+        foreach (StackLayout card in cards)
+        {
+            Point center = UITest.CenterOf(card);
+            ui.Window.Move(center.X, center.Y);
+            for (int i = 0; i < 4; i++)
+                ui.Window.Frame();
+
+            long bytes = 0;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                for (int i = 0; i < 100; i++)
+                {
+                    ui.Window.Move(center.X + (i % 3), center.Y);
+                    ui.Window.Frame();
+                }
+
+                bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            }
+
+            Assert.AreEqual(0, bytes, "hovering card " + Array.IndexOf(cards, card));
+            Assert.IsTrue(ui.Window.FramePending, "still running");
+            Assert.IsTrue(card.IsHovered);
+        }
+
+        static StackLayout Card() => Stack(Text("Card"), Stack().Width(10).Height(10).Background(Green)).Width(80).Height(30).Background(Red);
+    }
+
+    [TestMethod]
     public void APaintSinkIsGivenTheNodesWholeMap()
     {
         StackLayout bar = null!;
