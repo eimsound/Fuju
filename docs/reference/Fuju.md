@@ -4851,6 +4851,10 @@ The modifiers of text nodes and text fields.
 - `static TextNode TextDirection(this TextNode node, Func<bool> when, TextDirection direction, TextDirection otherwise)`: Sets how each paragraph's base direction is chosen.
 - `static TextNode TextDirection(this TextNode node, Signal<TextDirection> direction)`: Sets how each paragraph's base direction is chosen.
 - `static TextNode TextDirection(this TextNode node, TextDirection direction)`: Sets how each paragraph's base direction is chosen.
+- `static TextNode TextStroke(this TextNode node, Color color, float width, bool overFill = false)`: Strokes the outline of the text's glyphs in a colour, `width` logical pixels wide, under their fill unless `overFill`.
+- `static TextNode TextStroke(this TextNode node, Func<TextStroke> stroke)`: Strokes the outline of the text's glyphs, over or under their fill: a halo that keeps a label legible over a map or a photograph (under), an outlined title (over). Paint only. See `Typography.TextStroke`; a span's own stroke (`TextSpan.Stroke`) takes its place in the span.
+- `static TextNode TextStroke(this TextNode node, Signal<TextStroke> stroke)`: Strokes the outline of the text's glyphs, over or under their fill: a halo that keeps a label legible over a map or a photograph (under), an outlined title (over). Paint only. See `Typography.TextStroke`; a span's own stroke (`TextSpan.Stroke`) takes its place in the span.
+- `static TextNode TextStroke(this TextNode node, TextStroke stroke)`: Strokes the outline of the text's glyphs, over or under their fill: a halo that keeps a label legible over a map or a photograph (under), an outlined title (over). Paint only. See `Typography.TextStroke`; a span's own stroke (`TextSpan.Stroke`) takes its place in the span.
 - `static TextNode Wrap(this TextNode node)`: Wraps lines between words at the node's width (`TextWrapping.Wrap`).
 - `static TextNode Wrap(this TextNode node, Func<TextWrapping> wrapping)`: Sets how lines wider than the node continue.
 - `static TextNode Wrap(this TextNode node, Func<bool> when, TextWrapping wrapping, TextWrapping otherwise)`: Sets how lines wider than the node continue.
@@ -4879,6 +4883,7 @@ Text: one or more paragraphs, plain or with styled spans and links. Created with
 - `ReadOnlySpan<TextSpan> Spans { get; }`: The spans, for a node made of them; otherwise empty. Change them with `TextNode.SetSpans` and the methods beside it.
 - `TextAlignment TextAlignment { get; set; }`: How lines are placed across the node's width. Set with `.TextAlign(...)`.
 - `TextDirection ReadingDirection { get; set; }`: How each paragraph's base direction is chosen. Set with `.TextDirection(...)`.
+- `TextStroke TextStroke { get; set; }`: The line drawn along the outline of the text's glyphs, over or under their fill (see `Typography.TextStroke`); a span's own (`TextSpan.Stroke`) takes its place in the span. The default draws none. Changing it only repaints.
 - `TextWrapping Wrapping { get; set; }`: How lines wider than the space continue; `TextWrapping.NoWrap` by default. Set with `.Wrap(...)`.
 - `bool HasActiveEffects { get; }`: Whether a range revealed with `TextNode.Reveal` is still running.
 - `bool IsTrimmed { get; }`: Whether the last layout left text out (a line limit or an ellipsis).
@@ -4924,6 +4929,7 @@ A stretch of a rich text paragraph with its own weight, slant, size, colour or d
 - `FontFeatures? Features { get; }`: The span's own feature settings, joined to its text's, or `null`.
 - `FontVariations? Variations { get; }`: The span's own axis settings, joined to its text's, or `null`.
 - `TextDecorations Decorations { get; }`: The decorations drawn with the span.
+- `TextStroke? TextStroke { get; }`: The span's own stroke (see `TextSpan.Stroke`), or `null` to take the node's.
 - `bool? IsItalic { get; }`: The span's own slant, or `null` to take the node's.
 - `float BackgroundCornerRadius { get; }`: The radius of the background's corners, in logical pixels.
 - `float HorizontalPadding { get; }`: The padding at each end of the span, in logical pixels.
@@ -4953,6 +4959,7 @@ A stretch of a rich text paragraph with its own weight, slant, size, colour or d
 - `TextSpan Padding(float horizontal)`: Sets the space before the span's first character and after its last, inside its background, in logical pixels. It takes part in layout as part of those characters' advances: line widths, wrapping, hit testing, the caret, selection and links' rectangles all count it. Changing it lays the text out again.
 - `TextSpan SemiBold()`: Semibold, 600, the weight of Fluent's strong text styles.
 - `TextSpan Strikethrough(bool strikethrough = true)`: Strikes the span through.
+- `TextSpan Stroke(TextStroke stroke)`: Strokes the outline of the span's glyphs, over or under their fill, in place of the node's stroke: an outlined word, a halo. `default` draws no stroke in the span although the node has one. Changing it only repaints.
 - `TextSpan Underline(bool underline = true)`: Underlines the span.
 
 

@@ -27,6 +27,6 @@ It covers the assemblies an application uses directly: `Fuju` (the core), `Fuju.
 | [`Fuju.Styling`](Fuju.Styling.md) | Fuju | 6 |
 | [`Fuju.Testing`](Fuju.Testing.md) | Fuju.Testing | 30 |
 | [`Fuju.Theming`](Fuju.Theming.md) | Fuju | 29 |
-| [`Fuju.Typography`](Fuju.Typography.md) | Fuju | 27 |
+| [`Fuju.Typography`](Fuju.Typography.md) | Fuju | 28 |
 | [`Fuju.Typography.Rasterization`](Fuju.Typography.Rasterization.md) | Fuju | 3 |
 | [`Fuju.Typography.Unicode`](Fuju.Typography.Unicode.md) | Fuju | 11 |

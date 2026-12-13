@@ -836,6 +836,7 @@ A text system with fixed metrics and no fonts, the same on every machine: every 
 - `FontMetrics GetFontMetrics(FontId font, float size)`: (Inherited documentation.)
 - `GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX)`: (Inherited documentation.)
 - `ShapedLine ShapeLine(ReadOnlySpan<char> text, FontId font, float size)`: Shapes a line left to right in one font, for tests that want a whole line.
+- `bool AppendGlyphOutline(FontId font, ushort glyph, float size, PathBuilder path, in Matrix3x2 transform)`: (Inherited documentation.)
 - `static float Advance(FontId font, float size)`: The advance of every glyph of a font at a size.
 - `void AddFont(ReadOnlySpan<byte> data)`: (Inherited documentation.)
 - `void ShapeRun(ReadOnlySpan<char> text, in ShapingRun run, GlyphBuffer output)`: (Inherited documentation.)

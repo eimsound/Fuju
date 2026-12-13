@@ -996,6 +996,7 @@ A shaped run of glyphs passed to `IPaintSink.DrawGlyphs`.
 - `Point BaselineOrigin { get; }`: The baseline origin relative to the enclosing node, in logical pixels.
 - `ReadOnlySpan<ShapedGlyph> Glyphs { get; }`: Positioned glyphs in visual order; positions are relative to `PaintGlyphRun.BaselineOrigin`.
 - `ReadOnlySpan<char> Text { get; }`: The source characters the glyphs represent in logical order, or empty when unavailable.
+- `TextStroke Stroke { get; }`: The stroke along the glyphs' outlines, its colour resolved, drawn over or under their fill as it says; the default (no width) for none. Its colour is at `PaintGlyphRun.Opacity` as the fill's is. A sink that draws `PaintGlyphRun.Text` as text itself strokes it too (CSS's `-webkit-text-stroke` and `paint-order`). The run is passed when the text colour is transparent and the stroke is not: outlined text.
 - `bool DrawsColorGlyphs { get; }`: Whether colour glyphs in the run should be drawn.
 - `bool IsRightToLeft { get; }`: Whether the run's reading direction is right-to-left.
 - `float Advance { get; }`: The run's total advance width in logical pixels, or `Single.NaN` when unknown.

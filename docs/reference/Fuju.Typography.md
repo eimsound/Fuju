@@ -30,6 +30,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`TextLayoutOptions`](#textlayoutoptions) | What a `Typography.TextLayout` lays its text out with besides the text and its styles: the font of text no span covers, the direction, and how lines are broken. |
 | [`TextPosition`](#textposition) | A caret's place in a laid-out text: an index in whole-text UTF-16 code units, and the side it belongs to at a wrap (`Typography.TextAffinity`), as `NSTextSelection`'s affinity and Flutter's `TextPosition` carry it. |
 | [`TextSource`](#textsource) | A text as paragraphs: where the core's layout, text boundaries and caret movement read text from. A document kept in another form (a rope, a list of lines, a rich text model) implements it to be laid out and stepped through without becoming one string. |
+| [`TextStroke`](#textstroke) | A line drawn along the outline of text's glyphs: its colour, its width, and whether it is drawn over the glyphs' fill or under it. Set on a text node (`.TextStroke(...)`) or a span (`TextSpan.Stroke`). |
 | [`VisualRun`](#visualrun) | A visual run of a line (`ParagraphLayout.RunsOf`): characters of one style and one bidirectional level, with their glyphs (`ParagraphLayout.GlyphsOf`). A line's runs are in visual order, left to right. |
 
 ## ColorGlyphBitmap
@@ -405,6 +406,7 @@ Font matching, shaping and glyph rasterisation. Each platform supplies its own i
 - `FontId ResolveFont(in FontDescriptor descriptor)`: Finds the face that best matches a description. Never fails; falls back to the system font.
 - `FontMetrics GetFontMetrics(FontId font, float size)`: The metrics of a face at a size, in logical pixels.
 - `GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX)`: Rasterises one glyph to a coverage mask.
+- `bool AppendGlyphOutline(FontId font, ushort glyph, float size, PathBuilder path, in Matrix3x2 transform)`: Appends a glyph's outline to a path: the shape `ITextSystem.RasterizeGlyph` fills, as contours, for stroking it or using the text as a shape.
 - `bool HasFamily(string family)`: Whether the text system has a family by a name, ignoring case: one the application added with `ITextSystem.AddFont` (by any of its names) or one installed, as `ITextSystem.ResolveFont` would find it.
 - `void AddFont(ReadOnlySpan<byte> data)`: Makes the faces of an application's font available to `ITextSystem.ResolveFont`, for this process only: an OpenType or TrueType file (`.otf`, `.ttf`) or a collection (`.ttc`, `.otc`), whole, in memory.
 - `void ShapeRun(ReadOnlySpan<char> text, in ShapingRun run, GlyphBuffer output)`: Shapes one run of text: one requested font and size, one bidirectional level.
@@ -646,6 +648,7 @@ A text of one or more paragraphs laid out, as the core's text nodes and text box
 - `TextPosition LineEnd(TextPosition position)`: The logical end of the line a position is on, as `End` moves on Windows: before the paragraph's separator on its last line, before the line break that ends a line inside the paragraph (`LayoutLine.EndsWithLineBreak`), and on a wrapped line after its trailing white space, upstream, so that the caret shows at the end of that line and not at the start of the next.
 - `TextPosition LineStart(TextPosition position)`: The logical start of the line a position is on, as `Home` moves on Windows.
 - `TextPosition MoveVisually(TextPosition from, bool right)`: One caret stop to the left or right on the screen, as an arrow key moves: on a line of one direction the next or previous grapheme boundary (a paragraph separator is one step), on a line that mixes directions the nearest caret position on that side by x, and past the line's last one on that side, a logical step into the neighbouring line.
+- `bool AppendOutline(PathBuilder path, Point origin)`: Appends the outline of every glyph of the layout to a path, where `TextLayout.Paint` draws it: the text as a shape, to stroke, fill with a gradient, clip with or animate as one.
 - `bool Layout(ITextSystem textSystem, in TextLayoutOptions options)`: Lays out what changed since the last call: shapes the paragraphs whose text, styles or shaping options changed, and breaks lines where the width or the line options changed.
 - `bool TryGetObjectRect(int index, out Rect rect, double originY = 0)`: Where an inline object (`StyleSpan.InlineObject`) is drawn: its box, inside its padding, in layout coordinates, placed on its line by its alignment and mirrored with the text in a right-to-left line. False when the character at the index is not an object shown: not laid out as one, or left out by a line limit or an ellipsis.
 - `bool TryMoveByDistance(TextPosition from, float x, double distance, out TextPosition to)`: The caret position a distance above or below the caret, nearest to an x, as page movement moves it (the distance a page's height). False, leaving `to` at `from`, where that falls outside the text.
@@ -763,6 +766,38 @@ A text as paragraphs: where the core's layout, text boundaries and caret movemen
 - `virtual ParagraphOptions ParagraphOptions(int paragraph)`: A paragraph's own formatting: alignment, indents, the space above and below it, line height and direction, over the layout's; the default (`default`) leaves everything to the layout. Read when the paragraph is laid out; a change is a change of the paragraph (`TextLayout.InvalidateParagraph`).
 - `virtual ReadOnlySpan<StyleSpan> ParagraphStyles(int paragraph)`: A paragraph's style spans (fonts, sizes, features and the caller's style indices), relative to the paragraph, sorted and not overlapping; empty (the default) for the layout's own font throughout. Like `TextSource.ParagraphText`, the span may be over a buffer the source reuses, and is read before the source is asked for another paragraph. A change of a paragraph's styles is a change of the paragraph (`TextLayout.InvalidateParagraph`); a change of colour alone need not be a style at all.
 - `virtual int ParagraphOf(int index)`: The paragraph holding a whole-text index; an index at a separator belongs to the paragraph it ends. The default searches `TextSource.ParagraphStart` by halves; a source with an index of its own answers faster.
+
+
+## TextStroke
+
+`readonly struct TextStroke : IEquatable<TextStroke>`
+
+A line drawn along the outline of text's glyphs: its colour, its width, and whether it is drawn over the glyphs' fill or under it. Set on a text node (`.TextStroke(...)`) or a span (`TextSpan.Stroke`).
+
+**Constructors**
+
+- `TextStroke(Color color, float width, bool overFill = false, StrokeJoin join = StrokeJoin.Round)`: A stroke in a colour.
+- `TextStroke(ColorToken color, float width, bool overFill = false, StrokeJoin join = StrokeJoin.Round)`: A stroke in a theme colour, resolved when painting, so that it follows the theme.
+
+**Properties**
+
+- `Color Color { get; }`: The colour, or transparent when the stroke uses a theme colour (`TextStroke.ColorToken`).
+- `ColorToken ColorToken { get; }`: The theme colour, or the default token when the stroke has a colour of its own.
+- `StrokeJoin Join { get; }`: How the stroke turns at the outline's corners.
+- `bool IsVisible { get; }`: Whether the stroke draws anything: it has a width (its colour may still be transparent).
+- `bool OverFill { get; }`: Whether the stroke is drawn over the fill rather than under it.
+- `float Width { get; }`: The width, in logical pixels, centred on the outline.
+
+**Methods**
+
+- `bool Equals(TextStroke other)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(TextStroke left, TextStroke right)`: Whether two strokes differ.
+- `static bool operator ==(TextStroke left, TextStroke right)`: Whether two strokes are the same.
 
 
 ## VisualRun
