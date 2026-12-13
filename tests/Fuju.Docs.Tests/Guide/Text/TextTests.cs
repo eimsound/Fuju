@@ -36,6 +36,15 @@ public sealed class TextTests
         using (var ui = UITest.Mount(() => new Price(12.5m)))
             Assert.IsNotEmpty(ui.FindAll<TextNode>());
 
+        using (var ui = UITest.Mount(() => new MapLabels()))
+            Assert.AreEqual(3, ui.FindByText("Harbour Street").TextStroke.Width);
+
+        using (var ui = UITest.Mount(() => new ShapedTitle("Title", "Roboto", "Bold Italic") { Tracking = 2 }, new TestOptions { PaintsIntoSink = true }))
+        {
+            string painted = ui.Window.RecordingSink!.Describe(ui.Find<ShapedTitle>());
+            Assert.AreEqual(2, painted.Split("DrawPath").Length - 1, "filled and stroked");
+        }
+
         using (var ui = UITest.Mount(() => new Inherited()))
             Assert.AreEqual(12, ui.FindByText("Caption one").TextSize);
 

@@ -69,7 +69,7 @@ Graphics backends: Metal on macOS and iOS and Direct3D 11 on Windows, both hand-
 | The semantic model (roles and their mapping on each system, relations, custom actions, items, what reaches each system) | [architecture/accessibility.md](architecture/accessibility.md) |
 | Styling, themes and animation (Styles; Themes and tokens; Animation) | [architecture/styling.md](architecture/styling.md#styling-themes-and-animation) |
 | Controls (How controls are built; Control tokens; Adding a control; Design values and their sources) | [architecture/styling.md](architecture/styling.md#controls) |
-| Text (The text system contract; Paragraph layout; Font features, variable axes and letter spacing; Rich text and links; Selection; Text effects; Text editing; Unicode algorithms; The glyph rasteriser; The text stack of each system) | [architecture/text.md](architecture/text.md) |
+| Text (The text system contract; Paragraph layout; Font features, variable axes and letter spacing; Style names, outlines and strokes; Rich text and links; Selection; Text effects; Text editing; Unicode algorithms; The glyph rasteriser; The text stack of each system) | [architecture/text.md](architecture/text.md) |
 | Text editing surfaces (Editing keys and commands; What the window gives an editor; Text and its boundaries; Laying out, moving and painting text; Scrolling a long document) | [architecture/editing.md](architecture/editing.md) |
 | Scene (Layer effects and Shader Contract v1) | [architecture/graphics.md](architecture/graphics.md#scene) |
 | Painting and retained paint | [architecture/graphics.md](architecture/graphics.md#painting-and-retained-paint) |

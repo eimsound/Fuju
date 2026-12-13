@@ -15,8 +15,8 @@ and never sees a line break. This split is stated in the remarks of `ITextSystem
 ## The text system contract
 
 `ITextSystem` (`src/Fuju/Typography/ITextSystem.cs`, with `FontMetrics`, `ShapingRun` and `GlyphBuffer` in
-`src/Fuju/Typography/Shaping.cs`) has six members, two of them with default implementations (`AddFont` and
-`RasterizeColorGlyph`). Its XML documentation is the specification; this section summarises it. All calls are on the
+`src/Fuju/Typography/Shaping.cs`) has eight members, four of them with default implementations (`HasFamily`,
+`AddFont`, `RasterizeColorGlyph` and `AppendGlyphOutline`). Its XML documentation is the specification; this section summarises it. All calls are on the
 UI thread.
 
 - **`ResolveFont(in FontDescriptor)`** never fails; it falls back to the system interface font. A null family means
@@ -26,7 +26,11 @@ UI thread.
   A family list (`FontFamily`) is resolved outside the interface, name by name, by `FontFallback`
   (`src/Fuju/Theming/FontFallback.cs`). The generic names `sans-serif`, `serif` and `monospace` stand for the system's
   family of each kind; a description's variable axes and optical sizing (`FontDescriptor.Variations`, `OpticalSizing`)
-  are part of the face it resolves to (see "Font features, variable axes and letter spacing").
+  are part of the face it resolves to (see "Font features, variable axes and letter spacing"), and so is a style name
+  (`FontDescriptor.StyleName`, see "Style names, outlines and strokes").
+- **`HasFamily(family)`** says whether the system has a family by that name, from its own lookup, so that a family that
+  resolves to the interface font's face (the interface font's own family, named) is found. The default, for text
+  systems that tests write, compares the family's face with the interface font's.
 - **`AddFont(ReadOnlySpan<byte>)`** makes the faces of an application's font file (`.otf`, `.ttf`, `.ttc`, `.otc`,
   whole, in memory) available to `ResolveFont` for this process only. The core calls it for each font the application
   loads (`FontFamily.FromBytes` and the other factories), with data it has checked with `FontFaceInfo.Read`. Each
@@ -59,6 +63,10 @@ UI thread.
   tight bounds and offsets as for masks, and `UsesForeground` when any part of it is drawn in the text colour (COLR's
   foreground palette entry). A platform that implements nothing gets blank emoji with correct advances (see
   "Colour emoji").
+- **`AppendGlyphOutline(font, glyph, size, path, transform)`** (a default member returning false) appends the outline
+  of the glyph `RasterizeGlyph` fills to a `PathBuilder`, in logical pixels at the size, y down from the origin on the
+  baseline, through a transform, every contour closed; it returns false for a glyph without an outline (a colour glyph,
+  one drawn from a source without outlines). See "Style names, outlines and strokes".
 - **Glyph placement.** For a glyph whose origin falls at device x position `X`, the caller rasterises with
   `subpixelX = X - floor(X)` and puts the mask's left edge at `floor(X) + Left`. There is no vertical subpixel
   position: the baseline plus the glyph's `Y` is rounded to a whole device pixel `B`, and the mask's top edge goes at
@@ -297,6 +305,83 @@ ligature, an `ss01` alternate, `kern`, and a custom and an `opsz` axis (`TestFon
 that the generic families name faces of their kind (`FeaturesChooseTheFontsGlyphs`, `AxesAndTheOpticalSizeVaryTheFace`,
 `GenericFamiliesNameFacesOfTheirKind`, run by each platform's `AppFontTests`). The Fluent controls' tabular figures are
 guarded once, on the number box (`NumberBoxTests.ItsNumberIsShapedWithTabularFigures`).
+
+## Style names, outlines and strokes
+
+A vector animation's text layer (a Lottie file's) names its font by family and style ("Roboto", "Bold Italic") and,
+when the file carries no glyph outlines, draws the text from that font: as shapes, with kerning, alignment and a
+tracking per character, often stroked as well as filled. Map labels want a halo; rich text effects want text as a
+path. Three pieces of the model serve them, each following from the review of features and axes above: a style name
+is part of a face's description, as axes are; an outline is the shape a face's glyph has at a size, as a mask is; a
+stroke is paint, as a colour is.
+
+| | CSS | DirectWrite | Core Text | Fuju |
+|---|---|---|---|---|
+| A face by style name | none (`font-weight`, `font-style`, `font-stretch` only) | the family's fonts' face names (`IDWriteFont::GetFaceNames`) | `kCTFontStyleNameAttribute` | `FontDescriptor.StyleName`, with the weight, slant and width its words give (`FontDescriptor.FromStyleName`) |
+| Whether a family exists | none (a missing family falls through the list) | `IDWriteFontCollection::FindFamilyName` | a descriptor with the family mandatory | `ITextSystem.HasFamily`, `FontResolution.TryResolveFont` |
+| Glyph outlines | none (canvas and SVG draw text, they do not give its path) | `IDWriteFontFace::GetGlyphRunOutline` | `CTFontCreatePathForGlyph` | `ITextSystem.AppendGlyphOutline` into a `PathBuilder`; `TextLayout.AppendOutline` |
+| Stroke | `-webkit-text-stroke`, `paint-order` | a geometry stroked by Direct2D | `kCTStrokeWidthAttributeName` (negative to fill too, always over) | `TextStroke` on a text node or span: colour, width, over or under the fill, join |
+
+The conclusions:
+
+- **A style name is face identity.** It chooses a face as a weight does, so it is part of `FontDescriptor`, compared
+  without regard to case, and a description with one resolves to a face of its own where the name finds one. Matching
+  goes from the most exact to the least: a face of the family whose own style name it is (Core Text's style attribute,
+  DirectWrite's face names, fontconfig's `style`, an application face's `name` table, subfamily 17 then 2), then a
+  variable face's named instance of that name (the `fvar` instance's axis values, under those the description sets),
+  then the weight, slant and width its words name (`FontStyleName.Parse`: "Semibold Condensed Italic" is 600, italic,
+  `wdth` 75), which `FromStyleName` puts in the description. A file that names a style its font does not have still
+  gets the nearest face.
+- **Whether the family was found** is the text system's to say (`HasFamily`), because resolution never fails and the
+  face that comes back cannot tell a missing family from the interface font's own. `FontResolution.TryResolveFont`
+  resolves and asks, after the application's fonts have been passed on.
+- **Outlines come from the text system that rasterises.** `AppendGlyphOutline` gives the shape the glyph's mask is
+  made from: the face at the size (a variable face at its axes, its optical size following the size as for drawing),
+  with what the system synthesises, in logical pixels and unhinted. The size is a parameter because an optical size
+  axis makes the outline differ with it. Every contour is closed, so a stroke never caps one. A colour glyph has no
+  outline and returns false; so does a glyph the web's browser draws. `TextLayout.AppendOutline` appends a whole
+  layout where `Paint` draws it; a glyph-by-glyph consumer walks the public lines, runs and glyphs and gives each glyph
+  a transform of its own, which is how a tracking per character or an animated glyph is drawn (the guide's
+  `ShapedTitle`).
+- **Kerning, alignment and tracking need nothing new.** Kerning is the `kern` feature, alignment the layout's, and a
+  uniform tracking is letter spacing (a Lottie tracking of `tr` is `tr / 1000` em); a tracking per character is a
+  per-glyph offset in the consumer's own transform.
+- **A stroke is paint, of a node or a span.** `TextStroke` is a colour (or a theme token), a width in logical pixels
+  centred on the outline, whether it is drawn over the fill, and a join (round by default, so that glyph corners do not
+  spike). It never lays out again, and it is not inherited: like a span's decorations it belongs to the text it is set
+  on, and a container's would reach every control's label. A span's own replaces the node's (`TextSpan.Stroke`).
+- **Pay for use.** Text without a stroke runs none of it: `PaintContext.DrawGlyphs` strokes only a run whose stroke is
+  visible, through `StrokeGlyphs` (`PaintContext.TextStroke.cs`), which builds the run's outlines into one reused
+  `PathBuilder` and strokes it with the path primitives, under the atlas's masks or over them. Each glyph's outline is
+  placed where the mask is drawn (its origin on the same quarter pixel across, its baseline on the same whole pixel),
+  so the stroke meets the fill. Strokes are rebuilt when the text is painted again, not every frame: a retained node
+  replays them.
+- **Sinks** get the stroke with the run (`PaintGlyphRun.Stroke`, its colour resolved), as they get the features: a
+  sink that draws the text as text strokes it itself. A run whose fill is transparent but whose stroke is not is still
+  passed: outlined text.
+
+Per system:
+
+- **HarfRust** reads named instances and subfamily names from the faces it opens (`FontFace.NamedInstance`,
+  `FontFaceInfo`) and asks fontconfig for the style (`FC_STYLE`); outlines come from `hr_font_draw_glyph_or_fail` into
+  a path sink whose callbacks catch what the path throws. A synthetic oblique is slanted; a synthetic bold is the
+  outline twice, the second `GlyphRendering.EmboldenFraction` of an em to the right, as it is rasterised: the non-zero
+  rule fills the pair exactly, and a stroke under the fill draws exactly the stroke of their union, but a stroke over
+  the fill shows the edges where the two overlap.
+- **Core Text** matches the style attribute in the family (`FontTable.CreateFamilyStyleFont`) and an application
+  face's named instance; outlines are `CTFontCreatePathForGlyph` of the sized font, read with `CGPathApply`, y flipped.
+- **DirectWrite** compares the family's fonts' face names in every language (`FontTable.FontNamed`) and gives the text
+  formats the chosen font's own weight, style, stretch and axis values, so that a layout selects it again; an
+  application's variable face's named instance comes from its `fvar`. Outlines are `GetGlyphRunOutline` into a geometry
+  sink written in C# (`GeometrySink`), with the face's simulations.
+- **`Fuju.Testing`'s text system** outlines each glyph as the box it fills, so tests of strokes and outlines see exact
+  geometry.
+
+Tests: `AppFontChecks.StyleNamesNameFaces` (a face found only by its name, a named instance's axes, the words' weight,
+a missing family reported and an installed one found) and `GlyphOutlinesAreTheFacesInLogicalPixels`, on every system;
+`tests/Fuju.Tests/Typography/TextStrokeTests.cs` (the stroke's place under or over the fill in pixels, what a sink
+gets, a span's own, repainting stroked text allocating nothing, a layout's outline); the guide's `MapLabels` and
+`ShapedTitle`.
 
 ## Rich text and links
 

@@ -237,7 +237,8 @@ draws the text where Fuju placed it.
 - **The system must draw text at the measured widths.** A glyph run carries its source `Text` beside the shaped
   glyphs (`PaintGlyphRun`), so a system that shapes text itself can draw it as text. Draw each run in the same font
   the text system measured, with the run's OpenType features (`PaintGlyphRun.Features`: in a browser,
-  `font-feature-settings`), and advance by the font's unhinted widths as HarfRust measures them: in a browser,
+  `font-feature-settings`) and its stroke (`PaintGlyphRun.Stroke`, under or over the fill: `-webkit-text-stroke` and
+  `paint-order`; a run with a transparent colour and a stroke is outlined text), and advance by the font's unhinted widths as HarfRust measures them: in a browser,
   `text-rendering: geometricPrecision` on every span, without which Chromium on Linux rounds each glyph's hinted
   advance to a whole pixel and text runs wide. Split a run where the text system's positions diverge from the
   system's, and correct each piece's width to the measured advance (Tryanks.Fuju.Web's `GlyphSegmenter` and
@@ -249,7 +250,11 @@ draws the text where Fuju placed it.
   `OpticalSizing` (the optical size following the size unless it is `None`) a face of their own; resolve the generic
   names `sans-serif`, `serif` and `monospace` to the system's family of each kind
   ([text, "Font features, variable axes and letter spacing"](https://github.com/eimsound/Fuju/blob/main/docs/architecture/text.md#font-features-variable-axes-and-letter-spacing)).
-  Letter spacing is the core's: glyph positions arrive with it.
+  Letter spacing is the core's: glyph positions arrive with it. Match a description's `StyleName` to a face of that
+  name, then a variable face's named instance; answer `HasFamily` from the system's own lookup; and implement
+  `AppendGlyphOutline` with the outline the system rasterises, or leave its default (false), and text strokes and
+  text-as-path then draw nothing for that system's glyphs
+  ([text, "Style names, outlines and strokes"](https://github.com/eimsound/Fuju/blob/main/docs/architecture/text.md#style-names-outlines-and-strokes)).
 
 Done when text the system draws lines up with the layout Fuju made, checked by measuring the system's text against the
 text system's advances (`tools/verify/verify_text.py` there).

@@ -210,6 +210,129 @@ set what the text inside inherits.
 Like every modifier marked as changeable, these also take a lambda (`.Color(() => IsLate ? Red : Black)`), which is
 tracked. A change of colour only repaints the text. A change of size or font lays it out again.
 
+### Strokes and text as a shape
+
+A stroke runs along the outline of the glyphs, under their fill or over it: a halo that keeps a label legible over a
+map or a photograph, an outlined title.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/Shapes.cs#stroke -->
+```csharp
+public sealed class MapLabels : Component
+{
+    protected override Node Build() =>
+        Column(
+            // A halo: a white stroke under the fill keeps the name legible over the map.
+            Text("Harbour Street").FontWeight(600).TextStroke(new TextStroke(Color.White, 3)),
+            // Outlined: a stroke over a fill that is not there.
+            Text("SALE").FontSize(40).Color(Color.Transparent).TextStroke(new TextStroke(Color.Rgb(200, 30, 30), 2, overFill: true)),
+            // One word of a line.
+            Text(Span("Only "), Span("this").Stroke(new TextStroke(Color.Rgb(250, 190, 0), 2)), Span(" word"))
+        );
+}
+```
+<!-- endsnippet -->
+
+- `.TextStroke(...)` on a text node takes a `TextStroke`: a colour (or a theme token), a width in logical pixels, and
+  whether it is drawn over the fill. A span's `.Stroke(...)` replaces the node's in the span; `default` there draws
+  none. The stroke is centred on the outline, so under the fill only its outer half shows, as a vector editor's halo
+  does; corners are round unless the stroke says otherwise.
+- It is paint only: changing it repaints and never lays the text out again, and the layout leaves no room for it, so a
+  wide stroke reaches beyond the node as a glyph's overhang can. It is not inherited: a container's stroke would
+  reach every label of every control inside it.
+- Colour glyphs (emoji) keep their colours and have no stroke. Text boxes draw no stroke.
+
+The outlines themselves are there for text drawn as a shape: a vector animation's text layer, a word filled with a
+gradient or used as a clip, letters that move one by one. `TextLayout.AppendOutline(path, origin)` appends the outline
+of a whole layout to a `PathBuilder`; `ITextSystem.AppendGlyphOutline(font, glyph, size, path, transform)` appends one
+glyph's, wherever and however a transform puts it. A file that names its font by family and style ("Roboto",
+"Bold Italic") finds it with `FontDescriptor.FromStyleName`, and `TryResolveFont` says whether the family was there:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/Shapes.cs#shape -->
+```csharp
+/// <summary>One paragraph of text, for a layout of one's own.</summary>
+public sealed class OneParagraph(string text) : TextSource
+{
+    public override int ParagraphCount => 1;
+
+    public override int ParagraphStart(int paragraph) => 0;
+
+    public override ReadOnlySpan<char> ParagraphText(int paragraph) => text;
+
+    public override int SeparatorLength(int paragraph) => 0;
+}
+
+/// <summary>
+/// A title drawn as a shape, as a vector animation's text layer draws text it has no outlines for: the family and the
+/// style the file names, each letter moved apart by its own tracking, filled and stroked as one path.
+/// </summary>
+public sealed class ShapedTitle(string text, string family, string style) : Node
+{
+    private readonly TextLayout _layout = new(new OneParagraph(text));
+    private readonly PathBuilder _shape = new();
+    private ITextSystem? _text;
+
+    /// <summary>Whether the text system has the family; when not, the title is in the interface font.</summary>
+    public bool HasFamily { get; private set; }
+
+    /// <summary>How far each letter moves from the one before it, beyond the font's own spacing, in logical pixels.</summary>
+    public float Tracking
+    {
+        get => _tracking;
+        set
+        {
+            _tracking = value;
+            InvalidateLayout();
+        }
+    }
+
+    private float _tracking;
+
+    protected override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)
+    {
+        _text = pass.TextSystem;
+        HasFamily = _text.TryResolveFont(FontDescriptor.FromStyleName(family, style), out FontId font);
+        _layout.Layout(_text, new TextLayoutOptions(font, 32));
+        return constraints.Constrain(new Size(_layout.Width + (Tracking * Math.Max(0, text.Length - 1)), _layout.Height));
+    }
+
+    protected override void PaintContent(PaintContext context)
+    {
+        _shape.Clear();
+        ParagraphLayout paragraph = _layout.Paragraph(0);
+        int index = 0;
+        foreach (LayoutLine line in paragraph.Lines)
+        {
+            float left = _layout.LineLeft(paragraph, line);
+            foreach (VisualRun run in paragraph.RunsOf(line))
+            {
+                foreach (ShapedGlyph glyph in paragraph.GlyphsOf(run))
+                {
+                    // Where the layout puts the glyph, then the letter's own tracking.
+                    var at = Matrix3x2.CreateTranslation(left + run.X + glyph.X + (index++ * Tracking), line.Baseline + glyph.Y);
+                    _text!.AppendGlyphOutline(glyph.Font, glyph.Glyph, run.Size, _shape, at);
+                }
+            }
+        }
+
+        context.FillPath(_shape, default, 1, Color.Rgb(30, 90, 200));
+        context.StrokePath(_shape, default, 1, Color.Rgb(10, 30, 80), 1.5f, StrokeJoin.Round);
+    }
+}
+```
+<!-- endsnippet -->
+
+- Outlines are in logical pixels at the size asked for, y down from the baseline, from the face the text system draws
+  the glyph with (a variable font at its axes and optical size) and with what it synthesises: a synthetic oblique is
+  slanted and a synthetic bold emboldened. On Linux, Android and the web a synthetic bold is the outline drawn twice,
+  a little apart, which fills exactly but shows where the two overlap when it is stroked over its fill.
+- Kerning, alignment and spacing come from the layout as for any text: `FontFeatures.NoKerning`, `TextLayout.Alignment`,
+  `.LetterSpacing(...)` (a tracking in ems, as a vector animation's is in thousandths of one). A tracking per letter,
+  as above, moves each glyph by its own amount.
+- A colour glyph has no outline: `AppendGlyphOutline` returns false for it, and `AppendOutline` leaves it out.
+- `FromStyleName` reads the weight, slant and width from the style's words ("Semibold Condensed Italic") and also
+  keeps the name, which chooses the family's face of exactly that name, or a variable font's named instance, before
+  the words do.
+
 ## Wrapping, line breaks and truncation
 
 By default a text node does not wrap. A line wider than the space it is given overflows that space, as a WinUI
@@ -1000,8 +1123,8 @@ objects are only in an application that sets a background or makes an inline obj
 - SVG-in-OpenType colour glyphs are drawn as their plain outline on Linux, Android and the web (no common system
   emoji font uses them).
 - A colour font's palette cannot be chosen; palette 0 is used.
-- On the web, text the browser draws (characters no bundled font covers) takes no font features or variable axes;
-  letter spacing still applies.
+- On the web, text the browser draws (characters no bundled font covers) takes no font features or variable axes,
+  and has no outline, so no stroke; letter spacing still applies.
 - There is no vertical text and no hyphenation.
 - SVG images draw their text with resvg's own font matching and layout, not Fuju's text system. It finds the system's
   fonts (except on the web), the fonts the application loaded with `FontFamily.FromResource`, `FromBytes` or
