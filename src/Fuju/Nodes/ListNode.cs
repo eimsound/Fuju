@@ -1070,6 +1070,8 @@ public abstract partial class ListNode : Scroller
 
     private Edges _padding;
 
+    private protected override Point ViewportOrigin => new(_padding.Left, _padding.Top);
+
     private Rect ContentViewportRect() => _vertical
         ? new Rect(_padding.Left, _padding.Top, _crossSize, _viewport)
         : new Rect(_padding.Left, _padding.Top, _viewport, _crossSize);
@@ -1108,7 +1110,7 @@ public abstract partial class ListNode : Scroller
     /// <inheritdoc/>
     protected internal override void PaintChildren(PaintContext context)
     {
-        bool shifted = OverscrollShift != default;
+        bool shifted = IsOverscrolled;
         if (!_hasStickyHeaders)
         {
             if (shifted)
@@ -1192,7 +1194,7 @@ public abstract partial class ListNode : Scroller
         }
     }
 
-    /// <summary>Paints the items pulled past an edge (<see cref="Scroller.OverscrollShift"/>), and the bars where they are.</summary>
+    /// <summary>Paints the items pulled past an edge (<see cref="Scroller.OverscrollMap"/>), and the bars where they are.</summary>
     private void PaintShifted(PaintContext context)
     {
         ReadOnlySpan<Node> children = Children;
@@ -1231,8 +1233,7 @@ public abstract partial class ListNode : Scroller
     /// <inheritdoc/>
     protected internal override Node? HitTestChildren(float lx, float ly)
     {
-        Point shift = OverscrollShift;
-        if (!_hasStickyHeaders && shift == default)
+        if (!_hasStickyHeaders && !IsOverscrolled)
             return base.HitTestChildren(lx, ly);
 
         ReadOnlySpan<Node> children = Children;
@@ -1244,20 +1245,21 @@ public abstract partial class ListNode : Scroller
                 return barHit;
         }
 
+        // The clips stay on the viewport; what they show is pulled past an edge.
+        Point pulled = FromOverscroll(lx, ly);
+        float sx = pulled.X;
+        float sy = pulled.Y;
         if (!_hasStickyHeaders)
         {
             for (int i = itemCount - 1; i >= 0; i--)
             {
-                if (children[i].HitTest(lx - shift.X, ly - shift.Y) is { } shiftedHit)
+                if (children[i].HitTest(sx, sy) is { } shiftedHit)
                     return shiftedHit;
             }
 
             return null;
         }
 
-        // The clips stay on the viewport; what they show is pulled by the shift.
-        float sx = lx - shift.X;
-        float sy = ly - shift.Y;
         Rect viewportRect = ContentViewportRect();
         Node? pinnedNode = _pinnedItem?.Node;
         if (pinnedNode is not null && Contains(viewportRect, lx, ly))

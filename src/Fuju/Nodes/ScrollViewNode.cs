@@ -317,20 +317,32 @@ public sealed class ScrollViewNode : Scroller, IPinchTarget
     protected internal override void PaintChildren(PaintContext context)
     {
         float zoom = _zoomFactor;
-        Point shift = OverscrollShift;
-        if (zoom == 1f && shift == default)
+        if (zoom == 1f && !IsOverscrolled)
         {
             base.PaintChildren(context);
             return;
         }
 
         Point pos = _content.Position;
-        PaintContext.TransformState saved = context.PushTransform(shift.X, shift.Y, zoom, pos.X, pos.Y, subpixel: zoom != 1f);
+        PaintContext.TransformState saved;
+        if (OverscrollMap is { IsTranslation: true } shifted)
+        {
+            saved = context.PushTransform(shifted.OffsetX, shifted.OffsetY, zoom, pos.X, pos.Y, subpixel: zoom != 1f);
+        }
+        else
+        {
+            // Stretched: painted at the zoom, shown stretched, so that what is inside replays as the stretch changes.
+            AffineTransform zoomed = AffineTransform.CreateScale(zoom, pos);
+            saved = context.PushTransform(zoomed, zoomed * OverscrollMap);
+        }
+
         _content.PaintTree(context);
         context.PopTransform(saved);
         VerticalBar?.PaintTree(context);
         HorizontalBar?.PaintTree(context);
     }
+
+    private protected override Point ViewportOrigin => new(_padding.Left, _padding.Top);
 
     /// <inheritdoc/>
     protected internal override Node? HitTestChildren(float lx, float ly)
@@ -340,9 +352,9 @@ public sealed class ScrollViewNode : Scroller, IPinchTarget
         if (VerticalBar is { } v && v.HitTest(lx, ly) is { } vHit)
             return vHit;
 
-        Point shift = OverscrollShift;
-        lx -= shift.X;
-        ly -= shift.Y;
+        Point pulled = FromOverscroll(lx, ly);
+        lx = pulled.X;
+        ly = pulled.Y;
         float zoom = _zoomFactor;
         if (zoom == 1f)
             return _content.HitTest(lx, ly);

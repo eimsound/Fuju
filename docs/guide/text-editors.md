@@ -334,8 +334,8 @@ public sealed class NoteEditor : Node, ITextInputTarget
 ## A long document
 
 An editor of a long document is a `Scroller` of its own: it scrolls as every scroll view does (the wheel and its
-glide, the trackpad, fingers, the keys, the bars, the system's bounce), and keeps its position itself, in double
-precision, as a million lines are taller than a float places to the pixel.
+glide, the trackpad, fingers, the keys, the bars), and keeps its position itself, in double precision, as a million
+lines are taller than a float places to the pixel.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/TextEditors/LogView.cs#long -->
 ```csharp

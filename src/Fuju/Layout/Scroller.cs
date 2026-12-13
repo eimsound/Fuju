@@ -44,8 +44,8 @@ public enum ScrollAlignment : byte
 /// <summary>
 /// The base of scrolling containers: <see cref="ScrollViewNode"/>, the lazy list (<see cref="ListNode"/>), and a node
 /// of your own that shows content it places or draws itself, such as a text editor's lines. It owns the scroll offset
-/// and extents, reacts to the wheel, the trackpad, fingers and the keyboard, glides, bounces where the system does, and
-/// shows scroll bars.
+/// and extents, reacts to the wheel, the trackpad, fingers and the keyboard, glides, and shows scroll bars. Where the
+/// system bounces or stretches content a finger pulls past an edge, the scroll view and the lazy list show it.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -462,8 +462,8 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
                            (step.Y != 0 && CanScroll(vertical: true, step.Y > 0));
             if (!canMove)
             {
-                // A fling carries on past the edge it reaches, where the platform bounces.
-                Vector2 velocity = _fling.Active && BouncesOnTouch ? _fling.Velocity : Vector2.Zero;
+                // A fling carries on past the edge it reaches, where the platform bounces or stretches.
+                Vector2 velocity = _fling.Active && OverscrollsOnTouch ? _fling.Velocity : Vector2.Zero;
                 _track.Stop();
                 _wheel.Stop();
                 _fling.Stop();
@@ -1057,13 +1057,25 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
 
     internal void StartTouchFling(float velocityX, float velocityY)
     {
+        AdjustTouchDelta(ref velocityX, ref velocityY);
         if (_pull != Vector2.Zero)
         {
-            ReleasePull(Vector2.Zero); // Pulled past an edge: the content springs back; a fling would only push it.
-            return;
+            if (OverscrollMode != TouchOverscroll.Stretch)
+            {
+                ReleasePull(Vector2.Zero); // Pulled past an edge: the content springs back; a fling would only push it.
+                return;
+            }
+
+            // Source: AOSP ScrollView.java, flingWithNestedDispatch: a fling into the edge the content is stretched past
+            // stretches it further (EdgeEffect.onAbsorb); one away from it lets the stretch go and moves the content.
+            Vector2 into = new(
+                _pull.X != 0 && MathF.Sign(velocityX) == MathF.Sign(_pull.X) ? velocityX : 0,
+                _pull.Y != 0 && MathF.Sign(velocityY) == MathF.Sign(_pull.Y) ? velocityY : 0);
+            ReleasePull(into);
+            if (into != Vector2.Zero)
+                return;
         }
 
-        AdjustTouchDelta(ref velocityX, ref velocityY);
         if (velocityX != 0 && !CanScroll(vertical: false, velocityX > 0))
             velocityX = 0;
         if (velocityY != 0 && !CanScroll(vertical: true, velocityY > 0))

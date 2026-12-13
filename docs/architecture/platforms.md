@@ -537,7 +537,7 @@ Members with default implementations let a platform be brought up without them. 
 | `PrimaryModifier` | Control | none (each platform states its own) |
 | `OpensContextMenuOnRelease` | false | all but Windows |
 | `WheelScrollProfile` | `ScrollProfile.Default` | none |
-| `TouchOverscroll` | `None`: content stops at the edge | all but iOS |
+| `TouchOverscroll` | `None`: content stops at the edge | all but iOS (`Bounce`) and Android 12 and later (`Stretch`) |
 | `Appearance`, `ObserveAppearance` | light, no accent; never changes | none |
 | `ObserveQuitRequests` | nothing | Linux, iOS, Android, the web |
 | `RunsWithoutWindows`, `HasDock`, `SetShowsInDock`, `ObserveReopenRequests` | false; nothing | all but macOS |

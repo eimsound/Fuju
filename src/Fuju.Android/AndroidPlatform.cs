@@ -345,6 +345,10 @@ public sealed partial class AndroidPlatform : IPlatform, IPlatformUriLauncher, I
     public ScrollProfile WheelScrollProfile => ScrollProfile.Windows;
 
     /// <inheritdoc/>
+    /// <remarks>Android 12 and later stretch what is pulled past an edge; before them, Fuju's content stops at the edge.</remarks>
+    public TouchOverscroll TouchOverscroll => OperatingSystem.IsAndroidVersionAtLeast(31) ? TouchOverscroll.Stretch : TouchOverscroll.None;
+
+    /// <inheritdoc/>
     public SystemAppearance Appearance => ReadAppearance();
 
     /// <inheritdoc/>

@@ -215,8 +215,8 @@ least as thick as the group, which is centred in a thicker line as in a row. Tes
 ### ScrollView
 
 `Scroller` (`src/Fuju/Layout/Scroller.cs`) is the base of `ScrollViewNode` and `ListNode`: it owns the offset, viewport and
-content size as tracked state, clips its content and is focusable. The offset is clamped to the content; there is no
-overscroll.
+content size as tracked state, clips its content and is focusable. The offset is clamped to the content; only a
+finger's pull past an edge shows the content beyond it, where the platform shows one (see Touch below).
 
 - `ScrollViewNode` measures its content unbounded along the scrolling axes and takes the content size clamped to its own
   constraints, so it scrolls only where its size is limited. Its padding scrolls with the content.
@@ -238,10 +238,14 @@ overscroll.
   speed, it flings. A pointer tracker that prevents touch scrolling (`.Draggable` without an axis, an expanded scroll
   bar) keeps the drag; one with an axis keeps a finger only along it, and one that lifts only held fingers (a drag
   source, `DragPointers.HeldTouch`) keeps a finger held still for the long-press time first. The thin indicator a
-  finger sees is not interactive: a finger on it pans. Where the platform bounces (`IPlatform.TouchOverscroll`, iOS;
-  `Scroller.Overscroll.cs`), a finger that drags overflowing content past an edge pulls it there with growing
-  resistance, and a fling that reaches an edge carries on past it; a spring takes it back. The offset stays at the edge:
-  the pull only moves what is painted and hit. Tests: `tests/Fuju.Tests/Layout/TouchScrollTests.cs`.
+  finger sees is not interactive: a finger on it pans. Where the platform shows a pull past an edge
+  (`IPlatform.TouchOverscroll`; `Scroller.Overscroll.cs`), a finger that drags overflowing content past an edge pulls
+  it there, and a fling that reaches an edge carries on past it; a spring takes it back. On iOS the pull moves the
+  content, with growing resistance. On Android 12 and later it stretches the content along the drag from the edge it is
+  pulled past, by at most about three hundredths, with the intensity, spring and fling absorption of Android's
+  `EdgeEffect`; the content is painted unstretched and shown stretched, so it replays as the stretch changes. The offset
+  stays at the edge: the pull only moves or stretches what is painted and hit. Tests:
+  `tests/Fuju.Tests/Layout/TouchScrollTests.cs`.
 - **Pinch** (`src/Fuju/Input/Pinch.cs`, installed by the first `.OnPinch` or zooming scroll view). A second finger
   that lands while the first is down makes a pinch for the nearest node around both that takes one (`.OnPinch`, a
   `ScrollViewNode` whose zoom is enabled, which zooms about the point between the fingers and pans as it moves); the

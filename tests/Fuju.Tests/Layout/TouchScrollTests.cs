@@ -1,3 +1,4 @@
+using Fuju.Graphics;
 using Fuju.Testing;
 using Fuju.Platform;
 using Fuju.Tests.Fakes;
@@ -195,6 +196,54 @@ public sealed class TouchScrollTests
         Assert.IsLessThan(0f, furthest, "A fling that reaches the end carries the content past it.");
         Assert.AreEqual(200, scroll.ScrollOffset.Y, 0.01f);
         Assert.AreEqual(default, scroll.OverscrollShift);
+        Assert.IsFalse(scroll.IsScrollAnimating);
+    }
+
+    [TestMethod]
+    public void WhereThePlatformStretchesAFingerStretchesTheContentFromTheEdgeItPullsAndAFlingStretchesTheOtherEndAndBothSpringBack()
+    {
+        ScrollViewNode scroll = null!;
+        var rows = new Node[10];
+        using var ui = Harness.Open(() =>
+        {
+            for (int i = 0; i < rows.Length; i++)
+                rows[i] = Stack().Width(200).Height(40);
+            return scroll = ScrollView(Column(rows)).Height(200);
+        }, width: 200, height: 200);
+        ui.Platform.TouchOverscroll = TouchOverscroll.Stretch;
+
+        TouchDown(ui.Window, 100, 50);
+        TouchMove(ui.Window, 100, 150);
+        AffineTransform pulled = scroll.OverscrollMap;
+        Assert.AreEqual(0, scroll.ScrollOffset.Y, "The offset stays at the edge.");
+        Assert.AreEqual(default, scroll.OverscrollShift, "Stretched, not moved.");
+        Assert.IsTrue(pulled.M22 is > 1.01f and < 1.033f, $"Stretched by a few hundredths at most: {pulled.M22}.");
+        Assert.AreEqual(1, pulled.M11, "Along the drag only.");
+        Assert.AreEqual(0, pulled.OffsetY, 0.001f, "From the top, the edge pulled past.");
+        Assert.AreSame(rows[3], ui.Host.HitTest(new Point(100, 162)), "What is under the finger is what is drawn there, stretched.");
+        TouchUp(ui.Window, 100, 150);
+        ui.Window.Wait(TimeSpan.FromSeconds(1));
+        Assert.IsFalse(scroll.IsOverscrolled, "Released, it springs back.");
+        Assert.AreSame(rows[4], ui.Host.HitTest(new Point(100, 162)));
+
+        TouchDown(ui.Window, 100, 180);
+        TouchMove(ui.Window, 100, 150);
+        ui.Window.Frame();
+        TouchMove(ui.Window, 100, 100);
+        ui.Window.Frame();
+        TouchUp(ui.Window, 100, 50);
+        AffineTransform furthest = AffineTransform.Identity;
+        for (int i = 0; i < 60; i++)
+        {
+            ui.Window.Frame();
+            if (scroll.OverscrollMap.M22 > furthest.M22)
+                furthest = scroll.OverscrollMap;
+        }
+
+        Assert.IsGreaterThan(1.005f, furthest.M22, "A fling that reaches the end stretches the content.");
+        Assert.AreEqual(200, furthest.Map(new Point(0, 200)).Y, 0.001f, "From the bottom, the edge it reached.");
+        Assert.AreEqual(200, scroll.ScrollOffset.Y, 0.01f);
+        Assert.IsFalse(scroll.IsOverscrolled);
         Assert.IsFalse(scroll.IsScrollAnimating);
     }
 

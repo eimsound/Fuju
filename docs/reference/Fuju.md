@@ -152,7 +152,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`ScrollBarThumb`](#scrollbarthumb) | The draggable part of a `Fuju.ScrollBar`. |
 | [`ScrollViewNode`](#scrollviewnode) | A scrolling container: shows its content through a viewport, clipped to its bounds, and scrolls it vertically, horizontally or both. Created with `UI.ScrollView(content)`. |
 | [`ScrollZoomMode`](#scrollzoommode) | Whether a `Fuju.ScrollViewNode` lets the user zoom its content in and out. |
-| [`Scroller`](#scroller) | The base of scrolling containers: `Fuju.ScrollViewNode`, the lazy list (`Fuju.ListNode`), and a node of your own that shows content it places or draws itself, such as a text editor's lines. It owns the scroll offset and extents, reacts to the wheel, the trackpad, fingers and the keyboard, glides, bounces where the system does, and shows scroll bars. |
+| [`Scroller`](#scroller) | The base of scrolling containers: `Fuju.ScrollViewNode`, the lazy list (`Fuju.ListNode`), and a node of your own that shows content it places or draws itself, such as a text editor's lines. It owns the scroll offset and extents, reacts to the wheel, the trackpad, fingers and the keyboard, glides, and shows scroll bars. Where the system bounces or stretches content a finger pulls past an edge, the scroll view and the lazy list show it. |
 | [`SelectableBehaviour`](#selectablebehaviour) | What a selectable node is, for accessibility and tests: whether it is selected and how to select it. Attached by `.Selectable(...)`, kept in the node's interaction data (`Interaction.Semantics`). |
 | [`SelectionArea`](#selectionarea) | A part of the tree with one text selection across all the text in it (`.SelectionArea()`), or a text node that is a selection of its own (`.Selectable()`): what code and tests use to read, change and copy the selection. |
 | [`SelectionAreaMode`](#selectionareamode) | How a selection area (`.SelectionArea(mode)`) stands to an area around it. |
@@ -3636,7 +3636,7 @@ Whether a `Fuju.ScrollViewNode` lets the user zoom its content in and out.
 
 `abstract class Scroller : Node, IAnimator`
 
-The base of scrolling containers: `Fuju.ScrollViewNode`, the lazy list (`Fuju.ListNode`), and a node of your own that shows content it places or draws itself, such as a text editor's lines. It owns the scroll offset and extents, reacts to the wheel, the trackpad, fingers and the keyboard, glides, bounces where the system does, and shows scroll bars.
+The base of scrolling containers: `Fuju.ScrollViewNode`, the lazy list (`Fuju.ListNode`), and a node of your own that shows content it places or draws itself, such as a text editor's lines. It owns the scroll offset and extents, reacts to the wheel, the trackpad, fingers and the keyboard, glides, and shows scroll bars. Where the system bounces or stretches content a finger pulls past an edge, the scroll view and the lazy list show it.
 
 **Constructors**
 

@@ -39,7 +39,7 @@ internal interface ITouchScrollable
 
     /// <summary>
     /// Whether a drag by this much (in content terms) pulls the content past an edge it is at, where the platform
-    /// bounces (<see cref="IPlatform.TouchOverscroll"/>).
+    /// bounces or stretches it (<see cref="IPlatform.TouchOverscroll"/>).
     /// </summary>
     bool CanOverscrollTouch(float scrollDx, float scrollDy) => false;
 
@@ -170,7 +170,8 @@ internal sealed class TouchScroll : TouchScrollRouting
             }
         }
 
-        // At an edge, a scroller that bounces along the drag is pulled past it rather than another panned across it.
+        // At an edge, a scroller that bounces or stretches along the drag is pulled past it rather than another panned
+        // across it.
         return overscroll ?? fallback;
     }
 

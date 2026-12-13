@@ -153,8 +153,9 @@ composition (`AnEditorOnThePublicLayoutMovesEditsAndPaintsWrappedTextOfBothDirec
 
 `Scroller` (`src/Fuju/Layout/Scroller*.cs`) is public to subclass: `ScrollViewNode` and the lazy list are two, and an
 editor's view of a long document is another. The base owns the input and the look of scrolling: the wheel and its
-glide, the trackpad and its latching, fingers, flings and the bounce where the system bounces, the keys, the bars and
-the window's bar setting, the accessibility tree's scroll position. The subclass owns where its content is.
+glide, the trackpad and its latching, fingers and flings, the keys, the bars and the window's bar setting, the
+accessibility tree's scroll position. The subclass owns where its content is; a pull past an edge, which the scroll
+view and the lazy list show as the system's bounce or stretch, does not show in a subclass of one's own.
 
 - **Positions are the subclass's.** Every movement reaches it as an amount (`ScrollByCore`: a notch's glide step, a
   trackpad's delta, a finger, an arrow key) or as an offset (`ScrollToCore`: a thumb, `Home`, `End`, `ScrollTo`). A

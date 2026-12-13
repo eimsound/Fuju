@@ -189,4 +189,11 @@ public enum TouchOverscroll : byte
     /// that reaches the edge carries on past it and springs back. As on iOS.
     /// </summary>
     Bounce,
+
+    /// <summary>
+    /// The content stretches along the drag from the edge it is pulled past, more slowly the further the finger goes,
+    /// and springs back when the finger lifts; a fling that reaches the edge stretches it and springs back. As on
+    /// Android 12 and later.
+    /// </summary>
+    Stretch,
 }

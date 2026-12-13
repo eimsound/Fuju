@@ -1022,8 +1022,9 @@ public interface IPlatform
 
     /// <summary>
     /// What a scrolling container shows when a finger drags or flings its content past an edge: nothing, the default, or
-    /// the bounce of iOS (<see cref="Fuju.Platform.TouchOverscroll.Bounce"/>). Only content that overflows its container
-    /// along the drag bounces.
+    /// the bounce of iOS (<see cref="Fuju.Platform.TouchOverscroll.Bounce"/>) or the stretch of Android
+    /// (<see cref="Fuju.Platform.TouchOverscroll.Stretch"/>). Only content that overflows its container along the drag
+    /// is pulled past its edge.
     /// </summary>
     TouchOverscroll TouchOverscroll => TouchOverscroll.None;
 

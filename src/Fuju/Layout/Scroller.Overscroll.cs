@@ -5,10 +5,12 @@ using Fuju.Platform;
 
 namespace Fuju;
 
-// A finger's drag past an edge, where the platform bounces (IPlatform.TouchOverscroll): the offset stays at the edge and
-// the content is shown moved past it, by a pull the finger makes ever harder to lengthen, which a spring takes back to
-// nothing once the finger lifts. A fling that reaches an edge hands its speed to the same spring. Only the finger's
-// pan (TouchScroll) pulls; a pinch's pan, the wheel and code scroll to the edge and stop there.
+// A finger's drag past an edge, where the platform shows one (IPlatform.TouchOverscroll): the offset stays at the edge
+// and the finger pulls the content past it, which a spring takes back to nothing once the finger lifts. A fling that
+// reaches an edge hands its speed to the same spring. Only the finger's pan (TouchScroll) pulls; a pinch's pan, the
+// wheel and code scroll to the edge and stop there. Where the platform bounces, the content is shown moved by the pull,
+// which the finger makes ever harder to lengthen; where it stretches, the content is shown stretched along the axis
+// from the edge it is pulled past, as Android's EdgeEffect stretches it.
 public abstract partial class Scroller
 {
     // Ours: the resistance, shown = (1 − 1 / (pull · 0.55 / extent + 1)) · extent: half the extent's pull shows as a
@@ -22,24 +24,78 @@ public abstract partial class Scroller
     private const float RestPull = 0.5f;
     private const float RestSpeed = 5f;
 
+    // Source: AOSP EdgeEffect.java (android14-release), NATURAL_FREQUENCY and DAMPING_RATIO: the stretch's spring, just
+    // short of critically damped.
+    private const float StretchFrequency = 24.657f;
+    private const float StretchDamping = 0.98f;
+
+    // Source: EdgeEffect.java, ON_ABSORB_VELOCITY_ADJUSTMENT: a fling that meets the edge starts the spring at 13 times
+    // its speed.
+    private const float AbsorbFactor = 13f;
+
+    // Source: EdgeEffect.java, LINEAR_STRETCH_INTENSITY, EXP_STRETCH_INTENSITY and SCROLL_DIST_AFFECTED_BY_EXP_STRETCH
+    // (dampStretchVector): how much a pull of a fraction of the extent stretches.
+    private const float LinearStretch = 0.016f;
+    private const float ExpStretch = 0.016f;
+    private const float ExpStretchDistance = 0.33f;
+
+    // Source: EdgeEffect.java, LINEAR_VELOCITY_TAKE_OVER and LINEAR_DISTANCE_TAKE_OVER: within 8 device pixels of the
+    // edge and slower than 200 a second on its way back, the spring goes the rest of the way at that speed.
+    private const float LinearSpeed = 200f;
+    private const float LinearDistance = 8f;
+
+    // Source: EdgeEffect.java, VELOCITY_THRESHOLD and VALUE_THRESHOLD, in device pixels: the stretch's spring at rest.
+    private const float StretchRestSpeed = 0.01f;
+    private const float StretchRestPull = 0.001f;
+
     private Vector2 _pull; // Past the edges, before the resistance, in content terms: negative past the start.
     private Vector2 _bounceFrom;
     private Vector2 _bounceVelocity;
     private long _bounceTicks;
     private bool _bouncing;
+    private Vector2 _stretchSide; // The edges a stretch springs back to: −1 the start, 1 the end, 0 none.
+    private Vector2 _stretch; // How much more than its size the content is shown, along each axis: negative past the start.
 
-    /// <summary>How far the content is shown moved by a pull past an edge, in the container's coordinates.</summary>
+    /// <summary>How far the content is shown moved by a pull past an edge, in the container's coordinates, where it bounces.</summary>
     internal Point OverscrollShift { get; private set; }
+
+    /// <summary>Whether a pull past an edge shows: the content is moved or stretched (<see cref="OverscrollMap"/>).</summary>
+    internal bool IsOverscrolled => OverscrollShift != default || _stretch != Vector2.Zero;
+
+    /// <summary>
+    /// Where a pull past an edge shows the content, in the container's coordinates: moved where it bounces, stretched from
+    /// the edge it is pulled past where it stretches.
+    /// </summary>
+    internal AffineTransform OverscrollMap
+    {
+        get
+        {
+            if (_stretch == Vector2.Zero)
+                return AffineTransform.CreateTranslation(OverscrollShift.X, OverscrollShift.Y);
+            // Source: AOSP hwui StretchEffect.h, makeLinearStretch: a scale of 1 + |stretch| along each axis, about the
+            // start where the content is pulled past it and the end where it is pulled past that.
+            Point origin = ViewportOrigin;
+            Size viewport = _viewport;
+            float x = (_stretch.X < 0) != IsRightToLeft ? origin.X : origin.X + viewport.Width;
+            float y = _stretch.Y < 0 ? origin.Y : origin.Y + viewport.Height;
+            return AffineTransform.CreateScale(1 + MathF.Abs(_stretch.X), 1 + MathF.Abs(_stretch.Y), new Point(x, y));
+        }
+    }
+
+    /// <summary>Where the viewport starts in the container's coordinates: the edges a stretch is anchored at.</summary>
+    private protected virtual Point ViewportOrigin => default;
 
     /// <summary>Whether the content is pulled past its start: what pins to the start moves with it.</summary>
     internal bool PulledPastStart => _pull.X < 0 || _pull.Y < 0;
 
-    private bool BouncesOnTouch => Host is { } host && host.Platform.TouchOverscroll == TouchOverscroll.Bounce;
+    private TouchOverscroll OverscrollMode => Host is { } host ? host.Platform.TouchOverscroll : TouchOverscroll.None;
+
+    private bool OverscrollsOnTouch => OverscrollMode != TouchOverscroll.None;
 
     /// <summary>Whether a finger's drag by this much (in content terms) pulls the content past an edge it is at.</summary>
     private bool CanOverscrollTouch(float scrollDx, float scrollDy)
     {
-        if (!BouncesOnTouch)
+        if (!OverscrollsOnTouch)
             return false;
         // Along the drag's own axis only: a sideways swipe does not pull a list down.
         bool vertical = MathF.Abs(scrollDy) >= MathF.Abs(scrollDx);
@@ -60,10 +116,19 @@ public abstract partial class Scroller
         float sy = PanAxis(ref _pull.Y, dy);
         Point before = _offset;
         Apply(sx, sy);
-        if (BouncesOnTouch)
+        TouchOverscroll overscroll = OverscrollMode;
+        if (overscroll != TouchOverscroll.None)
         {
             _pull.X += Beyond(sx, _offset.X - before.X, vertical: false);
             _pull.Y += Beyond(sy, _offset.Y - before.Y, vertical: true);
+            if (overscroll == TouchOverscroll.Stretch)
+            {
+                // Source: EdgeEffect.java, onPull: a pull of the whole extent stretches the most ("Don't allow stretch
+                // beyond 1"), and the finger going back takes from it at once.
+                float width = MathF.Max(1, _viewport.Width);
+                float height = MathF.Max(1, _viewport.Height);
+                _pull = new Vector2(Math.Clamp(_pull.X, -width, width), Math.Clamp(_pull.Y, -height, height));
+            }
         }
 
         ShowPull();
@@ -103,6 +168,13 @@ public abstract partial class Scroller
             return;
         }
 
+        if (OverscrollMode == TouchOverscroll.Stretch)
+        {
+            // Source: EdgeEffect.java, onAbsorb: a fling that meets the edge starts the spring at its speed times 13.
+            velocity *= AbsorbFactor;
+            _stretchSide = new Vector2(SideOf(_pull.X, velocity.X), SideOf(_pull.Y, velocity.Y));
+        }
+
         _bounceFrom = _pull;
         _bounceVelocity = velocity;
         _bounceTicks = clock.Now.Ticks;
@@ -119,6 +191,9 @@ public abstract partial class Scroller
             EndPull();
             return false;
         }
+
+        if (OverscrollMode == TouchOverscroll.Stretch)
+            return AdvanceStretch(now);
 
         // x(t) = (x₀ + (v₀ + ωx₀)t)·e^(−ωt): critically damped, so a pull returns without crossing the edge.
         float t = MathF.Max(0, (now.Ticks - _bounceTicks) / (float)TimeSpan.TicksPerSecond);
@@ -137,6 +212,92 @@ public abstract partial class Scroller
         return true;
     }
 
+    private static float SideOf(float pull, float velocity) => pull != 0 ? MathF.Sign(pull) : MathF.Sign(velocity);
+
+    /// <summary>Moves the stretch's spring on to a time, as EdgeEffect.updateSpring does; false once the stretch is gone.</summary>
+    private bool AdvanceStretch(TimeSpan now)
+    {
+        float dt = (now.Ticks - _bounceTicks) / (float)TimeSpan.TicksPerSecond;
+        if (dt < 0.001f)
+            return true; // Source: EdgeEffect.java, updateSpring: "Must have at least 1 ms difference".
+        _bounceTicks = now.Ticks;
+        float pixel = Host is { Scale: > 0 } host ? 1 / host.Scale : 1;
+        bool x = StepStretch(ref _pull.X, ref _bounceVelocity.X, _stretchSide.X, _viewport.Width, dt, pixel);
+        bool y = StepStretch(ref _pull.Y, ref _bounceVelocity.Y, _stretchSide.Y, _viewport.Height, dt, pixel);
+        if (!x && !y)
+        {
+            EndPull();
+            return false;
+        }
+
+        ShowPull();
+        return true;
+    }
+
+    /// <summary>
+    /// One step of the stretch's spring along an axis, from EdgeEffect.updateSpring: the pull past the edge on
+    /// <paramref name="side"/> and its speed, in content terms; false once both are nothing.
+    /// </summary>
+    private static bool StepStretch(ref float pull, ref float velocity, float side, float extent, float dt, float pixel)
+    {
+        if (side == 0)
+        {
+            pull = 0;
+            velocity = 0;
+            return false;
+        }
+
+        // The distance past the edge, which the spring takes to nothing, and its speed: positive away from the edge.
+        double d = side * pull;
+        double v = side * velocity;
+        double linearSpeed = LinearSpeed * pixel;
+        if (Math.Abs(v) <= linearSpeed && Math.Abs(d) < LinearDistance * pixel && Math.Sign(v) == -Math.Sign(d))
+        {
+            // Close, and on its way back: the rest of the way at a steady speed, not the spring's slowing one.
+            v = Math.Sign(v) * linearSpeed;
+            double next = d + (v * dt);
+            if (Math.Sign(next) != Math.Sign(d))
+            {
+                d = 0;
+                v = 0;
+            }
+            else
+            {
+                d = next;
+            }
+        }
+        else
+        {
+            // Underdamped: x(t) = e^(−ζωt)(x₀·cos ω_d t + (ζωx₀ + v₀)/ω_d · sin ω_d t), ω_d = ω√(1 − ζ²).
+            const double zeta = StretchDamping;
+            const double omega = StretchFrequency;
+            double damped = omega * Math.Sqrt(1 - (zeta * zeta));
+            double cosine = d;
+            double sine = ((zeta * omega * d) + v) / damped;
+            double decay = Math.Exp(-zeta * omega * dt);
+            double c = Math.Cos(damped * dt);
+            double s = Math.Sin(damped * dt);
+            d = decay * ((cosine * c) + (sine * s));
+            v = (d * -omega * zeta) + (decay * ((-damped * cosine * s) + (damped * sine * c)));
+            if (d > MathF.Max(1, extent))
+            {
+                d = MathF.Max(1, extent);
+                v = 0;
+            }
+
+            // Never stretched the other way: a spring that passes the edge, or comes to rest on it, is done.
+            if (d < 0 || (Math.Abs(v) < StretchRestSpeed * pixel && d < StretchRestPull * pixel))
+            {
+                d = 0;
+                v = 0;
+            }
+        }
+
+        pull = (float)(side * d);
+        velocity = (float)(side * v);
+        return d != 0 || v != 0;
+    }
+
     private void EndPull()
     {
         _bouncing = false;
@@ -147,6 +308,23 @@ public abstract partial class Scroller
     private void ShowPull()
     {
         Size viewport = _viewport;
+        if (OverscrollMode == TouchOverscroll.Stretch)
+        {
+            Vector2 stretch = new(Stretch(_pull.X, viewport.Width), Stretch(_pull.Y, viewport.Height));
+            if (stretch == _stretch && OverscrollShift == default)
+                return;
+            _stretch = stretch;
+            OverscrollShift = default;
+            InvalidatePaint();
+            return;
+        }
+
+        if (_stretch != Vector2.Zero)
+        {
+            _stretch = Vector2.Zero;
+            InvalidatePaint();
+        }
+
         float x = Resist(_pull.X, viewport.Width);
         float y = Resist(_pull.Y, viewport.Height);
         float step = Host is { Scale: > 0 } host ? 1 / host.Scale : 1;
@@ -158,6 +336,17 @@ public abstract partial class Scroller
         InvalidatePaint();
     }
 
+    /// <summary>How much more than its size a pull stretches the content: EdgeEffect.dampStretchVector of the pull's fraction of the extent.</summary>
+    private static float Stretch(float pull, float extent)
+    {
+        if (pull == 0)
+            return 0;
+        float distance = MathF.Min(1, MathF.Abs(pull) / MathF.Max(1, extent));
+        float linear = LinearStretch * distance;
+        float exponential = ExpStretch * (1 - MathF.Exp(-distance * MathF.E / ExpStretchDistance));
+        return MathF.CopySign(linear + exponential, pull);
+    }
+
     private static float Resist(float pull, float extent)
     {
         if (pull == 0)
@@ -167,10 +356,20 @@ public abstract partial class Scroller
         return MathF.CopySign(shown, pull);
     }
 
-    /// <summary>Moves what paints into the pull's shift; undo with <see cref="PaintContext.PopTransform"/>.</summary>
+    /// <summary>Shows what paints where the pull puts it (<see cref="OverscrollMap"/>); undo with <see cref="PaintContext.PopTransform"/>.</summary>
     private protected PaintContext.TransformState PushOverscroll(PaintContext context)
     {
+        if (_stretch != Vector2.Zero)
+            return context.PushTransform(AffineTransform.Identity, OverscrollMap); // Painted as it is, so that it replays stretched.
         Point shift = OverscrollShift;
         return context.PushTransform(shift.X, shift.Y, 1, 0, 0);
+    }
+
+    /// <summary>Where a point of the container's coordinates is in what the pull moved or stretched.</summary>
+    private protected Point FromOverscroll(float x, float y)
+    {
+        if (_stretch == Vector2.Zero)
+            return new Point(x - OverscrollShift.X, y - OverscrollShift.Y);
+        return OverscrollMap.TryInvert(out AffineTransform inverse) ? inverse.Map(new Point(x, y)) : new Point(x, y);
     }
 }
