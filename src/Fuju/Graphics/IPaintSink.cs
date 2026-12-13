@@ -322,6 +322,15 @@ public enum PaintBrushKind : byte
 
     /// <summary>A radial gradient mapped by an affine matrix from the unit circle into path units (<c>userSpaceOnUse</c>, pad spread).</summary>
     RadialGradient,
+
+    /// <summary>
+    /// A radial gradient with a focal circle (SVG's <c>fx</c>, <c>fy</c> and <c>fr</c>, Lottie's highlight): see
+    /// <see cref="PaintBrush.FocalRadialGradient(Point, float, Point, float, ReadOnlySpan{GradientStop}, float)"/>.
+    /// </summary>
+    FocalRadialGradient,
+
+    /// <summary>A sweep (conic) gradient: see <see cref="PaintBrush.SweepGradient(Point, float, float, ReadOnlySpan{GradientStop}, float)"/>.</summary>
+    SweepGradient,
 }
 
 /// <summary>Describes how a <see cref="PaintPath"/> is filled or stroked.</summary>
@@ -340,7 +349,11 @@ public readonly ref struct PaintBrush
         StrokeJoin strokeJoin,
         StrokeCap strokeCap,
         float miterLimit,
-        DashPattern? dash = null)
+        DashPattern? dash = null,
+        Point focalPoint = default,
+        float focalRadius = 0,
+        float startAngle = 0,
+        float endAngle = 0)
     {
         Kind = kind;
         Color = color;
@@ -355,6 +368,10 @@ public readonly ref struct PaintBrush
         StrokeCap = strokeCap;
         MiterLimit = miterLimit;
         Dash = dash is { IsSolid: true } ? null : dash;
+        FocalPoint = focalPoint;
+        FocalRadius = focalRadius;
+        StartAngle = startAngle;
+        EndAngle = endAngle;
     }
 
     internal static PaintBrush SolidFill(Color color, float opacity = 1f) =>
@@ -417,15 +434,109 @@ public readonly ref struct PaintBrush
     /// <exception cref="ArgumentOutOfRangeException">The transform or the opacity is not finite.</exception>
     public static PaintBrush RadialGradient(AffineTransform transform, ReadOnlySpan<GradientStop> stops, float opacity = 1)
     {
-        CheckFinite(transform.M11, nameof(transform));
-        CheckFinite(transform.M12, nameof(transform));
-        CheckFinite(transform.M21, nameof(transform));
-        CheckFinite(transform.M22, nameof(transform));
-        CheckFinite(transform.OffsetX, nameof(transform));
-        CheckFinite(transform.OffsetY, nameof(transform));
+        CheckTransform(transform);
         CheckStops(stops);
         return new(PaintBrushKind.RadialGradient, default, Opacity01(opacity), stops, default, default, transform,
             isStroke: false, 0, default, default, 0);
+    }
+
+    /// <summary>
+    /// A fill with a radial gradient that has a focal circle (a two-point conical gradient: SVG's <c>fx</c>, <c>fy</c> and
+    /// <c>fr</c>, Lottie's highlight), in path units (pad spread); see <see cref="LinearGradient"/>. Offset 0 is the focal
+    /// circle and offset 1 the circle of <paramref name="center"/> and <paramref name="radius"/>; the colour at a point is the
+    /// one of the largest offset whose circle (between those two, with a radius that is not negative) passes through it, and a
+    /// point no such circle reaches, which is possible when the focal circle is not inside the other, is not painted.
+    /// </summary>
+    /// <param name="center">The centre of the circle at offset 1.</param>
+    /// <param name="radius">The radius of the circle at offset 1; positive.</param>
+    /// <param name="focus">The centre of the focal circle, at offset 0.</param>
+    /// <param name="focusRadius">The radius of the focal circle; not negative.</param>
+    /// <param name="stops">The colour stops, at least one, in order of offset.</param>
+    /// <param name="opacity">An opacity the whole gradient is multiplied by, from 0 to 1.</param>
+    /// <exception cref="ArgumentException">There are no stops, or they are out of order.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A point or the opacity is not finite, the radius is not positive, or the focal radius is negative.</exception>
+    public static PaintBrush FocalRadialGradient(Point center, float radius, Point focus, float focusRadius,
+        ReadOnlySpan<GradientStop> stops, float opacity = 1)
+    {
+        if (!float.IsFinite(radius) || !(radius > 0))
+            throw new ArgumentOutOfRangeException(nameof(radius), "A radial gradient's radius must be positive and finite.");
+        CheckFinite(center.X, nameof(center));
+        CheckFinite(center.Y, nameof(center));
+        CheckFinite(focus.X, nameof(focus));
+        CheckFinite(focus.Y, nameof(focus));
+        return FocalRadialGradient(new AffineTransform(radius, 0, 0, radius, center.X, center.Y),
+            new Point((focus.X - center.X) / radius, (focus.Y - center.Y) / radius), focusRadius / radius, stops, opacity);
+    }
+
+    /// <summary>
+    /// A fill with a focal radial gradient (see
+    /// <see cref="FocalRadialGradient(Point, float, Point, float, ReadOnlySpan{GradientStop}, float)"/>) whose unit circle
+    /// (the circle at offset 1) <paramref name="transform"/> maps into path units, as for
+    /// <see cref="RadialGradient(AffineTransform, ReadOnlySpan{GradientStop}, float)"/>: an elliptical or skewed gradient.
+    /// </summary>
+    /// <param name="transform">The map from the unit circle to path units (SVG <c>gradientTransform</c>).</param>
+    /// <param name="focus">The centre of the focal circle, at offset 0, in the unit circle's space.</param>
+    /// <param name="focusRadius">The radius of the focal circle, in the unit circle's space; not negative.</param>
+    /// <param name="stops">The colour stops, at least one, in order of offset.</param>
+    /// <param name="opacity">An opacity the whole gradient is multiplied by, from 0 to 1.</param>
+    /// <exception cref="ArgumentException">There are no stops, or they are out of order.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The transform, the focus or the opacity is not finite, or the focal radius is negative.</exception>
+    public static PaintBrush FocalRadialGradient(AffineTransform transform, Point focus, float focusRadius,
+        ReadOnlySpan<GradientStop> stops, float opacity = 1)
+    {
+        CheckTransform(transform);
+        CheckFinite(focus.X, nameof(focus));
+        CheckFinite(focus.Y, nameof(focus));
+        if (!float.IsFinite(focusRadius) || focusRadius < 0)
+            throw new ArgumentOutOfRangeException(nameof(focusRadius), "A focal radius must be finite and not negative.");
+        CheckStops(stops);
+        return new(PaintBrushKind.FocalRadialGradient, default, Opacity01(opacity), stops, default, default, transform,
+            isStroke: false, 0, default, default, 0, focalPoint: focus, focalRadius: focusRadius);
+    }
+
+    /// <summary>
+    /// A fill with a sweep (conic) gradient in path units (pad spread); see <see cref="LinearGradient"/>. The colour depends on
+    /// the angle round <paramref name="center"/>, measured in degrees clockwise from the positive x axis (with y down, 90 is
+    /// straight down), from 0 up to 360: offset 0 at <paramref name="startAngle"/> and offset 1 at <paramref name="endAngle"/>,
+    /// the first and last stops' colours outside them.
+    /// </summary>
+    /// <param name="center">The point the angles are measured round.</param>
+    /// <param name="startAngle">The angle of offset 0, in degrees.</param>
+    /// <param name="endAngle">The angle of offset 1, in degrees; not equal to <paramref name="startAngle"/>.</param>
+    /// <param name="stops">The colour stops, at least one, in order of offset.</param>
+    /// <param name="opacity">An opacity the whole gradient is multiplied by, from 0 to 1.</param>
+    /// <exception cref="ArgumentException">There are no stops, or they are out of order.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The centre, an angle or the opacity is not finite, or the angles are equal.</exception>
+    public static PaintBrush SweepGradient(Point center, float startAngle, float endAngle, ReadOnlySpan<GradientStop> stops, float opacity = 1)
+    {
+        CheckFinite(center.X, nameof(center));
+        CheckFinite(center.Y, nameof(center));
+        return SweepGradient(new AffineTransform(1, 0, 0, 1, center.X, center.Y), startAngle, endAngle, stops, opacity);
+    }
+
+    /// <summary>
+    /// A fill with a sweep gradient (see <see cref="SweepGradient(Point, float, float, ReadOnlySpan{GradientStop}, float)"/>)
+    /// whose angles are measured in the space <paramref name="transform"/> maps into path units, its origin the centre: an
+    /// elliptical or skewed sweep.
+    /// </summary>
+    /// <param name="transform">The map from the space the angles are measured in to path units.</param>
+    /// <param name="startAngle">The angle of offset 0, in degrees.</param>
+    /// <param name="endAngle">The angle of offset 1, in degrees; not equal to <paramref name="startAngle"/>.</param>
+    /// <param name="stops">The colour stops, at least one, in order of offset.</param>
+    /// <param name="opacity">An opacity the whole gradient is multiplied by, from 0 to 1.</param>
+    /// <exception cref="ArgumentException">There are no stops, or they are out of order.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The transform, an angle or the opacity is not finite, or the angles are equal.</exception>
+    public static PaintBrush SweepGradient(AffineTransform transform, float startAngle, float endAngle,
+        ReadOnlySpan<GradientStop> stops, float opacity = 1)
+    {
+        CheckTransform(transform);
+        CheckFinite(startAngle, nameof(startAngle));
+        CheckFinite(endAngle, nameof(endAngle));
+        if (startAngle == endAngle)
+            throw new ArgumentOutOfRangeException(nameof(endAngle), "A sweep gradient's end angle must differ from its start angle.");
+        CheckStops(stops);
+        return new(PaintBrushKind.SweepGradient, default, Opacity01(opacity), stops, default, default, transform,
+            isStroke: false, 0, default, default, 0, startAngle: startAngle, endAngle: endAngle);
     }
 
     /// <summary>This brush's paint laid along a stroke instead of filling the shape.</summary>
@@ -435,13 +546,24 @@ public readonly ref struct PaintBrush
     /// <param name="miterLimit">The miter limit; at least one.</param>
     public PaintBrush Stroked(float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, float miterLimit = 4) =>
         new(Kind, Color, Opacity, Stops, GradientStart, GradientEnd, RadialTransform,
-            isStroke: true, float.IsFinite(width) ? width : 0, join, cap, MathF.Max(1, miterLimit), Dash);
+            isStroke: true, float.IsFinite(width) ? width : 0, join, cap, MathF.Max(1, miterLimit), Dash,
+            FocalPoint, FocalRadius, StartAngle, EndAngle);
 
     /// <summary>This brush with its stroke cut into dashes; it has no effect on a fill.</summary>
     /// <param name="dash">The dashes, in path units, or <see langword="null"/> for a solid stroke.</param>
     public PaintBrush Dashed(DashPattern? dash) =>
         new(Kind, Color, Opacity, Stops, GradientStart, GradientEnd, RadialTransform,
-            IsStroke, StrokeWidth, StrokeJoin, StrokeCap, MiterLimit, dash);
+            IsStroke, StrokeWidth, StrokeJoin, StrokeCap, MiterLimit, dash, FocalPoint, FocalRadius, StartAngle, EndAngle);
+
+    private static void CheckTransform(AffineTransform transform)
+    {
+        CheckFinite(transform.M11, nameof(transform));
+        CheckFinite(transform.M12, nameof(transform));
+        CheckFinite(transform.M21, nameof(transform));
+        CheckFinite(transform.M22, nameof(transform));
+        CheckFinite(transform.OffsetX, nameof(transform));
+        CheckFinite(transform.OffsetY, nameof(transform));
+    }
 
     private static void CheckFinite(float value, string name)
     {
@@ -482,7 +604,26 @@ public readonly ref struct PaintBrush
     public Point GradientEnd { get; }
 
     /// <summary>
-    /// For <see cref="PaintBrushKind.RadialGradient"/>, the map from the gradient's unit circle (centre <c>(0, 0)</c>, at
+    /// For <see cref="PaintBrushKind.FocalRadialGradient"/>, the centre of the focal circle (offset 0) in the unit circle's
+    /// space, the one <see cref="RadialTransform"/> maps to path units.
+    /// </summary>
+    public Point FocalPoint { get; }
+
+    /// <summary>For <see cref="PaintBrushKind.FocalRadialGradient"/>, the radius of the focal circle in the unit circle's space; not negative.</summary>
+    public float FocalRadius { get; }
+
+    /// <summary>
+    /// For <see cref="PaintBrushKind.SweepGradient"/>, the angle of offset 0, in degrees clockwise from the positive x axis of
+    /// the space <see cref="RadialTransform"/> maps to path units (its origin is the centre).
+    /// </summary>
+    public float StartAngle { get; }
+
+    /// <summary>For <see cref="PaintBrushKind.SweepGradient"/>, the angle of offset 1, in degrees, measured as <see cref="StartAngle"/> is.</summary>
+    public float EndAngle { get; }
+
+    /// <summary>
+    /// For <see cref="PaintBrushKind.RadialGradient"/>, <see cref="PaintBrushKind.FocalRadialGradient"/> and
+    /// <see cref="PaintBrushKind.SweepGradient"/>, the map from the gradient's unit circle (centre <c>(0, 0)</c>, at
     /// offset 0; radius 1, at offset 1) to path units: the SVG <c>gradientTransform</c> of a <c>userSpaceOnUse</c> gradient.
     /// </summary>
     public AffineTransform RadialTransform { get; }

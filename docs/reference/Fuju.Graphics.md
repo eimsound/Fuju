@@ -874,28 +874,36 @@ Describes how a `Graphics.PaintPath` is filled or stroked.
 
 **Properties**
 
-- `AffineTransform RadialTransform { get; }`: For `PaintBrushKind.RadialGradient`, the map from the gradient's unit circle (centre `(0, 0)`, at offset 0; radius 1, at offset 1) to path units: the SVG `gradientTransform` of a `userSpaceOnUse` gradient.
+- `AffineTransform RadialTransform { get; }`: For `PaintBrushKind.RadialGradient`, `PaintBrushKind.FocalRadialGradient` and `PaintBrushKind.SweepGradient`, the map from the gradient's unit circle (centre `(0, 0)`, at offset 0; radius 1, at offset 1) to path units: the SVG `gradientTransform` of a `userSpaceOnUse` gradient.
 - `Color Color { get; }`: The colour for a `PaintBrushKind.Solid` brush.
 - `DashPattern? Dash { get; }`: The dashes the stroke is cut into, in path units, when `PaintBrush.IsStroke` is `true`; `null` for a solid stroke.
 - `PaintBrushKind Kind { get; }`: The paint kind.
+- `Point FocalPoint { get; }`: For `PaintBrushKind.FocalRadialGradient`, the centre of the focal circle (offset 0) in the unit circle's space, the one `PaintBrush.RadialTransform` maps to path units.
 - `Point GradientEnd { get; }`: For `PaintBrushKind.LinearGradient`, the end point at offset 1 in path units.
 - `Point GradientStart { get; }`: For `PaintBrushKind.LinearGradient`, the start point at offset 0 in path units.
 - `ReadOnlySpan<GradientStop> Stops { get; }`: The sorted colour stops for a gradient brush; empty for a solid brush.
 - `StrokeCap StrokeCap { get; }`: The end cap style when `PaintBrush.IsStroke` is `true`.
 - `StrokeJoin StrokeJoin { get; }`: The corner join style when `PaintBrush.IsStroke` is `true`.
 - `bool IsStroke { get; }`: `true` to stroke the path; `false` to fill it with `PaintPath.FillRule`.
+- `float EndAngle { get; }`: For `PaintBrushKind.SweepGradient`, the angle of offset 1, in degrees, measured as `PaintBrush.StartAngle` is.
+- `float FocalRadius { get; }`: For `PaintBrushKind.FocalRadialGradient`, the radius of the focal circle in the unit circle's space; not negative.
 - `float MiterLimit { get; }`: The miter limit ratio when `PaintBrush.IsStroke` is `true`.
 - `float Opacity { get; }`: An overall opacity multiplier from 0 to 1 applied to the brush.
+- `float StartAngle { get; }`: For `PaintBrushKind.SweepGradient`, the angle of offset 0, in degrees clockwise from the positive x axis of the space `PaintBrush.RadialTransform` maps to path units (its origin is the centre).
 - `float StrokeWidth { get; }`: The stroke width in path units when `PaintBrush.IsStroke` is `true`.
 
 **Methods**
 
 - `PaintBrush Dashed(DashPattern? dash)`: This brush with its stroke cut into dashes; it has no effect on a fill.
 - `PaintBrush Stroked(float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, float miterLimit = 4f)`: This brush's paint laid along a stroke instead of filling the shape.
+- `static PaintBrush FocalRadialGradient(AffineTransform transform, Point focus, float focusRadius, ReadOnlySpan<GradientStop> stops, float opacity = 1f)`: A fill with a focal radial gradient (see `PaintBrush.FocalRadialGradient`) whose unit circle (the circle at offset 1) `transform` maps into path units, as for `PaintBrush.RadialGradient`: an elliptical or skewed gradient.
+- `static PaintBrush FocalRadialGradient(Point center, float radius, Point focus, float focusRadius, ReadOnlySpan<GradientStop> stops, float opacity = 1f)`: A fill with a radial gradient that has a focal circle (a two-point conical gradient: SVG's `fx`, `fy` and `fr`, Lottie's highlight), in path units (pad spread); see `PaintBrush.LinearGradient`. Offset 0 is the focal circle and offset 1 the circle of `center` and `radius`; the colour at a point is the one of the largest offset whose circle (between those two, with a radius that is not negative) passes through it, and a point no such circle reaches, which is possible when the focal circle is not inside the other, is not painted.
 - `static PaintBrush LinearGradient(Point start, Point end, ReadOnlySpan<GradientStop> stops, float opacity = 1f)`: A fill with a linear gradient in path units (pad spread), for `PaintContext.DrawPath`: what a shape whose gradient changes every frame (an animation's) paints with, since it keeps the stops it is given rather than a copy.
 - `static PaintBrush RadialGradient(AffineTransform transform, ReadOnlySpan<GradientStop> stops, float opacity = 1f)`: A fill with a radial gradient whose unit circle (centre at offset 0, radius 1 at offset 1) `transform` maps into path units (pad spread): an elliptical or skewed gradient, or one whose focus is moved; see `PaintBrush.LinearGradient`.
 - `static PaintBrush RadialGradient(Point center, float radius, ReadOnlySpan<GradientStop> stops, float opacity = 1f)`: A fill with a circular radial gradient in path units (pad spread); see `PaintBrush.LinearGradient`.
 - `static PaintBrush Solid(Color color)`: A fill with one colour.
+- `static PaintBrush SweepGradient(AffineTransform transform, float startAngle, float endAngle, ReadOnlySpan<GradientStop> stops, float opacity = 1f)`: A fill with a sweep gradient (see `PaintBrush.SweepGradient`) whose angles are measured in the space `transform` maps into path units, its origin the centre: an elliptical or skewed sweep.
+- `static PaintBrush SweepGradient(Point center, float startAngle, float endAngle, ReadOnlySpan<GradientStop> stops, float opacity = 1f)`: A fill with a sweep (conic) gradient in path units (pad spread); see `PaintBrush.LinearGradient`. The colour depends on the angle round `center`, measured in degrees clockwise from the positive x axis (with y down, 90 is straight down), from 0 up to 360: offset 0 at `startAngle` and offset 1 at `endAngle`, the first and last stops' colours outside them.
 
 
 ## PaintBrushKind
@@ -906,9 +914,11 @@ The kind of fill or stroke paint carried by a `Graphics.PaintBrush`.
 
 **Fields**
 
+- `FocalRadialGradient = 3`: A radial gradient with a focal circle (SVG's `fx`, `fy` and `fr`, Lottie's highlight): see `PaintBrush.FocalRadialGradient`.
 - `LinearGradient = 1`: A linear gradient in path units (`userSpaceOnUse`, pad spread).
 - `RadialGradient = 2`: A radial gradient mapped by an affine matrix from the unit circle into path units (`userSpaceOnUse`, pad spread).
 - `Solid = 0`: A single solid colour.
+- `SweepGradient = 4`: A sweep (conic) gradient: see `PaintBrush.SweepGradient`.
 
 
 ## PaintContext
@@ -951,7 +961,7 @@ None that is public or protected.
 - `void DrawGlyphs(ShapedLine line, Point baselineOrigin, float fontSize, Color color)`: Draws a shaped line of text.
 - `void DrawImage(Bitmap bitmap, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1f, bool nearest = false)`: Draws a bitmap scaled to a rectangle.
 - `void DrawImage(Bitmap bitmap, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest = false)`: Draws part of a bitmap scaled to a rectangle, multiplied by a tint.
-- `void DrawPath(PathBuilder path, Point origin, float scale, in PaintBrush brush)`: Fills or strokes the shape a builder holds now with a brush: a colour, or a linear or radial gradient in the builder's coordinates, filling the shape or laid along a stroke (`PaintBrush.Stroked`). Nothing is kept from call to call, the stops included, so a shape and a gradient that both change every frame (an animation's) allocate nothing once the paint context's buffers have grown.
+- `void DrawPath(PathBuilder path, Point origin, float scale, in PaintBrush brush)`: Fills or strokes the shape a builder holds now with a brush: a colour, or a linear, radial, focal radial or sweep gradient in the builder's coordinates, filling the shape or laid along a stroke (`PaintBrush.Stroked`). Nothing is kept from call to call, the stops included, so a shape and a gradient that both change every frame (an animation's) allocate nothing once the paint context's buffers have grown.
 - `void DrawShadow(Rect bounds, CornerRadii cornerRadii, in BoxShadow shadow)`: Draws the shadow of a rounded box, as CSS `box-shadow` does.
 - `void DrawUnderline(float x, float y, float width, float thickness, Color color, bool wavy = false)`: Draws a straight or wavy line, such as an underline, a strikethrough or a spelling squiggle.
 - `void DrawVideoTexture(VideoTexture texture, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1f, ImageOrientation orientation = ImageOrientation.Normal)`: Draws the last frame written to a video texture, scaled into a rectangle, optionally rounded, translucent and turned.
@@ -1288,6 +1298,9 @@ One paint of a piece of a colour path (see `Graphics.PathFill`): drawn where the
 - `float D`: A coefficient of a radial gradient's map.
 - `float E`: A coefficient of a radial gradient's map.
 - `float F`: A coefficient of a radial gradient's map.
+- `float G`: The x of a focal radial gradient's focal circle's centre, or a sweep gradient's start angle in radians.
+- `float H`: The y of a focal radial gradient's focal circle's centre, or a sweep gradient's end angle in radians.
+- `float I`: A focal radial gradient's focal radius, not negative.
 - `uint StopCount`: The number of the gradient's stops, at least one.
 - `uint StopStart`: The index of the gradient's first stop in `Scene.PathStops`. Assigned by the scene.
 
@@ -1311,10 +1324,12 @@ What a paint of a `Graphics.PathPiece` draws where the piece fills (see `Graphic
 
 **Fields**
 
+- `FocalRadialGradient = 4`: A radial gradient with a focal circle (a two-point conical gradient: SVG's `fx`, `fy` and `fr`, Lottie's highlight). `PathPaint.A` … `PathPaint.F` map a pixel to `g` as for `PathPaintKind.RadialGradient`, whose end circle is the unit circle at the origin; (`PathPaint.G`, `PathPaint.H`) is the focal circle's centre and `PathPaint.I` its radius, in that space. The stops are at the largest `t` whose circle, centred at `(G, H) · (1 − t)` with radius `I + t · (1 − I)` (not negative), passes through `g`; a pixel no such circle reaches is not painted.
 - `LinearGradient = 1`: A linear gradient: the stops at `t = A·x + B·y + C`.
 - `RadialGradient = 2`: A radial gradient: the stops at `t = |(A·x + C·y + E, B·x + D·y + F)|`.
 - `Shadow = 3`: A drop shadow of the piece in `PathPaint.Color`: its silhouette moved by (`PathPaint.A`, `PathPaint.B`) pixels and blurred with a standard deviation of `PathPaint.C` pixels.
 - `Solid = 0`: `PathPaint.Color`.
+- `SweepGradient = 5`: A sweep (conic) gradient: `PathPaint.A` … `PathPaint.F` map a pixel to `g` as for `PathPaintKind.RadialGradient`, the centre being the origin, and the stops are at `t = (θ − G) / (H − G)`, θ being the angle of `g` from the positive x axis in radians, from 0 up to 2π (it grows clockwise on the screen, y pointing down), and `PathPaint.G` and `PathPaint.H` the start and end angles in radians.
 
 
 ## PathPaintUniforms
@@ -1331,9 +1346,9 @@ What a fragment of the blur and colour passes reads (see `Graphics.PathCoverageL
 - `Vector4 Blur`: The blur's standard deviation and the fraction of a texel its kernel is moved by.
 - `Vector4 Map0`: The coefficients of a gradient's map.
 - `Vector4 Map1`: The last coefficients of a radial gradient's map, and the range of `t` drawn.
-- `Vector4 Shift`: What a shadow adds to a texel to read the blur texture, in whole texels.
+- `Vector4 Shift`: What a shadow adds to a texel to read the blur texture, in whole texels; a focal radial gradient's focal circle (x, y, radius); a sweep gradient's start and end angles (x, y).
 - `const int MaximumStops = 16`: The most stops one draw reads; a gradient with more is drawn in runs.
-- `const uint KindBlur = 4`: The `PathPaintUniforms.Kind` of a draw of the blur pass.
+- `const uint KindBlur = 16`: The `PathPaintUniforms.Kind` of a draw of the blur pass.
 - `int Layer`: The layer a blur or a shadow reads.
 - `int Radius`: The radius of a blur's kernel, in texels.
 - `int RegionHeight`: The height of the region.

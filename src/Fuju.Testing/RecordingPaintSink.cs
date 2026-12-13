@@ -345,6 +345,9 @@ public sealed class RecordingPaintSink : IPaintSink
             FloatB = path.MirrorAxis,
             FloatC = brush.StrokeWidth,
             FloatD = brush.Opacity,
+            PointB = brush.FocalPoint,
+            FloatE = brush.Kind == PaintBrushKind.SweepGradient ? brush.StartAngle : brush.FocalRadius,
+            FloatF = brush.EndAngle,
             ColorA = brush.Color,
             Flag = brush.IsStroke,
             IntA = path.Commands.Length,
@@ -484,6 +487,7 @@ public sealed class RecordingPaintSink : IPaintSink
                 a.Point != b.Point || a.PointB != b.PointB || a.ColorA != b.ColorA || a.ColorB != b.ColorB ||
                 a.Edges != b.Edges || a.Radii != b.Radii || !a.Shadow.Equals(b.Shadow) || a.Matrix != b.Matrix ||
                 !a.FloatA.Equals(b.FloatA) || !a.FloatB.Equals(b.FloatB) || !a.FloatC.Equals(b.FloatC) || !a.FloatD.Equals(b.FloatD) ||
+                !a.FloatE.Equals(b.FloatE) || !a.FloatF.Equals(b.FloatF) ||
                 a.IntA != b.IntA || a.IntB != b.IntB || a.IntC != b.IntC || a.ByteA != b.ByteA || a.ByteB != b.ByteB ||
                 a.ByteC != b.ByteC || a.ByteD != b.ByteD || a.Flag != b.Flag || a.FlagB != b.FlagB || a.Hash != b.Hash ||
                 !Equals(a.Features, b.Features) || a.Stroke != b.Stroke || !Equals(a.Dash, b.Dash))
@@ -527,6 +531,10 @@ public sealed class RecordingPaintSink : IPaintSink
         hash.Add(brush.GradientStart);
         hash.Add(brush.GradientEnd);
         hash.Add(brush.RadialTransform);
+        hash.Add(brush.FocalPoint);
+        hash.Add(brush.FocalRadius);
+        hash.Add(brush.StartAngle);
+        hash.Add(brush.EndAngle);
         hash.Add(brush.MiterLimit);
         hash.Add(brush.Dash);
         return hash.ToHashCode();
@@ -651,6 +659,8 @@ public sealed class RecordingPaintSink : IPaintSink
                       {
                           PaintBrushKind.LinearGradient => "LinearGradient",
                           PaintBrushKind.RadialGradient => "RadialGradient",
+                          PaintBrushKind.FocalRadialGradient => "FocalRadialGradient focus=" + FormatPoint(cmd.PointB) + " focusRadius=" + Fmt(cmd.FloatE),
+                          PaintBrushKind.SweepGradient => "SweepGradient from=" + Fmt(cmd.FloatE) + " to=" + Fmt(cmd.FloatF),
                           _ => "Solid",
                       })
                       .Append(" stroke=").Append(cmd.Flag ? Fmt(cmd.FloatC) : "0")
@@ -749,6 +759,8 @@ public sealed class RecordingPaintSink : IPaintSink
         public float FloatB;
         public float FloatC;
         public float FloatD;
+        public float FloatE;
+        public float FloatF;
         public int IntA;
         public int IntB;
         public int IntC;

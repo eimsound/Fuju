@@ -672,7 +672,7 @@ public sealed partial class Scene
             throw new ArgumentException("Either every piece has paints or none has.", nameof(pieces));
         foreach (PathPaint paint in paints)
         {
-            bool gradient = paint.Kind is PathPaintKind.LinearGradient or PathPaintKind.RadialGradient;
+            bool gradient = PathPaint.IsGradient(paint.Kind);
             if (gradient && (paint.StopCount == 0 || (ulong)paint.StopStart + paint.StopCount > (ulong)stops.Length))
                 throw new ArgumentException("A gradient's stops must be in the stops given.", nameof(paints));
         }
@@ -796,7 +796,7 @@ public sealed partial class Scene
         uint end = 0;
         foreach (PathPaint paint in paints)
         {
-            if (paint.Kind is not (PathPaintKind.LinearGradient or PathPaintKind.RadialGradient))
+            if (!PathPaint.IsGradient(paint.Kind))
                 continue;
             first = Math.Min(first, paint.StopStart);
             end = Math.Max(end, paint.StopStart + paint.StopCount);
@@ -830,7 +830,7 @@ public sealed partial class Scene
         path.PaintStart = AppendPaints(paints, stops);
         for (int i = start; i < _pathPaintCount; i++)
         {
-            if (_pathPaints[i].Kind is PathPaintKind.LinearGradient or PathPaintKind.RadialGradient)
+            if (PathPaint.IsGradient(_pathPaints[i].Kind))
                 _pathPaints[i].StopStart -= first;
         }
     }

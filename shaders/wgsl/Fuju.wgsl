@@ -795,7 +795,7 @@ fn path_cover_fragment() -> @location(0) vec4<f32> {
 // What a draw of the blur and colour passes reads, mirrored by Fuju.Graphics.PathPaintUniforms, which documents it
 // (432 bytes; checked by Fuju.Linux.Tests, Wgpu/LayoutTests.cs).
 struct PathPaintUniforms {
-    kind: u32,                // 0 solid, 1 linear gradient, 2 radial gradient, 3 shadow, 4 blur
+    kind: u32,                // 0 solid, 1 linear gradient, 2 radial gradient, 3 shadow, 4 focal radial gradient, 5 sweep gradient, 16 blur
     stop_count: u32,
     radius: i32,
     layer: i32,
@@ -803,8 +803,7 @@ struct PathPaintUniforms {
     map0: vec4<f32>,
     map1: vec4<f32>,          // the last coefficients of a radial map, then the range of t drawn
     region: vec4<i32>,        // x, y, width, height
-    shift: vec4<f32>,
-    blur: vec4<f32>,          // sigma, the fraction of a texel the kernel is moved by
+    shift: vec4<f32>,    blur: vec4<f32>,          // sigma, the fraction of a texel the kernel is moved by
     stop_offsets: array<vec4<f32>, 4>,
     stop_colors: array<vec4<f32>, 16>,
 }
@@ -812,6 +811,8 @@ struct PathPaintUniforms {
 const path_paint_solid: u32 = 0u;
 const path_paint_linear: u32 = 1u;
 const path_paint_shadow: u32 = 3u;
+const path_paint_focal: u32 = 4u;
+const path_paint_sweep: u32 = 5u;
 
 fn path_region_contains(p: vec2<i32>) -> bool {
     return p.x >= paint.region.x && p.x < paint.region.x + paint.region.z && p.y >= paint.region.y && p.y < paint.region.y + paint.region.w;
@@ -902,7 +903,55 @@ fn path_paint_fragment(@builtin(position) position: vec4<f32>) -> @location(0) v
             t = paint.map0.x * p.x + paint.map0.y * p.y + paint.map0.z;
         } else {
             let g = vec2<f32>(paint.map0.x * p.x + paint.map0.z * p.y + paint.map1.x, paint.map0.y * p.x + paint.map0.w * p.y + paint.map1.y);
-            t = length(g);
+            if paint.kind == path_paint_focal {
+                // The largest t whose circle, centred at f (1 - t) with radius fr + t (1 - fr), passes through g.
+                let f = paint.shift.xy;
+                let fr = paint.shift.z;
+                let d = g - f;
+                let cd = -f;
+                let dr = 1.0 - fr;
+                let qa = dot(cd, cd) - dr * dr;
+                let qb = -2.0 * (dot(d, cd) + fr * dr);
+                let qc = dot(d, d) - fr * fr;
+                var painted = true;
+                t = 0.0;
+                if (abs(qa) < 1e-6) {
+                    if (abs(qb) < 1e-6) {
+                        painted = false;
+                    } else {
+                        t = -qc / qb;
+                    }
+                } else {
+                    let disc = qb * qb - 4.0 * qa * qc;
+                    if (disc < 0.0) {
+                        painted = false;
+                    } else {
+                        let root = sqrt(disc);
+                        let t1 = (-qb + root) / (2.0 * qa);
+                        let t2 = (-qb - root) / (2.0 * qa);
+                        let hi = max(t1, t2);
+                        let lo = min(t1, t2);
+                        if (fr + hi * dr >= 0.0) {
+                            t = hi;
+                        } else if (fr + lo * dr >= 0.0) {
+                            t = lo;
+                        } else {
+                            painted = false;
+                        }
+                    }
+                }
+                if (!painted) {
+                    discard;
+                }
+            } else if paint.kind == path_paint_sweep {
+                var theta = atan2(g.y, g.x);
+                if (theta < 0.0) {
+                    theta += 6.28318531;
+                }
+                t = (theta - paint.shift.x) / (paint.shift.y - paint.shift.x);
+            } else {
+                t = length(g);
+            }
         }
         if (t < paint.map1.z || t >= paint.map1.w) {
             discard;

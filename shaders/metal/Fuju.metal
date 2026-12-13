@@ -937,7 +937,7 @@ fragment float4 path_cover_fragment(constant PathUniforms &uniforms [[buffer(Buf
 // What a draw of the blur and colour passes reads, mirrored by Fuju.Graphics.PathPaintUniforms, which documents it.
 struct PathPaintUniforms
 {
-    uint kind;            // 0 solid, 1 linear gradient, 2 radial gradient, 3 shadow, 4 blur
+    uint kind;            // 0 solid, 1 linear gradient, 2 radial gradient, 3 shadow, 4 focal radial gradient, 5 sweep gradient, 16 blur
     uint stop_count;
     int radius;
     int layer;
@@ -945,7 +945,7 @@ struct PathPaintUniforms
     float4 map0;
     float4 map1;          // the last coefficients of a radial map, then the range of t drawn
     int4 region;          // x, y, width, height
-    float4 shift;
+    float4 shift;         // a shadow's offset; a focal radial gradient's focal centre and radius, a sweep gradient's start and end angle
     float4 blur;          // sigma, the fraction of a texel the kernel is moved by
     float4 stop_offsets[4];
     float4 stop_colors[16];
@@ -956,6 +956,8 @@ static_assert(sizeof(PathPaintUniforms) == 432, "PathPaintUniforms must be 432 b
 constant uint PathPaintSolid = 0u;
 constant uint PathPaintLinear = 1u;
 constant uint PathPaintShadow = 3u;
+constant uint PathPaintFocal = 4u;
+constant uint PathPaintSweep = 5u;
 
 static bool path_region_contains(constant PathPaintUniforms &u, int2 p)
 {
@@ -1049,7 +1051,63 @@ fragment float4 path_paint_fragment(
         else
         {
             float2 g = float2(u.map0.x * p.x + u.map0.z * p.y + u.map1.x, u.map0.y * p.x + u.map0.w * p.y + u.map1.y);
-            t = length(g);
+            if (u.kind == PathPaintFocal)
+            {
+                // The largest t whose circle, centred at f (1 - t) with radius fr + t (1 - fr), passes through g.
+                float2 f = u.shift.xy;
+                float fr = u.shift.z;
+                float2 d = g - f;
+                float2 cd = -f;
+                float dr = 1.0 - fr;
+                float qa = dot(cd, cd) - dr * dr;
+                float qb = -2.0 * (dot(d, cd) + fr * dr);
+                float qc = dot(d, d) - fr * fr;
+                bool painted = true;
+                t = 0.0;
+                if (abs(qa) < 1e-6)
+                {
+                    if (abs(qb) < 1e-6)
+                        painted = false;
+                    else
+                        t = -qc / qb;
+                }
+                else
+                {
+                    float disc = qb * qb - 4.0 * qa * qc;
+                    if (disc < 0.0)
+                    {
+                        painted = false;
+                    }
+                    else
+                    {
+                        float root = sqrt(disc);
+                        float t1 = (-qb + root) / (2.0 * qa);
+                        float t2 = (-qb - root) / (2.0 * qa);
+                        float hi = max(t1, t2);
+                        float lo = min(t1, t2);
+                        if (fr + hi * dr >= 0.0)
+                            t = hi;
+                        else if (fr + lo * dr >= 0.0)
+                            t = lo;
+                        else
+                            painted = false;
+                    }
+                }
+
+                if (!painted)
+                    discard_fragment();
+            }
+            else if (u.kind == PathPaintSweep)
+            {
+                float theta = atan2(g.y, g.x);
+                if (theta < 0.0)
+                    theta += 6.28318531;
+                t = (theta - u.shift.x) / (u.shift.y - u.shift.x);
+            }
+            else
+            {
+                t = length(g);
+            }
         }
 
         if (t < u.map1.z || t >= u.map1.w)

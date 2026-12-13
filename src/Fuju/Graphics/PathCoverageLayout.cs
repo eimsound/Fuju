@@ -411,13 +411,15 @@ public sealed class PathCoverageLayout
         {
             u.Map0 = new Vector4(a * m.M11 + b * m.M12, a * m.M21 + b * m.M22, c + a * m.OffsetX + b * m.OffsetY, 0);
         }
-        else if (paint.Kind == PathPaintKind.RadialGradient)
+        else if (paint.Kind is PathPaintKind.RadialGradient or PathPaintKind.FocalRadialGradient or PathPaintKind.SweepGradient)
         {
             u.Map0 = new Vector4(a * m.M11 + c * m.M12, b * m.M11 + d * m.M12, a * m.M21 + c * m.M22, b * m.M21 + d * m.M22);
             u.Map1 = new Vector4(a * m.OffsetX + c * m.OffsetY + e, b * m.OffsetX + d * m.OffsetY + f, 0, 0);
+            if (paint.Kind != PathPaintKind.RadialGradient)
+                u.Shift = new Vector4(paint.G, paint.H, paint.I, 0);
         }
 
-        bool gradient = paint.Kind is PathPaintKind.LinearGradient or PathPaintKind.RadialGradient;
+        bool gradient = PathPaint.IsGradient(paint.Kind);
         int first = (int)paint.StopStart, n = gradient ? (int)paint.StopCount : 0;
         if (gradient && (n <= 0 || first < 0 || first + n > stops.Length))
             return;
@@ -771,7 +773,12 @@ public readonly struct PathBlurDraw : IEquatable<PathBlurDraw>
 /// </description></item>
 /// <item><description>
 /// <see cref="PathPaintKind.LinearGradient"/>: <c>t = Map0.x · p.x + Map0.y · p.y + Map0.z</c>;
-/// <see cref="PathPaintKind.RadialGradient"/>: <c>t = |(Map0.x · p.x + Map0.z · p.y + Map1.x, Map0.y · p.x + Map0.w · p.y + Map1.y)|</c>.
+/// <see cref="PathPaintKind.RadialGradient"/>: <c>t = |g|</c> with <c>g = (Map0.x · p.x + Map0.z · p.y + Map1.x, Map0.y · p.x + Map0.w · p.y + Map1.y)</c>;
+/// <see cref="PathPaintKind.FocalRadialGradient"/>: <c>g</c> as above, the focal circle's centre <c>(Shift.x, Shift.y)</c> and
+/// radius <c>Shift.z</c>, and <c>t</c> as <see cref="PathPaintKind.FocalRadialGradient"/> describes (nothing is drawn where there
+/// is none);
+/// <see cref="PathPaintKind.SweepGradient"/>: <c>g</c> as above and <c>t = (θ − Shift.x) / (Shift.y − Shift.x)</c>, θ being the
+/// angle of <c>g</c> in <c>[0, 2π)</c>.
 /// A fragment whose <c>t</c> is below <c>Map1.z</c> or not below <c>Map1.w</c> is discarded; otherwise the colour of the
 /// <see cref="StopCount"/> stops at <c>t</c> (see <see cref="PathPaint"/>), its alpha times <see cref="Color"/>'s, premultiplied.
 /// </description></item>
@@ -799,7 +806,7 @@ public struct PathPaintUniforms
     public const int MaximumStops = 16;
 
     /// <summary>The <see cref="Kind"/> of a draw of the blur pass.</summary>
-    public const uint KindBlur = 4;
+    public const uint KindBlur = 16;
 
     /// <summary>A <see cref="PathPaintKind"/>, or <see cref="KindBlur"/>.</summary>
     public uint Kind;
@@ -834,7 +841,7 @@ public struct PathPaintUniforms
     /// <summary>The height of the region.</summary>
     public int RegionHeight;
 
-    /// <summary>What a shadow adds to a texel to read the blur texture, in whole texels.</summary>
+    /// <summary>What a shadow adds to a texel to read the blur texture, in whole texels; a focal radial gradient's focal circle (x, y, radius); a sweep gradient's start and end angles (x, y).</summary>
     public Vector4 Shift;
 
     /// <summary>The blur's standard deviation and the fraction of a texel its kernel is moved by.</summary>

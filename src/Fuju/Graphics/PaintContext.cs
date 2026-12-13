@@ -938,7 +938,7 @@ public sealed partial class PaintContext
     }
 
     /// <summary>
-    /// Fills or strokes the shape a builder holds now with a brush: a colour, or a linear or radial gradient in the builder's
+    /// Fills or strokes the shape a builder holds now with a brush: a colour, or a linear, radial, focal radial or sweep gradient in the builder's
     /// coordinates, filling the shape or laid along a stroke (<see cref="PaintBrush.Stroked"/>). Nothing is kept from call to
     /// call, the stops included, so a shape and a gradient that both change every frame (an animation's) allocate nothing once
     /// the paint context's buffers have grown.
@@ -991,13 +991,23 @@ public sealed partial class PaintContext
         if (_paints.Length < 1)
             _paints = new PathPaint[4];
         int stopCount = 0;
-        bool linear = brush.Kind == PaintBrushKind.LinearGradient;
         AffineTransform t = brush.RadialTransform;
-        _paints[0] = linear
-            ? Gradient(true, brush.GradientStart.X, brush.GradientStart.Y, brush.GradientEnd.X, brush.GradientEnd.Y, 0, 0,
-                brush.Opacity, brush.Stops, s, s, bounds.X - ox, bounds.Y - oy, ref stopCount)
-            : Gradient(false, t.M11, t.M12, t.M21, t.M22, t.OffsetX, t.OffsetY,
-                brush.Opacity, brush.Stops, s, s, bounds.X - ox, bounds.Y - oy, ref stopCount);
+        _paints[0] = brush.Kind switch
+        {
+            PaintBrushKind.LinearGradient => Gradient(PathPaintKind.LinearGradient,
+                brush.GradientStart.X, brush.GradientStart.Y, brush.GradientEnd.X, brush.GradientEnd.Y, 0, 0,
+                brush.Opacity, brush.Stops, s, s, bounds.X - ox, bounds.Y - oy, ref stopCount),
+            PaintBrushKind.FocalRadialGradient => Gradient(PathPaintKind.FocalRadialGradient,
+                t.M11, t.M12, t.M21, t.M22, t.OffsetX, t.OffsetY,
+                brush.Opacity, brush.Stops, s, s, bounds.X - ox, bounds.Y - oy, ref stopCount,
+                brush.FocalPoint.X, brush.FocalPoint.Y, brush.FocalRadius),
+            PaintBrushKind.SweepGradient => Gradient(PathPaintKind.SweepGradient,
+                t.M11, t.M12, t.M21, t.M22, t.OffsetX, t.OffsetY,
+                brush.Opacity, brush.Stops, s, s, bounds.X - ox, bounds.Y - oy, ref stopCount,
+                brush.StartAngle * (MathF.PI / 180f), brush.EndAngle * (MathF.PI / 180f)),
+            _ => Gradient(PathPaintKind.RadialGradient, t.M11, t.M12, t.M21, t.M22, t.OffsetX, t.OffsetY,
+                brush.Opacity, brush.Stops, s, s, bounds.X - ox, bounds.Y - oy, ref stopCount),
+        };
         // Ours: a painted path's colour multiplies its paints; white at full alpha leaves them as they are.
         _scene.Add(new PathFill { Clip = _clip.Index, Bounds = bounds, Color = new Color(1, 1, 1, 1) },
             triangles.Pieces, triangles.Points, _paints.AsSpan(0, 1), _stops.AsSpan(0, stopCount));
@@ -1246,22 +1256,25 @@ public sealed partial class PaintContext
     {
         if (paint.Kind == VectorPaint.KindSolid)
             return new PathPaint { Kind = PathPaintKind.Solid, Color = paint.SolidColor };
-        return Gradient(paint.Kind == VectorPaint.KindLinearGradient, paint.P0, paint.P1, paint.P2, paint.P3, paint.P4, paint.P5,
+        return Gradient(paint.Kind == VectorPaint.KindLinearGradient ? PathPaintKind.LinearGradient : PathPaintKind.RadialGradient, paint.P0, paint.P1, paint.P2, paint.P3, paint.P4, paint.P5,
             paint.Opacity, paint.Stops, m, s, cx, cy, ref stopCount);
     }
 
     /// <summary>
     /// A gradient as the scene takes it (see <see cref="Paint(VectorPaint, float, float, float, float, ref int)"/>): a linear one from (<paramref name="p0"/>,
-    /// <paramref name="p1"/>) to (<paramref name="p2"/>, <paramref name="p3"/>), or a radial one whose unit circle the affine
-    /// map (<paramref name="p0"/> … <paramref name="p5"/>) takes to path units.
+    /// <paramref name="p1"/>) to (<paramref name="p2"/>, <paramref name="p3"/>), or a radial, focal radial or sweep one whose unit
+    /// circle (or origin) the affine map (<paramref name="p0"/> … <paramref name="p5"/>) takes to path units; the focal circle
+    /// (<paramref name="g"/>, <paramref name="h"/>, <paramref name="i"/>) or the angles in radians (<paramref name="g"/>,
+    /// <paramref name="h"/>) go with the kinds that have them.
     /// </summary>
-    private PathPaint Gradient(bool linear, float p0, float p1, float p2, float p3, float p4, float p5, float opacity,
-        ReadOnlySpan<GradientStop> stops, float m, float s, float cx, float cy, ref int stopCount)
+    private PathPaint Gradient(PathPaintKind kind, float p0, float p1, float p2, float p3, float p4, float p5, float opacity,
+        ReadOnlySpan<GradientStop> stops, float m, float s, float cx, float cy, ref int stopCount,
+        float g = 0, float h = 0, float i = 0)
     {
         Color last = stops[^1].Color;
         var degenerate = new PathPaint { Kind = PathPaintKind.Solid, Color = last.WithAlpha(last.A * opacity) };
         var result = new PathPaint { Color = new Color(1, 1, 1, opacity), StopStart = (uint)stopCount, StopCount = (uint)stops.Length };
-        if (linear)
+        if (kind == PathPaintKind.LinearGradient)
         {
             float dx = p2 - p0, dy = p3 - p1;
             float length2 = dx * dx + dy * dy;
@@ -1282,7 +1295,12 @@ public sealed partial class PaintContext
             float inv = 1f / det;
             float ia = d * inv, ib = -b * inv, ic = -c * inv, id = a * inv;
             float ie = -(ia * e + ic * f), iF = -(ib * e + id * f);
-            result.Kind = PathPaintKind.RadialGradient;
+            if (kind == PathPaintKind.SweepGradient && !(g != h))
+                return degenerate;
+            result.Kind = kind;
+            result.G = g;
+            result.H = h;
+            result.I = i;
             result.A = ia / m;
             result.B = ib / m;
             result.C = ic / s;

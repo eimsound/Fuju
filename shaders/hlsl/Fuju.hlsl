@@ -875,7 +875,7 @@ float4 path_cover_fragment() : SV_Target
 // here. Every vector starts a 16-byte register, so the layout is the C# struct's, 432 bytes.
 cbuffer PathPaintUniforms : register(b5)
 {
-    uint paint_kind;              // 0 solid, 1 linear gradient, 2 radial gradient, 3 shadow, 4 blur
+    uint paint_kind;              // 0 solid, 1 linear gradient, 2 radial gradient, 3 shadow, 4 focal radial gradient, 5 sweep gradient, 16 blur
     uint paint_stop_count;
     int paint_radius;
     int paint_layer;
@@ -892,6 +892,8 @@ cbuffer PathPaintUniforms : register(b5)
 static const uint path_paint_solid = 0u;
 static const uint path_paint_linear = 1u;
 static const uint path_paint_shadow = 3u;
+static const uint path_paint_focal = 4u;
+static const uint path_paint_sweep = 5u;
 
 bool path_region_contains(int2 p)
 {
@@ -999,7 +1001,63 @@ float4 path_paint_fragment(float4 position : SV_Position) : SV_Target
         else
         {
             float2 g = float2(paint_map0.x * p.x + paint_map0.z * p.y + paint_map1.x, paint_map0.y * p.x + paint_map0.w * p.y + paint_map1.y);
-            t = length(g);
+            if (paint_kind == path_paint_focal)
+            {
+                // The largest t whose circle, centred at f (1 - t) with radius fr + t (1 - fr), passes through g.
+                float2 f = paint_shift.xy;
+                float fr = paint_shift.z;
+                float2 d = g - f;
+                float2 cd = -f;
+                float dr = 1.0 - fr;
+                float qa = dot(cd, cd) - dr * dr;
+                float qb = -2.0 * (dot(d, cd) + fr * dr);
+                float qc = dot(d, d) - fr * fr;
+                bool painted = true;
+                t = 0.0;
+                if (abs(qa) < 1e-6)
+                {
+                    if (abs(qb) < 1e-6)
+                        painted = false;
+                    else
+                        t = -qc / qb;
+                }
+                else
+                {
+                    float disc = qb * qb - 4.0 * qa * qc;
+                    if (disc < 0.0)
+                    {
+                        painted = false;
+                    }
+                    else
+                    {
+                        float root = sqrt(disc);
+                        float t1 = (-qb + root) / (2.0 * qa);
+                        float t2 = (-qb - root) / (2.0 * qa);
+                        float hi = max(t1, t2);
+                        float lo = min(t1, t2);
+                        if (fr + hi * dr >= 0.0)
+                            t = hi;
+                        else if (fr + lo * dr >= 0.0)
+                            t = lo;
+                        else
+                            painted = false;
+                    }
+                }
+
+                if (!painted)
+                    discard;
+            }
+            else if (paint_kind == path_paint_sweep)
+            {
+                float theta = atan2(g.y, g.x);
+                if (theta < 0.0)
+                    theta += 6.28318531;
+                t = (theta - paint_shift.x) / (paint_shift.y - paint_shift.x);
+            }
+            else
+            {
+                t = length(g);
+            }
         }
 
         if (t < paint_map1.z || t >= paint_map1.w)

@@ -615,6 +615,25 @@ public enum PathPaintKind : uint
     /// <see cref="PathPaint.B"/>) pixels and blurred with a standard deviation of <see cref="PathPaint.C"/> pixels.
     /// </summary>
     Shadow = 3,
+
+    /// <summary>
+    /// A radial gradient with a focal circle (a two-point conical gradient: SVG's <c>fx</c>, <c>fy</c> and <c>fr</c>, Lottie's
+    /// highlight). <see cref="PathPaint.A"/> … <see cref="PathPaint.F"/> map a pixel to <c>g</c> as for
+    /// <see cref="RadialGradient"/>, whose end circle is the unit circle at the origin; (<see cref="PathPaint.G"/>,
+    /// <see cref="PathPaint.H"/>) is the focal circle's centre and <see cref="PathPaint.I"/> its radius, in that space. The
+    /// stops are at the largest <c>t</c> whose circle, centred at <c>(G, H) · (1 − t)</c> with radius
+    /// <c>I + t · (1 − I)</c> (not negative), passes through <c>g</c>; a pixel no such circle reaches is not painted.
+    /// </summary>
+    FocalRadialGradient = 4,
+
+    /// <summary>
+    /// A sweep (conic) gradient: <see cref="PathPaint.A"/> … <see cref="PathPaint.F"/> map a pixel to <c>g</c> as for
+    /// <see cref="RadialGradient"/>, the centre being the origin, and the stops are at
+    /// <c>t = (θ − G) / (H − G)</c>, θ being the angle of <c>g</c> from the positive x axis in radians, from 0 up to 2π
+    /// (it grows clockwise on the screen, y pointing down), and <see cref="PathPaint.G"/> and <see cref="PathPaint.H"/> the
+    /// start and end angles in radians.
+    /// </summary>
+    SweepGradient = 5,
 }
 
 /// <summary>
@@ -668,16 +687,30 @@ public struct PathPaint : IEquatable<PathPaint>
     /// <summary>A coefficient of a radial gradient's map.</summary>
     public float F;
 
+    /// <summary>The x of a focal radial gradient's focal circle's centre, or a sweep gradient's start angle in radians.</summary>
+    public float G;
+
+    /// <summary>The y of a focal radial gradient's focal circle's centre, or a sweep gradient's end angle in radians.</summary>
+    public float H;
+
+    /// <summary>A focal radial gradient's focal radius, not negative.</summary>
+    public float I;
+
+    /// <summary>Whether a paint of this kind has stops.</summary>
+    internal static bool IsGradient(PathPaintKind kind) => kind is PathPaintKind.LinearGradient or PathPaintKind.RadialGradient
+        or PathPaintKind.FocalRadialGradient or PathPaintKind.SweepGradient;
+
     /// <inheritdoc/>
     public readonly bool Equals(PathPaint other) =>
         Kind == other.Kind && Color == other.Color && StopStart == other.StopStart && StopCount == other.StopCount &&
-        A.Equals(other.A) && B.Equals(other.B) && C.Equals(other.C) && D.Equals(other.D) && E.Equals(other.E) && F.Equals(other.F);
+        A.Equals(other.A) && B.Equals(other.B) && C.Equals(other.C) && D.Equals(other.D) && E.Equals(other.E) && F.Equals(other.F) &&
+        G.Equals(other.G) && H.Equals(other.H) && I.Equals(other.I);
 
     /// <inheritdoc/>
     public override readonly bool Equals(object? obj) => obj is PathPaint other && Equals(other);
 
     /// <inheritdoc/>
-    public override readonly int GetHashCode() => HashCode.Combine((uint)Kind, Color, StopStart, StopCount, HashCode.Combine(A, B, C, D, E, F));
+    public override readonly int GetHashCode() => HashCode.Combine((uint)Kind, Color, StopStart, StopCount, HashCode.Combine(A, B, C, D, E, F), HashCode.Combine(G, H, I));
 
     /// <summary>Whether two paints are equal.</summary>
     public static bool operator ==(PathPaint left, PathPaint right) => left.Equals(right);

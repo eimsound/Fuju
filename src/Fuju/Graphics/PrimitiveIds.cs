@@ -57,7 +57,9 @@ internal static class PrimitiveIds
                 ((ulong)BitConverter.SingleToUInt32Bits(paint.B) | ((ulong)BitConverter.SingleToUInt32Bits(paint.C) << 32)) ^ Secret2);
             h ^= Fold(((ulong)BitConverter.SingleToUInt32Bits(paint.D) | ((ulong)BitConverter.SingleToUInt32Bits(paint.E) << 32)) ^ Secret3,
                 ((ulong)BitConverter.SingleToUInt32Bits(paint.F) | ((ulong)paint.StopCount << 32)) ^ (ulong)paint.Color.GetHashCode());
-            if (paint.Kind is PathPaintKind.LinearGradient or PathPaintKind.RadialGradient)
+            h ^= Fold(((ulong)BitConverter.SingleToUInt32Bits(paint.G) | ((ulong)BitConverter.SingleToUInt32Bits(paint.H) << 32)) ^ Secret0,
+                (ulong)BitConverter.SingleToUInt32Bits(paint.I) ^ Secret3);
+            if (PathPaint.IsGradient(paint.Kind))
             {
                 foreach (GradientStop stop in stops.Slice((int)paint.StopStart, (int)paint.StopCount))
                     h ^= Fold(BitConverter.SingleToUInt32Bits(stop.Offset) ^ Secret0, (ulong)stop.Color.GetHashCode() ^ Secret3);

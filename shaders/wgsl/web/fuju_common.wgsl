@@ -187,7 +187,7 @@ struct CompositeUniforms {
 // What a draw of the paths' blur and colour passes reads, mirrored by Fuju.Graphics.PathPaintUniforms, which documents
 // it. Laid out as std140 lays it out too (scalars, then vectors and arrays of vectors), for the WebGL 2 uniform block.
 struct PathPaintUniforms {
-    kind: u32,                // 0 solid, 1 linear gradient, 2 radial gradient, 3 shadow, 4 blur
+    kind: u32,                // 0 solid, 1 linear gradient, 2 radial gradient, 3 shadow, 4 focal radial gradient, 5 sweep gradient, 16 blur
     stop_count: u32,
     radius: i32,
     layer: i32,
@@ -1332,7 +1332,55 @@ fn path_paint_fragment(@builtin(position) position: vec4<f32>) -> @location(0) v
         } else {
             let g = vec2<f32>(path_paint.map0.x * p.x + path_paint.map0.z * p.y + path_paint.map1.x,
                 path_paint.map0.y * p.x + path_paint.map0.w * p.y + path_paint.map1.y);
-            t = length(g);
+            if path_paint.kind == 4u {
+                // The largest t whose circle, centred at f (1 - t) with radius fr + t (1 - fr), passes through g.
+                let f = path_paint.shift.xy;
+                let fr = path_paint.shift.z;
+                let d = g - f;
+                let cd = -f;
+                let dr = 1.0 - fr;
+                let qa = dot(cd, cd) - dr * dr;
+                let qb = -2.0 * (dot(d, cd) + fr * dr);
+                let qc = dot(d, d) - fr * fr;
+                var painted = true;
+                t = 0.0;
+                if (abs(qa) < 1e-6) {
+                    if (abs(qb) < 1e-6) {
+                        painted = false;
+                    } else {
+                        t = -qc / qb;
+                    }
+                } else {
+                    let disc = qb * qb - 4.0 * qa * qc;
+                    if (disc < 0.0) {
+                        painted = false;
+                    } else {
+                        let root = sqrt(disc);
+                        let t1 = (-qb + root) / (2.0 * qa);
+                        let t2 = (-qb - root) / (2.0 * qa);
+                        let hi = max(t1, t2);
+                        let lo = min(t1, t2);
+                        if (fr + hi * dr >= 0.0) {
+                            t = hi;
+                        } else if (fr + lo * dr >= 0.0) {
+                            t = lo;
+                        } else {
+                            painted = false;
+                        }
+                    }
+                }
+                if (!painted) {
+                    discard;
+                }
+            } else if path_paint.kind == 5u {
+                var theta = atan2(g.y, g.x);
+                if (theta < 0.0) {
+                    theta += 6.28318531;
+                }
+                t = (theta - path_paint.shift.x) / (path_paint.shift.y - path_paint.shift.x);
+            } else {
+                t = length(g);
+            }
         }
         if (t < path_paint.map1.z || t >= path_paint.map1.w) {
             discard;

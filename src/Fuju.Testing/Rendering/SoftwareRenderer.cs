@@ -1011,7 +1011,22 @@ public sealed partial class SoftwareRenderer : IRenderer
             {
                 float gu = u.Map0.X * px + u.Map0.Z * py + u.Map1.X;
                 float gv = u.Map0.Y * px + u.Map0.W * py + u.Map1.Y;
-                t = MathF.Sqrt(gu * gu + gv * gv);
+                if (u.Kind == (uint)PathPaintKind.FocalRadialGradient)
+                {
+                    if (!FocalT(u.Shift.X, u.Shift.Y, u.Shift.Z, gu, gv, out t))
+                        return false;
+                }
+                else if (u.Kind == (uint)PathPaintKind.SweepGradient)
+                {
+                    float theta = MathF.Atan2(gv, gu);
+                    if (theta < 0)
+                        theta += 6.28318531f;
+                    t = (theta - u.Shift.X) / (u.Shift.Y - u.Shift.X);
+                }
+                else
+                {
+                    t = MathF.Sqrt(gu * gu + gv * gv);
+                }
             }
 
             if (t < u.Map1.Z || t >= u.Map1.W)
@@ -1021,6 +1036,41 @@ public sealed partial class SoftwareRenderer : IRenderer
         }
 
         color = new Rgba(c.R * c.A, c.G * c.A, c.B * c.A, c.A);
+        return true;
+    }
+
+    /// <summary>
+    /// A focal radial gradient's <c>t</c> at (<paramref name="gx"/>, <paramref name="gy"/>): the largest whose circle, centred at
+    /// (<paramref name="fx"/>, <paramref name="fy"/>) · (1 − t) with radius <paramref name="fr"/> + t · (1 − <paramref name="fr"/>),
+    /// passes through it; false where none does.
+    /// </summary>
+    private static bool FocalT(float fx, float fy, float fr, float gx, float gy, out float t)
+    {
+        t = 0;
+        float dx = gx - fx, dy = gy - fy, cx = -fx, cy = -fy, dr = 1 - fr;
+        float a = cx * cx + cy * cy - dr * dr;
+        float b = -2 * (dx * cx + dy * cy + fr * dr);
+        float c = dx * dx + dy * dy - fr * fr;
+        if (MathF.Abs(a) < 1e-6f)
+        {
+            if (MathF.Abs(b) < 1e-6f)
+                return false;
+            t = -c / b;
+            return true;
+        }
+
+        float disc = b * b - 4 * a * c;
+        if (disc < 0)
+            return false;
+        float root = MathF.Sqrt(disc);
+        float t1 = (-b + root) / (2 * a), t2 = (-b - root) / (2 * a);
+        float hi = MathF.Max(t1, t2), lo = MathF.Min(t1, t2);
+        if (fr + hi * dr >= 0)
+            t = hi;
+        else if (fr + lo * dr >= 0)
+            t = lo;
+        else
+            return false;
         return true;
     }
 
