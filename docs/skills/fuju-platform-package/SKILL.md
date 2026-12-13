@@ -236,12 +236,20 @@ draws the text where Fuju placed it.
   against one Fuju version at a time (step 11). `TestTextSystem` (Fuju.Testing) draws boxes, for tests.
 - **The system must draw text at the measured widths.** A glyph run carries its source `Text` beside the shaped
   glyphs (`PaintGlyphRun`), so a system that shapes text itself can draw it as text. Draw each run in the same font
-  the text system measured and advance by the font's unhinted widths as HarfRust measures them: in a browser,
+  the text system measured, with the run's OpenType features (`PaintGlyphRun.Features`: in a browser,
+  `font-feature-settings`), and advance by the font's unhinted widths as HarfRust measures them: in a browser,
   `text-rendering: geometricPrecision` on every span, without which Chromium on Linux rounds each glyph's hinted
   advance to a whole pixel and text runs wide. Split a run where the text system's positions diverge from the
   system's, and correct each piece's width to the measured advance (Tryanks.Fuju.Web's `GlyphSegmenter` and
   letter-spacing). Text in fonts the text system cannot read (the system's fallback fonts) is measured by the system
   itself, with the same kerning and widths it draws with.
+
+- **A text system of the package's own keeps the contract** of `ITextSystem`'s remarks: shape each run with its
+  `ShapingRun.Features` in every face, fallback faces included; give a description's `Variations` and
+  `OpticalSizing` (the optical size following the size unless it is `None`) a face of their own; resolve the generic
+  names `sans-serif`, `serif` and `monospace` to the system's family of each kind
+  ([text, "Font features, variable axes and letter spacing"](https://github.com/eimsound/Fuju/blob/main/docs/architecture/text.md#font-features-variable-axes-and-letter-spacing)).
+  Letter spacing is the core's: glyph positions arrive with it.
 
 Done when text the system draws lines up with the layout Fuju made, checked by measuring the system's text against the
 text system's advances (`tools/verify/verify_text.py` there).
@@ -285,6 +293,8 @@ caret, selection, input method and clipboard
   and one undo step; a composition the core ends (`SetText`, `SetFocused(false)`) is ended in the control without
   being reported back.
 - Report the window's loss of focus (`OnFocusChanged`) before the field's; give focus back when the core asks.
+- Style the control from `Update(in NativeTextFieldState)`: its font, size, line height and colours, and its OpenType
+  features and letter spacing (`Features`, `LetterSpacing`, in logical pixels) where the control can set them.
 
 Done when typing, an application's change of the value, and a composition each reach the other side once.
 
