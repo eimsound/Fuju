@@ -712,6 +712,7 @@ A platform without an operating system: windows are `Testing.TestWindow`s that a
 - `TouchOverscroll TouchOverscroll { get; set; }`: (Inherited documentation.)
 - `bool BehavesAsMacOS { get; set; }`: Whether the platform behaves as macOS: the application runs on after its last window closes, and has a Dock (`IPlatform.RunsWithoutWindows`, `IPlatform.HasDock`). `false` by default, as on Windows and Linux.
 - `bool CanOpenUris { get; set; }`: (Inherited documentation.)
+- `bool FlingsScrollGestures { get; set; }`: (Inherited documentation.)
 - `bool HasDock { get; }`: (Inherited documentation.)
 - `bool HasWindowButtons { get; }`: (Inherited documentation.)
 - `bool InterpretsKeys { get; set; }`: Whether the windows interpret key presses as macOS's do (`TestOptions.InterpretsKeys`); a test may change it.

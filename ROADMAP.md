@@ -51,3 +51,18 @@ and the Android emulator. Remaining work:
 - `⌘V` from a hardware keyboard on iOS pasting what another application copied, seen with a real keyboard. The key is
   left to the system, which sends the view its `paste:` as it does to a text field; in the Simulator, with keys sent
   by `idb`, that paste reads only what the application itself copied, and a `UITextField`'s reads no more.
+
+## Touch, pens and touchpads
+
+- **A precision touchpad on Windows, used by hand.** Its scrolling and pinching come through DirectManipulation and are
+  tested as its handler would report them; no touchpad has driven them. The first gesture over a window still arrives
+  as wheel messages, because DirectManipulation is set up when the first of them shows that there is a touchpad.
+- **Touch screens and touchpads on Linux, used by hand.** `wl_touch`, XInput 2 touch, and a touchpad's gesture phases
+  on X11 have run on no device; the phases on X11 follow what libinput's driver sends, and another driver's touchpad
+  scrolls without them.
+- **A pen's barrel button.** A pen pans with its tip and its barrel button is a secondary press; dragging with the
+  button held to select text, as Windows does, is not implemented. A pen on Linux arrives as the mouse (neither
+  the Wayland tablet protocol nor XInput 2's tablet devices are read).
+- **A touch screen and a pen on Windows, and a trackpad's two gestures at once on macOS, used by hand.** Touch and pen
+  messages are tested as the window procedure decodes them; magnifying and rotating in one gesture has been run with
+  no trackpad.

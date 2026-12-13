@@ -264,6 +264,7 @@ None that is public or protected.
 - `PinchPhase Phase { get; }`: Whether the pinch started, changed or is over.
 - `Point Centre { get; }`: The point between the fingers (for a trackpad, the pointer) relative to the top-left corner of the node whose handler is running, as of its last layout, in logical pixels. As it moves, two fingers pan.
 - `Point WindowCentre { get; }`: The point between the fingers (for a trackpad, the pointer) in logical window coordinates.
+- `TimeSpan Timestamp { get; }`: When the event that moved the pinch happened, on the clock of frame timestamps (`AnimationClock.Now`), as a drag's `DragEventArgs.Timestamp` is.
 - `float Rotation { get; }`: How far the fingers have turned since the pinch started, in radians, clockwise on the screen (as a rotation in CSS): the line between them for two fingers, the system's rotation for a trackpad. It keeps counting past a whole turn.
 - `float Scale { get; }`: How far the fingers are apart now over how far they were when the pinch started: above 1 they spread (zoom in), below 1 they came together (zoom out). For a trackpad, the system's magnification since the start, in the same terms.
 
@@ -302,7 +303,7 @@ None that is public or protected.
 - `PointerEvent Event { get; }`: The event as the platform reported it.
 - `PointerEventKind Kind { get; }`: Whether the pointer was pressed, released, moved or cancelled.
 - `PointerType PointerType { get; }`: The kind of device.
-- `TimeSpan Timestamp { get; }`: When the window handled the event, on the clock of frame timestamps (`AnimationClock.Now`), as a drag's `DragEventArgs.Timestamp` is: it advances while the window is still, as the animation clock's own time does not, and a test's window advances it.
+- `TimeSpan Timestamp { get; }`: When the event happened, on the clock of frame timestamps (`AnimationClock.Now`), as a drag's `DragEventArgs.Timestamp` is: the system's own time for the event where the platform gives it (`PointerEvent.Time`), else the moment the window handled it. It advances while the window is still, as the animation clock's own time does not, and a test's window advances it.
 - `WindowHost Window { get; }`: The window the event arrived in.
 - `bool Handled { get; set; }`: Set it to stop the event from reaching the ancestors. It does not cancel a click or a drag.
 - `int ClickCount { get; }`: For a press or a release, its place in a series of presses in quick succession at about the same place, counted by the system's rules (its double-click time and distance): 1 for a single click, 2 for the second press of a double click. Zero for a move.
@@ -327,7 +328,7 @@ None that is public or protected.
 - `Point Velocity { get; }`: How fast the gesture has been scrolling, in `ScrollEventArgs.DeltaX`'s and `ScrollEventArgs.DeltaY`'s units and direction a second, over its last 150 milliseconds, as a drag's `DragEventArgs.Velocity` is measured: at a touchpad's `ScrollPhase.Ended`, the speed the fingers lifted at, which tells a flick from a slow release. A gesture counts from its `ScrollPhase.Began` (or `ScrollPhase.MayBegin`); wheel events without phases count from the first after a pause.
 - `ScrollEvent Event { get; }`: The event as the platform reported it; see `Platform.ScrollEvent` for the conventions.
 - `ScrollPhase Phase { get; }`: Where the event falls in a gesture.
-- `TimeSpan Timestamp { get; }`: When the window handled the event, on the clock of frame timestamps (`AnimationClock.Now`), as a drag's `DragEventArgs.Timestamp` is.
+- `TimeSpan Timestamp { get; }`: When the event happened, on the clock of frame timestamps (`AnimationClock.Now`), as a drag's `DragEventArgs.Timestamp` is: the system's own time for the event where the platform gives it (`ScrollEvent.Time`), else the moment the window handled it.
 - `bool Handled { get; set; }`: Set it to stop the event from reaching the ancestors.
 - `bool IsMomentum { get; }`: Whether the system generated the event as momentum.
 - `bool IsPrecise { get; }`: Whether the delta is continuous (trackpad) rather than converted from wheel notches.

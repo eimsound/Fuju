@@ -169,7 +169,11 @@ Done when the solution builds with no warnings against the pinned Fuju from nuge
    Implement an optional interface where the system has the feature, and leave it out where it does not: the core
    then does nothing or draws its own.
 3. **The window.** Report the size and scale, call `OnFrame` once per frame after `RequestFrame`, `OnResize` when the
-   system resizes it, input as `IWindowEvents` describes each callback, and `OnClosed` once, inside `Close`. A sink
+   system resizes it, input as `IWindowEvents` describes each callback, and `OnClosed` once, inside `Close`. Give
+   pointer, scroll and pinch events the system's own time as `Time` where it has one on the clock of your frame
+   timestamps (and `FrameClockNow` if those are not drawn-at times), so that flings keep their speed when events
+   arrive late; leave it zero otherwise. If the system ends a scroll gesture without sending momentum, return true
+   from `FlingsScrollGestures`. A sink
    window's `PaintSink` returns its sink and its `Renderer` throws `NotSupportedException`.
 
 [`reference/example.md`](reference/example.md) has all of it in one file. Done when the registration names one

@@ -2226,7 +2226,7 @@ When the previous and next navigation buttons of a `Fluent.PipsPagerNode` are sh
 
 - `Collapsed = 2`: Never shown and takes no layout space.
 - `Visible = 0`: Always shown while navigation in that direction is possible.
-- `VisibleOnPointerOver = 1`: Shown only while the pointer is over the pager (and navigation in that direction is possible).
+- `VisibleOnPointerOver = 1`: Shown while the pointer is over the pager, from a finger's touch on it until focus leaves it, and while it has keyboard focus (and navigation in that direction is possible).
 
 
 ## PipsPagerNode
