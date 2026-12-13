@@ -1,3 +1,4 @@
+using Fuju.Testing;
 using Fuju.Fluent;
 using Fuju.Platform;
 using Fuju.Tests.Fakes;
@@ -10,6 +11,14 @@ namespace Fuju.Tests.Controls;
 [TestClass]
 public sealed class NumberBoxTests
 {
+    [TestMethod]
+    public void ItsNumberIsShapedWithTabularFigures()
+    {
+        using var ui = Harness.Open(() => Column(NumberBox(static () => 12, static _ => { })), 400, 300,
+            configure: static p => ((TestTextSystem)p.TextSystem).Runs = []);
+        Assert.IsTrue(ui.Text.Runs!.Exists(r => r.Features?.ValueOf("tnum") == 1), "figures of one width, so the number keeps its place as it changes");
+    }
+
     [TestMethod]
     public void ACommaReadsOnlyAsAGroupSeparator()
     {

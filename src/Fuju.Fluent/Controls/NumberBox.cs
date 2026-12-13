@@ -5,6 +5,7 @@ using Fuju.Input;
 using Fuju.Platform;
 using Fuju.Styling;
 using Fuju.Theming;
+using Fuju.Typography;
 
 namespace Fuju.Fluent;
 
@@ -155,7 +156,7 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
         SpinButtonPlacement = spinButtonPlacement;
         AcceptsExpression = acceptsExpression;
 
-        Field = UI.TextField("");
+        Field = UI.TextField("").FontFeatures(FontFeatures.TabularFigures);
         if (placeholder is not null)
             Field.PlaceholderText = placeholder;
         Field.Role(SemanticRole.SpinButton);

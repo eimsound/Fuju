@@ -3,6 +3,7 @@ using System.Globalization;
 using Fuju.Accessibility;
 using Fuju.Styling;
 using Fuju.Theming;
+using Fuju.Typography;
 
 namespace Fuju.Fluent;
 
@@ -82,7 +83,8 @@ public static class InfoBadgeStyles
         .CornerRadius(8)
         .Padding(new Insets(4, 0))
         .FontSize(11)
-        .FontWeight(600));
+        .FontWeight(600)
+        .FontFeatures(FontFeatures.TabularFigures));
 
     /// <summary>An icon badge: a 16 x 16 pill (radius 8).</summary>
     public static Style Icon => s_icon ??= Freeze(new Style().CornerRadius(8));

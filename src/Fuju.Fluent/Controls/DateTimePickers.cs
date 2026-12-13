@@ -5,6 +5,7 @@ using Fuju.Input;
 using Fuju.Platform;
 using Fuju.Styling;
 using Fuju.Theming;
+using Fuju.Typography;
 
 namespace Fuju.Fluent;
 
@@ -398,7 +399,7 @@ public sealed partial class CalendarViewNode : Layout
         DateOnly initial = ClampMonthDate(Reactive.Untracked(selectedDate) ?? DateOnly.FromDateTime(DateTime.Today));
         _displayDate = new Signal<DateOnly>(new DateOnly(initial.Year, initial.Month, 1));
 
-        _headerText = UI.Text(string.Empty).FontSize(14).FontWeight(600).MaxLines(1);
+        _headerText = UI.Text(string.Empty).FontSize(14).FontWeight(600).FontFeatures(FontFeatures.TabularFigures).MaxLines(1);
         _headerButton = UI.Row(_headerText)
             .AlignItems(Align.Center)
             .Padding(start: 8, end: 8)
@@ -559,7 +560,7 @@ public sealed partial class CalendarViewNode : Layout
             int index = i;
             if (index % 7 == 0)
                 week = CalendarRow(grid, 7, CalendarViewStyles.DayCellSize, (index / 7) + 1);
-            TextNode text = UI.Text(string.Empty).FontSize(14).MaxLines(1);
+            TextNode text = UI.Text(string.Empty).FontSize(14).FontFeatures(FontFeatures.TabularFigures).MaxLines(1);
             StackLayout cell = UI.Stack(text)
                 .AlignItems(Align.Center)
                 .Width(CalendarViewStyles.DayCellSize)
@@ -670,7 +671,7 @@ public sealed partial class CalendarViewNode : Layout
             int index = i;
             if (index % 4 == 0)
                 row = CalendarRow(grid, 4, CalendarViewStyles.YearDecadeRowHeight, index / 4);
-            TextNode text = UI.Text(string.Empty).FontSize(14).MaxLines(1);
+            TextNode text = UI.Text(string.Empty).FontSize(14).FontFeatures(FontFeatures.TabularFigures).MaxLines(1);
             StackLayout cell = UI.Stack(text)
                 .AlignItems(Align.Center)
                 .Width(CalendarViewStyles.GridCellSize)
@@ -1348,7 +1349,7 @@ public sealed partial class CalendarDatePickerNode : Layout
         MaxDate = maxDate;
         DateFormat = string.IsNullOrEmpty(dateFormat) ? "yyyy-MM-dd" : dateFormat;
 
-        _label = UI.Text(() => DateText ?? PlaceholderText).MaxLines(1);
+        _label = UI.Text(() => DateText ?? PlaceholderText).FontFeatures(FontFeatures.TabularFigures).MaxLines(1);
         _label.Style(() => Date is not null ? ComboBoxStyles.LabelStyle : ComboBoxStyles.PlaceholderStyle);
         _label.InteractionStateFrom(this);
 
@@ -1540,8 +1541,8 @@ public sealed partial class DatePickerNode : Layout
         MaxYear = maxYear;
 
         TextNode monthText = UI.Text(() => CalendarViewStyles.MonthNames[Date.Month - 1]).MaxLines(1);
-        TextNode dayText = UI.Text(() => Date.Day.ToString(CultureInfo.InvariantCulture)).MaxLines(1);
-        TextNode yearText = UI.Text(() => Date.Year.ToString(CultureInfo.InvariantCulture)).MaxLines(1);
+        TextNode dayText = UI.Text(() => Date.Day.ToString(CultureInfo.InvariantCulture)).FontFeatures(FontFeatures.TabularFigures).MaxLines(1);
+        TextNode yearText = UI.Text(() => Date.Year.ToString(CultureInfo.InvariantCulture)).FontFeatures(FontFeatures.TabularFigures).MaxLines(1);
 
         RowLayout row = UI.Row(
                 UI.Row(monthText).AlignItems(Align.Center).Padding(start: 12, end: 8).Grow(2).MinWidth(100),
@@ -1795,8 +1796,8 @@ public sealed partial class TimePickerNode : Layout
         for (int i = 0; i < count; i++)
             _minutes[i] = i * MinuteIncrement;
 
-        TextNode hourText = UI.Text(() => FormatHour(Time.Hour)).MaxLines(1);
-        TextNode minuteText = UI.Text(() => Time.Minute.ToString("00", CultureInfo.InvariantCulture)).MaxLines(1);
+        TextNode hourText = UI.Text(() => FormatHour(Time.Hour)).FontFeatures(FontFeatures.TabularFigures).MaxLines(1);
+        TextNode minuteText = UI.Text(() => Time.Minute.ToString("00", CultureInfo.InvariantCulture)).FontFeatures(FontFeatures.TabularFigures).MaxLines(1);
         Node clockIcon = UI.Icon(Glyphs.Clock)
             .Width(TimePickerStyles.IconSize)
             .Height(TimePickerStyles.IconSize)
@@ -2157,7 +2158,7 @@ internal sealed class PickerColumn
     public void AddItem(string text)
     {
         int index = _items.Count;
-        StackLayout item = UI.Stack(UI.Text(text).MaxLines(1))
+        StackLayout item = UI.Stack(UI.Text(text).FontFeatures(FontFeatures.TabularFigures).MaxLines(1))
             .AlignItems(Align.Center)
             .Height(DatePickerStyles.FlyoutItemHeight)
             .Style(() => _selectedIndex() == index ? DatePickerStyles.SelectedFlyoutItem : DatePickerStyles.FlyoutItem)

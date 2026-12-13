@@ -6,6 +6,7 @@ using Fuju.Input;
 using Fuju.Platform;
 using Fuju.Styling;
 using Fuju.Theming;
+using Fuju.Typography;
 
 namespace Fuju.Fluent;
 
@@ -204,6 +205,7 @@ public sealed partial class ColorPickerNode : Layout
                 .TextStyle(FluentTextStyles.Caption)
                 .Color(ColorPickerStyles.LabelForeground);
             TextEditorNode hexField = UI.TextField("")
+                .FontFeatures(FontFeatures.TabularFigures)
                 .Placeholder(isAlphaEnabled ? "#AARRGGBB" : "#RRGGBB")
                 .MaxLength(9)
                 .LabelledBy(hexLabel)

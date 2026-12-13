@@ -5,6 +5,7 @@ using Fuju.Graphics;
 using Fuju.Input;
 using Fuju.Styling;
 using Fuju.Theming;
+using Fuju.Typography;
 
 namespace Fuju.Fluent;
 
@@ -261,6 +262,7 @@ public sealed partial class PagerControlNode : Layout
                 items: GetComboBoxItems,
                 key: static item => item,
                 text: static item => item)
+            .FontFeatures(FontFeatures.TabularFigures)
             .MinWidth(PagerControlStyles.ComboBoxMinWidth)
             .Enabled(() => NumberOfPages > 0)
             .Semantics(static s => s.Name(ControlStrings.Current.Page)) // Source: PagerControl.cpp, the combo box's name, PagerControlPageText.
@@ -640,7 +642,7 @@ public sealed partial class PagerControlNode : Layout
         int pageIndex = oneBasedPage - 1;
         bool isSelected = pageIndex == selectedIndex;
         string label = oneBasedPage.ToString(CultureInfo.InvariantCulture);
-        StackLayout button = UI.Stack(UI.Text(label).MaxLines(1))
+        StackLayout button = UI.Stack(UI.Text(label).FontFeatures(FontFeatures.TabularFigures).MaxLines(1))
             .AlignItems(Align.Center)
             .MinWidth(PagerControlStyles.ButtonSize)
             .Height(PagerControlStyles.ButtonSize)
