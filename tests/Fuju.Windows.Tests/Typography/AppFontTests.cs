@@ -36,6 +36,13 @@ public sealed class AppFontTests
     }
 
     [TestMethod]
+    public void GlyphOutlinesAreTheFacesInLogicalPixels()
+    {
+        using var text = new DirectWriteTextSystem();
+        AppFontChecks.GlyphOutlinesAreTheFacesInLogicalPixels(text);
+    }
+
+    [TestMethod]
     public void GenericFamiliesNameFacesOfTheirKind()
     {
         using var text = new DirectWriteTextSystem();

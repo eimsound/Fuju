@@ -247,6 +247,10 @@ internal unsafe struct IDWriteFontFace5
     public int GetDesignGlyphMetrics(ushort* glyphs, uint count, DWRITE_GLYPH_METRICS* metrics, int isSideways) =>
         ((delegate* unmanaged[Stdcall]<IDWriteFontFace5*, ushort*, uint, DWRITE_GLYPH_METRICS*, int, int>)_vtbl[Slots.IDWriteFontFace_GetDesignGlyphMetrics])(Self, glyphs, count, metrics, isSideways);
 
+    public int GetGlyphRunOutline(float emSize, ushort* glyphs, float* advances, DWRITE_GLYPH_OFFSET* offsets, uint count, int isSideways, int isRightToLeft, void* sink) =>
+        ((delegate* unmanaged[Stdcall]<IDWriteFontFace5*, float, ushort*, float*, DWRITE_GLYPH_OFFSET*, uint, int, int, void*, int>)_vtbl[Slots.IDWriteFontFace_GetGlyphRunOutline])(
+            Self, emSize, glyphs, advances, offsets, count, isSideways, isRightToLeft, sink);
+
     public int GetGlyphIndices(uint* codePoints, uint count, ushort* glyphs) =>
         ((delegate* unmanaged[Stdcall]<IDWriteFontFace5*, uint*, uint, ushort*, int>)_vtbl[Slots.IDWriteFontFace_GetGlyphIndices])(Self, codePoints, count, glyphs);
 

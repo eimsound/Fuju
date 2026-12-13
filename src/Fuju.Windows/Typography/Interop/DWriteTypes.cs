@@ -71,6 +71,7 @@ internal static class Iids
     public static readonly Guid ID2D1DeviceContext4 = new(0x8c427831, 0x3d90, 0x4476, 0xb6, 0x47, 0xc4, 0xfa, 0xe3, 0x49, 0xe4, 0xdb);
     public static readonly Guid ID2D1DeviceContext7 = new(0xec891cf7, 0x9b69, 0x4851, 0x9d, 0xef, 0x4e, 0x09, 0x15, 0x77, 0x1e, 0x62);
     public static readonly Guid IDWriteFontFace7 = new(0x3945b85b, 0xbc95, 0x40f7, 0xb7, 0x2c, 0x8b, 0x73, 0xbf, 0xc7, 0xe1, 0x3b);
+    public static readonly Guid ID2D1SimplifiedGeometrySink = new(0x2cd9069e, 0x12e2, 0x11dc, 0x9f, 0xed, 0x00, 0x11, 0x43, 0xa0, 0x55, 0xf9);
 }
 
 /// <summary><c>D2D1_POINT_2F</c>.</summary>
@@ -79,6 +80,15 @@ internal struct D2D1_POINT_2F
 {
     public float X;
     public float Y;
+}
+
+/// <summary><c>D2D1_BEZIER_SEGMENT</c>: a cubic curve's two control points and its end, from the current point.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct D2D1_BEZIER_SEGMENT
+{
+    public D2D1_POINT_2F Point1;
+    public D2D1_POINT_2F Point2;
+    public D2D1_POINT_2F Point3;
 }
 
 /// <summary><c>DWRITE_GLYPH_OFFSET</c>.</summary>

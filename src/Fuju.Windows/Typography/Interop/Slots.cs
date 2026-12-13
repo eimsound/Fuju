@@ -25,6 +25,15 @@ internal static class Slots
     public const int IDWriteTextRenderer_DrawStrikethrough = 8;
     public const int IDWriteTextRenderer_DrawInlineObject = 9;
 
+    // Implemented by the text system: ID2D1SimplifiedGeometrySink (IDWriteGeometrySink) : IUnknown.
+    public const int ID2D1SimplifiedGeometrySink_SetFillMode = 3;
+    public const int ID2D1SimplifiedGeometrySink_SetSegmentFlags = 4;
+    public const int ID2D1SimplifiedGeometrySink_BeginFigure = 5;
+    public const int ID2D1SimplifiedGeometrySink_AddLines = 6;
+    public const int ID2D1SimplifiedGeometrySink_AddBeziers = 7;
+    public const int ID2D1SimplifiedGeometrySink_EndFigure = 8;
+    public const int ID2D1SimplifiedGeometrySink_Close = 9;
+
     // IDWriteFactory8 : ... : IDWriteFactory2 : IDWriteFactory1 : IDWriteFactory.
     public const int IDWriteFactory_GetSystemFontCollection = 3;
     public const int IDWriteFactory_CreateRenderingParams = 10; // overload HRESULT(IDWriteRenderingParams**)
@@ -70,6 +79,7 @@ internal static class Slots
     public const int IDWriteFontFace_GetGlyphCount = 9;
     public const int IDWriteFontFace_GetDesignGlyphMetrics = 10;
     public const int IDWriteFontFace_GetGlyphIndices = 11;
+    public const int IDWriteFontFace_GetGlyphRunOutline = 14;
     public const int IDWriteFontFace2_IsColorFont = 30;
     public const int IDWriteFontFace3_GetWeight = 37;
     public const int IDWriteFontFace3_GetStretch = 38;

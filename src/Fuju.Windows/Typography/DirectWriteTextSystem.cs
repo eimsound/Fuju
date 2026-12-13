@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Buffers.Binary;
+using System.Numerics;
 using System.Runtime.InteropServices;
 using Fuju.Typography;
 using Fuju.Windows.Interop;
@@ -96,6 +97,7 @@ public sealed unsafe class DirectWriteTextSystem : ITextSystem, IDisposable
     private readonly FontTable _fonts;
     private readonly GlyphRendering _rendering;
     private readonly GlyphRasterizer _rasterizer;
+    private GeometrySink? _geometrySink; // Made on the first AppendGlyphOutline.
     private ColorGlyphRasterizer? _colorRasterizer;
     private readonly LineShaper _shaper;
     private GCHandle _shaperHandle;
@@ -451,6 +453,47 @@ public sealed unsafe class DirectWriteTextSystem : ITextSystem, IDisposable
         return ColorRasterizer.Rasterize(face.FontFace, font.Value, glyph, em, Math.Clamp(subpixelX, 0f, LargestBelowOne), foreground);
     }
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The outline is DirectWrite's (<c>IDWriteFontFace::GetGlyphRunOutline</c>) of the face the glyph is drawn from,
+    /// with its simulations: a simulated bold is emboldened and a simulated oblique slanted, as Direct2D draws them.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The font is not from this text system, or the size is not positive and finite.</exception>
+    public bool AppendGlyphOutline(FontId font, ushort glyph, float size, PathBuilder path, in Matrix3x2 transform)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ValidatePositive(size, nameof(size));
+        ArgumentNullException.ThrowIfNull(path);
+        ref FontTable.Face face = ref _fonts.FaceAt(font);
+        float em = size * face.Scale;
+        if (!float.IsFinite(em))
+        {
+            throw new ArgumentOutOfRangeException(nameof(size), size, "The size is not finite at the face's scale.");
+        }
+
+        if (face.IsColor && ColorRasterizer.IsColorGlyph(face.FontFace, font.Value, glyph, em))
+        {
+            return false;
+        }
+
+        GeometrySink sink = _geometrySink ??= new GeometrySink();
+        sink.Begin(path, transform);
+        int result;
+        try
+        {
+            float advance = 0;
+            DWRITE_GLYPH_OFFSET offset = default;
+            result = face.FontFace->GetGlyphRunOutline(em, &glyph, &advance, &offset, 1, 0, 0, sink.Native);
+        }
+        finally
+        {
+            sink.End();
+        }
+
+        Com.Check(result, "IDWriteFontFace::GetGlyphRunOutline");
+        return true;
+    }
+
     /// <summary>Releases every DirectWrite object the text system holds.</summary>
     public void Dispose()
     {
@@ -474,6 +517,7 @@ public sealed unsafe class DirectWriteTextSystem : ITextSystem, IDisposable
         ReleaseTypographies();
         _rasterizer?.Dispose();
         _colorRasterizer?.Dispose();
+        _geometrySink?.Dispose();
         _fonts?.Dispose();
         for (int i = 0; i < _appFileCount; i++)
         {
