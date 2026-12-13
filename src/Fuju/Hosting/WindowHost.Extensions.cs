@@ -85,6 +85,27 @@ public abstract class WindowExtension
     {
     }
 
+    /// <summary>
+    /// Called for every press of a pointer in the window (any button of a mouse or a pen, a finger landing), before any
+    /// node hears of it: a handler that handles it later, or a popup that a press outside closes, does not hide it. What
+    /// a control that closes itself on a press outside it, as WinUI's swipe control does, listens to; the press's node is
+    /// <see cref="WindowHost.HitTest(Point)"/> at its position. A press inside one of the window's popups goes to the
+    /// popup's window.
+    /// </summary>
+    /// <param name="pointerEvent">The press, in the window's coordinates.</param>
+    public virtual void OnPointerPressed(in PointerEvent pointerEvent)
+    {
+    }
+
+    /// <summary>
+    /// Called for every key pressed (and repeated) in the window, before any node hears of it, whether or not one
+    /// handles it later. Keys a popup of the window holds the keyboard for go to the popup's window.
+    /// </summary>
+    /// <param name="keyEvent">The key.</param>
+    public virtual void OnKeyDown(in KeyEvent keyEvent)
+    {
+    }
+
     /// <summary>Called when the window begins closing, before <see cref="WindowHost.IsClosed"/> becomes true.</summary>
     public virtual void OnClosing()
     {
@@ -256,6 +277,10 @@ public sealed partial class WindowHost
         public abstract bool TryHitTestOverlays(Point point, out Node? hit);
 
         public abstract bool HandlePointer(in PointerEvent pointerEvent);
+
+        public abstract void OnPointerPressed(in PointerEvent pointerEvent);
+
+        public abstract void OnKeyDown(in KeyEvent keyEvent);
 
         public abstract WindowHost KeyboardTarget(WindowHost self);
 
@@ -440,6 +465,25 @@ public sealed partial class WindowHost
                 return true;
             hit = null;
             return false;
+        }
+
+        // From the last, so that an extension may remove itself (or one before it) as it hears.
+        public override void OnPointerPressed(in PointerEvent pointerEvent)
+        {
+            for (int i = _hookedCount - 1; i >= 0; i--)
+            {
+                if (i < _hookedCount)
+                    _hooked![i].OnPointerPressed(pointerEvent);
+            }
+        }
+
+        public override void OnKeyDown(in KeyEvent keyEvent)
+        {
+            for (int i = _hookedCount - 1; i >= 0; i--)
+            {
+                if (i < _hookedCount)
+                    _hooked![i].OnKeyDown(keyEvent);
+            }
         }
 
         public override bool HandlePointer(in PointerEvent pointerEvent)

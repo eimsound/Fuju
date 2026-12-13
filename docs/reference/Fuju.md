@@ -5456,7 +5456,9 @@ What a feature keeps per window, attached through a `Fuju.WindowExtensionSlot`, 
 - `virtual void OnDirectionChanged()`: Called when the window's layout direction changes.
 - `virtual void OnFocusChanged(bool focused)`: Called when the window's keyboard focus changes.
 - `virtual void OnFrameStart(TimeSpan timestamp)`: Called at the start of a frame before the animation clock advances.
+- `virtual void OnKeyDown(in KeyEvent keyEvent)`: Called for every key pressed (and repeated) in the window, before any node hears of it, whether or not one handles it later. Keys a popup of the window holds the keyboard for go to the popup's window.
 - `virtual void OnMoved()`: Called when the window moves.
+- `virtual void OnPointerPressed(in PointerEvent pointerEvent)`: Called for every press of a pointer in the window (any button of a mouse or a pen, a finger landing), before any node hears of it: a handler that handles it later, or a popup that a press outside closes, does not hide it. What a control that closes itself on a press outside it, as WinUI's swipe control does, listens to; the press's node is `WindowHost.HitTest` at its position. A press inside one of the window's popups goes to the popup's window.
 - `virtual void OnResized(Size size)`: Called when the window's size changes.
 - `virtual void OnSafeAreaChanged()`: Called when the window's safe-area or on-screen keyboard insets change.
 - `virtual void OnStateChanged(WindowState state)`: Called when the window state changes.

@@ -16,6 +16,43 @@ public sealed class WindowHostExtensionTests
     [TestCleanup]
     public void Cleanup() => AppTheme.Reset();
 
+    private sealed class InputWatch : WindowExtension
+    {
+        public readonly List<PointerEventKind> Presses = [];
+        public readonly List<Key> Keys = [];
+        public WindowHost? Host;
+        public WindowExtensionSlot<InputWatch>? Slot;
+
+        public override void OnPointerPressed(in PointerEvent pointerEvent) => Presses.Add(pointerEvent.Kind);
+
+        public override void OnKeyDown(in KeyEvent keyEvent)
+        {
+            Keys.Add(keyEvent.Key);
+            Host!.SetExtension(Slot!, null); // Light-dismissed: it stops listening as it hears.
+        }
+    }
+
+    [TestMethod]
+    public void AnExtensionHearsEveryPressAndKeyDownBeforeAHandlerHandlesIt()
+    {
+        StackLayout button = null!;
+        using var ui = Harness.Open(() => Column(
+            button = Stack().Width(80).Height(30).Focusable()
+                .OnPointerPressed(e => e.Handled = true)
+                .OnKeyDown(e => e.Handled = true)));
+        var slot = new WindowExtensionSlot<InputWatch>();
+        var watch = new InputWatch { Host = ui.Host, Slot = slot };
+        ui.Host.SetExtension(slot, watch);
+
+        ui.Window.Click(UITest.CenterOf(button));
+        CollectionAssert.AreEqual(new[] { PointerEventKind.Down }, watch.Presses, "the press, though the button handled it; not its release");
+
+        button.Focus();
+        ui.Window.Press(Key.Enter);
+        ui.Window.Press(Key.Space);
+        CollectionAssert.AreEqual(new[] { Key.Enter }, watch.Keys, "the key the focused node handled, and none once it removed itself");
+    }
+
     private sealed class ProbeExtension : WindowExtension
     {
         public int FrameStarts;

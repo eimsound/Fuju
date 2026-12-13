@@ -134,7 +134,8 @@ honour `reduceMotion`); a wait: `host.WakeAt(animator, moment)`. Guide:
 ## Per-window state
 
 `static readonly WindowExtensionSlot<T> s_slot = new();` and `host.GetOrCreateExtension(s_slot, h => ...)`; a
-`WindowExtension` also hears the window's frames and life.
+`WindowExtension` also hears the window's frames and life, and every press and key down in it before any node, handled
+or not (`OnPointerPressed`, `OnKeyDown`): what a control that closes on a press outside it or a key listens to.
 
 ## Testing
 

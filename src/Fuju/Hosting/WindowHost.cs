@@ -817,6 +817,13 @@ public sealed partial class WindowHost : IWindowEvents
     {
         if (_closed || _root is null)
             return;
+        if (pointerEvent.Kind == PointerEventKind.Down && _extensions is { } observers)
+        {
+            observers.OnPointerPressed(pointerEvent); // Before anything can handle it or a popup can swallow it.
+            if (_closed)
+                return;
+        }
+
         if (_extensions is { } ext && ext.HandlePointer(pointerEvent))
             return;
         if (pointerEvent.Kind is PointerEventKind.Move or PointerEventKind.Down)
@@ -1014,6 +1021,13 @@ public sealed partial class WindowHost : IWindowEvents
         WindowHost target = KeyboardTarget();
         if (target != this)
             return target._extensions!.OnPopupKey(keyEvent);
+        if (keyEvent.Kind == KeyEventKind.Down && _extensions is { } observers)
+        {
+            observers.OnKeyDown(keyEvent); // Before anything can handle it.
+            if (_closed)
+                return false;
+        }
+
         if (Input.OnKey(keyEvent))
             return true;
         // A light-dismissed popup that leaves the keyboard to the window still goes on an Escape the window leaves.
