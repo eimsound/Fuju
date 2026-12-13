@@ -5,7 +5,8 @@
   window scenes, run by FujuSceneDelegate, several of them where the system shows several (an iPad), one for each of the
   application's windows; iPhone and iPad; every orientation, as a Fuju window lays out at any size; a launch
   screen, without which the system shows the application letterboxed at an old phone's size; and frames faster than 60 a
-  second on a ProMotion iPhone, which the system otherwise caps at 60 (the window's display link asks for the rate).
+  second on a ProMotion iPhone, which the system otherwise caps at 60 (the window's display link asks for the rate); and
+  a trackpad's or mouse's clicks as a pointer's, with their buttons, rather than as touches of a finger.
 -->
 <plist version="1.0">
 <dict>
@@ -15,6 +16,8 @@
 		<integer>2</integer>
 	</array>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
+	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UILaunchScreen</key>
 	<dict/>

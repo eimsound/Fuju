@@ -61,6 +61,7 @@ internal sealed partial class iOSWindow : IPlatformWindow
     private uint _nextTouchId = 1;
     private nint _systemPastePress; // The ⌘V press left to the system (IsSystemPaste).
     private TapCounter _taps;
+    private PointerButton _pointerButton = PointerButton.Primary; // The button the indirect pointer pressed.
     private bool _focused;
     private bool _frameRequested;
     private bool _closed;
@@ -643,6 +644,14 @@ internal sealed partial class iOSWindow : IPlatformWindow
             PointerButton button = kind is PointerEventKind.Down or PointerEventKind.Up
                 ? PointerButton.Primary
                 : PointerButton.None;
+            if (pointerType == PointerType.Mouse && kind is PointerEventKind.Down or PointerEventKind.Up)
+            {
+                // A trackpad's two-finger click or a mouse's right button: the secondary button, which asks for a
+                // context menu. The release carries the button its press had.
+                if (kind == PointerEventKind.Down)
+                    _pointerButton = evt is not null && (evt.ButtonMask & UIEventButtonMask.Secondary) != 0 ? PointerButton.Secondary : PointerButton.Primary;
+                button = _pointerButton;
+            }
 
             // A pointer's clicks are counted the system's way; a finger's and a pencil's taps as a phone counts them
             // (TapCounter), which UITouch.tapCount does not: it takes a touch after a held or dragged one as a second tap.
@@ -697,6 +706,31 @@ internal sealed partial class iOSWindow : IPlatformWindow
             PointerId = 0,
         };
         _events.OnPointer(in pointerEvent);
+    }
+
+    internal void OnPinch(UIGestureRecognizerState state, CGPoint location, float scale)
+    {
+        if (_closed)
+            return;
+        PinchPhase? phase = (int)state switch
+        {
+            (int)UIGestureRecognizerState.Began => PinchPhase.Started,
+            (int)UIGestureRecognizerState.Changed => PinchPhase.Changed,
+            (int)UIGestureRecognizerState.Ended => PinchPhase.Ended,
+            (int)UIGestureRecognizerState.Cancelled or (int)UIGestureRecognizerState.Failed => PinchPhase.Cancelled,
+            _ => null,
+        };
+        if (phase is not { } p)
+            return;
+        var at = new FujuPoint((float)location.X, (float)location.Y);
+        if (p == PinchPhase.Started)
+        {
+            // UIKit begins with the fingers already apart: the core's pinch starts at 1 and takes that step as a change.
+            _events.OnPinch(new PinchEvent(PinchPhase.Started, at, 1));
+            p = PinchPhase.Changed;
+        }
+
+        _events.OnPinch(new PinchEvent(p, at, scale));
     }
 
     internal void OnScroll(UIPanGestureRecognizer recognizer, CGPoint location, CGPoint delta)

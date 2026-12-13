@@ -36,6 +36,14 @@ internal sealed partial class FujuMetalView : UIView
             AllowedScrollTypesMask = UIScrollTypeMask.Discrete | UIScrollTypeMask.Continuous,
         };
         AddGestureRecognizer(panScroll);
+
+        // A trackpad's pinch. Fingers on the screen are not this recognizer's: the core recognises their pinch from
+        // the touches themselves.
+        var pinch = new UIPinchGestureRecognizer(OnPinchGesture)
+        {
+            AllowedTouchTypes = [new NSNumber((long)UITouchType.IndirectPointer)],
+        };
+        AddGestureRecognizer(pinch);
     }
 
     [Export("layerClass")]
@@ -119,6 +127,9 @@ internal sealed partial class FujuMetalView : UIView
         CGPoint pt = recognizer.LocationInView(this);
         _window?.OnHover(recognizer.State, pt);
     }
+
+    private void OnPinchGesture(UIPinchGestureRecognizer recognizer) =>
+        _window?.OnPinch(recognizer.State, recognizer.LocationInView(this), (float)recognizer.Scale);
 
     private void OnScrollGesture(UIPanGestureRecognizer recognizer)
     {
