@@ -1,4 +1,5 @@
 using Fuju.Animation;
+using Fuju.Graphics;
 using Fuju.Platform;
 using Fuju.Theming;
 
@@ -34,7 +35,11 @@ public sealed class Style
     internal ColorValue ForegroundValue;
     internal float OpacityValue = 1;
     internal Point TranslationValue;
-    internal float ScaleValue = 1;
+    internal float ScaleXValue = 1;
+    internal float ScaleYValue = 1;
+    internal float RotationValue;
+    internal AffineTransform MatrixValue = AffineTransform.Identity;
+    internal Point OriginValue = new(0.5f, 0.5f);
     internal RingValue RingValue;
     internal ShadowValue ShadowValue;
     internal bool InsideBorder;
@@ -163,8 +168,8 @@ public sealed class Style
     }
 
     /// <summary>
-    /// Moves the node and its subtree when painting, without layout; hit testing ignores it. The offset is physical:
-    /// a positive x moves right in right-to-left layout too.
+    /// Moves the node and its subtree, without layout: where it is drawn, hit and reported to accessibility. The offset is
+    /// physical: a positive x moves right in right-to-left layout too.
     /// </summary>
     public Style Translate(float x, float y)
     {
@@ -173,13 +178,64 @@ public sealed class Style
         return this;
     }
 
-    /// <summary>Scales the node and its subtree about its centre when painting, without layout; hit testing ignores it.</summary>
-    public Style Scale(float scale)
+    /// <summary>
+    /// Scales the node and its subtree about its transform origin (its centre unless <see cref="TransformOrigin"/> says
+    /// otherwise), without layout: where it is drawn, hit and reported to accessibility.
+    /// </summary>
+    public Style Scale(float scale) => Scale(scale, scale);
+
+    /// <summary>
+    /// Scales the node and its subtree on each axis about its transform origin, without layout; a negative scale mirrors
+    /// it. See <see cref="Scale(float)"/>.
+    /// </summary>
+    public Style Scale(float x, float y)
     {
-        if (!(scale >= 0))
-            throw new ArgumentOutOfRangeException(nameof(scale));
+        if (!float.IsFinite(x) || !float.IsFinite(y))
+            throw new ArgumentOutOfRangeException(float.IsFinite(x) ? nameof(y) : nameof(x));
         Change(StyleProperties.Scale);
-        ScaleValue = scale;
+        ScaleXValue = x;
+        ScaleYValue = y;
+        return this;
+    }
+
+    /// <summary>
+    /// Turns the node and its subtree about its transform origin by an angle in degrees, clockwise on screen, without
+    /// layout: where it is drawn, hit and reported to accessibility. A transition turns it through the angles between, so
+    /// that 0 to 360 is a whole turn.
+    /// </summary>
+    public Style Rotate(float degrees)
+    {
+        if (!float.IsFinite(degrees))
+            throw new ArgumentOutOfRangeException(nameof(degrees));
+        Change(StyleProperties.Rotation);
+        RotationValue = degrees;
+        return this;
+    }
+
+    /// <summary>
+    /// Maps the node and its subtree by an affine matrix, after its scale and turn, about its transform origin, without
+    /// layout: a skew, or a map given whole. A transition moves each of its six numbers on its own.
+    /// </summary>
+    public Style Transform(in AffineTransform matrix)
+    {
+        if (!float.IsFinite(matrix.M11) || !float.IsFinite(matrix.M12) || !float.IsFinite(matrix.M21) || !float.IsFinite(matrix.M22) ||
+            !float.IsFinite(matrix.OffsetX) || !float.IsFinite(matrix.OffsetY))
+            throw new ArgumentOutOfRangeException(nameof(matrix));
+        Change(StyleProperties.Matrix);
+        MatrixValue = matrix;
+        return this;
+    }
+
+    /// <summary>
+    /// The point the node scales and turns about, as a fraction of its box: (0, 0) its top-left corner, (0.5, 0.5) its
+    /// centre, the default. Physical, as the translation is.
+    /// </summary>
+    public Style TransformOrigin(float x, float y)
+    {
+        if (!float.IsFinite(x) || !float.IsFinite(y))
+            throw new ArgumentOutOfRangeException(float.IsFinite(x) ? nameof(y) : nameof(x));
+        Change(StyleProperties.TransformOrigin);
+        OriginValue = new Point(x, y);
         return this;
     }
 
@@ -443,7 +499,17 @@ public sealed class Style
         if ((set & StyleProperties.Translation) != 0)
             TranslationValue = other.TranslationValue;
         if ((set & StyleProperties.Scale) != 0)
-            ScaleValue = other.ScaleValue;
+        {
+            ScaleXValue = other.ScaleXValue;
+            ScaleYValue = other.ScaleYValue;
+        }
+
+        if ((set & StyleProperties.Rotation) != 0)
+            RotationValue = other.RotationValue;
+        if ((set & StyleProperties.Matrix) != 0)
+            MatrixValue = other.MatrixValue;
+        if ((set & StyleProperties.TransformOrigin) != 0)
+            OriginValue = other.OriginValue;
         if ((set & StyleProperties.Ring) != 0)
             RingValue = other.RingValue;
         if ((set & StyleProperties.Shadow) != 0)

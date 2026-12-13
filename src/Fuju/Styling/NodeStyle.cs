@@ -1,5 +1,6 @@
 using System.Numerics;
 using Fuju.Animation;
+using Fuju.Graphics;
 using Fuju.Input;
 using Fuju.Theming;
 
@@ -19,15 +20,46 @@ internal struct ResolvedStyle
     public bool HasForeground;
     public float Opacity;
     public Point Translation;
-    public float Scale;
+    public float ScaleX;
+    public float ScaleY;
+    public float Rotation; // Degrees, clockwise.
+    public AffineTransform Matrix;
+    public Point Origin; // A fraction of the box.
     public ResolvedRing Ring;
     public bool HasRing;
     public Elevation Shadow;
     public bool InsideBorder;
 
-    public static ResolvedStyle Initial => new() { Opacity = 1, Scale = 1 };
+    public static ResolvedStyle Initial => new() { Opacity = 1, ScaleX = 1, ScaleY = 1, Matrix = AffineTransform.Identity, Origin = new Point(0.5f, 0.5f) };
 
-    public readonly bool HasTransform => Translation.X != 0 || Translation.Y != 0 || Scale != 1;
+    public readonly bool HasTransform =>
+        Translation.X != 0 || Translation.Y != 0 || ScaleX != 1 || ScaleY != 1 || Rotation != 0 || !Matrix.IsIdentity;
+
+    /// <summary>
+    /// Whether the transform is a translation with one scale that is not negative: drawn by moving and scaling what is
+    /// painted, exactly as before turns existed.
+    /// </summary>
+    public readonly bool IsScaleTranslate => Rotation == 0 && Matrix.IsIdentity && ScaleX == ScaleY && ScaleX >= 0;
+
+    /// <summary>
+    /// The map from the node's coordinates to those it is placed in (before its position): about the origin
+    /// <c>o</c> in a box of <paramref name="size"/>, <c>q ↦ o + t + R·S·(M·(q − o))</c> for the translation, turn, scale
+    /// and matrix, as CSS orders its individual transforms before <c>transform</c>.
+    /// </summary>
+    /// <param name="size">The node's size.</param>
+    /// <param name="keepZeroScale">
+    /// Whether a scale of zero stays zero (what is shown and hit: nothing); otherwise it is a millionth, so that the map can
+    /// be undone and drawn through.
+    /// </param>
+    public readonly AffineTransform MapIn(Size size, bool keepZeroScale)
+    {
+        float ox = Origin.X * size.Width, oy = Origin.Y * size.Height;
+        float sx = keepZeroScale || ScaleX != 0 ? ScaleX : 1e-6f, sy = keepZeroScale || ScaleY != 0 ? ScaleY : 1e-6f;
+        AffineTransform map = AffineTransform.CreateTranslation(-ox, -oy) * Matrix * AffineTransform.CreateScale(sx, sy);
+        if (Rotation != 0)
+            map *= AffineTransform.CreateRotationDegrees(Rotation);
+        return map * AffineTransform.CreateTranslation(ox + Translation.X, oy + Translation.Y);
+    }
 
     /// <summary>The physical corner radii in a direction: start/end radii mirror in right-to-left layout.</summary>
     public readonly CornerRadii RadiiFor(bool rightToLeft) => RelativeRadii && rightToLeft ? RadiiValue.Mirror(RadiiAsSet) : RadiiAsSet;
@@ -54,7 +86,7 @@ internal struct ResolvedStyle
 /// </remarks>
 internal sealed class NodeStyle : ISlottedAnimator
 {
-    private const int TrackCount = 14;
+    private const int TrackCount = 18;
     private const byte Hovered = 1, PressedFlag = 2, FocusedFlag = 4, FocusVisibleFlag = 8, DisabledFlag = 16, DragOverFlag = 32;
 
     private readonly Node _node;
@@ -484,7 +516,17 @@ internal sealed class NodeStyle : ISlottedAnimator
         if ((set & StyleProperties.Translation) != 0)
             r.Translation = style.TranslationValue;
         if ((set & StyleProperties.Scale) != 0)
-            r.Scale = style.ScaleValue;
+        {
+            r.ScaleX = style.ScaleXValue;
+            r.ScaleY = style.ScaleYValue;
+        }
+
+        if ((set & StyleProperties.Rotation) != 0)
+            r.Rotation = style.RotationValue;
+        if ((set & StyleProperties.Matrix) != 0)
+            r.Matrix = style.MatrixValue;
+        if ((set & StyleProperties.TransformOrigin) != 0)
+            r.Origin = style.OriginValue;
         if ((set & StyleProperties.Ring) != 0)
         {
             r.Ring = style.RingValue.Resolve(theme);
@@ -669,7 +711,10 @@ internal sealed class NodeStyle : ISlottedAnimator
         7 => StyleProperties.Translation,
         8 => StyleProperties.Scale,
         9 or 10 => StyleProperties.Ring,
-        _ => StyleProperties.Shadow,
+        11 or 12 or 13 => StyleProperties.Shadow,
+        14 => StyleProperties.Rotation,
+        15 or 16 => StyleProperties.Matrix,
+        _ => StyleProperties.TransformOrigin,
     };
 
     private static Vector4 Read(in ResolvedStyle r, int track) => track switch
@@ -682,13 +727,18 @@ internal sealed class NodeStyle : ISlottedAnimator
         5 => ColorVectors.ToPremultiplied(r.Foreground),
         6 => new Vector4(r.Opacity, 0, 0, 0),
         7 => new Vector4(r.Translation.X, r.Translation.Y, 0, 0),
-        8 => new Vector4(r.Scale, 0, 0, 0),
+        8 => new Vector4(r.ScaleX, r.ScaleY, 0, 0),
         9 => ColorVectors.ToPremultiplied(r.Ring.Outer),
         10 => ColorVectors.ToPremultiplied(r.Ring.Inner),
         // The shadow: both of an elevation's shadows, their colours and their offsets and blurs.
         11 => ColorVectors.ToPremultiplied(r.Shadow.Ambient.Color),
         12 => ColorVectors.ToPremultiplied(r.Shadow.Directional.Color),
-        _ => new Vector4(r.Shadow.Ambient.OffsetY, r.Shadow.Ambient.Blur, r.Shadow.Directional.OffsetY, r.Shadow.Directional.Blur),
+        13 => new Vector4(r.Shadow.Ambient.OffsetY, r.Shadow.Ambient.Blur, r.Shadow.Directional.OffsetY, r.Shadow.Directional.Blur),
+        // The turn in degrees, so that it passes through every angle between; the matrix, number by number.
+        14 => new Vector4(r.Rotation, 0, 0, 0),
+        15 => new Vector4(r.Matrix.M11, r.Matrix.M12, r.Matrix.M21, r.Matrix.M22),
+        16 => new Vector4(r.Matrix.OffsetX, r.Matrix.OffsetY, 0, 0),
+        _ => new Vector4(r.Origin.X, r.Origin.Y, 0, 0),
     };
 
     private static void Write(ref ResolvedStyle r, int track, Vector4 v)
@@ -720,7 +770,8 @@ internal sealed class NodeStyle : ISlottedAnimator
                 r.Translation = new Point(v.X, v.Y);
                 break;
             case 8:
-                r.Scale = v.X;
+                r.ScaleX = v.X;
+                r.ScaleY = v.Y;
                 break;
             case 9:
                 r.Ring = new ResolvedRing(ColorVectors.FromPremultiplied(v), r.Ring.OuterWidth, r.Ring.Inner, r.Ring.InnerWidth, r.Ring.Margin, r.Ring.MarginX);
@@ -736,9 +787,21 @@ internal sealed class NodeStyle : ISlottedAnimator
             case 12:
                 r.Shadow = new Elevation(r.Shadow.Ambient, r.Shadow.Directional with { Color = ColorVectors.FromPremultiplied(v) });
                 break;
-            default:
+            case 13:
                 r.Shadow = new Elevation(r.Shadow.Ambient with { OffsetY = v.X, Blur = MathF.Max(0, v.Y) },
                     r.Shadow.Directional with { OffsetY = v.Z, Blur = MathF.Max(0, v.W) });
+                break;
+            case 14:
+                r.Rotation = v.X;
+                break;
+            case 15:
+                r.Matrix = new AffineTransform(v.X, v.Y, v.Z, v.W, r.Matrix.OffsetX, r.Matrix.OffsetY);
+                break;
+            case 16:
+                r.Matrix = new AffineTransform(r.Matrix.M11, r.Matrix.M12, r.Matrix.M21, r.Matrix.M22, v.X, v.Y);
+                break;
+            default:
+                r.Origin = new Point(v.X, v.Y);
                 break;
         }
     }

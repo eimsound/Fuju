@@ -1,4 +1,5 @@
 using Fuju.Animation;
+using Fuju.Graphics;
 using Fuju.Styling;
 using Fuju.Theming;
 using Fuju.Typography;
@@ -363,21 +364,59 @@ public static partial class Modifiers
         where T : Node => EditLocal(node, static (s, v) => s.Opacity(v), opacity);
 
     /// <summary>
-    /// Moves the node and its subtree when painting. Takes no part in layout; hit testing ignores it. The offset is
-    /// physical: a positive x moves right in right-to-left layout too.
+    /// Moves the node and its subtree, without layout: where it is drawn, hit by the pointer and reported to accessibility.
+    /// The offset is physical: a positive x moves right in right-to-left layout too.
     /// </summary>
     [Modifier]
     public static T Translate<T>(this T node, Point offset)
         where T : Node => EditLocal(node, static (s, v) => s.Translate(v.X, v.Y), offset);
 
-    /// <summary>Moves the node and its subtree when painting, by a physical offset (see <see cref="Translate{T}(T, Point)"/>).</summary>
+    /// <summary>Moves the node and its subtree by a physical offset (see <see cref="Translate{T}(T, Point)"/>).</summary>
     public static T Translate<T>(this T node, float x, float y)
         where T : Node => node.Translate(new Point(x, y));
 
-    /// <summary>Scales the node and its subtree about its centre when painting. Takes no part in layout; hit testing ignores it.</summary>
+    /// <summary>
+    /// Scales the node and its subtree about its transform origin (its centre by default), without layout: where it is
+    /// drawn, hit by the pointer and reported to accessibility.
+    /// </summary>
     [Modifier]
     public static T Scale<T>(this T node, float scale)
         where T : Node => EditLocal(node, static (s, v) => s.Scale(v), scale);
+
+    /// <summary>
+    /// Scales the node and its subtree on each axis about its transform origin; a negative scale mirrors it. See
+    /// <see cref="Scale{T}(T, float)"/>.
+    /// </summary>
+    public static T Scale<T>(this T node, float x, float y)
+        where T : Node => EditLocal(node, static (s, v) => s.Scale(v.X, v.Y), new Point(x, y));
+
+    /// <summary>
+    /// Turns the node and its subtree about its transform origin by an angle in degrees, clockwise on screen, without
+    /// layout: where it is drawn, hit by the pointer and reported to accessibility.
+    /// </summary>
+    [Modifier]
+    public static T Rotate<T>(this T node, float degrees)
+        where T : Node => EditLocal(node, static (s, v) => s.Rotate(v), degrees);
+
+    /// <summary>
+    /// Maps the node and its subtree by an affine matrix, after its scale and turn, about its transform origin, without
+    /// layout: a skew, or a map given whole.
+    /// </summary>
+    [Modifier]
+    public static T Transform<T>(this T node, AffineTransform matrix)
+        where T : Node => EditLocal(node, static (s, v) => s.Transform(v), matrix);
+
+    /// <summary>
+    /// The point the node scales and turns about, as a fraction of its box: (0, 0) its top-left corner, (0.5, 0.5) its
+    /// centre, the default.
+    /// </summary>
+    [Modifier]
+    public static T TransformOrigin<T>(this T node, Point origin)
+        where T : Node => EditLocal(node, static (s, v) => s.TransformOrigin(v.X, v.Y), origin);
+
+    /// <summary>The point the node scales and turns about (see <see cref="TransformOrigin{T}(T, Point)"/>).</summary>
+    public static T TransformOrigin<T>(this T node, float x, float y)
+        where T : Node => node.TransformOrigin(new Point(x, y));
 
     // ---- Shared styles and state styles ----
 

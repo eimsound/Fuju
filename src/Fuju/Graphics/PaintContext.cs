@@ -1598,7 +1598,7 @@ public sealed partial class PaintContext
         // Painted upright at sigma times the current scale, about the node's origin O; shown through the map R from what is
         // painted to the coordinates around: a node point q is painted at O + s·sigma·q and shown at O + s·M(q), so
         // R(y) = O + (L / sigma)(y − O) + s·m for the shown map M(q) = L·q + m.
-        float sigma = painted.MaxScale * (painted.IsRectilinear ? 1 : 2);
+        float sigma = PaintedScaleOf(painted);
         if (!(sigma > 0) || !float.IsFinite(sigma))
             return saved;
         float s = Scale * _k;
@@ -1619,6 +1619,12 @@ public sealed partial class PaintContext
         StateChanged();
         return saved;
     }
+
+    /// <summary>
+    /// The scale what is drawn through a map is painted at, upright: the map's largest scale, twice that when the map turns
+    /// or skews what it draws (its pixels are then resampled, and twice as many keep it sharp).
+    /// </summary>
+    internal static float PaintedScaleOf(in AffineTransform painted) => painted.MaxScale * (painted.IsRectilinear ? 1 : 2);
 
     private static bool IsScaleTranslate(in AffineTransform t) => t.M12 == 0 && t.M21 == 0 && t.M11 == t.M22 && t.M11 > 0 && float.IsFinite(t.M11);
 

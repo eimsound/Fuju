@@ -1,3 +1,4 @@
+using Fuju.Graphics;
 using Fuju.Platform;
 using Fuju.Styling;
 using Fuju.Theming;
@@ -248,11 +249,22 @@ public sealed partial class WindowHost
 
                 if (r.HasTransform)
                 {
-                    // PaintContext.PushTransform: scaled about the node's centre, then translated.
-                    float cx = root.Position.X + root.Size.Width / 2, cy = root.Position.Y + root.Size.Height / 2;
-                    float s = r.Scale;
-                    bounds = new Rect(cx + (bounds.X - cx) * s + r.Translation.X, cy + (bounds.Y - cy) * s + r.Translation.Y, bounds.Width * s, bounds.Height * s);
-                    radii = new CornerRadii(radii.TopLeft * s, radii.TopRight * s, radii.BottomRight * s, radii.BottomLeft * s);
+                    // Where the root's transform draws its frame (the node's map, about its position); a material is an
+                    // upright rectangle, so a turned or skewed root's covers the frame's bounds, with square corners.
+                    var map = AffineTransform.CreateTranslation(-root.Position.X, -root.Position.Y)
+                        * r.MapIn(root.Size, keepZeroScale: true)
+                        * AffineTransform.CreateTranslation(root.Position.X, root.Position.Y);
+                    bounds = map.MapBounds(bounds);
+                    if (map.IsRectilinear)
+                    {
+                        float sx = MathF.Abs(map.M11 + map.M21), sy = MathF.Abs(map.M12 + map.M22);
+                        float s = MathF.Min(sx, sy);
+                        radii = new CornerRadii(radii.TopLeft * s, radii.TopRight * s, radii.BottomRight * s, radii.BottomLeft * s);
+                    }
+                    else
+                    {
+                        radii = default;
+                    }
                 }
             }
 

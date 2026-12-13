@@ -1041,7 +1041,7 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
         for (Node? current = node; current is not null && current != parent; current = current.Parent)
         {
             if (current.StyleDataOrNull is { Current.HasTransform: true } style)
-                _transformed[current] = (style.Current.Translation.X, style.Current.Translation.Y, style.Current.Scale);
+                _transformed[current] = (style.Current.Translation.X, style.Current.Translation.Y, style.Current.ScaleX);
         }
     }
 
@@ -1060,7 +1060,7 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
             Point position = current.Position;
             if (current.StyleDataOrNull is { Current.HasTransform: true } style)
             {
-                float s = style.Current.Scale;
+                float s = style.Current.ScaleX;
                 float cx = current.Size.Width / 2, cy = current.Size.Height / 2;
                 float ox = cx - s * cx + style.Current.Translation.X;
                 float oy = cy - s * cy + style.Current.Translation.Y;

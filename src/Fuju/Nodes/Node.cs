@@ -1000,7 +1000,9 @@ public abstract partial class Node : Observable
         PaintContext.TransformState transform = default;
         bool transformed = false;
         bool sinkTransform = false;
-        float paintedX = 0, paintedY = 0, paintedScale = 1, shownX = 0, shownY = 0, shownScale = 1;
+        float paintedX = 0, paintedY = 0, paintedScale = 1, shownX = 0, shownY = 0, shownScale = 1, pivotX = 0, pivotY = 0;
+        AffineTransform paintedMap = default, shownMap = default;
+        bool general = false;
         Point position = _position;
         if (style is not null)
         {
@@ -1014,28 +1016,43 @@ public abstract partial class Node : Observable
             }
 
             // Painted at the transform's target, which a running transition ends at, and shown at its current value: the
-            // renderer draws what the subtree painted moved and scaled, and the subtree replays while it animates.
+            // renderer draws what the subtree painted moved, scaled and turned, and the subtree replays while it animates. A
+            // translation with one scale is painted at that scale; any other map is painted upright and drawn through it.
             ref readonly ResolvedStyle target = ref style.Target;
-            float rasterScale = target.Scale > 0 ? target.Scale : 1;
-            if ((r.HasTransform || target.HasTransform) && context.PaintsIntoSink)
+            bool transforms = r.HasTransform || target.HasTransform;
+            general = transforms && !(r.IsScaleTranslate && target.IsScaleTranslate);
+            float rasterScale;
+            if (general)
             {
-                // Pushed inside the node's own commands, once it begins (below).
-                sinkTransform = true;
-                (paintedX, paintedY, paintedScale) = (target.Translation.X, target.Translation.Y, rasterScale);
-                (shownX, shownY, shownScale) = (r.Translation.X, r.Translation.Y, MathF.Max(r.Scale, 1e-6f));
+                paintedMap = target.MapIn(_size, keepZeroScale: false);
+                shownMap = r.MapIn(_size, keepZeroScale: false);
+                rasterScale = PaintContext.PaintedScaleOf(paintedMap);
             }
-            else if (r.HasTransform || target.HasTransform)
+            else
+            {
+                rasterScale = target.ScaleX > 0 ? target.ScaleX : 1;
+                (pivotX, pivotY) = (r.Origin.X * _size.Width, r.Origin.Y * _size.Height);
+                (paintedX, paintedY, paintedScale) = (target.Translation.X, target.Translation.Y, rasterScale);
+                (shownX, shownY, shownScale) = (r.Translation.X, r.Translation.Y, MathF.Max(r.ScaleX, 1e-6f));
+            }
+
+            if (transforms && context.PaintsIntoSink)
+            {
+                sinkTransform = true; // Pushed inside the node's own commands, once it begins (below).
+            }
+            else if (transforms)
             {
                 Point origin = context.Origin;
-                transform = context.PushTransform(target.Translation.X, target.Translation.Y, rasterScale, _size.Width / 2, _size.Height / 2,
-                    r.Translation.X, r.Translation.Y, MathF.Max(r.Scale, 1e-6f));
+                transform = general
+                    ? context.PushTransform(paintedMap, shownMap)
+                    : context.PushTransform(paintedX, paintedY, paintedScale, pivotX, pivotY, shownX, shownY, shownScale);
                 transformed = true;
                 Point moved = context.Origin;
                 position = new Point(position.X + moved.X - origin.X, position.Y + moved.Y - origin.Y);
             }
 
             if (_host.ActiveSemantics is { } semantics && (r.HasTransform || semantics.HasTransformedNodes))
-                semantics.OnTransformPainted(this, r.Translation, r.Scale);
+                semantics.OnTransformPainted(this, r.Translation, r.ScaleX);
 
             // Prepare found a change nothing marked (a safety net), or the subtree inherits something else now.
             if (style.TakePaintChange(environment.Theme, environment.Foreground, environment.HasForeground, environment.DisabledDepth > 0, rasterScale, out bool subtree))
@@ -1048,9 +1065,9 @@ public abstract partial class Node : Observable
         {
             context.BeginRecord(this, ref _paint, position, anew);
             _flags &= ~(NodeFlags.PaintDirty | NodeFlags.SubtreePaintDirty | NodeFlags.LaidOut | NodeFlags.SubtreeLaidOut);
-            PaintContext.TransformState inside = sinkTransform
-                ? context.PushTransform(paintedX, paintedY, paintedScale, _size.Width / 2, _size.Height / 2, shownX, shownY, shownScale)
-                : default;
+            PaintContext.TransformState inside = !sinkTransform ? default
+                : general ? context.PushTransform(paintedMap, shownMap)
+                : context.PushTransform(paintedX, paintedY, paintedScale, pivotX, pivotY, shownX, shownY, shownScale);
             PaintStyled(context, extras, style);
             if (sinkTransform)
                 context.PopTransform(inside);

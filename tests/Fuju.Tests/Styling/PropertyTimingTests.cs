@@ -35,13 +35,13 @@ public sealed class PropertyTimingTests
         Assert.IsNull(box.StyleDataOrNull!.ExitTimings);
         Assert.AreEqual(0f, box.StyleDataOrNull!.Current.Opacity, 1e-4f);
         Assert.AreEqual(32f, box.StyleDataOrNull!.Current.Translation.Y, 1e-4f);
-        Assert.AreEqual(0.5f, box.StyleDataOrNull!.Current.Scale, 1e-4f);
+        Assert.AreEqual(0.5f, box.StyleDataOrNull!.Current.ScaleX, 1e-4f);
 
         Assert.IsTrue(ui.Window.Frame()); // t = 16 ms.
         Assert.AreEqual(16f, box.StyleDataOrNull!.Current.Translation.Y, 1e-4f);
         Assert.AreEqual(0f, box.StyleDataOrNull!.Current.Opacity, 1e-4f, "held during 48 ms delay");
-        Assert.IsGreaterThan(0.5f, box.StyleDataOrNull!.Current.Scale, "scale uses ControlNormal with no delay");
-        Assert.IsLessThan(1f, box.StyleDataOrNull!.Current.Scale);
+        Assert.IsGreaterThan(0.5f, box.StyleDataOrNull!.Current.ScaleX, "scale uses ControlNormal with no delay");
+        Assert.IsLessThan(1f, box.StyleDataOrNull!.Current.ScaleX);
 
         Assert.IsTrue(ui.Window.Frame()); // t = 32 ms.
         Assert.AreEqual(0f, box.StyleDataOrNull!.Current.Translation.Y, 1e-4f);
@@ -60,7 +60,7 @@ public sealed class PropertyTimingTests
         ui.Settle();
         Assert.AreEqual(1f, box.StyleDataOrNull!.Current.Opacity);
         Assert.AreEqual(0f, box.StyleDataOrNull!.Current.Translation.Y);
-        Assert.AreEqual(1f, box.StyleDataOrNull!.Current.Scale);
+        Assert.AreEqual(1f, box.StyleDataOrNull!.Current.ScaleX);
         Assert.IsFalse(ui.Host.Clock.IsRunning);
     }
 

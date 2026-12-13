@@ -28,10 +28,13 @@ public enum StyleProperties : uint
     /// <summary>The opacity of the node and its subtree.</summary>
     Opacity = 1 << 5,
 
-    /// <summary>The translation of the node and its subtree, applied when painting.</summary>
+    /// <summary>The translation of the node and its subtree, applied when painting and hit testing.</summary>
     Translation = 1 << 6,
 
-    /// <summary>The scale of the node and its subtree about its centre, applied when painting.</summary>
+    /// <summary>
+    /// The scale of the node and its subtree on each axis about its transform origin, applied when painting and hit
+    /// testing.
+    /// </summary>
     Scale = 1 << 7,
 
     /// <summary>The ring drawn around the node, such as the focus visual.</summary>
@@ -42,6 +45,18 @@ public enum StyleProperties : uint
 
     /// <summary>Whether the background is drawn inside the border rather than under it.</summary>
     BackgroundSizing = 1 << 10,
+
+    /// <summary>The turn of the node and its subtree about its transform origin, applied when painting and hit testing.</summary>
+    Rotation = 1 << 11,
+
+    /// <summary>
+    /// An affine map of the node and its subtree, after its scale and turn, about its transform origin; applied when
+    /// painting and hit testing.
+    /// </summary>
+    Matrix = 1 << 12,
+
+    /// <summary>The point the node scales and turns about, as a fraction of its box.</summary>
+    TransformOrigin = 1 << 13,
 
     /// <summary>The font family, inherited. Changes layout.</summary>
     FontFamily = 1 << 16,
@@ -67,8 +82,8 @@ public enum StyleProperties : uint
     /// <summary>The colours: background, border and foreground.</summary>
     Colors = Background | BorderColor | Foreground,
 
-    /// <summary>Translation and scale.</summary>
-    Transform = Translation | Scale,
+    /// <summary>Everything that transforms the node: translation, scale, turn, matrix and transform origin.</summary>
+    Transform = Translation | Scale | Rotation | Matrix | TransformOrigin,
 
     /// <summary>Every property that only changes how a node is painted; these are the ones state styles may set.</summary>
     Paint = 0xFFFF,

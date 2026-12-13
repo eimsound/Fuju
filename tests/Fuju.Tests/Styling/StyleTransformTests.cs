@@ -1,0 +1,170 @@
+using Fuju.Animation;
+using Fuju.Graphics;
+using Fuju.Styling;
+using Fuju.Testing;
+using Fuju.Tests.Fakes;
+using Fuju.TestSupport;
+using static Fuju.UI;
+
+namespace Fuju.Tests.Styling;
+
+/// <summary>
+/// A node's own transform (<see cref="Style.Translate"/>, <see cref="Style.Scale(float, float)"/>,
+/// <see cref="Style.Rotate"/>, <see cref="Style.Transform"/> about <see cref="Style.TransformOrigin"/>): what it draws,
+/// what it replays while it animates, and what a paint sink is given.
+/// </summary>
+[TestClass]
+public sealed class StyleTransformTests
+{
+    private const int Size = 64;
+    private static readonly Color Red = Color.Rgb(255, 0, 0);
+    private static readonly Color Green = Color.Rgb(0, 160, 0);
+
+    // Each node below is laid out at (17, 17); a 30 × 10 bar's centre is (32, 22).
+    private static Node At17(Node node) => Column(node).Padding(17).Width(Size).Height(Size);
+
+    [TestMethod]
+    public void ARotatedNodeIsDrawnTurnedAboutItsCentre()
+    {
+        using var ui = Harness.Open(() => At17(Stack().Width(30).Height(10).Background(Red).Rotate(90)), Size, Size);
+        // Turned a quarter about (32, 22): x 27–37, y 7–37.
+        AssertPixel(ui, 32, 9, Red, "above the upright bar");
+        AssertPixel(ui, 32, 35, Red, "below the upright bar");
+        AssertPixel(ui, 20, 22, Color.Black, "the upright bar's left end");
+        AssertPixel(ui, 44, 22, Color.Black, "the upright bar's right end");
+    }
+
+    [TestMethod]
+    public void ATransformOriginIsThePointATurnIsAbout()
+    {
+        using var ui = Harness.Open(
+            () => At17(Stack().Width(30).Height(10).Background(Red).TransformOrigin(0, 0).Rotate(90)), Size, Size);
+        // Turned a quarter about its top left corner (17, 17): x 7–17, y 17–47.
+        AssertPixel(ui, 12, 40, Red, "below and left of the corner");
+        AssertPixel(ui, 25, 22, Color.Black, "the upright bar");
+    }
+
+    [TestMethod]
+    public void AScaleOfMinusOneMirrorsANode()
+    {
+        using var ui = Harness.Open(
+            () => At17(Row(Stack().Width(15).Height(10).Background(Red), Stack().Width(15).Height(10).Background(Green)).Scale(-1, 1)),
+            Size, Size);
+        AssertPixel(ui, 40, 22, Red, "the left half, mirrored to the right");
+        AssertPixel(ui, 24, 22, Green, "the right half, mirrored to the left");
+    }
+
+    [TestMethod]
+    public void AnUnevenScaleStretchesANodeAboutItsCentre()
+    {
+        using var ui = Harness.Open(() => At17(Stack().Width(30).Height(10).Background(Red).Scale(0.5f, 3)), Size, Size);
+        // x 24.5–39.5, y 7–37.
+        AssertPixel(ui, 32, 9, Red, "stretched up");
+        AssertPixel(ui, 32, 35, Red, "stretched down");
+        AssertPixel(ui, 20, 22, Color.Black, "narrowed from the left");
+        AssertPixel(ui, 43, 22, Color.Black, "narrowed from the right");
+    }
+
+    [TestMethod]
+    public void AMatrixSkewsANodeAboutItsCentre()
+    {
+        // x' = x + y about the centre (32, 32) of a 20 × 20 square at (22, 22): its top row moves left by ten, its bottom
+        // row right by ten.
+        var skew = new AffineTransform(1, 0, 1, 1, 0, 0);
+        using var ui = Harness.Open(
+            () => Column(Stack().Width(20).Height(20).Background(Red).Transform(skew)).Padding(22).Width(Size).Height(Size),
+            Size, Size);
+        AssertPixel(ui, 17, 24, Red, "the top row, moved left");
+        AssertPixel(ui, 40, 24, Color.Black, "the top row's right end, moved away");
+        AssertPixel(ui, 47, 40, Red, "the bottom row, moved right");
+        AssertPixel(ui, 24, 40, Color.Black, "the bottom row's left end, moved away");
+    }
+
+    [TestMethod]
+    public void TransformsComposeInOneOrderWhateverOrderTheyAreSetIn()
+    {
+        // Moved, then turned, in either order of the calls: moved after the turn, by (10, 0) in the coordinates around.
+        Node Bar(bool turnFirst)
+        {
+            StackLayout bar = Stack().Width(30).Height(10).Background(Red);
+            return turnFirst ? bar.Rotate(90).Translate(10, 0) : bar.Translate(10, 0).Rotate(90);
+        }
+
+        foreach (bool turnFirst in new[] { true, false })
+        {
+            using var ui = Harness.Open(() => At17(Bar(turnFirst)), Size, Size);
+            AssertPixel(ui, 42, 9, Red, "turned about the centre, then moved right");
+            AssertPixel(ui, 32, 9, Color.Black, "where it would be unmoved");
+        }
+    }
+
+    [TestMethod]
+    public void ARotationTransitionPaintsItsSubtreeOnceAndReplaysItTurning()
+    {
+        StackLayout card = null!;
+        using var ui = Harness.Open(() =>
+        {
+            card = Stack(Stack().Width(10).Height(10).Background(Green))
+                .Width(30).Height(10).Background(Red)
+                .Hover(s => s.Rotate(90))
+                .Transition(StyleProperties.Rotation, Motion.Milliseconds(64));
+            return At17(card);
+        }, Size, Size);
+
+        Point center = UITest.CenterOf(card);
+        ui.Window.Move(center.X, center.Y);
+        int frames = 0, turning = 0;
+        while (ui.Window.Frame())
+        {
+            frames++;
+            Assert.IsLessThan(40, frames, "the window kept requesting frames");
+            PaintContext paint = ui.Host.PaintContext!;
+            // The first frame paints the card at its end, upright; the others replay it and only turn the transform.
+            if (frames > 1)
+            {
+                Assert.AreEqual(2, paint.PaintedNodes, "frame " + frames + ": only the card and the column holding it paint");
+                Assert.IsGreaterThanOrEqualTo(1, paint.ReplayedNodes, "frame " + frames + ": the card's child replays");
+            }
+
+            DrawTransform shown = ui.Scene.Clips[(int)FindQuad(ui, Red).Clip].Transform;
+            if (shown.M12 is > 0.01f and < 0.99f)
+                turning++;
+        }
+
+        Assert.IsGreaterThan(0, turning, "frames in between show the card part of the way round");
+        // Settled a quarter turned: the child at the card's left end is drawn at its top.
+        AssertPixel(ui, 32, 9, Green, "the child, turned to the top");
+        AssertPixel(ui, 32, 33, Red, "the card, turned downwards");
+    }
+
+    [TestMethod]
+    public void APaintSinkIsGivenTheNodesWholeMap()
+    {
+        StackLayout bar = null!;
+        using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true }, () =>
+            At17(bar = Stack().Width(30).Height(10).Background(Red).Rotate(90)));
+        RecordingPaintSink sink = ui.Window.RecordingSink!;
+        string described = sink.Describe(bar);
+        StringAssert.Contains(described, "PushTransform m=(0,1,-1,0,", described);
+    }
+
+    private static Quad FindQuad(Harness ui, Color background)
+    {
+        foreach (Quad quad in ui.Scene.Quads)
+        {
+            if (quad.Background == background)
+                return quad;
+        }
+
+        throw new AssertFailedException("No quad with that background.");
+    }
+
+    private static void AssertPixel(Harness ui, int x, int y, Color expected, string what)
+    {
+        using var software = new SoftwareRenderer();
+        byte[] pixels = TransformChecks.Render(software, ui.Scene, Color.Black);
+        int i = (y * Size + x) * 4;
+        var actual = Color.Rgb(pixels[i], pixels[i + 1], pixels[i + 2]);
+        Assert.AreEqual(expected, actual, $"{what} at ({x}, {y}): {actual.R},{actual.G},{actual.B}");
+    }
+}
