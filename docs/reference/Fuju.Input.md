@@ -10,6 +10,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`DragData`](#dragdata) | The data of a drag over or dropped on a drop target. |
 | [`DragResult`](#dragresult) | How a drag that started from a drag source ended. |
 | [`DropEventArgs`](#dropeventargs) | A drag entering, moving over or dropped on a drop target. |
+| [`FocusOrigin`](#focusorigin) | Where focus comes from, which decides whether it is shown as keyboard focus (the `FocusVisible` style) and whether it is scrolled into view: WinUI's `FocusState` given to `Control.Focus`, and the web's `:focus-visible` heuristic with `focus({ preventScroll })`. |
 | [`ITextInputTarget`](#itextinputtarget) | Implemented by a node that takes typed text, such as a text field. While such a node has focus, the window enables the platform's text input, sends it committed text and input-method compositions, and tells the platform where its caret is. |
 | [`KeyChord`](#keychord) | A key combination that triggers a shortcut: modifiers and either a logical key (what the layout produces) or a physical key (where it is). |
 | [`KeyEventArgs`](#keyeventargs) | A key press or release on its way from the focused node up through its ancestors. Set `KeyEventArgs.Handled` to stop it. |
@@ -146,6 +147,19 @@ None that is public or protected.
 - `Node Target { get; }`: The drop target: the node whose handler runs.
 - `Point LocalPosition { get; }`: Where the pointer is relative to the target's top-left corner, as of the last layout.
 - `Point Position { get; }`: Where the pointer is, in logical window coordinates.
+
+
+## FocusOrigin
+
+`enum FocusOrigin : byte`
+
+Where focus comes from, which decides whether it is shown as keyboard focus (the `FocusVisible` style) and whether it is scrolled into view: WinUI's `FocusState` given to `Control.Focus`, and the web's `:focus-visible` heuristic with `focus({ preventScroll })`.
+
+**Fields**
+
+- `Keyboard = 2`: The keyboard: a control moving focus with arrow keys among its parts, or a shortcut that focuses a field. Shown as keyboard focus, and scrolled into view.
+- `Pointer = 1`: A pointer: a press the node handles itself, or focus a control passes on for a press (an editor focused as it is pressed). Never shown as keyboard focus, and never scrolled: the press was where the user was looking.
+- `Program = 0`: The program, on its own account (a dialog focusing its first field): shown as keyboard focus when the user last used the keyboard, and scrolled into view.
 
 
 ## ITextInputTarget
