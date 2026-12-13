@@ -34,6 +34,18 @@ public sealed class TransformTests
         TransformChecks.ClipsInDifferentFramesConfineWhatTheyHoldTogether(() => new SoftwareRenderer());
 
     [TestMethod]
+    public void WhatAQuarterTurnOrMirrorDrawsIsWhatItDrawsTurnedOrMirrored() =>
+        TransformChecks.WhatAQuarterTurnOrMirrorDrawsIsWhatItDrawsTurnedOrMirrored(() => new SoftwareRenderer());
+
+    [TestMethod]
+    public void TurnedSpritesSampleTheirTexelsWhereTheTurnPutsThem() =>
+        TransformChecks.TurnedSpritesSampleTheirTexelsWhereTheTurnPutsThem(() => new SoftwareRenderer());
+
+    [TestMethod]
+    public void APathAndALayerUnderATurnAreDrawnTurnedAndClippedByClipsInTwoFrames() =>
+        TransformChecks.APathAndALayerUnderATurnAreDrawnTurnedAndClippedByClipsInTwoFrames(() => new SoftwareRenderer());
+
+    [TestMethod]
     public void WhatANodePaintsUnderATurnAndAClipIsDrawnTurnedAndClippedInItsFrame()
     {
         // Painted through the paint context: a turn about the canvas's centre, a rounded clip inside it, and a quad larger

@@ -137,6 +137,214 @@ internal static class TransformChecks
             turn.Map(new Point(inner.X, inner.Bottom)), turn.Map(new Point(inner.Right, inner.Bottom)));
     }
 
+    public static void WhatAQuarterTurnOrMirrorDrawsIsWhatItDrawsTurnedOrMirrored(Func<IRenderer> create)
+    {
+        // Every kind of primitive, among them those whose shading is not the same along x and y (a blurred shadow, a wavy
+        // line), drawn once as it is and once through each map; a map that keeps rectangles axis-aligned and is centred on
+        // the target puts pixel centres on pixel centres, so each pixel drawn through it must be the pixel it came from.
+        // The two draws take different paths through the renderer (mapped and shaded in the target's pixels, or shaded in
+        // the primitives' own coordinates), so a difference of one in a channel, from the precision of interpolated
+        // coordinates, is allowed and nothing more.
+        byte[] mask = Texels(7, 5, 1, (x, y, _) => (byte)((x * 37 + y * 53) % 256));
+        byte[] image = Texels(6, 9, 4, (x, y, c) => c == 3 ? (byte)255 : (byte)((x * 41 + y * 23 + c * 70) % 256));
+        using IRenderer renderer = create();
+        TextureId maskTexture = Upload(renderer, mask, 7, 5, TextureFormat.Alpha8);
+        TextureId imageTexture = Upload(renderer, image, 6, 9, TextureFormat.Rgba8Premultiplied);
+        byte[] plain = Render(renderer, Build(0));
+        foreach (DrawTransform map in Rectilinear)
+        {
+            var scene = new Scene();
+            byte[] actual = Render(renderer, Build(scene.AddClip(new ClipRect { Bounds = new Rect(-1e9f, -1e9f, 2e9f, 2e9f), Transform = map }), scene));
+            DrawTransform inverse = map.Inverse();
+            for (int y = 0; y < Size; y++)
+            {
+                for (int x = 0; x < Size; x++)
+                {
+                    Point from = inverse.Map(new Point(x + 0.5f, y + 0.5f));
+                    int i = (y * Size + x) * 4, j = ((int)from.Y * Size + (int)from.X) * 4;
+                    for (int c = 0; c < 4; c++)
+                    {
+                        if (Math.Abs(actual[i + c] - plain[j + c]) > 1)
+                            Assert.Fail($"map ({map.M11}, {map.M12}, {map.M21}, {map.M22}): pixel ({x}, {y}) channel {c} is {actual[i + c]}, the pixel it comes from ({(int)from.X}, {(int)from.Y}) is {plain[j + c]}");
+                    }
+                }
+            }
+        }
+
+        Scene Build(uint clip, Scene? scene = null)
+        {
+            scene ??= new Scene();
+            scene.Add(new ShadowPrimitive
+            {
+                Clip = clip, Bounds = new Rect(2, 2, 40, 30), ShapeBounds = new Rect(8, 7, 26, 15), CornerRadii = new CornerRadii(2, 5, 0, 9),
+                ShapeRadii = new CornerRadii(6, 0, 3, 1), Color = Color.Rgb(0, 0, 0).WithAlpha(0.8f), Sigma = 2.5f,
+            });
+            scene.Add(new ShadowPrimitive
+            {
+                Clip = clip, Inset = 1, Bounds = new Rect(36, 34, 24, 26), ShapeBounds = new Rect(40, 39, 15, 14), CornerRadii = new CornerRadii(7, 0, 2, 4),
+                ShapeRadii = new CornerRadii(3, 1, 0, 5), Color = Color.Rgb(200, 30, 30), Sigma = 1.75f,
+            });
+            // No edge of the quad, outer or inner, lies on a pixel's centre: where an inner edge meets a rounded corner,
+            // shading switches between the straight border and the corner's, and the two draws' coordinates may differ
+            // there by the last bit.
+            scene.Add(new Quad
+            {
+                Clip = clip, Bounds = new Rect(6.25f, 40.3f, 21.5f, 17.05f), Background = Color.Rgb(30, 160, 90), BorderColor = Color.Rgb(240, 200, 20),
+                BorderWidths = new Edges(1.5f, 2, 0.5f, 3), CornerRadii = new CornerRadii(0, 4.5f, 7, 2),
+            });
+            scene.Add(new MonoSprite { Clip = clip, Texture = maskTexture, Bounds = new Rect(44, 4, 7, 5), Source = new Rect(0, 0, 7, 5), Color = Color.Rgb(200, 40, 220) });
+            scene.Add(new PolySprite
+            {
+                Clip = clip, Texture = imageTexture, Bounds = new Rect(52, 12, 6, 9), Source = new Rect(0, 0, 6, 9),
+                CornerRadii = new CornerRadii(3, 0, 0, 1), Tint = Color.White,
+            });
+            scene.Add(new Underline { Clip = clip, Bounds = new Rect(4, 24, 29, 2), Color = Color.Rgb(10, 20, 250), Thickness = 2 });
+            scene.Add(new Underline
+            {
+                Clip = clip, Wavy = 1, Bounds = new Rect(30, 26, 30, 7), Color = Color.Rgb(250, 120, 10), Thickness = 1.25f, Amplitude = 2, Wavelength = 6.5f,
+            });
+            scene.Finish();
+            return scene;
+        }
+    }
+
+    public static void TurnedSpritesSampleTheirTexelsWhereTheTurnPutsThem(Func<IRenderer> create)
+    {
+        // A mask and an image under a turn: their edges cover what the turned rectangle covers, and inside, every pixel is
+        // the texture sampled bilinearly at the point of the sprite it shows (to within the 8-bit weights of a GPU's
+        // filtering).
+        AffineTransform turn = AffineTransform.CreateRotationDegrees(30, new Point(32, 32));
+        Assert.IsTrue(turn.TryInvert(out AffineTransform inverse));
+        var bounds = new Rect(14, 20, 36, 24);
+        var radii = new CornerRadii(6, 0, 9, 3);
+        byte[] mask = Texels(6, 4, 1, (x, y, _) => (byte)(80 + (x * 29 + y * 61) % 176));
+        byte[] image = Texels(6, 4, 4, (x, y, c) => c == 3 ? (byte)255 : (byte)((x * 41 + y * 67 + c * 70) % 256));
+        foreach (bool poly in new[] { false, true })
+        {
+            using IRenderer renderer = create();
+            var scene = new Scene();
+            uint clip = scene.AddClip(new ClipRect { Bounds = new Rect(-1e9f, -1e9f, 2e9f, 2e9f), Transform = new DrawTransform(turn) });
+            if (poly)
+            {
+                TextureId texture = Upload(renderer, image, 6, 4, TextureFormat.Rgba8Premultiplied);
+                scene.Add(new PolySprite { Clip = clip, Texture = texture, Bounds = bounds, Source = new Rect(0, 0, 6, 4), CornerRadii = radii, Tint = Color.White });
+            }
+            else
+            {
+                TextureId texture = Upload(renderer, mask, 6, 4, TextureFormat.Alpha8);
+                scene.Add(new MonoSprite { Clip = clip, Texture = texture, Bounds = bounds, Source = new Rect(0, 0, 6, 4), Color = Color.White });
+            }
+
+            scene.Finish();
+            byte[] pixels = Render(renderer, scene, Color.Transparent);
+            string what = poly ? "turned image" : "turned mask";
+            CornerRadii shapeRadii = poly ? radii : default;
+            int inside = 0;
+            for (int y = 0; y < Size; y++)
+            {
+                for (int x = 0; x < Size; x++)
+                {
+                    Point p = inverse.Map(new Point(x + 0.5f, y + 0.5f));
+                    if (!InsideRoundedRect(p.X - 2, p.Y - 2, bounds, shapeRadii) || !InsideRoundedRect(p.X + 2, p.Y + 2, bounds, shapeRadii) ||
+                        !InsideRoundedRect(p.X - 2, p.Y + 2, bounds, shapeRadii) || !InsideRoundedRect(p.X + 2, p.Y - 2, bounds, shapeRadii))
+                        continue;
+                    inside++;
+                    float tx = (p.X - bounds.X) * 6 / bounds.Width, ty = (p.Y - bounds.Y) * 4 / bounds.Height;
+                    int i = (y * Size + x) * 4;
+                    for (int c = poly ? 0 : 3; c < 4; c++)
+                    {
+                        float expected = poly ? Bilinear(image, 6, 4, 4, c, tx, ty) : Bilinear(mask, 6, 4, 1, 0, tx, ty);
+                        if (MathF.Abs(pixels[i + c] - expected) > 3)
+                            Assert.Fail($"{what}: pixel ({x}, {y}) channel {c} is {pixels[i + c]}, the texture at ({tx:F2}, {ty:F2}) is {expected:F1}");
+                    }
+                }
+            }
+
+            Assert.IsGreaterThan(300, inside, what + ": pixels inside");
+            byte[] alphaOnly = poly ? pixels : WithOpaqueMask(pixels);
+            AssertCoverage(alphaOnly, (x, y) =>
+            {
+                Point q = inverse.Map(new Point(x, y));
+                return InsideRoundedRect(q.X, q.Y, bounds, shapeRadii);
+            }, what, turn.Map(new Point(bounds.Right, bounds.Y)), turn.Map(new Point(bounds.X, bounds.Y)),
+                turn.Map(new Point(bounds.X, bounds.Bottom)), turn.Map(new Point(bounds.Right, bounds.Bottom)));
+        }
+
+        // The mask's own texels vary its alpha; its edge is checked against a pixel's alpha divided by the texture's.
+        byte[] WithOpaqueMask(byte[] pixels)
+        {
+            byte[] result = (byte[])pixels.Clone();
+            for (int y = 0; y < Size; y++)
+            {
+                for (int x = 0; x < Size; x++)
+                {
+                    Point p = inverse.Map(new Point(x + 0.5f, y + 0.5f));
+                    float tx = (p.X - bounds.X) * 6 / bounds.Width, ty = (p.Y - bounds.Y) * 4 / bounds.Height;
+                    float texel = Bilinear(mask, 6, 4, 1, 0, tx, ty);
+                    int i = (y * Size + x) * 4 + 3;
+                    result[i] = (byte)Math.Clamp(MathF.Round(pixels[i] * 255f / texel), 0, 255);
+                }
+            }
+
+            return result;
+        }
+    }
+
+    public static void APathAndALayerUnderATurnAreDrawnTurnedAndClippedByClipsInTwoFrames(Func<IRenderer> create)
+    {
+        AffineTransform turn = AffineTransform.CreateRotationDegrees(-28, new Point(32, 32));
+        Assert.IsTrue(turn.TryInvert(out AffineTransform inverse));
+        var targetClip = new Rect(4, 8, 56, 50);
+        var targetRadii = new CornerRadii(12);
+        var ownClip = new Rect(10, 14, 44, 30);
+
+        // A triangle path, its points in its own coordinates, under the turn, clipped by a rounded clip of the target's
+        // and a clip of its own frame chained to it. Paths are covered at four samples a pixel, so a pixel may be off by
+        // what one sample stands for and a little more.
+        using (IRenderer renderer = create())
+        {
+            var scene = new Scene();
+            uint outer = scene.AddClip(new ClipRect { Bounds = targetClip, CornerRadii = targetRadii });
+            uint clip = scene.AddClip(new ClipRect
+            {
+                Bounds = turn.MapBounds(ownClip).Intersect(targetClip), Transform = new DrawTransform(turn), Shape = ownClip,
+                Frame = new DrawTransform(inverse), Outer = outer,
+            });
+            Point a = new(2, 40), b = new(60, 6), c = new(50, 62);
+            // A path's points are relative to its bounds.
+            var pathBounds = new Rect(2, 6, 58, 56);
+            scene.Add(new PathFill { Clip = clip, Bounds = pathBounds, Color = Color.White }, [new PathPiece(3, false, 1f)],
+                [new Point(a.X - 2, a.Y - 6), new Point(b.X - 2, b.Y - 6), new Point(c.X - 2, c.Y - 6)]);
+            scene.Finish();
+            byte[] pixels = Render(renderer, scene, Color.Transparent);
+            AssertCoverage(pixels, (x, y) =>
+            {
+                Point p = inverse.Map(new Point(x, y));
+                return InsideRoundedRect(x, y, targetClip, targetRadii) && InsideRoundedRect(p.X, p.Y, ownClip, default) && InsideTriangle(p, a, b, c);
+            }, "turned path", 0.4f);
+        }
+
+        // A layer whose composite has a rounded shape in the turned frame: the shape becomes a clip entry of its own frame,
+        // chained to the composite's.
+        using (IRenderer renderer = create())
+        {
+            var scene = new Scene();
+            uint clip = scene.AddClip(new ClipRect { Bounds = targetClip, CornerRadii = targetRadii, Transform = new DrawTransform(turn) });
+            var shape = new Rect(8, 18, 48, 28);
+            var shapeRadii = new CornerRadii(7, 10, 5, 9);
+            scene.PushLayer(new LayerOptions { Clip = clip, Opacity = 1, HasShape = true, Shape = new ClipRect { Bounds = shape, CornerRadii = shapeRadii } });
+            scene.Add(new Quad { Bounds = new Rect(0, 0, Size, Size), Background = Color.White });
+            scene.PopLayer();
+            scene.Finish();
+            byte[] pixels = Render(renderer, scene, Color.Transparent);
+            AssertCoverage(pixels, (x, y) =>
+            {
+                Point p = inverse.Map(new Point(x, y));
+                return InsideRoundedRect(x, y, targetClip, targetRadii) && InsideRoundedRect(p.X, p.Y, shape, shapeRadii);
+            }, "layer turned");
+        }
+    }
+
     // ---- Helpers
 
     /// <summary>
@@ -145,7 +353,14 @@ internal static class TransformChecks
     /// a sharp corner (<paramref name="corners"/>) the ramp of the nearer edge stands for an area two edges cut, and 0.3 is
     /// allowed.
     /// </summary>
-    public static void AssertCoverage(byte[] pixels, Func<float, float, bool> inside, string what, params Point[] corners)
+    public static void AssertCoverage(byte[] pixels, Func<float, float, bool> inside, string what, params Point[] corners) =>
+        AssertCoverage(pixels, inside, what, 0.1f, corners);
+
+    /// <summary>As above, within <paramref name="tolerance"/> everywhere.</summary>
+    public static void AssertCoverage(byte[] pixels, Func<float, float, bool> inside, string what, float tolerance) =>
+        AssertCoverage(pixels, inside, what, tolerance, []);
+
+    private static void AssertCoverage(byte[] pixels, Func<float, float, bool> inside, string what, float edgeTolerance, Point[] corners)
     {
         int covered = 0;
         for (int y = 0; y < Size; y++)
@@ -164,11 +379,11 @@ internal static class TransformChecks
 
                 float expected = hits / 256f;
                 float actual = pixels[(y * Size + x) * 4 + 3] / 255f;
-                float tolerance = 0.1f;
+                float tolerance = edgeTolerance;
                 foreach (Point c in corners)
                 {
                     if (MathF.Abs(c.X - (x + 0.5f)) < 1.5f && MathF.Abs(c.Y - (y + 0.5f)) < 1.5f)
-                        tolerance = 0.3f;
+                        tolerance = MathF.Max(tolerance, 0.3f);
                 }
 
                 if (MathF.Abs(expected - actual) > tolerance)
@@ -190,6 +405,26 @@ internal static class TransformChecks
         float cx = left ? r.X + radius : r.Right - radius, cy = top ? r.Y + radius : r.Bottom - radius;
         bool inCorner = (left ? x < cx : x > cx) && (top ? y < cy : y > cy);
         return !inCorner || (x - cx) * (x - cx) + (y - cy) * (y - cy) <= radius * radius;
+    }
+
+    private static bool InsideTriangle(Point p, Point a, Point b, Point c)
+    {
+        float d1 = Cross(a, b, p), d2 = Cross(b, c, p), d3 = Cross(c, a, p);
+        return (d1 >= 0 && d2 >= 0 && d3 >= 0) || (d1 <= 0 && d2 <= 0 && d3 <= 0);
+
+        static float Cross(Point a, Point b, Point p) => (b.X - a.X) * (p.Y - a.Y) - (b.Y - a.Y) * (p.X - a.X);
+    }
+
+    /// <summary>A texture's channel sampled bilinearly at a point in texels, clamped to the centres of its edge texels.</summary>
+    private static float Bilinear(byte[] data, int width, int height, int channels, int channel, float x, float y)
+    {
+        x = Math.Clamp(x, 0.5f, width - 0.5f) - 0.5f;
+        y = Math.Clamp(y, 0.5f, height - 0.5f) - 0.5f;
+        int x0 = (int)MathF.Floor(x), y0 = (int)MathF.Floor(y);
+        int x1 = Math.Min(x0 + 1, width - 1), y1 = Math.Min(y0 + 1, height - 1);
+        float fx = x - x0, fy = y - y0;
+        float At(int tx, int ty) => data[(ty * width + tx) * channels + channel];
+        return (At(x0, y0) * (1 - fx) + At(x1, y0) * fx) * (1 - fy) + (At(x0, y1) * (1 - fx) + At(x1, y1) * fx) * fy;
     }
 
     private static byte[] Texels(int width, int height, int channels, Func<int, int, int, byte> value)

@@ -22,4 +22,16 @@ public sealed class MetalTransformTests
     [TestMethod]
     public void ClipsInDifferentFramesConfineWhatTheyHoldTogether() =>
         TransformChecks.ClipsInDifferentFramesConfineWhatTheyHoldTogether(MetalRenderer.CreateOffscreen);
+
+    [TestMethod]
+    public void WhatAQuarterTurnOrMirrorDrawsIsWhatItDrawsTurnedOrMirrored() =>
+        TransformChecks.WhatAQuarterTurnOrMirrorDrawsIsWhatItDrawsTurnedOrMirrored(MetalRenderer.CreateOffscreen);
+
+    [TestMethod]
+    public void TurnedSpritesSampleTheirTexelsWhereTheTurnPutsThem() =>
+        TransformChecks.TurnedSpritesSampleTheirTexelsWhereTheTurnPutsThem(MetalRenderer.CreateOffscreen);
+
+    [TestMethod]
+    public void APathAndALayerUnderATurnAreDrawnTurnedAndClippedByClipsInTwoFrames() =>
+        TransformChecks.APathAndALayerUnderATurnAreDrawnTurnedAndClippedByClipsInTwoFrames(MetalRenderer.CreateOffscreen);
 }
