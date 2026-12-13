@@ -125,4 +125,30 @@ public sealed class TextEditorsTests
             Assert.AreEqual("Line 1999997", painted[^1]);
         }
     }
+
+    [TestMethod]
+    public void ADragHeldBelowAScrollerOfOnesOwnScrollsOnAndSelectsWhatComesIntoView()
+    {
+        var view = new LogView(new NumberedLines(1000));
+        using var ui = UITest.Mount(() => view, new Size(300, 140));
+
+        // Press on the second line, drag 50 px below the view and hold the pointer still there.
+        ui.Window.Move(new Point(50, 20));
+        ui.Window.Down(new Point(50, 20));
+        ui.Window.Move(new Point(50, 190));
+        ui.RunUntilIdle();
+        Assert.AreEqual((1, 9), view.SelectedLines, "The selection reaches the last line in view.");
+
+        // 50 px beyond is 750 px a second: half a second later the view is 375 px down and the selection with it.
+        ui.AdvanceTime(TimeSpan.FromMilliseconds(500));
+        Assert.AreEqual(375, view.Top, 20);
+        Assert.AreEqual((int)((view.Top + 139) / 14), view.SelectedLines.Last, "The selection follows the bottom edge.");
+
+        // Released, it stops.
+        ui.Window.Up(new Point(50, 190));
+        ui.RunUntilIdle();
+        double top = view.Top;
+        ui.AdvanceTime(TimeSpan.FromMilliseconds(500));
+        Assert.AreEqual(top, view.Top);
+    }
 }

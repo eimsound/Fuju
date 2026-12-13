@@ -1,4 +1,5 @@
 using Fuju;
+using Fuju.Editing;
 using Fuju.Graphics;
 using Fuju.Theming;
 using Fuju.Typography;
@@ -30,23 +31,54 @@ public sealed class NumberedLines(int count) : TextSource
 // snippet: long
 /// <summary>
 /// A view of a long text: it scrolls as every scroller does, keeps its own position in double precision, and lays out
-/// and paints only what is in view.
+/// and paints only what is in view. A drag selects lines, and scrolls on while it is held beyond the top or bottom.
 /// </summary>
 public sealed class LogView : Scroller
 {
     private readonly TextLayout _layout;
+    private readonly EdgeScroller _edge;
     private double _top; // The first line of pixels in view, in layout coordinates.
     private Size _viewport;
+    private int _anchor = -1, _focus = -1; // The selected lines, from where the drag began to where it is.
 
     public LogView(TextSource text)
         : base(ScrollAxes.Vertical)
     {
         _layout = new TextLayout(text);
         _layout.UseLazyShaping(); // Only the paragraphs in view, and those asked for, are shaped.
+        _edge = new EdgeScroller(this, SelectTo); // Each frame it scrolls, the selection follows the edge.
         AddBars();
+        this.Draggable(Drag, pointers: DragPointers.Mouse | DragPointers.Pen); // A finger pans.
     }
 
     public double Top => _top;
+
+    public (int First, int Last) SelectedLines => (Math.Min(_anchor, _focus), Math.Max(_anchor, _focus));
+
+    private void Drag(DragEventArgs e)
+    {
+        switch (e.Phase)
+        {
+            case DragPhase.Started:
+                _anchor = _focus = LineAt(e.WindowPosition);
+                InvalidatePaint();
+                break;
+            case DragPhase.Moved:
+                SelectTo(_edge.Track(e.WindowPosition)); // The pointer, or the edge while beyond it.
+                break;
+            default:
+                _edge.Stop();
+                break;
+        }
+    }
+
+    private void SelectTo(Point window)
+    {
+        _focus = LineAt(window);
+        InvalidatePaint();
+    }
+
+    private int LineAt(Point window) => _layout.ParagraphAtY(_top + PointFromWindow(window).Y);
 
     protected override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)
     {
@@ -67,6 +99,14 @@ public sealed class LogView : Scroller
         int first = _layout.ParagraphAtY(_top);
         int last = _layout.ParagraphAtY(_top + _viewport.Height);
         int end = last + 1 < _layout.ParagraphCount ? _layout.ParagraphStart(last + 1) : _layout.Source.TotalLength;
+        if (_anchor >= 0)
+        {
+            (int from, int to) = SelectedLines;
+            int toEnd = to + 1 < _layout.ParagraphCount ? _layout.ParagraphStart(to + 1) : _layout.Source.TotalLength;
+            _layout.PaintSelectionBackground(context, default, _layout.ParagraphStart(from), toEnd,
+                context.Theme.Get(ThemeColors.SelectionBackground), _top);
+        }
+
         _layout.Paint(context, default, context.Theme.Get(ThemeColors.Foreground), _layout.ParagraphStart(first), end, _top);
     }
 

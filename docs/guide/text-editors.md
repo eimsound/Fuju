@@ -341,23 +341,54 @@ lines are taller than a float places to the pixel.
 ```csharp
 /// <summary>
 /// A view of a long text: it scrolls as every scroller does, keeps its own position in double precision, and lays out
-/// and paints only what is in view.
+/// and paints only what is in view. A drag selects lines, and scrolls on while it is held beyond the top or bottom.
 /// </summary>
 public sealed class LogView : Scroller
 {
     private readonly TextLayout _layout;
+    private readonly EdgeScroller _edge;
     private double _top; // The first line of pixels in view, in layout coordinates.
     private Size _viewport;
+    private int _anchor = -1, _focus = -1; // The selected lines, from where the drag began to where it is.
 
     public LogView(TextSource text)
         : base(ScrollAxes.Vertical)
     {
         _layout = new TextLayout(text);
         _layout.UseLazyShaping(); // Only the paragraphs in view, and those asked for, are shaped.
+        _edge = new EdgeScroller(this, SelectTo); // Each frame it scrolls, the selection follows the edge.
         AddBars();
+        this.Draggable(Drag, pointers: DragPointers.Mouse | DragPointers.Pen); // A finger pans.
     }
 
     public double Top => _top;
+
+    public (int First, int Last) SelectedLines => (Math.Min(_anchor, _focus), Math.Max(_anchor, _focus));
+
+    private void Drag(DragEventArgs e)
+    {
+        switch (e.Phase)
+        {
+            case DragPhase.Started:
+                _anchor = _focus = LineAt(e.WindowPosition);
+                InvalidatePaint();
+                break;
+            case DragPhase.Moved:
+                SelectTo(_edge.Track(e.WindowPosition)); // The pointer, or the edge while beyond it.
+                break;
+            default:
+                _edge.Stop();
+                break;
+        }
+    }
+
+    private void SelectTo(Point window)
+    {
+        _focus = LineAt(window);
+        InvalidatePaint();
+    }
+
+    private int LineAt(Point window) => _layout.ParagraphAtY(_top + PointFromWindow(window).Y);
 
     protected override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)
     {
@@ -378,6 +409,14 @@ public sealed class LogView : Scroller
         int first = _layout.ParagraphAtY(_top);
         int last = _layout.ParagraphAtY(_top + _viewport.Height);
         int end = last + 1 < _layout.ParagraphCount ? _layout.ParagraphStart(last + 1) : _layout.Source.TotalLength;
+        if (_anchor >= 0)
+        {
+            (int from, int to) = SelectedLines;
+            int toEnd = to + 1 < _layout.ParagraphCount ? _layout.ParagraphStart(to + 1) : _layout.Source.TotalLength;
+            _layout.PaintSelectionBackground(context, default, _layout.ParagraphStart(from), toEnd,
+                context.Theme.Get(ThemeColors.SelectionBackground), _top);
+        }
+
         _layout.Paint(context, default, context.Theme.Get(ThemeColors.Foreground), _layout.ParagraphStart(first), end, _top);
     }
 
@@ -427,6 +466,11 @@ public sealed class LogView : Scroller
 - **The text.** `UseLazyShaping` and `SetViewRange` shape only the paragraphs in view; the others count at an estimated
   height until they are shown. Paragraph tops, `TotalHeight` and every query's `originY` are doubles, and painting
   takes the view's top as `originY`, so that what is drawn is placed to the pixel wherever the view is.
+- **Selecting past the edge.** A drag that selects goes on scrolling while it is held above or below the view, the
+  faster the further beyond, as text views do. `EdgeScroller` does it: `Track` takes each position of the drag and
+  returns where to select to (the edge, while it scrolls); after each frame that scrolls it calls back with the edge's
+  point, to select to what came into view; `Stop` ends it with the drag. It scrolls the innermost scroller the pointer
+  is beyond, the editor itself here, the page around an editor that is not a scroller.
 
 ## Testing it
 

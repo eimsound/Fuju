@@ -16,9 +16,8 @@ public sealed partial class SelectionArea : IPointerTracker
     private int _granularity;
     private bool _dragging;
     private bool _dragMoved;
-    private Point _pointer;
     private SelectionArea? _pressedFor;
-    private EdgeScroller? _edgeScroller;
+    private EdgeScroller? _edge;
     private bool _touchTap;
 
     /// <summary>Sets up the area's node: focusable but no Tab stop, the text cursor over its text, its keys, presses and Copy action.</summary>
@@ -169,7 +168,6 @@ public sealed partial class SelectionArea : IPointerTracker
         _granularity = Math.Clamp(pointerEvent.ClickCount, 1, 3);
         _dragging = true;
         _dragMoved = false;
-        _pointer = pointerEvent.Position;
         if (_granularity == 1)
         {
             // Shift extends from the anchor, which holds its place in a list's item however far the list has scrolled.
@@ -190,10 +188,7 @@ public sealed partial class SelectionArea : IPointerTracker
     {
         if (!_dragging)
             return;
-        _pointer = position;
-        ExtendTo(FindEdgeScroll(position));
-        if (_edgeTarget is not null)
-            (_edgeScroller ??= new EdgeScroller(this)).Start();
+        ExtendTo((_edge ??= new EdgeScroller(_node, ExtendTo)).Track(position, _dragStart.Node));
     }
 
     private bool Release()
@@ -353,122 +348,10 @@ public sealed partial class SelectionArea : IPointerTracker
 
     // ---- Scrolling while the pointer is held beyond an edge ----
 
-    private Scroller? _edgeTarget;
-    private float _edgeVelocityX;
-    private float _edgeVelocityY;
-
-    /// <summary>
-    /// Finds the innermost scrolling container around where the drag started that the pointer is held beyond and that
-    /// can move that way, and how fast it scrolls; returns the point inside its edge that the selection follows meanwhile.
-    /// </summary>
-    private Point FindEdgeScroll(Point window)
-    {
-        _edgeTarget = null;
-        _edgeVelocityX = _edgeVelocityY = 0;
-        for (Node? n = _dragStart.Node ?? _node; n is not null; n = n.Parent)
-        {
-            if (n is not Scroller scroller || !scroller.IsEffectivelyVisible)
-                continue;
-            Rect box = scroller.BoundsInWindow;
-            if (box.Width <= 0 || box.Height <= 0)
-                continue;
-            float dy = window.Y < box.Y ? window.Y - box.Y : window.Y > box.Bottom ? window.Y - box.Bottom : 0;
-            float dx = window.X < box.X ? window.X - box.X : window.X > box.Right ? window.X - box.Right : 0;
-            Point offset = scroller.CurrentOffsetUntracked;
-            Size viewport = scroller.ViewportSizeUntracked, content = scroller.ContentSizeUntracked;
-            bool vertical = dy != 0 && (scroller.Axes & ScrollAxes.Vertical) != 0 &&
-                (dy > 0 ? offset.Y < content.Height - viewport.Height - 0.01f : offset.Y > 0.01f);
-            bool towardsEnd = (dx > 0) != scroller.IsRightToLeft; // The end edge is on the left in mirrored layout.
-            bool horizontal = dx != 0 && (scroller.Axes & ScrollAxes.Horizontal) != 0 &&
-                (towardsEnd ? offset.X < content.Width - viewport.Width - 0.01f : offset.X > 0.01f);
-            if (!vertical && !horizontal)
-                continue;
-            _edgeTarget = scroller;
-            if (vertical)
-            {
-                _edgeVelocityY = MathF.Sign(dy) * EdgeSpeed(dy);
-                window = new Point(window.X, dy > 0 ? box.Bottom - 1 : box.Y + 1);
-            }
-
-            if (horizontal)
-            {
-                _edgeVelocityX = (towardsEnd ? 1 : -1) * EdgeSpeed(dx);
-                window = new Point(dx > 0 ? box.Right - 1 : box.X + 1, window.Y);
-            }
-
-            break;
-        }
-
-        return window;
-    }
-
-    // Ours: the further beyond the edge, the faster, as browsers scroll a selection: 15 logical pixels per second for
-    // each pixel beyond, at most 1500 (100 pixels beyond).
-    private static float EdgeSpeed(float beyond) => MathF.Min(MathF.Abs(beyond), 100) * 15;
-
-    /// <summary>One frame of scrolling at the edge: scrolls and follows the content that came under the pointer.</summary>
-    private bool EdgeStep(float seconds)
-    {
-        if (!_dragging || _node.Host is null)
-            return false;
-        Point point = FindEdgeScroll(_pointer);
-        if (_edgeTarget is not { } scroller)
-            return false;
-        scroller.ScrollBy(_edgeVelocityX * seconds, _edgeVelocityY * seconds);
-        ExtendTo(point);
-        return true;
-    }
-
-    private void StopEdgeScrolling()
-    {
-        _edgeTarget = null;
-        _edgeScroller?.Stop();
-    }
+    private void StopEdgeScrolling() => _edge?.Stop();
 
     /// <summary>Whether a container is being scrolled because the pointer is held beyond its edge, for tests.</summary>
-    internal bool IsEdgeScrolling => _edgeScroller?.IsRunning ?? false;
-
-    /// <summary>Runs <see cref="EdgeStep"/> on the window's animation clock while the pointer is held beyond an edge.</summary>
-    private sealed class EdgeScroller(SelectionArea area) : ISlottedAnimator
-    {
-        private AnimationClock? _clock;
-        private long _last = -1;
-
-        public int ClockSlot { get; set; } = -1;
-
-        public bool IsRunning => ClockSlot >= 0;
-
-        public void Start()
-        {
-            if (IsRunning || area._node.Host is not { } host)
-                return;
-            _clock = host.Clock;
-            _last = -1;
-            _clock.Add(this);
-        }
-
-        public void Stop()
-        {
-            _clock?.Remove(this);
-            _last = -1;
-        }
-
-        public bool Tick(TimeSpan now, bool reduceMotion)
-        {
-            if (_last < 0)
-            {
-                _last = now.Ticks; // Scrolling starts from the first frame's time.
-                return area._dragging && area._edgeTarget is not null;
-            }
-
-            float seconds = (now.Ticks - _last) / (float)TimeSpan.TicksPerSecond;
-            _last = now.Ticks;
-            if (area.EdgeStep(seconds))
-                return true;
-            _last = -1;
-            return false;
-        }
-    }
+    internal bool IsEdgeScrolling => _edge?.IsScrolling ?? false;
 
     // ---- Keys ----
 

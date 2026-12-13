@@ -173,3 +173,12 @@ view and the lazy list show as the system's bounce or stretch, does not show in 
 chunks of 64 paragraphs), and is not a `Scroller`. `LogView` in `tests/Fuju.Docs.Tests/Guide/TextEditors/` scrolls two
 million lines through a lazily shaped `TextLayout` by keys, the trackpad and the bars, and paints only what is in view
 (`AScrollerOfOnesOwnMovesALongTextByThePixelAndPaintsWhatIsInView`).
+
+A drag that selects scrolls the container it is held beyond through `EdgeScroller` (`src/Fuju/Controls/EdgeScroller.cs`):
+on the window's clock, for the innermost `Scroller` around the node (or the node) that the pointer is beyond and that
+can move that way, at 15 pixels a second for each pixel beyond, up to 1500 (ours: as browsers scroll a selection),
+calling the owner back with the point inside the edge after each frame's scroll. A selection area uses it
+(`SelectionArea.Input.cs`), and an editor outside the core does
+(`ADragHeldBelowAScrollerOfOnesOwnScrollsOnAndSelectsWhatComesIntoView`); its frames allocate nothing
+(`AnEditorOnThePublicModelBlinksMovesPaintsAndScrollsAtTheEdgeAllocatingNothing`). The text area, which scrolls itself
+and is not a `Scroller`, follows the pointer only as it moves.
