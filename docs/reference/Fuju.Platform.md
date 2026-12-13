@@ -1034,6 +1034,7 @@ Snapshot of styling and configuration properties for an `Platform.IPlatformNativ
 - `Color CaretColor { get; init; }`: The caret colour.
 - `Color Foreground { get; init; }`: The resolved text foreground colour.
 - `Color SelectionBackground { get; init; }`: The highlight colour behind selected text.
+- `FontFeatures? Features { get; init; }`: The OpenType feature settings the text is shaped with, or `null` for the font's defaults. A field that cannot set them shows the font's defaults.
 - `FontId Font { get; init; }`: The resolved font identifier.
 - `TextAlignment Alignment { get; init; }`: The horizontal alignment of lines within the viewport.
 - `TextInputPurpose Purpose { get; init; }`: The semantic input purpose (including password masking state).
@@ -1043,6 +1044,7 @@ Snapshot of styling and configuration properties for an `Platform.IPlatformNativ
 - `bool IsRightToLeft { get; init; }`: Whether the layout direction is right-to-left.
 - `bool WrapsLines { get; init; }`: Whether lines wrap at the viewport width.
 - `float FontSize { get; init; }`: The font size in logical pixels.
+- `float LetterSpacing { get; init; }`: The space added after each character, in logical pixels; zero for none. Where it is not zero the optional ligatures are off unless `NativeTextFieldState.Features` turns them on, as in drawn text.
 - `float LineHeight { get; init; }`: The line height in logical pixels.
 - `int LengthLimit { get; init; }`: Maximum number of UTF-16 code units permitted, or `0` for unlimited.
 

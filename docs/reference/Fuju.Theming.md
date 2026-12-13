@@ -30,7 +30,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`ThemeMetrics`](#thememetrics) | The lengths the core draws with itself: those of the focus visual. By default they are Fluent's. |
 | [`ThemeMode`](#thememode) | Which variant the application's windows use. |
 | [`ThemeMotion`](#thememotion) | The motion the core uses itself: how a node enters and exits when `.Enter` and `.Exit` name none. By default it is Fluent's. |
-| [`ThemeTextStyles`](#themetextstyles) | The text style of text that sets none. By default it is Fluent's: Segoe UI Variable at 14, where the system has it. |
+| [`ThemeTextStyles`](#themetextstyles) | The text styles that need no design system: that of text that sets none (by default Fluent's, Segoe UI Variable at 14 where the system has it), small text, and code. |
 | [`ThemeToken<T>`](#themetokent) | An application token of any type, resolved by `Theme.Get`: for values the other token kinds do not cover. Define each one once, in a static field. |
 | [`ThemeVariant`](#themevariant) | Which of a theme's variants a theme is: what system setting it answers. |
 
@@ -672,10 +672,11 @@ The motion the core uses itself: how a node enters and exits when `.Enter` and `
 
 `static class ThemeTextStyles`
 
-The text style of text that sets none. By default it is Fluent's: Segoe UI Variable at 14, where the system has it.
+The text styles that need no design system: that of text that sets none (by default Fluent's, Segoe UI Variable at 14 where the system has it), small text, and code.
 
 **Fields**
 
+- `static readonly TextStyleToken Code`: Code, and text set in columns, as an editor or a terminal shows it: the system's monospaced family (`FontFamily.Monospace`), 14 on a 20 line, regular.
 - `static readonly TextStyleToken Default`: Text without a style: 14 at the font's own line height, regular, in Segoe UI Variable where the system has it and the interface font elsewhere.
 - `static readonly TextStyleToken Small`: Small text, such as a column's sort priority: 12 on a 16 line.
 

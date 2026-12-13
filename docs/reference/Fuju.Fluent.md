@@ -391,6 +391,7 @@ The Fluent button styles, as WinUI defines them in `Button_themeresources.xaml`:
 
 **Properties**
 
+- `static Insets IconPadding { get; }`: The padding of a button with only an icon (`FluentUI.IconButton`): 8 around a 16 px icon, a 32 px square with the border, Fluent 2's medium icon-only button, about as tall as a button with a label beside it.
 - `static Insets Padding { get; }`: WinUI's `ButtonPadding` (11, 5, 11, 6) plus the 1 px border, which takes layout space in WinUI and none here, around content at the font's own line height.
 - `static Style Accent { get; }`: The accent button: `AccentButtonStyle`, filled with the accent colour.
 - `static Style Standard { get; }`: The standard button: `DefaultButtonStyle`.
@@ -1486,6 +1487,7 @@ The Fluent type ramp (see `FluentTokens.md`).
 - `static readonly TextStyleToken BodyLargeStrong`: Body large strong: 18/24 semibold.
 - `static readonly TextStyleToken BodyStrong`: Body strong: 14/20 semibold.
 - `static readonly TextStyleToken Caption`: Caption: 12/16 regular.
+- `static readonly TextStyleToken Code`: Code: body's 14/20 regular in the system's monospaced family (Cascadia Mono, else Consolas, on Windows; SF Mono on Apple systems), as an editor or a terminal shows text. The type ramp has no code style; this is the core's.
 - `static readonly TextStyleToken Default`: Text without a style: 14 at the font's own line height, regular, as a WinUI `TextBlock`.
 - `static readonly TextStyleToken Display`: Display: 68/92 semibold.
 - `static readonly TextStyleToken Subtitle`: Subtitle: 20/28 semibold.
@@ -1594,14 +1596,19 @@ The buttons with asynchronous handlers.
 - `static StackLayout DropDownButton(string label, VectorPath? icon, params MenuEntry[] items)`: A standard push button with an optional 16 px leading icon, a label and a trailing 12 px chevron that opens a menu: WinUI's `DropDownButton`.
 - `static StackLayout DropDownButton(string label, params MenuEntry[] items)`: A standard push button with a trailing chevron that opens a menu: WinUI's `DropDownButton`.
 - `static StackLayout HyperlinkButton(string label, Action onClick)`: A button that looks like a link: WinUI's `HyperlinkButton`, accent-coloured text on a background that shows only under the pointer, with the pointing-hand cursor.
+- `static StackLayout IconButton(VectorPath icon, string name)`: An icon button with no action of its own, for one that opens a flyout or a menu attached to it.
+- `static StackLayout IconButton(VectorPath icon, string name, Action onClick)`: A push button with an icon and no label, in Fluent's standard look.
 - `static StackLayout RepeatButton(string label, Action onClick)`: A button that clicks repeatedly while it is held: WinUI's `RepeatButton`, in the standard button's look. It clicks at once when pressed, again after 500 ms and then every 33 ms (WinUI's `Delay` and `Interval`) while the pointer stays over it, or while `Space` is held.
 - `static StackLayout SubtleButton(string label)`: A subtle button with no action of its own, for one that opens a flyout or a menu.
 - `static StackLayout SubtleButton(string label, Action onClick)`: A push button in Fluent's subtle look: transparent until the pointer is over it.
 - `static StackLayout SubtleButton(string label, Command command)`: A subtle push button that executes a command and is enabled exactly while the command can execute.
 - `static StackLayout SubtleButton(string label, Func<CancellationToken, Task> onClick)`: A subtle push button whose click handler is asynchronous and takes a cancellation token.
 - `static StackLayout SubtleButton(string label, Func<Task> onClick)`: A subtle push button whose click handler is asynchronous.
+- `static StackLayout SubtleIconButton(VectorPath icon, string name)`: A subtle icon button with no action of its own, for one that opens a flyout or a menu ("More options").
+- `static StackLayout SubtleIconButton(VectorPath icon, string name, Action onClick)`: An icon button in Fluent's subtle look, transparent until the pointer is over it: a toolbar's or a find bar's.
 - `static StackLayout ToggleButton(string label, Func<bool> isChecked, Action<bool> setChecked)`: A button that stays pressed: WinUI's `ToggleButton`, bound to a value. Unchecked it looks like `FluentUI.Button`; checked, like `FluentUI.AccentButton`.
 - `static StackLayout ToggleButton(string label, Func<bool?> state, Action<bool?> setState)`: A three-state toggle button: a click cycles unchecked, checked, indeterminate (which looks unchecked).
+- `static StackLayout ToggleIconButton(VectorPath icon, string name, Func<bool> isChecked, Action<bool> setChecked)`: A toggle button with an icon and no label: a find bar's "Match case", a toolbar's "Bold". It looks and behaves as `FluentUI.ToggleButton`: unchecked as the standard button, checked as the accent one.
 - `static TabViewItem TabViewItem(string header, Func<Node> content, Action? onClose = null)`: A tab of `FluentUI.TabView`.
 - `static TabViewNode TabView(Func<int> selectedIndex, Action<int> select, params TabViewItem[] tabs)`: WinUI's `TabView` in its simple form: a strip of tab headers above the selected tab's content.
 - `static TabViewNode TabView(params TabViewItem[] tabs)`: Tabs that keep their own selection, the first selected at first.
