@@ -355,7 +355,19 @@ public sealed class PatchedFrameTests
     public void RandomChangesAmongLayersPatchAsAFullFrameBuilds(int seed, float scale) =>
         RunRandomChanges(seed, scale, steps: 12, layered: true, null);
 
-    private static int RunRandomChanges(int seed, float scale, int steps, bool layered, Dictionary<string, int>? refusals)
+    /// <summary>Longer runs, in which nodes are turned, mirrored and turned back among the other changes.</summary>
+    [TestMethod]
+    [DataRow(11, 1f)]
+    [DataRow(23, 1.25f)]
+    public void RandomChangesWithTurnsPatchAsAFullFrameBuilds(int seed, float scale)
+    {
+        var changes = new List<string>();
+        RunRandomChanges(seed, scale, steps: 40, layered: true, null, changes);
+        Assert.IsTrue(changes.Exists(c => c.StartsWith("paint-time", StringComparison.Ordinal) && c.Contains("turn", StringComparison.Ordinal)),
+            "a node was turned: " + string.Join(", ", changes));
+    }
+
+    private static int RunRandomChanges(int seed, float scale, int steps, bool layered, Dictionary<string, int>? refusals, List<string>? log = null)
     {
         var patchedWorld = new World(new Random(seed));
         var fullWorld = new World(new Random(seed));
@@ -375,6 +387,7 @@ public sealed class PatchedFrameTests
             {
                 string change = Mutate(patchedWorld, patchedRoot);
                 Assert.AreEqual(change, Mutate(fullWorld, fullRoot));
+                log?.Add(change);
                 what += change + "; ";
             }
 
@@ -645,7 +658,7 @@ public sealed class PatchedFrameTests
             Collect(root, boards, nodes);
             Board board = boards[Random.Next(boards.Count)];
             Node node = nodes[Random.Next(nodes.Count)];
-            switch (Random.Next(13))
+            switch (Random.Next(14))
             {
                 case 0:
                     board.Background(Colour());
@@ -687,6 +700,22 @@ public sealed class PatchedFrameTests
                 case 11:
                     board.Translate(Random.Next(-6, 7), Random.Next(2) == 0 ? Random.Next(-6, 7) : 0.5f);
                     return "translate";
+                case 12 when board != root:
+                    switch (Random.Next(4))
+                    {
+                        case 0:
+                            board.Rotate(0);
+                            return "paint-time turn ended";
+                        case 1:
+                            board.Rotate(90 * Random.Next(1, 4));
+                            return "paint-time quarter turn";
+                        case 2:
+                            board.Scale(-1, 1);
+                            return "paint-time mirror";
+                        default:
+                            board.Rotate(Random.Next(-40, 41));
+                            return "paint-time turn";
+                    }
                 default:
                     board.Elevation(Random.Next(2) == 0 ? FluentElevation.Card : FluentElevation.Tooltip);
                     return "elevation";
