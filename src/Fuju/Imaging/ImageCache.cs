@@ -133,6 +133,38 @@ public static class ImageCache
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(within);
         WindowHost host = within.Host ?? throw new InvalidOperationException("Preload an image with a node that is in a window.");
+        await LoadAsync(source, host, size, cancellationToken);
+    }
+
+    /// <summary>
+    /// Loads an image for a node to draw in its own paint (with <c>DrawImage</c> or an image brush): the
+    /// handle holds the decoded image, which the cache does not evict while it is held, and repaints
+    /// <paramref name="within"/> when it is ready or has failed.
+    /// </summary>
+    /// <param name="source">The image.</param>
+    /// <param name="within">The node that draws it: its window's platform decodes it, at its scale, and it is repainted when the image is ready.</param>
+    /// <param name="size">
+    /// The size in logical pixels it will be drawn at; <c>default</c> for its natural size. The bitmap covers it: a
+    /// raster is decoded at a size rounded up to a quarter octave, an SVG document at exactly this size.
+    /// </param>
+    /// <returns>The handle; dispose it when the node no longer draws the image, at the latest when it is unmounted.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="within"/> is not in a window.</exception>
+    /// <remarks>
+    /// Images shared with image nodes and other handles are decoded once. An animated image's handle holds its first
+    /// frame. A handle that is disposed before the image is ready cancels the read and the decode, unless another
+    /// load shares them.
+    /// </remarks>
+    public static ImageHandle Load(ImageSource source, Node within, Size size = default)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(within);
+        WindowHost host = within.Host ?? throw new InvalidOperationException("Load an image with a node that is in a window.");
+        return new ImageHandle(source, within, host, size);
+    }
+
+    /// <summary>Reads and decodes a source for a window at a size in logical pixels (its natural size for <c>default</c>), from the cache when it is there.</summary>
+    internal static async Task<ImageRendition> LoadAsync(ImageSource source, WindowHost host, Size size, CancellationToken cancellationToken)
+    {
         float scale = host.Scale;
         IPlatform platform = host.Platform;
         int maxTextureSize = host.MaxImageSize;
@@ -148,10 +180,10 @@ public static class ImageCache
         if (entry.Find(rendition, monochrome: false, maxTextureSize) is { } found)
         {
             Touch(found);
-            return;
+            return found;
         }
 
-        await entry.LoadRendition(rendition, monochrome: false, platform).Join(cancellationToken);
+        return await entry.LoadRendition(rendition, monochrome: false, platform).Join(cancellationToken);
     }
 
     internal static void Acquire(ImageRendition rendition)

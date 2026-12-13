@@ -12,6 +12,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`ImageCache`](#imagecache) | The process's cache of decoded images: every image node that shows a source at a size shares one decoded rendition of it, and renditions no node shows are kept, most recently used first, until the decoded pixels of all renditions and the kept encoded bytes of addresses and streams exceed `ImageCache.Capacity`. |
 | [`ImageDecodeException`](#imagedecodeexception) | The data is not an image the decoder reads, or is damaged. |
 | [`ImageFrame`](#imageframe) | One frame of a decoded image: its pixels and how long it shows. |
+| [`ImageHandle`](#imagehandle) | An image from `Imaging.ImageCache` that a node draws in its own paint, from `ImageCache.Load`: it holds the decoded image, which the cache does not evict while it is held, until it is disposed. |
 | [`ImageInfo`](#imageinfo) | What an image's header says: its upright size and whether it is animated. |
 | [`ImagePixels`](#imagepixels) | Pixel operations shared by image decoders that do not get them from the system: sizing, premultiplying, resampling, orientation and frame timing. All of them run on any thread. |
 | [`ImageSource`](#imagesource) | Where an image comes from and what kind it is: a raster image (PNG, JPEG and whatever else the platform decodes), made with the factories here, or an SVG document, made with `Imaging.SvgSource`'s. Shown with `UI.Image`. |
@@ -120,6 +121,7 @@ The process's cache of decoded images: every image node that shows a source at a
 
 **Methods**
 
+- `static ImageHandle Load(ImageSource source, Node within, Size size = default)`: Loads an image for a node to draw in its own paint (with `DrawImage` or an image brush): the handle holds the decoded image, which the cache does not evict while it is held, and repaints `within` when it is ready or has failed.
 - `static Task PreloadAsync(ImageSource source, Node within, Size size = default, CancellationToken cancellationToken = default)`: Reads and decodes an image ahead of showing it, so that an image node that shows it later in the same window draws it at once: the next page of a gallery, the picture behind a button not yet pressed.
 - `static void Clear()`: Evicts every rendition no node shows, and forgets every source none of them belongs to.
 
@@ -151,6 +153,29 @@ One frame of a decoded image: its pixels and how long it shows.
 
 - `byte[] Pixels { get; }`: The pixels: premultiplied RGBA, rows top to bottom, no padding.
 - `int DurationMilliseconds { get; }`: How long the frame shows, in milliseconds; zero for a still image. Decoders apply the browsers' rule to very short delays (`ImagePixels.FrameDuration`), so in an animation this is never 10 or less.
+
+
+## ImageHandle
+
+`sealed class ImageHandle : IDisposable`
+
+An image from `Imaging.ImageCache` that a node draws in its own paint, from `ImageCache.Load`: it holds the decoded image, which the cache does not evict while it is held, until it is disposed.
+
+**Constructors**
+
+None that is public or protected.
+
+**Properties**
+
+- `Bitmap? Bitmap { get; }`: The decoded image, in pixels at the window's scale, once it is ready; `null` while it loads, when it failed and once the handle is disposed. An animated image's first frame.
+- `Exception? Error { get; }`: Why the image could not be read or decoded, or `null`.
+- `ImageSource Source { get; }`: The image.
+- `bool IsDisposed { get; }`: Whether the handle was disposed.
+- `bool IsLoaded { get; }`: Whether the image is ready to draw.
+
+**Methods**
+
+- `void Dispose()`: Gives the image back to the cache, or cancels its load; the bitmap must not be drawn after this.
 
 
 ## ImageInfo

@@ -232,6 +232,38 @@ public static Task PreloadNext(ImageSource next, Node shownIn) =>
 A preloaded image is kept as any image no node shows is: until the cache needs its room. The task faults if the image
 cannot be read or decoded, and is cancelled with its token or the scope that awaits it.
 
+### Images in a node's own paint
+
+A node that paints an image itself (with `DrawImage` or an image brush) takes it from the cache with
+`ImageCache.Load(source, within, size)`. The `ImageHandle` it returns holds the decoded image, which the cache does not
+evict while it is held, and repaints `within` when the image is ready or has failed. Until then `Bitmap` is `null`;
+`Error` says why it failed. An animated image's handle holds its first frame. Dispose the handle when the node no
+longer draws the image, at the latest when it is unmounted.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ImagesAndIcons/Images.cs#handle -->
+```csharp
+// A node that draws an image in its own paint holds it from the cache while it is in a window.
+public sealed class Stamp(ImageSource source) : Node
+{
+    private ImageHandle? _image;
+
+    protected override void OnMount() => _image = ImageCache.Load(source, this, new Size(24, 24));
+
+    protected override void OnUnmount()
+    {
+        _image?.Dispose();
+        _image = null;
+    }
+
+    protected override void PaintContent(PaintContext context)
+    {
+        if (_image?.Bitmap is { } bitmap)
+            context.DrawImage(bitmap, new Rect(0, 0, 24, 24));
+    }
+}
+```
+<!-- endsnippet -->
+
 ## SVG
 
 An SVG document is shown with an `SvgSource`. It is drawn by resvg, in Fuju's native library, at exactly the size and

@@ -1,3 +1,4 @@
+using Fuju.Graphics;
 using Fuju;
 using Fuju.Imaging;
 using Fuju.Styling;
@@ -85,3 +86,25 @@ public static class Cache
         // endsnippet: cache
     }
 }
+
+// snippet: handle
+// A node that draws an image in its own paint holds it from the cache while it is in a window.
+public sealed class Stamp(ImageSource source) : Node
+{
+    private ImageHandle? _image;
+
+    protected override void OnMount() => _image = ImageCache.Load(source, this, new Size(24, 24));
+
+    protected override void OnUnmount()
+    {
+        _image?.Dispose();
+        _image = null;
+    }
+
+    protected override void PaintContent(PaintContext context)
+    {
+        if (_image?.Bitmap is { } bitmap)
+            context.DrawImage(bitmap, new Rect(0, 0, 24, 24));
+    }
+}
+// endsnippet: handle

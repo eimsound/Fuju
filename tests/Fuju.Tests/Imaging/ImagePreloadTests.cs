@@ -53,4 +53,55 @@ public sealed class ImagePreloadTests
         Task again = ImageCache.PreloadAsync(source, anchor, new Size(20, 10));
         Assert.IsTrue(again.IsCompletedSuccessfully, "a size the cache covers already costs a lookup");
     }
+
+    [TestMethod]
+    public void AHandleHoldsItsImageRepaintsItsNodeAndGivesItBack()
+    {
+        ImageSource source = Fake("handle", 40, 20);
+        ImageHandle? handle = null;
+        int paints = 0;
+        CanvasNode canvas = null!;
+        using var ui = Harness.Open(() => canvas = Canvas(ctx =>
+        {
+            paints++;
+            if (handle?.Bitmap is { } bitmap)
+                ctx.DrawImage(bitmap, new Rect(0, 0, 40, 20));
+        }).Width(40).Height(20));
+
+        handle = ImageCache.Load(source, canvas);
+        Assert.IsNull(handle.Bitmap);
+        int before = paints;
+        ui.PumpUntil(() => handle.IsLoaded);
+        ui.Pump();
+        Assert.IsTrue(paints > before, "the node is repainted when the image is ready");
+        Assert.AreEqual(1, ui.Scene.PolySprites.Length);
+        Assert.AreEqual(40, handle.Bitmap!.Width);
+
+        ImageCache.Clear();
+        Assert.AreEqual(1, ImageCache.Count, "a held image is not evicted");
+        Assert.IsFalse(handle.Bitmap.IsDisposed);
+
+        handle.Dispose();
+        Assert.IsNull(handle.Bitmap);
+        ImageCache.Clear();
+        Assert.AreEqual(0, ImageCache.Count, "a disposed handle gives its image back");
+    }
+
+    [TestMethod]
+    public void AHandleDisposedWhileLoadingTakesNothingAndAFailedOneSaysWhy()
+    {
+        CanvasNode canvas = null!;
+        using var ui = Harness.Open(() => canvas = Canvas(_ => { }).Width(10).Height(10));
+        ImageHandle early = ImageCache.Load(Fake("early", 8, 8), canvas);
+        early.Dispose();
+        ui.Pump();
+        ui.Pump();
+        Assert.IsNull(early.Bitmap);
+        ImageCache.Clear();
+        Assert.AreEqual(0, ImageCache.Count);
+
+        using ImageHandle bad = ImageCache.Load(ImageSource.FromBytes(new byte[] { 1, 2, 3 }, "bad"), canvas);
+        ui.PumpUntil(() => bad.Error is not null);
+        Assert.IsNull(bad.Bitmap);
+    }
 }
