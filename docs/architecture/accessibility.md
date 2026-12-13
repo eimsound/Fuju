@@ -122,12 +122,27 @@ What this cannot say follows from AccessKit's text model, in which a text range 
   document and a search of text never exposed do not reach the system.
 - A run has no absolute line number. A screen reader that announces "line 4,032" counts the runs it has, so editors
   that matter here say the line in the element's value or a status bar.
-- **Annotations** on ranges of text (spelling and grammar errors, search matches, a compiler's diagnostics) belong in
-  the model by its own rule, since UI Automation's text pattern and ARIA can say them, but they are not in it yet. The
-  form they would take: ranges with a kind and a note, given by `SemanticText` for each exposed paragraph. Fuju.Testing
-  and the web mirror would carry them. A run would be cut at their edges, for AccessKit's four flags on a run (spelling
-  error, grammar error, search match, suggestion), which no adapter reads yet; AccessKit has no concept for a
-  diagnostic. Until then an editor says a diagnostic in the element's description or in an announcement.
+
+**Annotations.** A `SemanticText` also gives what was found on ranges of its text (`GetAnnotations`, for each exposed
+paragraph): a `TextAnnotation` is a range in whole-text indices, a kind (spelling error, grammar error, search match,
+suggestion, and a diagnostic's error, warning and information) and a note (a diagnostic's message). They are read with
+the lines, so a checker that finishes or a search that changes calls `Invalidate`.
+
+- **Runs are cut at an annotation's edges**, moved back to a character's start, so that every annotation over a run
+  is over the whole of it. The parts of a line are linked along it as a long line's are, and a word an edge cuts starts
+  in one run and goes on in the next. Annotations may overlap: a run carries each one over it. Reading annotated lines
+  that did not change allocates nothing
+  (`AnAnnotatedLineIsRunsCutAtTheAnnotationsEdgesEachCarryingThoseOverIt`).
+- **AccessKit** has four flags for a run, spelling error, grammar error, search match and suggestion, and the writer
+  sets them (`AnAnnotatedRunCarriesTheFlagAccessKitHasForItsKind`). No adapter reads them yet (#847), and AccessKit has
+  no concept for a diagnostic or for a note, so on the systems an editor still says a diagnostic in an announcement or
+  the element's description. When a released AccessKit reads the flags, they are heard with no change to an editor.
+- **Fuju.Testing** reads them from the tree (`AccessibleElement.TextAnnotations`, `AnnotatedText`):
+  `Expect(...).HasAnnotation(kind, text, note)`, and `Audit` fails on a diagnostic without a note.
+- **The web page's mirror** holds an editor's text in a field, whose text is plain, and ARIA marks no range of a
+  field's text. The annotations of the exposed lines are a list after the field ("Spelling error: teh", "Error: foo
+  (No such name)", the kinds' words from `ControlStrings`), which the field names as its details (`aria-details`)
+  (`AFieldsAnnotationsAreAListItNamesAsItsDetails`).
 
 ## Roles on each system
 
@@ -276,10 +291,11 @@ adapter reads no description, so none of it reaches Android.
 | Custom actions | a button each, named by `aria-actions` | — | — | — | — (#846) | — |
 | Heading level, tree item level | `aria-level` | yes | — | — | — | — |
 | Position and size of a set | `aria-posinset`, `aria-setsize` | yes | — | object attributes | — | — |
-| Keyboard shortcut | — | — | — | — | — | — |
+| Keyboard shortcut | `aria-keyshortcuts` | — (#867) | — (#867) | — (#867) | — (#867) | — (#867) |
 | Table and grid size, row and column index and span | `aria-rowcount`, `aria-colindex` and the rest | — (#29, #31) | — | — | — | — |
 | Live regions | `aria-live` (and the roles that imply it) | name changes announced | name changes announced | name changes announced | name changes announced | name changes announced |
 | Text runs: text, selection, caret | the field itself; read only, with its exposed lines, when it gives only those | text pattern | text attributes | Text interface | text and selection of edit texts | value only |
+| Text annotations | a list the field names with `aria-details` | — (#847) | — (#847) | — (#847) | — (#847) | — (#847) |
 | Items | elements | elements | elements | elements | elements | elements |
 
 Fuju.Testing reads every row as the model has it, not as folded. Sources, at the pinned versions: Android sets its
@@ -287,11 +303,19 @@ content description from the label alone and never reads `description()` or `rol
 0.9.1, `src/node.rs`); iOS reads no `role_description`; AT-SPI's Value interface is numeric, and AccessKit's `main` adds
 a text value only after 0.21.x (`f0a9cb9`, unreleased); Windows reads `row_index_text` and `column_index_text` into
 ARIA properties, but Fuju gives positions as numbers, which no adapter reads. The numbers are AccessKit's open issues
-for the gap (`github.com/AccessKit/accesskit/issues/<number>`): #846 custom actions on Android, #858 the invalid state
-on AT-SPI, #861 Android's announcement of states, #865 the current item on AT-SPI, #871 row and column counts and
+for the gap (`github.com/AccessKit/accesskit/issues/<number>`): #846 custom actions on Android, #847 a run's spelling
+and grammar errors (its search match and suggestion flags are read by no adapter either), #858 the invalid state
+on AT-SPI, #861 Android's announcement of states, #865 the current item on AT-SPI, #867 the keyboard shortcut, #871 row and column counts and
 indices on every adapter, #882 the label and description relations themselves on AT-SPI and UI Automation (the text
 arrives, the link to the element does not), and #10, #29 and #31 tables (computed table information, and UI
 Automation's table and grid patterns).
+
+The web page's mirror writes a shortcut as `aria-keyshortcuts`, which a browser passes on and never acts on: the text
+(`"Ctrl+S"`, read as the system menus read an accelerator) becomes modifiers and a key by the names key events use
+(`Control+S`; `Meta+S` on an Apple system, where `Ctrl` stands for the primary modifier), and a text that is not
+modifiers and one key is not written. An access key is a shortcut like any other (`"Alt+F"`): the mirror sets no
+`accesskey`, which the browser would act on itself, with a modifier of its own, by clicking the mirror
+(`WritesAShortcutAsAriaKeyShortcutsWithThePagesPrimaryModifier`).
 
 How the writer adds to the description, in order: an invalid element's error message, or "Invalid entry" when it
 names none; then its state description; then its description, or the text of what describes it; then, except on
@@ -314,11 +338,10 @@ Setting something in the model does not make every system say it. For someone wr
   direction (on Windows these last two as states). On Android, put what matters in the name or the value.
 - **On some systems:** the role description (not Android or iOS), controls (Windows, macOS, Linux), heading and tree
   levels (Windows), the position and size of a set (Windows, Linux).
-- **Only the web page's mirror and Fuju.Testing:** custom actions, details, flows to, and a table's or grid's counts,
-  row and column indices and spans. A custom action must also be reachable another way (a keyboard shortcut, a context
+- **Only the web page's mirror and Fuju.Testing:** custom actions, details, flows to, the keyboard shortcut,
+  annotations on text, and a table's or grid's counts, row and column indices and spans. A custom action must also be reachable another way (a keyboard shortcut, a context
   menu, a button), and a table must make sense read row by row: a screen reader can't move by row or column or say
   where a cell is.
-- **Only Fuju.Testing:** the keyboard shortcut.
 
 These are limits of AccessKit's released adapters (the version is pinned in `native/fetch.sh`), not of the systems,
 most of which have a place for each. Fuju does not patch the adapters to add what they lack and does not ask
@@ -332,6 +355,6 @@ names. The guide lists the same gaps for application writers, as known issues.
 
 ## What the model does not say yet
 
-- **Text beyond the exposed lines, and annotations on text.** See "Text a node draws itself" above.
+- **Text beyond the exposed lines.** See "Text a node draws itself" above.
 - **Table semantics on the systems.** Tables and grids carry their counts and positions, which only the web receives
   (see above).

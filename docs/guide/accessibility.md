@@ -118,7 +118,8 @@ to that version, with no change to an application.
 | Moving through a table or grid by row and column, and its counts and a cell's position | every system | #10, #29, #31, #871 |
 | Heading and tree levels | macOS, Linux, Android, iOS | — |
 | The position and size of a set ("3 of 5") | macOS, Android, iOS | — |
-| The keyboard shortcut (`.KeyboardShortcut`) | every system | — |
+| The keyboard shortcut (`.KeyboardShortcut`, a menu item's accelerator); the web page says it (`aria-keyshortcuts`) | every system | #867 |
+| Annotations on an editor's text (spelling and grammar errors, search matches, suggestions, diagnostics); on the web page they are a list beside the field | every system | #847 (spelling and grammar) |
 | A check box's or switch's change of state, announced as it happens | Android | #861 |
 | The "show context menu" action: open a context menu with the menu key or `Shift`+`F10` | every system | — |
 
@@ -418,7 +419,10 @@ can reach it. It does not need a node for each.
   text as a `TextSource`, where each line is, and where each character is across its line. Fuju finds the characters
   and words, sends the lines, and keeps the caret's line exposed. A large document exposes the lines near its view
   (`ExposedParagraphs`), and calls `Invalidate` when it scrolls or edits without a layout. Give the node the role
-  `MultilineTextInput` for an editor, or `Document` for text to read.
+  `MultilineTextInput` for an editor, or `Document` for text to read. One that lays its text out with a `TextLayout`
+  derives from `TextLayoutSemanticText` and gives the layout only. What a checker or a search found on the text is
+  given as annotations (`GetAnnotations`): a range, a kind and a note. Until a screen reader hears them (see
+  [Known issues](#known-issues)), say a diagnostic in an announcement as well.
 
 Both cost nothing while no assistive technology is attached. [The semantic model](../architecture/accessibility.md)
 says what each system makes of them.

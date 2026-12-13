@@ -19,6 +19,9 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`SemanticText`](#semantictext) | Text a node draws itself, exposed line by line: what a screen reader reads by character, word and line, where it shows each character, and where the selection is. A code editor, a terminal or a rich text editor written outside the core gives its text through it, as the core's text boxes give theirs. |
 | [`SemanticsBuilder`](#semanticsbuilder) | Describes one element of the semantic tree: what a behaviour (`ISemanticBehaviour.Describe`), a built-in node, or an application's `.Semantics(...)` callback says the element is. Each call sets one value and returns the builder. |
 | [`SortDirection`](#sortdirection) | How a column or row is sorted (ARIA's `aria-sort`). |
+| [`TextAnnotation`](#textannotation) | Something said about a range of the text a node exposes through `Accessibility.SemanticText`: a spelling or grammar error, a search match, a suggestion, or a diagnostic with its message. An editor gives the annotations of each exposed paragraph (`SemanticText.GetAnnotations`). |
+| [`TextAnnotationKind`](#textannotationkind) | What a `Accessibility.TextAnnotation` says about its range of text. |
+| [`TextLayoutSemanticText`](#textlayoutsemantictext) | The `Accessibility.SemanticText` of text laid out by a `Typography.TextLayout`: its lines, their bounds and the place of each character, read from the layout. An editor that lays its text out with a `Typography.TextLayout` derives from it and says which layout and where it is drawn; the core's text boxes and selectable text do. |
 
 ## AccessibleElement
 
@@ -38,6 +41,7 @@ None that is public or protected.
 - `AccessibleElement? Parent { get; }`: The element above, or `null` for the window.
 - `IReadOnlyList<AccessibleElement> Children { get; }`: The elements below, in order.
 - `IReadOnlyList<SemanticCustomAction> CustomActions { get; }`: The actions offered under a name besides the standard ones (`SemanticActions.CustomAction`), in order.
+- `IReadOnlyList<TextAnnotation> TextAnnotations { get; }`: The annotations on the element's text (`SemanticText.GetAnnotations`): of a text run, those over it; of an element with text runs, those of its exposed lines, each once, in the order of the lines.
 - `LiveRegion Live { get; }`: Whether its changes are announced.
 - `Node? ItemOwner { get; }`: For one of a node's `Accessibility.SemanticItems`: the node; otherwise `null`.
 - `Node? Node { get; }`: The node the element stands for; `null` for the window, for a node's items (see `AccessibleElement.ItemOwner`) and for elements the tree makes (text runs, announcements).
@@ -82,6 +86,7 @@ None that is public or protected.
 - `int SelectionAnchor { get; }`: Where the selection of its text starts (UTF-16 offset), or -1 without text.
 - `int SelectionFocus { get; }`: Where the selection of its text ends and the caret is (UTF-16 offset), or -1 without text.
 - `int SizeOfSet { get; }`: The size of its set, or 0.
+- `int TextStart { get; }`: For a text run: the index in the whole text of its first character; otherwise -1.
 - `string? Description { get; }`: The description: the text of the element named by `.DescribedBy` (see `AccessibleElement.DescribedBy`) when there is one, else the element's own (`.AccessibleDescription`).
 - `string? KeyboardShortcut { get; }`: The keyboard shortcut that activates it, as text, or `null`.
 - `string? Name { get; }`: The name an assistive technology reads, as AccessKit computes it for the systems: the text of the element named by `.LabelledBy` (see `AccessibleElement.LabelledBy`) when there is one, else the element's own name (the text of a button, check box or other control that takes its name from its content, or `.AccessibleName`). A label's own text is its `AccessibleElement.Value`.
@@ -98,6 +103,7 @@ None that is public or protected.
 
 - `IEnumerable<AccessibleElement> DescendantsAndSelf()`: Every element at or below this one, depth first.
 - `IReadOnlyList<AccessibleElement> Related(SemanticRelation relation)`: The elements this one relates to by a relation, in order: for a target node that is no element, the first element inside it; targets that are not in the tree are left out.
+- `string AnnotatedText(TextAnnotation annotation)`: The text an annotation is on, as far as the element's exposed lines hold it: a text run's own part of it, or that of every text run of the element.
 
 
 ## ISemanticBehaviour
@@ -451,9 +457,10 @@ Text a node draws itself, exposed line by line: what a screen reader reads by ch
 - `protected abstract (float Left, float Width) CharacterBounds(int paragraph, int line, int start, int end)`: Where one character of a line is across the line, in the node's own coordinates: the left edge of the box it takes and its width (0 for one that takes no room).
 - `protected abstract Rect LineBounds(int paragraph, int line)`: Where a line is, in the node's own coordinates (its top-left corner at 0, 0), as last laid out and drawn.
 - `protected virtual bool IsRightToLeft(int paragraph)`: Whether a paragraph reads right to left.
+- `protected virtual int GetAnnotations(int paragraph, Span<TextAnnotation> annotations)`: The annotations on a paragraph's text: spelling and grammar errors, search matches, suggestions, diagnostics. None by default.
 - `protected virtual int LineCount(int paragraph)`: The number of lines a paragraph is shown as: 1 unless it wraps.
 - `protected virtual int LineStart(int paragraph, int line)`: Where a line starts, as an index in its paragraph's text: 0 for the first line.
-- `void Invalidate()`: Tells the semantic tree that the lines changed in a way it cannot see: the text, the view, or where lines are drawn, without a layout of the node. Does nothing while no assistive technology is attached.
+- `void Invalidate()`: Tells the semantic tree that the lines changed in a way it cannot see: the text, the view, the annotations, or where lines are drawn, without a layout of the node. Does nothing while no assistive technology is attached.
 
 
 ## SemanticsBuilder
@@ -536,3 +543,75 @@ How a column or row is sorted (ARIA's `aria-sort`).
 - `Ascending = 0`: From the smallest to the largest.
 - `Descending = 1`: From the largest to the smallest.
 - `Other = 2`: In an order that is neither.
+
+
+## TextAnnotation
+
+`readonly struct TextAnnotation : IEquatable<TextAnnotation>`
+
+Something said about a range of the text a node exposes through `Accessibility.SemanticText`: a spelling or grammar error, a search match, a suggestion, or a diagnostic with its message. An editor gives the annotations of each exposed paragraph (`SemanticText.GetAnnotations`).
+
+**Constructors**
+
+- `TextAnnotation(int start, int end, TextAnnotationKind kind, string? note = null)`: Creates an annotation.
+
+**Properties**
+
+- `TextAnnotationKind Kind { get; }`: What the annotation says about the range.
+- `int End { get; }`: The index after the range's last character.
+- `int Start { get; }`: The index of the range's first character in the whole text.
+- `string? Note { get; }`: What is said in words (a diagnostic's message, a suggested replacement), or `null`.
+
+**Methods**
+
+- `bool Equals(TextAnnotation other)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(TextAnnotation left, TextAnnotation right)`: Whether two annotations differ.
+- `static bool operator ==(TextAnnotation left, TextAnnotation right)`: Whether two annotations are the same.
+
+
+## TextAnnotationKind
+
+`enum TextAnnotationKind : byte`
+
+What a `Accessibility.TextAnnotation` says about its range of text.
+
+**Fields**
+
+- `Error = 4`: A problem that stops the text from being valid: a compiler's or a validator's error.
+- `GrammarError = 1`: A grammar error.
+- `Information = 6`: A remark about the text: a hint, a message.
+- `SearchMatch = 2`: A match of the search in progress (a find bar's).
+- `SpellingError = 0`: A word the spelling checker does not know.
+- `Suggestion = 3`: A change that is proposed and not yet made (a completion shown in place, a reviewer's suggestion).
+- `Warning = 5`: A problem that does not: a warning.
+
+
+## TextLayoutSemanticText
+
+`abstract class TextLayoutSemanticText : SemanticText`
+
+The `Accessibility.SemanticText` of text laid out by a `Typography.TextLayout`: its lines, their bounds and the place of each character, read from the layout. An editor that lays its text out with a `Typography.TextLayout` derives from it and says which layout and where it is drawn; the core's text boxes and selectable text do.
+
+**Constructors**
+
+- `protected TextLayoutSemanticText()`
+
+**Properties**
+
+- `protected abstract TextLayout? Layout { get; }`: The laid-out text, or `null` before the first layout.
+- `protected override (int First, int Last) ExposedParagraphs { get; }`: (Inherited documentation.)
+- `protected virtual Point Origin { get; }`: Where the layout's origin is in the node's own coordinates: the node's padding, less how far the node has scrolled its text. The node's top-left corner by default.
+- `sealed override TextSource? Source { get; }`: (Inherited documentation.)
+
+**Methods**
+
+- `protected sealed override (float Left, float Width) CharacterBounds(int paragraph, int line, int start, int end)`: (Inherited documentation.)
+- `protected sealed override Rect LineBounds(int paragraph, int line)`: (Inherited documentation.)
+- `protected sealed override bool IsRightToLeft(int paragraph)`: (Inherited documentation.)
+- `protected sealed override int LineCount(int paragraph)`: (Inherited documentation.)
+- `protected sealed override int LineStart(int paragraph, int line)`: (Inherited documentation.)

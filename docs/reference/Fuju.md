@@ -836,6 +836,13 @@ Built-in strings displayed or reported to assistive technologies by Fuju's contr
 - `string AddNewTab { get; init; }`: The accessible name of a tab strip's add button (`"Add New Tab"`).
 - `string Alpha { get; init; }`: The accessible name of a colour picker's alpha slider and input (`"Alpha"`).
 - `string AlphaShort { get; init; }`: The label shown above a colour picker's alpha input (`"A"`).
+- `string AnnotationError { get; init; }`: What a screen reader hears for an error on text, a compiler's or a checker's (`"Error"`).
+- `string AnnotationGrammarError { get; init; }`: What a screen reader hears for a grammar error on text (`"Grammar error"`).
+- `string AnnotationInformation { get; init; }`: What a screen reader hears for a remark on text (`"Information"`).
+- `string AnnotationSearchMatch { get; init; }`: What a screen reader hears for a search match on text (`"Search match"`).
+- `string AnnotationSpellingError { get; init; }`: What a screen reader hears for a spelling error on text (`"Spelling error"`).
+- `string AnnotationSuggestion { get; init; }`: What a screen reader hears for a suggestion on text (`"Suggestion"`).
+- `string AnnotationWarning { get; init; }`: What a screen reader hears for a warning on text (`"Warning"`).
 - `string Back { get; init; }`: The default label of a navigation back button (`"Back"`).
 - `string Blue { get; init; }`: The accessible name of a colour picker's blue input (`"Blue"`).
 - `string BlueShort { get; init; }`: The label shown above a colour picker's blue input (`"B"`).
@@ -887,6 +894,7 @@ Built-in strings displayed or reported to assistive technologies by Fuju's contr
 - `string ShowPassword { get; init; }`: The accessible name of a password box's reveal button (`"Show Password"`).
 - `string SortedAscending { get; init; }`: The accessible description of a column sorted ascending (`"Sorted ascending"`).
 - `string SortedDescending { get; init; }`: The accessible description of a column sorted descending (`"Sorted descending"`).
+- `string TextAnnotations { get; init; }`: The name of the list of a text's annotations in the web page's mirror (`"Annotations"`).
 - `string ToggleOff { get; init; }`: The toggle switch's default label while off (`"Off"`).
 - `string ToggleOn { get; init; }`: The toggle switch's default label while on (`"On"`).
 - `string ToggleSwitchRole { get; init; }`: The role description announced for a toggle switch (`"toggle switch"`).
