@@ -888,6 +888,72 @@ public sealed partial class PaintContext
     }
 
     /// <summary>
+    /// Fills or strokes the shape a builder holds now with a brush: a colour, or a linear or radial gradient in the builder's
+    /// coordinates, filling the shape or laid along a stroke (<see cref="PaintBrush.Stroked"/>). Nothing is kept from call to
+    /// call, the stops included, so a shape and a gradient that both change every frame (an animation's) allocate nothing once
+    /// the paint context's buffers have grown.
+    /// </summary>
+    /// <param name="path">The builder; what <see cref="PathBuilder.ToPath"/> would return is painted.</param>
+    /// <param name="origin">Where the path's point (0, 0) goes, relative to the painting node.</param>
+    /// <param name="scale">Logical pixels per path unit, the gradient's included.</param>
+    /// <param name="brush">How it is painted.</param>
+    public void DrawPath(PathBuilder path, Point origin, float scale, in PaintBrush brush)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        if (brush.IsStroke && !(brush.StrokeWidth > 0))
+            return;
+        var stroke = brush.IsStroke ? new StrokeStyle(brush.StrokeWidth, brush.StrokeJoin, brush.StrokeCap, brush.MiterLimit) : default;
+        if (brush.Kind == PaintBrushKind.Solid)
+        {
+            if (stroke.Width > 0 && SceneRendering.IsSupported && _sink is null)
+                _stroker ??= new PathStroker();
+            DrawPath(path, origin, scale, brush.Color.WithAlpha(brush.Color.A * brush.Opacity), stroke, snap: false, default);
+            return;
+        }
+
+        if (path.Commands.IsEmpty || !(scale > 0) || !float.IsFinite(scale) || brush.Opacity <= 0)
+            return;
+
+        if (_sink is { } sink)
+        {
+            var paintPath = new PaintPath(null, path.Commands, path.Coordinates, stroke.Width > 0 ? FillRule.NonZero : path.FillRule,
+                new Point(origin.X + _ix, origin.Y + _iy), scale, float.NaN);
+            sink.DrawPath(in paintPath, in brush);
+            return;
+        }
+
+        if (!SceneRendering.IsSupported)
+            return;
+
+        if (stroke.Width > 0)
+            _stroker ??= new PathStroker();
+        PathOrigin(origin, scale, float.NaN, snap: false, out float s, out float ox, out float oy);
+        PathTriangulator triangles = _triangulator ??= new PathTriangulator();
+        triangles.Reset();
+        Outline(triangles, path.Commands, path.Coordinates, s, mirrored: false, stroke);
+        triangles.EndPiece(new PathPiece(0, stroke.Width <= 0 && path.FillRule == FillRule.EvenOdd, 1u), 0);
+        triangles.Finish(default);
+        if (triangles.Points.IsEmpty)
+            return;
+
+        var bounds = new Rect(MathF.Round((ox + triangles.Bounds.X) * 256) / 256, MathF.Round((oy + triangles.Bounds.Y) * 256) / 256,
+            triangles.Bounds.Width, triangles.Bounds.Height);
+        if (_paints.Length < 1)
+            _paints = new PathPaint[4];
+        int stopCount = 0;
+        bool linear = brush.Kind == PaintBrushKind.LinearGradient;
+        AffineTransform t = brush.RadialTransform;
+        _paints[0] = linear
+            ? Gradient(true, brush.GradientStart.X, brush.GradientStart.Y, brush.GradientEnd.X, brush.GradientEnd.Y, 0, 0,
+                brush.Opacity, brush.Stops, s, s, bounds.X - ox, bounds.Y - oy, ref stopCount)
+            : Gradient(false, t.M11, t.M12, t.M21, t.M22, t.OffsetX, t.OffsetY,
+                brush.Opacity, brush.Stops, s, s, bounds.X - ox, bounds.Y - oy, ref stopCount);
+        // Ours: a painted path's colour multiplies its paints; white at full alpha leaves them as they are.
+        _scene.Add(new PathFill { Clip = _clip.Index, Bounds = bounds, Color = new Color(1, 1, 1, 1) },
+            triangles.Pieces, triangles.Points, _paints.AsSpan(0, 1), _stops.AsSpan(0, stopCount));
+    }
+
+    /// <summary>
     /// Fills or strokes a path. With a <paramref name="mirrorAxis"/>, x is first mirrored about that vertical line
     /// (in path units); with <paramref name="snap"/>, the origin is rounded to a whole device pixel, which keeps an
     /// icon designed on a pixel grid sharp.
@@ -1130,18 +1196,28 @@ public sealed partial class PaintContext
     {
         if (paint.Kind == VectorPaint.KindSolid)
             return new PathPaint { Kind = PathPaintKind.Solid, Color = paint.SolidColor };
+        return Gradient(paint.Kind == VectorPaint.KindLinearGradient, paint.P0, paint.P1, paint.P2, paint.P3, paint.P4, paint.P5,
+            paint.Opacity, paint.Stops, m, s, cx, cy, ref stopCount);
+    }
 
-        GradientStop[] stops = paint.Stops!;
+    /// <summary>
+    /// A gradient as the scene takes it (see <see cref="Paint(VectorPaint, float, float, float, float, ref int)"/>): a linear one from (<paramref name="p0"/>,
+    /// <paramref name="p1"/>) to (<paramref name="p2"/>, <paramref name="p3"/>), or a radial one whose unit circle the affine
+    /// map (<paramref name="p0"/> … <paramref name="p5"/>) takes to path units.
+    /// </summary>
+    private PathPaint Gradient(bool linear, float p0, float p1, float p2, float p3, float p4, float p5, float opacity,
+        ReadOnlySpan<GradientStop> stops, float m, float s, float cx, float cy, ref int stopCount)
+    {
         Color last = stops[^1].Color;
-        var degenerate = new PathPaint { Kind = PathPaintKind.Solid, Color = last.WithAlpha(last.A * paint.Opacity) };
-        var result = new PathPaint { Color = new Color(1, 1, 1, paint.Opacity), StopStart = (uint)stopCount, StopCount = (uint)stops.Length };
-        if (paint.Kind == VectorPaint.KindLinearGradient)
+        var degenerate = new PathPaint { Kind = PathPaintKind.Solid, Color = last.WithAlpha(last.A * opacity) };
+        var result = new PathPaint { Color = new Color(1, 1, 1, opacity), StopStart = (uint)stopCount, StopCount = (uint)stops.Length };
+        if (linear)
         {
-            float dx = paint.P2 - paint.P0, dy = paint.P3 - paint.P1;
+            float dx = p2 - p0, dy = p3 - p1;
             float length2 = dx * dx + dy * dy;
             if (length2 <= 1e-12f || !float.IsFinite(length2))
                 return degenerate;
-            float ux = dx / length2, uy = dy / length2, u0 = -(paint.P0 * ux + paint.P1 * uy);
+            float ux = dx / length2, uy = dy / length2, u0 = -(p0 * ux + p1 * uy);
             result.Kind = PathPaintKind.LinearGradient;
             result.A = ux / m;
             result.B = uy / s;
@@ -1149,7 +1225,7 @@ public sealed partial class PaintContext
         }
         else
         {
-            float a = paint.P0, b = paint.P1, c = paint.P2, d = paint.P3, e = paint.P4, f = paint.P5;
+            float a = p0, b = p1, c = p2, d = p3, e = p4, f = p5;
             float det = a * d - b * c;
             if (MathF.Abs(det) <= 1e-12f || !float.IsFinite(det))
                 return degenerate;

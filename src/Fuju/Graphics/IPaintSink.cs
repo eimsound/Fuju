@@ -344,6 +344,98 @@ public readonly ref struct PaintBrush
         new(PaintBrushKind.Solid, color, 1f, default, default, default, default,
             isStroke: true, width, join, cap, miterLimit);
 
+    /// <summary>A fill with one colour.</summary>
+    /// <param name="color">The colour.</param>
+    public static PaintBrush Solid(Color color) => SolidFill(color);
+
+    /// <summary>
+    /// A fill with a linear gradient in path units (pad spread), for
+    /// <see cref="PaintContext.DrawPath(PathBuilder, Point, float, in PaintBrush)"/>: what a shape whose gradient changes
+    /// every frame (an animation's) paints with, since it keeps the stops it is given rather than a copy.
+    /// </summary>
+    /// <param name="start">The point at offset 0.</param>
+    /// <param name="end">The point at offset 1.</param>
+    /// <param name="stops">The colour stops, at least one, in order of offset.</param>
+    /// <param name="opacity">An opacity the whole gradient is multiplied by, from 0 to 1.</param>
+    /// <exception cref="ArgumentException">There are no stops, or they are out of order.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A point or the opacity is not finite.</exception>
+    public static PaintBrush LinearGradient(Point start, Point end, ReadOnlySpan<GradientStop> stops, float opacity = 1)
+    {
+        CheckFinite(start.X, nameof(start));
+        CheckFinite(start.Y, nameof(start));
+        CheckFinite(end.X, nameof(end));
+        CheckFinite(end.Y, nameof(end));
+        CheckStops(stops);
+        return new(PaintBrushKind.LinearGradient, default, Opacity01(opacity), stops, start, end, default,
+            isStroke: false, 0, default, default, 0);
+    }
+
+    /// <summary>A fill with a circular radial gradient in path units (pad spread); see <see cref="LinearGradient"/>.</summary>
+    /// <param name="center">The centre, at offset 0.</param>
+    /// <param name="radius">The radius, at offset 1; positive.</param>
+    /// <param name="stops">The colour stops, at least one, in order of offset.</param>
+    /// <param name="opacity">An opacity the whole gradient is multiplied by, from 0 to 1.</param>
+    /// <exception cref="ArgumentException">There are no stops, or they are out of order.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The centre or the opacity is not finite, or the radius is not positive.</exception>
+    public static PaintBrush RadialGradient(Point center, float radius, ReadOnlySpan<GradientStop> stops, float opacity = 1)
+    {
+        if (!float.IsFinite(radius) || !(radius > 0))
+            throw new ArgumentOutOfRangeException(nameof(radius), "A radial gradient's radius must be positive and finite.");
+        return RadialGradient(new AffineTransform(radius, 0, 0, radius, center.X, center.Y), stops, opacity);
+    }
+
+    /// <summary>
+    /// A fill with a radial gradient whose unit circle (centre at offset 0, radius 1 at offset 1) <paramref name="transform"/>
+    /// maps into path units (pad spread): an elliptical or skewed gradient, or one whose focus is moved; see
+    /// <see cref="LinearGradient"/>.
+    /// </summary>
+    /// <param name="transform">The map from the unit circle to path units (SVG <c>gradientTransform</c>).</param>
+    /// <param name="stops">The colour stops, at least one, in order of offset.</param>
+    /// <param name="opacity">An opacity the whole gradient is multiplied by, from 0 to 1.</param>
+    /// <exception cref="ArgumentException">There are no stops, or they are out of order.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The transform or the opacity is not finite.</exception>
+    public static PaintBrush RadialGradient(AffineTransform transform, ReadOnlySpan<GradientStop> stops, float opacity = 1)
+    {
+        CheckFinite(transform.M11, nameof(transform));
+        CheckFinite(transform.M12, nameof(transform));
+        CheckFinite(transform.M21, nameof(transform));
+        CheckFinite(transform.M22, nameof(transform));
+        CheckFinite(transform.OffsetX, nameof(transform));
+        CheckFinite(transform.OffsetY, nameof(transform));
+        CheckStops(stops);
+        return new(PaintBrushKind.RadialGradient, default, Opacity01(opacity), stops, default, default, transform,
+            isStroke: false, 0, default, default, 0);
+    }
+
+    /// <summary>This brush's paint laid along a stroke instead of filling the shape.</summary>
+    /// <param name="width">The stroke's width, in path units; a stroke no wider than zero paints nothing.</param>
+    /// <param name="join">The shape of corners.</param>
+    /// <param name="cap">The shape of open ends.</param>
+    /// <param name="miterLimit">The miter limit; at least one.</param>
+    public PaintBrush Stroked(float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, float miterLimit = 4) =>
+        new(Kind, Color, Opacity, Stops, GradientStart, GradientEnd, RadialTransform,
+            isStroke: true, float.IsFinite(width) ? width : 0, join, cap, MathF.Max(1, miterLimit));
+
+    private static void CheckFinite(float value, string name)
+    {
+        if (!float.IsFinite(value))
+            throw new ArgumentOutOfRangeException(name, "A gradient's geometry must be finite.");
+    }
+
+    private static float Opacity01(float opacity) =>
+        float.IsFinite(opacity) ? Math.Clamp(opacity, 0, 1) : throw new ArgumentOutOfRangeException(nameof(opacity), "Opacity must be finite.");
+
+    private static void CheckStops(ReadOnlySpan<GradientStop> stops)
+    {
+        if (stops.IsEmpty)
+            throw new ArgumentException("A gradient needs at least one stop.", nameof(stops));
+        for (int i = 1; i < stops.Length; i++)
+        {
+            if (!(stops[i].Offset >= stops[i - 1].Offset))
+                throw new ArgumentException("A gradient's stops must be in order of offset.", nameof(stops));
+        }
+    }
+
     /// <summary>The paint kind.</summary>
     public PaintBrushKind Kind { get; }
 
