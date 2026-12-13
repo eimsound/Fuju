@@ -219,7 +219,35 @@ internal sealed unsafe partial class WaylandSeat : WaylandListener, IDisposable
         }
         else if (proxy == _pointer)
         {
-            OnPointer(opcode, args);
+            // Source: wayland.xml, wl_pointer: motion, button, axis and axis_stop carry the time, the button after its
+            // serial. A scroll is reported with its frame, at the time of its last axis event.
+            switch (opcode)
+            {
+                case WlPointer.Events.Motion:
+                    Owner.BeginInput(args[0].U);
+                    break;
+                case WlPointer.Events.Button:
+                    Owner.BeginInput(args[1].U);
+                    break;
+                case WlPointer.Events.Axis:
+                case WlPointer.Events.AxisStop:
+                    _axisTime = args[0].U;
+                    _hasAxisTime = true;
+                    break;
+            }
+
+            if (_hasAxisTime && (opcode == WlPointer.Events.Frame || _version < 5))
+                Owner.BeginInput(_axisTime);
+            if (opcode == WlPointer.Events.Frame || _version < 5)
+                _hasAxisTime = false;
+            try
+            {
+                OnPointer(opcode, args);
+            }
+            finally
+            {
+                Owner.EndInput();
+            }
         }
         else if (proxy == _keyboard)
         {
@@ -227,11 +255,32 @@ internal sealed unsafe partial class WaylandSeat : WaylandListener, IDisposable
         }
         else if (proxy == _touch)
         {
-            OnTouch(opcode, args);
+            // Source: wayland.xml, wl_touch: down and up carry the time after their serial, motion first.
+            if (opcode is WlTouch.Events.Down or WlTouch.Events.Up)
+                Owner.BeginInput(args[1].U);
+            else if (opcode == WlTouch.Events.Motion)
+                Owner.BeginInput(args[0].U);
+            try
+            {
+                OnTouch(opcode, args);
+            }
+            finally
+            {
+                Owner.EndInput();
+            }
         }
         else if (proxy == _pinch)
         {
-            OnPinch(opcode, args);
+            // Source: pointer-gestures-unstable-v1.xml: begin and end carry the time after their serial, update first.
+            Owner.BeginInput(opcode == ZwpPointerGesturePinchV1.Events.Update ? args[0].U : args[1].U);
+            try
+            {
+                OnPinch(opcode, args);
+            }
+            finally
+            {
+                Owner.EndInput();
+            }
         }
     }
 
@@ -359,6 +408,14 @@ internal sealed unsafe partial class WaylandSeat : WaylandListener, IDisposable
                 _pointerWindow = null;
                 _pointerSurface = 0;
                 _buttonsDown = 0;
+                if (_gestureActive)
+                {
+                    // The fingers' scrolling goes on to whatever the pointer is over now: this window sees no stop.
+                    _gestureActive = false;
+                    if (window is not null && window.IsContentSurface(surface))
+                        window.OnScroll(new ScrollEvent(_pointerPosition, 0, 0) { IsPrecise = true, Phase = ScrollPhase.Cancelled, Modifiers = Modifiers });
+                }
+
                 if (window is not null && window.IsContentSurface(surface))
                     window.OnPointer(PointerEventKind.Leave, _pointerPosition, PointerButton.None, 0, Modifiers);
                 else
@@ -468,6 +525,9 @@ internal sealed unsafe partial class WaylandSeat : WaylandListener, IDisposable
             Modifiers = Modifiers,
         });
     }
+
+    private uint _axisTime; // The time of the last axis event of the frame being gathered.
+    private bool _hasAxisTime;
 
     private void OnButton(uint serial, uint time, uint button, bool pressed)
     {

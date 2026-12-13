@@ -564,6 +564,28 @@ public sealed partial class WindowHost : IWindowEvents
         return _lastFrameStarted == 0 ? last : last + Stopwatch.GetElapsedTime(_lastFrameStarted);
     }
 
+    private long _inputTicks; // The time of the input event being handled, on the clock of frame timestamps; 0 outside one.
+
+    /// <summary>
+    /// The time of the input event being handled, in ticks on the clock of frame timestamps: the system's own where the
+    /// platform gave it (<see cref="PointerEvent.Time"/>), never later than <see cref="FrameClockNow"/>, else the moment
+    /// the window took the event. Outside an input event, now. What a pointer's velocity is measured with and what an
+    /// event's arguments carry.
+    /// </summary>
+    internal long InputNow => _inputTicks != 0 ? _inputTicks : FrameClockNow().Ticks;
+
+    /// <summary>An input event that happened at <paramref name="time"/> is handled from here on; returns what <see cref="EndInput"/> takes.</summary>
+    private long BeginInput(TimeSpan time)
+    {
+        long previous = _inputTicks;
+        long now = FrameClockNow().Ticks;
+        long ticks = time.Ticks;
+        _inputTicks = ticks > 0 && ticks < now ? ticks : now;
+        return previous;
+    }
+
+    private void EndInput(long previous) => _inputTicks = previous;
+
     /// <summary>A long press took effect: the platform's feedback for it (<see cref="IPlatformWindow.PerformLongPressFeedback"/>).</summary>
     internal void PerformLongPressFeedback() => _window?.PerformLongPressFeedback();
 
@@ -716,7 +738,15 @@ public sealed partial class WindowHost : IWindowEvents
         _inputSinceFrame = true;
         _extensions?.ClearPointerForwarded();
         using HandlingScope handling = Handle();
-        HandlePointer(pointerEvent);
+        long previous = BeginInput(pointerEvent.Time);
+        try
+        {
+            HandlePointer(pointerEvent);
+        }
+        finally
+        {
+            EndInput(previous);
+        }
     }
 
     /// <summary>
@@ -1117,8 +1147,17 @@ public sealed partial class WindowHost : IWindowEvents
     {
         _inputSinceFrame = true;
         using HandlingScope handling = Handle();
-        if (!_closed && _root is not null)
+        if (_closed || _root is null)
+            return;
+        long previous = BeginInput(scrollEvent.Time);
+        try
+        {
             Input.OnScroll(scrollEvent);
+        }
+        finally
+        {
+            EndInput(previous);
+        }
     }
 
     /// <inheritdoc/>
@@ -1126,8 +1165,17 @@ public sealed partial class WindowHost : IWindowEvents
     {
         _inputSinceFrame = true;
         using HandlingScope handling = Handle();
-        if (!_closed && _root is not null)
+        if (_closed || _root is null)
+            return;
+        long previous = BeginInput(pinchEvent.Time);
+        try
+        {
             PinchRouting.Installed?.OnTrackpadPinch(this, pinchEvent);
+        }
+        finally
+        {
+            EndInput(previous);
+        }
     }
 
     /// <inheritdoc/>

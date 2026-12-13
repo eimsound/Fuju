@@ -58,9 +58,10 @@ public sealed class PointerEventArgs
     public bool Handled { get; set; }
 
     /// <summary>
-    /// When the window handled the event, on the clock of frame timestamps (<see cref="Animation.AnimationClock.Now"/>),
-    /// as a drag's <see cref="DragEventArgs.Timestamp"/> is: it advances while the window is still, as the animation
-    /// clock's own time does not, and a test's window advances it.
+    /// When the event happened, on the clock of frame timestamps (<see cref="Animation.AnimationClock.Now"/>), as a
+    /// drag's <see cref="DragEventArgs.Timestamp"/> is: the system's own time for the event where the platform gives it
+    /// (<see cref="PointerEvent.Time"/>), else the moment the window handled it. It advances while the window is still, as
+    /// the animation clock's own time does not, and a test's window advances it.
     /// </summary>
     public TimeSpan Timestamp { get; private set; }
 
@@ -68,7 +69,7 @@ public sealed class PointerEventArgs
     {
         Event = pointerEvent;
         Target = target;
-        Timestamp = new TimeSpan(Window.Delays.Now);
+        Timestamp = new TimeSpan(Window.InputNow);
         Handled = false;
     }
 

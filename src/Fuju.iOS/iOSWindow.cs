@@ -630,6 +630,12 @@ internal sealed partial class iOSWindow : IPlatformWindow
 
     // ---- Input: touch, hover, scroll, hardware keys, software keyboard ----
 
+    /// <summary>
+    /// The clock of the frames' timestamps, now. The display link's frames carry the time they will be shown at
+    /// (<c>targetTimestamp</c>), which is later than the time they are drawn at.
+    /// </summary>
+    public TimeSpan? FrameClockNow => TimeSpan.FromSeconds(CAAnimation.CurrentMediaTime());
+
     internal void OnTouches(NSSet touches, UIEvent? evt, PointerEventKind kind)
     {
         if (_closed)
@@ -716,6 +722,10 @@ internal sealed partial class iOSWindow : IPlatformWindow
                 PointerId = pointerId,
                 ClickCount = clickCount,
                 Modifiers = modifiers,
+
+                // Source: UITouch's timestamp, "The time when the touch occurred or when it was last mutated ... in
+                // seconds since system startup", the clock CACurrentMediaTime and the display link's timestamps count on.
+                Time = TimeSpan.FromSeconds(touch.Timestamp),
             };
             _events.OnPointer(in pointerEvent);
         }

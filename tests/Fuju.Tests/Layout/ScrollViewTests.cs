@@ -133,6 +133,50 @@ public sealed class ScrollViewTests
     }
 
     [TestMethod]
+    public void AGestureThatEndsAtSpeedIsCarriedOnWhereTheSystemSendsNoMomentum()
+    {
+        ScrollViewNode scroll = null!;
+        using var ui = Harness.Open(() => scroll = ScrollView(Box(100, 5000)).Height(300), width: 300, height: 300);
+        ui.Platform.FlingsScrollGestures = true;
+        ui.Window.Frame(TimeSpan.FromSeconds(1));
+
+        // Delivered in one burst, as after a busy frame: the speed is measured between the times the system gave them.
+        void At(int millisecondsAgo, float dy, ScrollPhase phase) =>
+            ui.Window.Events.OnScroll(new ScrollEvent(new Point(10, 10), 0, dy)
+            {
+                IsPrecise = true,
+                Phase = phase,
+                Time = ui.Window.Now - TimeSpan.FromMilliseconds(millisecondsAgo),
+            });
+        At(40, 10, ScrollPhase.Began);
+        At(30, 10, ScrollPhase.Changed);
+        At(20, 10, ScrollPhase.Changed);
+        At(10, 10, ScrollPhase.Changed);
+        At(10, 0, ScrollPhase.Ended);
+        Assert.AreEqual(40, scroll.ScrollOffset.Y);
+        Assert.IsTrue(scroll.IsScrollAnimating, "Lifted at a thousand pixels a second.");
+        ui.Window.Frame(TimeSpan.FromMilliseconds(16));
+        ui.Window.Frame(TimeSpan.FromMilliseconds(16));
+        Assert.IsTrue(scroll.ScrollOffset.Y > 45, "The content went on.");
+
+        // Fingers that rest before they lift leave the content where it is.
+        scroll.ScrollTo(new Point(0, 0));
+        ui.Window.Frame(TimeSpan.FromSeconds(1));
+        At(400, 10, ScrollPhase.Began);
+        At(390, 10, ScrollPhase.Changed);
+        At(0, 0, ScrollPhase.Ended);
+        Assert.IsFalse(scroll.IsScrollAnimating);
+
+        // And where the system sends the momentum, the container adds none.
+        ui.Platform.FlingsScrollGestures = false;
+        ui.Window.Frame(TimeSpan.FromSeconds(1));
+        At(20, 10, ScrollPhase.Began);
+        At(10, 10, ScrollPhase.Changed);
+        At(10, 0, ScrollPhase.Ended);
+        Assert.IsFalse(scroll.IsScrollAnimating);
+    }
+
+    [TestMethod]
     public void AGestureInAnotherWindowLeavesThisWindowsGestureWhereItIs()
     {
         // Windows on two platforms (two users) can be scrolled at once.

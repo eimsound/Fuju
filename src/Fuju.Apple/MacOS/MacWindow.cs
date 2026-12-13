@@ -301,6 +301,19 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
         PauseIfIdle();
     }
 
+    /// <summary>
+    /// The clock of the frames' timestamps, now. A display link's frames carry the time they will be shown at
+    /// (<c>targetTimestamp</c>), which is later than the time they are drawn at.
+    /// </summary>
+    public TimeSpan? FrameClockNow => TimeSpan.FromSeconds(QuartzCore.CACurrentMediaTime());
+
+    /// <summary>
+    /// When an event happened, on the clock of the frames' timestamps. Source: NSEvent's <c>timestamp</c>, "The time when
+    /// the event occurred in seconds since system startup", the clock <c>CACurrentMediaTime</c> and a display link's
+    /// timestamps count on (mach absolute time, which stops while the system sleeps).
+    /// </summary>
+    private static TimeSpan EventTime(nint ev) => TimeSpan.FromSeconds(Msg.Double(ev, AppKit.Sel.Timestamp));
+
     /// <summary>A mouse event on the view.</summary>
     /// <remarks>
     /// A <c>Control</c>-click is reported as what it is, a primary press with <see cref="KeyModifiers.Control"/>;
@@ -321,6 +334,7 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
             // clickCount is only defined for button events; asking an exit event for it raises.
             ClickCount = kind is PointerEventKind.Down or PointerEventKind.Up ? (int)Msg.Int(ev, AppKit.Sel.ClickCount) : 0,
             Modifiers = MacKeys.Modifiers(Msg.UInt(ev, AppKit.Sel.ModifierFlags)),
+            Time = EventTime(ev),
         };
         if (kind == PointerEventKind.Leave)
             ShowCursor();

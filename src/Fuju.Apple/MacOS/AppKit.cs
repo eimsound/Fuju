@@ -110,6 +110,7 @@ internal static class AppKit
         internal static readonly nint Phase = ObjC.Sel("phase"u8);
         internal static readonly nint MomentumPhase = ObjC.Sel("momentumPhase"u8);
         internal static readonly nint Magnification = ObjC.Sel("magnification"u8);
+        internal static readonly nint Timestamp = ObjC.Sel("timestamp"u8);
         internal static readonly nint Rotation = ObjC.Sel("rotation"u8);
 
         // Focus and geometry: NSWindow, NSApplication, NSView

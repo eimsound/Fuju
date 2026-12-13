@@ -41,6 +41,9 @@ internal sealed unsafe partial class X11Display : DisplayBackend
     private readonly XcbScreen* _screen;
     private readonly Dictionary<uint, X11Window> _windows = [];
     private readonly List<ScrollValuator> _scrollValuators = [];
+    private readonly List<ushort> _touchpads = []; // The devices whose scrolling is two fingers on a touchpad.
+    private readonly List<(uint Id, X11Window Window, Point Position)> _touches = []; // The fingers down.
+    private X11Window? _scrollGestureWindow; // The window a touchpad's fingers are scrolling, between the first step and the stop.
     private readonly uint[] _cursors = new uint[(int)CursorShape.Hidden + 1];
     private WgpuContext? _gpu;
     private XkbKeyboard? _keyboard;
@@ -179,6 +182,7 @@ internal sealed unsafe partial class X11Display : DisplayBackend
 
     internal void OnWindowDestroyed(X11Window window)
     {
+        CancelTouches(window);
         _windows.Remove(window.Id);
         if (FocusedWindow == window)
             FocusedWindow = null;
@@ -860,26 +864,16 @@ internal sealed unsafe partial class X11Display : DisplayBackend
                     return;
                 Point position = new(e->EventX / 65536f / Scale, e->EventY / 65536f / Scale);
                 KeyModifiers modifiers = _keyboard?.Modifiers ?? KeyModifiers.None;
-                switch (ge->EventType)
+                Platform.BeginInput(e->Time); // The server's time for the event, which what is reported below carries.
+                try
                 {
-                    case XcbExt.XiMotion:
-                        ScrollFromValuators(e, window, position, modifiers);
-                        window.OnPointerMotion(position, modifiers);
-                        return;
-                    case XcbExt.XiButtonPress:
-                    case XcbExt.XiButtonRelease:
-                        if (_popupGrab is { } grab && grab.TakesOutside(e, window))
-                            return; // Outside every window of the application: it dismissed the grabbing popups.
-                        if (ge->EventType == XcbExt.XiButtonPress)
-                            RecordPress(e->DeviceId, e->RootX, e->RootY);
-                        window.OnButton(e->Detail, ge->EventType == XcbExt.XiButtonPress, (e->Flags & XcbExt.XiPointerEmulated) != 0, e->Time, position, modifiers);
-                        return;
-                    default:
-                        PointerEventKind kind = ge->EventType == XcbExt.XiTouchBegin ? PointerEventKind.Down
-                            : ge->EventType == XcbExt.XiTouchEnd ? PointerEventKind.Up : PointerEventKind.Move;
-                        window.OnTouch(kind, position, e->Detail, modifiers);
-                        return;
+                    OnDeviceEvent(ge->EventType, e, window, position, modifiers);
                 }
+                finally
+                {
+                    Platform.EndInput();
+                }
+                return;
             }
             case XcbExt.XiEnter:
             case XcbExt.XiLeave:
@@ -896,6 +890,8 @@ internal sealed unsafe partial class X11Display : DisplayBackend
                 }
                 else if (e->Mode != 1) // A leave caused by a grab is not the pointer leaving.
                 {
+                    // The fingers' scrolling goes on to whatever is under the pointer now: this window sees no stop.
+                    EndScrollGesture(window, position, cancelled: true);
                     window.OnPointerLeave(position, _keyboard?.Modifiers ?? KeyModifiers.None);
                 }
                 return;
@@ -904,6 +900,100 @@ internal sealed unsafe partial class X11Display : DisplayBackend
                 _devicesDirty = true;
                 return;
         }
+    }
+
+    private void OnDeviceEvent(ushort type, XiDeviceEvent* e, X11Window window, Point position, KeyModifiers modifiers)
+    {
+        switch (type)
+        {
+            case XcbExt.XiMotion:
+                ScrollFromValuators(e, window, position, modifiers);
+                window.OnPointerMotion(position, modifiers);
+                return;
+            case XcbExt.XiButtonPress:
+            case XcbExt.XiButtonRelease:
+                if (_popupGrab is { } grab && grab.TakesOutside(e, window))
+                    return; // Outside every window of the application: it dismissed the grabbing popups.
+                if (type == XcbExt.XiButtonPress)
+                    RecordPress(e->DeviceId, e->RootX, e->RootY);
+                window.OnButton(e->Detail, type == XcbExt.XiButtonPress, (e->Flags & XcbExt.XiPointerEmulated) != 0, e->Time, position, modifiers);
+                return;
+            default:
+                OnTouch(type, e->Detail, window, position, modifiers);
+                return;
+        }
+    }
+
+    // ---- Touch ----
+
+    /// <summary>
+    /// A finger's event. The fingers down are kept, so that those a window loses without their end can be cancelled
+    /// (<see cref="CancelTouches"/>): X11 itself never says a touch was cancelled (Source: XI2proto.txt, whose TouchEnd
+    /// has no such flag; a client that has not selected XI_TouchOwnership is sent a touch only once it owns it, so
+    /// another client's accepting it takes nothing back).
+    /// </summary>
+    private void OnTouch(ushort type, uint id, X11Window window, Point position, KeyModifiers modifiers)
+    {
+        int index = -1;
+        for (int i = 0; i < _touches.Count; i++)
+        {
+            if (_touches[i].Id == id)
+                index = i;
+        }
+
+        switch (type)
+        {
+            case XcbExt.XiTouchBegin:
+                if (index >= 0)
+                    _touches.RemoveAt(index);
+                _touches.Add((id, window, position));
+                window.OnTouch(PointerEventKind.Down, position, id, modifiers);
+                return;
+            case XcbExt.XiTouchUpdate:
+                if (index < 0)
+                    return; // Cancelled already, or begun before the window was listening.
+                _touches[index] = (id, window, position);
+                window.OnTouch(PointerEventKind.Move, position, id, modifiers);
+                return;
+            default:
+                if (index < 0)
+                    return;
+                _touches.RemoveAt(index);
+                window.OnTouch(PointerEventKind.Up, position, id, modifiers);
+                return;
+        }
+    }
+
+    /// <summary>
+    /// The window is hidden or destroyed with fingers on it, whose remaining events it will not use: they are cancelled,
+    /// as a system that takes touches away says so, and a touchpad's scrolling over it with them.
+    /// </summary>
+    internal void CancelTouches(X11Window window)
+    {
+        for (int i = _touches.Count - 1; i >= 0; i--)
+        {
+            (uint id, X11Window owner, Point position) = _touches[i];
+            if (owner != window)
+                continue;
+            _touches.RemoveAt(i);
+            window.OnTouch(PointerEventKind.Cancel, position, id, _keyboard?.Modifiers ?? KeyModifiers.None);
+        }
+
+        EndScrollGesture(window, default, cancelled: true);
+    }
+
+    /// <summary>Ends the scrolling of a touchpad's fingers over a window that will see no stop for it.</summary>
+    private void EndScrollGesture(X11Window window, Point position, bool cancelled)
+    {
+        if (_scrollGestureWindow != window)
+            return;
+        _scrollGestureWindow = null;
+        window.OnScroll(new ScrollEvent(position, 0, 0)
+        {
+            IsPrecise = true,
+            Phase = cancelled ? ScrollPhase.Cancelled : ScrollPhase.Ended,
+            Modifiers = _keyboard?.Modifiers ?? KeyModifiers.None,
+        });
     }
 
     private void ResetScrollBaselines()
@@ -926,6 +1016,7 @@ internal sealed unsafe partial class X11Display : DisplayBackend
         XiFp3232* values = (XiFp3232*)(mask + e->ValuatorsLen);
         Span<ScrollValuator> valuators = CollectionsMarshal.AsSpan(_scrollValuators);
         double dx = 0, dy = 0;
+        bool scrolled = false; // A scroll valuator with a known last value is in the event, changed or not.
         int valueIndex = 0;
         for (int bit = 0; bit < e->ValuatorsLen * 32; bit++)
         {
@@ -944,20 +1035,57 @@ internal sealed unsafe partial class X11Display : DisplayBackend
                         dy += delta;
                     else
                         dx += delta;
+                    scrolled = true;
                 }
                 valuator.Last = value;
                 valuator.HasLast = true;
             }
         }
-        if (dx != 0 || dy != 0)
-            window.OnScroll(new ScrollEvent(position, (float)dx, (float)dy) { IsPrecise = true, Modifiers = modifiers });
+        bool moved = dx != 0 || dy != 0;
+        if (!_touchpads.Contains(e->SourceId))
+        {
+            if (moved)
+                window.OnScroll(new ScrollEvent(position, (float)dx, (float)dy) { IsPrecise = true, Modifiers = modifiers });
+            return;
+        }
+
+        // XInput 2 gives scrolling no phases (Source: XI2proto.txt, "Scrolling events do not have a specific event
+        // type"). A touchpad's two fingers end theirs with an event whose scroll valuators have not changed (Source:
+        // libinput.h, "libinput guarantees that a scroll sequence is terminated with a scroll value of 0", which
+        // xf86-input-libinput posts as it is and XWayland makes of wl_pointer.axis_stop), as GDK reads it
+        // (gdkdevicemanager-xi2.c, is_stop) and Firefox, which begins a gesture with the first step after one
+        // (widget/gtk/nsWindow.cpp, OnScrollEvent). The server adds no momentum: a scroller flings by itself.
+        if (!scrolled)
+            return;
+        ScrollPhase phase;
+        if (!moved)
+        {
+            if (_scrollGestureWindow != window)
+                return;
+            _scrollGestureWindow = null;
+            phase = ScrollPhase.Ended;
+        }
+        else if (_scrollGestureWindow == window)
+        {
+            phase = ScrollPhase.Changed;
+        }
+        else
+        {
+            if (_scrollGestureWindow is { } other)
+                EndScrollGesture(other, position, cancelled: true);
+            _scrollGestureWindow = window;
+            phase = ScrollPhase.Began;
+        }
+
+        window.OnScroll(new ScrollEvent(position, (float)dx, (float)dy) { IsPrecise = true, Phase = phase, Modifiers = modifiers });
     }
 
-    /// <summary>Reads every device's scroll valuators (XIQueryDevice).</summary>
+    /// <summary>Reads every device's scroll valuators (XIQueryDevice), and which of the devices are touchpads.</summary>
     private void QueryDevices()
     {
         _devicesDirty = false;
         _scrollValuators.Clear();
+        _touchpads.Clear();
         XcbGenericError* error = null;
         byte* reply = Xcb.InputXiQueryDeviceReply(_connection, Xcb.InputXiQueryDevice(_connection, XcbExt.XiAllDevices), &error);
         if (reply == null)
@@ -971,11 +1099,22 @@ internal sealed unsafe partial class X11Display : DisplayBackend
         {
             XiDeviceInfo* info = (XiDeviceInfo*)p;
             p += sizeof(XiDeviceInfo) + ((info->NameLen + 3) & ~3);
+            bool scrolls = false, touchpad = false;
             for (int c = 0; c < info->NumClasses; c++)
             {
                 XiDeviceClass* cls = (XiDeviceClass*)p;
+
+                // Source: Qt's qxcbconnection_xi2.cpp and GDK's is_touch_device: a device with a gesture class (XInput
+                // 2.4, which only touchpads have) or a dependent touch class is a touchpad.
+                if (cls->Type == XcbExt.XiClassGesture ||
+                    (cls->Type == XcbExt.XiClassTouch && ((XiTouchClass*)p)->Mode == XcbExt.XiTouchModeDependent))
+                {
+                    touchpad = true;
+                }
+
                 if (cls->Type == XcbExt.XiClassScroll)
                 {
+                    scrolls = true;
                     XiScrollClass* scroll = (XiScrollClass*)p;
                     double increment = scroll->Increment.Value;
                     _scrollValuators.Add(new ScrollValuator
@@ -988,8 +1127,31 @@ internal sealed unsafe partial class X11Display : DisplayBackend
                 }
                 p += cls->Len * 4;
             }
+
+            if (scrolls && (touchpad || HasTouchpadProperty(info->DeviceId)) && !_touchpads.Contains(info->DeviceId))
+                _touchpads.Add(info->DeviceId);
         }
         Libc.free(reply);
+    }
+
+    /// <summary>
+    /// Whether a device has a property only a touchpad's driver gives it. Source: GTK 4's gdkdevicemanager-xi2.c,
+    /// is_touchpad_device: "libinput Tapping Enabled" or "Synaptics Off", one 8-bit integer.
+    /// </summary>
+    private bool HasTouchpadProperty(ushort device) =>
+        HasByteProperty(device, Atoms.LibinputTappingEnabled) || HasByteProperty(device, Atoms.SynapticsOff);
+
+    private bool HasByteProperty(ushort device, uint property)
+    {
+        if (property == 0)
+            return false;
+        XcbGenericError* error = null;
+        XiGetPropertyReply* reply = Xcb.InputXiGetPropertyReply(_connection,
+            Xcb.InputXiGetProperty(_connection, device, 0, property, Xcb.AtomAny, 0, 1), &error);
+        bool found = reply != null && reply->Type == Xcb.AtomInteger && reply->Format == 8 && reply->NumItems == 1;
+        Libc.free(reply);
+        Libc.free(error);
+        return found;
     }
 
     public override void Dispose()

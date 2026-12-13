@@ -198,7 +198,7 @@ internal sealed unsafe class WebPopup : IPlatformPopup, IWebSurface, IWebPopupOw
         ApplyMetrics((float)cssWidth, (float)cssHeight, pixelWidth, pixelHeight, (float)ratio);
     }
 
-    public void DeliverPointer(int kind, uint pointerId, int type, int button, int clickCount, double x, double y, int modifiers)
+    public void DeliverPointer(int kind, uint pointerId, int type, int button, int clickCount, double x, double y, int modifiers, TimeSpan time)
     {
         if (_closed)
             return;
@@ -239,17 +239,18 @@ internal sealed unsafe class WebPopup : IPlatformPopup, IWebSurface, IWebPopupOw
             Modifiers = KeyMap.Modifiers(modifiers),
             PointerType = pointerType,
             PointerId = pointerType == PointerType.Mouse ? 0 : pointerId,
+            Time = time,
         };
         _events.OnPointer(pointerEvent);
     }
 
-    public void DeliverWheel(double x, double y, double deltaX, double deltaY, int deltaMode, bool notched, int modifiers)
+    public void DeliverWheel(double x, double y, double deltaX, double deltaY, int deltaMode, bool notched, int modifiers, TimeSpan time)
     {
         if (_closed)
             return;
         var position = new Point((float)x, (float)y);
         _pointer = position;
-        ScrollEvent scroll = WheelMapping.Map(position, deltaX, deltaY, deltaMode, notched, KeyMap.Modifiers(modifiers), _size.Height);
+        ScrollEvent scroll = WheelMapping.Map(position, deltaX, deltaY, deltaMode, notched, KeyMap.Modifiers(modifiers), _size.Height) with { Time = time };
         _events.OnScroll(scroll);
     }
 

@@ -141,6 +141,14 @@ public sealed partial class LinuxPlatform : IPlatform, IDisposable
 
     /// <inheritdoc />
     /// <remarks>
+    /// Source: libinput.h, on a finger's scroll: "libinput guarantees that a scroll sequence is terminated with a scroll
+    /// value of 0. A caller may use this information to decide on whether kinetic scrolling should be triggered". Neither
+    /// a Wayland compositor nor the X server sends momentum; GTK and Firefox decelerate by themselves.
+    /// </remarks>
+    public bool FlingsScrollGestures => true;
+
+    /// <inheritdoc />
+    /// <remarks>
     /// From the XDG desktop portal's settings (<c>org.freedesktop.appearance</c>: colour scheme, contrast, accent colour)
     /// over the session bus, read on first use and followed afterwards; reduced motion from GNOME's
     /// <c>enable-animations</c> or KDE's animation speed; the interface font and text scale from GNOME's <c>font-name</c>
@@ -389,6 +397,21 @@ public sealed partial class LinuxPlatform : IPlatform, IDisposable
 
     /// <summary>The time reported to frames and events delivered now.</summary>
     internal static TimeSpan Now() => Interop.Libc.MonotonicNow();
+
+    private Fuju.Input.EventClock _inputClock;
+
+    /// <summary>
+    /// When the input event being dispatched happened, on the clock of frame timestamps (<see cref="Now"/>), or zero
+    /// outside one and for an event the display server gives no time: what a window's pointer, scroll and pinch events
+    /// carry as their time.
+    /// </summary>
+    internal TimeSpan InputTime { get; private set; }
+
+    /// <summary>The events reported until <see cref="EndInput"/> happened at the display server's <paramref name="milliseconds"/>.</summary>
+    internal void BeginInput(uint milliseconds) => InputTime = _inputClock.At(milliseconds, Now());
+
+    /// <summary>The input event that had a time has been dispatched.</summary>
+    internal void EndInput() => InputTime = default;
 
     /// <summary>Queues a frame for delivery at the end of the current pass of the loop.</summary>
     internal void QueueFrame(LinuxWindow window)

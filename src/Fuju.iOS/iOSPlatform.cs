@@ -230,6 +230,10 @@ public sealed partial class iOSPlatform : IPlatform, IPlatformUriLauncher, IPlat
     public TouchOverscroll TouchOverscroll => TouchOverscroll.Bounce;
 
     /// <inheritdoc/>
+    /// <remarks>A trackpad's scroll comes from a pan recognizer, which ends when the fingers lift: UIKit's own scroll views decelerate by themselves.</remarks>
+    public bool FlingsScrollGestures => true;
+
+    /// <inheritdoc/>
     /// <remarks>
     /// The system's light or dark style comes from a window scene, not a window: <c>SetAppearance</c> overrides each
     /// window's style (and so its view controller's) to match the application's theme. Every window watches its scene's

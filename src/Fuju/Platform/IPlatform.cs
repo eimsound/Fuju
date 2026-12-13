@@ -327,16 +327,30 @@ public readonly struct PointerEvent : IEquatable<PointerEvent>
     /// </summary>
     public uint PointerId { get; init; }
 
+    /// <summary>
+    /// When the system says the event happened, on the clock of the timestamps <see cref="IWindowEvents.OnFrame"/> gives
+    /// (<see cref="IPlatformWindow.FrameClockNow"/>), or zero where the platform does not say: the window then takes
+    /// the moment it handles the event. A drag's and a fling's velocity is measured between these times, so a platform
+    /// that gives the system's own keeps it steady when events are delivered late or in bursts.
+    /// </summary>
+    public TimeSpan Time
+    {
+        get => new(_timeTicks);
+        init => _timeTicks = value.Ticks;
+    }
+
+    private readonly long _timeTicks; // Not a TimeSpan: a struct's TimeSpan field keeps its formatting in a Native AOT executable.
+
     /// <inheritdoc/>
     public bool Equals(PointerEvent other) =>
         Kind == other.Kind && Position.Equals(other.Position) && Button == other.Button && ClickCount == other.ClickCount &&
-        Modifiers == other.Modifiers && PointerType == other.PointerType && PointerId == other.PointerId;
+        Modifiers == other.Modifiers && PointerType == other.PointerType && PointerId == other.PointerId && _timeTicks == other._timeTicks;
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is PointerEvent other && Equals(other);
 
     /// <inheritdoc/>
-    public override int GetHashCode() => HashCode.Combine((int)Kind, Position, (int)Button, ClickCount, (int)Modifiers, (int)PointerType, PointerId);
+    public override int GetHashCode() => HashCode.Combine((int)Kind, Position, (int)Button, ClickCount, (int)Modifiers, (int)PointerType, PointerId, _timeTicks);
 
     /// <summary>Whether two events are equal.</summary>
     public static bool operator ==(PointerEvent left, PointerEvent right) => left.Equals(right);
@@ -693,11 +707,14 @@ public interface IPlatformWindow : IDisposable
     /// <summary>
     /// The time now on the clock of the timestamps <see cref="IWindowEvents.OnFrame"/> gives, or <see langword="null"/>
     /// to leave it to the core: what a wait that starts between frames counts from (a long press, from the moment the
-    /// finger landed, however long the window has been still).
+    /// finger landed, however long the window has been still), and the clock an event's time is on
+    /// (<see cref="PointerEvent.Time"/>, <see cref="ScrollEvent.Time"/>, <see cref="PinchEvent.Time"/>).
     /// </summary>
     /// <remarks>
     /// The default leaves it to the core, which adds what a stopwatch measured since the last frame to that frame's
-    /// timestamp: right for any clock that runs in real time. A platform whose clock does not (a test's) gives its own.
+    /// timestamp: right for any clock that runs in real time. A platform whose clock does not (a test's) gives its own,
+    /// and so does one whose frames carry the time they will be shown at, not the time they are drawn at, so that the
+    /// times of its events are not later than now.
     /// </remarks>
     TimeSpan? FrameClockNow => null;
 
@@ -1048,6 +1065,14 @@ public interface IPlatform
     /// is pulled past its edge.
     /// </summary>
     TouchOverscroll TouchOverscroll => TouchOverscroll.None;
+
+    /// <summary>
+    /// Whether a scrolling container carries on, slowing down, a trackpad's scroll gesture whose fingers lift at speed
+    /// (<see cref="ScrollPhase.Ended"/>): for a system that reports where the gesture ends and leaves the momentum to
+    /// the application, as Wayland and X11 do and an iPad's trackpad. False, the default, where the system sends the
+    /// momentum itself as further events (<see cref="ScrollEvent.IsMomentum"/>; macOS, Windows) or reports no phases.
+    /// </summary>
+    bool FlingsScrollGestures => false;
 
     /// <summary>
     /// The user's appearance settings now: light or dark, high contrast, accent colour, reduced motion. The default,

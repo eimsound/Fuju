@@ -285,6 +285,7 @@ public sealed unsafe partial class SignatureTests
         Check(f, "NSEvent", ev, "isARepeat", "B@:");
         Check(f, "NSEvent", ev, "clickCount", "q@:");
         Check(f, "NSEvent", ev, "scrollingDeltaX", "d@:");
+        Check(f, "NSEvent", ev, "timestamp", "d@:");
         Check(f, "NSEvent", ev, "scrollingDeltaY", "d@:");
         Check(f, "NSEvent", ev, "hasPreciseScrollingDeltas", "B@:");
         Check(f, "NSEvent", ev, "phase", "Q@:");

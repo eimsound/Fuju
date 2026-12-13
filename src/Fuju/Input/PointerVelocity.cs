@@ -25,7 +25,7 @@ internal sealed class PointerVelocity
         _head = 0;
     }
 
-    /// <summary>The pointer was at <paramref name="position"/> at <paramref name="ticks"/> (on the frame clock).</summary>
+    /// <summary>The pointer was at <paramref name="position"/> at <paramref name="ticks"/> (the time of its event, on the frame clock: <see cref="WindowHost.InputNow"/>).</summary>
     public void Add(long ticks, Point position)
     {
         if (_count > 0 && _samples[(_head + Capacity - 1) % Capacity] == (ticks, position))

@@ -78,16 +78,29 @@ public readonly struct ScrollEvent : IEquatable<ScrollEvent>
     /// <summary>The modifiers held.</summary>
     public KeyModifiers Modifiers { get; init; }
 
+    /// <summary>
+    /// When the system says the event happened, on the clock of the timestamps <see cref="IWindowEvents.OnFrame"/> gives,
+    /// or zero where the platform does not say (<see cref="PointerEvent.Time"/>).
+    /// </summary>
+    public TimeSpan Time
+    {
+        get => new(_timeTicks);
+        init => _timeTicks = value.Ticks;
+    }
+
+    private readonly long _timeTicks;
+
     /// <inheritdoc/>
     public bool Equals(ScrollEvent other) =>
         Position.Equals(other.Position) && DeltaX.Equals(other.DeltaX) && DeltaY.Equals(other.DeltaY) &&
-        IsPrecise == other.IsPrecise && Phase == other.Phase && IsMomentum == other.IsMomentum && Modifiers == other.Modifiers;
+        IsPrecise == other.IsPrecise && Phase == other.Phase && IsMomentum == other.IsMomentum && Modifiers == other.Modifiers &&
+        _timeTicks == other._timeTicks;
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is ScrollEvent other && Equals(other);
 
     /// <inheritdoc/>
-    public override int GetHashCode() => HashCode.Combine(Position, DeltaX, DeltaY, IsPrecise, (int)Phase, IsMomentum, (int)Modifiers);
+    public override int GetHashCode() => HashCode.Combine(Position, DeltaX, DeltaY, IsPrecise, (int)Phase, IsMomentum, (int)Modifiers, _timeTicks);
 
     /// <summary>Whether two events are equal.</summary>
     public static bool operator ==(ScrollEvent left, ScrollEvent right) => left.Equals(right);
