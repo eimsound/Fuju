@@ -92,6 +92,28 @@ public sealed class FontFeatureTests
         Assert.AreEqual(new FontDescriptor("F", 400, false), new FontDescriptor("F", 400, false, FontVariations.Empty), "no axes and an empty set are the same face");
     }
 
+    [TestMethod]
+    public void AStyleNameGivesTheWeightSlantAndWidthItsWordsName()
+    {
+        FontDescriptor boldItalic = FontDescriptor.FromStyleName("Roboto", "Bold Italic");
+        Assert.AreEqual(700, boldItalic.Weight);
+        Assert.IsTrue(boldItalic.Italic);
+        Assert.IsNull(boldItalic.Variations);
+        Assert.AreEqual("Bold Italic", boldItalic.StyleName);
+
+        Assert.AreEqual(600, FontDescriptor.FromStyleName("F", "SemiBold").Weight, "not bold");
+        Assert.AreEqual(800, FontDescriptor.FromStyleName("F", "extrabold-oblique").Weight);
+        Assert.IsTrue(FontDescriptor.FromStyleName("F", "extrabold-oblique").Italic);
+        FontDescriptor condensed = FontDescriptor.FromStyleName("F", "UltraCondensed Light");
+        Assert.AreEqual(300, condensed.Weight);
+        Assert.AreEqual(50, condensed.Variations!.ValueOf("wdth"));
+        Assert.AreEqual(87.5f, FontDescriptor.FromStyleName("F", "SemiCondensed").Variations!.ValueOf("wdth"), "not condensed");
+        Assert.AreEqual(400, FontDescriptor.FromStyleName("F", "Poster").Weight, "a name without known words is regular");
+
+        Assert.AreEqual(FontDescriptor.FromStyleName("F", "Bold"), FontDescriptor.FromStyleName("F", "BOLD"), "style names are compared without case");
+        Assert.AreNotEqual(FontDescriptor.FromStyleName("F", "Bold"), new FontDescriptor("F", 700), "the name is part of the face asked for");
+    }
+
     private static readonly TextStyleToken FixedOpticalSize = TextStyleToken.Define(new TextStyle(null, Size, OpticalSizing: OpticalSizing.None));
 
     [TestMethod]

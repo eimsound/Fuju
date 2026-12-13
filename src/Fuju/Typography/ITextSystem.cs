@@ -34,8 +34,8 @@ public readonly struct FontId : IEquatable<FontId>
 /// </para>
 /// <para>
 /// Everything in a description decides the face's outlines and advances, so two descriptions that differ resolve to
-/// different faces: the family, weight and slant choose it, and <see cref="Variations"/> and <see cref="OpticalSizing"/>
-/// set a variable face's axes. What only chooses among a face's glyphs, its OpenType features, belongs to the run that
+/// different faces: the family, weight and slant choose it (or the face's own <see cref="StyleName"/>), and
+/// <see cref="Variations"/> and <see cref="OpticalSizing"/> set a variable face's axes. What only chooses among a face's glyphs, its OpenType features, belongs to the run that
 /// is shaped (<see cref="ShapingRun.Features"/>).
 /// </para>
 /// </remarks>
@@ -87,11 +87,43 @@ public readonly struct FontDescriptor : IEquatable<FontDescriptor>
     /// </summary>
     public OpticalSizing OpticalSizing { get; init; }
 
+    /// <summary>
+    /// The face's style name as its font names it, such as <c>"Bold Italic"</c> or <c>"SemiBold Condensed"</c>, or
+    /// <see langword="null"/>: the typographic subfamily name (name ID 17, else 2), or a variable font's named instance,
+    /// compared without regard to case. A face of the family with this name is chosen where the text system finds one;
+    /// otherwise <see cref="Weight"/>, <see cref="Italic"/> and <see cref="Variations"/> choose, which
+    /// <see cref="FromStyleName"/> sets from the name's words.
+    /// </summary>
+    public string? StyleName { get; init; }
+
+    /// <summary>
+    /// A description of the face a family's style name names, as a document that records fonts by family and style
+    /// gives it (a Lottie text layer's <c>fFamily</c> and <c>fStyle</c>): the name itself, and the weight, slant and
+    /// width its words give, for a family without a face of that name. The words are those of OpenType's and CSS's
+    /// names, in any case, with or without spaces: <c>Thin</c> or <c>Hairline</c> 100, <c>ExtraLight</c> or
+    /// <c>UltraLight</c> 200, <c>Light</c> 300, <c>SemiLight</c> 350, <c>Regular</c>, <c>Normal</c>, <c>Book</c> or
+    /// <c>Roman</c> 400, <c>Medium</c> 500, <c>SemiBold</c> or <c>DemiBold</c> 600, <c>Bold</c> 700, <c>ExtraBold</c>
+    /// or <c>UltraBold</c> 800, <c>Black</c> or <c>Heavy</c> 900, <c>ExtraBlack</c> 950; <c>Italic</c> and
+    /// <c>Oblique</c>; <c>UltraCondensed</c> 50 % to <c>UltraExpanded</c> 200 % on the <c>wdth</c> axis
+    /// (<c>Narrow</c> is condensed, <c>Wide</c> and <c>Extended</c> expanded).
+    /// </summary>
+    /// <param name="family">The family name, or <see langword="null"/> for the interface font.</param>
+    /// <param name="styleName">The style name, or <see langword="null"/> for the regular face.</param>
+    public static FontDescriptor FromStyleName(string? family, string? styleName)
+    {
+        FontStyleName.Parse(styleName, out int weight, out bool italic, out float width);
+        return new FontDescriptor(family, weight, italic, width == 100 ? null : FontVariations.Width(width))
+        {
+            StyleName = string.IsNullOrWhiteSpace(styleName) ? null : styleName.Trim(),
+        };
+    }
+
     /// <inheritdoc/>
-    /// <remarks>Family names are compared ordinally, variations by content.</remarks>
+    /// <remarks>Family names are compared ordinally, style names without regard to case, variations by content.</remarks>
     public bool Equals(FontDescriptor other) =>
         string.Equals(Family, other.Family, StringComparison.Ordinal) && Weight == other.Weight && Italic == other.Italic &&
-        (byte)OpticalSizing == (byte)other.OpticalSizing && FontVariations.Same(Variations, other.Variations);
+        (byte)OpticalSizing == (byte)other.OpticalSizing && FontVariations.Same(Variations, other.Variations) &&
+        string.Equals(StyleName, other.StyleName, StringComparison.OrdinalIgnoreCase);
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is FontDescriptor other && Equals(other);
@@ -99,7 +131,7 @@ public readonly struct FontDescriptor : IEquatable<FontDescriptor>
     /// <inheritdoc/>
     public override int GetHashCode() =>
         HashCode.Combine(Family is null ? 0 : string.GetHashCode(Family, StringComparison.Ordinal), Weight, Italic, (byte)OpticalSizing,
-            FontVariations.HashOf(Variations));
+            FontVariations.HashOf(Variations), StyleName is null ? 0 : string.GetHashCode(StyleName, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Whether two descriptions are equal.</summary>
     public static bool operator ==(FontDescriptor left, FontDescriptor right) => left.Equals(right);
