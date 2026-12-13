@@ -89,4 +89,84 @@ public sealed class PermissionTests
         Assert.AreEqual(PermissionStatus.Denied, asked.Result);
         Assert.AreEqual(PermissionStatus.Denied, microphone.Status);
     }
+
+    /// <summary>A source a test scripts: its status, what a request answers, and how often it was asked.</summary>
+    private sealed class Scripted(PermissionStatus status) : PermissionSource
+    {
+        public PermissionStatus Status { get; set; } = status;
+
+        public PermissionStatus Answer { get; set; } = PermissionStatus.Granted;
+
+        public int Requests { get; private set; }
+
+        public Uri? Settings { get; set; }
+
+        public override PermissionStatus Query() => Status;
+
+        public override Task<PermissionStatus> RequestAsync()
+        {
+            Requests++;
+            return Task.FromResult(Status = Answer);
+        }
+
+        public override Uri? SettingsUri => Settings;
+
+        public void Change(PermissionStatus status)
+        {
+            Status = status;
+            NotifyChanged();
+        }
+    }
+
+    [TestMethod]
+    public void AKindFujuKnowsIsAnsweredByThePlatformsOwnSourceWhereTheSystemHasNoChannelByName()
+    {
+        var system = new Scripted(PermissionStatus.NotDetermined);
+        var own = new Scripted(PermissionStatus.Restricted) { Settings = new Uri("test-settings:sensor") };
+        var sensor = new SystemPermission("sensor", own);
+        var location = new List<PermissionStatus>();
+        var sensors = new List<PermissionStatus>();
+        // As macOS, iOS and Linux: no channel by name, each framework asks for its own.
+        var options = new TestOptions { PermissionSources = new() { ["location"] = system } };
+        using var ui = UITest.Mount(() =>
+        {
+            Effect.Start(() => location.Add(SystemPermission.Location.Status));
+            Effect.Start(() => sensors.Add(sensor.Status));
+            return Stack().Width(10).Height(10);
+        }, options);
+        CollectionAssert.AreEqual(new[] { PermissionStatus.NotDetermined }, location);
+
+        Task<PermissionStatus> asked = SystemPermission.Location.RequestAsync();
+        ui.RunUntilIdle();
+        Assert.AreEqual(PermissionStatus.Granted, asked.Result);
+        Assert.AreEqual(1, system.Requests);
+        Assert.AreEqual(PermissionStatus.Granted, location[^1]);
+
+        // The source hears of a change (the user's switch in the system's settings) and tells the permission.
+        system.Change(PermissionStatus.Denied);
+        ui.RunUntilIdle();
+        Assert.AreEqual(PermissionStatus.Denied, location[^1]);
+
+        // A kind the platform has no source for is one the system asks nothing for.
+        Assert.AreEqual(PermissionStatus.Granted, SystemPermission.Microphone.Status);
+
+        // A component's own source answers for its permission, and its changes are followed the same way.
+        Assert.AreEqual(PermissionStatus.Restricted, sensors[^1]);
+        own.Change(PermissionStatus.Granted);
+        ui.RunUntilIdle();
+        Assert.AreEqual(PermissionStatus.Granted, sensors[^1]);
+        Assert.IsFalse(SystemPermission.Microphone.CanOpenSettings, "no source, no page");
+    }
+
+    [TestMethod]
+    public void ATestPlatformAnswersForTheKindsFujuKnowsByTheirNames()
+    {
+        using var ui = UITest.Mount(() => Stack().Width(10).Height(10));
+        ui.Platform.AnswerPermissionRequests("camera", PermissionStatus.Granted);
+        Assert.AreEqual(PermissionStatus.NotDetermined, SystemPermission.Camera.Status);
+        Task<PermissionStatus> asked = SystemPermission.Camera.RequestAsync();
+        ui.RunUntilIdle();
+        Assert.AreEqual(PermissionStatus.Granted, asked.Result);
+        CollectionAssert.AreEqual(new[] { "camera" }, ui.Platform.PermissionRequests);
+    }
 }

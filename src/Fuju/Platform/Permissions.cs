@@ -62,3 +62,33 @@ public interface IPlatformPermissions
     /// <param name="permission">The permission.</param>
     Task<bool> OpenSettingsAsync(SystemPermission permission) => Task.FromResult(false);
 }
+
+/// <summary>
+/// The platform's own code for the permissions most components need (<see cref="SystemPermission.Camera"/>,
+/// <see cref="SystemPermission.Microphone"/>, <see cref="SystemPermission.Location"/>,
+/// <see cref="SystemPermission.Notifications"/>), where the system has no channel that works by name
+/// (<see cref="IPlatformPermissions"/>) and each of its frameworks asks for its own: AVFoundation, CoreLocation and
+/// the notification centre on Apple's systems, the desktop portals on Linux, the browser's APIs that ask when used.
+/// A platform implements it alongside <see cref="IPlatform"/>; the core finds it by a type test.
+/// </summary>
+/// <remarks>
+/// Each kind is a member of its own, read only by the permission of that kind, so that an application carries the
+/// code, and the names of the system's classes, only of the kinds it uses: an application that never reads
+/// <see cref="SystemPermission.Location"/> has nothing of the location framework in it. A member answers
+/// <see langword="null"/> where the system asks nothing for the kind. It is read once per platform and kind, on the
+/// UI thread, the first time the permission's status is read.
+/// </remarks>
+public interface IPlatformPermissionSources
+{
+    /// <summary>The platform's code for the camera's permission, or <see langword="null"/>: the system asks nothing.</summary>
+    PermissionSource? Camera => null;
+
+    /// <summary>The platform's code for the microphone's permission, or <see langword="null"/>: the system asks nothing.</summary>
+    PermissionSource? Microphone => null;
+
+    /// <summary>The platform's code for the location's permission, or <see langword="null"/>: the system asks nothing.</summary>
+    PermissionSource? Location => null;
+
+    /// <summary>The platform's code for the permission to show notifications, or <see langword="null"/>: the system asks nothing.</summary>
+    PermissionSource? Notifications => null;
+}
