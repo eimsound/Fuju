@@ -2029,6 +2029,7 @@ None that is public or protected.
 
 **Properties**
 
+- `ITextSystem TextSystem { get; }`: The text system the window's text is laid out with: its platform's, or in a test the one the test platform was given. A node that lays text out in `Node.MeasureContent` uses this one, never a global, so that the text of each window is measured by the system that draws it.
 - `PixelGrid Grid { get; }`: The window's device pixel grid, which every size and position this pass produces lies on (see `Fuju.PixelGrid`). Inside a `Fuju.ViewboxNode` it is the same grid, in the scaled content's own coordinates.
 - `bool IsRightToLeft { get; }`: Whether the node being measured lays out right to left: start is on the right.
 
@@ -2583,7 +2584,7 @@ Marks the fixed-value form of a modifier. The source generator adds the two othe
 
 Accessibility modifiers: what a node is to assistive technologies (screen readers, voice control, switch access). The built-in controls need none of them: their behaviours say what they are.
 
-418 members, not listed here; see the XML documentation.
+439 members, not listed here; see the XML documentation.
 
 ## NamedKey
 
@@ -2719,7 +2720,8 @@ An element of the interface tree. A node is created once and lives as long as it
 - `NodeColors ResolvedColors { get; }`: The colours the node paints with now: background, border and foreground (text and icons), with every token resolved against the theme in effect at the node (a subtree's `.Theme(...)` included) and the state styles of the states it is in (hovered, pressed, focused, disabled) applied, as they are once any transition has finished. For tests and diagnostics: Fuju.Testing reads it to check a look without comparing pixels.
 - `ReadOnlySpan<Node> Children { get; }`: The children, in paint order (back to front).
 - `Rect Bounds { get; }`: The rectangle occupied in the parent's coordinates, as of the last layout.
-- `Rect BoundsInWindow { get; }`: The node's rectangle in logical pixels of its window's content, as of the last layout: where a popup anchored to it opens (`PopupOptions.AnchorRect`), where to show something beside it. Not tracked, and it does not include a paint-time transform (`.Translate`, `.Scale`); a node in a popup's content is measured in the popup's own content, and a node in no window has its position in the tree it is in.
+- `Rect BoundsInWindow { get; }`: The smallest upright rectangle holding the node as it is drawn, in logical pixels of its window's content, as of the last layout: through its own transform and its ancestors' (`.Translate`, `.Scale`, `.Rotate`, `.Transform`), as they are shown, part of the way through a transition. Where to show something beside it. Not tracked; a node in a popup's content is measured in the popup's own content, and a node in no window has its place in the tree it is in.
+- `Rect SettledBoundsInWindow { get; }`: The node's rectangle as in `Node.BoundsInWindow`, through the transforms its and its ancestors' transitions end at: where it settles. The same as `Node.BoundsInWindow` once nothing around it moves.
 - `TextLine FirstLine { get; }`: The node's first line of text as of its last layout, from its top edge; `TextLine.None` when it shows no text. A text reports its own first line; another node reports that of its first visible child that has one, where the child is placed, so a button or a stack around a text forwards the text's line. A scrolling container reports none.
 - `WindowHost? WindowHost { get; }`: The window the node is in while it is mounted, null otherwise: its clock (`WindowHost.Clock`), theme, focus and overlays, for a node of one's own.
 - `bool ClipsContent { get; set; }`: Whether descendants are confined to this node's bounds, for painting and for hit testing.
@@ -2769,6 +2771,8 @@ An element of the interface tree. A node is created once and lives as long as it
 **Methods**
 
 - `NodeInteraction GetInteraction()`: The node's interaction state now: hover, press (by the pointer or by `Space` or `Enter` held), keyboard focus and drag-over, as its state styles see it. For a node that draws or lays out by its own or a part's state.
+- `Point PointFromWindow(Point window)`: A point in logical pixels of the window's content in the node's own coordinates (from its top-left corner, before its transform), as of the last layout: through the transforms of the node and its ancestors as they are shown, as hit testing takes the pointer. Under a turn, a move of the pointer to the right may be a move up in the node.
+- `Point PointToWindow(Point local)`: A point in the node's own coordinates in logical pixels of the window's content, where it is drawn: the inverse of `Node.PointFromWindow`.
 - `Size Measure(LayoutPass pass, in Constraints constraints)`: Measures the node under constraints, laying out its subtree, and returns its size.
 - `bool Focus()`: Gives the node focus, if it can take it: it must be mounted, focusable (see `.Focusable()`; clickable nodes are), visible and enabled.
 - `bool InvokeClick()`: Runs what a click on the node does (`.Clickable(...)`, or a behaviour's), as a click would: in the scope its handler was attached in. Nothing happens if the node has no click.
@@ -4855,10 +4859,13 @@ A stretch of a rich text paragraph with its own weight, slant, size, colour or d
 
 **Properties**
 
+- `FontFeatures? Features { get; }`: The span's own feature settings, joined to its text's, or `null`.
+- `FontVariations? Variations { get; }`: The span's own axis settings, joined to its text's, or `null`.
 - `TextDecorations Decorations { get; }`: The decorations drawn with the span.
 - `bool? IsItalic { get; }`: The span's own slant, or `null` to take the node's.
 - `float BackgroundCornerRadius { get; }`: The radius of the background's corners, in logical pixels.
 - `float HorizontalPadding { get; }`: The padding at each end of the span, in logical pixels.
+- `float SpanLetterSpacing { get; }`: The span's own letter spacing in ems, or `Single.NaN` to take the node's.
 - `float TextSize { get; }`: The span's own size in logical pixels, or `Single.NaN` to take the node's.
 - `int Weight { get; }`: The span's own weight, or zero to take the node's.
 - `string Text { get; set; }`: The text.
@@ -4875,9 +4882,12 @@ A stretch of a rich text paragraph with its own weight, slant, size, colour or d
 - `TextSpan Color(Func<Color> color)`: Sets the colour from a tracked function: the node repaints when the function's value changes.
 - `TextSpan CornerRadius(float radius)`: Sets the radius of the corners of the background's boxes, in logical pixels. Only repaints.
 - `TextSpan Font(FontFamily family)`: Sets the font family.
+- `TextSpan FontFeatures(FontFeatures features)`: Sets OpenType feature settings, joined per feature to those of the text: the span's setting of a feature wins (see `.FontFeatures(...)` on a node).
 - `TextSpan FontSize(float size)`: Sets the size, in logical pixels.
+- `TextSpan FontVariations(FontVariations variations)`: Sets variable font axis settings, joined per axis to those of the text: the span's setting of an axis wins.
 - `TextSpan FontWeight(int weight)`: Sets the weight on the usual 100 to 900 scale.
 - `TextSpan Italic(bool italic = true)`: Sets the slant.
+- `TextSpan LetterSpacing(float em)`: Sets the space added after each character, in ems (see `.LetterSpacing(...)` on a node).
 - `TextSpan Padding(float horizontal)`: Sets the space before the span's first character and after its last, inside its background, in logical pixels. It takes part in layout as part of those characters' advances: line widths, wrapping, hit testing, the caret, selection and links' rectangles all count it. Changing it lays the text out again.
 - `TextSpan SemiBold()`: Semibold, 600, the weight of Fluent's strong text styles.
 - `TextSpan Strikethrough(bool strikethrough = true)`: Strikes the span through.
@@ -5419,6 +5429,7 @@ None that is public or protected.
 - `IClipboard? Clipboard { get; }`: The system clipboard, or `null` where the platform has none.
 - `IPlatformWindow Window { get; }`: The platform window.
 - `IReadOnlyList<WindowHost> OpenPopupHosts { get; }`: The popups this window has open now, in the order they opened.
+- `ITextSystem TextSystem { get; }`: The text system of the window's platform: what a node lays its text out with (a layout pass gives the same one, `LayoutPass.TextSystem`), here for one that lays text out outside a pass, as an editor given a key before its first frame does. Windows of one platform share it.
 - `LayoutDirection Direction { get; set; }`: The layout direction of the whole window: what the root inherits, and with it every node that does not set its own. Starts as `Window.Direction`; changing it lays the tree out again. `LayoutDirection.Inherit` counts as left to right.
 - `Node? FocusedNode { get; }`: The node that has focus in this window, if any.
 - `Node? LastFocused { get; }`: The node that last had focus and is still in the window: where focus goes back to when an overlay closes.
@@ -5427,6 +5438,8 @@ None that is public or protected.
 - `ReadOnlySpan<Node> OverlayRoots { get; }`: The roots of the window's overlays (a dialog with its smoke, the toasts), bottom first, for tools that look at everything the window shows (`UITest`, accessibility).
 - `Scope RootScope { get; }`: The scope of the window's tree: what is started in it lives as long as the window.
 - `Size Size { get; }`: The content size in logical pixels.
+- `SystemAppearance SystemAppearance { get; }`: The system's appearance and settings as the platform last reported them: the caret's blink period, the hover and long-press times, the text scale, among others (default before the window opens or after it closes). A node that draws its own caret or times its own gestures reads it when it uses a value, since the user may change it while the application runs. Not tracked.
+- `TextEditingConvention EditingConvention { get; }`: The text editing conventions the window follows: `TextEditingConvention.Mac` where the platform's shortcuts use `Command` (macOS, iOS, the web on Apple's systems), else `TextEditingConvention.Windows`.
 - `Theme Theme { get; }`: The theme of the window: `Theming.AppTheme`'s choice for the system's appearance. Subtrees can use another with the `.Theme(...)` modifier.
 - `WindowHost TopLevel { get; }`: The top-level window this one belongs to: itself, or for a popup the window its chain of owners starts at.
 - `WindowHost? Owner { get; }`: For a popup, the window that opened it (a window or another popup); otherwise `null`.

@@ -9,8 +9,8 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`Bitmap`](#bitmap) | Decoded pixels to draw, such as an image: premultiplied RGBA, rows top to bottom. |
 | [`BoxShadow`](#boxshadow) | A box shadow, as in CSS `box-shadow`. Lengths are in logical pixels. |
 | [`CanvasContext`](#canvascontext) | What a `Fuju.CanvasNode`'s callback draws with: shapes, paths, strokes, text and images in the node's content box, and the theme in effect at the node to resolve tokens with. Valid only during the callback. |
-| [`ClipRect`](#cliprect) | An entry of a scene's clip table. Primitives are confined to the intersection of their own bounds and the clip they reference, and drawn through the entry's `ClipRect.Transform`. |
-| [`DrawTransform`](#drawtransform) | A uniform scale followed by an offset, from the device pixels a primitive was painted in to the pixels of the target it is drawn into: `target = Scale · p + (OffsetX, OffsetY)`. The transform of a subtree whose scale or translation animates, so that what it painted is drawn moved and scaled without being painted again. |
+| [`ClipRect`](#cliprect) | An entry of a scene's clip table: where the primitives that reference it are drawn (`ClipRect.Transform`), and what confines them (`ClipRect.Bounds`, a shape and the entries it chains to). |
+| [`DrawTransform`](#drawtransform) | An affine map from the device pixels a primitive was painted in to the pixels of the target it is drawn into: `target = (M11 · x + M21 · y + OffsetX, M12 · x + M22 · y + OffsetY)`, as `Graphics.AffineTransform`. The transform of a subtree shown otherwise than it was painted: turned, skewed, mirrored, or moved and scaled while it animates, so that what it painted is drawn transformed without being painted again. |
 | [`EffectPass`](#effectpass) | One step in a layer's 2D effect chain passed to `PaintContext.PushLayer`. |
 | [`EffectPassKind`](#effectpasskind) | The kind of step represented by an `Graphics.EffectPass`. |
 | [`EffectShader`](#effectshader) | A custom fragment shader attached to an `Graphics.EffectPass`, holding source code for each GPU backend against a versioned host shader contract. An instance is typically stored in a `static readonly` field by a library. |
@@ -38,7 +38,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`PaintGlyphRun`](#paintglyphrun) | A shaped run of glyphs passed to `IPaintSink.DrawGlyphs`. |
 | [`PaintLayer`](#paintlayer) | Describes an isolated compositing layer passed to `IPaintSink.PushLayer`. |
 | [`PaintPath`](#paintpath) | Vector geometry and placement passed to `IPaintSink.DrawPath`. |
-| [`PaintTransform`](#painttransform) | A shown translation and scale transform passed to `IPaintSink.PushTransform`. |
+| [`PaintTransform`](#painttransform) | A shown transform passed to `IPaintSink.PushTransform`: an affine map of the logical coordinates relative to the enclosing node (those every command inside it uses), applied to what the commands up to the matching `IPaintSink.PopTransform` draw. |
 | [`PathBlurDraw`](#pathblurdraw) | One draw of the blur pass (see `Graphics.PathCoverageLayout`): covers `PathBlurDraw.Scissor` of layer `PathBlurDraw.Layer` of the blur texture, single-sampled and unblended, with the blur fragment of its uniforms. |
 | [`PathColorDraw`](#pathcolordraw) | One draw of the colour pass (see `Graphics.PathCoverageLayout`), inside `PathColorDraw.Scissor` of layer `PathColorDraw.Layer` of the colour texture. |
 | [`PathColorDrawKind`](#pathcolordrawkind) | What a draw of the colour pass does (see `Graphics.PathColorDraw`). |
@@ -80,21 +80,40 @@ An affine map of the plane: a point `(x, y)` maps to `(M11 · x + M21 · y + Off
 
 **Properties**
 
+- `bool IsIdentity { get; }`: Whether the map leaves every point where it is.
+- `bool IsInvertible { get; }`: Whether the map can be undone: its determinant is neither zero nor too small to divide by, and it is finite.
+- `bool IsRectilinear { get; }`: Whether the map takes every axis-aligned rectangle to an axis-aligned rectangle: scales of the axes (mirrors included), quarter turns and moves, and nothing that turns by another angle or skews.
+- `bool IsTranslation { get; }`: Whether the map only moves points.
+- `float Determinant { get; }`: The determinant of the linear part: the factor areas are scaled by, negative for a map that mirrors.
 - `float M11 { get; }`: How much x changes per unit of the source's x (SVG `a`).
 - `float M12 { get; }`: How much y changes per unit of the source's x (SVG `b`).
 - `float M21 { get; }`: How much x changes per unit of the source's y (SVG `c`).
 - `float M22 { get; }`: How much y changes per unit of the source's y (SVG `d`).
+- `float MaxScale { get; }`: The largest factor any length is scaled by (the larger singular value of the linear part): the scale at which something drawn through the map should be rasterised to lose no detail.
 - `float OffsetX { get; }`: The x the source's origin maps to (SVG `e`).
 - `float OffsetY { get; }`: The y the source's origin maps to (SVG `f`).
+- `static AffineTransform Identity { get; }`: The map that leaves every point where it is.
 
 **Methods**
 
+- `AffineTransform Then(in AffineTransform next)`: The map that applies this one and then `next`.
+- `Point Map(Point p)`: A point mapped.
+- `Point MapVector(Point v)`: A vector mapped: its direction and length, without the offset.
+- `Rect MapBounds(in Rect r)`: The smallest axis-aligned rectangle holding the rectangle mapped.
 - `bool Equals(AffineTransform other)`: (Inherited documentation.)
+- `bool TryInvert(out AffineTransform inverse)`: The map that undoes this one, if there is one (`AffineTransform.IsInvertible`).
 - `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
+- `static AffineTransform CreateRotation(float radians, Point centre = default)`: A rotation by `radians`, clockwise on the screen, about a centre (the origin by default).
+- `static AffineTransform CreateRotationDegrees(float degrees, Point centre = default)`: A rotation by `degrees`, clockwise on the screen, about a centre (the origin by default).
+- `static AffineTransform CreateScale(float scale, Point centre = default)`: A uniform scale about a centre (the origin by default).
+- `static AffineTransform CreateScale(float scaleX, float scaleY, Point centre = default)`: A scale of each axis about a centre (the origin by default).
+- `static AffineTransform CreateSkew(float radiansX, float radiansY, Point centre = default)`: A skew: x moves by `tan() · y` and y by `tan() · x`, as CSS's `skew()`, about a centre (the origin by default).
+- `static AffineTransform CreateTranslation(float x, float y)`: A move by `x` and `y`.
 
 **Operators**
 
+- `static AffineTransform operator *(in AffineTransform first, in AffineTransform second)`: The map that applies `first` and then `second`.
 - `static bool operator !=(AffineTransform left, AffineTransform right)`: Whether two transforms differ.
 - `static bool operator ==(AffineTransform left, AffineTransform right)`: Whether two transforms are equal.
 
@@ -245,43 +264,60 @@ None that is public or protected.
 
 `struct ClipRect`
 
-An entry of a scene's clip table. Primitives are confined to the intersection of their own bounds and the clip they reference, and drawn through the entry's `ClipRect.Transform`.
+An entry of a scene's clip table: where the primitives that reference it are drawn (`ClipRect.Transform`), and what confines them (`ClipRect.Bounds`, a shape and the entries it chains to).
 
 **Fields**
 
-- `CornerRadii CornerRadii`: The corner radii of the clip. Zero for a plain rectangle.
-- `DrawTransform Transform`: How the coordinates of the primitives that reference this entry map to the target's pixels. A default value (a zero scale) is the identity: `Scene.AddClip` stores it as one.
-- `Rect Bounds`: The clip rectangle, in device pixels of the target.
+- `CornerRadii CornerRadii`: The corner radii of the shape, in the shape's coordinates. Zero for a plain rectangle.
+- `DrawTransform Frame`: The map from the target's pixels to the coordinates of `ClipRect.Shape`: the identity (and a default value) for a shape in the target's pixels, otherwise the inverse of the transform it was pushed under.
+- `DrawTransform Transform`: How the coordinates of the primitives that reference this entry map to the target's pixels. A default value (all zero) is the identity: `Scene.AddClip` stores it as one.
+- `Rect Bounds`: A box in the target's pixels holding everything the entry lets through: its shape (mapped) and its chain cut by one another. For a clip in the target's frame without a chain, the clip rectangle itself.
+- `Rect Shape`: The clip's rounded rectangle, in the coordinates `ClipRect.Frame` maps to. Empty: `ClipRect.Bounds`.
+- `const int MaxChain = 4`: The longest chain a renderer follows from an entry through `ClipRect.Outer`, the entry included: a constant bound for the loop in every shader. The scene never builds a longer one.
+- `uint Outer`: The index of another entry whose shape confines the primitives too, or zero.
+
+**Properties**
+
+- `bool NeedsShape { get; }`: Whether the entry's shapes must be evaluated at each pixel: its shape is rounded, in another frame than the target's, or chained. Otherwise `ClipRect.Bounds` alone is the clip.
 
 
 ## DrawTransform
 
 `struct DrawTransform : IEquatable<DrawTransform>`
 
-A uniform scale followed by an offset, from the device pixels a primitive was painted in to the pixels of the target it is drawn into: `target = Scale · p + (OffsetX, OffsetY)`. The transform of a subtree whose scale or translation animates, so that what it painted is drawn moved and scaled without being painted again.
+An affine map from the device pixels a primitive was painted in to the pixels of the target it is drawn into: `target = (M11 · x + M21 · y + OffsetX, M12 · x + M22 · y + OffsetY)`, as `Graphics.AffineTransform`. The transform of a subtree shown otherwise than it was painted: turned, skewed, mirrored, or moved and scaled while it animates, so that what it painted is drawn transformed without being painted again.
 
 **Constructors**
 
-- `DrawTransform(float scale, float offsetX, float offsetY)`: Creates a transform.
+- `DrawTransform(float m11, float m12, float m21, float m22, float offsetX, float offsetY)`: Creates a transform from its six coefficients (see `Graphics.AffineTransform`).
+- `DrawTransform(float scale, float offsetX, float offsetY)`: Creates a uniform scale followed by an offset.
+- `DrawTransform(in AffineTransform t)`: Creates the transform of an `Graphics.AffineTransform`.
 
 **Fields**
 
+- `float M11`: How much x changes per unit of the source's x.
+- `float M12`: How much y changes per unit of the source's x.
+- `float M21`: How much x changes per unit of the source's y.
+- `float M22`: How much y changes per unit of the source's y.
 - `float OffsetX`: The horizontal offset, in target pixels.
 - `float OffsetY`: The vertical offset, in target pixels.
-- `float Scale`: The scale, greater than zero.
 
 **Properties**
 
+- `AffineTransform Affine { get; }`: The same map as an `Graphics.AffineTransform`.
 - `bool IsIdentity { get; }`: Whether this is the identity.
+- `bool IsRectilinear { get; }`: Whether the map keeps rectangles axis-aligned (see `AffineTransform.IsRectilinear`).
+- `bool IsScaleTranslate { get; }`: Whether the map is a positive uniform scale followed by an offset, under which a primitive is shaded in the target's pixels with its lengths scaled by `DrawTransform.Scale`.
+- `float Scale { get; }`: The scale lengths are multiplied by: exact for a uniform scale with turns and mirrors; for any other map, the square root of the area factor.
 - `static DrawTransform Identity { get; }`: The identity.
 
 **Methods**
 
 - `DrawTransform After(in DrawTransform inner)`: This transform applied after `inner`.
-- `DrawTransform Inverse()`: The transform that undoes this one.
+- `DrawTransform Inverse()`: The transform that undoes this one; the identity for one that cannot be undone.
 - `Point Map(Point p)`: A point mapped to the target.
-- `Rect Map(in Rect r)`: A rectangle mapped to the target.
-- `Rect Unmap(in Rect r)`: A rectangle of the target mapped back to the primitives' coordinates.
+- `Rect Map(in Rect r)`: The smallest axis-aligned rectangle holding a rectangle mapped to the target; exactly the rectangle mapped when the map keeps rectangles axis-aligned.
+- `Rect Unmap(in Rect r)`: The smallest rectangle of the primitives' coordinates whose map holds a rectangle of the target.
 - `bool Equals(DrawTransform other)`: (Inherited documentation.)
 - `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
@@ -537,7 +573,7 @@ Receives what a window paints as drawing commands grouped by node, instead of a 
 - `void PushClip(Rect bounds, CornerRadii cornerRadii)`: Confines subsequent drawing inside the current node to a rounded rectangle.
 - `void PushClip(in PaintPath path)`: Confines subsequent drawing inside the current node to a vector path.
 - `void PushLayer(in PaintLayer layer)`: Starts an isolated compositing layer.
-- `void PushTransform(in PaintTransform transform)`: Applies a shown translation and scale around a pivot point.
+- `void PushTransform(in PaintTransform transform)`: Applies a shown transform (`PaintTransform.Matrix`, any affine map) to what follows.
 
 
 ## IRenderer
@@ -831,6 +867,8 @@ None that is public or protected.
 - `PaintContext.TransformState PushAlignedVerticalCenter(float logicalHeight, bool subpixel)`: Translates vertically so that `logicalHeight`'s logical centre aligns with the snapped vertical centre of a `PaintContext.SnapRect` of that height at the current origin, and optionally enables subpixel quad emission. Undo with `PaintContext.PopTransform`.
 - `PaintContext.TransformState PushTransform(float translateX, float translateY, float scale, float pivotX, float pivotY, bool subpixel = false)`: Applies a paint-time transform to what follows, for styling: a translation, then a uniform scale about a pivot, both in the current node's logical coordinates. Undo with `PaintContext.PopTransform`. Opacity is not part of it: it is a layer (`PaintContext.PushLayer`).
 - `PaintContext.TransformState PushTransform(float translateX, float translateY, float scale, float pivotX, float pivotY, float shownTranslateX, float shownTranslateY, float shownScale)`: Applies a transform that is painted at one value and shown at another, for a translation or scale that animates: what follows is painted (laid out, snapped, rasterised) with `translateX`, `translateY` and `scale`, as `PaintContext.PushTransform` does, and drawn by the renderer moved and scaled to the shown values. The scene records it as a transform of the next node's range, so that what that range painted replays under any shown value without being painted again. The pivot is in the current node's logical coordinates. Undo with `PaintContext.PopTransform`, after the node's range ends.
+- `PaintContext.TransformState PushTransform(in AffineTransform painted, in AffineTransform shown)`: Applies an affine transform that is painted at one value and shown at another, for a transform that animates: what follows is painted as `PaintContext.PushTransform` paints it under `painted` and drawn by the renderer through `shown`, so that what a node's range painted replays under any shown value without being painted again. Undo with `PaintContext.PopTransform`, after the node's range ends.
+- `PaintContext.TransformState PushTransform(in AffineTransform transform)`: Applies an affine transform to what follows: a point `p` of the current node's logical coordinates is drawn where `transform` maps it. Undo with `PaintContext.PopTransform`.
 - `bool PushClip(IShape shape, Size size, bool rightToLeft = false)`: Confines what follows to a resolved `Fuju.IShape` for `size`, intersected with the current clip.
 - `bool PushClip(PathBuilder path, Point origin = default, float scale = 1f)`: Confines what follows to what a `Fuju.PathBuilder` holds now, intersected with the current clip, without creating a `Fuju.VectorPath`: for a clip path rebuilt every frame.
 - `bool PushClip(PathBuilder path, Point origin, float scale, bool snap)`: Confines what follows to what a `Fuju.PathBuilder` holds now, optionally snapping its origin to a whole device pixel.
@@ -962,17 +1000,16 @@ Vector geometry and placement passed to `IPaintSink.DrawPath`.
 
 `readonly struct PaintTransform : IEquatable<PaintTransform>`
 
-A shown translation and scale transform passed to `IPaintSink.PushTransform`.
+A shown transform passed to `IPaintSink.PushTransform`: an affine map of the logical coordinates relative to the enclosing node (those every command inside it uses), applied to what the commands up to the matching `IPaintSink.PopTransform` draw.
 
 **Constructors**
 
-- `PaintTransform(Point translation, float scale, Point pivot)`: Creates a paint transform.
+- `PaintTransform(AffineTransform matrix)`: Creates a paint transform from its map.
+- `PaintTransform(Point translation, float scale, Point pivot)`: Creates the paint transform of a translation and a uniform scale about a pivot: a point `p` is shown at `pivot + scale · (p − pivot) + translation`.
 
 **Properties**
 
-- `Point Pivot { get; }`: The pivot point the scale is applied about, relative to the enclosing node in logical pixels.
-- `Point Translation { get; }`: The translation in logical pixels.
-- `float Scale { get; }`: The uniform scale factor.
+- `AffineTransform Matrix { get; }`: The map, in logical pixels relative to the enclosing node.
 
 **Methods**
 

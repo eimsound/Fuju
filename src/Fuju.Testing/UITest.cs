@@ -652,6 +652,7 @@ public sealed partial class UITest : IDisposable
         WindowHost host = HostOf(node) ?? throw new UITestException("The node is in none of the window's trees, overlays or popups.");
         var window = (TestWindow)host.Window;
         _pointerWindow = window;
+        FinishMoving(node);
         if (TryReach(host, window, node, out Point point, out Node? hit))
             return point;
 
@@ -701,6 +702,17 @@ public sealed partial class UITest : IDisposable
     }
 
     /// <summary>Moves time on while a scrolling container around a node glides, so the node is where the scroll ends.</summary>
+    /// <summary>
+    /// A person waits for a node moving into place (a popup's entrance, a scale while pressed) to settle before pointing at
+    /// it, as it is hit where it is drawn: runs frames until the transforms of the node and its ancestors end their
+    /// transitions.
+    /// </summary>
+    private void FinishMoving(Node node)
+    {
+        for (int frames = 0; frames < 1000 && node.BoundsInWindow != node.SettledBoundsInWindow; frames++)
+            AdvanceTime(_options.FrameInterval);
+    }
+
     private void FinishScrolling(Node node)
     {
         for (int frames = 0; frames < 1000; frames++)

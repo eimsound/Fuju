@@ -225,11 +225,13 @@ None that is public or protected.
 - `KeyEventKind Kind { get; }`: Whether the key went down (or repeats) or up.
 - `KeyModifiers Modifiers { get; }`: The modifiers held.
 - `Node? Target { get; }`: The node the event was sent to: the focused node, or `null` when nothing has focus.
+- `TextEditingConvention EditingConvention { get; }`: The text editing conventions of the window the press arrived in (`WindowHost.EditingConvention`).
 - `bool Handled { get; set; }`: Set it to stop the event: no further handler, behaviour or shortcut sees it, and the platform does not turn the key press into text.
 - `bool IsRepeat { get; }`: Whether this is an automatic repeat.
 
 **Methods**
 
+- `bool InterpretEditingKey()`: Has the platform decide what this press does as a text editing key, and has the focused node that takes text (an `Input.ITextInputTarget`) carry it out, here, at the calling handler's place in the press's route. A node that edits text calls it from its key handler, after its own keys, so that the application's handlers before it come first and an unhandled press goes on up the tree.
 - `bool Matches(KeyChord chord)`: Whether this press triggers a chord, with `KeyModifiers.Primary` resolved for this platform.
 
 

@@ -99,6 +99,39 @@ public sealed class KeyedTabViewTests
         Assert.AreEqual(1, m.Selected.Value, "a drag does not change the selection");
     }
 
+    [TestMethod]
+    public void ADraggedTabIsHitWhereItIsDrawnAndKeepsThePointItWasGrabbedAtUnderThePointer()
+    {
+        var m = new Model();
+        using Harness ui = Open(m, out KeyedTabViewNode<Doc, int> tabs);
+        Node dragged = tabs.Headers[0];
+        Point from = UITest.CenterOf(dragged);
+        Point grabbed = dragged.PointFromWindow(from);
+        Point to = UITest.CenterOf(tabs.Headers[2]);
+        float slot = tabs.Headers[1].BoundsInWindow.X;
+        ui.Window.DragThreshold = 6;
+        ui.Window.Move(from.X, from.Y);
+        ui.Window.Down(from.X, from.Y);
+        for (float x = from.X + 13; x < to.X; x += 17)
+        {
+            ui.Window.Move(x, from.Y);
+            ui.Settle();
+            // Moved with the pointer: hit under it, which stays at the point it was grabbed at (the capture's coordinates).
+            Assert.IsTrue(dragged.IsAncestorOrSelf(ui.Host.HitTest(new Point(x, from.Y))), "the dragged tab under the pointer at " + x);
+            Assert.AreEqual(grabbed.X, dragged.PointFromWindow(new Point(x, from.Y)).X, 0.01f, "at " + x);
+        }
+
+        // Past the second tab's middle, the second tab moves into the first one's slot, and is hit there.
+        Assert.AreEqual(dragged.BoundsInWindow.Width, slot - tabs.Headers[1].BoundsInWindow.X, 0.01f);
+        Point neighbour = UITest.CenterOf(tabs.Headers[1]);
+        Assert.IsTrue(tabs.Headers[1].IsAncestorOrSelf(ui.Host.HitTest(new Point(neighbour.X - 20, neighbour.Y))), "the displaced tab where it is drawn");
+
+        ui.Window.Move(to.X, to.Y);
+        ui.Window.Up(to.X, to.Y);
+        ui.Pump();
+        CollectionAssert.AreEqual(new[] { "Two", "Three", "One" }, Names(tabs));
+    }
+
     private static void CloseSelected(UITest ui)
     {
         ui.Click(ui.FindByText(ui.Find<StringTabs>().Selected));

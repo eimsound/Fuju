@@ -557,7 +557,7 @@ How a `Testing.UITest` or `Testing.TestPlatform` sets up its platform and window
 - `Func<IRenderer>? CreateRenderer { get; init; }`: Creates the renderer that draws captures, once per window; by default a `Testing.SoftwareRenderer`, which works on any machine. Pass a platform's offscreen renderer (`MetalRenderer.CreateOffscreen`, `D3D11Renderer.CreateOffscreen`) to capture what that GPU renderer draws.
 - `IImageDecoder? ImageDecoder { get; init; }`: The image decoder the platform offers (`IPlatform.ImageDecoder`): none by default, so images load only through decoders the code under test brings. Pass a platform's to decode real files.
 - `ITextSystem? TextSystem { get; init; }`: The text system; by default a new `Testing.TestTextSystem`, whose metrics are the same everywhere. Pass a platform's (`new CoreTextSystem()`, `new DirectWriteTextSystem()`) to lay out and draw real text; it stays the caller's to dispose.
-- `KeyModifiers PrimaryModifier { get; init; }`: The modifier of standard shortcuts (`Ctrl` by default; `Meta` to test as on macOS).
+- `KeyModifiers PrimaryModifier { get; init; }`: The modifier of standard shortcuts, which also decides the text editing conventions (`Editing.TextEditingConvention`): `Ctrl` by default, for Windows' (which Linux, Android and the web elsewhere share); `Meta` for Apple's. With `TestOptions.InterpretsKeys` as well, the windows behave as on macOS; without it, as on iOS with a hardware keyboard or in a browser on an Apple system.
 - `ManualTimeProvider? Time { get; init; }`: The clock that `UITest.Time` returns and the test moves with the frames: create it first when code made before the test exists takes a `System.TimeProvider` (an application's constructor, say), and give it to both: `var time = new ManualTimeProvider(); UITest.Run(new ClockApp(time), ..., new TestOptions { Time = time })`. A new clock by default. `UITest.Mount` does this for a mounted component.
 - `MaterialSupport MaterialSupport { get; init; }`: How much of a system material the platform's windows draw behind popups (`IPlatformWindow.GetMaterialSupport`): `MaterialSupport.None` by default, so popups paint their solid fallback colour; see `UITest.MaterialSupport`.
 - `SystemAppearance Appearance { get; init; }`: The system appearance the platform reports at start (light by default); see `UITest.Appearance`.
@@ -565,6 +565,7 @@ How a `Testing.UITest` or `Testing.TestPlatform` sets up its platform and window
 - `TimeSpan Timeout { get; init; }`: How long `UITest.RunUntilIdle` and `UITest.RunUntil` wait for work on other threads before they fail; 10 seconds by default. Only a broken test reaches it.
 - `bool DragGesture { get; init; }`: Whether drags start with the system's own gesture, as iOS's long press starts them, instead of when a press moves past the drag threshold (`IPlatformDragDrop.EnableDragGesture`); `false` by default. `TestWindow.RecogniseDragGesture` plays the gesture.
 - `bool HasWindowButtons { get; init; }`: Whether the platform's windows have buttons (`IPlatform.HasWindowButtons`): `true` by default, as on a desktop system; `false` to test as on Android and iOS.
+- `bool InterpretsKeys { get; init; }`: Whether the windows interpret key presses themselves, as macOS's do (`IPlatformWindow.InterpretKey`): a press that a text editing node interprets (`KeyEventArgs.InterpretEditingKey`) becomes the commands of AppKit's standard key bindings, sent through `IWindowEvents.OnTextCommand`, so that `Home` and `End` scroll and `Ctrl`+`T` transposes. `false` by default: the core's tables decide. Set it with `TestOptions.PrimaryModifier``Meta` to test as on macOS.
 - `bool NativeTextFields { get; init; }`: Whether sink-backed windows and popups provide `Testing.TestNativeTextField` instances through `Platform.IPlatformNativeTextFields`; `false` by default.
 - `bool PaintsIntoSink { get; init; }`: Whether the test platform's windows paint into a `Testing.RecordingPaintSink` instead of a `Testing.TestRenderer`; `false` by default.
 - `bool SupportsMultipleWindows { get; init; }`: Whether the application may have more than its main window (`IPlatform.SupportsMultipleWindows`): `true` by default, as on a desktop system; `false` to test as on an iPhone or an Android phone.
@@ -602,6 +603,7 @@ A platform without an operating system: windows are `Testing.TestWindow`s that a
 - `bool CanOpenUris { get; set; }`: (Inherited documentation.)
 - `bool HasDock { get; }`: (Inherited documentation.)
 - `bool HasWindowButtons { get; }`: (Inherited documentation.)
+- `bool InterpretsKeys { get; set; }`: Whether the windows interpret key presses as macOS's do (`TestOptions.InterpretsKeys`); a test may change it.
 - `bool ObservesOpenRequests { get; }`: Whether the core is routing the system's requests to open files to the application (it has started).
 - `bool ObservesQuitRequests { get; }`: Whether the core is routing the system's quit requests to the application (a window that asks before closing is open).
 - `bool ObservesReopenRequests { get; }`: Whether the core is routing the system's requests to show the application to its hidden windows (a window has been hidden).
@@ -774,6 +776,7 @@ A text system with fixed metrics and no fonts, the same on every machine: every 
 **Properties**
 
 - `(int Width, int Height)? GlyphSizeOverride { get; set; }`: Overrides the rasterised glyph size, in device pixels, when set.
+- `List<FontDescriptor>? Descriptors { get; set; }`: The descriptions resolved, in order, when set to a list.
 - `List<FontFaceInfo> AddedFaces { get; }`: The faces of the fonts the application loaded (`FontFamily.FromBytes`), in order.
 - `List<ShapingRun>? Runs { get; set; }`: The runs shaped, in order, when set to a list.
 - `bool ColorGlyphs { get; set; }`: Whether emoji are colour glyphs (default false). When set, an emoji sequence (a pictograph in emoji presentation, with its variation selector, skin tone modifiers, tags and zero-width-joined pictographs; a pair of regional indicators; a keycap) is one glyph of `TestTextSystem.ColorFont`, as wide as the font size, whose index is a hash of the sequence. It rasterises as a colour glyph (`GlyphBitmap.ColorGlyph`): a box as wide as the font size and as tall as the ascent, its top half and bottom half in two colours chosen by the glyph index, its edge pixels half transparent; a keycap's centre is in the foreground colour (`ColorGlyphBitmap.UsesForeground`). A pictograph followed by U+FE0E, or one whose default presentation is text with nothing after it, stays text.
@@ -879,6 +882,7 @@ None that is public or protected.
 - `bool Frame()`: Delivers the pending frame, if there is one, as the next display refresh: `TestWindow.FrameInterval` after the last. Returns whether one was delivered (time does not move otherwise).
 - `bool Frame(TimeSpan advance)`: Moves `TestWindow.Now` forward and delivers the pending frame, if there is one.
 - `bool FrameAtSameTime()`: Delivers the pending frame, if there is one, at the time of the last, so that running animations do not advance: for comparing a frame with a full repaint of the same state.
+- `bool InterpretKey()`: (Inherited documentation.)
 - `bool Key(in KeyEvent keyEvent)`: Delivers a key event; returns whether the core handled it.
 - `bool KeyDown(Key key, KeyModifiers modifiers = KeyModifiers.None, bool repeat = false)`: Presses a key; returns whether the core handled it.
 - `bool KeyUp(Key key, KeyModifiers modifiers = KeyModifiers.None)`: Releases a key; returns whether the core handled it.

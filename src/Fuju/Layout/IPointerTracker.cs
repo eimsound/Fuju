@@ -78,11 +78,10 @@ internal static class PointerTracking
         return null;
     }
 
-    /// <summary>A point in logical window coordinates relative to a node's top-left corner, as of the last layout.</summary>
-    public static Point ToLocal(Node node, Point window)
-    {
-        Point p = node.Parent is { } parent ? ToLocal(parent, window) : window;
-        float s = Node.ScaleInParent(node);
-        return new Point((p.X - node.Position.X) / s, (p.Y - node.Position.Y) / s);
-    }
+    /// <summary>
+    /// A point in logical window coordinates in a node's own coordinates (relative to its top-left corner, before its
+    /// transform), as of the last layout: through the transforms of the node and its ancestors as they are shown, as hit
+    /// testing takes it.
+    /// </summary>
+    public static Point ToLocal(Node node, Point window) => node.PointFromWindow(window);
 }

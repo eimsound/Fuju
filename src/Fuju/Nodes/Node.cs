@@ -1293,7 +1293,8 @@ public abstract partial class Node : Observable
 
     /// <summary>
     /// Finds the deepest node under a point given in the parent's coordinates, searching children in
-    /// reverse paint order and honouring visibility and clips.
+    /// reverse paint order and honouring visibility, clips and transforms as they are shown: a node is hit where it is
+    /// drawn, and one its transform flattens is not hit.
     /// </summary>
     internal Node? HitTest(float x, float y)
     {
@@ -1302,6 +1303,14 @@ public abstract partial class Node : Observable
 
         float lx = x - _position.X;
         float ly = y - _position.Y;
+        if (_extras?.Style is { Current.HasTransform: true } style)
+        {
+            if (!style.Current.MapIn(_size, keepZeroScale: true).TryInvert(out AffineTransform inverse))
+                return null;
+            Point local = inverse.Map(new Point(lx, ly));
+            (lx, ly) = (local.X, local.Y);
+        }
+
         bool inside = lx >= 0 && ly >= 0 && lx < _size.Width && ly < _size.Height;
         if (!inside && (_extras?.ClipsContent ?? false))
             return null;

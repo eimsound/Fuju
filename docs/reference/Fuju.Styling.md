@@ -97,25 +97,33 @@ A set of visual properties, each a value or a theme token, with optional state l
 - `Style FocusVisual(float horizontal, float vertical)`: Draws Fluent's focus visual with a control's own `FocusVisualMargin`: it starts `horizontal` outside the bounds at the sides and `vertical` above and below (WinUI's `FocusVisualMargin="-7,-3,-7,-3"` is 7 and 3).
 - `Style Focused(Action<Style> layer)`: Overrides paint properties while the node has focus. Takes precedence over hover and pressed.
 - `Style Font(FontFamily family)`: Sets the font family list, inherited by text in the subtree.
+- `Style FontFeatures(FontFeatures features)`: Sets OpenType feature settings, such as `FontFeatures.TabularFigures`, inherited by text in the subtree and combined per feature with those its ancestors set: the nearer setting of a feature wins.
 - `Style FontSize(float size)`: Sets the font size in logical pixels, inherited by text in the subtree.
+- `Style FontVariations(FontVariations variations)`: Sets variable font axis settings, such as `FontVariations.Width(85)`, inherited by text in the subtree and combined per axis with those its ancestors set: the nearer setting of an axis wins.
 - `Style FontWeight(int weight)`: Sets the font weight (100 to 900), inherited by text in the subtree.
 - `Style Foreground(Color color)`: Sets the foreground colour: the colour of text in this node and its descendants that set none.
 - `Style Foreground(ColorToken token)`: Sets the foreground colour to a theme token.
 - `Style Hover(Action<Style> layer)`: Overrides paint properties while the pointer is over the node.
 - `Style Italic(bool italic = true)`: Sets whether text in the subtree is italic.
 - `Style Language(string? language)`: Sets the language of the text in the subtree, as a BCP 47 tag (`"ja"`, `"zh-Hans"`, `"en-GB"`); `null` means the language of the window (`Window.Language`). See `Modifiers.Language`.
+- `Style LetterSpacing(float em)`: Sets the space added after each character, in ems (fractions of the font size: 0.05 adds a twentieth of it), inherited by text in the subtree; negative tightens.
 - `Style LineHeight(float height)`: Sets the line height in logical pixels, inherited; `Single.NaN` for the font's own.
 - `Style Opacity(float opacity)`: Sets the opacity of the node and its subtree as one group, from 0 to 1: below one, the subtree is composited through an offscreen layer (see `Node.GroupOpacity`).
+- `Style OpticalSizing(OpticalSizing sizing)`: Sets whether a variable font's optical size follows the font size, inherited by text in the subtree.
 - `Style Padding(Insets padding)`: Sets the padding the node gets when the style is applied to it, in direction-relative terms (start and end follow the layout direction). A fixed value: padding belongs to layout.
 - `Style Pressed(Action<Style> layer)`: Overrides paint properties while the node is pressed. Takes precedence over hover.
 - `Style Ring(Color color, float width = 2f, float offset = 1f)`: Draws a ring around the outside of the node, above its content, such as a focus ring. It takes no layout space and follows the node's corner radii.
-- `Style Scale(float scale)`: Scales the node and its subtree about its centre when painting, without layout; hit testing ignores it.
+- `Style Rotate(float degrees)`: Turns the node and its subtree about its transform origin by an angle in degrees, clockwise on screen, without layout: where it is drawn, hit and reported to accessibility. A transition turns it through the angles between, so that 0 to 360 is a whole turn.
+- `Style Scale(float scale)`: Scales the node and its subtree about its transform origin (its centre unless `Style.TransformOrigin` says otherwise), without layout: where it is drawn, hit and reported to accessibility.
+- `Style Scale(float x, float y)`: Scales the node and its subtree on each axis about its transform origin, without layout; a negative scale mirrors it. See `Style.Scale`.
 - `Style Shadow(Elevation elevation)`: Casts explicit shadows.
 - `Style TextStyle(TextStyleToken token)`: Sets an entry of the theme's type ramp, inherited, such as `FluentTextStyles.Body`.
+- `Style Transform(in AffineTransform matrix)`: Maps the node and its subtree by an affine matrix, after its scale and turn, about its transform origin, without layout: a skew, or a map given whole. A transition moves each of its six numbers on its own.
+- `Style TransformOrigin(float x, float y)`: The point the node scales and turns about, as a fraction of its box: (0, 0) its top-left corner, (0.5, 0.5) its centre, the default. Physical, as the translation is.
 - `Style Transition(StyleProperties properties, Motion motion)`: Animates changes of some properties over a duration and curve, including those caused by state changes.
 - `Style Transition(StyleProperties properties, MotionToken motion)`: Animates changes of some properties with a theme motion, such as `ThemeMotion.StateChange`.
 - `Style Transition(StyleProperties properties, Spring spring)`: Animates changes of some properties on a spring.
-- `Style Translate(float x, float y)`: Moves the node and its subtree when painting, without layout; hit testing ignores it. The offset is physical: a positive x moves right in right-to-left layout too.
+- `Style Translate(float x, float y)`: Moves the node and its subtree, without layout: where it is drawn, hit and reported to accessibility. The offset is physical: a positive x moves right in right-to-left layout too.
 - `void Freeze()`: Freezes the style, as its first use by a node does: from then on it can be shared and not changed. A style built once in a static property is frozen there, so that a mistake shows at once.
 
 
@@ -134,22 +142,29 @@ The properties a `Styling.Style` can set, as flags: for transitions and for stat
 - `Colors = 19`: The colours: background, border and foreground.
 - `CornerRadii = 8`: The corner radii.
 - `FontFamily = 65536`: The font family, inherited. Changes layout.
+- `FontFeatures = 8388608`: OpenType feature settings, inherited and combined per feature. Changes layout.
 - `FontSize = 131072`: The font size, inherited. Changes layout.
+- `FontVariations = 16777216`: Variable font axis settings, inherited and combined per axis. Changes layout.
 - `FontWeight = 262144`: The font weight, inherited. Changes layout.
 - `Foreground = 16`: The foreground (text) colour, inherited by descendants.
 - `Italic = 524288`: Italic or not, inherited. Changes layout.
 - `Language = 4194304`: The language of the text (a BCP 47 tag), inherited. Changes layout: it steers font fallback and shaping.
+- `LetterSpacing = 33554432`: The letter spacing, inherited. Changes layout.
 - `LineHeight = 1048576`: The line height, inherited. Changes layout.
+- `Matrix = 4096`: An affine map of the node and its subtree, after its scale and turn, about its transform origin; applied when painting and hit testing.
 - `None = 0`: None.
 - `Opacity = 32`: The opacity of the node and its subtree.
+- `OpticalSizing = 67108864`: Whether a variable font's optical size follows the font size, inherited. Changes layout.
 - `Paint = 65535`: Every property that only changes how a node is painted; these are the ones state styles may set.
 - `Ring = 256`: The ring drawn around the node, such as the focus visual.
-- `Scale = 128`: The scale of the node and its subtree about its centre, applied when painting.
+- `Rotation = 2048`: The turn of the node and its subtree about its transform origin, applied when painting and hit testing.
+- `Scale = 128`: The scale of the node and its subtree on each axis about its transform origin, applied when painting and hit testing.
 - `Shadow = 512`: The shadow.
-- `Text = 8323072`: The inherited text properties that change layout.
+- `Text = 134152192`: The inherited text properties that change layout.
 - `TextStyle = 2097152`: A text style token (family, size, line height and weight at once), inherited. Changes layout.
-- `Transform = 192`: Translation and scale.
-- `Translation = 64`: The translation of the node and its subtree, applied when painting.
+- `Transform = 14528`: Everything that transforms the node: translation, scale, turn, matrix and transform origin.
+- `TransformOrigin = 8192`: The point the node scales and turns about, as a fraction of its box.
+- `Translation = 64`: The translation of the node and its subtree, applied when painting and hit testing.
 
 
 ## TableViewStyles

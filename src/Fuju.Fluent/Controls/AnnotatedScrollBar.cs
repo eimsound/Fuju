@@ -561,7 +561,7 @@ public sealed class AnnotatedScrollBarNode : Layout, ISemanticBehaviour
     {
         if (!IsEffectivelyEnabled)
             return;
-        float localY = e.WindowPosition.Y - _track.BoundsInWindow.Y;
+        float localY = _track.PointFromWindow(e.WindowPosition).Y;
         float max = MathF.Max(0f, _cachedMaxOffset);
 
         switch (e.Phase)

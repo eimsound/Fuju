@@ -270,7 +270,7 @@ public sealed class ScrollViewNode : Scroller, IPinchTarget
     private void Reveal(Node descendant, ScrollAlignment alignment, bool rtl)
     {
         // The descendant's rectangle in the content's coordinates, scaled and made start-relative horizontally.
-        Rect bounds = descendant == _content ? new Rect(0, 0, _content.Size.Width, _content.Size.Height) : descendant.BoundsIn(_content);
+        Rect bounds = descendant == _content ? new Rect(0, 0, _content.Size.Width, _content.Size.Height) : descendant.SettledBoundsIn(_content);
         float zoom = _zoomFactor;
         float sx = bounds.X * zoom;
         float sy = bounds.Y * zoom;

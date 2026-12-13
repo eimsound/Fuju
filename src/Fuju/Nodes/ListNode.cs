@@ -729,7 +729,7 @@ public abstract partial class ListNode : Scroller
             return;
         }
 
-        Rect bounds = descendant.BoundsIn(child);
+        Rect bounds = descendant.SettledBoundsIn(child);
         float start = _vertical ? bounds.Y : (IsRightToLeft ? child.Size.Width - bounds.Right : bounds.X);
         Reveal(item.Index, alignment, start, _vertical ? bounds.Height : bounds.Width);
     }

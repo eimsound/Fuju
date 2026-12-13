@@ -303,7 +303,7 @@ public sealed partial class PopupNode : Node
     {
         if (Options.AnchorRect is not null)
             return _anchorRect;
-        return AnchorNode() is { } anchor ? anchor.BoundsInWindow : default;
+        return AnchorNode() is { } anchor ? anchor.SettledBoundsInWindow : default; // Where it settles, not part of the way.
     }
 
     /// <summary>The direction start and end follow: the anchor's.</summary>
