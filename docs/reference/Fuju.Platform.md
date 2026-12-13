@@ -51,6 +51,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`MaterialSupport`](#materialsupport) | How much of a material a platform draws; what the core paints over it depends on it. |
 | [`NativeTextFieldState`](#nativetextfieldstate) | Snapshot of styling and configuration properties for an `Platform.IPlatformNativeTextField`. |
 | [`OpenRequestQueue`](#openrequestqueue) | Holds a platform's open requests (`Platform.IPlatformOpenRequests`) until the core observes them, and delivers them in order. UI thread only. |
+| [`PinchEvent`](#pinchevent) | A trackpad's pinch, as the system recognises it (macOS' magnify gesture, a pinch on an iPad's trackpad, Wayland's pointer gestures). A touch screen's fingers are not reported this way: they arrive as pointer events, and the core recognises their pinch itself. |
 | [`PlatformEntryAttribute`](#platformentryattribute) | Declares, on a platform's assembly, the platform an application's `[Main]` entry point starts when the application is built for `PlatformEntryAttribute.Platform` and references the assembly. |
 | [`PlatformEntryKind`](#platformentrykind) | How a platform's host starts an application: the shape of the entry point `[Main]` generates for it. |
 | [`PointerButton`](#pointerbutton) | A pointer button. |
@@ -71,6 +72,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`TextInputContent`](#textinputcontent) | The text of the element that takes text, as an input method sees it: its length, the selection, the composition and a version that changes with every edit. The characters themselves are read when the input method asks, through `IWindowEvents.ReadText`; changes the input method makes come back through `IWindowEvents.OnTextReplace` and `IWindowEvents.OnTextSelect`. |
 | [`TextInputPurpose`](#textinputpurpose) | What kind of text the focused element takes, for on-screen keyboards and input methods to adapt to. |
 | [`TextInputState`](#textinputstate) | What the core tells a window about text input: whether the focused element takes text and, if so, where its caret is, so that the platform can enable its input method, show an on-screen keyboard and place an input method's candidate window next to the caret, and what of its text the input method may see (`TextInputState.Content`). |
+| [`TouchOverscroll`](#touchoverscroll) | What a scrolling container shows when a finger drags or flings its content past an edge. |
 | [`WindowFeature`](#windowfeature) | A window feature that `Platform.WindowOptions` asks a platform for; see `WindowOptions.ApplyFeatures`. |
 | [`WindowOptions`](#windowoptions) | What an application asks for when it opens a window. |
 
@@ -357,6 +359,7 @@ The operating system as the core sees it.
 - `KeyModifiers PrimaryModifier { get; }`: The modifier this system's own shortcuts use, which `KeyModifiers.Primary` stands for in shortcut chords: `KeyModifiers.Meta` (`Command`) on Apple systems, `KeyModifiers.Control` elsewhere. The default is `KeyModifiers.Control`.
 - `ScrollProfile WheelScrollProfile { get; }`: The platform's smooth-scrolling profile for discrete mouse-wheel notches; continuous trackpad deltas apply directly with the system's own momentum. The default is `ScrollProfile.Default`.
 - `SystemAppearance Appearance { get; }`: The user's appearance settings now: light or dark, high contrast, accent colour, reduced motion. The default, for platforms that report nothing, is a light appearance with no accent colour.
+- `TouchOverscroll TouchOverscroll { get; }`: What a scrolling container shows when a finger drags or flings its content past an edge: nothing, the default, or the bounce of iOS (`TouchOverscroll.Bounce`). Only content that overflows its container along the drag bounces.
 - `bool HasDock { get; }`: Whether the system has a Dock in which an application may be shown or not (macOS); see `IPlatform.SetShowsInDock`. The default is `false`.
 - `bool HasWindowButtons { get; }`: Whether windows have buttons (close, minimise, maximise): `true`, the default, on desktop systems; `false` on Android and iOS, where the system sizes, places and closes windows. Without them, `AppWindow.SystemDrawsWindowButtons` is `true`, so that a custom title bar draws none.
 - `bool HasWindows { get; }`: Whether the application has windows of its own on this platform: `true`, the default, on every system with a screen; `false` on a platform with none, such as a server whose only windows are those other platforms show (`App.OpenMainWindow`). Without them the core never calls `IPlatform.CreateWindow`: when the platform is ready (the callback of `IPlatform.Run`, or `AppSession.OpenMainWindow`) it starts the application without a main window, calling `App.OnStarted` outside every window, and the application runs until it quits (`App.Quit`, then `IPlatform.Quit`) or the loop ends; windows on other platforms coming and going never end it. Work the application's state has outside every window runs through `IPlatform.Post`, one post at a time. `IPlatform.RunsWithoutWindows` is not read then.
@@ -740,6 +743,7 @@ The callbacks through which a platform drives a window. The core implements this
 - `void OnFrame(TimeSpan timestamp)`: A frame was requested and the display is ready for it.
 - `void OnMaterialSupportChanged()`: `IPlatformWindow.GetMaterialSupport` may have changed: the user turned transparency effects off or on, or the compositor started or stopped offering a blur. The core asks again and repaints what the answer changes.
 - `void OnMoved()`: The window moved; `IPlatformWindow.Position` says where to, for a receiver that wants to know.
+- `void OnPinch(in PinchEvent pinchEvent)`: A trackpad pinched over the window, as the system recognised it. A platform whose system reports a trackpad's pinch only as `Ctrl` with the wheel (Windows) sends that as a scroll instead.
 - `void OnPlacementChanged()`: For a popup: the platform placed it again by itself (an adjustment after the screen changed, or a compositor's answer that arrives later, as Wayland's `configure` does), and `IPlatformPopup.Placement` changed. After `IPlatformPopup.Place` or creation the core reads the placement itself; a change of size comes through `IWindowEvents.OnResize` as well.
 - `void OnPointer(in PointerEvent pointerEvent)`: A pointer event occurred.
 - `void OnRendererReset()`: The window's renderer started again: it lost its device (a driver update or reset, a GPU removed or switched) and moved to a new one, or the system discarded its textures' contents. Every `Graphics.TextureId` the renderer handed out still exists, with its size and format, but its contents are undefined; the core uploads again what it draws (the glyph atlas rasterises its glyphs and colour paths again as they are drawn, the image atlas writes its bitmaps again from their pixels) and paints the next frame afresh. The frame being rendered when the loss was found may be dropped. Called on the UI thread, possibly from inside `IRenderer.Render`.
@@ -1075,6 +1079,34 @@ Holds a platform's open requests (`Platform.IPlatformOpenRequests`) until the co
 - `void Observe(Action<StorageItem[]>? requested)`: Sets the callback; what arrived before it is delivered to it now, in order. See `IPlatformOpenRequests.ObserveOpenRequests`.
 
 
+## PinchEvent
+
+`readonly struct PinchEvent : IEquatable<PinchEvent>`
+
+A trackpad's pinch, as the system recognises it (macOS' magnify gesture, a pinch on an iPad's trackpad, Wayland's pointer gestures). A touch screen's fingers are not reported this way: they arrive as pointer events, and the core recognises their pinch itself.
+
+**Constructors**
+
+- `PinchEvent(PinchPhase Phase, Point Position, float Scale)`: Creates a pinch event.
+
+**Properties**
+
+- `PinchPhase Phase { get; init; }`: Where the pinch is.
+- `Point Position { get; init; }`: The pointer, in logical pixels relative to the top-left of the window's content.
+- `float Scale { get; init; }`: The magnification since the pinch began: 1 at the start, above 1 as the fingers spread.
+
+**Methods**
+
+- `bool Equals(PinchEvent other)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(PinchEvent left, PinchEvent right)`: Whether two events differ.
+- `static bool operator ==(PinchEvent left, PinchEvent right)`: Whether two events are equal.
+
+
 ## PlatformEntryAttribute
 
 `sealed class PlatformEntryAttribute : Attribute`
@@ -1398,6 +1430,7 @@ The user's appearance settings as the system reports them: light or dark, high c
 - `bool ReducesTransparency { get; init; }`: Whether the user asked for less transparency: Windows' transparency effects off (`EnableTransparency`) or the battery saver on, macOS's "Reduce transparency" (`accessibilityDisplayShouldReduceTransparency`). System materials then show their solid colour; a platform says so through `IPlatformWindow.GetMaterialSupport` as well, so the core needs nothing more, but an application's own translucent surfaces may follow it. `false` where the system reports nothing (Linux).
 - `float TextScale { get; init; }`: How much larger than designed the user wants text, as a factor (1.25: a quarter larger); 0, the default, and 1 both mean as designed. Every font size and absolute line height the core lays text out with is multiplied by it, and nothing else is: padding, icons and control heights stay as they are, so controls that size to their text grow with it. A change lays the window's text out again.
 - `int HoverTimeMilliseconds { get; init; }`: The time, in milliseconds, the pointer must rest before it counts as hovering (Windows' `SPI_GETMOUSEHOVERTIME`); tooltips open after twice this. Zero when the platform does not report it: macOS and Linux have no such setting (none documented in AppKit; GTK's gtk-tooltip-timeout is ignored since 3.10), so there the WinUI default of 400 ms applies.
+- `int LongPressMilliseconds { get; init; }`: How long, in milliseconds, a finger or a pen must stay down, still, to be a long press (a press and hold): the context menu, a tooltip, the lifting of an item to drag. Zero when the platform does not report it, and then 500 ms applies, the delay WinUI waits before a held touch asks for a context menu. Android: the user's touch and hold delay (`ViewConfiguration.getLongPressTimeout`).
 - `int? CaretBlinkMilliseconds { get; init; }`: How long, in milliseconds, the text caret stays on and then off while it blinks; 0 if the user turned blinking off; `null` when the platform does not report it, and then WinUI's default of 500 ms applies. Windows: `GetCaretBlinkTime` unless `SM_CARETBLINKINGENABLED` is off, as WinUI's `CTextBoxHelpers::GetCaretBlinkingPeriod` reads it (0 becomes 500 ms, at most 10 s). Linux (GNOME, through the settings portal): half of `org.gnome.desktop.interface``cursor-blink-time`, which is the whole cycle, or 0 when `cursor-blink` is off. No documented macOS setting was found.
 - `int? MenuShowDelayMilliseconds { get; init; }`: The delay, in milliseconds, before a submenu opens under the pointer and before an open one closes when the pointer rests on another item (Windows' `MenuShowDelay`, `SPI_GETMENUSHOWDELAY`; zero opens at once), or `null` when the platform does not report it: macOS and Linux have no such setting (GTK's `gtk-menu-popup-delay` is deprecated and ignored), so there WinUI's default of 400 ms applies.
 - `string? InterfaceFontFamily { get; init; }`: The family of the interface font the user chose on the desktop (GNOME's `font-name`, KDE's general font), or `null` where the system reports none or its interface font is fixed (Windows, macOS). The platform's text system already resolves a description without a family to it; the core lays text out again when it changes, so that text follows the new font.
@@ -1561,6 +1594,18 @@ What the core tells a window about text input: whether the focused element takes
 
 - `static bool operator !=(TextInputState left, TextInputState right)`: Whether two states differ.
 - `static bool operator ==(TextInputState left, TextInputState right)`: Whether two states are equal.
+
+
+## TouchOverscroll
+
+`enum TouchOverscroll : byte`
+
+What a scrolling container shows when a finger drags or flings its content past an edge.
+
+**Fields**
+
+- `Bounce = 1`: The content follows the finger past the edge, ever more slowly, and springs back when the finger lifts; a fling that reaches the edge carries on past it and springs back. As on iOS.
+- `None = 0`: Nothing: the content stops at the edge. The default, and the desktop systems'.
 
 
 ## WindowFeature

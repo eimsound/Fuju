@@ -2559,7 +2559,6 @@ None that is public or protected.
 **Methods**
 
 - `protected override Size Arrange(LayoutChildren children, Constraints constraints)`: (Inherited documentation.)
-- `protected override void OnUnmount()`: (Inherited documentation.)
 - `void ToggleView(object? group = null)`: Toggles between the zoomed-in and zoomed-out views.
 - `void ZoomIn(object? group = null)`: Switches to the zoomed-in detail view, optionally passing a selected `group` for callers to scroll into view.
 - `void ZoomOut(object? group = null)`: Switches to the zoomed-out group index view, optionally recording the source `group`.

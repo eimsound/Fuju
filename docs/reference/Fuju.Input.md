@@ -13,6 +13,8 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`ITextInputTarget`](#itextinputtarget) | Implemented by a node that takes typed text, such as a text field. While such a node has focus, the window enables the platform's text input, sends it committed text and input-method compositions, and tells the platform where its caret is. |
 | [`KeyChord`](#keychord) | A key combination that triggers a shortcut: modifiers and either a logical key (what the layout produces) or a physical key (where it is). |
 | [`KeyEventArgs`](#keyeventargs) | A key press or release on its way from the focused node up through its ancestors. Set `KeyEventArgs.Handled` to stop it. |
+| [`PinchEventArgs`](#pincheventargs) | A pinch on its way to the node that takes it (`.OnPinch(...)`): two fingers on a touch screen, or a trackpad's pinch where the system reports one. |
+| [`PinchPhase`](#pinchphase) | Where a pinch is. |
 | [`PointerEventArgs`](#pointereventargs) | A pointer press, release or move on its way from the deepest node under the pointer up through its ancestors. Set `PointerEventArgs.Handled` to stop it there. |
 | [`ScrollEventArgs`](#scrolleventargs) | A wheel or trackpad scroll on its way from the node under the pointer up through its ancestors. Set `ScrollEventArgs.Handled` once a node has scrolled. |
 
@@ -24,7 +26,7 @@ How the user asked for a context menu.
 
 **Fields**
 
-- `Hold = 2`: A touch held still: a long press.
+- `Hold = 2`: A touch or a pen held still: a long press.
 - `Keyboard = 1`: The menu key, or `Shift`+`F10`.
 - `Pointer = 0`: The secondary button (or, on Apple systems, the primary button with `Control` held).
 
@@ -231,6 +233,38 @@ None that is public or protected.
 - `bool Matches(KeyChord chord)`: Whether this press triggers a chord, with `KeyModifiers.Primary` resolved for this platform.
 
 
+## PinchEventArgs
+
+`sealed class PinchEventArgs`
+
+A pinch on its way to the node that takes it (`.OnPinch(...)`): two fingers on a touch screen, or a trackpad's pinch where the system reports one.
+
+**Constructors**
+
+None that is public or protected.
+
+**Properties**
+
+- `PinchPhase Phase { get; }`: Whether the pinch started, changed or is over.
+- `Point Centre { get; }`: The point between the fingers (for a trackpad, the pointer) relative to the top-left corner of the node whose handler is running, as of its last layout, in logical pixels. As it moves, two fingers pan.
+- `Point WindowCentre { get; }`: The point between the fingers (for a trackpad, the pointer) in logical window coordinates.
+- `float Scale { get; }`: How far the fingers are apart now over how far they were when the pinch started: above 1 they spread (zoom in), below 1 they came together (zoom out). For a trackpad, the system's magnification since the start, in the same terms.
+
+
+## PinchPhase
+
+`enum PinchPhase : byte`
+
+Where a pinch is.
+
+**Fields**
+
+- `Cancelled = 3`: The system took the fingers away (they became a system gesture): undo what the pinch did, if anything.
+- `Changed = 1`: The fingers moved.
+- `Ended = 2`: A finger lifted, or the trackpad's pinch ended: the last `PinchEventArgs.Scale` stands.
+- `Started = 0`: The second finger landed, or a trackpad's pinch began: `PinchEventArgs.Scale` is 1.
+
+
 ## PointerEventArgs
 
 `sealed class PointerEventArgs`
@@ -249,7 +283,7 @@ None that is public or protected.
 - `Point WindowPosition { get; }`: The pointer in logical window coordinates.
 - `PointerButton Button { get; }`: The button pressed or released; `PointerButton.None` for a move.
 - `PointerEvent Event { get; }`: The event as the platform reported it.
-- `PointerEventKind Kind { get; }`: Whether the pointer was pressed, released or moved.
+- `PointerEventKind Kind { get; }`: Whether the pointer was pressed, released, moved or cancelled.
 - `PointerType PointerType { get; }`: The kind of device.
 - `WindowHost Window { get; }`: The window the event arrived in.
 - `bool Handled { get; set; }`: Set it to stop the event from reaching the ancestors. It does not cancel a click or a drag.

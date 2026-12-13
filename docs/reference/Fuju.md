@@ -981,6 +981,7 @@ The kinds of pointer a drag starts from: `.Draggable(..., pointers: DragPointers
 **Fields**
 
 - `All = 7`: Any pointer.
+- `HeldTouch = 8`: A finger held still for the system's long-press time first, as WinUI's list items and tabs are lifted: a finger that moves at once leaves the scroll views around to pan, and one held still half a second longer asks for the context menu instead. Without `DragPointers.Touch`.
 - `Mouse = 1`: A mouse or a trackpad's click.
 - `Pen = 4`: A pen or stylus.
 - `Touch = 2`: A finger on a touch screen.
@@ -1834,6 +1835,8 @@ Chained modifiers for focus, the keyboard, scrolling and the cursor: each change
 - `static T OnFocusChanged<T>(this T node, Action<bool> handler) where T : Node`: Calls a handler when the node gains (`true`) or loses focus.
 - `static T OnKeyDown<T>(this T node, Action<KeyEventArgs> handler) where T : Node`: Calls a handler for key presses (and repeats) that reach the node: those sent to it while it has focus and those bubbling up from a focused descendant. Set `KeyEventArgs.Handled` to stop the press. Handlers added to one node run in the order they were added, and before the node's own behaviour as a control: on a text area, a handler that takes `Enter` runs before the line break is inserted.
 - `static T OnKeyUp<T>(this T node, Action<KeyEventArgs> handler) where T : Node`: Calls a handler for key releases that reach the node, as `InputModifiers.OnKeyDown` does for presses.
+- `static T OnPinch<T>(this T node, Action<PinchEventArgs> handler) where T : Node`: Calls a handler through a pinch over the node: two fingers on a touch screen, from the moment the second lands until one lifts, or a trackpad's pinch where the system reports one (macOS, iPadOS, Linux on Wayland). The nearest node around both fingers that takes pinches (this modifier, a scroll view that zooms, a semantic zoom) takes the whole pinch: the first finger's press, long press and panning end without a click, and no other node sees the fingers until they lift. Disabled nodes take none.
+- `static T OnPointerCanceled<T>(this T node, Action<PointerEventArgs> handler) where T : Node`: Calls a handler when the system takes a pointer away over the node or a descendant: a finger that became a system gesture (a swipe from the screen's edge, say), a press the window lost. Whatever the pointer began ends without a click or a drop, and nothing it did should stand: put back what a press or a move changed. Routed as `InputModifiers.OnPointerPressed` routes presses, from where the platform last saw the pointer. `PointerEventArgs.Event`'s `PointerId` is zero when every pointer was taken.
 - `static T OnPointerMoved<T>(this T node, Action<PointerEventArgs> handler) where T : Node`: Calls a handler when the pointer moves over the node or a descendant, with or without a button held, routed as `InputModifiers.OnPointerPressed` routes presses. Moves are reported as the system reports them, at most once per event, and only where the pointer is: a move outside the node during a press that began on it is not reported here (`.Draggable(...)` follows a press).
 - `static T OnPointerPressed<T>(this T node, Action<PointerEventArgs> handler) where T : Node`: Calls a handler when a pointer button (any of them) goes down over the node or a descendant. The press goes to the deepest node under the pointer and bubbles to its ancestors until a handler sets `PointerEventArgs.Handled`; disabled nodes are skipped. `PointerEventArgs.ClickCount` counts presses in quick succession by the system's rules.
 - `static T OnPointerReleased<T>(this T node, Action<PointerEventArgs> handler) where T : Node`: Calls a handler when a pointer button goes up over the node or a descendant, routed as `InputModifiers.OnPointerPressed` routes presses (to the node under the pointer at the release, which need not be where the press began).
@@ -3590,7 +3593,7 @@ None that is public or protected.
 
 - `Action<float>? OnZoomChanged { get; set; }`: Called when `ScrollViewNode.ZoomFactor` changes.
 - `Node Content { get; }`: The content being scrolled.
-- `ScrollZoomMode ZoomMode { get; set; }`: Whether interactive wheel and keyboard zooming is enabled.
+- `ScrollZoomMode ZoomMode { get; set; }`: Whether interactive zooming (two fingers, the wheel, the keyboard, a trackpad's pinch) is enabled.
 - `float MaxZoomFactor { get; set; }`: The largest allowed `ScrollViewNode.ZoomFactor`; at least `ScrollViewNode.MinZoomFactor`.
 - `float MinZoomFactor { get; set; }`: The smallest allowed `ScrollViewNode.ZoomFactor`; must be positive.
 - `float ZoomFactor { get; set; }`: The scale factor applied to `ScrollViewNode.Content`, clamped to `ScrollViewNode.MinZoomFactor`..`ScrollViewNode.MaxZoomFactor`; tracked.
@@ -3613,7 +3616,7 @@ Whether a `Fuju.ScrollViewNode` lets the user zoom its content in and out.
 **Fields**
 
 - `Disabled = 0`: Zooming is disabled; content stays at scale 1 (or the explicit `ScrollViewNode.ZoomFactor`).
-- `Enabled = 1`: The user can zoom with `Ctrl`/`Cmd` + scroll wheel and `Ctrl`/`Cmd` + `+`/`-`/`0`.
+- `Enabled = 1`: The user can zoom by pinching with two fingers or on a trackpad, with `Ctrl`/`Cmd` + scroll wheel and `Ctrl`/`Cmd` + `+`/`-`/`0`.
 
 
 ## Scroller
@@ -5472,6 +5475,7 @@ None that is public or protected.
 - `void OnFrame(TimeSpan timestamp)`: (Inherited documentation.)
 - `void OnMaterialSupportChanged()`: (Inherited documentation.)
 - `void OnMoved()`: (Inherited documentation.)
+- `void OnPinch(in PinchEvent pinchEvent)`: (Inherited documentation.)
 - `void OnPlacementChanged()`: (Inherited documentation.)
 - `void OnPointer(in PointerEvent pointerEvent)`: (Inherited documentation.)
 - `void OnRendererReset()`: (Inherited documentation.)

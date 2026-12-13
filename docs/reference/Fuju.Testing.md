@@ -597,6 +597,7 @@ A platform without an operating system: windows are `Testing.TestWindow`s that a
 - `ScrollProfile WheelScrollProfile { get; set; }`: (Inherited documentation.)
 - `SystemAppearance Appearance { get; set; }`: The appearance reported to the core; setting it notifies the core, as a change of the system setting does.
 - `TestClipboard TestClipboard { get; }`: The in-memory clipboard.
+- `TouchOverscroll TouchOverscroll { get; set; }`: (Inherited documentation.)
 - `bool BehavesAsMacOS { get; set; }`: Whether the platform behaves as macOS: the application runs on after its last window closes, and has a Dock (`IPlatform.RunsWithoutWindows`, `IPlatform.HasDock`). `false` by default, as on Windows and Linux.
 - `bool CanOpenUris { get; set; }`: (Inherited documentation.)
 - `bool HasDock { get; }`: (Inherited documentation.)
@@ -900,6 +901,7 @@ None that is public or protected.
 - `void Leave()`: The pointer leaves the window.
 - `void Move(Point point, KeyModifiers modifiers = KeyModifiers.None)`: Moves the pointer to a point in logical window coordinates.
 - `void PerformLongPressFeedback()`: (Inherited documentation.)
+- `void Pinch(in PinchEvent pinchEvent)`: Delivers a trackpad's pinch, as a system that recognises one reports it.
 - `void Pointer(in PointerEvent pointerEvent)`: Delivers a pointer event.
 - `void RecogniseDragGesture(Point point)`: The system recognises its drag gesture during the press at a point, as iOS's long press does, on a platform created with `TestOptions.DragGesture`: the drag source pressed starts its drag.
 - `void RequestClose()`: The user asks to close the window (its close button).
@@ -928,6 +930,10 @@ None that is public or protected.
 - `void ShowSoftKeyboard()`: (Inherited documentation.)
 - `void SimulateRendererReset()`: Simulates a lost device: the renderer's textures lose their contents (`TestRenderer.LoseContents`) and the window reports it (`IWindowEvents.OnRendererReset`), as a platform does after its renderer moved to a new device. The core writes everything it draws again in the next frame.
 - `void SimulateRendererResetAtNextUpload()`: As `TestWindow.SimulateRendererReset`, but at the renderer's next texture upload, in the middle of whatever frame makes it: the rest of that frame draws from textures the core has not written again yet.
+- `void TouchCancel(Point point, uint id = 1)`: The system takes a finger away (it became a system gesture): what it began ends without a tap.
+- `void TouchDown(Point point, uint id = 1, int tapCount = 1)`: A finger lands at a point. Each finger down at the same time has its own `id`, kept until it lifts; `tapCount` is its place in a series of taps, as the platform counts them (2 for the second tap of a double tap).
+- `void TouchMove(Point point, uint id = 1)`: A finger that is down moves to a point.
+- `void TouchUp(Point point, uint id = 1, int tapCount = 1)`: A finger lifts at a point.
 - `void Type(string text)`: Delivers committed text, as typing or an input method does.
 - `void Up(Point point, PointerButton button = PointerButton.Primary, int clickCount = 1, KeyModifiers modifiers = KeyModifiers.None)`: Releases a pointer button at a point.
 - `void UserMoves(Point position)`: The user moves the window.
@@ -1049,6 +1055,8 @@ None that is public or protected.
 - `void Dispose()`: Closes the window (when the test opened it), tears its tree down and lets the next test start.
 - `void DoubleClick(Node node)`: Clicks a node twice in quick succession (click counts 1 and 2).
 - `void DoubleClick(string testId)`: Double-clicks the node with a test identifier, as `UITest.DoubleClick` does.
+- `void DoubleTap(Node node)`: Taps a node twice in quick succession (tap counts 1 and 2), then runs until idle.
+- `void DoubleTap(string testId)`: Double-taps the node with a test identifier, as `UITest.DoubleTap` does.
 - `void Drag(Node from, Node to, int steps = 8)`: Drags from one node's centre to another's.
 - `void Drag(Node from, Point to, int steps = 8)`: Drags from a node's centre to a point in window coordinates: press there, move in `steps` equal steps, release at the end; then runs until idle.
 - `void Expand(Node node)`: Expands a control, as a user does, unless it is expanded already: an expander, a tree item, a combo box.
@@ -1057,6 +1065,10 @@ None that is public or protected.
 - `void Fill(string testId, string text)`: Makes the text field with a test identifier hold exactly `text`, as `UITest.Fill` does.
 - `void Hover(Node node)`: Moves the pointer over a node's centre and runs until idle.
 - `void Hover(string testId)`: Moves the pointer over the node with a test identifier, as `UITest.Hover` does.
+- `void LongPress(Node node)`: Presses and holds a node with a finger: lands on its centre, stays still for the system's long-press time (`SystemAppearance.LongPressMilliseconds`, 500 ms where unreported) and one frame more, as time moves (`UITest.AdvanceTime`), then lifts; runs until idle. What a held finger asks for (a context menu, a tooltip) is shown by the time it lifts.
+- `void LongPress(string testId)`: Presses and holds the node with a test identifier with a finger, as `UITest.LongPress` does.
+- `void Pinch(Node node, float scale, float spread = 100f, int steps = 8)`: Pinches over a node with two fingers: they land on either side of its centre, `spread` logical pixels apart along the horizontal, move in `steps` steps one frame apart until they are `scale` times as far apart (above 1 spreads them, a zoom in; below 1 brings them together, a zoom out), and lift; then runs until idle.
+- `void Pinch(string testId, float scale)`: Pinches over the node with a test identifier, as `UITest.Pinch` does.
 - `void RightClick(Node node)`: Clicks a node with the secondary button.
 - `void RightClick(string testId)`: Clicks the node with a test identifier with the secondary button, as `UITest.RightClick` does.
 - `void RunUntil(Func<bool> condition, TimeSpan? timeout = null)`: Runs as `UITest.RunUntilIdle` does until a condition holds, waiting for work other threads post.
@@ -1067,6 +1079,10 @@ None that is public or protected.
 - `void SetThemeMode(ThemeMode mode)`: Chooses light, dark or the system's choice for the application (`AppTheme.Mode`; restored when the test is disposed), then runs until idle.
 - `void SetValue(Node node, double value)`: Sets a control's number as assistive technology does (its `SetValue` action): a slider, a number box. The control applies its own range and step, so read the result with `Expectation.HasValue`. To drive it as a hand does, `UITest.Drag` a slider or `UITest.Fill` a number box.
 - `void SetValue(string testId, double value)`: Sets the number of the control with a test identifier, as `UITest.SetValue` does.
+- `void Swipe(Node from, float deltaX, float deltaY, int steps = 8)`: Swipes a finger from a node's centre by a distance in logical pixels: lands, moves in `steps` equal steps one frame apart, and lifts at the end; then runs until idle. A swipe over a scrolling container pans it with the finger (a swipe up moves the content up), and one fast enough flings it on afterwards, as time moves (`UITest.RunAnimations` lets it come to rest).
+- `void Swipe(string testId, float deltaX, float deltaY)`: Swipes a finger from the node with a test identifier, as `UITest.Swipe` does.
+- `void Tap(Node node)`: Taps a node with a finger: lands on its centre and lifts there at once, then runs until idle.
+- `void Tap(string testId)`: Taps the node with a test identifier with a finger, as `UITest.Tap` does.
 - `void Type(Node node, string text)`: Clicks a node to focus it, then types text into it.
 - `void Type(string testId, string text)`: Clicks the node with a test identifier, then types text into it, after what it holds, as `UITest.Type` does.
 - `void Type(string text)`: Types text as a keyboard does, then runs until idle: for each character a key press goes to the focused node (with `Shift` for a capital letter), and if nothing handled the press the character arrives as text input, as the system's text handling delivers it. A text field gets the text; a list, tree, menu or combo box that searches by typed characters (type-ahead) gets the presses. Line breaks and other control characters arrive as text only. Typing a whole string at once, as an input method commits it, is `UITest.Commit`.
