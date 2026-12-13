@@ -134,4 +134,14 @@ public interface IPlatformAccessibility : IDisposable
     /// events). Called on the UI thread, after a frame or from an input handler, never during layout or painting.
     /// </summary>
     void TreeChanged();
+
+    /// <summary>
+    /// The application announced a message (<see cref="WindowHost.Announce"/>), whether or not an assistive
+    /// technology is attached; <paramref name="urgency"/> is never <see cref="LiveRegion.Off"/>. A system's platform
+    /// does nothing here: an attached assistive technology gets the message from the tree, as a live status element.
+    /// A test platform records it, so that a test sees every announcement in order.
+    /// </summary>
+    void Announced(string message, LiveRegion urgency)
+    {
+    }
 }

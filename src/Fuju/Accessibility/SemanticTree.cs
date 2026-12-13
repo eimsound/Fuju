@@ -404,6 +404,9 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
     /// <summary>Announces a message through a live region of the window.</summary>
     internal void Announce(string message, LiveRegion urgency)
     {
+        if (urgency == LiveRegion.Off)
+            urgency = LiveRegion.Polite;
+        _platform?.Announced(message, urgency);
         if (!_active || _root is null)
             return;
         // A new element each time, so that the same message is announced again.
@@ -414,7 +417,7 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
         record.Parent = _root;
         record.Properties.Role = SemanticRole.Status;
         record.Properties.Name = message;
-        record.Properties.Live = urgency == LiveRegion.Off ? LiveRegion.Polite : urgency;
+        record.Properties.Live = urgency;
         record.Properties.Flags = SemanticFlags.LiveAtomic;
         _announcer = record;
         MarkPending(record);

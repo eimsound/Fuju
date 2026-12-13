@@ -6,6 +6,7 @@ Generated from Fuju.Testing by `tools/docs/ApiReference.cs`; do not edit. [All n
 |---|---|
 | [`AllocationMeasurement`](#allocationmeasurement) | The bytes measured steps allocated on their thread; see `Allocations.Measure`. |
 | [`Allocations`](#allocations) | Measures the managed bytes code allocates on the calling thread, for a test that checks that a steady frame, an event or a call allocates nothing once warm: `Allocations.AssertNone(16, i => ui.AdvanceTime(frame))`. |
+| [`Announcement`](#announcement) | A message the application announced to assistive technologies, and how urgently. |
 | [`Expectation`](#expectation) | What a test expects of one node: the node with a test identifier (`UITest.Expect`), a node found (`UITest.Expect`) or the text node with a text (`UITest.ExpectText`), in the whole window or within a container (`ui.Within("card").ExpectText("Draft").IsVisible()`): `ui.Expect("welcome").HasText("Welcome, Ada")`, `ui.Expect("agree").IsChecked()`, `ui.Expect("error").IsAbsent()`, `ui.ExpectText("No results").IsAbsent()`. Each member checks once, now, and throws a `Testing.UITestException` that says what was expected, what the node has instead, where the node is and what the window holds. Members return the expectation, so several chain: `ui.Expect("sign-in").IsVisible().IsEnabled().HasText("Sign in")`. |
 | [`Image`](#image) | Pixels captured from a renderer or read from a file: RGBA, 8 bits per channel, rows top to bottom, with premultiplied alpha, as `IRenderer.RenderToPixels` returns them. |
 | [`ImageComparison`](#imagecomparison) | Compares images pixel by pixel with a tolerance per channel, and against reference images stored as PNG files. |
@@ -68,6 +69,34 @@ Measures the managed bytes code allocates on the calling thread, for a test that
 
 - `static AllocationMeasurement Measure(int steps, Action<int> step)`: Warms up and measures the bytes the steps allocate on the calling thread.
 - `static void AssertNone(int steps, Action<int> step, string? what = null)`: Warms up, measures, and throws if a measured step allocated anything.
+
+
+## Announcement
+
+`readonly struct Announcement : IEquatable<Announcement>`
+
+A message the application announced to assistive technologies, and how urgently.
+
+**Constructors**
+
+- `Announcement(string message, LiveRegion urgency)`: An announcement of `message` with `urgency`.
+
+**Properties**
+
+- `LiveRegion Urgency { get; }`: `LiveRegion.Polite` (when the user is idle) or `LiveRegion.Assertive` (at once).
+- `string Message { get; }`: What a screen reader says.
+
+**Methods**
+
+- `bool Equals(Announcement other)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+- `override string ToString()`: The message and its urgency, for a test's failure message: `"Zoom 5" (Polite)`.
+
+**Operators**
+
+- `static bool operator !=(Announcement left, Announcement right)`: Whether two announcements differ.
+- `static bool operator ==(Announcement left, Announcement right)`: Whether two announcements say the same with the same urgency.
 
 
 ## Expectation
@@ -402,12 +431,14 @@ None that is public or protected.
 
 - `AccessibilityTree Tree { get; }`: The window's semantic tree.
 - `Action<AccessibilityTree>? Delivery { get; set; }`: Takes each report in place of acknowledging it: for a test that delivers the changes itself, as an adapter would (through AccessKit's update factory, say).
+- `IReadOnlyList<Announcement> Announcements { get; }`: Every message the application announced, in order, with its urgency: also those made before the tree was first read, and each of several in one frame, of which the tree keeps only the last.
 - `bool IsDisposed { get; }`: Whether the core disconnected it (the window closed).
 - `int ChangedElements { get; }`: How many element changes the reports carried in all.
 - `int Changes { get; }`: How many times the core reported a change (after an activation).
 
 **Methods**
 
+- `void Announced(string message, LiveRegion urgency)`: (Inherited documentation.)
 - `void Dispose()`: (Inherited documentation.)
 - `void TreeChanged()`: (Inherited documentation.)
 
@@ -1023,6 +1054,7 @@ None that is public or protected.
 **Properties**
 
 - `AccessibleElement Accessibility { get; }`: The window's semantic tree as a screen reader sees it, read after running until idle: roles, names, states, values and bounds. The first read builds the tree, as an assistive technology's first question does; from then on it is kept current.
+- `IReadOnlyList<Announcement> Announcements { get; }`: Every message the application announced (`AppWindow.Announce`, `WindowHost.Announce`) since the window opened, in order, with its urgency. The tree (`UITest.Accessibility`) holds only the latest, as a `SemanticRole.Status` element named by it, and only once the tree has been read, as a screen reader hears only what is said while it listens.
 - `LayoutDirection Direction { get; set; }`: The window's layout direction; setting it lays the window out again and runs until idle.
 - `ManualTimeProvider Time { get; }`: A clock for code under test that takes a `System.TimeProvider`; moved together with the frames' time. It is `TestOptions.Time` when the test gave one, so that code made before the test exists (a component that takes its clock in its constructor) can be given the same clock; see `UITest.Mount`.
 - `MaterialSupport MaterialSupport { get; set; }`: How much of a system material the platform draws behind popups (`TestOptions.MaterialSupport`, none by default); setting it tells every window, as turning the system's transparency effects off or on does, and runs until idle.

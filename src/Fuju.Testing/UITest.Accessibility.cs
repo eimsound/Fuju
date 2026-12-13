@@ -21,6 +21,15 @@ public sealed partial class UITest
         }
     }
 
+    /// <summary>
+    /// Every message the application announced (<see cref="AppWindow.Announce"/>, <see cref="WindowHost.Announce"/>) since
+    /// the window opened, in order, with its urgency. The tree (<see cref="Accessibility"/>) holds only the latest, as a
+    /// <see cref="SemanticRole.Status"/> element named by it, and only once the tree has been read, as a screen reader
+    /// hears only what is said while it listens.
+    /// </summary>
+    /// <example><c>Assert.AreEqual(new Announcement("Zoom 5", LiveRegion.Polite), ui.Announcements[^1]);</c></example>
+    public IReadOnlyList<Announcement> Announcements => Window.Accessibility?.Announcements ?? [];
+
     /// <summary>The one accessible element with a role and, if given, a name.</summary>
     /// <exception cref="UITestException">There is no such element, or more than one.</exception>
     public AccessibleElement FindAccessible(SemanticRole role, string? name = null)

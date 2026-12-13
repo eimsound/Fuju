@@ -480,7 +480,7 @@ public sealed class SettingsAccessibilityTests
 ```
 <!-- endsnippet -->
 
-Four things to know when writing such tests:
+Five things to know when writing such tests:
 
 - A label's text is its `Value`, not its `Name`; `FindAccessible(SemanticRole.Label, "Email")` finds nothing.
 - A field named with `.LabelledBy(label)` has the label's text as its `Name`, as the systems resolve the relation
@@ -495,6 +495,11 @@ Four things to know when writing such tests:
   is a `RadioButton` named by its number, a checkable command in a command bar flyout's menu is a
   `MenuItemCheckBox`, and a `ToggleSwitch` is a `Switch` named by its header or `.AccessibleName`, whatever its "On"
   or "Off" text says.
+- `ui.Announcements` lists every message the application announced, in order, with its urgency
+  (`new Announcement("Zoom 5", LiveRegion.Polite)`). The tree holds only the latest, as a `Status` element named by
+  it whose `Live` is the urgency, and only once the test has read the tree: as with a screen reader, what is said
+  before anyone listens is not kept. An element a control marks live (`.LiveRegion(...)`) shows its politeness in
+  `Live` too.
 
 A test proves that the tree says what you meant. It does not prove what a screen reader makes of it: listen to your
 application with VoiceOver and Narrator.

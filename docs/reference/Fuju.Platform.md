@@ -389,6 +389,7 @@ The platform's side of a window's accessibility, created by `IPlatformWindow.Con
 
 **Methods**
 
+- `void Announced(string message, LiveRegion urgency)`: The application announced a message (`WindowHost.Announce`), whether or not an assistive technology is attached; `urgency` is never `LiveRegion.Off`. A system's platform does nothing here: an attached assistive technology gets the message from the tree, as a live status element. A test platform records it, so that a test sees every announcement in order.
 - `void TreeChanged()`: The active tree changed, or focus moved: the platform delivers the changes now (with AccessKit: `update_if_active` with `AccessibilityTree.AccessKitUpdateFactory`, then raising the queued events). Called on the UI thread, after a frame or from an input handler, never during layout or painting.
 
 

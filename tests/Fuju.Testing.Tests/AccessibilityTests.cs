@@ -23,6 +23,35 @@ public sealed class AccessibilityTests
     }
 
     [TestMethod]
+    public void EveryAnnouncementIsSeenWithItsUrgencyAndTheTreeHoldsTheLast()
+    {
+        using var ui = UITest.Mount(() => Column(
+            Button("Zoom in", () => AppWindow.Current.Announce("Zoom 5")).TestId("zoom"),
+            Button("Delete", () =>
+            {
+                AppWindow.Current.Announce("Deleting");
+                AppWindow.Current.Announce("Deleted", LiveRegion.Assertive);
+            }).TestId("delete")));
+
+        // Before the tree is read, as before a screen reader listens: the announcement is seen, not in the tree.
+        ui.Click("zoom");
+        CollectionAssert.AreEqual(new[] { new Announcement("Zoom 5", LiveRegion.Polite) }, ui.Announcements.ToArray());
+        Assert.AreEqual(0, ui.FindAllAccessible(SemanticRole.Status).Count);
+
+        // Of two in one frame, the tree keeps the last, which is what a screen reader gets; the test sees both.
+        ui.Click("delete");
+        CollectionAssert.AreEqual(new[] { new Announcement("Deleting", LiveRegion.Polite), new Announcement("Deleted", LiveRegion.Assertive) },
+            ui.Announcements.Skip(1).ToArray());
+        ui.Click("zoom");
+        AccessibleElement status = ui.FindAccessible(SemanticRole.Status, "Zoom 5");
+        Assert.AreEqual(LiveRegion.Polite, status.Live);
+        Assert.IsTrue(status.IsLiveAtomic);
+        ui.Click("delete");
+        Assert.AreEqual(LiveRegion.Assertive, ui.FindAccessible(SemanticRole.Status, "Deleted").Live);
+        Assert.AreEqual(1, ui.FindAllAccessible(SemanticRole.Status).Count);
+    }
+
+    [TestMethod]
     public void ACustomActionRunsByItsNameAndAMissingOneListsThoseOffered()
     {
         var done = new List<string>();

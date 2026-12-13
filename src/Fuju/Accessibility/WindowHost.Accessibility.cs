@@ -39,7 +39,7 @@ public sealed partial class WindowHost
     public void Announce(string message, LiveRegion urgency = LiveRegion.Polite)
     {
         ArgumentNullException.ThrowIfNull(message);
-        ActiveSemantics?.Announce(message, urgency);
+        Semantics?.Announce(message, urgency);
     }
 
     /// <summary>
