@@ -23,7 +23,7 @@ namespace Fuju.Android;
 /// <para>
 /// <b>Permission.</b> Where the system has the <c>POST_NOTIFICATIONS</c> runtime permission and the application does
 /// not hold it, the first notification asks for it through the activity, and the notifications wait for the answer
-/// (<see cref="FujuActivity.OnRequestPermissionsResult"/>); they are posted if the user allows them and dropped if not.
+/// (the process's queue of questions, <see cref="AndroidPermissions"/>); they are posted if the user allows them and dropped if not.
 /// Once the user has refused twice the system answers at once without asking. The assembly declares the permission, so
 /// every application's manifest has it. A notification that is dropped, or shown while the user has turned the application's notifications or
 /// its channel off, reports <see cref="INotificationEvents.OnNotShown"/>.
@@ -40,9 +40,6 @@ namespace Fuju.Android;
 /// </remarks>
 internal sealed class AndroidNotifications
 {
-    /// <summary>The request code of the permission request, in the 16 bits an activity's request codes have.</summary>
-    internal const int PermissionRequestCode = 0x4E54;
-
     internal const string PostNotifications = "android.permission.POST_NOTIFICATIONS";
 
     /// <summary>The reason a notification is not shown when the user has not given the permission.</summary>
@@ -52,7 +49,7 @@ internal sealed class AndroidNotifications
     internal const string OffReason = "The user has turned this application's notifications off (Settings, Apps, Notifications).";
 
     private readonly Context _context;
-    private readonly Func<Activity?> _activity;
+    private readonly Func<FujuActivity?> _activity;
     private readonly string _tag = "session." + Guid.NewGuid().ToString("N");
     private readonly Dictionary<int, Notification> _shown = [];
     private readonly List<Notification> _waiting = [];
@@ -60,7 +57,7 @@ internal sealed class AndroidNotifications
     private int _next;
     private bool _asking;
 
-    public AndroidNotifications(Context context, Func<Activity?> activity)
+    public AndroidNotifications(Context context, Func<FujuActivity?> activity)
     {
         _context = context.ApplicationContext ?? context;
         _activity = activity;
@@ -91,8 +88,7 @@ internal sealed class AndroidNotifications
         if (Manager.AreNotificationsEnabled())
             return Post(notification) ? notification : null;
 
-        Activity? activity = null;
-        if (!_asking && !CanAsk(out activity))
+        if (!_asking && !CanAsk())
         {
             events.OnNotShown(OffReason);
             return null;
@@ -103,7 +99,9 @@ internal sealed class AndroidNotifications
         if (!_asking)
         {
             _asking = true;
-            activity!.RequestPermissions([PostNotifications], PermissionRequestCode);
+            AndroidPermissions.Ask([PostNotifications], _activity).ContinueWith(
+                _ => OnPermissionResult(_context.CheckSelfPermission(PostNotifications) == Permission.Granted),
+                CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         }
 
         return notification;
@@ -113,15 +111,13 @@ internal sealed class AndroidNotifications
     /// Whether the system has the runtime permission, the application does not hold it, and an activity can ask for
     /// it; otherwise notifications being off is the user's setting.
     /// </summary>
-    private bool CanAsk(out Activity? activity)
+    private bool CanAsk()
     {
-        activity = null;
         if (!OperatingSystem.IsAndroidVersionAtLeast(33))
             return false; // The system has no such permission: notifications are on or off in its settings only.
         if (_context.CheckSelfPermission(PostNotifications) == Permission.Granted)
             return false;
-        activity = _activity();
-        return activity is not null;
+        return _activity() is not null;
     }
 
     /// <summary>The answer to the permission request: the waiting notifications are posted or dropped.</summary>

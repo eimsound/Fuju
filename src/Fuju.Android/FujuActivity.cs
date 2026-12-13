@@ -127,18 +127,18 @@ public abstract partial class FujuActivity : global::Android.App.Activity
     }
 
     /// <inheritdoc/>
-    /// <remarks>The answer to the notification permission's request (see <c>AndroidNotifications</c>).</remarks>
+    /// <remarks>The answer to a permission question of the process's queue (see <c>AndroidPermissions</c>).</remarks>
     public override void OnRequestPermissionsResult(int requestCode, string[] permissions, Permission[] grantResults)
     {
         base.OnRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == AndroidNotifications.PermissionRequestCode)
-            AndroidPlatform.Shared.OnNotificationPermissionResult(grantResults.Length > 0 && grantResults[0] == Permission.Granted);
+        AndroidPermissions.OnResult(this, requestCode, permissions, grantResults);
     }
 
     /// <inheritdoc/>
     protected override void OnDestroy()
     {
         CancelPendingResults();
+        AndroidPermissions.OnDestroyed(this);
         if (_surfaceView is not null)
             _surfaceView.FirstSurfaceReady = null;
         AndroidWindow? window = FujuWindow;

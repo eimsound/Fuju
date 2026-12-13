@@ -308,8 +308,6 @@ public sealed partial class AndroidPlatform : IPlatform, IPlatformUriLauncher, I
         return _notifications.Show(title, body, events);
     }
 
-    internal void OnNotificationPermissionResult(bool granted) => _notifications?.OnPermissionResult(granted);
-
     internal void OnIntent(Intent intent) => _notifications?.OnIntent(intent);
 
     /// <inheritdoc/>
