@@ -49,9 +49,6 @@ internal static unsafe partial class DataSymbols
     /// <summary><c>kCTFontOpenTypeFeatureValue</c>: a feature setting's value, a <c>CFNumber</c>.</summary>
     public static readonly void* kCTFontOpenTypeFeatureValue;
 
-    /// <summary><c>kCTFontCascadeListAttribute</c>: the descriptors of the faces a font falls back to, in order.</summary>
-    public static readonly void* kCTFontCascadeListAttribute;
-
     /// <summary>
     /// <c>kCTFontOpticalSizeAttribute</c>: how a font's optical size follows its size; the string <c>none</c> leaves it at
     /// the axis's default. Null where the system lacks it.
@@ -111,7 +108,6 @@ internal static unsafe partial class DataSymbols
         kCTFontFeatureSettingsAttribute = Value(coreText, "kCTFontFeatureSettingsAttribute\0"u8);
         kCTFontOpenTypeFeatureTag = Value(coreText, "kCTFontOpenTypeFeatureTag\0"u8);
         kCTFontOpenTypeFeatureValue = Value(coreText, "kCTFontOpenTypeFeatureValue\0"u8);
-        kCTFontCascadeListAttribute = Value(coreText, "kCTFontCascadeListAttribute\0"u8);
         kCTFontOpticalSizeAttribute = OptionalValue(coreText, "kCTFontOpticalSizeAttribute\0"u8);
         bool appKit = OperatingSystem.IsMacOS();
         SystemDesignSerif = OptionalValue(RTLD_DEFAULT, appKit ? "NSFontDescriptorSystemDesignSerif\0"u8 : "UIFontDescriptorSystemDesignSerif\0"u8);

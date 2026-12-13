@@ -149,6 +149,19 @@ public sealed unsafe class CoreTextSystem : ITextSystem, IDisposable
         void* attributed = CF.CFAttributedStringCreate(null, str, sized.Attributes);
         void* typesetter = CoreText.CTTypesetterCreateWithAttributedStringAndOptions(attributed, run.IsRightToLeft ? _rightToLeftOptions : _leftToRightOptions);
         void* line = typesetter == null ? null : CoreText.CTTypesetterCreateLine(typesetter, new CFRange(0, 0));
+        if (line != null && run.Features is { } features && FallsBack(line, sized.Font))
+        {
+            // Core Text gives the faces it falls back to none of the font's feature settings: the text is set again
+            // with each of them named, each with the settings.
+            void* refonted = Refont(attributed, line, sized.Font, features);
+            CF.Release(line);
+            CF.Release(typesetter);
+            CF.Release(attributed);
+            attributed = refonted;
+            typesetter = CoreText.CTTypesetterCreateWithAttributedStringAndOptions(attributed, run.IsRightToLeft ? _rightToLeftOptions : _leftToRightOptions);
+            line = typesetter == null ? null : CoreText.CTTypesetterCreateLine(typesetter, new CFRange(0, 0));
+        }
+
         try
         {
             if (line == null)
@@ -185,6 +198,43 @@ public sealed unsafe class CoreTextSystem : ITextSystem, IDisposable
             CF.Release(attributed);
             CF.Release(str);
         }
+    }
+
+    /// <summary>Whether a line has runs in a face other than the one it was set in.</summary>
+    private static bool FallsBack(void* line, void* font)
+    {
+        void* runs = CoreText.CTLineGetGlyphRuns(line);
+        nint count = CF.CFArrayGetCount(runs);
+        for (nint r = 0; r < count; r++)
+        {
+            void* runFont = CF.CFDictionaryGetValue(CoreText.CTRunGetAttributes(CF.CFArrayGetValueAtIndex(runs, r)), DataSymbols.kCTFontAttributeName);
+            if (runFont != font && CF.CFEqual(runFont, font) == 0)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// A copy of the text (+1) whose runs in faces other than <paramref name="font"/> name their face, with the features.
+    /// </summary>
+    private static void* Refont(void* attributed, void* line, void* font, FontFeatures features)
+    {
+        void* copy = CF.CFAttributedStringCreateMutableCopy(null, 0, attributed);
+        void* runs = CoreText.CTLineGetGlyphRuns(line);
+        nint count = CF.CFArrayGetCount(runs);
+        for (nint r = 0; r < count; r++)
+        {
+            void* glyphRun = CF.CFArrayGetValueAtIndex(runs, r);
+            void* runFont = CF.CFDictionaryGetValue(CoreText.CTRunGetAttributes(glyphRun), DataSymbols.kCTFontAttributeName);
+            if (runFont == null || runFont == font || CF.CFEqual(runFont, font) != 0)
+                continue;
+            void* featured = FontTable.CreateFeatured(runFont, features);
+            CF.CFAttributedStringSetAttribute(copy, CoreText.CTRunGetStringRange(glyphRun), DataSymbols.kCTFontAttributeName, featured);
+            CF.Release(featured);
+        }
+
+        return copy;
     }
 
     /// <summary>The number of faces registered, including fallback faces found while shaping.</summary>

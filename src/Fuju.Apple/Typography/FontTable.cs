@@ -19,9 +19,9 @@ namespace Fuju.Apple.Typography;
 /// optical sizing off is <c>kCTFontOpticalSizeAttribute</c> <c>none</c> there.
 /// </para>
 /// <para>
-/// A run's features go on the sized font (<c>kCTFontFeatureSettingsAttribute</c>) and, since Core Text does not pass a
-/// font's settings to the faces it falls back to, on each face of an explicit cascade list made from the default one
-/// for the run's language. <c>kern</c> off is <c>kCTKernAttributeName</c> 0 on the text as well: Core Text keeps
+/// A run's features go on the sized font (<c>kCTFontFeatureSettingsAttribute</c>). Core Text does not pass a font's
+/// settings to the faces it falls back to, so the text system gives those their own copies with the settings
+/// (<see cref="CreateFeatured"/>). <c>kern</c> off is <c>kCTKernAttributeName</c> 0 on the text as well: Core Text keeps
 /// kerning whatever the setting.
 /// </para>
 /// <para>
@@ -203,7 +203,8 @@ internal sealed unsafe class FontTable : IDisposable
     /// <summary>
     /// Returns the face at a given size, with a cached attribute dictionary for attributed strings that also carries a
     /// language (<c>kCTLanguageAttributeName</c>, which decides the fallback cascade for Han ideographs among other
-    /// things) when one is given, and with a run's features (see the remarks on the class). The references are borrowed:
+    /// things) when one is given, and with a run's features (see the remarks on the class, and
+    /// <see cref="CreateFeatured"/> for the faces Core Text falls back to). The references are borrowed:
     /// they stay valid until the next call that may flush the cache.
     /// </summary>
     public SizedFont GetSized(FontId id, float size, string? language = null, FontFeatures? features = null)
@@ -221,7 +222,7 @@ internal sealed unsafe class FontTable : IDisposable
             FlushSized();
         }
 
-        void* descriptor = CreateSizedDescriptor(face, language, features);
+        void* descriptor = CreateSizedDescriptor(face, features);
         void* font = CoreText.CTFontCreateCopyWithAttributes(face.Font, size, null, descriptor);
         CF.Release(descriptor);
 
@@ -256,9 +257,9 @@ internal sealed unsafe class FontTable : IDisposable
 
     /// <summary>
     /// The attributes a face takes at a size beyond the size (+1), or null when it takes none: optical sizing off, and a
-    /// run's features on it and on the faces of its cascade.
+    /// run's features.
     /// </summary>
-    private static void* CreateSizedDescriptor(in Face face, string? language, FontFeatures? features)
+    private static void* CreateSizedDescriptor(in Face face, FontFeatures? features)
     {
         bool off = face.OpticalSize == OpticalSizingOff && DataSymbols.kCTFontOpticalSizeAttribute != null;
         if (!off && features is null)
@@ -268,9 +269,8 @@ internal sealed unsafe class FontTable : IDisposable
 
         void* none = off ? CF.CreateString("none") : null;
         void* settings = features is null ? null : CreateFeatureSettings(features);
-        void* cascade = settings is null ? null : CreateFeatureCascade(face.Font, language, settings);
-        void** keys = stackalloc void*[3];
-        void** values = stackalloc void*[3];
+        void** keys = stackalloc void*[2];
+        void** values = stackalloc void*[2];
         int count = 0;
         if (none != null)
         {
@@ -284,19 +284,12 @@ internal sealed unsafe class FontTable : IDisposable
             values[count++] = settings;
         }
 
-        if (cascade != null)
-        {
-            keys[count] = DataSymbols.kCTFontCascadeListAttribute;
-            values[count++] = cascade;
-        }
-
         void* attributes = CF.CFDictionaryCreate(
             null, keys, values, count, DataSymbols.kCFTypeDictionaryKeyCallBacks, DataSymbols.kCFTypeDictionaryValueCallBacks);
         void* descriptor = CoreText.CTFontDescriptorCreateWithAttributes(attributes);
         CF.Release(attributes);
         CF.Release(none);
         CF.Release(settings);
-        CF.Release(cascade);
         return descriptor;
     }
 
@@ -328,46 +321,19 @@ internal sealed unsafe class FontTable : IDisposable
         return array;
     }
 
-    /// <summary>
-    /// The default cascade of a font for a language, each face with the feature settings (+1); null when there is none.
-    /// </summary>
-    private static void* CreateFeatureCascade(void* font, string? language, void* settings)
+    /// <summary>A copy of a font at its size with a run's feature settings (+1): for the faces Core Text fell back to.</summary>
+    public static void* CreateFeatured(void* font, FontFeatures features)
     {
-        void* tag = language is null ? null : CF.CreateString(language);
-        void* languages = tag is null ? null : CF.CFArrayCreate(null, &tag, 1, DataSymbols.kCFTypeArrayCallBacks);
-        void* defaults = CoreText.CTFontCopyDefaultCascadeListForLanguages(font, languages);
-        CF.Release(languages);
-        CF.Release(tag);
-        nint count = defaults == null ? 0 : CF.CFArrayGetCount(defaults);
-        if (count == 0)
-        {
-            CF.Release(defaults);
-            return null;
-        }
-
+        void* settings = CreateFeatureSettings(features);
         void* key = DataSymbols.kCTFontFeatureSettingsAttribute;
         void* attributes = CF.CFDictionaryCreate(
             null, &key, &settings, 1, DataSymbols.kCFTypeDictionaryKeyCallBacks, DataSymbols.kCFTypeDictionaryValueCallBacks);
-        void*[] featured = new void*[count];
-        for (nint i = 0; i < count; i++)
-        {
-            featured[i] = CoreText.CTFontDescriptorCreateCopyWithAttributes(CF.CFArrayGetValueAtIndex(defaults, i), attributes);
-        }
-
-        void* cascade;
-        fixed (void** p = featured)
-        {
-            cascade = CF.CFArrayCreate(null, p, count, DataSymbols.kCFTypeArrayCallBacks);
-        }
-
-        foreach (void* d in featured)
-        {
-            CF.Release(d);
-        }
-
+        void* descriptor = CoreText.CTFontDescriptorCreateWithAttributes(attributes);
+        void* featured = CoreText.CTFontCreateCopyWithAttributes(font, 0, null, descriptor);
+        CF.Release(descriptor);
         CF.Release(attributes);
-        CF.Release(defaults);
-        return cascade;
+        CF.Release(settings);
+        return featured;
     }
 
     /// <summary>

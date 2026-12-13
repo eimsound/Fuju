@@ -67,8 +67,7 @@ internal static unsafe partial class CoreText
     [LibraryImport(Libraries.CoreText)]
     public static partial void* CTFontDescriptorCreateCopyWithVariation(void* original, void* variationIdentifier, double variationValue);
 
-    [LibraryImport(Libraries.CoreText)]
-    public static partial void* CTFontCopyDefaultCascadeListForLanguages(void* font, void* languagePrefList);
+
 
     [LibraryImport(Libraries.CoreText)]
     public static partial uint CTFontGetSymbolicTraits(void* font);
@@ -142,6 +141,9 @@ internal static unsafe partial class CoreText
 
     [LibraryImport(Libraries.CoreText)]
     public static partial uint CTRunGetStatus(void* run);
+
+    [LibraryImport(Libraries.CoreText)]
+    public static partial CFRange CTRunGetStringRange(void* run);
 
     [LibraryImport(Libraries.CoreText)]
     public static partial ushort* CTRunGetGlyphsPtr(void* run);

@@ -73,6 +73,12 @@ internal static unsafe partial class CF
     public static partial void* CFAttributedStringCreate(void* allocator, void* str, void* attributes);
 
     [LibraryImport(Libraries.CoreFoundation)]
+    public static partial void* CFAttributedStringCreateMutableCopy(void* allocator, nint maxLength, void* attributedString);
+
+    [LibraryImport(Libraries.CoreFoundation)]
+    public static partial void CFAttributedStringSetAttribute(void* attributedString, CFRange range, void* attributeName, void* value);
+
+    [LibraryImport(Libraries.CoreFoundation)]
     public static partial void* CFDictionaryCreate(void* allocator, void** keys, void** values, nint count, void* keyCallBacks, void* valueCallBacks);
 
     [LibraryImport(Libraries.CoreFoundation)]
