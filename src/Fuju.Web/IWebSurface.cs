@@ -18,9 +18,9 @@ internal interface IWebSurface
 
     void DeliverResize(double cssWidth, double cssHeight, int pixelWidth, int pixelHeight, double ratio);
 
-    void DeliverPointer(int kind, uint pointerId, int type, int button, int clickCount, double x, double y, int modifiers);
+    void DeliverPointer(int kind, uint pointerId, int type, int button, int clickCount, double x, double y, int modifiers, TimeSpan time);
 
-    void DeliverWheel(double x, double y, double deltaX, double deltaY, int deltaMode, bool notched, int modifiers);
+    void DeliverWheel(double x, double y, double deltaX, double deltaY, int deltaMode, bool notched, int modifiers, TimeSpan time);
 
     void DeliverPinch(in PinchEvent pinchEvent);
 

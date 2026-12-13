@@ -421,6 +421,7 @@ internal sealed unsafe partial class MacWindow
             Phase = Phase(phase),
             IsMomentum = momentum != 0,
             Modifiers = MacKeys.Modifiers(Msg.UInt(ev, AppKit.Sel.ModifierFlags)),
+            Time = EventTime(ev),
         };
         _events.OnScroll(scrollEvent);
     }
@@ -460,7 +461,7 @@ internal sealed unsafe partial class MacWindow
                 _pinchScale = 1;
                 _pinchRotation = 0;
                 _pinchCancelled = false;
-                _events.OnPinch(new PinchEvent(PinchPhase.Started, at, 1));
+                _events.OnPinch(new PinchEvent(PinchPhase.Started, at, 1) { Time = EventTime(ev) });
                 break;
             case AppKit.EventPhaseChanged:
                 if (!part)
@@ -476,7 +477,7 @@ internal sealed unsafe partial class MacWindow
                     // does.
                     _pinchScale *= 1 + (float)Msg.Double(ev, AppKit.Sel.Magnification);
                 }
-                _events.OnPinch(new PinchEvent(PinchPhase.Changed, at, _pinchScale, _pinchRotation));
+                _events.OnPinch(new PinchEvent(PinchPhase.Changed, at, _pinchScale, _pinchRotation) { Time = EventTime(ev) });
                 break;
             case AppKit.EventPhaseEnded:
             case AppKit.EventPhaseCancelled:
@@ -487,7 +488,7 @@ internal sealed unsafe partial class MacWindow
                 if (!_magnifying && !_rotating)
                 {
                     _events.OnPinch(new PinchEvent(_pinchCancelled ? PinchPhase.Cancelled : PinchPhase.Ended, at, _pinchScale,
-                        _pinchRotation));
+                        _pinchRotation) { Time = EventTime(ev) });
                 }
                 break;
         }

@@ -130,6 +130,27 @@ internal struct XiScrollClass
     [FieldOffset(16)] public XiFp3232 Increment;
 }
 
+/// <summary>xcb_input_touch_class_t.</summary>
+[StructLayout(LayoutKind.Explicit, Size = 8)]
+internal struct XiTouchClass
+{
+    [FieldOffset(0)] public ushort Type;
+    [FieldOffset(2)] public ushort Len;
+    [FieldOffset(4)] public ushort SourceId;
+    [FieldOffset(6)] public byte Mode;
+    [FieldOffset(7)] public byte NumTouches;
+}
+
+/// <summary>xcb_input_xi_get_property_reply_t; the items follow it.</summary>
+[StructLayout(LayoutKind.Explicit, Size = 32)]
+internal struct XiGetPropertyReply
+{
+    [FieldOffset(8)] public uint Type;
+    [FieldOffset(12)] public uint BytesAfter;
+    [FieldOffset(16)] public uint NumItems;
+    [FieldOffset(20)] public byte Format;
+}
+
 /// <summary>xcb_xkb_state_notify_event_t (the fields used).</summary>
 [StructLayout(LayoutKind.Explicit, Size = 32)]
 internal struct XkbStateNotifyEvent
@@ -182,6 +203,9 @@ internal static class XcbExt
     public const uint XiPointerEmulated = 0x10000;
     public const ushort XiClassValuator = 2;
     public const ushort XiClassScroll = 3;
+    public const ushort XiClassTouch = 8;
+    public const ushort XiClassGesture = 9;
+    public const byte XiTouchModeDependent = 2;
     public const ushort XiScrollTypeVertical = 1;
     public const ushort XiScrollTypeHorizontal = 2;
     public const byte XiNotifyNormal = 0;

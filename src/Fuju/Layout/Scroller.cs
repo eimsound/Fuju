@@ -865,7 +865,19 @@ public abstract partial class Scroller : Node, ISlottedAnimator, ITouchScrollabl
                 Apply(dx, dy);
                 e.Handled = true;
                 if (e.Phase == ScrollPhase.Cancelled || (e.IsMomentum && e.Phase == ScrollPhase.Ended))
+                {
                     host.LatchedScroller = null;
+                }
+                else if (e.Phase == ScrollPhase.Ended && host.Platform.FlingsScrollGestures)
+                {
+                    // The system sends no momentum after the fingers lift: the container that scrolled carries on from
+                    // the speed they left at, as it does after a finger's drag on a touch screen.
+                    host.LatchedScroller = null;
+                    Point velocity = e.Velocity;
+                    if ((velocity.X * velocity.X) + (velocity.Y * velocity.Y) >= TouchScroll.MinFlingVelocity * TouchScroll.MinFlingVelocity)
+                        StartTouchFling(velocity.X, velocity.Y);
+                }
+
                 return;
             }
         }

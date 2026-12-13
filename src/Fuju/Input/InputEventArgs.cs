@@ -163,8 +163,9 @@ public sealed class ScrollEventArgs
     public bool Handled { get; set; }
 
     /// <summary>
-    /// When the window handled the event, on the clock of frame timestamps (<see cref="Animation.AnimationClock.Now"/>),
-    /// as a drag's <see cref="DragEventArgs.Timestamp"/> is.
+    /// When the event happened, on the clock of frame timestamps (<see cref="Animation.AnimationClock.Now"/>), as a
+    /// drag's <see cref="DragEventArgs.Timestamp"/> is: the system's own time for the event where the platform gives it
+    /// (<see cref="ScrollEvent.Time"/>), else the moment the window handled it.
     /// </summary>
     public TimeSpan Timestamp { get; private set; }
 

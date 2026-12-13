@@ -62,8 +62,15 @@ public sealed class PinchEventArgs
     /// </summary>
     public Point Centre { get; private set; }
 
+    /// <summary>
+    /// When the event that moved the pinch happened, on the clock of frame timestamps
+    /// (<see cref="Animation.AnimationClock.Now"/>), as a drag's <see cref="DragEventArgs.Timestamp"/> is.
+    /// </summary>
+    public TimeSpan Timestamp { get; private set; }
+
     internal void Reset(Node node, PinchPhase phase, float scale, float rotation, Point centre)
     {
+        Timestamp = new TimeSpan(node.Host?.InputNow ?? 0);
         Phase = phase;
         Scale = scale;
         Rotation = rotation;

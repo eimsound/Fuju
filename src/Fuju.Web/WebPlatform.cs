@@ -732,8 +732,8 @@ public sealed partial class WebPlatform : IPlatform, IPlatformUriLauncher, IPlat
         void** callbacks = stackalloc void*[Browser.Callbacks.Count];
         callbacks[Browser.Callbacks.Frame] = (delegate* unmanaged<int, double, void>)&OnFrame;
         callbacks[Browser.Callbacks.Resize] = (delegate* unmanaged<int, double, double, int, int, double, void>)&OnResize;
-        callbacks[Browser.Callbacks.Pointer] = (delegate* unmanaged<int, int, int, int, int, int, double, double, int, void>)&OnPointer;
-        callbacks[Browser.Callbacks.Wheel] = (delegate* unmanaged<int, double, double, double, double, int, int, int, void>)&OnWheel;
+        callbacks[Browser.Callbacks.Pointer] = (delegate* unmanaged<int, int, int, int, int, int, double, double, int, double, void>)&OnPointer;
+        callbacks[Browser.Callbacks.Wheel] = (delegate* unmanaged<int, double, double, double, double, int, int, int, double, void>)&OnWheel;
         callbacks[Browser.Callbacks.Key] = (delegate* unmanaged<int, int, int, int, int, int, int>)&OnKey;
         callbacks[Browser.Callbacks.Text] = (delegate* unmanaged<int, int, int, int, int, void>)&OnText;
         callbacks[Browser.Callbacks.Focus] = (delegate* unmanaged<int, int, void>)&OnFocus;
@@ -750,7 +750,7 @@ public sealed partial class WebPlatform : IPlatform, IPlatformUriLauncher, IPlat
         callbacks[Browser.Callbacks.State] = (delegate* unmanaged<int, int, void>)&OnState;
         callbacks[Browser.Callbacks.File] = (delegate* unmanaged<int, int, int, double, int, void>)&OnFile;
         callbacks[Browser.Callbacks.Lifecycle] = (delegate* unmanaged<int, int, void>)&OnLifecycle;
-        callbacks[Browser.Callbacks.Pinch] = (delegate* unmanaged<int, int, double, double, double, double, void>)&OnPinch;
+        callbacks[Browser.Callbacks.Pinch] = (delegate* unmanaged<int, int, double, double, double, double, double, void>)&OnPinch;
         callbacks[Browser.Callbacks.Permission] = (delegate* unmanaged<int, int, void>)&OnPermission;
         _page = Browser.fuju_web_init(callbacks, Browser.Callbacks.Count, _scratch, _scratchChars);
         _pageHidden = (_page & Browser.PageFlags.Hidden) != 0;
@@ -862,11 +862,11 @@ public sealed partial class WebPlatform : IPlatform, IPlatformUriLauncher, IPlat
     }
 
     [UnmanagedCallersOnly]
-    private static void OnPointer(int id, int kind, int pointerId, int pointerType, int button, int clickCount, double x, double y, int modifiers)
+    private static void OnPointer(int id, int kind, int pointerId, int pointerType, int button, int clickCount, double x, double y, int modifiers, double time)
     {
         try
         {
-            Surface(id)?.DeliverPointer(kind, (uint)pointerId, pointerType, button, clickCount, x, y, modifiers);
+            Surface(id)?.DeliverPointer(kind, (uint)pointerId, pointerType, button, clickCount, x, y, modifiers, TimeSpan.FromMilliseconds(time));
         }
         catch (Exception e)
         {
@@ -875,11 +875,11 @@ public sealed partial class WebPlatform : IPlatform, IPlatformUriLauncher, IPlat
     }
 
     [UnmanagedCallersOnly]
-    private static void OnWheel(int id, double x, double y, double deltaX, double deltaY, int deltaMode, int notched, int modifiers)
+    private static void OnWheel(int id, double x, double y, double deltaX, double deltaY, int deltaMode, int notched, int modifiers, double time)
     {
         try
         {
-            Surface(id)?.DeliverWheel(x, y, deltaX, deltaY, deltaMode, notched != 0, modifiers);
+            Surface(id)?.DeliverWheel(x, y, deltaX, deltaY, deltaMode, notched != 0, modifiers, TimeSpan.FromMilliseconds(time));
         }
         catch (Exception e)
         {
@@ -888,7 +888,7 @@ public sealed partial class WebPlatform : IPlatform, IPlatformUriLauncher, IPlat
     }
 
     [UnmanagedCallersOnly]
-    private static void OnPinch(int id, int phase, double x, double y, double scale, double rotation)
+    private static void OnPinch(int id, int phase, double x, double y, double scale, double rotation, double time)
     {
         try
         {
@@ -899,7 +899,7 @@ public sealed partial class WebPlatform : IPlatform, IPlatformUriLauncher, IPlat
                 1 => new PinchEvent(PinchPhase.Changed, at, (float)scale, (float)(rotation * (Math.PI / 180))),
                 _ => new PinchEvent(PinchPhase.Ended, at, (float)scale, (float)(rotation * (Math.PI / 180))),
             };
-            Surface(id)?.DeliverPinch(pinchEvent);
+            Surface(id)?.DeliverPinch(pinchEvent with { Time = TimeSpan.FromMilliseconds(time) });
         }
         catch (Exception e)
         {

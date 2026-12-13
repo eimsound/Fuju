@@ -106,6 +106,10 @@ public sealed partial class TestPlatform : IPlatform, IPlatformUriLauncher, IDis
     public TouchOverscroll TouchOverscroll { get; set; }
 
     /// <inheritdoc/>
+    /// <remarks>Settable, so that a test can act as a system that sends no momentum after a trackpad's scroll (Linux, an iPad).</remarks>
+    public bool FlingsScrollGestures { get; set; }
+
+    /// <inheritdoc/>
     /// <remarks>None by default (<see cref="TestOptions.ImageDecoder"/>); set one for code that loads encoded images.</remarks>
     public Fuju.Imaging.IImageDecoder? ImageDecoder { get; set; }
 

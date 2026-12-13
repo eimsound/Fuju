@@ -141,6 +141,7 @@ internal sealed unsafe partial class X11Window
         _managed = false; // The window manager drops its state now; nothing it writes until the next map is the window's.
         HoldFrames(true);
         RequestPopupsClose();
+        _display.CancelTouches(this);
         XcbWindowing.UnmapWindow(_connection, _id);
         byte* unmap = stackalloc byte[32];
         new Span<byte>(unmap, 32).Clear();

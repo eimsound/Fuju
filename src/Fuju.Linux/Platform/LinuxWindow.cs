@@ -393,7 +393,7 @@ internal abstract partial class LinuxWindow : IPlatformWindow, ITextSource
             return;
         try
         {
-            Events.OnPointer(pointerEvent);
+            Events.OnPointer(pointerEvent with { Time = Platform.InputTime });
         }
         catch (Exception e)
         {
@@ -409,7 +409,7 @@ internal abstract partial class LinuxWindow : IPlatformWindow, ITextSource
             return;
         try
         {
-            Events.OnPinch(pinchEvent);
+            Events.OnPinch(pinchEvent with { Time = Platform.InputTime });
         }
         catch (Exception e)
         {
@@ -423,7 +423,7 @@ internal abstract partial class LinuxWindow : IPlatformWindow, ITextSource
             return;
         try
         {
-            Events.OnScroll(scrollEvent);
+            Events.OnScroll(scrollEvent with { Time = Platform.InputTime });
         }
         catch (Exception e)
         {

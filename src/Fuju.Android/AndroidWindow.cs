@@ -693,6 +693,14 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
 
     // ---- Input: touch, mouse, keys, IME ----
 
+    /// <summary>
+    /// The clock of the frames' timestamps, now, which an event's time is on as well. Source: Choreographer.FrameCallback,
+    /// "The time in nanoseconds when the frame started being rendered, in the System.nanoTime() timebase"; MotionEvent's
+    /// getEventTime, "in the SystemClock.uptimeMillis() time base". Both count CLOCK_MONOTONIC, which stops while the
+    /// device sleeps.
+    /// </summary>
+    public TimeSpan? FrameClockNow => TimeSpan.FromTicks(Java.Lang.JavaSystem.NanoTime() / 100);
+
     internal bool OnTouchEvent(MotionEvent ev)
     {
         if (_closed)
@@ -752,6 +760,7 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
                     IsPrecise = false,
                     Phase = ScrollPhase.None,
                     Modifiers = AndroidKeyMap.Modifiers(ev.MetaState),
+                    Time = TimeSpan.FromMilliseconds(ev.EventTime),
                 };
                 _events.OnScroll(scroll);
             }
@@ -811,6 +820,7 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
             PointerId = pointerId,
             ClickCount = clickCount,
             Modifiers = modifiers,
+            Time = time,
         };
         _events.OnPointer(in pointerEvent);
     }

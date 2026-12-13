@@ -445,11 +445,18 @@ addToLibrary({
       return [e.clientX - rect.left, e.clientY - rect.top];
     },
 
+    // When an event happened, in milliseconds on the clock of performance.now() and of a frame's time, or 0 where the
+    // browser does not say on that clock (an event made by a script, an old engine's time since 1970).
+    time(e) {
+      const t = e.timeStamp;
+      return t > 0 && t <= performance.now() ? t : 0;
+    },
+
     pointer(w, e, kind, button, clicks) {
       const [x, y] = FujuWeb.position(w, e);
       const type = e.pointerType === 'touch' ? 1 : e.pointerType === 'pen' ? 2 : 0;
       const id = type === 0 ? 0 : e.pointerId >>> 0;
-      FujuWeb.deliver(() => FujuWeb.call(FujuWeb.POINTER, w.id, kind, id, type, button, clicks, x, y, FujuWeb.modifiers(e)));
+      FujuWeb.deliver(() => FujuWeb.call(FujuWeb.POINTER, w.id, kind, id, type, button, clicks, x, y, FujuWeb.modifiers(e), FujuWeb.time(e)));
     },
 
     // When the last touch or pen press or release was, and whether a mouse press now is the compatibility event a
@@ -533,7 +540,7 @@ addToLibrary({
         const [x, y] = FujuWeb.position(w, e);
         const scale = e.scale > 0 ? e.scale : 1;
         const rotation = Number.isFinite(e.rotation) ? e.rotation : 0;
-        FujuWeb.deliver(() => FujuWeb.call(FujuWeb.PINCH, w.id, phase, x, y, scale, rotation));
+        FujuWeb.deliver(() => FujuWeb.call(FujuWeb.PINCH, w.id, phase, x, y, scale, rotation, FujuWeb.time(e)));
       };
       on('gesturestart', (e) => {
         e.preventDefault(); // the page must not zoom
@@ -559,7 +566,7 @@ addToLibrary({
         const legacy = e.wheelDeltaY !== undefined ? e.wheelDeltaY : 0;
         const legacyX = e.wheelDeltaX !== undefined ? e.wheelDeltaX : 0;
         const notched = e.deltaMode !== 0 || ((legacy !== 0 || legacyX !== 0) && legacy % 120 === 0 && legacyX % 120 === 0) ? 1 : 0;
-        FujuWeb.deliver(() => FujuWeb.call(FujuWeb.WHEEL, w.id, x, y, e.deltaX, e.deltaY, e.deltaMode, notched, FujuWeb.modifiers(e)));
+        FujuWeb.deliver(() => FujuWeb.call(FujuWeb.WHEEL, w.id, x, y, e.deltaX, e.deltaY, e.deltaMode, notched, FujuWeb.modifiers(e), FujuWeb.time(e)));
       }, { passive: false });
       on('webglcontextlost', (e) => {
         e.preventDefault(); // without this the browser never restores the context

@@ -41,15 +41,28 @@ public readonly struct PinchEvent : IEquatable<PinchEvent>
     /// <summary>How far the fingers have turned since the pinch began, in radians, clockwise on the screen.</summary>
     public float Rotation { get; init; }
 
+    /// <summary>
+    /// When the system says the event happened, on the clock of the timestamps <see cref="IWindowEvents.OnFrame"/> gives,
+    /// or zero where the platform does not say (<see cref="PointerEvent.Time"/>).
+    /// </summary>
+    public TimeSpan Time
+    {
+        get => new(_timeTicks);
+        init => _timeTicks = value.Ticks;
+    }
+
+    private readonly long _timeTicks;
+
     /// <inheritdoc/>
     public bool Equals(PinchEvent other) =>
-        Phase == other.Phase && Position.Equals(other.Position) && Scale.Equals(other.Scale) && Rotation.Equals(other.Rotation);
+        Phase == other.Phase && Position.Equals(other.Position) && Scale.Equals(other.Scale) && Rotation.Equals(other.Rotation) &&
+        _timeTicks == other._timeTicks;
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is PinchEvent other && Equals(other);
 
     /// <inheritdoc/>
-    public override int GetHashCode() => HashCode.Combine((int)Phase, Position, Scale, Rotation);
+    public override int GetHashCode() => HashCode.Combine((int)Phase, Position, Scale, Rotation, _timeTicks);
 
     /// <summary>Whether two events are equal.</summary>
     public static bool operator ==(PinchEvent left, PinchEvent right) => left.Equals(right);

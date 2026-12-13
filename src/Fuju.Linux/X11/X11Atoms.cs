@@ -37,6 +37,8 @@ internal sealed unsafe class X11Atoms
     public uint ResourceManager;
     public uint XSettingsSelection;
     public uint XSettingsSettings;
+    public uint LibinputTappingEnabled;
+    public uint SynapticsOff;
 
     /// <summary>Interns every atom: all requests first, then all replies.</summary>
     public void Resolve()
@@ -47,7 +49,7 @@ internal sealed unsafe class X11Atoms
             "_NET_WM_NAME", "_NET_WM_PID", "_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_NORMAL", "_NET_WM_USER_TIME",
             "_NET_ACTIVE_WINDOW", "_NET_SUPPORTING_WM_CHECK", "UTF8_STRING", "CLIPBOARD", "TARGETS", "TEXT", "INCR",
             "TIMESTAMP", "FUJU_SELECTION", "RESOURCE_MANAGER", "_XSETTINGS_S" + _screen.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            "_XSETTINGS_SETTINGS",
+            "_XSETTINGS_SETTINGS", "libinput Tapping Enabled", "Synaptics Off",
         ];
         uint* cookies = stackalloc uint[names.Length];
         for (int i = 0; i < names.Length; i++)
@@ -88,5 +90,7 @@ internal sealed unsafe class X11Atoms
         ResourceManager = atoms[n++];
         XSettingsSelection = atoms[n++];
         XSettingsSettings = atoms[n++];
+        LibinputTappingEnabled = atoms[n++];
+        SynapticsOff = atoms[n++];
     }
 }

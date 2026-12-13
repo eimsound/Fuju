@@ -254,6 +254,7 @@ internal static unsafe class Xcb
     public const uint AtomAny = 0;
     public const uint AtomAtom = 4;
     public const uint AtomCardinal = 6;
+    public const uint AtomInteger = 19;
     public const uint AtomString = 31;
     public const uint AtomWindow = 33;
     public const uint AtomWmName = 39;
@@ -325,6 +326,8 @@ internal static unsafe class Xcb
     public static delegate* unmanaged<nint, uint, ushort, void*, uint> InputXiSelectEvents;
     public static delegate* unmanaged<nint, ushort, uint> InputXiQueryDevice;
     public static delegate* unmanaged<nint, uint, XcbGenericError**, byte*> InputXiQueryDeviceReply;
+    public static delegate* unmanaged<nint, ushort, byte, uint, uint, uint, uint, uint> InputXiGetProperty;
+    public static delegate* unmanaged<nint, uint, XcbGenericError**, XiGetPropertyReply*> InputXiGetPropertyReply;
 
     // libxcb-xkb.
     public static void* XkbId;
@@ -426,6 +429,8 @@ internal static unsafe class Xcb
         InputXiSelectEvents = (delegate* unmanaged<nint, uint, ushort, void*, uint>)input.Symbol("xcb_input_xi_select_events"u8);
         InputXiQueryDevice = (delegate* unmanaged<nint, ushort, uint>)input.Symbol("xcb_input_xi_query_device"u8);
         InputXiQueryDeviceReply = (delegate* unmanaged<nint, uint, XcbGenericError**, byte*>)input.Symbol("xcb_input_xi_query_device_reply"u8);
+        InputXiGetProperty = (delegate* unmanaged<nint, ushort, byte, uint, uint, uint, uint, uint>)input.Symbol("xcb_input_xi_get_property"u8);
+        InputXiGetPropertyReply = (delegate* unmanaged<nint, uint, XcbGenericError**, XiGetPropertyReply*>)input.Symbol("xcb_input_xi_get_property_reply"u8);
         if (!input.IsComplete)
             return s_error = input.Error;
 

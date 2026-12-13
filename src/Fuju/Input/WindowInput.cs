@@ -636,7 +636,7 @@ internal sealed class WindowInput
         Node? target = _host.HitTest(scrollEvent.Position);
         if (target is null)
             return;
-        long now = _host.Delays.Now;
+        long now = _host.InputNow;
 
         // Disabled is inherited: everything at or below the topmost disabled node is skipped.
         Node? topDisabled = null;
