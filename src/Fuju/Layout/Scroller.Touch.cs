@@ -52,9 +52,9 @@ internal interface ITouchScrollable
 /// <summary>The one implementation of <see cref="TouchScrollRouting"/>.</summary>
 internal sealed class TouchScroll : TouchScrollRouting
 {
-    internal const float TouchSlop = 8f;
-    internal const float MinFlingVelocity = 50f;
-    internal const float MaxFlingVelocity = 8000f;
+    internal const float TouchSlop = 8f; // Source: AOSP ViewConfiguration, config_viewConfigurationTouchSlop (8 dp).
+    internal const float MinFlingVelocity = 50f; // Source: ViewConfiguration, config_viewMinFlingVelocity (50 dp/s).
+    internal const float MaxFlingVelocity = 8000f; // Source: ViewConfiguration, config_viewMaxFlingVelocity (8000 dp/s).
     // Ours: 150 ms sampling window bounds touch fling velocity estimation to recent motion before release.
     internal const long MaxSampleGapTicks = 150 * TimeSpan.TicksPerMillisecond;
 

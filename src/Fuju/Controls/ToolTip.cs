@@ -25,7 +25,7 @@ public sealed partial class ToolTipBehaviour : ISlottedAnimator
 
     private const float MouseOffset = 20;    // DEFAULT_MOUSE_OFFSET
     private const float KeyboardOffset = 12; // DEFAULT_KEYBOARD_OFFSET
-    private const float TouchOffset = 44;    // Ours: about a fingertip's width, so that a tip held open shows clear of the finger.
+    private const float TouchOffset = 44;    // DEFAULT_TOUCH_OFFSET
 
     private readonly Node _owner;
     private readonly Signal<bool> _open = new(false);
@@ -317,7 +317,8 @@ public static partial class Modifiers
     /// <para>
     /// <b>Where.</b> Opened by the pointer, above a 40 x 40 px square around the pointer (20 px each way,
     /// <c>DEFAULT_MOUSE_OFFSET</c>), centred, flipping below where there is no room; opened by the keyboard, above the
-    /// node grown by 12 px (<c>DEFAULT_KEYBOARD_OFFSET</c>). It may extend past the window.
+    /// node grown by 12 px (<c>DEFAULT_KEYBOARD_OFFSET</c>); held open by a finger, as by the pointer but 44 px each way
+    /// (<c>DEFAULT_TOUCH_OFFSET</c>), clear of the fingertip. It may extend past the window.
     /// </para>
     /// <para>
     /// <b>Closing.</b> When the pointer leaves both the node and the tooltip (WinUI's safe zone, without the hull

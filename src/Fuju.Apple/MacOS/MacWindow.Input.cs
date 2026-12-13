@@ -444,6 +444,8 @@ internal sealed unsafe partial class MacWindow
                 _events.OnPinch(new PinchEvent(PinchPhase.Started, at, 1));
                 break;
             case AppKit.EventPhaseChanged:
+                // Source: Apple's Event Handling Guide, "you add the value from the magnification accessor to 1.0 to get
+                // the scale factor" (Listing 8-1 multiplies the size by it), as WebKit's ViewGestureControllerMac does.
                 _pinchScale *= 1 + step;
                 _events.OnPinch(new PinchEvent(PinchPhase.Changed, at, _pinchScale));
                 break;

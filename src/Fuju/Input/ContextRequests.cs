@@ -88,8 +88,9 @@ internal abstract class ContextRouting
 internal sealed class ContextRequests : ContextRouting
 {
     /// <summary>
-    /// How far, in logical pixels, a held touch may move and still be a long press. Ours: WinUI leaves the hold to the
-    /// system's gesture recogniser, whose tolerance is neither in its sources nor documented.
+    /// How far, in logical pixels, a held touch may move and still be a long press. Source: UIKit's
+    /// <c>UILongPressGestureRecognizer.allowableMovement</c>, "The default distance is 10 points"; WinUI leaves the hold
+    /// to the system's gesture recogniser, whose tolerance is neither in its sources nor documented.
     /// </summary>
     internal const float HoldSlop = 10;
 
