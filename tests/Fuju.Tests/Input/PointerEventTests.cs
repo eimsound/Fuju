@@ -29,6 +29,14 @@ public sealed class PointerEventTests
         ui.Window.Up(new Point(15, 20));
         ui.Window.Down(new Point(15, 20), PointerButton.Secondary);
         CollectionAssert.AreEqual(new[] { "inner 5,10 target=True", "middle 15,20 Secondary 1" }, log, "handled: the outer node does not see it");
+
+        // A finger the system takes away reaches the handlers for a cancel, by the same route.
+        log.Clear();
+        inner.OnPointerCanceled(e => log.Add($"inner cancel {e.Position.X},{e.Position.Y} {e.Kind}"));
+        outer.OnPointerCanceled(_ => log.Add("outer cancel"));
+        ui.Window.TouchDown(new Point(15, 20), id: 4);
+        ui.Window.TouchCancel(new Point(18, 20), id: 4);
+        CollectionAssert.AreEqual(new[] { "inner 5,10 target=True", "middle 15,20 Primary 1", "outer", "inner cancel 8,10 Cancel", "outer cancel" }, log);
     }
 
     [TestMethod]

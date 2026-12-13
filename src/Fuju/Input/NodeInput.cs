@@ -80,6 +80,9 @@ internal sealed class NodeInput
     /// <summary>Pointer moves that reach the node; see <c>.OnPointerMoved(...)</c>.</summary>
     public Action<PointerEventArgs>? PointerMoved;
 
+    /// <summary>Pointers the system took away over the node; see <c>.OnPointerCanceled(...)</c>.</summary>
+    public Action<PointerEventArgs>? PointerCanceled;
+
     /// <summary>Pinches the node takes; see <c>.OnPinch(...)</c>.</summary>
     public Action<PinchEventArgs>? Pinch;
 

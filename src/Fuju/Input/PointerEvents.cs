@@ -20,7 +20,7 @@ public sealed class PointerEventArgs
     /// <summary>The event as the platform reported it.</summary>
     public PointerEvent Event { get; private set; }
 
-    /// <summary>Whether the pointer was pressed, released or moved.</summary>
+    /// <summary>Whether the pointer was pressed, released, moved or cancelled.</summary>
     public PointerEventKind Kind => Event.Kind;
 
     /// <summary>The button pressed or released; <see cref="PointerButton.None"/> for a move.</summary>
@@ -89,7 +89,7 @@ internal sealed class PointerEvents : PointerRouting
     public override void OnPointer(WindowHost host, in PointerEvent pointerEvent)
     {
         PointerEventKind kind = pointerEvent.Kind;
-        if (kind is not (PointerEventKind.Down or PointerEventKind.Up or PointerEventKind.Move))
+        if (kind == PointerEventKind.Leave)
             return;
         Node? target = host.HitTest(pointerEvent.Position);
         if (target is null)
@@ -117,6 +117,7 @@ internal sealed class PointerEvents : PointerRouting
                     {
                         PointerEventKind.Down => input.PointerPressed,
                         PointerEventKind.Up => input.PointerReleased,
+                        PointerEventKind.Cancel => input.PointerCanceled,
                         _ => input.PointerMoved,
                     };
                     if (handler is not null)

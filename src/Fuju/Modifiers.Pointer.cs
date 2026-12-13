@@ -61,6 +61,22 @@ public static partial class InputModifiers
     }
 
     /// <summary>
+    /// Calls a handler when the system takes a pointer away over the node or a descendant: a finger that became a system
+    /// gesture (a swipe from the screen's edge, say), a press the window lost. Whatever the pointer began ends without a
+    /// click or a drop, and nothing it did should stand: put back what a press or a move changed. Routed as
+    /// <see cref="OnPointerPressed{T}"/> routes presses, from where the platform last saw the pointer.
+    /// <see cref="PointerEventArgs.Event"/>'s <c>PointerId</c> is zero when every pointer was taken.
+    /// </summary>
+    public static T OnPointerCanceled<T>(this T node, Action<PointerEventArgs> handler)
+        where T : Node
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        PointerEvents.Install();
+        NodeInput.Of(node).PointerCanceled += handler;
+        return node;
+    }
+
+    /// <summary>
     /// Calls an action when the node or a descendant is double-clicked with the primary button: on the second press of a
     /// series the system counts as a double click (its double-click time and distance: <c>NSEvent.doubleClickInterval</c>
     /// on macOS, <c>GetDoubleClickTime</c> and <c>SM_CXDOUBLECLK</c> on Windows; on Linux, GTK's default of 400 ms within 5 logical pixels, since neither Wayland nor X11 says). Only
