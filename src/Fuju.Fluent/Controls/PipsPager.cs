@@ -15,7 +15,10 @@ public enum PipsPagerButtonVisibility : byte
     /// <summary>Always shown while navigation in that direction is possible.</summary>
     Visible,
 
-    /// <summary>Shown only while the pointer is over the pager (and navigation in that direction is possible).</summary>
+    /// <summary>
+    /// Shown while the pointer is over the pager, from a finger's touch on it until focus leaves it, and while it has
+    /// keyboard focus (and navigation in that direction is possible).
+    /// </summary>
     VisibleOnPointerOver,
 
     /// <summary>Never shown and takes no layout space.</summary>
@@ -159,6 +162,8 @@ public sealed partial class PipsPagerNode : Layout
     private readonly PagerHoverProbe _hoverProbe;
     private readonly Signal<bool> _pointerOver = new(false);
     private readonly Signal<bool> _focusInside = new(false);
+    private readonly Signal<bool> _touched = new(false);
+    private readonly Signal<bool> _keyboardInside = new(false);
 
     private int _cachedCount = -1;
     private int _cachedSelected = -1;
@@ -197,7 +202,10 @@ public sealed partial class PipsPagerNode : Layout
 
         this.Role(SemanticRole.RadioGroup)
             .Focusable(true)
-            .TabStop(() => NumberOfPages == 0);
+            .TabStop(() => NumberOfPages == 0)
+            .OnFocusChanged(_ => OnFocusMoved())
+            .OnPointerPressed(OnPressed)
+            .OnPointerCanceled(_ => _touched.Value = false);
         this.OnControlKeyDown(OnKey);
 
         RebuildChildOrder();
@@ -318,7 +326,7 @@ public sealed partial class PipsPagerNode : Layout
             RebuildChildOrder();
         }
 
-        bool pointerOver = _pointerOver.Value;
+        bool pointerOver = _pointerOver.Value || _touched.Value || _keyboardInside.Value;
         bool canPrev = count > 1 && selected > 0;
         bool canNext = count > 1 && selected < count - 1;
 
@@ -367,7 +375,36 @@ public sealed partial class PipsPagerNode : Layout
         _childrenBuffer.Clear();
     }
 
-    private void OnHoverStateChanged() => _pointerOver.Value = GetInteraction() is { IsHovered: true };
+    // The buttons that show "on pointer over" show for a finger and for the keyboard too, as WinUI's do. Source: WinUI's
+    // PipsPager.cpp: the buttons are visible while "m_isPointerOver || m_isFocused"; OnPointerEntered sets the first for
+    // any kind of pointer, so a finger's press does, and OnPointerExited keeps it for a pointer that is still within the
+    // pager's bounds, which is where a finger that lifts is: the buttons stay for the next tap. OnPointerCanceled clears
+    // it. The second is focus the keyboard brought (OnGotFocus tests for FocusState::Keyboard).
+    //
+    // Ours: a finger tells the window nothing after it lifts, so what ends its turn is the focus its tap gave the pager
+    // moving out of it, or a mouse or pen coming over the pager and leaving.
+    private void OnHoverStateChanged()
+    {
+        bool hovered = GetInteraction() is { IsHovered: true };
+        if (!hovered && _pointerOver.Peek())
+            _touched.Value = false;
+        _pointerOver.Value = hovered;
+    }
+
+    private void OnPressed(PointerEventArgs e)
+    {
+        if (e.PointerType == PointerType.Touch)
+            _touched.Value = true;
+    }
+
+    private void OnFocusMoved()
+    {
+        Node? focused = WindowHost?.FocusedNode;
+        bool inside = focused is not null && IsAncestorOrSelf(focused);
+        if (!inside)
+            _touched.Value = false;
+        _keyboardInside.Value = inside && focused!.IsFocusVisible;
+    }
 
     private void OnPipFocusChanged()
     {
@@ -385,6 +422,7 @@ public sealed partial class PipsPagerNode : Layout
         }
 
         _focusInside.Value = inside;
+        OnFocusMoved();
     }
 
     private void OnKey(KeyEventArgs e)
