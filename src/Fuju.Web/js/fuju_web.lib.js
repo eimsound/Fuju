@@ -60,7 +60,7 @@ addToLibrary({
     // Callback slots; the order matches Browser.Callbacks in C#.
     FRAME: 0, RESIZE: 1, POINTER: 2, WHEEL: 3, KEY: 4, TEXT: 5, FOCUS: 6, CLIPBOARD: 7, POSTED: 8,
     CONTEXT: 9, SCRATCH: 10, APPEARANCE: 11, FETCH: 12, IMAGE: 13, CLOSE_REQUESTED: 14,
-    SAFE_AREA: 15, ACCESSIBILITY: 16, STATE: 17, FILE: 18,
+    SAFE_AREA: 15, ACCESSIBILITY: 16, STATE: 17, FILE: 18, LIFECYCLE: 19,
 
     call(slot, ...args) {
       return FujuWeb.callbacks[slot](...args);
@@ -1334,6 +1334,14 @@ addToLibrary({
     for (const name of ['fullscreenchange', 'webkitfullscreenchange', 'fullscreenerror', 'webkitfullscreenerror']) {
       document.addEventListener(name, () => FujuWeb.onFullScreenChange());
     }
+    // The page's lifecycle: hidden (every window is occluded), and frozen or kept in the back-forward cache (the
+    // application is suspended). Each is told before the browser stops running the page's code.
+    const lifecycle = (kind, value) => FujuWeb.deliver(() => FujuWeb.call(FujuWeb.LIFECYCLE, kind, value));
+    document.addEventListener('visibilitychange', () => lifecycle(0, document.visibilityState === 'hidden' ? 1 : 0));
+    document.addEventListener('freeze', () => lifecycle(1, 1));
+    document.addEventListener('resume', () => lifecycle(1, 0));
+    window.addEventListener('pagehide', (e) => { if (e.persisted) lifecycle(1, 1); });
+    window.addEventListener('pageshow', (e) => { if (e.persisted) lifecycle(1, 0); });
     window.addEventListener('blur', () => { for (const w of FujuWeb.windows.values()) FujuWeb.setFocus(w, false); });
     window.addEventListener('focus', () => {
       for (const w of FujuWeb.windows.values()) {
@@ -1350,6 +1358,7 @@ addToLibrary({
     if (globalThis.isSecureContext) flags |= 1;
     if (navigator.gpu) flags |= 2;
     if (FujuWeb.isApple()) flags |= 4;
+    if (document.visibilityState === 'hidden') flags |= 8;
     return flags;
   },
 

@@ -79,6 +79,8 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
     private WebClipboard? _clipboard;
     private readonly WebFiles _files;
     private Browser.PageFlags _page;
+    private bool _pageHidden; // document.visibilityState is "hidden": every window is occluded.
+    private Action<bool>? _suspension;
     private unsafe char* _scratch;
     private int _scratchChars;
     private bool _drainPending;
@@ -262,6 +264,14 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
 
     /// <inheritdoc />
     /// <remarks>
+    /// Suspended when the browser freezes the page (its <c>freeze</c> event, in Chromium, for a page hidden a while or
+    /// to save power) or keeps it in its back-forward cache as the user navigates away (<c>pagehide</c> with
+    /// <c>persisted</c>); resumed on <c>resume</c> and on <c>pageshow</c> with <c>persisted</c>.
+    /// </remarks>
+    public void ObserveSuspension(Action<bool>? changed) => _suspension = changed;
+
+    /// <inheritdoc />
+    /// <remarks>
     /// Tokens of the items of the File System Access API's pickers: <see cref="StorageItem.Remember"/> stores the
     /// browser's handle in an IndexedDB database named after the application, under a key the token carries. A handle
     /// comes back unless the user has refused access to it or the page may read it and it is gone. The browser usually
@@ -281,6 +291,9 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
 
     /// <summary>The open windows, for tests.</summary>
     internal IReadOnlyCollection<WebWindow> Windows => _windows.Values;
+
+    /// <summary>Whether the page is hidden: another tab is shown, the browser is minimised, or the screen is locked.</summary>
+    internal bool IsPageHidden => _pageHidden;
 
     /// <summary>The platform of the page, if one exists.</summary>
     internal static WebPlatform? Current => s_current;
@@ -725,7 +738,9 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
         callbacks[Browser.Callbacks.Accessibility] = (delegate* unmanaged<int, int, int, int, int, void>)&OnAccessibility;
         callbacks[Browser.Callbacks.State] = (delegate* unmanaged<int, int, void>)&OnState;
         callbacks[Browser.Callbacks.File] = (delegate* unmanaged<int, int, int, double, int, void>)&OnFile;
+        callbacks[Browser.Callbacks.Lifecycle] = (delegate* unmanaged<int, int, void>)&OnLifecycle;
         _page = Browser.fuju_web_init(callbacks, Browser.Callbacks.Count, _scratch, _scratchChars);
+        _pageHidden = (_page & Browser.PageFlags.Hidden) != 0;
         _clipboard = new WebClipboard(this);
         if (_appearanceChanged is not null)
             Browser.fuju_web_observe_appearance(1);
@@ -970,6 +985,35 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
         {
             ReportCallbackError(e);
         }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void OnLifecycle(int kind, int value)
+    {
+        try
+        {
+            if (s_current is not { _disposed: false } platform)
+                return;
+            if (kind == 0)
+                platform.OnPageHidden(value != 0);
+            else
+                platform._suspension?.Invoke(value != 0);
+        }
+        catch (Exception e)
+        {
+            ReportCallbackError(e);
+        }
+    }
+
+    private void OnPageHidden(bool hidden)
+    {
+        if (hidden == _pageHidden)
+            return;
+        _pageHidden = hidden;
+        WebWindow[] windows = new WebWindow[_windows.Count];
+        _windows.Values.CopyTo(windows, 0);
+        foreach (WebWindow window in windows)
+            window.DeliverOcclusion(hidden);
     }
 
     [UnmanagedCallersOnly]

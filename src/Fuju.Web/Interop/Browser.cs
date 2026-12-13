@@ -26,6 +26,9 @@ internal static unsafe class Browser
 
         /// <summary>The user agent runs on an Apple system: shortcuts use Command.</summary>
         ApplePlatform = 4,
+
+        /// <summary>The page is hidden (<c>document.visibilityState</c> is <c>hidden</c>) as it starts.</summary>
+        Hidden = 8,
     }
 
     /// <summary>
@@ -323,6 +326,12 @@ internal static unsafe class Browser
         public const int Accessibility = 16;
         public const int State = 17;
         public const int File = 18;
-        public const int Count = 19;
+
+        /// <summary>
+        /// The page's lifecycle: (0, hidden) when its visibility changes, (1, suspended) when the browser freezes or
+        /// resumes it, or keeps it in its back-forward cache and shows it again.
+        /// </summary>
+        public const int Lifecycle = 19;
+        public const int Count = 20;
     }
 }

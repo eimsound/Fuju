@@ -120,6 +120,13 @@ internal sealed unsafe partial class WebWindow : IPlatformWindow, IWebSurface, I
     public bool IsFocused => _focused;
 
     /// <inheritdoc />
+    /// <remarks>
+    /// While the page is hidden (<c>document.visibilityState</c>): another tab is shown, the browser is minimised, or
+    /// the screen is locked. Every window of the page is occluded together.
+    /// </remarks>
+    public bool IsOccluded => _platform.IsPageHidden;
+
+    /// <inheritdoc />
     public void RequestFrame()
     {
         if (_closed || _platform.IsStopped)
@@ -455,6 +462,12 @@ internal sealed unsafe partial class WebWindow : IPlatformWindow, IWebSurface, I
     }
 
     /// <summary>The page reported the window's state: after a request, or when the user left full screen.</summary>
+    internal void DeliverOcclusion(bool occluded)
+    {
+        if (!_closed)
+            _events.OnOcclusionChanged(occluded);
+    }
+
     internal void DeliverState(WindowState state)
     {
         if (_closed)

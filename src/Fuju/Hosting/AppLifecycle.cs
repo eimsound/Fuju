@@ -270,8 +270,8 @@ internal sealed class LifecycleMonitor : Observable
         for (int i = 0; i < _windows.Count; i++)
         {
             WindowHost host = _windows[i];
-            if (!host.IsOnScreen)
-                continue;
+            if (!host.IsOnScreen || host.Owner is not null)
+                continue; // A popup counts through its owner, which it lives over.
             if (host.IsFocused)
                 return AppState.Active;
             seen = true;
