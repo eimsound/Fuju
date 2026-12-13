@@ -255,7 +255,12 @@ public sealed class TestRenderer : IRenderer
         if (descriptor.Width > _maxTextureSize || descriptor.Height > _maxTextureSize)
             throw new ArgumentOutOfRangeException(nameof(descriptor), "Texture dimensions exceed MaxTextureSize.");
 
-        return Track(new TextureId(_nextTexture++), size, format, isExternal: true);
+        // A software surface is read where it is, at a capture, as a GPU renderer samples a shared one: nothing is copied.
+        var contents = new TextureContents(size, format, [], isExternal: true);
+        contents.Bind(in descriptor);
+        TextureId id = new(_nextTexture++);
+        _textures[id.Value] = contents;
+        return id;
     }
 
     /// <inheritdoc/>
@@ -271,14 +276,49 @@ public sealed class TestRenderer : IRenderer
             throw new InvalidOperationException("Only external textures can be replaced via ReplaceExternalTexture.");
 
         ExternalTextureReplaceCount++;
-        TextureFormat format = TextureFormat.Rgba8Premultiplied;
-        PixelSize size = new(descriptor.Width, descriptor.Height);
+        if (_capture is not null)
+        {
+            _capture.ReplaceExternalTexture(texture, in descriptor);
+            existing.Size = new PixelSize(descriptor.Width, descriptor.Height);
+            return;
+        }
 
-        _capture?.ReplaceExternalTexture(texture, in descriptor);
-        if (_capture is null && (descriptor.Width > _maxTextureSize || descriptor.Height > _maxTextureSize))
+        if (descriptor.Width > _maxTextureSize || descriptor.Height > _maxTextureSize)
             throw new ArgumentOutOfRangeException(nameof(descriptor), "Texture dimensions exceed MaxTextureSize.");
+        existing.Bind(in descriptor);
+    }
 
-        _textures[texture.Value] = new TextureContents(size, format, new byte[size.Width * size.Height * 4], isExternal: true);
+    /// <inheritdoc/>
+    public bool SupportsVideoTextures => _capture?.SupportsVideoTextures ?? true;
+
+    /// <summary>The number of frames written to video textures.</summary>
+    public int VideoTextureUpdateCount { get; private set; }
+
+    /// <inheritdoc/>
+    public TextureId CreateVideoTexture(PixelSize size)
+    {
+        if (_capture is not null)
+            return Track(_capture.CreateVideoTexture(size), size, TextureFormat.Rgba8Premultiplied, isVideo: true);
+        if (size.Width <= 0 || size.Height <= 0 || size.Width > _maxTextureSize || size.Height > _maxTextureSize)
+            throw new ArgumentOutOfRangeException(nameof(size), "Texture dimensions must be between 1 and MaxTextureSize.");
+        TextureId id = Track(new TextureId(_nextTexture++), size, TextureFormat.Rgba8Premultiplied, isVideo: true);
+        byte[] pixels = _textures[id.Value].Pixels;
+        for (int i = 3; i < pixels.Length; i += 4)
+            pixels[i] = 255;
+        return id;
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>Converted into the texture's contents as the GPU renderers convert it, before this returns; nothing is allocated.</remarks>
+    public void UpdateVideoTexture(TextureId texture, ReadOnlySpan<byte> luma, int lumaStride, ReadOnlySpan<byte> chroma, int chromaStride, VideoColorimetry colorimetry)
+    {
+        if (!_textures.TryGetValue(texture.Value, out TextureContents? target) || !target.IsVideo)
+            throw new ArgumentException("The texture is not a video texture.", nameof(texture));
+        VideoTextureUpdateCount++;
+        if (_capture is not null)
+            _capture.UpdateVideoTexture(texture, luma, lumaStride, chroma, chromaStride, colorimetry);
+        else
+            VideoConversion.Nv12(luma, lumaStride, chroma, chromaStride, target.Size.Width, target.Size.Height, colorimetry, target.Pixels);
     }
 
     /// <inheritdoc/>
@@ -358,10 +398,10 @@ public sealed class TestRenderer : IRenderer
         return _software;
     }
 
-    private TextureId Track(TextureId id, PixelSize size, TextureFormat format, bool isExternal = false)
+    private TextureId Track(TextureId id, PixelSize size, TextureFormat format, bool isExternal = false, bool isVideo = false)
     {
         int bytes = format == TextureFormat.Alpha8 ? 1 : 4;
-        _textures[id.Value] = new TextureContents(size, format, new byte[size.Width * size.Height * bytes], isExternal);
+        _textures[id.Value] = new TextureContents(size, format, isExternal ? [] : new byte[size.Width * size.Height * bytes], isExternal) { IsVideo = isVideo };
         return id;
     }
 }
@@ -378,14 +418,41 @@ public sealed class TextureContents
     }
 
     /// <summary>The size in texels.</summary>
-    public PixelSize Size { get; }
+    public PixelSize Size { get; internal set; }
 
     /// <summary>The pixel format: one byte per texel for <see cref="TextureFormat.Alpha8"/>, four otherwise.</summary>
     public TextureFormat Format { get; }
 
-    /// <summary>The texels as last uploaded, rows top to bottom, tightly packed in <see cref="Format"/>.</summary>
+    /// <summary>
+    /// The texels as last uploaded, rows top to bottom, tightly packed in <see cref="Format"/>; a video texture's last frame
+    /// converted to RGBA. Empty for an external surface, whose texels are read where they are (<see cref="SoftwareSurface"/>).
+    /// </summary>
     public byte[] Pixels { get; }
 
     /// <summary>Whether this texture tracks an external zero-copy surface.</summary>
     public bool IsExternal { get; }
+
+    /// <summary>Whether this is a video texture.</summary>
+    public bool IsVideo { get; internal init; }
+
+    /// <summary>An external surface's first row, or 0.</summary>
+    internal nint Surface { get; private set; }
+
+    /// <summary>Bytes from one of <see cref="Surface"/>'s rows to the next.</summary>
+    internal int Stride { get; private set; }
+
+    /// <summary>Whether <see cref="Surface"/>'s texels are BGRA rather than RGBA.</summary>
+    internal bool Bgra { get; private set; }
+
+    /// <summary>Points the texture at the surface a descriptor names.</summary>
+    internal void Bind(in ExternalTextureDescriptor descriptor)
+    {
+        int stride = descriptor.Stride == 0 ? descriptor.Width * 4 : descriptor.Stride;
+        if (stride < descriptor.Width * 4)
+            throw new ArgumentException("A surface's rows are at least four bytes a texel apart.", nameof(descriptor));
+        Surface = descriptor.Handle;
+        Stride = stride;
+        Bgra = descriptor.PixelFormat == ExternalTexturePixelFormat.Bgra8Unorm;
+        Size = new PixelSize(descriptor.Width, descriptor.Height);
+    }
 }

@@ -18,6 +18,7 @@ Generated from Fuju.Testing by `tools/docs/ApiReference.cs`; do not edit. [All n
 | [`Png`](#png) | Reads and writes PNG files with the base class library's `Compression.ZLibStream`, for reference images. |
 | [`RecordingPaintSink`](#recordingpaintsink) | A paint sink that keeps what each node painted, for tests of a window that paints into a sink. |
 | [`SoftwareRenderer`](#softwarerenderer) | A renderer that draws on the CPU: the reference port of the Metal renderer's shaders (`shaders/metal/Fuju.metal`) and pass structure, for tests that must run anywhere, without a GPU. |
+| [`SoftwareSurface`](#softwaresurface) | Pixels in native memory that a test window imports as an external texture (`ExternalTextureKind.SoftwarePixels`), as a camera or a decoder shares a GPU surface with a window: written in place, and read where they are when the window is captured. What a component that draws external textures tests its pixels and its steady frames with. |
 | [`TestAccessibility`](#testaccessibility) | The test platform's accessibility: what a platform adapter would be, without a system behind it. It remembers the window's semantic tree and counts the changes the core reports, so that tests can see that changes are sent. |
 | [`TestClipboard`](#testclipboard) | A clipboard that holds a string, and the other formats of the content last put on it, in memory. |
 | [`TestDragData`](#testdragdata) | Drag data for `TestWindow.DragEnter`: formats and values a test sets, as another application offers them, or a drag this process started (`TestDragData.LocalSource`), which the core reads directly. |
@@ -391,6 +392,7 @@ A renderer that draws on the CPU: the reference port of the Metal renderer's sha
 - `NativeGraphicsDevice NativeDevice { get; }`: (Inherited documentation.)
 - `PixelSize Size { get; }`: The surface size last passed to `SoftwareRenderer.Resize`, in device pixels.
 - `bool HasFrame { get; }`: Whether `SoftwareRenderer.Render` has drawn a frame that `SoftwareRenderer.CaptureFrame` can return.
+- `bool SupportsVideoTextures { get; }`: (Inherited documentation.)
 - `int BufferCount { get; set; }`: How many buffers frames are drawn into, in turn, by `SoftwareRenderer.Render`, as a swap chain whose buffers keep their contents: one (the default) keeps the last frame; with more, each frame is drawn over the one that buffer held, frames ago. Setting it forgets every buffer.
 - `int MaxTextureSize { get; }`: (Inherited documentation.)
 - `int OffscreenRenderCount { get; }`: The number of scenes drawn by `SoftwareRenderer.RenderToPixels`.
@@ -403,6 +405,7 @@ A renderer that draws on the CPU: the reference port of the Metal renderer's sha
 
 - `Image CaptureFrame()`: A copy of the surface as the last render left it: premultiplied RGBA.
 - `TextureId CreateTexture(PixelSize size, TextureFormat format)`: (Inherited documentation.)
+- `TextureId CreateVideoTexture(PixelSize size)`: (Inherited documentation.)
 - `TextureId ImportExternalTexture(in ExternalTextureDescriptor descriptor)`: (Inherited documentation.)
 - `bool SupportsEffect(EffectShader shader)`: (Inherited documentation.)
 - `bool SupportsExternalTexture(ExternalTextureKind kind)`: (Inherited documentation.)
@@ -415,6 +418,34 @@ A renderer that draws on the CPU: the reference port of the Metal renderer's sha
 - `void ReplaceExternalTexture(TextureId texture, in ExternalTextureDescriptor descriptor)`: (Inherited documentation.)
 - `void Resize(PixelSize size)`: (Inherited documentation.)
 - `void UpdateTexture(TextureId texture, int x, int y, int width, int height, ReadOnlySpan<byte> pixels)`: (Inherited documentation.)
+- `void UpdateVideoTexture(TextureId texture, ReadOnlySpan<byte> luma, int lumaStride, ReadOnlySpan<byte> chroma, int chromaStride, VideoColorimetry colorimetry)`: (Inherited documentation.)
+
+
+## SoftwareSurface
+
+`sealed class SoftwareSurface : IDisposable`
+
+Pixels in native memory that a test window imports as an external texture (`ExternalTextureKind.SoftwarePixels`), as a camera or a decoder shares a GPU surface with a window: written in place, and read where they are when the window is captured. What a component that draws external textures tests its pixels and its steady frames with.
+
+**Constructors**
+
+- `SoftwareSurface(int width, int height, ExternalTexturePixelFormat pixelFormat = ExternalTexturePixelFormat.Bgra8Unorm, TextureAlpha alpha = TextureAlpha.Premultiplied)`: Allocates a surface, every byte zero.
+
+**Properties**
+
+- `ExternalTextureDescriptor Descriptor { get; }`: The descriptor that imports the surface.
+- `ExternalTexturePixelFormat PixelFormat { get; }`: The order of each texel's four bytes.
+- `TextureAlpha Alpha { get; }`: What each texel's fourth byte holds.
+- `int Height { get; }`: The height in texels.
+- `int Stride { get; }`: Bytes from one row to the next.
+- `int Width { get; }`: The width in texels.
+
+**Methods**
+
+- `Span<byte> Row(int y)`: A row's texels, four bytes each in `SoftwareSurface.PixelFormat`.
+- `void Dispose()`: Frees the surface's memory.
+- `void Fill(byte red, byte green, byte blue, byte fourth)`: Sets every texel to one colour, given as red, green, blue and the fourth byte, in `SoftwareSurface.PixelFormat`'s order.
+- `void Set(int x, int y, byte red, byte green, byte blue, byte fourth)`: Sets one texel, given as red, green, blue and the fourth byte, in `SoftwareSurface.PixelFormat`'s order.
 
 
 ## TestAccessibility
@@ -768,6 +799,7 @@ The renderer of a `Testing.TestWindow`: it records what the core asks of it (the
 - `bool KeepsPresentedFrame { get; set; }`: Whether every frame is also drawn as a renderer that keeps what it drew presents it: into one of `TestRenderer.PresentedBufferCount` buffers, only where the frame differs from what that buffer held. `TestRenderer.CapturePresented` returns the result, which must equal `TestRenderer.Capture` (every frame drawn whole) if the damage was right. Off by default: it draws every frame in software.
 - `bool LastFrameWasPartial { get; }`: Whether the last frame came with its damage (`IRenderer.Render`) and was not whole: then `TestRenderer.LastDamage` lists the rectangles it changes, none if it changed nothing.
 - `bool SupportsMipmaps { get; }`: (Inherited documentation.)
+- `bool SupportsVideoTextures { get; }`: (Inherited documentation.)
 - `int ContentsLost { get; }`: The number of times `TestRenderer.LoseContents` ran.
 - `int ExternalTextureImportCount { get; }`: The number of `TestRenderer.ImportExternalTexture` calls.
 - `int ExternalTextureReplaceCount { get; }`: The number of `TestRenderer.ReplaceExternalTexture` calls.
@@ -780,6 +812,7 @@ The renderer of a `Testing.TestWindow`: it records what the core asks of it (the
 - `int ResizeCalls { get; }`: The number of `IRenderer.Resize` calls. The core never resizes a window's renderer (the platform owns the surface), so this stays zero in a correct program.
 - `int UnchangedRenderCount { get; }`: The number of frames that changed nothing on the surface.
 - `int UploadCount { get; }`: The number of `TestRenderer.UpdateTexture` calls.
+- `int VideoTextureUpdateCount { get; }`: The number of frames written to video textures.
 
 **Methods**
 
@@ -788,6 +821,7 @@ The renderer of a `Testing.TestWindow`: it records what the core asks of it (the
 - `TextureContents GetTexture(TextureId texture)`: A texture's contents as uploaded so far.
 - `TextureId CreateTexture(PixelSize size, TextureFormat format)`: (Inherited documentation.)
 - `TextureId CreateTexture(PixelSize size, TextureFormat format, bool mipmapped)`: (Inherited documentation.)
+- `TextureId CreateVideoTexture(PixelSize size)`: (Inherited documentation.)
 - `TextureId ImportExternalTexture(in ExternalTextureDescriptor descriptor)`: (Inherited documentation.)
 - `bool SupportsEffect(EffectShader shader)`: (Inherited documentation.)
 - `bool SupportsExternalTexture(ExternalTextureKind kind)`: (Inherited documentation.)
@@ -800,6 +834,7 @@ The renderer of a `Testing.TestWindow`: it records what the core asks of it (the
 - `void ReplaceExternalTexture(TextureId texture, in ExternalTextureDescriptor descriptor)`: (Inherited documentation.)
 - `void Resize(PixelSize size)`: (Inherited documentation.)
 - `void UpdateTexture(TextureId texture, int x, int y, int width, int height, ReadOnlySpan<byte> pixels)`: (Inherited documentation.)
+- `void UpdateVideoTexture(TextureId texture, ReadOnlySpan<byte> luma, int lumaStride, ReadOnlySpan<byte> chroma, int chromaStride, VideoColorimetry colorimetry)`: (Inherited documentation.)
 
 
 ## TestScreen
@@ -1038,7 +1073,8 @@ None that is public or protected.
 - `PixelSize Size { get; }`: The size in texels.
 - `TextureFormat Format { get; }`: The pixel format: one byte per texel for `TextureFormat.Alpha8`, four otherwise.
 - `bool IsExternal { get; }`: Whether this texture tracks an external zero-copy surface.
-- `byte[] Pixels { get; }`: The texels as last uploaded, rows top to bottom, tightly packed in `TextureContents.Format`.
+- `bool IsVideo { get; }`: Whether this is a video texture.
+- `byte[] Pixels { get; }`: The texels as last uploaded, rows top to bottom, tightly packed in `TextureContents.Format`; a video texture's last frame converted to RGBA. Empty for an external surface, whose texels are read where they are (`Testing.SoftwareSurface`).
 
 
 ## UITest

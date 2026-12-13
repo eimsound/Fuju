@@ -42,8 +42,6 @@ to come, each on every renderer (Metal, Direct3D 11, wgpu, WebGPU, WebGL 2, the 
     discipline order them.
   - **Replacing a surface.** Allocates nothing and does not open it again: the last few imported surfaces are kept, as
     a camera cycles through a pool.
-  - **Tests.** The software and test renderers draw video textures and the real pixels of a software surface, and
-    replace one without allocating, so that a component tests its pixels and its steady frames.
 - **Brushes**: gradients on rectangles, text and strokes; image and pattern brushes; two-point conical radial gradients
   with a focal point (SVG's `fx`/`fy`, Lottie's highlight) and sweep (conic) gradients.
 - **Stroke dashes**: dash arrays and an offset for stroked paths and borders, cut in the path's own units so that they

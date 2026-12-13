@@ -295,15 +295,8 @@ public sealed partial class SoftwareRenderer : IRenderer
             id = _textureSlots++;
         }
 
-        _textures[id] = new TextureEntry
-        {
-            Data = new byte[descriptor.Width * descriptor.Height * 4],
-            Width = descriptor.Width,
-            Height = descriptor.Height,
-            BytesPerTexel = 4,
-            Live = true,
-            IsExternal = true,
-        };
+        _textures[id] = new TextureEntry { Data = [], BytesPerTexel = 4, Live = true, IsExternal = true };
+        _textures[id].Bind(in descriptor);
         _liveTextures++;
         return new TextureId((uint)id);
     }
@@ -323,12 +316,33 @@ public sealed partial class SoftwareRenderer : IRenderer
         if (!entry.IsExternal)
             throw new InvalidOperationException("Only external textures can be replaced via ReplaceExternalTexture.");
 
-        entry.Data = new byte[descriptor.Width * descriptor.Height * 4];
-        entry.Width = descriptor.Width;
-        entry.Height = descriptor.Height;
-        entry.BytesPerTexel = 4;
-        entry.Live = true;
-        entry.IsExternal = true;
+        entry.Bind(in descriptor);
+    }
+
+    /// <inheritdoc />
+    public bool SupportsVideoTextures => true;
+
+    /// <inheritdoc />
+    /// <remarks>An RGBA texture, opaque black until a frame is written, which <see cref="UpdateVideoTexture(TextureId, ReadOnlySpan{byte}, int, ReadOnlySpan{byte}, int, VideoColorimetry)"/> converts into as a GPU renderer's pass does.</remarks>
+    public TextureId CreateVideoTexture(PixelSize size)
+    {
+        TextureId id = CreateTexture(size, TextureFormat.Rgba8Premultiplied);
+        ref TextureEntry entry = ref GetTexture(id);
+        entry.IsVideo = true;
+        for (int i = 3; i < entry.Data.Length; i += 4)
+            entry.Data[i] = 255;
+        return id;
+    }
+
+    /// <inheritdoc />
+    /// <remarks>The planes are converted into the texture before this returns; nothing is allocated.</remarks>
+    public void UpdateVideoTexture(TextureId texture, ReadOnlySpan<byte> luma, int lumaStride, ReadOnlySpan<byte> chroma, int chromaStride, VideoColorimetry colorimetry)
+    {
+        ThrowIfDisposed();
+        ref TextureEntry entry = ref GetTexture(texture);
+        if (!entry.IsVideo)
+            throw new ArgumentException("The texture is not a video texture.", nameof(texture));
+        VideoConversion.Nv12(luma, lumaStride, chroma, chromaStride, entry.Width, entry.Height, colorimetry, entry.Data);
     }
 
     /// <inheritdoc />
@@ -1772,6 +1786,10 @@ public sealed partial class SoftwareRenderer : IRenderer
                 BytesPerTexel = texture.Value.Format == TextureFormat.Alpha8 ? 1 : 4,
                 Live = true,
                 IsExternal = texture.Value.IsExternal,
+                IsVideo = texture.Value.IsVideo,
+                Surface = texture.Value.Surface,
+                Stride = texture.Value.Stride,
+                Bgra = texture.Value.Bgra,
             };
         }
     }
@@ -1807,14 +1825,45 @@ public sealed partial class SoftwareRenderer : IRenderer
         public int BytesPerTexel;
         public bool Live;
         public bool IsExternal;
+        public bool IsVideo;
+
+        /// <summary>An external surface's first row (<see cref="ExternalTextureKind.SoftwarePixels"/>), read where it is; 0 when the texels are <see cref="Data"/>.</summary>
+        public nint Surface;
+
+        /// <summary>Bytes from one of <see cref="Surface"/>'s rows to the next.</summary>
+        public int Stride;
+
+        /// <summary>Whether <see cref="Surface"/>'s texels are BGRA rather than RGBA.</summary>
+        public bool Bgra;
+
+        /// <summary>Points an external texture at the surface a descriptor names, as a GPU renderer opens a shared one.</summary>
+        public void Bind(in ExternalTextureDescriptor descriptor)
+        {
+            int stride = descriptor.Stride == 0 ? descriptor.Width * 4 : descriptor.Stride;
+            if (stride < descriptor.Width * 4)
+                throw new ArgumentException("A surface's rows are at least four bytes a texel apart.", nameof(descriptor));
+            Surface = descriptor.Handle;
+            Stride = stride;
+            Bgra = descriptor.PixelFormat == ExternalTexturePixelFormat.Bgra8Unorm;
+            Width = descriptor.Width;
+            Height = descriptor.Height;
+        }
 
         /// <summary>The first channel of a texel, normalised (a mask's coverage).</summary>
         public readonly float Read1(int x, int y) => Data[(y * Width + x) * BytesPerTexel] * (1f / 255);
 
-        public readonly Rgba Read4(int x, int y)
+        public readonly unsafe Rgba Read4(int x, int y)
         {
-            int i = (y * Width + x) * 4;
             const float s = 1f / 255;
+            if (Surface != 0)
+            {
+                byte* texel = (byte*)Surface + ((nint)y * Stride) + (x * 4);
+                return Bgra
+                    ? new Rgba(texel[2] * s, texel[1] * s, texel[0] * s, texel[3] * s)
+                    : new Rgba(texel[0] * s, texel[1] * s, texel[2] * s, texel[3] * s);
+            }
+
+            int i = (y * Width + x) * 4;
             return new Rgba(Data[i] * s, Data[i + 1] * s, Data[i + 2] * s, Data[i + 3] * s);
         }
 

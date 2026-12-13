@@ -1,4 +1,5 @@
 using Fuju.Graphics;
+using Fuju.Testing;
 using Fuju.Tests.Fakes;
 using static Fuju.UI;
 
@@ -148,6 +149,113 @@ public sealed class ExternalAndVideoTextureTests
         Assert.AreEqual(TextureAlpha.Premultiplied, browser.SampledAlpha);
         ExternalTexture opaque = registry.Create(new ExternalTextureDescriptor(ExternalTextureKind.BrowserExternalImage, 8, 64, 36, alpha: TextureAlpha.Opaque));
         Assert.AreEqual(TextureAlpha.Opaque, opaque.SampledAlpha);
+    }
+
+    [TestMethod]
+    public void ASoftwareSurfaceIsDrawnFromWhereItIsAndUpdatedInPlaceOrReplacedFromAPoolWithoutAllocating()
+    {
+        using var first = new SoftwareSurface(4, 3);
+        using var second = new SoftwareSurface(4, 3);
+        using var third = new SoftwareSurface(4, 3);
+        using var rgb32 = new SoftwareSurface(4, 3, ExternalTexturePixelFormat.Rgba8Unorm, TextureAlpha.Opaque);
+        first.Fill(200, 40, 10, 255);
+        first.Set(3, 2, 10, 220, 30, 255);
+        second.Fill(0, 0, 250, 255);
+        third.Fill(30, 180, 90, 255);
+        rgb32.Fill(70, 20, 140, 7); // The fourth byte is not alpha.
+
+        var drawn = new Signal<ExternalTexture?>(null);
+        using var ui = Harness.Open(() => Stack(
+            Canvas(c =>
+            {
+                if (drawn.Value is { } shown)
+                    c.DrawExternalTexture(shown, new Rect(0, 0, 8, 6), nearest: true);
+            }).Width(20).Height(20)));
+        ExternalTexture texture = ui.Host.AppWindow.CreateExternalTexture(first.Descriptor);
+        drawn.Value = texture;
+        ui.Settle();
+
+        // Read where it is: BGRA texels drawn as RGBA, two pixels a texel.
+        Image image = ui.Renderer.Capture();
+        Assert.AreEqual(new Pixel(200, 40, 10, 255), image[1, 1]);
+        Assert.AreEqual(new Pixel(10, 220, 30, 255), image[7, 5]);
+
+        // Written in place and notified: the next frame shows it.
+        first.Set(0, 0, 1, 2, 3, 255);
+        texture.NotifyUpdated();
+        ui.Window.Frame();
+        Assert.AreEqual(new Pixel(1, 2, 3, 255), ui.Renderer.Capture()[0, 0]);
+
+        // Replaced by the others of a pool, without painting again.
+        texture.Replace(third.Descriptor);
+        ui.Window.Frame();
+        Assert.AreEqual(new Pixel(30, 180, 90, 255), ui.Renderer.Capture()[2, 2]);
+        texture.Replace(second.Descriptor);
+        ui.Window.Frame();
+        Assert.AreEqual(new Pixel(0, 0, 250, 255), ui.Renderer.Capture()[2, 2]);
+
+        // RGBA whose fourth byte is not alpha, drawn opaque; another alpha is the node's to paint, so it paints again.
+        using (ExternalTexture opaque = ui.Host.AppWindow.CreateExternalTexture(rgb32.Descriptor))
+        {
+            drawn.Value = opaque;
+            ui.Settle();
+            Assert.AreEqual(new Pixel(70, 20, 140, 255), ui.Renderer.Capture()[2, 2]);
+            drawn.Value = texture;
+            ui.Settle();
+        }
+
+        // A camera cycling through its pool: each frame replaces the surface, and nothing is allocated.
+        SoftwareSurface[] pool = [first, second, third];
+        Allocations.AssertNone(12, i =>
+        {
+            texture.Replace(pool[i % 3].Descriptor);
+            ui.Window.Frame();
+        });
+    }
+
+    [TestMethod]
+    public void AVideoFrameIsConvertedAsTheGpuRenderersConvertItAndDrawnTurnedWithoutAllocating()
+    {
+        // Four by two pixels of BT.601 limited range: black, white, then the 75% red and blue of the colour bars.
+        const int width = 4, height = 2;
+        byte[] luma = [16, 235, 16, 235, 16, 235, 16, 235];
+        byte[] chroma = [128, 128, 128, 128];
+        VideoTexture? video = null;
+        var orientation = new Signal<ImageOrientation>(ImageOrientation.Normal);
+        using var ui = Harness.Open(() => Stack(
+            Canvas(c =>
+            {
+                ImageOrientation o = orientation.Value;
+                if (video is not null)
+                    c.DrawVideoTexture(video, new Rect(0, 0, 2, 4), default, 1, o);
+            }).Width(20).Height(20)));
+        Assert.IsTrue(ui.Host.AppWindow.SupportsVideoTexture);
+        video = ui.Host.AppWindow.CreateVideoTexture(width, height);
+        video.Update(luma, width, chroma, width, new VideoColorimetry(VideoColorMatrix.Bt601, VideoColorRange.Limited));
+        Assert.AreEqual(1, ui.Renderer.VideoTextureUpdateCount);
+        orientation.Value = ImageOrientation.Rotate90;
+        ui.Settle();
+
+        // A clockwise quarter turn: the frame's left column (black over black) is the top row, read right to left.
+        Image image = ui.Renderer.Capture();
+        Assert.AreEqual(new Pixel(0, 0, 0, 255), image[0, 0]);
+        Assert.AreEqual(new Pixel(0, 0, 0, 255), image[1, 0]);
+        Assert.AreEqual(new Pixel(255, 255, 255, 255), image[0, 1]);
+        Assert.AreEqual(TextureAlpha.Opaque, ui.Scene.PolySprites[0].Alpha);
+
+        // Colour: limited-range 75% red (Y' 82, Cb 90, Cr 240) everywhere.
+        Array.Fill(luma, (byte)82);
+        chroma = [90, 240, 90, 240];
+        video.Update(luma, width, chroma, width, new VideoColorimetry(VideoColorMatrix.Bt601, VideoColorRange.Limited));
+        ui.Window.Frame();
+        Pixel red = ui.Renderer.Capture()[0, 0];
+        Assert.IsTrue(red.R is >= 252 && red.G <= 2 && red.B <= 2 && red.A == 255, $"BT.601 red came out {red}");
+
+        Allocations.AssertNone(8, i =>
+        {
+            video.Update(luma, width, chroma, width, new VideoColorimetry(VideoColorMatrix.Bt601, VideoColorRange.Limited));
+            ui.Window.Frame();
+        });
     }
 
     [TestMethod]

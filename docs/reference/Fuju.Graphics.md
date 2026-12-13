@@ -512,7 +512,7 @@ Identifies the native handle kind carried by an `Graphics.ExternalTextureDescrip
 - `D3D11SharedNtHandle = 2`: Direct3D 11 NT shared resource `HANDLE` opened via `ID3D11Device1.OpenSharedResource1`.
 - `IOSurface = 3`: Apple `IOSurfaceRef` imported via `MTLDevice newTextureWithDescriptor:iosurface:plane:`.
 - `None = 0`: No external texture handle.
-- `SoftwarePixels = 4`: Synthetic external texture handle accepted by headless software/test renderers.
+- `SoftwarePixels = 4`: Pixels in memory, for the software and test renderers (Fuju.Testing's `SoftwareSurface`): the handle is the address of the first row, which stays valid while the texture reads it; rows are the descriptor's stride apart (four bytes a texel when it is 0). They are read where they are each time a frame is drawn, as a GPU renderer samples a shared surface.
 
 
 ## ExternalTexturePixelFormat

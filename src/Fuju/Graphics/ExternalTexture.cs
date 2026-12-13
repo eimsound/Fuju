@@ -102,7 +102,12 @@ public enum ExternalTextureKind : byte
     /// <summary>Apple <c>IOSurfaceRef</c> imported via <c>MTLDevice newTextureWithDescriptor:iosurface:plane:</c>.</summary>
     IOSurface = 3,
 
-    /// <summary>Synthetic external texture handle accepted by headless software/test renderers.</summary>
+    /// <summary>
+    /// Pixels in memory, for the software and test renderers (Fuju.Testing's <c>SoftwareSurface</c>): the handle is the
+    /// address of the first row, which stays valid while the texture reads it; rows are the descriptor's stride apart
+    /// (four bytes a texel when it is 0). They are read where they are each time a frame is drawn, as a GPU renderer
+    /// samples a shared surface.
+    /// </summary>
     SoftwarePixels = 4,
 
     /// <summary>
@@ -272,6 +277,12 @@ public sealed class ExternalTexture : IDisposable
 
     /// <summary>Replaces the underlying native surface bound to this external texture without changing its renderer slot.</summary>
     /// <param name="descriptor">The new external surface descriptor.</param>
+    /// <remarks>
+    /// The window draws the texture again from the new surface, replaying what was painted. What a draw call took from
+    /// the descriptor holds until its node paints again: the size, for a call that draws the whole texture, and
+    /// <see cref="ExternalTextureDescriptor.Alpha"/>. A node that replaces a surface with one of another size or alpha
+    /// invalidates its paint.
+    /// </remarks>
     public void Replace(in ExternalTextureDescriptor descriptor)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);

@@ -895,6 +895,51 @@ character other than a space is a filled box half as wide as the font size, so a
 installed. A capture with a system's real text system (`TestOptions.TextSystem`) or through a GPU renderer is exact
 for that system but differs on another, so keep such references per system.
 
+### Video and shared surfaces
+
+A test window draws video textures and external textures as a GPU window does, so a component that shows a camera's
+or a decoder's frames tests its pixels and its steady frames without a GPU:
+
+- **Video textures.** `AppWindow.CreateVideoTexture` works in a test window. Each `VideoTexture.Update` is converted to
+  RGB as the GPU renderers convert it, and `TestRenderer.VideoTextureUpdateCount` counts the frames.
+- **Shared surfaces.** A `SoftwareSurface` is pixels in native memory that the window imports as an external texture
+  (`ExternalTextureKind.SoftwarePixels`), as a GPU surface is shared. The window reads them where they are whenever it
+  is captured, so write the next picture and call `NotifyUpdated`, or `Replace` the texture with another surface of a
+  pool. Neither allocates, so a camera's steady frames can be checked with `Allocations.AssertNone`. Dispose a
+  surface only after the texture that reads it.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Testing/SurfaceTests.cs#surface -->
+```csharp
+[TestMethod]
+public void TheFrameIsShownAndAFrameFromThePoolAllocatesNothing()
+{
+    var shown = new Signal<ExternalTexture?>(null);
+    using var ui = UITest.Mount(() => Canvas(c =>
+    {
+        if (shown.Value is { } frame)
+            c.DrawExternalTexture(frame, new Rect(0, 0, 64, 48));
+    }).Width(64).Height(48).TestId("preview"));
+
+    using var first = new SoftwareSurface(64, 48);       // BGRA, premultiplied
+    using var second = new SoftwareSurface(64, 48);
+    first.Fill(200, 40, 10, 255);
+    second.Fill(10, 40, 200, 255);
+    ExternalTexture texture = AppWindow.Of(ui.Root).CreateExternalTexture(first.Descriptor);
+    shown.Value = texture;
+    ui.RunUntilIdle();
+    Assert.AreEqual(new Pixel(200, 40, 10, 255), ui.Capture()[10, 10]);
+
+    // Each frame the next surface of the pool is shown: nothing is allocated.
+    SoftwareSurface[] pool = [first, second];
+    Allocations.AssertNone(8, i =>
+    {
+        texture.Replace(pool[i % 2].Descriptor);
+        ui.RunUntilIdle();
+    });
+}
+```
+<!-- endsnippet -->
+
 ### Capturing on the GPU
 
 `TestOptions.CreateRenderer` chooses the renderer that draws captures. Pass a platform's offscreen renderer to
