@@ -61,6 +61,7 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
     private bool _frameRequested;
     private bool _frameScheduled;
     private bool _focused;
+    private bool _occluded; // The window's activity is stopped, or it has none yet.
     private bool _closed;
     private bool _disposed;
 
@@ -94,6 +95,7 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
         view.AttachWindow(this);
         view.RequestFocus();
         _focused = view.HasWindowFocus;
+        _occluded = !activity.IsStarted;
 
         if (view.RootWindowInsets is { } initialInsets)
             ReadInsets(initialInsets, notify: false);
@@ -114,6 +116,7 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
         _context = platform.SharedContext!;
         _renderer = WgpuRenderer.ForPendingSurface(_context, _pixelSize, WGPUPresentMode.Fifo, transparent: false);
         _renderer.ContentsLost = () => _events.OnRendererReset();
+        _occluded = true; // Until its activity starts.
     }
 
     /// <summary>The number in the intent with which the window started its activity; zero before it does.</summary>
@@ -171,6 +174,7 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
             accessibility.AttachView(view);
             view.AttachAccessibility(accessibility);
         }
+        OnActivityStartedChanged(activity.IsStarted);
         // The surface follows: SurfaceCreated gives the renderer its surface, SurfaceChanged the window's size.
     }
 
@@ -602,6 +606,24 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
     }
 
     // ---- Focus & insets ----
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// While the window's activity is stopped (from <c>onStop</c> to <c>onStart</c>): another activity covers it, the
+    /// user went home or to another application, or the screen is off. An activity in the foreground that lost the focus
+    /// to a dialog, the notification shade or another application beside it in split screen is started, so its window
+    /// is seen. A window waiting for its activity is occluded.
+    /// </remarks>
+    public bool IsOccluded => _occluded;
+
+    /// <summary>The window's activity started or stopped.</summary>
+    internal void OnActivityStartedChanged(bool started)
+    {
+        if (_closed || started != _occluded)
+            return;
+        _occluded = !started;
+        _events.OnOcclusionChanged(!started);
+    }
 
     internal void OnFocusChanged(bool focused)
     {

@@ -35,6 +35,9 @@ public abstract partial class FujuActivity : global::Android.App.Activity
     /// <summary>Whether the platform started this activity for a window, in a task of its own.</summary>
     internal bool StartedForWindow { get; private set; }
 
+    /// <summary>Whether the activity is between <c>onStart</c> and <c>onStop</c>: the user can see it.</summary>
+    internal bool IsStarted { get; private set; }
+
     /// <inheritdoc/>
     protected override void OnCreate(Bundle? savedInstanceState)
     {
@@ -77,6 +80,24 @@ public abstract partial class FujuActivity : global::Android.App.Activity
     {
         if (FujuWindow is null && !IsFinishing)
             AndroidPlatform.Shared.OnFirstSurface(this, holder, width, height, CreateApp);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>The activity can be seen: its window is no longer occluded.</remarks>
+    protected override void OnStart()
+    {
+        base.OnStart();
+        IsStarted = true;
+        FujuWindow?.OnActivityStartedChanged(true);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>The activity can no longer be seen (another covers it, or the user left the application): its window is occluded.</remarks>
+    protected override void OnStop()
+    {
+        IsStarted = false;
+        FujuWindow?.OnActivityStartedChanged(false);
+        base.OnStop();
     }
 
     /// <summary>The surface view the activity shows its window in.</summary>

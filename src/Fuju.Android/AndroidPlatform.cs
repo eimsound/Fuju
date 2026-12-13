@@ -354,6 +354,10 @@ public sealed partial class AndroidPlatform : IPlatform, IPlatformUriLauncher, I
     /// <inheritdoc/>
     public void ObserveAppearance(Action? changed) => _appearanceChanged = changed;
 
+    /// <inheritdoc/>
+    /// <remarks><c>onTrimMemory</c> and <c>onLowMemory</c> of the application's context; see <see cref="AndroidMemory"/>.</remarks>
+    public void ObserveMemoryPressure(Action<bool>? warned) => AndroidMemory.Observe(warned);
+
     internal void NotifyAppearanceChanged() => _appearanceChanged?.Invoke();
 
     /// <inheritdoc/>
