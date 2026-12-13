@@ -139,6 +139,37 @@ internal sealed unsafe class Win32Notifications : IDisposable
     }
 
     /// <summary>
+    /// Whether the notifier shows the application's toasts, for <see cref="SystemPermission.Notifications"/>: granted
+    /// where it does; denied where the user turned notifications off, for the application or for themselves, and where
+    /// the notification centre cannot be set up for the application; restricted where a group policy or the
+    /// application's manifest turns them off. Windows asks nothing, so there is no undetermined state.
+    /// </summary>
+    internal PermissionStatus Status()
+    {
+        if (!IsAvailable)
+            return PermissionStatus.Denied;
+        try
+        {
+            EnsureReady();
+        }
+        catch (Exception e) when (e is COMException or IOException or UnauthorizedAccessException)
+        {
+            _failed = true;
+            return PermissionStatus.Denied;
+        }
+
+        int setting;
+        if (((delegate* unmanaged[Stdcall]<void*, int*, int>)Com.Slot(_notifier, NotificationSlots.IToastNotifier_get_Setting))(_notifier, &setting) < 0)
+            return PermissionStatus.Granted;
+        return setting switch
+        {
+            NotificationConstants.NotificationSetting_Enabled => PermissionStatus.Granted,
+            NotificationConstants.NotificationSetting_DisabledByGroupPolicy or NotificationConstants.NotificationSetting_DisabledByManifest => PermissionStatus.Restricted,
+            _ => PermissionStatus.Denied,
+        };
+    }
+
+    /// <summary>
     /// Why the notifier refuses toasts, for its <c>NotificationSetting</c>; null when it shows them. Windows gives no text
     /// of its own, so these describe the setting.
     /// </summary>

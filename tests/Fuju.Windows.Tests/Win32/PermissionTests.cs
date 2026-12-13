@@ -1,4 +1,5 @@
 using System.Runtime.Versioning;
+using Fuju.Windows.Tests.Support;
 using Microsoft.Win32;
 
 namespace Fuju.Windows.Tests.Win32;
@@ -45,5 +46,34 @@ public sealed class PermissionTests
         {
             Registry.CurrentUser.DeleteSubKeyTree(Key, throwOnMissingSubKey: false);
         }
+    }
+
+    [TestMethod]
+    public void WindowsAnswersForTheLocationThroughTheInterfacesAsTheirHeadersLayThemOut()
+    {
+        PermissionStatus? before = null, answer = null;
+        UiThread.Run(() =>
+        {
+            using WindowsPlatform platform = new();
+            Loop.Run(platform, () =>
+            {
+                before = Fuju.Windows.Win32.Win32LocationAccess.Check();
+                Task<PermissionStatus>? asked = Fuju.Windows.Win32.Win32LocationAccess.Request(platform, () => before ?? PermissionStatus.Denied);
+                if (asked is null)
+                {
+                    platform.Quit();
+                    return;
+                }
+
+                asked.ContinueWith(task => platform.Post(() =>
+                {
+                    answer = task.Result;
+                    platform.Quit();
+                }), TaskScheduler.Default);
+            });
+        });
+
+        Assert.IsNotNull(before, "AppCapability says where the application's access to the location stands");
+        Assert.IsNotNull(answer, "Geolocator.RequestAccessAsync answers through the completed handler");
     }
 }

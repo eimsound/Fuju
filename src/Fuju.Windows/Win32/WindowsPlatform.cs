@@ -270,11 +270,17 @@ public sealed unsafe partial class WindowsPlatform : IPlatform, IPlatformScrollB
     {
         ArgumentNullException.ThrowIfNull(title);
         ArgumentNullException.ThrowIfNull(events);
+        return RequireNotifications().Show(title, body, events);
+    }
+
+    /// <summary>The notifications, created on first use.</summary>
+    internal Win32Notifications RequireNotifications()
+    {
         RequireUiThread();
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_notifications is not Win32Notifications notifications)
             _notifications = notifications = new Win32Notifications(this);
-        return notifications.Show(title, body, events);
+        return notifications;
     }
 
     /// <summary>The notifications, once one has been shown; for tests.</summary>
@@ -328,6 +334,44 @@ public sealed unsafe partial class WindowsPlatform : IPlatform, IPlatformScrollB
     /// that an application that never asks keeps none of it (see <c>Win32Window.Session.cs</c>).
     /// </summary>
     internal Win32Window.SessionEndHandler? SessionEnd { get; private set; }
+
+    private nint _sessionWindow;
+    private Action? _termination;
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// The notice is <c>WM_ENDSESSION</c> saying that the session ends (log-off, restart, shutdown): once the
+    /// application's windows have returned from it the system may end the process, so the callback runs inside the
+    /// message. It comes to a top-level window the platform keeps for it, never shown, so that an application without
+    /// a window is told as well, and once, however many windows it has. Ending the process from the Task Manager, or
+    /// <c>TerminateProcess</c>, gives no notice.
+    /// </remarks>
+    public void ObserveTermination(Action? terminating)
+    {
+        RequireUiThread();
+        _termination = terminating;
+        if (terminating is null)
+        {
+            if (_sessionWindow != 0)
+            {
+                User32.DestroyWindow(_sessionWindow);
+                _sessionWindow = 0;
+            }
+
+            return;
+        }
+
+        if (_sessionWindow != 0)
+            return;
+        fixed (char* className = WindowClass.Name)
+        {
+            _sessionWindow = User32.CreateWindowExW(User32.WS_EX_TOOLWINDOW, className, null, User32.WS_POPUP, 0, 0, 0, 0, 0, 0,
+                Kernel32.GetModuleHandleW(null), (void*)GCHandle.ToIntPtr(_self));
+        }
+    }
+
+    /// <summary>The window that receives the session's end while the core observes termination, or zero; for tests.</summary>
+    internal nint SessionWindow => _sessionWindow;
 
     private Action<bool>? _suspension;
     private bool _suspended;
@@ -583,6 +627,11 @@ public sealed unsafe partial class WindowsPlatform : IPlatform, IPlatformScrollB
         }
         _ownTextSystem?.Dispose();
         _ownTextSystem = null;
+        if (_sessionWindow != 0)
+        {
+            User32.DestroyWindow(_sessionWindow);
+            _sessionWindow = 0;
+        }
         if (_messageWindow != 0)
         {
             User32.DestroyWindow(_messageWindow);
@@ -648,6 +697,9 @@ public sealed unsafe partial class WindowsPlatform : IPlatform, IPlatformScrollB
                 return 0;
             case MessageTick:
                 DeliverFrames(Stopwatch.GetElapsedTime(0, lParam));
+                return 0;
+            case User32.WM_ENDSESSION when wParam != 0 && window == _sessionWindow:
+                _termination?.Invoke();
                 return 0;
         }
         return User32.DefWindowProcW(window, message, wParam, lParam);

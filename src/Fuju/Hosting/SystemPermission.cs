@@ -189,7 +189,6 @@ public sealed class SystemPermission : Observable
     {
         AndroidPermissions = ["android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION"],
         WebPermission = "geolocation",
-        WindowsCapability = "location",
     };
 
     /// <summary>

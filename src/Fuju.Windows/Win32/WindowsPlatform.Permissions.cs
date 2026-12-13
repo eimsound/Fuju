@@ -5,8 +5,53 @@ using Fuju.Windows.Win32;
 namespace Fuju.Windows;
 
 // A SystemPermission's Windows capability, read from the privacy settings, and the settings' page of its kind.
-public sealed unsafe partial class WindowsPlatform : IPlatformPermissions
+public sealed unsafe partial class WindowsPlatform : IPlatformPermissions, IPlatformPermissionSources
 {
+    private PermissionSource? _locationPermission;
+    private PermissionSource? _notificationPermission;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The one capability Windows asks a desktop application about: the application's own access
+    /// (<c>AppCapability</c>), asked for with <c>Geolocator.RequestAccessAsync</c>; see <see cref="Win32LocationAccess"/>.
+    /// The camera and the microphone are answered from the privacy settings by their capabilities' names, since Windows
+    /// asks a desktop application nothing for them.
+    /// </remarks>
+    PermissionSource? IPlatformPermissionSources.Location => _locationPermission ??= new LocationPermission(this);
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Whether the notification centre shows the application's toasts (<c>ToastNotifier.Setting</c>). Windows asks
+    /// nothing: notifications are on until the user turns them off in the settings.
+    /// </remarks>
+    PermissionSource? IPlatformPermissionSources.Notifications => _notificationPermission ??= new NotificationPermission(this);
+
+    private sealed class LocationPermission(WindowsPlatform platform) : PermissionSource
+    {
+        public override Uri? SettingsUri { get; } = new("ms-settings:privacy-location");
+
+        public override PermissionStatus Query()
+        {
+            PermissionStatus settings = QueryConsent("location");
+            return settings == PermissionStatus.Granted && Win32LocationAccess.Check() is { } own ? own : settings;
+        }
+
+        public override Task<PermissionStatus> RequestAsync()
+        {
+            platform.RequireUiThread();
+            return Query() == PermissionStatus.NotDetermined && Win32LocationAccess.Request(platform, Query) is { } asked
+                ? asked
+                : Task.FromResult(Query());
+        }
+    }
+
+    private sealed class NotificationPermission(WindowsPlatform platform) : PermissionSource
+    {
+        public override Uri? SettingsUri { get; } = new("ms-settings:notifications");
+
+        public override PermissionStatus Query() => platform.RequireNotifications().Status();
+    }
+
     private const string ConsentStore = "Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\";
     private const int APPMODEL_ERROR_NO_PACKAGE = 15700;
 
