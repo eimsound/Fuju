@@ -846,6 +846,8 @@ public sealed partial class WindowHost : IWindowEvents
                 else
                     HoverAt(hit);
                 bool pressed = false;
+                if (isTouch)
+                    IsTouchDown = true; // Before the press shows: what follows the pressed state asks whether a finger made it.
                 if (_captured is null && hit is not null)
                 {
                     _captured = hit;
@@ -859,7 +861,6 @@ public sealed partial class WindowHost : IWindowEvents
 
                 if (isTouch)
                 {
-                    IsTouchDown = true;
                     _touchFocusPending = true;
                     _touchFocusTarget = hit;
                     Input.OnTouchDown();

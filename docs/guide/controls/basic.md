@@ -196,7 +196,7 @@ Row(Text("Left"), Separator(Orientation.Vertical), Text("Right")).Height(20),
 
 ## ToolTip
 
-`.ToolTip(text)` on any node shows a tooltip when the pointer rests on it, or when it gets keyboard focus.
+`.ToolTip(text)` on any node shows a tooltip when the pointer rests on it, when it gets keyboard focus, or while a finger presses and holds it (unless the hold opens a context menu).
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsBasic/Controls.cs#tooltip -->
 ```csharp

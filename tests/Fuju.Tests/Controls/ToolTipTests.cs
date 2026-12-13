@@ -54,6 +54,39 @@ public sealed class ToolTipTests
     }
 
     [TestMethod]
+    public void AFingerHeldOnTheOwnerShowsItClearOfTheFingerUntilItLifts()
+    {
+        int clicks = 0;
+        StackLayout a = null!;
+        using Harness ui = Harness.Open(() => Column(Spacer().Height(100), a = Button("A", () => clicks++).ToolTip("Tip A")), 400, 300);
+        Point p = UITest.CenterOf(a);
+
+        // A tap shows nothing.
+        ui.Window.TouchDown(p);
+        ui.Window.TouchUp(p);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(1000));
+        ui.Pump();
+        Assert.IsEmpty(ui.Window.Popups);
+        Assert.AreEqual(1, clicks);
+
+        // A hold shows it after the long-press time, above the finger and clear of it, and lifting closes it.
+        ui.Window.TouchDown(p);
+        TimeSpan down = ui.Window.Now;
+        ui.Window.Wait(TimeSpan.FromMilliseconds(300));
+        ui.Pump();
+        Assert.IsTrue(ui.Window.Now - down < TimeSpan.FromMilliseconds(500));
+        Assert.IsEmpty(ui.Window.Popups, "not before 500 ms");
+        ui.Window.Wait(TimeSpan.FromMilliseconds(250));
+        ui.Pump();
+        TestPopup tip = ui.Window.Popups[0];
+        Assert.AreEqual(new Rect(p.X - 44, p.Y - 44, 88, 88), tip.Request.Anchor);
+        ui.Window.TouchUp(p);
+        ui.Pump();
+        Assert.IsEmpty(ui.Window.Popups);
+        Assert.AreEqual(2, clicks, "lifting still clicks, as WinUI's tap after a hold does");
+    }
+
+    [TestMethod]
     public void MovingToAnotherOwnerSoonAfterReopensSoonerAndOnlyOneIsOpen()
     {
         using Harness ui = Open(out StackLayout a, out StackLayout b);

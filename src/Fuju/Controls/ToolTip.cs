@@ -25,6 +25,7 @@ public sealed partial class ToolTipBehaviour : ISlottedAnimator
 
     private const float MouseOffset = 20;    // DEFAULT_MOUSE_OFFSET
     private const float KeyboardOffset = 12; // DEFAULT_KEYBOARD_OFFSET
+    private const float TouchOffset = 44;    // Ours: about a fingertip's width, so that a tip held open shows clear of the finger.
 
     private readonly Node _owner;
     private readonly Signal<bool> _open = new(false);
@@ -34,6 +35,8 @@ public sealed partial class ToolTipBehaviour : ISlottedAnimator
     private bool _focusShown;  // The owner has keyboard focus.
     private bool _suppressed;  // Pressed: no tooltip until the pointer leaves.
     private bool _pendingKeyboard;
+    private bool _pendingHold;  // The wait is a finger's press and hold.
+    private bool _held;         // A finger holds the owner: the tip waits for, or shows during, its hold.
     private bool _waiting;
     private int _slot = -1;
     private WindowHost? _waitHost;
@@ -104,6 +107,18 @@ public sealed partial class ToolTipBehaviour : ISlottedAnimator
         {
             _suppressed = true;
             Close();
+
+            // A finger that presses and holds the owner shows its tooltip until it lifts, as WinUI's holding does.
+            if (state is { IsPressed: true } && _owner.Host is { IsTouchDown: true })
+            {
+                _held = true;
+                Wait(keyboard: false, hold: true);
+            }
+        }
+        else if (!pressed && _held)
+        {
+            _held = false;
+            Close();
         }
 
         if (!hovered)
@@ -113,7 +128,7 @@ public sealed partial class ToolTipBehaviour : ISlottedAnimator
         {
             _hovered = hovered;
             if (hovered && !_suppressed && !_open.Value)
-                Wait(keyboard: false);
+                Wait(keyboard: false, hold: false);
             else if (!hovered && !_overTip && !_focusShown)
                 Close();
         }
@@ -122,7 +137,7 @@ public sealed partial class ToolTipBehaviour : ISlottedAnimator
         {
             _focusShown = focusShown;
             if (focusShown && !_open.Value)
-                Wait(keyboard: true);
+                Wait(keyboard: true, hold: false);
             else if (!focusShown && !_hovered)
                 Close();
         }
@@ -135,8 +150,11 @@ public sealed partial class ToolTipBehaviour : ISlottedAnimator
             Close();
     }
 
-    /// <summary>Starts the delay before opening: twice the hover time, or once within the reshow window after a mouse tooltip closed.</summary>
-    private void Wait(bool keyboard)
+    /// <summary>
+    /// Starts the delay before opening: twice the hover time, or once within the reshow window after a mouse tooltip
+    /// closed; for a finger, the system's long-press time.
+    /// </summary>
+    private void Wait(bool keyboard, bool hold)
     {
         if (_owner.Host is not { IsShowing: true } host || !_owner.IsEffectivelyEnabled)
             return;
@@ -146,8 +164,9 @@ public sealed partial class ToolTipBehaviour : ISlottedAnimator
                       host.Delays.Now - service.LastClosed < ReshowWindowMilliseconds * TimeSpan.TicksPerMillisecond;
 
         // WinUI: mouse 2x, reshow "1.5x" cast to an integer, so 1x; keyboard 2x.
-        long delay = keyboard ? 2 * hover : reshow ? hover : 2 * hover;
+        long delay = hold ? host.SystemSettings.LongPressOrDefault * TimeSpan.TicksPerMillisecond : keyboard ? 2 * hover : reshow ? hover : 2 * hover;
         _pendingKeyboard = keyboard;
+        _pendingHold = hold;
         CancelWait();
         _waitHost = host;
         _waiting = true;
@@ -169,13 +188,20 @@ public sealed partial class ToolTipBehaviour : ISlottedAnimator
             return false;
         _waiting = false;
         bool keyboard = _pendingKeyboard;
+        if (_pendingHold)
+        {
+            if (_held && _owner.Host is { } held && _owner.InteractionState is { IsPressed: true })
+                Open(held, keyboard: false, touch: true);
+            return false;
+        }
+
         if (_owner.Host is not { } host || (keyboard ? !_focusShown : !_hovered) || _suppressed)
             return false;
-        Open(host, keyboard);
+        Open(host, keyboard, touch: false);
         return false;
     }
 
-    private void Open(WindowHost host, bool keyboard)
+    private void Open(WindowHost host, bool keyboard, bool touch)
     {
         Service service = Service.Of(host.TopLevel);
         service.Current?.Close();
@@ -189,7 +215,8 @@ public sealed partial class ToolTipBehaviour : ISlottedAnimator
         else
         {
             Point p = host.PointerPosition;
-            anchor = new Rect(p.X - MouseOffset, p.Y - MouseOffset, 2 * MouseOffset, 2 * MouseOffset);
+            float offset = touch ? TouchOffset : MouseOffset;
+            anchor = new Rect(p.X - offset, p.Y - offset, 2 * offset, 2 * offset);
         }
 
         _anchor.Value = anchor;
