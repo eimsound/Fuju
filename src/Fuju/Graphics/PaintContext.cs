@@ -1080,7 +1080,7 @@ public sealed partial class PaintContext
     }
 
     /// <summary>
-    /// Fills or strokes the shape a builder holds now with a brush: a colour, or a linear, radial, focal radial or sweep gradient in the builder's
+    /// Fills or strokes the shape a builder holds now with a brush: a colour, a linear, radial, focal radial or sweep gradient or a picture (<see cref="PaintBrush.Image(TextureId, Size, AffineTransform, BrushWrap, BrushWrap, bool, float, bool)"/>) in the builder's
     /// coordinates, filling the shape or laid along a stroke (<see cref="PaintBrush.Stroked"/>). Nothing is kept from call to
     /// call, the stops included, so a shape and a gradient that both change every frame (an animation's) allocate nothing once
     /// the paint context's buffers have grown.
@@ -1143,6 +1143,7 @@ public sealed partial class PaintContext
                 t.M11, t.M12, t.M21, t.M22, t.OffsetX, t.OffsetY,
                 brush.Opacity, brush.Stops, s, s, bounds.X - ox, bounds.Y - oy, ref stopCount,
                 brush.FocalPoint.X, brush.FocalPoint.Y, brush.FocalRadius),
+            PaintBrushKind.Image => ImagePaint(in brush, s, s, bounds.X - ox, bounds.Y - oy),
             PaintBrushKind.SweepGradient => Gradient(PathPaintKind.SweepGradient,
                 t.M11, t.M12, t.M21, t.M22, t.OffsetX, t.OffsetY,
                 brush.Opacity, brush.Stops, s, s, bounds.X - ox, bounds.Y - oy, ref stopCount,
@@ -1456,6 +1457,37 @@ public sealed partial class PaintContext
         stops.CopyTo(_stops.AsSpan(stopCount));
         stopCount += stops.Length;
         return result;
+    }
+
+    /// <summary>
+    /// An image brush as the scene takes it: the map from the picture's texels to path units inverted and composed with the map from
+    /// the path's pixels to path units (see <see cref="Gradient"/>); a picture that cannot be mapped paints nothing.
+    /// </summary>
+    private static PathPaint ImagePaint(in PaintBrush brush, float m, float s, float cx, float cy)
+    {
+        AffineTransform t = brush.ImageTransform;
+        float det = t.M11 * t.M22 - t.M12 * t.M21;
+        if (MathF.Abs(det) <= 1e-12f || !float.IsFinite(det))
+            return new PathPaint { Kind = PathPaintKind.Solid };
+        float inv = 1f / det;
+        float ia = t.M22 * inv, ib = -t.M12 * inv, ic = -t.M21 * inv, id = t.M11 * inv;
+        float ie = -(ia * t.OffsetX + ic * t.OffsetY), iF = -(ib * t.OffsetX + id * t.OffsetY);
+        return new PathPaint
+        {
+            Kind = PathPaintKind.Image,
+            Color = new Color(1, 1, 1, brush.Opacity),
+            A = ia / m,
+            B = ib / m,
+            C = ic / s,
+            D = id / s,
+            E = ia * cx / m + ic * cy / s + ie,
+            F = ib * cx / m + id * cy / s + iF,
+            G = (float)((int)brush.WrapX | ((int)brush.WrapY << 2)),
+            H = brush.Nearest ? 1 : 0,
+            I = brush.StraightAlpha ? 1 : 0,
+            Texture = brush.Texture,
+            Source = brush.ImageSource,
+        };
     }
 
     /// <summary>A colour path's triangles at a device scale: a piece per shape, tagged with the shape's index.</summary>

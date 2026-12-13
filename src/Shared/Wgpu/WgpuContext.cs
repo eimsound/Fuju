@@ -761,7 +761,9 @@ internal sealed unsafe class WgpuContext : IDisposable
                 // texture too.
                 layouts[0] = PathPassLayout;
                 layouts[1] = PathSourceLayout;
-                count = which is (int)WgpuPipeline.PathBlur or (int)WgpuPipeline.PathPaint or (int)WgpuPipeline.PathPaintKeep or (int)WgpuPipeline.PathShadow ? 2u : 1u;
+                layouts[2] = TextureLayout; // The texture of an image paint, the group of a sprite's.
+                count = which is (int)WgpuPipeline.PathPaint or (int)WgpuPipeline.PathPaintKeep or (int)WgpuPipeline.PathShadow ? 3u
+                    : which == (int)WgpuPipeline.PathBlur ? 2u : 1u;
             }
             else
             {

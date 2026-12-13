@@ -390,7 +390,7 @@ internal sealed class WebGpuDevice : IDisposable
         LinearSampler = wgpuDeviceCreateSampler(device, &sampler);
 
         WGPUShaderModule module = CreateModule(device, Shaders.WebGpuWgsl);
-        WGPUBindGroupLayout* layouts = stackalloc WGPUBindGroupLayout[2];
+        WGPUBindGroupLayout* layouts = stackalloc WGPUBindGroupLayout[3];
         layouts[0] = SceneLayout;
         WGPUPipelineLayout sceneOnly = CreatePipelineLayout(device, layouts, 1);
         layouts[1] = MaskLayout;
@@ -404,7 +404,8 @@ internal sealed class WebGpuDevice : IDisposable
         layouts[1] = PathBlurLayout;
         WGPUPipelineLayout pathBlurLayout = CreatePipelineLayout(device, layouts, 2);
         layouts[1] = PathPaintLayout;
-        WGPUPipelineLayout pathPaintLayout = CreatePipelineLayout(device, layouts, 2);
+        layouts[2] = ImageLayout; // The texture of an image paint, the group of a colour sprite's.
+        WGPUPipelineLayout pathPaintLayout = CreatePipelineLayout(device, layouts, 3);
         QuadPipeline = CreatePipeline(device, module, sceneOnly, "quad_vertex"u8, "quad_fragment"u8, Format, blend: true, WGPUPrimitiveTopology.TriangleStrip);
         MonoSpritePipeline = CreatePipeline(device, module, maskLayout, "mono_sprite_vertex"u8, "mono_sprite_fragment"u8, Format, blend: true, WGPUPrimitiveTopology.TriangleStrip);
         ShadowPipeline = CreatePipeline(device, module, sceneOnly, "shadow_vertex"u8, "shadow_fragment"u8, Format, blend: true, WGPUPrimitiveTopology.TriangleStrip);

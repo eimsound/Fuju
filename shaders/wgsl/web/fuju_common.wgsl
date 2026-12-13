@@ -187,7 +187,7 @@ struct CompositeUniforms {
 // What a draw of the paths' blur and colour passes reads, mirrored by Fuju.Graphics.PathPaintUniforms, which documents
 // it. Laid out as std140 lays it out too (scalars, then vectors and arrays of vectors), for the WebGL 2 uniform block.
 struct PathPaintUniforms {
-    kind: u32,                // 0 solid, 1 linear gradient, 2 radial gradient, 3 shadow, 4 focal radial gradient, 5 sweep gradient, 16 blur
+    kind: u32,                // 0 solid, 1 linear gradient, 2 radial gradient, 3 shadow, 4 focal radial gradient, 5 sweep gradient, 6 image, 16 blur
     stop_count: u32,
     radius: i32,
     layer: i32,
@@ -195,8 +195,8 @@ struct PathPaintUniforms {
     map0: vec4<f32>,
     map1: vec4<f32>,          // the last coefficients of a radial map, then the range of t drawn
     region: vec4<i32>,        // x, y, width, height
-    shift: vec4<f32>,
-    blur: vec4<f32>,          // sigma, the fraction of a texel the kernel is moved by
+    shift: vec4<f32>,         // a shadow's offset; a focal radial gradient's focal centre and radius, a sweep gradient's start and end angle; an image's wrap, nearest and straight
+    blur: vec4<f32>,          // sigma, the fraction of a texel the kernel is moved by; an image's rectangle of its texture
     stop_offsets: array<vec4<f32>, 4>,
     stop_colors: array<vec4<f32>, 16>,
 }
@@ -223,6 +223,8 @@ struct PathPaintUniforms {
 @group(1) @binding(8) var blurred: texture_2d_array<f32>;
 // The premultiplied pictures of a frame's colour paths, laid out as the coverage is.
 @group(1) @binding(9) var path_colors: texture_2d_array<f32>;
+// Group 2: the texture an image paint of a colour path reads (the colour pass only), read texel for texel.
+@group(2) @binding(1) var path_image: texture_2d<f32>;
 
 // A pixel whose centre lies this far inside an edge is fully covered; one this far outside is not covered
 // at all. Between the two, coverage is linear in the signed distance, which is exact for a straight edge
@@ -1300,9 +1302,52 @@ fn path_blur_fragment(@builtin(position) position: vec4<f32>) -> @location(0) ve
     return vec4<f32>(select(0.0, sum / total, total > 0.0));
 }
 
+// A texel index wrapped into a picture size texels wide: clamped (0), repeated (1) or mirrored (2).
+fn path_image_wrap(i: f32, size: f32, mode: u32) -> f32 {
+    let clamped = min(max(i, 0.0), size - 1.0);
+    let period = 2.0 * size;
+    let repeated = i - floor((i + 0.5) / size) * size;
+    let m = i - floor((i + 0.5) / period) * period;
+    let mirrored = select(m, period - 1.0 - m, m >= size);
+    return select(select(clamped, mirrored, mode == 2u), repeated, mode == 1u);
+}
+
+// A texel of the image paint's texture, premultiplied.
+fn path_image_texel(x: f32, y: f32) -> vec4<f32> {
+    let t = textureLoad(path_image, vec2<i32>(i32(x), i32(y)), 0);
+    return select(t, vec4<f32>(t.rgb * t.a, t.a), path_paint.shift.z != 0.0);
+}
+
+// An image paint's fragment at a texel's centre p, premultiplied.
+fn path_image_fragment(p: vec2<f32>) -> vec4<f32> {
+    let g = vec2<f32>(path_paint.map0.x * p.x + path_paint.map0.z * p.y + path_paint.map1.x,
+        path_paint.map0.y * p.x + path_paint.map0.w * p.y + path_paint.map1.y);
+    let wrap = u32(path_paint.shift.x);
+    let wrap_x = wrap & 3u;
+    let wrap_y = (wrap >> 2u) & 3u;
+    let origin = path_paint.blur.xy;
+    let size = path_paint.blur.zw;
+    let f = g - vec2<f32>(0.5);
+    let f0 = floor(f);
+    let t = f - f0;
+    let xa = origin.x + path_image_wrap(f0.x, size.x, wrap_x);
+    let xb = origin.x + path_image_wrap(f0.x + 1.0, size.x, wrap_x);
+    let ya = origin.y + path_image_wrap(f0.y, size.y, wrap_y);
+    let yb = origin.y + path_image_wrap(f0.y + 1.0, size.y, wrap_y);
+    let top = mix(path_image_texel(xa, ya), path_image_texel(xb, ya), t.x);
+    let bottom = mix(path_image_texel(xa, yb), path_image_texel(xb, yb), t.x);
+    let filtered = mix(top, bottom, t.y);
+    let nearest = path_image_texel(origin.x + path_image_wrap(floor(g.x), size.x, wrap_x), origin.y + path_image_wrap(floor(g.y), size.y, wrap_y));
+    return select(filtered, nearest, path_paint.shift.y != 0.0) * path_paint.color.a;
+}
+
 // A paint or a shadow of the colour pass, premultiplied.
 @fragment
 fn path_paint_fragment(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
+    if (path_paint.kind == 6u) {
+        return path_image_fragment(position.xy);
+    }
+
     if (path_paint.kind == 3u) {
         let p = vec2<i32>(floor(position.xy)) + vec2<i32>(path_paint.shift.xy);
         var sum = 0.0;

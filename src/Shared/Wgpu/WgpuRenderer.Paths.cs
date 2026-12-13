@@ -275,9 +275,11 @@ public sealed unsafe partial class WgpuRenderer
         WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(encoder, &descriptor);
 
         // The stencil reference stays zero, as in the coverage pass. A shadow reads the blur texture; a paint reads
-        // nothing, but the binding must hold a texture of its type.
+        // nothing, but the binding must hold a texture of its type. An image paint reads its own texture, bound as group 2.
         wgpuRenderPassEncoderSetBindGroup(pass, 0, _pathPassGroup, 2, offsets);
         wgpuRenderPassEncoderSetBindGroup(pass, 1, _pathBlurGroup.IsNull ? _pathCoverageSourceGroup : _pathBlurGroup, 0, null);
+        WGPUBindGroup dummyImage = DummyGroup(), boundImage = dummyImage;
+        wgpuRenderPassEncoderSetBindGroup(pass, 2, dummyImage, 0, null);
         wgpuRenderPassEncoderSetVertexBuffer(pass, 0, _pathVertices, 0, WholeSize);
         const WGPUTextureFormat format = WGPUTextureFormat.RGBA8Unorm;
         for (int i = 0; i < draws.Length; i++)
@@ -300,6 +302,28 @@ public sealed unsafe partial class WgpuRenderer
                     wgpuRenderPassEncoderSetPipeline(pass, _context.GetPipeline(format, draw.Kind == PathColorDrawKind.Shadow ? WgpuPipeline.PathShadow
                         : draw.ZeroStencil ? WgpuPipeline.PathPaint : WgpuPipeline.PathPaintKeep));
                     offsets[1] = paintStart + (uint)draw.Uniforms * paintSlot;
+                    if (draw.Kind == PathColorDrawKind.Paint && _pathLayout.Uniforms[draw.Uniforms].Kind == (uint)PathPaintKind.Image)
+                    {
+                        WGPUBindGroup image = LookUpTextureGroup(draw.Texture);
+                        if (image.IsNull)
+                        {
+                            // A texture that does not exist paints nothing; the stencil is still zeroed where the draw would have.
+                            if (draw.ZeroStencil)
+                            {
+                                wgpuRenderPassEncoderSetPipeline(pass, _context.GetPipeline(format, WgpuPipeline.PathReset));
+                                wgpuRenderPassEncoderDraw(pass, 4, 1, 0, 0);
+                            }
+
+                            continue;
+                        }
+
+                        if (image.Handle != boundImage.Handle)
+                        {
+                            wgpuRenderPassEncoderSetBindGroup(pass, 2, image, 0, null);
+                            boundImage = image;
+                        }
+                    }
+
                     wgpuRenderPassEncoderSetBindGroup(pass, 0, _pathPassGroup, 2, offsets);
                     break;
             }

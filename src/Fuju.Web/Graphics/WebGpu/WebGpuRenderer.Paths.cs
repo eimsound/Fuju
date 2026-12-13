@@ -197,6 +197,9 @@ internal sealed unsafe partial class WebGpuRenderer
         WGPURenderPassEncoder pass = BeginPathPass(encoder, _pathColorSamplesView, _pathColorLayerViews[layer]);
         wgpuRenderPassEncoderSetBindGroup(pass, 0, _sceneGroup, 1, &uniformOffset);
         wgpuRenderPassEncoderSetVertexBuffer(pass, 0, _pathVertices, 0, WholeSize);
+        // An image paint reads its own texture; every other paint is bound one, which it does not read.
+        WGPUBindGroup dummyImage = DummyImageGroup(), boundImage = dummyImage;
+        wgpuRenderPassEncoderSetBindGroup(pass, 2, dummyImage, 0, null);
         foreach (PathColorDraw draw in draws)
         {
             var r = draw.Scissor;
@@ -216,6 +219,29 @@ internal sealed unsafe partial class WebGpuRenderer
                 {
                     wgpuRenderPassEncoderSetPipeline(pass, draw.Kind == PathColorDrawKind.Shadow ? _gpu.PathShadowPipeline
                         : draw.ZeroStencil ? _gpu.PathPaintPipeline : _gpu.PathPaintKeepPipeline);
+                    if (draw.Kind == PathColorDrawKind.Paint && _pathLayout.Uniforms[draw.Uniforms].Kind == (uint)PathPaintKind.Image)
+                    {
+                        uint texture = draw.Texture.Value;
+                        if (!_textures.IsLive(texture) || _objects[texture].Texture.IsNull)
+                        {
+                            // A texture that does not exist paints nothing; the stencil is still zeroed where the draw would have.
+                            if (draw.ZeroStencil)
+                            {
+                                wgpuRenderPassEncoderSetPipeline(pass, _gpu.PathColorResetPipeline);
+                                wgpuRenderPassEncoderDraw(pass, 4, 1, 0, 0);
+                            }
+
+                            continue;
+                        }
+
+                        WGPUBindGroup image = _objects[texture].ImageGroup;
+                        if (image.Handle != boundImage.Handle)
+                        {
+                            wgpuRenderPassEncoderSetBindGroup(pass, 2, image, 0, null);
+                            boundImage = image;
+                        }
+                    }
+
                     uint paint = (uint)(draw.Uniforms * PathPaintSlot);
                     wgpuRenderPassEncoderSetBindGroup(pass, 1, _pathPaintGroup, 1, &paint);
                     break;
@@ -389,6 +415,28 @@ internal sealed unsafe partial class WebGpuRenderer
         return wgpuDeviceCreateTexture(_gpu.Device, &descriptor);
     }
 
+    private WGPUTexture _dummyImage;
+    private WGPUTextureView _dummyImageView;
+    private WGPUBindGroup _dummyImageGroup;
+
+    /// <summary>A bind group of the layout of a colour sprite's texture, bound where a colour path's paint reads none.</summary>
+    private WGPUBindGroup DummyImageGroup()
+    {
+        if (!_dummyImageGroup.IsNull)
+            return _dummyImageGroup;
+        _dummyImage = CreatePathTexture(WGPUTextureFormat.RGBA8Unorm, 1, 1, 1, 1, WGPUTextureUsage.TextureBinding);
+        _dummyImageView = wgpuTextureCreateView(_dummyImage, null);
+        WGPUBindGroupEntry* entries = stackalloc WGPUBindGroupEntry[2];
+        entries[0] = default;
+        entries[0].Binding = 1;
+        entries[0].TextureView = _dummyImageView;
+        entries[1] = default;
+        entries[1].Binding = 2;
+        entries[1].Sampler = _gpu.LinearSampler.Handle;
+        _dummyImageGroup = CreateGroup(_gpu.ImageLayout, entries, 2);
+        return _dummyImageGroup;
+    }
+
     private WGPUTextureView CurrentPathCoverageView => !_pathCoverageView.IsNull ? _pathCoverageView : DummyPathCoverageView();
 
     private WGPUTextureView DummyPathCoverageView()
@@ -411,6 +459,9 @@ internal sealed unsafe partial class WebGpuRenderer
         ReleasePathTargets();
         ReleaseView(ref _dummyPathCoverageView);
         ReleaseTexture(ref _dummyPathCoverage);
+        ReleaseGroup(ref _dummyImageGroup);
+        ReleaseView(ref _dummyImageView);
+        ReleaseTexture(ref _dummyImage);
         ReleaseBuffer(ref _paths.Buffer);
         _paths = default;
         ReleaseBuffer(ref _pathPaints.Buffer);

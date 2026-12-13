@@ -98,6 +98,7 @@ internal sealed partial class DamageTracker
             {
                 ScanSprites(scene.MonoSprites, scene.Clips);
                 ScanSprites(scene.PolySprites, scene.Clips);
+                ScanSprites(scene.PathFills, scene.Clips);
             }
             else
             {

@@ -930,7 +930,7 @@ public sealed partial class SoftwareRenderer : IRenderer
                             for (int x = 0; x < region.Width; x++)
                             {
                                 float px = region.X + x + 0.5f, py = region.Y + y + 0.5f;
-                                if (!(shadow ? ShadowFragment(u, px, py, width, height, out Rgba src) : PaintFragment(u, px, py, out src)))
+                                if (!(shadow ? ShadowFragment(u, px, py, width, height, out Rgba src) : PaintFragment(u, px, py, draw.Texture, out src)))
                                     continue;
                                 for (int sample = 0; sample < 4; sample++)
                                 {
@@ -1001,10 +1001,12 @@ public sealed partial class SoftwareRenderer : IRenderer
     }
 
     /// <summary>A paint's fragment at a texel's centre, premultiplied; false where it is discarded.</summary>
-    private static bool PaintFragment(in PathPaintUniforms u, float px, float py, out Rgba color)
+    private bool PaintFragment(in PathPaintUniforms u, float px, float py, TextureId texture, out Rgba color)
     {
         color = default;
         Color c = u.Color;
+        if (u.Kind == (uint)PathPaintKind.Image)
+            return ImageFragment(u, px, py, texture, out color);
         if (u.Kind != (uint)PathPaintKind.Solid)
         {
             float t;
@@ -1042,6 +1044,60 @@ public sealed partial class SoftwareRenderer : IRenderer
 
         color = new Rgba(c.R * c.A, c.G * c.A, c.B * c.A, c.A);
         return true;
+    }
+
+    /// <summary>An image paint's fragment (see <see cref="PathPaintKind.Image"/>), premultiplied; false where nothing is painted.</summary>
+    private bool ImageFragment(in PathPaintUniforms u, float px, float py, TextureId id, out Rgba color)
+    {
+        color = default;
+        if (!TryLookUp(id, out TextureEntry texture) || texture.BytesPerTexel != 4)
+            return false;
+        float gu = u.Map0.X * px + u.Map0.Z * py + u.Map1.X;
+        float gv = u.Map0.Y * px + u.Map0.W * py + u.Map1.Y;
+        int wrap = (int)u.Shift.X;
+        float sx = u.Blur.X, sy = u.Blur.Y, sw = u.Blur.Z, sh = u.Blur.W;
+        bool straight = u.Shift.Z != 0;
+        Rgba result;
+        if (u.Shift.Y != 0)
+        {
+            result = Texel(texture, sx + WrapTexel(MathF.Floor(gu), sw, wrap & 3), sy + WrapTexel(MathF.Floor(gv), sh, (wrap >> 2) & 3), straight);
+        }
+        else
+        {
+            float fx = gu - 0.5f, fy = gv - 0.5f;
+            float x0 = MathF.Floor(fx), y0 = MathF.Floor(fy);
+            float tx = fx - x0, ty = fy - y0;
+            float xa = sx + WrapTexel(x0, sw, wrap & 3), xb = sx + WrapTexel(x0 + 1, sw, wrap & 3);
+            float ya = sy + WrapTexel(y0, sh, (wrap >> 2) & 3), yb = sy + WrapTexel(y0 + 1, sh, (wrap >> 2) & 3);
+            Rgba top = Rgba.Mix(Texel(texture, xa, ya, straight), Texel(texture, xb, ya, straight), tx);
+            Rgba bottom = Rgba.Mix(Texel(texture, xa, yb, straight), Texel(texture, xb, yb, straight), tx);
+            result = Rgba.Mix(top, bottom, ty);
+        }
+
+        float a = u.Color.A;
+        color = new Rgba(result.R * a, result.G * a, result.B * a, result.A * a);
+        return true;
+    }
+
+    /// <summary>A texel index wrapped into a picture <paramref name="size"/> texels wide: clamped (0), repeated (1) or mirrored (2).</summary>
+    private static float WrapTexel(float i, float size, int mode)
+    {
+        if (mode == 1)
+            return i - MathF.Floor((i + 0.5f) / size) * size;
+        if (mode == 2)
+        {
+            float period = 2 * size;
+            float m = i - MathF.Floor((i + 0.5f) / period) * period;
+            return m >= size ? period - 1 - m : m;
+        }
+
+        return MathF.Min(MathF.Max(i, 0), size - 1);
+    }
+
+    private static Rgba Texel(in TextureEntry texture, float x, float y, bool straight)
+    {
+        Rgba t = texture.Read4(Math.Clamp((int)x, 0, texture.Width - 1), Math.Clamp((int)y, 0, texture.Height - 1));
+        return straight ? new Rgba(t.R * t.A, t.G * t.A, t.B * t.A, t.A) : t;
     }
 
     /// <summary>

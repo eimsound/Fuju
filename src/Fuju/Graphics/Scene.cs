@@ -670,12 +670,17 @@ public sealed partial class Scene
             throw new ArgumentException("The pieces must take every paint.", nameof(paints));
         if (painted != 0 && painted != pieces.Length)
             throw new ArgumentException("Either every piece has paints or none has.", nameof(pieces));
+        TextureId sampled = default;
         foreach (PathPaint paint in paints)
         {
             bool gradient = PathPaint.IsGradient(paint.Kind);
             if (gradient && (paint.StopCount == 0 || (ulong)paint.StopStart + paint.StopCount > (ulong)stops.Length))
                 throw new ArgumentException("A gradient's stops must be in the stops given.", nameof(paints));
+            if (paint.Kind == PathPaintKind.Image && sampled.Value == 0)
+                sampled = paint.Texture;
         }
+
+        path.SetSampled(sampled);
 
         path.Layer = _currentLayer;
         path.PieceStart = AppendPieces(pieces);

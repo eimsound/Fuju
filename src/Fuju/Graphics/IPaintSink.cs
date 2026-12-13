@@ -347,6 +347,25 @@ public enum PaintBrushKind : byte
 
     /// <summary>A sweep (conic) gradient: see <see cref="PaintBrush.SweepGradient(Point, float, float, ReadOnlySpan{GradientStop}, float)"/>.</summary>
     SweepGradient,
+
+    /// <summary>
+    /// A picture (an image or a repeated pattern) read from a renderer texture: see
+    /// <see cref="PaintBrush.Image(TextureId, Size, AffineTransform, BrushWrap, BrushWrap, bool, float, bool)"/>.
+    /// </summary>
+    Image,
+}
+
+/// <summary>What an image brush reads outside the picture, along one axis.</summary>
+public enum BrushWrap : byte
+{
+    /// <summary>The picture's edge texel, as far as the shape reaches.</summary>
+    Clamp,
+
+    /// <summary>The picture repeated.</summary>
+    Repeat,
+
+    /// <summary>The picture repeated, every other copy mirrored along the axis, so that copies meet edge to edge in the same colour.</summary>
+    Mirror,
 }
 
 /// <summary>Describes how a <see cref="PaintPath"/> is filled or stroked.</summary>
@@ -369,7 +388,13 @@ public readonly ref struct PaintBrush
         Point focalPoint = default,
         float focalRadius = 0,
         float startAngle = 0,
-        float endAngle = 0)
+        float endAngle = 0,
+        TextureId texture = default,
+        Rect imageSource = default,
+        BrushWrap wrapX = BrushWrap.Clamp,
+        BrushWrap wrapY = BrushWrap.Clamp,
+        bool nearest = false,
+        bool straightAlpha = false)
     {
         Kind = kind;
         Color = color;
@@ -388,6 +413,12 @@ public readonly ref struct PaintBrush
         FocalRadius = focalRadius;
         StartAngle = startAngle;
         EndAngle = endAngle;
+        Texture = texture;
+        ImageSource = imageSource;
+        WrapX = wrapX;
+        WrapY = wrapY;
+        Nearest = nearest;
+        StraightAlpha = straightAlpha;
     }
 
     internal static PaintBrush SolidFill(Color color, float opacity = 1f) =>
@@ -555,6 +586,83 @@ public readonly ref struct PaintBrush
             isStroke: false, 0, default, default, 0, startAngle: startAngle, endAngle: endAngle);
     }
 
+    /// <summary>
+    /// A fill with a picture: a texture of the window's renderer (see <see cref="TextureId"/>), in
+    /// <see cref="TextureFormat.Rgba8Premultiplied"/> unless <paramref name="straightAlpha"/> says otherwise. The picture is the
+    /// whole of the texture's first <paramref name="textureSize"/> texels, its pixel <c>(i, j)</c> lying at
+    /// <paramref name="imageToLocal"/> applied to <c>(i, j)</c> in path units, and what lies beyond the picture is read as
+    /// <paramref name="wrapX"/> and <paramref name="wrapY"/> say. The picture is filtered (bilinear) where a shape's pixel falls
+    /// between its texels, or not (<paramref name="nearest"/>). It paints nothing where the texture does not exist; a texture
+    /// that is not RGBA (<see cref="TextureFormat.Alpha8"/>) is read as red. Nothing is allocated; see
+    /// <see cref="PaintContext.DrawPath(PathBuilder, Point, float, in PaintBrush)"/>.
+    /// </summary>
+    /// <param name="texture">The texture.</param>
+    /// <param name="textureSize">The size of the picture, in texels, from the texture's top-left corner; positive.</param>
+    /// <param name="imageToLocal">The map from the picture's texels to path units.</param>
+    /// <param name="wrapX">What is read left and right of the picture.</param>
+    /// <param name="wrapY">What is read above and below the picture.</param>
+    /// <param name="nearest">Whether to read the nearest texel instead of mixing the four about the position.</param>
+    /// <param name="opacity">An opacity the picture is multiplied by, from 0 to 1.</param>
+    /// <param name="straightAlpha">Whether the texture's alpha is straight (<see cref="TextureFormat.Rgba8"/>) rather than premultiplied.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The size is not positive and finite, the transform or the opacity is not finite, or a wrap is not a defined value.</exception>
+    public static PaintBrush Image(TextureId texture, Size textureSize, AffineTransform imageToLocal,
+        BrushWrap wrapX = BrushWrap.Clamp, BrushWrap wrapY = BrushWrap.Clamp, bool nearest = false, float opacity = 1, bool straightAlpha = false) =>
+        Image(texture, new Rect(0, 0, textureSize.Width, textureSize.Height), imageToLocal, wrapX, wrapY, nearest, opacity, straightAlpha);
+
+    /// <summary>
+    /// A fill with a picture that is part of a texture (an image in an atlas): as
+    /// <see cref="Image(TextureId, Size, AffineTransform, BrushWrap, BrushWrap, bool, float, bool)"/>, the picture being the texels of
+    /// <paramref name="source"/>, whose top-left corner is the picture's <c>(0, 0)</c>; wrapping stays inside it.
+    /// </summary>
+    /// <param name="texture">The texture.</param>
+    /// <param name="source">The rectangle of the texture that holds the picture, in texels; positive size.</param>
+    /// <param name="imageToLocal">The map from the picture's texels to path units.</param>
+    /// <param name="wrapX">What is read left and right of the picture.</param>
+    /// <param name="wrapY">What is read above and below the picture.</param>
+    /// <param name="nearest">Whether to read the nearest texel instead of mixing the four about the position.</param>
+    /// <param name="opacity">An opacity the picture is multiplied by, from 0 to 1.</param>
+    /// <param name="straightAlpha">Whether the texture's alpha is straight rather than premultiplied.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The source is not positive and finite, the transform or the opacity is not finite, or a wrap is not a defined value.</exception>
+    public static PaintBrush Image(TextureId texture, Rect source, AffineTransform imageToLocal,
+        BrushWrap wrapX = BrushWrap.Clamp, BrushWrap wrapY = BrushWrap.Clamp, bool nearest = false, float opacity = 1, bool straightAlpha = false)
+    {
+        CheckTransform(imageToLocal);
+        if (!(source.Width > 0 && source.Height > 0 && float.IsFinite(source.X) && float.IsFinite(source.Y) &&
+              float.IsFinite(source.Width) && float.IsFinite(source.Height)))
+            throw new ArgumentOutOfRangeException(nameof(source), "An image's size must be positive and finite.");
+        if (wrapX > BrushWrap.Mirror)
+            throw new ArgumentOutOfRangeException(nameof(wrapX));
+        if (wrapY > BrushWrap.Mirror)
+            throw new ArgumentOutOfRangeException(nameof(wrapY));
+        return new(PaintBrushKind.Image, default, Opacity01(opacity), default, default, default, imageToLocal,
+            isStroke: false, 0, default, default, 0, texture: texture, imageSource: source, wrapX: wrapX, wrapY: wrapY,
+            nearest: nearest, straightAlpha: straightAlpha);
+    }
+
+    /// <summary>
+    /// A fill with a picture repeated both ways as a pattern: one copy, scaled to <paramref name="tileSize"/> path units, has its top-left
+    /// corner at <paramref name="origin"/>, and the copies tile the plane from there.
+    /// </summary>
+    /// <param name="texture">The texture.</param>
+    /// <param name="textureSize">The size of the picture, in texels, from the texture's top-left corner; positive.</param>
+    /// <param name="tileSize">The size of one copy in path units; positive.</param>
+    /// <param name="origin">Where a copy's top-left corner is, in path units.</param>
+    /// <param name="nearest">Whether to read the nearest texel instead of mixing the four about the position.</param>
+    /// <param name="opacity">An opacity the pattern is multiplied by, from 0 to 1.</param>
+    /// <param name="straightAlpha">Whether the texture's alpha is straight rather than premultiplied.</param>
+    /// <exception cref="ArgumentOutOfRangeException">A size is not positive and finite, the origin or the opacity is not finite.</exception>
+    public static PaintBrush Pattern(TextureId texture, Size textureSize, Size tileSize, Point origin,
+        bool nearest = false, float opacity = 1, bool straightAlpha = false)
+    {
+        if (!(tileSize.Width > 0 && tileSize.Height > 0 && float.IsFinite(tileSize.Width) && float.IsFinite(tileSize.Height)))
+            throw new ArgumentOutOfRangeException(nameof(tileSize), "A pattern's tile size must be positive and finite.");
+        if (!(textureSize.Width > 0 && textureSize.Height > 0))
+            throw new ArgumentOutOfRangeException(nameof(textureSize), "An image's size must be positive and finite.");
+        return Image(texture, textureSize,
+            new AffineTransform(tileSize.Width / textureSize.Width, 0, 0, tileSize.Height / textureSize.Height, origin.X, origin.Y),
+            BrushWrap.Repeat, BrushWrap.Repeat, nearest, opacity, straightAlpha);
+    }
+
     /// <summary>This brush's paint laid along a stroke instead of filling the shape.</summary>
     /// <param name="width">The stroke's width, in path units; a stroke no wider than zero paints nothing.</param>
     /// <param name="join">The shape of corners.</param>
@@ -563,13 +671,14 @@ public readonly ref struct PaintBrush
     public PaintBrush Stroked(float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, float miterLimit = 4) =>
         new(Kind, Color, Opacity, Stops, GradientStart, GradientEnd, RadialTransform,
             isStroke: true, float.IsFinite(width) ? width : 0, join, cap, MathF.Max(1, miterLimit), Dash,
-            FocalPoint, FocalRadius, StartAngle, EndAngle);
+            FocalPoint, FocalRadius, StartAngle, EndAngle, Texture, ImageSource, WrapX, WrapY, Nearest, StraightAlpha);
 
     /// <summary>This brush with its stroke cut into dashes; it has no effect on a fill.</summary>
     /// <param name="dash">The dashes, in path units, or <see langword="null"/> for a solid stroke.</param>
     public PaintBrush Dashed(DashPattern? dash) =>
         new(Kind, Color, Opacity, Stops, GradientStart, GradientEnd, RadialTransform,
-            IsStroke, StrokeWidth, StrokeJoin, StrokeCap, MiterLimit, dash, FocalPoint, FocalRadius, StartAngle, EndAngle);
+            IsStroke, StrokeWidth, StrokeJoin, StrokeCap, MiterLimit, dash, FocalPoint, FocalRadius, StartAngle, EndAngle,
+            Texture, ImageSource, WrapX, WrapY, Nearest, StraightAlpha);
 
     private static void CheckTransform(AffineTransform transform)
     {
@@ -636,6 +745,30 @@ public readonly ref struct PaintBrush
 
     /// <summary>For <see cref="PaintBrushKind.SweepGradient"/>, the angle of offset 1, in degrees, measured as <see cref="StartAngle"/> is.</summary>
     public float EndAngle { get; }
+
+    /// <summary>For <see cref="PaintBrushKind.Image"/>, the texture the picture is read from.</summary>
+    public TextureId Texture { get; }
+
+    /// <summary>For <see cref="PaintBrushKind.Image"/>, the texels of <see cref="Texture"/> that hold the picture (its size is the picture's).</summary>
+    public Rect ImageSource { get; }
+
+    /// <summary>For <see cref="PaintBrushKind.Image"/>, the picture's size in texels.</summary>
+    public Size TextureSize => new(ImageSource.Width, ImageSource.Height);
+
+    /// <summary>For <see cref="PaintBrushKind.Image"/>, what is read left and right of the picture.</summary>
+    public BrushWrap WrapX { get; }
+
+    /// <summary>For <see cref="PaintBrushKind.Image"/>, what is read above and below the picture.</summary>
+    public BrushWrap WrapY { get; }
+
+    /// <summary>For <see cref="PaintBrushKind.Image"/>, whether the nearest texel is read instead of a mix of four.</summary>
+    public bool Nearest { get; }
+
+    /// <summary>For <see cref="PaintBrushKind.Image"/>, whether the texture's alpha is straight rather than premultiplied.</summary>
+    public bool StraightAlpha { get; }
+
+    /// <summary>For <see cref="PaintBrushKind.Image"/>, the map from the picture's texels to path units (the same value as <see cref="RadialTransform"/>).</summary>
+    public AffineTransform ImageTransform => RadialTransform;
 
     /// <summary>
     /// For <see cref="PaintBrushKind.RadialGradient"/>, <see cref="PaintBrushKind.FocalRadialGradient"/> and

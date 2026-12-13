@@ -937,7 +937,7 @@ fragment float4 path_cover_fragment(constant PathUniforms &uniforms [[buffer(Buf
 // What a draw of the blur and colour passes reads, mirrored by Fuju.Graphics.PathPaintUniforms, which documents it.
 struct PathPaintUniforms
 {
-    uint kind;            // 0 solid, 1 linear gradient, 2 radial gradient, 3 shadow, 4 focal radial gradient, 5 sweep gradient, 16 blur
+    uint kind;            // 0 solid, 1 linear gradient, 2 radial gradient, 3 shadow, 4 focal radial gradient, 5 sweep gradient, 6 image, 16 blur
     uint stop_count;
     int radius;
     int layer;
@@ -945,8 +945,8 @@ struct PathPaintUniforms
     float4 map0;
     float4 map1;          // the last coefficients of a radial map, then the range of t drawn
     int4 region;          // x, y, width, height
-    float4 shift;         // a shadow's offset; a focal radial gradient's focal centre and radius, a sweep gradient's start and end angle
-    float4 blur;          // sigma, the fraction of a texel the kernel is moved by
+    float4 shift;         // a shadow's offset; a focal radial gradient's focal centre and radius, a sweep gradient's start and end angle; an image's wrap, nearest and straight
+    float4 blur;          // sigma, the fraction of a texel the kernel is moved by; an image's rectangle of its texture
     float4 stop_offsets[4];
     float4 stop_colors[16];
 };
@@ -958,6 +958,7 @@ constant uint PathPaintLinear = 1u;
 constant uint PathPaintShadow = 3u;
 constant uint PathPaintFocal = 4u;
 constant uint PathPaintSweep = 5u;
+constant uint PathPaintImage = 6u;
 
 static bool path_region_contains(constant PathPaintUniforms &u, int2 p)
 {
@@ -1013,12 +1014,69 @@ fragment float4 path_blur_fragment(
     return float4(total > 0.0 ? sum / total : 0.0);
 }
 
+// A texel index wrapped into a picture size texels wide: clamped (0), repeated (1) or mirrored (2).
+static float path_image_wrap(float i, float size, int mode)
+{
+    if (mode == 1)
+        return i - floor((i + 0.5) / size) * size;
+    if (mode == 2)
+    {
+        float period = 2.0 * size;
+        float m = i - floor((i + 0.5) / period) * period;
+        return m >= size ? period - 1.0 - m : m;
+    }
+
+    return min(max(i, 0.0), size - 1.0);
+}
+
+static float4 path_image_texel(constant PathPaintUniforms &u, texture2d<float, access::read> image, float x, float y)
+{
+    float4 t = image.read(uint2(uint(x), uint(y)));
+    return u.shift.z != 0.0 ? float4(t.rgb * t.a, t.a) : t;
+}
+
+// An image paint's fragment at a texel's centre p, premultiplied.
+static float4 path_image_fragment(constant PathPaintUniforms &u, texture2d<float, access::read> image, float2 p)
+{
+    float2 g = float2(u.map0.x * p.x + u.map0.z * p.y + u.map1.x, u.map0.y * p.x + u.map0.w * p.y + u.map1.y);
+    int wrap = int(u.shift.x);
+    int wrap_x = wrap & 3;
+    int wrap_y = (wrap >> 2) & 3;
+    float2 origin = u.blur.xy;
+    float2 size = u.blur.zw;
+    float4 result;
+    if (u.shift.y != 0.0)
+    {
+        result = path_image_texel(u, image, origin.x + path_image_wrap(floor(g.x), size.x, wrap_x),
+            origin.y + path_image_wrap(floor(g.y), size.y, wrap_y));
+    }
+    else
+    {
+        float2 f = g - 0.5;
+        float2 f0 = floor(f);
+        float2 t = f - f0;
+        float xa = origin.x + path_image_wrap(f0.x, size.x, wrap_x);
+        float xb = origin.x + path_image_wrap(f0.x + 1.0, size.x, wrap_x);
+        float ya = origin.y + path_image_wrap(f0.y, size.y, wrap_y);
+        float yb = origin.y + path_image_wrap(f0.y + 1.0, size.y, wrap_y);
+        float4 top = mix(path_image_texel(u, image, xa, ya), path_image_texel(u, image, xb, ya), t.x);
+        float4 bottom = mix(path_image_texel(u, image, xa, yb), path_image_texel(u, image, xb, yb), t.x);
+        result = mix(top, bottom, t.y);
+    }
+
+    return result * u.color.a;
+}
+
 // A paint or a shadow of the colour pass, premultiplied.
 fragment float4 path_paint_fragment(
     float4 position [[position]],
     constant PathPaintUniforms &u [[buffer(BufferIndexUniforms)]],
-    texture2d_array<float, access::read> blurred [[texture(TextureIndexMask)]])
+    texture2d_array<float, access::read> blurred [[texture(TextureIndexMask)]],
+    texture2d<float, access::read> image [[texture(TextureIndexBackdrop)]])
 {
+    if (u.kind == PathPaintImage)
+        return path_image_fragment(u, image, position.xy);
+
     if (u.kind == PathPaintShadow)
     {
         int2 p = int2(floor(position.xy)) + int2(u.shift.xy);

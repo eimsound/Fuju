@@ -486,9 +486,11 @@ public struct PathFill : IScenePrimitive
 
     readonly uint IScenePrimitive.ClipIndex => Clip;
 
-    readonly TextureId IScenePrimitive.SampledTexture => default;
+    // The texture of the first image paint, in the scene's copy; a renderer's copy uses the word for its offset (SetCoverage).
+    readonly TextureId IScenePrimitive.SampledTexture => new(_rendererY);
 
-    readonly Rect IScenePrimitive.SampledSource => default;
+    // Any texel of the texture: a path's paints may read any part of it.
+    readonly Rect IScenePrimitive.SampledSource => _rendererY == 0 ? default : new Rect(0, 0, 1e6f, 1e6f);
 
     void IScenePrimitive.Place(uint order, uint layer, uint clip)
     {
@@ -515,7 +517,7 @@ public struct PathFill : IScenePrimitive
     /// <summary>The index of the first paint in <see cref="Scene.PathPaints"/>. Assigned by the scene.</summary>
     public uint PaintStart;
 
-    private float _rendererY;
+    private uint _rendererY;
 
     /// <summary>
     /// Writes into a renderer's copy whether the path is a colour path, the layer of the texture that holds it and its
@@ -526,8 +528,11 @@ public struct PathFill : IScenePrimitive
         PieceStart = color ? 1u : 0u;
         VertexStart = (uint)layer;
         PaintStart = BitConverter.SingleToUInt32Bits(offset.X);
-        _rendererY = offset.Y;
+        _rendererY = BitConverter.SingleToUInt32Bits(offset.Y);
     }
+
+    /// <summary>Records in the scene's copy the texture its paints read, so that changed texels damage the path (<see cref="IScenePrimitive.SampledTexture"/>).</summary>
+    internal void SetSampled(TextureId texture) => _rendererY = texture.Value;
 }
 
 /// <summary>
@@ -634,6 +639,20 @@ public enum PathPaintKind : uint
     /// start and end angles in radians.
     /// </summary>
     SweepGradient = 5,
+
+    /// <summary>
+    /// A picture: texels of <see cref="PathPaint.Texture"/> (premultiplied alpha, the format of <see cref="TextureFormat.Rgba8Premultiplied"/>
+    /// images and of the image atlas, unless <see cref="PathPaint.I"/> is 1). <see cref="PathPaint.A"/> … <see cref="PathPaint.F"/> map a
+    /// pixel <c>(x, y)</c> to a position in the picture's own texels, <c>u = A·x + C·y + E</c> and <c>v = B·x + D·y + F</c>, the
+    /// picture being the <see cref="PathPaint.Source"/> rectangle of the texture and <c>(0, 0)</c> its top-left corner. Outside the
+    /// picture <see cref="PathPaint.G"/> says what is read, per axis: bits 0 and 1 for <c>u</c>, bits 2 and 3 for <c>v</c>, each
+    /// 0 for the nearest edge texel, 1 for the picture repeated and 2 for the picture repeated and mirrored every other time.
+    /// <see cref="PathPaint.H"/> is 1 to read the texel the position falls in, and otherwise (bilinear) the four texels
+    /// about it, weighted by how near they are; <see cref="PathPaint.I"/> is 1 when the texture's alpha is straight, in which case each texel
+    /// is premultiplied before it is weighted. The paint's <see cref="PathPaint.Color"/> alpha multiplies the result. A texture
+    /// that does not exist, or a source that is empty, paints nothing.
+    /// </summary>
+    Image = 6,
 }
 
 /// <summary>
@@ -687,14 +706,20 @@ public struct PathPaint : IEquatable<PathPaint>
     /// <summary>A coefficient of a radial gradient's map.</summary>
     public float F;
 
-    /// <summary>The x of a focal radial gradient's focal circle's centre, or a sweep gradient's start angle in radians.</summary>
+    /// <summary>The x of a focal radial gradient's focal circle's centre, a sweep gradient's start angle in radians, or an image's wrap (see <see cref="PathPaintKind.Image"/>).</summary>
     public float G;
 
-    /// <summary>The y of a focal radial gradient's focal circle's centre, or a sweep gradient's end angle in radians.</summary>
+    /// <summary>The y of a focal radial gradient's focal circle's centre, a sweep gradient's end angle in radians, or 1 for an image read at the nearest texel.</summary>
     public float H;
 
-    /// <summary>A focal radial gradient's focal radius, not negative.</summary>
+    /// <summary>A focal radial gradient's focal radius, not negative, or 1 for an image whose alpha is straight.</summary>
     public float I;
+
+    /// <summary>The texture an image paint reads; none for the other kinds. Damages the path's tiles when its texels change.</summary>
+    public TextureId Texture;
+
+    /// <summary>The rectangle of <see cref="Texture"/>, in texels, that holds an image paint's picture.</summary>
+    public Rect Source;
 
     /// <summary>Whether a paint of this kind has stops.</summary>
     internal static bool IsGradient(PathPaintKind kind) => kind is PathPaintKind.LinearGradient or PathPaintKind.RadialGradient
@@ -704,13 +729,13 @@ public struct PathPaint : IEquatable<PathPaint>
     public readonly bool Equals(PathPaint other) =>
         Kind == other.Kind && Color == other.Color && StopStart == other.StopStart && StopCount == other.StopCount &&
         A.Equals(other.A) && B.Equals(other.B) && C.Equals(other.C) && D.Equals(other.D) && E.Equals(other.E) && F.Equals(other.F) &&
-        G.Equals(other.G) && H.Equals(other.H) && I.Equals(other.I);
+        G.Equals(other.G) && H.Equals(other.H) && I.Equals(other.I) && Texture == other.Texture && Source == other.Source;
 
     /// <inheritdoc/>
     public override readonly bool Equals(object? obj) => obj is PathPaint other && Equals(other);
 
     /// <inheritdoc/>
-    public override readonly int GetHashCode() => HashCode.Combine((uint)Kind, Color, StopStart, StopCount, HashCode.Combine(A, B, C, D, E, F), HashCode.Combine(G, H, I));
+    public override readonly int GetHashCode() => HashCode.Combine((uint)Kind, Color, StopStart, StopCount, HashCode.Combine(A, B, C, D, E, F), HashCode.Combine(G, H, I, Texture, Source));
 
     /// <summary>Whether two paints are equal.</summary>
     public static bool operator ==(PathPaint left, PathPaint right) => left.Equals(right);

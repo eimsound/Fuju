@@ -295,6 +295,7 @@ internal sealed unsafe partial class WebGlRenderer
         glClear(COLOR_BUFFER_BIT | STENCIL_BUFFER_BIT);
         glEnable(STENCIL_TEST);
         glEnable(SCISSOR_TEST);
+        uint boundImage = 0;
         foreach (PathColorDraw draw in draws)
         {
             var r = draw.Scissor;
@@ -324,6 +325,19 @@ internal sealed unsafe partial class WebGlRenderer
                     glStencilFunc(shadow ? ALWAYS : NOTEQUAL, 0, 0xFF);
                     glStencilOp(KEEP, KEEP, !shadow && draw.ZeroStencil ? ZERO : KEEP);
                     BindPathPaint(draw.Uniforms);
+                    if (!shadow && _pathLayout.Uniforms[draw.Uniforms].Kind == (uint)PathPaintKind.Image)
+                    {
+                        // The picture's texture, or a transparent texel where there is none.
+                        uint texture = draw.Texture.Value;
+                        uint image = _textures.IsLive(texture) && _glTextures[texture] != 0 ? _glTextures[texture] : _transparent;
+                        if (image != boundImage)
+                        {
+                            glActiveTexture(TEXTURE0 + UnitImage);
+                            glBindTexture(TEXTURE_2D, image);
+                            boundImage = image;
+                        }
+                    }
+
                     break;
                 }
             }

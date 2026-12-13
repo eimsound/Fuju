@@ -199,6 +199,9 @@ public sealed unsafe partial class MetalRenderer
         MetalMsg.Void(encoder, Sel.SetVertexBytesLengthAtIndex, &target, (nuint)sizeof(PathUniforms), BufferIndexUniforms);
         // A shadow reads the blur texture; a paint reads nothing, but the binding must hold a texture of its type.
         MetalMsg.Void(encoder, Sel.SetFragmentTextureAtIndex, _pathBlur != 0 ? _pathBlur : _pathCoverage, TextureIndexMask);
+        // An image paint reads its own texture; every other draw is bound one, which it does not read.
+        nint dummy = DummyTexture(), boundImage = dummy;
+        MetalMsg.Void(encoder, Sel.SetFragmentTextureAtIndex, dummy, TextureIndexBackdrop);
         Msg.Void(encoder, PathSel.SetStencilReferenceValue, 0u);
         foreach (PathColorDraw draw in draws)
         {
@@ -220,6 +223,24 @@ public sealed unsafe partial class MetalRenderer
                 default:
                 {
                     PathPaintUniforms u = uniforms[draw.Uniforms];
+                    if (u.Kind == (uint)PathPaintKind.Image)
+                    {
+                        nint image = LookUpTexture(draw.Texture);
+                        if (image == 0)
+                        {
+                            // A texture that does not exist paints nothing: a transparent colour, which still zeroes the stencil.
+                            u.Kind = (uint)PathPaintKind.Solid;
+                            u.Color = default;
+                            image = dummy;
+                        }
+
+                        if (image != boundImage)
+                        {
+                            MetalMsg.Void(encoder, Sel.SetFragmentTextureAtIndex, image, TextureIndexBackdrop);
+                            boundImage = image;
+                        }
+                    }
+
                     Msg.Void(encoder, Sel.SetRenderPipelineState, _context.PathPaintPipeline);
                     Msg.Void(encoder, PathSel.SetDepthStencilState, draw.Kind == PathColorDrawKind.Shadow ? _context.PathShadowState
                         : draw.ZeroStencil ? _context.PathCoverState : _context.PathPaintKeepState);

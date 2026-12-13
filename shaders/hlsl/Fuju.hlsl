@@ -875,7 +875,7 @@ float4 path_cover_fragment() : SV_Target
 // here. Every vector starts a 16-byte register, so the layout is the C# struct's, 432 bytes.
 cbuffer PathPaintUniforms : register(b5)
 {
-    uint paint_kind;              // 0 solid, 1 linear gradient, 2 radial gradient, 3 shadow, 4 focal radial gradient, 5 sweep gradient, 16 blur
+    uint paint_kind;              // 0 solid, 1 linear gradient, 2 radial gradient, 3 shadow, 4 focal radial gradient, 5 sweep gradient, 6 image, 16 blur
     uint paint_stop_count;
     int paint_radius;
     int paint_layer;
@@ -883,8 +883,8 @@ cbuffer PathPaintUniforms : register(b5)
     float4 paint_map0;
     float4 paint_map1;            // the last coefficients of a radial map, then the range of t drawn
     int4 paint_region;            // x, y, width, height
-    float4 paint_shift;
-    float4 paint_blur;            // sigma, the fraction of a texel the kernel is moved by
+    float4 paint_shift;           // a shadow's offset; a focal radial gradient's focal centre and radius, a sweep gradient's start and end angle; an image's wrap, nearest and straight
+    float4 paint_blur;            // sigma, the fraction of a texel the kernel is moved by; an image's rectangle of its texture
     float4 paint_stop_offsets[4];
     float4 paint_stop_colors[16];
 };
@@ -894,6 +894,7 @@ static const uint path_paint_linear = 1u;
 static const uint path_paint_shadow = 3u;
 static const uint path_paint_focal = 4u;
 static const uint path_paint_sweep = 5u;
+static const uint path_paint_image = 6u;
 
 bool path_region_contains(int2 p)
 {
@@ -964,9 +965,54 @@ float4 path_blur_fragment(float4 position : SV_Position) : SV_Target
     return (float4)(total > 0.0 ? sum / total : 0.0);
 }
 
+// A texel index wrapped into a picture size texels wide: clamped (0), repeated (1) or mirrored (2).
+float path_image_wrap(float i, float size, uint mode)
+{
+    float wrapped = min(max(i, 0.0), size - 1.0);
+    float period = 2.0 * size;
+    float repeated = i - floor((i + 0.5) / size) * size;
+    float m = i - floor((i + 0.5) / period) * period;
+    float mirrored = m >= size ? period - 1.0 - m : m;
+    return mode == 1u ? repeated : mode == 2u ? mirrored : wrapped;
+}
+
+float4 path_image_texel(float x, float y)
+{
+    float4 t = image.Load(int3(int(x), int(y), 0));
+    return paint_shift.z != 0.0 ? float4(t.rgb * t.a, t.a) : t;
+}
+
+// An image paint's fragment at a texel's centre p, premultiplied.
+float4 path_image_fragment(float2 p)
+{
+    float2 g = float2(paint_map0.x * p.x + paint_map0.z * p.y + paint_map1.x, paint_map0.y * p.x + paint_map0.w * p.y + paint_map1.y);
+    uint wrap = (uint)paint_shift.x;
+    uint wrap_x = wrap & 3u;
+    uint wrap_y = (wrap >> 2u) & 3u;
+    float2 origin = paint_blur.xy;
+    float2 size = paint_blur.zw;
+    float2 f = g - 0.5;
+    float2 f0 = floor(f);
+    float2 t = f - f0;
+    float xa = origin.x + path_image_wrap(f0.x, size.x, wrap_x);
+    float xb = origin.x + path_image_wrap(f0.x + 1.0, size.x, wrap_x);
+    float ya = origin.y + path_image_wrap(f0.y, size.y, wrap_y);
+    float yb = origin.y + path_image_wrap(f0.y + 1.0, size.y, wrap_y);
+    float4 top = lerp(path_image_texel(xa, ya), path_image_texel(xb, ya), t.x);
+    float4 bottom = lerp(path_image_texel(xa, yb), path_image_texel(xb, yb), t.x);
+    float4 filtered = lerp(top, bottom, t.y);
+    float nx = origin.x + path_image_wrap(floor(g.x), size.x, wrap_x);
+    float ny = origin.y + path_image_wrap(floor(g.y), size.y, wrap_y);
+    float4 result = paint_shift.y != 0.0 ? path_image_texel(nx, ny) : filtered;
+    return result * paint_color.a;
+}
+
 // A paint or a shadow of the colour pass, premultiplied.
 float4 path_paint_fragment(float4 position : SV_Position) : SV_Target
 {
+    if (paint_kind == path_paint_image)
+        return path_image_fragment(position.xy);
+
     if (paint_kind == path_paint_shadow)
     {
         int2 p = int2(floor(position.xy)) + int2(paint_shift.xy);

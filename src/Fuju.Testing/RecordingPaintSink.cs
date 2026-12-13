@@ -361,6 +361,10 @@ public sealed class RecordingPaintSink : IPaintSink
             ByteD = (byte)brush.StrokeCap,
             Hash = HashPath(path, brush),
             Dash = brush.Dash,
+            Texture = brush.Texture.Value,
+            RectA = brush.ImageSource,
+            Matrix = brush.ImageTransform,
+            Wrap = (byte)((int)brush.WrapX | ((int)brush.WrapY << 2) | (brush.Nearest ? 16 : 0) | (brush.StraightAlpha ? 32 : 0)),
         });
     }
 
@@ -493,7 +497,7 @@ public sealed class RecordingPaintSink : IPaintSink
                 !a.FloatA.Equals(b.FloatA) || !a.FloatB.Equals(b.FloatB) || !a.FloatC.Equals(b.FloatC) || !a.FloatD.Equals(b.FloatD) ||
                 !a.FloatE.Equals(b.FloatE) || !a.FloatF.Equals(b.FloatF) ||
                 a.IntA != b.IntA || a.IntB != b.IntB || a.IntC != b.IntC || a.ByteA != b.ByteA || a.ByteB != b.ByteB ||
-                a.ByteC != b.ByteC || a.ByteD != b.ByteD || a.Flag != b.Flag || a.FlagB != b.FlagB || a.Hash != b.Hash ||
+                a.ByteC != b.ByteC || a.ByteD != b.ByteD || a.Texture != b.Texture || a.Wrap != b.Wrap || a.Flag != b.Flag || a.FlagB != b.FlagB || a.Hash != b.Hash ||
                 !Equals(a.Features, b.Features) || a.Stroke != b.Stroke || !Equals(a.Dash, b.Dash))
                 return false;
         }
@@ -526,6 +530,8 @@ public sealed class RecordingPaintSink : IPaintSink
         return hash.ToHashCode();
     }
 
+    private static string WrapName(int wrap) => wrap switch { 1 => "Repeat", 2 => "Mirror", _ => "Clamp" };
+
     private static int HashPath(in PaintPath path, in PaintBrush brush)
     {
         var hash = new HashCode();
@@ -539,6 +545,9 @@ public sealed class RecordingPaintSink : IPaintSink
         hash.Add(brush.FocalRadius);
         hash.Add(brush.StartAngle);
         hash.Add(brush.EndAngle);
+        hash.Add(brush.Texture);
+        hash.Add(brush.ImageSource);
+        hash.Add((int)brush.WrapX | ((int)brush.WrapY << 2) | (brush.Nearest ? 16 : 0) | (brush.StraightAlpha ? 32 : 0));
         hash.Add(brush.MiterLimit);
         hash.Add(brush.Dash);
         return hash.ToHashCode();
@@ -676,6 +685,10 @@ public sealed class RecordingPaintSink : IPaintSink
                           PaintBrushKind.RadialGradient => "RadialGradient",
                           PaintBrushKind.FocalRadialGradient => "FocalRadialGradient focus=" + FormatPoint(cmd.PointB) + " focusRadius=" + Fmt(cmd.FloatE),
                           PaintBrushKind.SweepGradient => "SweepGradient from=" + Fmt(cmd.FloatE) + " to=" + Fmt(cmd.FloatF),
+                          PaintBrushKind.Image => "Image texture=" + cmd.Texture + " source=" + FormatRect(cmd.RectA) + " map=(" +
+                              Fmt(cmd.Matrix.M11) + "," + Fmt(cmd.Matrix.M12) + "," + Fmt(cmd.Matrix.M21) + "," + Fmt(cmd.Matrix.M22) + "," +
+                              Fmt(cmd.Matrix.OffsetX) + "," + Fmt(cmd.Matrix.OffsetY) + ") wrap=" + WrapName(cmd.Wrap & 3) + "," + WrapName((cmd.Wrap >> 2) & 3) +
+                              " nearest=" + ((cmd.Wrap & 16) != 0 ? '1' : '0') + " straight=" + ((cmd.Wrap & 32) != 0 ? '1' : '0'),
                           _ => "Solid",
                       })
                       .Append(" stroke=").Append(cmd.Flag ? Fmt(cmd.FloatC) : "0")
@@ -789,6 +802,8 @@ public sealed class RecordingPaintSink : IPaintSink
         public byte ByteD;
         public bool Flag;
         public bool FlagB;
+        public uint Texture;
+        public byte Wrap;
         public string? Text;
         public FontFeatures? Features;
         public TextStroke Stroke;

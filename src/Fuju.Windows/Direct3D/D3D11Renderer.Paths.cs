@@ -225,6 +225,9 @@ public sealed unsafe partial class D3D11Renderer
         // A shadow reads the blur texture, which exists once a frame has a shadow; a paint reads nothing.
         void* blurred = _pathBlurView;
         context->PSSetShaderResources(SlotPathBlur, 1, &blurred);
+        // An image paint reads its own texture; a texture that does not exist reads as zeros, which paint nothing.
+        void* boundImage = null;
+        context->PSSetShaderResources(SlotImage, 1, &boundImage);
         foreach (PathColorDraw draw in draws)
         {
             D3D11_RECT scissor = ToRect(draw.Scissor);
@@ -251,7 +254,18 @@ public sealed unsafe partial class D3D11Renderer
                 default:
                     // A paint where the stencil is not zero, zeroing it there if it is the piece's last; a shadow
                     // everywhere in the rectangle. Both blended premultiplied.
-                    WritePaintUniforms(context, uniforms[draw.Uniforms]);
+                    PathPaintUniforms paint = uniforms[draw.Uniforms];
+                    if (paint.Kind == (uint)PathPaintKind.Image)
+                    {
+                        void* image = LookUpTextureView(draw.Texture);
+                        if (image != boundImage)
+                        {
+                            context->PSSetShaderResources(SlotImage, 1, &image);
+                            boundImage = image;
+                        }
+                    }
+
+                    WritePaintUniforms(context, paint);
                     context->PSSetShader(_context.PathPaintPixelShader, null, 0);
                     context->OMSetBlendState(_context.BlendState, null, 0xFFFFFFFF);
                     context->OMSetDepthStencilState(draw.Kind == PathColorDrawKind.Shadow ? _context.PathShadowState
@@ -266,6 +280,8 @@ public sealed unsafe partial class D3D11Renderer
 
         // Unbound before the resolve reads the samples.
         context->OMSetRenderTargets(0, null, null);
+        void* noImage = null;
+        context->PSSetShaderResources(SlotImage, 1, &noImage);
         context->ResolveSubresource(_pathColor, (uint)layer, _pathColorSamples, 0, D3D.DXGI_FORMAT_R8G8B8A8_UNORM);
     }
 

@@ -411,6 +411,22 @@ public sealed class PathCoverageLayout
         {
             u.Map0 = new Vector4(a * m.M11 + b * m.M12, a * m.M21 + b * m.M22, c + a * m.OffsetX + b * m.OffsetY, 0);
         }
+        else if (paint.Kind == PathPaintKind.Image)
+        {
+            if (!(paint.Source.Width > 0 && paint.Source.Height > 0))
+            {
+                if (last)
+                    AddColorDraw(new PathColorDraw(PathColorDrawKind.ResetStencil, place, layer, 0, 0, false, true, -1));
+                return;
+            }
+
+            u.Map0 = new Vector4(a * m.M11 + c * m.M12, b * m.M11 + d * m.M12, a * m.M21 + c * m.M22, b * m.M21 + d * m.M22);
+            u.Map1 = new Vector4(a * m.OffsetX + c * m.OffsetY + e, b * m.OffsetX + d * m.OffsetY + f, 0, 0);
+            u.Shift = new Vector4(paint.G, paint.H, paint.I, 0);
+            u.Blur = new Vector4(paint.Source.X, paint.Source.Y, paint.Source.Width, paint.Source.Height);
+            AddColorDraw(new PathColorDraw(PathColorDrawKind.Paint, place, layer, 0, 0, false, last, AddUniforms(u), paint.Texture));
+            return;
+        }
         else if (paint.Kind is PathPaintKind.RadialGradient or PathPaintKind.FocalRadialGradient or PathPaintKind.SweepGradient)
         {
             u.Map0 = new Vector4(a * m.M11 + c * m.M12, b * m.M11 + d * m.M12, a * m.M21 + c * m.M22, b * m.M21 + d * m.M22);
@@ -663,7 +679,9 @@ public readonly struct PathColorDraw : IEquatable<PathColorDraw>
     /// <param name="evenOdd">For a stencil fill, whether it fills by the even-odd rule rather than the non-zero rule.</param>
     /// <param name="zeroStencil">For a paint, whether it zeroes the stencil where it draws.</param>
     /// <param name="uniforms">For a paint or a shadow, the index of what its fragment reads in <see cref="PathCoverageLayout.Uniforms"/>; otherwise -1.</param>
-    public PathColorDraw(PathColorDrawKind kind, PixelRect scissor, int layer, int vertexStart, int vertexCount, bool evenOdd, bool zeroStencil, int uniforms)
+    /// <param name="texture">For a paint of <see cref="PathPaintKind.Image"/>, the texture it reads; otherwise none.</param>
+    public PathColorDraw(PathColorDrawKind kind, PixelRect scissor, int layer, int vertexStart, int vertexCount, bool evenOdd, bool zeroStencil, int uniforms,
+        TextureId texture = default)
     {
         Kind = kind;
         Scissor = scissor;
@@ -673,6 +691,7 @@ public readonly struct PathColorDraw : IEquatable<PathColorDraw>
         EvenOdd = evenOdd;
         ZeroStencil = zeroStencil;
         Uniforms = uniforms;
+        Texture = texture;
     }
 
     /// <summary>What it does.</summary>
@@ -699,16 +718,22 @@ public readonly struct PathColorDraw : IEquatable<PathColorDraw>
     /// <summary>For a paint or a shadow, the index of what its fragment reads in <see cref="PathCoverageLayout.Uniforms"/>; otherwise -1.</summary>
     public int Uniforms { get; }
 
+    /// <summary>
+    /// For a paint of <see cref="PathPaintKind.Image"/>, the texture its fragment reads (not part of the uniforms, which
+    /// stay the same size); none for every other draw. A renderer that does not know the texture binds a transparent one.
+    /// </summary>
+    public TextureId Texture { get; }
+
     /// <inheritdoc/>
     public bool Equals(PathColorDraw other) =>
         Kind == other.Kind && Scissor.Equals(other.Scissor) && Layer == other.Layer && VertexStart == other.VertexStart &&
-        VertexCount == other.VertexCount && EvenOdd == other.EvenOdd && ZeroStencil == other.ZeroStencil && Uniforms == other.Uniforms;
+        VertexCount == other.VertexCount && EvenOdd == other.EvenOdd && ZeroStencil == other.ZeroStencil && Uniforms == other.Uniforms && Texture == other.Texture;
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is PathColorDraw other && Equals(other);
 
     /// <inheritdoc/>
-    public override int GetHashCode() => HashCode.Combine((int)Kind, Scissor, Layer, VertexStart, VertexCount, EvenOdd, ZeroStencil, Uniforms);
+    public override int GetHashCode() => HashCode.Combine((int)Kind, Scissor, Layer, VertexStart, VertexCount, EvenOdd, ZeroStencil, HashCode.Combine(Uniforms, Texture));
 
     /// <summary>Whether two draws are equal.</summary>
     public static bool operator ==(PathColorDraw left, PathColorDraw right) => left.Equals(right);
@@ -783,6 +808,14 @@ public readonly struct PathBlurDraw : IEquatable<PathBlurDraw>
 /// <see cref="StopCount"/> stops at <c>t</c> (see <see cref="PathPaint"/>), its alpha times <see cref="Color"/>'s, premultiplied.
 /// </description></item>
 /// <item><description>
+/// <see cref="PathPaintKind.Image"/>: the position <c>(u, v)</c> in the picture's texels is <c>g</c>, as for the radial gradients. The picture is
+/// the rectangle <c>(Blur.x, Blur.y, Blur.z, Blur.w)</c> of the texture bound for the draw (<see cref="PathColorDraw.Texture"/>;
+/// a transparent texel where there is none). <c>Shift.x</c> is the wrap (bits 0 and 1 for <c>u</c>, 2 and 3 for <c>v</c>:
+/// 0 clamp to the edge texel, 1 repeat, 2 mirror), <c>Shift.y</c> 1 to read the texel <c>(⌊u⌋, ⌊v⌋)</c> and otherwise the bilinear mix of the
+/// four texels about <c>(u − ½, v − ½)</c>, each wrapped as its axis says before it is read, and <c>Shift.z</c> 1 when
+/// the texture's alpha is straight (a texel is premultiplied before the mix). The result is the mix times <see cref="Color"/>'s alpha.
+/// </description></item>
+/// <item><description>
 /// <see cref="KindBlur"/>, into the blur texture: <c>Σ w(k − Blur.y) · v(c(x − k, y))</c> for <c>k</c> from
 /// −<see cref="Radius"/> to <see cref="Radius"/>, where <c>(x, y)</c> is the texel, <c>c</c> the texel of layer
 /// <see cref="Layer"/> of the coverage texture (zero outside the region), <c>v(c)</c> 1 where <c>c</c> is above zero and
@@ -841,10 +874,10 @@ public struct PathPaintUniforms
     /// <summary>The height of the region.</summary>
     public int RegionHeight;
 
-    /// <summary>What a shadow adds to a texel to read the blur texture, in whole texels; a focal radial gradient's focal circle (x, y, radius); a sweep gradient's start and end angles (x, y).</summary>
+    /// <summary>What a shadow adds to a texel to read the blur texture, in whole texels; a focal radial gradient's focal circle (x, y, radius); a sweep gradient's start and end angles (x, y); an image's wrap, nearest and straight flags (x, y, z).</summary>
     public Vector4 Shift;
 
-    /// <summary>The blur's standard deviation and the fraction of a texel its kernel is moved by.</summary>
+    /// <summary>The blur's standard deviation and the fraction of a texel its kernel is moved by; an image's rectangle of its texture (x, y, width, height).</summary>
     public Vector4 Blur;
 
     /// <summary>The stops' offsets, four to a vector.</summary>

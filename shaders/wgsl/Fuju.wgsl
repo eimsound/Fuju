@@ -199,7 +199,8 @@ struct BlurUniforms {
 // PathPaintUniforms (11). The uniforms are bound with dynamic offsets into one buffer per frame, one slot per pass,
 // composite or path paint. Bind group 1 is the texture a batch reads (a mask, an image, a layer's content, a pass's
 // source) with the linear sampler, or for a path batch the coverage texture (3) and the colour texture (4), or for the
-// paths' blur and colour passes the texture they read (3); group 2 the blurred backdrop of a composite. Mirrored by
+// paths' blur and colour passes the texture they read (3); group 2 the blurred backdrop of a composite, or the texture
+// an image paint of a colour path reads (path_paint_fragment). Mirrored by
 // WgpuContext. Metal passes these as buffer and texture arguments and declares its samplers in the shader.
 @group(0) @binding(0) var<uniform> uniforms: Uniforms;
 @group(0) @binding(8) var<uniform> layer: CompositeUniforms;
@@ -795,7 +796,7 @@ fn path_cover_fragment() -> @location(0) vec4<f32> {
 // What a draw of the blur and colour passes reads, mirrored by Fuju.Graphics.PathPaintUniforms, which documents it
 // (432 bytes; checked by Fuju.Linux.Tests, Wgpu/LayoutTests.cs).
 struct PathPaintUniforms {
-    kind: u32,                // 0 solid, 1 linear gradient, 2 radial gradient, 3 shadow, 4 focal radial gradient, 5 sweep gradient, 16 blur
+    kind: u32,                // 0 solid, 1 linear gradient, 2 radial gradient, 3 shadow, 4 focal radial gradient, 5 sweep gradient, 6 image, 16 blur
     stop_count: u32,
     radius: i32,
     layer: i32,
@@ -803,7 +804,8 @@ struct PathPaintUniforms {
     map0: vec4<f32>,
     map1: vec4<f32>,          // the last coefficients of a radial map, then the range of t drawn
     region: vec4<i32>,        // x, y, width, height
-    shift: vec4<f32>,    blur: vec4<f32>,          // sigma, the fraction of a texel the kernel is moved by
+    shift: vec4<f32>,         // a shadow's offset; a focal radial gradient's focal centre and radius, a sweep gradient's start and end angle; an image's wrap, nearest and straight
+    blur: vec4<f32>,          // sigma, the fraction of a texel the kernel is moved by; an image's rectangle of its texture
     stop_offsets: array<vec4<f32>, 4>,
     stop_colors: array<vec4<f32>, 16>,
 }
@@ -813,6 +815,7 @@ const path_paint_linear: u32 = 1u;
 const path_paint_shadow: u32 = 3u;
 const path_paint_focal: u32 = 4u;
 const path_paint_sweep: u32 = 5u;
+const path_paint_image: u32 = 6u;
 
 fn path_region_contains(p: vec2<i32>) -> bool {
     return p.x >= paint.region.x && p.x < paint.region.x + paint.region.z && p.y >= paint.region.y && p.y < paint.region.y + paint.region.w;
@@ -872,9 +875,51 @@ fn path_blur_fragment(@builtin(position) position: vec4<f32>) -> @location(0) ve
     return vec4<f32>(select(0.0, sum / total, total > 0.0));
 }
 
-// A paint or a shadow of the colour pass, premultiplied; a shadow reads the blur texture.
+// A texel index wrapped into a picture size texels wide: clamped (0), repeated (1) or mirrored (2).
+fn path_image_wrap(i: f32, size: f32, mode: u32) -> f32 {
+    let clamped = min(max(i, 0.0), size - 1.0);
+    let period = 2.0 * size;
+    let repeated = i - floor((i + 0.5) / size) * size;
+    let m = i - floor((i + 0.5) / period) * period;
+    let mirrored = select(m, period - 1.0 - m, m >= size);
+    return select(select(clamped, mirrored, mode == 2u), repeated, mode == 1u);
+}
+
+// A texel of the image paint's texture (bound as the backdrop), premultiplied.
+fn path_image_texel(x: f32, y: f32) -> vec4<f32> {
+    let t = textureLoad(backdrop, vec2<i32>(i32(x), i32(y)), 0);
+    return select(t, vec4<f32>(t.rgb * t.a, t.a), paint.shift.z != 0.0);
+}
+
+// An image paint's fragment at a texel's centre p, premultiplied.
+fn path_image_fragment(p: vec2<f32>) -> vec4<f32> {
+    let g = vec2<f32>(paint.map0.x * p.x + paint.map0.z * p.y + paint.map1.x, paint.map0.y * p.x + paint.map0.w * p.y + paint.map1.y);
+    let wrap = u32(paint.shift.x);
+    let wrap_x = wrap & 3u;
+    let wrap_y = (wrap >> 2u) & 3u;
+    let origin = paint.blur.xy;
+    let size = paint.blur.zw;
+    let f = g - vec2<f32>(0.5);
+    let f0 = floor(f);
+    let t = f - f0;
+    let xa = origin.x + path_image_wrap(f0.x, size.x, wrap_x);
+    let xb = origin.x + path_image_wrap(f0.x + 1.0, size.x, wrap_x);
+    let ya = origin.y + path_image_wrap(f0.y, size.y, wrap_y);
+    let yb = origin.y + path_image_wrap(f0.y + 1.0, size.y, wrap_y);
+    let top = mix(path_image_texel(xa, ya), path_image_texel(xb, ya), t.x);
+    let bottom = mix(path_image_texel(xa, yb), path_image_texel(xb, yb), t.x);
+    let filtered = mix(top, bottom, t.y);
+    let nearest = path_image_texel(origin.x + path_image_wrap(floor(g.x), size.x, wrap_x), origin.y + path_image_wrap(floor(g.y), size.y, wrap_y));
+    return select(filtered, nearest, paint.shift.y != 0.0) * paint.color.a;
+}
+
+// A paint or a shadow of the colour pass, premultiplied; a shadow reads the blur texture, an image paint its texture.
 @fragment
 fn path_paint_fragment(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
+    if (paint.kind == path_paint_image) {
+        return path_image_fragment(position.xy);
+    }
+
     if (paint.kind == path_paint_shadow) {
         let p = vec2<i32>(floor(position.xy)) + vec2<i32>(paint.shift.xy);
         var sum = 0.0;

@@ -756,6 +756,7 @@ internal sealed unsafe partial class WebGlRenderer : IRenderer
             BindSampler(program, "_group_1_binding_6_fs\0"u8, UnitCoverage);
             BindSampler(program, "_group_1_binding_8_fs\0"u8, UnitPathBlur);
             BindSampler(program, "_group_1_binding_9_fs\0"u8, UnitPathColor);
+            BindSampler(program, "_group_2_binding_1_fs\0"u8, UnitImage); // An image paint's texture.
         }
         else
         {
