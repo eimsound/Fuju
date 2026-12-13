@@ -20,6 +20,8 @@ editing keys, input methods and the caret's blink.
 | `TextBoundaries` | Grapheme clusters and words, as the text boxes step and select by them. |
 | `ITextInputTarget`, `KeyEventArgs.InterpretEditingKey()` | Typed text, input methods' compositions, and the platform's editing keys as `TextCommand`s. |
 | `CaretBlinker` | The caret's blink at the system's rate, on the window's clock. |
+| `SemanticText`, `DescribeSemantics`, `PerformSemanticAction` | The lines, the selection and the edits a screen reader reads and makes. |
+| `Scroller`, `EdgeScroller` | Scrolling a long document by the pixel, and on past the edge while a drag selects. |
 | `LayoutPass.TextSystem`, `WindowHost.TextSystem`, `WindowHost.EditingConvention`, `WindowHost.SystemAppearance` | The window's text system, whether its keys follow Windows or the Mac, and the system's settings. |
 
 ## The document
@@ -80,7 +82,7 @@ public sealed class LineDocument : TextSource
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/TextEditors/NoteEditor.cs#editor -->
 ```csharp
 /// <summary>A small editor of wrapped text of any direction, built on the core's public text layout.</summary>
-public sealed class NoteEditor : Node, ITextInputTarget
+public sealed partial class NoteEditor : Node, ITextInputTarget
 {
     private readonly LineDocument _document = new();
     private readonly TextLayout _layout;
@@ -234,6 +236,7 @@ public sealed class NoteEditor : Node, ITextInputTarget
             _anchor = position.Index;
         _blinker.Restart();
         InvalidatePaint();
+        InvalidateSemantics(); // The selection assistive technologies are told (NoteEditor.Semantics.cs).
     }
 
     private void Insert(string text)
@@ -244,6 +247,7 @@ public sealed class NoteEditor : Node, ITextInputTarget
         _anchor = start + text.Length;
         _caret = new TextPosition(_anchor);
         InvalidateLayout();
+        InvalidateSemantics();
     }
 
     // ---- Text input ----
@@ -330,6 +334,87 @@ public sealed class NoteEditor : Node, ITextInputTarget
   tokens calls `Paint` once for each colour, and a long document paints only the part in view.
 - **Input methods.** A composition is provisional text: shown and underlined, then replaced by what the input method
   accepts (`OnTextInput`) or removed when it ends without.
+
+## Screen readers
+
+A screen reader reads an editor by character, word and line, shows where each is, and selects and edits as a user
+does. The editor tells it the lines as its layout placed them, and Fuju finds the characters and words in them by
+the rules the caret moves by, so that the reader's next word is the caret's.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/TextEditors/NoteEditor.Semantics.cs#semantics -->
+```csharp
+/// <summary>What the editor tells assistive technologies: a text input of several lines, its lines, its selection.</summary>
+public sealed partial class NoteEditor
+{
+    private NoteText? _semanticText;
+
+    protected override SemanticRole SemanticRoleHint => SemanticRole.MultilineTextInput;
+
+    // Read again after each InvalidateSemantics: where the selection is, and the requests the editor takes.
+    protected override void DescribeSemantics(SemanticsBuilder semantics) =>
+        semantics.TextSelection(_anchor, _caret.Index)
+            .Actions(SemanticActions.SetTextSelection | SemanticActions.ReplaceSelectedText);
+
+    protected override bool PerformSemanticAction(in SemanticActionRequest request)
+    {
+        switch (request.Action)
+        {
+            case SemanticAction.SetTextSelection: // whole-text indices, whatever line the screen reader named
+                _anchor = request.SelectionAnchor;
+                MoveTo(new TextPosition(request.SelectionFocus), extend: true);
+                return true;
+            case SemanticAction.ReplaceSelectedText: // dictation, a correction
+                Insert(request.Text ?? "");
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    // The lines as the layout placed them, read after each layout. The core finds the characters and words.
+    protected override SemanticText SemanticText => _semanticText ??= new NoteText(this);
+
+    private sealed class NoteText(NoteEditor editor) : SemanticText
+    {
+        private TextLayout Layout => editor._layout;
+
+        // Nothing until every paragraph of the document is laid out (an edit not yet laid out).
+        public override TextSource? Source => Layout.ParagraphCount == editor._document.ParagraphCount ? editor._document : null;
+
+        protected override int LineCount(int paragraph) => Layout.Paragraph(paragraph).LineCount;
+
+        protected override int LineStart(int paragraph, int line) => Layout.Paragraph(paragraph).Lines[line].Start;
+
+        protected override bool IsRightToLeft(int paragraph) => Layout.Paragraph(paragraph).IsRightToLeft;
+
+        protected override Rect LineBounds(int paragraph, int line)
+        {
+            ParagraphLayout laid = Layout.Paragraph(paragraph);
+            LayoutLine row = laid.Lines[line];
+            return new Rect(Layout.LineLeft(laid, row), (float)Layout.ParagraphTop(paragraph) + row.Top, row.FullWidth, row.Height);
+        }
+
+        protected override (float Left, float Width) CharacterBounds(int paragraph, int line, int start, int end)
+        {
+            float x0 = Layout.CaretRect(new TextPosition(start)).X;
+            float x1 = Layout.CaretRect(new TextPosition(end, TextAffinity.Upstream)).X; // this line's end, not the next line's start
+            return (MathF.Min(x0, x1), MathF.Abs(x1 - x0));
+        }
+    }
+}
+```
+<!-- endsnippet -->
+
+- **What it is.** `SemanticRoleHint` makes the editor an element, a text input of several lines; the application names
+  it (`.AccessibleName("Notes")`), as it would a text area.
+- **Its selection.** `DescribeSemantics` gives the selection's anchor and caret, read again after each
+  `InvalidateSemantics()`, which the editor calls when the selection or the text changes.
+- **Its lines.** The `SemanticText` gives the document and, from the layout, where each line starts and is, and where a
+  character is across its line. They are read again after each layout of the editor; one that scrolls or changes its
+  lines without a layout calls `Invalidate()`. A long document exposes the lines near its view
+  (`ExposedParagraphs`), never all of them.
+- **What it is asked.** `PerformSemanticAction` takes the selection a screen reader sets and the text it puts in the
+  selection's place (dictation, a correction), as whole-text indices whichever line it named.
 
 ## A long document
 

@@ -1,4 +1,5 @@
 using Fuju;
+using Fuju.Accessibility;
 using Fuju.Testing;
 using Fuju.Typography;
 
@@ -124,6 +125,32 @@ public sealed class TextEditorsTests
             Assert.AreEqual("Line 1999987", painted[0]);
             Assert.AreEqual("Line 1999997", painted[^1]);
         }
+    }
+
+    [TestMethod]
+    public void AnEditorOfOnesOwnGivesAssistiveTechnologiesItsWrappedLinesItsSelectionAndItsEdits()
+    {
+        var editor = new NoteEditor();
+        using var ui = UITest.Mount(() => editor.AccessibleName("Notes"), new Size(70, 200));
+        ui.Focus(editor);
+        ui.Type("hello world\nend");
+
+        // Each line as laid out is a text run: the wrapped paragraph is two, the line break ends the first paragraph.
+        AccessibleElement notes = ui.FindAccessible(SemanticRole.MultilineTextInput, "Notes");
+        AccessibleElement[] runs = notes.Children.Where(e => e.Role == SemanticRole.TextRun).ToArray();
+        CollectionAssert.AreEqual(new[] { "hello ", "world\n", "end" }, runs.Select(r => r.Value).ToArray());
+        Assert.AreEqual(14, runs[1].Bounds.Y - runs[0].Bounds.Y, "a line below the first");
+        Assert.AreEqual((15, 15), (notes.SelectionAnchor, notes.SelectionFocus));
+
+        // A screen reader selects "world" and dictates over it; the shorter line no longer wraps.
+        Assert.IsTrue(ui.PerformAccessibilityAction(notes, new SemanticActionRequest(SemanticAction.SetTextSelection) { SelectionAnchor = 6, SelectionFocus = 11 }));
+        Assert.AreEqual((6, 11), (editor.SelectionStart, editor.SelectionEnd));
+        Assert.IsTrue(ui.PerformAccessibilityAction(notes, new SemanticActionRequest(SemanticAction.ReplaceSelectedText) { Text = "you" }));
+        Assert.AreEqual("hello you\nend", editor.Text);
+        notes = ui.FindAccessible(SemanticRole.MultilineTextInput, "Notes");
+        Assert.AreEqual((9, 9), (notes.SelectionAnchor, notes.SelectionFocus));
+        CollectionAssert.AreEqual(new[] { "hello you\n", "end" }, notes.Children.Where(e => e.Role == SemanticRole.TextRun).Select(r => r.Value).ToArray());
+        ui.Audit();
     }
 
     [TestMethod]

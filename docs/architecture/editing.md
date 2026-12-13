@@ -182,3 +182,13 @@ calling the owner back with the point inside the edge after each frame's scroll.
 (`ADragHeldBelowAScrollerOfOnesOwnScrollsOnAndSelectsWhatComesIntoView`); its frames allocate nothing
 (`AnEditorOnThePublicModelBlinksMovesPaintsAndScrollsAtTheEdgeAllocatingNothing`). The text area, which scrolls itself
 and is not a `Scroller`, follows the pointer only as it moves.
+
+## Assistive technologies
+
+An editor's text reaches assistive technologies through the semantic model's `SemanticText`
+([accessibility.md](accessibility.md)): the editor gives its `TextSource` and, from the public layout, each line's
+start (`ParagraphLayout.Lines`), its bounds (`TextLayout.LineLeft`, `ParagraphTop`, the line's metrics) and a
+character's extent across it (`CaretRect` at its two ends, the end upstream); the semantic tree finds characters and
+words with `TextBoundaries`, the text boxes' rules. The core's text boxes give theirs the same way, through an internal
+adapter over `TextLayout`. `NoteEditor.Semantics.cs` in `tests/Fuju.Docs.Tests/Guide/TextEditors/` is the example
+(`AnEditorOfOnesOwnGivesAssistiveTechnologiesItsWrappedLinesItsSelectionAndItsEdits`).

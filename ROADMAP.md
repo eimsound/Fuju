@@ -16,7 +16,7 @@ The components written and those planned are listed in the extensions repository
 
 An editor written outside the core (a code editor, a rich text editor) is to be built on the same public model as
 `TextEditorNode`; the editing keys, the window's text system and settings, the caret's blink, the text source, its
-boundaries, its layout, caret movement, painting and scrolling are public
+boundaries, its layout, caret movement, painting, scrolling and the lines assistive technologies read are public
 ([editing.md](docs/architecture/editing.md)). Still to come:
 
 - **Long documents**: a lazily shaped layout that lets go of paragraphs far out of view, which today stay shaped once
@@ -24,8 +24,6 @@ boundaries, its layout, caret movement, painting and scrolling are public
   drag that selects scrolls it on while held beyond its edge (`EdgeScroller`), as it does a scroller.
 - **The font a node inherits**: the family, size, weight, line height, features and letter spacing a text node would
   take from the modifiers and the theme around it, for an editor's own text (today only the core's nodes read them).
-- **Text ranges for accessibility**: a node's lines and ranges for the semantic tree's text, with the accessibility
-  model's text pattern.
 
 ## Drawing
 

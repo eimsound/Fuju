@@ -50,7 +50,7 @@ public sealed class LineDocument : TextSource
 
 // snippet: editor
 /// <summary>A small editor of wrapped text of any direction, built on the core's public text layout.</summary>
-public sealed class NoteEditor : Node, ITextInputTarget
+public sealed partial class NoteEditor : Node, ITextInputTarget
 {
     private readonly LineDocument _document = new();
     private readonly TextLayout _layout;
@@ -204,6 +204,7 @@ public sealed class NoteEditor : Node, ITextInputTarget
             _anchor = position.Index;
         _blinker.Restart();
         InvalidatePaint();
+        InvalidateSemantics(); // The selection assistive technologies are told (NoteEditor.Semantics.cs).
     }
 
     private void Insert(string text)
@@ -214,6 +215,7 @@ public sealed class NoteEditor : Node, ITextInputTarget
         _anchor = start + text.Length;
         _caret = new TextPosition(_anchor);
         InvalidateLayout();
+        InvalidateSemantics();
     }
 
     // ---- Text input ----
