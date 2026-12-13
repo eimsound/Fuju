@@ -365,6 +365,15 @@ The conclusions:
   at any angle. A glyph the text system gives no outline for (a colour glyph, or any glyph of a text system without
   outlines) keeps its sprite. Paint sinks get the run and the transform as before; a text stroke already follows
   outlines. A steady frame of turned text allocates nothing.
+- **Glyphs with a transform each.** `PaintContext.DrawGlyphs(glyphs, transforms, fontSize, color)` (`PaintContext.GlyphTransforms.cs`)
+  draws glyph `i` through `transforms[i]`, which carries the glyph's own space (origin at the pen position on the baseline, y down)
+  into the node's units; a glyph's `X` is ignored and its `Y` is applied before the transform. A glyph whose transform is a
+  uniform scale and a translation takes the atlas sprite at the scale it ends up at (or the outline, under a turned node).
+  Any other transform fills the cached `GlyphMeshCache` mesh (keyed at the transform's scale to a sixteenth) with its points
+  mapped on the CPU by the transform into a reused buffer: an affine map keeps the triangles valid, so a steady frame of
+  hundreds of turned glyphs tessellates and allocates nothing and pushes no transform. A glyph without an outline (colour
+  glyphs, a text system without outlines) is drawn from the atlas between a push and a pop of its own transform, one glyph at a time.
+  A paint sink receives that form for every glyph: one glyph run between a `PushTransform` and a `PopTransform`.
 - **Kerning, alignment and tracking need nothing new.** Kerning is the `kern` feature, alignment the layout's, and a
   uniform tracking is letter spacing (a Lottie tracking of `tr` is `tr / 1000` em); a tracking per character is a
   per-glyph offset in the consumer's own transform.
