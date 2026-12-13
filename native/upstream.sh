@@ -300,10 +300,12 @@ while read -r kind var <&3; do
         echo "- Upstream: the pinned release is the newest." >> "$info"
         title=$name
     fi
+    later=
     if [ "$kind" = crate ] && [ -n "$follower" ]; then
         newest=$(tail -n 1 "$work/all")
         if [ "$newest" != "$(tail -n 1 "$work/releases")" ]; then
-            echo "- Later series (newest $newest) are not counted: \`Cargo.toml\` puts this crate in place of the crates.io copy at the version \`Cargo.lock\` holds, so a later series comes with the crates that depend on it, not on its own." >> "$info"
+            later=$newest
+            echo "- Later series (newest $later) are not counted: \`Cargo.toml\` puts this crate in place of the crates.io copy at the version \`Cargo.lock\` holds, so a later series comes with the crates that depend on it, not on its own. The patch and its drop checks are looked at on $later as well." >> "$info"
         fi
     fi
 
@@ -373,6 +375,34 @@ while read -r kind var <&3; do
         esac
     done 5< "$work/my-rows"
     [ "$can_go" -eq 0 ] || notes="$notes${notes:+, }$(plural "$can_go" "patch change") can go"
+
+    # A crate of a later series than its dependents take: whether a change can go there, so that a fix upstream is
+    # known before the dependents reach it. Only that needs a person; a patch that does not apply there does not yet.
+    if [ -n "$later" ]; then
+        later_sum=$(jq -r --arg v "$later" '.versions[] | select(.num == $v) | .checksum' "$json")
+        crate "$name" "$later" "$later_sum"
+        later_tree=$work/crates/$name-$later
+        while read -r patch <&4; do
+            patch_state "$later_tree" "$here/patches/$patch" > "$work/state"
+            states=$(while read -r state path; do printf '%s %s; ' "\`$path\`" "$(state_words "$state")"; done < "$work/state" | sed 's/; $//')
+            echo "- \`$patch\` on $later: $states." >> "$info"
+        done 4< "$work/mine"
+        later_go=0
+        while IFS="$tab" read -r patch part when check <&5; do
+            label="\`$patch\`${part:+ ($part)}"
+            verdict=$(holds "$later_tree" "$kind" "$check")
+            case $verdict in
+            yes)
+                echo "- $label: **can go** at $later. Drop when: $when ($check holds)." >> "$info"
+                echo "$label can go at $later, once the crates that depend on it take that series. Drop when: $when" >> "$alerts"
+                later_go=$((later_go + 1)) ;;
+            no) echo "- $label: stays at $later ($check does not hold)." >> "$info" ;;
+            hand) ;;
+            *) echo "- $label: cannot tell at $later, ${verdict#unknown }." >> "$info" ;;
+            esac
+        done 5< "$work/my-rows"
+        [ "$later_go" -eq 0 ] || notes="$notes${notes:+, }$(plural "$later_go" "patch change") can go at $later"
+    fi
     [ -z "$notes" ] || title="$title ($notes)"
 
     { echo; echo "### $name"; echo; cat "$info"; } >> "$work/sections"

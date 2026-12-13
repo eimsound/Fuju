@@ -38,7 +38,9 @@ jobs:
           sh native/upstream.sh "$RUNNER_TEMP/upstream" > "$RUNNER_TEMP/report.md"
           cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
 
+      # bash -eo pipefail: a lookup that fails fails the run, rather than open a second issue.
       - name: Keep the issue in step
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
