@@ -29,6 +29,7 @@ public sealed partial class TestPlatform : IPlatform, IPlatformUriLauncher, IDis
         _appearance = _options.Appearance;
         Scale = _options.Scale;
         PrimaryModifier = _options.PrimaryModifier;
+        InterpretsKeys = _options.InterpretsKeys;
         SupportsMultipleWindows = _options.SupportsMultipleWindows;
         ImageDecoder = _options.ImageDecoder;
         _materialSupport = _options.MaterialSupport;
@@ -78,6 +79,9 @@ public sealed partial class TestPlatform : IPlatform, IPlatformUriLauncher, IDis
 
     /// <inheritdoc/>
     public KeyModifiers PrimaryModifier { get; set; }
+
+    /// <summary>Whether the windows interpret key presses as macOS's do (<see cref="TestOptions.InterpretsKeys"/>); a test may change it.</summary>
+    public bool InterpretsKeys { get; set; }
 
     /// <inheritdoc/>
     public bool HasWindowButtons => _options.HasWindowButtons;

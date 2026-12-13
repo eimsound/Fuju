@@ -365,11 +365,49 @@ public partial class TestWindow : IPlatformWindow
         Events.OnScroll(new ScrollEvent(point, deltaX, deltaY) { IsPrecise = precise });
 
     /// <summary>Delivers a key event; returns whether the core handled it.</summary>
-    public bool Key(in KeyEvent keyEvent) => Events.OnKey(keyEvent);
+    public bool Key(in KeyEvent keyEvent)
+    {
+        KeyEvent outer = _keyEvent;
+        bool outerInterpreted = _keyInterpreted, outerDelivering = _keyDelivering;
+        _keyEvent = keyEvent;
+        _keyInterpreted = false;
+        _keyDelivering = true;
+        try
+        {
+            return Events.OnKey(keyEvent);
+        }
+        finally
+        {
+            _keyEvent = outer;
+            _keyInterpreted = outerInterpreted;
+            _keyDelivering = outerDelivering;
+        }
+    }
 
     /// <summary>Presses a key; returns whether the core handled it.</summary>
     public bool KeyDown(Key key, KeyModifiers modifiers = KeyModifiers.None, bool repeat = false) =>
-        Events.OnKey(new KeyEvent(KeyEventKind.Down, KeyCodes.Of(key), key, modifiers, repeat));
+        Key(new KeyEvent(KeyEventKind.Down, KeyCodes.Of(key), key, modifiers, repeat));
+
+    private KeyEvent _keyEvent;
+    private bool _keyInterpreted;
+    private bool _keyDelivering;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// With <see cref="TestOptions.InterpretsKeys"/>, a press being delivered while text input is active becomes the
+    /// commands of AppKit's standard key bindings, sent through <see cref="IWindowEvents.OnTextCommand"/>, once per press.
+    /// A popup passes the call to its owner, whose window its presses arrive through.
+    /// </remarks>
+    public bool InterpretKey()
+    {
+        if (this is TestPopup popup)
+            return popup.Owner.InterpretKey();
+        if (Platform is not { InterpretsKeys: true } || !_keyDelivering || _keyEvent.Kind != KeyEventKind.Down || _keyInterpreted || !TextInput.IsActive)
+            return false;
+        _keyInterpreted = true;
+        SystemKeyBindings.Interpret(_keyEvent, Events);
+        return true;
+    }
 
     /// <summary>Releases a key; returns whether the core handled it.</summary>
     public bool KeyUp(Key key, KeyModifiers modifiers = KeyModifiers.None) =>

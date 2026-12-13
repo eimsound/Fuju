@@ -832,6 +832,11 @@ public void AsOnAMacInTheDark()
 ```
 <!-- endsnippet -->
 
+`PrimaryModifier` also decides which editing keys text boxes follow: `Control` for Windows' (which Linux, Android and
+the web elsewhere share), `Meta` for Apple's. With `InterpretsKeys = true` as well, a key in a text box goes through
+AppKit's standard key bindings, as on macOS, where `Home` and `End` scroll; without it, `Meta` tests as on iOS with a
+hardware keyboard.
+
 They also choose the frame interval, the timeout, the text system, the image decoder, the renderer that draws
 captures, or whether frames go into `RecordingPaintSink` (`PaintsIntoSink`, read via `UITest.Sink`) with simulated `TestNativeTextField` controls (`NativeTextFields`). `RecordingPaintSink` checks what the core promises a sink: a node painted again only because something inside it
 changed (`ContentChanged` is false) must send its own commands as before, or the frame throws.

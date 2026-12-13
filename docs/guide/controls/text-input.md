@@ -342,12 +342,14 @@ handlers. So the system's standard bindings apply, and so do bindings the user a
 
 Menu items' standard actions (Copy, Cut, Paste, Select All, Undo, Redo, Delete) reach the focused text box.
 
-On iOS and in a browser on an Apple system, a hardware keyboard's keys go through Fuju's macOS table. Tests use the
-same tables: `Fuju.Testing` has no system key bindings, and it uses the table for the platform its
-`TestOptions.PrimaryModifier` stands for (`Control`, the default, for Windows; `Meta` for macOS). The macOS table
-has the movement and deletion keys above, but in it `Home` and `End` move the caret to the document's ends,
-`Ctrl`+`K` deletes without filling the kill buffer, and there is no `Ctrl`+`Y` or `Ctrl`+`T`. What a real Mac does
-with a key is decided by the system, as described above.
+On iOS and in a browser on an Apple system, a hardware keyboard's keys go through Fuju's macOS table. It has the
+movement and deletion keys above, but in it `Home` and `End` move the caret to the document's ends, `Ctrl`+`K`
+deletes without filling the kill buffer, and there is no `Ctrl`+`Y` or `Ctrl`+`T`.
+
+Tests choose which of these they run as. `TestOptions.PrimaryModifier` picks the table (`Control`, the default, for
+Windows' keys; `Meta` for the macOS table), and `TestOptions.InterpretsKeys` with `Meta` makes the test window decide
+as a Mac does, through AppKit's standard key bindings, so that `Home` scrolls and `Ctrl`+`T` transposes. The same keys
+reach an editor you write yourself (see [Text editing surfaces](../../architecture/editing.md)).
 
 ## Input methods
 

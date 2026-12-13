@@ -58,8 +58,22 @@ public sealed class TestOptions
     /// </summary>
     public bool DragGesture { get; init; }
 
-    /// <summary>The modifier of standard shortcuts (<c>Ctrl</c> by default; <c>Meta</c> to test as on macOS).</summary>
+    /// <summary>
+    /// The modifier of standard shortcuts, which also decides the text editing conventions
+    /// (<see cref="Editing.TextEditingConvention"/>): <c>Ctrl</c> by default, for Windows' (which Linux, Android and the
+    /// web elsewhere share); <c>Meta</c> for Apple's. With <see cref="InterpretsKeys"/> as well, the windows behave as on
+    /// macOS; without it, as on iOS with a hardware keyboard or in a browser on an Apple system.
+    /// </summary>
     public KeyModifiers PrimaryModifier { get; init; } = KeyModifiers.Control;
+
+    /// <summary>
+    /// Whether the windows interpret key presses themselves, as macOS's do (<see cref="IPlatformWindow.InterpretKey"/>):
+    /// a press that a text editing node interprets (<see cref="Input.KeyEventArgs.InterpretEditingKey"/>) becomes the
+    /// commands of AppKit's standard key bindings, sent through <see cref="IWindowEvents.OnTextCommand"/>, so that
+    /// <c>Home</c> and <c>End</c> scroll and <c>Ctrl</c>+<c>T</c> transposes. <see langword="false"/> by default: the core's
+    /// tables decide. Set it with <see cref="PrimaryModifier"/> <c>Meta</c> to test as on macOS.
+    /// </summary>
+    public bool InterpretsKeys { get; init; }
 
     /// <summary>
     /// Whether the platform's windows have buttons (<see cref="Platform.IPlatform.HasWindowButtons"/>):
