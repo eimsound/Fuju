@@ -61,6 +61,11 @@ public sealed unsafe class LayoutTests
             ["bounds"] = Offset(ref c, ref c.Bounds),
             ["corner_radii"] = Offset(ref c, ref c.CornerRadii),
             ["transform"] = Offset(ref c, ref c.Transform),
+            ["transform_offset"] = Offset(ref c, ref c.Transform.OffsetX),
+            ["shape"] = Offset(ref c, ref c.Shape),
+            ["frame"] = Offset(ref c, ref c.Frame),
+            ["frame_offset"] = Offset(ref c, ref c.Frame.OffsetX),
+            ["outer"] = Offset(ref c, ref c.Outer),
         };
     }
 
@@ -239,6 +244,20 @@ public sealed unsafe class LayoutTests
         ("downsample_fragment", ReflectedShaderBytecode.DownsamplePixel.ToArray(), ["BlurUniforms"]),
         ("fill_fragment", ReflectedShaderBytecode.FillPixel.ToArray(), ["FillUniforms"]),
     ];
+
+    [TestMethod]
+    public void TheRendererStridesAreTheStructSizes()
+    {
+        // The strides the renderer sizes its buffers with: a stale one reads every entry after the first from the wrong place.
+        Assert.AreEqual(D3D11Renderer.QuadStride, Unsafe.SizeOf<Quad>(), "quads");
+        Assert.AreEqual(D3D11Renderer.MonoSpriteStride, Unsafe.SizeOf<MonoSprite>(), "mono sprites");
+        Assert.AreEqual(D3D11Renderer.ShadowStride, Unsafe.SizeOf<ShadowPrimitive>(), "shadows");
+        Assert.AreEqual(D3D11Renderer.UnderlineStride, Unsafe.SizeOf<Underline>(), "underlines");
+        Assert.AreEqual(D3D11Renderer.PolySpriteStride, Unsafe.SizeOf<PolySprite>(), "colour sprites");
+        Assert.AreEqual(D3D11Renderer.CompositeStride, Unsafe.SizeOf<LayerComposite>(), "composites");
+        Assert.AreEqual(D3D11Renderer.ClipStride, Unsafe.SizeOf<ClipRect>(), "clips");
+        Assert.AreEqual(D3D11Renderer.PathStride, Unsafe.SizeOf<PathFill>(), "paths");
+    }
 
     [TestMethod]
     public void CompiledShadersOfTheNewPrimitivesUseTheCSharpLayouts()
