@@ -368,7 +368,8 @@ it is. A link the change keeps keeps its focus and hover. A link removed with it
 Setting `Content` on a plain node compares the texts in the same way, so `Text(() => reply)` with a growing `reply`
 keeps its selection too.
 
-Rich text is for display only. Text boxes edit plain text; there is no rich text editing.
+Rich text is for display only. Text boxes edit plain text; there is no rich text editing in the core, and an editor of
+your own is built on the layout the text boxes use ([Text editors of your own](text-editors.md)).
 
 ## Selectable text
 
@@ -932,7 +933,8 @@ objects are only in an application that sets a background or makes an inline obj
 
 ## What text does not do
 
-- There is no rich text editing. Text boxes edit plain text.
+- There is no rich text editing in the core. Text boxes edit plain text; [Text editors of your own](text-editors.md)
+  shows how to write an editor.
 - SVG-in-OpenType colour glyphs are drawn as their plain outline on Linux, Android and the web (no common system
   emoji font uses them).
 - A colour font's palette cannot be chosen; palette 0 is used.

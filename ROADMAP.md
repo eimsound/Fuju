@@ -15,15 +15,15 @@ The components written and those planned are listed in the extensions repository
 ## Text editing surfaces
 
 An editor written outside the core (a code editor, a rich text editor) is to be built on the same public model as
-`TextEditorNode`; the editing keys, the window's text system and settings, the caret's blink, the text source and its
-grapheme and word boundaries are public ([editing.md](docs/architecture/editing.md)). Still internal:
+`TextEditorNode`; the editing keys, the window's text system and settings, the caret's blink, the text source, its
+boundaries, its layout, caret movement and painting are public ([editing.md](docs/architecture/editing.md)). Still to
+come:
 
-- **Paragraph layout**: shaping style runs, bidirectional levels, wrapping, lines and visual runs, carets, hit tests
-  and range rectangles (`TextLayout`, `ParagraphLayout`), and painting them.
-- **Caret movement** by grapheme, word, line, page and document in visual order over a layout, which `TextEditor`
-  then takes from it.
 - **Scrolling of virtualised content**: a scroller whose content keeps its own position in double precision, which a
-  text area of a million lines can be.
+  text area of a million lines can be; and a lazily shaped layout that lets go of paragraphs far out of view, which
+  today stay shaped once shaped.
+- **The font a node inherits**: the family, size, weight, line height, features and letter spacing a text node would
+  take from the modifiers and the theme around it, for an editor's own text (today only the core's nodes read them).
 - **Text ranges for accessibility**: a node's lines and ranges for the semantic tree's text, with the accessibility
   model's text pattern.
 - **Fluent**: a button with only an icon, and a monospace text style.

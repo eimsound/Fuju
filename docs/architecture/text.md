@@ -77,9 +77,10 @@ UI thread.
 
 ## Paragraph layout
 
-The core's layout is `TextLayout` (`src/Fuju/Typography/TextLayout.cs`, internal) over one `ParagraphLayout` per
-paragraph (`ParagraphLayout.cs`). `TextNode` (`src/Fuju/Nodes/TextNode.cs`) and the editor use it; `TextLayout` is
-not public.
+The core's layout is `TextLayout` (`src/Fuju/Typography/TextLayout*.cs`) over one `ParagraphLayout` per paragraph
+(`ParagraphLayout.cs`). `TextNode` (`src/Fuju/Nodes/TextNode.cs`) and the editor use it. Both are public, with what an
+editor outside the core needs ([editing.md](editing.md#laying-out-moving-and-painting-text)); what only the core's own
+nodes use (justification's internals, inline objects, padding, effects) stays internal.
 
 - **Paragraphs.** A text is split at CR, LF, CR LF, VT, FF, NEL, LS and PS (`TextSource.IsSeparator`); an empty
   text is one empty paragraph. The source is abstract and public (`TextSource`, `src/Fuju/Typography/TextSource.cs`):

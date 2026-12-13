@@ -5,7 +5,8 @@ This page covers the controls that edit text: the single-line `TextField`, the m
 in which order key presses reach your handlers and the text box. Read [State and structure](../state.md) for the
 binding form and [Text](../text.md) for how text is laid out and styled.
 
-All three edit plain text. There is no rich text editing.
+All three edit plain text. There is no rich text editing in the core; a rich text editor, or any editor these
+cannot be, is written on the same public pieces they use ([Text editors of your own](../text-editors.md)).
 
 They work on every system Fuju runs on: macOS, Windows, Linux, the web, Android and iOS.
 
@@ -349,7 +350,7 @@ deletes without filling the kill buffer, and there is no `Ctrl`+`Y` or `Ctrl`+`T
 Tests choose which of these they run as. `TestOptions.PrimaryModifier` picks the table (`Control`, the default, for
 Windows' keys; `Meta` for the macOS table), and `TestOptions.InterpretsKeys` with `Meta` makes the test window decide
 as a Mac does, through AppKit's standard key bindings, so that `Home` scrolls and `Ctrl`+`T` transposes. The same keys
-reach an editor you write yourself (see [Text editing surfaces](../../architecture/editing.md)).
+reach an editor you write yourself (see [Text editors of your own](../text-editors.md)).
 
 ## Input methods
 

@@ -23,28 +23,30 @@ example; a test fails when a page and its source differ.
 6. [Styling and themes](styling.md): modifiers, styles, interaction states, theme tokens, themes, and building
    your own control.
 7. [Text](text.md): labels, rich text, fonts, wrapping and selection.
-8. [Controls](controls/README.md): every control, one page per family.
-9. [Animation](animation.md): transitions, animated values, enter and exit, reduced motion.
+8. [Text editors of your own](text-editors.md): an editor the text boxes cannot be, on the layout, keys, input
+   methods and caret they are built on.
+9. [Controls](controls/README.md): every control, one page per family.
+10. [Animation](animation.md): transitions, animated values, enter and exit, reduced motion.
 
 ## The application around it
 
-10. [Windows, popups and materials](windows.md): the main window, more windows, popups, title bars and the
+11. [Windows, popups and materials](windows.md): the main window, more windows, popups, title bars and the
     system materials of each system.
-11. [Asynchronous work](async.md): async handlers, background work, commands, resources, inboxes and
+12. [Asynchronous work](async.md): async handlers, background work, commands, resources, inboxes and
     cancellation.
-12. [Desktop integration](desktop-integration.md): file pickers, opening files with the application, drag and drop, the
+13. [Desktop integration](desktop-integration.md): file pickers, opening files with the application, drag and drop, the
     clipboard, opening links, settings, the system menu bar, tray icons and system notifications.
-13. [Images and icons](images-and-icons.md): bitmaps, SVG, vector paths and the Fluent icon set.
-14. [Accessibility](accessibility.md): what screen readers see and how to describe your own controls.
+14. [Images and icons](images-and-icons.md): bitmaps, SVG, vector paths and the Fluent icon set.
+15. [Accessibility](accessibility.md): what screen readers see and how to describe your own controls.
 
 ## Shipping
 
-15. [Testing](testing.md): `Fuju.Testing`, mounting components without a window, acting by test identifier and
+16. [Testing](testing.md): `Fuju.Testing`, mounting components without a window, acting by test identifier and
     intent, expectations, audits, time and pixels.
-16. [Publishing and size](publishing.md): Native AOT, packaging per system, release optimisation, what each
+17. [Publishing and size](publishing.md): Native AOT, packaging per system, release optimisation, what each
     feature costs and how to keep an application small.
-17. [Hot Reload](hot-reload.md): what survives an edit and what does not.
-18. [Troubleshooting](troubleshooting.md): every diagnostic the analyzers report, and the size traps.
+18. [Hot Reload](hot-reload.md): what survives an edit and what does not.
+19. [Troubleshooting](troubleshooting.md): every diagnostic the analyzers report, and the size traps.
 
 ## API reference
 

@@ -103,3 +103,48 @@ outside the core drives the same route on every convention (`EditingKeyTests` in
   text boxes', the screen reader's word stops and the double click's, and it reads no tables of its own. The tables are in an application only once something calls these. Over a source nothing allocates; over a
   span the word functions copy the span into a buffer each thread keeps
   (`AnEditorsOwnDocumentStepsAsTheTextBoxesDoAndAParagraphsSpanAsItsSource`).
+
+## Laying out, moving and painting text
+
+`TextLayout` (`src/Fuju/Typography/TextLayout*.cs`) lays a `TextSource` out as the core's text nodes and text boxes
+do, and is what `TextEditorNode` lays its text out, moves its caret and paints through. Its model is TextKit 2's and
+Flutter's: a layout of paragraphs that the owner of the text tells what changed, a position with an affinity, and
+queries in whole-text indices.
+
+- **Input.** The text is the source's; each paragraph's fonts come from `TextSource.ParagraphStyles` as `StyleSpan`s
+  (font, size, feature settings, letter spacing, and the caller's style index, which the layout carries to each
+  `VisualRun`), and the rest from `TextLayoutOptions`: the font of text no span covers, the direction
+  (`TextDirection`, and the surface's own for `Auto` and `Inherit`), the width, wrapping, line limit and ellipsis, the
+  line height, the tab stops and the pixel grid baselines snap to. Colour is not an input: it is chosen when the text
+  is painted, so recolouring (a code editor's tokens) lays nothing out again.
+- **Changes.** `Layout(textSystem, options)` shapes what changed since the last call and breaks lines where the width
+  or the line options changed. The owner says what changed: `InvalidateParagraph`, `ReplaceParagraphs`, `InvalidateAll`,
+  and `EditParagraphs` for typing, which lays out again only the part of the paragraph the edit can have changed.
+  `ChangedTop` tells a retained layer how far down the lines stayed as they were.
+- **Paragraphs and lines.** `Paragraph(i)` is a `ParagraphLayout`: its base direction, its `LayoutLine`s (start, end,
+  top, height, baseline, ascent, descent, width without the trailing white space), each line's `VisualRun`s in visual
+  order (level, style, font, size, x, width) and each run's `ShapedGlyph`s. `ParagraphTop`, `TotalHeight` and every
+  query's `originY` are doubles, as a document of a million lines is taller than a float places to the pixel.
+  `UseLazyShaping` shapes only the paragraphs in the view range (`SetViewRange`) and those asked for, and counts the
+  rest at an estimated height.
+- **Positions.** A `TextPosition` is an index and a `TextAffinity`: at a wrap, one index is the end of a line
+  (`Upstream`) and the start of the next (`Downstream`), as `NSTextSelection` and Flutter's `TextPosition` carry it.
+  `CaretRect`, `HitTest` (which returns caret stops, grapheme boundaries) and `GetRangeRects` (a selection's
+  rectangles, one for each stretch on a line of both directions) take and give positions in layout coordinates.
+- **Caret movement.** `MoveVisually` is the arrow keys' step: a grapheme on a line of one direction, the nearest caret
+  stop on that side by x on a line that mixes directions. `LineStart` and `LineEnd` are a visual line's logical ends,
+  the end of a wrapped line upstream. `TryMoveToLine` and `TryMoveByDistance` move up and down to a goal x the editor
+  keeps, and say when the move leaves the text, for the editor to apply its convention. Word, grapheme and paragraph
+  steps are `TextBoundaries`' (above).
+- **Painting.** `Paint` draws the glyphs of a range in a colour (the whole text, the part in view, or one colour of
+  many); `PaintSelectionBackground` before it and `PaintSelectedText` after it give a selection's highlight and its
+  text's colour, clipped so that a ligature the selection cuts changes colour where the highlight is;
+  `PaintComposition` underlines an input method's composition as the systems do, thin under each clause and thick
+  under the one being converted. A paint sink receives the text each run of glyphs stands for. `TextEditorNode` paints
+  through the same members (`TextPainter`).
+- **Justification** stretches lines only after `UseJustification`, so that a program that never justifies carries
+  none of its code.
+
+`NoteEditor` in `tests/Fuju.Docs.Tests/Guide/TextEditors/`, written against the public API alone, is an editor of
+wrapped text of both directions, with movement by the platform's keys, a pointer, selection and an input method's
+composition (`AnEditorOnThePublicLayoutMovesEditsAndPaintsWrappedTextOfBothDirections`).

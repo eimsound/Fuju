@@ -1,0 +1,104 @@
+using Fuju;
+using Fuju.Testing;
+using Fuju.Typography;
+
+namespace TextEditorsGuide.Tests;
+
+[TestClass]
+public sealed class TextEditorsTests
+{
+    [TestMethod]
+    public void AnEditorOnThePublicLayoutMovesEditsAndPaintsWrappedTextOfBothDirections()
+    {
+        // 14 px text on the test text system: 7 px a character, so that "hello " and "world" are two lines in 70 px.
+        var editor = new NoteEditor();
+        using (var ui = UITest.Mount(() => editor, new Size(70, 200), new TestOptions { PaintsIntoSink = true }))
+        {
+            ui.Focus(editor);
+            ui.Type("hello world");
+            Assert.AreEqual("hello world", editor.Text);
+            Assert.AreEqual(2, editor.Layout.LineCount);
+
+            // Up and down keep the caret's column; the line's ends are the wrap's two sides.
+            Assert.IsTrue(ui.Press(Key.ArrowUp));
+            Assert.AreEqual(new TextPosition(5), editor.Caret);
+            Assert.IsTrue(ui.Press(Key.ArrowDown));
+            Assert.AreEqual(new TextPosition(11), editor.Caret);
+            Assert.IsTrue(ui.Press(Key.Home));
+            Assert.AreEqual(new TextPosition(6), editor.Caret);
+            ui.Press(Key.ArrowUp);
+            ui.Press(Key.End);
+            Assert.AreEqual(new TextPosition(6, TextAffinity.Upstream), editor.Caret);
+            Assert.AreEqual(new Rect(42, 0, 0, 14), editor.Layout.CaretRect(editor.Caret));
+
+            // A click with Shift extends the selection to the caret stop nearest the point; typing replaces it.
+            ui.Window.Down(new Point(12, 20), modifiers: KeyModifiers.Shift);
+            ui.Window.Up(new Point(12, 20), modifiers: KeyModifiers.Shift);
+            Assert.AreEqual((6, 8), (editor.SelectionStart, editor.SelectionEnd));
+            ui.Type("X");
+            Assert.AreEqual("hello Xrld", editor.Text);
+
+            // An input method's composition, accepted.
+            ui.Window.CompositionStart();
+            ui.Window.CompositionUpdate("ni", 2, 0);
+            Assert.AreEqual("hello Xnirld", editor.Text);
+            ui.Window.Type("\u4F60");
+            ui.Window.CompositionEnd();
+            ui.RunUntilIdle();
+            Assert.AreEqual("hello X\u4F60rld", editor.Text);
+
+            // What is painted reaches a paint sink line by line, with the text the glyphs stand for.
+            Assert.AreEqual("hello X\u4F60|rld", string.Join("|", ui.Sink.TextOf(editor)));
+        }
+
+        // Right through a line with a right-to-left word: the caret goes right on the screen, back through the word's text.
+        var bidi = new NoteEditor();
+        using (var ui = UITest.Mount(() => bidi, new Size(400, 100)))
+        {
+            ui.Focus(bidi);
+            ui.Type("ab \u05D0\u05D1\u05D2 cd");
+            ui.Press(Key.Home);
+            var visited = new List<int> { bidi.Caret.Index };
+            float x = bidi.Layout.CaretRect(bidi.Caret).X;
+            while (bidi.Caret.Index < bidi.Text.Length && visited.Count < 20)
+            {
+                ui.Press(Key.ArrowRight);
+                float next = bidi.Layout.CaretRect(bidi.Caret).X;
+                Assert.IsGreaterThan(x, next, $"after {bidi.Caret}");
+                x = next;
+                visited.Add(bidi.Caret.Index);
+            }
+
+            CollectionAssert.AreEqual(new[] { 0, 1, 2, 5, 4, 3, 7, 8, 9 }, visited);
+        }
+    }
+
+    // snippet: test
+    [TestMethod]
+    public void EachSystemsKeysMoveByItsWords()
+    {
+        // Windows' keys: Control+Right goes to the next word's start.
+        var editor = new NoteEditor();
+        using (var ui = UITest.Mount(() => editor, new Size(400, 100)))
+        {
+            ui.Focus(editor);
+            ui.Type("one two");
+            ui.Press(Key.Home);
+            ui.Press(Key.ArrowRight, KeyModifiers.Control);
+            Assert.AreEqual(4, editor.Caret.Index);
+        }
+
+        // A Mac's: the system's key bindings decide, and Option+Right goes to the word's end.
+        var mac = new TestOptions { PrimaryModifier = KeyModifiers.Meta, InterpretsKeys = true };
+        editor = new NoteEditor();
+        using (var ui = UITest.Mount(() => editor, new Size(400, 100), mac))
+        {
+            ui.Focus(editor);
+            ui.Type("one two");
+            ui.Press(Key.ArrowLeft, KeyModifiers.Meta);
+            ui.Press(Key.ArrowRight, KeyModifiers.Alt);
+            Assert.AreEqual(3, editor.Caret.Index);
+        }
+    }
+    // endsnippet: test
+}

@@ -1,0 +1,377 @@
+# Text editors of your own
+
+This page is for an editor the text boxes cannot be: a code editor, a rich text editor, an editor with several carets
+or a view of its own. It builds a small one, wrapped text in any direction that moves by the platform's keys, the
+pointer and an input method, and shows how to test it on each system's keyboard. Read [Text](text.md) for how text is
+laid out and [Text input](controls/text-input.md) for what the core's text boxes do, which is what an editor of your
+own is measured against.
+
+The core's `TextField`, `TextArea` and `PasswordBox` are built on the same public pieces this page uses, so an editor
+of your own gets what they have: bidirectional text, font fallback, line breaking, grapheme clusters, every system's
+editing keys, input methods and the caret's blink.
+
+## The pieces
+
+| Piece | What it gives |
+|---|---|
+| `TextSource` | Your document, shown to the layout as paragraphs, in whatever form you keep it. |
+| `TextLayout`, `TextLayoutOptions`, `StyleSpan` | Shaping, bidirectional order, wrapping, lines and their metrics, caret rectangles, hit testing, selection rectangles, caret movement and painting. |
+| `TextPosition`, `TextAffinity` | A caret's place: an index, and at a wrap, which of the two lines it is on. |
+| `TextBoundaries` | Grapheme clusters and words, as the text boxes step and select by them. |
+| `ITextInputTarget`, `KeyEventArgs.InterpretEditingKey()` | Typed text, input methods' compositions, and the platform's editing keys as `TextCommand`s. |
+| `CaretBlinker` | The caret's blink at the system's rate, on the window's clock. |
+| `LayoutPass.TextSystem`, `WindowHost.TextSystem`, `WindowHost.EditingConvention`, `WindowHost.SystemAppearance` | The window's text system, whether its keys follow Windows or the Mac, and the system's settings. |
+
+## The document
+
+The layout reads your document a paragraph at a time, so keep it as you like: lines, a rope, a tree of blocks. A
+`TextSource` gives the paragraph count, each paragraph's start, text and the length of the separator after it.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/TextEditors/NoteEditor.cs#document -->
+```csharp
+/// <summary>
+/// The editor's own document: a list of lines, each but the last ended by one <c>\n</c>. The layout reads it paragraph
+/// by paragraph and never as one string.
+/// </summary>
+public sealed class LineDocument : TextSource
+{
+    private readonly List<string> _lines = [""];
+
+    public override int ParagraphCount => _lines.Count;
+
+    // A long document keeps its line starts in a structure that answers in O(log n), such as prefix sums.
+    public override int ParagraphStart(int paragraph)
+    {
+        int start = 0;
+        for (int p = 0; p < paragraph; p++)
+            start += _lines[p].Length + 1;
+        return start;
+    }
+
+    public override ReadOnlySpan<char> ParagraphText(int paragraph) => _lines[paragraph];
+
+    public override int SeparatorLength(int paragraph) => paragraph < _lines.Count - 1 ? 1 : 0;
+
+    /// <summary>Replaces a range with text, and says which lines it replaced with how many, for the layout.</summary>
+    public (int Line, int Removed, int Inserted, int Column) Replace(int start, int end, string text)
+    {
+        int first = ParagraphOf(start), last = ParagraphOf(end);
+        int column = start - ParagraphStart(first);
+        string joined = _lines[first][..column] + text + _lines[last][(end - ParagraphStart(last))..];
+        string[] lines = joined.Split('\n');
+        _lines.RemoveRange(first, last - first + 1);
+        _lines.InsertRange(first, lines);
+        return (first, last - first + 1, lines.Length, column);
+    }
+
+    public override string ToString() => string.Join('\n', _lines);
+}
+```
+<!-- endsnippet -->
+
+- **Indices** are UTF-16 code units from the start of the whole text, separators included.
+- **A paragraph's text** may come from a buffer you reuse: the core reads it before it asks for another paragraph.
+- **Fonts** for a part of a paragraph come from `ParagraphStyles`, as `StyleSpan`s: a font, a size, feature settings,
+  and a style index of yours that comes back on each `VisualRun`. Colour is not a style: it is chosen when you paint,
+  so colouring tokens anew lays nothing out again.
+
+## The editor
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/TextEditors/NoteEditor.cs#editor -->
+```csharp
+/// <summary>A small editor of wrapped text of any direction, built on the core's public text layout.</summary>
+public sealed class NoteEditor : Node, ITextInputTarget
+{
+    private readonly LineDocument _document = new();
+    private readonly TextLayout _layout;
+    private readonly CaretBlinker _blinker;
+    private TextPosition _caret;
+    private int _anchor;
+    private float _goalX = float.NaN;
+    private int _compositionStart = -1;
+    private int _compositionLength;
+    private CompositionClause[] _clauses = [];
+    private int _clauseCount;
+
+    public NoteEditor()
+    {
+        _layout = new TextLayout(_document);
+        _blinker = new CaretBlinker(this, () => IsFocused && !HasSelection);
+        this.OnKeyDown(e =>
+        {
+            _blinker.Restart();
+            e.InterpretEditingKey(); // The platform's editing keys, as commands (OnTextCommand).
+        });
+        this.OnPointerPressed(e =>
+        {
+            Focus();
+            MoveTo(_layout.HitTest(e.Position), extend: (e.Modifiers & KeyModifiers.Shift) != 0);
+        });
+        this.OnFocusChanged(focused =>
+        {
+            if (focused)
+                _blinker.Start();
+            else
+                _blinker.Stop();
+            InvalidatePaint();
+        });
+    }
+
+    public string Text => _document.ToString();
+
+    public TextLayout Layout => _layout;
+
+    public TextPosition Caret => _caret;
+
+    public int SelectionStart => Math.Min(_anchor, _caret.Index);
+
+    public int SelectionEnd => Math.Max(_anchor, _caret.Index);
+
+    public bool HasSelection => _anchor != _caret.Index;
+
+    // ---- Layout and painting ----
+
+    protected override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)
+    {
+        FontId font = pass.TextSystem.ResolveFont(new FontDescriptor());
+        _layout.Layout(pass.TextSystem, new TextLayoutOptions(font, 14)
+        {
+            IsRightToLeft = pass.IsRightToLeft,
+            MaxWidth = constraints.MaxWidth,
+            Wrapping = TextWrapping.Wrap,
+            PixelScale = pass.Grid.Scale,
+        });
+        Size size = constraints.Constrain(new Size(_layout.Width, _layout.Height));
+        _layout.AlignWidth = size.Width;
+        return size;
+    }
+
+    protected override void PaintContent(PaintContext context)
+    {
+        Theme theme = context.Theme;
+        Color text = theme.Get(ThemeColors.Foreground);
+        if (HasSelection)
+            _layout.PaintSelectionBackground(context, default, SelectionStart, SelectionEnd, theme.Get(ThemeColors.SelectionBackground));
+        _layout.Paint(context, default, text);
+        if (HasSelection)
+            _layout.PaintSelectedText(context, default, SelectionStart, SelectionEnd, theme.Get(ThemeColors.SelectionForeground));
+        if (_compositionStart >= 0)
+            _layout.PaintComposition(context, default, _compositionStart, _compositionLength, _clauses.AsSpan(0, _clauseCount), text);
+        if (IsFocused && !HasSelection && _blinker.IsOn)
+        {
+            Rect caret = _layout.CaretRect(_caret);
+            context.FillRect(new Rect(caret.X, caret.Y, 1, caret.Height), text);
+        }
+    }
+
+    // ---- Commands ----
+
+    public bool OnTextCommand(TextCommand command, bool extendSelection)
+    {
+        bool vertical = command is TextCommand.MoveUp or TextCommand.MoveDown;
+        if (!vertical)
+            _goalX = float.NaN;
+        switch (command)
+        {
+            case TextCommand.MoveLeft or TextCommand.MoveRight:
+                MoveTo(_layout.MoveVisually(_caret, command == TextCommand.MoveRight), extendSelection);
+                return true;
+            case TextCommand.MoveWordLeft or TextCommand.MoveWordRight or TextCommand.MoveWordStartLeft or TextCommand.MoveWordEndRight:
+                MoveTo(new TextPosition(WordStep(command)), extendSelection);
+                return true;
+            case TextCommand.MoveLineStart:
+                MoveTo(_layout.LineStart(_caret), extendSelection);
+                return true;
+            case TextCommand.MoveLineEnd:
+                MoveTo(_layout.LineEnd(_caret), extendSelection);
+                return true;
+            case TextCommand.MoveUp or TextCommand.MoveDown:
+                // The goal column is kept while the caret goes up and down, so that it comes back after a short line.
+                float goal = float.IsNaN(_goalX) ? _layout.CaretRect(_caret).X : _goalX;
+                if (_layout.TryMoveToLine(_caret, goal, command == TextCommand.MoveDown, out TextPosition to))
+                    MoveTo(to, extendSelection);
+                _goalX = goal;
+                return true;
+            case TextCommand.DeleteBackward or TextCommand.DeleteForward:
+                if (!HasSelection)
+                {
+                    int i = _caret.Index;
+                    _anchor = command == TextCommand.DeleteBackward
+                        ? TextBoundaries.PreviousGrapheme(_document, i)
+                        : TextBoundaries.NextGrapheme(_document, i);
+                }
+
+                Insert("");
+                return true;
+            case TextCommand.InsertLineBreak:
+                Insert("\n");
+                return true;
+            case TextCommand.SelectAll:
+                _anchor = 0;
+                MoveTo(new TextPosition(_document.TotalLength), extend: true);
+                return true;
+            default:
+                return false; // Leaves the press to go on up the tree.
+        }
+    }
+
+    /// <summary>A word to the left or right on the screen, by the paragraph's direction and the platform's convention.</summary>
+    private int WordStep(TextCommand command)
+    {
+        int i = _caret.Index;
+        bool right = command is TextCommand.MoveWordRight or TextCommand.MoveWordEndRight;
+        bool forward = right != _layout.Paragraph(_layout.ParagraphOf(i)).IsRightToLeft;
+        if (!forward)
+            return TextBoundaries.PreviousWordStart(_document, i);
+        bool toEnd = command == TextCommand.MoveWordEndRight || WindowHost?.EditingConvention == TextEditingConvention.Mac;
+        return toEnd ? TextBoundaries.NextWordEnd(_document, i) : TextBoundaries.NextWordStart(_document, i);
+    }
+
+    private void MoveTo(TextPosition position, bool extend)
+    {
+        _caret = position;
+        if (!extend)
+            _anchor = position.Index;
+        _blinker.Restart();
+        InvalidatePaint();
+    }
+
+    private void Insert(string text)
+    {
+        int start = SelectionStart;
+        (int line, int removed, int inserted, int column) = _document.Replace(start, SelectionEnd, text);
+        _layout.EditParagraphs(line, removed, inserted, column); // Only what the edit can have changed is laid out again.
+        _anchor = start + text.Length;
+        _caret = new TextPosition(_anchor);
+        InvalidateLayout();
+    }
+
+    // ---- Text input ----
+
+    TextInputPurpose ITextInputTarget.Purpose => TextInputPurpose.MultilineText;
+
+    Rect ITextInputTarget.CaretBounds => _layout.CaretRect(_caret);
+
+    void ITextInputTarget.OnTextInput(ReadOnlySpan<char> text)
+    {
+        // The text replaces the selection, or the composition the input method has just accepted.
+        if (_compositionStart >= 0)
+            SelectComposition();
+        _compositionStart = -1;
+        Insert(text.ToString());
+    }
+
+    void ITextInputTarget.OnCompositionStart()
+    {
+        Insert(""); // The composition takes the selection's place.
+        _compositionStart = _caret.Index;
+        _compositionLength = 0;
+    }
+
+    void ITextInputTarget.OnCompositionUpdate(ReadOnlySpan<char> text, int selectionStart, int selectionLength) =>
+        UpdateComposition(text, selectionStart, selectionLength, default);
+
+    void ITextInputTarget.OnCompositionUpdate(ReadOnlySpan<char> text, int selectionStart, int selectionLength, ReadOnlySpan<CompositionClause> clauses) =>
+        UpdateComposition(text, selectionStart, selectionLength, clauses);
+
+    void ITextInputTarget.OnCompositionEnd()
+    {
+        // Ended without being accepted: the provisional text goes.
+        if (_compositionStart >= 0)
+        {
+            SelectComposition();
+            Insert("");
+        }
+
+        _compositionStart = -1;
+        _compositionLength = 0;
+        _clauseCount = 0;
+    }
+
+    private void UpdateComposition(ReadOnlySpan<char> text, int selectionStart, int selectionLength, ReadOnlySpan<CompositionClause> clauses)
+    {
+        if (_compositionStart < 0)
+            _compositionStart = SelectionStart;
+        SelectComposition();
+        Insert(text.ToString());
+        _compositionLength = text.Length;
+        if (_clauses.Length < clauses.Length)
+            _clauses = new CompositionClause[clauses.Length];
+        clauses.CopyTo(_clauses);
+        _clauseCount = clauses.Length;
+        _anchor = _compositionStart + selectionStart;
+        _caret = new TextPosition(_anchor + selectionLength);
+    }
+
+    private void SelectComposition()
+    {
+        _anchor = _compositionStart;
+        _caret = new TextPosition(_compositionStart + _compositionLength);
+    }
+}
+```
+<!-- endsnippet -->
+
+- **Laying out.** `MeasureContent` lays the text out with the pass's text system, which is the window's. The layout
+  keeps what it did: laying out again does only what changed since. After an edit, tell it what changed:
+  `EditParagraphs` for typing, `ReplaceParagraphs` for lines replaced, `InvalidateParagraph` for a paragraph restyled.
+- **Keys.** The key handler calls `InterpretEditingKey()`, after any key of its own (a code editor's `Tab`). The
+  platform turns the press into a `TextCommand`: from the system's key bindings on macOS (the user's own included),
+  from the convention's table elsewhere. A command the editor does not perform returns `false`, and the press goes on
+  up the tree. Handle the commands of both conventions: on a Mac, `Option`+arrows send `MoveWordStartLeft` and
+  `MoveWordEndRight`.
+- **Moving.** `MoveVisually` steps the arrow keys' way: right on the screen, through a right-to-left word's text
+  backwards. `LineStart` and `LineEnd` are the ends of the line on screen; at a wrap, `LineEnd` is upstream, so the
+  caret stays at the end of the line. `TryMoveToLine` moves up and down to a goal x the editor keeps.
+  `TextBoundaries` gives graphemes for deletion and words for word movement.
+- **The pointer.** `HitTest` gives the caret stop nearest a point, a grapheme boundary, with its affinity.
+- **Painting.** In order: `PaintSelectionBackground`, `Paint`, `PaintSelectedText`, then `PaintComposition` for an
+  input method's text, which underlines each clause as the system does. Each takes a range, so an editor that colours
+  tokens calls `Paint` once for each colour, and a long document paints only the part in view.
+- **Input methods.** A composition is provisional text: shown and underlined, then replaced by what the input method
+  accepts (`OnTextInput`) or removed when it ends without.
+
+A long document uses `UseLazyShaping` and `SetViewRange`, so that only the paragraphs in view are shaped; paragraph
+tops, `TotalHeight` and every query's `originY` are doubles, as a million lines are taller than a float places to the
+pixel.
+
+## Testing it
+
+`Fuju.Testing` drives an editor as each system's keyboard does: `TestOptions.PrimaryModifier` chooses the
+convention, and `TestOptions.InterpretsKeys` interprets keys through macOS's standard key bindings, as a Mac does.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/TextEditors/TextEditorsTests.cs#test -->
+```csharp
+[TestMethod]
+public void EachSystemsKeysMoveByItsWords()
+{
+    // Windows' keys: Control+Right goes to the next word's start.
+    var editor = new NoteEditor();
+    using (var ui = UITest.Mount(() => editor, new Size(400, 100)))
+    {
+        ui.Focus(editor);
+        ui.Type("one two");
+        ui.Press(Key.Home);
+        ui.Press(Key.ArrowRight, KeyModifiers.Control);
+        Assert.AreEqual(4, editor.Caret.Index);
+    }
+
+    // A Mac's: the system's key bindings decide, and Option+Right goes to the word's end.
+    var mac = new TestOptions { PrimaryModifier = KeyModifiers.Meta, InterpretsKeys = true };
+    editor = new NoteEditor();
+    using (var ui = UITest.Mount(() => editor, new Size(400, 100), mac))
+    {
+        ui.Focus(editor);
+        ui.Type("one two");
+        ui.Press(Key.ArrowLeft, KeyModifiers.Meta);
+        ui.Press(Key.ArrowRight, KeyModifiers.Alt);
+        Assert.AreEqual(3, editor.Caret.Index);
+    }
+}
+```
+<!-- endsnippet -->
+
+`TestOptions.PaintsIntoSink` records what the editor paints: `ui.Sink.TextOf(editor)` gives the text of each run of
+glyphs it drew. See [Testing](testing.md) for the rest.
+
+How it is built inside is in [the architecture of text editing surfaces](../architecture/editing.md).
