@@ -66,3 +66,19 @@ outside the core drives the same route on every convention (`EditingKeyTests` in
 | Windows, Linux, Android, the web elsewhere | `Control` (the default) | `false` |
 | iOS with a hardware keyboard, the web on Apple's systems | `Meta` | `false` |
 | macOS | `Meta` | `true` |
+
+## What the window gives an editor
+
+- **The text system.** Text is measured by the text system of the window it is shown in: `LayoutPass.TextSystem` while
+  a node measures, and `WindowHost.TextSystem` outside a pass (a key handled before the first frame). Both are the
+  window's platform's, or in a test the test platform's, so nothing needs a running application, and windows of
+  different platforms in one process each measure with their own.
+- **The system's settings.** `WindowHost.SystemAppearance` is what the platform last reported: the caret's blink
+  period, the hover and long-press times, the text scale. It is not tracked; an editor reads a value when it uses it.
+  A double click is counted by the platform (`PointerEvent.ClickCount`), so an editor reads no interval of its own.
+- **The caret's blink.** `CaretBlinker` (`src/Fuju/Controls/CaretBlinker.cs`) blinks a caret drawn by a node of its
+  own: the system's half period, else WinUI's 500 ms, steady where the user turned blinking off, solid with reduced
+  motion and after every `Restart`. It runs on the window's clock and sleeps in the window's delays between toggles,
+  so an idle editor asks for one frame per toggle and allocates nothing; it repaints only the caret's node. The owner
+  starts it while the caret is to be seen and stops it otherwise, and may give a condition it checks at each toggle.
+  `TextEditorNode` blinks its caret with one (`ABlinkingCaretAsksForAFrameOnlyWhenItChanges`).

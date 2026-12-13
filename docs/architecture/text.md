@@ -403,7 +403,8 @@ translation, scale and colour. It is a transition into the text's own look, so n
   other cluster (punctuation, a symbol, an emoji with its modifiers, a flag, a ZWJ sequence) is a word of its own,
   forward and backward. Every word boundary is a grapheme boundary, so word movement, word deletion and double-click
   never split a cluster or leave a lone surrogate (`WordBoundariesFallBetweenGraphemeClusters`).
-- **The caret blinks** on the window's animation clock with the system's half period
+- **The caret blinks** through the public `CaretBlinker` ([editing.md](editing.md#what-the-window-gives-an-editor)),
+  on the window's animation clock with the system's half period
   (`SystemAppearance.CaretBlinkMilliseconds`: `GetCaretBlinkTime` on Windows, GNOME's `cursor-blink-time` through
   the settings portal on Linux, none on the other systems), else 500 ms (WinUI's `DEFAULT_TEXTBOX_BLINK_TIME`); 0
   means steady.

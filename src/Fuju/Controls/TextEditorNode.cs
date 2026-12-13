@@ -31,13 +31,6 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     /// <summary>Paragraphs per chunk node.</summary>
     internal const int ChunkSize = 64;
 
-    /// <summary>
-    /// The caret blink half-period when the system reports none. Source: 500 ms, WinUI's <c>DEFAULT_TEXTBOX_BLINK_TIME</c>
-    /// (<c>TextBoxHelpers.cpp</c>). Where the system reports one (<see cref="Platform.SystemAppearance.CaretBlinkMilliseconds"/>,
-    /// <c>GetCaretBlinkTime</c> on Windows) it is used instead; 0 there means a steady caret.
-    /// </summary>
-    internal static readonly TimeSpan BlinkInterval = TimeSpan.FromMilliseconds(500);
-
     private readonly TextEditor _editor;
     private readonly ViewportNode _viewport;
     private readonly CaretNode _caret;
@@ -92,7 +85,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         _editor.ParagraphsReplaced = OnParagraphsReplaced;
         _viewport = new ViewportNode();
         _caret = new CaretNode(this);
-        _blinker = new CaretBlinker(this);
+        _blinker = new CaretBlinker(_caret, () => CaretShown);
         AddChild(_viewport);
         _viewport.Add(_caret);
         if (!multiline)
@@ -248,8 +241,8 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     /// </summary>
     internal void EnsureBlinking()
     {
-        if (CaretShown && Host is { } host && !_blinker.IsRunning)
-            _blinker.Start(host.Clock);
+        if (CaretShown && !_blinker.IsRunning)
+            _blinker.Start();
     }
 
     /// <summary>
@@ -1072,10 +1065,10 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     /// <summary>Runs the blink animator while the caret is shown, and stops it otherwise.</summary>
     internal void UpdateBlinking()
     {
-        if (Host is not { } host)
+        if (Host is null)
             return;
         if (CaretShown)
-            _blinker.Start(host.Clock);
+            _blinker.Start();
         else
             _blinker.Stop();
         _caret.InvalidateOwnPaint();
@@ -1377,114 +1370,6 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
             // Hidden, it is drawn fully transparent rather than not at all: a blink then changes one colour, which a frame
             // writes over the last one in place (PaintContext.Patch.cs) instead of building the scene again.
             context.FillRectKeepingPlace(new Rect(0, 0, Size.Width, Size.Height), _owner.CaretVisible ? color : color.WithAlpha(0));
-        }
-    }
-
-    /// <summary>
-    /// Toggles the caret on the window clock; runs only while the caret is shown. Between toggles it sleeps in the
-    /// window's waits (<see cref="WindowDelays"/>), so a blinking caret asks for a frame only when it changes, every
-    /// half period (the system's caret blink time, else 500 ms), and a platform with timers (<see cref="Platform.IPlatformWindow.RequestFrameAfter"/>) wakes for nothing
-    /// in between.
-    /// </summary>
-    private sealed class CaretBlinker(TextEditorNode owner) : ISlottedAnimator
-    {
-        private AnimationClock? _clock;
-        private TimeSpan _start;
-        private bool _restart = true;
-        private bool _sleeping;
-
-        public int ClockSlot { get; set; } = -1;
-
-        public bool IsOn { get; private set; } = true;
-
-        /// <summary>Whether it runs: ticking on the clock, or asleep until its next toggle.</summary>
-        public bool IsRunning => ClockSlot >= 0 || _sleeping;
-
-        /// <summary>Whether it sleeps until its next toggle, for tests.</summary>
-        public bool IsSleeping => _sleeping;
-
-        public void Start(AnimationClock clock)
-        {
-            if (_clock == clock && IsRunning)
-                return;
-            _clock = clock;
-            _restart = true;
-            clock.Add(this);
-        }
-
-        public void Stop()
-        {
-            _clock?.Remove(this);
-            if (_sleeping)
-            {
-                owner.Host?.Delays.Cancel(this);
-                _sleeping = false;
-            }
-
-            IsOn = true;
-        }
-
-        /// <summary>Shows the caret solid from the next frame, starting a new blink period.</summary>
-        public void Restart()
-        {
-            _restart = true;
-            if (_sleeping && owner.Host is { } host)
-            {
-                // The period starts at the next frame's time, which only a tick sees (between frames the clock still
-                // shows the last frame's).
-                host.Delays.Cancel(this);
-                _sleeping = false;
-                host.Clock.Add(this);
-            }
-
-            if (!IsOn)
-            {
-                IsOn = true;
-                owner._caret.InvalidateOwnPaint();
-            }
-        }
-
-        public bool Tick(TimeSpan now, bool reduceMotion)
-        {
-            _sleeping = false;
-            if (_restart)
-            {
-                _start = now;
-                _restart = false;
-            }
-
-            if (!owner.CaretShown || owner.Host is not { } host)
-            {
-                IsOn = true;
-                return false; // Started again when the caret is next drawn while shown.
-            }
-
-            long period = host.SystemSettings.CaretBlinkMilliseconds is { } reported ? reported * TimeSpan.TicksPerMillisecond : BlinkInterval.Ticks;
-            if (period <= 0)
-            {
-                // The user turned blinking off: a steady caret, which needs no frames.
-                if (!IsOn)
-                {
-                    IsOn = true;
-                    owner._caret.InvalidateOwnPaint();
-                }
-
-                return false;
-            }
-
-            long elapsed = (now - _start).Ticks;
-            bool on = reduceMotion || (elapsed / period) % 2 == 0;
-            if (on != IsOn)
-            {
-                IsOn = on;
-                owner._caret.InvalidateOwnPaint();
-            }
-
-            // Asleep until the next toggle (with reduced motion, until the next one would be: the caret stays solid, and
-            // blinks again from there if motion comes back).
-            host.Delays.WakeAt(this, _start.Ticks + ((elapsed / period) + 1) * period);
-            _sleeping = true;
-            return false;
         }
     }
 
