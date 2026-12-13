@@ -342,7 +342,8 @@ public sealed class ScrollViewNode : Scroller, IPinchTarget
         HorizontalBar?.PaintTree(context);
     }
 
-    private protected override Point ViewportOrigin => new(_padding.Left, _padding.Top);
+    /// <inheritdoc/>
+    protected override Point ViewportOrigin => new(_padding.Left, _padding.Top);
 
     /// <inheritdoc/>
     protected internal override Node? HitTestChildren(float lx, float ly)

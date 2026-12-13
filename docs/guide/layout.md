@@ -482,7 +482,10 @@ What to know about it:
 
 - **Keys.** Items are matched by key across changes, as with `For`: an item that stays keeps its node, a moved
   item's node moves, and the scroll position stays on the item at the top of the view even when items are
-  inserted or removed above it. Keys must be unique; a repeated key throws.
+  inserted or removed above it. A list at its very top is the exception: it stays at the top, so items inserted
+  before the first show (new items after a pull to refresh). A list that loads earlier items when its top is reached
+  (a conversation's older messages) asks with `.KeepItemsInViewAtStart()` to keep what is in view there as well. Keys
+  must be unique; a repeated key throws.
 - **Overscan.** Items are created for the viewport and for 120 logical pixels beyond each end of it, so that a
   short scroll shows rows that already exist. `.Overscan(pixels)` changes the distance.
 - **Items are destroyed when they scroll out of range,** with their scope and everything in it. State that must

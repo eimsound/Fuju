@@ -136,6 +136,14 @@ public sealed class ListTests
             ui.Settle();
             Assert.AreEqual(0, list.FirstVisibleIndex, "At the top the list stays there: what was inserted shows.");
             Assert.AreEqual(0, list.ScrollOffset.Y);
+
+            // A list that loads earlier items keeps what is in view instead.
+            list.KeepsItemsInViewAtStart = true;
+            Node first = NodeAt(list, 0);
+            items.Insert(0, 20000);
+            ui.Settle();
+            Assert.AreEqual(1, list.FirstVisibleIndex);
+            Assert.AreEqual(0, first.Position.Y);
         }
     }
 

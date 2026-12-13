@@ -34,7 +34,8 @@ namespace Fuju;
 /// extents follow their keys. The anchor follows its key, so inserting or removing items above the
 /// viewport leaves the visible content where it was; if the anchor itself is removed, the first
 /// surviving item that was materialised keeps its place on screen. A list scrolled to its very top stays there, and
-/// items inserted before the first show (a pull to refresh's new items).
+/// items inserted before the first show (a pull to refresh's new items), unless <see cref="KeepsItemsInViewAtStart"/>
+/// asks for the items in view to stay there too (a conversation that loads its older messages).
 /// </para>
 /// <para>
 /// <b>Focus.</b> The item that contains keyboard focus is never destroyed by scrolling: it stays
@@ -240,6 +241,20 @@ public abstract partial class ListNode : Scroller
             InvalidateScroll();
         }
     }
+
+    /// <summary>
+    /// Whether a list scrolled to its very top keeps the items in view where they are when items are inserted before the
+    /// first, as it does anywhere else: for a list that loads earlier items as its top is reached (a conversation's
+    /// older messages), where what the user was reading must not be pushed away. False by default: the list stays at
+    /// its top and what was inserted shows.
+    /// </summary>
+    /// <remarks>
+    /// Source: the default is the convention of scroll anchoring (CSS Scroll Anchoring, suppression triggers: "The
+    /// scroll offset of the scrollable element being zero") and of a UIKit table view, whose offset stays zero; this is
+    /// WinUI's <c>ItemsUpdatingScrollMode.KeepItemsInView</c>, "Adjusts the scroll offset to keep the first visible item
+    /// in the viewport when items are added to the ItemsSource".
+    /// </remarks>
+    public bool KeepsItemsInViewAtStart { get; set; }
 
     /// <summary>The extent assumed for unmeasured items until any item has been measured, in logical pixels.</summary>
     public float EstimatedItemExtent
@@ -473,7 +488,7 @@ public abstract partial class ListNode : Scroller
             _pendingDelta = 0;
             _revealIndex = -1;
         }
-        else if (oldCount > 0 && _anchor == 0 && _anchorOffset + _pendingDelta <= 0)
+        else if (oldCount > 0 && !KeepsItemsInViewAtStart && _anchor == 0 && _anchorOffset + _pendingDelta <= 0)
         {
             // At the very top the list stays at the top, so what was inserted above the first item shows, as a table view
             // scrolled to the top shows it in UIKit (its offset stays zero): a pull to refresh's new items come into view.
@@ -1076,7 +1091,8 @@ public abstract partial class ListNode : Scroller
 
     private Edges _padding;
 
-    private protected override Point ViewportOrigin => new(_padding.Left, _padding.Top);
+    /// <inheritdoc/>
+    protected override Point ViewportOrigin => new(_padding.Left, _padding.Top);
 
     private Rect ContentViewportRect() => _vertical
         ? new Rect(_padding.Left, _padding.Top, _crossSize, _viewport)

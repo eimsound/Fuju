@@ -540,7 +540,11 @@ public sealed class LogView : Scroller
         InvalidatePaint();
     }
 
-    private int LineAt(Point window) => _layout.ParagraphAtY(_top + PointFromWindow(window).Y);
+    private int LineAt(Point window)
+    {
+        Point local = PointFromWindow(window);
+        return _layout.ParagraphAtY(_top + FromOverscroll(local.X, local.Y).Y); // What a finger's pull moved is hit where it shows.
+    }
 
     protected override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)
     {
@@ -557,7 +561,9 @@ public sealed class LogView : Scroller
 
     protected override void PaintContent(PaintContext context)
     {
-        // The paragraphs in view, painted relative to the view's top in double precision.
+        // The paragraphs in view, painted relative to the view's top in double precision, and where a finger's pull past
+        // the top or the bottom puts them on a system that shows one.
+        PaintContext.TransformState pulled = PushOverscroll(context);
         int first = _layout.ParagraphAtY(_top);
         int last = _layout.ParagraphAtY(_top + _viewport.Height);
         int end = last + 1 < _layout.ParagraphCount ? _layout.ParagraphStart(last + 1) : _layout.Source.TotalLength;
@@ -570,6 +576,7 @@ public sealed class LogView : Scroller
         }
 
         _layout.Paint(context, default, context.Theme.Get(ThemeColors.Foreground), _layout.ParagraphStart(first), end, _top);
+        context.PopTransform(pulled);
     }
 
     // The wheel, a glide, a finger and the arrow keys move the view by an amount, added to the exact position.
@@ -616,6 +623,9 @@ public sealed class LogView : Scroller
 - **What it tells the base.** `SetMetrics` records the offset, the viewport and the content's size for the bars, the
   accessibility tree and `ScrollOffset`, as floats; `LayoutBars` lays the bars out in every layout;
   `ScrollBarAxes` leaves out the bar of an axis that scrolls without one.
+- **A pull past the edge.** On a phone a finger pulls the text past its top or bottom, and it springs back. The base
+  keeps the pull (`Overscroll`); a scroller that paints its own content shows it by painting between `PushOverscroll`
+  and `PopTransform`, and finds what is under a point with `FromOverscroll`. On a desktop both change nothing.
 - **The text.** `UseLazyShaping` and `SetViewRange` shape only the paragraphs in view; the others count at an estimated
   height until they are shown. Paragraphs scrolled away are released again past `ShapedParagraphsKept` (512 by
   default), so that memory stays bounded however far the user scrolls; a paragraph's layout from `Paragraph` is read
