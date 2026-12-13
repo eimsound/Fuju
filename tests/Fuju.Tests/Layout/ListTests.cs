@@ -124,6 +124,22 @@ public sealed class ListTests
     }
 
     [TestMethod]
+    public void AListAtItsVeryTopShowsItemsInsertedBeforeTheFirst()
+    {
+        StateList<int> items = Range(1000);
+        var (ui, list) = Open(items);
+        using (ui)
+        {
+            ui.Settle();
+            for (int k = 0; k < 3; k++)
+                items.Insert(0, 10000 + k);
+            ui.Settle();
+            Assert.AreEqual(0, list.FirstVisibleIndex, "At the top the list stays there: what was inserted shows.");
+            Assert.AreEqual(0, list.ScrollOffset.Y);
+        }
+    }
+
+    [TestMethod]
     public void RemovingTheAnchorKeepsTheNextItemInPlace()
     {
         StateList<int> items = Range(1000);

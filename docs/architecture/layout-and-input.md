@@ -243,8 +243,9 @@ finger's pull past an edge shows the content beyond it, where the platform shows
   A scroller takes it if it moves along the drag's main axis; past all of them, the nearest scroller pulled past an
   edge, else the nearest that moves at all. A tracker around the press's own that takes the drag takes the press
   from it (`WindowHost.HandPressTo`): a pull to refresh around a list whose item swipes across still pulls. The
-  finger's speed, for a fling and for a drag's `DragEventArgs.Velocity`, is measured alike (`PointerVelocity`: over
-  the last 150 ms, at most AOSP's 8000 a second), on the frame clock. The thin indicator a
+  finger's speed, for a fling, a drag's `DragEventArgs.Velocity` and a scroll gesture's `ScrollEventArgs.Velocity`
+  (from its deltas, counted from its `Began`), is measured alike (`PointerVelocity`: over the last 150 ms, at most
+  AOSP's 8000 a second), on the frame clock, which pointer, scroll and drag events carry as `Timestamp`. The thin indicator a
   finger sees is not interactive: a finger on it pans. Where the platform shows a pull past an edge
   (`IPlatform.TouchOverscroll`; `Scroller.Overscroll.cs`), a finger that drags overflowing content past an edge pulls
   it there, and a fling that reaches an edge carries on past it; a spring takes it back. On iOS the pull moves the

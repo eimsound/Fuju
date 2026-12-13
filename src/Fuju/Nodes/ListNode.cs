@@ -33,7 +33,8 @@ namespace Fuju;
 /// played, out of reach of input), moves reorder nodes without recreating them, and measured
 /// extents follow their keys. The anchor follows its key, so inserting or removing items above the
 /// viewport leaves the visible content where it was; if the anchor itself is removed, the first
-/// surviving item that was materialised keeps its place on screen.
+/// surviving item that was materialised keeps its place on screen. A list scrolled to its very top stays there, and
+/// items inserted before the first show (a pull to refresh's new items).
 /// </para>
 /// <para>
 /// <b>Focus.</b> The item that contains keyboard focus is never destroyed by scrolling: it stays
@@ -471,6 +472,11 @@ public abstract partial class ListNode : Scroller
             _anchorOffset = 0;
             _pendingDelta = 0;
             _revealIndex = -1;
+        }
+        else if (oldCount > 0 && _anchor == 0 && _anchorOffset + _pendingDelta <= 0)
+        {
+            // At the very top the list stays at the top, so what was inserted above the first item shows, as a table view
+            // scrolled to the top shows it in UIKit (its offset stays zero): a pull to refresh's new items come into view.
         }
         else if (oldCount > 0)
         {

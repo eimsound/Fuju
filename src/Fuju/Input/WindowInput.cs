@@ -610,11 +610,33 @@ internal sealed class WindowInput
 
     // ---- Scroll ----
 
+    private PointerVelocity? _scrollVelocity;
+    private Point _scrollTravel; // How far the gesture has scrolled, for its velocity.
+    private long _scrollTicks; // When it last did.
+
+    /// <summary>The scroll gesture's velocity with this event (<see cref="ScrollEventArgs.Velocity"/>).</summary>
+    private Point ScrollVelocity(in ScrollEvent scrollEvent, long now)
+    {
+        PointerVelocity velocity = _scrollVelocity ??= new PointerVelocity();
+        if (scrollEvent.Phase is ScrollPhase.Began or ScrollPhase.MayBegin ||
+            (scrollEvent.Phase == ScrollPhase.None && !scrollEvent.IsMomentum && now - _scrollTicks > PointerVelocity.WindowTicks))
+        {
+            velocity.Clear();
+            _scrollTravel = default;
+        }
+
+        _scrollTicks = now;
+        _scrollTravel = new Point(_scrollTravel.X + scrollEvent.DeltaX, _scrollTravel.Y + scrollEvent.DeltaY);
+        velocity.Add(now, _scrollTravel);
+        return velocity.Velocity(now);
+    }
+
     public void OnScroll(in ScrollEvent scrollEvent)
     {
         Node? target = _host.HitTest(scrollEvent.Position);
         if (target is null)
             return;
+        long now = _host.Delays.Now;
 
         // Disabled is inherited: everything at or below the topmost disabled node is skipped.
         Node? topDisabled = null;
@@ -627,7 +649,7 @@ internal sealed class WindowInput
         ScrollEventArgs args = _scrollArgsInUse ? new ScrollEventArgs(_host) : _scrollArgs;
         bool shared = args == _scrollArgs;
         _scrollArgsInUse = true;
-        args.Reset(scrollEvent, target);
+        args.Reset(scrollEvent, target, now, ScrollVelocity(scrollEvent, now));
         try
         {
             bool skipping = topDisabled is not null;

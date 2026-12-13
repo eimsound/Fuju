@@ -9,6 +9,34 @@ namespace Fuju.Tests.Input;
 public sealed class ScrollRoutingTests
 {
     [TestMethod]
+    public void PointerAndScrollEventsSayWhenTheyHappenedAndAGesturesEndHowFastItWasGoing()
+    {
+        var moves = new List<TimeSpan>();
+        var scrolls = new List<(ScrollPhase Phase, TimeSpan Time, Point Velocity)>();
+        using var ui = Harness.Open(() => Stack().Width(200).Height(200)
+            .OnPointerMoved(e => moves.Add(e.Timestamp))
+            .OnScroll(e => scrolls.Add((e.Phase, e.Timestamp, e.Velocity))));
+        var at = new Point(50, 50);
+
+        ui.Window.Move(50, 50);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(500)); // No animation runs: the time still advances.
+        ui.Window.Move(60, 50);
+        Assert.AreEqual(TimeSpan.FromMilliseconds(500), moves[^1] - moves[0]);
+
+        ui.Window.Scroll(new ScrollEvent(at, 0, 0) { IsPrecise = true, Phase = ScrollPhase.Began });
+        for (int i = 0; i < 3; i++)
+        {
+            ui.Window.Wait(TimeSpan.FromMilliseconds(10));
+            ui.Window.Scroll(new ScrollEvent(at, 0, 5) { IsPrecise = true, Phase = ScrollPhase.Changed });
+        }
+
+        ui.Window.Scroll(new ScrollEvent(at, 0, 0) { IsPrecise = true, Phase = ScrollPhase.Ended });
+        Assert.AreEqual(TimeSpan.FromMilliseconds(30), scrolls[^1].Time - scrolls[0].Time);
+        Assert.AreEqual(500f, scrolls[^1].Velocity.Y, 0.5f, "15 in 30 ms: a flick");
+        Assert.AreEqual(0f, scrolls[^1].Velocity.X);
+    }
+
+    [TestMethod]
     public void ScrollingGoesToTheNodeUnderThePointerAndBubblesUntilHandled()
     {
         var log = new List<string>();

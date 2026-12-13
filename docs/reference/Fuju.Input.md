@@ -302,6 +302,7 @@ None that is public or protected.
 - `PointerEvent Event { get; }`: The event as the platform reported it.
 - `PointerEventKind Kind { get; }`: Whether the pointer was pressed, released, moved or cancelled.
 - `PointerType PointerType { get; }`: The kind of device.
+- `TimeSpan Timestamp { get; }`: When the window handled the event, on the clock of frame timestamps (`AnimationClock.Now`), as a drag's `DragEventArgs.Timestamp` is: it advances while the window is still, as the animation clock's own time does not, and a test's window advances it.
 - `WindowHost Window { get; }`: The window the event arrived in.
 - `bool Handled { get; set; }`: Set it to stop the event from reaching the ancestors. It does not cancel a click or a drag.
 - `int ClickCount { get; }`: For a press or a release, its place in a series of presses in quick succession at about the same place, counted by the system's rules (its double-click time and distance): 1 for a single click, 2 for the second press of a double click. Zero for a move.
@@ -323,8 +324,10 @@ None that is public or protected.
 - `KeyModifiers Modifiers { get; }`: The modifiers held.
 - `Node? Target { get; }`: The deepest node under the pointer.
 - `Point Position { get; }`: The pointer position, in logical window coordinates.
+- `Point Velocity { get; }`: How fast the gesture has been scrolling, in `ScrollEventArgs.DeltaX`'s and `ScrollEventArgs.DeltaY`'s units and direction a second, over its last 150 milliseconds, as a drag's `DragEventArgs.Velocity` is measured: at a touchpad's `ScrollPhase.Ended`, the speed the fingers lifted at, which tells a flick from a slow release. A gesture counts from its `ScrollPhase.Began` (or `ScrollPhase.MayBegin`); wheel events without phases count from the first after a pause.
 - `ScrollEvent Event { get; }`: The event as the platform reported it; see `Platform.ScrollEvent` for the conventions.
 - `ScrollPhase Phase { get; }`: Where the event falls in a gesture.
+- `TimeSpan Timestamp { get; }`: When the window handled the event, on the clock of frame timestamps (`AnimationClock.Now`), as a drag's `DragEventArgs.Timestamp` is.
 - `bool Handled { get; set; }`: Set it to stop the event from reaching the ancestors.
 - `bool IsMomentum { get; }`: Whether the system generated the event as momentum.
 - `bool IsPrecise { get; }`: Whether the delta is continuous (trackpad) rather than converted from wheel notches.

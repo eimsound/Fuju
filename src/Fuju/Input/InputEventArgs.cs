@@ -162,10 +162,27 @@ public sealed class ScrollEventArgs
     /// <summary>Set it to stop the event from reaching the ancestors.</summary>
     public bool Handled { get; set; }
 
-    internal void Reset(in ScrollEvent scrollEvent, Node? target)
+    /// <summary>
+    /// When the window handled the event, on the clock of frame timestamps (<see cref="Animation.AnimationClock.Now"/>),
+    /// as a drag's <see cref="DragEventArgs.Timestamp"/> is.
+    /// </summary>
+    public TimeSpan Timestamp { get; private set; }
+
+    /// <summary>
+    /// How fast the gesture has been scrolling, in <see cref="DeltaX"/>'s and <see cref="DeltaY"/>'s units and direction a
+    /// second, over its last 150 milliseconds, as a drag's <see cref="DragEventArgs.Velocity"/> is measured: at a
+    /// touchpad's <see cref="ScrollPhase.Ended"/>, the speed the fingers lifted at, which tells a flick from a slow
+    /// release. A gesture counts from its <see cref="ScrollPhase.Began"/> (or <see cref="ScrollPhase.MayBegin"/>); wheel
+    /// events without phases count from the first after a pause.
+    /// </summary>
+    public Point Velocity { get; private set; }
+
+    internal void Reset(in ScrollEvent scrollEvent, Node? target, long ticks, Point velocity)
     {
         Event = scrollEvent;
         Target = target;
+        Timestamp = new TimeSpan(ticks);
+        Velocity = velocity;
         Handled = false;
     }
 }

@@ -57,10 +57,18 @@ public sealed class PointerEventArgs
     /// <summary>Set it to stop the event from reaching the ancestors. It does not cancel a click or a drag.</summary>
     public bool Handled { get; set; }
 
+    /// <summary>
+    /// When the window handled the event, on the clock of frame timestamps (<see cref="Animation.AnimationClock.Now"/>),
+    /// as a drag's <see cref="DragEventArgs.Timestamp"/> is: it advances while the window is still, as the animation
+    /// clock's own time does not, and a test's window advances it.
+    /// </summary>
+    public TimeSpan Timestamp { get; private set; }
+
     internal void Reset(in PointerEvent pointerEvent, Node? target)
     {
         Event = pointerEvent;
         Target = target;
+        Timestamp = new TimeSpan(Window.Delays.Now);
         Handled = false;
     }
 
