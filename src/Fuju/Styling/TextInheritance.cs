@@ -171,6 +171,8 @@ internal struct TextInheritance
         TakeItalic(style.Italic);
         TakeLineHeight(style.LineHeight);
         TakeLetterSpacing(style.LetterSpacing);
+        if (style.OpticalSizing is { } sizing)
+            TakeOpticalSizing(sizing);
         AddFeatures(style.Features);
         AddVariations(style.Variations);
     }

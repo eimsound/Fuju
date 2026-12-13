@@ -197,8 +197,8 @@ public sealed class FontFamily
 }
 
 /// <summary>
-/// An entry of a type ramp: a font, a size and a line height, and optionally the letter spacing, OpenType features and
-/// variable axes the entry is set with.
+/// An entry of a type ramp: a font, a size and a line height, and optionally the letter spacing, OpenType features,
+/// variable axes and optical sizing the entry is set with.
 /// </summary>
 /// <remarks>
 /// Text with the style takes each of its properties unless the text or a nearer ancestor sets that property itself. Its
@@ -215,8 +215,9 @@ public readonly struct TextStyle : IEquatable<TextStyle>
     /// <param name="LetterSpacing">The space added after each character, in ems; zero for none.</param>
     /// <param name="Features">OpenType feature settings, or <see langword="null"/> for none.</param>
     /// <param name="Variations">Variable font axis settings, or <see langword="null"/> for none.</param>
+    /// <param name="OpticalSizing">Whether the optical size follows the size, or <see langword="null"/> to leave it to the text.</param>
     public TextStyle(FontFamily? Family, float Size, float LineHeight = float.NaN, int Weight = 400, bool Italic = false, float LetterSpacing = 0,
-        FontFeatures? Features = null, FontVariations? Variations = null)
+        FontFeatures? Features = null, FontVariations? Variations = null, OpticalSizing? OpticalSizing = null)
     {
         this.Family = Family;
         this.Size = Size;
@@ -226,6 +227,7 @@ public readonly struct TextStyle : IEquatable<TextStyle>
         this.LetterSpacing = LetterSpacing;
         this.Features = Features;
         this.Variations = Variations;
+        this.OpticalSizing = OpticalSizing;
     }
 
     /// <summary>The family list; <see langword="null"/> for the platform's interface font.</summary>
@@ -252,11 +254,17 @@ public readonly struct TextStyle : IEquatable<TextStyle>
     /// <summary>Variable font axis settings the style adds, or <see langword="null"/> for none.</summary>
     public FontVariations? Variations { get; init; }
 
+    /// <summary>
+    /// Whether a variable font's optical size follows the size, or <see langword="null"/> to leave it to the text (where
+    /// nothing sets it, it follows). A ramp whose families name fixed optical sizes sets <see cref="Typography.OpticalSizing.None"/>.
+    /// </summary>
+    public OpticalSizing? OpticalSizing { get; init; }
+
     /// <inheritdoc/>
     public bool Equals(TextStyle other) =>
         ReferenceEquals(Family, other.Family) && Size.Equals(other.Size) && LineHeight.Equals(other.LineHeight) &&
         Weight == other.Weight && Italic == other.Italic && LetterSpacing.Equals(other.LetterSpacing) &&
-        FontFeatures.Same(Features, other.Features) && FontVariations.Same(Variations, other.Variations);
+        FontFeatures.Same(Features, other.Features) && FontVariations.Same(Variations, other.Variations) && OpticalSizing == other.OpticalSizing;
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is TextStyle other && Equals(other);

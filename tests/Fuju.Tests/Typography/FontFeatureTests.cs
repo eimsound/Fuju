@@ -1,5 +1,6 @@
 using Fuju.Testing;
 using Fuju.Tests.Fakes;
+using Fuju.Theming;
 using Fuju.Typography;
 using static Fuju.UI;
 
@@ -85,6 +86,20 @@ public sealed class FontFeatureTests
         Assert.AreNotEqual(new FontDescriptor("F", 400, false), new FontDescriptor("F", 400, false, FontVariations.Weight(450)), "axes are part of a face's identity");
         Assert.AreNotEqual(new FontDescriptor("F", 400, false), new FontDescriptor("F", 400, false, null, OpticalSizing.None));
         Assert.AreEqual(new FontDescriptor("F", 400, false), new FontDescriptor("F", 400, false, FontVariations.Empty), "no axes and an empty set are the same face");
+    }
+
+    private static readonly TextStyleToken FixedOpticalSize = TextStyleToken.Define(new TextStyle(null, Size, OpticalSizing: OpticalSizing.None));
+
+    [TestMethod]
+    public void ATextStylesOpticalSizingReachesTheFontsResolvedUnlessTheTextSetsItsOwn()
+    {
+        using (var ui = Harness.Open(() => Column(Text("a").TextStyle(FixedOpticalSize)), configure: Record))
+            Assert.IsTrue(ui.Text.Descriptors!.Exists(d => d.OpticalSizing == OpticalSizing.None), "the style's optical sizing");
+
+        using (var ui = Harness.Open(() => Column(Text("a").TextStyle(FixedOpticalSize).OpticalSizing(OpticalSizing.Auto)), configure: Record))
+            Assert.IsFalse(ui.Text.Descriptors!.Exists(d => d.OpticalSizing == OpticalSizing.None), "the text's own over its style's");
+
+        Assert.AreNotEqual(new TextStyle(null, Size), new TextStyle(null, Size, OpticalSizing: OpticalSizing.None));
     }
 
     private static TextLayout Lay(TestTextSystem system, string text, float letterSpacing, bool rightToLeft = false, FontFeatures? features = null)
