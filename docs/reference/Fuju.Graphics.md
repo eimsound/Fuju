@@ -31,6 +31,8 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`LayerEffectData`](#layereffectdata) | Describes one layer's effect chain inside a `Graphics.Scene`, with device-pixel metrics. |
 | [`LayerInfo`](#layerinfo) | A layer of a scene: content drawn into its own target and composited back by a `Graphics.LayerComposite`. |
 | [`LayerMask`](#layermask) | A path mask confining an offscreen layer's composite (see `LayerOptions.Mask`), rasterised alongside `Graphics.PathFill` into the frame's coverage texture (`Graphics.PathCoverageLayout`). CPU-only metadata. |
+| [`LayerOperator`](#layeroperator) | How a layer's content is composited with what is already drawn behind it, so that one piece of content masks another: the Porter-Duff operators and two luminance mattes. Pass one to `PaintContext.PushLayer`. |
+| [`LayerOperators`](#layeroperators) | The shader and the cached passes and parameters that composite a layer with what is behind it by a `Graphics.LayerOperator`. An operator layer is a one-pass effect chain: the shader reads the layer's own content as input 0 and the backdrop as input 1 (both premultiplied), takes the operator from the first parameter and outputs `op(S, D)`. The pass is marked as replacing the backdrop: a renderer draws it without blending and writes `mix(D, op(S, D), k)`, where `k` is the layer's opacity times its shape and clip coverage. Applications use `PaintContext.PushLayer`; the shader is public so that a renderer that does not run effect shaders (as the software renderer of `Fuju.Testing` does not) can recognise it by reference and compute the same result itself. |
 | [`LayerOptions`](#layeroptions) | How a layer is composited back; the argument of `Scene.PushLayer`. Device pixels. |
 | [`MonoSprite`](#monosprite) | A rectangle textured with a single-channel coverage mask and tinted with one colour. All coordinates are in device pixels. |
 | [`NativeGraphicsApi`](#nativegraphicsapi) | Identifies the native GPU graphics API backing a window renderer. |
@@ -300,8 +302,10 @@ None that is public or protected.
 - `void PushLayer(Rect bounds, BlendMode mode, float opacity = 1f)`: Starts a layer confined to a rectangle whose contents are combined with what is drawn behind it by `mode`; `BlendMode.Normal` where the renderer cannot blend.
 - `void PushLayer(Rect bounds, CornerRadii cornerRadii, BlendMode mode, float opacity = 1f)`: Starts a layer confined to a rounded rectangle whose contents are combined with what is drawn behind it by `mode`; `BlendMode.Normal` where the renderer cannot blend.
 - `void PushLayer(Rect bounds, CornerRadii cornerRadii, EffectPass pass, ReadOnlySpan<Vector4> parameters = default, float opacity = 1f)`: Starts a shaped layer executing one 2D effect pass until the matching `CanvasContext.PopLayer`.
+- `void PushLayer(Rect bounds, CornerRadii cornerRadii, LayerOperator op, float opacity = 1f)`: Starts a layer confined to a rounded rectangle whose contents are composited with what is drawn behind it by `op`, replacing it inside the shape; a plain layer where the renderer cannot.
 - `void PushLayer(Rect bounds, CornerRadii cornerRadii, ReadOnlySpan<EffectPass> passes, ReadOnlySpan<Vector4> parameters = default, float opacity = 1f)`: Starts a shaped layer executing a 2D effect chain until the matching `CanvasContext.PopLayer`.
 - `void PushLayer(Rect bounds, CornerRadii cornerRadii, float opacity = 1f)`: Starts a shaped layer confined to a rounded rectangle and composited at `opacity`.
+- `void PushLayer(Rect bounds, LayerOperator op, float opacity = 1f)`: Starts a layer confined to a rectangle whose contents are composited with what is drawn behind it by `op`, replacing it inside the rectangle; a plain layer where the renderer cannot.
 - `void PushLayer(float opacity)`: Starts a group drawn offscreen and composited at an opacity until the matching `CanvasContext.PopLayer`, so that its overlapping shapes do not show through one another. Layers the callback leaves open are closed after it.
 - `void StrokePath(PathBuilder path, Color color, float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, DashPattern? dash = null)`: Strokes a shape built in a builder from `CanvasContext.NewPath`, in logical pixels; `dash` cuts the stroke into dashes.
 - `void StrokePath(VectorPath path, Color color, float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, Point origin = default, float scale = 1f, DashPattern? dash = null)`: Strokes a path whose point (0, 0) is at `origin`; the width and the `dash` lengths are in the path's units.
@@ -828,6 +832,36 @@ A path mask confining an offscreen layer's composite (see `LayerOptions.Mask`), 
 - `uint VertexStart`: Index of the first vertex in `Scene.PathVertices`.
 
 
+## LayerOperator
+
+`enum LayerOperator : byte`
+
+How a layer's content is composited with what is already drawn behind it, so that one piece of content masks another: the Porter-Duff operators and two luminance mattes. Pass one to `PaintContext.PushLayer`.
+
+**Fields**
+
+- `DestinationAtop = 5`: The backdrop over the content, but only where the content is: `D · αS + S · (1 − αD)`.
+- `DestinationIn = 3`: The backdrop where the content is: `D · αS`. Intersects a mask with what was drawn before it.
+- `DestinationOut = 4`: The backdrop where the content is not: `D · (1 − αS)`. Subtracts the content from what was drawn before it.
+- `LumaIn = 7`: The content scaled by the luminance of the backdrop: `S · L(D)`. A luma track matte.
+- `LumaOut = 8`: The content scaled by one minus the luminance of the backdrop: `S · (1 − L(D))`. An inverted luma track matte.
+- `SourceAtop = 2`: The content over the backdrop, but only where the backdrop is: `S · αD + D · (1 − αS)`.
+- `SourceIn = 0`: The content where the backdrop is: `S · αD`. The backdrop is replaced; an alpha track matte.
+- `SourceOut = 1`: The content where the backdrop is not: `S · (1 − αD)`. An inverted alpha track matte.
+- `Xor = 6`: Each where the other is not: `S · (1 − αD) + D · (1 − αS)`. The difference of two masks.
+
+
+## LayerOperators
+
+`static class LayerOperators`
+
+The shader and the cached passes and parameters that composite a layer with what is behind it by a `Graphics.LayerOperator`. An operator layer is a one-pass effect chain: the shader reads the layer's own content as input 0 and the backdrop as input 1 (both premultiplied), takes the operator from the first parameter and outputs `op(S, D)`. The pass is marked as replacing the backdrop: a renderer draws it without blending and writes `mix(D, op(S, D), k)`, where `k` is the layer's opacity times its shape and clip coverage. Applications use `PaintContext.PushLayer`; the shader is public so that a renderer that does not run effect shaders (as the software renderer of `Fuju.Testing` does not) can recognise it by reference and compute the same result itself.
+
+**Fields**
+
+- `static readonly EffectShader Shader`: The shader, the same on every renderer that runs effect shaders.
+
+
 ## LayerOptions
 
 `struct LayerOptions`
@@ -1023,8 +1057,10 @@ None that is public or protected.
 - `void PushLayer(Rect bounds, BlendMode mode, float opacity = 1f)`: Starts a layer confined to a rectangle whose contents are combined with what is already drawn behind it by `mode` and composited at `opacity`.
 - `void PushLayer(Rect bounds, CornerRadii cornerRadii, BlendMode mode, float opacity = 1f)`: Starts a layer confined to a rounded rectangle whose contents are combined with what is already drawn behind it by `mode` and composited at `opacity`.
 - `void PushLayer(Rect bounds, CornerRadii cornerRadii, EffectPass pass, ReadOnlySpan<Vector4> parameters = default, float opacity = 1f)`: Starts a layer with a single 2D effect pass confined to a rounded rectangle.
+- `void PushLayer(Rect bounds, CornerRadii cornerRadii, LayerOperator op, float opacity = 1f)`: Starts a layer confined to a rounded rectangle whose contents are composited with what is already drawn behind it by `op`, replacing it inside the shape, at `opacity`.
 - `void PushLayer(Rect bounds, CornerRadii cornerRadii, ReadOnlySpan<EffectPass> passes, ReadOnlySpan<Vector4> parameters = default, float opacity = 1f)`: Starts a layer with a multi-pass 2D effect chain confined to a rounded rectangle.
 - `void PushLayer(Rect bounds, CornerRadii cornerRadii, float opacity = 1f)`: Starts a layer confined to a rounded rectangle and composites it at `opacity`.
+- `void PushLayer(Rect bounds, LayerOperator op, float opacity = 1f)`: Starts a layer confined to a rectangle whose contents are composited with what is already drawn behind it by `op`, replacing it inside the rectangle, at `opacity`.
 - `void PushLayer(float opacity = 1f)`: Starts a layer: what is painted until `PaintContext.PopLayer` is drawn offscreen and composited back as one, at `opacity`. Overlapping content inside it does not show through itself, unlike content that is each made translucent on its own.
 - `void StrokePath(PathBuilder path, Point origin, float scale, Color color, float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, float miterLimit = 4f, DashPattern? dash = null)`: Strokes the shape a builder holds now, as `PaintContext.StrokePath` strokes a path, without creating a `Fuju.VectorPath`; see `PaintContext.FillPath`.
 - `void StrokePath(VectorPath path, Point origin, float scale, Color color, float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, float miterLimit = 4f, DashPattern? dash = null)`: Strokes a path with one colour, as SVG's `stroke` does.
@@ -1098,7 +1134,8 @@ Describes an isolated compositing layer passed to `IPaintSink.PushLayer`.
 
 - `BlendMode BlendMode { get; }`: How the layer is combined with what is behind it. A layer with a mode other than `BlendMode.Normal` has `PaintLayer.HasBounds` set and no `PaintLayer.Passes`: the mode is the whole effect.
 - `CornerRadii CornerRadii { get; }`: When `PaintLayer.HasBounds` is `true`, the corner radii confining the layer.
-- `ReadOnlySpan<EffectPass> Passes { get; }`: The ordered effect passes applied by the layer; empty for a plain opacity group or a blended layer.
+- `LayerOperator? Operator { get; }`: The operator that composites the layer with what is behind it, replacing it inside the layer's bounds (see `Graphics.LayerOperator`), or `null` for any other layer. A layer with an operator has `PaintLayer.HasBounds` set, `BlendMode.Normal` and no `PaintLayer.Passes`: the operator is the whole effect.
+- `ReadOnlySpan<EffectPass> Passes { get; }`: The ordered effect passes applied by the layer; empty for a plain opacity group, a blended layer or an operator layer.
 - `ReadOnlySpan<Vector4> Parameters { get; }`: The `Numerics.Vector4` parameters referenced by shader passes in `PaintLayer.Passes`.
 - `Rect Bounds { get; }`: When `PaintLayer.HasBounds` is `true`, the layer bounds relative to the enclosing node in logical pixels.
 - `bool HasBounds { get; }`: Whether the layer is confined to `PaintLayer.Bounds` and `PaintLayer.CornerRadii`.
@@ -1568,6 +1605,7 @@ A resolved pass of a layer effect chain in `Scene.EffectPasses`, in device pixel
 - `EffectShader? Shader { get; }`: The custom shader for `SceneEffectPass.ShaderKind`; `null` otherwise.
 - `EffectSource Input0 { get; }`: Resolved input 0 (`EffectSource.Previous` has been resolved to a concrete pass index).
 - `EffectSource Input1 { get; }`: Resolved input 1 (`EffectSource.Previous` has been resolved to a concrete pass index).
+- `bool ReplacesBackdrop { get; }`: Whether this final `SceneEffectPass.ShaderKind` pass replaces what is behind the layer instead of being drawn over it. A renderer draws it without blending, and writes `mix(backdrop, output, k)` where `k` is the layer's opacity times its shape and clip coverage, reading the backdrop as the pass's second input.
 - `byte Kind { get; }`: The pass kind (`SceneEffectPass.CompositeKind`, `SceneEffectPass.BlurKind` or `SceneEffectPass.ShaderKind`).
 - `byte ScaleDivisor { get; }`: Resolution divisor (`1`, `2`, `4` or `8`) for intermediate targets.
 - `float OutputMargin { get; }`: Device pixels outside the layer's bounds needed in this pass's output by downstream passes.

@@ -279,7 +279,9 @@ the window shows, begun or retained.
   node is painted again for new pixels.
 - **When the system cannot apply a frame**, drop what it holds and ask for a full frame (Tryanks.Fuju.Web's window
   calls `IWindowEvents.OnRendererReset`).
-- **Effects.** `SupportsEffect` false makes the core fall back as on a renderer without the shader.
+- **Effects.** `SupportsEffect` false makes the core fall back as on a renderer without the shader. A renderer that
+  supports `LayerOperators.Shader` draws a final shader pass with `SceneEffectPass.ReplacesBackdrop` without blending,
+  as `mix(backdrop, output, opacity · coverage)`.
 - **Popups** are windows (`IPlatformPopup` is an `IPlatformWindow`) with sinks of their own.
 
 Done when the sink passes a test that changes one node and finds only that node's chain written again.

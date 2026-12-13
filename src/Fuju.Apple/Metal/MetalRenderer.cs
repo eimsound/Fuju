@@ -1593,7 +1593,7 @@ public sealed unsafe partial class MetalRenderer : IRenderer
 
         if (finalPass.Kind == SceneEffectPass.ShaderKind)
         {
-            if (!_context.TryGetEffectPipeline(finalPass.Shader!, blend: true, out nint finalPipe))
+            if (!_context.TryGetEffectPipeline(finalPass.Shader!, blend: !finalPass.ReplacesBackdrop, out nint finalPipe))
             {
                 if (needsOffscreen)
                 {
@@ -1826,6 +1826,8 @@ public sealed unsafe partial class MetalRenderer : IRenderer
         if (isFinal && hasRoundedClip && (clip.CornerRadii.TopLeft > 0 || clip.CornerRadii.TopRight > 0 ||
             clip.CornerRadii.BottomRight > 0 || clip.CornerRadii.BottomLeft > 0))
             flags |= EffectUniforms.FlagRoundedClip;
+        if (isFinal && pass.ReplacesBackdrop)
+            flags |= EffectUniforms.FlagReplace;
 
         EffectUniforms u = new()
         {

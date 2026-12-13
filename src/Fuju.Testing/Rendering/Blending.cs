@@ -19,6 +19,27 @@ internal static class Blending
         return new Rgba(c.X, c.Y, c.Z, source.A);
     }
 
+    /// <summary>
+    /// The Porter-Duff and luma operators, as <c>LayerOperators.Shader</c> computes them: the layer's premultiplied
+    /// content and the premultiplied backdrop in, the premultiplied colour that replaces the backdrop out.
+    /// </summary>
+    internal static Rgba Operate(Rgba s, Rgba d, LayerOperator op)
+    {
+        float luma = 0.2126f * d.R + 0.7152f * d.G + 0.0722f * d.B;
+        switch (op)
+        {
+            case LayerOperator.SourceIn: return s * d.A;
+            case LayerOperator.SourceOut: return s * (1 - d.A);
+            case LayerOperator.SourceAtop: return s * d.A + d * (1 - s.A);
+            case LayerOperator.DestinationIn: return d * s.A;
+            case LayerOperator.DestinationOut: return d * (1 - s.A);
+            case LayerOperator.DestinationAtop: return d * s.A + s * (1 - d.A);
+            case LayerOperator.Xor: return s * (1 - d.A) + d * (1 - s.A);
+            case LayerOperator.LumaIn: return s * luma;
+            default: return s * (1 - luma);
+        }
+    }
+
     private static Vector3 Clamp01(Vector3 v) => Vector3.Clamp(v, Vector3.Zero, Vector3.One);
 
     private static Vector3 Mix(Vector3 cb, Vector3 cs, BlendMode mode)

@@ -1467,6 +1467,58 @@ public sealed partial class PaintContext
             BlendModes.Parameters.AsSpan((int)mode, 1), opacity);
     }
 
+    /// <summary>
+    /// Starts a layer confined to a rectangle whose contents are composited with what is already drawn behind it by
+    /// <paramref name="op"/>, replacing it inside the rectangle, at <paramref name="opacity"/>.
+    /// </summary>
+    /// <param name="bounds">The rectangle the result is confined to, relative to the painting node.</param>
+    /// <param name="op">How the layer and what is behind it are combined; see <see cref="LayerOperator"/> for track mattes and masks.</param>
+    /// <param name="opacity">How far the result replaces the backdrop, from 0 (not at all) to 1.</param>
+    /// <remarks>
+    /// Where the renderer cannot run the operator (see <see cref="Supports(EffectShader)"/>; WebGL 2 and any renderer
+    /// without effect shaders), the layer is drawn as a plain layer: its content over what is behind it.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="op"/> is not a defined operator.</exception>
+    public void PushLayer(Rect bounds, LayerOperator op, float opacity = 1) =>
+        PushLayer(bounds, default(CornerRadii), op, opacity);
+
+    /// <summary>
+    /// Starts a layer confined to a rounded rectangle whose contents are composited with what is already drawn behind
+    /// it by <paramref name="op"/>, replacing it inside the shape, at <paramref name="opacity"/>.
+    /// </summary>
+    /// <param name="bounds">The rectangle the result is confined to, relative to the painting node.</param>
+    /// <param name="cornerRadii">Its corner radii; the edge is anti-aliased, and the backdrop shows through the edge pixels in proportion.</param>
+    /// <param name="op">How the layer and what is behind it are combined; see <see cref="LayerOperator"/> for track mattes and masks.</param>
+    /// <param name="opacity">How far the result replaces the backdrop, from 0 (not at all) to 1.</param>
+    /// <remarks>
+    /// Where the renderer cannot run the operator (see <see cref="Supports(EffectShader)"/>; WebGL 2 and any renderer
+    /// without effect shaders), the layer is drawn as a plain layer: its content over what is behind it.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="op"/> is not a defined operator.</exception>
+    public void PushLayer(Rect bounds, CornerRadii cornerRadii, LayerOperator op, float opacity = 1)
+    {
+        if (!LayerOperators.IsDefined(op))
+            throw new ArgumentOutOfRangeException(nameof(op), (int)op, "The layer operator is not defined.");
+
+        if (_sink is { } sink)
+        {
+            var layer = new PaintLayer(hasBounds: true, bounds.Offset(_ix, _iy), cornerRadii, opacity, default, default,
+                BlendMode.Normal, op);
+            sink.PushLayer(in layer);
+            _layerDepth++;
+            return;
+        }
+
+        if (!SceneRendering.IsSupported || !Supports(LayerOperators.Shader))
+        {
+            PushLayer(bounds, cornerRadii, opacity);
+            return;
+        }
+
+        PushLayer(bounds, cornerRadii, LayerOperators.Passes,
+            LayerOperators.Parameters.AsSpan((int)op, 1), opacity);
+    }
+
     /// <summary>Starts a layer with a single 2D effect pass confined to a rounded rectangle.</summary>
     /// <param name="bounds">The rectangle the result is confined to, relative to the painting node.</param>
     /// <param name="cornerRadii">Its corner radii; the edge is anti-aliased.</param>

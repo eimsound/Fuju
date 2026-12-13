@@ -54,7 +54,9 @@ public sealed class TestRenderer : IRenderer
 
     /// <inheritdoc/>
     public bool SupportsEffect(EffectShader shader) =>
-        _capture is not null ? _capture.SupportsEffect(shader) : ReferenceEquals(shader, BlendModes.Shader);
+        _capture is not null
+            ? _capture.SupportsEffect(shader)
+            : ReferenceEquals(shader, BlendModes.Shader) || ReferenceEquals(shader, LayerOperators.Shader);
 
     /// <inheritdoc/>
     public NativeGraphicsDevice NativeDevice =>

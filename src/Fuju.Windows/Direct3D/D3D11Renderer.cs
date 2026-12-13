@@ -1757,7 +1757,7 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
             if (needsOffscreen)
                 BeginPass(view, rect, width, height, null, clipCount, scissor);
 
-            DrawShaderFinal(vs, ps, ref uniforms, tex0, tex1);
+            DrawShaderFinal(vs, ps, ref uniforms, tex0, tex1, finalPass.ReplacesBackdrop);
             return;
         }
 
@@ -1949,6 +1949,8 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
         if (isFinal && hasRoundedClip && (clip.CornerRadii.TopLeft > 0 || clip.CornerRadii.TopRight > 0 ||
             clip.CornerRadii.BottomRight > 0 || clip.CornerRadii.BottomLeft > 0))
             flags |= EffectUniforms.FlagRoundedClip;
+        if (isFinal && pass.ReplacesBackdrop)
+            flags |= EffectUniforms.FlagReplace;
 
         EffectUniforms u = new()
         {
@@ -2105,7 +2107,7 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
         context->OMSetRenderTargets(0, null, null);
     }
 
-    private void DrawShaderFinal(void* vertexShader, void* pixelShader, ref EffectUniforms uniforms, void* tex0, void* tex1)
+    private void DrawShaderFinal(void* vertexShader, void* pixelShader, ref EffectUniforms uniforms, void* tex0, void* tex1, bool replacesBackdrop)
     {
         ID3D11DeviceContext* context = _context.Context;
         D3D11_MAPPED_SUBRESOURCE mapped;
@@ -2122,7 +2124,11 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
         context->PSSetShaderResources(SlotImage, 2, textures);
         context->VSSetShader(vertexShader, null, 0);
         context->PSSetShader(pixelShader, null, 0);
+        if (replacesBackdrop)
+            context->OMSetBlendState(null, null, 0xFFFFFFFF);
         context->Draw(4, 0);
+        if (replacesBackdrop)
+            context->OMSetBlendState(_context.BlendState, null, 0xFFFFFFFF);
 
         void** none = stackalloc void*[2] { null, null };
         context->PSSetShaderResources(SlotImage, 2, none);

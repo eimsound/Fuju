@@ -17,6 +17,7 @@ internal unsafe struct EffectUniforms
     public const uint FlagFinal = 1;
     public const uint FlagShape = 2;
     public const uint FlagRoundedClip = 4;
+    public const uint FlagReplace = 8;
 
     public const float SourceNone = 0;
     public const float SourceClamp = 1;
@@ -215,7 +216,10 @@ float4 fuju_effect_fragment(FujuEffectVaryings frag_in) : SV_Target
             coverage *= saturate(0.5 - fuju_rounded_rect_sdf(pt, fuju_bounds, fuju_corner_radii));
         if ((flags & 4u) != 0u)
             coverage *= saturate(0.5 - fuju_rounded_rect_sdf(pt, fuju_clip_bounds, fuju_clip_radii));
-        color *= coverage;
+        if ((flags & 8u) != 0u)
+            color = lerp(fuju_input1(pt), color, coverage);
+        else
+            color *= coverage;
     }
     return color;
 }

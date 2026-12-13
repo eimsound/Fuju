@@ -164,9 +164,13 @@ public readonly struct EffectPass : IEquatable<EffectPass>
     internal readonly int ParamCount;
     internal readonly EffectShader? ShaderRef;
 
+    /// <summary>Whether the pass's output replaces what is behind the layer instead of being drawn over it (see <see cref="LayerOperators"/>).</summary>
+    internal readonly bool ReplacesBackdrop;
+
     private EffectPass(byte kind, byte scaleDivisor, EffectSource input0, EffectSource input1, float value,
-        int paramOffset, int paramCount, EffectShader? shaderRef)
+        int paramOffset, int paramCount, EffectShader? shaderRef, bool replacesBackdrop = false)
     {
+        ReplacesBackdrop = replacesBackdrop;
         KindCode = kind;
         ScaleDivisor = scaleDivisor;
         Input0 = input0;
@@ -243,6 +247,14 @@ public readonly struct EffectPass : IEquatable<EffectPass>
     }
 
     /// <summary>
+    /// Creates a shader pass whose output replaces what is behind the layer, within the layer's shape and at its
+    /// opacity: <c>mix(backdrop, output, opacity · coverage)</c>, drawn without blending.
+    /// </summary>
+    internal static EffectPass ReplacingShader(EffectShader shader, int paramOffset, int paramCount,
+        EffectSource input0, EffectSource input1) =>
+        new(KindShader, 1, input0, input1, 0, paramOffset, paramCount, shader, replacesBackdrop: true);
+
+    /// <summary>
     /// Creates the built-in rounded-shape composite pass: <c>(content + backdrop * (1 - content.a)) * opacity * coverage</c>.
     /// Valid only as the final pass in a chain.
     /// </summary>
@@ -296,7 +308,8 @@ public readonly struct EffectPass : IEquatable<EffectPass>
         Value.Equals(other.Value) &&
         ParamOffset == other.ParamOffset &&
         ParamCount == other.ParamCount &&
-        ReferenceEquals(ShaderRef, other.ShaderRef);
+        ReferenceEquals(ShaderRef, other.ShaderRef) &&
+        ReplacesBackdrop == other.ReplacesBackdrop;
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is EffectPass other && Equals(other);
@@ -313,6 +326,7 @@ public readonly struct EffectPass : IEquatable<EffectPass>
         hash.Add(ParamOffset);
         hash.Add(ParamCount);
         hash.Add(ShaderRef?.Id ?? 0UL);
+        hash.Add(ReplacesBackdrop);
         return hash.ToHashCode();
     }
 
@@ -436,8 +450,9 @@ public readonly struct SceneEffectPass : IEquatable<SceneEffectPass>
     public const byte ShaderKind = EffectPass.KindShader;
 
     internal SceneEffectPass(byte kind, byte scaleDivisor, EffectSource input0, EffectSource input1, float value,
-        float outputMargin, EffectShader? shader, int paramStart, int paramCount)
+        float outputMargin, EffectShader? shader, int paramStart, int paramCount, bool replacesBackdrop = false)
     {
+        ReplacesBackdrop = replacesBackdrop;
         Kind = kind;
         ScaleDivisor = scaleDivisor;
         Input0 = input0;
@@ -476,6 +491,13 @@ public readonly struct SceneEffectPass : IEquatable<SceneEffectPass>
     /// <summary>The number of <see cref="Vector4"/> parameters for this pass.</summary>
     public int ParamCount { get; }
 
+    /// <summary>
+    /// Whether this final <see cref="ShaderKind"/> pass replaces what is behind the layer instead of being drawn over
+    /// it. A renderer draws it without blending, and writes <c>mix(backdrop, output, k)</c> where <c>k</c> is the
+    /// layer's opacity times its shape and clip coverage, reading the backdrop as the pass's second input.
+    /// </summary>
+    public bool ReplacesBackdrop { get; }
+
     /// <inheritdoc/>
     public bool Equals(SceneEffectPass other) =>
         Kind == other.Kind &&
@@ -486,7 +508,8 @@ public readonly struct SceneEffectPass : IEquatable<SceneEffectPass>
         OutputMargin.Equals(other.OutputMargin) &&
         ReferenceEquals(Shader, other.Shader) &&
         ParamStart == other.ParamStart &&
-        ParamCount == other.ParamCount;
+        ParamCount == other.ParamCount &&
+        ReplacesBackdrop == other.ReplacesBackdrop;
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is SceneEffectPass other && Equals(other);
@@ -504,6 +527,7 @@ public readonly struct SceneEffectPass : IEquatable<SceneEffectPass>
         hash.Add(Shader?.Id ?? 0UL);
         hash.Add(ParamStart);
         hash.Add(ParamCount);
+        hash.Add(ReplacesBackdrop);
         return hash.ToHashCode();
     }
 

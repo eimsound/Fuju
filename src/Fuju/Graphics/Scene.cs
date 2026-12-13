@@ -863,7 +863,7 @@ public sealed partial class Scene
             _effectPasses[passStart + i] = new SceneEffectPass(
                 p.KindCode, p.ScaleDivisor == 0 ? (byte)1 : p.ScaleDivisor,
                 ResolveSource(p.Input0, i), ResolveSource(p.Input1, i),
-                value, 0, p.ShaderRef, paramStart, p.ParamCount);
+                value, 0, p.ShaderRef, paramStart, p.ParamCount, p.ReplacesBackdrop);
         }
 
         if (appendComposite)
@@ -934,7 +934,7 @@ public sealed partial class Scene
         {
             ref SceneEffectPass pass = ref _effectPasses[passStart + i];
             pass = new SceneEffectPass(pass.Kind, pass.ScaleDivisor, pass.Input0, pass.Input1, pass.Value,
-                need[i], pass.Shader, pass.ParamStart, pass.ParamCount);
+                need[i], pass.Shader, pass.ParamStart, pass.ParamCount, pass.ReplacesBackdrop);
         }
 
         static void AccumulateInput(EffectSource input, float totalNeed, Span<float> need, ref float backdropReach, ref byte flags)
@@ -966,7 +966,7 @@ public sealed partial class Scene
             ref readonly SceneEffectPass sp = ref _effectPasses[src.PassStart + i];
             float value = sp.Kind == SceneEffectPass.CompositeKind ? 0 : sp.Value * scale;
             _effectPasses[passStart + i] = new SceneEffectPass(
-                sp.Kind, sp.ScaleDivisor, sp.Input0, sp.Input1, value, 0, sp.Shader, sp.ParamStart, sp.ParamCount);
+                sp.Kind, sp.ScaleDivisor, sp.Input0, sp.Input1, value, 0, sp.Shader, sp.ParamStart, sp.ParamCount, sp.ReplacesBackdrop);
         }
         _effectPassCount = passStart + count;
         ComputeEffectReachAndFlags(passStart, count, out float backdropReach, out byte flags);
@@ -2279,7 +2279,7 @@ public sealed partial class Scene
                     ? AppendEffectParameters(source._effectParams.AsSpan(sp.ParamStart, sp.ParamCount))
                     : 0;
                 _effectPasses[passStart + i] = new SceneEffectPass(
-                    sp.Kind, sp.ScaleDivisor, sp.Input0, sp.Input1, sp.Value, sp.OutputMargin, sp.Shader, paramStart, sp.ParamCount);
+                    sp.Kind, sp.ScaleDivisor, sp.Input0, sp.Input1, sp.Value, sp.OutputMargin, sp.Shader, paramStart, sp.ParamCount, sp.ReplacesBackdrop);
             }
             _effectPassCount = passStart + count;
             adjusted.Effect = AppendLayerEffect(new LayerEffectData(passStart, count, src.BackdropReach, src.LogicalScale, src.Flags));

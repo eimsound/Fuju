@@ -267,7 +267,8 @@ public sealed partial class SoftwareRenderer : IRenderer
         _disposed ? default : new NativeGraphicsDevice(NativeGraphicsApi.Software, 1, 0);
 
     /// <inheritdoc />
-    public bool SupportsEffect(EffectShader shader) => ReferenceEquals(shader, BlendModes.Shader);
+    public bool SupportsEffect(EffectShader shader) =>
+        ReferenceEquals(shader, BlendModes.Shader) || ReferenceEquals(shader, LayerOperators.Shader);
 
     /// <inheritdoc />
     public bool SupportsExternalTexture(ExternalTextureKind kind) => kind == ExternalTextureKind.SoftwarePixels;
@@ -1371,6 +1372,7 @@ public sealed partial class SoftwareRenderer : IRenderer
         int backW = 0, backH = 0;
         bool backIsLiveBackdrop = false;
         BlendMode blendMode = BlendMode.Normal;
+        LayerOperator? layerOperator = null;
 
         bool hasEffect = composite.Effect != 0 && composite.Effect <= (uint)scene.LayerEffects.Length;
         if (!hasEffect)
@@ -1384,6 +1386,7 @@ public sealed partial class SoftwareRenderer : IRenderer
             if (effect.HasCustomShader)
             {
                 blendMode = BlendModeOf(scene, in effect);
+                layerOperator = OperatorOf(scene, in effect);
                 if (LayerEffectData.TryGetBackdropBlurSigma(scene, composite.Effect, out float sigma))
                 {
                     int blur = BlurBackdrop(pass, composite, clipBounds, sigma, 0,
@@ -1392,7 +1395,7 @@ public sealed partial class SoftwareRenderer : IRenderer
                         back = _pool[blur];
                 }
 
-                if (back is null && !hasFront)
+                if (back is null && !hasFront && layerOperator is null)
                     return;
             }
             else
@@ -1559,6 +1562,13 @@ public sealed partial class SoftwareRenderer : IRenderer
                     color = Blending.Blend(color, pass.Target.Read(x, y), blendMode);
                 }
 
+                Rgba behind = default;
+                if (layerOperator is { } op)
+                {
+                    behind = pass.Target.Read(x, y);
+                    color = Blending.Operate(color, behind, op);
+                }
+
                 float coverage = composite.Opacity;
                 if (pathMask)
                 {
@@ -1569,9 +1579,24 @@ public sealed partial class SoftwareRenderer : IRenderer
                     coverage *= Shading.Saturate(Shading.AntialiasThreshold - Shading.RoundedRectSdf(px, py, composite.Bounds, composite.CornerRadii));
                 if (rounded)
                     coverage *= Shading.ClipChainCoverage(px, py, clips, clipIndex);
-                pass.Target.Blend(x, y, color * coverage);
+                if (layerOperator is not null)
+                    pass.Target.Store(x, y, Rgba.Mix(behind, color, coverage));
+                else
+                    pass.Target.Blend(x, y, color * coverage);
             }
         }
+    }
+
+    /// <summary>The operator of a layer whose chain is the one replacing pass of <see cref="LayerOperators.Shader"/>; <see langword="null"/> otherwise.</summary>
+    private static LayerOperator? OperatorOf(Scene scene, in LayerEffectData effect)
+    {
+        if (effect.PassCount != 1)
+            return null;
+        ref readonly SceneEffectPass p = ref scene.EffectPasses[effect.PassStart];
+        if (p.Kind != SceneEffectPass.ShaderKind || !p.ReplacesBackdrop || !ReferenceEquals(p.Shader, LayerOperators.Shader) || p.ParamCount < 1)
+            return null;
+        float op = scene.EffectParameters[p.ParamStart].X;
+        return op >= 0 && op < 9 ? (LayerOperator)(int)(op + 0.5f) : null;
     }
 
     /// <summary>The blend mode of a layer whose chain is the one pass of <see cref="BlendModes.Shader"/>; Normal otherwise.</summary>

@@ -657,9 +657,11 @@ public readonly ref struct PaintLayer
         float opacity,
         ReadOnlySpan<EffectPass> passes,
         ReadOnlySpan<Vector4> parameters,
-        BlendMode blendMode = BlendMode.Normal)
+        BlendMode blendMode = BlendMode.Normal,
+        LayerOperator? layerOperator = null)
     {
         BlendMode = blendMode;
+        Operator = layerOperator;
         HasBounds = hasBounds;
         Bounds = bounds;
         CornerRadii = cornerRadii;
@@ -686,7 +688,15 @@ public readonly ref struct PaintLayer
     /// </summary>
     public BlendMode BlendMode { get; }
 
-    /// <summary>The ordered effect passes applied by the layer; empty for a plain opacity group or a blended layer.</summary>
+    /// <summary>
+    /// The operator that composites the layer with what is behind it, replacing it inside the layer's bounds (see
+    /// <see cref="LayerOperator"/>), or <see langword="null"/> for any other layer. A layer with an operator has
+    /// <see cref="HasBounds"/> set, <see cref="BlendMode.Normal"/> and no <see cref="Passes"/>: the operator is the
+    /// whole effect.
+    /// </summary>
+    public LayerOperator? Operator { get; }
+
+    /// <summary>The ordered effect passes applied by the layer; empty for a plain opacity group, a blended layer or an operator layer.</summary>
     public ReadOnlySpan<EffectPass> Passes { get; }
 
     /// <summary>The <see cref="Vector4"/> parameters referenced by shader passes in <see cref="Passes"/>.</summary>

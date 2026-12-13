@@ -362,7 +362,10 @@ public sealed partial class Sparkline : Component
   `PushLayer`/`PopLayer` for clipping and group opacity. A layer pushed with a `BlendMode` (`PushLayer(bounds,
   BlendMode.Multiply)`; the sixteen modes of W3C Compositing and Blending, including `Hue`, `Color` and `Luminosity`)
   is combined with what the canvas has already drawn behind it instead of covering it. Where a renderer cannot blend
-  (WebGL 2), the layer is drawn as `BlendMode.Normal`.
+  (WebGL 2), the layer is drawn as `BlendMode.Normal`. A layer pushed with a `LayerOperator` (`PushLayer(bounds,
+  LayerOperator.SourceIn)`) replaces what the canvas drew behind it inside its bounds by a Porter-Duff operator or a
+  luma matte of it, so that one drawing masks another (track mattes and combined masks); where a renderer cannot, it
+  is a plain layer.
 - **Theme tokens are resolved when it paints.** `c.Resolve(FluentColors.X)` reads the theme in effect at the node,
   `c.Foreground` the colour text there would have, `c.Theme` everything else. Switching between light, dark and high
   contrast, or a `.Theme(...)` above the canvas, repaints it in the new colours without rebuilding anything.

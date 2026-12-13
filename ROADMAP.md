@@ -42,10 +42,7 @@ to come, each on every renderer (Metal, Direct3D 11, wgpu, WebGPU, WebGL 2, the 
     a camera cycles through a pool.
 - **Brushes**: gradients on rectangles, text and strokes; image and pattern brushes.
 - **Compositing**:
-  - **Content masks.** A layer's content as the mask of another (a track matte): by alpha or by luminance, inverted or
-    not.
-  - **Masks combined.** Paths combined in order (add, subtract, intersect, lighten, darken, difference), each inverted
-    or not, with its own opacity and feather.
+  - **Masks combined further.** Masks combined by lighten and darken, and a mask with a feathered edge.
 - **Custom effects under turned clips**: an effect's last pass clipped by the whole chain of clip entries, each in its
   frame, as other primitives are; today by its composite's own entry.
 - **Geometry kept on the GPU**:

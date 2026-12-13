@@ -1459,7 +1459,7 @@ internal sealed unsafe partial class WebGpuRenderer : IRenderer
 
         if (finalPass.Kind == SceneEffectPass.ShaderKind)
         {
-            if (!_gpu.TryGetEffectPipeline(finalPass.Shader!, blend: true, out WGPURenderPipeline finalPipe))
+            if (!_gpu.TryGetEffectPipeline(finalPass.Shader!, blend: !finalPass.ReplacesBackdrop, out WGPURenderPipeline finalPipe))
             {
                 if (needsOffscreen)
                 {
@@ -1692,6 +1692,8 @@ internal sealed unsafe partial class WebGpuRenderer : IRenderer
         if (isFinal && hasRoundedClip && (clip.CornerRadii.TopLeft > 0 || clip.CornerRadii.TopRight > 0 ||
             clip.CornerRadii.BottomRight > 0 || clip.CornerRadii.BottomLeft > 0))
             flags |= EffectUniforms.FlagRoundedClip;
+        if (isFinal && pass.ReplacesBackdrop)
+            flags |= EffectUniforms.FlagReplace;
 
         EffectUniforms u = new()
         {
