@@ -31,6 +31,9 @@ internal static unsafe partial class DataSymbols
     /// <summary><c>kCTFontFamilyNameAttribute</c>.</summary>
     public static readonly void* kCTFontFamilyNameAttribute;
 
+    /// <summary><c>kCTFontStyleNameAttribute</c>: a face's style name within its family.</summary>
+    public static readonly void* kCTFontStyleNameAttribute;
+
     /// <summary><c>kCTFontTraitsAttribute</c>.</summary>
     public static readonly void* kCTFontTraitsAttribute;
 
@@ -101,6 +104,7 @@ internal static unsafe partial class DataSymbols
 
         kCTFontAttributeName = Value(coreText, "kCTFontAttributeName\0"u8);
         kCTFontFamilyNameAttribute = Value(coreText, "kCTFontFamilyNameAttribute\0"u8);
+        kCTFontStyleNameAttribute = Value(coreText, "kCTFontStyleNameAttribute\0"u8);
         kCTFontTraitsAttribute = Value(coreText, "kCTFontTraitsAttribute\0"u8);
         kCTFontWeightTrait = Value(coreText, "kCTFontWeightTrait\0"u8);
         kCTLanguageAttributeName = Value(coreText, "kCTLanguageAttributeName\0"u8);

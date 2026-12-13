@@ -78,7 +78,7 @@ internal sealed unsafe class FontTable : IDisposable
     /// </summary>
     private AppFontMatch? _matchApp;
 
-    private delegate nint AppFontMatch(string family, int weight, bool italic);
+    private delegate nint AppFontMatch(string family, int weight, bool italic, string? style);
 
     private readonly void* _opticalSizeKey;
     private readonly void* _familyMandatorySet;
@@ -144,7 +144,7 @@ internal sealed unsafe class FontTable : IDisposable
         }
 
         // A family that resolved to the interface font before may be one of these.
-        _matchApp ??= (family, weight, italic) => (nint)CreateAppFont(family, weight, italic);
+        _matchApp ??= (family, weight, italic, style) => (nint)CreateAppFont(family, weight, italic, style);
         _resolved.Clear();
     }
 
@@ -187,7 +187,10 @@ internal sealed unsafe class FontTable : IDisposable
         descriptor.Weight <= 0 ? 400 : Math.Min(descriptor.Weight, 1000),
         descriptor.Italic,
         descriptor.Variations,
-        descriptor.OpticalSizing);
+        descriptor.OpticalSizing)
+    {
+        StyleName = string.IsNullOrWhiteSpace(descriptor.StyleName) || string.IsNullOrEmpty(descriptor.Family) ? null : descriptor.StyleName.Trim(),
+    };
 
     /// <summary>How a description sets its face's optical size: its own <c>opsz</c>, off, or following the size.</summary>
     private static float OpticalSizeOf(in FontDescriptor descriptor) =>
@@ -521,7 +524,13 @@ internal sealed unsafe class FontTable : IDisposable
                     return design == null ? system : CreateDesignFont(system, design);
                 }
 
-                void* font = _matchApp is { } match ? (void*)match(descriptor.Family, descriptor.Weight, descriptor.Italic) : null;
+                void* font = _matchApp is { } match ? (void*)match(descriptor.Family, descriptor.Weight, descriptor.Italic, descriptor.StyleName) : null;
+                if (font != null)
+                {
+                    return font;
+                }
+
+                font = descriptor.StyleName is { } style ? CreateFamilyStyleFont(descriptor.Family, style) : null;
                 if (font != null)
                 {
                     return font;
@@ -596,7 +605,7 @@ internal sealed unsafe class FontTable : IDisposable
     /// The face of an application's family nearest a weight and slant (+1), or null if no such family was added: the
     /// slant first, then the nearest weight class; a variable face is set to the weight on its <c>wght</c> axis.
     /// </summary>
-    private void* CreateAppFont(string family, int weight, bool italic)
+    private void* CreateAppFont(string family, int weight, bool italic, string? style)
     {
         int best = -1;
         int bestScore = int.MaxValue;
@@ -609,7 +618,10 @@ internal sealed unsafe class FontTable : IDisposable
                 continue;
             }
 
-            int score = (info.Italic == italic ? 0 : 10_000) + (info.IsVariable ? 0 : Math.Abs(info.Weight - weight));
+            // A face named by its style wins outright.
+            int score = style is not null && string.Equals(info.Style, style, StringComparison.OrdinalIgnoreCase)
+                ? -1
+                : (info.Italic == italic ? 0 : 10_000) + (info.IsVariable ? 0 : Math.Abs(info.Weight - weight));
             if (score < bestScore)
             {
                 bestScore = score;
@@ -623,22 +635,71 @@ internal sealed unsafe class FontTable : IDisposable
         }
 
         AppFace face = _appFaces![best];
-        void* descriptor = face.Descriptor;
-        void* varied = null;
+        void* descriptor = CoreFoundation.CFRetain(face.Descriptor);
         if (face.Info.IsVariable)
         {
-            int tag = WeightAxisTag;
-            void* axis = CF.CFNumberCreate(null, CF.kCFNumberSInt32Type, &tag);
-            varied = CoreText.CTFontDescriptorCreateCopyWithVariation(descriptor, axis, weight);
-            CF.Release(axis);
-            if (varied != null)
+            descriptor = WithAxis(descriptor, WeightAxisTag, weight);
+            // A named instance of the style sets its axes over the weight's.
+            if (face.Info.NamedInstance(style) is { } instance)
             {
-                descriptor = varied;
+                foreach (FontVariation setting in instance.Settings)
+                {
+                    descriptor = WithAxis(descriptor, (int)setting.Tag, setting.Value);
+                }
             }
         }
 
         void* font = CoreText.CTFontCreateWithFontDescriptor(descriptor, ReferenceSize, null);
-        CF.Release(varied);
+        CF.Release(descriptor);
+        return font;
+    }
+
+    /// <summary>A descriptor (+1) with an axis set, releasing the one given; the one given when Core Text declines.</summary>
+    private static void* WithAxis(void* descriptor, int tag, float value)
+    {
+        void* axis = CF.CFNumberCreate(null, CF.kCFNumberSInt32Type, &tag);
+        void* varied = CoreText.CTFontDescriptorCreateCopyWithVariation(descriptor, axis, value);
+        CF.Release(axis);
+        if (varied == null)
+        {
+            return descriptor;
+        }
+
+        CF.Release(descriptor);
+        return varied;
+    }
+
+    /// <summary>
+    /// The face of an installed family whose style name is <paramref name="style"/> (+1), without regard to case, or
+    /// null when the family has none: Core Text's matching takes the closest face, so the name it found is compared.
+    /// </summary>
+    private void* CreateFamilyStyleFont(string family, string style)
+    {
+        void* name = CF.CreateString(family);
+        void* styleName = CF.CreateString(style);
+        void** keys = stackalloc void*[2] { DataSymbols.kCTFontFamilyNameAttribute, DataSymbols.kCTFontStyleNameAttribute };
+        void** values = stackalloc void*[2] { name, styleName };
+        void* attributes = CF.CFDictionaryCreate(
+            null, keys, values, 2, DataSymbols.kCFTypeDictionaryKeyCallBacks, DataSymbols.kCFTypeDictionaryValueCallBacks);
+        void* descriptor = CoreText.CTFontDescriptorCreateWithAttributes(attributes);
+        void* match = CoreText.CTFontDescriptorCreateMatchingFontDescriptor(descriptor, _familyMandatorySet);
+        void* font = null;
+        if (match != null)
+        {
+            void* found = CoreText.CTFontDescriptorCopyAttribute(match, DataSymbols.kCTFontStyleNameAttribute);
+            if (found != null && string.Equals(CF.ToManagedString(found), style, StringComparison.OrdinalIgnoreCase))
+            {
+                font = CoreText.CTFontCreateWithFontDescriptor(match, ReferenceSize, null);
+            }
+
+            CF.Release(found);
+        }
+
+        CF.Release(match);
+        CF.Release(descriptor);
+        CF.Release(attributes);
+        CF.Release(styleName);
+        CF.Release(name);
         return font;
     }
 

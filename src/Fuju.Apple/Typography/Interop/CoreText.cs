@@ -53,6 +53,9 @@ internal static unsafe partial class CoreText
     public static partial void* CTFontDescriptorCreateMatchingFontDescriptor(void* descriptor, void* mandatoryAttributes);
 
     [LibraryImport(Libraries.CoreText)]
+    public static partial void* CTFontDescriptorCopyAttribute(void* descriptor, void* attribute);
+
+    [LibraryImport(Libraries.CoreText)]
     public static partial void* CTFontCopyPostScriptName(void* font);
 
     [LibraryImport(Libraries.CoreText)]
