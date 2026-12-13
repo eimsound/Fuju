@@ -3618,7 +3618,7 @@ None that is public or protected.
 
 **Properties**
 
-- `Node Owner { get; }`: The node the bar scrolls: a `Fuju.Scroller`, or a text area (`Fuju.TextEditorNode`).
+- `Node Owner { get; }`: The node the bar scrolls: a `Fuju.Scroller` (a text area's is the scroller inside its frame).
 - `ScrollBarThumb Thumb { get; }`: The thumb, whose length and position show the visible part of the content.
 - `bool IsAlwaysShown { get; }`: Whether the bar never hides, as the system's setting asks (`Fuju.ScrollBarMode`); it is then always expanded.
 - `bool IsDragging { get; }`: Whether the thumb is being dragged. Tracked.
@@ -3747,6 +3747,7 @@ The base of scrolling containers: `Fuju.ScrollViewNode`, the lazy list (`Fuju.Li
 - `Point Overscroll { get; }`: How far a finger has pulled the content past its edges, as it is shown, in logical pixels along each axis: negative past the start (x from the start edge, y from the top), positive past the end, zero within them. Where the platform bounces (`TouchOverscroll.Bounce`), it is how far the content has moved, after the resistance, as UIKit's content offset is; where it stretches, how far the finger has pulled, which the stretch shows much less of, as Android's pull to refresh measures. It goes back to zero as the content springs back. Tracked: a pull to refresh around a list reads it to show its indicator while the list's own finger pulls the list past its start.
 - `Point ScrollOffset { get; }`: How far the content is scrolled from its start, in logical pixels: x from the start edge, y from the top. Tracked: reading it in a computation follows it.
 - `ScrollAxes Axes { get; }`: The axes the container scrolls along.
+- `ScrollAxes ScrollBarAxes { get; set; }`: The axes whose scroll bar is shown while the content overflows along them: both by default. A container that scrolls along an axis without showing a bar for it (a text box's lines that do not wrap) leaves that axis out.
 - `ScrollBar? HorizontalBar { get; }`: The horizontal scroll bar, or `null` if the container does not scroll horizontally.
 - `ScrollBar? VerticalBar { get; }`: The vertical scroll bar, or `null` if the container does not scroll vertically.
 - `Size ContentSize { get; }`: The size of the content, as of the last layout. Tracked. For a lazy list it is an estimate that improves as items are measured.
