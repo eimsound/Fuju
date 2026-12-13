@@ -2,6 +2,7 @@ using Fuju.Theming;
 using Fuju.Styling;
 using Fuju.Controls;
 using Fuju.Animation;
+using Fuju.Typography;
 
 namespace Fuju.Fluent;
 
@@ -115,35 +116,40 @@ public static class FluentTextStyles
     /// <summary>Segoe UI Variable's display optical size, then Segoe UI, then the interface font.</summary>
     public static readonly FontFamily DisplayFamily = new("Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI");
 
+    // Each family names one of Segoe UI Variable's optical sizes, as WinUI's ramp does, so on Windows the optical size
+    // stays the one named rather than following the size. Elsewhere the families fall back to the interface font, whose
+    // optical size follows the size as the platform's own text does.
+    private static readonly OpticalSizing? NamedOpticalSize = OperatingSystem.IsWindows() ? OpticalSizing.None : null;
+
     /// <summary>Text without a style: 14 at the font's own line height, regular, as a WinUI <c>TextBlock</c>.</summary>
     public static readonly TextStyleToken Default = ThemeTextStyles.Default;
 
     /// <summary>Caption: 12/16 regular.</summary>
-    public static readonly TextStyleToken Caption = TextStyleToken.Define(new TextStyle(SmallFamily, 12, 16));
+    public static readonly TextStyleToken Caption = TextStyleToken.Define(new TextStyle(SmallFamily, 12, 16, OpticalSizing: NamedOpticalSize));
 
     /// <summary>Body: 14/20 regular.</summary>
-    public static readonly TextStyleToken Body = TextStyleToken.Define(new TextStyle(TextFamily, 14, 20));
+    public static readonly TextStyleToken Body = TextStyleToken.Define(new TextStyle(TextFamily, 14, 20, OpticalSizing: NamedOpticalSize));
 
     /// <summary>Body strong: 14/20 semibold.</summary>
-    public static readonly TextStyleToken BodyStrong = TextStyleToken.Define(new TextStyle(TextFamily, 14, 20, 600));
+    public static readonly TextStyleToken BodyStrong = TextStyleToken.Define(new TextStyle(TextFamily, 14, 20, 600, OpticalSizing: NamedOpticalSize));
 
     /// <summary>Body large: 18/24 regular.</summary>
-    public static readonly TextStyleToken BodyLarge = TextStyleToken.Define(new TextStyle(TextFamily, 18, 24));
+    public static readonly TextStyleToken BodyLarge = TextStyleToken.Define(new TextStyle(TextFamily, 18, 24, OpticalSizing: NamedOpticalSize));
 
     /// <summary>Subtitle: 20/28 semibold.</summary>
-    public static readonly TextStyleToken Subtitle = TextStyleToken.Define(new TextStyle(DisplayFamily, 20, 28, 600));
+    public static readonly TextStyleToken Subtitle = TextStyleToken.Define(new TextStyle(DisplayFamily, 20, 28, 600, OpticalSizing: NamedOpticalSize));
 
     /// <summary>Title: 28/36 semibold.</summary>
-    public static readonly TextStyleToken Title = TextStyleToken.Define(new TextStyle(DisplayFamily, 28, 36, 600));
+    public static readonly TextStyleToken Title = TextStyleToken.Define(new TextStyle(DisplayFamily, 28, 36, 600, OpticalSizing: NamedOpticalSize));
 
     /// <summary>Title large: 40/52 semibold.</summary>
-    public static readonly TextStyleToken TitleLarge = TextStyleToken.Define(new TextStyle(DisplayFamily, 40, 52, 600));
+    public static readonly TextStyleToken TitleLarge = TextStyleToken.Define(new TextStyle(DisplayFamily, 40, 52, 600, OpticalSizing: NamedOpticalSize));
 
     /// <summary>Display: 68/92 semibold.</summary>
-    public static readonly TextStyleToken Display = TextStyleToken.Define(new TextStyle(DisplayFamily, 68, 92, 600));
+    public static readonly TextStyleToken Display = TextStyleToken.Define(new TextStyle(DisplayFamily, 68, 92, 600, OpticalSizing: NamedOpticalSize));
 
     /// <summary>Body large strong: 18/24 semibold.</summary>
-    public static readonly TextStyleToken BodyLargeStrong = TextStyleToken.Define(new TextStyle(TextFamily, 18, 24, 600));
+    public static readonly TextStyleToken BodyLargeStrong = TextStyleToken.Define(new TextStyle(TextFamily, 18, 24, 600, OpticalSizing: NamedOpticalSize));
 }
 
 /// <summary>The Fluent durations and curves (see <c>FluentTokens.md</c>).</summary>
