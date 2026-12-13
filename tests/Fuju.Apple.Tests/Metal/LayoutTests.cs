@@ -189,6 +189,20 @@ public sealed unsafe class LayoutTests
     }
 
     [TestMethod]
+    public void TheRendererStridesAreTheStructSizes()
+    {
+        // The strides the renderer sizes its buffers with: a stale one reads every entry after the first from the wrong place.
+        Assert.AreEqual(MetalRenderer.QuadStride, Unsafe.SizeOf<Quad>(), "quads");
+        Assert.AreEqual(MetalRenderer.MonoSpriteStride, Unsafe.SizeOf<MonoSprite>(), "mono sprites");
+        Assert.AreEqual(MetalRenderer.ShadowStride, Unsafe.SizeOf<ShadowPrimitive>(), "shadows");
+        Assert.AreEqual(MetalRenderer.UnderlineStride, Unsafe.SizeOf<Underline>(), "underlines");
+        Assert.AreEqual(MetalRenderer.PolySpriteStride, Unsafe.SizeOf<PolySprite>(), "colour sprites");
+        Assert.AreEqual(MetalRenderer.CompositeStride, Unsafe.SizeOf<LayerComposite>(), "composites");
+        Assert.AreEqual(MetalRenderer.ClipStride, Unsafe.SizeOf<ClipRect>(), "clips");
+        Assert.AreEqual(MetalRenderer.PathStride, Unsafe.SizeOf<PathFill>(), "paths");
+    }
+
+    [TestMethod]
     public void CompiledShadersOfTheNewPrimitivesUseTheCSharpLayouts()
     {
         Dictionary<string, (int Size, Dictionary<string, int> Members)> structs = [];
