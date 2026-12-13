@@ -6,11 +6,12 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 |---|---|
 | [`ColorGlyphBitmap`](#colorglyphbitmap) | A rasterised colour glyph: premultiplied RGBA pixels and where they sit relative to the glyph origin, all in device pixels, with the conventions of `Typography.GlyphBitmap`. |
 | [`FontDescriptor`](#fontdescriptor) | Describes the font an application asks for. |
-| [`FontFaceInfo`](#fontfaceinfo) | What a font file says about one of its faces: its family names, weight and slant. |
+| [`FontFaceInfo`](#fontfaceinfo) | What a font file says about one of its faces: its family names, style name, weight and slant. |
 | [`FontFeature`](#fontfeature) | One OpenType feature setting: a feature's four-character tag (`"tnum"`, `"liga"`, `"ss01"`) and the value it is set to. Zero turns a feature off, one turns it on, and a larger value picks an alternate where the feature offers several (`"salt"`, `"cv01"`). |
 | [`FontFeatures`](#fontfeatures) | A set of OpenType feature settings, at most one per tag, applied when text is shaped: what CSS's `font-feature-settings` and `font-variant-*` say. Immutable; compared by content. |
 | [`FontId`](#fontid) | Identifies a font face known to a text system. |
 | [`FontMetrics`](#fontmetrics) | The vertical metrics of a face at a size, in logical pixels. |
+| [`FontResolution`](#fontresolution) | Resolves a face for a node of one's own, as text nodes resolve theirs. |
 | [`FontVariation`](#fontvariation) | One setting of a variable font's axis: the axis's four-character tag (`"wght"`, `"wdth"`, `"opsz"`, `"slnt"`, `"ital"`, or a font's own uppercase one) and the value, in the axis's own units. |
 | [`FontVariations`](#fontvariations) | A set of axis settings for variable fonts, at most one per axis: what CSS's `font-variation-settings` says. Immutable; compared by content. |
 | [`GlyphBitmap`](#glyphbitmap) | A rasterised glyph: an 8-bit coverage mask and where it sits relative to the glyph origin; or, for a colour glyph, `GlyphBitmap.ColorGlyph`, the word that the glyph is drawn by `ITextSystem.RasterizeColorGlyph` instead. |
@@ -67,12 +68,14 @@ Describes the font an application asks for.
 - `bool Italic { get; init; }`: Whether an italic face is wanted.
 - `int Weight { get; init; }`: The weight on the usual 100 to 900 scale; 400 is regular. Zero also means regular, because `default(FontDescriptor)` and `new FontDescriptor()` carry a weight of zero.
 - `string? Family { get; init; }`: The family name, or `null` for the system's interface font. The generic names `"sans-serif"`, `"serif"` and `"monospace"` (`FontFamily.SansSerif` and the others) stand for the system's own family of each kind (see `ITextSystem.ResolveFont`).
+- `string? StyleName { get; init; }`: The face's style name as its font names it, such as `"Bold Italic"` or `"SemiBold Condensed"`, or `null`: the typographic subfamily name (name ID 17, else 2), or a variable font's named instance, compared without regard to case. A face of the family with this name is chosen where the text system finds one; otherwise `FontDescriptor.Weight`, `FontDescriptor.Italic` and `FontDescriptor.Variations` choose, which `FontDescriptor.FromStyleName` sets from the name's words.
 
 **Methods**
 
 - `bool Equals(FontDescriptor other)`: (Inherited documentation.)
 - `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
+- `static FontDescriptor FromStyleName(string? family, string? styleName)`: A description of the face a family's style name names, as a document that records fonts by family and style gives it (a Lottie text layer's `fFamily` and `fStyle`): the name itself, and the weight, slant and width its words give, for a family without a face of that name. The words are those of OpenType's and CSS's names, in any case, with or without spaces: `Thin` or `Hairline` 100, `ExtraLight` or `UltraLight` 200, `Light` 300, `SemiLight` 350, `Regular`, `Normal`, `Book` or `Roman` 400, `Medium` 500, `SemiBold` or `DemiBold` 600, `Bold` 700, `ExtraBold` or `UltraBold` 800, `Black` or `Heavy` 900, `ExtraBlack` 950; `Italic` and `Oblique`; `UltraCondensed` 50 % to `UltraExpanded` 200 % on the `wdth` axis (`Narrow` is condensed, `Wide` and `Extended` expanded).
 
 **Operators**
 
@@ -84,7 +87,7 @@ Describes the font an application asks for.
 
 `readonly struct FontFaceInfo : IEquatable<FontFaceInfo>`
 
-What a font file says about one of its faces: its family names, weight and slant.
+What a font file says about one of its faces: its family names, style name, weight and slant.
 
 **Constructors**
 
@@ -98,9 +101,11 @@ What a font file says about one of its faces: its family names, weight and slant
 - `int Weight { get; init; }`: The weight class (`OS/2.usWeightClass`), 1 to 1000; 400 is regular.
 - `string Family { get; init; }`: The typographic family name (`name` ID 16, else ID 1); empty in the default value.
 - `string LegacyFamily { get; init; }`: The family name of the weight, width and slope model (`name` ID 21, else ID 1); often `FontFaceInfo.Family`; empty in the default value.
+- `string Style { get; init; }`: The face's style name (`name` ID 17, else ID 2), such as `"Bold Italic"` or `"SemiBold Condensed"`; empty when the file gives none (see `FontDescriptor.StyleName`).
 
 **Methods**
 
+- `FontVariations? NamedInstance(string? styleName)`: The axis values of the variable face's named instance (an `fvar` instance) whose style name is `styleName`, without regard to case, or `null` when it has none of that name.
 - `bool Equals(FontFaceInfo other)`: (Inherited documentation.)
 - `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
@@ -261,6 +266,17 @@ The vertical metrics of a face at a size, in logical pixels.
 
 - `static bool operator !=(FontMetrics left, FontMetrics right)`: Whether two sets of metrics differ.
 - `static bool operator ==(FontMetrics left, FontMetrics right)`: Whether two sets of metrics are equal.
+
+
+## FontResolution
+
+`static class FontResolution`
+
+Resolves a face for a node of one's own, as text nodes resolve theirs.
+
+**Methods**
+
+- `static bool TryResolveFont(this ITextSystem textSystem, in FontDescriptor descriptor, out FontId font)`: Resolves a description through a text system, after giving the text system the fonts the application loaded (`FontFamily.FromResource` and the others), and tells whether its family was found.
 
 
 ## FontVariation

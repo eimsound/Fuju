@@ -7,8 +7,10 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`AbsoluteLayout`](#absolutelayout) | A container that positions each child by explicit edge offsets (`.Start`, `.Top`, `.End`, `.Bottom`, `.At`) and optional `.ZIndex` stacking order, as WinUI's `Canvas` panel does. Created with `UI.Absolute`. |
 | [`Align`](#align) | How children are placed across a container's axis, on both axes of a `Fuju.StackLayout` or within a grid cell. Horizontally, start and end follow the layout direction. |
 | [`App`](#app) | An application. Derive from it, describe the main window in `App.MainWindow`, and start it with `App.Run`. |
+| [`AppLifecycle`](#applifecycle) | The application's lifecycle as its system reports it: whether the user can see it and is working with it, whether the system has suspended it (`AppLifecycle.State`), and the system's warnings that memory is short (`AppLifecycle.MemoryWarning`). Each window's own part is `AppWindow.IsOnScreen`. |
 | [`AppSession`](#appsession) | A running application session started by `App.Start`, for platforms whose event loop is owned by the host rather than entered through `App.Run`. Disposing it tears down any open windows and restores process-wide state. |
 | [`AppSettings`](#appsettings) | The application's settings: small typed values kept across runs in the place each system keeps them (see `Platform.IPlatformSettingsStore`), read and written as tracked state. |
+| [`AppState`](#appstate) | Where the application stands with the user and the system (`AppLifecycle.State`), from the least present to the most: the values are ordered, so `State >= AppState.Inactive` asks whether a window can be seen. |
 | [`AppWindow`](#appwindow) | An open window as application code sees it: its title, size, position and state as tracked state, and what the window offers the code inside it (closing it, the clipboard, announcements, its backdrop, its title bar, its layout direction and theme, focus). Reach it with `AppWindow.Current` from any code the framework runs for a window (a `Build`, a binding, any event handler, an `await` continuation), or with `AppWindow.Of`. |
 | [`AsyncModifiers`](#asyncmodifiers) | Behaviours that start asynchronous work: `.Clickable(async () => ...)` and `.Clickable(command)`. |
 | [`AwaitNode<T>`](#awaitnodet) | Shows the state of a `Fuju.Resource` as UI structure: one subtree while it loads, one when it failed, one for its value. Created with `UI.Await`. |
@@ -305,6 +307,21 @@ An application. Derive from it, describe the main window in `App.MainWindow`, an
 - `void ShowMainWindow()`: Brings the main window to the user: activates it (`AppWindow.Activate`) if it is open, shown or hidden, and otherwise opens it again from `App.MainWindow`, with the state the application keeps (its `Window.Control` and its components' own state are whatever the description gives), and brings it to the front. What a tray icon's "Show" and a click on the Dock icon do. On a platform without windows of its own (`IPlatform.HasWindows` is `false`) it does nothing.
 
 
+## AppLifecycle
+
+`static class AppLifecycle`
+
+The application's lifecycle as its system reports it: whether the user can see it and is working with it, whether the system has suspended it (`AppLifecycle.State`), and the system's warnings that memory is short (`AppLifecycle.MemoryWarning`). Each window's own part is `AppWindow.IsOnScreen`.
+
+**Properties**
+
+- `static AppState State { get; }`: Where the application stands now: `AppState.Active` while one of its windows can be seen and has the keyboard focus, `AppState.Inactive` while one can be seen and none has it, `AppState.Background` while none can be seen, and `AppState.Suspended` while the system stops running it. Tracked; read on the UI thread. `AppState.Background` while no application or window runs.
+
+**Events**
+
+- `static event Action<bool>? MemoryWarning`: Raised on the UI thread when the system warns that memory is short, given whether the shortage is critical (the system is about to end applications to free memory). Give back what can be made again: caches, decoded images that are not shown, buffers kept for later. The core gives back the decoded images no node shows (half of them, or all of them when critical) before the handlers run.
+
+
 ## AppSession
 
 `sealed class AppSession : IDisposable`
@@ -340,6 +357,20 @@ The application's settings: small typed values kept across runs in the place eac
 - `static Setting<string> String(string key, string defaultValue = "")`: A setting holding a string.
 
 
+## AppState
+
+`enum AppState : byte`
+
+Where the application stands with the user and the system (`AppLifecycle.State`), from the least present to the most: the values are ordered, so `State >= AppState.Inactive` asks whether a window can be seen.
+
+**Fields**
+
+- `Active = 3`: A window of the application can be seen and has the keyboard focus: the user is working with it.
+- `Background = 1`: None of the application's windows can be seen: each is hidden, minimised, or occluded as the system reports it (`AppWindow.IsOnScreen`), or the application has none open. On iOS and Android, and in a browser, the system may suspend or end the application from here without further notice, so what must be kept is saved here.
+- `Inactive = 2`: A window of the application can be seen, but none has the keyboard focus: another application is in front, or the system shows something over it (the control centre on iOS, the notification shade on Android).
+- `Suspended = 0`: The system has stopped running the application's code, or is about to: the computer is going to sleep, or the browser freezes the page. Nothing of the application runs until it resumes.
+
+
 ## AppWindow
 
 `sealed class AppWindow : Observable`
@@ -370,6 +401,7 @@ An open window as application code sees it: its title, size, position and state 
 - `WindowState State { get; set; }`: Normal, maximised, minimised or full screen.
 - `bool IsAlwaysOnTop { get; set; }`: Whether the window stays above windows that are not.
 - `bool IsFocused { get; }`: Whether the window has keyboard focus: it is the window that receives key presses. Not tracked.
+- `bool IsOnScreen { get; }`: Whether the user can see the window now, as far as its system says; tracked. `false` while it is hidden (`AppWindow.IsVisible`), minimised, or occluded as the system reports it: covered whole or on a space that is not shown on macOS, cloaked on another virtual desktop or found occluded on Windows, suspended by a Wayland compositor or hidden by an X11 window manager, its scene or activity in the background on iOS and Android, its tab not shown on the web; and while it is not open. A window covered by others counts as seen on Windows and X11, which do not report it.
 - `bool IsOpen { get; }`: Whether the window is open: the control is attached to a window that has not closed.
 - `bool IsVisible { get; set; }`: Whether the window is on the screen; tracked. `false` while it is hidden with `AppWindow.Hide` (or opened hidden, `Window.Hidden`); setting it hides or shows the window, as `AppWindow.Hide` and `AppWindow.Show` do. Written before the window opens, it is what the window opens with.
 - `bool SupportsVideoHardwareBuffers { get; }`: Whether this window's `Graphics.VideoTexture`s also take Android hardware buffers (`VideoTexture.Update`): on Android, where the renderer is on Vulkan.
@@ -5511,6 +5543,7 @@ None that is public or protected.
 - `void OnFrame(TimeSpan timestamp)`: (Inherited documentation.)
 - `void OnMaterialSupportChanged()`: (Inherited documentation.)
 - `void OnMoved()`: (Inherited documentation.)
+- `void OnOcclusionChanged(bool occluded)`: (Inherited documentation.)
 - `void OnPinch(in PinchEvent pinchEvent)`: (Inherited documentation.)
 - `void OnPlacementChanged()`: (Inherited documentation.)
 - `void OnPointer(in PointerEvent pointerEvent)`: (Inherited documentation.)

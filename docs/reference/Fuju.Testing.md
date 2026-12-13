@@ -641,9 +641,12 @@ A platform without an operating system: windows are `Testing.TestWindow`s that a
 - `bool HasDock { get; }`: (Inherited documentation.)
 - `bool HasWindowButtons { get; }`: (Inherited documentation.)
 - `bool InterpretsKeys { get; set; }`: Whether the windows interpret key presses as macOS's do (`TestOptions.InterpretsKeys`); a test may change it.
+- `bool IsSuspended { get; }`: Whether the system has suspended the application, as `TestPlatform.SetSuspended` last said.
+- `bool ObservesMemoryPressure { get; }`: Whether the core follows the system's memory warnings (it keeps decoded images, or code subscribed to `AppLifecycle.MemoryWarning`).
 - `bool ObservesOpenRequests { get; }`: Whether the core is routing the system's requests to open files to the application (it has started).
 - `bool ObservesQuitRequests { get; }`: Whether the core is routing the system's quit requests to the application (a window that asks before closing is open).
 - `bool ObservesReopenRequests { get; }`: Whether the core is routing the system's requests to show the application to its hidden windows (a window has been hidden).
+- `bool ObservesSuspension { get; }`: Whether the core follows the system's suspension (code has read `AppLifecycle.State`).
 - `bool OpensContextMenuOnRelease { get; set; }`: (Inherited documentation.)
 - `bool QuitRequested { get; }`: Whether `TestPlatform.Quit` has been called.
 - `bool RunsWithoutWindows { get; }`: (Inherited documentation.)
@@ -667,15 +670,19 @@ A platform without an operating system: windows are `Testing.TestWindow`s that a
 - `string? ReadSetting(string key)`: (Inherited documentation.)
 - `void Dispose()`: Disposes the windows' renderers.
 - `void ObserveAppearance(Action? changed)`: (Inherited documentation.)
+- `void ObserveMemoryPressure(Action<bool>? warned)`: (Inherited documentation.)
 - `void ObserveOpenRequests(Action<StorageItem[]>? requested)`: (Inherited documentation.)
 - `void ObserveQuitRequests(Action? requested)`: (Inherited documentation.)
 - `void ObserveReopenRequests(Func<bool>? requested)`: (Inherited documentation.)
+- `void ObserveSuspension(Action<bool>? changed)`: (Inherited documentation.)
 - `void Post(Action action)`: (Inherited documentation.)
 - `void Quit()`: (Inherited documentation.)
 - `void RequestOpenFromSystem(params StorageItem[] items)`: Asks the application to open files as the system does (a double-click in the file manager, a file dropped on the Dock icon): delivered to `App.OnOpenFiles` at once while the application runs, or held, as a platform holds the files it was started with, until it has started. Call it before `App.Run` for the files the application starts with.
 - `void RequestQuitFromSystem()`: Asks the application to quit as the system would (Cmd+Q on macOS, a log-off on Windows): through the core while it observes quit requests, otherwise by ending the event loop as a platform does on its own.
 - `void Run(Action onReady)`: (Inherited documentation.)
 - `void SetShowsInDock(bool shows)`: (Inherited documentation.)
+- `void SetSuspended(bool suspended)`: The system suspends the application (the computer goes to sleep, the browser freezes the page) or resumes it, as its notice would: the core has done what the change asks before this returns. Raw: nothing else runs; see `UITest.Suspended`.
+- `void WarnMemory(bool critical)`: The system warns that memory is short, as its notice would. Raw: nothing else runs; see `UITest.WarnMemory`.
 - `void WriteSetting(string key, string? value)`: (Inherited documentation.)
 
 
@@ -885,6 +892,7 @@ None that is public or protected.
 - `bool IsClosed { get; }`: Whether the window has closed.
 - `bool IsDisposed { get; }`: Whether the core has disposed the window.
 - `bool IsFocused { get; }`: (Inherited documentation.)
+- `bool IsOccluded { get; }`: (Inherited documentation.)
 - `bool IsVisible { get; }`: Whether the window is shown: as it opened (hidden with `WindowOptions.Hidden`), then as the core last asked through `TestWindow.SetVisible` or `TestWindow.Activate`.
 - `bool? IsDarkAppearance { get; }`: Whether the core last said the window's theme is dark (`IPlatformWindow.SetAppearance`): the appearance a platform would draw the window's frame and material in. `null` before the core said.
 - `float DragThreshold { get; set; }`: (Inherited documentation.)
@@ -960,6 +968,7 @@ None that is public or protected.
 - `void SetFrameRateHint(FrameRateCategory category, float framesPerSecond)`: (Inherited documentation.)
 - `void SetKeyboardInsets(Edges insets)`: Updates `TestWindow.KeyboardInsets` and raises `IWindowEvents.OnSafeAreaChanged` when changed.
 - `void SetMaterial(in MaterialRequest request)`: (Inherited documentation.)
+- `void SetOccluded(bool occluded)`: The system reports that nothing of the window can be seen (covered, on another desktop, its application in the background), or that it can be seen again, as its notice would: the core has done what the change asks before this returns. Raw: nothing else runs; see `UITest.WindowOccluded`.
 - `void SetPosition(Point position)`: (Inherited documentation.)
 - `void SetSafeAreaInsets(Edges insets)`: Updates `TestWindow.SafeAreaInsets` and raises `IWindowEvents.OnSafeAreaChanged` when changed.
 - `void SetSizeLimits(Size minimum, Size maximum)`: (Inherited documentation.)
@@ -1029,7 +1038,9 @@ None that is public or protected.
 - `Theme Theme { get; }`: The window's theme.
 - `TimeSpan Now { get; }`: The time of the frames, from zero at mount.
 - `WindowHost Host { get; }`: The core's window: its tree, theme, focus, direction.
+- `bool Suspended { get; set; }`: Whether the system has suspended the application; setting it suspends or resumes it (the computer going to sleep, a browser freezing the page), then runs until idle. `AppLifecycle.State` is `AppState.Suspended` meanwhile.
 - `bool WindowFocused { get; set; }`: Whether the window has keyboard focus; setting it sends the window to the background or brings it back, then runs until idle.
+- `bool WindowOccluded { get; set; }`: Whether the system reports that nothing of the window can be seen; setting it occludes the window or brings it back (the application to the background on a phone, a tab hidden in a browser), then runs until idle. The window's `AppWindow.IsOnScreen` and the application's `AppLifecycle.State` follow.
 - `float Scale { get; set; }`: Device pixels per logical pixel; setting it moves the window to a display of that scale, then runs until idle.
 
 **Methods**
@@ -1131,6 +1142,7 @@ None that is public or protected.
 - `void Uncheck(Node node)`: Turns a control off, as a user does, unless it is off already: a check box, a switch, a toggle button.
 - `void Uncheck(string testId)`: Turns the control with a test identifier off, as `UITest.Uncheck` does.
 - `void Unhover()`: Moves the pointer out of the window and runs until idle.
+- `void WarnMemory(bool critical = false)`: The system warns that memory is short (`AppLifecycle.MemoryWarning`), then runs until idle.
 
 
 ## UITestException
