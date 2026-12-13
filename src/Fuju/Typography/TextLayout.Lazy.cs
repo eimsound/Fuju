@@ -81,13 +81,14 @@ public sealed partial class TextLayout
         private void ShapeOne(int p, ParagraphLayout layout)
         {
             TextSource source = owner._source;
+            LineOptions lines = owner.LineOptionsOf(p, layout, _params, out TextDirection direction);
             ReadOnlySpan<char> text = source.ParagraphText(p);
-            layout.Shape(_textSystem!, text, source.ParagraphStyles(p), _params.Direction, _params.RightToLeft, _params.DefaultFont,
+            layout.Shape(_textSystem!, text, source.ParagraphStyles(p), direction, _params.RightToLeft, _params.DefaultFont,
                 _params.DefaultSize, _params.DefaultStyle, _params.Lines.Breaker, _params.Language, _params.DefaultFeatures, _params.DefaultLetterSpacing);
-            layout.Break(_textSystem!, text, _params.Lines);
+            layout.Break(_textSystem!, text, lines);
             if (_synced)
                 _heights.Set(p, layout.Height);
-            owner._width = Math.Max(owner._width, layout.Width);
+            owner._width = Math.Max(owner._width, ExtentOf(layout));
             if (text.Length > 0 && layout.LineCount == 1)
             {
                 _shapedWidth += layout.Width;
@@ -95,14 +96,20 @@ public sealed partial class TextLayout
             }
         }
 
-        /// <summary>An unshaped paragraph's height: its length at the average advance seen so far, in whole lines.</summary>
-        private double Estimate(int length)
+        /// <summary>
+        /// An unshaped paragraph's height: its length at the average advance seen so far, in whole lines of the first
+        /// paragraph's height, within its indents, with the space above and below it.
+        /// </summary>
+        private double Estimate(int paragraph)
         {
-            float maxWidth = _params.Lines.MaxWidth;
+            TextSource source = owner._source;
+            int length = source.ParagraphText(paragraph).Length;
+            ParagraphOptions own = source.ParagraphOptions(paragraph);
+            float maxWidth = _params.Lines.MaxWidth - own.StartIndent - own.EndIndent;
             int lines = 1;
             if (_params.Lines.Wrapping != TextWrapping.NoWrap && float.IsFinite(maxWidth) && maxWidth > 0 && _shapedLength > 0 && length > 0)
                 lines = Math.Max(1, (int)Math.Ceiling(length * (_shapedWidth / _shapedLength) / maxWidth));
-            return lines * (double)_lineHeight;
+            return (lines * (double)_lineHeight) + own.SpaceBefore + own.SpaceAfter;
         }
 
         public override void Replace(int index, int removed, int inserted)
@@ -135,9 +142,8 @@ public sealed partial class TextLayout
 
             owner._count = owner._laidOut = owner._lineCount = count + delta;
             Span<double> fresh = _heights.BeginSplice(index, removed, inserted);
-            TextSource source = owner._source;
             for (int i = 0; i < fresh.Length; i++)
-                fresh[i] = Estimate(source.ParagraphText(index + i).Length);
+                fresh[i] = Estimate(index + i);
             _heights.EndRebuild();
         }
 
@@ -196,10 +202,9 @@ public sealed partial class TextLayout
             if (_params.Lines.Scale > 0)
                 _lineHeight = new PixelGrid(_params.Lines.Scale).Round(_lineHeight); // As each line's height is rounded.
             Span<double> heights = _heights.BeginRebuild(count);
-            TextSource source = owner._source;
             heights[0] = first.Height;
             for (int i = 1; i < count; i++)
-                heights[i] = Estimate(source.ParagraphText(i).Length);
+                heights[i] = Estimate(i);
             _heights.EndRebuild();
             _synced = true;
         }

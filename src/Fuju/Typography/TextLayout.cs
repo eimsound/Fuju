@@ -342,7 +342,7 @@ public sealed partial class TextLayout
         for (int p = 0; p < first; p++)
         {
             lines += _paragraphs[p].LineCount;
-            width = Math.Max(width, _paragraphs[p].Width);
+            width = Math.Max(width, ExtentOf(_paragraphs[p]));
         }
 
         _truncated = false;
@@ -355,11 +355,11 @@ public sealed partial class TextLayout
                 ChangedTop = Math.Min(ChangedTop, _tops[p]); // Moved, by a change above.
             double next = _tops[p + 1];
             ParagraphLayout paragraph = _paragraphs[p];
+            LineOptions own = LineOptionsOf(p, paragraph, parameters, out TextDirection direction);
             ReadOnlySpan<char> text = _source.ParagraphText(p);
-            paragraph.Shape(textSystem, text, _source.ParagraphStyles(p), parameters.Direction, parameters.RightToLeft,
+            paragraph.Shape(textSystem, text, _source.ParagraphStyles(p), direction, parameters.RightToLeft,
                 parameters.DefaultFont, parameters.DefaultSize, parameters.DefaultStyle, parameters.Lines.Breaker, parameters.Language,
                 parameters.DefaultFeatures, parameters.DefaultLetterSpacing);
-            LineOptions own = options;
             if (limited)
             {
                 own.MaxLines = maxLines - lines;
@@ -371,7 +371,7 @@ public sealed partial class TextLayout
             _tops[p + 1] = _tops[p] + paragraph.Height;
             moved = _tops[p + 1] != next || p + 1 > previous;
             lines += paragraph.LineCount;
-            width = Math.Max(width, paragraph.Width);
+            width = Math.Max(width, ExtentOf(paragraph));
             if (paragraph.IsTruncated)
                 _truncated = true;
             if (limited && lines >= maxLines && p < count - 1)
@@ -390,6 +390,44 @@ public sealed partial class TextLayout
         _anyDirty = false;
         _firstDirty = count;
         return true;
+    }
+
+    /// <summary>
+    /// The line options and the direction a paragraph is laid out with: the layout's, with the paragraph's own
+    /// (<see cref="TextSource.ParagraphOptions"/>) over them, which the paragraph keeps for <see cref="LineLeft"/>.
+    /// </summary>
+    private LineOptions LineOptionsOf(int p, ParagraphLayout paragraph, in TextLayoutParams parameters, out TextDirection direction)
+    {
+        ParagraphOptions own = _source.ParagraphOptions(p);
+        paragraph.Options = own;
+        LineOptions lines = parameters.Lines;
+        direction = parameters.Direction;
+        if (own.IsDefault)
+            return lines;
+        if (own.Direction is { } ownDirection)
+            direction = ownDirection;
+        lines.MaxWidth = Math.Max(0, lines.MaxWidth - own.StartIndent - own.EndIndent);
+        lines.FirstLineIndent = own.FirstLineIndent;
+        lines.SpaceBefore = own.SpaceBefore;
+        lines.SpaceAfter = own.SpaceAfter;
+        if (own.LineHeight > 0)
+            lines.LineHeight = own.LineHeight;
+        if (own.Alignment is { } alignment)
+            lines.Justifier = alignment == TextAlignment.Justify ? _justifier ?? parameters.Lines.Justifier : null;
+        return lines;
+    }
+
+    /// <summary>A paragraph's width with its indents: its widest line, the first with its own indent.</summary>
+    private static float ExtentOf(ParagraphLayout paragraph)
+    {
+        ParagraphOptions own = paragraph.Options;
+        if (own.StartIndent == 0 && own.EndIndent == 0 && own.FirstLineIndent == 0)
+            return paragraph.Width;
+        float width = 0;
+        ReadOnlySpan<LayoutLine> lines = paragraph.Lines;
+        for (int l = 0; l < lines.Length; l++)
+            width = Math.Max(width, lines[l].Width + (lines[l].Start == 0 ? own.FirstLineIndent : 0));
+        return Math.Max(0, width + own.StartIndent + own.EndIndent);
     }
 
     private void EnsureCount(int count)
@@ -412,23 +450,30 @@ public sealed partial class TextLayout
 
     // ---- Geometry, in whole-text indices and layout coordinates ----
 
-    /// <summary>The x of a line's left end after alignment within <see cref="AlignWidth"/>.</summary>
+    /// <summary>
+    /// The x of a line's left end after alignment within <see cref="AlignWidth"/>, inside the paragraph's indents
+    /// (<see cref="TextSource.ParagraphOptions"/>).
+    /// </summary>
     /// <param name="paragraph">The paragraph (<see cref="Paragraph"/>).</param>
     /// <param name="line">One of its lines.</param>
     public float LineLeft(ParagraphLayout paragraph, in LayoutLine line)
     {
         ArgumentNullException.ThrowIfNull(paragraph);
         // Alignment follows the node's direction, so that a mirrored interface keeps its text at the start edge
-        // whatever the text's own direction; the trailing white space hangs on the paragraph's end side.
-        float width = AlignWidth;
+        // whatever the text's own direction, unless the paragraph is given a direction of its own; the trailing white
+        // space hangs on the paragraph's end side.
+        ParagraphOptions own = paragraph.Options;
+        bool rightToLeft = own.Direction is { } direction && direction != TextDirection.Inherit ? paragraph.IsRightToLeft : _params.RightToLeft;
+        float start = own.StartIndent + (line.Start == 0 ? own.FirstLineIndent : 0);
+        float width = AlignWidth - start - own.EndIndent;
         float free = width - line.Width;
-        float offset = Alignment switch
+        float offset = (own.Alignment ?? Alignment) switch
         {
             TextAlignment.Center => free / 2,
             TextAlignment.End => free,
             _ => 0, // Start, and Justify: a stretched line fills the width, and the others stand at the start.
         };
-        float contentLeft = _params.RightToLeft ? width - offset - line.Width : offset;
+        float contentLeft = rightToLeft ? own.EndIndent + width - offset - line.Width : start + offset;
         return paragraph.IsRightToLeft ? contentLeft - line.TrailingWidth : contentLeft;
     }
 

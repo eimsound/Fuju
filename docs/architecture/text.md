@@ -103,6 +103,17 @@ nodes use (justification's internals, inline objects, padding, effects) stays in
   line breaks; `Wrap` breaks where UAX #14 allows and breaks a word wider than the line between grapheme clusters,
   which is also how Thai, Lao, Khmer and Myanmar text without spaces breaks;
   `WrapAnywhere` breaks between any two clusters. Trailing spaces hang. Lines are reordered with rules L1 and L2.
+- **Paragraph formatting.** `TextLayout.LineOptionsOf` puts a paragraph's `ParagraphOptions` over the layout's line
+  options before it is shaped and broken, in the eager and the lazy path alike, and keeps them on the
+  `ParagraphLayout` (`Options`) for `LineLeft`. The start and end indents narrow `MaxWidth`, and
+  `LineOptions.FirstLineIndent` narrows the first line further (`MaxWidthAt`): breaking, the ellipsis and
+  justification use it. `LineLeft` aligns within `AlignWidth` less the indents, from the start side of the layout's
+  direction, or the paragraph's own when its options give one. The spacing is inside the paragraph: `Break` starts
+  the first line at `SpaceBefore` and `Height` adds `SpaceAfter`, both on the pixel grid. Paragraph tops, the lazy
+  layout's prefix sums, and every query and painter that adds `ParagraphTop` to a line's top therefore follow without
+  change. A paragraph's own line height replaces the layout's, and a paragraph aligned `Justify` gets the layout's
+  justifier while any other alignment drops it. `TextLayout.Width` takes in the indents (`ExtentOf`). The default
+  options take a fast path and change nothing.
 - **Line breaks inside a paragraph.** A `TextSource` may keep U+2028 LINE SEPARATOR in a paragraph's text (the
   core's own sources split paragraphs at it). `FindLineEnd` ends the line after it whatever the wrapping, and a
   break at the paragraph's end is followed by an empty line. It is an item of its own (`Item.IsBreak`), never shaped,

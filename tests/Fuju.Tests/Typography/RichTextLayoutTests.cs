@@ -39,6 +39,10 @@ public sealed class RichTextLayoutTests
         public override int SeparatorLength(int paragraph) => paragraph < Paragraphs.Length - 1 ? 1 : 0;
 
         public override ReadOnlySpan<StyleSpan> ParagraphStyles(int paragraph) => _styles[paragraph];
+
+        public ParagraphOptions[] Options { get; } = new ParagraphOptions[paragraphs.Length];
+
+        public override ParagraphOptions ParagraphOptions(int paragraph) => Options[paragraph];
     }
 
     private static TextLayout Lay(TextSource source, float width = float.PositiveInfinity, TextWrapping wrapping = TextWrapping.NoWrap)
@@ -153,5 +157,94 @@ public sealed class RichTextLayoutTests
         Assert.AreEqual(new TextPosition(2), hebrew.HitTest(new Point(-100, 5)));
         Assert.AreEqual(0f, hebrew.CaretRect(new TextPosition(2)).X);
         Assert.AreEqual(2 * Advance, hebrew.CaretRect(new TextPosition(0)).X);
+    }
+
+    private static RichSource FormattedDocument()
+    {
+        var source = new RichSource("ab", "cdef", "aaaa bbbb cccc dddd", "xy", "\u05D0\u05D1", "aaaa bbbb cccc dddd");
+        source.Options[0] = new ParagraphOptions { Alignment = TextAlignment.Center, SpaceAfter = 4 };
+        source.Options[1] = new ParagraphOptions { StartIndent = 24, SpaceBefore = 6 };
+        source.Options[2] = new ParagraphOptions { StartIndent = 10, EndIndent = 6, FirstLineIndent = 14, LineHeight = 20 };
+        source.Options[3] = new ParagraphOptions { Alignment = TextAlignment.End, EndIndent = 6 };
+        source.Options[4] = new ParagraphOptions { Direction = TextDirection.RightToLeft, StartIndent = 12 };
+        source.Options[5] = new ParagraphOptions { Alignment = TextAlignment.Justify, StartIndent = 10, EndIndent = 6, FirstLineIndent = 14 };
+        return source;
+    }
+
+    [TestMethod]
+    public void EachParagraphHasItsOwnAlignmentIndentsSpacingLineHeightAndDirectionInOneLayout()
+    {
+        RichSource source = FormattedDocument();
+        var layout = new TextLayout(source);
+        layout.UseJustification();
+        layout.Layout(Text, new TextLayoutOptions(Font, 14) { MaxWidth = 100, Wrapping = TextWrapping.Wrap });
+        layout.AlignWidth = 100;
+        float Left(int p, int line) => layout.LineLeft(layout.Paragraph(p), layout.Paragraph(p).LineAt(line));
+
+        // Centred, then space below it.
+        Assert.AreEqual(43f, Left(0, 0));
+        Assert.AreEqual(18f, layout.Paragraph(0).Height);
+
+        // Indented 24 px, with space above it that its top takes in and its first line starts below.
+        Assert.AreEqual(18d, layout.ParagraphTop(1));
+        Assert.AreEqual(24f, Left(1, 0));
+        int cdef = source.ParagraphStart(1);
+        Assert.AreEqual(new Rect(24, 24, 0, 14), layout.CaretRect(new TextPosition(cdef)));
+        Assert.AreEqual(new TextPosition(cdef + 1), layout.HitTest(new Point(24 + Advance, 19)), "a click in the space above goes to the first line");
+        Span<Rect> rects = stackalloc Rect[4];
+        Assert.AreEqual(1, layout.GetRangeRects(cdef, cdef + 4, rects));
+        Assert.AreEqual(new Rect(24, 24, 4 * Advance, 14), rects[0]);
+
+        // Broken to 100 - 10 - 6 = 84, the first line to 70; lines 20 px tall.
+        ParagraphLayout indented = layout.Paragraph(2);
+        Assert.AreEqual(2, indented.LineCount);
+        Assert.AreEqual((0, 10), (indented.LineAt(0).Start, indented.LineAt(0).End), "\"aaaa bbbb \" fits 70, \"cccc\" does not");
+        Assert.AreEqual((24f, 10f), (Left(2, 0), Left(2, 1)));
+        Assert.AreEqual((20f, 20f), (indented.LineAt(0).Height, indented.LineAt(1).Height));
+        Assert.AreEqual(38d, layout.ParagraphTop(2));
+
+        // At the end, inside the end indent; right to left from its own direction, so indented from the right.
+        Assert.AreEqual(80f, Left(3, 0));
+        Assert.IsTrue(layout.Paragraph(4).IsRightToLeft);
+        Assert.AreEqual(74f, Left(4, 0));
+
+        // Justified to the first line's narrower width, the last line left alone.
+        ParagraphLayout justified = layout.Paragraph(5);
+        Assert.AreEqual(70f, justified.LineAt(0).Width, 0.01f);
+        Assert.AreEqual(9 * Advance, justified.LineAt(1).Width, 0.01f);
+
+        // A change of the options is a change of the paragraph.
+        source.Options[1] = default;
+        layout.InvalidateParagraph(1);
+        layout.Layout(Text, new TextLayoutOptions(Font, 14) { MaxWidth = 100, Wrapping = TextWrapping.Wrap });
+        Assert.AreEqual(0f, Left(1, 0));
+        Assert.AreEqual(14f, layout.Paragraph(1).Height);
+        Assert.AreEqual(18d + 14 + 40, layout.ParagraphTop(3));
+
+        // Unwrapped, the layout is as wide as its widest paragraph with its indents.
+        TextLayout unwrapped = Lay(FormattedDocument());
+        Assert.AreEqual(14 + (19 * Advance) + 10 + 6, unwrapped.Width);
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new ParagraphOptions { SpaceBefore = -1 });
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new ParagraphOptions { StartIndent = float.NaN });
+        Assert.AreEqual(default, new ParagraphOptions { Alignment = null });
+        Assert.AreNotEqual(default, new ParagraphOptions { Alignment = TextAlignment.Start });
+    }
+
+    [TestMethod]
+    public void ALazilyShapedLayoutFormatsEachParagraphAsAnEagerOne()
+    {
+        var eager = new TextLayout(FormattedDocument());
+        var lazy = new TextLayout(FormattedDocument());
+        lazy.UseLazyShaping();
+        lazy.SetViewRange(0, 1000);
+        var options = new TextLayoutOptions(Font, 14) { MaxWidth = 100, Wrapping = TextWrapping.Wrap };
+        eager.Layout(Text, options);
+        lazy.Layout(Text, options);
+        eager.AlignWidth = lazy.AlignWidth = 100;
+        Assert.AreEqual(eager.TotalHeight, lazy.TotalHeight);
+        for (int p = 0; p < eager.ParagraphCount; p++)
+            Assert.AreEqual(eager.ParagraphTop(p), lazy.ParagraphTop(p), "paragraph " + p);
+        for (int i = 0; i <= eager.Source.TotalLength; i++)
+            Assert.AreEqual(eager.CaretRect(new TextPosition(i)), lazy.CaretRect(new TextPosition(i)), "caret at " + i);
     }
 }

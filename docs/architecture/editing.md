@@ -113,7 +113,8 @@ queries in whole-text indices.
 
 - **Input.** The text is the source's; each paragraph's fonts come from `TextSource.ParagraphStyles` as `StyleSpan`s
   (font, size, feature settings, letter spacing, and the caller's style index, which the layout carries to each
-  `VisualRun`; or an inline object's box, `StyleSpan.InlineObject`, placed by `TryGetObjectRect`), and the rest from `TextLayoutOptions`: the font of text no span covers, the direction
+  `VisualRun`; or an inline object's box, `StyleSpan.InlineObject`, placed by `TryGetObjectRect`), each paragraph's own formatting comes from
+  `TextSource.ParagraphOptions` (alignment, indents, spacing, line height, direction), and the rest from `TextLayoutOptions`: the font of text no span covers, the direction
   (`TextDirection`, and the surface's own for `Auto` and `Inherit`), the width, wrapping, line limit and ellipsis, the
   line height, the tab stops and the pixel grid baselines snap to. Colour is not an input: it is chosen when the text
   is painted, so recolouring (a code editor's tokens) lays nothing out again.

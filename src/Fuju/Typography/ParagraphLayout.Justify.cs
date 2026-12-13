@@ -79,7 +79,7 @@ public sealed partial class ParagraphLayout
                 ref LayoutLine line = ref paragraph._lines[l];
                 if (line.End >= paragraph._length || line.EndsWithLineBreak || line.End != line.ContentEnd || EndsWithEllipsis(paragraph, line))
                     continue; // The paragraph's last line, one a line break ends, or one cut short with an ellipsis.
-                JustifyLine(paragraph, text, ref line, width);
+                JustifyLine(paragraph, text, ref line, paragraph._brokenWith.MaxWidthAt(line.Start));
             }
         }
 

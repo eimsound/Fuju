@@ -20,6 +20,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`LayoutLine`](#layoutline) | One line of a laid-out paragraph (`ParagraphLayout.Lines`): the characters it shows and its metrics. Indices are relative to the paragraph; x is relative to the line's left end (`TextLayout.LineLeft`), y to the paragraph's top. |
 | [`OpticalSizing`](#opticalsizing) | Whether a variable font's optical size follows the text's size: CSS's `font-optical-sizing`. |
 | [`ParagraphLayout`](#paragraphlayout) | One paragraph of a `Typography.TextLayout`, shaped and broken into lines (`TextLayout.Paragraph`): bidirectional levels, runs of one style and level shaped through the text system, lines, their visual runs and glyphs, and the geometry editing needs within the paragraph (caret positions, hit testing, range extents). Indices are relative to the paragraph, x to a line's left end and y to the paragraph's top; the `Typography.TextLayout` gives each paragraph's place. |
+| [`ParagraphOptions`](#paragraphoptions) | A paragraph's own formatting in a `Typography.TextLayout`, over the layout's: alignment, indents, the space above and below it, line height and direction (`TextSource.ParagraphOptions`). The default leaves everything to the layout, so that a rich text editor's paragraphs can be centred, indented as list items and spaced apart in one layout. |
 | [`ShapedGlyph`](#shapedglyph) | One positioned glyph of a shaped line. |
 | [`ShapedLine`](#shapedline) | The result of shaping one line of text. |
 | [`ShapingRun`](#shapingrun) | One run for `ITextSystem.ShapeRun`: a range of a paragraph in one font, size and direction. |
@@ -459,7 +460,7 @@ None that is public or protected.
 - `ReadOnlySpan<LayoutLine> Lines { get; }`: The lines, top to bottom.
 - `bool IsRightToLeft { get; }`: Whether the paragraph's base direction is right to left.
 - `bool IsTruncated { get; }`: Whether `ParagraphLayout.Break` stopped before the end of the text (a line limit) or cut a line with an ellipsis.
-- `float Height { get; }`: The height of all lines.
+- `float Height { get; }`: The height of all lines, with the space above and below the paragraph (`ParagraphOptions.SpaceBefore`, `ParagraphOptions.SpaceAfter`), which the first line's top and the last line's bottom leave.
 - `float Width { get; }`: The width of the widest line, without trailing white space.
 - `int Length { get; }`: The paragraph's length in code units, without its separator.
 - `int LineCount { get; }`: The number of lines.
@@ -473,6 +474,35 @@ None that is public or protected.
 - `int HitTest(int lineIndex, float x)`: The caret stop nearest to an x position on a line: a grapheme boundary, relative to the paragraph. A wrapped line's end does not count the space it broke after, so that a click past it stays on the line.
 - `int LineOf(int index, TextAffinity affinity = TextAffinity.Downstream)`: The line holding a character index: an index where one line ends and the next starts belongs to the next line, unless its affinity is `TextAffinity.Upstream`.
 - `ref readonly LayoutLine LineAt(int index)`: A line.
+
+
+## ParagraphOptions
+
+`readonly struct ParagraphOptions : IEquatable<ParagraphOptions>`
+
+A paragraph's own formatting in a `Typography.TextLayout`, over the layout's: alignment, indents, the space above and below it, line height and direction (`TextSource.ParagraphOptions`). The default leaves everything to the layout, so that a rich text editor's paragraphs can be centred, indented as list items and spaced apart in one layout.
+
+**Properties**
+
+- `TextAlignment? Alignment { get; init; }`: How the paragraph's lines are placed across the width, or null (the default) for `TextLayout.Alignment`.
+- `TextDirection? Direction { get; init; }`: The paragraph's base direction, or null (the default) for the layout's (`TextLayoutOptions.Direction`). One given here also decides which side the indents and the alignment start from.
+- `float EndIndent { get; init; }`: The space between the paragraph's lines and the end edge, in logical pixels.
+- `float FirstLineIndent { get; init; }`: How much further the first line is indented than `ParagraphOptions.StartIndent`, in logical pixels; negative for a hanging indent, whose first line starts before the others.
+- `float LineHeight { get; init; }`: The height of each of the paragraph's lines, in logical pixels, or zero (the default) for the layout's (`TextLayoutOptions.LineHeight`). A line holding a taller inline object still grows to fit it.
+- `float SpaceAfter { get; init; }`: The space below the paragraph's last line, in logical pixels.
+- `float SpaceBefore { get; init; }`: The space above the paragraph's first line, in logical pixels.
+- `float StartIndent { get; init; }`: The space between the start edge and the paragraph's lines, in logical pixels: a list item's level, with its marker drawn in the space (a negative `ParagraphOptions.FirstLineIndent` takes the first line back into it).
+
+**Methods**
+
+- `bool Equals(ParagraphOptions other)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(ParagraphOptions left, ParagraphOptions right)`: Whether two sets of options format a paragraph differently.
+- `static bool operator ==(ParagraphOptions left, ParagraphOptions right)`: Whether two sets of options format a paragraph alike.
 
 
 ## ShapedGlyph
@@ -621,7 +651,7 @@ A text of one or more paragraphs laid out, as the core's text nodes and text box
 - `bool TryMoveByDistance(TextPosition from, float x, double distance, out TextPosition to)`: The caret position a distance above or below the caret, nearest to an x, as page movement moves it (the distance a page's height). False, leaving `to` at `from`, where that falls outside the text.
 - `bool TryMoveToLine(TextPosition from, float x, bool down, out TextPosition to)`: The caret position on the line above or below, nearest to an x: the goal an editor keeps while the caret moves up and down, so that it comes back to its column after a shorter line. False, leaving `to` at `from`, above the first line or below the last, where each convention decides (the Mac goes to the text's start or end, Windows stays).
 - `double ParagraphTop(int index)`: Where a paragraph's first line starts, in double precision; see `TextLayout.TotalHeight`.
-- `float LineLeft(ParagraphLayout paragraph, in LayoutLine line)`: The x of a line's left end after alignment within `TextLayout.AlignWidth`.
+- `float LineLeft(ParagraphLayout paragraph, in LayoutLine line)`: The x of a line's left end after alignment within `TextLayout.AlignWidth`, inside the paragraph's indents (`TextSource.ParagraphOptions`).
 - `int GetRangeRects(int start, int end, Span<Rect> rects, double originY = 0)`: The rectangles that cover a whole-text range, line by line, in layout coordinates: a selection's highlight. A line of both directions gives a rectangle for each stretch of the range on it, left to right. A range that takes a paragraph's separator covers a sliver past the paragraph's end, on its end side, as selections show.
 - `int ParagraphAtY(double y)`: The paragraph whose lines span a y position (clamped to the first and last).
 - `int ParagraphOf(int index)`: The paragraph holding a whole-text index (a separator belongs to the paragraph it ends), among those laid out.
@@ -730,6 +760,7 @@ A text as paragraphs: where the core's layout, text boundaries and caret movemen
 - `abstract int ParagraphStart(int paragraph)`: The index of a paragraph's first character in the whole text.
 - `abstract int SeparatorLength(int paragraph)`: The length of the separator after a paragraph: 0 for the last, 2 for CR LF, else 1.
 - `static bool IsSeparator(char c)`: Whether a character separates paragraphs in plain text, as the core's own sources split it: CR, LF, VT, FF, NEL, LS or PS. A source may keep LS inside a paragraph instead, as a line break.
+- `virtual ParagraphOptions ParagraphOptions(int paragraph)`: A paragraph's own formatting: alignment, indents, the space above and below it, line height and direction, over the layout's; the default (`default`) leaves everything to the layout. Read when the paragraph is laid out; a change is a change of the paragraph (`TextLayout.InvalidateParagraph`).
 - `virtual ReadOnlySpan<StyleSpan> ParagraphStyles(int paragraph)`: A paragraph's style spans (fonts, sizes, features and the caller's style indices), relative to the paragraph, sorted and not overlapping; empty (the default) for the layout's own font throughout. Like `TextSource.ParagraphText`, the span may be over a buffer the source reuses, and is read before the source is asked for another paragraph. A change of a paragraph's styles is a change of the paragraph (`TextLayout.InvalidateParagraph`); a change of colour alone need not be a style at all.
 - `virtual int ParagraphOf(int index)`: The paragraph holding a whole-text index; an index at a separator belongs to the paragraph it ends. The default searches `TextSource.ParagraphStart` by halves; a source with an index of its own answers faster.
 

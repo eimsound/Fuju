@@ -41,10 +41,23 @@ internal struct LineOptions : IEquatable<LineOptions>
     /// </summary>
     public LineJustifier? Justifier;
 
+    /// <summary>How much narrower the first line is than <see cref="MaxWidth"/> (<see cref="ParagraphOptions.FirstLineIndent"/>); negative for wider.</summary>
+    public float FirstLineIndent;
+
+    /// <summary>The space above the first line (<see cref="ParagraphOptions.SpaceBefore"/>), in logical pixels.</summary>
+    public float SpaceBefore;
+
+    /// <summary>The space below the last line (<see cref="ParagraphOptions.SpaceAfter"/>), in logical pixels.</summary>
+    public float SpaceAfter;
+
+    /// <summary>The width a line starting at a character index must fit: the first line's narrowed by its indent.</summary>
+    public readonly float MaxWidthAt(int start) => start == 0 ? Math.Max(0, MaxWidth - FirstLineIndent) : MaxWidth;
+
     public readonly bool Equals(LineOptions other) =>
         MaxWidth.Equals(other.MaxWidth) && Wrapping == other.Wrapping && ReferenceEquals(Breaker, other.Breaker) && MaxLines == other.MaxLines &&
         Ellipsis == other.Ellipsis && MoreFollows == other.MoreFollows && LineHeight.Equals(other.LineHeight) && TabWidth.Equals(other.TabWidth) &&
-        ReferenceEquals(Justifier, other.Justifier) && Scale.Equals(other.Scale);
+        ReferenceEquals(Justifier, other.Justifier) && Scale.Equals(other.Scale) && FirstLineIndent.Equals(other.FirstLineIndent) &&
+        SpaceBefore.Equals(other.SpaceBefore) && SpaceAfter.Equals(other.SpaceAfter);
 
     public override readonly bool Equals(object? obj) => obj is LineOptions other && Equals(other);
 
@@ -124,6 +137,7 @@ public sealed partial class ParagraphLayout
     private static ITextSystem? s_metricsSystem;
 
     private int _length;
+    private float _spaceAfter;
     private byte _level;
     private byte[] _levels = [];
     private float[] _advances = [];
@@ -190,8 +204,14 @@ public sealed partial class ParagraphLayout
     /// <summary>The number of lines.</summary>
     public int LineCount => _lineCount;
 
-    /// <summary>The height of all lines.</summary>
-    public float Height => _lineCount == 0 ? 0 : _lines[_lineCount - 1].Top + _lines[_lineCount - 1].Height;
+    /// <summary>
+    /// The height of all lines, with the space above and below the paragraph (<see cref="ParagraphOptions.SpaceBefore"/>,
+    /// <see cref="ParagraphOptions.SpaceAfter"/>), which the first line's top and the last line's bottom leave.
+    /// </summary>
+    public float Height => _lineCount == 0 ? 0 : _lines[_lineCount - 1].Top + _lines[_lineCount - 1].Height + _spaceAfter;
+
+    /// <summary>The paragraph's own formatting it was last laid out with (<see cref="TextSource.ParagraphOptions"/>), which <see cref="TextLayout.LineLeft"/> places its lines by.</summary>
+    internal ParagraphOptions Options;
 
     /// <summary>The width of the widest line, without trailing white space.</summary>
     public float Width { get; private set; }
@@ -1093,7 +1113,11 @@ public sealed partial class ParagraphLayout
         _brokenWith = options;
         _broken = true;
         _truncated = false;
-        float top = 0;
+
+        // The space above and below the paragraph, on the device pixel grid as the lines' heights are.
+        var spacing = new PixelGrid(options.Scale);
+        _spaceAfter = options.Scale > 0 ? spacing.Round(options.SpaceAfter) : options.SpaceAfter;
+        float top = options.Scale > 0 ? spacing.Round(options.SpaceBefore) : options.SpaceBefore;
         int start = 0;
         Width = 0;
         if (restart > 0)
@@ -1141,7 +1165,7 @@ public sealed partial class ParagraphLayout
             bool broken = end > start && text[end - 1] == LineSeparator;
             bool more = end < _length || broken;
             bool cut = lastAllowed && (more || options.MoreFollows);
-            bool overflows = options.Ellipsis && float.IsFinite(options.MaxWidth) && LogicalWidth(text, start, end, tabWidth, out _) > options.MaxWidth;
+            bool overflows = options.Ellipsis && float.IsFinite(options.MaxWidth) && LogicalWidth(text, start, end, tabWidth, out _) > options.MaxWidthAt(start);
             if ((cut || overflows) && options.Ellipsis)
             {
                 BuildEllipsisLine(textSystem, text, start, end, options, tabWidth, ref top);
@@ -1226,7 +1250,7 @@ public sealed partial class ParagraphLayout
             return reach;
         }
 
-        float max = options.MaxWidth;
+        float max = options.MaxWidthAt(start);
         float x = 0;
         int lastBreak = -1;
         for (int i = start; i < _length; i++)
@@ -1335,7 +1359,7 @@ public sealed partial class ParagraphLayout
         float ellipsisWidth = ShapeEllipsis(textSystem, ellipsis, styleItem, buffer);
 
         // As many whole clusters as fit before the ellipsis.
-        float max = float.IsFinite(options.MaxWidth) ? options.MaxWidth : float.PositiveInfinity;
+        float max = float.IsFinite(options.MaxWidth) ? options.MaxWidthAt(start) : float.PositiveInfinity;
         float x = 0;
         int cut = start;
         int i = start;

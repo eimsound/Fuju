@@ -73,6 +73,12 @@ public sealed class LineDocument : TextSource
 
 - **Indices** are UTF-16 code units from the start of the whole text, separators included.
 - **A paragraph's text** may come from a buffer you reuse: the core reads it before it asks for another paragraph.
+- **Paragraph formatting** comes from `ParagraphOptions(paragraph)`, a `ParagraphOptions` that overrides the
+  layout's settings for that paragraph: alignment, start, end and first-line indents (a list item's level, with its
+  marker drawn in the start indent), space before and after, line height and direction. The indents narrow the width
+  the lines wrap to. The spacing belongs to the paragraph: `ParagraphTop` is the top of the space above it, so carets,
+  hit tests and selections follow without your help. After you change a paragraph's options, call
+  `InvalidateParagraph`.
 - **A line break inside a paragraph**, a rich text editor's Shift+Enter, is U+2028 LINE SEPARATOR kept in the
   paragraph's text. The line ends after it (`LayoutLine.EndsWithLineBreak`), the caret stops before and after it as at
   a paragraph's end and the next one's start, and the paragraph's formatting goes on across it.

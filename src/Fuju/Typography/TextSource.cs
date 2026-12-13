@@ -82,6 +82,14 @@ public abstract class TextSource
     /// <param name="paragraph">The paragraph, from 0 to <see cref="ParagraphCount"/> - 1.</param>
     public virtual ReadOnlySpan<StyleSpan> ParagraphStyles(int paragraph) => default;
 
+    /// <summary>
+    /// A paragraph's own formatting: alignment, indents, the space above and below it, line height and direction, over
+    /// the layout's; the default (<c>default</c>) leaves everything to the layout. Read when the paragraph is laid out;
+    /// a change is a change of the paragraph (<see cref="TextLayout.InvalidateParagraph"/>).
+    /// </summary>
+    /// <param name="paragraph">The paragraph, from 0 to <see cref="ParagraphCount"/> - 1.</param>
+    public virtual ParagraphOptions ParagraphOptions(int paragraph) => default;
+
     /// <summary>The length of the whole text.</summary>
     public int TotalLength
     {
