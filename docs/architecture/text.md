@@ -366,9 +366,9 @@ Per system:
 - **HarfRust** reads named instances and subfamily names from the faces it opens (`FontFace.NamedInstance`,
   `FontFaceInfo`) and asks fontconfig for the style (`FC_STYLE`); outlines come from `hr_font_draw_glyph_or_fail` into
   a path sink whose callbacks catch what the path throws. A synthetic oblique is slanted; a synthetic bold is the
-  outline twice, the second `GlyphRendering.EmboldenFraction` of an em to the right, as it is rasterised: the non-zero
-  rule fills the pair exactly, and a stroke under the fill draws exactly the stroke of their union, but a stroke over
-  the fill shows the edges where the two overlap.
+  outline itself made heavier by `GlyphRendering.EmboldenFraction` of an em (`GlyphOutline.Embolden`, FreeType's
+  `FT_Outline_EmboldenXY`: every point moved out along the bisector of its two edges), the one outline that is
+  rasterised and that a stroke follows, under the fill or over it (`ASyntheticBoldIsTheOutlineItselfMadeHeavier`).
 - **Core Text** matches the style attribute in the family (`FontTable.CreateFamilyStyleFont`) and an application
   face's named instance; outlines are `CTFontCreatePathForGlyph` of the sized font, read with `CGPathApply`, y flipped.
 - **DirectWrite** compares the family's fonts' face names in every language, then their Win32 and typographic
@@ -817,8 +817,8 @@ wrapping it in a public class of its own (`LinuxTextSystem`, `AndroidTextSystem`
   at its instance (`MetricVariations.cs`). Variable faces are set on their `wght` axis, and on `ital` or `slnt` when
   no italic face exists; a description's axes and an optical size that follows the size are set over these (see
   "Font features, variable axes and letter spacing").
-- **Synthetic styles** (`GlyphRendering.cs`), only when the system has no real face: bold by drawing the outline a
-  second time 1/24 em to the right, with the advance grown as much; italic as a 12° slant. Where fontconfig's
+- **Synthetic styles** (`GlyphRendering.cs`), only when the system has no real face: bold by making the outline
+  1/24 em heavier (`GlyphOutline.Embolden`), with the advance grown as much; italic as a 12° slant. Where fontconfig's
   configuration fakes a weight or slant, the face's real style is recovered.
 - **Gamma.** The masks carry DirectWrite's correction for black text at Windows' defaults (gamma 1.8, enhanced
   contrast 1.0), copied from `Fuju.Windows.Typography.GlyphRendering.BuildCorrection`; keep the two in step.

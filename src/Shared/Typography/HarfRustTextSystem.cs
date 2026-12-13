@@ -36,6 +36,8 @@ internal sealed unsafe class HarfRustTextSystem : ITextSystem, IDisposable
     private readonly OutlineSink _sink;
     private ColorGlyphPainter? _colorPainter;
     private readonly nint _drawFuncs;
+    private OutlineBuffer? _outlineBuffer; // Made for the first synthetic bold glyph.
+    private nint _bufferDrawFuncs;
 
     // What AppendGlyphOutline draws with, made on its first call.
     private PathSink? _pathSink;
@@ -222,15 +224,16 @@ internal sealed unsafe class HarfRustTextSystem : ITextSystem, IDisposable
         if (entry.SyntheticItalic)
             transform = transform with { M21 = transform.M11 * GlyphRendering.ObliqueSkew };
         _rasterizer.Begin(transform);
-        _sink.OffsetX = 0;
-        void* data = (void*)GCHandle.ToIntPtr(_sink.Handle);
         nint hrFont = Instance(entry, size).Font;
-        if (HarfRustApi.hr_font_draw_glyph_or_fail(hrFont, glyph, _drawFuncs, data) == 0)
-            return Empty;
         if (entry.SyntheticBold)
         {
-            _sink.OffsetX = face.UnitsPerEm * GlyphRendering.EmboldenFraction;
-            HarfRustApi.hr_font_draw_glyph_or_fail(hrFont, glyph, _drawFuncs, data);
+            if (Emboldened(hrFont, glyph, face) is not { } outline)
+                return Empty;
+            outline.DrawTo(_rasterizer);
+        }
+        else if (HarfRustApi.hr_font_draw_glyph_or_fail(hrFont, glyph, _drawFuncs, (void*)GCHandle.ToIntPtr(_sink.Handle)) == 0)
+        {
+            return Empty;
         }
 
         GlyphBitmap bitmap = _rasterizer.Finish();
@@ -269,20 +272,20 @@ internal sealed unsafe class HarfRustTextSystem : ITextSystem, IDisposable
         // Font units, y up, to the glyph's logical pixels, y down, slanted as RasterizeGlyph slants a synthetic oblique.
         float s = size / face.UnitsPerEm;
         var units = new Matrix3x2(s, 0, entry.SyntheticItalic ? s * GlyphRendering.ObliqueSkew : 0, -s, 0, 0);
+        nint hrFont = Instance(entry, size).Font;
+        if (entry.SyntheticBold)
+        {
+            // The outline RasterizeGlyph fills: emboldened, then mapped.
+            Emboldened(hrFont, glyph, face)?.AppendTo(path, units * transform);
+            return true;
+        }
+
         PathSink sink = _pathSink ??= new PathSink();
         nint funcs = _pathDrawFuncs != 0 ? _pathDrawFuncs : (_pathDrawFuncs = PathSink.CreateDrawFuncs());
-        nint hrFont = Instance(entry, size).Font;
         sink.Begin(path, units * transform);
         try
         {
-            void* data = (void*)GCHandle.ToIntPtr(sink.Handle);
-            if (HarfRustApi.hr_font_draw_glyph_or_fail(hrFont, glyph, funcs, data) != 0 && entry.SyntheticBold)
-            {
-                sink.CloseContour();
-                sink.OffsetX = face.UnitsPerEm * GlyphRendering.EmboldenFraction;
-                HarfRustApi.hr_font_draw_glyph_or_fail(hrFont, glyph, funcs, data);
-            }
-
+            HarfRustApi.hr_font_draw_glyph_or_fail(hrFont, glyph, funcs, (void*)GCHandle.ToIntPtr(sink.Handle));
             sink.End();
         }
         finally
@@ -291,6 +294,23 @@ internal sealed unsafe class HarfRustTextSystem : ITextSystem, IDisposable
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// A glyph's outline in font units, emboldened as a synthetic bold is (<see cref="GlyphRendering.EmboldenFraction"/>
+    /// of an em, across and up), or <see langword="null"/> when the face has no outline for it. The outline is the text
+    /// system's one buffer: use it before asking for another.
+    /// </summary>
+    private GlyphOutline? Emboldened(nint hrFont, ushort glyph, FontFace face)
+    {
+        OutlineBuffer buffer = _outlineBuffer ??= new OutlineBuffer();
+        nint funcs = _bufferDrawFuncs != 0 ? _bufferDrawFuncs : (_bufferDrawFuncs = OutlineBuffer.CreateDrawFuncs());
+        buffer.Outline.Clear();
+        if (HarfRustApi.hr_font_draw_glyph_or_fail(hrFont, glyph, funcs, (void*)GCHandle.ToIntPtr(buffer.Handle)) == 0)
+            return null;
+        float strength = face.UnitsPerEm * GlyphRendering.EmboldenFraction;
+        buffer.Outline.Embolden(strength, strength);
+        return buffer.Outline;
     }
 
     /// <summary>The face behind a font, for tests: its file, index and the settings the font applies.</summary>
@@ -331,6 +351,9 @@ internal sealed unsafe class HarfRustTextSystem : ITextSystem, IDisposable
         if (_pathDrawFuncs != 0)
             HarfRustApi.hr_draw_funcs_destroy(_pathDrawFuncs);
         _pathSink?.Handle.Free();
+        if (_bufferDrawFuncs != 0)
+            HarfRustApi.hr_draw_funcs_destroy(_bufferDrawFuncs);
+        _outlineBuffer?.Handle.Free();
         _colorPainter?.Dispose();
         _sink.Handle.Free();
     }
@@ -950,16 +973,12 @@ internal sealed unsafe class HarfRustTextSystem : ITextSystem, IDisposable
 
         public GCHandle Handle { get; }
 
-        /// <summary>How far to the right, in font units, the outline is drawn: a synthetic bold's second copy.</summary>
-        public float OffsetX;
-
         public void Begin(PathBuilder path, Matrix3x2 transform)
         {
             _path = path;
             _transform = transform;
             _open = false;
             _failure = null;
-            OffsetX = 0;
         }
 
         public void CloseContour()
@@ -997,7 +1016,7 @@ internal sealed unsafe class HarfRustTextSystem : ITextSystem, IDisposable
 
         private static PathSink From(void* data) => Unsafe.As<PathSink>(GCHandle.FromIntPtr((nint)data).Target!);
 
-        private Vector2 Map(float x, float y) => Vector2.Transform(new Vector2(x + OffsetX, y), _transform);
+        private Vector2 Map(float x, float y) => Vector2.Transform(new Vector2(x, y), _transform);
 
         [UnmanagedCallersOnly]
         private static void MoveTo(nint funcs, void* data, void* state, float x, float y, void* user)
@@ -1100,8 +1119,6 @@ internal sealed unsafe class HarfRustTextSystem : ITextSystem, IDisposable
 
         public GCHandle Handle { get; }
 
-        public float OffsetX;
-
         // The callbacks only append to the rasterizer, which guards against bad coordinates itself and can fail only
         // to allocate: unlike the colour painter's (ColorGlyphPainter.Fail) they need no guard against unwinding an
         // exception into HarfRust.
@@ -1123,33 +1140,68 @@ internal sealed unsafe class HarfRustTextSystem : ITextSystem, IDisposable
         private static void MoveTo(nint funcs, void* data, void* state, float x, float y, void* user)
         {
             OutlineSink sink = From(data);
-            sink._rasterizer.MoveTo(x + sink.OffsetX, y);
+            sink._rasterizer.MoveTo(x, y);
         }
 
         [UnmanagedCallersOnly]
         private static void LineTo(nint funcs, void* data, void* state, float x, float y, void* user)
         {
             OutlineSink sink = From(data);
-            sink._rasterizer.LineTo(x + sink.OffsetX, y);
+            sink._rasterizer.LineTo(x, y);
         }
 
         [UnmanagedCallersOnly]
         private static void QuadTo(nint funcs, void* data, void* state, float cx, float cy, float x, float y, void* user)
         {
-            OutlineSink sink = From(data);
-            float d = sink.OffsetX;
-            sink._rasterizer.QuadTo(cx + d, cy, x + d, y);
+            From(data)._rasterizer.QuadTo(cx, cy, x, y);
         }
 
         [UnmanagedCallersOnly]
         private static void CubicTo(nint funcs, void* data, void* state, float c1x, float c1y, float c2x, float c2y, float x, float y, void* user)
         {
-            OutlineSink sink = From(data);
-            float d = sink.OffsetX;
-            sink._rasterizer.CubicTo(c1x + d, c1y, c2x + d, c2y, x + d, y);
+            From(data)._rasterizer.CubicTo(c1x, c1y, c2x, c2y, x, y);
         }
 
         [UnmanagedCallersOnly]
         private static void ClosePath(nint funcs, void* data, void* state, void* user) => From(data)._rasterizer.Close();
+    }
+
+    /// <summary>Receives HarfRust's outline in font units into a <see cref="GlyphOutline"/>, to be emboldened.</summary>
+    private sealed class OutlineBuffer
+    {
+        public OutlineBuffer() => Handle = GCHandle.Alloc(this);
+
+        public GCHandle Handle { get; }
+
+        public GlyphOutline Outline { get; } = new();
+
+        // The callbacks only append to arrays, which can fail only to allocate: they need no guard against unwinding
+        // an exception into HarfRust.
+        public static nint CreateDrawFuncs()
+        {
+            nint funcs = HarfRustApi.hr_draw_funcs_create();
+            HarfRustApi.hr_draw_funcs_set_move_to_func(funcs, &MoveTo, null, 0);
+            HarfRustApi.hr_draw_funcs_set_line_to_func(funcs, &LineTo, null, 0);
+            HarfRustApi.hr_draw_funcs_set_quadratic_to_func(funcs, &QuadTo, null, 0);
+            HarfRustApi.hr_draw_funcs_set_cubic_to_func(funcs, &CubicTo, null, 0);
+            HarfRustApi.hr_draw_funcs_make_immutable(funcs);
+            return funcs;
+        }
+
+        private static GlyphOutline From(void* data) => Unsafe.As<OutlineBuffer>(GCHandle.FromIntPtr((nint)data).Target!).Outline;
+
+        [UnmanagedCallersOnly]
+        private static void MoveTo(nint funcs, void* data, void* state, float x, float y, void* user) => From(data).MoveTo(x, y);
+
+        [UnmanagedCallersOnly]
+        private static void LineTo(nint funcs, void* data, void* state, float x, float y, void* user) => From(data).LineTo(x, y);
+
+        [UnmanagedCallersOnly]
+        private static void QuadTo(nint funcs, void* data, void* state, float cx, float cy, float x, float y, void* user) =>
+            From(data).QuadTo(cx, cy, x, y);
+
+        [UnmanagedCallersOnly]
+        private static void CubicTo(nint funcs, void* data, void* state, float c1x, float c1y, float c2x, float c2y, float x, float y, void* user) =>
+            From(data).CubicTo(c1x, c1y, c2x, c2y, x, y);
     }
 }

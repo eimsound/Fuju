@@ -456,9 +456,8 @@ public interface ITextSystem
     /// on the baseline at (0, 0), mapped by <paramref name="transform"/> before it is appended; to place a shaped glyph,
     /// translate by the run's baseline origin plus <see cref="ShapedGlyph.X"/> and <see cref="ShapedGlyph.Y"/>. It is the
     /// face the glyph is drawn from at that size (a variable face at the optical size the size gives) with what the
-    /// system synthesises: a synthetic oblique is slanted, and a synthetic bold is emboldened as the system draws it
-    /// (on the systems that embolden by drawing the outline a second time to the right, two outlines that the non-zero
-    /// rule unites). Every contour is closed. Nothing is hinted.
+    /// system synthesises: a synthetic oblique is slanted, and a synthetic bold is emboldened as the system draws it:
+    /// the outline itself made heavier, with as many contours as the glyph has. Every contour is closed. Nothing is hinted.
     /// </para>
     /// <para>
     /// A glyph without ink (a space) appends nothing and returns <see langword="true"/>. A glyph that has no outline

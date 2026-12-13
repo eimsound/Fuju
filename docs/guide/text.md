@@ -326,8 +326,7 @@ public sealed class ShapedTitle(string text, string family, string style) : Node
 
 - Outlines are in logical pixels at the size asked for, y down from the baseline, from the face the text system draws
   the glyph with (a variable font at its axes and optical size) and with what it synthesises: a synthetic oblique is
-  slanted and a synthetic bold emboldened. On Linux, Android and the web a synthetic bold is the outline drawn twice,
-  a little apart, which fills exactly but shows where the two overlap when it is stroked over its fill.
+  slanted and a synthetic bold emboldened.
 - Kerning, alignment and spacing come from the layout as for any text: `FontFeatures.NoKerning`, `TextLayout.Alignment`,
   `.LetterSpacing(...)` (a tracking in ems, as a vector animation's is in thousandths of one). A tracking per letter,
   as above, moves each glyph by its own amount.
