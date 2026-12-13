@@ -14,8 +14,6 @@
     <PublishAot>true</PublishAot>
     <InvariantGlobalization>true</InvariantGlobalization>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
-    <!-- No background GC: it retires the thread's allocation buffer and the allocation tests would count its rest. -->
-    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <!-- Fuju's native library, for SVG and, through NativeImageDecoder, the image decoders the tests decode with: on
          macOS its "images" variant, which adds the decoders the Linux library has (see tests/Fuju.Native.Tests). -->
     <FujuNativeRequired>true</FujuNativeRequired>
