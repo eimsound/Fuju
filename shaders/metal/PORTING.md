@@ -192,19 +192,75 @@ shrunk, recreated empty on a reset. Once a scene has a path the coverage texture
 
 # Transforms in clip entries
 
-`ClipRect` is 48 bytes: `bounds` @0, `corner_radii` @16, and `transform` @32 (scale, offset x, offset y, reserved).
-The clip's bounds and radii are in the target's pixels; the primitives that reference the entry are in their own
-coordinates, mapped to the target by `target = scale · p + offset` (the identity outside a transformed subtree; a
-composite always references an identity entry). Each stage maps a primitive as it loads it (`map_quad`, `map_shadow`,
-`map_underline`, `map_poly_sprite`, and the bounds of a mono sprite): bounds mapped, and every length scaled (radii,
-border widths, a shadow's sigma, an underline's thickness, amplitude and wavelength). For a uniform scale this shades
-exactly as the primitive would in its own coordinates with its anti-aliasing widths scaled, so nothing else in the
-shading changes. A fragment stage that reads the primitive again maps it again, through the entry whose index a flat
-varying carries when its transform is not the identity (`transform_clip`, 0 otherwise). A mono sprite whose transform
-is not a translation by whole pixels (`keeps_texels`) is filtered: four texel reads at the position clamped to the
-centres of the source's edge texels (`sample_mask`), so no atlas neighbour is read with any weight; otherwise it is read
-texel for texel. The software renderer does the same (`SoftwareRenderer.Mapped`, `TextureEntry.Sample1`).
-The `LayoutTests` of Metal, Direct3D 11 and wgpu check the struct.
+`ClipRect` is 128 bytes:
+
+| Offset | Member | Meaning |
+|---:|---|---|
+| 0 | `bounds` f4 | A box in the target's pixels holding everything the entry lets through (with the entries it chains to). The vertex stages clamp to it; culling and damage use it. |
+| 16 | `corner_radii` f4 | The radii of `shape`. |
+| 32 | `transform` f4 | m11, m12, m21, m22 of the map from the coordinates of the primitives that reference the entry to the target's: `target = (m11 x + m21 y, m12 x + m22 y) + offset`. |
+| 48 | `transform_offset` f4 | offset x, offset y, two reserved floats. |
+| 64 | `shape` f4 | The clip's rounded rectangle (x, y, width, height) in its own frame. |
+| 80 | `frame` f4 | m11, m12, m21, m22 of the map from the target to the shape's frame (the identity when the shape is in the target's pixels). |
+| 96 | `frame_offset` f4 | offset x, offset y, two reserved floats. |
+| 112 | `outer` u32 | Another entry whose shape applies too (and its `outer`, at most `ClipRect.MaxChain` = 4 entries in all), or 0. |
+| 116 | 3 × u32 | Reserved. |
+
+The core writes entry 0 as the identity with no shape, normalises a zero `transform` or `frame` to the identity and an
+empty `shape` to `bounds`, and never chains to entry 0. A composite always references an entry whose transform is the
+identity.
+
+## Coverage of an entry
+
+`needs_shape(clip)`: `outer != 0`, any radius non-zero, or a `frame` that is not the identity. Only then does a fragment
+stage multiply in `clip_coverage(point, clips, index)`: for the entry and each entry it chains to (a loop of at most
+four, stopping at index 0 or one out of range), the coverage of its shape at the target point. A shape whose frame is
+the identity is shaded as before (`saturate(0.5 - rounded_rect_sdf(point, shape, radii))`); one in its own frame at
+the point mapped by `frame`, with `edge_coverage` (below) and `frame` as the inverse map. An entry whose frame is the
+identity and that chains to nothing is the old rounded clip exactly.
+
+## Two ways of drawing a primitive
+
+`is_scale_translate(clip)`: `m12 = m21 = 0`, `m11 = m22 > 0`. Under such a transform nothing changes from before: the
+stage maps the primitive (`map_quad` and the others, with `scale_offset(clip)` = (m11, offset x, offset y, 0)) and
+shades it in the target's pixels, with every length scaled; `transform_clip` is 0 when that map is the identity.
+
+Under any other transform (`general`), the vertex stage:
+
+- draws the primitive's rectangle grown by one target pixel in each direction, measured in the primitive's own
+  coordinates (`local_margin(inverse_linear(transform))`: the lengths of the inverse's rows), its corners mapped one by
+  one with `map_point` and not clamped to `bounds` (a shadow grows its reach by the same margin instead of 1);
+- passes the point in the primitive's own coordinates as a varying (`local`; exact, since the map is affine) and a flat
+  `general` flag (the clip index for mono sprites, 1 elsewhere, with `transform_clip` set to the entry).
+
+The fragment stage then discards what lies outside the entry's `bounds` (`in_box`), and shades at `local` with every
+length divided by `w = antialias_width(inverse, n)` = |inverse^T n|, where n is the normal of the nearest feature of the
+primitive's own rounded rectangle (`rounded_rect_normal`): the number of the primitive's units that one target pixel
+spans across that edge. A distance divided by it is in target pixels, exact for a straight edge under any affine map,
+so the shading functions (`shade_quad`, `blurred_rounded_rect`, the underline's wave) are reused unchanged:
+
+| Stage | Under a general transform |
+|---|---|
+| quad | `bounds`, `corner_radii`, `border_widths` and the point divided by `w`, then `shade_quad`. |
+| mono sprite | Filtered sample at the texel interpolated from `local` (as for a scaled sprite), times `edge_coverage(local, bounds, 0, inverse)`. |
+| poly sprite | Sampled at the interpolated texel (no `map_poly_sprite`), times `edge_coverage(local, bounds, corner_radii, inverse)`. |
+| shadow | `bounds`, `corner_radii`, `shape_bounds`, `shape_radii`, `sigma` and the point divided by `w` (the normal of `bounds`). |
+| underline | `bounds`, `thickness`, `amplitude`, `wavelength` and the point divided by `w`, and the coverage of `bounds` multiplied in, since the quad is no longer on the pixel grid. |
+| path | The cover quad is `map_bounds(clip, bounds)`, the box of the mapped rectangle; the triangles are already in the target's pixels. |
+| composite | Unchanged; only `needs_shape` and the chain. |
+
+`edge_coverage(local, bounds, radii, inverse)` is `saturate(0.5 - rounded_rect_sdf(local, bounds, radii) / w)`. The
+clip's coverage (`clip_coverage`) is always taken at the target point (`window_point`), never at `local`.
+
+`shade_quad`'s early exit for points well inside requires `corner_to_point` to be at least half a pixel inside too
+(`corner_to_point.x <= -0.5 && corner_to_point.y <= -0.5`), so that a borderless quad's edge is anti-aliased on both
+sides; quads on the pixel grid shade as before.
+
+The `LayoutTests` of Metal, Direct3D 11 and wgpu check the struct. `tests/Shared/Rendering/TransformChecks.cs` holds the
+read-back checks every renderer's suite runs on its own renderer: quarter turns, mirrors and a transposition of a
+bordered rounded quad, a mask, an image and a line drawn exactly as the same geometry transformed on the CPU, turned,
+skewed and unevenly scaled rounded quads within 0.1 of their geometry's coverage, and clips in two frames chained. The
+software renderer does the same in C# (`SoftwareRenderer.Transformed.cs`, `Shading.ClipChainCoverage`).
 
 # Transparent surfaces (popups, transparent windows, materials)
 
