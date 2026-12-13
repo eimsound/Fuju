@@ -245,30 +245,31 @@ AccessKit numbering.
 Two of AccessKit's mappings are wrong, and Fuju's native library patches both (`native/patches/README.md`): on macOS a
 heading's role was the string `Heading` rather than `AXHeading`, and on Windows a mark's ARIA role `marker` rather than
 `mark`; the table gives the patched roles. Android and iOS distinguish few roles: most document, landmark and graphics
-roles reach them as plain views, and neither adapter reads a role description: for those roles the writer puts the role
-description after the name (see below).
+roles reach them as plain views, and neither adapter reads a role description, so only the name and the value carry
+the meaning there.
 
 ## What reaches each system
 
 What each part of the model reaches, by system, with AccessKit's adapters at the versions above. "Name" means the
-adapter folds the relation into the element's name; "—" means the adapter drops it. "Description" and "label" in
-italics are Fuju's own doing: `AccessKitWriter` sends every part in its own property, for the adapters that read it now
-or will, and also says in words, in the user's language (`ControlStrings`), what the system it runs on reads in no other
-form. It folds nothing a system already receives as a property (the current item and the sort on Windows), so nothing
-is said twice.
+adapter folds the relation into the element's name; "—" means the adapter drops it. *Description* in italics is
+Fuju's own doing: `AccessKitWriter` sends every part in its own property, for the adapters that read it now or will,
+and also says in the description, in words in the user's language (`ControlStrings`), what no adapter on that system
+reads as a property. It adds nothing a system already receives as a property (the current item and the sort on
+Windows), so nothing is said twice, and it changes only the description, never the name or the value. Android's
+adapter reads no description, so none of it reaches Android.
 
 | Part of the model | Web | Windows | macOS | Linux (AT-SPI) | Android | iOS |
 |---|---|---|---|---|---|---|
-| Role, name, states toggled, selected, expanded, disabled | yes | yes | yes | yes | yes | yes |
+| Role, name, states toggled, selected, expanded, disabled | yes | yes | yes | yes | yes; a check box's or switch's change of state is not announced (#861) | yes |
 | Value | yes | yes | yes | a number (a range's), and a text field's text; no other text | yes, as the view's text | yes |
-| Description | `aria-description` | yes | yes | yes | *label* | yes |
-| Role description | `aria-roledescription` | yes | yes | yes | *label*, for a plain view | *label*, for a plain view |
+| Description | `aria-description` | yes | yes | yes | — | yes |
+| Role description | `aria-roledescription` | yes | yes | yes | — | — |
 | Labelled by | `aria-labelledby` | name (#882) | name | name (#882) | name | name |
-| Described by | `aria-describedby` | *description* (#882) | *description* | *description* (#882) | *label* | *description* |
-| Invalid, error message | `aria-invalid`, `aria-errormessage` | *description* | *description* | *description* (#858) | *label* | *description* |
-| State description | `aria-description` | *description* | *description* | *description* | *label* (#861) | *description* |
-| Current item | `aria-current` | ARIA properties | *description* | *description* (#865) | *label* | *description* |
-| Sort direction | `aria-sort` | ARIA properties | *description* | *description* | *label* | *description* |
+| Described by | `aria-describedby` | *description* (#882) | *description* | *description* (#882) | — | *description* |
+| Invalid, error message | `aria-invalid`, `aria-errormessage` | *description* | *description* | *description* (#858) | — | *description* |
+| State description | `aria-description` | *description* | *description* | *description* | — | *description* |
+| Current item | `aria-current` | ARIA properties | *description* | *description* (#865) | — | *description* |
+| Sort direction | `aria-sort` | ARIA properties | *description* | *description* | — | *description* |
 | Controls | `aria-controls` | ControllerFor | linked elements | `ControllerFor` relation | — | — |
 | Details, flows to | `aria-details`, `aria-flowto` | — | — | — | — | — |
 | Active descendant | `aria-activedescendant` | effective focus | effective focus | effective focus | effective focus | effective focus |
@@ -292,18 +293,14 @@ indices on every adapter, #882 the label and description relations themselves on
 arrives, the link to the element does not), and #10, #29 and #31 tables (computed table information, and UI
 Automation's table and grid patterns).
 
-How the writer folds, in order: an invalid element's error message, or "Invalid entry" when it names none; then its
-state description; then its description, or the text of what describes it; then, except on Windows, what is current
-("Current page") and how a header sorts ("Sorted ascending"); joined with ", ". An error message that is also the
-description is said once. The state description follows the web page's mirror: a range's is its value's text when it
-has no other (except on Linux, where AT-SPI reads a range's value as a number only), and a toggled element's is not
-said, the toggled state says it (a switch's "On", or a toggle switch's own "Dark"). A description that repeats the name
-is dropped, as everywhere. On Android all of it follows the name in the label, after the role description of a role
-Android shows as a plain view, and a text's (a label's) value, since Android says that in place of its name; on iOS the
-role description of such a role follows the name. A labelled element whose label changes is sent again, as the name it
-carries there is the label's text. A role either system names itself (a button, a switch, a slider) keeps
-its name alone, so the role is not said twice. The folded text is spoken as part of the description or the name: a
-screen reader cannot skip or query it as a state, and on Android it is read with the name every time.
+How the writer adds to the description, in order: an invalid element's error message, or "Invalid entry" when it
+names none; then its state description; then its description, or the text of what describes it; then, except on
+Windows, what is current ("Current page") and how a header sorts ("Sorted ascending"); joined with ", ". An error
+message that is also the description is said once, and a description that repeats the name is dropped, as everywhere.
+The state description follows the web page's mirror: a toggled element's is not said, since the toggled state says it
+(a switch's "On", or a toggle switch's own "Dark"). What is added is heard as part of the description: a screen reader
+cannot query it as a state. Fuju does not fold into the name (where Android would hear it) or the value: voice control
+and switch access match the name, and a longer one would be heard on every visit.
 
 ### What a control can count on
 
@@ -312,12 +309,11 @@ Setting something in the model does not make every system say it. For someone wr
 - **Everywhere:** the role (as each system distinguishes it, see the table of roles), the name, the value, the states
   toggled, selected, expanded and disabled, the active descendant, live regions, text runs and items. These carry a
   control on their own: a control must be usable with them alone.
-- **Everywhere, as words:** the description and the text of a described-by relation, the state description, the
-  invalid state and its error message, the current item and a header's sort direction (on Windows these last two as
-  states), and the role description (on Android and iOS only for a role they show as a plain view). Each is sent as a
-  property too.
-- **On some systems:** controls (Windows, macOS, Linux), heading and tree levels (Windows), the position and size of a
-  set (Windows, Linux).
+- **Everywhere but Android:** the description and the text of a described-by relation, and, in words in the
+  description, the state description, the invalid state and its error message, the current item and a header's sort
+  direction (on Windows these last two as states). On Android, put what matters in the name or the value.
+- **On some systems:** the role description (not Android or iOS), controls (Windows, macOS, Linux), heading and tree
+  levels (Windows), the position and size of a set (Windows, Linux).
 - **Only the web page's mirror and Fuju.Testing:** custom actions, details, flows to, and a table's or grid's counts,
   row and column indices and spans. A custom action must also be reachable another way (a keyboard shortcut, a context
   menu, a button), and a table must make sense read row by row: a screen reader can't move by row or column or say
@@ -327,11 +323,12 @@ Setting something in the model does not make every system say it. For someone wr
 These are limits of AccessKit's released adapters (the version is pinned in `native/fetch.sh`), not of the systems,
 most of which have a place for each. Fuju does not patch the adapters to add what they lack and does not ask
 AccessKit for it: a cell of the table closes when a released AccessKit says it and Fuju moves to that version, and the
-writer then stops folding it on that system, with no change to an application. Three things can't be said in words:
-custom actions (a screen reader has to be able to perform them, not hear them), moving through a table by row and
-column, and the relations other than "controls" (a screen reader has to move to the target). What Fuju can do with what
-AccessKit releases, it does in its own code: the folded words above, and lines longer than a run can hold (see "Text a
-node draws itself"). The only patches to the adapters (`native/patches/README.md`) fix two wrong role names.
+writer then stops adding it in words on that system, with no change to an application. Three things can't be said in
+words: custom actions (a screen reader has to be able to perform them, not hear them), moving through a table by row
+and column, and the relations other than "controls" (a screen reader has to move to the target). What Fuju can do with
+what AccessKit releases, it does in its own code: the words added to the description, and lines longer than a run can
+hold (see "Text a node draws itself"). The only patches to the adapters (`native/patches/README.md`) fix two wrong role
+names. The guide lists the same gaps for application writers, as known issues.
 
 ## What the model does not say yet
 

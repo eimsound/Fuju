@@ -88,24 +88,50 @@ button "Save"; pressing the button through the screen reader runs the same click
   part of its name; the systems' adapters do not pass a state description on, so a screen reader says the switch's
   own on or off (or checked) state, not custom `onContent` and `offContent` text.
 
-AccessKit's adapters for macOS, Windows and Linux leave some of this out, so a screen reader there does not get it:
-
-- On macOS a scroll view has no role VoiceOver names, and a table's or calendar's rows and cells carry no selected
-  state (VoiceOver finds the selection in a list box, not in a grid).
-- On Windows every grid cell offers selection to Narrator, even in a table that selects nothing.
-- No adapter passes on custom actions or the "show context menu" action: a context menu is opened with the menu key or
-  `Shift`+`F10`. The web page's mirror offers custom actions, as a button each, but not "show context menu".
-- Details, flows to, other relations than "controls", and a table's counts and positions reach only the web page's
-  mirror and tests. What the adapters read in no property of their own Fuju says in words, in the user's language
-  (`ControlStrings`): a state description, an error message (or "Invalid entry"), the current item ("Current page")
-  and a column's sort direction ("Sorted ascending") are read after the description, except the current item and the
-  sort on Windows, which receives them as states. Android reads no description and neither Android nor iOS a role
-  description: there they follow the name.
-  [What a control can count on](../architecture/accessibility.md#what-a-control-can-count-on) lists all of it.
+What does not reach every screen reader is listed under [Known issues](#known-issues) below.
 
 The tree is built only when an assistive technology first asks for it (or a test reads it); until then it costs a null
 check per change. On the web it is built when the window opens, as the page's mirror needs it. Once built, it follows the same invalidation as layout and painting, and only changed elements are
 sent to the system.
+
+### Known issues
+
+Fuju reaches the screen readers of Windows, macOS, Linux, Android and iOS through AccessKit's released adapters
+(the version is pinned in `native/fetch.sh`). Some of what an application describes does not get through them yet: a
+screen reader there does not say it. Every control stays usable, since the role, the name, the value, the states
+(toggled, selected, expanded, disabled), focus, live regions and text reach every system; what is missing is extra
+information some users rely on. The web page's mirror and Fuju.Testing get all of it. The numbers are AccessKit's
+issues (`https://github.com/AccessKit/accesskit/issues/<number>`); when a released AccessKit fixes one, Fuju moves
+to that version, with no change to an application.
+
+| What | Not heard on | Upstream issue |
+|---|---|---|
+| The description, and with it the text of a described-by relation, an error message, the state description, the current item and the sort direction | Android (its adapter reads no description) | — |
+| The role description (`.RoleDescription`, a toggle switch's "toggle switch") | Android, iOS | — |
+| The invalid state as a state (Fuju says "Invalid entry", or the error message, in the description instead) | every system | #858 |
+| The current item as a state (Fuju says "Current page" and the like in the description instead) | macOS, Linux, iOS (Windows receives it); Android | #865 |
+| The sort direction as a state (Fuju says "Sorted ascending" in the description instead) | macOS, Linux, iOS (Windows receives it); Android | — |
+| The label and description relations themselves (their text arrives, the link to the element does not) | Windows, Linux | #882 |
+| Details, flows to | every system | — |
+| Controls | Android, iOS | — |
+| Custom actions (`.AccessibleAction`) | every system | #846 |
+| Moving through a table or grid by row and column, and its counts and a cell's position | every system | #10, #29, #31, #871 |
+| Heading and tree levels | macOS, Linux, Android, iOS | — |
+| The position and size of a set ("3 of 5") | macOS, Android, iOS | — |
+| The keyboard shortcut (`.KeyboardShortcut`) | every system | — |
+| A check box's or switch's change of state, announced as it happens | Android | #861 |
+| The "show context menu" action: open a context menu with the menu key or `Shift`+`F10` | every system | — |
+
+And two that are not missing information but get it slightly wrong:
+
+- On macOS a scroll view has no role VoiceOver names, and a table's or calendar's rows and cells carry no selected
+  state (VoiceOver finds the selection in a list box, not in a grid).
+- On Windows every grid cell offers selection to Narrator, even in a table that selects nothing.
+
+So that every user can use a control: offer a custom action another way too (a keyboard shortcut, a context menu, a
+button); make a table make sense read row by row; and on Android put what matters in the name or the value, not the
+description. The architecture's [What reaches each system](../architecture/accessibility.md#what-reaches-each-system)
+gives the whole table and the sources.
 
 ### Turning it off
 
