@@ -331,6 +331,26 @@ public partial class TestWindow : IPlatformWindow
         Up(point);
     }
 
+    /// <summary>
+    /// A finger lands at a point. Each finger down at the same time has its own <paramref name="id"/>, kept until it lifts;
+    /// <paramref name="tapCount"/> is its place in a series of taps, as the platform counts them (2 for the second tap of a
+    /// double tap).
+    /// </summary>
+    public void TouchDown(Point point, uint id = 1, int tapCount = 1) =>
+        Pointer(new PointerEvent(PointerEventKind.Down, point, PointerButton.Primary) { ClickCount = tapCount, PointerType = PointerType.Touch, PointerId = id });
+
+    /// <summary>A finger that is down moves to a point.</summary>
+    public void TouchMove(Point point, uint id = 1) =>
+        Pointer(new PointerEvent(PointerEventKind.Move, point, PointerButton.None) { PointerType = PointerType.Touch, PointerId = id });
+
+    /// <summary>A finger lifts at a point.</summary>
+    public void TouchUp(Point point, uint id = 1, int tapCount = 1) =>
+        Pointer(new PointerEvent(PointerEventKind.Up, point, PointerButton.Primary) { ClickCount = tapCount, PointerType = PointerType.Touch, PointerId = id });
+
+    /// <summary>The system takes a finger away (it became a system gesture): what it began ends without a tap.</summary>
+    public void TouchCancel(Point point, uint id = 1) =>
+        Pointer(new PointerEvent(PointerEventKind.Cancel, point, PointerButton.Primary) { PointerType = PointerType.Touch, PointerId = id });
+
     /// <summary>Delivers a scroll (wheel or touchpad) event.</summary>
     public void Scroll(in ScrollEvent scrollEvent) => Events.OnScroll(scrollEvent);
 

@@ -86,6 +86,21 @@ public sealed partial class UITest
     /// <summary>Moves the pointer over the node with a test identifier, as <see cref="Hover(Node)"/> does.</summary>
     public void Hover(string testId) => Hover(FindByTestId(testId));
 
+    /// <summary>Taps the node with a test identifier with a finger, as <see cref="Tap(Node)"/> does.</summary>
+    public void Tap(string testId) => Tap(FindByTestId(testId));
+
+    /// <summary>Double-taps the node with a test identifier, as <see cref="DoubleTap(Node)"/> does.</summary>
+    public void DoubleTap(string testId) => DoubleTap(FindByTestId(testId));
+
+    /// <summary>Presses and holds the node with a test identifier with a finger, as <see cref="LongPress(Node)"/> does.</summary>
+    public void LongPress(string testId) => LongPress(FindByTestId(testId));
+
+    /// <summary>Swipes a finger from the node with a test identifier, as <see cref="Swipe(Node, float, float, int)"/> does.</summary>
+    public void Swipe(string testId, float deltaX, float deltaY) => Swipe(FindByTestId(testId), deltaX, deltaY);
+
+    /// <summary>Pinches over the node with a test identifier, as <see cref="Pinch(Node, float, float, int)"/> does.</summary>
+    public void Pinch(string testId, float scale) => Pinch(FindByTestId(testId), scale);
+
     /// <summary>Moves focus to the node with a test identifier, as <see cref="Focus(Node)"/> does.</summary>
     /// <returns>Whether the node took focus.</returns>
     public bool Focus(string testId) => Focus(FindByTestId(testId));
