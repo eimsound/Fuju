@@ -232,28 +232,8 @@ internal sealed class RecordingDrop : IDropEvents
 
     public DragEffects DragOver(Point position, DragEffects allowed, KeyModifiers modifiers)
     {
-        if (_measured is { } measured)
-        {
-            // Nothing that allocates here: the bytes allocated on this thread between two moves are the platform's.
-            if (Overs < measured.Length)
-                measured[Overs] = GC.GetAllocatedBytesForCurrentThread();
-            Overs++;
-            return Effect;
-        }
         Record("over", position, allowed, modifiers);
         return Effect;
-    }
-
-    private long[]? _measured;
-
-    /// <summary>The moves counted since <see cref="Measure"/>.</summary>
-    public int Overs { get; private set; }
-
-    /// <summary>From now on, moves only record the bytes this thread had allocated when they arrived, up to <paramref name="count"/>.</summary>
-    public long[] Measure(int count)
-    {
-        Overs = 0;
-        return _measured = new long[count];
     }
 
     public void DragLeave()

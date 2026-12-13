@@ -1,4 +1,5 @@
 using Fuju.Graphics;
+using Fuju.Testing;
 using Fuju.Windows.Direct3D;
 using Fuju.Windows.Tests.Support;
 
@@ -98,12 +99,6 @@ public sealed class D3D11PathClipTests
             scene.Add(Prim.Quad(0, 0, 64, 64, Color.Rgb(255, 0, 0))));
         scene.Finish();
 
-        for (int i = 0; i < 4; i++)
-            renderer.RenderToPixels(scene, new PixelSize(64, 64), Color.Black, pixels);
-
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 20; i++)
-            renderer.RenderToPixels(scene, new PixelSize(64, 64), Color.Black, pixels);
-        Assert.AreEqual(0L, GC.GetAllocatedBytesForCurrentThread() - before);
+        Allocations.AssertNone(20, _ => renderer.RenderToPixels(scene, new PixelSize(64, 64), Color.Black, pixels), "masked frames");
     }
 }

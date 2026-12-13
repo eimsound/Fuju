@@ -3,8 +3,6 @@
   <PropertyGroup>
     <!-- Tests must be able to run inside a Native AOT executable, the form that actually ships. -->
     <PublishAot>true</PublishAot>
-    <!-- No background GC: it makes GC.GetAllocatedBytesForCurrentThread count the rest of a retired allocation buffer (see tests/Fuju.Tests/Fuju.Tests.csproj). -->
-    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <!-- The samples' [Main] would generate a second entry point. -->
     <FujuGenerateEntryPoint>false</FujuGenerateEntryPoint>
@@ -15,6 +13,8 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Fuju.Linux/Fuju.Linux.csproj" />
     <ProjectReference Include="../../src/Fuju.Fluent/Fuju.Fluent.csproj" />
+    <!-- Allocations, which the allocation tests measure with. -->
+    <ProjectReference Include="../../src/Fuju.Testing/Fuju.Testing.csproj" />
     <!-- The end-to-end tests run the counter shared with the other platforms' suites. -->
     <Compile Include="../Shared/Counter/Counter.cs" Link="EndToEnd/Counter.cs" />
     <Compile Include="../Shared/TestFonts/*.cs" Link="TestFonts/%(Filename)%(Extension)" />

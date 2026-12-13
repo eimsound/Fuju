@@ -2,6 +2,7 @@ using System.Numerics;
 using Fuju.Graphics;
 using Fuju.Linux.Tests.Support;
 using Fuju.Wgpu;
+using Allocations = Fuju.Testing.Allocations;
 
 namespace Fuju.Linux.Tests.Wgpu;
 
@@ -121,12 +122,6 @@ public sealed class WgpuPathClipTests
             steady.Add(Prim.Quad(0, 0, 64, 64, Color.Rgb(255, 0, 0))));
         steady.Finish();
 
-        for (int i = 0; i < 4; i++)
-            renderer.RenderToPixels(steady, new PixelSize(64, 64), Color.Black, pixels);
-
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 20; i++)
-            renderer.RenderToPixels(steady, new PixelSize(64, 64), Color.Black, pixels);
-        Assert.AreEqual(0L, GC.GetAllocatedBytesForCurrentThread() - before);
+        Allocations.AssertNone(20, _ => renderer.RenderToPixels(steady, new PixelSize(64, 64), Color.Black, pixels), "masked frames");
     }
 }

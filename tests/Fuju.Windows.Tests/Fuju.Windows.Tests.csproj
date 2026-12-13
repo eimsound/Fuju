@@ -3,15 +3,13 @@
   <PropertyGroup>
     <!-- Tests must be able to run inside a Native AOT executable, the form that actually ships. -->
     <PublishAot>true</PublishAot>
-    <!-- No background GC: it makes GC.GetAllocatedBytesForCurrentThread count the rest of a retired allocation buffer (see tests/Fuju.Tests/Fuju.Tests.csproj). -->
-    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="../../src/Fuju.Windows/Fuju.Windows.csproj" />
     <ProjectReference Include="../../src/Fuju.Fluent/Fuju.Fluent.csproj" />
-    <!-- The UI Automation read-back drives a semantic tree from Fuju.Testing's platform. -->
+    <!-- The UI Automation read-back drives a semantic tree from Fuju.Testing's platform; the allocation tests measure with its Allocations. -->
     <ProjectReference Include="../../src/Fuju.Testing/Fuju.Testing.csproj" />
     <Compile Include="../Shared/TestFonts/*.cs" Link="TestFonts/%(Filename)%(Extension)" />
     <Compile Include="../Shared/Rendering/*.cs" Link="Rendering/%(Filename)%(Extension)" />

@@ -1,4 +1,5 @@
 using Fuju.Graphics;
+using Fuju.Testing;
 using Fuju.Wgpu;
 using Fuju.Linux.Tests.Support;
 
@@ -7,8 +8,6 @@ namespace Fuju.Linux.Tests.Wgpu;
 [TestClass]
 public sealed class RendererBehaviourTests
 {
-    public TestContext TestContext { get; set; } = null!;
-
     private static readonly Color Black = new(0, 0, 0, 1);
 
     internal static Scene BuildDemoLikeScene(TextureId texture)
@@ -48,21 +47,10 @@ public sealed class RendererBehaviourTests
         byte[] pixels = new byte[200 * 100 * 4];
         byte[] update = new byte[16];
 
-        for (int i = 0; i < 5; i++)
+        Allocations.AssertNone(50, _ =>
         {
             renderer.UpdateTexture(texture, 2, 2, 4, 4, update);
             renderer.RenderToPixels(scene, new PixelSize(200, 100), Black, pixels);
-        }
-
-        const int frames = 50;
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < frames; i++)
-        {
-            renderer.UpdateTexture(texture, 2, 2, 4, 4, update);
-            renderer.RenderToPixels(scene, new PixelSize(200, 100), Black, pixels);
-        }
-        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        TestContext.WriteLine("Managed bytes allocated by " + frames + " texture updates and calls to RenderToPixels after warm-up: " + allocated);
-        Assert.AreEqual(0L, allocated);
+        }, "texture updates and frames");
     }
 }
