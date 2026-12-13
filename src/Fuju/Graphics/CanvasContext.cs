@@ -115,6 +115,23 @@ public sealed class CanvasContext
     }
 
     /// <summary>
+    /// Fills a rectangle with a brush: a colour or a gradient, in the canvas's logical pixels like the rectangle. A stroked
+    /// brush (<see cref="PaintBrush.Stroked"/>) strokes the rectangle's outline instead, as a gradient border.
+    /// </summary>
+    public void FillRect(Rect bounds, in PaintBrush brush)
+    {
+        if (_emptyClips == 0)
+            Context.FillRect(bounds, in brush);
+    }
+
+    /// <summary>Fills a rectangle with rounded corners with a brush; see <see cref="FillRect(Rect, in PaintBrush)"/>.</summary>
+    public void FillRoundedRect(Rect bounds, CornerRadii cornerRadii, in PaintBrush brush)
+    {
+        if (_emptyClips == 0)
+            Context.FillRect(bounds, cornerRadii, in brush);
+    }
+
+    /// <summary>
     /// Fills a rectangle, rounded or not, and draws a border of one width inside it, as a node's background and border
     /// are drawn. Either colour may be transparent.
     /// </summary>

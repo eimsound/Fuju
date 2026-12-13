@@ -93,6 +93,7 @@ public sealed partial class PaintContext
     private PathTriangulator? _triangulator;
     private IPathStroker? _stroker;
     private PathBuilder? _shapePath;
+    private PathBuilder? _brushRect;
     private ClipState[] _clips = new ClipState[8];
     private int _clipDepth;
     private ClipState _clip;
@@ -345,6 +346,63 @@ public sealed partial class PaintContext
     /// <summary>Fills a rectangle with one colour.</summary>
     public void FillRect(Rect bounds, Color color) => FillQuad(bounds, color, default, default, default);
 
+    /// <summary>Fills a rectangle with a brush: a colour, or a gradient laid over the rectangle.</summary>
+    /// <param name="bounds">The rectangle, relative to the painting node.</param>
+    /// <param name="brush">The brush; its coordinates are in the same logical units as <paramref name="bounds"/>.</param>
+    /// <remarks>See <see cref="FillRect(Rect, CornerRadii, in PaintBrush)"/>.</remarks>
+    public void FillRect(Rect bounds, in PaintBrush brush) => FillRect(bounds, default, in brush);
+
+    /// <summary>
+    /// Fills a rectangle with rounded corners with a brush: a colour, or a linear, radial, focal radial or sweep gradient.
+    /// A stroked brush (<see cref="PaintBrush.Stroked"/>) strokes the rectangle's outline instead, centred on its edge: a
+    /// gradient border.
+    /// </summary>
+    /// <param name="bounds">The rectangle, relative to the painting node.</param>
+    /// <param name="cornerRadii">The corner radii.</param>
+    /// <param name="brush">
+    /// The brush; its points and radii are in the same logical units as <paramref name="bounds"/>, so a gradient across the
+    /// rectangle from its left edge to its right is <c>LinearGradient(new Point(bounds.X, 0), new Point(bounds.Right, 0), ...)</c>.
+    /// </param>
+    /// <remarks>
+    /// A solid, unstroked brush is drawn as <see cref="FillQuad"/> draws a colour, snapped to device pixels. A gradient is
+    /// drawn as a path, anti-aliased, and not snapped. Nothing is allocated once the context's buffers have grown.
+    /// </remarks>
+    public void FillRect(Rect bounds, CornerRadii cornerRadii, in PaintBrush brush)
+    {
+        if (brush.Kind == PaintBrushKind.Solid && !brush.IsStroke)
+        {
+            FillQuad(bounds, brush.Color.WithAlpha(brush.Color.A * brush.Opacity), default, default, cornerRadii);
+            return;
+        }
+
+        if (!(bounds.Width > 0) || !(bounds.Height > 0) || !(brush.Opacity > 0))
+            return;
+        PathBuilder path = (_brushRect ??= new PathBuilder()).Clear();
+        AddRoundedRect(path, bounds, cornerRadii.Clamp(bounds.Width, bounds.Height));
+        DrawPath(path, default, 1, in brush);
+    }
+
+    // A rounded rectangle as a closed path of lines and quarter-ellipse cubics.
+    private static void AddRoundedRect(PathBuilder path, Rect r, CornerRadii radii)
+    {
+        const float K = 0.5522847f; // The cubic control distance, as a fraction of the radius, that approximates a quarter circle.
+        float l = r.X, t = r.Y, rt = r.X + r.Width, b = r.Y + r.Height;
+        float tl = radii.TopLeft, tr = radii.TopRight, br = radii.BottomRight, bl = radii.BottomLeft;
+        path.MoveTo(l + tl, t).LineTo(rt - tr, t);
+        if (tr > 0)
+            path.CubicTo(rt - tr + tr * K, t, rt, t + tr - tr * K, rt, t + tr);
+        path.LineTo(rt, b - br);
+        if (br > 0)
+            path.CubicTo(rt, b - br + br * K, rt - br + br * K, b, rt - br, b);
+        path.LineTo(l + bl, b);
+        if (bl > 0)
+            path.CubicTo(l + bl - bl * K, b, l, b - bl + bl * K, l, b - bl);
+        path.LineTo(l, t + tl);
+        if (tl > 0)
+            path.CubicTo(l, t + tl - tl * K, l + tl - tl * K, t, l + tl, t);
+        path.Close();
+    }
+
     /// <summary>
     /// Fills a rectangle with one colour, emitting it even fully transparent: for something that shows and hides from frame to
     /// frame (a caret), whose paint then keeps its shape and is patched in place (PaintContext.Patch.cs).
@@ -409,6 +467,73 @@ public sealed partial class PaintContext
     public void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, Color color, in TextStroke stroke) =>
         DrawGlyphs(glyphs, baselineOrigin, fontSize, color, colorGlyphs: true, opacity: 1, default, 0, float.NaN, isRightToLeft: false,
             stroke: stroke.ResolvedIn(Theme));
+
+    /// <summary>Draws positioned glyphs filled with a brush: a colour, or a gradient across the text.</summary>
+    /// <param name="glyphs">The glyphs, positioned relative to <paramref name="baselineOrigin"/>.</param>
+    /// <param name="baselineOrigin">Where their origin falls, on the baseline, relative to the painting node.</param>
+    /// <param name="fontSize">The font size they were shaped at, in logical pixels.</param>
+    /// <param name="brush">
+    /// The brush; its points and radii are in the same logical units as <paramref name="baselineOrigin"/>. A stroked brush
+    /// (<see cref="PaintBrush.Stroked"/>) is used as its fill.
+    /// </param>
+    /// <remarks>
+    /// <para>
+    /// A solid brush draws as <see cref="DrawGlyphs(ReadOnlySpan{ShapedGlyph}, Point, float, Color)"/> does, with its colour
+    /// at its opacity. A gradient is shown wherever the glyphs cover, with their anti-aliasing, by drawing them in a
+    /// layer and filling the layer's rectangle with the gradient where they are (<see cref="LayerOperator.SourceIn"/>). A
+    /// colour glyph (emoji) is tinted by the gradient as well.
+    /// </para>
+    /// <para>
+    /// Where the renderer cannot run layer operators (see <see cref="Supports(EffectShader)"/>; WebGL 2), the glyphs are
+    /// drawn in the gradient's first stop's colour. A paint sink (<see cref="IPaintSink"/>) receives the brush with the run
+    /// (<see cref="PaintGlyphRun.HasBrush"/>), and a sink that cannot paint it does the same.
+    /// </para>
+    /// </remarks>
+    public void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, in PaintBrush brush)
+    {
+        if (brush.Kind == PaintBrushKind.Solid)
+        {
+            DrawGlyphs(glyphs, baselineOrigin, fontSize, brush.Color.WithAlpha(brush.Color.A * brush.Opacity));
+            return;
+        }
+
+        if (glyphs.IsEmpty || !(brush.Opacity > 0) || brush.Stops.IsEmpty)
+            return;
+        Color first = brush.Stops[0].Color;
+        first = first.WithAlpha(first.A * brush.Opacity);
+        if (_sink is { } sink)
+        {
+            var run = new PaintGlyphRun(glyphs, default, 0, new Point(baselineOrigin.X + _ix, baselineOrigin.Y + _iy), fontSize,
+                float.NaN, first, 1, isRightToLeft: false, drawsColorGlyphs: true, brush: brush, hasBrush: true);
+            sink.DrawGlyphs(in run);
+            return;
+        }
+
+        if (!SceneRendering.IsSupported)
+            return;
+        if (!Supports(LayerOperators.Shader))
+        {
+            DrawGlyphs(glyphs, baselineOrigin, fontSize, first);
+            return;
+        }
+
+        // The run's ink lies within a generous box about its glyphs: a tall mark above the line or a descender below it.
+        float minX = float.MaxValue, maxX = float.MinValue;
+        foreach (ref readonly ShapedGlyph glyph in glyphs)
+        {
+            minX = MathF.Min(minX, glyph.X);
+            maxX = MathF.Max(maxX, glyph.X);
+        }
+
+        var bounds = new Rect(baselineOrigin.X + minX - fontSize - 1, baselineOrigin.Y - fontSize * 1.5f - 1,
+            maxX - minX + fontSize * 2 + 2, fontSize * 2.25f + 2);
+        PushLayer(bounds, default(CornerRadii), 1);
+        DrawGlyphs(glyphs, baselineOrigin, fontSize, Color.White);
+        PushLayer(bounds, LayerOperator.SourceIn);
+        FillRect(bounds, in brush);
+        PopLayer();
+        PopLayer();
+    }
 
     /// <summary>Draws positioned glyphs, with or without the colour glyphs among them.</summary>
     /// <param name="glyphs">The glyphs, positioned relative to <paramref name="baselineOrigin"/>.</param>

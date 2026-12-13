@@ -206,8 +206,12 @@ public readonly ref struct PaintGlyphRun
         bool isRightToLeft,
         bool drawsColorGlyphs,
         FontFeatures? features = null,
-        TextStroke stroke = default)
+        TextStroke stroke = default,
+        PaintBrush brush = default,
+        bool hasBrush = false)
     {
+        Brush = brush;
+        HasBrush = hasBrush;
         Glyphs = glyphs;
         Text = text;
         TextStart = textStart;
@@ -240,8 +244,20 @@ public readonly ref struct PaintGlyphRun
     /// <summary>The run's total advance width in logical pixels, or <see cref="float.NaN"/> when unknown.</summary>
     public float Advance { get; }
 
-    /// <summary>The text colour.</summary>
+    /// <summary>
+    /// The text colour; with <see cref="HasBrush"/>, the colour of the brush's first stop at its opacity, which a sink that
+    /// cannot paint a gradient draws the text in.
+    /// </summary>
     public Color Color { get; }
+
+    /// <summary>Whether the text is filled with <see cref="Brush"/>, a gradient, rather than with <see cref="Color"/>.</summary>
+    public bool HasBrush { get; }
+
+    /// <summary>
+    /// The gradient the glyphs are filled with, wherever they cover, colour glyphs included, in the same coordinates as
+    /// <see cref="BaselineOrigin"/> (logical pixels relative to the enclosing node); meaningful only with <see cref="HasBrush"/>.
+    /// </summary>
+    public PaintBrush Brush { get; }
 
     /// <summary>The run opacity from 0 to 1 (1 unless faded by a text effect).</summary>
     public float Opacity { get; }

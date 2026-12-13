@@ -312,6 +312,8 @@ public sealed class RecordingPaintSink : IPaintSink
             Text = run.Text.IsEmpty ? string.Empty : new string(run.Text),
             Features = run.Features,
             Stroke = run.Stroke,
+            ByteB = run.HasBrush ? (byte)((int)run.Brush.Kind + 1) : (byte)0, // 0 for none
+            IntC = run.HasBrush ? run.Brush.Stops.Length : 0,
             Hash = HashGlyphs(run.Glyphs),
         });
     }
@@ -627,6 +629,15 @@ public sealed class RecordingPaintSink : IPaintSink
                       .Append(" opacity=").Append(Fmt(cmd.FloatC))
                       .Append(" rtl=").Append(cmd.Flag ? '1' : '0')
                       .Append(" colorGlyphs=").Append(cmd.FlagB ? '1' : '0')
+                      .Append(cmd.ByteB switch
+                      {
+                          0 => "",
+                          1 => " brush=Solid",
+                          2 => " brush=LinearGradient stops=" + cmd.IntC,
+                          3 => " brush=RadialGradient stops=" + cmd.IntC,
+                          4 => " brush=FocalRadialGradient stops=" + cmd.IntC,
+                          _ => " brush=SweepGradient stops=" + cmd.IntC,
+                      })
                       .Append(" text=\"").Append(cmd.Text).Append('"');
                     if (cmd.Features is { IsEmpty: false } features)
                     {

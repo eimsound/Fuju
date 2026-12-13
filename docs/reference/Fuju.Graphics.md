@@ -293,7 +293,9 @@ None that is public or protected.
 - `void FillPath(PathBuilder path, Color color)`: Fills a shape built in a builder from `CanvasContext.NewPath`, in logical pixels.
 - `void FillPath(VectorPath path, Color color, Point origin = default, float scale = 1f)`: Fills a path whose point (0, 0) is at `origin`, scaled by `scale` logical pixels per unit.
 - `void FillRect(Rect bounds, Color color)`: Fills a rectangle with one colour.
+- `void FillRect(Rect bounds, in PaintBrush brush)`: Fills a rectangle with a brush: a colour or a gradient, in the canvas's logical pixels like the rectangle. A stroked brush (`PaintBrush.Stroked`) strokes the rectangle's outline instead, as a gradient border.
 - `void FillRoundedRect(Rect bounds, CornerRadii cornerRadii, Color color)`: Fills a rectangle with rounded corners.
+- `void FillRoundedRect(Rect bounds, CornerRadii cornerRadii, in PaintBrush brush)`: Fills a rectangle with rounded corners with a brush; see `CanvasContext.FillRect`.
 - `void PopClip()`: Ends the innermost clip started by `CanvasContext.PushClip` or its overloads.
 - `void PopLayer()`: Ends the innermost group started by `CanvasContext.PushLayer` or its overloads.
 - `void PushClip(IShape shape)`: Confines what is drawn until the matching `CanvasContext.PopClip` to an `Fuju.IShape` sized to the content box.
@@ -1084,6 +1086,7 @@ None that is public or protected.
 - `void DrawExternalTexture(ExternalTexture texture, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest = false, ImageOrientation orientation = ImageOrientation.Normal)`: Draws part of an external zero-copy GPU texture into a rectangle, tinted, optionally rounded and turned.
 - `void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, Color color)`: Draws positioned glyphs, as `PaintContext.DrawGlyphs` does a line's.
 - `void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, Color color, in TextStroke stroke)`: Draws positioned glyphs and strokes their outlines, under their fill or over it as `stroke` says: a text halo or an outlined title. A transparent `color` draws the stroke alone.
+- `void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, in PaintBrush brush)`: Draws positioned glyphs filled with a brush: a colour, or a gradient across the text.
 - `void DrawGlyphs(ShapedLine line, Point baselineOrigin, float fontSize, Color color)`: Draws a shaped line of text.
 - `void DrawImage(Bitmap bitmap, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1f, bool nearest = false)`: Draws a bitmap scaled to a rectangle.
 - `void DrawImage(Bitmap bitmap, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest = false)`: Draws part of a bitmap scaled to a rectangle, multiplied by a tint.
@@ -1099,6 +1102,8 @@ None that is public or protected.
 - `void FillPath(VectorPath path, Point origin, float scale, Color color, bool snap)`: Fills a path, as `PaintContext.FillPath` does; with `snap`, the origin is rounded to a whole device pixel, as an icon's is.
 - `void FillQuad(Rect bounds, Color background, Color borderColor, Edges borderWidths, CornerRadii cornerRadii)`: Fills a rectangle with optional border and rounded corners. Nothing is emitted if both the fill and the border are invisible.
 - `void FillRect(Rect bounds, Color color)`: Fills a rectangle with one colour.
+- `void FillRect(Rect bounds, CornerRadii cornerRadii, in PaintBrush brush)`: Fills a rectangle with rounded corners with a brush: a colour, or a linear, radial, focal radial or sweep gradient. A stroked brush (`PaintBrush.Stroked`) strokes the rectangle's outline instead, centred on its edge: a gradient border.
+- `void FillRect(Rect bounds, in PaintBrush brush)`: Fills a rectangle with a brush: a colour, or a gradient laid over the rectangle.
 - `void FillRectKeepingPlace(Rect bounds, Color color)`: Fills a rectangle with one colour, emitting it even fully transparent: for something that shows and hides from frame to frame (a caret), whose paint then keeps its shape and is patched in place (PaintContext.Patch.cs).
 - `void PopClip()`: Ends what the last `PaintContext.PushClip` or path clip overload that returned `true` confined.
 - `void PopLayer()`: Ends the innermost open layer, started by `PaintContext.PushLayer` or `PaintContext.PushLayer`, and composites it.
@@ -1160,13 +1165,15 @@ A shaped run of glyphs passed to `IPaintSink.DrawGlyphs`.
 
 **Properties**
 
-- `Color Color { get; }`: The text colour.
+- `Color Color { get; }`: The text colour; with `PaintGlyphRun.HasBrush`, the colour of the brush's first stop at its opacity, which a sink that cannot paint a gradient draws the text in.
 - `FontFeatures? Features { get; }`: The OpenType feature settings the glyphs were shaped with, or `null` for the font's defaults. A sink that draws `PaintGlyphRun.Text` as text itself sets them too (CSS's `font-feature-settings`), so that it draws the glyphs that were measured.
+- `PaintBrush Brush { get; }`: The gradient the glyphs are filled with, wherever they cover, colour glyphs included, in the same coordinates as `PaintGlyphRun.BaselineOrigin` (logical pixels relative to the enclosing node); meaningful only with `PaintGlyphRun.HasBrush`.
 - `Point BaselineOrigin { get; }`: The baseline origin relative to the enclosing node, in logical pixels.
 - `ReadOnlySpan<ShapedGlyph> Glyphs { get; }`: Positioned glyphs in visual order; positions are relative to `PaintGlyphRun.BaselineOrigin`.
 - `ReadOnlySpan<char> Text { get; }`: The source characters the glyphs represent in logical order, or empty when unavailable.
 - `TextStroke Stroke { get; }`: The stroke along the glyphs' outlines, its colour resolved, drawn over or under their fill as it says; the default (no width) for none. Its colour is at `PaintGlyphRun.Opacity` as the fill's is. A sink that draws `PaintGlyphRun.Text` as text itself strokes it too (CSS's `-webkit-text-stroke` and `paint-order`). The run is passed when the text colour is transparent and the stroke is not: outlined text.
 - `bool DrawsColorGlyphs { get; }`: Whether colour glyphs in the run should be drawn.
+- `bool HasBrush { get; }`: Whether the text is filled with `PaintGlyphRun.Brush`, a gradient, rather than with `PaintGlyphRun.Color`.
 - `bool IsRightToLeft { get; }`: Whether the run's reading direction is right-to-left.
 - `float Advance { get; }`: The run's total advance width in logical pixels, or `Single.NaN` when unknown.
 - `float FontSize { get; }`: The font size in logical pixels.

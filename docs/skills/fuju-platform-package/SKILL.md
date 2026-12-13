@@ -238,7 +238,8 @@ draws the text where Fuju placed it.
   glyphs (`PaintGlyphRun`), so a system that shapes text itself can draw it as text. Draw each run in the same font
   the text system measured, with the run's OpenType features (`PaintGlyphRun.Features`: in a browser,
   `font-feature-settings`) and its stroke (`PaintGlyphRun.Stroke`, under or over the fill: `-webkit-text-stroke` and
-  `paint-order`; a run with a transparent colour and a stroke is outlined text), and advance by the font's unhinted widths as HarfRust measures them: in a browser,
+  `paint-order`; a run with a transparent colour and a stroke is outlined text), its gradient when `PaintGlyphRun.HasBrush` (`Brush`, in the
+  node's coordinates: CSS's `background-clip: text`; `Color` is the first stop's, for a system that does not paint it), and advance by the font's unhinted widths as HarfRust measures them: in a browser,
   `text-rendering: geometricPrecision` on every span, without which Chromium on Linux rounds each glyph's hinted
   advance to a whole pixel and text runs wide. Split a run where the text system's positions diverge from the
   system's, and correct each piece's width to the measured advance (Tryanks.Fuju.Web's `GlyphSegmenter` and

@@ -34,7 +34,7 @@ to come, each on every renderer (Metal, Direct3D 11, wgpu, WebGPU, WebGL 2, the 
 - **Video and external textures**:
   - **Imported surfaces.** DMA-BUF frames with a format modifier and up to four planes on wgpu's Vulkan on Linux, converted
     to RGB on the GPU when they are notified updated, as the other renderers' imported surfaces are.
-- **Brushes**: gradients on rectangles, text and strokes; image and pattern brushes.
+- **Brushes**: image and pattern brushes.
 - **Compositing**:
   - **Masks combined further.** Masks combined by lighten and darken, and a mask with a feathered edge.
 - **Custom effects under turned clips**: an effect's last pass clipped by the whole chain of clip entries, each in its
