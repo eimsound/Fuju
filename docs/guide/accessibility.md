@@ -93,13 +93,14 @@ AccessKit's adapters for macOS, Windows and Linux leave some of this out, so a s
 - On macOS a scroll view has no role VoiceOver names, and a table's or calendar's rows and cells carry no selected
   state (VoiceOver finds the selection in a list box, not in a grid).
 - On Windows every grid cell offers selection to Narrator, even in a table that selects nothing.
-- No adapter passes on a state description (a switch's "On" and "Off" text), custom actions, or the "show context
-  menu" action: a context menu is opened with the menu key or `Shift`+`F10`. The web page's mirror offers custom
-  actions, as a button each, but not "show context menu".
-- Details, flows to, the current item and a table's counts and positions reach the web page's mirror and tests; of
-  AccessKit's adapters only Windows passes on the current item. An error message and a column's sort direction reach
-  every system but Android, as text after the element's description, and Android's adapter reads no description at
-  all: there, only the name and the value carry what a control says.
+- No adapter passes on custom actions or the "show context menu" action: a context menu is opened with the menu key or
+  `Shift`+`F10`. The web page's mirror offers custom actions, as a button each, but not "show context menu".
+- Details, flows to, other relations than "controls", and a table's counts and positions reach only the web page's
+  mirror and tests. What the adapters read in no property of their own Fuju says in words, in the user's language
+  (`ControlStrings`): a state description, an error message (or "Invalid entry"), the current item ("Current page")
+  and a column's sort direction ("Sorted ascending") are read after the description, except the current item and the
+  sort on Windows, which receives them as states. Android reads no description and neither Android nor iOS a role
+  description: there they follow the name.
   [What a control can count on](../architecture/accessibility.md#what-a-control-can-count-on) lists all of it.
 
 The tree is built only when an assistive technology first asks for it (or a test reads it); until then it costs a null
