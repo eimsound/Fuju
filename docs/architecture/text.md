@@ -237,7 +237,7 @@ not public.
 One engine selects text: `SelectionArea` (`src/Fuju/Controls/SelectionArea*.cs`). `.SelectionArea()` on a
 container (`Modifiers.Selection.cs`) makes one; `.Selectable()` (`TextControls.cs`) makes an area of one around a
 single text. Drag, double-click for a word, triple-click for a paragraph (a drag after either extends by that unit),
-shift-click, `Shift` with the movements of `EditingKeyBindings` (character, word, line or paragraph, document),
+shift-click, `Shift` with the movements of `TextKeyBindings` (character, word, line or paragraph, document),
 select-all and copy, in `ThemeColors.SelectionBackground` behind `SelectionForeground`.
 
 - **Membership.** A node's area is the nearest one above it (`SelectionArea.Of`, `FindArea` in
@@ -460,22 +460,17 @@ for texts too large to rebuild as a string on every keystroke.
   editing keys live, as do every built-in control's); then click activation; then shortcuts. A character key without
   Control, Alt or Meta sent to a node that takes text stops there unhandled, so the platform makes text of it. The
   full rule belongs to input routing ([layout-and-input.md](layout-and-input.md)).
-- **Key tables** (`EditingKeyBindings` in `TextKeyBindings.cs`). The core picks the table from the platform's primary
-  modifier (`IPlatform.PrimaryModifier`): Control means Windows' table, which Linux, Android and the web outside Apple
-  systems share; Command (`KeyModifiers.Meta`: macOS, iOS, and the web in a browser on an Apple system) means
-  macOS's. Every movement bound without
-  `Shift` is also bound with it, extending the selection. On Windows Up on the first line and Down on the last do not
-  move; on macOS they go to the start and the end. The bindings themselves are listed in
-  [`../guide/controls/text-input.md`](../guide/controls/text-input.md), "Key bindings".
-- **macOS decides through the system.** A text box, at its place in the key's route, calls
-  `IPlatformWindow.InterpretKey()`; `MacWindow` runs `interpretKeyEvents:` then and there, so AppKit's and the user's
-  `DefaultKeyBinding.dict` decide. The selectors come back through `doCommandBySelector:` as `TextCommand`s
-  (`src/Fuju/Platform/TextCommands.cs`) to `IWindowEvents.OnTextCommand`, which reports whether the box performed
-  it; one it does not perform leaves the key unhandled, to go on up the tree. The selector map is
+- **Editing keys** reach the text box as `TextCommand`s, through the public route every editor uses
+  ([editing.md](editing.md#editing-keys-and-commands)): its key handler calls `KeyEventArgs.InterpretEditingKey()`, and
+  its `OnTextCommand` performs what arrives, from the convention's `TextKeyBindings` table or, on macOS, from the
+  system's key bindings (AppKit's and the user's `DefaultKeyBinding.dict`). The selector map is
   `src/Fuju.Apple/MacOS/MacWindow.TextCommands.cs`; the view also implements the Edit-menu actions (`copy:`, `undo:`,
   and so on) and `validateUserInterfaceItem:`. Home, End, Page Up and Page Down therefore scroll without moving the
-  caret on macOS, as in TextEdit. `InterpretKey` defaults to false: every other platform uses the core's table, the
-  macOS one on iOS and in a browser on an Apple system.
+  caret on macOS, as in TextEdit. The bindings of each table are listed in
+  [`../guide/controls/text-input.md`](../guide/controls/text-input.md), "Key bindings".
+- **The convention's behaviours.** On Windows' convention Up on the first line and Down on the last do not move; on the
+  Mac's they go to the start and the end, and a word step to the right ends at the word's end
+  (`TextEditor.Convention`).
 
 ### Input methods
 

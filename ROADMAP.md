@@ -12,6 +12,25 @@ builds a native engine.
 The components written and those planned are listed in the extensions repository,
 [Fuju.Toolkit](https://github.com/eimsound/Fuju.Toolkit), which keeps its own plan.
 
+## Text editing surfaces
+
+An editor written outside the core (a code editor, a rich text editor) is to be built on the same public model as
+`TextEditorNode`; the editing keys are ([editing.md](docs/architecture/editing.md)). Still internal:
+
+- **The window's text system and settings** for a node outside a layout pass (`WindowHost.TextSystem`, the system
+  appearance), and the caret blink on the window's clock with the system's period.
+- **Text boundaries**: grapheme clusters and words as the core's text boxes step by them (`TextBoundaries`,
+  `TextBreaker`).
+- **Paragraph layout**: shaping style runs, bidirectional levels, wrapping, lines and visual runs, carets, hit tests
+  and range rectangles (`TextLayout`, `ParagraphLayout`, `TextSource`), and painting them.
+- **Caret movement** by grapheme, word, line, page and document in visual order over a layout, which `TextEditor`
+  then takes from it.
+- **Scrolling of virtualised content**: a scroller whose content keeps its own position in double precision, which a
+  text area of a million lines can be.
+- **Text ranges for accessibility**: a node's lines and ranges for the semantic tree's text, with the accessibility
+  model's text pattern.
+- **Fluent**: a button with only an icon, and a monospace text style.
+
 ## Localisation
 
 - **Translating an application.** String tables generated at compile time, strongly typed and without reflection,

@@ -1,0 +1,68 @@
+# Text editing surfaces
+
+This file covers the public model a node that edits text is built on: how editing keys become commands on each
+system, what the core gives such a node, and how the core's own text boxes are built on the same model. It is part of
+the architecture document; the principles, the coding rules and the map of sections are in
+[`../architecture.md`](../architecture.md). How text is laid out and how the core's text boxes behave is in
+[`text.md`](text.md); the platform contract for text input is in [`platforms.md`](platforms.md).
+
+**Who it is for.** The core's `TextField`, `TextArea` and `PasswordBox` are one node, `TextEditorNode`, over a plain-text
+engine. An editor that needs another document (a rope with syntax colours, a rich text document), several carets or
+another view is written outside the core, in a package of its own, against the public API alone. Every part described
+here is public, and `TextEditorNode` reaches each through the same public member an outside editor uses.
+
+## Editing keys and commands
+
+An editing key means different things on different systems, and on macOS what it means is the system's decision (the
+user's `DefaultKeyBinding.dict` included). So a node that edits text never matches keys itself: it receives commands.
+
+- **The command set** is `TextCommand` (`src/Fuju/Platform/TextCommands.cs`): visual movements (`MoveLeft`, `MoveRight`,
+  `MoveWordLeft`, `MoveWordEndRight`), logical ones (`MoveBackward`, `MoveWordForward`), line, paragraph, page and
+  document movements, deletions by the same units, the clipboard, undo, `InsertLineBreak`, the commands macOS's key
+  bindings add (`ScrollPageUp`, `ScrollToStart`, `CenterCaret`, `Transpose`, `Yank`, the mark), and the selections
+  (`SelectWord`, `SelectParagraph`). A command arrives with `extendSelection`, which turns a movement into an extension
+  of the selection. It is the vocabulary of AppKit's `NSStandardKeyBindingResponding`, which is also what Chromium's
+  editing commands and Windows' text boxes do, so each system's keys map onto it without loss.
+- **Delivery** is `ITextInputTarget.OnTextCommand(command, extendSelection)`, the same member through which macOS sends
+  the commands its key bindings produce. It returns whether the node performed the command; one it did not perform
+  leaves the press unhandled, to go on up the tree (`Enter` in a single-line field reaches the form).
+- **The one call.** A node that edits text calls `KeyEventArgs.InterpretEditingKey()` from its key handler, after the keys
+  it handles itself (a code editor's `Tab`, its find shortcut), at its place in the press's route:
+  - Where the system interprets keys (`IPlatformWindow.InterpretKey`, which macOS implements with `interpretKeyEvents:`),
+    the press goes to the system then and there, through the host that is handling the press (a popup's presses go
+    through its owner). The text, compositions and commands the system makes of it reach the focused
+    `ITextInputTarget` before the call returns.
+  - Elsewhere, the convention's table (`TextKeyBindings`) gives the command, and it reaches the target through the same
+    `OnTextCommand`.
+  - The Edit menu's commands (select all, copy, cut, paste, undo, redo) come from the table everywhere: macOS sends them
+    from its menu's key equivalents, not from its key bindings.
+
+  The press is handled when the target performed a command, or, where the system interpreted it, took anything the
+  system made of it; `WindowInput.TextActions`, a count on the UI thread, tells the call so.
+- **Conventions.** `TextEditingConvention` is `Windows` (Windows, Linux, Android, the web outside Apple's systems) or
+  `Mac` (macOS, iOS, the web on Apple's systems), from the platform's primary modifier; `WindowHost.EditingConvention`
+  and `KeyEventArgs.EditingConvention` give it. Besides choosing the table it decides two behaviours that are not
+  keys, which an editor applies to the commands it carries out: on the Mac a word step to the right ends at the word's
+  end, and `Up` on the first line goes to the text's start (`Down` on the last, to its end); on Windows neither moves.
+- **The tables** (`TextKeyBindings.Windows`, `TextKeyBindings.Mac`, `src/Fuju/Controls/TextKeyBindings.cs`) are public,
+  so a node that selects without taking text, which the system does not interpret keys for, matches them itself:
+  `SelectionArea` does, for its `Shift` movements, select-all and copy. Every movement is bound with and without
+  `Shift`. The Mac table stands for the system on iOS and in a browser: there `Home` and `End` go to the text's ends,
+  where macOS's own bindings scroll.
+- **Who uses it.** `TextEditorNode`'s key handler is `InterpretEditingKey()`, and its `OnTextCommand` performs every
+  command, from either route. A native text field (`IPlatformNativeTextFields`) takes the table's keys itself.
+
+### Testing the keys of each system
+
+`Fuju.Testing` runs a window as any of the systems' keyboards: `TestOptions.PrimaryModifier` chooses the convention,
+and `TestOptions.InterpretsKeys` makes the test window interpret keys as macOS's does. Its `InterpretKey` sends the
+commands of AppKit's standard key bindings (`SystemKeyBindings` in `src/Fuju.Testing`: `Home` scrolls, `Option`+`Up`
+sends two selectors, `Control`+`T` transposes) through `IWindowEvents.OnTextCommand`, once per press, as `MacWindow`
+does; keys that type text are left to `Type`, as on the test platform's other keyboards. So a test of an editor written
+outside the core drives the same route on every convention (`EditingKeyTests` in `tests/Fuju.Tests/Input/`).
+
+| System | `PrimaryModifier` | `InterpretsKeys` |
+|---|---|---|
+| Windows, Linux, Android, the web elsewhere | `Control` (the default) | `false` |
+| iOS with a hardware keyboard, the web on Apple's systems | `Meta` | `false` |
+| macOS | `Meta` | `true` |
