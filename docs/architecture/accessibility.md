@@ -263,20 +263,20 @@ is said twice.
 | Value | yes | yes | yes | a number (a range's), and a text field's text; no other text | yes, as the view's text | yes |
 | Description | `aria-description` | yes | yes | yes | *label* | yes |
 | Role description | `aria-roledescription` | yes | yes | yes | *label*, for a plain view | *label*, for a plain view |
-| Labelled by | `aria-labelledby` | name | name | name | name | name |
-| Described by | `aria-describedby` | *description* | *description* | *description* | *label* | *description* |
+| Labelled by | `aria-labelledby` | name (#882) | name | name (#882) | name | name |
+| Described by | `aria-describedby` | *description* (#882) | *description* | *description* (#882) | *label* | *description* |
 | Invalid, error message | `aria-invalid`, `aria-errormessage` | *description* | *description* | *description* (#858) | *label* | *description* |
 | State description | `aria-description` | *description* | *description* | *description* | *label* (#861) | *description* |
 | Current item | `aria-current` | ARIA properties | *description* | *description* (#865) | *label* | *description* |
 | Sort direction | `aria-sort` | ARIA properties | *description* | *description* | *label* | *description* |
 | Controls | `aria-controls` | ControllerFor | linked elements | `ControllerFor` relation | — | — |
-| Details, flows to | `aria-details`, `aria-flowto` | — (#882) | — | — (#882) | — | — |
+| Details, flows to | `aria-details`, `aria-flowto` | — | — | — | — | — |
 | Active descendant | `aria-activedescendant` | effective focus | effective focus | effective focus | effective focus | effective focus |
 | Custom actions | a button each, named by `aria-actions` | — | — | — | — (#846) | — |
 | Heading level, tree item level | `aria-level` | yes | — | — | — | — |
 | Position and size of a set | `aria-posinset`, `aria-setsize` | yes | — | object attributes | — | — |
 | Keyboard shortcut | — | — | — | — | — | — |
-| Table and grid size, row and column index and span | `aria-rowcount`, `aria-colindex` and the rest | — (#29, #31) | — | — | — (#871) | — |
+| Table and grid size, row and column index and span | `aria-rowcount`, `aria-colindex` and the rest | — (#29, #31) | — | — | — | — |
 | Live regions | `aria-live` (and the roles that imply it) | name changes announced | name changes announced | name changes announced | name changes announced | name changes announced |
 | Text runs: text, selection, caret | the field itself; read only, with its exposed lines, when it gives only those | text pattern | text attributes | Text interface | text and selection of edit texts | value only |
 | Items | elements | elements | elements | elements | elements | elements |
@@ -288,16 +288,20 @@ a text value only after 0.21.x (`f0a9cb9`, unreleased); Windows reads `row_index
 ARIA properties, but Fuju gives positions as numbers, which no adapter reads. The numbers are AccessKit's open issues
 for the gap (`github.com/AccessKit/accesskit/issues/<number>`): #846 custom actions on Android, #858 the invalid state
 on AT-SPI, #861 Android's announcement of states, #865 the current item on AT-SPI, #871 row and column counts and
-indices, #882 relations other than "labelled by" on AT-SPI and UI Automation, and #10, #29 and #31 tables (computed
-table information, and UI Automation's table and grid patterns).
+indices on every adapter, #882 the label and description relations themselves on AT-SPI and UI Automation (the text
+arrives, the link to the element does not), and #10, #29 and #31 tables (computed table information, and UI
+Automation's table and grid patterns).
 
 How the writer folds, in order: an invalid element's error message, or "Invalid entry" when it names none; then its
 state description; then its description, or the text of what describes it; then, except on Windows, what is current
-("Current page") and how a header sorts ("Sorted ascending"); joined with ", ". The state description follows the web
-page's mirror: a range's is its value's text when it has no other, and a toggled element's is not said, the toggled
-state says it (a switch's "On"). A description that repeats the name is dropped, as everywhere. On Android all of it
-follows the name in the label, after the role description of a role Android shows as a plain view; on iOS the role
-description of such a role follows the name. A role either system names itself (a button, a switch, a slider) keeps
+("Current page") and how a header sorts ("Sorted ascending"); joined with ", ". An error message that is also the
+description is said once. The state description follows the web page's mirror: a range's is its value's text when it
+has no other (except on Linux, where AT-SPI reads a range's value as a number only), and a toggled element's is not
+said, the toggled state says it (a switch's "On", or a toggle switch's own "Dark"). A description that repeats the name
+is dropped, as everywhere. On Android all of it follows the name in the label, after the role description of a role
+Android shows as a plain view, and a text's (a label's) value, since Android says that in place of its name; on iOS the
+role description of such a role follows the name. A labelled element whose label changes is sent again, as the name it
+carries there is the label's text. A role either system names itself (a button, a switch, a slider) keeps
 its name alone, so the role is not said twice. The folded text is spoken as part of the description or the name: a
 screen reader cannot skip or query it as a state, and on Android it is read with the name every time.
 
