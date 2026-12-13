@@ -39,7 +39,7 @@ public sealed unsafe partial class WindowsPlatform : IPlatformPermissions, IPlat
         public override Task<PermissionStatus> RequestAsync()
         {
             platform.RequireUiThread();
-            return Query() == PermissionStatus.NotDetermined && Win32LocationAccess.Request(platform, Query) is { } asked
+            return Query() == PermissionStatus.NotDetermined && Win32LocationAccess.Request(platform, this) is { } asked
                 ? asked
                 : Task.FromResult(Query());
         }
