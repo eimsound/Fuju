@@ -235,8 +235,16 @@ overscroll.
 - **Touch** (`src/Fuju/Layout/Scroller.Touch.cs`, installed by the first scroller). A finger that moves more than a
   slop (`TouchScroll.TouchSlop`, 8 logical pixels) over a scroller pans the nearest enclosing one that can move along
   the drag's main axis, else the nearest that can move at all, and cancels the press so nothing is clicked; lifted at
-  speed, it flings. A pointer tracker that prevents touch scrolling (a scroll bar's thumb, `.Draggable`) keeps the
-  drag. Tests: `tests/Fuju.Tests/Layout/TouchScrollTests.cs`.
+  speed, it flings. A pointer tracker that prevents touch scrolling (`.Draggable` without an axis, an expanded scroll
+  bar) keeps the drag; one with an axis keeps a finger only along it, and one that lifts only held fingers (a drag
+  source, `DragPointers.HeldTouch`) keeps a finger held still for the long-press time first. The thin indicator a
+  finger sees is not interactive: a finger on it pans. Tests: `tests/Fuju.Tests/Layout/TouchScrollTests.cs`.
+- **Pinch** (`src/Fuju/Input/Pinch.cs`, installed by the first `.OnPinch` or zooming scroll view). A second finger
+  that lands while the first is down makes a pinch for the nearest node around both that takes one (`.OnPinch`, a
+  `ScrollViewNode` whose zoom is enabled, which zooms about the point between the fingers and pans as it moves); the
+  first finger's press, long press and pan end, and no other node sees the fingers until they lift. A trackpad's
+  pinch, as the platform reports it (`IWindowEvents.OnPinch`), goes to the nearest taker under the pointer. Tests:
+  `tests/Fuju.Tests/Input/PinchTests.cs`.
 - **Keys.** The focused scroller, and one an unhandled key bubbles to, handles the arrows (`LineStep`), Page Up/Down and
   Space (seven eighths of the viewport) and Home/End, without Control, Alt or Meta; a key that cannot move it is left
   for its ancestors. `Scroller.BringIntoView` reveals a node through every enclosing scroller; keyboard focus uses it.
@@ -343,7 +351,7 @@ and `src/Fuju/Hosting/WindowHost.cs`; tests are in `tests/Fuju.Tests/Input/`. Wh
 - **Pointer.** A primary press captures the node under the pointer; its ancestors show as pressed while the pointer is
   over them. On release, the click goes to the innermost clickable ancestor of the captured node that also contains
   the release point; a disabled one gets no click and there is no fallback to an outer one. Other buttons do not
-  click. A touch shows no hover, and while one finger holds the capture another is ignored
+  click. A touch shows no hover, and while one finger holds the capture another is ignored unless the two make a pinch
   (`TouchScrollTests.TouchTapClicksWithoutLeavingHoverState`, `TouchScrollTests.SecondTouchReleaseDoesNotClickFirstCapturedButton`);
   a finger that starts to scroll cancels the press (see "ScrollView"). `Leave` clears hover and keeps the capture; `Cancel` drops the capture without a
   click (`ACancelledPointerEndsThePressWithoutAClick`).
