@@ -196,6 +196,9 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
         /// <summary>A video texture's conversion matrix (VideoColorimetry.ToRgbMatrix); null for other textures.</summary>
         public float[]? VideoMatrix;
 
+        /// <summary>How a video texture's frames are written: NV12 planes, or YUY2 pairs in <see cref="LumaTexture"/>.</summary>
+        public VideoPixelFormat VideoFormat;
+
         public bool VideoDirty;
     }
 

@@ -259,6 +259,54 @@ public sealed class ExternalAndVideoTextureTests
     }
 
     [TestMethod]
+    public void AYuy2FrameTakesEachPixelsLumaAndSitsTheSecondPixelsChromaBetweenTwoPairs()
+    {
+        // Two rows of two pairs (Y'0, Cb, Y'1, Cr), twelve bytes apart: black then white with grey chroma, then red's
+        // Y' and chroma twice; the second row white.
+        const int width = 4, height = 2, stride = 12;
+        byte[] packed =
+        [
+            16, 128, 235, 128, 82, 90, 82, 240, 0xEE, 0xEE, 0xEE, 0xEE,
+            235, 128, 235, 128, 235, 128, 235, 128,
+        ];
+        var drawn = new Signal<VideoTexture?>(null);
+        using var ui = Harness.Open(() => Stack(
+            Canvas(c =>
+            {
+                if (drawn.Value is { } shown)
+                    c.DrawVideoTexture(shown, new Rect(0, 0, width, height), default, 1);
+            }).Width(20).Height(20)));
+        VideoTexture video = ui.Host.AppWindow.CreateVideoTexture(width, height, VideoPixelFormat.Yuy2);
+        drawn.Value = video;
+        Assert.AreEqual(VideoPixelFormat.Yuy2, video.Format);
+        var bt601 = new VideoColorimetry(VideoColorMatrix.Bt601, VideoColorRange.Limited);
+        Assert.ThrowsExactly<InvalidOperationException>(() => video.Update(packed, width, packed, width, bt601));
+        video.Update(packed, stride, bt601);
+        ui.Settle();
+
+        Image image = ui.Renderer.Capture();
+        Assert.AreEqual(new Pixel(0, 0, 0, 255), image[0, 0]);
+        // White's luma with the chroma halfway to red's (Cb 109, Cr 184): R = 1.164 * 219 + 1.596 * 56, clamped;
+        // G = 1.164 * 219 - 0.392 * -19 - 0.813 * 56; B = 1.164 * 219 + 2.017 * -19. Without the halfway step it is white.
+        Pixel between = image[1, 0];
+        Assert.IsTrue(between.R == 255 && Math.Abs(between.G - 217) <= 2 && Math.Abs(between.B - 217) <= 2, $"the second pixel came out {between}");
+        // Red, and the last pair's second pixel takes the last pair's chroma, there being no next pair.
+        foreach (int x in new[] { 2, 3 })
+        {
+            Pixel red = image[x, 0];
+            Assert.IsTrue(red.R >= 252 && red.G <= 2 && red.B <= 2, $"pixel {x} came out {red}");
+        }
+        Assert.AreEqual(new Pixel(255, 255, 255, 255), image[0, 1]);
+        Assert.AreEqual(new Pixel(255, 255, 255, 255), image[3, 1]);
+
+        Allocations.AssertNone(8, i =>
+        {
+            video.Update(packed, stride, bt601);
+            ui.Window.Frame();
+        });
+    }
+
+    [TestMethod]
     public void BrowserExternalImageIsCopiedAgainOnNotifyUpdated()
     {
         // A browser source (a <video> element) is copied into its texture, not shared: an update copies it again.
@@ -311,7 +359,7 @@ public sealed class ExternalAndVideoTextureTests
             LastReplaced = descriptor;
         }
 
-        public TextureId CreateVideoTexture(PixelSize size) => new(_nextId++);
+        public TextureId CreateVideoTexture(PixelSize size, VideoPixelFormat format) => new(_nextId++);
         public void UpdateVideoTexture(TextureId texture, ReadOnlySpan<byte> luma, int lumaStride, ReadOnlySpan<byte> chroma, int chromaStride, VideoColorimetry colorimetry) => VideoUpdates++;
         public void Dispose() { }
     }

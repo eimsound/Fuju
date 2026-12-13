@@ -295,13 +295,13 @@ public sealed class TestRenderer : IRenderer
     public int VideoTextureUpdateCount { get; private set; }
 
     /// <inheritdoc/>
-    public TextureId CreateVideoTexture(PixelSize size)
+    public TextureId CreateVideoTexture(PixelSize size, VideoPixelFormat format)
     {
         if (_capture is not null)
-            return Track(_capture.CreateVideoTexture(size), size, TextureFormat.Rgba8Premultiplied, isVideo: true);
+            return Track(_capture.CreateVideoTexture(size, format), size, TextureFormat.Rgba8Premultiplied, isVideo: true, videoFormat: format);
         if (size.Width <= 0 || size.Height <= 0 || size.Width > _maxTextureSize || size.Height > _maxTextureSize)
             throw new ArgumentOutOfRangeException(nameof(size), "Texture dimensions must be between 1 and MaxTextureSize.");
-        TextureId id = Track(new TextureId(_nextTexture++), size, TextureFormat.Rgba8Premultiplied, isVideo: true);
+        TextureId id = Track(new TextureId(_nextTexture++), size, TextureFormat.Rgba8Premultiplied, isVideo: true, videoFormat: format);
         byte[] pixels = _textures[id.Value].Pixels;
         for (int i = 3; i < pixels.Length; i += 4)
             pixels[i] = 255;
@@ -312,13 +312,26 @@ public sealed class TestRenderer : IRenderer
     /// <remarks>Converted into the texture's contents as the GPU renderers convert it, before this returns; nothing is allocated.</remarks>
     public void UpdateVideoTexture(TextureId texture, ReadOnlySpan<byte> luma, int lumaStride, ReadOnlySpan<byte> chroma, int chromaStride, VideoColorimetry colorimetry)
     {
-        if (!_textures.TryGetValue(texture.Value, out TextureContents? target) || !target.IsVideo)
-            throw new ArgumentException("The texture is not a video texture.", nameof(texture));
+        if (!_textures.TryGetValue(texture.Value, out TextureContents? target) || !target.IsVideo || target.VideoFormat != VideoPixelFormat.Nv12)
+            throw new ArgumentException("The texture is not an NV12 video texture.", nameof(texture));
         VideoTextureUpdateCount++;
         if (_capture is not null)
             _capture.UpdateVideoTexture(texture, luma, lumaStride, chroma, chromaStride, colorimetry);
         else
             VideoConversion.Nv12(luma, lumaStride, chroma, chromaStride, target.Size.Width, target.Size.Height, colorimetry, target.Pixels);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>Converted into the texture's contents as the GPU renderers convert it, before this returns; nothing is allocated.</remarks>
+    public void UpdateVideoTexture(TextureId texture, ReadOnlySpan<byte> packed, int stride, VideoColorimetry colorimetry)
+    {
+        if (!_textures.TryGetValue(texture.Value, out TextureContents? target) || !target.IsVideo || target.VideoFormat != VideoPixelFormat.Yuy2)
+            throw new ArgumentException("The texture is not a YUY2 video texture.", nameof(texture));
+        VideoTextureUpdateCount++;
+        if (_capture is not null)
+            _capture.UpdateVideoTexture(texture, packed, stride, colorimetry);
+        else
+            VideoConversion.Yuy2(packed, stride, target.Size.Width, target.Size.Height, colorimetry, target.Pixels);
     }
 
     /// <inheritdoc/>
@@ -398,10 +411,15 @@ public sealed class TestRenderer : IRenderer
         return _software;
     }
 
-    private TextureId Track(TextureId id, PixelSize size, TextureFormat format, bool isExternal = false, bool isVideo = false)
+    private TextureId Track(TextureId id, PixelSize size, TextureFormat format, bool isExternal = false, bool isVideo = false,
+        VideoPixelFormat videoFormat = VideoPixelFormat.Nv12)
     {
         int bytes = format == TextureFormat.Alpha8 ? 1 : 4;
-        _textures[id.Value] = new TextureContents(size, format, isExternal ? [] : new byte[size.Width * size.Height * bytes], isExternal) { IsVideo = isVideo };
+        _textures[id.Value] = new TextureContents(size, format, isExternal ? [] : new byte[size.Width * size.Height * bytes], isExternal)
+        {
+            IsVideo = isVideo,
+            VideoFormat = videoFormat,
+        };
         return id;
     }
 }
@@ -434,6 +452,9 @@ public sealed class TextureContents
 
     /// <summary>Whether this is a video texture.</summary>
     public bool IsVideo { get; internal init; }
+
+    /// <summary>How a video texture's frames are written.</summary>
+    public VideoPixelFormat VideoFormat { get; internal init; }
 
     /// <summary>An external surface's first row, or 0.</summary>
     internal nint Surface { get; private set; }

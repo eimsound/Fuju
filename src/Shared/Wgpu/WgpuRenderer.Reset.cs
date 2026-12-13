@@ -83,7 +83,11 @@ public sealed unsafe partial class WgpuRenderer
                 continue; // A free identifier.
             if (entry.VideoMatrix is not null)
             {
-                TextureEntry video = new() { Width = entry.Width, Height = entry.Height, Format = entry.Format, WgpuFormat = entry.WgpuFormat, VideoMatrix = entry.VideoMatrix };
+                TextureEntry video = new()
+                {
+                    Width = entry.Width, Height = entry.Height, Format = entry.Format, WgpuFormat = entry.WgpuFormat, VideoMatrix = entry.VideoMatrix,
+                    VideoFormat = entry.VideoFormat,
+                };
                 ReleaseTexture(ref entry);
                 entry = video;
                 CreateVideoObjects(ref entry);

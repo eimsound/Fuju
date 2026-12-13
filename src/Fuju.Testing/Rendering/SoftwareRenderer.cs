@@ -324,11 +324,12 @@ public sealed partial class SoftwareRenderer : IRenderer
 
     /// <inheritdoc />
     /// <remarks>An RGBA texture, opaque black until a frame is written, which <see cref="UpdateVideoTexture(TextureId, ReadOnlySpan{byte}, int, ReadOnlySpan{byte}, int, VideoColorimetry)"/> converts into as a GPU renderer's pass does.</remarks>
-    public TextureId CreateVideoTexture(PixelSize size)
+    public TextureId CreateVideoTexture(PixelSize size, VideoPixelFormat format)
     {
         TextureId id = CreateTexture(size, TextureFormat.Rgba8Premultiplied);
         ref TextureEntry entry = ref GetTexture(id);
         entry.IsVideo = true;
+        entry.VideoFormat = format;
         for (int i = 3; i < entry.Data.Length; i += 4)
             entry.Data[i] = 255;
         return id;
@@ -340,9 +341,20 @@ public sealed partial class SoftwareRenderer : IRenderer
     {
         ThrowIfDisposed();
         ref TextureEntry entry = ref GetTexture(texture);
-        if (!entry.IsVideo)
-            throw new ArgumentException("The texture is not a video texture.", nameof(texture));
+        if (!entry.IsVideo || entry.VideoFormat != VideoPixelFormat.Nv12)
+            throw new ArgumentException("The texture is not an NV12 video texture.", nameof(texture));
         VideoConversion.Nv12(luma, lumaStride, chroma, chromaStride, entry.Width, entry.Height, colorimetry, entry.Data);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>The samples are converted into the texture before this returns; nothing is allocated.</remarks>
+    public void UpdateVideoTexture(TextureId texture, ReadOnlySpan<byte> packed, int stride, VideoColorimetry colorimetry)
+    {
+        ThrowIfDisposed();
+        ref TextureEntry entry = ref GetTexture(texture);
+        if (!entry.IsVideo || entry.VideoFormat != VideoPixelFormat.Yuy2)
+            throw new ArgumentException("The texture is not a YUY2 video texture.", nameof(texture));
+        VideoConversion.Yuy2(packed, stride, entry.Width, entry.Height, colorimetry, entry.Data);
     }
 
     /// <inheritdoc />
@@ -1787,6 +1799,7 @@ public sealed partial class SoftwareRenderer : IRenderer
                 Live = true,
                 IsExternal = texture.Value.IsExternal,
                 IsVideo = texture.Value.IsVideo,
+                VideoFormat = texture.Value.VideoFormat,
                 Surface = texture.Value.Surface,
                 Stride = texture.Value.Stride,
                 Bgra = texture.Value.Bgra,
@@ -1826,6 +1839,7 @@ public sealed partial class SoftwareRenderer : IRenderer
         public bool Live;
         public bool IsExternal;
         public bool IsVideo;
+        public VideoPixelFormat VideoFormat;
 
         /// <summary>An external surface's first row (<see cref="ExternalTextureKind.SoftwarePixels"/>), read where it is; 0 when the texels are <see cref="Data"/>.</summary>
         public nint Surface;

@@ -361,10 +361,11 @@ internal sealed unsafe partial class WebGlRenderer : IRenderer
     }
 
     /// <inheritdoc />
-    public TextureId CreateVideoTexture(PixelSize size)
+    public TextureId CreateVideoTexture(PixelSize size, VideoPixelFormat format)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         int id = _textures.Add(size, TextureFormat.Rgba8Premultiplied, _maxTextureSize, mipmapped: false, isExternal: false, isVideo: true);
+        _textures.At(id).VideoFormat = format;
         if (_glTextures.Length < _textures.Capacity)
         {
             Array.Resize(ref _glTextures, _textures.Capacity);
@@ -386,8 +387,8 @@ internal sealed unsafe partial class WebGlRenderer : IRenderer
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ref TextureInfo entry = ref _textures.Get(texture);
-        if (!entry.IsVideo)
-            throw new ArgumentException("The texture is not a video texture.", nameof(texture));
+        if (!entry.IsVideo || entry.VideoFormat != VideoPixelFormat.Nv12)
+            throw new ArgumentException("The texture is not an NV12 video texture.", nameof(texture));
 
         int chromaWidth = (entry.Width + 1) / 2, chromaHeight = (entry.Height + 1) / 2;
         if (lumaStride < entry.Width || luma.Length < (long)lumaStride * (entry.Height - 1) + entry.Width)
@@ -404,6 +405,34 @@ internal sealed unsafe partial class WebGlRenderer : IRenderer
         MakeCurrent();
         UploadGlPlane(v.Luma, luma, lumaStride, entry.Width, entry.Height, bytesPerTexel: 1, RED);
         UploadGlPlane(v.Chroma, chroma, chromaStride, chromaWidth, chromaHeight, bytesPerTexel: 2, RG);
+        MarkVideoDirty(ref v, texture);
+    }
+
+    /// <inheritdoc />
+    public void UpdateVideoTexture(TextureId texture, ReadOnlySpan<byte> packed, int stride, VideoColorimetry colorimetry)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ref TextureInfo entry = ref _textures.Get(texture);
+        if (!entry.IsVideo || entry.VideoFormat != VideoPixelFormat.Yuy2)
+            throw new ArgumentException("The texture is not a YUY2 video texture.", nameof(texture));
+
+        int pairs = (entry.Width + 1) / 2;
+        if (stride < pairs * 4 || packed.Length < (long)stride * (entry.Height - 1) + pairs * 4)
+            throw new ArgumentException("The samples are fewer than their rows and stride require.", nameof(packed));
+
+        ref VideoObjects v = ref _video[texture.Value];
+        v.Matrix ??= new float[12];
+        colorimetry.ToRgbMatrix(v.Matrix);
+        if (_lost || v.Luma == 0)
+            return;
+
+        MakeCurrent();
+        UploadGlPlane(v.Luma, packed, stride, pairs, entry.Height, bytesPerTexel: 4, RGBA);
+        MarkVideoDirty(ref v, texture);
+    }
+
+    private void MarkVideoDirty(ref VideoObjects v, TextureId texture)
+    {
         if (!v.Dirty)
         {
             v.Dirty = true;
@@ -861,8 +890,15 @@ internal sealed unsafe partial class WebGlRenderer : IRenderer
         return texture;
     }
 
+    /// <summary>A video texture's planes: luma and chroma for NV12; for YUY2 one RGBA texture, a texel a pair of pixels.</summary>
     private void CreateGlVideoPlanes(int id, in TextureInfo info)
     {
+        if (info.VideoFormat == VideoPixelFormat.Yuy2)
+        {
+            _video[id].Luma = CreatePlaneTexture(RGBA8, (info.Width + 1) / 2, info.Height);
+            return;
+        }
+
         _video[id].Luma = CreatePlaneTexture(R8, info.Width, info.Height);
         _video[id].Chroma = CreatePlaneTexture(RG8, (info.Width + 1) / 2, (info.Height + 1) / 2);
     }
@@ -902,12 +938,13 @@ internal sealed unsafe partial class WebGlRenderer : IRenderer
         }
         else
         {
+            // Rows a fraction of a texel apart, which UNPACK_ROW_LENGTH cannot say: one row at a time, nothing copied.
             glPixelStorei(UNPACK_ROW_LENGTH, 0);
-            byte[] packed = new byte[tightRow * height];
-            for (int row = 0; row < height; row++)
-                data.Slice(row * stride, tightRow).CopyTo(packed.AsSpan(row * tightRow, tightRow));
-            fixed (byte* bytes = packed)
-                glTexSubImage2D(TEXTURE_2D, 0, 0, 0, width, height, format, UNSIGNED_BYTE, bytes);
+            fixed (byte* bytes = data)
+            {
+                for (int row = 0; row < height; row++)
+                    glTexSubImage2D(TEXTURE_2D, 0, 0, row, width, 1, format, UNSIGNED_BYTE, bytes + (nint)row * stride);
+            }
         }
         glPixelStorei(UNPACK_ALIGNMENT, 4);
     }
@@ -923,7 +960,7 @@ internal sealed unsafe partial class WebGlRenderer : IRenderer
                 continue;
             ref TextureInfo info = ref _textures.At(id);
             ref VideoObjects v = ref _video[id];
-            if (!v.Dirty || _glTextures[id] == 0 || v.Luma == 0 || v.Chroma == 0 || v.Matrix is null)
+            if (!v.Dirty || _glTextures[id] == 0 || v.Luma == 0 || (v.Chroma == 0 && info.VideoFormat == VideoPixelFormat.Nv12) || v.Matrix is null)
                 continue;
             v.Dirty = false;
 
@@ -932,6 +969,7 @@ internal sealed unsafe partial class WebGlRenderer : IRenderer
             {
                 InverseWidth = 1f / info.Width,
                 InverseHeight = 1f / info.Height,
+                Format = (uint)info.VideoFormat,
             };
             for (int k = 0; k < 12; k++)
                 uniforms.Matrix[k] = v.Matrix[k];
@@ -940,7 +978,7 @@ internal sealed unsafe partial class WebGlRenderer : IRenderer
             glActiveTexture(TEXTURE0 + UnitImage);
             glBindTexture(TEXTURE_2D, v.Luma);
             glActiveTexture(TEXTURE0 + UnitBackdrop);
-            glBindTexture(TEXTURE_2D, v.Chroma);
+            glBindTexture(TEXTURE_2D, v.Chroma != 0 ? v.Chroma : v.Luma);
             glUseProgram(_yuvProgram.Handle);
             glDrawArraysInstanced(TRIANGLE_STRIP, 0, 4, 1);
             glBindTexture(TEXTURE_2D, 0);

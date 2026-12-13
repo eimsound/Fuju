@@ -4,8 +4,10 @@ namespace Fuju.Testing;
 
 /// <summary>
 /// The conversion of a video frame's Y'CbCr samples to opaque RGBA that the GPU renderers make in a pass of their own
-/// (<c>yuv_fragment</c>), on the CPU: each pixel's luma at its texel and its chroma sampled bilinearly at the pixel's
-/// centre in the half-size plane, clamped to the edge, multiplied by <see cref="VideoColorimetry.ToRgbMatrix"/>'s rows.
+/// (<c>yuv_fragment</c>), on the CPU, multiplied by <see cref="VideoColorimetry.ToRgbMatrix"/>'s rows. NV12: each
+/// pixel's luma at its texel and its chroma sampled bilinearly at the pixel's centre in the half-size plane, clamped to
+/// the edge. YUY2: each pixel's luma from its pair, and the pair's chroma for its first pixel, halfway to the next pair's
+/// (the last pair's own at the right edge) for its second.
 /// </summary>
 internal static class VideoConversion
 {
@@ -38,6 +40,31 @@ internal static class VideoConversion
                 float cb = Bilinear(chroma[row0 + c0], chroma[row0 + c1], chroma[row1 + c0], chroma[row1 + c1], tx, ty) * s;
                 float cr = Bilinear(chroma[row0 + c0 + 1], chroma[row0 + c1 + 1], chroma[row1 + c0 + 1], chroma[row1 + c1 + 1], tx, ty) * s;
                 Store(m, luma[y * lumaStride + x] * s, cb, cr, rgba.Slice((y * width + x) * 4, 4));
+            }
+        }
+    }
+
+    /// <summary>Converts packed YUY2 samples into premultiplied (opaque) RGBA, rows tightly packed.</summary>
+    public static void Yuy2(ReadOnlySpan<byte> packed, int stride, int width, int height, VideoColorimetry colorimetry, Span<byte> rgba)
+    {
+        int pairs = (width + 1) / 2;
+        if (stride < pairs * 4 || packed.Length < (long)stride * (height - 1) + pairs * 4)
+            throw new ArgumentException("The samples are fewer than their rows and stride require.", nameof(packed));
+
+        Span<float> m = stackalloc float[12];
+        colorimetry.ToRgbMatrix(m);
+        const float s = 1f / 255;
+        for (int y = 0; y < height; y++)
+        {
+            ReadOnlySpan<byte> row = packed.Slice(y * stride, pairs * 4);
+            for (int x = 0; x < width; x++)
+            {
+                int pair = (x / 2) * 4, next = Math.Min(x / 2 + 1, pairs - 1) * 4;
+                bool second = (x & 1) != 0;
+                float luma = row[pair + (second ? 2 : 0)] * s;
+                float cb = (second ? (row[pair + 1] + row[next + 1]) * 0.5f : row[pair + 1]) * s;
+                float cr = (second ? (row[pair + 3] + row[next + 3]) * 0.5f : row[pair + 3]) * s;
+                Store(m, luma, cb, cr, rgba.Slice((y * width + x) * 4, 4));
             }
         }
     }

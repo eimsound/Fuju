@@ -234,6 +234,14 @@ public sealed unsafe partial class MetalRenderer : IRenderer
         public bool Mipmapped;
         public bool Live;
         public bool IsExternal;
+
+        // A video texture (MetalRenderer.Video.cs): Handle is the RGB picture its planes are turned into.
+        public bool IsVideo;
+        public bool VideoDirty;
+        public VideoPixelFormat VideoFormat;
+        public nint Luma;
+        public nint Chroma;
+        public float[]? VideoMatrix;
     }
 
     private struct PendingUpload
@@ -705,7 +713,7 @@ public sealed unsafe partial class MetalRenderer : IRenderer
     public bool SupportsExternalTexture(ExternalTextureKind kind) => kind == ExternalTextureKind.IOSurface;
 
     /// <summary>Creates a private texture object on the device.</summary>
-    private nint NewTextureObject(nuint pixelFormat, int width, int height, bool mipmapped)
+    private nint NewTextureObject(nuint pixelFormat, int width, int height, bool mipmapped, nuint usage = MTL.TextureUsageShaderRead)
     {
         nint texture;
         using (ObjC.AutoreleasePool())
@@ -714,7 +722,7 @@ public sealed unsafe partial class MetalRenderer : IRenderer
                 s_textureDescriptorClass = ObjC.Class("MTLTextureDescriptor"u8);
             nint descriptor = Msg.Id(s_textureDescriptorClass, Sel.Texture2DDescriptor,
                 pixelFormat, (nuint)width, (nuint)height, mipmapped ? (byte)1 : (byte)0);
-            Msg.Void(descriptor, Sel.SetUsage, MTL.TextureUsageShaderRead);
+            Msg.Void(descriptor, Sel.SetUsage, usage);
             Msg.Void(descriptor, Sel.SetStorageMode, MTL.StorageModePrivate);
             texture = Msg.Id(_context.Device, Sel.NewTextureWithDescriptor, descriptor);
         }
@@ -870,8 +878,8 @@ public sealed unsafe partial class MetalRenderer : IRenderer
     {
         ThrowIfDisposed();
         ref TextureEntry entry = ref GetTexture(texture);
-        if (entry.IsExternal)
-            throw new InvalidOperationException("External textures cannot be updated via UpdateTexture.");
+        if (entry.IsExternal || entry.IsVideo)
+            throw new InvalidOperationException("External and video textures cannot be updated via UpdateTexture.");
         if (x < 0 || y < 0 || width < 0 || height < 0 || x + width > entry.Width || y + height > entry.Height)
             throw new ArgumentOutOfRangeException(nameof(width), "The rectangle does not lie inside the texture.");
         if (width == 0 || height == 0)
@@ -882,6 +890,15 @@ public sealed unsafe partial class MetalRenderer : IRenderer
         if (pixels.Length < rowBytes * height)
             throw new ArgumentException("The pixel data is smaller than width * height texels.", nameof(pixels));
 
+        Stage(entry.Handle, texture.Value, entry.Mipmapped, x, y, width, height, pixels, rowBytes, rowBytes);
+    }
+
+    /// <summary>
+    /// Copies a rectangle's rows, <paramref name="stride"/> bytes apart in <paramref name="pixels"/>, into the frame's
+    /// staging buffer and queues their copy into <paramref name="handle"/> (encoded by <see cref="EncodeUploads"/>).
+    /// </summary>
+    private void Stage(nint handle, uint textureId, bool mipmapped, int x, int y, int width, int height, ReadOnlySpan<byte> pixels, int rowBytes, int stride)
+    {
         ref FrameSlot slot = ref PrepareSlot();
 
         // Rows are padded to four bytes, the strictest alignment a buffer-to-texture copy needs.
@@ -891,14 +908,14 @@ public sealed unsafe partial class MetalRenderer : IRenderer
         EnsureBuffer(ref slot.Staging, ref slot.StagingCapacity, end, MTL.ResourceSharedWriteCombined, preserve: slot.StagingUsed);
 
         byte* staging = (byte*)Msg.Id(slot.Staging, Sel.Contents) + offset;
-        if (stagedRowBytes == (nuint)rowBytes)
+        if (stagedRowBytes == (nuint)rowBytes && stride == rowBytes)
         {
             pixels[..(rowBytes * height)].CopyTo(new Span<byte>(staging, rowBytes * height));
         }
         else
         {
             for (int row = 0; row < height; row++)
-                pixels.Slice(row * rowBytes, rowBytes).CopyTo(new Span<byte>(staging + (nuint)row * stagedRowBytes, rowBytes));
+                pixels.Slice(row * stride, rowBytes).CopyTo(new Span<byte>(staging + (nuint)row * stagedRowBytes, rowBytes));
         }
         slot.StagingUsed = end;
 
@@ -906,9 +923,9 @@ public sealed unsafe partial class MetalRenderer : IRenderer
             Array.Resize(ref _uploads, _uploads.Length * 2);
         _uploads[_uploadCount++] = new PendingUpload
         {
-            Texture = entry.Handle,
-            TextureId = texture.Value,
-            Mipmapped = entry.Mipmapped,
+            Texture = handle,
+            TextureId = textureId,
+            Mipmapped = mipmapped,
             Offset = offset,
             BytesPerRow = stagedRowBytes,
             X = x,
@@ -938,6 +955,8 @@ public sealed unsafe partial class MetalRenderer : IRenderer
         _uploadCount = kept;
 
         ObjC.Release(entry.Handle);
+        ObjC.Release(entry.Luma);
+        ObjC.Release(entry.Chroma);
         entry = default;
 
         if (_freeTextureIdCount == _freeTextureIds.Length)
@@ -967,7 +986,11 @@ public sealed unsafe partial class MetalRenderer : IRenderer
         }
 
         for (int i = 1; i < _textureCount; i++)
+        {
             ObjC.Release(_textures[i].Handle);
+            ObjC.Release(_textures[i].Luma);
+            ObjC.Release(_textures[i].Chroma);
+        }
         _textures = [];
         _uploadCount = 0;
 
@@ -1068,11 +1091,17 @@ public sealed unsafe partial class MetalRenderer : IRenderer
         return layout;
     }
 
-    /// <summary>Encodes the staged texture updates as one blit pass.</summary>
+    /// <summary>Encodes the staged texture updates as one blit pass, then the conversions of the video frames written since the last.</summary>
     private void EncodeUploads(nint commandBuffer, ref FrameSlot slot)
     {
-        if (_uploadCount == 0)
-            return;
+        if (_uploadCount != 0)
+            EncodeStagedCopies(commandBuffer, ref slot);
+        if (_dirtyVideoCount != 0)
+            EncodeVideoConversions(commandBuffer);
+    }
+
+    private void EncodeStagedCopies(nint commandBuffer, ref FrameSlot slot)
+    {
 
         nint blit = Msg.Id(commandBuffer, Sel.BlitCommandEncoder);
         for (int i = 0; i < _uploadCount; i++)

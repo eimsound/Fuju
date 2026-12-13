@@ -245,6 +245,7 @@ public sealed unsafe class LayoutTests
         ("blur_fragment", ReflectedShaderBytecode.BlurPixel.ToArray(), ["BlurUniforms"]),
         ("downsample_fragment", ReflectedShaderBytecode.DownsamplePixel.ToArray(), ["BlurUniforms"]),
         ("fill_fragment", ReflectedShaderBytecode.FillPixel.ToArray(), ["FillUniforms"]),
+        ("yuv_fragment", ReflectedShaderBytecode.YuvPixel.ToArray(), ["BlurUniforms"]),
     ];
 
     [TestMethod]
@@ -316,6 +317,7 @@ public sealed unsafe class LayoutTests
             (ReflectedShaderBytecode.BlurPixel.ToArray(), [("image", D3D11Renderer.SlotImage), ("BlurUniforms", D3D11Renderer.RegisterBlurUniforms), ("linear_sampler", 0)]),
             (ReflectedShaderBytecode.DownsamplePixel.ToArray(), [("image", D3D11Renderer.SlotImage), ("BlurUniforms", D3D11Renderer.RegisterBlurUniforms)]),
             (ReflectedShaderBytecode.FillPixel.ToArray(), [("FillUniforms", D3D11Renderer.RegisterFillUniforms)]),
+            (ReflectedShaderBytecode.YuvPixel.ToArray(), [("image", D3D11Renderer.SlotImage), ("backdrop", D3D11Renderer.SlotBackdrop), ("BlurUniforms", D3D11Renderer.RegisterBlurUniforms), ("linear_sampler", 0)]),
         ];
         AssertBindings(stages);
     }

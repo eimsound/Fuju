@@ -6,7 +6,7 @@
 // sha256 952dfa3c1c5fdb3af0e8bd451feaf883b626739279a44916f758a5a04a5c4b36 transport_texture.wgsl
 // sha256 4c278ad1729391d23fae028da5c5c031dc2f97a785ea871d5ed4cb3b94a1cddd blur.wgsl
 // sha256 331f1ec842f2b04909576188bd398e692037947e7c992974c7385d526247af76 readback.wgsl
-// sha256 748bf85ce8452fdbfd006b7ede0ff6b046718042ac21f980bf67e79f7ef4078b yuv.wgsl
+// sha256 a307bfe1a8f6ff5fb8aaf19417919e49b44fd2a777d297a5a269e43c917364df yuv.wgsl
 // sha256 a630d563c55478337be62c207b90d9963cda3a71e142a3b3bd9a4d349bb30f57 GenerateShaders.cs
 
 namespace Fuju.Web.Graphics;
@@ -1152,7 +1152,7 @@ return vec4<f32>(a, a, a, 1.0);
     public static ReadOnlySpan<byte> YuvWgsl => """
 struct YuvUniforms {
 inverse_size: vec2<f32>,
-reserved0: f32,
+format: u32,
 reserved1: f32,
 row0: vec4<f32>,
 row1: vec4<f32>,
@@ -1167,12 +1167,22 @@ fn yuv_vertex(@builtin(vertex_index) vertex_id: u32) -> @builtin(position) vec4<
 let corner = vec2<f32>(f32(vertex_id & 1u), f32((vertex_id >> 1u) & 1u));
 return vec4<f32>(corner * vec2<f32>(2.0, -2.0) + vec2<f32>(-1.0, 1.0), 0.0, 1.0);
 }
+fn yuy2_sample(pixel: vec2<f32>) -> vec3<f32> {
+let p = vec2<i32>(floor(pixel));
+let pair = p.x / 2;
+let last = i32(textureDimensions(luma_texture, 0).x) - 1;
+let here = textureLoad(luma_texture, vec2<i32>(pair, p.y), 0);
+let next = textureLoad(luma_texture, vec2<i32>(min(pair + 1, last), p.y), 0);
+let second = (p.x & 1) == 1;
+return vec3<f32>(select(here.r, here.b, second), select(here.ga, (here.ga + next.ga) * 0.5, second));
+}
 @fragment
 fn yuv_fragment(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
 let uv = position.xy * yuv.inverse_size;
 let luma = textureSampleLevel(luma_texture, yuv_sampler, uv, 0.0).r;
 let chroma = textureSampleLevel(chroma_texture, yuv_sampler, uv, 0.0).rg;
-let ycbcr = vec4<f32>(luma, chroma, 1.0);
+let packed = yuy2_sample(position.xy);
+let ycbcr = select(vec4<f32>(luma, chroma, 1.0), vec4<f32>(packed, 1.0), yuv.format == 1u);
 let rgb = vec3<f32>(dot(yuv.row0, ycbcr), dot(yuv.row1, ycbcr), dot(yuv.row2, ycbcr));
 return vec4<f32>(clamp(rgb, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
 }
@@ -19219,7 +19229,7 @@ precision highp int;
 
 struct YuvUniforms {
     vec2 inverse_size;
-    float reserved0_;
+    uint format;
     float reserved1_;
     vec4 row0_;
     vec4 row1_;
@@ -19243,7 +19253,7 @@ precision highp int;
 
 struct YuvUniforms {
     vec2 inverse_size;
-    float reserved0_;
+    uint format;
     float reserved1_;
     vec4 row0_;
     vec4 row1_;
@@ -19257,6 +19267,16 @@ uniform highp sampler2D _group_0_binding_2_fs;
 
 layout(location = 0) out vec4 _fs2p_location0;
 
+vec3 yuy2_sample(vec2 pixel) {
+    ivec2 p = ivec2(floor(pixel));
+    int pair = (p.x / 2);
+    int last = (int(uvec2(textureSize(_group_0_binding_1_fs, 0).xy).x) - 1);
+    vec4 here = texelFetch(_group_0_binding_1_fs, ivec2(pair, p.y), 0);
+    vec4 next = texelFetch(_group_0_binding_1_fs, ivec2(min((pair + 1), last), p.y), 0);
+    bool second = ((p.x & 1) == 1);
+    return vec3((second ? here.z : here.x), (second ? ((here.yw + next.yw) * 0.5) : here.yw));
+}
+
 void main() {
     vec4 position = gl_FragCoord;
     vec2 _e4 = _group_0_binding_0_fs.inverse_size;
@@ -19265,11 +19285,13 @@ void main() {
     float luma = _e9.x;
     vec4 _e14 = textureLod(_group_0_binding_2_fs, vec2(uv), 0.0);
     vec2 chroma = _e14.xy;
-    vec4 ycbcr = vec4(luma, chroma, 1.0);
-    vec4 _e20 = _group_0_binding_0_fs.row0_;
-    vec4 _e24 = _group_0_binding_0_fs.row1_;
-    vec4 _e28 = _group_0_binding_0_fs.row2_;
-    vec3 rgb = vec3(dot(_e20, ycbcr), dot(_e24, ycbcr), dot(_e28, ycbcr));
+    vec3 _e17 = yuy2_sample(position.xy);
+    uint _e24 = _group_0_binding_0_fs.format;
+    vec4 ycbcr = ((_e24 == 1u) ? vec4(_e17, 1.0) : vec4(luma, chroma, 1.0));
+    vec4 _e30 = _group_0_binding_0_fs.row0_;
+    vec4 _e34 = _group_0_binding_0_fs.row1_;
+    vec4 _e38 = _group_0_binding_0_fs.row2_;
+    vec3 rgb = vec3(dot(_e30, ycbcr), dot(_e34, ycbcr), dot(_e38, ycbcr));
     _fs2p_location0 = vec4(clamp(rgb, vec3(0.0), vec3(1.0)), 1.0);
     return;
 }

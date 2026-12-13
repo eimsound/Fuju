@@ -20,12 +20,12 @@ It covers the assemblies an application uses directly: `Fuju` (the core), `Fuju.
 | [`Fuju.Animation`](Fuju.Animation.md) | Fuju | 11 |
 | [`Fuju.Editing`](Fuju.Editing.md) | Fuju | 6 |
 | [`Fuju.Fluent`](Fuju.Fluent.md) | Fuju.Fluent | 133 |
-| [`Fuju.Graphics`](Fuju.Graphics.md) | Fuju | 67 |
+| [`Fuju.Graphics`](Fuju.Graphics.md) | Fuju | 68 |
 | [`Fuju.Imaging`](Fuju.Imaging.md) | Fuju | 15 |
 | [`Fuju.Input`](Fuju.Input.md) | Fuju | 14 |
 | [`Fuju.Platform`](Fuju.Platform.md) | Fuju | 71 |
 | [`Fuju.Styling`](Fuju.Styling.md) | Fuju | 6 |
-| [`Fuju.Testing`](Fuju.Testing.md) | Fuju.Testing | 31 |
+| [`Fuju.Testing`](Fuju.Testing.md) | Fuju.Testing | 32 |
 | [`Fuju.Theming`](Fuju.Theming.md) | Fuju | 29 |
 | [`Fuju.Typography`](Fuju.Typography.md) | Fuju | 28 |
 | [`Fuju.Typography.Rasterization`](Fuju.Typography.Rasterization.md) | Fuju | 3 |

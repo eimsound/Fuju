@@ -342,16 +342,19 @@ public sealed partial class AppWindow
     /// </summary>
     public bool SupportsVideoHardwareBuffers => _host is { IsClosed: false } host && host.SupportsVideoHardwareBuffers;
 
-    /// <summary>Creates a texture for video frames written as NV12 planes and turned into RGB on the GPU.</summary>
+    /// <summary>Creates a texture for video frames written as NV12 or YUY2 samples and turned into RGB on the GPU.</summary>
     /// <param name="width">The width of the frames, in pixels.</param>
     /// <param name="height">The height of the frames, in pixels.</param>
+    /// <param name="format">How the frames' samples are laid out.</param>
     /// <returns>A <see cref="VideoTexture"/> to write frames into and draw in a canvas.</returns>
     /// <exception cref="NotSupportedException"><see cref="SupportsVideoTexture"/> is not set.</exception>
-    public VideoTexture CreateVideoTexture(int width, int height)
+    public VideoTexture CreateVideoTexture(int width, int height, VideoPixelFormat format = VideoPixelFormat.Nv12)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
-        return OpenHost.CreateVideoTexture(width, height);
+        if (format is not (VideoPixelFormat.Nv12 or VideoPixelFormat.Yuy2))
+            throw new ArgumentOutOfRangeException(nameof(format));
+        return OpenHost.CreateVideoTexture(width, height, format);
     }
 
     /// <summary>

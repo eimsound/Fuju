@@ -19,6 +19,9 @@ internal struct TextureInfo
     /// <summary>Whether the texture backs an NV12 video frame converted on the GPU.</summary>
     public bool IsVideo;
 
+    /// <summary>How a video texture's frames are written.</summary>
+    public Fuju.Graphics.VideoPixelFormat VideoFormat;
+
     public readonly int BytesPerPixel => Format == TextureFormat.Alpha8 ? 1 : 4;
 
     /// <summary>The number of levels: one, or down to 1 x 1 when mipmapped.</summary>

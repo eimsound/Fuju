@@ -32,8 +32,6 @@ to come, each on every renderer (Metal, Direct3D 11, wgpu, WebGPU, WebGL 2, the 
 `IPaintSink`:
 
 - **Video and external textures**:
-  - **Formats.** Video textures in NV12 and YUY2 (packed 4:2:2), written from the CPU on every renderer, including
-    Metal, Direct3D 11 and the software renderer, which have none today.
   - **Imported surfaces.** Two-plane NV12 `IOSurface`s on Metal; NV12 and YUY2 shared textures on Direct3D 11; DMA-BUF
     frames with a format modifier and up to four planes on wgpu's Vulkan on Linux. Each is converted to RGB on the GPU
     when it is notified updated, as video textures are.

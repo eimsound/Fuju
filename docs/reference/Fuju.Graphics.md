@@ -70,7 +70,8 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`VideoColorMatrix`](#videocolormatrix) | The matrix that turns a video's luma and chroma (Y'CbCr) into RGB. |
 | [`VideoColorRange`](#videocolorrange) | The range of a video's 8-bit samples. |
 | [`VideoColorimetry`](#videocolorimetry) | How a video's Y'CbCr samples map to RGB: the matrix and the range. |
-| [`VideoTexture`](#videotexture) | Video frames for a window's renderer, written as 8-bit NV12 planes (a full-size luma plane and a half-size plane of interleaved Cb and Cr) and turned into RGB on the GPU: the frames of a decoder that does not hand out GPU surfaces, drawn without converting their colours on the CPU. On Android a decoder's hardware buffers are drawn as they are, on the GPU (`VideoTexture.Update`). Created with `AppWindow.CreateVideoTexture` where `AppWindow.SupportsVideoTexture`; drawn with `CanvasContext.DrawVideoTexture`. |
+| [`VideoPixelFormat`](#videopixelformat) | How a video frame's 8-bit Y'CbCr samples are laid out in memory. |
+| [`VideoTexture`](#videotexture) | Video frames for a window's renderer, written as 8-bit NV12 planes (a full-size luma plane and a half-size plane of interleaved Cb and Cr) or packed YUY2 (`Graphics.VideoPixelFormat`) and turned into RGB on the GPU: the frames of a decoder or a camera that does not hand out GPU surfaces, drawn without converting their colours on the CPU. On Android a decoder's hardware buffers are drawn as they are, on the GPU (`VideoTexture.Update`). Created with `AppWindow.CreateVideoTexture` where `AppWindow.SupportsVideoTexture`; drawn with `CanvasContext.DrawVideoTexture`. |
 
 ## AffineTransform
 
@@ -597,7 +598,7 @@ Draws scenes to one surface. Each platform supplies its own implementation on it
 
 - `TextureId CreateTexture(PixelSize size, TextureFormat format)`: Creates a texture with undefined contents.
 - `TextureId CreateTexture(PixelSize size, TextureFormat format, bool mipmapped)`: Creates a texture with undefined contents and, if `mipmapped`, a full chain of mipmaps. `IRenderer.UpdateTexture` writes the full-size level; the renderer derives the smaller levels before the texture is next drawn. Sprites sample such textures trilinearly, which keeps images drawn much smaller than their size from aliasing.
-- `TextureId CreateVideoTexture(PixelSize size)`: Creates a video texture: drawn like any texture, written as 8-bit NV12 planes with `IRenderer.UpdateVideoTexture` and turned into RGB on the GPU before the next frame draws it.
+- `TextureId CreateVideoTexture(PixelSize size, VideoPixelFormat format)`: Creates a video texture: drawn like any texture, written as 8-bit NV12 planes with `IRenderer.UpdateVideoTexture` or as packed 8-bit YUY2 with `IRenderer.UpdateVideoTexture`, and turned into RGB on the GPU before the next frame draws it.
 - `TextureId ImportExternalTexture(in ExternalTextureDescriptor descriptor)`: Imports a native GPU surface into the renderer as a zero-copy drawable texture.
 - `bool SupportsEffect(EffectShader shader)`: Whether this renderer can compile and run `shader` inside a layer effect chain.
 - `bool SupportsExternalTexture(ExternalTextureKind kind)`: Whether this renderer can import external GPU surfaces of the specified `kind`.
@@ -610,6 +611,7 @@ Draws scenes to one surface. Each platform supplies its own implementation on it
 - `void Resize(PixelSize size)`: Tells the renderer the surface's size in device pixels has changed.
 - `void UpdateTexture(TextureId texture, int x, int y, int width, int height, ReadOnlySpan<byte> pixels)`: Replaces a rectangle of a texture.
 - `void UpdateVideoTexture(TextureId texture, ReadOnlySpan<byte> luma, int lumaStride, ReadOnlySpan<byte> chroma, int chromaStride, VideoColorimetry colorimetry)`: Writes a video texture's next frame; the planes are copied before this returns.
+- `void UpdateVideoTexture(TextureId texture, ReadOnlySpan<byte> packed, int stride, VideoColorimetry colorimetry)`: Writes a YUY2 video texture's next frame; the samples are copied before this returns.
 
 
 ## ImageOrientation
@@ -1699,11 +1701,23 @@ How a video's Y'CbCr samples map to RGB: the matrix and the range.
 - `static bool operator ==(VideoColorimetry left, VideoColorimetry right)`: Checks whether two colorimetries are equal.
 
 
+## VideoPixelFormat
+
+`enum VideoPixelFormat : byte`
+
+How a video frame's 8-bit Y'CbCr samples are laid out in memory.
+
+**Fields**
+
+- `Nv12 = 0`: Two planes: a full-size luma plane, then a plane of interleaved Cb and Cr at half the width and half the height (4:2:0).
+- `Yuy2 = 1`: One plane of pixel pairs, four bytes a pair: Y'0, Cb, Y'1, Cr (4:2:2, chroma at full height and half the width, sited with the pair's first pixel): what USB cameras and many capture devices give.
+
+
 ## VideoTexture
 
 `sealed class VideoTexture : IDisposable`
 
-Video frames for a window's renderer, written as 8-bit NV12 planes (a full-size luma plane and a half-size plane of interleaved Cb and Cr) and turned into RGB on the GPU: the frames of a decoder that does not hand out GPU surfaces, drawn without converting their colours on the CPU. On Android a decoder's hardware buffers are drawn as they are, on the GPU (`VideoTexture.Update`). Created with `AppWindow.CreateVideoTexture` where `AppWindow.SupportsVideoTexture`; drawn with `CanvasContext.DrawVideoTexture`.
+Video frames for a window's renderer, written as 8-bit NV12 planes (a full-size luma plane and a half-size plane of interleaved Cb and Cr) or packed YUY2 (`Graphics.VideoPixelFormat`) and turned into RGB on the GPU: the frames of a decoder or a camera that does not hand out GPU surfaces, drawn without converting their colours on the CPU. On Android a decoder's hardware buffers are drawn as they are, on the GPU (`VideoTexture.Update`). Created with `AppWindow.CreateVideoTexture` where `AppWindow.SupportsVideoTexture`; drawn with `CanvasContext.DrawVideoTexture`.
 
 **Constructors**
 
@@ -1711,6 +1725,7 @@ None that is public or protected.
 
 **Properties**
 
+- `VideoPixelFormat Format { get; }`: How the frames written with `Update` are laid out.
 - `bool IsDisposed { get; }`: Whether the texture has been disposed.
 - `bool IsReset { get; }`: Whether the renderer lost its textures (a GPU device reset); a new texture is needed.
 - `int Height { get; }`: The height of the frames, in pixels.
@@ -1725,3 +1740,4 @@ None that is public or protected.
 - `int Update(nint hardwareBuffer, PixelRect visible, VideoColorimetry colorimetry)`: Draws the next frame from an Android hardware buffer, on the GPU and without a copy through the CPU, where `AppWindow.SupportsVideoHardwareBuffers` is set: a decoder's output through an `AImageReader` made with `AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE`, in whatever format the decoder chose. The visible part is scaled to the texture's size; the window draws the texture again.
 - `void Dispose()`: Releases the texture.
 - `void Update(ReadOnlySpan<byte> luma, int lumaStride, ReadOnlySpan<byte> chroma, int chromaStride, VideoColorimetry colorimetry)`: Writes the next frame. The planes are copied before this returns; the frame is converted on the GPU before the window next draws, and the window draws the texture again.
+- `void Update(ReadOnlySpan<byte> packed, int stride, VideoColorimetry colorimetry)`: Writes the next frame of packed YUY2 samples. They are copied before this returns; the frame is converted on the GPU before the window next draws, and the window draws the texture again.

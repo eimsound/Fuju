@@ -113,9 +113,23 @@ public readonly struct VideoColorimetry : IEquatable<VideoColorimetry>
     public static bool operator !=(VideoColorimetry left, VideoColorimetry right) => !left.Equals(right);
 }
 
+/// <summary>How a video frame's 8-bit Y'CbCr samples are laid out in memory.</summary>
+public enum VideoPixelFormat : byte
+{
+    /// <summary>Two planes: a full-size luma plane, then a plane of interleaved Cb and Cr at half the width and half the height (4:2:0).</summary>
+    Nv12 = 0,
+
+    /// <summary>
+    /// One plane of pixel pairs, four bytes a pair: Y'0, Cb, Y'1, Cr (4:2:2, chroma at full height and half the width,
+    /// sited with the pair's first pixel): what USB cameras and many capture devices give.
+    /// </summary>
+    Yuy2 = 1,
+}
+
 /// <summary>
 /// Video frames for a window's renderer, written as 8-bit NV12 planes (a full-size luma plane and a half-size plane of
-/// interleaved Cb and Cr) and turned into RGB on the GPU: the frames of a decoder that does not hand out GPU surfaces,
+/// interleaved Cb and Cr) or packed YUY2 (<see cref="VideoPixelFormat"/>) and turned into RGB on the GPU: the frames of a
+/// decoder or a camera that does not hand out GPU surfaces,
 /// drawn without converting their colours on the CPU. On Android a decoder's hardware buffers are drawn as they are, on
 /// the GPU (<see cref="Update(nint, PixelRect, VideoColorimetry)"/>). Created with
 /// <see cref="AppWindow.CreateVideoTexture"/> where <see cref="AppWindow.SupportsVideoTexture"/>; drawn with
@@ -131,14 +145,18 @@ public sealed class VideoTexture : IDisposable
     private bool _isReset;
     private bool _disposed;
 
-    internal VideoTexture(VideoTextureRegistry registry, TextureId textureId, int width, int height)
+    internal VideoTexture(VideoTextureRegistry registry, TextureId textureId, int width, int height, VideoPixelFormat format)
     {
         _registry = registry;
         _textureId = textureId;
         _hasTexture = true;
         Width = width;
         Height = height;
+        Format = format;
     }
+
+    /// <summary>How the frames written with <c>Update</c> are laid out.</summary>
+    public VideoPixelFormat Format { get; }
 
     /// <summary>The width of the frames, in pixels.</summary>
     public int Width { get; }
@@ -165,13 +183,15 @@ public sealed class VideoTexture : IDisposable
     /// <param name="chromaStride">Bytes from one chroma row to the next, at least twice the pairs per row.</param>
     /// <param name="colorimetry">How the samples map to RGB.</param>
     /// <exception cref="ObjectDisposedException">The texture has been disposed.</exception>
-    /// <exception cref="InvalidOperationException">The texture was reset with the renderer.</exception>
+    /// <exception cref="InvalidOperationException">The texture was reset with the renderer, or its frames are not NV12.</exception>
     /// <exception cref="ArgumentException">A plane is smaller than its rows and stride require.</exception>
     public void Update(ReadOnlySpan<byte> luma, int lumaStride, ReadOnlySpan<byte> chroma, int chromaStride, VideoColorimetry colorimetry)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_isReset || !_hasTexture)
             throw new InvalidOperationException("The video texture was reset with the renderer; create another.");
+        if (Format != VideoPixelFormat.Nv12)
+            throw new InvalidOperationException("The video texture's frames are not NV12.");
 
         int chromaWidth = (Width + 1) / 2, chromaHeight = (Height + 1) / 2;
         if (lumaStride < Width || luma.Length < (long)lumaStride * (Height - 1) + Width)
@@ -181,6 +201,35 @@ public sealed class VideoTexture : IDisposable
 
         VideoTextureRegistry registry = _registry ?? throw new ObjectDisposedException(nameof(VideoTexture));
         registry.Update(_textureId, luma, lumaStride, chroma, chromaStride, colorimetry);
+        _hasFrame = true;
+    }
+
+    /// <summary>
+    /// Writes the next frame of packed YUY2 samples. They are copied before this returns; the frame is converted on the
+    /// GPU before the window next draws, and the window draws the texture again.
+    /// </summary>
+    /// <param name="packed">
+    /// <see cref="Height"/> rows of (Width + 1) / 2 pixel pairs, four bytes a pair: Y'0, Cb, Y'1, Cr.
+    /// </param>
+    /// <param name="stride">Bytes from one row to the next, at least four bytes a pair.</param>
+    /// <param name="colorimetry">How the samples map to RGB.</param>
+    /// <exception cref="ObjectDisposedException">The texture has been disposed.</exception>
+    /// <exception cref="InvalidOperationException">The texture was reset with the renderer, or its frames are not YUY2.</exception>
+    /// <exception cref="ArgumentException">The samples are fewer than their rows and stride require.</exception>
+    public void Update(ReadOnlySpan<byte> packed, int stride, VideoColorimetry colorimetry)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_isReset || !_hasTexture)
+            throw new InvalidOperationException("The video texture was reset with the renderer; create another.");
+        if (Format != VideoPixelFormat.Yuy2)
+            throw new InvalidOperationException("The video texture's frames are not YUY2.");
+
+        int rowBytes = (Width + 1) / 2 * 4;
+        if (stride < rowBytes || packed.Length < (long)stride * (Height - 1) + rowBytes)
+            throw new ArgumentException("The samples are fewer than their rows and stride require.", nameof(packed));
+
+        VideoTextureRegistry registry = _registry ?? throw new ObjectDisposedException(nameof(VideoTexture));
+        registry.Update(_textureId, packed, stride, colorimetry);
         _hasFrame = true;
     }
 
@@ -277,13 +326,13 @@ internal sealed class VideoTextureRegistry : IDisposable
 
     public bool IsSupported => !_disposed && _renderer.SupportsVideoTextures;
 
-    public VideoTexture Create(int width, int height)
+    public VideoTexture Create(int width, int height, VideoPixelFormat format = VideoPixelFormat.Nv12)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (!_renderer.SupportsVideoTextures)
             throw new NotSupportedException("This window's renderer does not draw video textures.");
-        TextureId id = _renderer.CreateVideoTexture(new PixelSize(width, height));
-        var texture = new VideoTexture(this, id, width, height);
+        TextureId id = _renderer.CreateVideoTexture(new PixelSize(width, height), format);
+        var texture = new VideoTexture(this, id, width, height, format);
         _textures.Add(texture);
         return texture;
     }
@@ -292,6 +341,12 @@ internal sealed class VideoTextureRegistry : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         _renderer.UpdateVideoTexture(id, luma, lumaStride, chroma, chromaStride, colorimetry);
+    }
+
+    public void Update(TextureId id, ReadOnlySpan<byte> packed, int stride, VideoColorimetry colorimetry)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _renderer.UpdateVideoTexture(id, packed, stride, colorimetry);
     }
 
     public bool IsHardwareBufferSupported => !_disposed && _renderer.SupportsVideoHardwareBuffers;

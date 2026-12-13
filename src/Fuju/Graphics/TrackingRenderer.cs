@@ -92,7 +92,14 @@ internal sealed class TrackingRenderer(IRenderer inner, DamageTracker damage, bo
     public bool SupportsVideoTextures => Inner.SupportsVideoTextures;
 
     /// <inheritdoc/>
-    public TextureId CreateVideoTexture(PixelSize size) => Changed(Inner.CreateVideoTexture(size));
+    public TextureId CreateVideoTexture(PixelSize size, VideoPixelFormat format) => Changed(Inner.CreateVideoTexture(size, format));
+
+    /// <inheritdoc/>
+    public void UpdateVideoTexture(TextureId texture, ReadOnlySpan<byte> packed, int stride, VideoColorimetry colorimetry)
+    {
+        Inner.UpdateVideoTexture(texture, packed, stride, colorimetry);
+        damage.TextureChanged(texture, default);
+    }
 
     /// <inheritdoc/>
     public void UpdateVideoTexture(TextureId texture, ReadOnlySpan<byte> luma, int lumaStride, ReadOnlySpan<byte> chroma, int chromaStride, VideoColorimetry colorimetry)

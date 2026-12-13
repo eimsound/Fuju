@@ -267,6 +267,17 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
 
         /// <summary>Whether the texture wraps an externally owned shared GPU resource.</summary>
         public bool IsExternal;
+
+        // A video texture (D3D11Renderer.Video.cs): Texture is the RGB picture its planes are turned into.
+        public bool IsVideo;
+        public bool VideoDirty;
+        public VideoPixelFormat VideoFormat;
+        public void* TargetView;
+        public void* Luma;
+        public void* LumaView;
+        public void* Chroma;
+        public void* ChromaView;
+        public float[]? VideoMatrix;
     }
 
     /// <summary>Matches <c>cbuffer Uniforms</c> in the shaders.</summary>
@@ -1069,8 +1080,8 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
     {
         ThrowIfDisposed();
         ref TextureEntry entry = ref GetTexture(texture);
-        if (entry.IsExternal)
-            throw new InvalidOperationException("External textures cannot be updated via UpdateTexture.");
+        if (entry.IsExternal || entry.IsVideo)
+            throw new InvalidOperationException("External and video textures cannot be updated via UpdateTexture.");
         if (x < 0 || y < 0 || width < 0 || height < 0 || x + width > entry.Width || y + height > entry.Height)
             throw new ArgumentOutOfRangeException(nameof(width), "The rectangle does not lie inside the texture.");
         if (width == 0 || height == 0)
@@ -1135,6 +1146,7 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
         ref TextureEntry entry = ref GetTexture(texture);
         Com.Release(entry.View);
         Com.Release(entry.Texture);
+        ReleaseVideoObjects(ref entry);
         if (!entry.IsExternal)
             TextureBytes -= (long)entry.Width * entry.Height * (entry.Format == TextureFormat.Alpha8 ? 1 : 4);
         entry = default;
@@ -1187,6 +1199,7 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
         {
             Com.Release(ref _textures[i].View);
             Com.Release(ref _textures[i].Texture);
+            ReleaseVideoObjects(ref _textures[i]);
         }
         _textures = [];
 
@@ -1217,6 +1230,8 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
     {
         ID3D11DeviceContext* context = _context.Context;
         GenerateStaleMipmaps();
+        if (_dirtyVideoCount != 0)
+            ConvertVideos();
         UploadScene(scene);
         if (!scene.PathFills.IsEmpty || !scene.LayerMasks.IsEmpty)
             DrawPathPasses(scene, size, damage);
@@ -2769,6 +2784,7 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
         {
             Com.Release(ref _textures[i].View);
             Com.Release(ref _textures[i].Texture);
+            ReleaseVideoObjects(ref _textures[i]);
         }
 
         // Destroys the released swap chain now rather than when the old device goes, so that the window can
@@ -2780,11 +2796,17 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
         DeviceRecoveries++;
         PresentWasOccluded = false;
         _mipmapsToGenerateCount = 0;
+        _dirtyVideoCount = 0;
         for (int i = 1; i < _textureCount; i++)
         {
             ref TextureEntry entry = ref _textures[i];
             if (!entry.Live || entry.IsExternal)
                 continue; // A free identifier or externally owned surface re-imported on reset.
+            if (entry.IsVideo)
+            {
+                CreateVideoObjects(ref entry); // Empty, until the next frame is written.
+                continue;
+            }
             CreateTextureObjects(entry.Width, entry.Height, entry.Format, entry.Mipmapped, out entry.Texture, out entry.View);
             entry.MipmapsStale = false; // The list was for the old device; the next update of each marks it again.
         }

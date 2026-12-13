@@ -101,7 +101,9 @@ internal static partial class Shaders
     {
         public float InverseWidth;
         public float InverseHeight;
-        public float Reserved0;
+
+        /// <summary>The frames' <see cref="Fuju.Graphics.VideoPixelFormat"/>: 0 NV12, 1 YUY2.</summary>
+        public uint Format;
         public float Reserved1;
         public fixed float Matrix[12];
     }

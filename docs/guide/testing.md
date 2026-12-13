@@ -900,8 +900,9 @@ for that system but differs on another, so keep such references per system.
 A test window draws video textures and external textures as a GPU window does, so a component that shows a camera's
 or a decoder's frames tests its pixels and its steady frames without a GPU:
 
-- **Video textures.** `AppWindow.CreateVideoTexture` works in a test window. Each `VideoTexture.Update` is converted to
-  RGB as the GPU renderers convert it, and `TestRenderer.VideoTextureUpdateCount` counts the frames.
+- **Video textures.** `AppWindow.CreateVideoTexture` works in a test window, in NV12 or YUY2. Each
+  `VideoTexture.Update` is converted to RGB as the GPU renderers convert it, and
+  `TestRenderer.VideoTextureUpdateCount` counts the frames.
 - **Shared surfaces.** A `SoftwareSurface` is pixels in native memory that the window imports as an external texture
   (`ExternalTextureKind.SoftwarePixels`), as a GPU surface is shared. The window reads them where they are whenever it
   is captured, so write the next picture and call `NotifyUpdated`, or `Replace` the texture with another surface of a

@@ -217,6 +217,9 @@ internal sealed unsafe class D3D11Context
     /// <summary>One colour, from <see cref="FillUniformBuffer"/>: clears a damaged rectangle of a kept frame.</summary>
     internal void* FillPixelShader { get; private set; }
 
+    /// <summary>A video frame's Y'CbCr samples to RGB, from the planes in the image and backdrop slots.</summary>
+    internal void* YuvPixelShader { get; private set; }
+
     /// <summary>The colour of a fill pass (<c>FillUniforms</c> in the shaders), dynamic.</summary>
     internal void* FillUniformBuffer { get; private set; }
 
@@ -392,6 +395,7 @@ internal sealed unsafe class D3D11Context
         p = BlurPixelShader; Com.Release(ref p); BlurPixelShader = null;
         p = DownsamplePixelShader; Com.Release(ref p); DownsamplePixelShader = null;
         p = FillPixelShader; Com.Release(ref p); FillPixelShader = null;
+        p = YuvPixelShader; Com.Release(ref p); YuvPixelShader = null;
         p = FillUniformBuffer; Com.Release(ref p); FillUniformBuffer = null;
         p = PathVertexShader; Com.Release(ref p); PathVertexShader = null;
         p = PathPixelShader; Com.Release(ref p); PathPixelShader = null;
@@ -491,6 +495,7 @@ internal sealed unsafe class D3D11Context
         BlurPixelShader = CreatePixelShader(ShaderBytecode.BlurPixel, "CreatePixelShader(blur_fragment)");
         DownsamplePixelShader = CreatePixelShader(ShaderBytecode.DownsamplePixel, "CreatePixelShader(downsample_fragment)");
         FillPixelShader = CreatePixelShader(ShaderBytecode.FillPixel, "CreatePixelShader(fill_fragment)");
+        YuvPixelShader = CreatePixelShader(ShaderBytecode.YuvPixel, "CreatePixelShader(yuv_fragment)");
         PathVertexShader = CreateVertexShader(ShaderBytecode.PathVertex, "CreateVertexShader(path_vertex)");
         PathPixelShader = CreatePixelShader(ShaderBytecode.PathPixel, "CreatePixelShader(path_fragment)");
         PathStencilPixelShader = CreatePixelShader(ShaderBytecode.PathStencilPixel, "CreatePixelShader(path_stencil_fragment)");

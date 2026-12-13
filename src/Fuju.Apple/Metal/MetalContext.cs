@@ -66,6 +66,7 @@ internal sealed unsafe class MetalContext
     private nint _compositePipeline;
     private nint _blurPipeline;
     private nint _downsamplePipeline;
+    private nint _yuvPipeline;
     private nint _fillPipeline;
     private nint _pathPipeline;
     private nint _pathStencilPipeline;
@@ -106,6 +107,10 @@ internal sealed unsafe class MetalContext
     /// <summary>A box-filtered downsampling or a plain copy, writing without blending.</summary>
     internal nint DownsamplePipeline => _downsamplePipeline != 0 ? _downsamplePipeline
         : _downsamplePipeline = CreatePipeline("fullscreen_vertex\0"u8, "downsample_fragment\0"u8, "Fuju downsample"u8, blend: false);
+
+    /// <summary>A video frame's Y'CbCr samples to RGB, writing without blending.</summary>
+    internal nint YuvPipeline => _yuvPipeline != 0 ? _yuvPipeline
+        : _yuvPipeline = CreatePipeline("fullscreen_vertex\0"u8, "yuv_fragment\0"u8, "Fuju video conversion"u8, blend: false);
 
     /// <summary>One colour over the pass's scissor rectangle, writing without blending: clears a damaged rectangle.</summary>
     internal nint FillPipeline => _fillPipeline != 0 ? _fillPipeline

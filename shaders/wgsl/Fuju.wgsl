@@ -1439,16 +1439,31 @@ fn downsample_fragment(input: FullscreenVaryings) -> @location(0) vec4<f32> {
     return sum / f32(taps * taps);
 }
 
-// A video frame's NV12 planes to RGB, one pass per frame into the video texture (WgpuRenderer.EncodeVideoConversions):
-// the luma plane is bound_texture, the half-size Cb Cr plane chroma_texture, and taps[0..2] are the rows of the 3 x 4
-// matrix that takes (Y', Cb, Cr, 1) to R, G and B (VideoColorimetry.ToRgbMatrix). Both planes are sampled at the
-// destination pixel's position, so the chroma is filtered bilinearly up to the full size.
+// A YUY2 frame's samples at a pixel, from rows of pixel pairs, one texel a pair (Y'0, Cb, Y'1, Cr): the pixel's luma,
+// and its pair's chroma for the pair's first pixel, halfway to the next pair's (the last pair's own at the right edge)
+// for its second, where 4:2:2 chroma is sited. Fetched, not filtered, so that no luma is mixed with its neighbour's.
+fn yuy2_sample(pixel: vec2<f32>) -> vec3<f32> {
+    let p = vec2<i32>(floor(pixel));
+    let pair = p.x / 2;
+    let last = i32(textureDimensions(bound_texture).x) - 1;
+    let here = textureLoad(bound_texture, vec2<i32>(pair, p.y), 0);
+    let next = textureLoad(bound_texture, vec2<i32>(min(pair + 1, last), p.y), 0);
+    let second = (p.x & 1) == 1;
+    return vec3<f32>(select(here.r, here.b, second), select(here.ga, (here.ga + next.ga) * 0.5, second));
+}
+
+// A video frame's samples to RGB, one pass per frame into the video texture (WgpuRenderer.EncodeVideoConversions), with
+// taps[0..2] the rows of the 3 x 4 matrix that takes (Y', Cb, Cr, 1) to R, G and B (VideoColorimetry.ToRgbMatrix) and
+// tap_count the frame's VideoPixelFormat. NV12: the luma plane is bound_texture and the half-size Cb Cr plane
+// chroma_texture, both sampled at the destination pixel's position, so the chroma is filtered bilinearly up to the full
+// size. YUY2: bound_texture holds the pairs (yuy2_sample).
 @fragment
 fn yuv_fragment(input: FullscreenVaryings) -> @location(0) vec4<f32> {
     let position = input.position.xy * blur.inverse_source_size;
     let luma = textureSampleLevel(bound_texture, linear_sampler, position, 0.0).r;
     let chroma = textureSampleLevel(chroma_texture, linear_sampler, position, 0.0).rg;
-    let ycbcr = vec4<f32>(luma, chroma, 1.0);
+    let packed = yuy2_sample(input.position.xy);
+    let ycbcr = select(vec4<f32>(luma, chroma, 1.0), vec4<f32>(packed, 1.0), blur.tap_count == 1u);
     let rgb = vec3<f32>(dot(blur.taps[0], ycbcr), dot(blur.taps[1], ycbcr), dot(blur.taps[2], ycbcr));
     return vec4<f32>(clamp(rgb, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
 }

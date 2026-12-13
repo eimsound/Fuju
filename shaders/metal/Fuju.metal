@@ -1662,3 +1662,44 @@ fragment float4 downsample_fragment(
 
     return sum / float(taps * taps);
 }
+
+// A YUY2 pixel's Y'CbCr: its pair's texel (Y'0, Cb, Y'1, Cr) in `pairs`, one texel to two pixels; the pixel's own luma,
+// and its pair's chroma for the pair's first pixel, halfway to the next pair's (the last pair's own at the right edge)
+// for its second, where 4:2:2 chroma is sited. Fetched, not filtered, so that no luma is mixed with its neighbour's.
+static float3 yuy2_sample(texture2d<float> pairs, float2 pixel)
+{
+    int2 p = int2(floor(pixel));
+    int pair = p.x / 2;
+    int last = int(pairs.get_width()) - 1;
+    float4 here = pairs.read(uint2(pair, p.y));
+    float4 next = pairs.read(uint2(min(pair + 1, last), p.y));
+    bool second = (p.x & 1) == 1;
+    return second ? float3(here.b, (here.ga + next.ga) * 0.5) : float3(here.r, here.ga);
+}
+
+// A video frame's samples to RGB, one pass per frame into the video texture (MetalRenderer.EncodeVideoConversions),
+// with taps[0..2] the rows of the 3 x 4 matrix that takes (Y', Cb, Cr, 1) to R, G and B (VideoColorimetry.ToRgbMatrix)
+// and tap_count the frame's VideoPixelFormat. NV12: `luma` is the luma plane and `chroma` the half-size Cb Cr plane,
+// both sampled at the destination pixel's position, so the chroma is filtered bilinearly up to the full size. YUY2:
+// `luma` holds the pairs (yuy2_sample).
+fragment float4 yuv_fragment(
+    FullscreenVaryings in [[stage_in]],
+    constant BlurUniforms &blur [[buffer(BufferIndexUniforms)]],
+    texture2d<float> luma [[texture(TextureIndexMask)]],
+    texture2d<float> chroma [[texture(TextureIndexBackdrop)]])
+{
+    constexpr sampler linear_sampler(coord::normalized, address::clamp_to_edge, filter::linear);
+
+    float4 ycbcr;
+    if (blur.tap_count == 1u)
+    {
+        ycbcr = float4(yuy2_sample(luma, in.position.xy), 1.0);
+    }
+    else
+    {
+        float2 position = in.position.xy * blur.inverse_source_size;
+        ycbcr = float4(luma.sample(linear_sampler, position).r, chroma.sample(linear_sampler, position).rg, 1.0);
+    }
+    float3 rgb = float3(dot(blur.taps[0], ycbcr), dot(blur.taps[1], ycbcr), dot(blur.taps[2], ycbcr));
+    return float4(clamp(rgb, float3(0.0), float3(1.0)), 1.0);
+}

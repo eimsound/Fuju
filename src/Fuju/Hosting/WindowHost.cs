@@ -203,10 +203,10 @@ public sealed partial class WindowHost : IWindowEvents
 
     internal bool SupportsVideoHardwareBuffers => SceneRendering.IsSupported && _sink is null && (_sceneState?.VideoTextures?.IsHardwareBufferSupported ?? false);
 
-    internal VideoTexture CreateVideoTexture(int width, int height) =>
+    internal VideoTexture CreateVideoTexture(int width, int height, VideoPixelFormat format) =>
         !SceneRendering.IsSupported || _sink is not null
             ? throw new NotSupportedException("Video textures require a renderer-backed window with scene rendering enabled.")
-            : (_sceneState?.VideoTextures ?? throw new InvalidOperationException("The window is not open.")).Create(width, height);
+            : (_sceneState?.VideoTextures ?? throw new InvalidOperationException("The window is not open.")).Create(width, height, format);
 
     internal IDisposable OnFrameTick(Func<long, bool> callback, float framesPerSecond = float.PositiveInfinity)
     {

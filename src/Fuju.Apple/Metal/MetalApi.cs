@@ -60,6 +60,7 @@ internal struct MTLClearColor
 internal static class MTL
 {
     public const nuint PixelFormatR8Unorm = 10;
+    public const nuint PixelFormatRG8Unorm = 30;
     public const nuint PixelFormatRGBA8Unorm = 70;
     public const nuint PixelFormatBGRA8Unorm = 80;
     public const nuint PixelFormatStencil8 = 253;

@@ -26,6 +26,7 @@ internal static class D3D
     public const uint DXGI_FORMAT_R32G32_FLOAT = 16;
     public const uint DXGI_FORMAT_R32_UINT = 42;
     public const uint DXGI_FORMAT_R8G8B8A8_UNORM = 28;
+    public const uint DXGI_FORMAT_R8G8_UNORM = 49;
     public const uint DXGI_FORMAT_R8_UNORM = 61;
     public const uint DXGI_FORMAT_B8G8R8A8_UNORM = 87;
     public const uint DXGI_FORMAT_D24_UNORM_S8_UINT = 45;

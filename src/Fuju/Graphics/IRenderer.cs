@@ -122,11 +122,26 @@ public interface IRenderer : IDisposable
 
     /// <summary>
     /// Creates a video texture: drawn like any texture, written as 8-bit NV12 planes with
-    /// <see cref="UpdateVideoTexture(TextureId, ReadOnlySpan{byte}, int, ReadOnlySpan{byte}, int, VideoColorimetry)"/> and turned into RGB on the GPU before the next frame draws it.
+    /// <see cref="UpdateVideoTexture(TextureId, ReadOnlySpan{byte}, int, ReadOnlySpan{byte}, int, VideoColorimetry)"/> or
+    /// as packed 8-bit YUY2 with <see cref="UpdateVideoTexture(TextureId, ReadOnlySpan{byte}, int, VideoColorimetry)"/>,
+    /// and turned into RGB on the GPU before the next frame draws it.
     /// </summary>
     /// <param name="size">The size of the frames, in pixels.</param>
+    /// <param name="format">How the frames' samples are laid out.</param>
     /// <exception cref="NotSupportedException"><see cref="SupportsVideoTextures"/> is not set.</exception>
-    TextureId CreateVideoTexture(PixelSize size) =>
+    TextureId CreateVideoTexture(PixelSize size, VideoPixelFormat format) =>
+        throw new NotSupportedException("This renderer does not draw video textures.");
+
+    /// <summary>Writes a YUY2 video texture's next frame; the samples are copied before this returns.</summary>
+    /// <param name="texture">A texture made by <see cref="CreateVideoTexture"/> in <see cref="VideoPixelFormat.Yuy2"/>.</param>
+    /// <param name="packed">
+    /// The samples: each row is pairs of pixels, four bytes a pair (Y'0, Cb, Y'1, Cr), (width + 1) / 2 pairs, rows
+    /// <paramref name="stride"/> bytes apart.
+    /// </param>
+    /// <param name="stride">Bytes from one row to the next.</param>
+    /// <param name="colorimetry">How the samples map to RGB.</param>
+    /// <exception cref="NotSupportedException"><see cref="SupportsVideoTextures"/> is not set.</exception>
+    void UpdateVideoTexture(TextureId texture, ReadOnlySpan<byte> packed, int stride, VideoColorimetry colorimetry) =>
         throw new NotSupportedException("This renderer does not draw video textures.");
 
     /// <summary>Writes a video texture's next frame; the planes are copied before this returns.</summary>

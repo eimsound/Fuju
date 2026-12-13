@@ -44,6 +44,13 @@ public sealed unsafe partial class MetalRenderer
                 entry.Handle = 0;
                 continue;
             }
+            if (entry.IsVideo)
+            {
+                ObjC.Release(entry.Luma);
+                ObjC.Release(entry.Chroma);
+                CreateVideoObjects(ref entry);
+                continue;
+            }
             nuint pixelFormat = entry.Format == TextureFormat.Alpha8 ? MTL.PixelFormatR8Unorm : MTL.PixelFormatRGBA8Unorm;
             entry.Handle = NewTextureObject(pixelFormat, entry.Width, entry.Height, entry.Mipmapped);
         }

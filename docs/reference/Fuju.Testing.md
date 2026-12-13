@@ -405,7 +405,7 @@ A renderer that draws on the CPU: the reference port of the Metal renderer's sha
 
 - `Image CaptureFrame()`: A copy of the surface as the last render left it: premultiplied RGBA.
 - `TextureId CreateTexture(PixelSize size, TextureFormat format)`: (Inherited documentation.)
-- `TextureId CreateVideoTexture(PixelSize size)`: (Inherited documentation.)
+- `TextureId CreateVideoTexture(PixelSize size, VideoPixelFormat format)`: (Inherited documentation.)
 - `TextureId ImportExternalTexture(in ExternalTextureDescriptor descriptor)`: (Inherited documentation.)
 - `bool SupportsEffect(EffectShader shader)`: (Inherited documentation.)
 - `bool SupportsExternalTexture(ExternalTextureKind kind)`: (Inherited documentation.)
@@ -419,6 +419,7 @@ A renderer that draws on the CPU: the reference port of the Metal renderer's sha
 - `void Resize(PixelSize size)`: (Inherited documentation.)
 - `void UpdateTexture(TextureId texture, int x, int y, int width, int height, ReadOnlySpan<byte> pixels)`: (Inherited documentation.)
 - `void UpdateVideoTexture(TextureId texture, ReadOnlySpan<byte> luma, int lumaStride, ReadOnlySpan<byte> chroma, int chromaStride, VideoColorimetry colorimetry)`: (Inherited documentation.)
+- `void UpdateVideoTexture(TextureId texture, ReadOnlySpan<byte> packed, int stride, VideoColorimetry colorimetry)`: (Inherited documentation.)
 
 
 ## SoftwareSurface
@@ -821,7 +822,7 @@ The renderer of a `Testing.TestWindow`: it records what the core asks of it (the
 - `TextureContents GetTexture(TextureId texture)`: A texture's contents as uploaded so far.
 - `TextureId CreateTexture(PixelSize size, TextureFormat format)`: (Inherited documentation.)
 - `TextureId CreateTexture(PixelSize size, TextureFormat format, bool mipmapped)`: (Inherited documentation.)
-- `TextureId CreateVideoTexture(PixelSize size)`: (Inherited documentation.)
+- `TextureId CreateVideoTexture(PixelSize size, VideoPixelFormat format)`: (Inherited documentation.)
 - `TextureId ImportExternalTexture(in ExternalTextureDescriptor descriptor)`: (Inherited documentation.)
 - `bool SupportsEffect(EffectShader shader)`: (Inherited documentation.)
 - `bool SupportsExternalTexture(ExternalTextureKind kind)`: (Inherited documentation.)
@@ -835,6 +836,7 @@ The renderer of a `Testing.TestWindow`: it records what the core asks of it (the
 - `void Resize(PixelSize size)`: (Inherited documentation.)
 - `void UpdateTexture(TextureId texture, int x, int y, int width, int height, ReadOnlySpan<byte> pixels)`: (Inherited documentation.)
 - `void UpdateVideoTexture(TextureId texture, ReadOnlySpan<byte> luma, int lumaStride, ReadOnlySpan<byte> chroma, int chromaStride, VideoColorimetry colorimetry)`: (Inherited documentation.)
+- `void UpdateVideoTexture(TextureId texture, ReadOnlySpan<byte> packed, int stride, VideoColorimetry colorimetry)`: (Inherited documentation.)
 
 
 ## TestScreen
@@ -1072,6 +1074,7 @@ None that is public or protected.
 
 - `PixelSize Size { get; }`: The size in texels.
 - `TextureFormat Format { get; }`: The pixel format: one byte per texel for `TextureFormat.Alpha8`, four otherwise.
+- `VideoPixelFormat VideoFormat { get; }`: How a video texture's frames are written.
 - `bool IsExternal { get; }`: Whether this texture tracks an external zero-copy surface.
 - `bool IsVideo { get; }`: Whether this is a video texture.
 - `byte[] Pixels { get; }`: The texels as last uploaded, rows top to bottom, tightly packed in `TextureContents.Format`; a video texture's last frame converted to RGBA. Empty for an external surface, whose texels are read where they are (`Testing.SoftwareSurface`).

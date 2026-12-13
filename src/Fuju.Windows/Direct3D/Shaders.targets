@@ -45,6 +45,7 @@
     <FujuHlslStage Include="blur_fragment" Profile="ps_5_0" Property="BlurPixel" />
     <FujuHlslStage Include="downsample_fragment" Profile="ps_5_0" Property="DownsamplePixel" />
     <FujuHlslStage Include="fill_fragment" Profile="ps_5_0" Property="FillPixel" />
+    <FujuHlslStage Include="yuv_fragment" Profile="ps_5_0" Property="YuvPixel" />
     <FujuHlslStage Include="path_vertex" Profile="vs_5_0" Property="PathVertex" />
     <FujuHlslStage Include="path_fragment" Profile="ps_5_0" Property="PathPixel" />
     <FujuHlslStage Include="path_coverage_vertex" Profile="vs_5_0" Property="PathCoverageVertex" />
