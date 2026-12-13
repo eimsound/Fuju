@@ -1,0 +1,75 @@
+using Fuju.Graphics;
+using Fuju.Testing;
+using Fuju.Tests.Fakes;
+using Fuju.Typography;
+using static Fuju.UI;
+
+namespace Fuju.Tests.Typography;
+
+/// <summary>
+/// A text stroke (<see cref="TextStroke"/>): drawn along the glyphs' outlines under or over their fill, handed to a
+/// paint sink with the run, replaced by a span's own.
+/// </summary>
+[TestClass]
+public sealed class TextStrokeTests
+{
+    private const int Size = 48;
+    private static readonly Color Red = Color.Rgb(255, 0, 0);
+    private static readonly Color Green = Color.Rgb(0, 160, 0);
+
+    // The test text system draws "A" at 20 px as a box 10 wide and 16 tall above the baseline: x 8 to 18, y 8 to 24
+    // in a column padded by 8.
+    private static TextNode Letter(TextStroke stroke) => Text("A").FontSize(20).Color(Green).TextStroke(stroke);
+
+    [TestMethod]
+    public void AStrokeRunsAlongTheOutlineUnderTheFillOrOverIt()
+    {
+        using (var ui = Harness.Open(() => Column(Letter(new TextStroke(Red, 4))).Padding(8), Size, Size))
+        {
+            AssertPixel(ui, 6, 16, Red, "under: the outer half rings the glyph");
+            AssertPixel(ui, 9, 16, Green, "the fill covers the inner half");
+            AssertPixel(ui, 13, 16, Green, "the glyph's middle");
+            AssertPixel(ui, 3, 16, Color.Black, "nothing beyond half the width");
+        }
+
+        using (var ui = Harness.Open(() => Column(Letter(new TextStroke(Red, 4, overFill: true))).Padding(8), Size, Size))
+        {
+            AssertPixel(ui, 6, 16, Red, "over: the outer half");
+            AssertPixel(ui, 9, 16, Red, "and the inner half, over the fill");
+            AssertPixel(ui, 13, 16, Green, "the glyph's middle keeps its fill");
+        }
+    }
+
+    [TestMethod]
+    public void ASinkGetsTheStrokeWithTheRunAndASpansOwnReplacesTheNodes()
+    {
+        TextNode text = null!;
+        using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true }, () => Column(
+            text = Text(Span("Halo "), Span("plain").Stroke(default)).TextStroke(new TextStroke(Red, 2))));
+        string description = ui.Window.RecordingSink!.Describe(text);
+        StringAssert.Contains(description, "text=\"Halo \" stroke=rgba(1,0,0,1),2,under,round", "the node's stroke, resolved, with the run");
+        StringAssert.DoesNotMatch(description, new System.Text.RegularExpressions.Regex("text=\"plain\" stroke"), "the span's own: none");
+    }
+
+    [TestMethod]
+    public void RepaintingStrokedTextAllocatesNothing()
+    {
+        TextNode text = null!;
+        using var ui = Harness.Open(() => Column(text = Letter(new TextStroke(Red, 3))));
+        Allocations.AssertNone(16, i =>
+        {
+            text.TextStroke = new TextStroke(i % 2 == 0 ? Red : Green, 3);
+            ui.Window.Frame();
+        }, "frames that repaint the stroke");
+    }
+
+    private static void AssertPixel(Harness ui, int x, int y, Color expected, string what)
+    {
+        // The window's own renderer, which holds the glyph atlas.
+        byte[] pixels = new byte[Size * Size * 4];
+        ui.Renderer.RenderToPixels(ui.Scene, new PixelSize(Size, Size), Color.Black, pixels);
+        int i = (y * Size + x) * 4;
+        var actual = Color.Rgb(pixels[i], pixels[i + 1], pixels[i + 2]);
+        Assert.AreEqual(expected, actual, $"{what} at ({x}, {y}): {actual.R},{actual.G},{actual.B}");
+    }
+}

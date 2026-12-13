@@ -56,6 +56,9 @@ internal sealed class GlyphAtlas : IDisposable, IAtlasClient
     /// <summary>The renderer that owns the textures.</summary>
     public IRenderer Renderer { get; }
 
+    /// <summary>The text system the glyphs are rasterised by, which also gives their outlines.</summary>
+    internal ITextSystem TextSystem => _textSystem;
+
     /// <summary>The textures and their eviction policy.</summary>
     public AtlasAllocator Allocator { get; }
 

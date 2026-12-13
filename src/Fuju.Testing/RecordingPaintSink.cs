@@ -311,6 +311,7 @@ public sealed class RecordingPaintSink : IPaintSink
             IntB = run.TextStart,
             Text = run.Text.IsEmpty ? string.Empty : new string(run.Text),
             Features = run.Features,
+            Stroke = run.Stroke,
             Hash = HashGlyphs(run.Glyphs),
         });
     }
@@ -484,7 +485,7 @@ public sealed class RecordingPaintSink : IPaintSink
                 !a.FloatA.Equals(b.FloatA) || !a.FloatB.Equals(b.FloatB) || !a.FloatC.Equals(b.FloatC) || !a.FloatD.Equals(b.FloatD) ||
                 a.IntA != b.IntA || a.IntB != b.IntB || a.IntC != b.IntC || a.ByteA != b.ByteA || a.ByteB != b.ByteB ||
                 a.ByteC != b.ByteC || a.ByteD != b.ByteD || a.Flag != b.Flag || a.FlagB != b.FlagB || a.Hash != b.Hash ||
-                !Equals(a.Features, b.Features))
+                !Equals(a.Features, b.Features) || a.Stroke != b.Stroke)
                 return false;
         }
 
@@ -621,6 +622,14 @@ public sealed class RecordingPaintSink : IPaintSink
                             sb.Append(f == 0 ? "" : ",").Append(settings[f].TagName).Append('=').Append(settings[f].Value);
                     }
 
+                    if (cmd.Stroke.IsVisible)
+                    {
+                        sb.Append(" stroke=").Append(FormatColor(cmd.Stroke.Color))
+                          .Append(',').Append(Fmt(cmd.Stroke.Width))
+                          .Append(cmd.Stroke.OverFill ? ",over" : ",under")
+                          .Append(cmd.Stroke.Join switch { StrokeJoin.Miter => ",miter", StrokeJoin.Round => ",round", _ => ",bevel" });
+                    }
+
                     break;
                 case CommandKind.DrawImage:
                     sb.Append("DrawImage ").Append(cmd.IntA).Append('x').Append(cmd.IntB)
@@ -748,6 +757,7 @@ public sealed class RecordingPaintSink : IPaintSink
         public bool FlagB;
         public string? Text;
         public FontFeatures? Features;
+        public TextStroke Stroke;
         public Bitmap? Bitmap;
         public int Hash; // Of what is recorded only by its length: glyphs, path geometry, gradient stops, layer passes.
     }

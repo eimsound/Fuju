@@ -416,9 +416,10 @@ public sealed partial class PaintContext
         DrawGlyphs(glyphs, baselineOrigin, fontSize, color, colorGlyphs, opacity, default, 0, float.NaN, isRightToLeft: false);
 
     internal void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, Color color, bool colorGlyphs, float opacity,
-        ReadOnlySpan<char> text, int textStart, float advance, bool isRightToLeft, FontFeatures? features = null)
+        ReadOnlySpan<char> text, int textStart, float advance, bool isRightToLeft, FontFeatures? features = null, in TextStroke stroke = default)
     {
-        if (color.A <= 0 || opacity <= 0)
+        bool stroked = stroke.IsVisible && stroke.Color.A > 0;
+        if ((color.A <= 0 && !stroked) || opacity <= 0)
             return;
         if (_sink is { } sink)
         {
@@ -435,14 +436,31 @@ public sealed partial class PaintContext
                 opacity,
                 isRightToLeft,
                 colorGlyphs,
-                features);
+                features,
+                stroked ? stroke : default);
             sink.DrawGlyphs(in run);
             return;
         }
 
         if (!SceneRendering.IsSupported)
             return;
+        if (stroked)
+        {
+            if (!stroke.OverFill)
+                StrokeGlyphs(glyphs, baselineOrigin, fontSize, stroke, opacity);
+            if (color.A > 0)
+                FillGlyphs(glyphs, baselineOrigin, fontSize, color, colorGlyphs, opacity);
+            if (stroke.OverFill)
+                StrokeGlyphs(glyphs, baselineOrigin, fontSize, stroke, opacity);
+            return;
+        }
 
+        FillGlyphs(glyphs, baselineOrigin, fontSize, color, colorGlyphs, opacity);
+    }
+
+    /// <summary>Draws glyphs from the atlas (the scene's part of <see cref="DrawGlyphs(ReadOnlySpan{ShapedGlyph}, Point, float, Color)"/>).</summary>
+    private void FillGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, Color color, bool colorGlyphs, float opacity)
+    {
         Color mono = opacity >= 1 ? color : color.WithAlpha(color.A * opacity);
 
         float s = Scale * _k;

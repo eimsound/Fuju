@@ -50,6 +50,8 @@ public class TextSpan
     private ColorValue _color;
     private bool _hasColor;
     private TextDecorations _decorations;
+    private TextStroke _stroke;
+    private bool _hasStroke;
     private ColorValue _background;
     private bool _hasBackground;
     private float _cornerRadius;
@@ -156,6 +158,9 @@ public class TextSpan
 
     /// <summary>The decorations drawn with the span.</summary>
     public TextDecorations Decorations => _decorations;
+
+    /// <summary>The span's own stroke (see <see cref="Stroke"/>), or <see langword="null"/> to take the node's.</summary>
+    public TextStroke? TextStroke => _hasStroke ? _stroke : null;
 
     /// <summary>The node the span belongs to, once it has been given to one.</summary>
     internal TextNode? Owner { get; set; }
@@ -285,6 +290,21 @@ public class TextSpan
 
     /// <summary>Strikes the span through.</summary>
     public TextSpan Strikethrough(bool strikethrough = true) => SetDecoration(TextDecorations.Strikethrough, strikethrough);
+
+    /// <summary>
+    /// Strokes the outline of the span's glyphs, over or under their fill, in place of the node's stroke: an outlined
+    /// word, a halo. <c>default</c> draws no stroke in the span although the node has one. Changing it only repaints.
+    /// </summary>
+    /// <remarks>See <see cref="Typography.TextStroke"/>.</remarks>
+    public TextSpan Stroke(TextStroke stroke)
+    {
+        if (_hasStroke && _stroke == stroke)
+            return this;
+        _stroke = stroke;
+        _hasStroke = true;
+        Owner?.OnSpanPaintChanged();
+        return this;
+    }
 
     private TextSpan SetDecoration(TextDecorations decoration, bool on)
     {

@@ -205,7 +205,8 @@ public readonly ref struct PaintGlyphRun
         float opacity,
         bool isRightToLeft,
         bool drawsColorGlyphs,
-        FontFeatures? features = null)
+        FontFeatures? features = null,
+        TextStroke stroke = default)
     {
         Glyphs = glyphs;
         Text = text;
@@ -218,6 +219,7 @@ public readonly ref struct PaintGlyphRun
         IsRightToLeft = isRightToLeft;
         DrawsColorGlyphs = drawsColorGlyphs;
         Features = features;
+        Stroke = stroke;
     }
 
     /// <summary>Positioned glyphs in visual order; positions are relative to <see cref="BaselineOrigin"/>.</summary>
@@ -256,6 +258,14 @@ public readonly ref struct PaintGlyphRun
     /// glyphs that were measured.
     /// </summary>
     public FontFeatures? Features { get; }
+
+    /// <summary>
+    /// The stroke along the glyphs' outlines, its colour resolved, drawn over or under their fill as it says; the default
+    /// (no width) for none. Its colour is at <see cref="Opacity"/> as the fill's is. A sink that draws
+    /// <see cref="Text"/> as text itself strokes it too (CSS's <c>-webkit-text-stroke</c> and <c>paint-order</c>). The
+    /// run is passed when the text colour is transparent and the stroke is not: outlined text.
+    /// </summary>
+    public TextStroke Stroke { get; }
 }
 
 /// <summary>Vector geometry and placement passed to <see cref="IPaintSink.DrawPath"/>.</summary>

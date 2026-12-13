@@ -162,6 +162,22 @@ public static partial class TextModifiers
         return node;
     }
 
+    /// <summary>
+    /// Strokes the outline of the text's glyphs, over or under their fill: a halo that keeps a label legible over a map
+    /// or a photograph (under), an outlined title (over). Paint only. See <see cref="Typography.TextStroke"/>; a span's
+    /// own stroke (<see cref="TextSpan.Stroke"/>) takes its place in the span.
+    /// </summary>
+    [Modifier]
+    public static TextNode TextStroke(this TextNode node, Typography.TextStroke stroke)
+    {
+        node.TextStroke = stroke;
+        return node;
+    }
+
+    /// <summary>Strokes the outline of the text's glyphs in a colour, <paramref name="width"/> logical pixels wide, under their fill unless <paramref name="overFill"/>.</summary>
+    public static TextNode TextStroke(this TextNode node, Color color, float width, bool overFill = false) =>
+        node.TextStroke(new Typography.TextStroke(color, width, overFill));
+
     /// <summary>Sets how each paragraph's base direction is chosen.</summary>
     [Modifier]
     public static TextNode TextDirection(this TextNode node, TextDirection direction)
