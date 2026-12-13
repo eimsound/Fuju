@@ -359,6 +359,11 @@ public static class TimePickerStyles
 /// highlights: WinUI's <c>CalendarView</c>. Made by <see cref="FluentUI.CalendarView(Func{Nullable{DateOnly}}, Action{Nullable{DateOnly}}, Nullable{DateOnly}, Nullable{DateOnly})"/>
 /// or <see cref="FluentUI.CalendarView(Nullable{DateOnly}, Nullable{DateOnly}, Nullable{DateOnly})"/>.
 /// </summary>
+/// <remarks>
+/// Accessibility: each view is a grid of rows of cells, the month view under a row of weekday column headers; a cell
+/// is named by its date, selected while it is the selected date, and the current date
+/// (<see cref="SemanticCurrent.Date"/>) where today is ringed: today, this month, this year.
+/// </remarks>
 public sealed partial class CalendarViewNode : Layout
 {
     private readonly Func<DateOnly?> _selectedDate;
@@ -593,7 +598,11 @@ public sealed partial class CalendarViewNode : Layout
                 {
                     s.Cell((index / 7) + 1, index % 7);
                     if (TryGetDayCellDate(index, DisplayDate, out DateOnly d))
+                    {
                         s.Name(FormatAccessibleDate(d));
+                        if (d == DateOnly.FromDateTime(DateTime.Today))
+                            s.Current(SemanticCurrent.Date); // Today, ringed on screen.
+                    }
                 });
             cell.Clickable(() =>
             {
@@ -646,7 +655,14 @@ public sealed partial class CalendarViewNode : Layout
                     enterSelects: true)
                 .Role(SemanticRole.GridCell)
                 .OnFocusChanged(focused => _focusInsideYear.Value = focused || IsFocusIn(_monthCells))
-                .Semantics(s => s.Name($"{CalendarViewStyles.MonthNames[index]} {DisplayDate.Year.ToString(CultureInfo.InvariantCulture)}").Cell(index / 4, index % 4));
+                .Semantics(s =>
+                {
+                    int year = DisplayDate.Year;
+                    s.Name($"{CalendarViewStyles.MonthNames[index]} {year.ToString(CultureInfo.InvariantCulture)}").Cell(index / 4, index % 4);
+                    DateOnly today = DateOnly.FromDateTime(DateTime.Today);
+                    if (today.Year == year && today.Month == month)
+                        s.Current(SemanticCurrent.Date); // This month, ringed on screen.
+                });
             cell.Clickable(() => SelectMonth(month));
             _monthTexts[i] = text;
             _monthCells[i] = cell;
@@ -705,7 +721,12 @@ public sealed partial class CalendarViewNode : Layout
                     enterSelects: true)
                 .Role(SemanticRole.GridCell)
                 .OnFocusChanged(focused => _focusInsideDecade.Value = focused || IsFocusIn(_yearCells))
-                .Semantics(s => s.Cell(index / 4, index % 4));
+                .Semantics(s =>
+                {
+                    s.Cell(index / 4, index % 4);
+                    if (DateOnly.FromDateTime(DateTime.Today).Year == ((DisplayDate.Year / 10) * 10) + index)
+                        s.Current(SemanticCurrent.Date); // This year, ringed on screen.
+                });
             cell.Clickable(() =>
             {
                 int year = ((_displayDate.Peek().Year / 10) * 10) + index;

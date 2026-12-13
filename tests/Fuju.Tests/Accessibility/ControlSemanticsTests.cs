@@ -275,6 +275,32 @@ public sealed class ControlSemanticsTests
     }
 
     [TestMethod]
+    public void TodayInACalendarAndTheLastItemOfABreadcrumbAreCurrent()
+    {
+        DateOnly today = DateOnly.FromDateTime(DateTime.Today);
+        using (var ui = Fuju.Testing.UITest.Mount(() => Column(CalendarView(() => null, _ => { })), new Size(400, 420)))
+        {
+            // The month on show is this one: today is the one current day, and the others are not current.
+            AccessibleElement[] current = [.. Cells(ui.Accessibility).Where(e => e.Current is not null)];
+            Assert.HasCount(1, current);
+            Assert.AreEqual(SemanticCurrent.Date, current[0].Current);
+            StringAssert.Contains(current[0].Name, today.Year.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            Assert.IsGreaterThan(27, Cells(ui.Accessibility).Count(e => e.Role == SemanticRole.GridCell && e.Current is null));
+        }
+
+        using (var ui = Fuju.Testing.UITest.Mount(
+            () => Column(BreadcrumbBar(() => new[] { "Home", "Documents", "Report" }, s => s, (_, _) => { })), new Size(600, 100)))
+        {
+            AccessibleElement page = Cells(ui.Accessibility).Single(e => e.Role == SemanticRole.Label && e.Value == "Report");
+            Assert.AreEqual(SemanticCurrent.Page, page.Current);
+            Assert.IsNull(ui.FindAccessible(SemanticRole.Button, "Documents").Current);
+        }
+
+        static IEnumerable<AccessibleElement> Cells(AccessibleElement root) =>
+            root.Children.SelectMany(Cells).Prepend(root);
+    }
+
+    [TestMethod]
     public void ACheckableSecondaryCommandIsAMenuItemCheckBox()
     {
         var bold = new Signal<bool>(true);

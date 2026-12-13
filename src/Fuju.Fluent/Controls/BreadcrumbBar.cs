@@ -112,7 +112,8 @@ public static class BreadcrumbBarStyles
 /// </para>
 /// <para>
 /// Accessibility: role navigation; the ellipsis button is named <see cref="ControlStrings.More"/> with menu semantics;
-/// ancestor items are buttons; chevron separators are hidden from assistive technologies; the current item is a label.
+/// ancestor items are buttons; chevron separators are hidden from assistive technologies; the current item is a label
+/// that is the current page (<see cref="SemanticCurrent.Page"/>), as ARIA's breadcrumb pattern marks it.
 /// </para>
 /// </remarks>
 public sealed partial class BreadcrumbBarNode<T> : Layout
@@ -227,7 +228,8 @@ public sealed partial class BreadcrumbBarNode<T> : Layout
                         UI.Text(_labels[i])
                             .FontSize(BreadcrumbBarStyles.FontSize)
                             .FontWeight(BreadcrumbBarStyles.CurrentItemFontWeight)
-                            .MaxLines(1))
+                            .MaxLines(1)
+                            .AccessibleCurrent(SemanticCurrent.Page))
                     .AlignItems(Align.Center)
                     .Style(BreadcrumbBarStyles.CurrentItem);
                 _itemNodes.Add(current);
