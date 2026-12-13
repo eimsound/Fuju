@@ -601,12 +601,12 @@ public sealed unsafe class InputTests
 
         Assert.AreEqual(ScrollPhase.None, events.Scrolls[^1].Phase);
         Assert.IsTrue(events.Scrolls[0].IsPrecise);
-        CollectionAssert.AreEqual(new (PinchPhase, float)[]
+        CollectionAssert.AreEqual(new (Fuju.Input.PinchPhase, float)[]
         {
-            (PinchPhase.Started, 1),
-            (PinchPhase.Changed, 1.25f),
-            (PinchPhase.Changed, 1.5f),
-            (PinchPhase.Ended, 1.5f),
+            (Fuju.Input.PinchPhase.Started, 1),
+            (Fuju.Input.PinchPhase.Changed, 1.25f),
+            (Fuju.Input.PinchPhase.Changed, 1.5f),
+            (Fuju.Input.PinchPhase.Ended, 1.5f),
         }, events.Pinches.ConvertAll(e => (e.Phase, e.Scale)).ToArray());
     }
 
