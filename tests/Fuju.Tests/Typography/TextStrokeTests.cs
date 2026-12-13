@@ -1,6 +1,7 @@
 using Fuju.Graphics;
 using Fuju.Testing;
 using Fuju.Tests.Fakes;
+using Fuju.Theming;
 using Fuju.Typography;
 using static Fuju.UI;
 
@@ -64,6 +65,25 @@ public sealed class TextStrokeTests
         string description = ui.Window.RecordingSink!.Describe(text);
         StringAssert.Contains(description, "text=\"Halo \" stroke=rgba(1,0,0,1),2,under,round", "the node's stroke, resolved, with the run");
         StringAssert.DoesNotMatch(description, new System.Text.RegularExpressions.Regex("text=\"plain\" stroke"), "the span's own: none");
+    }
+
+    [TestMethod]
+    public void ANodeStrokesItsOwnGlyphsWithAStrokeWhoseTokenResolvesInTheTheme()
+    {
+        GlyphsNode node = null!;
+        using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true }, () => Column(node = new GlyphsNode()));
+        StringAssert.Contains(ui.Window.RecordingSink!.Describe(node), "stroke=rgba(1,1,1,1),2,over,miter", "the token's colour, the rest as given");
+    }
+
+    /// <summary>A node that draws one glyph of its own, stroked in the selected-text colour.</summary>
+    private sealed class GlyphsNode : Node
+    {
+        private readonly ShapedGlyph[] _glyphs = [new ShapedGlyph { Font = new FontId(1), Glyph = 36 }];
+
+        protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding) => new(20, 20);
+
+        protected override void PaintContent(PaintContext context) =>
+            context.DrawGlyphs(_glyphs, new Point(0, 16), 20, Green, new TextStroke(ThemeColors.SelectionForeground, 2, overFill: true, StrokeJoin.Miter));
     }
 
     [TestMethod]

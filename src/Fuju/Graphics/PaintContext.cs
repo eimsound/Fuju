@@ -393,6 +393,23 @@ public sealed partial class PaintContext
     public void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, Color color) =>
         DrawGlyphs(glyphs, baselineOrigin, fontSize, color, colorGlyphs: true);
 
+    /// <summary>
+    /// Draws positioned glyphs and strokes their outlines, under their fill or over it as <paramref name="stroke"/> says:
+    /// a text halo or an outlined title. A transparent <paramref name="color"/> draws the stroke alone.
+    /// </summary>
+    /// <param name="glyphs">The glyphs, positioned relative to <paramref name="baselineOrigin"/>.</param>
+    /// <param name="baselineOrigin">Where their origin falls, on the baseline, relative to the painting node.</param>
+    /// <param name="fontSize">The font size they were shaped at, in logical pixels.</param>
+    /// <param name="color">The fill's colour.</param>
+    /// <param name="stroke">The stroke; a colour token resolves in <see cref="Theme"/>.</param>
+    /// <remarks>
+    /// The stroke follows each glyph's outline (<see cref="ITextSystem.AppendGlyphOutline"/>) where the fill is drawn.
+    /// A glyph without an outline (a colour glyph, or one of a system the text system cannot outline) is filled only.
+    /// </remarks>
+    public void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, Color color, in TextStroke stroke) =>
+        DrawGlyphs(glyphs, baselineOrigin, fontSize, color, colorGlyphs: true, opacity: 1, default, 0, float.NaN, isRightToLeft: false,
+            stroke: stroke.ResolvedIn(Theme));
+
     /// <summary>Draws positioned glyphs, with or without the colour glyphs among them.</summary>
     /// <param name="glyphs">The glyphs, positioned relative to <paramref name="baselineOrigin"/>.</param>
     /// <param name="baselineOrigin">Where their origin falls, on the baseline, relative to the painting node.</param>
