@@ -52,11 +52,7 @@ public sealed partial class TextNode
     /// Draws the text's glyphs and decorations at <paramref name="offset"/> from the node's top-left corner: every run
     /// except links' (which their nodes draw), or, with <paramref name="only"/>, only the runs of that style index.
     /// </summary>
-    /// <remarks>
-    /// The runs are stroked unless <paramref name="stroke"/> is false: for a pass that draws text again in another colour
-    /// over itself, whose stroke was drawn with it.
-    /// </remarks>
-    internal void PaintGlyphs(PaintContext context, Point offset, bool linkStyles, int only = -1, Color? color = null, float firstY = float.NegativeInfinity, float lastY = float.PositiveInfinity, bool noUnderline = false, bool stroke = true)
+    internal void PaintGlyphs(PaintContext context, Point offset, bool linkStyles, int only = -1, Color? color = null, float firstY = float.NegativeInfinity, float lastY = float.PositiveInfinity, bool noUnderline = false)
     {
         TextLayout? layout = _layout;
         if (layout is null || layout.ParagraphCount == 0)
@@ -100,7 +96,7 @@ public sealed partial class TextNode
                     float x = left + run.X;
                     TextDecorations decorations = span is null || run.IsEllipsis ? TextDecorations.None
                         : noUnderline ? span.Decorations & ~TextDecorations.Underline : span.Decorations;
-                    TextStroke runStroke = stroke && (span?.TextStroke ?? _stroke) is { IsVisible: true } own ? own.ResolvedIn(theme) : default;
+                    TextStroke runStroke = (span?.TextStroke ?? _stroke) is { IsVisible: true } own ? own.ResolvedIn(theme) : default;
                     if (_effects is { } effects && !run.IsEllipsis && effects.Touches(paragraphStart + run.Start, paragraphStart + run.End))
                     {
                         // A run a revealed range touches is drawn cluster by cluster, each in its effect's state.

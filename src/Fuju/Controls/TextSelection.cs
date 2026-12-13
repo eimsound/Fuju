@@ -268,7 +268,7 @@ internal sealed class SelectableText : TextBehavior
             {
                 if (!context.PushClip(rects[i].Offset(padding.Left, padding.Top), default))
                     continue;
-                text.PaintGlyphs(context, default, linkStyles: true, color: foreground, stroke: false);
+                text.PaintGlyphs(context, default, linkStyles: true, color: foreground);
                 context.PopClip();
             }
         }

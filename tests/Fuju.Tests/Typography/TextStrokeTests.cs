@@ -41,6 +41,21 @@ public sealed class TextStrokeTests
     }
 
     [TestMethod]
+    public void SelectedTextKeepsItsStrokeOverTheHighlight()
+    {
+        // The selection paints its highlight over the text and the glyphs again in the selected-text colour.
+        foreach (bool overFill in new[] { false, true })
+        {
+            TextNode text = null!;
+            using var ui = Harness.Open(() => Column(text = Letter(new TextStroke(Red, 4, overFill))).Padding(8).SelectionArea(), Size, Size);
+            SelectionArea.Of(text)!.SelectAll();
+            ui.Window.Frame();
+            AssertPixel(ui, 6, 16, Red, $"overFill {overFill}: the outer half over the highlight");
+            AssertPixel(ui, 9, 16, overFill ? Red : Color.Rgb(255, 255, 255), $"overFill {overFill}: the inner half");
+        }
+    }
+
+    [TestMethod]
     public void ASinkGetsTheStrokeWithTheRunAndASpansOwnReplacesTheNodes()
     {
         TextNode text = null!;
