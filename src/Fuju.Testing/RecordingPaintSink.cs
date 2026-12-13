@@ -407,6 +407,7 @@ public sealed class RecordingPaintSink : IPaintSink
             FloatA = layer.Opacity,
             IntA = layer.Passes.Length,
             IntB = layer.Parameters.Length,
+            ByteA = (byte)layer.BlendMode,
             Hash = HashLayer(layer),
         });
     }
@@ -543,6 +544,7 @@ public sealed class RecordingPaintSink : IPaintSink
     private static int HashLayer(in PaintLayer layer)
     {
         var hash = new HashCode();
+        hash.Add((int)layer.BlendMode);
         foreach (EffectPass pass in layer.Passes)
             hash.Add(pass);
         foreach (Vector4 parameter in layer.Parameters)
@@ -689,6 +691,8 @@ public sealed class RecordingPaintSink : IPaintSink
                         sb.Append(" bounds=").Append(FormatRect(cmd.RectA));
                     if (HasRadii(cmd.Radii))
                         sb.Append(" radii=").Append(FormatRadii(cmd.Radii));
+                    if ((BlendMode)cmd.ByteA != BlendMode.Normal)
+                        sb.Append(" blend=").Append((int)cmd.ByteA);
                     if (cmd.IntA > 0)
                         sb.Append(" passes=").Append(cmd.IntA).Append(" params=").Append(cmd.IntB);
                     break;

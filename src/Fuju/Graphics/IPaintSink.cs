@@ -656,8 +656,10 @@ public readonly ref struct PaintLayer
         CornerRadii cornerRadii,
         float opacity,
         ReadOnlySpan<EffectPass> passes,
-        ReadOnlySpan<Vector4> parameters)
+        ReadOnlySpan<Vector4> parameters,
+        BlendMode blendMode = BlendMode.Normal)
     {
+        BlendMode = blendMode;
         HasBounds = hasBounds;
         Bounds = bounds;
         CornerRadii = cornerRadii;
@@ -678,7 +680,13 @@ public readonly ref struct PaintLayer
     /// <summary>The opacity applied when compositing the layer, from 0 to 1.</summary>
     public float Opacity { get; }
 
-    /// <summary>The ordered effect passes applied by the layer; empty for a plain opacity group.</summary>
+    /// <summary>
+    /// How the layer is combined with what is behind it. A layer with a mode other than <see cref="BlendMode.Normal"/>
+    /// has <see cref="HasBounds"/> set and no <see cref="Passes"/>: the mode is the whole effect.
+    /// </summary>
+    public BlendMode BlendMode { get; }
+
+    /// <summary>The ordered effect passes applied by the layer; empty for a plain opacity group or a blended layer.</summary>
     public ReadOnlySpan<EffectPass> Passes { get; }
 
     /// <summary>The <see cref="Vector4"/> parameters referenced by shader passes in <see cref="Passes"/>.</summary>

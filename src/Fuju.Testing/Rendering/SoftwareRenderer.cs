@@ -267,7 +267,7 @@ public sealed partial class SoftwareRenderer : IRenderer
         _disposed ? default : new NativeGraphicsDevice(NativeGraphicsApi.Software, 1, 0);
 
     /// <inheritdoc />
-    public bool SupportsEffect(EffectShader shader) => false;
+    public bool SupportsEffect(EffectShader shader) => ReferenceEquals(shader, BlendModes.Shader);
 
     /// <inheritdoc />
     public bool SupportsExternalTexture(ExternalTextureKind kind) => kind == ExternalTextureKind.SoftwarePixels;
@@ -1370,6 +1370,7 @@ public sealed partial class SoftwareRenderer : IRenderer
         float backX = 0, backY = 0, backScale = 1;
         int backW = 0, backH = 0;
         bool backIsLiveBackdrop = false;
+        BlendMode blendMode = BlendMode.Normal;
 
         bool hasEffect = composite.Effect != 0 && composite.Effect <= (uint)scene.LayerEffects.Length;
         if (!hasEffect)
@@ -1382,6 +1383,7 @@ public sealed partial class SoftwareRenderer : IRenderer
             ref readonly LayerEffectData effect = ref scene.LayerEffects[(int)composite.Effect - 1];
             if (effect.HasCustomShader)
             {
+                blendMode = BlendModeOf(scene, in effect);
                 if (LayerEffectData.TryGetBackdropBlurSigma(scene, composite.Effect, out float sigma))
                 {
                     int blur = BlurBackdrop(pass, composite, clipBounds, sigma, 0,
@@ -1552,6 +1554,10 @@ public sealed partial class SoftwareRenderer : IRenderer
                     Rgba sample = pass.Target.Read(x, y);
                     color += sample * (1 - color.A);
                 }
+                else if (blendMode != BlendMode.Normal)
+                {
+                    color = Blending.Blend(color, pass.Target.Read(x, y), blendMode);
+                }
 
                 float coverage = composite.Opacity;
                 if (pathMask)
@@ -1566,6 +1572,18 @@ public sealed partial class SoftwareRenderer : IRenderer
                 pass.Target.Blend(x, y, color * coverage);
             }
         }
+    }
+
+    /// <summary>The blend mode of a layer whose chain is the one pass of <see cref="BlendModes.Shader"/>; Normal otherwise.</summary>
+    private static BlendMode BlendModeOf(Scene scene, in LayerEffectData effect)
+    {
+        if (effect.PassCount != 1)
+            return BlendMode.Normal;
+        ref readonly SceneEffectPass p = ref scene.EffectPasses[effect.PassStart];
+        if (p.Kind != SceneEffectPass.ShaderKind || !ReferenceEquals(p.Shader, BlendModes.Shader) || p.ParamCount < 1)
+            return BlendMode.Normal;
+        float mode = scene.EffectParameters[p.ParamStart].X;
+        return mode >= 0 && mode < 16 ? (BlendMode)(int)(mode + 0.5f) : BlendMode.Normal;
     }
 
     private void ResolvePassSource(EffectSource source, Target? layer, PxRect content,

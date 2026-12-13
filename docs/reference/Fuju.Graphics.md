@@ -7,6 +7,8 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`AffineTransform`](#affinetransform) | An affine map of the plane: a point `(x, y)` maps to `(M11 · x + M21 · y + OffsetX, M12 · x + M22 · y + OffsetY)`, the SVG matrix `(a, b, c, d, e, f)`. |
 | [`Batch`](#batch) | A run of consecutive primitives of one kind that a renderer draws with a single instanced call. |
 | [`Bitmap`](#bitmap) | Decoded pixels to draw, such as an image: premultiplied RGBA, rows top to bottom. |
+| [`BlendMode`](#blendmode) | How a layer's contents are combined with what is already drawn behind it, as defined by the W3C "Compositing and Blending Level 1" specification. Pass one to `PaintContext.PushLayer`. |
+| [`BlendModes`](#blendmodes) | The shader and the cached parameters that blend a layer with what is behind it by a `Graphics.BlendMode`. A blend layer is a one-pass effect chain: the shader reads the layer's own content and the backdrop (both premultiplied), takes the mode from the first parameter, and outputs `cs·(1−αb) + αs·αb·B(Cb, Cs)` with alpha `αs` (premultiplied). The renderer draws it source-over, which gives the W3C result `cs·(1−αb) + cb·(1−αs) + αs·αb·B(Cb, Cs)`. Applications blend a layer with `PaintContext.PushLayer`; the shader is public so that a renderer that does not run effect shaders (as the software renderer of `Fuju.Testing` does not) can recognise it by reference and compute the same result itself. |
 | [`BoxShadow`](#boxshadow) | A box shadow, as in CSS `box-shadow`. Lengths are in logical pixels. |
 | [`CanvasContext`](#canvascontext) | What a `Fuju.CanvasNode`'s callback draws with: shapes, paths, strokes, text and images in the node's content box, and the theme in effect at the node to resolve tokens with. Valid only during the callback. |
 | [`ClipRect`](#cliprect) | An entry of a scene's clip table: where the primitives that reference it are drawn (`ClipRect.Transform`), and what confines them (`ClipRect.Bounds`, a shape and the entries it chains to). |
@@ -179,6 +181,43 @@ Decoded pixels to draw, such as an image: premultiplied RGBA, rows top to bottom
 - `void Update(ReadOnlySpan<byte> premultipliedRgba)`: Replaces the pixels, keeping the size: every window that holds the bitmap writes them into the same texture or atlas slot, and a window whose last frame drew it renders again. A window that paints into an `Graphics.IPaintSink` draws a frame, in which its sink sees the new `Bitmap.Version`, when what its sink holds draws the bitmap: a node painted or retained in its last frame, or one inside such a node, drew it the last time it was painted. Nothing allocates.
 
 
+## BlendMode
+
+`enum BlendMode : byte`
+
+How a layer's contents are combined with what is already drawn behind it, as defined by the W3C "Compositing and Blending Level 1" specification. Pass one to `PaintContext.PushLayer`.
+
+**Fields**
+
+- `Color = 14`: The hue and saturation of the layer with the luminosity of the backdrop.
+- `ColorBurn = 7`: The backdrop is darkened to reflect the layer's colour.
+- `ColorDodge = 6`: The backdrop is brightened to reflect the layer's colour.
+- `Darken = 4`: The darker of the two colours in each channel.
+- `Difference = 10`: The absolute difference of the two colours in each channel.
+- `Exclusion = 11`: Like `BlendMode.Difference` with lower contrast.
+- `HardLight = 8`: Multiplies or screens depending on how light the layer's colour is.
+- `Hue = 12`: The hue of the layer with the saturation and luminosity of the backdrop.
+- `Lighten = 5`: The lighter of the two colours in each channel.
+- `Luminosity = 15`: The luminosity of the layer with the hue and saturation of the backdrop.
+- `Multiply = 1`: The colours are multiplied, so the result is never lighter than either.
+- `Normal = 0`: The layer is drawn over what is behind it; the layer's colours are not mixed with the backdrop's.
+- `Overlay = 3`: Multiplies or screens depending on how light the backdrop is.
+- `Saturation = 13`: The saturation of the layer with the hue and luminosity of the backdrop.
+- `Screen = 2`: The colours are inverted, multiplied and inverted again, so the result is never darker than either.
+- `SoftLight = 9`: A softer `BlendMode.HardLight`: darkens or lightens the backdrop depending on the layer's colour.
+
+
+## BlendModes
+
+`static class BlendModes`
+
+The shader and the cached parameters that blend a layer with what is behind it by a `Graphics.BlendMode`. A blend layer is a one-pass effect chain: the shader reads the layer's own content and the backdrop (both premultiplied), takes the mode from the first parameter, and outputs `cs·(1−αb) + αs·αb·B(Cb, Cs)` with alpha `αs` (premultiplied). The renderer draws it source-over, which gives the W3C result `cs·(1−αb) + cb·(1−αs) + αs·αb·B(Cb, Cs)`. Applications blend a layer with `PaintContext.PushLayer`; the shader is public so that a renderer that does not run effect shaders (as the software renderer of `Fuju.Testing` does not) can recognise it by reference and compute the same result itself.
+
+**Fields**
+
+- `static readonly EffectShader Shader`: The shader, the same on every renderer that runs effect shaders.
+
+
 ## BoxShadow
 
 `readonly struct BoxShadow : IEquatable<BoxShadow>`
@@ -258,6 +297,8 @@ None that is public or protected.
 - `void PushClip(PathBuilder path)`: Confines what is drawn until the matching `CanvasContext.PopClip` to a shape built in a builder from `CanvasContext.NewPath`, in logical pixels.
 - `void PushClip(Rect bounds, CornerRadii cornerRadii = default)`: Confines what is drawn until the matching `CanvasContext.PopClip` to a rectangle, rounded or not, inside the current clip. Clips the callback leaves open are closed after it.
 - `void PushClip(VectorPath path, Point origin = default, float scale = 1f)`: Confines what is drawn until the matching `CanvasContext.PopClip` to a `Fuju.VectorPath` whose point (0, 0) is at `origin`, scaled by `scale` logical pixels per unit.
+- `void PushLayer(Rect bounds, BlendMode mode, float opacity = 1f)`: Starts a layer confined to a rectangle whose contents are combined with what is drawn behind it by `mode`; `BlendMode.Normal` where the renderer cannot blend.
+- `void PushLayer(Rect bounds, CornerRadii cornerRadii, BlendMode mode, float opacity = 1f)`: Starts a layer confined to a rounded rectangle whose contents are combined with what is drawn behind it by `mode`; `BlendMode.Normal` where the renderer cannot blend.
 - `void PushLayer(Rect bounds, CornerRadii cornerRadii, EffectPass pass, ReadOnlySpan<Vector4> parameters = default, float opacity = 1f)`: Starts a shaped layer executing one 2D effect pass until the matching `CanvasContext.PopLayer`.
 - `void PushLayer(Rect bounds, CornerRadii cornerRadii, ReadOnlySpan<EffectPass> passes, ReadOnlySpan<Vector4> parameters = default, float opacity = 1f)`: Starts a shaped layer executing a 2D effect chain until the matching `CanvasContext.PopLayer`.
 - `void PushLayer(Rect bounds, CornerRadii cornerRadii, float opacity = 1f)`: Starts a shaped layer confined to a rounded rectangle and composited at `opacity`.
@@ -979,6 +1020,8 @@ None that is public or protected.
 - `void PopLayer()`: Ends the innermost open layer, started by `PaintContext.PushLayer` or `PaintContext.PushLayer`, and composites it.
 - `void PopSubpixel(bool previous)`: Restores the subpixel emission flag returned by `PaintContext.PushSubpixel`.
 - `void PopTransform(in PaintContext.TransformState saved)`: Restores the transform saved by `PaintContext.PushTransform`.
+- `void PushLayer(Rect bounds, BlendMode mode, float opacity = 1f)`: Starts a layer confined to a rectangle whose contents are combined with what is already drawn behind it by `mode` and composited at `opacity`.
+- `void PushLayer(Rect bounds, CornerRadii cornerRadii, BlendMode mode, float opacity = 1f)`: Starts a layer confined to a rounded rectangle whose contents are combined with what is already drawn behind it by `mode` and composited at `opacity`.
 - `void PushLayer(Rect bounds, CornerRadii cornerRadii, EffectPass pass, ReadOnlySpan<Vector4> parameters = default, float opacity = 1f)`: Starts a layer with a single 2D effect pass confined to a rounded rectangle.
 - `void PushLayer(Rect bounds, CornerRadii cornerRadii, ReadOnlySpan<EffectPass> passes, ReadOnlySpan<Vector4> parameters = default, float opacity = 1f)`: Starts a layer with a multi-pass 2D effect chain confined to a rounded rectangle.
 - `void PushLayer(Rect bounds, CornerRadii cornerRadii, float opacity = 1f)`: Starts a layer confined to a rounded rectangle and composites it at `opacity`.
@@ -1053,8 +1096,9 @@ Describes an isolated compositing layer passed to `IPaintSink.PushLayer`.
 
 **Properties**
 
+- `BlendMode BlendMode { get; }`: How the layer is combined with what is behind it. A layer with a mode other than `BlendMode.Normal` has `PaintLayer.HasBounds` set and no `PaintLayer.Passes`: the mode is the whole effect.
 - `CornerRadii CornerRadii { get; }`: When `PaintLayer.HasBounds` is `true`, the corner radii confining the layer.
-- `ReadOnlySpan<EffectPass> Passes { get; }`: The ordered effect passes applied by the layer; empty for a plain opacity group.
+- `ReadOnlySpan<EffectPass> Passes { get; }`: The ordered effect passes applied by the layer; empty for a plain opacity group or a blended layer.
 - `ReadOnlySpan<Vector4> Parameters { get; }`: The `Numerics.Vector4` parameters referenced by shader passes in `PaintLayer.Passes`.
 - `Rect Bounds { get; }`: When `PaintLayer.HasBounds` is `true`, the layer bounds relative to the enclosing node in logical pixels.
 - `bool HasBounds { get; }`: Whether the layer is confined to `PaintLayer.Bounds` and `PaintLayer.CornerRadii`.

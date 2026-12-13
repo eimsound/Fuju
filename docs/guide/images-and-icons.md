@@ -359,7 +359,10 @@ public sealed partial class Sparkline : Component
   `FillCircle`; any shape with `NewPath()` and `FillPath` or `StrokePath` (joins, caps and a `DashPattern`, as in SVG); a `VectorPath`;
   one line of text with `DrawText` and `MeasureText`, in the font the node inherits; a `Bitmap` with `DrawImage`; and
   `PushClip`/`PopClip` (rectangles, rounded rectangles, `VectorPath`, `PathBuilder` or `IShape`) and
-  `PushLayer`/`PopLayer` for clipping and group opacity.
+  `PushLayer`/`PopLayer` for clipping and group opacity. A layer pushed with a `BlendMode` (`PushLayer(bounds,
+  BlendMode.Multiply)`; the sixteen modes of W3C Compositing and Blending, including `Hue`, `Color` and `Luminosity`)
+  is combined with what the canvas has already drawn behind it instead of covering it. Where a renderer cannot blend
+  (WebGL 2), the layer is drawn as `BlendMode.Normal`.
 - **Theme tokens are resolved when it paints.** `c.Resolve(FluentColors.X)` reads the theme in effect at the node,
   `c.Foreground` the colour text there would have, `c.Theme` everything else. Switching between light, dark and high
   contrast, or a `.Theme(...)` above the canvas, repaints it in the new colours without rebuilding anything.

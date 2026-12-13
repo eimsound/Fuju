@@ -514,6 +514,26 @@ public sealed class CanvasContext
         _layers++;
     }
 
+    /// <summary>
+    /// Starts a layer confined to a rectangle whose contents are combined with what is drawn behind it by
+    /// <paramref name="mode"/>; <see cref="BlendMode.Normal"/> where the renderer cannot blend.
+    /// </summary>
+    public void PushLayer(Rect bounds, BlendMode mode, float opacity = 1)
+    {
+        Context.PushLayer(bounds, mode, opacity);
+        _layers++;
+    }
+
+    /// <summary>
+    /// Starts a layer confined to a rounded rectangle whose contents are combined with what is drawn behind it by
+    /// <paramref name="mode"/>; <see cref="BlendMode.Normal"/> where the renderer cannot blend.
+    /// </summary>
+    public void PushLayer(Rect bounds, CornerRadii cornerRadii, BlendMode mode, float opacity = 1)
+    {
+        Context.PushLayer(bounds, cornerRadii, mode, opacity);
+        _layers++;
+    }
+
     /// <summary>Starts a shaped layer executing one 2D effect pass until the matching <see cref="PopLayer"/>.</summary>
     public void PushLayer(Rect bounds, CornerRadii cornerRadii, EffectPass pass,
         ReadOnlySpan<Vector4> parameters = default, float opacity = 1)

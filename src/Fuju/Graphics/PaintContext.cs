@@ -1412,6 +1412,61 @@ public sealed partial class PaintContext
         StateChanged();
     }
 
+    /// <summary>
+    /// Starts a layer confined to a rectangle whose contents are combined with what is already drawn behind it by
+    /// <paramref name="mode"/> and composited at <paramref name="opacity"/>.
+    /// </summary>
+    /// <param name="bounds">The rectangle the result is confined to, relative to the painting node.</param>
+    /// <param name="mode">How the layer is blended with the backdrop. <see cref="BlendMode.Normal"/> is a plain layer.</param>
+    /// <param name="opacity">The opacity of the whole group, from 0 to 1.</param>
+    /// <remarks>
+    /// Where the renderer cannot run the blend (see <see cref="Supports(EffectShader)"/>; WebGL 2 and any renderer
+    /// without effect shaders), the layer is drawn as <see cref="BlendMode.Normal"/>.
+    /// </remarks>
+    public void PushLayer(Rect bounds, BlendMode mode, float opacity = 1) =>
+        PushLayer(bounds, default(CornerRadii), mode, opacity);
+
+    /// <summary>
+    /// Starts a layer confined to a rounded rectangle whose contents are combined with what is already drawn behind it
+    /// by <paramref name="mode"/> and composited at <paramref name="opacity"/>.
+    /// </summary>
+    /// <param name="bounds">The rectangle the result is confined to, relative to the painting node.</param>
+    /// <param name="cornerRadii">Its corner radii; the edge is anti-aliased.</param>
+    /// <param name="mode">How the layer is blended with the backdrop. <see cref="BlendMode.Normal"/> is a plain layer.</param>
+    /// <param name="opacity">The opacity of the whole group, from 0 to 1.</param>
+    /// <remarks>
+    /// Where the renderer cannot run the blend (see <see cref="Supports(EffectShader)"/>; WebGL 2 and any renderer
+    /// without effect shaders), the layer is drawn as <see cref="BlendMode.Normal"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="mode"/> is not a defined blend mode.</exception>
+    public void PushLayer(Rect bounds, CornerRadii cornerRadii, BlendMode mode, float opacity = 1)
+    {
+        if (!BlendModes.IsDefined(mode))
+            throw new ArgumentOutOfRangeException(nameof(mode), (int)mode, "The blend mode is not defined.");
+        if (mode == BlendMode.Normal)
+        {
+            PushLayer(bounds, cornerRadii, opacity);
+            return;
+        }
+
+        if (_sink is { } sink)
+        {
+            var layer = new PaintLayer(hasBounds: true, bounds.Offset(_ix, _iy), cornerRadii, opacity, default, default, mode);
+            sink.PushLayer(in layer);
+            _layerDepth++;
+            return;
+        }
+
+        if (!SceneRendering.IsSupported || !Supports(BlendModes.Shader))
+        {
+            PushLayer(bounds, cornerRadii, opacity);
+            return;
+        }
+
+        PushLayer(bounds, cornerRadii, BlendModes.Passes,
+            BlendModes.Parameters.AsSpan((int)mode, 1), opacity);
+    }
+
     /// <summary>Starts a layer with a single 2D effect pass confined to a rounded rectangle.</summary>
     /// <param name="bounds">The rectangle the result is confined to, relative to the painting node.</param>
     /// <param name="cornerRadii">Its corner radii; the edge is anti-aliased.</param>

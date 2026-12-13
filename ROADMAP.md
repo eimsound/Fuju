@@ -42,8 +42,6 @@ to come, each on every renderer (Metal, Direct3D 11, wgpu, WebGPU, WebGL 2, the 
     a camera cycles through a pool.
 - **Brushes**: gradients on rectangles, text and strokes; image and pattern brushes.
 - **Compositing**:
-  - **Blend modes.** A layer composited by any of the 16 blend modes of W3C Compositing (those of After Effects and
-    Lottie, including hue, saturation, colour and luminosity), reading the backdrop under it.
   - **Content masks.** A layer's content as the mask of another (a track matte): by alpha or by luminance, inverted or
     not.
   - **Masks combined.** Paths combined in order (add, subtract, intersect, lighten, darken, difference), each inverted
