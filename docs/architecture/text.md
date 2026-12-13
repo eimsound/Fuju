@@ -357,6 +357,16 @@ The conclusions:
   translucent one is blended once (`TheStrokesOfALinesRunsAreOneShapeUnderOrOverEveryRunsFill`). A selection is
   highlighted over the text and the selected glyphs stroked again over the highlight, clipped to it, so a translucent
   stroke is blended once there too.
+- **What a `TextStroke` is not.** It is the stroke every place text is drawn can draw: one colour, as
+  `-webkit-text-stroke`, Core Text's stroke attribute and a map style's halo are, so that a sink which draws text as
+  text (a page's DOM) strokes it too. A gradient or a picture along a stroke is the outline as a path
+  (`TextLayout.AppendOutline`) drawn with a stroked brush (`PaintBrush.Stroked`), on every renderer that draws paths.
+  A stroke follows outlines, so what has none has no stroke: a colour glyph, which is a picture and is not stroked in a
+  browser either, and a glyph the web's browser draws,
+  for which the canvas gives a mask and never a path (a stroked mask from `strokeText` would be a second kind of
+  stroke, joined to its neighbours' paths at no point and blended twice where they overlap; an application that
+  strokes text of a script bundles a font for it). Text boxes take no stroke, drawn or native: a stroke belongs to
+  text shown (a label, a title), and where the system draws the field its text is the system's.
 - **Sinks** get the stroke with the run (`PaintGlyphRun.Stroke`, its colour resolved), as they get the features: a
   sink that draws the text as text strokes it itself. A run whose fill is transparent but whose stroke is not is still
   passed: outlined text.

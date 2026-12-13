@@ -239,7 +239,12 @@ public sealed class MapLabels : Component
 - It is paint only: changing it repaints and never lays the text out again, and the layout leaves no room for it, so a
   wide stroke reaches beyond the node as a glyph's overhang can. It is not inherited: a container's stroke would
   reach every label of every control inside it.
-- Colour glyphs (emoji) keep their colours and have no stroke. Text boxes draw no stroke.
+- A stroke follows outlines, and is one colour. What has no outline has no stroke: a colour glyph (emoji) is a
+  picture and keeps its colours, and on the web a character none of the application's fonts covers is drawn by the
+  browser, which gives no outline (bundle a font that covers it, a `FujuWebFont` item, for text that is stroked). Text
+  boxes draw no stroke, whether Fuju draws the field or the system does. A stroke of a gradient or a picture is the
+  text's outline, built as `ShapedTitle` below builds its own, drawn with a stroked brush:
+  `context.DrawPath(path, origin, 1, brush.Stroked(width))`.
 - A node that shapes and draws glyphs itself strokes them the same way with
   `context.DrawGlyphs(glyphs, origin, size, color, stroke)`, from the glyphs' masks without building a path; a
   transparent colour draws the stroke alone.
