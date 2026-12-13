@@ -521,6 +521,7 @@ public sealed partial class AndroidPlatform : IPlatform, IPlatformUriLauncher, I
         return new SystemAppearance(isDark, IsHighContrast: false, ReducesMotion: reducesMotion, AccentColor: accent)
         {
             TextScale = textScale,
+            LongPressMilliseconds = global::Android.Views.ViewConfiguration.LongPressTimeout, // The user's touch and hold delay.
         };
     }
 }
