@@ -287,7 +287,7 @@ public static partial class FluentUI
     /// indicator, footer items, optional back and settings entries, and content frame: WinUI's <c>NavigationView</c>.
     /// </summary>
     /// <remarks>
-    /// Accessibility: the pane is a navigation landmark. Its items, and the footer's, are each a list box of options,
+    /// Accessibility: the pane is a navigation landmark, named by <c>.PaneAccessibleName(...)</c>. Its items, and the footer's, are each a list box of options,
     /// the current page selected, or a tree of items with their level and expanded state when some have children; in top
     /// mode they are tabs, as WinUI's are. Each item has its position among its siblings. The keyboard is that of those
     /// widgets: the items, and the footer's, are each one <c>Tab</c> stop, on the selected item, and the arrow keys and
@@ -401,6 +401,7 @@ public sealed partial class NavigationViewNode : Layout
     private readonly Animated<float> _trailProgress = Animated.Create(1f);
     private readonly CanvasNode _pillCanvas;
     private readonly PillHost _pillHost;
+    private string? _paneAccessibleName;
 
     private readonly StackLayout _contentFrame;
     private readonly StackLayout? _pane;
@@ -491,6 +492,7 @@ public sealed partial class NavigationViewNode : Layout
                 .Style(() => IsOverlayOpen ? NavigationViewStyles.OverlayPane : null)
                 .Clip()
                 .Role(SemanticRole.Navigation)
+                .Semantics(s => s.Name(PaneAccessibleName))
                 .Visible(() => _tierSignal.Value != TierMinimal || _isPaneOpen.Value || _paneWidth.Value > 0.5f);
 
             _scrim = UI.Stack()
@@ -522,6 +524,17 @@ public sealed partial class NavigationViewNode : Layout
                 _ = _expandSignals[i].Value;
             _pillHost.RequestSync();
         });
+    }
+
+    /// <summary>
+    /// What assistive technologies call the pane, a navigation landmark ("Sections"), at the side or at the top; tracked.
+    /// A window with several navigation landmarks (a pager or a breadcrumb bar in the page) names each, so that a screen
+    /// reader's list of landmarks tells them apart.
+    /// </summary>
+    public string? PaneAccessibleName
+    {
+        get => Get(ref _paneAccessibleName);
+        set => Set(ref _paneAccessibleName, value);
     }
 
     /// <summary>Whether the navigation pane is open; tracked.</summary>
@@ -1180,7 +1193,7 @@ public sealed partial class NavigationViewNode : Layout
         }
 
         pillHost = new PillHost(bar, _pillCanvas, SyncPillAfterLayout);
-        return pillHost.Role(SemanticRole.Navigation);
+        return pillHost.Role(SemanticRole.Navigation).Semantics(s => s.Name(PaneAccessibleName));
     }
 
     // At the top the items are tabs, as WinUI's are (UI Automation's TabItem in a top pane): a row of them, one of which
@@ -1853,6 +1866,14 @@ public static partial class FluentModifiers
     public static NavigationViewNode PaneToggleButtonVisible(this NavigationViewNode node, bool visible)
     {
         node.IsPaneToggleButtonVisible = visible;
+        return node;
+    }
+
+    /// <summary>Sets what assistive technologies call the navigation view's pane, a navigation landmark.</summary>
+    [Modifier]
+    public static NavigationViewNode PaneAccessibleName(this NavigationViewNode node, string? name)
+    {
+        node.PaneAccessibleName = name;
         return node;
     }
 

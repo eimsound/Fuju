@@ -238,7 +238,11 @@ public sealed partial class UITest
     /// <list type="bullet">
     /// <item><description>a test identifier is on one node only; and</description></item>
     /// <item><description>every control a user operates (a button, a link, a check box, a switch, a radio button, a slider, a text
-    /// field, a combo box, a tab, a menu item) has a name a screen reader can say, its own or its label's.</description></item>
+    /// field, a combo box, a tab, a menu item) and every graphic a user explores (a chart, a data point, a marker) has a
+    /// name a screen reader can say, its own or its label's;</description></item>
+    /// <item><description>no element offers two custom actions under one name, which a screen reader could not tell apart; and</description></item>
+    /// <item><description>where a window has several landmarks of one kind (navigation regions, side panels, search regions),
+    /// each has a name of its own, by which a screen reader's list of landmarks tells them apart.</description></item>
     /// </list>
     /// Call it on each screen the application has, in the state worth checking: one line guards them against a later
     /// change that drops a name or repeats an identifier.
@@ -299,6 +303,56 @@ public sealed partial class UITest
         {
             if (IsOperable(element.Role) && !element.IsHidden && string.IsNullOrWhiteSpace(element.Name))
                 failures.Add(DescribeUnnamed(element, elements));
+        }
+
+        // Custom actions told apart by their names.
+        foreach (AccessibleElement element in tree.DescendantsAndSelf())
+        {
+            IReadOnlyList<SemanticCustomAction> actions = element.CustomActions;
+            for (int i = 1; i < actions.Count; i++)
+            {
+                for (int j = 0; j < i; j++)
+                {
+                    if (string.Equals(actions[i].Name, actions[j].Name, StringComparison.Ordinal))
+                    {
+                        failures.Add(DescribeElement(element, elements, "offers two custom actions named \"" + actions[i].Name +
+                            "\", which a screen reader cannot tell apart: name each for what it does."));
+                        i = actions.Count;
+                        break;
+                    }
+                }
+            }
+        }
+
+        // Landmarks of one kind told apart by their names.
+        var landmarks = new Dictionary<int, List<AccessibleElement>>();
+        foreach (AccessibleElement element in tree.DescendantsAndSelf())
+        {
+            if (!IsLandmark(element.Role) || element.IsHidden)
+                continue;
+            if (!landmarks.TryGetValue((int)element.Role, out List<AccessibleElement>? same))
+                landmarks[(int)element.Role] = same = [];
+            same.Add(element);
+        }
+
+        foreach (List<AccessibleElement> same in landmarks.Values)
+        {
+            if (same.Count < 2)
+                continue;
+            foreach (AccessibleElement element in same)
+            {
+                int named = 0;
+                foreach (AccessibleElement other in same)
+                {
+                    if (!string.IsNullOrWhiteSpace(element.Name) && string.Equals(other.Name, element.Name, StringComparison.Ordinal))
+                        named++;
+                }
+
+                if (named != 1)
+                    failures.Add(DescribeElement(element, elements, "is one of " + same.Count.ToString(CultureInfo.InvariantCulture) + " " +
+                        RoleName(element.Role) + " landmarks and has no name of its own (" + (string.IsNullOrWhiteSpace(element.Name) ? "none" : "\"" + element.Name + "\" is repeated") +
+                        "): name each (.AccessibleName(...)) so that a screen reader's list of landmarks tells them apart."));
+            }
         }
 
         if (failures.Count == 0)
@@ -566,9 +620,13 @@ public sealed partial class UITest
             or SemanticRole.RadioButton or SemanticRole.Slider or SemanticRole.SpinButton or SemanticRole.TextInput
             or SemanticRole.MultilineTextInput or SemanticRole.PasswordInput or SemanticRole.SearchInput or SemanticRole.NumberInput
             or SemanticRole.ComboBox or SemanticRole.EditableComboBox or SemanticRole.Tab or SemanticRole.MenuItem
-            or SemanticRole.MenuItemCheckBox or SemanticRole.MenuItemRadio => true,
+            or SemanticRole.MenuItemCheckBox or SemanticRole.MenuItemRadio or SemanticRole.GraphicsDocument or SemanticRole.GraphicsSymbol => true,
         _ => false,
     };
+
+    /// <summary>The landmark roles, which a screen reader lists to jump between (WAI-ARIA 1.2's landmark roles).</summary>
+    private static bool IsLandmark(SemanticRole role) => role is SemanticRole.Banner or SemanticRole.ContentInfo or SemanticRole.Complementary or
+        SemanticRole.Search or SemanticRole.Navigation or SemanticRole.Main or SemanticRole.Region or SemanticRole.Form;
 
 #pragma warning disable FUJU0204 // The role's name in a test failure is the point; Fuju.Testing ships in test executables only.
     /// <summary>A role's name, as a message gives it.</summary>
@@ -586,14 +644,18 @@ public sealed partial class UITest
     /// An operable element with no name, as the audit names it: its role and node, its bounds in the window and the
     /// nearest nodes around it with a test identifier or a name, so that two such controls of the same kind read apart.
     /// </summary>
-    private static string DescribeUnnamed(AccessibleElement element, Dictionary<Node, AccessibleElement> elements)
+    private static string DescribeUnnamed(AccessibleElement element, Dictionary<Node, AccessibleElement> elements) =>
+        DescribeElement(element, elements, "has no name a screen reader can say: give it one (.AccessibleName(...)) or a label (.LabelledBy(...)).");
+
+    /// <summary>An element as a failure names it: its role, node and test identifier, what is wrong, its bounds and what is around it.</summary>
+    private static string DescribeElement(AccessibleElement element, Dictionary<Node, AccessibleElement> elements, string problem)
     {
         var sb = new StringBuilder(RoleName(element.Role));
         if (element.TestId is { } id && element.Node?.TestIdentifier != id)
             sb.Append(" (test id \"").Append(id).Append("\")");
         if (element.Node is { } node)
             sb.Append(", the node ").Append(NodeQuery.Describe(node));
-        sb.Append(" has no name a screen reader can say: give it one (.AccessibleName(...)) or a label (.LabelledBy(...)). It is at ")
+        sb.Append(' ').Append(problem).Append(" It is at ")
             .Append(Describe(element.Bounds));
         if (element.Node is { } start)
         {

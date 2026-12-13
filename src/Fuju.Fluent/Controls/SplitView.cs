@@ -101,7 +101,7 @@ public static class SplitViewStyles
 /// </summary>
 /// <remarks>
 /// Accessibility: the pane has role <see cref="SemanticRole.Navigation"/> with its expanded state kept in sync with
-/// <see cref="IsPaneOpen"/>.
+/// <see cref="IsPaneOpen"/>, named by <see cref="PaneAccessibleName"/>.
 /// </remarks>
 public sealed partial class SplitViewNode : Layout
 {
@@ -118,6 +118,7 @@ public sealed partial class SplitViewNode : Layout
     private float _openPaneLength;
     private float _compactPaneLength;
     private bool _dimContentInOverlay;
+    private string? _paneAccessibleName;
     private bool _hasSynced;
     private float _targetWidth;
 
@@ -153,7 +154,7 @@ public sealed partial class SplitViewNode : Layout
 
         _paneHost = UI.Stack(pane).AlignItems(Align.Stretch).Clip();
         _paneHost.Role(SemanticRole.Navigation);
-        _paneHost.Semantics(s => s.Expanded(IsPaneOpen));
+        _paneHost.Semantics(s => s.Expanded(IsPaneOpen).Name(PaneAccessibleName));
 
         AddChild(_contentHost);
         AddChild(_scrim);
@@ -225,6 +226,17 @@ public sealed partial class SplitViewNode : Layout
     {
         get => Get(ref _dimContentInOverlay);
         set => Set(ref _dimContentInOverlay, value);
+    }
+
+    /// <summary>
+    /// What assistive technologies call the pane's navigation landmark ("Folders"); tracked. A window with several
+    /// navigation landmarks (a split view's pane beside a navigation view's) names each, so that a screen reader's list
+    /// of landmarks tells them apart.
+    /// </summary>
+    public string? PaneAccessibleName
+    {
+        get => Get(ref _paneAccessibleName);
+        set => Set(ref _paneAccessibleName, value);
     }
 
     /// <summary>The host container around the pane node, for styling and tests.</summary>
@@ -498,6 +510,14 @@ public static partial class FluentModifiers
     public static SplitViewNode CompactPaneLength(this SplitViewNode node, float length)
     {
         node.CompactPaneLength = length;
+        return node;
+    }
+
+    /// <summary>Sets what assistive technologies call the split view's pane, a navigation landmark.</summary>
+    [Modifier]
+    public static SplitViewNode PaneAccessibleName(this SplitViewNode node, string? name)
+    {
+        node.PaneAccessibleName = name;
         return node;
     }
 

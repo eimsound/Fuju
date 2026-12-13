@@ -156,7 +156,8 @@ public static class PagerControlStyles
 /// first/previous/next/last navigation buttons paired with a combo box, number box, or numbered button panel (WinUI's <c>PagerControl</c>).
 /// </summary>
 /// <remarks>
-/// Accessibility: role <see cref="SemanticRole.Navigation"/>; each navigation button uses its localized name from
+/// Accessibility: role <see cref="SemanticRole.Navigation"/>, a landmark: where a window has several, name each
+/// (<c>.AccessibleName("Results pages")</c>). Each navigation button uses its localized name from
 /// <see cref="ControlStrings"/>. The numbered buttons of <see cref="PagerControlDisplayMode.ButtonPanel"/> are a radio
 /// group, the current page's checked: one <c>Tab</c> stop, on the current page, and the arrow keys go to the previous
 /// or next page, as <c>Page Up</c> and <c>Page Down</c> do.

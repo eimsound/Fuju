@@ -45,6 +45,7 @@ public sealed partial class PagerControlPage : Component
                     .Gap(12)
                     .AlignItems(Align.Center),
                 PagerControl(() => TotalPages, () => PageIndex, i => PageIndex = i)
+                    .AccessibleName("Display modes example")
                     .DisplayMode(() => Modes[Math.Clamp(ModeIndex, 0, Modes.Length - 1)]),
                 Text(() => $"Page {PageIndex + 1} of {TotalPages}").TextStyle(FluentTextStyles.Body))
             .Gap(12);
@@ -60,6 +61,7 @@ public sealed partial class PagerControlPage : Component
                 CheckBox("Hide buttons on edge", () => HideOnEdge, v => HideOnEdge = v),
                 PagerControl(10, () => PageIndex, i => PageIndex = i,
                         displayMode: PagerControlDisplayMode.ButtonPanel)
+                    .AccessibleName("Button visibility example")
                     .FirstButtonVisibility(() => HideOnEdge ? PagerControlButtonVisibility.HiddenOnEdge : PagerControlButtonVisibility.Visible)
                     .PreviousButtonVisibility(() => HideOnEdge ? PagerControlButtonVisibility.HiddenOnEdge : PagerControlButtonVisibility.Visible)
                     .NextButtonVisibility(() => HideOnEdge ? PagerControlButtonVisibility.HiddenOnEdge : PagerControlButtonVisibility.Visible)

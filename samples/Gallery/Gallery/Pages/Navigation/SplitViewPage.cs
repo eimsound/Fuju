@@ -74,6 +74,7 @@ public sealed partial class SplitViewPage : Component
                             .Padding(20))
                     .DisplayMode(() => CurrentMode)
                     .PanePlacement(() => PlaceEnd ? SplitViewPanePlacement.End : SplitViewPanePlacement.Start)
+                    .PaneAccessibleName("Example pane")
                     .OpenPaneLength(220)
                     .CompactPaneLength(48)
                     .DimContentInOverlay(() => DimOverlay)

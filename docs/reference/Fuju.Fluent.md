@@ -1300,6 +1300,9 @@ The modifiers of the Fluent controls: `group.RadioButton(...)`, `.TeachingTip(..
 - `static NavigationViewNode OpenPaneLength(this NavigationViewNode node, Func<float> length)`: Sets the width of the navigation view's open pane, in logical pixels.
 - `static NavigationViewNode OpenPaneLength(this NavigationViewNode node, Signal<float> length)`: Sets the width of the navigation view's open pane, in logical pixels.
 - `static NavigationViewNode OpenPaneLength(this NavigationViewNode node, float length)`: Sets the width of the navigation view's open pane, in logical pixels.
+- `static NavigationViewNode PaneAccessibleName(this NavigationViewNode node, Func<string?> name)`: Sets what assistive technologies call the navigation view's pane, a navigation landmark.
+- `static NavigationViewNode PaneAccessibleName(this NavigationViewNode node, Signal<string?> name)`: Sets what assistive technologies call the navigation view's pane, a navigation landmark.
+- `static NavigationViewNode PaneAccessibleName(this NavigationViewNode node, string? name)`: Sets what assistive technologies call the navigation view's pane, a navigation landmark.
 - `static NavigationViewNode PaneResizable(this NavigationViewNode node, float minimumLength = 200f, float maximumLength = 480f)`: Lets the user resize the navigation view's open pane by dragging its end edge, or with the arrow keys on it, between two widths in logical pixels; see `NavigationViewNode.MakePaneResizable`.
 - `static NavigationViewNode PaneToggleButtonVisible(this NavigationViewNode node, Func<bool> visible)`: Sets whether the navigation view's pane shows its own toggle button. Without it the application opens and closes the pane with `NavigationViewNode.TogglePane`, from a title bar's pane button for one.
 - `static NavigationViewNode PaneToggleButtonVisible(this NavigationViewNode node, Signal<bool> visible)`: Sets whether the navigation view's pane shows its own toggle button. Without it the application opens and closes the pane with `NavigationViewNode.TogglePane`, from a title bar's pane button for one.
@@ -1349,6 +1352,9 @@ The modifiers of the Fluent controls: `group.RadioButton(...)`, `.TeachingTip(..
 - `static SplitViewNode OpenPaneLength(this SplitViewNode node, Func<float> length)`: Sets the width of the split view's open pane, in logical pixels.
 - `static SplitViewNode OpenPaneLength(this SplitViewNode node, Signal<float> length)`: Sets the width of the split view's open pane, in logical pixels.
 - `static SplitViewNode OpenPaneLength(this SplitViewNode node, float length)`: Sets the width of the split view's open pane, in logical pixels.
+- `static SplitViewNode PaneAccessibleName(this SplitViewNode node, Func<string?> name)`: Sets what assistive technologies call the split view's pane, a navigation landmark.
+- `static SplitViewNode PaneAccessibleName(this SplitViewNode node, Signal<string?> name)`: Sets what assistive technologies call the split view's pane, a navigation landmark.
+- `static SplitViewNode PaneAccessibleName(this SplitViewNode node, string? name)`: Sets what assistive technologies call the split view's pane, a navigation landmark.
 - `static SplitViewNode PanePlacement(this SplitViewNode node, Func<SplitViewPanePlacement> placement)`: Sets which edge holds the split view's pane.
 - `static SplitViewNode PanePlacement(this SplitViewNode node, Func<bool> when, SplitViewPanePlacement placement, SplitViewPanePlacement otherwise)`: Sets which edge holds the split view's pane.
 - `static SplitViewNode PanePlacement(this SplitViewNode node, Signal<SplitViewPanePlacement> placement)`: Sets which edge holds the split view's pane.
@@ -1942,6 +1948,7 @@ None that is public or protected.
 - `float CompactThreshold { get; }`: The minimum width for compact mode when `NavigationViewNode.PaneMode` is `NavigationPaneMode.Auto`.
 - `float ExpandedThreshold { get; }`: The minimum width for expanded mode when `NavigationViewNode.PaneMode` is `NavigationPaneMode.Auto`.
 - `float OpenPaneLength { get; set; }`: The pane's width when open, in logical pixels; tracked. It is more than `NavigationViewStyles.CompactPaneWidth` and starts at `NavigationViewStyles.ExpandedPaneWidth`. An open pane takes a new width at once, and dragging the grip of a resizable pane writes it. Top mode has no pane to size.
+- `string? PaneAccessibleName { get; set; }`: What assistive technologies call the pane, a navigation landmark ("Sections"), at the side or at the top; tracked. A window with several navigation landmarks (a pager or a breadcrumb bar in the page) names each, so that a screen reader's list of landmarks tells them apart.
 
 **Methods**
 
@@ -2849,6 +2856,7 @@ None that is public or protected.
 - `bool IsPaneOpen { get; set; }`: Whether the pane is expanded; tracked. Assigning writes back through the callback.
 - `float CompactPaneLength { get; set; }`: The pane's width when closed in a compact mode, in logical pixels; tracked.
 - `float OpenPaneLength { get; set; }`: The pane's width when fully open, in logical pixels; tracked.
+- `string? PaneAccessibleName { get; set; }`: What assistive technologies call the pane's navigation landmark ("Folders"); tracked. A window with several navigation landmarks (a split view's pane beside a navigation view's) names each, so that a screen reader's list of landmarks tells them apart.
 
 **Methods**
 
