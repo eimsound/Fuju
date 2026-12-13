@@ -154,83 +154,16 @@ public sealed class SemanticZoomTests
         var (ui, zoom, _, _) = MountGroupedDirectory();
         using (ui)
         {
-            // Single touch finger drag must not switch views.
-            ui.Window.Pointer(new PointerEvent(PointerEventKind.Down, new Point(120, 120), PointerButton.Primary)
-            {
-                PointerType = PointerType.Touch,
-                PointerId = 1,
-            });
-            ui.Window.Pointer(new PointerEvent(PointerEventKind.Move, new Point(220, 120), PointerButton.None)
-            {
-                PointerType = PointerType.Touch,
-                PointerId = 1,
-            });
-            ui.RunUntilIdle();
-            Assert.IsTrue(zoom.IsZoomedInView);
-            ui.Window.Pointer(new PointerEvent(PointerEventKind.Up, new Point(220, 120), PointerButton.Primary)
-            {
-                PointerType = PointerType.Touch,
-                PointerId = 1,
-            });
+            ui.Swipe(zoom, 100, 0);
+            Assert.IsTrue(zoom.IsZoomedInView, "one finger does not switch views");
 
-            // Two-finger pinch in: distance shrinks 200 -> 120 (ratio 0.6 <= 0.8) => ZoomOut.
-            ui.Window.Pointer(new PointerEvent(PointerEventKind.Down, new Point(100, 120), PointerButton.Primary)
-            {
-                PointerType = PointerType.Touch,
-                PointerId = 1,
-            });
-            ui.Window.Pointer(new PointerEvent(PointerEventKind.Down, new Point(300, 120), PointerButton.Primary)
-            {
-                PointerType = PointerType.Touch,
-                PointerId = 2,
-            });
-            ui.Window.Pointer(new PointerEvent(PointerEventKind.Move, new Point(140, 120), PointerButton.None)
-            {
-                PointerType = PointerType.Touch,
-                PointerId = 1,
-            });
-            ui.Window.Pointer(new PointerEvent(PointerEventKind.Move, new Point(260, 120), PointerButton.None)
-            {
-                PointerType = PointerType.Touch,
-                PointerId = 2,
-            });
+            ui.Pinch(zoom, 0.6f, spread: 200);
             ui.RunAnimations();
-            Assert.IsFalse(zoom.IsZoomedInView);
+            Assert.IsFalse(zoom.IsZoomedInView, "fingers that come together zoom out");
 
-            ui.Window.Pointer(new PointerEvent(PointerEventKind.Up, new Point(140, 120), PointerButton.Primary)
-            {
-                PointerType = PointerType.Touch,
-                PointerId = 1,
-            });
-            ui.Window.Pointer(new PointerEvent(PointerEventKind.Up, new Point(260, 120), PointerButton.Primary)
-            {
-                PointerType = PointerType.Touch,
-                PointerId = 2,
-            });
-
-            // Two-finger pinch out: distance expands 100 -> 180 (ratio 1.8 >= 1.2) => ZoomIn.
-            ui.Window.Pointer(new PointerEvent(PointerEventKind.Down, new Point(150, 120), PointerButton.Primary)
-            {
-                PointerType = PointerType.Touch,
-                PointerId = 1,
-            });
-            ui.Window.Pointer(new PointerEvent(PointerEventKind.Down, new Point(250, 120), PointerButton.Primary)
-            {
-                PointerType = PointerType.Touch,
-                PointerId = 2,
-            });
-            ui.Window.Pointer(new PointerEvent(PointerEventKind.Move, new Point(110, 120), PointerButton.None)
-            {
-                PointerType = PointerType.Touch,
-                PointerId = 1,
-            });
-            ui.Window.Pointer(new PointerEvent(PointerEventKind.Move, new Point(290, 120), PointerButton.None)
-            {
-                PointerType = PointerType.Touch,
-                PointerId = 2,
-            });
+            ui.Pinch(zoom, 1.8f);
             ui.RunAnimations();
-            Assert.IsTrue(zoom.IsZoomedInView);
+            Assert.IsTrue(zoom.IsZoomedInView, "fingers that spread zoom in");
         }
     }
 

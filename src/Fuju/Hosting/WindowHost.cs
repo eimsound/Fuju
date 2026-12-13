@@ -806,6 +806,8 @@ public sealed partial class WindowHost : IWindowEvents
         PointerRouting.Installed?.OnPointer(this, pointerEvent);
         if (_closed)
             return;
+        if (PinchRouting.Installed is { } pinch && pinch.OnPointer(this, pointerEvent))
+            return;
         if (ContextRouting.Installed is { } context && context.OnPointer(this, pointerEvent))
             return;
         if (TouchScrollRouting.Installed is { } touchScroll && touchScroll.OnPointer(this, pointerEvent))

@@ -1,0 +1,335 @@
+using Fuju.Platform;
+
+namespace Fuju.Input;
+
+/// <summary>Where a pinch is.</summary>
+public enum PinchPhase : byte
+{
+    /// <summary>The second finger landed, or a trackpad's pinch began: <see cref="PinchEventArgs.Scale"/> is 1.</summary>
+    Started,
+
+    /// <summary>The fingers moved.</summary>
+    Changed,
+
+    /// <summary>A finger lifted, or the trackpad's pinch ended: the last <see cref="PinchEventArgs.Scale"/> stands.</summary>
+    Ended,
+
+    /// <summary>The system took the fingers away (they became a system gesture): undo what the pinch did, if anything.</summary>
+    Cancelled,
+}
+
+/// <summary>
+/// A pinch on its way to the node that takes it (<c>.OnPinch(...)</c>): two fingers on a touch screen, or a trackpad's
+/// pinch where the system reports one.
+/// </summary>
+/// <remarks>
+/// A window reuses one instance for every event, so the object is only valid during the handler call.
+/// </remarks>
+public sealed class PinchEventArgs
+{
+    internal PinchEventArgs()
+    {
+    }
+
+    /// <summary>Whether the pinch started, changed or is over.</summary>
+    public PinchPhase Phase { get; private set; }
+
+    /// <summary>
+    /// How far the fingers are apart now over how far they were when the pinch started: above 1 they spread (zoom in),
+    /// below 1 they came together (zoom out). For a trackpad, the system's magnification since the start, in the same terms.
+    /// </summary>
+    public float Scale { get; private set; }
+
+    /// <summary>The point between the fingers (for a trackpad, the pointer) in logical window coordinates.</summary>
+    public Point WindowCentre { get; private set; }
+
+    /// <summary>
+    /// The point between the fingers (for a trackpad, the pointer) relative to the top-left corner of the node whose
+    /// handler is running, as of its last layout, in logical pixels. As it moves, two fingers pan.
+    /// </summary>
+    public Point Centre { get; private set; }
+
+    internal void Reset(Node node, PinchPhase phase, float scale, Point centre)
+    {
+        Phase = phase;
+        Scale = scale;
+        WindowCentre = centre;
+        Centre = PointerTracking.ToLocal(node, centre);
+    }
+}
+
+/// <summary>
+/// A node that two fingers can pinch: a scroll view that zooms, a semantic zoom. The nearest one around both fingers
+/// takes the pinch.
+/// </summary>
+internal interface IPinchTarget
+{
+    /// <summary>Whether the node takes a pinch now (it is enabled and has something to change).</summary>
+    bool CanPinch { get; }
+
+    /// <summary>Two fingers started to pinch; <paramref name="centre"/> is the point between them, in window coordinates.</summary>
+    void PinchStarted(Point centre);
+
+    /// <summary>
+    /// The fingers moved: <paramref name="scale"/> is their distance now over their distance when the pinch started, and
+    /// <paramref name="centre"/> the point between them now, in window coordinates.
+    /// </summary>
+    void PinchChanged(float scale, Point centre);
+
+    /// <summary>A finger lifted, or the system took the fingers away (<paramref name="cancelled"/>): the pinch is over.</summary>
+    void PinchEnded(bool cancelled);
+}
+
+/// <summary>
+/// Turns a second finger over a <see cref="IPinchTarget"/> into a pinch. Installed by the first pinch target, so an
+/// application without one keeps none of it; one instance serves every window.
+/// </summary>
+internal abstract class PinchRouting
+{
+    /// <summary>The routing, once any pinch target has been created.</summary>
+    internal static PinchRouting? Installed;
+
+    /// <summary>Observes a pointer event before press, long press and touch scrolling; returns whether a pinch took it.</summary>
+    public abstract bool OnPointer(WindowHost host, in PointerEvent pointerEvent);
+}
+
+/// <summary>
+/// What takes a pinch: a node's own pinch behaviour (<see cref="IPinchTarget"/>) or the application's handler on it
+/// (<c>.OnPinch(...)</c>), the nearest one around both fingers, or under a trackpad's pointer.
+/// </summary>
+internal static class PinchTargets
+{
+    private static PinchEventArgs? s_args;
+
+    /// <summary>Whether a node takes a pinch now.</summary>
+    public static bool Takes(Node node)
+    {
+        if (!node.IsEffectivelyEnabled)
+            return false;
+        return node is IPinchTarget { CanPinch: true } || node.InteractionState?.Input?.Pinch is not null;
+    }
+
+    public static void Raise(Node node, PinchPhase phase, float scale, Point centre)
+    {
+        if (node.InteractionState?.Input?.Pinch is { } handler)
+        {
+            PinchEventArgs args = s_args ?? new PinchEventArgs();
+            s_args = null; // A handler that pinches again (it should not) gets an instance of its own.
+            try
+            {
+                args.Reset(node, phase, scale, centre);
+                Handlers.Invoke(node, handler, args);
+            }
+            finally
+            {
+                s_args = args;
+            }
+
+            return;
+        }
+
+        if (node is not IPinchTarget target)
+            return;
+        switch (phase)
+        {
+            case PinchPhase.Started:
+                target.PinchStarted(centre);
+                break;
+            case PinchPhase.Changed:
+                target.PinchChanged(scale, centre);
+                break;
+            default:
+                target.PinchEnded(phase == PinchPhase.Cancelled);
+                break;
+        }
+    }
+}
+
+/// <summary>The one implementation of <see cref="PinchRouting"/>.</summary>
+internal sealed class PinchRecognizer : PinchRouting
+{
+    /// <summary>
+    /// The least distance, in logical pixels, between two fingers that can start a pinch. Ours: below it the ratio of
+    /// distances jumps with every pixel a finger moves.
+    /// </summary>
+    internal const float MinSpread = 8;
+
+    public static void Install() => Installed ??= new PinchRecognizer();
+
+    public override bool OnPointer(WindowHost host, in PointerEvent pointerEvent)
+    {
+        if (pointerEvent.PointerType != PointerType.Touch)
+            return false;
+        HostState? state = HostState.Find(host);
+        switch (pointerEvent.Kind)
+        {
+            case PointerEventKind.Down when pointerEvent.Button == PointerButton.Primary:
+                return HostState.Of(host).Down(host, pointerEvent.PointerId, pointerEvent.Position);
+            case PointerEventKind.Move when state is not null:
+                return state.Move(pointerEvent.PointerId, pointerEvent.Position);
+            case PointerEventKind.Up when state is not null:
+                return state.Lift(pointerEvent.PointerId, cancelled: false);
+            case PointerEventKind.Cancel when state is not null:
+                return state.Lift(pointerEvent.PointerId, cancelled: true);
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>A window's fingers: the first one down, and a pinch while two are.</summary>
+    private sealed class HostState : WindowExtension
+    {
+        private static readonly WindowExtensionSlot<HostState> s_slot = new();
+
+        private bool _hasFirst;
+        private uint _firstId;
+        private Point _first;
+        private Node? _firstHit;
+
+        private Node? _target;
+        private uint _secondId;
+        private Point _second;
+        private float _startSpread;
+        private float _scale;
+
+        // A finger of an ended pinch that is still down: its moves and its lift belong to nothing.
+        private bool _hasLeftover;
+        private uint _leftoverId;
+
+        public static HostState? Find(WindowHost host) => host.GetExtension(s_slot);
+
+        public static HostState Of(WindowHost host) => host.GetOrCreateExtension(s_slot, static _ => new HostState());
+
+        public override void OnClosed()
+        {
+            _hasFirst = _hasLeftover = false;
+            _firstHit = _target = null;
+        }
+
+        public bool Down(WindowHost host, uint id, Point position)
+        {
+            if (_target is not null)
+                return true; // A third finger during a pinch belongs to the pinch: it presses nothing.
+            if (!_hasFirst || _firstId == id)
+            {
+                if (_hasLeftover)
+                    return false;
+                _hasFirst = true;
+                _firstId = id;
+                _first = position;
+                _firstHit = host.HitTest(position);
+                return false;
+            }
+
+            Node? secondHit = host.HitTest(position);
+            float spread = Distance(_first, position);
+            if (spread < MinSpread || FindTarget(_firstHit, secondHit) is not { } target)
+                return false;
+
+            _target = target;
+            _secondId = id;
+            _second = position;
+            _startSpread = spread;
+            _scale = 1;
+
+            // The first finger's press, long press and pan end: the two fingers are a pinch now.
+            host.CancelPress();
+            ContextRouting.Installed?.CancelHold(host);
+            TouchScrollRouting.Installed?.CancelTouch(host);
+            PinchTargets.Raise(target, PinchPhase.Started, 1, Centre(_first, _second));
+            return true;
+        }
+
+        public bool Move(uint id, Point position)
+        {
+            if (_target is null)
+            {
+                if (_hasFirst && id == _firstId)
+                    _first = position;
+                return _hasLeftover && id == _leftoverId;
+            }
+
+            if (id == _firstId)
+                _first = position;
+            else if (id == _secondId)
+                _second = position;
+            else
+                return true;
+
+            if (!_target.IsMounted)
+            {
+                End(cancelled: true, liftedId: id);
+                return true;
+            }
+
+            _scale = Distance(_first, _second) / _startSpread;
+            PinchTargets.Raise(_target, PinchPhase.Changed, _scale, Centre(_first, _second));
+            return true;
+        }
+
+        public bool Lift(uint id, bool cancelled)
+        {
+            if (_target is not null)
+            {
+                if (id != _firstId && id != _secondId)
+                    return true;
+                End(cancelled, liftedId: id);
+                if (cancelled)
+                    _hasLeftover = false; // The system took every finger.
+                return true;
+            }
+
+            if (_hasLeftover && (id == _leftoverId || cancelled))
+            {
+                _hasLeftover = false;
+                if (id == _firstId || cancelled)
+                    ClearFirst();
+                return true;
+            }
+
+            if (_hasFirst && (id == _firstId || cancelled))
+                ClearFirst();
+            return false;
+        }
+
+        private void End(bool cancelled, uint liftedId)
+        {
+            Node target = _target!;
+            Point centre = Centre(_first, _second);
+            _hasLeftover = true;
+            _leftoverId = liftedId == _firstId ? _secondId : _firstId;
+            _target = null;
+            ClearFirst();
+            if (target.IsMounted)
+                PinchTargets.Raise(target, cancelled ? PinchPhase.Cancelled : PinchPhase.Ended, _scale, centre);
+        }
+
+        private void ClearFirst()
+        {
+            _hasFirst = false;
+            _firstHit = null;
+        }
+
+        /// <summary>The nearest node that holds both fingers' nodes and takes a pinch now.</summary>
+        private static Node? FindTarget(Node? first, Node? second)
+        {
+            if (second is null)
+                return null;
+            for (Node? node = first; node is not null; node = node.Parent)
+            {
+                if (node.IsAncestorOrSelf(second) && PinchTargets.Takes(node))
+                    return node;
+            }
+
+            return null;
+        }
+
+        private static float Distance(Point a, Point b)
+        {
+            float dx = b.X - a.X, dy = b.Y - a.Y;
+            return MathF.Sqrt((dx * dx) + (dy * dy));
+        }
+
+        private static Point Centre(Point a, Point b) => new((a.X + b.X) / 2, (a.Y + b.Y) / 2);
+    }
+}

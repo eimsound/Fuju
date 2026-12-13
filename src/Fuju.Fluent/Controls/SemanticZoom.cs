@@ -274,14 +274,7 @@ public sealed class SemanticZoomNode : Layout, ISemanticBehaviour
     private bool _appliedZoomedIn;
     private bool _switching;
 
-    // Two-finger touch pinch tracking.
-    private bool _hasTouch0;
-    private bool _hasTouch1;
-    private uint _touchId0;
-    private uint _touchId1;
-    private Point _touchPos0;
-    private Point _touchPos1;
-    private float _pinchInitialDistance;
+    // A pinch switches the view once, when it passes the threshold; the rest of it changes nothing.
     private bool _pinchTriggered;
 
     internal SemanticZoomNode(
@@ -327,9 +320,7 @@ public sealed class SemanticZoomNode : Layout, ISemanticBehaviour
         this.Focusable(true)
             .TabStop(false)
             .OnScroll(OnZoomScroll)
-            .OnPointerPressed(OnTouchDown)
-            .OnPointerMoved(OnTouchMove)
-            .OnPointerReleased(OnTouchUp)
+            .OnPinch(OnPinch)
             .OnControlKeyDown(OnKey);
         SemanticBehaviour = this;
 
@@ -527,99 +518,26 @@ public sealed class SemanticZoomNode : Layout, ISemanticBehaviour
         e.Handled = true;
     }
 
-    private void OnTouchDown(PointerEventArgs e)
+    private void OnPinch(PinchEventArgs e)
     {
-        if (e.PointerType != PointerType.Touch || !IsEffectivelyEnabled)
-            return;
-
-        uint id = e.Event.PointerId;
-        Point pos = e.WindowPosition;
-        if (!_hasTouch0 || _touchId0 == id)
+        if (e.Phase == PinchPhase.Started)
         {
-            _hasTouch0 = true;
-            _touchId0 = id;
-            _touchPos0 = pos;
-        }
-        else if (!_hasTouch1 || _touchId1 == id)
-        {
-            _hasTouch1 = true;
-            _touchId1 = id;
-            _touchPos1 = pos;
-        }
-        else
-        {
-            _touchId0 = _touchId1;
-            _touchPos0 = _touchPos1;
-            _touchId1 = id;
-            _touchPos1 = pos;
-        }
-
-        if (_hasTouch0 && _hasTouch1)
-        {
-            _pinchInitialDistance = Distance(_touchPos0, _touchPos1);
             _pinchTriggered = false;
+            return;
         }
-    }
 
-    private void OnTouchMove(PointerEventArgs e)
-    {
-        if (e.PointerType != PointerType.Touch || !IsEffectivelyEnabled)
+        if (e.Phase != PinchPhase.Changed || _pinchTriggered || !CanChangeViewsUntracked)
             return;
-
-        uint id = e.Event.PointerId;
-        if (_hasTouch0 && _touchId0 == id)
-            _touchPos0 = e.WindowPosition;
-        else if (_hasTouch1 && _touchId1 == id)
-            _touchPos1 = e.WindowPosition;
-        else
-            return;
-
-        if (!_hasTouch0 || !_hasTouch1 || _pinchTriggered || _pinchInitialDistance < 1f || !CanChangeViewsUntracked)
-            return;
-
-        float distance = Distance(_touchPos0, _touchPos1);
-        float ratio = distance / _pinchInitialDistance;
-        if (IsZoomedInViewUntracked && ratio <= 1f - SemanticZoomStyles.PinchRatioThreshold)
+        if (IsZoomedInViewUntracked && e.Scale <= 1f - SemanticZoomStyles.PinchRatioThreshold)
         {
             _pinchTriggered = true;
             SetZoomedInView(zoomedIn: false, group: null);
-            e.Handled = true;
-            WindowHost?.CancelPress();
         }
-        else if (!IsZoomedInViewUntracked && ratio >= 1f + SemanticZoomStyles.PinchRatioThreshold)
+        else if (!IsZoomedInViewUntracked && e.Scale >= 1f + SemanticZoomStyles.PinchRatioThreshold)
         {
             _pinchTriggered = true;
             SetZoomedInView(zoomedIn: true, group: null);
-            e.Handled = true;
-            WindowHost?.CancelPress();
         }
-    }
-
-    private void OnTouchUp(PointerEventArgs e)
-    {
-        if (e.PointerType != PointerType.Touch)
-            return;
-
-        uint id = e.Event.PointerId;
-        if (_hasTouch0 && _touchId0 == id)
-        {
-            _hasTouch0 = false;
-            _pinchInitialDistance = 0f;
-            _pinchTriggered = false;
-        }
-        else if (_hasTouch1 && _touchId1 == id)
-        {
-            _hasTouch1 = false;
-            _pinchInitialDistance = 0f;
-            _pinchTriggered = false;
-        }
-    }
-
-    private static float Distance(Point a, Point b)
-    {
-        float dx = b.X - a.X;
-        float dy = b.Y - a.Y;
-        return MathF.Sqrt((dx * dx) + (dy * dy));
     }
 
     private void OnKey(KeyEventArgs e)
@@ -650,16 +568,6 @@ public sealed class SemanticZoomNode : Layout, ISemanticBehaviour
                     return;
             }
         }
-    }
-
-    /// <inheritdoc/>
-    protected override void OnUnmount()
-    {
-        _hasTouch0 = false;
-        _hasTouch1 = false;
-        _pinchInitialDistance = 0f;
-        _pinchTriggered = false;
-        base.OnUnmount();
     }
 
     /// <inheritdoc/>

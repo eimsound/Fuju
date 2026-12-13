@@ -10,7 +10,7 @@ public enum ScrollZoomMode : byte
     /// <summary>Zooming is disabled; content stays at scale 1 (or the explicit <see cref="ScrollViewNode.ZoomFactor"/>).</summary>
     Disabled,
 
-    /// <summary>The user can zoom with <c>Ctrl</c>/<c>Cmd</c> + scroll wheel and <c>Ctrl</c>/<c>Cmd</c> + <c>+</c>/<c>-</c>/<c>0</c>.</summary>
+    /// <summary>The user can zoom by pinching with two fingers or on a trackpad, with <c>Ctrl</c>/<c>Cmd</c> + scroll wheel and <c>Ctrl</c>/<c>Cmd</c> + <c>+</c>/<c>-</c>/<c>0</c>.</summary>
     Enabled,
 }
 
@@ -30,7 +30,7 @@ public enum ScrollZoomMode : byte
 /// the viewport.
 /// </para>
 /// <para>
-/// <b>Zooming.</b> When <see cref="ZoomMode"/> is <see cref="ScrollZoomMode.Enabled"/>, holding the primary modifier
+/// <b>Zooming.</b> When <see cref="ZoomMode"/> is <see cref="ScrollZoomMode.Enabled"/>, two fingers pinching zoom about the point between them and pan as it moves, and holding the primary modifier
 /// (<c>Ctrl</c> on Windows and Linux, <c>Cmd</c> or <c>Ctrl</c> on macOS) with the scroll wheel or pressing <c>+</c>,
 /// <c>-</c> or <c>0</c> scales the content smoothly within <see cref="MinZoomFactor"/>..<see cref="MaxZoomFactor"/>
 /// while keeping the focal point steady and keeping scroll bars unscaled.
@@ -42,7 +42,7 @@ public enum ScrollZoomMode : byte
 /// scroll bar handling are described on <see cref="Scroller"/>.
 /// </para>
 /// </remarks>
-public sealed class ScrollViewNode : Scroller
+public sealed class ScrollViewNode : Scroller, IPinchTarget
 {
     private readonly Node _content;
     private Edges _padding;
@@ -74,11 +74,16 @@ public sealed class ScrollViewNode : Scroller
     /// <summary>The content being scrolled.</summary>
     public Node Content => _content;
 
-    /// <summary>Whether interactive wheel and keyboard zooming is enabled.</summary>
+    /// <summary>Whether interactive zooming (two fingers, the wheel, the keyboard, a trackpad's pinch) is enabled.</summary>
     public ScrollZoomMode ZoomMode
     {
         get => _zoomMode;
-        set => _zoomMode = value;
+        set
+        {
+            _zoomMode = value;
+            if (value == ScrollZoomMode.Enabled)
+                PinchRecognizer.Install();
+        }
     }
 
     /// <summary>The smallest allowed <see cref="ZoomFactor"/>; must be positive.</summary>
@@ -349,6 +354,14 @@ public sealed class ScrollViewNode : Scroller
         if (!IsZoomChord(e.Modifiers))
             return false;
 
+        ChangeZoom(_zoomFactor * MathF.Exp(-e.DeltaY * 0.0025f), ViewportPoint(e.Position));
+        e.Handled = true;
+        return true;
+    }
+
+    /// <summary>A point in window coordinates, in the viewport's.</summary>
+    private Point ViewportPoint(Point window)
+    {
         float gx = 0, gy = 0;
         for (Node? n = this; n is not null; n = n.Parent)
         {
@@ -356,10 +369,35 @@ public sealed class ScrollViewNode : Scroller
             gy += n.Position.Y;
         }
 
-        var local = new Point(e.Position.X - gx - _padding.Left, e.Position.Y - gy - _padding.Top);
-        ChangeZoom(_zoomFactor * MathF.Exp(-e.DeltaY * 0.0025f), local);
-        e.Handled = true;
-        return true;
+        return new Point(window.X - gx - _padding.Left, window.Y - gy - _padding.Top);
+    }
+
+    // Two fingers zoom about the point between them and pan as that point moves, as WinUI's ScrollViewer does with
+    // ZoomMode enabled. A pinch ends where it is: no inertia.
+    private float _pinchStartZoom;
+    private Point _pinchCentre;
+
+    bool IPinchTarget.CanPinch => _zoomMode == ScrollZoomMode.Enabled;
+
+    void IPinchTarget.PinchStarted(Point centre)
+    {
+        StopAnimation();
+        _pinchStartZoom = _zoomFactor;
+        _pinchCentre = centre;
+    }
+
+    void IPinchTarget.PinchChanged(float scale, Point centre)
+    {
+        // About where the centre was, then panned by its move: what was under the fingers stays under them.
+        ChangeZoom(_pinchStartZoom * scale, ViewportPoint(_pinchCentre));
+        float dx = _pinchCentre.X - centre.X, dy = _pinchCentre.Y - centre.Y;
+        _pinchCentre = centre;
+        if (dx != 0 || dy != 0)
+            ApplyTouchDrag(dx, dy);
+    }
+
+    void IPinchTarget.PinchEnded(bool cancelled)
+    {
     }
 
     private protected override bool HandleZoomKey(KeyEventArgs e)

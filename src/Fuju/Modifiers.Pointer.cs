@@ -80,4 +80,26 @@ public static partial class InputModifiers
         NodeInput.Of(node).DoubleClick += action;
         return node;
     }
+
+    /// <summary>
+    /// Calls a handler through a pinch over the node: two fingers on a touch screen, from the moment the second lands
+    /// until one lifts, or a trackpad's pinch where the system reports one (macOS, iPadOS, Linux on Wayland, Safari).
+    /// The nearest node around both fingers that takes pinches (this modifier, a scroll view that zooms, a semantic
+    /// zoom) takes the whole pinch: the first finger's press, long press and panning end without a click, and no other
+    /// node sees the fingers until they lift. Disabled nodes take none.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="PinchEventArgs.Scale"/> is relative to the start, so a zoom keeps the factor it had then and multiplies
+    /// it; <see cref="PinchEventArgs.Centre"/> is where to keep the content still, and its movement is a pan. On Windows a
+    /// precision touchpad's pinch arrives as <c>Ctrl</c> with the wheel, as Windows sends it to every application.
+    /// </remarks>
+    /// <example><c>Image(map).OnPinch(e =&gt; { if (e.Phase == PinchPhase.Started) start = zoom.Value; else zoom.Value = start * e.Scale; })</c></example>
+    public static T OnPinch<T>(this T node, Action<PinchEventArgs> handler)
+        where T : Node
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        PinchRecognizer.Install();
+        NodeInput.Of(node).Pinch += handler;
+        return node;
+    }
 }

@@ -14,6 +14,9 @@ internal abstract class TouchScrollRouting
 
     /// <summary>Observes or consumes a pointer event before normal press and click handling.</summary>
     public abstract bool OnPointer(WindowHost host, in PointerEvent pointerEvent);
+
+    /// <summary>Forgets the finger that may pan on <paramref name="host"/>, without a fling: another gesture took it.</summary>
+    public abstract void CancelTouch(WindowHost host);
 }
 
 /// <summary>What a finger's drag scrolls: a <see cref="Scroller"/>, or a text box's own text.</summary>
@@ -83,6 +86,8 @@ internal sealed class TouchScroll : TouchScrollRouting
                 return false;
         }
     }
+
+    public override void CancelTouch(WindowHost host) => HostState.Find(host)?.Cancel(host);
 
     private static void StopAncestorFlings(Node? hit)
     {
