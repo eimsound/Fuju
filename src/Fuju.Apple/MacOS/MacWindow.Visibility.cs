@@ -30,6 +30,9 @@ internal sealed partial class MacWindow
     private bool _hidden;       // Ordered out at the application's request.
     private bool _openedHidden; // Opened hidden and not shown yet: the first show applies what opening would have.
     private bool _hiddenMinimized;
+    private bool _occluded;     // No part of the window is visible on any screen, as AppKit last reported.
+
+    private const nuint OcclusionStateVisible = 1 << 1; // NSWindowOcclusionStateVisible
 
     private static class VisibilitySel
     {
@@ -39,6 +42,7 @@ internal sealed partial class MacWindow
         internal static readonly nint Miniaturize = ObjC.Sel("miniaturize:"u8);
         internal static readonly nint Deminiaturize = ObjC.Sel("deminiaturize:"u8);
         internal static readonly nint Activate = ObjC.Sel("activate"u8);
+        internal static readonly nint OcclusionState = ObjC.Sel("occlusionState"u8);
     }
 
     /// <summary>Whether the window is hidden at the application's request, for tests and the Dock's reopen request.</summary>
@@ -46,6 +50,26 @@ internal sealed partial class MacWindow
 
     /// <summary>How many times activating a window asked for the application to be activated; for tests, which never let it.</summary>
     internal static int ApplicationActivationRequests { get; private set; }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// From <c>NSWindow.occlusionState</c>, read when AppKit sends <c>windowDidChangeOcclusionState:</c>: a window
+    /// covered entirely by other windows, ordered out, minimised, on another Space, on a screen that sleeps, or of an
+    /// application the user hid is occluded.
+    /// </remarks>
+    public bool IsOccluded => _occluded;
+
+    /// <summary>AppKit reported a change of the window's occlusion state; tells the core when it changed.</summary>
+    internal void OnOcclusionMayHaveChanged()
+    {
+        if (_closed)
+            return;
+        bool occluded = ((nuint)Msg.Id(_window, VisibilitySel.OcclusionState) & OcclusionStateVisible) == 0; // An NSUInteger.
+        if (occluded == _occluded)
+            return;
+        _occluded = occluded;
+        _events.OnOcclusionChanged(occluded);
+    }
 
     void IWindowFeatureTarget.UseHidden()
     {

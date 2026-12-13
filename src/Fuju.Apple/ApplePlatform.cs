@@ -258,6 +258,17 @@ public sealed class ApplePlatform : IPlatform, IPlatformScrollBarWatch, IPlatfor
     /// </remarks>
     public void ObserveAppearance(Action? changed) => MacAppearance.Observe(changed);
 
+    /// <inheritdoc />
+    /// <remarks>
+    /// Suspended while the computer sleeps, from <c>NSWorkspaceWillSleepNotification</c> to
+    /// <c>NSWorkspaceDidWakeNotification</c>; see <see cref="MacOS.MacSleep"/>.
+    /// </remarks>
+    public void ObserveSuspension(Action<bool>? changed) => MacOS.MacSleep.Observe(changed);
+
+    /// <inheritdoc />
+    /// <remarks>A dispatch source of the system's memory pressure; see <see cref="Interop.MemoryPressure"/>.</remarks>
+    public void ObserveMemoryPressure(Action<bool>? warned) => Interop.MemoryPressure.Observe(warned);
+
     /// <inheritdoc/>
     void IPlatformScrollBarWatch.WatchScrollBars() => MacAppearance.WatchScrollBars();
 }

@@ -137,6 +137,7 @@ public sealed unsafe partial class SignatureTests
         Check(f, "NSWindow", window, "setTitle:", "v@:@");
         Check(f, "NSWindow", window, "center", "v@:");
         Check(f, "NSWindow", window, "setDelegate:", "v@:@");
+        Check(f, "NSWindow", window, "occlusionState", "Q@:");
         Check(f, "NSWindow", window, "setContentView:", "v@:@");
         Check(f, "NSWindow", window, "makeKeyAndOrderFront:", "v@:@");
         Check(f, "NSWindow", window, "orderFrontRegardless", "v@:");
@@ -402,6 +403,8 @@ public sealed unsafe partial class SignatureTests
         Check(f, "FujuAppearanceObserver", MacAppearance.ObserverClass, "fujuAppearanceChanged:", "v@:@");
         Check(f, "FujuAppearanceObserver", MacAppearance.ObserverClass, "fujuAppearanceSettled:", "v@:@");
         Check(f, "NSScroller", ObjC.Class("NSScroller"u8), "preferredScrollerStyle", "q@:", classMethod: true);
+        Check(f, "FujuSleepObserver", MacSleep.ObserverClass, "fujuWillSleep:", "v@:@");
+        Check(f, "FujuSleepObserver", MacSleep.ObserverClass, "fujuDidWake:", "v@:@");
         Report(f);
     }
 
@@ -607,6 +610,7 @@ public sealed unsafe partial class SignatureTests
         CheckProtocol(f, MacClasses.ApplicationDelegate, "NSApplicationDelegate"u8, "application:openURLs:");
         CheckProtocol(f, MacClasses.WindowDelegate, "NSWindowDelegate"u8, "windowDidBecomeKey:");
         CheckProtocol(f, MacClasses.WindowDelegate, "NSWindowDelegate"u8, "windowDidResignKey:");
+        CheckProtocol(f, MacClasses.WindowDelegate, "NSWindowDelegate"u8, "windowDidChangeOcclusionState:");
 
         // Methods with no counterpart in the SDK: their encodings must match the calls that reach them.
         Check(f, "FujuView", view, "fujuDisplayLinkFired:", "v@:@");

@@ -44,6 +44,7 @@ internal static unsafe class MacClasses
         internal static readonly nint WindowDidMove = ObjC.Sel("windowDidMove:"u8);
         internal static readonly nint WindowDidEnterFullScreen = ObjC.Sel("windowDidEnterFullScreen:"u8);
         internal static readonly nint WindowDidExitFullScreen = ObjC.Sel("windowDidExitFullScreen:"u8);
+        internal static readonly nint WindowDidChangeOcclusionState = ObjC.Sel("windowDidChangeOcclusionState:"u8);
 
         internal static readonly nint IsFlipped = ObjC.Sel("isFlipped"u8);
         internal static readonly nint AcceptsFirstMouse = ObjC.Sel("acceptsFirstMouse:"u8);
@@ -209,6 +210,7 @@ internal static unsafe class MacClasses
         window.AddMethod(Sel.WindowDidMove, (delegate* unmanaged<nint, nint, nint, void>)&WindowDidMove, "v@:@"u8);
         window.AddMethod(Sel.WindowDidBecomeKey, (delegate* unmanaged<nint, nint, nint, void>)&WindowKeyChanged, "v@:@"u8);
         window.AddMethod(Sel.WindowDidResignKey, (delegate* unmanaged<nint, nint, nint, void>)&WindowKeyChanged, "v@:@"u8);
+        window.AddMethod(Sel.WindowDidChangeOcclusionState, (delegate* unmanaged<nint, nint, nint, void>)&WindowOcclusionChanged, "v@:@"u8);
         s_windowDelegate = window.Register();
         s_windowDelegateOwnerOffset = ObjC.IvarOffset(s_windowDelegate, "fujuOwner"u8);
 
@@ -439,6 +441,19 @@ internal static unsafe class MacClasses
         try
         {
             WindowOfDelegate(self)?.OnStateMayHaveChanged();
+        }
+        catch (Exception e)
+        {
+            CallbackErrors.Report(e);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void WindowOcclusionChanged(nint self, nint cmd, nint notification)
+    {
+        try
+        {
+            WindowOfDelegate(self)?.OnOcclusionMayHaveChanged();
         }
         catch (Exception e)
         {
