@@ -127,12 +127,26 @@ public static partial class Modifiers
     /// times this, read when the press starts, where the system has one; <paramref name="threshold"/> elsewhere. WinUI's
     /// tab drags start at twice the system's.
     /// </param>
-    public static T Draggable<T>(this T node, Action<DragEventArgs> onDrag, float threshold = 0, float systemMultiple = 0)
+    /// <param name="axis">
+    /// The direction the drag moves things in, for one that shares the pointer with a scroll view (a flip view's items,
+    /// a list item's swipe): the drag starts once the pointer has moved past the threshold (a finger, at least as far as
+    /// a scroll view needs to start panning) more along this axis than across it, and otherwise the press is no drag. A
+    /// finger's drag across the axis then pans the scroll view around the node, and one along it pans a scroll view
+    /// below the node that can move that way, as WinUI's rails do. <see langword="null"/>, the default, for a drag in any
+    /// direction that a finger takes from every scroll view around.
+    /// </param>
+    /// <param name="pointers">
+    /// The kinds of pointer that drag; a press from another kind is not followed and clicks as usual, and a finger that
+    /// does not drag leaves the scroll views around to pan. WinUI's flip views and swipes move with a finger or a pen,
+    /// not the mouse.
+    /// </param>
+    public static T Draggable<T>(this T node, Action<DragEventArgs> onDrag, float threshold = 0, float systemMultiple = 0,
+        Orientation? axis = null, DragPointers pointers = DragPointers.All)
         where T : Node
     {
         ArgumentNullException.ThrowIfNull(onDrag);
         ArgumentOutOfRangeException.ThrowIfNegative(threshold);
-        node.Interaction.Tracker = new DragBehaviour(node, onDrag, threshold) { SystemMultiple = systemMultiple };
+        node.Interaction.Tracker = new DragBehaviour(node, onDrag, threshold, axis, pointers) { SystemMultiple = systemMultiple };
         return node;
     }
 }

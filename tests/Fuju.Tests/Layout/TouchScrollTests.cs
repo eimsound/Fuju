@@ -176,4 +176,83 @@ public sealed class TouchScrollTests
         TouchUp(ui.Window, thumb.X, thumb.Y + 30);
         Assert.IsGreaterThan(0, scroll.ScrollOffset.Y, "Dragging the thumb downward scrolls forward.");
     }
+
+    [TestMethod]
+    public void AnAxisDragKeepsAFingerAlongItsAxisAndLeavesOneAcrossItToTheScrollerAround()
+    {
+        List<DragPhase> phases = [];
+        int clicks = 0;
+        StackLayout item = null!, button = null!;
+        ScrollViewNode scroll = null!;
+        using var ui = Harness.Open(() =>
+            scroll = ScrollView(Column(
+                item = Stack(button = Button("Open", () => clicks++).Width(120)).Height(60)
+                    .Draggable(e => phases.Add(e.Phase), axis: Orientation.Horizontal, pointers: DragPointers.Touch | DragPointers.Pen),
+                Stack().Height(600)).AlignItems(Align.Stretch)).Height(200),
+            width: 300, height: 200);
+        Point c = UITest.CenterOf(item);
+
+        // Across the axis: the list scrolls, the drag never starts, and the button's press is cancelled.
+        TouchDown(ui.Window, c.X, c.Y);
+        TouchMove(ui.Window, c.X + 2, c.Y - 20);
+        TouchMove(ui.Window, c.X + 3, c.Y - 40);
+        TouchUp(ui.Window, c.X + 3, c.Y - 40);
+        Assert.AreEqual(40, scroll.ScrollOffset.Y, 0.01f);
+        Assert.IsEmpty(phases);
+        Assert.AreEqual(0, clicks);
+
+        // Along it: the drag has the finger, the list stays, and the release clicks nothing.
+        scroll.ScrollTo(0, 0);
+        ui.Window.Frame();
+        TouchDown(ui.Window, c.X, c.Y);
+        TouchMove(ui.Window, c.X - 20, c.Y + 2);
+        TouchMove(ui.Window, c.X - 60, c.Y + 3);
+        TouchUp(ui.Window, c.X - 60, c.Y + 3);
+        Assert.AreEqual(0, scroll.ScrollOffset.Y, 0.01f);
+        CollectionAssert.AreEqual(new[] { DragPhase.Started, DragPhase.Moved, DragPhase.Ended }, phases);
+        Assert.AreEqual(0, clicks);
+
+        // The mouse is not one of its pointers: a press that wanders before its release is still a click.
+        phases.Clear();
+        Point b = UITest.CenterOf(button);
+        ui.Window.Move(b);
+        ui.Window.Down(b);
+        ui.Window.Move(new Point(b.X - 6, b.Y));
+        ui.Window.Up(new Point(b.X - 6, b.Y));
+        Assert.IsEmpty(phases);
+        Assert.AreEqual(1, clicks);
+    }
+
+    [TestMethod]
+    public void AnAxisDragAroundAScrollerTakesAFingerTheScrollerCannotFollow()
+    {
+        int pulled = 0;
+        ScrollViewNode list = null!;
+        using var ui = Harness.Open(() =>
+            Column(list = ScrollView(Stack().Width(200).Height(600)).Height(200))
+                .Draggable(e => { if (e.Phase == DragPhase.Moved) pulled++; }, axis: Orientation.Vertical, pointers: DragPointers.Touch),
+            width: 200, height: 200);
+
+        // At the top, pulling down moves nothing in the list: the drag around it has the finger.
+        TouchDown(ui.Window, 100, 50);
+        TouchMove(ui.Window, 100, 70);
+        TouchMove(ui.Window, 100, 110);
+        TouchUp(ui.Window, 100, 110);
+        Assert.IsGreaterThan(0, pulled);
+        Assert.AreEqual(0, list.ScrollOffset.Y, 0.01f);
+
+        // Pushing up scrolls the list, and once it has scrolled, pulling down scrolls it back.
+        pulled = 0;
+        TouchDown(ui.Window, 100, 150);
+        TouchMove(ui.Window, 100, 130);
+        TouchMove(ui.Window, 100, 90);
+        TouchUp(ui.Window, 100, 90);
+        Assert.AreEqual(60, list.ScrollOffset.Y, 1f);
+        TouchDown(ui.Window, 100, 50);
+        TouchMove(ui.Window, 100, 70);
+        TouchMove(ui.Window, 100, 80);
+        TouchUp(ui.Window, 100, 80);
+        Assert.AreEqual(30, list.ScrollOffset.Y, 1f);
+        Assert.AreEqual(0, pulled);
+    }
 }

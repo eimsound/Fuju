@@ -230,7 +230,7 @@ your own gets the same mouse, keyboard, focus and accessibility handling:
 | `.Selectable(isSelected, select)` | one item of a group that a click selects, as a radio button or a tab |
 | `.Adjustable(() => V, v => V = v, minimum, maximum, ...)` | a value in a range the arrow keys adjust, as a slider |
 | `.Repeating(onClick)` | clicks repeatedly while held |
-| `.Draggable(e => ..., threshold)` | reports a pointer drag, with its phase and distance |
+| `.Draggable(e => ..., threshold)` | reports a pointer drag, with its phase and distance; with `axis:`, only a drag along that axis, leaving a finger moving across it to the scroll view around (a flip view, a list item's swipe), and with `pointers:`, only from those kinds of pointer |
 | `.OnDoubleClick(action)` | a double click with the primary button, by the system's double-click speed |
 | `.OnPointerPressed(e => ...)`, `.OnPointerMoved`, `.OnPointerReleased` | every press, move and release over the node, any button |
 | `.TabStop(false)` | keeps a focusable node out of `Tab` order |

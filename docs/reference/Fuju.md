@@ -33,6 +33,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`DragDropModifiers`](#dragdropmodifiers) | Drag and drop: drop targets, drag sources, and the `DragOver` state style. Each modifier changes the node it is called on and returns it. |
 | [`DragEventArgs`](#drageventargs) | One step of a drag that started on a node with `.Draggable(...)`. A node reuses one instance for every step, so the object is only valid during the handler call. |
 | [`DragPhase`](#dragphase) | Where a drag is. |
+| [`DragPointers`](#dragpointers) | The kinds of pointer a drag starts from: `.Draggable(..., pointers: DragPointers.Touch \| DragPointers.Pen)`. |
 | [`DynamicNode`](#dynamicnode) | Runs a block of ordinary code (`if`/`else`, `switch`) that returns a subtree, and runs it again, replacing the subtree, whenever state the block read changes. Created with `UI.Dynamic`. |
 | [`Edges`](#edges) | Four per-side amounts in physical terms, left and right: what direction-relative `Fuju.Insets` (padding, border widths) resolve to in a layout direction. |
 | [`Effect`](#effect) | A side effect that runs again whenever state it read changes. |
@@ -954,6 +955,7 @@ None that is public or protected.
 - `Point StartPosition { get; }`: Where the press started, relative to the node's top-left corner as it was then.
 - `Point Total { get; }`: How far the pointer has moved since the press, in window coordinates (unaffected by the node moving).
 - `Point WindowPosition { get; }`: The pointer in logical window coordinates.
+- `PointerType PointerType { get; }`: The kind of pointer dragging.
 
 
 ## DragPhase
@@ -968,6 +970,20 @@ Where a drag is.
 - `Ended = 2`: The primary button was released: the drag is over.
 - `Moved = 1`: The pointer moved during the drag.
 - `Started = 0`: The drag began: at the press, or once the pointer has moved past the drag's threshold from where it was pressed.
+
+
+## DragPointers
+
+`[Flags] enum DragPointers : byte`
+
+The kinds of pointer a drag starts from: `.Draggable(..., pointers: DragPointers.Touch | DragPointers.Pen)`.
+
+**Fields**
+
+- `All = 7`: Any pointer.
+- `Mouse = 1`: A mouse or a trackpad's click.
+- `Pen = 4`: A pen or stylus.
+- `Touch = 2`: A finger on a touch screen.
 
 
 ## DynamicNode

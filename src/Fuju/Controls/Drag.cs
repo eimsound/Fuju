@@ -19,6 +19,23 @@ public enum DragPhase : byte
     Cancelled,
 }
 
+/// <summary>The kinds of pointer a drag starts from: <c>.Draggable(..., pointers: DragPointers.Touch | DragPointers.Pen)</c>.</summary>
+[Flags]
+public enum DragPointers : byte
+{
+    /// <summary>A mouse or a trackpad's click.</summary>
+    Mouse = 1,
+
+    /// <summary>A finger on a touch screen.</summary>
+    Touch = 2,
+
+    /// <summary>A pen or stylus.</summary>
+    Pen = 4,
+
+    /// <summary>Any pointer.</summary>
+    All = Mouse | Touch | Pen,
+}
+
 /// <summary>
 /// One step of a drag that started on a node with <c>.Draggable(...)</c>. A node reuses one instance for every
 /// step, so the object is only valid during the handler call.
@@ -55,9 +72,13 @@ public sealed class DragEventArgs
     /// <summary>The pointer in logical window coordinates.</summary>
     public Point WindowPosition { get; private set; }
 
-    internal void Set(DragPhase phase, Point window, Point windowStart, Point startLocal, Point previous)
+    /// <summary>The kind of pointer dragging.</summary>
+    public Platform.PointerType PointerType { get; private set; }
+
+    internal void Set(DragPhase phase, Point window, Point windowStart, Point startLocal, Point previous, Platform.PointerType pointerType)
     {
         Phase = phase;
+        PointerType = pointerType;
         WindowPosition = window;
         Position = PointerTracking.ToLocal(Node, window);
         StartPosition = startLocal;
@@ -67,12 +88,14 @@ public sealed class DragEventArgs
 }
 
 /// <summary>The drag behaviour: <c>.Draggable(...)</c>.</summary>
-internal sealed class DragBehaviour(Node node, Action<DragEventArgs> handler, float threshold) : IPointerTracker
+internal sealed class DragBehaviour(Node node, Action<DragEventArgs> handler, float threshold, Orientation? axis, DragPointers pointers)
+    : IPointerTracker
 {
     private readonly DragEventArgs _args = new(node);
     private Point _start;
     private Point _startLocal;
     private Point _last;
+    private Platform.PointerType _pointerType;
     private bool _pressed;
     private bool _dragging;
 
@@ -89,15 +112,45 @@ internal sealed class DragBehaviour(Node node, Action<DragEventArgs> handler, fl
     private float Threshold => SystemMultiple > 0 && node.Host?.Window is Platform.IPlatformDragDrop platform
         ? platform.DragThreshold * SystemMultiple : threshold;
 
-    bool IPointerTracker.PreventsTouchScroll => true;
+    /// <summary>
+    /// How far the pointer moves before the drag decides whether it starts: its threshold, and with an axis, for a finger,
+    /// at least the distance after which a scroll view around would pan, so that both decide on the same movement.
+    /// </summary>
+    private float StartDistance => axis is not null && _pointerType == Platform.PointerType.Touch
+        ? MathF.Max(Threshold, TouchScroll.TouchSlop) : Threshold;
 
-    void IPointerTracker.PointerPressed(Point position)
+    // Without an axis, a drag that a finger can start claims every touch drag over it; with one, only those along it.
+    bool IPointerTracker.PreventsTouchScroll => axis is null && (pointers & DragPointers.Touch) != 0;
+
+    bool IPointerTracker.ClaimsTouchDrag(Point moved) => (pointers & DragPointers.Touch) != 0 && IsAlongAxis(moved);
+
+    private bool IsAlongAxis(Point moved) => axis switch
     {
-        _pressed = true;
+        Orientation.Horizontal => MathF.Abs(moved.X) > MathF.Abs(moved.Y),
+        Orientation.Vertical => MathF.Abs(moved.Y) > MathF.Abs(moved.X),
+        _ => true,
+    };
+
+    void IPointerTracker.PointerPressed(Point position) => Press(position, Platform.PointerType.Mouse);
+
+    void IPointerTracker.PointerPressed(in Platform.PointerEvent pointerEvent) => Press(pointerEvent.Position, pointerEvent.PointerType);
+
+    private void Press(Point position, Platform.PointerType pointerType)
+    {
         _dragging = false;
+        _pointerType = pointerType;
+        DragPointers kind = pointerType switch
+        {
+            Platform.PointerType.Touch => DragPointers.Touch,
+            Platform.PointerType.Pen => DragPointers.Pen,
+            _ => DragPointers.Mouse,
+        };
+        _pressed = (pointers & kind) != 0; // A press from another kind of pointer is not followed: it clicks as usual.
+        if (!_pressed)
+            return;
         _start = _last = position;
         _startLocal = PointerTracking.ToLocal(node, position);
-        if (Threshold <= 0)
+        if (Threshold <= 0 && axis is null)
             Begin(position);
     }
 
@@ -109,8 +162,15 @@ internal sealed class DragBehaviour(Node node, Action<DragEventArgs> handler, fl
         {
             float dx = position.X - _start.X;
             float dy = position.Y - _start.Y;
-            if ((dx * dx) + (dy * dy) < Threshold * Threshold)
+            float distance = StartDistance;
+            if ((dx * dx) + (dy * dy) < distance * distance || (dx == 0 && dy == 0))
                 return;
+            if (!IsAlongAxis(new Point(dx, dy)))
+            {
+                _pressed = false; // Across the axis: this press is not a drag, and stays a click until it is released.
+                return;
+            }
+
             Begin(position);
             return;
         }
@@ -128,9 +188,9 @@ internal sealed class DragBehaviour(Node node, Action<DragEventArgs> handler, fl
             Raise(DragPhase.Ended, position);
         }
 
-        // A drag with a threshold replaces the click; one that starts at the press (a slider) does not suppress
-        // a click behaviour of the same node, which then also sees the release.
-        return dragged && Threshold > 0;
+        // A drag with a threshold or an axis replaces the click; one that starts at the press (a slider) does not
+        // suppress a click behaviour of the same node, which then also sees the release.
+        return dragged && (Threshold > 0 || axis is not null);
     }
 
     void IPointerTracker.PointerCancelled()
@@ -149,7 +209,7 @@ internal sealed class DragBehaviour(Node node, Action<DragEventArgs> handler, fl
 
     private void Raise(DragPhase phase, Point position)
     {
-        _args.Set(phase, position, _start, _startLocal, _last);
+        _args.Set(phase, position, _start, _startLocal, _last, _pointerType);
         _last = position;
         handler(_args);
     }

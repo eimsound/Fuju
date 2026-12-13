@@ -106,6 +106,15 @@ internal sealed class TouchScroll : TouchScrollRouting
         return false;
     }
 
+    private static IPointerTracker? PressTrackerOf(Node node)
+    {
+        if (!node.IsEffectivelyEnabled)
+            return null;
+        if (node is IPointerTracker { TracksPointer: true } own)
+            return own;
+        return node.InteractionState?.Tracker is { TracksPointer: true } attached ? attached : null;
+    }
+
     private static bool IsBlockingTracker(Node node)
     {
         if (node is IPointerTracker { TracksPointer: true, PreventsTouchScroll: true } && node.IsEffectivelyEnabled)
@@ -113,13 +122,26 @@ internal sealed class TouchScroll : TouchScrollRouting
         return node.InteractionState?.Tracker is { TracksPointer: true, PreventsTouchScroll: true } && node.IsEffectivelyEnabled;
     }
 
+    /// <summary>
+    /// What a finger's drag by this much (in content terms) pans: the nearest scroller that moves along its axis, else
+    /// the nearest that moves at all. The press's tracker, the nearest below them, keeps the drag instead if it claims
+    /// every touch drag or this one (a drag along its own axis): then nothing pans.
+    /// </summary>
     private static ITouchScrollable? FindScroller(Node? target, float totalDx, float totalDy)
     {
         ITouchScrollable? fallback = null;
+        bool trackerAsked = false;
         for (Node? node = target; node is not null; node = node.Parent)
         {
             if (IsBlockingTracker(node))
                 return null;
+            if (!trackerAsked && PressTrackerOf(node) is { } tracker)
+            {
+                trackerAsked = true; // Only the press's tracker, the nearest one, has the press to keep.
+                if (tracker.ClaimsTouchDrag(new Point(-totalDx, -totalDy)))
+                    return null;
+            }
+
             if (node is ITouchScrollable scroller && node.IsEffectivelyVisible && node.IsEffectivelyEnabled)
             {
                 if (scroller.CanScrollTouch(totalDx, totalDy, requirePrimaryAxis: true))
