@@ -50,11 +50,17 @@ internal sealed class GlyphAtlas : IDisposable, IAtlasClient
     {
         Renderer = renderer;
         _textSystem = textSystem;
-        Allocator = new AtlasAllocator(renderer, TextureFormat.Alpha8, PreferredPageSize, DefaultBudgetBytes, ownTextures: true);
+        Allocator = new AtlasAllocator(renderer, TextureFormat.Alpha8, PreferredPageSize, DefaultBudgetBytes, ownTextures: true) { Pins = Pins };
     }
 
     /// <summary>The renderer that owns the textures.</summary>
     public IRenderer Renderer { get; }
+
+    /// <summary>The scenes (recordings) whose sprites no entry is evicted from, for this atlas and its colour atlas.</summary>
+    internal ScenePins Pins { get; } = new();
+
+    /// <summary>Counts the times the textures' contents were lost: a scene recorded before is stale after it (<see cref="ResetContents"/>).</summary>
+    internal int Epoch { get; private set; }
 
     /// <summary>The text system the glyphs are rasterised by, which also gives their outlines.</summary>
     internal ITextSystem TextSystem => _textSystem;
@@ -66,7 +72,7 @@ internal sealed class GlyphAtlas : IDisposable, IAtlasClient
     public ColorGlyphAtlas? Colors { get; private set; }
 
     /// <summary>The cache of colour glyphs, created on first use.</summary>
-    public ColorGlyphAtlas GetColors() => Colors ??= new ColorGlyphAtlas(Renderer, _textSystem);
+    public ColorGlyphAtlas GetColors() => Colors ??= new ColorGlyphAtlas(Renderer, _textSystem, Pins);
 
     /// <summary>The side of every page, in texels.</summary>
     public int PageSize => Allocator.PageSize;
@@ -142,6 +148,7 @@ internal sealed class GlyphAtlas : IDisposable, IAtlasClient
     /// </summary>
     public void ResetContents()
     {
+        Epoch++;
         Allocator.ResetContents();
         if (ColorGlyphSupport.IsSupported)
             Colors?.ResetContents();

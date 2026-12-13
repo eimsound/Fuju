@@ -54,8 +54,14 @@ internal sealed class ImageAtlas : IDisposable, IAtlasClient
         _renderer = renderer;
         _repaint = repaint;
         _render = render;
-        _allocator = new AtlasAllocator(renderer, TextureFormat.Rgba8Premultiplied, PreferredPageSize, DefaultBudgetBytes, ownTextures: false);
+        _allocator = new AtlasAllocator(renderer, TextureFormat.Rgba8Premultiplied, PreferredPageSize, DefaultBudgetBytes, ownTextures: false) { Pins = Pins };
     }
+
+    /// <summary>The scenes (recordings) whose sprites no entry is evicted from.</summary>
+    internal ScenePins Pins { get; } = new();
+
+    /// <summary>Counts the bitmaps released: a scene recorded before may sample one that is gone, so it is stale after it.</summary>
+    internal int Epoch { get; private set; }
 
     /// <summary>The number of bitmaps held.</summary>
     public int Count => _entries.Count;
@@ -148,6 +154,7 @@ internal sealed class ImageAtlas : IDisposable, IAtlasClient
     {
         if (!_entries.Remove(bitmap, out Entry entry))
             return;
+        Epoch++;
         bool drawn = Draws(_current, entry) || Draws(_previous, entry);
         Free(entry);
         if (drawn)

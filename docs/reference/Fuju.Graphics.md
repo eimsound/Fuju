@@ -48,6 +48,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`PaintGlyphRun`](#paintglyphrun) | A shaped run of glyphs passed to `IPaintSink.DrawGlyphs`. |
 | [`PaintLayer`](#paintlayer) | Describes an isolated compositing layer passed to `IPaintSink.PushLayer`. |
 | [`PaintPath`](#paintpath) | Vector geometry and placement passed to `IPaintSink.DrawPath`. |
+| [`PaintRecording`](#paintrecording) | Paint calls kept to be drawn again under any transform without running them again, for content whose shapes stay while its transforms animate (an animation's layers, a map). Created once with the delegate that paints it; drawn with `PaintContext.DrawRecording`. |
 | [`PaintTransform`](#painttransform) | A shown transform passed to `IPaintSink.PushTransform`: an affine map of the logical coordinates relative to the enclosing node (those every command inside it uses), applied to what the commands up to the matching `IPaintSink.PopTransform` draw. |
 | [`PathBlurDraw`](#pathblurdraw) | One draw of the blur pass (see `Graphics.PathCoverageLayout`): covers `PathBlurDraw.Scissor` of layer `PathBlurDraw.Layer` of the blur texture, single-sampled and unblended, with the blur fragment of its uniforms. |
 | [`PathColorDraw`](#pathcolordraw) | One draw of the colour pass (see `Graphics.PathCoverageLayout`), inside `PathColorDraw.Scissor` of layer `PathColorDraw.Layer` of the colour texture. |
@@ -301,6 +302,7 @@ None that is public or protected.
 - `void DrawExternalTexture(ExternalTexture texture, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest = false, ImageOrientation orientation = ImageOrientation.Normal)`: Draws part of an external GPU texture scaled into a rectangle, tinted, optionally rounded and turned.
 - `void DrawImage(Bitmap bitmap, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1f)`: Draws a bitmap scaled into a rectangle, optionally rounded and translucent.
 - `void DrawLine(Point from, Point to, Color color, float width = 1f, StrokeCap cap = StrokeCap.Butt)`: Draws a straight line of a width centred on the segment. A horizontal or vertical line with butt ends is a rectangle snapped to device pixels (a crisp grid line); any other is a stroke.
+- `void DrawRecording(PaintRecording recording, in AffineTransform transform, float opacity = 1f)`: Draws a recording where `transform` maps it (see `PaintContext.DrawRecording`).
 - `void DrawRect(Rect bounds, Color fill, Color border, float borderWidth, CornerRadii cornerRadii = default)`: Fills a rectangle, rounded or not, and draws a border of one width inside it, as a node's background and border are drawn. Either colour may be transparent.
 - `void DrawVideoTexture(VideoTexture texture, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1f, ImageOrientation orientation = ImageOrientation.Normal)`: Draws the last frame written to a video texture, scaled into a rectangle, optionally rounded, translucent and turned.
 - `void DrawVideoTexture(VideoTexture texture, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, ImageOrientation orientation = ImageOrientation.Normal)`: Draws part of the last frame written to a video texture into a rectangle, tinted, optionally rounded and turned.
@@ -1120,6 +1122,7 @@ None that is public or protected.
 - `void DrawImage(Bitmap bitmap, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1f, bool nearest = false)`: Draws a bitmap scaled to a rectangle.
 - `void DrawImage(Bitmap bitmap, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest = false)`: Draws part of a bitmap scaled to a rectangle, multiplied by a tint.
 - `void DrawPath(PathBuilder path, Point origin, float scale, in PaintBrush brush)`: Fills or strokes the shape a builder holds now with a brush: a colour, a linear, radial, focal radial or sweep gradient or a picture (`PaintBrush.Image`) in the builder's coordinates, filling the shape or laid along a stroke (`PaintBrush.Stroked`). Nothing is kept from call to call, the stops included, so a shape and a gradient that both change every frame (an animation's) allocate nothing once the paint context's buffers have grown.
+- `void DrawRecording(PaintRecording recording, in AffineTransform transform, float opacity = 1f)`: Draws a recording where `transform` maps it: a point `p` of the recording's coordinates is drawn where the transform maps it from the current node's logical coordinates, as if the delegate had been run under `PaintContext.PushTransform`. Scene contexts copy what the recording kept instead of running it (see `Graphics.PaintRecording`).
 - `void DrawShadow(Rect bounds, CornerRadii cornerRadii, in BoxShadow shadow)`: Draws the shadow of a rounded box, as CSS `box-shadow` does.
 - `void DrawUnderline(float x, float y, float width, float thickness, Color color, bool wavy = false)`: Draws a straight or wavy line, such as an underline, a strikethrough or a spelling squiggle.
 - `void DrawVideoTexture(VideoTexture texture, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1f, ImageOrientation orientation = ImageOrientation.Normal)`: Draws the last frame written to a video texture, scaled into a rectangle, optionally rounded, translucent and turned.
@@ -1243,6 +1246,21 @@ Vector geometry and placement passed to `IPaintSink.DrawPath`.
 - `VectorPath? Source { get; }`: The source `Fuju.VectorPath` when available for identity caching, or `null` for a dynamic builder.
 - `float MirrorAxis { get; }`: The vertical line in path units about which x is mirrored, or `Single.NaN` when unmirrored.
 - `float Scale { get; }`: Logical pixels per path unit.
+
+
+## PaintRecording
+
+`sealed class PaintRecording`
+
+Paint calls kept to be drawn again under any transform without running them again, for content whose shapes stay while its transforms animate (an animation's layers, a map). Created once with the delegate that paints it; drawn with `PaintContext.DrawRecording`.
+
+**Constructors**
+
+- `PaintRecording(Action<PaintContext> paint)`: Creates a recording of what `paint` paints.
+
+**Methods**
+
+- `void Invalidate()`: Forgets what was recorded: the next draw runs the delegate again, at the scale of that draw.
 
 
 ## PaintTransform

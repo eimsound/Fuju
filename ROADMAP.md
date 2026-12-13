@@ -34,8 +34,6 @@ to come, each on every renderer (Metal, Direct3D 11, wgpu, WebGPU, WebGL 2, the 
     to RGB on the GPU when they are notified updated, as the other renderers' imported surfaces are.
 - **Geometry kept on the GPU**:
   - **Cache by scale.** Paths flattened once per octave of the scale they are drawn at, not per exact scale.
-  - **Recordings.** A recording of paint calls drawn again under any transform without going back through the CPU,
-    for content whose shapes stay while their transforms animate (an animation's layers, a map).
 
 ## Localisation
 

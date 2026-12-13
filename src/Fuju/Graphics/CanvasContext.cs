@@ -339,6 +339,13 @@ public sealed class CanvasContext
             Context.DrawImage(bitmap, bounds, cornerRadii, opacity);
     }
 
+    /// <summary>Draws a recording where <paramref name="transform"/> maps it (see <see cref="PaintContext.DrawRecording"/>).</summary>
+    public void DrawRecording(PaintRecording recording, in AffineTransform transform, float opacity = 1)
+    {
+        if (_emptyClips == 0)
+            Context.DrawRecording(recording, in transform, opacity);
+    }
+
     /// <summary>Draws an external GPU texture scaled into a rectangle, optionally rounded, translucent and turned.</summary>
     /// <param name="texture">The external GPU texture owned by this window.</param>
     /// <param name="bounds">Where to draw it in the node's local coordinates.</param>

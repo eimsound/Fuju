@@ -394,8 +394,23 @@ internal sealed class AtlasAllocator : IDisposable
         _protected.Clear();
         _protectedRects.Clear();
         _protectedTextures.Clear();
-        if (_previous is not { } scene)
-            return;
+        if (_previous is { } previous)
+            Protect(previous);
+        if (Pins is { } pins)
+        {
+            for (int i = 0; i < pins.Count; i++)
+            {
+                if (pins.TryGet(i, out Scene? pinned))
+                    Protect(pinned);
+            }
+        }
+    }
+
+    /// <summary>The scenes kept for drawing again (<see cref="PaintRecording"/>s), whose sprites' slots are not evicted.</summary>
+    internal ScenePins? Pins { get; set; }
+
+    private void Protect(Scene scene)
+    {
         if (_format == TextureFormat.Alpha8)
         {
             foreach (MonoSprite sprite in scene.RecordedMonoSprites)

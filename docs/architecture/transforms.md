@@ -115,6 +115,18 @@ rounded corners and a plain one in it.
 `IPaintSink.PushTransform` receives `PaintTransform.Matrix`, any affine map in the node's coordinates about its origin,
 as shown; a sink draws what follows through it. `PaintTransform(translation, scale, pivot)` builds the old uniform form.
 
+## Recordings under a transform
+
+`PaintContext.DrawRecording(recording, transform, opacity)` draws a recording's primitives, painted once in their own
+coordinates, through `transform` without painting them again: the scene pushes a `TransformRecord` (the transform's linear
+part scaled by the ratio of the scale it is drawn at to the one it was recorded at), copies the recording's range inside
+it, and pops, so every primitive and clip it copies carries the clip entry's transform like content painted under
+`PushTransform(in AffineTransform)`. It is recorded at the device scale times the draw's scale (the square root of its
+determinant) rounded up to a power of two, at most 16: a draw zoomed past the recorded octave records it again at the
+next one, a draw at a quarter of it or less records it again smaller, and draws in between are not tessellated, shaped
+or rasterised again. `PaintRecording.Invalidate` records it again on the next draw. Into a sink the delegate runs under `IPaintSink.PushTransform`. See "Retained paint" in
+[Graphics](graphics.md).
+
 ## Input, bounds and popups
 
 One map places a node in its parent (`Node.ToParent`): its transform as shown, the scale its parent applies to it (a
@@ -140,7 +152,7 @@ viewbox, a zoomed scroll view) and its position. Everything that places a node g
 
 ## Tests
 
-`TransformTests` and `TransformChecks` (the scene and every renderer), `StyleTransformTests` (the style model, both ways
+`TransformTests` and `TransformChecks` (the scene and every renderer), `PaintRecordingTests` (recordings under a transform), `StyleTransformTests` (the style model, both ways
 of painting, transitions against full repaints into a scene and a sink, allocation), `TransformHitTestTests` (input, bounds and
 accessibility), `KeyedTabViewTests.ADraggedTabIsHitWhereItIsDrawnAndKeepsThePointItWasGrabbedAtUnderThePointer`,
 `AccessKitTests.ATurnedElementCarriesItsWholeTransform`,

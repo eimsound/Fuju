@@ -50,12 +50,14 @@ internal sealed class ColorGlyphAtlas : IDisposable, IAtlasClient
     private readonly ITextSystem _textSystem;
     private readonly Dictionary<GlyphKey, GlyphEntry> _entries = [];
     private GlyphKey[] _keyOfSlot = new GlyphKey[64];
+    private readonly ScenePins? _pins;
     private AtlasAllocator _allocator;
     private long _budgetBytes = DefaultBudgetBytes;
     private uint _evictionAge = 120;
 
-    public ColorGlyphAtlas(IRenderer renderer, ITextSystem textSystem)
+    public ColorGlyphAtlas(IRenderer renderer, ITextSystem textSystem, ScenePins? pins = null)
     {
+        _pins = pins;
         _renderer = renderer;
         _textSystem = textSystem;
         _allocator = CreateAllocator();
@@ -173,6 +175,7 @@ internal sealed class ColorGlyphAtlas : IDisposable, IAtlasClient
         new(_renderer, TextureFormat.Rgba8Premultiplied, PreferredPageSize, _budgetBytes, ownTextures: true, exactSources: true)
         {
             EvictionAge = _evictionAge,
+            Pins = _pins,
         };
 
     private GlyphEntry Add(in GlyphKey key, Color foreground, out bool usesForeground)
