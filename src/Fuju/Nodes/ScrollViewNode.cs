@@ -242,7 +242,8 @@ public sealed class ScrollViewNode : Scroller, IPinchTarget
         return new Size(viewport.Width + keptV, viewport.Height + keptH);
     }
 
-    private protected override void ScrollToCore(Point offset)
+    /// <inheritdoc/>
+    protected sealed override void ScrollToCore(Point offset)
     {
         Size viewport = ViewportSizeUntracked;
         Size content = ContentSizeUntracked;
@@ -254,7 +255,8 @@ public sealed class ScrollViewNode : Scroller, IPinchTarget
         InvalidatePaint();
     }
 
-    private protected override void RevealCore(Node descendant, ScrollAlignment alignment)
+    /// <inheritdoc/>
+    protected sealed override void RevealCore(Node descendant, ScrollAlignment alignment)
     {
         if (NeedsLayout || IsLayoutPending(descendant))
         {

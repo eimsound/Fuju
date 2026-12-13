@@ -638,7 +638,8 @@ public abstract partial class ListNode : Scroller
 
     // ---- Scroller ----
 
-    private protected override void ScrollToCore(Point offset)
+    /// <inheritdoc/>
+    protected sealed override void ScrollToCore(Point offset)
     {
         ScrollAcross(_vertical ? offset.X : offset.Y, relative: false);
         int count = Count;
@@ -668,7 +669,8 @@ public abstract partial class ListNode : Scroller
         InvalidateScroll();
     }
 
-    private protected override void ScrollByCore(float dx, float dy)
+    /// <inheritdoc/>
+    protected sealed override void ScrollByCore(float dx, float dy)
     {
         ScrollAcross(_vertical ? dx : dy, relative: true);
         float delta = _vertical ? dy : dx;
@@ -678,7 +680,8 @@ public abstract partial class ListNode : Scroller
         InvalidateScroll();
     }
 
-    private protected override bool KnowsExtents => false;
+    /// <inheritdoc/>
+    protected sealed override bool KnowsExtents => false;
 
     /// <summary>Moves across the axis, clamped to the content, and lays out to follow.</summary>
     private void ScrollAcross(float amount, bool relative)
@@ -692,7 +695,8 @@ public abstract partial class ListNode : Scroller
         InvalidateScroll();
     }
 
-    private protected override bool CanScroll(bool vertical, bool forward)
+    /// <inheritdoc/>
+    protected sealed override bool CanScroll(bool vertical, bool forward)
     {
         if (vertical != _vertical)
         {
@@ -704,7 +708,8 @@ public abstract partial class ListNode : Scroller
         return forward ? !_atEnd || _pendingDelta < 0 : !_atStart || _pendingDelta > 0;
     }
 
-    private protected override void RevealCore(Node descendant, ScrollAlignment alignment)
+    /// <inheritdoc/>
+    protected sealed override void RevealCore(Node descendant, ScrollAlignment alignment)
     {
         Node? child = descendant;
         while (child is not null && child.Parent != this)

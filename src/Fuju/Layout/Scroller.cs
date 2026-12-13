@@ -42,9 +42,10 @@ public enum ScrollAlignment : byte
 }
 
 /// <summary>
-/// The base of scrolling containers: <see cref="ScrollViewNode"/> and the lazy list
-/// (<see cref="ListNode"/>). It owns the scroll offset and extents, reacts to the wheel, the
-/// trackpad and the keyboard, and shows scroll bars.
+/// The base of scrolling containers: <see cref="ScrollViewNode"/>, the lazy list (<see cref="ListNode"/>), and a node
+/// of your own that shows content it places or draws itself, such as a text editor's lines. It owns the scroll offset
+/// and extents, reacts to the wheel, the trackpad, fingers and the keyboard, glides, bounces where the system does, and
+/// shows scroll bars.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -82,6 +83,17 @@ public enum ScrollAlignment : byte
 /// it. Dragging the thumb scrolls proportionally; pressing the track pages towards the press. Their colours are the
 /// theme tokens of <see cref="ScrollBarColors"/>; <see cref="ScrollBar"/> describes their behaviour.
 /// </para>
+/// <para>
+/// <b>A scroller of your own</b> keeps the position of its content as it likes, in double precision for content taller
+/// than a float places to the pixel, and tells the base what it shows. It adds its children and then the bars
+/// (<see cref="AddBars"/>); in its layout it records the offset, the viewport and the content's size
+/// (<see cref="SetMetrics"/>) and lays the bars out (<see cref="LayoutBars"/>). Every movement reaches it as a delta
+/// (<see cref="ScrollByCore"/>: the wheel, a glide, a finger, a key), which it adds to its own position, or as an
+/// absolute offset (<see cref="ScrollToCore"/>: a thumb dragged, <c>Home</c>, <see cref="ScrollTo(float, float)"/>);
+/// <see cref="CanScroll"/> says whether it can move further, and <see cref="RevealCore"/> brings a descendant into view.
+/// The offset it records is what the bars, the accessibility tree and <see cref="ScrollOffset"/> show, and may be an
+/// estimate where the content's size is (<see cref="KnowsExtents"/>), as a lazy list's is.
+/// </para>
 /// </remarks>
 public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSource, ITouchScrollable, IFrameRateHint
 {
@@ -107,7 +119,9 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
     private int _clockSlot = -1;
     private AnimationClock? _clock;
 
-    private protected Scroller(ScrollAxes axes)
+    /// <summary>Creates a scroller along some axes; the subclass adds its content, then the bars (<see cref="AddBars"/>).</summary>
+    /// <param name="axes">The axes it scrolls along.</param>
+    protected Scroller(ScrollAxes axes)
     {
         _axes = axes;
         ClipsContent = true;
@@ -288,23 +302,48 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
 
     // ---- For subclasses ----
 
-    private protected abstract void ScrollToCore(Point offset);
+    /// <summary>
+    /// Moves the content to an offset already restricted to the axes the container scrolls (a thumb dragged,
+    /// <c>Home</c> and <c>End</c>, <see cref="ScrollTo(float, float)"/>), clamping it to the content, and records the
+    /// result with <see cref="SetMetrics"/>.
+    /// </summary>
+    /// <param name="offset">The offset: x from the start edge, y from the top.</param>
+    protected abstract void ScrollToCore(Point offset);
 
-    private protected virtual void ScrollByCore(float dx, float dy)
+    /// <summary>
+    /// Moves the content by an amount (the wheel, a glide's step, a finger, an arrow key): what keeps an exact position
+    /// of its own adds the amount to it, so that a long document moves by the pixel wherever it is. The default moves to
+    /// the recorded offset plus the amount (<see cref="ScrollToCore"/>).
+    /// </summary>
+    /// <param name="dx">The horizontal amount, positive towards the end edge.</param>
+    /// <param name="dy">The vertical amount, positive down.</param>
+    protected virtual void ScrollByCore(float dx, float dy)
     {
         Point offset = _offset;
         ScrollToCore(new Point(offset.X + dx, offset.Y + dy));
     }
 
-    /// <summary>Whether the container can move along an axis in a direction.</summary>
-    private protected virtual bool CanScroll(bool vertical, bool forward)
+    /// <summary>
+    /// Whether the container can move along an axis in a direction: where it cannot, a wheel turn or a key goes on to
+    /// the container around it. The default compares the recorded offset with the recorded extents.
+    /// </summary>
+    /// <param name="vertical">The axis: vertical, or horizontal.</param>
+    /// <param name="forward">The direction: down or towards the end edge, or back.</param>
+    protected virtual bool CanScroll(bool vertical, bool forward)
     {
         float offset = vertical ? _offset.Y : _offset.X;
         float max = vertical ? MathF.Max(0, _content.Height - _viewport.Height) : MathF.Max(0, _content.Width - _viewport.Width);
         return forward ? offset < max - 0.01f : offset > 0.01f;
     }
 
-    private protected abstract void RevealCore(Node descendant, ScrollAlignment alignment);
+    /// <summary>
+    /// Scrolls so that a descendant node is visible, aligned as asked (<see cref="ScrollIntoView"/>,
+    /// <see cref="BringIntoView"/>, focus moving onto it); <see cref="RevealOffset"/> computes the offset along an axis.
+    /// A scroller whose content is drawn, not nodes, reveals what it draws its own way and does nothing here.
+    /// </summary>
+    /// <param name="descendant">The node, inside the container.</param>
+    /// <param name="alignment">Where to put it.</param>
+    protected abstract void RevealCore(Node descendant, ScrollAlignment alignment);
 
     /// <summary>None: what is in view moves as it scrolls, so a scrolling container has no line for others to align by.</summary>
     protected sealed override TextLine GetFirstLine() => TextLine.None;
@@ -459,6 +498,12 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
         if (x != offset.X || y != offset.Y)
             ScrollToCore(new Point(x, y));
     }
+
+    /// <summary>
+    /// Stops a glide, a wheel's glide or a fling where it is: a direct scroll, a drag or a gesture takes over, or the
+    /// content was replaced.
+    /// </summary>
+    protected void StopScrollAnimation() => StopAnimation();
 
     /// <summary>Stops a glide where it is: a direct scroll, a drag or a gesture takes over.</summary>
     private protected void StopAnimation()
@@ -647,8 +692,8 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
         AddChild(HorizontalBar);
     }
 
-    /// <summary>Appends the scroll bars; subclasses call it once, after adding their first content.</summary>
-    private protected void AddBars()
+    /// <summary>Appends the scroll bars; subclasses call it once, after adding their first content, so that the bars are above it.</summary>
+    protected void AddBars()
     {
         if (VerticalBar is not null)
             AddChild(VerticalBar);
@@ -657,10 +702,14 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
     }
 
     /// <summary>
-    /// Records the metrics of a layout or a scroll, notifying what reads them, and moves the thumbs.
-    /// Bars are laid out again when the extents change.
+    /// Records the metrics of a layout or a scroll, notifying what reads them (<see cref="ScrollOffset"/>,
+    /// <see cref="ViewportSize"/>, <see cref="ContentSize"/>), and moves the thumbs. Bars are laid out again when the
+    /// extents change.
     /// </summary>
-    private protected void SetMetrics(Point offset, Size viewport, Size content)
+    /// <param name="offset">How far the content is scrolled: x from the start edge, y from the top.</param>
+    /// <param name="viewport">The size of the area the content is seen through.</param>
+    /// <param name="content">The size of the content, or an estimate of it.</param>
+    protected void SetMetrics(Point offset, Size viewport, Size content)
     {
         bool extents = viewport != _viewport || content != _content;
         bool moved = offset != _offset && IsMounted;
@@ -697,17 +746,24 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
 
     /// <summary>
     /// The space a bar beside the content takes across its axis (the bar and its margin on both sides), when the
-    /// window's setting is <see cref="ScrollBarMode.AlwaysBeside"/> and the container shows that bar; else zero.
+    /// window's setting is <see cref="ScrollBarMode.AlwaysBeside"/> and the container shows that bar; else zero. A
+    /// container gives this space to the bar, at the end edge or the bottom, while its content overflows.
     /// </summary>
-    private protected float BesideSpace(ScrollBar? bar) =>
+    /// <param name="bar">The bar, <see cref="VerticalBar"/> or <see cref="HorizontalBar"/>.</param>
+    protected float BesideSpace(ScrollBar? bar) =>
         bar is not null && _showsBars && Host is { ScrollBars: ScrollBarMode.AlwaysBeside } ? LayoutGrid.Round(bar.Thickness + (2 * ScrollBar.EdgeMargin)) : 0;
 
     /// <summary>
     /// Measures and places the scroll bars over a box of the container's full size, and applies the window's
     /// scroll-bar setting to them. A bar whose space the container keeps (<paramref name="besideVertical"/>,
-    /// <paramref name="besideHorizontal"/>) is shown even if the content has come to fit.
+    /// <paramref name="besideHorizontal"/>) is shown even if the content has come to fit. Call it in every layout, after
+    /// <see cref="SetMetrics"/>.
     /// </summary>
-    private protected void LayoutBars(LayoutPass pass, Size box, bool besideVertical = false, bool besideHorizontal = false)
+    /// <param name="pass">The layout pass.</param>
+    /// <param name="box">The container's size, its padding included.</param>
+    /// <param name="besideVertical">Whether the container keeps the vertical bar's space beside the content.</param>
+    /// <param name="besideHorizontal">Whether it keeps the horizontal bar's space.</param>
+    protected void LayoutBars(LayoutPass pass, Size box, bool besideVertical = false, bool besideHorizontal = false)
     {
         bool rtl = pass.RightToLeft;
         bool vertical = VerticalBar is not null && _showsBars && (besideVertical || _content.Height > _viewport.Height + 0.5f);
@@ -741,7 +797,12 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
     }
 
     /// <summary>The scroll position that reveals a span of content along one axis.</summary>
-    private protected static float RevealOffset(float start, float length, float offset, float viewport, ScrollAlignment alignment) => alignment switch
+    /// <param name="start">Where the span starts in the content.</param>
+    /// <param name="length">Its length.</param>
+    /// <param name="offset">The current offset.</param>
+    /// <param name="viewport">The viewport's length.</param>
+    /// <param name="alignment">Where to put the span.</param>
+    protected static float RevealOffset(float start, float length, float offset, float viewport, ScrollAlignment alignment) => alignment switch
     {
         ScrollAlignment.Start => start,
         ScrollAlignment.End => start + length - viewport,
@@ -846,8 +907,11 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
                !KnowsExtents;
     }
 
-    /// <summary>Whether the content size is exact, so that a glide's end can be tested against the edges; not for a lazy list.</summary>
-    private protected virtual bool KnowsExtents => true;
+    /// <summary>
+    /// Whether the recorded content size is exact, so that a glide's end can be tested against the edges; false for
+    /// content whose size is an estimate (a lazy list), whose glides run until <see cref="CanScroll"/> stops them.
+    /// </summary>
+    protected virtual bool KnowsExtents => true;
 
     private Point MaxScrollOffsetUntracked => new(MathF.Max(0, _content.Width - _viewport.Width), MathF.Max(0, _content.Height - _viewport.Height));
 
