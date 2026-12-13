@@ -102,7 +102,7 @@ public sealed partial class TextNode
                     }
 
                     context.DrawGlyphs(glyphs, new Point(x, baseline), run.Size, runColor, colorGlyphs: true, opacity: 1,
-                        runText, textStart, run.Width, run.IsRightToLeft);
+                        runText, textStart, run.Width, run.IsRightToLeft, run.Features);
                     if (decorations != TextDecorations.None)
                     {
                         float start = MathF.Max(x, decorationStart), end = MathF.Min(x + run.Width, decorationEnd);

@@ -219,6 +219,15 @@ public sealed class PaintSinkTests
     }
 
     [TestMethod]
+    public void GlyphRunsCarryTheFeaturesTheyWereShapedWith()
+    {
+        TextNode text = null!;
+        using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true },
+            () => Column(text = Text("12")).FontFeatures(FontFeatures.TabularFigures));
+        StringAssert.Contains(ui.Window.RecordingSink!.Describe(text), "features=pnum=0,tnum=1", "so that a sink drawing the text itself draws the glyphs measured");
+    }
+
+    [TestMethod]
     public void GlyphRunsCarrySourceTextForPlainRichEllipsisRtlAndEffects()
     {
         TextNode plain = null!;

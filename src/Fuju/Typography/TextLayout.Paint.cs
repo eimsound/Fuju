@@ -204,7 +204,7 @@ public sealed partial class TextLayout
             if (run.IsEllipsis)
             {
                 if (run.Start >= start && run.Start < end)
-                    context.DrawGlyphs(glyphs, at, run.Size, color, colorGlyphs, opacity: 1, "…", glyphs.IsEmpty ? 0 : glyphs[0].Cluster, run.Width, run.IsRightToLeft);
+                    context.DrawGlyphs(glyphs, at, run.Size, color, colorGlyphs, opacity: 1, "…", glyphs.IsEmpty ? 0 : glyphs[0].Cluster, run.Width, run.IsRightToLeft, run.Features);
                 continue;
             }
 
@@ -212,7 +212,7 @@ public sealed partial class TextLayout
                 continue;
             if (run.Start >= start && run.End <= end)
             {
-                context.DrawGlyphs(glyphs, at, run.Size, color, colorGlyphs, opacity: 1, Slice(paragraphText, run.Start, run.End), run.Start, run.Width, run.IsRightToLeft);
+                context.DrawGlyphs(glyphs, at, run.Size, color, colorGlyphs, opacity: 1, Slice(paragraphText, run.Start, run.End), run.Start, run.Width, run.IsRightToLeft, run.Features);
                 continue;
             }
 
@@ -231,7 +231,7 @@ public sealed partial class TextLayout
                     g++;
                 int s = Math.Max(run.Start, start);
                 int e = Math.Min(run.End, end);
-                context.DrawGlyphs(glyphs[from..g], at, run.Size, color, colorGlyphs, opacity: 1, Slice(paragraphText, s, e), s, float.NaN, run.IsRightToLeft);
+                context.DrawGlyphs(glyphs[from..g], at, run.Size, color, colorGlyphs, opacity: 1, Slice(paragraphText, s, e), s, float.NaN, run.IsRightToLeft, run.Features);
             }
         }
     }

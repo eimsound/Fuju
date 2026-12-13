@@ -204,7 +204,8 @@ public readonly ref struct PaintGlyphRun
         Color color,
         float opacity,
         bool isRightToLeft,
-        bool drawsColorGlyphs)
+        bool drawsColorGlyphs,
+        FontFeatures? features = null)
     {
         Glyphs = glyphs;
         Text = text;
@@ -216,6 +217,7 @@ public readonly ref struct PaintGlyphRun
         Opacity = opacity;
         IsRightToLeft = isRightToLeft;
         DrawsColorGlyphs = drawsColorGlyphs;
+        Features = features;
     }
 
     /// <summary>Positioned glyphs in visual order; positions are relative to <see cref="BaselineOrigin"/>.</summary>
@@ -247,6 +249,13 @@ public readonly ref struct PaintGlyphRun
 
     /// <summary>Whether colour glyphs in the run should be drawn.</summary>
     public bool DrawsColorGlyphs { get; }
+
+    /// <summary>
+    /// The OpenType feature settings the glyphs were shaped with, or <see langword="null"/> for the font's defaults. A sink
+    /// that draws <see cref="Text"/> as text itself sets them too (CSS's <c>font-feature-settings</c>), so that it draws the
+    /// glyphs that were measured.
+    /// </summary>
+    public FontFeatures? Features { get; }
 }
 
 /// <summary>Vector geometry and placement passed to <see cref="IPaintSink.DrawPath"/>.</summary>

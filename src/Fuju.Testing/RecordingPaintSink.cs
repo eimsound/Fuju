@@ -310,6 +310,7 @@ public sealed class RecordingPaintSink : IPaintSink
             IntA = run.Glyphs.Length,
             IntB = run.TextStart,
             Text = run.Text.IsEmpty ? string.Empty : new string(run.Text),
+            Features = run.Features,
             Hash = HashGlyphs(run.Glyphs),
         });
     }
@@ -482,7 +483,8 @@ public sealed class RecordingPaintSink : IPaintSink
                 a.Edges != b.Edges || a.Radii != b.Radii || !a.Shadow.Equals(b.Shadow) || a.Matrix != b.Matrix ||
                 !a.FloatA.Equals(b.FloatA) || !a.FloatB.Equals(b.FloatB) || !a.FloatC.Equals(b.FloatC) || !a.FloatD.Equals(b.FloatD) ||
                 a.IntA != b.IntA || a.IntB != b.IntB || a.IntC != b.IntC || a.ByteA != b.ByteA || a.ByteB != b.ByteB ||
-                a.ByteC != b.ByteC || a.ByteD != b.ByteD || a.Flag != b.Flag || a.FlagB != b.FlagB || a.Hash != b.Hash)
+                a.ByteC != b.ByteC || a.ByteD != b.ByteD || a.Flag != b.Flag || a.FlagB != b.FlagB || a.Hash != b.Hash ||
+                !Equals(a.Features, b.Features))
                 return false;
         }
 
@@ -611,6 +613,14 @@ public sealed class RecordingPaintSink : IPaintSink
                       .Append(" rtl=").Append(cmd.Flag ? '1' : '0')
                       .Append(" colorGlyphs=").Append(cmd.FlagB ? '1' : '0')
                       .Append(" text=\"").Append(cmd.Text).Append('"');
+                    if (cmd.Features is { IsEmpty: false } features)
+                    {
+                        sb.Append(" features=");
+                        ReadOnlySpan<FontFeature> settings = features.Settings;
+                        for (int f = 0; f < settings.Length; f++)
+                            sb.Append(f == 0 ? "" : ",").Append(settings[f].TagName).Append('=').Append(settings[f].Value);
+                    }
+
                     break;
                 case CommandKind.DrawImage:
                     sb.Append("DrawImage ").Append(cmd.IntA).Append('x').Append(cmd.IntB)
@@ -737,6 +747,7 @@ public sealed class RecordingPaintSink : IPaintSink
         public bool Flag;
         public bool FlagB;
         public string? Text;
+        public FontFeatures? Features;
         public Bitmap? Bitmap;
         public int Hash; // Of what is recorded only by its length: glyphs, path geometry, gradient stops, layer passes.
     }

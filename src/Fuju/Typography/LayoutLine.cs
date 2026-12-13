@@ -77,6 +77,12 @@ public struct VisualRun
     /// <summary>The font the glyphs are in: the span's, or the one fallback found for characters it lacks.</summary>
     public FontId Font { get; internal set; }
 
+    /// <summary>
+    /// The OpenType feature settings the glyphs were shaped with (<see cref="ShapingRun.Features"/>), or
+    /// <see langword="null"/> for the font's defaults.
+    /// </summary>
+    public FontFeatures? Features { get; internal set; }
+
     /// <summary>The size the glyphs were shaped at, in logical pixels.</summary>
     public float Size { get; internal set; }
 

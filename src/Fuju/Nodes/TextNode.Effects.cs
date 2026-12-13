@@ -482,7 +482,7 @@ internal sealed class RevealedRanges(TextNode node) : TextEffectRanges, ISlotted
         cStart = Math.Clamp(cStart, 0, paragraphText.Length);
         cEnd = Math.Clamp(cEnd, cStart, paragraphText.Length);
         context.DrawGlyphs(slice, origin, run.Size, color, colorGlyphs: true, opacity: 1,
-            paragraphText.Slice(cStart, cEnd - cStart), cStart, float.NaN, run.IsRightToLeft);
+            paragraphText.Slice(cStart, cEnd - cStart), cStart, float.NaN, run.IsRightToLeft, run.Features);
         PaintDecorations(context, glyphs, lo, hi, run, origin, default, color, style, decorations);
     }
 
@@ -501,7 +501,7 @@ internal sealed class RevealedRanges(TextNode node) : TextEffectRanges, ISlotted
         if (scale == 1)
         {
             var moved = new Point(origin.X + move.X, origin.Y + move.Y);
-            context.DrawGlyphs(slice, moved, run.Size, color, colorGlyphs: true, opacity, text, cStart, float.NaN, run.IsRightToLeft);
+            context.DrawGlyphs(slice, moved, run.Size, color, colorGlyphs: true, opacity, text, cStart, float.NaN, run.IsRightToLeft, run.Features);
             PaintDecorations(context, glyphs, lo, hi, run, origin, move, color.WithAlpha(color.A * opacity), style, decorations);
             return;
         }
@@ -510,7 +510,7 @@ internal sealed class RevealedRanges(TextNode node) : TextEffectRanges, ISlotted
         // colour glyphs take the rasterisation ladder of scale animations.
         float centre = origin.X + ((EdgeAt(glyphs, lo, run) + EdgeAt(glyphs, hi, run)) / 2);
         PaintContext.TransformState saved = context.PushTransform(move.X, move.Y, scale, centre, origin.Y);
-        context.DrawGlyphs(slice, origin, run.Size, color, colorGlyphs: true, opacity, text, cStart, float.NaN, run.IsRightToLeft);
+        context.DrawGlyphs(slice, origin, run.Size, color, colorGlyphs: true, opacity, text, cStart, float.NaN, run.IsRightToLeft, run.Features);
         PaintDecorations(context, glyphs, lo, hi, run, origin, default, color.WithAlpha(color.A * opacity), style, decorations);
         context.PopTransform(saved);
     }

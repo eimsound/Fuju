@@ -416,7 +416,7 @@ public sealed partial class PaintContext
         DrawGlyphs(glyphs, baselineOrigin, fontSize, color, colorGlyphs, opacity, default, 0, float.NaN, isRightToLeft: false);
 
     internal void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, Color color, bool colorGlyphs, float opacity,
-        ReadOnlySpan<char> text, int textStart, float advance, bool isRightToLeft)
+        ReadOnlySpan<char> text, int textStart, float advance, bool isRightToLeft, FontFeatures? features = null)
     {
         if (color.A <= 0 || opacity <= 0)
             return;
@@ -434,7 +434,8 @@ public sealed partial class PaintContext
                 color,
                 opacity,
                 isRightToLeft,
-                colorGlyphs);
+                colorGlyphs,
+                features);
             sink.DrawGlyphs(in run);
             return;
         }
