@@ -35,9 +35,20 @@ public readonly partial struct SystemAppearance
     /// </summary>
     public int? CaretBlinkMilliseconds { get; init; }
 
+    /// <summary>
+    /// How long, in milliseconds, a finger or a pen must stay down, still, to be a long press (a press and hold): the
+    /// context menu, a tooltip, the lifting of an item to drag. Zero when the platform does not report it, and then 500 ms
+    /// applies, the delay WinUI waits before a held touch asks for a context menu. Android: the user's touch and hold
+    /// delay (<c>ViewConfiguration.getLongPressTimeout</c>).
+    /// </summary>
+    public int LongPressMilliseconds { get; init; }
+
+    /// <summary><see cref="LongPressMilliseconds"/>, or 500 ms when unreported.</summary>
+    internal int LongPressOrDefault => LongPressMilliseconds > 0 ? LongPressMilliseconds : 500;
+
     private bool SettingsEqual(in SystemAppearance other) =>
         HoverTimeMilliseconds == other.HoverTimeMilliseconds && MenuShowDelayMilliseconds == other.MenuShowDelayMilliseconds &&
-        CaretBlinkMilliseconds == other.CaretBlinkMilliseconds;
+        CaretBlinkMilliseconds == other.CaretBlinkMilliseconds && LongPressMilliseconds == other.LongPressMilliseconds;
 
-    private int SettingsHash() => HashCode.Combine(HoverTimeMilliseconds, MenuShowDelayMilliseconds, CaretBlinkMilliseconds);
+    private int SettingsHash() => HashCode.Combine(HoverTimeMilliseconds, MenuShowDelayMilliseconds, CaretBlinkMilliseconds, LongPressMilliseconds);
 }

@@ -12,7 +12,7 @@ public enum ContextRequestSource : byte
     /// <summary>The menu key, or <c>Shift</c>+<c>F10</c>.</summary>
     Keyboard,
 
-    /// <summary>A touch held still: a long press.</summary>
+    /// <summary>A touch or a pen held still: a long press.</summary>
     Hold,
 }
 
@@ -88,13 +88,6 @@ internal abstract class ContextRouting
 internal sealed class ContextRequests : ContextRouting
 {
     /// <summary>
-    /// How long a touch must stay down for a long press. Ours: WinUI requests the context menu when the system's gesture
-    /// recogniser reports a hold (whose time is neither in its sources nor documented), and 500 ms after that on a draggable
-    /// or pannable element (<c>CONTEXT_REQUEST_ON_HOLD_DELAY_MSEC</c>, <c>ContextMenuProcessor.cpp</c> 21); 500 ms is that value.
-    /// </summary>
-    internal const long HoldTicks = 500 * TimeSpan.TicksPerMillisecond;
-
-    /// <summary>
     /// How far, in logical pixels, a held touch may move and still be a long press. Ours: WinUI leaves the hold to the
     /// system's gesture recogniser, whose tolerance is neither in its sources nor documented.
     /// </summary>
@@ -136,7 +129,7 @@ internal sealed class ContextRequests : ContextRouting
                 existing.SwallowRelease = false;
                 return true;
 
-            case PointerEventKind.Down when pointerEvent.Button == PointerButton.Primary && pointerEvent.PointerType == PointerType.Touch:
+            case PointerEventKind.Down when pointerEvent.Button == PointerButton.Primary && pointerEvent.PointerType != PointerType.Mouse:
                 HostState.Of(host).StartHold(pointerEvent.Position, pointerEvent.PointerId);
                 return false;
 
@@ -271,7 +264,10 @@ internal sealed class ContextRequests : ContextRouting
             Holding = true;
             HoldPointer = pointer;
             _holdStart = position;
-            host.Delays.WakeAt(this, host.Delays.After(TimeSpan.FromTicks(HoldTicks)));
+            // The system's long-press time. WinUI requests the context menu when the system's gesture recogniser reports a
+            // hold, and 500 ms after that on a draggable or pannable element (CONTEXT_REQUEST_ON_HOLD_DELAY_MSEC,
+            // ContextMenuProcessor.cpp 21): that is the default where the system reports none.
+            host.Delays.WakeAt(this, host.Delays.After(TimeSpan.FromTicks(host.SystemSettings.LongPressOrDefault * TimeSpan.TicksPerMillisecond)));
         }
 
         public void MoveHold(Point position)
