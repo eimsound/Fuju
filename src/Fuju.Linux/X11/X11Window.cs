@@ -357,15 +357,6 @@ internal sealed unsafe partial class X11Window : LinuxWindow
         }
     }
 
-    public void OnTouch(PointerEventKind kind, Point position, uint id, KeyModifiers modifiers) =>
-        ReportPointer(new PointerEvent(kind, position, kind is PointerEventKind.Down or PointerEventKind.Up ? PointerButton.Primary : PointerButton.None)
-        {
-            ClickCount = kind is PointerEventKind.Down or PointerEventKind.Up ? 1 : 0,
-            Modifiers = modifiers,
-            PointerType = PointerType.Touch,
-            PointerId = id,
-        });
-
     public void OnScroll(in ScrollEvent scrollEvent) => ReportScroll(scrollEvent);
 
     // ---- LinuxWindow ----

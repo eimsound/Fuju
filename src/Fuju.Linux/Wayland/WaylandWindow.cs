@@ -193,15 +193,6 @@ internal sealed unsafe partial class WaylandWindow : LinuxWindow
         ReportPointer(new PointerEvent(kind, position, button) { ClickCount = clickCount, Modifiers = modifiers });
     }
 
-    public void OnTouch(PointerEventKind kind, Point position, uint id, KeyModifiers modifiers) =>
-        ReportPointer(new PointerEvent(kind, position, kind is PointerEventKind.Down or PointerEventKind.Up ? PointerButton.Primary : PointerButton.None)
-        {
-            ClickCount = kind is PointerEventKind.Down or PointerEventKind.Up ? 1 : 0,
-            Modifiers = modifiers,
-            PointerType = PointerType.Touch,
-            PointerId = id,
-        });
-
     public void OnScroll(in ScrollEvent scrollEvent) => ReportScroll(scrollEvent);
 
     public void OnKeyPress(in KeyEvent keyEvent, uint keycode, uint keysym, XkbKeyboard keyboard) =>

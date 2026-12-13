@@ -1,4 +1,5 @@
 using Fuju.Graphics;
+using Fuju.Input;
 using Fuju.Linux.InputMethods;
 using Fuju.Linux.Xkb;
 using Fuju.Platform;
@@ -35,6 +36,8 @@ namespace Fuju.Linux.Platform;
 /// </remarks>
 internal abstract partial class LinuxWindow : IPlatformWindow, ITextSource
 {
+    private TapCounter _taps;
+
     private bool _frameRequested;
     private bool _throttled;
     private bool _closed;
@@ -344,6 +347,37 @@ internal abstract partial class LinuxWindow : IPlatformWindow, ITextSource
     }
 
     /// <summary>Reports a pointer event.</summary>
+    /// <summary>A finger on the window's content, from the display server (X11's touch events, Wayland's <c>wl_touch</c>).</summary>
+    public void OnTouch(PointerEventKind kind, Point position, uint id, KeyModifiers modifiers)
+    {
+        // Neither X11 nor Wayland counts taps: a double tap is counted as Android counts it, so that it double-clicks.
+        TimeSpan now = TimeSpan.FromTicks(Environment.TickCount64 * TimeSpan.TicksPerMillisecond);
+        int clickCount = 0;
+        switch (kind)
+        {
+            case PointerEventKind.Down:
+                clickCount = _taps.Press(now, position, PointerType.Touch, PointerButton.Primary);
+                break;
+            case PointerEventKind.Move:
+                _taps.Move(position);
+                break;
+            case PointerEventKind.Up:
+                clickCount = Math.Max(1, _taps.Release(now, PointerType.Touch, PointerButton.Primary));
+                break;
+            case PointerEventKind.Cancel:
+                _taps.Cancel();
+                break;
+        }
+
+        ReportPointer(new PointerEvent(kind, position, kind is PointerEventKind.Down or PointerEventKind.Up ? PointerButton.Primary : PointerButton.None)
+        {
+            ClickCount = clickCount,
+            Modifiers = modifiers,
+            PointerType = PointerType.Touch,
+            PointerId = id,
+        });
+    }
+
     protected void ReportPointer(in PointerEvent pointerEvent)
     {
         if (_closed || Platform.HasPendingError)
