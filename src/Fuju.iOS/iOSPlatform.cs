@@ -254,6 +254,10 @@ public sealed class iOSPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
     }
 
     /// <inheritdoc/>
+    /// <remarks>A dispatch source of the system's memory pressure, as on macOS (<see cref="MemoryPressure"/>).</remarks>
+    public void ObserveMemoryPressure(Action<bool>? warned) => MemoryPressure.Observe(warned);
+
+    /// <inheritdoc/>
     public void ObserveAppearance(Action? changed)
     {
         _appearanceChanged = changed;

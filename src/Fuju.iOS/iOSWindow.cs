@@ -63,6 +63,7 @@ internal sealed partial class iOSWindow : IPlatformWindow
     private TapCounter _taps;
     private PointerButton _pointerButton = PointerButton.Primary; // The button the indirect pointer pressed.
     private bool _focused;
+    private bool _occluded; // The window's scene is in the background, or the window has none yet.
     private bool _frameRequested;
     private bool _closed;
     private bool _disposed;
@@ -97,6 +98,7 @@ internal sealed partial class iOSWindow : IPlatformWindow
         _view.AttachWindow(this);
         ReadSafeArea(notify: false);
         _focused = _uiWindow?.IsKeyWindow ?? false;
+        _occluded = windowScene is null || IsBackground(windowScene.ActivationState);
     }
 
     /// <summary>The number in the user activity with which the window asked for its scene; zero before it asks.</summary>
@@ -140,7 +142,7 @@ internal sealed partial class iOSWindow : IPlatformWindow
         if (_closed)
             return;
         ShowInScene(sceneDelegate, windowScene);
-        OnSceneActiveChanged(windowScene.ActivationState == UISceneActivationState.ForegroundActive);
+        OnSceneStateChanged(windowScene.ActivationState);
         OnGeometryChanged();
         OnSafeAreaInsetsChanged();
         if (_frameRequested && _displayLink is { Paused: true })
@@ -216,6 +218,15 @@ internal sealed partial class iOSWindow : IPlatformWindow
 
     /// <inheritdoc/>
     public bool IsFocused => _focused;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// While the window's scene is in the background (<c>UISceneActivationStateBackground</c>, from
+    /// <c>sceneDidEnterBackground:</c> to <c>sceneWillEnterForeground:</c>), and while the window waits for a scene of
+    /// its own. A scene in the foreground and inactive (the control centre or the app switcher over it, another
+    /// application's scene focused beside it) is seen: the window keeps drawing and loses the focus.
+    /// </remarks>
+    public bool IsOccluded => _occluded;
 
     /// <inheritdoc/>
     public Edges SafeAreaInsets => _safeAreaInsets;
@@ -474,19 +485,34 @@ internal sealed partial class iOSWindow : IPlatformWindow
         OnSafeAreaInsetsChanged();
     }
 
-    internal void OnSceneActiveChanged(bool active)
+    private static bool IsBackground(UISceneActivationState state) =>
+        state is UISceneActivationState.Background or UISceneActivationState.Unattached;
+
+    /// <summary>
+    /// The window's scene moved between the background, the foreground and the foreground's focus: the window is
+    /// occluded in the background, where its display link stops, and focused while the scene is active.
+    /// </summary>
+    internal void OnSceneStateChanged(UISceneActivationState state)
     {
         if (_closed)
             return;
-        if (!active && _displayLink is not null)
+        bool occluded = IsBackground(state);
+        bool active = state == UISceneActivationState.ForegroundActive;
+        if (occluded && _displayLink is not null)
             _displayLink.Paused = true;
-        else if (active && _frameRequested && _displayLink is not null)
+        else if (!occluded && _frameRequested && _displayLink is not null)
             _displayLink.Paused = false;
 
         if (_focused != active)
         {
             _focused = active;
             _events.OnFocusChanged(active);
+        }
+
+        if (_occluded != occluded)
+        {
+            _occluded = occluded;
+            _events.OnOcclusionChanged(occluded);
         }
     }
 

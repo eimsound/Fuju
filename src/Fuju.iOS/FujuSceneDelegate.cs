@@ -35,17 +35,21 @@ public sealed class FujuSceneDelegate : UIResponder, IUIWindowSceneDelegate
     [Export("scene:openURLContexts:")]
     public void OpenUrlContexts(UIScene scene, NSSet<UIOpenUrlContext> urlContexts) => iOSPlatform.OpenUrlContexts(urlContexts);
 
-    /// <summary>Notifies the Fuju window when the scene becomes active.</summary>
+    /// <summary>The scene has the focus: its window is focused.</summary>
     [Export("sceneDidBecomeActive:")]
-    public void DidBecomeActive(UIScene scene) => FujuWindow?.OnSceneActiveChanged(true);
+    public void DidBecomeActive(UIScene scene) => FujuWindow?.OnSceneStateChanged(UISceneActivationState.ForegroundActive);
 
-    /// <summary>Notifies the Fuju window when the scene resigns active focus.</summary>
+    /// <summary>The scene loses the focus and stays in sight: its window loses the focus.</summary>
     [Export("sceneWillResignActive:")]
-    public void WillResignActive(UIScene scene) => FujuWindow?.OnSceneActiveChanged(false);
+    public void WillResignActive(UIScene scene) => FujuWindow?.OnSceneStateChanged(UISceneActivationState.ForegroundInactive);
 
-    /// <summary>Pauses rendering when the scene moves to the background.</summary>
+    /// <summary>The scene comes back from the background: its window can be seen again.</summary>
+    [Export("sceneWillEnterForeground:")]
+    public void WillEnterForeground(UIScene scene) => FujuWindow?.OnSceneStateChanged(UISceneActivationState.ForegroundInactive);
+
+    /// <summary>The scene went to the background: its window is occluded, and stops drawing.</summary>
     [Export("sceneDidEnterBackground:")]
-    public void DidEnterBackground(UIScene scene) => FujuWindow?.OnSceneActiveChanged(false);
+    public void DidEnterBackground(UIScene scene) => FujuWindow?.OnSceneStateChanged(UISceneActivationState.Background);
 
     /// <summary>Closes the Fuju window when the scene disconnects: the user closed it, or the system let it go.</summary>
     [Export("sceneDidDisconnect:")]
