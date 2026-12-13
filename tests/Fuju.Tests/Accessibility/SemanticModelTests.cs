@@ -150,6 +150,24 @@ public sealed class SemanticModelTests
     }
 
     [TestMethod]
+    public void AnItemTurnsWithItsNode()
+    {
+        // A chart turned a quarter about its centre: a point 10 by 40 at (20, 10) in it is 40 by 10, turned with it.
+        using var h = Harness.Open(() => Column(Row().Width(100).Height(50).Role(SemanticRole.Figure).AccessibleName("Chart")
+            .SemanticItems(new SeriesItems(new Signal<double[]>([3, 5, 2]))).Rotate(90)).Padding(60), 300, 300);
+        Activate(h);
+        Rect chart = Find(h, e => e.Role == SemanticRole.Figure).Bounds, point = Find(h, e => e.Name == "Q2").Bounds;
+        Assert.AreEqual(50, chart.Width, 0.5);
+        Assert.AreEqual(100, chart.Height, 0.5);
+        Assert.AreEqual(40, point.Width, 0.5);
+        Assert.AreEqual(10, point.Height, 0.5);
+        // Its centre, (25, 30) in the chart, is (-25, 5) from the chart's centre; a quarter turn takes that to (-5, -25).
+        float cx = chart.X + (chart.Width / 2), cy = chart.Y + (chart.Height / 2);
+        Assert.AreEqual(cx - 5, point.X + (point.Width / 2), 0.5);
+        Assert.AreEqual(cy - 25, point.Y + (point.Height / 2), 0.5);
+    }
+
+    [TestMethod]
     public void AnItemsActionsReachTheItemsAndFocusGoesToTheNodeAndTheFocusedItem()
     {
         var values = new Signal<double[]>([3, 5, 2]);
