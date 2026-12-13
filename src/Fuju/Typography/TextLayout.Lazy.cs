@@ -11,8 +11,9 @@ public sealed partial class TextLayout
     /// </summary>
     /// <remarks>
     /// Only an editor calls this, so the lazy code is reached only from here: an application with labels only keeps none
-    /// of it. Lazy layout has no line limit, and the width is that of the widest line shaped so far. A paragraph once
-    /// shaped stays shaped until it changes.
+    /// of it. Lazy layout has no line limit, and the width is that of the widest line shaped so far. The paragraphs in
+    /// the view range stay shaped, and <see cref="ShapedParagraphsKept"/> others, those asked for most recently; the rest
+    /// are released, so that scrolling through a long document holds a bounded memory, and shaped again when asked for.
     /// </remarks>
     public void UseLazyShaping()
     {
@@ -21,13 +22,37 @@ public sealed partial class TextLayout
         _lazy = new LazyParagraphs(this);
     }
 
+    /// <summary>
+    /// With lazy shaping (<see cref="UseLazyShaping"/>), how many paragraphs outside the view range stay shaped: those
+    /// asked for most recently, 512 by default. Beyond them, the least recently used are released (a paragraph's shaping
+    /// is a few kilobytes) and keep their heights, so that no paragraph moves; one asked for again is shaped again.
+    /// Fewer hold less memory; more spare shaping again the text scrolled back to, and a far paragraph asked for at each
+    /// frame (a caret's or a selection's end out of view).
+    /// </summary>
+    public int ShapedParagraphsKept
+    {
+        get => _shapedParagraphsKept;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            _shapedParagraphsKept = value;
+        }
+    }
+
+    private int _shapedParagraphsKept = 512;
+
     /// <summary>Whether a paragraph is shaped, without shaping it; for tests.</summary>
     internal bool IsShapedUnchecked(int paragraph) => _paragraphs[paragraph] is { IsShaped: true };
+
+    /// <summary>How many paragraphs have a layout, shaped or waiting to be shaped again; for tests.</summary>
+    internal int HeldParagraphsUnchecked => _lazy?.HeldCount ?? _count;
 
     /// <summary>What lazy layout does in place of the eager code; see <see cref="UseLazyShaping"/>.</summary>
     private abstract class LazyMode
     {
         public abstract double Height { get; }
+
+        public abstract int HeldCount { get; }
 
         public abstract double Top(int paragraph);
 
@@ -58,7 +83,30 @@ public sealed partial class TextLayout
         private double _shapedWidth;
         private long _shapedLength;
 
+        // The paragraphs that have a layout, in no order: what is released is chosen among them, by when each was last
+        // asked for, a count that every Ensure advances.
+        private readonly List<int> _held = [];
+        private long _clock;
+        private int _viewFirst, _viewLast; // the paragraphs the last Layout shaped for the view, which are not released
+        private bool _laying; // in Layout, where nothing holds a paragraph's layout, which can then be pooled
+        private readonly Stack<ParagraphLayout> _pool = new();
+        private long[] _ages = [];
+        private int[] _order = [];
+
+        /// <summary>
+        /// How many paragraphs past the limit are held before they are released, together: the held ones are sorted by age
+        /// once per that many paragraphs shaped, and a steady scroll shapes them again in the layouts it pooled.
+        /// </summary>
+        private int Slack => owner._shapedParagraphsKept / 8;
+
+        /// <summary>The longest paragraph whose layout is pooled: one that grew for a huge paragraph is let go.</summary>
+        private const int PooledCharacters = 4096;
+
         public override double Height => _synced ? _heights.Total : 0;
+
+        public override int HeldCount => _held.Count;
+
+        private int Limit => owner._shapedParagraphsKept + Math.Max(0, _viewLast - _viewFirst);
 
         public override double Top(int paragraph) => _synced ? _heights.Prefix(paragraph) : 0;
 
@@ -72,10 +120,70 @@ public sealed partial class TextLayout
 
         public override ParagraphLayout Ensure(int paragraph)
         {
-            ParagraphLayout layout = owner._paragraphs[paragraph] ??= new ParagraphLayout();
+            ParagraphLayout? layout = owner._paragraphs[paragraph];
+            if (layout is null)
+            {
+                layout = _pool.Count > 0 ? _pool.Pop() : new ParagraphLayout();
+                owner._paragraphs[paragraph] = layout;
+                _held.Add(paragraph);
+            }
+
+            layout.LastUsed = ++_clock;
             if (_textSystem is not null && (!layout.IsShaped || !layout.IsBroken))
                 ShapeOne(paragraph, layout);
+            if (!_laying && _held.Count > Limit + Slack)
+                Release(paragraph);
             return layout;
+        }
+
+        /// <summary>
+        /// Releases the least recently asked for of the held paragraphs outside the view (and other than
+        /// <paramref name="keep"/>) down to the limit. Their heights stay. In <see cref="Layout"/> their layouts are pooled
+        /// for the paragraphs shaped next; anywhere else a caller may still hold one, which is then left to it as it is.
+        /// </summary>
+        private void Release(int keep)
+        {
+            ParagraphLayout[] paragraphs = owner._paragraphs;
+            if (_ages.Length < _held.Count)
+            {
+                _ages = new long[_held.Count * 2];
+                _order = new int[_held.Count * 2];
+            }
+
+            int candidates = 0;
+            foreach (int p in _held)
+            {
+                if ((p < _viewFirst || p >= _viewLast) && p != keep)
+                {
+                    _ages[candidates] = paragraphs[p].LastUsed;
+                    _order[candidates++] = p;
+                }
+            }
+
+            int release = Math.Min(candidates, _held.Count - Limit);
+            if (release <= 0)
+                return;
+            Array.Sort(_ages, _order, 0, candidates);
+            for (int i = 0; i < release; i++)
+            {
+                int p = _order[i];
+                ParagraphLayout layout = paragraphs[p];
+                paragraphs[p] = null!;
+                if (_laying && _pool.Count < (2 * Slack) + 16 && layout.CharacterCapacity <= PooledCharacters)
+                {
+                    layout.Invalidate();
+                    _pool.Push(layout);
+                }
+            }
+
+            int kept = 0;
+            for (int i = 0; i < _held.Count; i++)
+            {
+                if (paragraphs[_held[i]] is not null)
+                    _held[kept++] = _held[i];
+            }
+
+            _held.RemoveRange(kept, _held.Count - kept);
         }
 
         private void ShapeOne(int p, ParagraphLayout layout)
@@ -126,6 +234,19 @@ public sealed partial class TextLayout
             }
 
             int delta = inserted - removed;
+            int keptEnd = index + Math.Min(removed, inserted);
+            int held = 0;
+            for (int i = 0; i < _held.Count; i++)
+            {
+                int p = _held[i];
+                if (p < keptEnd)
+                    _held[held++] = p;
+                else if (p >= index + removed)
+                    _held[held++] = p + delta;
+                // else its layout is dropped with the paragraph
+            }
+
+            _held.RemoveRange(held, _held.Count - held);
             if (paragraphs.Length < count + delta)
                 Array.Resize(ref owner._paragraphs, Math.Max(count + delta, paragraphs.Length * 2));
             paragraphs = owner._paragraphs;
@@ -134,7 +255,7 @@ public sealed partial class TextLayout
                 Array.Clear(paragraphs, count + delta, -delta);
             for (int i = index; i < index + inserted; i++)
             {
-                if (i < index + Math.Min(removed, inserted) && paragraphs[i] is { } kept)
+                if (i < keptEnd && paragraphs[i] is { } kept)
                     kept.Invalidate();
                 else
                     paragraphs[i] = null!;
@@ -150,16 +271,16 @@ public sealed partial class TextLayout
         public override void InvalidateAll()
         {
             ParagraphLayout[] paragraphs = owner._paragraphs;
-            for (int i = 0; i < owner._count; i++)
-                paragraphs[i]?.Invalidate();
+            foreach (int p in _held)
+                paragraphs[p].Invalidate();
             _synced = _synced && owner._count == owner._source.ParagraphCount;
         }
 
         public override void InvalidateLines()
         {
             ParagraphLayout[] paragraphs = owner._paragraphs;
-            for (int i = 0; i < owner._count; i++)
-                paragraphs[i]?.InvalidateLines();
+            foreach (int p in _held)
+                paragraphs[p].InvalidateLines();
         }
 
         public override bool Layout(ITextSystem textSystem, in TextLayoutParams parameters)
@@ -177,9 +298,23 @@ public sealed partial class TextLayout
                 Sync(count);
 
             // The paragraphs in view, from the first downwards; each one shaped moves the ones after it to their place.
-            int p = AtY(_viewTop);
-            for (; p < count && _heights.Prefix(p) < _viewBottom; p++)
-                Ensure(p);
+            _laying = true;
+            try
+            {
+                int first = AtY(_viewTop);
+                int p = first;
+                for (; p < count && _heights.Prefix(p) < _viewBottom; p++)
+                    Ensure(p);
+                _viewFirst = first;
+                _viewLast = p;
+                if (_held.Count > Limit + Slack)
+                    Release(-1);
+            }
+            finally
+            {
+                _laying = false;
+            }
+
             owner._truncated = false;
             return true;
         }
@@ -191,6 +326,8 @@ public sealed partial class TextLayout
                 owner._paragraphs = new ParagraphLayout[Math.Max(1, count)];
             else
                 Array.Clear(owner._paragraphs);
+            _held.Clear();
+            _viewFirst = _viewLast = 0;
             owner._count = owner._laidOut = owner._lineCount = count;
             owner._width = 0;
             owner._tops = new float[1];

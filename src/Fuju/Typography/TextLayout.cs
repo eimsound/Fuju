@@ -137,7 +137,11 @@ public sealed partial class TextLayout
     /// </summary>
     public TextAlignment Alignment { get; set; }
 
-    /// <summary>A paragraph's layout; with lazy shaping (<see cref="UseLazyShaping"/>) it is shaped now if it is not yet.</summary>
+    /// <summary>
+    /// A paragraph's layout; with lazy shaping (<see cref="UseLazyShaping"/>) it is shaped now if it is not yet. A lazy
+    /// layout's paragraph is read until the next <see cref="Layout(ITextSystem, in TextLayoutOptions)"/>, which may
+    /// release it (<see cref="ShapedParagraphsKept"/>) and lay out another paragraph in the same object.
+    /// </summary>
     /// <param name="index">The paragraph, from 0 to <see cref="ParagraphCount"/> - 1.</param>
     public ParagraphLayout Paragraph(int index) => _lazy is null ? _paragraphs[index] : _lazy.Ensure(index);
 

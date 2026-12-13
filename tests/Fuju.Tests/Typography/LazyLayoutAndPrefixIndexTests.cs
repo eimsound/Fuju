@@ -1,3 +1,5 @@
+using System.Globalization;
+using Fuju.Testing;
 using Fuju.Tests.Fakes;
 using Fuju.Typography;
 
@@ -103,7 +105,9 @@ public sealed class LazyLayoutAndPrefixIndexTests
     }
 
     [TestMethod]
-    public void LazyShapingMatchesEagerLayoutAcrossEditsAndWidthChanges()
+    [DataRow(512)]
+    [DataRow(0)]
+    public void LazyShapingMatchesEagerLayoutAcrossEditsAndWidthChanges(int kept)
     {
         var textSystem = new TestTextSystem();
         var eagerSource = new StringTextSource();
@@ -115,6 +119,7 @@ public sealed class LazyLayoutAndPrefixIndexTests
         var eager = new TextLayout(eagerSource);
         var lazy = new TextLayout(lazySource);
         lazy.UseLazyShaping();
+        lazy.ShapedParagraphsKept = kept;
 
         TextLayoutParams Params(float width) => new()
         {
@@ -146,6 +151,11 @@ public sealed class LazyLayoutAndPrefixIndexTests
         for (int p = 0; p < lazySource.ParagraphCount; p++)
             Assert.AreEqual(eager.ParagraphTop(p), lazy.ParagraphTop(p), 0.01);
 
+        // Kept none, a layout releases those out of view, which keep their heights, and are shaped again when asked for.
+        lazy.Layout(textSystem, Params(160));
+        Assert.AreEqual(kept == 0, !lazy.IsShapedUnchecked(11));
+        AssertSame();
+
         // Replace middle paragraphs (split + insert) on both sources cleanly.
         const string replacement = "Replaced A\nInserted B\nInserted C\n";
         int start = eagerSource.ParagraphStart(3);
@@ -167,5 +177,110 @@ public sealed class LazyLayoutAndPrefixIndexTests
         Assert.AreEqual(eager.TotalHeight, lazy.TotalHeight, 0.01);
         for (int p = 0; p < lazySource.ParagraphCount; p++)
             Assert.AreEqual(eager.ParagraphTop(p), lazy.ParagraphTop(p), 0.01);
+
+        // Edits around released paragraphs, then a view of the first lines only.
+        lazy.SetViewRange(0, 40);
+        lazy.Layout(textSystem, Params(100));
+        string insertion = "New one\nNew two that wraps around the narrow width\n";
+        foreach (StringTextSource source in new[] { eagerSource, lazySource })
+            insertion.AsSpan().CopyTo(source.BeginReplace(source.ParagraphStart(9), 0, insertion.Length));
+        ParagraphEdit edit = eagerSource.EndReplace();
+        eager.ReplaceParagraphs(edit.First, edit.Removed, edit.Inserted);
+        edit = lazySource.EndReplace();
+        lazy.ReplaceParagraphs(edit.First, edit.Removed, edit.Inserted);
+        foreach (StringTextSource source in new[] { eagerSource, lazySource })
+            source.BeginReplace(source.ParagraphStart(1), source.ParagraphStart(3) - source.ParagraphStart(1), 0);
+        edit = eagerSource.EndReplace();
+        eager.ReplaceParagraphs(edit.First, edit.Removed, edit.Inserted);
+        edit = lazySource.EndReplace();
+        lazy.ReplaceParagraphs(edit.First, edit.Removed, edit.Inserted);
+        eager.Layout(textSystem, Params(100));
+        lazy.Layout(textSystem, Params(100));
+        for (int p = 0; p < lazySource.ParagraphCount; p++)
+            _ = lazy.Paragraph(p);
+        lazy.Layout(textSystem, Params(100));
+        AssertSame();
+
+        // Everything that reads a released paragraph shapes it again: the caret, hit-testing, ranges, line movement.
+        void AssertSame()
+        {
+            Assert.AreEqual(eager.TotalHeight, lazy.TotalHeight, 0.01);
+            for (int p = 0; p < lazySource.ParagraphCount; p++)
+                Assert.AreEqual(eager.ParagraphTop(p), lazy.ParagraphTop(p), 0.01, "top of " + p);
+            int last = lazySource.ParagraphCount - 1;
+            int end = lazySource.ParagraphStart(last) + lazySource.ParagraphText(last).Length;
+            for (int i = 0; i <= end; i += 7)
+            {
+                var position = new TextPosition(i);
+                Assert.AreEqual(eager.CaretRect(position), lazy.CaretRect(position), "caret at " + i);
+                Assert.AreEqual(eager.TryMoveToLine(position, 30, true, out TextPosition down), lazy.TryMoveToLine(position, 30, true, out TextPosition lazyDown));
+                Assert.AreEqual(down, lazyDown, "down from " + i);
+                Rect caret = eager.CaretRect(position);
+                Assert.AreEqual(eager.HitTest(new Point(caret.X + 3, caret.Y + 2)), lazy.HitTest(new Point(caret.X + 3, caret.Y + 2)), "hit near " + i);
+            }
+
+            Span<Rect> eagerRects = stackalloc Rect[64], lazyRects = stackalloc Rect[64];
+            int count = eager.GetRangeRects(3, end - 3, eagerRects);
+            Assert.AreEqual(count, lazy.GetRangeRects(3, end - 3, lazyRects));
+            Assert.IsTrue(eagerRects[..count].SequenceEqual(lazyRects[..count]), "range rectangles");
+        }
+    }
+
+    [TestMethod]
+    public void ScrollingALongDocumentHoldsTheViewAndTheParagraphsKeptAndAllocatesNothingOnceWarm()
+    {
+        var textSystem = new TestTextSystem();
+        var source = new StringTextSource();
+        source.SetText(string.Join('\n', Enumerable.Range(0, 20_000).Select(i => $"line {i,6} of a document scrolled from top to bottom")));
+        var layout = new TextLayout(source);
+        layout.UseLazyShaping();
+        layout.ShapedParagraphsKept = 100;
+        var parameters = new TextLayoutParams
+        {
+            Direction = TextDirection.Auto,
+            DefaultFont = new FontId(1),
+            DefaultSize = 14,
+            Lines = new LineOptions { MaxWidth = 2000, Wrapping = TextWrapping.Wrap, Breaker = UnicodeTextBreaker.Instance, LineHeight = float.NaN, TabWidth = float.NaN },
+        };
+        layout.SetViewRange(0, 300);
+        layout.Layout(textSystem, parameters);
+        int inView = layout.HeldParagraphsUnchecked;
+        Assert.IsTrue(inView is > 5 and < 100, inView.ToString(CultureInfo.InvariantCulture));
+
+        // Every paragraph asked for, as a scan between two layouts: those held stay bounded all along.
+        int most = 0;
+        for (int p = 0; p < source.ParagraphCount; p++)
+        {
+            _ = layout.Paragraph(p);
+            most = Math.Max(most, layout.HeldParagraphsUnchecked);
+        }
+
+        Assert.IsLessThanOrEqualTo(inView + 100 + (100 / 8) + 1, most);
+        double[] tops = [.. Enumerable.Range(0, source.ParagraphCount + 1).Select(layout.ParagraphTop)];
+        layout.Layout(textSystem, parameters);
+        Assert.IsLessThanOrEqualTo(inView + 100 + (100 / 8), layout.HeldParagraphsUnchecked);
+        Assert.IsFalse(layout.IsShapedUnchecked(10_000), "released");
+        Assert.AreEqual(tops[10_000], layout.ParagraphTop(10_000), "a released paragraph keeps its height");
+        Assert.AreEqual(tops[^1], layout.TotalHeight);
+        Assert.AreEqual("line  10000 of a document scrolled from top to bottom".Length, layout.Paragraph(10_000).Lines[0].End, "shaped again");
+
+        // Scrolling down a screen at a time through paragraphs released before: the layouts released are shaped again.
+        double y = 0;
+        void Scroll(int screens)
+        {
+            for (int i = 0; i < screens; i++)
+            {
+                y += 300;
+                layout.SetViewRange(y, y + 300);
+                layout.Layout(textSystem, parameters);
+                for (int p = layout.ParagraphAtY(y); p < source.ParagraphCount && layout.ParagraphTop(p) < y + 300; p++)
+                    _ = layout.Paragraph(p).LineCount; // as painting reads them
+            }
+        }
+
+        Scroll(20);
+        Allocations.AssertNone(4, _ => Scroll(10), "scrolling through paragraphs shaped again");
+        Assert.IsLessThanOrEqualTo(inView + 100 + (100 / 8) + 1, layout.HeldParagraphsUnchecked);
+        Assert.AreEqual(tops[^1], layout.TotalHeight);
     }
 }

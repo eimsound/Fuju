@@ -198,6 +198,12 @@ public sealed partial class ParagraphLayout
     /// <summary>Whether lines are laid out for the current shaping.</summary>
     internal bool IsBroken => _broken;
 
+    /// <summary>When a lazy <see cref="TextLayout"/> last handed the paragraph out, which keeps the most recent shaped.</summary>
+    internal long LastUsed;
+
+    /// <summary>How many characters the paragraph's buffers hold without growing.</summary>
+    internal int CharacterCapacity => _advances.Length;
+
     /// <summary>Whether <see cref="Break"/> stopped before the end of the text (a line limit) or cut a line with an ellipsis.</summary>
     public bool IsTruncated => _truncated;
 

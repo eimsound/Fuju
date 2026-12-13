@@ -127,7 +127,8 @@ queries in whole-text indices.
   order (level, style, font, size, x, width) and each run's `ShapedGlyph`s. `ParagraphTop`, `TotalHeight` and every
   query's `originY` are doubles, as a document of a million lines is taller than a float places to the pixel.
   `UseLazyShaping` shapes only the paragraphs in the view range (`SetViewRange`) and those asked for, and counts the
-  rest at an estimated height.
+  rest at an estimated height; it keeps `ShapedParagraphsKept` paragraphs out of view shaped, the most recently asked
+  for, and releases the others, which keep their heights and are shaped again when asked for.
 - **Positions.** A `TextPosition` is an index and a `TextAffinity`: at a wrap, one index is the end of a line
   (`Upstream`) and the start of the next (`Downstream`), as `NSTextSelection` and Flutter's `TextPosition` carry it.
   `CaretRect`, `HitTest` (which returns caret stops, grapheme boundaries) and `GetRangeRects` (a selection's

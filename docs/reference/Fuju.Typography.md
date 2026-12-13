@@ -639,10 +639,11 @@ A text of one or more paragraphs laid out, as the core's text nodes and text box
 - `float Width { get; }`: The width of the widest line, without trailing white space.
 - `int LineCount { get; }`: The number of lines laid out; with lazy shaping, those of the paragraphs shaped.
 - `int ParagraphCount { get; }`: The number of paragraphs laid out: fewer than the source's when a line limit cut the text short.
+- `int ShapedParagraphsKept { get; set; }`: With lazy shaping (`TextLayout.UseLazyShaping`), how many paragraphs outside the view range stay shaped: those asked for most recently, 512 by default. Beyond them, the least recently used are released (a paragraph's shaping is a few kilobytes) and keep their heights, so that no paragraph moves; one asked for again is shaped again. Fewer hold less memory; more spare shaping again the text scrolled back to, and a far paragraph asked for at each frame (a caret's or a selection's end out of view).
 
 **Methods**
 
-- `ParagraphLayout Paragraph(int index)`: A paragraph's layout; with lazy shaping (`TextLayout.UseLazyShaping`) it is shaped now if it is not yet.
+- `ParagraphLayout Paragraph(int index)`: A paragraph's layout; with lazy shaping (`TextLayout.UseLazyShaping`) it is shaped now if it is not yet. A lazy layout's paragraph is read until the next `TextLayout.Layout`, which may release it (`TextLayout.ShapedParagraphsKept`) and lay out another paragraph in the same object.
 - `Rect CaretRect(TextPosition position, double originY = 0)`: The caret at a position: its x, and its line's top and height, in layout coordinates; zero wide. At a wrap, an upstream position's caret is at the end of the earlier line.
 - `TextPosition HitTest(Point point, double originY = 0)`: The caret position nearest to a point: a grapheme boundary on the line the point's y is in (the first or last line above or below the text), upstream where it is a wrapped line's end.
 - `TextPosition LineEnd(TextPosition position)`: The logical end of the line a position is on, as `End` moves on Windows: before the paragraph's separator on its last line, before the line break that ends a line inside the paragraph (`LayoutLine.EndsWithLineBreak`), and on a wrapped line after its trailing white space, upstream, so that the caret shows at the end of that line and not at the start of the next.

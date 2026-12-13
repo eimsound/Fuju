@@ -639,7 +639,14 @@ for texts too large to rebuild as a string on every keystroke.
   repeats until lines shaped above it stop moving it (`TheCaretRevealedInAWrappedLazyDocumentIsInView`). The lazy
   code is reached through the abstract `LazyMode`, created only by the editor. The width is that of the widest line
   shaped so far, and for wrapping text the total height and the scroll bar's proportions are estimates until lines
-  are shaped.
+  are shaped. Besides the view's, `ShapedParagraphsKept` paragraphs (512 by default), those asked for most recently,
+  stay shaped; past them by an eighth more, the least recently used are released together and keep their measured
+  heights, so that scrolling through a long document holds a bounded memory and no top moves. Released in `Layout`,
+  where nothing holds a paragraph's layout, a layout goes to a small pool that the next paragraphs shaped are laid out
+  in, so that a steady scroll allocates nothing (`ScrollingALongDocumentHoldsTheViewAndTheParagraphsKeptAndAllocatesNothingOnceWarm`);
+  released anywhere else (a scan asking for every paragraph), it is left to whoever may still hold it. Whatever reads
+  a released paragraph, through `Paragraph`, shapes it again (`LazyShapingMatchesEagerLayoutAcrossEditsAndWidthChanges`
+  with none kept).
 - With a screen reader attached, the accessible text covers only the lines of the chunks in view.
 
 ### Keys

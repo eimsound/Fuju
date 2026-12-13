@@ -564,7 +564,9 @@ public sealed class LogView : Scroller
 - **What it tells the base.** `SetMetrics` records the offset, the viewport and the content's size for the bars, the
   accessibility tree and `ScrollOffset`, as floats; `LayoutBars` lays the bars out in every layout.
 - **The text.** `UseLazyShaping` and `SetViewRange` shape only the paragraphs in view; the others count at an estimated
-  height until they are shown. Paragraph tops, `TotalHeight` and every query's `originY` are doubles, and painting
+  height until they are shown. Paragraphs scrolled away are released again past `ShapedParagraphsKept` (512 by
+  default), so that memory stays bounded however far the user scrolls; a paragraph's layout from `Paragraph` is read
+  before the next `Layout`. Paragraph tops, `TotalHeight` and every query's `originY` are doubles, and painting
   takes the view's top as `originY`, so that what is drawn is placed to the pixel wherever the view is.
 - **Selecting past the edge.** A drag that selects goes on scrolling while it is held above or below the view, the
   faster the further beyond, as text views do. `EdgeScroller` does it: `Track` takes each position of the drag and
