@@ -81,4 +81,114 @@ public sealed class TransformTests
         }, "painted under a turn");
     }
 
+    // A turn about (64, 0) by a quarter: (70, 20, 10, 10), outside a 64 × 64 window, is drawn at (34, 6, 10, 10) in it.
+    private static readonly AffineTransform QuarterAboutTopRight = AffineTransform.CreateRotationDegrees(90, new Point(64, 0));
+
+    [TestMethod]
+    public void WhatIsPaintedAfterATurnInOneNodeIsOrderedWhereTheTurnDrawsIt()
+    {
+        // A line, then under the turn a quad whose upright box lies far from the line but that the turn draws over it: the
+        // quad is painted later and covers the line, although lines are drawn after quads where nothing overlaps.
+        Assert.AreEqual(new Rect(34, 6, 10, 10), QuarterAboutTopRight.MapBounds(new Rect(70, 20, 10, 10)));
+        var canvas = new Canvas(Size, Size, ctx =>
+        {
+            ctx.DrawUnderline(30, 9, 20, 4, Color.Rgb(0, 0, 255));
+            PaintContext.TransformState saved = ctx.PushTransform(QuarterAboutTopRight);
+            ctx.FillRect(new Rect(70, 20, 10, 10), Color.Rgb(255, 0, 0));
+            ctx.PopTransform(saved);
+        });
+        using var ui = Harness.Open(() => canvas, Size, Size);
+        AssertPixel(ui.Scene, 39, 11, Color.Rgb(255, 0, 0), "the quad over the line");
+        AssertPixel(ui.Scene, 32, 11, Color.Rgb(0, 0, 255), "the line beside the quad");
+    }
+
+    [TestMethod]
+    public void WhatATurnBringsIntoAClipFromOutsideItIsDrawn()
+    {
+        // Upright, the quad lies outside the clipping viewport; turned, inside it.
+        var canvas = new Canvas(Size, Size, ctx =>
+        {
+            PaintContext.TransformState saved = ctx.PushTransform(QuarterAboutTopRight);
+            ctx.FillRect(new Rect(70, 20, 10, 10), Color.Rgb(255, 0, 0));
+            ctx.PopTransform(saved);
+        });
+        using var ui = Harness.Open(() => Stack(canvas).Clip().Width(Size).Height(Size), Size, Size);
+        AssertPixel(ui.Scene, 39, 11, Color.Rgb(255, 0, 0), "the turned quad");
+    }
+
+    [TestMethod]
+    public void EveryChildUnderATurnAndEveryTurnPushedBeforeThemIsPlacedThroughAll()
+    {
+        // Two children under one turn, each outside the clipping viewport upright and inside it turned.
+        var one = new TurnHost([QuarterAboutTopRight], (new Point(70, 20), Color.Rgb(255, 0, 0)), (new Point(70, 40), Color.Rgb(0, 160, 0)));
+        using (var ui = Harness.Open(() => Stack(one).Clip().Width(Size).Height(Size), Size, Size))
+        {
+            AssertPixel(ui.Scene, 39, 11, Color.Rgb(255, 0, 0), "the first child");
+            AssertPixel(ui.Scene, 19, 11, Color.Rgb(0, 160, 0), "the second child");
+        }
+
+        // Two turns pushed one inside the other before the children: a half turn about the first child's centre, inside
+        // the quarter turn. The second child is drawn at (54, 6, 10, 10), through both.
+        AffineTransform half = AffineTransform.CreateRotationDegrees(180, new Point(75, 25));
+        Assert.AreEqual(new Rect(54, 6, 10, 10), (half * QuarterAboutTopRight).MapBounds(new Rect(70, 40, 10, 10)));
+        var two = new TurnHost([QuarterAboutTopRight, half], (new Point(70, 20), Color.Rgb(255, 0, 0)), (new Point(70, 40), Color.Rgb(0, 160, 0)));
+        using (var ui = Harness.Open(() => Stack(two).Clip().Width(Size).Height(Size), Size, Size))
+        {
+            AssertPixel(ui.Scene, 39, 11, Color.Rgb(255, 0, 0), "the first child, through both turns");
+            AssertPixel(ui.Scene, 59, 11, Color.Rgb(0, 160, 0), "the second child, through both turns");
+        }
+    }
+
+    private static void AssertPixel(Scene scene, int x, int y, Color expected, string what)
+    {
+        using var software = new SoftwareRenderer();
+        byte[] pixels = TransformChecks.Render(software, scene, Color.Black);
+        int i = (y * Size + x) * 4;
+        var actual = Color.Rgb(pixels[i], pixels[i + 1], pixels[i + 2]);
+        Assert.AreEqual(expected, actual, $"{what} at ({x}, {y})");
+    }
+
+    /// <summary>A layout that places squares where it is told and paints them through transforms it pushes around them.</summary>
+    private sealed class TurnHost : Fuju.Layout
+    {
+        private readonly AffineTransform[] _turns;
+        private readonly Point[] _at;
+
+        public TurnHost(AffineTransform[] turns, params (Point At, Color Color)[] squares)
+        {
+            _turns = turns;
+            _at = squares.Select(s => s.At).ToArray();
+            foreach ((Point _, Color color) in squares)
+                AddChild(new Square(color));
+        }
+
+        protected override Size Arrange(LayoutChildren children, Constraints constraints)
+        {
+            for (int i = 0; i < children.Count; i++)
+            {
+                children[i].Measure(new Constraints(0, 10, 0, 10));
+                children[i].Place(_at[i].X, _at[i].Y);
+            }
+
+            return new Size(TransformTests.Size, TransformTests.Size);
+        }
+
+        protected internal override void PaintChildren(PaintContext context)
+        {
+            var saved = new PaintContext.TransformState[_turns.Length];
+            for (int i = 0; i < _turns.Length; i++)
+                saved[i] = context.PushTransform(_turns[i]);
+            base.PaintChildren(context);
+            for (int i = _turns.Length - 1; i >= 0; i--)
+                context.PopTransform(saved[i]);
+        }
+    }
+
+    private sealed class Square(Color color) : Node
+    {
+        protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding) =>
+            constraints.Constrain(new Size(10, 10));
+
+        protected override void PaintContent(PaintContext context) => context.FillRect(new Rect(0, 0, 10, 10), color);
+    }
 }

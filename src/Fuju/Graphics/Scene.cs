@@ -130,6 +130,10 @@ public sealed partial class Scene
         // culled and summed up in its own coordinates, and its summary is mapped when it ends.
         public DrawTransform Rel;
 
+        // How what is painted now maps to the space's coordinates: the transforms pushed in the space and still open. What
+        // is placed is placed where they draw it, and a space begun in it takes them as its Rel.
+        public DrawTransform Placing;
+
 
         // A node space's summary for the space around it: its entries (at most SummarySize, kept in
         // _entryScratch at Depth * SummarySize).
@@ -304,7 +308,8 @@ public sealed partial class Scene
     private int _clipRecordCount;
     private TransformRecord[] _transformRecords = [];
     private int _transformRecordCount;
-    private DrawTransform _pendingTransform = DrawTransform.Identity;
+    private DrawTransform[] _placingStack = new DrawTransform[4];
+    private int _placingDepth;
     private SummaryEntry[] _mappedEntries = new SummaryEntry[SummarySize];
 
     private uint[] _ops = new uint[256];
@@ -463,7 +468,7 @@ public sealed partial class Scene
         _opCount = 0;
         _clipRecordCount = 0;
         _transformRecordCount = 0;
-        _pendingTransform = DrawTransform.Identity;
+        _placingDepth = 0;
         _clips[0] = Unclipped;
         _clipCount = 1;
         _layers[0] = new LayerRecord { Composite = -1 };
@@ -1013,11 +1018,11 @@ public sealed partial class Scene
             Materialize(_spaceDepth);
         if (CanDissolve(inner))
         {
-            Dissolve(inner, content);
+            Dissolve(inner, Placed(space, content));
             return;
         }
 
-        Rect box = CompositeOrderBox(_layers[(int)_currentLayer].Options, content);
+        Rect box = Placed(space, CompositeOrderBox(_layers[(int)_currentLayer].Options, content));
         uint order = box.IsEmpty ? 1 : PlaceAt(_spaceDepth, box, LayerRank);
         AddItem(_spaceDepth, box, order, LayerRank, Key(order, LayerRank));
         CloseLayer(order, content, space.Id);
@@ -1602,7 +1607,8 @@ public sealed partial class Scene
 
         if (space.DeferFrom >= 0)
         {
-            // Placed later, if at all (Materialize): a range nothing of which can be seen is taken out unplaced.
+            // Placed later, if at all (Materialize): a range nothing of which can be seen is taken out unplaced. A space
+            // with a transform open does not defer (PushTransform).
             order = 0;
             space.DeferEnd = _opCount + 1; // The operation Add records next.
             if (!bounds.IsEmpty)
@@ -1610,12 +1616,17 @@ public sealed partial class Scene
         }
         else
         {
-            order = bounds.IsEmpty ? 1 : PlaceAt(_spaceDepth, bounds, rank);
-            AddItem(_spaceDepth, bounds, order, rank, Key(order, rank));
+            Rect placed = Placed(space, bounds);
+            order = placed.IsEmpty ? 1 : PlaceAt(_spaceDepth, placed, rank);
+            AddItem(_spaceDepth, placed, order, rank, Key(order, rank));
         }
 
         return IsVisibleAdding(bounds, clip);
     }
+
+    /// <summary>Where a rectangle painted now lies in the coordinates of a node space: mapped by the transforms open in it.</summary>
+    private static Rect Placed(in Space space, in Rect bounds) =>
+        space.Placing.IsIdentity || bounds.IsEmpty ? bounds : space.Placing.Map(bounds);
 
     /// <summary>
     /// Whether a primitive's bounds share area with its clip, as <see cref="IsVisible"/> says; if they do, the open layer's
@@ -1906,6 +1917,7 @@ public sealed partial class Scene
         Flat = flat,
         Replayed = replayed,
         Rel = DrawTransform.Identity,
+        Placing = DrawTransform.Identity,
         LowRank = 7,
         DeferFrom = -1,
     };
@@ -1947,6 +1959,7 @@ public sealed partial class Scene
     internal void BeginSpace(bool replayed)
     {
         int parent = CurrentSpaceId;
+        DrawTransform rel = _spaces[_spaceDepth].Placing;
         ref Space space = ref PushSpace();
         if (!replayed)
             _marks[_spaceDepth] = new Mark(this);
@@ -1960,8 +1973,7 @@ public sealed partial class Scene
         _spaceParent[id] = parent;
         _spaceOffset[id] = 0;
         space = NewSpace(id, flat: false, replayed);
-        space.Rel = _pendingTransform;
-        _pendingTransform = DrawTransform.Identity;
+        space.Rel = rel;
         space.LayerPushes = _layerPushes;
         if (!replayed)
         {
@@ -2385,21 +2397,28 @@ public sealed partial class Scene
     }
 
     /// <summary>
-    /// Maps what the next node space holds, by the record's <see cref="TransformRecord.Relative"/>, from its coordinates to
-    /// those of the space around it: that space orders and culls it where it is drawn. The clip entries of what the space
-    /// holds carry the transform to the target (the caller's); this only places the space. Ended by
-    /// <see cref="PopTransform"/>, after the space ends.
+    /// Maps what is painted from now on, by the record's <see cref="TransformRecord.Relative"/>, to the coordinates painted
+    /// in before: the open space places it where it is drawn, and a node space begun before <see cref="PopTransform"/>
+    /// holds it in its own coordinates and is placed through the map when it ends. The clip entries of what is painted carry
+    /// the transform to the target (the caller's); this only orders and culls.
     /// </summary>
     internal void PushTransform(in TransformRecord record)
     {
-        _pendingTransform = record.Relative;
+        ref Space space = ref _spaces[_spaceDepth];
+        if (!space.Flat && space.DeferFrom >= 0)
+            Materialize(_spaceDepth); // What waits is placed as painted; what follows is placed mapped, as it is added.
+        if (_placingDepth == _placingStack.Length)
+            Array.Resize(ref _placingStack, _placingDepth * 2);
+        _placingStack[_placingDepth++] = space.Placing;
+        space.Placing = space.Placing.After(record.Relative);
         Record(OpTransformPush, Append(ref _transformRecords, ref _transformRecordCount, record), 0);
     }
 
     /// <summary>Ends what <see cref="PushTransform"/> started.</summary>
     internal void PopTransform()
     {
-        _pendingTransform = DrawTransform.Identity;
+        if (_placingDepth > 0)
+            _spaces[_spaceDepth].Placing = _placingStack[--_placingDepth];
         Record(OpTransformPop, 0, 0);
     }
 
