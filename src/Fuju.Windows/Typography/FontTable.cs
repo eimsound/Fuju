@@ -64,6 +64,9 @@ internal sealed unsafe class FontTable : IDisposable
     private int _faceCount;
     private readonly Dictionary<FontDescriptor, FontId> _resolved = [];
     private readonly Dictionary<RunFaceKey, FontId> _runFaces = [];
+
+    /// <summary>The application's faces, read when they were added, whose named instances a style name can choose.</summary>
+    private FontFaceInfo[] _appFaces = [];
     private bool _disposed;
 
     /// <param name="factory">The factory (borrowed; must outlive the table).</param>
@@ -124,14 +127,24 @@ internal sealed unsafe class FontTable : IDisposable
 
     /// <summary>
     /// Gives equivalent descriptors one form: an empty family is the system font, a weight of zero or less is
-    /// regular, and weights are clamped to DirectWrite's 1 to 999.
+    /// regular, weights are clamped to DirectWrite's 1 to 999, and a style name is kept only with a family.
     /// </summary>
-    internal static FontDescriptor Normalize(in FontDescriptor descriptor) => new(
-        string.IsNullOrEmpty(descriptor.Family) ? null : descriptor.Family,
-        descriptor.Weight <= 0 ? 400 : Math.Min(descriptor.Weight, 999),
-        descriptor.Italic,
-        descriptor.Variations,
-        descriptor.OpticalSizing);
+    internal static FontDescriptor Normalize(in FontDescriptor descriptor)
+    {
+        string? family = string.IsNullOrEmpty(descriptor.Family) ? null : descriptor.Family;
+        return new FontDescriptor(
+            family,
+            descriptor.Weight <= 0 ? 400 : Math.Min(descriptor.Weight, 999),
+            descriptor.Italic,
+            descriptor.Variations,
+            descriptor.OpticalSizing)
+        {
+            StyleName = family == null || string.IsNullOrWhiteSpace(descriptor.StyleName) ? null : descriptor.StyleName,
+        };
+    }
+
+    /// <summary>Records the faces of a font file the application added.</summary>
+    public void AddAppFaces(FontFaceInfo[] faces) => _appFaces = [.. _appFaces, .. faces];
 
     /// <summary>The face behind an id. Throws for ids this table did not produce.</summary>
     public ref Face FaceAt(FontId id)
@@ -343,7 +356,11 @@ internal sealed unsafe class FontTable : IDisposable
             family = _systemFamily;
         }
 
+        int weight = descriptor.Weight;
         int style = descriptor.Italic ? DW.DWRITE_FONT_STYLE_ITALIC : DW.DWRITE_FONT_STYLE_NORMAL;
+        int stretch = DW.DWRITE_FONT_STRETCH_NORMAL;
+        FontVariations? variations = descriptor.Variations;
+        bool named = false;
         IDWriteFont* font = null;
         IDWriteFontFace* face = null;
         IDWriteFontFace5* face5 = null;
@@ -351,7 +368,30 @@ internal sealed unsafe class FontTable : IDisposable
         IDWriteFontResource* resource = null;
         try
         {
-            Com.Check(family->GetFirstMatchingFont(descriptor.Weight, DW.DWRITE_FONT_STRETCH_NORMAL, style, &font), "IDWriteFontFamily::GetFirstMatchingFont");
+            // A style name chooses the family's face of that name, and the text formats match its own weight, style
+            // and stretch; else an application's variable face's named instance of that name sets its axes, under
+            // those the description sets; else the weight and slant its words name, already in the description, do.
+            if (descriptor.StyleName is { } styleName && !borrowedSystem)
+            {
+                font = FontNamed(family, styleName);
+                named = font != null;
+                if (named)
+                {
+                    weight = font->GetWeight();
+                    style = font->GetStyle();
+                    stretch = font->GetStretch();
+                }
+                else if (NamedInstance(familyName, styleName) is { } instance)
+                {
+                    variations = instance.With(variations);
+                }
+            }
+
+            if (font == null)
+            {
+                Com.Check(family->GetFirstMatchingFont(weight, stretch, style, &font), "IDWriteFontFamily::GetFirstMatchingFont");
+            }
+
             Com.Check(font->CreateFontFace(&face), "IDWriteFont::CreateFontFace");
             face5 = (IDWriteFontFace5*)Com.Query(face, Iids.IDWriteFontFace5);
             if (face5 == null)
@@ -365,26 +405,33 @@ internal sealed unsafe class FontTable : IDisposable
             float minOpticalSize = 0, maxOpticalSize = 0;
             if (face5->HasVariations() != 0 && face5->GetFontResource(&resource) >= 0 && resource != null)
             {
-                if (descriptor.OpticalSizing == OpticalSizing.Auto && descriptor.Variations?.ValueOf(OpticalSizeTag) is null)
+                if (descriptor.OpticalSizing == OpticalSizing.Auto && variations?.ValueOf(OpticalSizeTag) is null)
                 {
                     followsSize = OpticalSizeRange(resource, out minOpticalSize, out maxOpticalSize);
                 }
 
-                if (descriptor.Variations is { } variations)
+                if (variations is { } set)
                 {
-                    axes = new DWRITE_FONT_AXIS_VALUE[variations.Count];
+                    axes = new DWRITE_FONT_AXIS_VALUE[set.Count];
                     for (int i = 0; i < axes.Length; i++)
                     {
-                        FontVariation setting = variations.Settings[i];
+                        FontVariation setting = set.Settings[i];
                         axes[i] = new DWRITE_FONT_AXIS_VALUE { AxisTag = BinaryPrimitives.ReverseEndianness(setting.Tag), Value = setting.Value };
                     }
 
                     varied = Vary(face5, resource, axes);
                 }
+
+                // A face chosen by its name may be a named instance that the text formats' matching would not choose,
+                // so they get every one of its axis values.
+                if (named)
+                {
+                    axes = AxisValues(varied != null ? varied : face5);
+                }
             }
 
             // The same family, weight, style and stretch select the same font when a text layout matches them.
-            return Register(varied != null ? varied : face5, 1f, familyName, descriptor.Weight, style, DW.DWRITE_FONT_STRETCH_NORMAL,
+            return Register(varied != null ? varied : face5, 1f, familyName, weight, style, stretch,
                 axes, followsSize, minOpticalSize, maxOpticalSize);
         }
         finally
@@ -399,6 +446,79 @@ internal sealed unsafe class FontTable : IDisposable
                 Com.Release(family);
             }
         }
+    }
+
+    /// <summary>The family's font (+1) whose face name, in any of its languages, is the style name; null when none is.</summary>
+    private static IDWriteFont* FontNamed(IDWriteFontFamily* family, string styleName)
+    {
+        uint count = family->GetFontCount();
+        for (uint i = 0; i < count; i++)
+        {
+            IDWriteFont* font = null;
+            IDWriteLocalizedStrings* names = null;
+            try
+            {
+                if (family->GetFont(i, &font) < 0 || font == null || font->GetFaceNames(&names) < 0 || names == null)
+                {
+                    continue;
+                }
+
+                if (HasString(names, styleName))
+                {
+                    IDWriteFont* found = font;
+                    font = null;
+                    return found;
+                }
+            }
+            finally
+            {
+                Com.Release(names);
+                Com.Release(font);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Whether any of the strings is the text, ignoring case.</summary>
+    private static bool HasString(IDWriteLocalizedStrings* strings, string text)
+    {
+        uint count = strings->GetCount();
+        Span<char> buffer = stackalloc char[64];
+        for (uint i = 0; i < count; i++)
+        {
+            uint length;
+            if (strings->GetStringLength(i, &length) < 0 || length != (uint)text.Length || length >= (uint)buffer.Length)
+            {
+                continue;
+            }
+
+            fixed (char* p = buffer)
+            {
+                if (strings->GetString(i, p, length + 1) >= 0
+                    && buffer[..(int)length].Equals(text, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>The axes of the named instance of an application's variable face in the family; null when none has it.</summary>
+    private FontVariations? NamedInstance(string familyName, string styleName)
+    {
+        foreach (FontFaceInfo info in _appFaces)
+        {
+            if (info.IsVariable && info.Family.Equals(familyName, StringComparison.OrdinalIgnoreCase)
+                && info.NamedInstance(styleName) is { } instance)
+            {
+                return instance;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>The range of a font's <c>opsz</c> axis; false when it has none.</summary>
@@ -467,6 +587,16 @@ internal sealed unsafe class FontTable : IDisposable
         }
 
         return varied;
+    }
+
+    /// <summary>A face's axis values.</summary>
+    private static DWRITE_FONT_AXIS_VALUE[] AxisValues(IDWriteFontFace5* face)
+    {
+        var values = new DWRITE_FONT_AXIS_VALUE[Math.Min(face->GetFontAxisValueCount(), 64u)];
+        fixed (DWRITE_FONT_AXIS_VALUE* p = values)
+        {
+            return values.Length > 0 && face->GetFontAxisValues(p, (uint)values.Length) >= 0 ? values : [];
+        }
     }
 
     /// <summary>An installed family by name (+1), or null if there is none.</summary>

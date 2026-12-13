@@ -29,6 +29,13 @@ public sealed class AppFontTests
     }
 
     [TestMethod]
+    public void StyleNamesNameFaces()
+    {
+        using var text = new DirectWriteTextSystem();
+        AppFontChecks.StyleNamesNameFaces(text);
+    }
+
+    [TestMethod]
     public void GenericFamiliesNameFacesOfTheirKind()
     {
         using var text = new DirectWriteTextSystem();

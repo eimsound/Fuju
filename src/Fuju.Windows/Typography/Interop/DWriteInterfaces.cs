@@ -140,6 +140,11 @@ internal unsafe struct IDWriteFontFamily
 
     private IDWriteFontFamily* Self => (IDWriteFontFamily*)Unsafe.AsPointer(ref this);
 
+    public uint GetFontCount() => ((delegate* unmanaged[Stdcall]<IDWriteFontFamily*, uint>)_vtbl[Slots.IDWriteFontList_GetFontCount])(Self);
+
+    public int GetFont(uint index, IDWriteFont** font) =>
+        ((delegate* unmanaged[Stdcall]<IDWriteFontFamily*, uint, IDWriteFont**, int>)_vtbl[Slots.IDWriteFontList_GetFont])(Self, index, font);
+
     public int GetFamilyNames(IDWriteLocalizedStrings** names) =>
         ((delegate* unmanaged[Stdcall]<IDWriteFontFamily*, IDWriteLocalizedStrings**, int>)_vtbl[Slots.IDWriteFontFamily_GetFamilyNames])(Self, names);
 
@@ -161,6 +166,9 @@ internal unsafe struct IDWriteFont
     public int GetStretch() => ((delegate* unmanaged[Stdcall]<IDWriteFont*, int>)_vtbl[Slots.IDWriteFont_GetStretch])(Self);
 
     public int GetStyle() => ((delegate* unmanaged[Stdcall]<IDWriteFont*, int>)_vtbl[Slots.IDWriteFont_GetStyle])(Self);
+
+    public int GetFaceNames(IDWriteLocalizedStrings** names) =>
+        ((delegate* unmanaged[Stdcall]<IDWriteFont*, IDWriteLocalizedStrings**, int>)_vtbl[Slots.IDWriteFont_GetFaceNames])(Self, names);
 
     public int CreateFontFace(IDWriteFontFace** face) =>
         ((delegate* unmanaged[Stdcall]<IDWriteFont*, IDWriteFontFace**, int>)_vtbl[Slots.IDWriteFont_CreateFontFace])(Self, face);

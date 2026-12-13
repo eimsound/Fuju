@@ -47,6 +47,8 @@ internal static class Slots
     public const int IDWriteFontCollection_GetFontFromFontFace = 6;
 
     // IDWriteFontFamily : IDWriteFontList.
+    public const int IDWriteFontList_GetFontCount = 4;
+    public const int IDWriteFontList_GetFont = 5;
     public const int IDWriteFontFamily_GetFamilyNames = 6;
     public const int IDWriteFontFamily_GetFirstMatchingFont = 7;
 
@@ -54,6 +56,7 @@ internal static class Slots
     public const int IDWriteFont_GetWeight = 4;
     public const int IDWriteFont_GetStretch = 5;
     public const int IDWriteFont_GetStyle = 6;
+    public const int IDWriteFont_GetFaceNames = 8;
     public const int IDWriteFont_CreateFontFace = 13;
 
     public const int IDWriteLocalizedStrings_GetCount = 3;

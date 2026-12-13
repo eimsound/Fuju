@@ -216,7 +216,7 @@ public sealed unsafe class DirectWriteTextSystem : ITextSystem, IDisposable
     public void AddFont(ReadOnlySpan<byte> data)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        FontFaceInfo.Read(data);
+        FontFaceInfo[] faces = FontFaceInfo.Read(data);
         if (_factory5 == null)
         {
             _factory5 = (IDWriteFactory5*)Com.Query(_factory, Iids.IDWriteFactory5);
@@ -260,6 +260,7 @@ public sealed unsafe class DirectWriteTextSystem : ITextSystem, IDisposable
         Com.Release(ref _collection);
         _collection = collection;
         _fonts.SetCollection(collection);
+        _fonts.AddAppFaces(faces);
     }
 
     /// <summary>A collection of the application's font files, then the system's fonts (+1).</summary>
