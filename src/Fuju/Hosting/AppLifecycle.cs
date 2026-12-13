@@ -134,6 +134,9 @@ internal sealed class LifecycleMonitor : Observable
         _state = (byte)AppState.Background;
     }
 
+    /// <summary>What the core reads again when the application becomes active (permissions), set by what reads something.</summary>
+    internal static Action? BecameActive { get; set; }
+
     /// <summary>What the core gives back when memory is short (decoded images), set by what keeps something.</summary>
     internal static Action<bool>? CoreMemoryWarning { get; set; }
 
@@ -176,15 +179,19 @@ internal sealed class LifecycleMonitor : Observable
     {
         get
         {
-            if (!_observingSuspension)
-            {
-                _observingSuspension = true;
-                _platform.ObserveSuspension(_onSuspension ??= OnSuspension);
-                _state = (byte)Compute(); // Nothing has read it yet, so nothing is told.
-            }
-
+            Follow();
             return (AppState)Get(ref _state);
         }
+    }
+
+    /// <summary>Starts following the platform's suspension and working the state out, without reading it.</summary>
+    public void Follow()
+    {
+        if (_observingSuspension)
+            return;
+        _observingSuspension = true;
+        _platform.ObserveSuspension(_onSuspension ??= OnSuspension);
+        _state = (byte)Compute(); // Nothing has read it yet, so nothing is told.
     }
 
     /// <summary>A window of the application opened on this platform.</summary>
@@ -259,7 +266,10 @@ internal sealed class LifecycleMonitor : Observable
     private void PostedUpdate()
     {
         _updatePosted = false;
-        Set(ref _state, (byte)Compute());
+        AppState before = (AppState)_state, now = Compute();
+        Set(ref _state, (byte)now);
+        if (now == AppState.Active && before != AppState.Active)
+            BecameActive?.Invoke();
     }
 
     private AppState Compute()

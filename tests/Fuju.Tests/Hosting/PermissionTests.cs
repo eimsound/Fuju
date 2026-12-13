@@ -1,0 +1,67 @@
+using Fuju.Testing;
+using static Fuju.UI;
+
+namespace Fuju.Tests.Hosting;
+
+/// <summary>
+/// <see cref="SystemPermission"/>: the platform's channel answers before the component's source, a request is asked once
+/// at a time and completes on the UI thread, and the status follows the system's announcements and the application's
+/// becoming active, each change told once.
+/// </summary>
+[TestClass]
+public sealed class PermissionTests
+{
+    /// <summary>A source that must not be reached while the platform answers.</summary>
+    private sealed class Unreachable : PermissionSource
+    {
+        public override PermissionStatus Query() => throw new InvalidOperationException("the source was asked");
+
+        public override Task<PermissionStatus> RequestAsync() => throw new InvalidOperationException("the source was asked");
+
+        public override Uri? SettingsUri => throw new InvalidOperationException("the source was asked");
+    }
+
+    [TestMethod]
+    public void ARequestIsAskedOnceAndItsAnswerFromAnyThreadIsToldOnceWithTheReturnToTheApplication()
+    {
+        var camera = new SystemPermission("camera", new Unreachable());
+        var seen = new List<PermissionStatus>();
+        using var ui = UITest.Mount(() =>
+        {
+            Effect.Start(() => seen.Add(camera.Status));
+            return Stack().Width(10).Height(10);
+        });
+        CollectionAssert.AreEqual(new[] { PermissionStatus.NotDetermined }, seen);
+
+        Task<PermissionStatus> first = camera.RequestAsync();
+        Task<PermissionStatus> second = camera.RequestAsync();
+        ui.RunUntilIdle();
+        Assert.AreSame(first, second, "a request while another is open is the open one");
+        CollectionAssert.AreEqual(new[] { "camera" }, ui.Platform.PermissionRequests, "the user is asked once");
+
+        // The system's question takes the focus from the window, and the answer comes with it back, on another thread.
+        ui.WindowFocused = false;
+        Task.Run(() => ui.Platform.AnswerPermissionRequest("camera", PermissionStatus.Granted)).Wait();
+        ui.RunUntil(() => first.IsCompleted);
+        Assert.AreEqual(PermissionStatus.Granted, camera.Status, "the status has the answer when the request completes");
+        ui.WindowFocused = true;
+        Assert.IsTrue(first.IsCompletedSuccessfully);
+        Assert.AreEqual(PermissionStatus.Granted, first.Result);
+        CollectionAssert.AreEqual(new[] { PermissionStatus.NotDetermined, PermissionStatus.Granted }, seen, "told once");
+
+        // A change the system announces is told at once; one it does not is read when the application becomes active.
+        ui.Platform.SetPermission("camera", PermissionStatus.Denied);
+        ui.RunUntilIdle();
+        Assert.AreEqual(PermissionStatus.Denied, seen[^1]);
+        ui.Platform.SetPermission("camera", PermissionStatus.Granted, announced: false);
+        ui.RunUntilIdle();
+        Assert.AreEqual(PermissionStatus.Denied, seen[^1], "not announced: not known yet");
+        ui.WindowFocused = false;
+        ui.WindowFocused = true;
+        Assert.AreEqual(PermissionStatus.Granted, seen[^1], "read again when the application became active");
+
+        Assert.IsTrue(camera.CanOpenSettings);
+        Assert.IsTrue(camera.OpenSettingsAsync().Result);
+        CollectionAssert.AreEqual(new[] { "camera" }, ui.Platform.OpenedPermissionSettings);
+    }
+}

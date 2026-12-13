@@ -1,0 +1,294 @@
+using Fuju.Platform;
+
+namespace Fuju;
+
+/// <summary>Where a <see cref="SystemPermission"/> stands with the user and the system.</summary>
+public enum PermissionStatus : byte
+{
+    /// <summary>The user has not been asked: <see cref="SystemPermission.RequestAsync"/> asks.</summary>
+    NotDetermined = 0,
+
+    /// <summary>The user allowed it, or the system asks nothing for it.</summary>
+    Granted = 1,
+
+    /// <summary>
+    /// The user refused, or turned it off in the system's settings. Where the system lets an application ask again
+    /// (Android, once more after a first refusal) <see cref="SystemPermission.RequestAsync"/> asks; elsewhere only the
+    /// system's settings change it (<see cref="SystemPermission.OpenSettingsAsync"/>).
+    /// </summary>
+    Denied = 2,
+
+    /// <summary>
+    /// A policy the user cannot change refuses it: parental controls, the device's management, an administrator's
+    /// setting for the whole computer.
+    /// </summary>
+    Restricted = 3,
+}
+
+/// <summary>
+/// A component's own code for a permission on the system it runs on, where the system's framework has its own
+/// question and answer (AVFoundation's and CoreLocation's authorisation on Apple's systems, a desktop portal on
+/// Linux, a browser API whose use asks): <see cref="SystemPermission.Source"/>.
+/// </summary>
+/// <remarks>
+/// A platform with a channel of its own for the permission answers before the source does (see
+/// <see cref="SystemPermission"/>), and a test platform answers for every permission, so a component's tests never
+/// reach its source.
+/// </remarks>
+public abstract class PermissionSource
+{
+    /// <summary>The status as the system has it now. Called on the UI thread; cheap.</summary>
+    public abstract PermissionStatus Query();
+
+    /// <summary>
+    /// Asks the user where the system asks; completes, on any thread, with the status after the answer. The default
+    /// asks nothing and answers <see cref="Query"/>.
+    /// </summary>
+    public virtual Task<PermissionStatus> RequestAsync() => Task.FromResult(Query());
+
+    /// <summary>
+    /// The system's settings page where the user changes the permission, opened by
+    /// <see cref="SystemPermission.OpenSettingsAsync"/> where the platform has no page of its own for it; for
+    /// example <c>x-apple.systempreferences:com.apple.preference.security?Privacy_Camera</c> on macOS. The default is
+    /// <see langword="null"/>: none.
+    /// </summary>
+    public virtual Uri? SettingsUri => null;
+}
+
+/// <summary>
+/// A permission the user gives the application to reach something of theirs through the system: a camera, a
+/// microphone, the location, notifications. A component creates one per kind, keeps it for the application's run, and
+/// reads <see cref="Status"/> (tracked) before it uses what the permission covers.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Who answers.</b> The platform answers first where its system has a channel that works by name
+/// (<see cref="IPlatformPermissions"/>): Android for the names in <see cref="AndroidPermissions"/>, the web's
+/// Permissions API for <see cref="WebPermission"/> (the status only: a browser asks when its API is used), Windows'
+/// privacy settings for <see cref="WindowsCapability"/>, and a test platform for every permission by its
+/// <see cref="Name"/>. Otherwise the component's <see cref="Source"/> answers. With neither, the system asks nothing
+/// for the permission, and it is <see cref="PermissionStatus.Granted"/>.
+/// </para>
+/// <para>
+/// <b>The status</b> is read from the system the first time it is read, after each request, when the system
+/// announces a change, and whenever the application becomes active (<see cref="AppState.Active"/>), which is when a
+/// change the user made in the system's settings shows.
+/// </para>
+/// <para>
+/// <b>Asking.</b> <see cref="RequestAsync"/> asks the user where the system asks, once at a time: a request while
+/// another is open returns the open one. Ask when the user does what needs the permission, so that the question
+/// explains itself; a browser shows its question only during a click or a key press. Where the user refused for good,
+/// <see cref="OpenSettingsAsync"/> shows the system's settings where they can change their mind.
+/// </para>
+/// <para>
+/// What the application must declare for the system to let it ask (a usage description on Apple's systems, the
+/// permission in Android's manifest) is described in the guide's page on permissions.
+/// </para>
+/// </remarks>
+public sealed class SystemPermission : Observable
+{
+    private static List<WeakReference<SystemPermission>>? s_started;
+    private static readonly Task<bool> s_notOpened = Task.FromResult(false);
+
+    private byte _status; // A PermissionStatus; tracked. A byte, as an enum given to Set would keep Enum's formatting (FUJU0204).
+    private bool _started;
+    private IPlatform? _platform; // The platform the status was last read from.
+    private Task<PermissionStatus>? _request;
+
+    /// <summary>Creates a permission.</summary>
+    /// <param name="name">
+    /// A name for the permission's kind, the same on every system (<c>"camera"</c>, <c>"microphone"</c>,
+    /// <c>"location"</c>), by which a test platform knows it.
+    /// </param>
+    /// <param name="source">The component's code for the permission on the system it runs on, or <see langword="null"/>.</param>
+    public SystemPermission(string name, PermissionSource? source = null)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        Name = name;
+        Source = source;
+    }
+
+    /// <summary>The permission's name, the same on every system.</summary>
+    public string Name { get; }
+
+    /// <summary>The component's code for the permission on the system it runs on, or <see langword="null"/>.</summary>
+    public PermissionSource? Source { get; }
+
+    /// <summary>
+    /// The Android runtime permissions it is, asked together (<c>android.permission.CAMERA</c>; for a location,
+    /// <c>ACCESS_FINE_LOCATION</c> and <c>ACCESS_COARSE_LOCATION</c>). It is granted when the system grants any of
+    /// them: the user may give an approximate location only. Each must also be in the application's manifest. Empty
+    /// where Android has none for it.
+    /// </summary>
+    public IReadOnlyList<string> AndroidPermissions { get; init; } = [];
+
+    /// <summary>
+    /// The name the web's Permissions API knows it by (<c>"camera"</c>, <c>"microphone"</c>, <c>"geolocation"</c>), or
+    /// <see langword="null"/>. A browser that does not know the name reports <see cref="PermissionStatus.NotDetermined"/>.
+    /// </summary>
+    public string? WebPermission { get; init; }
+
+    /// <summary>
+    /// The Windows capability whose privacy setting covers it (<c>"webcam"</c>, <c>"microphone"</c>, <c>"location"</c>),
+    /// or <see langword="null"/>: Windows then asks nothing.
+    /// </summary>
+    public string? WindowsCapability { get; init; }
+
+    /// <summary>
+    /// Where the permission stands now. Tracked; read on the UI thread. The first read asks the system, and the status
+    /// follows the system from then on (see the remarks of <see cref="SystemPermission"/>).
+    /// </summary>
+    public PermissionStatus Status
+    {
+        get
+        {
+            EnsureStarted();
+            return (PermissionStatus)Get(ref _status);
+        }
+    }
+
+    /// <summary>Whether the user has given the permission (<see cref="Status"/> is <see cref="PermissionStatus.Granted"/>). Tracked.</summary>
+    public bool IsGranted => Status == PermissionStatus.Granted;
+
+    /// <summary>
+    /// Whether <see cref="OpenSettingsAsync"/> can show the system's settings for the permission: on Android, iOS and
+    /// Windows (for a <see cref="WindowsCapability"/>) the platform's page, elsewhere the
+    /// <see cref="PermissionSource.SettingsUri"/> of the source, where it has one.
+    /// </summary>
+    public bool CanOpenSettings =>
+        CurrentPlatform is IPlatformPermissions channel && channel.CanOpenSettings(this)
+        || Source?.SettingsUri is not null && UriLauncher.IsSupported;
+
+    /// <summary>
+    /// Asks the system for the status again, and updates <see cref="Status"/>. For a component whose source learns of a
+    /// change by itself (a system notice, a failed use), and for platforms. Call on the UI thread.
+    /// </summary>
+    public void Refresh()
+    {
+        if (!_started)
+            return; // Read for the first time when it is first read.
+        Set(ref _status, (byte)Query());
+    }
+
+    /// <summary>
+    /// Asks the user for the permission where the system asks, and completes, on the UI thread, with the status after
+    /// the answer; <see cref="Status"/> has it by then. Where the status is not <see cref="PermissionStatus.NotDetermined"/>
+    /// the system may answer at once without asking. A request while another is open returns the open one.
+    /// </summary>
+    public Task<PermissionStatus> RequestAsync()
+    {
+        EnsureStarted();
+        if (_request is { } open)
+            return open;
+
+        IPlatform? platform = _platform;
+        IPlatformWindow? window = WindowHost.Ambient?.TopLevel.PlatformWindow;
+        Task<PermissionStatus> asked;
+        try
+        {
+            asked = (platform as IPlatformPermissions)?.RequestAsync(this, window)
+                ?? Source?.RequestAsync()
+                ?? Task.FromResult(Query());
+        }
+        catch (Exception e)
+        {
+            asked = Task.FromException<PermissionStatus>(e);
+        }
+
+        var answer = new TaskCompletionSource<PermissionStatus>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _request = answer.Task;
+        if (asked.IsCompleted)
+        {
+            Complete(asked, answer);
+            return answer.Task;
+        }
+
+        asked.ContinueWith(task =>
+        {
+            if (platform is null)
+                Complete(task, answer);
+            else
+                platform.Post(() => Complete(task, answer));
+        }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        return answer.Task;
+    }
+
+    /// <summary>
+    /// Shows the system's settings where the user changes the permission (see <see cref="CanOpenSettings"/>); whether
+    /// the system showed them. The status is read again when the application becomes active.
+    /// </summary>
+    public Task<bool> OpenSettingsAsync()
+    {
+        if (CurrentPlatform is IPlatformPermissions channel && channel.CanOpenSettings(this))
+            return channel.OpenSettingsAsync(this);
+        if (Source?.SettingsUri is { } uri)
+            return UriLauncher.Open(uri, uri.Scheme);
+        return s_notOpened;
+    }
+
+    private static IPlatform? CurrentPlatform => WindowHost.Ambient?.Platform ?? App.RunningPlatform ?? UIDispatcher.Current?.Platform;
+
+    /// <summary>Starts following the system the first time, and again on another platform than the last.</summary>
+    private void EnsureStarted()
+    {
+        IPlatform? platform = CurrentPlatform;
+        if (!_started || !ReferenceEquals(platform, _platform))
+            Start(platform);
+    }
+
+    /// <summary>Starts following the system on <paramref name="platform"/>: the first read, or a read on another platform.</summary>
+    private void Start(IPlatform? platform)
+    {
+        _platform = platform;
+        if (!_started)
+        {
+            _started = true;
+            (s_started ??= []).Add(new WeakReference<SystemPermission>(this));
+            LifecycleMonitor.BecameActive ??= RefreshAll;
+        }
+
+        if (platform is not null)
+            LifecycleMonitor.For(platform).Follow(); // So that becoming active is noticed.
+        (platform as IPlatformPermissions)?.Watch(this);
+        _status = (byte)Query(); // Nothing has read it on this platform yet, so nothing is told.
+    }
+
+    private PermissionStatus Query()
+    {
+        if (_platform is IPlatformPermissions channel && channel.TryQuery(this, out PermissionStatus status))
+            return status;
+        return Source?.Query() ?? PermissionStatus.Granted;
+    }
+
+    private void Complete(Task<PermissionStatus> asked, TaskCompletionSource<PermissionStatus> answer)
+    {
+        _request = null;
+        if (asked.IsCompletedSuccessfully)
+        {
+            Set(ref _status, (byte)asked.Result);
+            answer.SetResult(asked.Result);
+            return;
+        }
+
+        Refresh();
+        if (asked.Exception is { } failure)
+            answer.SetException(failure.InnerExceptions);
+        else
+            answer.SetCanceled();
+    }
+
+    /// <summary>The application became active: every permission that has been read reads the system again.</summary>
+    private static void RefreshAll()
+    {
+        List<WeakReference<SystemPermission>>? started = s_started;
+        if (started is null)
+            return;
+        for (int i = started.Count - 1; i >= 0; i--)
+        {
+            if (started[i].TryGetTarget(out SystemPermission? permission))
+                permission.Refresh();
+            else
+                started.RemoveAt(i);
+        }
+    }
+}
