@@ -69,6 +69,34 @@ internal static class VideoConversion
         }
     }
 
+    /// <summary>
+    /// Converts the YUV surface a <see cref="ExternalTextureKind.SoftwarePixels"/> descriptor names into premultiplied
+    /// (opaque) RGBA, reusing <paramref name="rgba"/> unless the size changed.
+    /// </summary>
+    public static unsafe void Surface(in ExternalTextureDescriptor descriptor, ref byte[] rgba)
+    {
+        int width = descriptor.Width, height = descriptor.Height;
+        if (rgba.Length != width * height * 4)
+            rgba = new byte[width * height * 4];
+        byte* origin = (byte*)descriptor.Handle;
+        if (descriptor.PixelFormat == ExternalTexturePixelFormat.Nv12)
+        {
+            int stride = descriptor.Stride == 0 ? width : descriptor.Stride;
+            int chromaHeight = (height + 1) / 2, chromaWidth = (width + 1) / 2;
+            if (stride < width)
+                throw new ArgumentException("A surface's rows are at least a texel's bytes apart.", nameof(descriptor));
+            Nv12(new ReadOnlySpan<byte>(origin, stride * (height - 1) + width), stride,
+                new ReadOnlySpan<byte>(origin + ((nint)stride * height), stride * (chromaHeight - 1) + chromaWidth * 2), stride,
+                width, height, descriptor.Colorimetry, rgba);
+        }
+        else
+        {
+            int pairs = (width + 1) / 2;
+            int stride = descriptor.Stride == 0 ? pairs * 4 : descriptor.Stride;
+            Yuy2(new ReadOnlySpan<byte>(origin, stride * (height - 1) + pairs * 4), stride, width, height, descriptor.Colorimetry, rgba);
+        }
+    }
+
     private static float Bilinear(float a, float b, float c, float d, float tx, float ty)
     {
         float top = a + (b - a) * tx;

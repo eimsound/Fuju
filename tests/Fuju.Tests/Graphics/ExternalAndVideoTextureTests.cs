@@ -307,6 +307,123 @@ public sealed class ExternalAndVideoTextureTests
     }
 
     [TestMethod]
+    public void AnNv12OrYuy2SurfaceIsConvertedAsAVideoTextureIsWhenWrittenReplacedOrNotifiedAndRespectsItsColorimetry()
+    {
+        foreach (ExternalTexturePixelFormat format in new[] { ExternalTexturePixelFormat.Nv12, ExternalTexturePixelFormat.Yuy2 })
+        {
+            const int width = 6, height = 4;
+            VideoPixelFormat videoFormat = format == ExternalTexturePixelFormat.Nv12 ? VideoPixelFormat.Nv12 : VideoPixelFormat.Yuy2;
+            using var first = new SoftwareSurface(width, height, format) { Colorimetry = new VideoColorimetry(VideoColorMatrix.Bt601, VideoColorRange.Limited) };
+            using var second = new SoftwareSurface(width, height, format) { Colorimetry = first.Colorimetry };
+            using var third = new SoftwareSurface(width, height, format) { Colorimetry = first.Colorimetry };
+            Write(first, 1);
+            Write(second, 2);
+            Write(third, 3);
+
+            var drawn = new Signal<object?>(null);
+            using var ui = Harness.Open(() => Stack(
+                Canvas(c =>
+                {
+                    if (drawn.Value is ExternalTexture external)
+                        c.DrawExternalTexture(external, new Rect(0, 0, width, height), nearest: true);
+                    else if (drawn.Value is VideoTexture video)
+                        c.DrawVideoTexture(video, new Rect(0, 0, width, height), default, 1);
+                }).Width(20).Height(20)));
+            Assert.IsTrue(ui.Host.AppWindow.SupportsExternalTexture(ExternalTextureKind.SoftwarePixels));
+            VideoTexture reference = ui.Host.AppWindow.CreateVideoTexture(width, height, videoFormat);
+
+            // What the same samples give when written to a video texture, the converter's own picture.
+            void ExpectSameAs(SoftwareSurface surface, ExternalTexture texture, string what)
+            {
+                drawn.Value = texture;
+                ui.Settle();
+                Image actual = ui.Renderer.Capture();
+                Upload(reference, surface);
+                drawn.Value = reference;
+                ui.Settle();
+                Image expected = ui.Renderer.Capture();
+                drawn.Value = texture;
+                ui.Settle();
+                for (int y = 0; y < height; y++)
+                    for (int x = 0; x < width; x++)
+                    {
+                        Assert.AreEqual(expected[x, y], actual[x, y], $"{format} {what}: pixel {x},{y}");
+                        Assert.AreEqual(255, actual[x, y].A);
+                    }
+            }
+
+            // Whatever the alpha says, a video surface is drawn opaque.
+            ExternalTexture texture = ui.Host.AppWindow.CreateExternalTexture(first.Descriptor);
+            Assert.AreEqual(TextureAlpha.Opaque, texture.SampledAlpha);
+            ExpectSameAs(first, texture, "imported");
+
+            // Written in place and notified, it shows the new samples.
+            Write(first, 4);
+            texture.NotifyUpdated();
+            ui.Window.Frame();
+            ExpectSameAs(first, texture, "notified");
+
+            // Replaced by another of a pool.
+            texture.Replace(second.Descriptor);
+            ExpectSameAs(second, texture, "replaced");
+
+            // The colorimetry is part of the descriptor: the same samples under BT.709 full range come out differently.
+            second.Colorimetry = new VideoColorimetry(VideoColorMatrix.Bt709, VideoColorRange.Full);
+            Image before = ui.Renderer.Capture();
+            texture.Replace(second.Descriptor);
+            ui.Window.Frame();
+            Assert.AreNotEqual(before[1, 1], ui.Renderer.Capture()[1, 1]);
+
+            // A camera cycling a pool: each frame replaces the surface, and nothing is allocated.
+            SoftwareSurface[] pool = [first, second, third];
+            Allocations.AssertNone(12, i =>
+            {
+                texture.Replace(pool[i % 3].Descriptor);
+                ui.Window.Frame();
+            });
+            texture.Dispose();
+        }
+
+        static void Write(SoftwareSurface surface, int seed)
+        {
+            if (surface.PixelFormat == ExternalTexturePixelFormat.Nv12)
+            {
+                for (int y = 0; y < surface.Height; y++)
+                    for (int x = 0; x < surface.Width; x++)
+                        surface.LumaRow(y)[x] = (byte)(16 + ((x * 37 + y * 11 + seed * 53) % 220));
+                for (int y = 0; y < (surface.Height + 1) / 2; y++)
+                    for (int x = 0; x < surface.ChromaRow(y).Length; x++)
+                        surface.ChromaRow(y)[x] = (byte)(16 + ((x * 29 + y * 17 + seed * 41) % 224));
+            }
+            else
+            {
+                for (int y = 0; y < surface.Height; y++)
+                    for (int x = 0; x < surface.Row(y).Length; x++)
+                        surface.Row(y)[x] = (byte)(16 + ((x * 31 + y * 13 + seed * 47) % 224));
+            }
+        }
+
+        static void Upload(VideoTexture video, SoftwareSurface surface)
+        {
+            byte[] rows = new byte[surface.Stride * (surface.Height + (surface.Height + 1) / 2)];
+            if (surface.PixelFormat == ExternalTexturePixelFormat.Nv12)
+            {
+                for (int y = 0; y < surface.Height; y++)
+                    surface.LumaRow(y).CopyTo(rows.AsSpan(y * surface.Stride));
+                for (int y = 0; y < (surface.Height + 1) / 2; y++)
+                    surface.ChromaRow(y).CopyTo(rows.AsSpan((surface.Height + y) * surface.Stride));
+                video.Update(rows, surface.Stride, rows.AsSpan(surface.Height * surface.Stride).ToArray(), surface.Stride, surface.Colorimetry);
+            }
+            else
+            {
+                for (int y = 0; y < surface.Height; y++)
+                    surface.Row(y).CopyTo(rows.AsSpan(y * surface.Stride));
+                video.Update(rows, surface.Stride, surface.Colorimetry);
+            }
+        }
+    }
+
+    [TestMethod]
     public void BrowserExternalImageIsCopiedAgainOnNotifyUpdated()
     {
         // A browser source (a <video> element) is copied into its texture, not shared: an update copies it again.

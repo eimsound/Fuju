@@ -278,6 +278,9 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
         public void* Chroma;
         public void* ChromaView;
         public float[]? VideoMatrix;
+
+        // An imported NV12 or YUY2 surface (D3D11Renderer.Video.cs): Texture is the RGB picture its planes are turned into.
+        public YuvSurfaces? Yuv;
     }
 
     /// <summary>Matches <c>cbuffer Uniforms</c> in the shaders.</summary>
@@ -916,7 +919,12 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
             throw new NotSupportedException("Unsupported external texture kind for Direct3D 11.");
 
         EnsureCurrentDevice();
-        ImportExternalObjectsRecovering(in descriptor, out void* texture, out void* view);
+        YuvSurfaces? yuv = null;
+        void* texture, view, target = null;
+        if (descriptor.IsYuv)
+            ImportYuvRecovering(in descriptor, out yuv, out texture, out view, out target);
+        else
+            ImportExternalObjectsRecovering(in descriptor, out texture, out view);
 
         int id;
         if (_freeTextureIdCount > 0)
@@ -940,7 +948,13 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
             Mipmapped = false,
             Live = true,
             IsExternal = true,
+            Yuv = yuv,
+            TargetView = target,
+            VideoFormat = descriptor.PixelFormat == ExternalTexturePixelFormat.Yuy2 ? VideoPixelFormat.Yuy2 : VideoPixelFormat.Nv12,
+            VideoMatrix = yuv is null ? null : new float[12],
         };
+        if (yuv is not null)
+            MarkVideoDirty(new TextureId((uint)id), descriptor.Colorimetry);
         return new TextureId((uint)id);
     }
 
@@ -961,6 +975,12 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
         if (!_textures[texture.Value].Live)
             return;
 
+        if (descriptor.IsYuv)
+        {
+            ReplaceYuv(texture, in descriptor);
+            return;
+        }
+
         ImportExternalObjectsRecovering(in descriptor, out void* newTexture, out void* newView);
 
         if (!_textures[texture.Value].Live)
@@ -973,6 +993,8 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
         entry = ref GetTexture(texture);
         Com.Release(entry.View);
         Com.Release(entry.Texture);
+        ReleaseYuv(ref entry);
+        Com.Release(ref entry.TargetView);
         entry.Texture = newTexture;
         entry.View = newView;
         entry.Width = descriptor.Width;
@@ -1006,6 +1028,22 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
 
     private void ImportExternalObjects(in ExternalTextureDescriptor descriptor, out void* textureObject, out void* viewObject)
     {
+        void* texture = OpenSharedTexture(in descriptor);
+        void* view = null;
+        int hr = _context.Device->CreateShaderResourceView(texture, null, &view);
+        if (hr < 0 || _context.SimulatesRemoval)
+        {
+            Com.Release(texture);
+            CheckDevice(hr, "CreateShaderResourceView(external)");
+        }
+
+        textureObject = texture;
+        viewObject = view;
+    }
+
+    /// <summary>Opens the shared texture a descriptor names on the current device.</summary>
+    private void* OpenSharedTexture(in ExternalTextureDescriptor descriptor)
+    {
         Guid textureIid = Iids.ID3D11Texture2D;
         void* texture = null;
         if (descriptor.Kind == ExternalTextureKind.D3D11SharedHandle)
@@ -1027,16 +1065,7 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
             }
         }
 
-        void* view = null;
-        int hr = _context.Device->CreateShaderResourceView(texture, null, &view);
-        if (hr < 0 || _context.SimulatesRemoval)
-        {
-            Com.Release(texture);
-            CheckDevice(hr, "CreateShaderResourceView(external)");
-        }
-
-        textureObject = texture;
-        viewObject = view;
+        return texture;
     }
 
     /// <summary>Creates a texture and its shader view on the current device.</summary>
@@ -1147,6 +1176,7 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
         Com.Release(entry.View);
         Com.Release(entry.Texture);
         ReleaseVideoObjects(ref entry);
+        ReleaseYuv(ref entry);
         if (!entry.IsExternal)
             TextureBytes -= (long)entry.Width * entry.Height * (entry.Format == TextureFormat.Alpha8 ? 1 : 4);
         entry = default;
@@ -1200,6 +1230,7 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
             Com.Release(ref _textures[i].View);
             Com.Release(ref _textures[i].Texture);
             ReleaseVideoObjects(ref _textures[i]);
+            ReleaseYuv(ref _textures[i]);
         }
         _textures = [];
 
@@ -2791,6 +2822,7 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
             Com.Release(ref _textures[i].View);
             Com.Release(ref _textures[i].Texture);
             ReleaseVideoObjects(ref _textures[i]);
+            ReleaseYuv(ref _textures[i]);
         }
 
         // Destroys the released swap chain now rather than when the old device goes, so that the window can

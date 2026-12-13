@@ -242,6 +242,9 @@ public sealed unsafe partial class MetalRenderer : IRenderer
         public nint Luma;
         public nint Chroma;
         public float[]? VideoMatrix;
+
+        // An imported NV12 surface (MetalRenderer.Video.cs): Handle is the RGB picture its planes are turned into.
+        public YuvSurfaces? Yuv;
     }
 
     private struct PendingUpload
@@ -785,7 +788,19 @@ public sealed unsafe partial class MetalRenderer : IRenderer
         if (!SupportsExternalTexture(descriptor.Kind))
             throw new NotSupportedException("Unsupported external texture kind for Metal.");
 
-        nint texture = NewExternalTextureObject(in descriptor);
+        YuvSurfaces? yuv = null;
+        nint texture;
+        if (descriptor.IsYuv)
+        {
+            CheckYuv(in descriptor);
+            yuv = new YuvSurfaces();
+            OpenYuvSurface(yuv, in descriptor);
+            texture = NewVideoPicture(descriptor.Width, descriptor.Height);
+        }
+        else
+        {
+            texture = NewExternalTextureObject(in descriptor);
+        }
 
         int id;
         if (_freeTextureIdCount > 0)
@@ -809,6 +824,12 @@ public sealed unsafe partial class MetalRenderer : IRenderer
             Live = true,
             IsExternal = true,
         };
+        if (descriptor.IsYuv)
+        {
+            _textures[id].Yuv = yuv;
+            _textures[id].VideoMatrix = new float[12];
+            MarkVideoDirty(new TextureId((uint)id), descriptor.Colorimetry);
+        }
         return new TextureId((uint)id);
     }
 
@@ -825,6 +846,13 @@ public sealed unsafe partial class MetalRenderer : IRenderer
         if (!entry.IsExternal)
             throw new InvalidOperationException("Only external textures can be replaced via ReplaceExternalTexture.");
 
+        if (descriptor.IsYuv)
+        {
+            ReplaceYuv(texture, ref entry, in descriptor);
+            return;
+        }
+
+        ReleaseYuv(ref entry);
         nint newHandle = NewExternalTextureObject(in descriptor);
         ObjC.Release(entry.Handle);
         entry.Handle = newHandle;
@@ -848,6 +876,12 @@ public sealed unsafe partial class MetalRenderer : IRenderer
             _ => throw new ArgumentOutOfRangeException(nameof(descriptor)),
         };
 
+        return NewIOSurfaceTexture(pixelFormat, descriptor.Width, descriptor.Height, descriptor.Handle, descriptor.Plane);
+    }
+
+    /// <summary>A texture on one plane of an <c>IOSurface</c>, sharing its memory.</summary>
+    private nint NewIOSurfaceTexture(nuint pixelFormat, int width, int height, nint surface, int plane)
+    {
         nint texture;
         using (ObjC.AutoreleasePool())
         {
@@ -855,12 +889,12 @@ public sealed unsafe partial class MetalRenderer : IRenderer
                 s_textureDescriptorClass = ObjC.Class("MTLTextureDescriptor"u8);
 
             nint mtlDescriptor = Msg.Id(s_textureDescriptorClass, Sel.Texture2DDescriptor,
-                pixelFormat, (nuint)descriptor.Width, (nuint)descriptor.Height, (byte)0);
+                pixelFormat, (nuint)width, (nuint)height, (byte)0);
             Msg.Void(mtlDescriptor, Sel.SetUsage, MTL.TextureUsageShaderRead);
             Msg.Void(mtlDescriptor, Sel.SetStorageMode, MTL.StorageModeShared);
 
             texture = MetalMsg.Id(_context.Device, Sel.NewTextureWithDescriptorIosurfacePlane,
-                mtlDescriptor, descriptor.Handle, (nuint)descriptor.Plane);
+                mtlDescriptor, surface, (nuint)plane);
         }
 
         if (texture == 0)
@@ -957,6 +991,7 @@ public sealed unsafe partial class MetalRenderer : IRenderer
         ObjC.Release(entry.Handle);
         ObjC.Release(entry.Luma);
         ObjC.Release(entry.Chroma);
+        ReleaseYuv(ref entry);
         entry = default;
 
         if (_freeTextureIdCount == _freeTextureIds.Length)
@@ -990,6 +1025,7 @@ public sealed unsafe partial class MetalRenderer : IRenderer
             ObjC.Release(_textures[i].Handle);
             ObjC.Release(_textures[i].Luma);
             ObjC.Release(_textures[i].Chroma);
+            ReleaseYuv(ref _textures[i]);
         }
         _textures = [];
         _uploadCount = 0;

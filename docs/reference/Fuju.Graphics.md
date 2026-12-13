@@ -544,14 +544,16 @@ Describes a native GPU surface to import zero-copy into a window's renderer.
 
 **Constructors**
 
-- `ExternalTextureDescriptor(ExternalTextureKind kind, nint handle, int width, int height, ExternalTexturePixelFormat pixelFormat = ExternalTexturePixelFormat.Bgra8Unorm, int plane = 0, int stride = 0, TextureAlpha alpha = TextureAlpha.Premultiplied)`: Creates an external GPU texture descriptor.
+- `ExternalTextureDescriptor(ExternalTextureKind kind, nint handle, int width, int height, ExternalTexturePixelFormat pixelFormat = ExternalTexturePixelFormat.Bgra8Unorm, int plane = 0, int stride = 0, TextureAlpha alpha = TextureAlpha.Premultiplied, VideoColorimetry colorimetry = default)`: Creates an external GPU texture descriptor.
 
 **Properties**
 
 - `ExternalTextureKind Kind { get; }`: The native shared-handle kind.
 - `ExternalTexturePixelFormat PixelFormat { get; }`: The pixel format of the external surface.
 - `TextureAlpha Alpha { get; }`: What the fourth channel holds: premultiplied or straight alpha, or nothing (the surface is opaque).
+- `VideoColorimetry Colorimetry { get; }`: How a YUV surface's samples map to RGB; unused for an RGB surface.
 - `bool IsValid { get; }`: Whether this descriptor identifies a non-empty, non-zero-sized external surface.
+- `bool IsYuv { get; }`: Whether `ExternalTextureDescriptor.PixelFormat` is a YUV one, converted to RGB when imported and when written.
 - `int Height { get; }`: The texture height in texels.
 - `int Plane { get; }`: The plane index for multi-planar surfaces, or 0 for packed surfaces.
 - `int Stride { get; }`: Optional row stride in bytes, or 0 when owned by the native surface.
@@ -583,7 +585,7 @@ Identifies the native handle kind carried by an `Graphics.ExternalTextureDescrip
 - `D3D11SharedNtHandle = 2`: Direct3D 11 NT shared resource `HANDLE` opened via `ID3D11Device1.OpenSharedResource1`.
 - `IOSurface = 3`: Apple `IOSurfaceRef` imported via `MTLDevice newTextureWithDescriptor:iosurface:plane:`.
 - `None = 0`: No external texture handle.
-- `SoftwarePixels = 4`: Pixels in memory, for the software and test renderers (Fuju.Testing's `SoftwareSurface`): the handle is the address of the first row, which stays valid while the texture reads it; rows are the descriptor's stride apart (four bytes a texel when it is 0). They are read where they are each time a frame is drawn, as a GPU renderer samples a shared surface.
+- `SoftwarePixels = 4`: Pixels in memory, for the software and test renderers (Fuju.Testing's `SoftwareSurface`): the handle is the address of the first row, which stays valid while the texture reads it; rows are the descriptor's stride apart (four bytes a texel when it is 0). They are read where they are each time a frame is drawn, as a GPU renderer samples a shared surface. For `ExternalTexturePixelFormat.Nv12` the handle is the first luma row, the stride is the bytes between rows (the width when 0), and the chroma plane starts stride times height bytes after the handle with rows of the same stride; for `ExternalTexturePixelFormat.Yuy2` the stride is the bytes between rows of pairs (four bytes a pair when 0). They are converted to RGB when imported, replaced or notified.
 
 
 ## ExternalTexturePixelFormat
@@ -595,7 +597,9 @@ Pixel layout of an imported external GPU texture: the order of its channels. Wha
 **Fields**
 
 - `Bgra8Unorm = 0`: 8-bit-per-channel BGRA unsigned normalized format (`DXGI_FORMAT_B8G8R8A8_UNORM` / `MTLPixelFormatBGRA8Unorm`).
+- `Nv12 = 2`: Video as two planes: a luma plane (Y', one byte a texel), then a plane of interleaved Cb and Cr bytes at half the width and half the height (4:2:0), as a camera or a decoder shares it (`DXGI_FORMAT_NV12`, a biplanar `IOSurface`). The renderer converts it to RGB with the descriptor's `ExternalTextureDescriptor.Colorimetry`, and draws it opaque.
 - `Rgba8Unorm = 1`: 8-bit-per-channel RGBA unsigned normalized format (`DXGI_FORMAT_R8G8B8A8_UNORM` / `MTLPixelFormatRGBA8Unorm`).
+- `Yuy2 = 3`: Video as one plane of pixel pairs, four bytes a pair: Y'0, Cb, Y'1, Cr (4:2:2), as USB cameras share it (`DXGI_FORMAT_YUY2`). The renderer converts it to RGB with the descriptor's `ExternalTextureDescriptor.Colorimetry`, and draws it opaque.
 
 
 ## FrameDamage

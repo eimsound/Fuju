@@ -437,13 +437,17 @@ Pixels in native memory that a test window imports as an external texture (`Exte
 - `ExternalTextureDescriptor Descriptor { get; }`: The descriptor that imports the surface.
 - `ExternalTexturePixelFormat PixelFormat { get; }`: The order of each texel's four bytes.
 - `TextureAlpha Alpha { get; }`: What each texel's fourth byte holds.
+- `VideoColorimetry Colorimetry { get; set; }`: How a video surface's samples map to RGB, in the next `SoftwareSurface.Descriptor`.
+- `bool IsYuv { get; }`: Whether the surface is video (`ExternalTexturePixelFormat.Nv12` or `ExternalTexturePixelFormat.Yuy2`).
 - `int Height { get; }`: The height in texels.
 - `int Stride { get; }`: Bytes from one row to the next.
 - `int Width { get; }`: The width in texels.
 
 **Methods**
 
-- `Span<byte> Row(int y)`: A row's texels, four bytes each in `SoftwareSurface.PixelFormat`.
+- `Span<byte> ChromaRow(int y)`: An NV12 surface's chroma row, interleaved Cb and Cr bytes, one pair for every two texels across and every two rows down.
+- `Span<byte> LumaRow(int y)`: An NV12 surface's luma row: one Y' byte a texel.
+- `Span<byte> Row(int y)`: A row's texels, four bytes each in `SoftwareSurface.PixelFormat`; a YUY2 row's pairs (Y'0, Cb, Y'1, Cr).
 - `void Dispose()`: Frees the surface's memory.
 - `void Fill(byte red, byte green, byte blue, byte fourth)`: Sets every texel to one colour, given as red, green, blue and the fourth byte, in `SoftwareSurface.PixelFormat`'s order.
 - `void Set(int x, int y, byte red, byte green, byte blue, byte fourth)`: Sets one texel, given as red, green, blue and the fourth byte, in `SoftwareSurface.PixelFormat`'s order.

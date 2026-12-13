@@ -147,26 +147,17 @@ public sealed unsafe partial class D3D11Renderer
     private void CreateVideoObjects(ref TextureEntry entry)
     {
         entry.VideoDirty = false;
+        CreateVideoPicture(entry.Width, entry.Height, out entry.Texture, out entry.TargetView, out entry.View);
+
         D3D11_TEXTURE2D_DESC desc = new()
         {
             Width = (uint)entry.Width,
             Height = (uint)entry.Height,
             MipLevels = 1,
             ArraySize = 1,
-            Format = D3D.DXGI_FORMAT_B8G8R8A8_UNORM,
             SampleDesc = new DXGI_SAMPLE_DESC { Count = 1 },
             Usage = D3D.D3D11_USAGE_DEFAULT,
-            BindFlags = D3D.D3D11_BIND_RENDER_TARGET | D3D.D3D11_BIND_SHADER_RESOURCE,
         };
-        void* texture = null, view = null;
-        CheckDevice(_context.Device->CreateTexture2D(&desc, null, &texture), "CreateTexture2D(video)");
-        entry.Texture = texture;
-        CheckDevice(_context.Device->CreateRenderTargetView(texture, null, &view), "CreateRenderTargetView(video)");
-        entry.TargetView = view;
-        view = null;
-        CheckDevice(_context.Device->CreateShaderResourceView(texture, null, &view), "CreateShaderResourceView(video)");
-        entry.View = view;
-
         desc.BindFlags = D3D.D3D11_BIND_SHADER_RESOURCE;
         if (entry.VideoFormat == VideoPixelFormat.Yuy2)
         {
@@ -183,6 +174,36 @@ public sealed unsafe partial class D3D11Renderer
             desc.Format = D3D.DXGI_FORMAT_R8G8_UNORM;
             CreatePlane(&desc, out entry.Chroma, out entry.ChromaView);
         }
+    }
+
+    /// <summary>
+    /// Makes a video's BGRA picture, which is also a render target. Whatever it made is released if it fails, so that
+    /// nothing leaks when the device is lost.
+    /// </summary>
+    private void CreateVideoPicture(int width, int height, out void* picture, out void* targetView, out void* shaderView)
+    {
+        D3D11_TEXTURE2D_DESC desc = new()
+        {
+            Width = (uint)width,
+            Height = (uint)height,
+            MipLevels = 1,
+            ArraySize = 1,
+            Format = D3D.DXGI_FORMAT_B8G8R8A8_UNORM,
+            SampleDesc = new DXGI_SAMPLE_DESC { Count = 1 },
+            Usage = D3D.D3D11_USAGE_DEFAULT,
+            BindFlags = D3D.D3D11_BIND_RENDER_TARGET | D3D.D3D11_BIND_SHADER_RESOURCE,
+        };
+        void* texture = null, view = null;
+        picture = null;
+        targetView = null;
+        shaderView = null;
+        CheckDevice(_context.Device->CreateTexture2D(&desc, null, &texture), "CreateTexture2D(video)");
+        picture = texture;
+        CheckDevice(_context.Device->CreateRenderTargetView(texture, null, &view), "CreateRenderTargetView(video)");
+        targetView = view;
+        view = null;
+        CheckDevice(_context.Device->CreateShaderResourceView(texture, null, &view), "CreateShaderResourceView(video)");
+        shaderView = view;
     }
 
     private void CreatePlane(D3D11_TEXTURE2D_DESC* desc, out void* plane, out void* view)
@@ -235,9 +256,15 @@ public sealed unsafe partial class D3D11Renderer
         for (int i = 0; i < _dirtyVideoCount; i++)
         {
             ref TextureEntry entry = ref _textures[_dirtyVideos[i]];
-            if (!entry.IsVideo || !entry.VideoDirty || entry.TargetView == null)
+            if (!(entry.IsVideo || entry.Yuv != null) || !entry.VideoDirty || entry.TargetView == null)
                 continue; // Destroyed, or its identifier reused since.
             entry.VideoDirty = false;
+
+            // A video texture's planes, or the planes of the surface an external texture shows now.
+            void* lumaView = entry.Yuv is { } surfaces ? surfaces.CurrentLumaView : entry.LumaView;
+            void* chromaView = entry.Yuv is { } shown ? shown.CurrentChromaView : entry.ChromaView;
+            if (lumaView == null)
+                continue;
 
             BlurUniforms uniforms = default;
             uniforms.SourceScaleX = 1;
@@ -256,8 +283,8 @@ public sealed unsafe partial class D3D11Renderer
             context->OMSetRenderTargets(1, &target, null);
             D3D11_VIEWPORT viewport = new() { Width = entry.Width, Height = entry.Height, MaxDepth = 1 };
             context->RSSetViewports(1, &viewport);
-            planes[0] = entry.LumaView;
-            planes[1] = entry.ChromaView != null ? entry.ChromaView : entry.LumaView;
+            planes[0] = lumaView;
+            planes[1] = chromaView != null ? chromaView : lumaView;
             context->PSSetShaderResources(SlotImage, 2, planes);
             context->Draw(4, 0);
         }
@@ -266,5 +293,239 @@ public sealed unsafe partial class D3D11Renderer
         context->PSSetShaderResources(SlotImage, 2, none);
         context->OMSetRenderTargets(0, null, null);
         _dirtyVideoCount = 0;
+    }
+
+    // ---- Imported NV12 and YUY2 surfaces ----------------------------------------------------------------
+
+    /// <summary>
+    /// The surfaces an external texture has opened, the last few: a camera cycles a pool of surfaces, and each is opened
+    /// once (the shared texture and its views on the planes) and found again by its handle and kind.
+    /// </summary>
+    private sealed class YuvSurfaces
+    {
+        public const int Capacity = 4;
+        public readonly nint[] Handles = new nint[Capacity];
+        public readonly byte[] Kinds = new byte[Capacity];
+        public readonly int[] Widths = new int[Capacity];
+        public readonly int[] Heights = new int[Capacity];
+        public readonly byte[] Formats = new byte[Capacity];
+        public readonly nint[] Resources = new nint[Capacity];
+        public readonly nint[] LumaViews = new nint[Capacity];
+        public readonly nint[] ChromaViews = new nint[Capacity];
+        public int Count;
+        public int Next;
+        public int Current = -1;
+
+        public void* CurrentLumaView => Current >= 0 ? (void*)LumaViews[Current] : null;
+        public void* CurrentChromaView => Current >= 0 ? (void*)ChromaViews[Current] : null;
+    }
+
+    /// <summary>
+    /// Makes the surface a descriptor names the one shown: found among the opened ones, or opened (evicting the oldest).
+    /// An NV12 surface gets two views on its one texture, <c>R8_UNORM</c> on the luma plane and <c>R8G8_UNORM</c> on the
+    /// chroma plane; a YUY2 surface gets one, <c>R8G8B8A8_UNORM</c>, a texel to a pair of pixels.
+    /// </summary>
+    private void OpenYuvSurface(YuvSurfaces surfaces, in ExternalTextureDescriptor descriptor)
+    {
+        for (int i = 0; i < surfaces.Count; i++)
+        {
+            if (surfaces.Handles[i] == descriptor.Handle && surfaces.Kinds[i] == (byte)descriptor.Kind
+                && surfaces.Widths[i] == descriptor.Width && surfaces.Heights[i] == descriptor.Height
+                && surfaces.Formats[i] == (byte)descriptor.PixelFormat)
+            {
+                surfaces.Current = i;
+                return;
+            }
+        }
+
+        if (descriptor.Width > MaxTextureSize || descriptor.Height > MaxTextureSize)
+            throw new ArgumentOutOfRangeException(nameof(descriptor), "Texture dimensions exceed Direct3D 11's maximum texture size.");
+
+        void* resource = OpenSharedTexture(in descriptor);
+        void* luma = null, chroma = null;
+        try
+        {
+            bool nv12 = descriptor.PixelFormat == ExternalTexturePixelFormat.Nv12;
+            luma = CreatePlaneView(resource, nv12 ? D3D.DXGI_FORMAT_R8_UNORM : D3D.DXGI_FORMAT_R8G8B8A8_UNORM);
+            if (nv12)
+                chroma = CreatePlaneView(resource, D3D.DXGI_FORMAT_R8G8_UNORM);
+        }
+        catch
+        {
+            Com.Release(ref luma);
+            Com.Release(ref resource);
+            throw;
+        }
+
+        int slot;
+        if (surfaces.Count < YuvSurfaces.Capacity)
+        {
+            slot = surfaces.Count++;
+        }
+        else
+        {
+            slot = surfaces.Next;
+            surfaces.Next = (surfaces.Next + 1) % YuvSurfaces.Capacity;
+            // Direct3D keeps what the GPU still uses alive.
+            Com.Release((void*)surfaces.LumaViews[slot]);
+            Com.Release((void*)surfaces.ChromaViews[slot]);
+            Com.Release((void*)surfaces.Resources[slot]);
+        }
+
+        surfaces.Handles[slot] = descriptor.Handle;
+        surfaces.Kinds[slot] = (byte)descriptor.Kind;
+        surfaces.Widths[slot] = descriptor.Width;
+        surfaces.Heights[slot] = descriptor.Height;
+        surfaces.Formats[slot] = (byte)descriptor.PixelFormat;
+        surfaces.Resources[slot] = (nint)resource;
+        surfaces.LumaViews[slot] = (nint)luma;
+        surfaces.ChromaViews[slot] = (nint)chroma;
+        surfaces.Current = slot;
+    }
+
+    /// <summary>A shader view of a planar video texture as one plane's format: the first (luma) plane, or the chroma plane.</summary>
+    private void* CreatePlaneView(void* resource, uint format)
+    {
+        D3D11_SHADER_RESOURCE_VIEW_DESC viewDesc = new()
+        {
+            Format = format,
+            ViewDimension = D3D.D3D11_SRV_DIMENSION_TEXTURE2D,
+            Texture2DMostDetailedMip = 0,
+            Texture2DMipLevels = 1,
+        };
+        void* view = null;
+        int hr = _context.Device->CreateShaderResourceView(resource, &viewDesc, &view);
+        if (hr < 0 || _context.SimulatesRemoval)
+        {
+            Com.Release(view);
+            CheckDevice(hr, "CreateShaderResourceView(video surface)");
+        }
+
+        return view;
+    }
+
+    private static void ReleaseYuv(YuvSurfaces surfaces)
+    {
+        for (int i = 0; i < surfaces.Count; i++)
+        {
+            Com.Release((void*)surfaces.LumaViews[i]);
+            Com.Release((void*)surfaces.ChromaViews[i]);
+            Com.Release((void*)surfaces.Resources[i]);
+        }
+
+        surfaces.Count = 0;
+        surfaces.Next = 0;
+        surfaces.Current = -1;
+    }
+
+    /// <summary>Releases the surfaces an external texture opened; its picture is released with the texture's own objects.</summary>
+    private static void ReleaseYuv(ref TextureEntry entry)
+    {
+        if (entry.Yuv is { } surfaces)
+            ReleaseYuv(surfaces);
+        entry.Yuv = null;
+        entry.VideoDirty = false;
+    }
+
+    /// <summary>
+    /// Opens a YUV surface and makes the picture it is converted into, again on a new device if this one is lost. What
+    /// was made is released on failure.
+    /// </summary>
+    private void ImportYuvRecovering(in ExternalTextureDescriptor descriptor, out YuvSurfaces surfaces, out void* picture, out void* shaderView, out void* targetView)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            surfaces = new YuvSurfaces();
+            picture = null;
+            shaderView = null;
+            targetView = null;
+            try
+            {
+                OpenYuvSurface(surfaces, in descriptor);
+                CreateVideoPicture(descriptor.Width, descriptor.Height, out picture, out targetView, out shaderView);
+                return;
+            }
+            catch (DeviceLostException lost)
+            {
+                ReleaseYuv(surfaces);
+                Com.Release(ref shaderView);
+                Com.Release(ref targetView);
+                Com.Release(ref picture);
+                if (attempt > 0)
+                    throw _context.DeviceRemoved(lost.HResult, lost.What);
+                RecoverDevice();
+            }
+            catch
+            {
+                ReleaseYuv(surfaces);
+                Com.Release(ref shaderView);
+                Com.Release(ref targetView);
+                Com.Release(ref picture);
+                throw;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Replaces an external texture's surface by a YUV one: the same handle again says the surface was written, and is
+    /// converted again without opening it; another handle is opened (or found among the last few) first.
+    /// </summary>
+    private void ReplaceYuv(TextureId texture, in ExternalTextureDescriptor descriptor)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            ref TextureEntry entry = ref GetTexture(texture);
+            void* picture = null, shaderView = null, targetView = null;
+            YuvSurfaces surfaces = entry.Yuv ?? new YuvSurfaces();
+            try
+            {
+                OpenYuvSurface(surfaces, in descriptor);
+                if (entry.Yuv is null || entry.Texture == null || entry.TargetView == null
+                    || entry.Width != descriptor.Width || entry.Height != descriptor.Height)
+                {
+                    CreateVideoPicture(descriptor.Width, descriptor.Height, out picture, out targetView, out shaderView);
+                    Com.Release(ref entry.View);
+                    Com.Release(ref entry.Texture);
+                    Com.Release(ref entry.TargetView);
+                    entry.Texture = picture;
+                    entry.View = shaderView;
+                    entry.TargetView = targetView;
+                }
+
+                if (entry.Yuv is null)
+                {
+                    entry.Yuv = surfaces;
+                    entry.VideoMatrix = new float[12];
+                }
+
+                entry.Width = descriptor.Width;
+                entry.Height = descriptor.Height;
+                entry.Format = TextureFormat.Rgba8Premultiplied;
+                entry.Mipmapped = false;
+                entry.MipmapsStale = false;
+                entry.VideoFormat = descriptor.PixelFormat == ExternalTexturePixelFormat.Yuy2 ? VideoPixelFormat.Yuy2 : VideoPixelFormat.Nv12;
+                MarkVideoDirty(texture, descriptor.Colorimetry);
+                return;
+            }
+            catch (Exception e)
+            {
+                if (!ReferenceEquals(entry.Yuv, surfaces))
+                    ReleaseYuv(surfaces);
+                if (entry.Texture != picture)
+                {
+                    Com.Release(ref shaderView);
+                    Com.Release(ref targetView);
+                    Com.Release(ref picture);
+                }
+
+                if (e is not DeviceLostException lost)
+                    throw;
+                if (attempt > 0)
+                    throw _context.DeviceRemoved(lost.HResult, lost.What);
+                RecoverDevice();
+                if (!_textures[texture.Value].Live)
+                    return; // The window destroyed it when told the contents were lost, and imports the surface again.
+            }
+        }
     }
 }

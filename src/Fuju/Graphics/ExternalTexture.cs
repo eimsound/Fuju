@@ -106,7 +106,10 @@ public enum ExternalTextureKind : byte
     /// Pixels in memory, for the software and test renderers (Fuju.Testing's <c>SoftwareSurface</c>): the handle is the
     /// address of the first row, which stays valid while the texture reads it; rows are the descriptor's stride apart
     /// (four bytes a texel when it is 0). They are read where they are each time a frame is drawn, as a GPU renderer
-    /// samples a shared surface.
+    /// samples a shared surface. For <see cref="ExternalTexturePixelFormat.Nv12"/> the handle is the first luma row, the
+    /// stride is the bytes between rows (the width when 0), and the chroma plane starts stride times height bytes after
+    /// the handle with rows of the same stride; for <see cref="ExternalTexturePixelFormat.Yuy2"/> the stride is the bytes
+    /// between rows of pairs (four bytes a pair when 0). They are converted to RGB when imported, replaced or notified.
     /// </summary>
     SoftwarePixels = 4,
 
@@ -129,9 +132,32 @@ public enum ExternalTexturePixelFormat : byte
 
     /// <summary>8-bit-per-channel RGBA unsigned normalized format (<c>DXGI_FORMAT_R8G8B8A8_UNORM</c> / <c>MTLPixelFormatRGBA8Unorm</c>).</summary>
     Rgba8Unorm = 1,
+
+    /// <summary>
+    /// Video as two planes: a luma plane (Y', one byte a texel), then a plane of interleaved Cb and Cr bytes at half the
+    /// width and half the height (4:2:0), as a camera or a decoder shares it (<c>DXGI_FORMAT_NV12</c>, a biplanar
+    /// <c>IOSurface</c>). The renderer converts it to RGB with the descriptor's
+    /// <see cref="ExternalTextureDescriptor.Colorimetry"/>, and draws it opaque.
+    /// </summary>
+    Nv12 = 2,
+
+    /// <summary>
+    /// Video as one plane of pixel pairs, four bytes a pair: Y'0, Cb, Y'1, Cr (4:2:2), as USB cameras share it
+    /// (<c>DXGI_FORMAT_YUY2</c>). The renderer converts it to RGB with the descriptor's
+    /// <see cref="ExternalTextureDescriptor.Colorimetry"/>, and draws it opaque.
+    /// </summary>
+    Yuy2 = 3,
 }
 
 /// <summary>Describes a native GPU surface to import zero-copy into a window's renderer.</summary>
+/// <remarks>
+/// A surface of <see cref="ExternalTexturePixelFormat.Nv12"/> or <see cref="ExternalTexturePixelFormat.Yuy2"/> is video:
+/// the renderer converts it to RGB when it is imported or replaced and when <see cref="ExternalTexture.NotifyUpdated"/>
+/// says it was written, and draws it opaque whatever <see cref="Alpha"/> says. Which renderers accept which: Metal takes
+/// NV12 <see cref="ExternalTextureKind.IOSurface"/>s and throws <see cref="NotSupportedException"/> for YUY2; Direct3D 11
+/// takes NV12 and YUY2 shared textures; the software and test renderers take both as
+/// <see cref="ExternalTextureKind.SoftwarePixels"/>; the wgpu renderer and the web renderers take neither yet.
+/// </remarks>
 public readonly struct ExternalTextureDescriptor : IEquatable<ExternalTextureDescriptor>
 {
     /// <summary>Creates an external GPU texture descriptor.</summary>
@@ -145,7 +171,11 @@ public readonly struct ExternalTextureDescriptor : IEquatable<ExternalTextureDes
     /// <param name="alpha">
     /// What the fourth channel holds: alpha that the colour is multiplied by, alpha that it is not, or nothing (an opaque
     /// surface, such as RGB32 whose fourth byte is unused). A <see cref="ExternalTextureKind.BrowserExternalImage"/> is
-    /// premultiplied as it is copied, so straight alpha reads as premultiplied there.
+    /// premultiplied as it is copied, so straight alpha reads as premultiplied there. Ignored for a YUV surface, which is opaque.
+    /// </param>
+    /// <param name="colorimetry">
+    /// The matrix and range that convert a YUV surface's samples to RGB (BT.601 limited range when left default). Ignored
+    /// for an RGB surface.
     /// </param>
     public ExternalTextureDescriptor(
         ExternalTextureKind kind,
@@ -155,7 +185,8 @@ public readonly struct ExternalTextureDescriptor : IEquatable<ExternalTextureDes
         ExternalTexturePixelFormat pixelFormat = ExternalTexturePixelFormat.Bgra8Unorm,
         int plane = 0,
         int stride = 0,
-        TextureAlpha alpha = TextureAlpha.Premultiplied)
+        TextureAlpha alpha = TextureAlpha.Premultiplied,
+        VideoColorimetry colorimetry = default)
     {
         if (width < 0)
             throw new ArgumentOutOfRangeException(nameof(width), width, "Width cannot be negative.");
@@ -174,6 +205,7 @@ public readonly struct ExternalTextureDescriptor : IEquatable<ExternalTextureDes
         Plane = plane;
         Stride = stride;
         Alpha = alpha;
+        Colorimetry = colorimetry;
     }
 
     /// <summary>The native shared-handle kind.</summary>
@@ -200,6 +232,12 @@ public readonly struct ExternalTextureDescriptor : IEquatable<ExternalTextureDes
     /// <summary>What the fourth channel holds: premultiplied or straight alpha, or nothing (the surface is opaque).</summary>
     public TextureAlpha Alpha { get; }
 
+    /// <summary>How a YUV surface's samples map to RGB; unused for an RGB surface.</summary>
+    public VideoColorimetry Colorimetry { get; }
+
+    /// <summary>Whether <see cref="PixelFormat"/> is a YUV one, converted to RGB when imported and when written.</summary>
+    public bool IsYuv => PixelFormat is ExternalTexturePixelFormat.Nv12 or ExternalTexturePixelFormat.Yuy2;
+
     /// <summary>Whether this descriptor identifies a non-empty, non-zero-sized external surface.</summary>
     public bool IsValid => Kind != ExternalTextureKind.None && Handle != 0 && Width > 0 && Height > 0;
 
@@ -212,21 +250,28 @@ public readonly struct ExternalTextureDescriptor : IEquatable<ExternalTextureDes
         && PixelFormat == other.PixelFormat
         && Plane == other.Plane
         && Stride == other.Stride
-        && Alpha == other.Alpha;
+        && Alpha == other.Alpha
+        && Colorimetry == other.Colorimetry;
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is ExternalTextureDescriptor other && Equals(other);
 
     /// <inheritdoc/>
-    public override int GetHashCode() => HashCode.Combine(
-        (int)Kind,
-        Handle,
-        Width,
-        Height,
-        (int)PixelFormat,
-        Plane,
-        Stride,
-        (int)Alpha);
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add((int)Kind);
+        hash.Add(Handle);
+        hash.Add(Width);
+        hash.Add(Height);
+        hash.Add((int)PixelFormat);
+        hash.Add(Plane);
+        hash.Add(Stride);
+        hash.Add((int)Alpha);
+        hash.Add((int)Colorimetry.Matrix);
+        hash.Add((int)Colorimetry.Range);
+        return hash.ToHashCode();
+    }
 
     /// <summary>Checks whether two external texture descriptors are equal.</summary>
     public static bool operator ==(ExternalTextureDescriptor left, ExternalTextureDescriptor right) => left.Equals(right);
@@ -319,7 +364,7 @@ public sealed class ExternalTexture : IDisposable
     /// <remarks>
     /// The window draws every sprite of this texture again in its next frame (see <see cref="IRenderer.Render(Scene, Color, FrameDamage)"/>).
     /// A <see cref="ExternalTextureKind.BrowserExternalImage"/> is copied into the texture rather than shared with it,
-    /// so its current picture (a playing video's frame, say) is copied again.
+    /// so its current picture (a playing video's frame, say) is copied again. A YUV surface is converted to RGB again.
     /// </remarks>
     public void NotifyUpdated()
     {
@@ -330,7 +375,7 @@ public sealed class ExternalTexture : IDisposable
         Version++;
         if (_hasTexture && _registry is { } registry)
         {
-            if (Descriptor.Kind == ExternalTextureKind.BrowserExternalImage)
+            if (Descriptor.Kind == ExternalTextureKind.BrowserExternalImage || Descriptor.IsYuv)
                 registry.Replace(_textureId, Descriptor);
             registry.Updated(_textureId);
         }
@@ -338,7 +383,7 @@ public sealed class ExternalTexture : IDisposable
 
     /// <summary>What the fourth channel of the texture the renderer samples holds: a browser's picture is premultiplied as it is copied.</summary>
     internal TextureAlpha SampledAlpha =>
-        Descriptor.Kind == ExternalTextureKind.BrowserExternalImage && Descriptor.Alpha == TextureAlpha.Straight ? TextureAlpha.Premultiplied : Descriptor.Alpha;
+        Descriptor.IsYuv ? TextureAlpha.Opaque : Descriptor.Kind == ExternalTextureKind.BrowserExternalImage && Descriptor.Alpha == TextureAlpha.Straight ? TextureAlpha.Premultiplied : Descriptor.Alpha;
 
     internal bool TryGetDrawable(out TextureId textureId, out int width, out int height)
     {

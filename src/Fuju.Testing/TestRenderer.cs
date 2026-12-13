@@ -448,7 +448,7 @@ public sealed class TextureContents
     /// The texels as last uploaded, rows top to bottom, tightly packed in <see cref="Format"/>; a video texture's last frame
     /// converted to RGBA. Empty for an external surface, whose texels are read where they are (<see cref="SoftwareSurface"/>).
     /// </summary>
-    public byte[] Pixels { get; }
+    public byte[] Pixels { get; private set; }
 
     /// <summary>Whether this texture tracks an external zero-copy surface.</summary>
     public bool IsExternal { get; }
@@ -471,6 +471,17 @@ public sealed class TextureContents
     /// <summary>Points the texture at the surface a descriptor names.</summary>
     internal void Bind(in ExternalTextureDescriptor descriptor)
     {
+        if (descriptor.IsYuv)
+        {
+            // Converted now, as a GPU renderer's pass converts a written surface; the picture is Pixels.
+            byte[] rgba = Pixels;
+            VideoConversion.Surface(in descriptor, ref rgba);
+            Pixels = rgba;
+            Surface = 0;
+            Size = new PixelSize(descriptor.Width, descriptor.Height);
+            return;
+        }
+
         int stride = descriptor.Stride == 0 ? descriptor.Width * 4 : descriptor.Stride;
         if (stride < descriptor.Width * 4)
             throw new ArgumentException("A surface's rows are at least four bytes a texel apart.", nameof(descriptor));

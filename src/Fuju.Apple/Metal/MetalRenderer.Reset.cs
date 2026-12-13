@@ -41,6 +41,7 @@ public sealed unsafe partial class MetalRenderer
             ObjC.Release(entry.Handle);
             if (entry.IsExternal)
             {
+                ReleaseYuv(ref entry);
                 entry.Handle = 0;
                 continue;
             }

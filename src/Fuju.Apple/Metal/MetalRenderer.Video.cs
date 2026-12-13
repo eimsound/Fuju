@@ -132,9 +132,15 @@ public sealed unsafe partial class MetalRenderer
         for (int i = 0; i < _dirtyVideoCount; i++)
         {
             ref TextureEntry entry = ref _textures[_dirtyVideos[i]];
-            if (!entry.IsVideo || !entry.VideoDirty || entry.VideoMatrix is null)
+            if (!(entry.IsVideo || entry.Yuv is not null) || !entry.VideoDirty || entry.VideoMatrix is null)
                 continue;
             entry.VideoDirty = false;
+
+            // A video texture's planes, or the planes of the NV12 surface an external texture shows now.
+            nint luma = entry.Yuv is { } surfaces ? surfaces.CurrentLuma : entry.Luma;
+            nint chroma = entry.Yuv is { } shown ? shown.CurrentChroma : entry.Chroma;
+            if (luma == 0)
+                continue;
 
             BlurUniforms uniforms = default;
             uniforms.SourceScaleX = 1;
@@ -143,17 +149,155 @@ public sealed unsafe partial class MetalRenderer
             uniforms.InverseSourceHeight = 1f / entry.Height;
             for (int k = 0; k < 12; k++)
                 uniforms.Taps[k] = entry.VideoMatrix[k];
-            uniforms.TapCount = (uint)entry.VideoFormat;
+            uniforms.TapCount = (uint)(entry.Yuv is not null ? VideoPixelFormat.Nv12 : entry.VideoFormat);
 
             nint encoder = BeginPass(commandBuffer, entry.Handle, MTL.LoadActionDontCare, default);
             Msg.Void(encoder, Sel.SetRenderPipelineState, pipeline);
             MetalMsg.Void(encoder, Sel.SetFragmentBytesLengthAtIndex, &uniforms, (nuint)sizeof(BlurUniforms), BufferIndexUniforms);
-            MetalMsg.Void(encoder, Sel.SetFragmentTextureAtIndex, entry.Luma, TextureIndexMask);
-            MetalMsg.Void(encoder, Sel.SetFragmentTextureAtIndex, entry.Chroma != 0 ? entry.Chroma : entry.Luma, TextureIndexBackdrop);
+            MetalMsg.Void(encoder, Sel.SetFragmentTextureAtIndex, luma, TextureIndexMask);
+            MetalMsg.Void(encoder, Sel.SetFragmentTextureAtIndex, chroma != 0 ? chroma : luma, TextureIndexBackdrop);
             MetalMsg.Void(encoder, Sel.DrawPrimitives, MTL.PrimitiveTypeTriangleStrip, 0, 4, (nuint)1);
             Msg.Void(encoder, Sel.EndEncoding);
         }
 
         _dirtyVideoCount = 0;
+    }
+
+    // ---- Imported NV12 surfaces -----------------------------------------------------------------------
+
+    /// <summary>
+    /// The NV12 surfaces an external texture has opened, the last few: a camera cycles a pool of surfaces, and each is
+    /// opened once (two textures on its planes) and found again by its handle and kind.
+    /// </summary>
+    private sealed class YuvSurfaces
+    {
+        public const int Capacity = 4;
+        public readonly nint[] Handles = new nint[Capacity];
+        public readonly byte[] Kinds = new byte[Capacity];
+        public readonly int[] Widths = new int[Capacity];
+        public readonly int[] Heights = new int[Capacity];
+        public readonly nint[] Lumas = new nint[Capacity];
+        public readonly nint[] Chromas = new nint[Capacity];
+        public int Count;
+        public int Next;
+        public int Current = -1;
+
+        public nint CurrentLuma => Current >= 0 ? Lumas[Current] : 0;
+        public nint CurrentChroma => Current >= 0 ? Chromas[Current] : 0;
+    }
+
+    private static void CheckYuv(in ExternalTextureDescriptor descriptor)
+    {
+        if (descriptor.PixelFormat == ExternalTexturePixelFormat.Yuy2)
+            throw new NotSupportedException("Metal imports NV12 surfaces only: a YUY2 IOSurface cannot be imported as planes.");
+        if (descriptor.PixelFormat != ExternalTexturePixelFormat.Nv12)
+            throw new ArgumentOutOfRangeException(nameof(descriptor));
+    }
+
+    /// <summary>Makes the surface a descriptor names the one shown: found among the opened ones, or opened (evicting the oldest).</summary>
+    private void OpenYuvSurface(YuvSurfaces surfaces, in ExternalTextureDescriptor descriptor)
+    {
+        for (int i = 0; i < surfaces.Count; i++)
+        {
+            if (surfaces.Handles[i] == descriptor.Handle && surfaces.Kinds[i] == (byte)descriptor.Kind
+                && surfaces.Widths[i] == descriptor.Width && surfaces.Heights[i] == descriptor.Height)
+            {
+                surfaces.Current = i;
+                return;
+            }
+        }
+
+        if (descriptor.Width > MaxTextureDimension || descriptor.Height > MaxTextureDimension)
+            throw new ArgumentOutOfRangeException(nameof(descriptor), "Texture dimensions exceed Metal's maximum texture size.");
+
+        nint luma = NewIOSurfaceTexture(MTL.PixelFormatR8Unorm, descriptor.Width, descriptor.Height, descriptor.Handle, 0);
+        nint chroma;
+        try
+        {
+            chroma = NewIOSurfaceTexture(MTL.PixelFormatRG8Unorm, (descriptor.Width + 1) / 2, (descriptor.Height + 1) / 2, descriptor.Handle, 1);
+        }
+        catch
+        {
+            ObjC.Release(luma);
+            throw;
+        }
+
+        int slot;
+        if (surfaces.Count < YuvSurfaces.Capacity)
+        {
+            slot = surfaces.Count++;
+        }
+        else
+        {
+            slot = surfaces.Next;
+            surfaces.Next = (surfaces.Next + 1) % YuvSurfaces.Capacity;
+            // Frames in flight keep what they use: a command buffer retains its textures.
+            ObjC.Release(surfaces.Lumas[slot]);
+            ObjC.Release(surfaces.Chromas[slot]);
+        }
+
+        surfaces.Handles[slot] = descriptor.Handle;
+        surfaces.Kinds[slot] = (byte)descriptor.Kind;
+        surfaces.Widths[slot] = descriptor.Width;
+        surfaces.Heights[slot] = descriptor.Height;
+        surfaces.Lumas[slot] = luma;
+        surfaces.Chromas[slot] = chroma;
+        surfaces.Current = slot;
+    }
+
+    private static void ReleaseYuv(YuvSurfaces surfaces)
+    {
+        for (int i = 0; i < surfaces.Count; i++)
+        {
+            ObjC.Release(surfaces.Lumas[i]);
+            ObjC.Release(surfaces.Chromas[i]);
+        }
+
+        surfaces.Count = 0;
+        surfaces.Current = -1;
+    }
+
+    private static void ReleaseYuv(ref TextureEntry entry)
+    {
+        if (entry.Yuv is { } surfaces)
+            ReleaseYuv(surfaces);
+        entry.Yuv = null;
+        entry.VideoDirty = false;
+    }
+
+    /// <summary>A BGRA texture the conversion draws into, and the frame samples.</summary>
+    private nint NewVideoPicture(int width, int height) =>
+        NewTextureObject(MTL.PixelFormatBGRA8Unorm, width, height, mipmapped: false, MTL.TextureUsageShaderRead | MTL.TextureUsageRenderTarget);
+
+    /// <summary>
+    /// Replaces an external texture's surface by a YUV one: the same handle again says the surface was written, and is
+    /// converted again without opening it; another handle is opened (or found among the last few) first.
+    /// </summary>
+    private void ReplaceYuv(TextureId texture, ref TextureEntry entry, in ExternalTextureDescriptor descriptor)
+    {
+        CheckYuv(in descriptor);
+        YuvSurfaces surfaces = entry.Yuv ?? new YuvSurfaces();
+        OpenYuvSurface(surfaces, in descriptor);
+        if (entry.Yuv is null)
+        {
+            // It was an RGB surface: its texture is replaced by the picture.
+            ObjC.Release(entry.Handle);
+            entry.Handle = 0;
+            entry.Yuv = surfaces;
+            entry.VideoMatrix = new float[12];
+        }
+
+        if (entry.Handle == 0 || entry.Width != descriptor.Width || entry.Height != descriptor.Height)
+        {
+            nint picture = NewVideoPicture(descriptor.Width, descriptor.Height);
+            ObjC.Release(entry.Handle);
+            entry.Handle = picture;
+        }
+
+        entry.Width = descriptor.Width;
+        entry.Height = descriptor.Height;
+        entry.Format = TextureFormat.Rgba8Premultiplied;
+        entry.Mipmapped = false;
+        MarkVideoDirty(texture, descriptor.Colorimetry);
     }
 }

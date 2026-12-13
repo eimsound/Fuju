@@ -29,6 +29,8 @@ internal static class D3D
     public const uint DXGI_FORMAT_R8G8_UNORM = 49;
     public const uint DXGI_FORMAT_R8_UNORM = 61;
     public const uint DXGI_FORMAT_B8G8R8A8_UNORM = 87;
+    public const uint DXGI_FORMAT_NV12 = 103;
+    public const uint DXGI_FORMAT_YUY2 = 107;
     public const uint DXGI_FORMAT_D24_UNORM_S8_UINT = 45;
 
     public const uint DXGI_USAGE_RENDER_TARGET_OUTPUT = 0x20;
@@ -69,11 +71,13 @@ internal static class D3D
     public const uint D3D11_CPU_ACCESS_READ = 0x20000;
     public const uint D3D11_RESOURCE_MISC_BUFFER_STRUCTURED = 0x40;
     public const uint D3D11_RESOURCE_MISC_GENERATE_MIPS = 0x1;
+    public const uint D3D11_RESOURCE_MISC_SHARED = 0x2;
     public const uint D3D11_FILTER_MIN_MAG_MIP_LINEAR = 0x15;
     public const uint D3D11_TEXTURE_ADDRESS_CLAMP = 3;
     public const uint D3D11_COMPARISON_NEVER = 1;
     public const float D3D11_FLOAT32_MAX = 3.402823466e+38f;
     public const uint D3D11_SRV_DIMENSION_BUFFER = 1;
+    public const uint D3D11_SRV_DIMENSION_TEXTURE2D = 4;
     public const uint D3D11_SRV_DIMENSION_TEXTURE2DARRAY = 5;
     public const uint D3D11_RTV_DIMENSION_TEXTURE2DARRAY = 5;
 
@@ -193,8 +197,8 @@ internal struct D3D11_TEXTURE2D_DESC
 }
 
 /// <summary>
-/// <c>D3D11_SHADER_RESOURCE_VIEW_DESC</c> with the <c>Buffer</c> and <c>Texture2DArray</c> members of its union. The
-/// union is 16 bytes (its largest members hold four UINTs).
+/// <c>D3D11_SHADER_RESOURCE_VIEW_DESC</c> with the <c>Buffer</c>, <c>Texture2D</c> and <c>Texture2DArray</c> members of
+/// its union. The union is 16 bytes (its largest members hold four UINTs).
 /// </summary>
 [StructLayout(LayoutKind.Explicit, Size = 24)]
 internal struct D3D11_SHADER_RESOURCE_VIEW_DESC
@@ -203,6 +207,8 @@ internal struct D3D11_SHADER_RESOURCE_VIEW_DESC
     [FieldOffset(4)] public uint ViewDimension;
     [FieldOffset(8)] public uint BufferFirstElement;
     [FieldOffset(12)] public uint BufferNumElements;
+    [FieldOffset(8)] public uint Texture2DMostDetailedMip;
+    [FieldOffset(12)] public uint Texture2DMipLevels;
     [FieldOffset(8)] public uint Texture2DArrayMostDetailedMip;
     [FieldOffset(12)] public uint Texture2DArrayMipLevels;
     [FieldOffset(16)] public uint Texture2DArrayFirstArraySlice;

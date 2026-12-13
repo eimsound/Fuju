@@ -1946,6 +1946,16 @@ public sealed partial class SoftwareRenderer : IRenderer
         /// <summary>Points an external texture at the surface a descriptor names, as a GPU renderer opens a shared one.</summary>
         public void Bind(in ExternalTextureDescriptor descriptor)
         {
+            if (descriptor.IsYuv)
+            {
+                // Converted now, as a GPU renderer's pass converts a written surface; the picture is Data.
+                VideoConversion.Surface(in descriptor, ref Data);
+                Surface = 0;
+                Width = descriptor.Width;
+                Height = descriptor.Height;
+                return;
+            }
+
             int stride = descriptor.Stride == 0 ? descriptor.Width * 4 : descriptor.Stride;
             if (stride < descriptor.Width * 4)
                 throw new ArgumentException("A surface's rows are at least four bytes a texel apart.", nameof(descriptor));
