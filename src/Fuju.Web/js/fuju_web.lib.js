@@ -1991,14 +1991,15 @@ addToLibrary({
     } catch {
       query = null;
     }
+    // 3: the browser cannot say (no Permissions API, or a name it does not know, as Firefox for "camera").
     if (!query) {
-      queueMicrotask(() => report(0));
+      queueMicrotask(() => report(3));
       return;
     }
     query.then((status) => {
       report(state(status.state));
       status.addEventListener('change', () => report(state(status.state)));
-    }, () => report(0));
+    }, () => report(3));
   },
 
   fuju_web_observe_appearance__deps: ['$FujuWeb'],

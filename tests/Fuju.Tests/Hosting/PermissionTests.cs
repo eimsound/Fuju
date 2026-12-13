@@ -64,4 +64,29 @@ public sealed class PermissionTests
         Assert.IsTrue(camera.OpenSettingsAsync().Result);
         CollectionAssert.AreEqual(new[] { "camera" }, ui.Platform.OpenedPermissionSettings);
     }
+
+    [TestMethod]
+    public void AQuestionAnEndedTestLeftOpenIsForgottenAndAnAnswerGivenOnTheTestThreadArrivesWhenIdle()
+    {
+        // Kept for the application's run, as a component keeps its permission: one test ends with its question open.
+        var microphone = new SystemPermission("microphone", new Unreachable());
+        Task<PermissionStatus> left;
+        using (var ended = UITest.Mount(() => Stack().Width(10).Height(10)))
+        {
+            left = microphone.RequestAsync();
+            ended.RunUntilIdle();
+        }
+
+        using var ui = UITest.Mount(() => Stack().Width(10).Height(10));
+        Task<PermissionStatus> asked = microphone.RequestAsync();
+        Assert.AreNotSame(left, asked, "the next test asks anew");
+        Assert.IsTrue(left.IsCanceled, "the question of the test that ended is given up");
+        CollectionAssert.AreEqual(new[] { "microphone" }, ui.Platform.PermissionRequests);
+
+        ui.Platform.AnswerPermissionRequest("microphone", PermissionStatus.Denied);
+        ui.RunUntilIdle();
+        Assert.IsTrue(asked.IsCompletedSuccessfully, "an answer on the test thread arrives when the UI thread runs");
+        Assert.AreEqual(PermissionStatus.Denied, asked.Result);
+        Assert.AreEqual(PermissionStatus.Denied, microphone.Status);
+    }
 }

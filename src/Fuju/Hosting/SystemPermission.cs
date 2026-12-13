@@ -94,7 +94,7 @@ public sealed class SystemPermission : Observable
     private byte _status; // A PermissionStatus; tracked. A byte, as an enum given to Set would keep Enum's formatting (FUJU0204).
     private bool _started;
     private IPlatform? _platform; // The platform the status was last read from.
-    private Task<PermissionStatus>? _request;
+    private TaskCompletionSource<PermissionStatus>? _request; // The open request, on _platform.
 
     /// <summary>Creates a permission.</summary>
     /// <param name="name">
@@ -180,7 +180,7 @@ public sealed class SystemPermission : Observable
     {
         EnsureStarted();
         if (_request is { } open)
-            return open;
+            return open.Task;
 
         IPlatform? platform = _platform;
         IPlatformWindow? window = WindowHost.Ambient?.TopLevel.PlatformWindow;
@@ -197,7 +197,7 @@ public sealed class SystemPermission : Observable
         }
 
         var answer = new TaskCompletionSource<PermissionStatus>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _request = answer.Task;
+        _request = answer;
         if (asked.IsCompleted)
         {
             Complete(asked, answer);
@@ -240,6 +240,13 @@ public sealed class SystemPermission : Observable
     /// <summary>Starts following the system on <paramref name="platform"/>: the first read, or a read on another platform.</summary>
     private void Start(IPlatform? platform)
     {
+        if (_started && _request is { } open)
+        {
+            // A question asked on another platform (a test that ended unanswered) is not answered here.
+            _request = null;
+            open.TrySetCanceled();
+        }
+
         _platform = platform;
         if (!_started)
         {
@@ -263,6 +270,8 @@ public sealed class SystemPermission : Observable
 
     private void Complete(Task<PermissionStatus> asked, TaskCompletionSource<PermissionStatus> answer)
     {
+        if (_request != answer)
+            return; // Forgotten: asked on a platform that has gone.
         _request = null;
         if (asked.IsCompletedSuccessfully)
         {

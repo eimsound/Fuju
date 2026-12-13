@@ -82,7 +82,8 @@ public sealed partial class TestPlatform : IPlatformPermissions
 
     /// <summary>
     /// The user answers the oldest question for a permission that waits: its status becomes the answer, and the
-    /// request completes on the UI thread with it. May be called from any thread.
+    /// request completes on the UI thread with it, at the next <see cref="UITest.RunUntilIdle"/> (or as the UI thread
+    /// runs, from another thread). May be called from any thread.
     /// </summary>
     /// <param name="name">The permission's <see cref="SystemPermission.Name"/>.</param>
     /// <param name="answer">The status after the answer.</param>
@@ -131,7 +132,9 @@ public sealed partial class TestPlatform : IPlatformPermissions
                 return Task.FromResult(answer);
             }
 
-            var held = new TaskCompletionSource<PermissionStatus>(TaskCreationOptions.RunContinuationsAsynchronously);
+            // Continuations run as the answer is given, so that the core posts it to the UI thread at once and
+            // RunUntilIdle delivers it.
+            var held = new TaskCompletionSource<PermissionStatus>();
             _heldPermissionRequests.Add(new HeldPermissionRequest(name, held));
             return held.Task;
         }

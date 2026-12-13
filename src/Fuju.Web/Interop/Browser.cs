@@ -355,7 +355,7 @@ internal static unsafe class Browser
         /// </summary>
         public const int Pinch = 20;
 
-        /// <summary>A permission's state from the Permissions API: (number, state), the state 0 prompt, 1 granted, 2 denied.</summary>
+        /// <summary>A permission's state from the Permissions API: (number, state), the state 0 prompt, 1 granted, 2 denied, 3 the browser cannot query the name.</summary>
         public const int Permission = 21;
         public const int Count = 22;
     }

@@ -79,9 +79,11 @@ the whole application (`Active`, `Inactive`, `Background`, `Suspended`), and `Ap
 when the system runs short of memory: give back caches and buffers that can be made again.
 
 In a test, the test platform answers for every permission by its name and never reaches the system:
-`ui.Platform.AnswerPermissionRequests("camera", PermissionStatus.Granted)` answers every request from then on,
-`SetPermission` changes the status as the system's settings would, and `ui.WindowOccluded = true` takes the window off
-the screen.
+`ui.Platform.AnswerPermissionRequests("camera", PermissionStatus.Granted)` answers every request from then on;
+without it a request waits, and `ui.Platform.AnswerPermissionRequest("camera", answer)` answers it, which the next
+`ui.RunUntilIdle()` delivers. `SetPermission` changes the status as the system's settings would, and
+`ui.WindowOccluded = true` takes the window off the screen. A question a test leaves unanswered is given up when the
+next test reads the permission.
 
 ## What the application declares
 

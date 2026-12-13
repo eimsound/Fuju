@@ -12,6 +12,9 @@ public sealed partial class WebPlatform : IPlatformPermissions
         public SystemPermission Permission { get; } = permission;
 
         public PermissionStatus Status { get; set; }
+
+        /// <summary>False once the browser has said it cannot query the name: the source answers instead.</summary>
+        public bool Answers { get; set; } = true;
     }
 
     private readonly List<WatchedPermission> _watchedPermissions = [];
@@ -20,7 +23,8 @@ public sealed partial class WebPlatform : IPlatformPermissions
     /// <remarks>
     /// For a permission with <see cref="SystemPermission.WebPermission"/>: the Permissions API's state (prompt, granted,
     /// denied), which arrives a moment after the permission is first read and on every change; not determined until
-    /// then, and where the browser does not know the name.
+    /// then. Where the browser cannot query the name (Firefox for <c>"camera"</c>), the platform declines, and the
+    /// component's source answers, or the answer of its last request stands.
     /// </remarks>
     bool IPlatformPermissions.TryQuery(SystemPermission permission, out PermissionStatus status)
     {
@@ -32,7 +36,7 @@ public sealed partial class WebPlatform : IPlatformPermissions
             if (ReferenceEquals(watched.Permission, permission))
             {
                 status = watched.Status;
-                break;
+                return watched.Answers;
             }
         }
 
@@ -70,7 +74,8 @@ public sealed partial class WebPlatform : IPlatformPermissions
             if (s_current is not { _disposed: false } platform || id < 1 || id > platform._watchedPermissions.Count)
                 return;
             WatchedPermission watched = platform._watchedPermissions[id - 1];
-            watched.Status = (PermissionStatus)state;
+            watched.Answers = state != 3;
+            watched.Status = state is >= 0 and <= 2 ? (PermissionStatus)state : PermissionStatus.NotDetermined;
             watched.Permission.Refresh();
         }
         catch (Exception e)

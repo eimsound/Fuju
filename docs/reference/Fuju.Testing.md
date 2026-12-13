@@ -737,7 +737,7 @@ A platform without an operating system: windows are `Testing.TestWindow`s that a
 - `bool WaitForPost(TimeSpan timeout)`: Blocks until something is posted or the timeout passes; returns whether anything is waiting.
 - `int DrainPosted()`: Runs posted actions, including ones they post, until none is left; returns how many ran.
 - `string? ReadSetting(string key)`: (Inherited documentation.)
-- `void AnswerPermissionRequest(string name, PermissionStatus answer)`: The user answers the oldest question for a permission that waits: its status becomes the answer, and the request completes on the UI thread with it. May be called from any thread.
+- `void AnswerPermissionRequest(string name, PermissionStatus answer)`: The user answers the oldest question for a permission that waits: its status becomes the answer, and the request completes on the UI thread with it, at the next `UITest.RunUntilIdle` (or as the UI thread runs, from another thread). May be called from any thread.
 - `void AnswerPermissionRequests(string name, PermissionStatus answer)`: Sets what the user answers to every question for a permission from now on: each request is answered at once, and the permission's status becomes the answer.
 - `void Dispose()`: Disposes the windows' renderers.
 - `void ObserveAppearance(Action? changed)`: (Inherited documentation.)
