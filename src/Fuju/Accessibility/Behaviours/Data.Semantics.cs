@@ -43,7 +43,7 @@ public sealed partial class TableViewColumnHeaderSemantics : ISemanticBehaviour
         {
             semantics.Actions(SemanticActions.Click);
             if (SortsDescending is { } descending)
-                semantics.Description(descending ? ControlStrings.Current.SortedDescending : ControlStrings.Current.SortedAscending); // The adapters read no state description.
+                semantics.Sort(descending ? SortDirection.Descending : SortDirection.Ascending);
         }
     }
 

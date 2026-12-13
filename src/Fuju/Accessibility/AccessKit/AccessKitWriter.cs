@@ -50,9 +50,7 @@ internal static unsafe class AccessKitWriter
         nint node = NodeNew(Role(record.Kind == SemanticRecordKind.TextRun ? SemanticRole.TextRun : p.Role));
 
         WithUtf8(p.Name, node, &SetLabel);
-        // No adapter reads described_by, and none leaves out a description that repeats the name.
-        WithUtf8(SemanticTree.ExposedDescription(p.Description ?? SemanticTree.RelationText(p, SemanticRelation.DescribedBy),
-            p.Name ?? SemanticTree.RelationText(p, SemanticRelation.LabelledBy)), node, &SetDescription);
+        WithUtf8(Description(p), node, &SetDescription);
         WithUtf8(p.Value, node, &SetValue);
         WithUtf8(p.Placeholder, node, &SetPlaceholder);
         WithUtf8(p.RoleDescription, node, &SetRoleDescription);
@@ -181,12 +179,10 @@ internal static unsafe class AccessKitWriter
                 SemanticRelation.LabelledBy => &PushLabelledBy,
                 SemanticRelation.DescribedBy => &PushDescribedBy,
                 SemanticRelation.Controls => &PushControlled,
-                SemanticRelation.Owns => &PushOwned,
                 SemanticRelation.Details => &PushDetail,
                 SemanticRelation.ErrorMessage => &SetErrorMessage,
                 SemanticRelation.FlowsTo => &PushFlowTo,
-                SemanticRelation.ActiveDescendant => &SetActiveDescendant,
-                _ => &SetPopupFor,
+                _ => &SetActiveDescendant,
             };
             write(node, element.Id);
         }
@@ -249,6 +245,28 @@ internal static unsafe class AccessKitWriter
 
         if (record.Kind != SemanticRecordKind.Announcement)
             SetBounds(node, new AkRect { X1 = record.Width, Y1 = record.Height });
+    }
+
+    /// <summary>
+    /// The description sent to AccessKit, with what its adapters read in no other form. No adapter reads
+    /// <c>described_by</c> or <c>error_message</c>, so the texts of their targets are sent in it: an invalid element's
+    /// error message first, as it is what the user has to act on, then its description. Only Windows reads
+    /// <c>sort_direction</c>, and only as an ARIA property, so a sorted header says how in it too. None leaves out a
+    /// description that repeats the name, so such a description is not sent.
+    /// </summary>
+    private static string? Description(SemanticProperties p)
+    {
+        string? description = SemanticTree.ExposedDescription(p.Description ?? SemanticTree.RelationText(p, SemanticRelation.DescribedBy),
+            p.Name ?? SemanticTree.RelationText(p, SemanticRelation.LabelledBy));
+        if ((p.Flags & SemanticFlags.Invalid) != 0 && SemanticTree.RelationText(p, SemanticRelation.ErrorMessage) is { } error)
+            description = description is null ? error : string.Concat(error, " ", description);
+        if (p.SortDirection is 1 or 2 && p.Role is SemanticRole.ColumnHeader or SemanticRole.RowHeader)
+        {
+            string sorted = p.SortDirection == 1 ? ControlStrings.Current.SortedAscending : ControlStrings.Current.SortedDescending;
+            description = description is null ? sorted : string.Concat(description, ", ", sorted);
+        }
+
+        return description;
     }
 
     /// <summary>A text run's text and the geometry of its characters; AccessKit counts each character's length in UTF-8 bytes.</summary>

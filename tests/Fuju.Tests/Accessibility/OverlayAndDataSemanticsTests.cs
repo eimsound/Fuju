@@ -111,6 +111,28 @@ public sealed class OverlayAndDataSemanticsTests
     }
 
     [TestMethod]
+    public void ASortedColumnsHeaderSaysItsSortDirectionAndTheOthersNone()
+    {
+        var rows = new StateList<int>([3, 1, 2]);
+        using var ui = UITest.Mount(() => Column(
+            TableView(() => rows, r => r,
+                TableViewColumn<int>("Number", r => Text(r.ToString(CultureInfo.InvariantCulture))).SortBy(r => r),
+                TableViewColumn<int>("Square", r => Text((r * r).ToString(CultureInfo.InvariantCulture))).SortBy(r => r * r)).SortRows().Height(200)),
+            new Size(500, 300));
+
+        AccessibleElement number = ui.FindAccessible(SemanticRole.ColumnHeader, "Number");
+        Assert.IsNull(number.Sort, "not sorted yet");
+        ui.PerformAccessibilityAction(number, SemanticAction.Click);
+        number = ui.FindAccessible(SemanticRole.ColumnHeader, "Number");
+        Assert.AreEqual(SortDirection.Ascending, number.Sort);
+        Assert.IsNull(number.Description, "the direction is a state, not text the header makes up");
+        Assert.IsNull(ui.FindAccessible(SemanticRole.ColumnHeader, "Square").Sort);
+
+        ui.PerformAccessibilityAction(number, SemanticAction.Click);
+        Assert.AreEqual(SortDirection.Descending, ui.FindAccessible(SemanticRole.ColumnHeader, "Number").Sort);
+    }
+
+    [TestMethod]
     public void AVirtualisedTableAndATreeGiveCountsAndPositionsOfTheWholeSource()
     {
         var rows = new StateList<int>(Enumerable.Range(0, 5000));

@@ -157,9 +157,10 @@ public sealed unsafe class AccessKitTests
         // A node that exists before it has an element: shown later.
         Node panel = Text("Panel").Role(SemanticRole.Region).AccessibleName("Panel");
         var showPanel = new Signal<bool>(false);
+        var errorText = new Signal<string>("Too large");
         SemanticTree tree = Open(() => Column(
             label = Text("Amount"),
-            error = Text("Too large"),
+            error = Text(() => errorText.Value),
             Row().Width(20).Height(20).Focusable().Semantics(s => s.Role(SemanticRole.TextInput).Invalid().LabelledBy(label).ErrorMessage(error)
                 .Controls(panel).FlowsTo(next).Current(SemanticCurrent.Step)),
             Text("Name").Semantics(s => s.Role(SemanticRole.ColumnHeader).Sort(SortDirection.Descending)),
@@ -178,6 +179,10 @@ public sealed unsafe class AccessKitTests
             StringAssert.Contains(text, "flow_to: [#" + nextId.ToString(CultureInfo.InvariantCulture) + "]");
             StringAssert.Contains(text, "aria_current: Step");
             StringAssert.Contains(text, "sort_direction: Descending");
+            // What no adapter reads in its own property is in the description: the error message of an invalid field,
+            // and how a header sorts.
+            StringAssert.Contains(text, "description: \"Too large\"");
+            StringAssert.Contains(text, "description: \"Sorted descending\"");
             StringAssert.Contains(text, "description: \"Archive\"");
             StringAssert.Contains(text, "GraphicsSymbol");
             StringAssert.Contains(text, "\"Point 2\"");
@@ -196,6 +201,11 @@ public sealed unsafe class AccessKitTests
             showPanel.Value = true;
             h.Settle();
             StringAssert.Contains(delivered ?? "", "controls: [#" + SemanticTree.Find(panel)!.Id.ToString(CultureInfo.InvariantCulture) + "]");
+
+            // The error message says something else: the field is sent again with it.
+            errorText.Value = "Must be under 100";
+            h.Settle();
+            StringAssert.Contains(delivered ?? "", "description: \"Must be under 100\"");
         }
     }
 
