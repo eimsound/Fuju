@@ -54,6 +54,14 @@ public sealed class TextStrokeTests
             AssertPixel(ui, 6, 16, Red, $"overFill {overFill}: the outer half over the highlight");
             AssertPixel(ui, 9, 16, overFill ? Red : Color.Rgb(255, 255, 255), $"overFill {overFill}: the inner half");
         }
+
+        // A translucent stroke is blended once: the highlight hides the one drawn with the text, inside it and at its edge.
+        TextNode half = null!;
+        using var faint = Harness.Open(() => Column(half = Letter(new TextStroke(Red.WithAlpha(0.5f), 4, overFill: true))).Padding(8).SelectionArea(), Size, Size);
+        SelectionArea.Of(half)!.SelectAll();
+        faint.Window.Frame();
+        AssertPixel(faint, 9, 16, Color.Rgb(255, 128, 128), "half red over the selected text's white");
+        AssertPixel(faint, 7, 16, Color.Rgb(128, 0, 0), "half red outside the highlight");
     }
 
     [TestMethod]
