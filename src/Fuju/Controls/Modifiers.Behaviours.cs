@@ -118,8 +118,9 @@ public static partial class Modifiers
     /// an ordinary click, and a press that became a drag clicks nothing when released, as a toggle switch's knob does.
     /// </param>
     /// <remarks>
-    /// The innermost node that is dragged or tracks the pointer (a scroll bar) takes the press. Hover, pressed and
-    /// focus behave as for any press. A node follows the pointer with one behaviour: the one applied last of this,
+    /// The innermost node that is dragged or tracks the pointer (a scroll bar) takes the press. A finger's drag that it
+    /// does not take (one across its axis) goes to the first around it that does, a drag or a scroll view, asked from
+    /// the inside out: a drag around takes the press from it. Hover, pressed and focus behave as for any press. A node follows the pointer with one behaviour: the one applied last of this,
     /// <c>.Repeating(...)</c> and <c>.DragSource(...)</c> replaces the others.
     /// </remarks>
     /// <param name="systemMultiple">
@@ -143,13 +144,21 @@ public static partial class Modifiers
     /// not the mouse. <see cref="DragPointers.HeldTouch"/> takes a finger only once it has been held still, as WinUI's
     /// tabs and list items are lifted.
     /// </param>
+    /// <param name="direction">
+    /// With an axis, which way along it the drag starts (<see cref="DragDirection.Forward"/>: right or down); a pointer
+    /// that starts the other way is no drag, and a finger's then goes to the scroll views around, as one across the axis
+    /// does. A pull to refresh above a list takes only a pull down, and leaves a push up past the list's end to the scroll
+    /// views around. Once started, the drag follows the pointer either way.
+    /// </param>
     public static T Draggable<T>(this T node, Action<DragEventArgs> onDrag, float threshold = 0, float systemMultiple = 0,
-        Orientation? axis = null, DragPointers pointers = DragPointers.All)
+        Orientation? axis = null, DragPointers pointers = DragPointers.All, DragDirection direction = DragDirection.Both)
         where T : Node
     {
         ArgumentNullException.ThrowIfNull(onDrag);
         ArgumentOutOfRangeException.ThrowIfNegative(threshold);
-        node.Interaction.Tracker = new DragBehaviour(node, onDrag, threshold, axis, pointers) { SystemMultiple = systemMultiple };
+        if (direction != DragDirection.Both && axis is null)
+            throw new ArgumentException("A drag's direction is along its axis: give an axis.", nameof(direction));
+        node.Interaction.Tracker = new DragBehaviour(node, onDrag, threshold, axis, pointers, direction) { SystemMultiple = systemMultiple };
         return node;
     }
 }

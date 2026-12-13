@@ -171,6 +171,7 @@ public sealed class TouchScrollTests
         TouchMove(ui.Window, 100, 150);
         Assert.AreEqual(0, scroll.ScrollOffset.Y, "The offset stays at the edge.");
         Assert.IsTrue(scroll.OverscrollShift.Y is > 0 and < 100, $"Pulled down, less than the finger moved: {scroll.OverscrollShift.Y}.");
+        Assert.AreEqual(-scroll.OverscrollShift.Y, scroll.Overscroll.Y, 0.5f, "Overscroll reads the pull past the start, as shown.");
         TouchMove(ui.Window, 100, 30);
         Assert.AreEqual(default, scroll.OverscrollShift);
         Assert.AreEqual(20, scroll.ScrollOffset.Y, 0.01f, "Back past the edge, the rest scrolls.");
@@ -179,6 +180,7 @@ public sealed class TouchScrollTests
         Assert.IsGreaterThan(0f, scroll.OverscrollShift.Y);
         ui.Window.Wait(TimeSpan.FromSeconds(1));
         Assert.AreEqual(default, scroll.OverscrollShift, "Released, it springs back.");
+        Assert.AreEqual(default, scroll.Overscroll);
 
         TouchDown(ui.Window, 100, 180);
         TouchMove(ui.Window, 100, 150);
@@ -435,5 +437,41 @@ public sealed class TouchScrollTests
         TouchUp(ui.Window, 100, 80);
         Assert.AreEqual(30, list.ScrollOffset.Y, 1f);
         Assert.AreEqual(0, pulled);
+    }
+
+    [TestMethod]
+    public void APullToRefreshAroundAListTakesOnlyAPullDownAndTakesItFromAnItemThatSwipesAcross()
+    {
+        int pulled = 0, swiped = 0;
+        ScrollViewNode outer = null!, list = null!;
+        using var ui = Harness.Open(() =>
+            outer = ScrollView(Column(
+                    Column(list = ScrollView(Column(
+                            Stack().Height(100).Draggable(e => swiped++, axis: Orientation.Horizontal, pointers: DragPointers.Touch),
+                            Stack().Height(600)).AlignItems(Align.Stretch)).Height(200))
+                        .Draggable(e => { if (e.Phase == DragPhase.Moved) pulled++; }, axis: Orientation.Vertical, pointers: DragPointers.Touch,
+                            direction: DragDirection.Forward),
+                    Stack().Height(400)))
+                .Height(250),
+            width: 200, height: 250);
+
+        // At the list's start, a pull down over the item that swipes: the item does not take it, the pull around does.
+        TouchDown(ui.Window, 100, 50);
+        TouchMove(ui.Window, 100, 70);
+        TouchMove(ui.Window, 100, 110);
+        TouchUp(ui.Window, 100, 110);
+        Assert.IsGreaterThan(0, pulled);
+        Assert.AreEqual(0, swiped);
+
+        // At the list's end, a push up is not the pull's: the page around scrolls.
+        pulled = 0;
+        list.ScrollTo(new Point(0, 10000));
+        ui.Window.Settle();
+        TouchDown(ui.Window, 100, 150);
+        TouchMove(ui.Window, 100, 130);
+        TouchMove(ui.Window, 100, 90);
+        TouchUp(ui.Window, 100, 90);
+        Assert.AreEqual(0, pulled);
+        Assert.AreEqual(60, outer.ScrollOffset.Y, 1f);
     }
 }

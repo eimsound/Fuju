@@ -32,6 +32,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`ControlStrings`](#controlstrings) | Built-in strings displayed or reported to assistive technologies by Fuju's controls. Replace `ControlStrings.Current` with an instance that overrides the properties you want to localise; any omitted properties fall back to their English defaults. Reading `ControlStrings.Current` inside a reactive binding or semantic describer updates live when the table is replaced. |
 | [`CornerRadii`](#cornerradii) | Four per-corner radii, in clockwise order starting at the top-left corner. They are physical and stay where they are in right-to-left layout; `Fuju.RelativeCornerRadii` are the start/end form, which mirrors. |
 | [`CursorShape`](#cursorshape) | A pointer cursor the core asks a window for. The names follow the CSS `cursor` values where one exists. A platform without a matching system cursor shows `CursorShape.Arrow`. |
+| [`DragDirection`](#dragdirection) | Which way along its axis a drag starts: `.Draggable(..., axis: Orientation.Vertical, direction: DragDirection.Forward)`. Physical, as a drag's positions are: x grows to the right in either layout direction. |
 | [`DragDropModifiers`](#dragdropmodifiers) | Drag and drop: drop targets, drag sources, and the `DragOver` state style. Each modifier changes the node it is called on and returns it. |
 | [`DragEventArgs`](#drageventargs) | One step of a drag that started on a node with `.Draggable(...)`. A node reuses one instance for every step, so the object is only valid during the handler call. |
 | [`DragPhase`](#dragphase) | Where a drag is. |
@@ -959,6 +960,19 @@ A pointer cursor the core asks a window for. The names follow the CSS `cursor` v
 - `ZoomOut = 22`: Zooms out.
 
 
+## DragDirection
+
+`enum DragDirection : byte`
+
+Which way along its axis a drag starts: `.Draggable(..., axis: Orientation.Vertical, direction: DragDirection.Forward)`. Physical, as a drag's positions are: x grows to the right in either layout direction.
+
+**Fields**
+
+- `Backward = 2`: Left along a horizontal axis, up along a vertical one.
+- `Both = 0`: Either way.
+- `Forward = 1`: Right along a horizontal axis, down along a vertical one: a pull to refresh from the top takes only a pull down, and leaves a push up to the scroll views around.
+
+
 ## DragDropModifiers
 
 `static class DragDropModifiers`
@@ -996,8 +1010,10 @@ None that is public or protected.
 - `Point Position { get; }`: The pointer, relative to the node's top-left corner as of its last layout.
 - `Point StartPosition { get; }`: Where the press started, relative to the node's top-left corner as it was then.
 - `Point Total { get; }`: How far the pointer has moved since the press, in window coordinates (unaffected by the node moving).
+- `Point Velocity { get; }`: How fast the pointer has been moving, in logical pixels a second along each axis (positive to the right and down), over its last 150 milliseconds: as a scroll view measures a finger's fling, so a flick here feels like a flick there. At `DragPhase.Ended`, the speed the pointer left at; zero after it was held still.
 - `Point WindowPosition { get; }`: The pointer in logical window coordinates.
 - `PointerType PointerType { get; }`: The kind of pointer dragging.
+- `TimeSpan Timestamp { get; }`: When the window handled the pointer's event, on the clock of frame timestamps (`AnimationClock.Now`), which a test's window advances: the time between two steps is how long the pointer took between them.
 
 
 ## DragPhase
@@ -3727,6 +3743,7 @@ The base of scrolling containers: `Fuju.ScrollViewNode`, the lazy list (`Fuju.Li
 **Properties**
 
 - `Point MaxScrollOffset { get; }`: The largest offset on each axis: how far the content overflows the viewport. Tracked.
+- `Point Overscroll { get; }`: How far a finger has pulled the content past its edges, as it is shown, in logical pixels along each axis: negative past the start (x from the start edge, y from the top), positive past the end, zero within them. Where the platform bounces (`TouchOverscroll.Bounce`), it is how far the content has moved, after the resistance, as UIKit's content offset is; where it stretches, how far the finger has pulled, which the stretch shows much less of, as Android's pull to refresh measures. It goes back to zero as the content springs back. Tracked: a pull to refresh around a list reads it to show its indicator while the list's own finger pulls the list past its start.
 - `Point ScrollOffset { get; }`: How far the content is scrolled from its start, in logical pixels: x from the start edge, y from the top. Tracked: reading it in a computation follows it.
 - `ScrollAxes Axes { get; }`: The axes the container scrolls along.
 - `ScrollBar? HorizontalBar { get; }`: The horizontal scroll bar, or `null` if the container does not scroll horizontally.

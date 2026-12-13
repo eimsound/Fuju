@@ -44,6 +44,25 @@ public enum DragPointers : byte
 }
 
 /// <summary>
+/// Which way along its axis a drag starts: <c>.Draggable(..., axis: Orientation.Vertical, direction: DragDirection.Forward)</c>.
+/// Physical, as a drag's positions are: x grows to the right in either layout direction.
+/// </summary>
+public enum DragDirection : byte
+{
+    /// <summary>Either way.</summary>
+    Both,
+
+    /// <summary>
+    /// Right along a horizontal axis, down along a vertical one: a pull to refresh from the top takes only a pull down,
+    /// and leaves a push up to the scroll views around.
+    /// </summary>
+    Forward,
+
+    /// <summary>Left along a horizontal axis, up along a vertical one.</summary>
+    Backward,
+}
+
+/// <summary>
 /// One step of a drag that started on a node with <c>.Draggable(...)</c>. A node reuses one instance for every
 /// step, so the object is only valid during the handler call.
 /// </summary>
@@ -82,9 +101,25 @@ public sealed class DragEventArgs
     /// <summary>The kind of pointer dragging.</summary>
     public Platform.PointerType PointerType { get; private set; }
 
-    internal void Set(DragPhase phase, Point window, Point windowStart, Point startLocal, Point previous, Platform.PointerType pointerType)
+    /// <summary>
+    /// When the window handled the pointer's event, on the clock of frame timestamps (<see cref="Animation.AnimationClock.Now"/>),
+    /// which a test's window advances: the time between two steps is how long the pointer took between them.
+    /// </summary>
+    public TimeSpan Timestamp { get; private set; }
+
+    /// <summary>
+    /// How fast the pointer has been moving, in logical pixels a second along each axis (positive to the right and down),
+    /// over its last 150 milliseconds: as a scroll view measures a finger's fling, so a flick here feels like a flick
+    /// there. At <see cref="DragPhase.Ended"/>, the speed the pointer left at; zero after it was held still.
+    /// </summary>
+    public Point Velocity { get; private set; }
+
+    internal void Set(DragPhase phase, Point window, Point windowStart, Point startLocal, Point previous, Platform.PointerType pointerType,
+        long ticks, Point velocity)
     {
         Phase = phase;
+        Timestamp = new TimeSpan(ticks);
+        Velocity = velocity;
         PointerType = pointerType;
         WindowPosition = window;
         Position = PointerTracking.ToLocal(Node, window);
@@ -95,10 +130,12 @@ public sealed class DragEventArgs
 }
 
 /// <summary>The drag behaviour: <c>.Draggable(...)</c>.</summary>
-internal sealed class DragBehaviour(Node node, Action<DragEventArgs> handler, float threshold, Orientation? axis, DragPointers pointers)
+internal sealed class DragBehaviour(
+    Node node, Action<DragEventArgs> handler, float threshold, Orientation? axis, DragPointers pointers, DragDirection direction = DragDirection.Both)
     : IPointerTracker
 {
     private readonly DragEventArgs _args = new(node);
+    private readonly Input.PointerVelocity _velocity = new();
     private Point _start;
     private Point _startLocal;
     private Point _last;
@@ -141,12 +178,25 @@ internal sealed class DragBehaviour(Node node, Action<DragEventArgs> handler, fl
         _pressed && _heldOnly && node.Host is { } host &&
         host.Delays.Now - _pressedTicks >= host.SystemAppearance.LongPressOrDefault * TimeSpan.TicksPerMillisecond;
 
-    private bool IsAlongAxis(Point moved) => axis switch
+    private bool IsAlongAxis(Point moved)
     {
-        Orientation.Horizontal => MathF.Abs(moved.X) > MathF.Abs(moved.Y),
-        Orientation.Vertical => MathF.Abs(moved.Y) > MathF.Abs(moved.X),
-        _ => true,
-    };
+        (float along, float across) = axis switch
+        {
+            Orientation.Horizontal => (moved.X, moved.Y),
+            Orientation.Vertical => (moved.Y, moved.X),
+            _ => (0f, 0f),
+        };
+        if (axis is null)
+            return true;
+        return MathF.Abs(along) > MathF.Abs(across) && direction switch
+        {
+            DragDirection.Forward => along > 0,
+            DragDirection.Backward => along < 0,
+            _ => true,
+        };
+    }
+
+    private long Now => node.Host?.Delays.Now ?? 0;
 
     void IPointerTracker.PointerPressed(Point position) => Press(position, Platform.PointerType.Mouse);
 
@@ -166,7 +216,9 @@ internal sealed class DragBehaviour(Node node, Action<DragEventArgs> handler, fl
         _pressed = (pointers & kind) != 0 || _heldOnly; // A press from another kind of pointer is not followed: it clicks as usual.
         if (!_pressed)
             return;
-        _pressedTicks = node.Host?.Delays.Now ?? 0;
+        _pressedTicks = Now;
+        _velocity.Clear();
+        _velocity.Add(_pressedTicks, position);
         _start = _last = position;
         _startLocal = PointerTracking.ToLocal(node, position);
 
@@ -180,6 +232,7 @@ internal sealed class DragBehaviour(Node node, Action<DragEventArgs> handler, fl
     {
         if (!_pressed)
             return;
+        _velocity.Add(Now, position);
         if (!_dragging)
         {
             float dx = position.X - _start.X;
@@ -247,7 +300,9 @@ internal sealed class DragBehaviour(Node node, Action<DragEventArgs> handler, fl
 
     private void Raise(DragPhase phase, Point position)
     {
-        _args.Set(phase, position, _start, _startLocal, _last, _pointerType);
+        long now = Now;
+        _velocity.Add(now, position);
+        _args.Set(phase, position, _start, _startLocal, _last, _pointerType, now, _velocity.Velocity(now));
         _last = position;
         handler(_args);
     }

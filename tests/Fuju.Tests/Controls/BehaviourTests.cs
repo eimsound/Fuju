@@ -78,6 +78,32 @@ public sealed class BehaviourTests
     }
 
     [TestMethod]
+    public void ADragsStepsSayWhenTheyHappenedAndHowFastThePointerWasMoving()
+    {
+        var steps = new List<(DragPhase Phase, TimeSpan Time, Point Velocity)>();
+        StackLayout target = null!;
+        using var ui = Harness.Open(() => Column(target = Stack().Width(100).Height(40)
+            .Draggable(e => steps.Add((e.Phase, e.Timestamp, e.Velocity)))).Padding(10));
+        Point c = UITest.CenterOf(target);
+
+        ui.Window.Down(c.X, c.Y);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(20));
+        ui.Window.Move(c.X + 20, c.Y);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(20));
+        ui.Window.Move(c.X + 40, c.Y);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(200)); // Held still before the release: no flick.
+        ui.Window.Up(c.X + 40, c.Y);
+
+        Assert.HasCount(4, steps);
+        Assert.AreEqual(TimeSpan.FromMilliseconds(20), steps[1].Time - steps[0].Time);
+        Assert.AreEqual(TimeSpan.FromMilliseconds(240), steps[3].Time - steps[0].Time);
+        Assert.AreEqual(default, steps[0].Velocity);
+        Assert.AreEqual(1000f, steps[1].Velocity.X, 0.5f, "20 px in 20 ms");
+        Assert.AreEqual(1000f, steps[2].Velocity.X, 0.5f);
+        Assert.AreEqual(default, steps[3].Velocity);
+    }
+
+    [TestMethod]
     public void ADragWithAThresholdReplacesTheClickAndAShortPressStillClicks()
     {
         int clicks = 0, drags = 0;

@@ -59,6 +59,18 @@ public abstract partial class Scroller
     private Vector2 _stretchSide; // The edges a stretch springs back to: −1 the start, 1 the end, 0 none.
     private Vector2 _stretch; // How much more than its size the content is shown, along each axis: negative past the start.
 
+    private Point _overscroll; // Overscroll's value.
+
+    /// <summary>
+    /// How far a finger has pulled the content past its edges, as it is shown, in logical pixels along each axis: negative
+    /// past the start (x from the start edge, y from the top), positive past the end, zero within them. Where the platform
+    /// bounces (<see cref="TouchOverscroll.Bounce"/>), it is how far the content has moved, after the resistance, as UIKit's
+    /// content offset is; where it stretches, how far the finger has pulled, which the stretch shows much less of, as
+    /// Android's pull to refresh measures. It goes back to zero as the content springs back. Tracked: a pull to refresh
+    /// around a list reads it to show its indicator while the list's own finger pulls the list past its start.
+    /// </summary>
+    public Point Overscroll => Get(ref _overscroll);
+
     /// <summary>How far the content is shown moved by a pull past an edge, in the container's coordinates, where it bounces.</summary>
     internal Point OverscrollShift { get; private set; }
 
@@ -353,6 +365,7 @@ public abstract partial class Scroller
         if (OverscrollMode == TouchOverscroll.Stretch)
         {
             Vector2 stretch = new(Stretch(_pull.X, viewport.Width), Stretch(_pull.Y, viewport.Height));
+            Set(ref _overscroll, new Point(_pull.X, _pull.Y));
             if (stretch == _stretch && OverscrollShift == default)
                 return;
             _stretch = stretch;
@@ -369,6 +382,7 @@ public abstract partial class Scroller
 
         float x = Resist(_pull.X, viewport.Width);
         float y = Resist(_pull.Y, viewport.Height);
+        Set(ref _overscroll, new Point(x, y));
         float step = Host is { Scale: > 0 } host ? 1 / host.Scale : 1;
         // Whole device pixels, so that what is inside replays moved instead of painting again.
         Point shift = new(MathF.Round((IsRightToLeft ? x : -x) / step) * step, MathF.Round(-y / step) * step);

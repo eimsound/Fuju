@@ -235,9 +235,16 @@ finger's pull past an edge shows the content beyond it, where the platform shows
 - **Touch** (`src/Fuju/Layout/Scroller.Touch.cs`, installed by the first scroller). A finger that moves more than a
   slop (`TouchScroll.TouchSlop`, 8 logical pixels) over a scroller pans the nearest enclosing one that can move along
   the drag's main axis, else the nearest that can move at all, and cancels the press so nothing is clicked; lifted at
-  speed, it flings. A pointer tracker that prevents touch scrolling (`.Draggable` without an axis, an expanded scroll
-  bar) keeps the drag; one with an axis keeps a finger only along it, and one that lifts only held fingers (a drag
-  source, `DragPointers.HeldTouch`) keeps a finger held still for the long-press time first. The thin indicator a
+  speed, it flings. Who takes the drag is asked once, at the slop, from the pressed node outwards: each pointer
+  tracker and each scroller on the way. A tracker that prevents touch scrolling (`.Draggable` without an axis, an
+  expanded scroll bar) takes it; one with an axis takes a finger only along it, and with a direction only that way
+  (`DragDirection`: a pull to refresh takes a pull down and leaves a push up to the scrollers around); one that lifts
+  only held fingers (a drag source, `DragPointers.HeldTouch`) takes a finger held still for the long-press time first.
+  A scroller takes it if it moves along the drag's main axis; past all of them, the nearest scroller pulled past an
+  edge, else the nearest that moves at all. A tracker around the press's own that takes the drag takes the press
+  from it (`WindowHost.HandPressTo`): a pull to refresh around a list whose item swipes across still pulls. The
+  finger's speed, for a fling and for a drag's `DragEventArgs.Velocity`, is measured alike (`PointerVelocity`: over
+  the last 150 ms, at most AOSP's 8000 a second), on the frame clock. The thin indicator a
   finger sees is not interactive: a finger on it pans. Where the platform shows a pull past an edge
   (`IPlatform.TouchOverscroll`; `Scroller.Overscroll.cs`), a finger that drags overflowing content past an edge pulls
   it there, and a fling that reaches an edge carries on past it; a spring takes it back. On iOS the pull moves the
@@ -247,7 +254,8 @@ finger's pull past an edge shows the content beyond it, where the platform shows
   before the edge decelerates as Fuju's flings do everywhere, not at UIKit's rate. On Android 12 and later it stretches the content along the drag from the edge it is
   pulled past, by at most about three hundredths, with the intensity, spring and fling absorption of Android's
   `EdgeEffect`; the content is painted unstretched and shown stretched, so it replays as the stretch changes. The offset
-  stays at the edge: the pull only moves or stretches what is painted and hit. Tests:
+  stays at the edge: the pull only moves or stretches what is painted and hit. `Scroller.Overscroll` reads the pull,
+  tracked, for a pull to refresh around a list to show its indicator while the list keeps the finger. Tests:
   `tests/Fuju.Tests/Layout/TouchScrollTests.cs`.
 - **Pinch** (`src/Fuju/Input/Pinch.cs`, installed by the first `.OnPinch` or zooming scroll view). A second finger
   that lands while the first is down belongs, with the first, to the nearest node around both that takes a pinch

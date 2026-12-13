@@ -26,6 +26,34 @@ public sealed partial class WindowHost
         return owner is null ? null : _tracker;
     }
 
+    /// <summary>
+    /// Gives the current press to a tracker around the press's own that took the finger's drag (a pull to refresh around a
+    /// list whose item swipes across it): the press's tracker is cancelled, the pressed node is pressed no more and will
+    /// not be clicked or focused, and <paramref name="tracker"/> is pressed where the finger landed, at
+    /// <paramref name="start"/>, and follows it from there.
+    /// </summary>
+    internal void HandPressTo(Node owner, IPointerTracker tracker, Point start)
+    {
+        if (_captured is null || _capturedPointerType != (byte)PointerType.Touch)
+            return;
+        _touchFocusPending = false;
+        _touchFocusTarget = null;
+        ContextRouting.Installed?.CancelHold(this);
+        UpdatePressed(null);
+        CancelTracker();
+        _captured = owner;
+        _tracker = tracker;
+        _trackerNode = owner;
+        var press = new PointerEvent(PointerEventKind.Down, start, PointerButton.Primary)
+        {
+            PointerType = PointerType.Touch,
+            PointerId = _capturedPointerId,
+            Modifiers = _pressModifiers,
+            ClickCount = _pressClickCount,
+        };
+        TrackerPressed(tracker, owner, press);
+    }
+
     /// <summary>Runs <paramref name="action"/> as a handler of <paramref name="owner"/> is run, in its scope and window.</summary>
     internal void RunAsHandler(Node owner, Action action)
     {

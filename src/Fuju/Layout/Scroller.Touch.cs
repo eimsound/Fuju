@@ -54,11 +54,6 @@ internal sealed class TouchScroll : TouchScrollRouting
 {
     internal const float TouchSlop = 8f; // Source: AOSP ViewConfiguration, config_viewConfigurationTouchSlop (8 dp).
     internal const float MinFlingVelocity = 50f; // Source: ViewConfiguration, config_viewMinFlingVelocity (50 dp/s).
-    internal const float MaxFlingVelocity = 8000f; // Source: ViewConfiguration, config_viewMaxFlingVelocity (8000 dp/s).
-    // Ours: 150 ms sampling window bounds touch fling velocity estimation to recent motion before release.
-    internal const long MaxSampleGapTicks = 150 * TimeSpan.TicksPerMillisecond;
-
-    private const int SampleCapacity = 6;
 
     public static void Install() => Installed ??= new TouchScroll();
 
@@ -76,9 +71,9 @@ internal sealed class TouchScroll : TouchScrollRouting
                     return false;
                 Node? hit = host.HitTest(pointerEvent.Position);
                 StopAncestorFlings(hit);
-                if (!HasEnabledScroller(hit))
+                if (!MayPassOn(hit))
                     return false;
-                HostState.Of(host).Begin(pointerEvent.PointerId, pointerEvent.Position, host.Clock.Now.Ticks, hit);
+                HostState.Of(host).Begin(pointerEvent.PointerId, pointerEvent.Position, host.Delays.Now, hit);
                 return false;
             }
 
@@ -109,12 +104,24 @@ internal sealed class TouchScroll : TouchScrollRouting
         }
     }
 
-    private static bool HasEnabledScroller(Node? hit)
+    /// <summary>
+    /// Whether a finger's drag from <paramref name="hit"/> may go to something other than the press's own tracker: a
+    /// scroller around it, or a tracker around the press's (a pull to refresh around a list whose item swipes).
+    /// </summary>
+    private static bool MayPassOn(Node? hit)
     {
+        bool tracked = false;
         for (Node? node = hit; node is not null; node = node.Parent)
         {
             if (IsBlockingTracker(node))
-                return false;
+                return tracked; // It claims every drag: as the press's, it keeps them; around it, it may take one.
+            if (PressTrackerOf(node) is not null)
+            {
+                if (tracked)
+                    return true;
+                tracked = true;
+            }
+
             if (node is ITouchScrollable && node.IsEffectivelyVisible && node.IsEffectivelyEnabled)
                 return true;
         }
@@ -139,30 +146,25 @@ internal sealed class TouchScroll : TouchScrollRouting
     }
 
     /// <summary>
-    /// What a finger's drag by this much (in content terms) pans: the nearest scroller that moves along its axis, else
-    /// the nearest that moves at all. The press's tracker, the nearest below them, keeps the drag instead if it claims
-    /// every touch drag or this one (a drag along its own axis): then nothing pans.
+    /// Who takes a finger's drag by this much (in content terms), asked from the node it pressed outwards: a tracker that
+    /// claims it (one that claims every touch drag, or a drag along its own axis and direction), or the nearest scroller
+    /// that moves along its axis; failing both, the nearest scroller pulled past an edge along the drag, else the nearest
+    /// that moves at all. A tracker that is not the press's own takes the press from it (<see cref="WindowHost.HandPressTo"/>).
     /// </summary>
-    private static ITouchScrollable? FindScroller(Node? target, float totalDx, float totalDy)
+    private static (ITouchScrollable? Scroller, Node? Owner, IPointerTracker? Tracker) FindTaker(Node? target, float totalDx, float totalDy)
     {
         ITouchScrollable? fallback = null;
         ITouchScrollable? overscroll = null;
-        bool trackerAsked = false;
+        var moved = new Point(-totalDx, -totalDy);
         for (Node? node = target; node is not null; node = node.Parent)
         {
-            if (IsBlockingTracker(node))
-                return null;
-            if (!trackerAsked && PressTrackerOf(node) is { } tracker)
-            {
-                trackerAsked = true; // Only the press's tracker, the nearest one, has the press to keep.
-                if (tracker.ClaimsTouchDrag(new Point(-totalDx, -totalDy)))
-                    return null;
-            }
+            if (PressTrackerOf(node) is { } tracker && (IsBlockingTracker(node) || tracker.ClaimsTouchDrag(moved)))
+                return (null, node, tracker);
 
             if (node is ITouchScrollable scroller && node.IsEffectivelyVisible && node.IsEffectivelyEnabled)
             {
                 if (scroller.CanScrollTouch(totalDx, totalDy, requirePrimaryAxis: true))
-                    return scroller;
+                    return (scroller, null, null);
                 if (fallback is null && scroller.CanScrollTouch(totalDx, totalDy, requirePrimaryAxis: false))
                     fallback = scroller;
                 if (overscroll is null && scroller.CanOverscrollTouch(totalDx, totalDy))
@@ -172,23 +174,14 @@ internal sealed class TouchScroll : TouchScrollRouting
 
         // At an edge, a scroller that bounces or stretches along the drag is pulled past it rather than another panned
         // across it.
-        return overscroll ?? fallback;
-    }
-
-    private struct TouchSample
-    {
-        public long Ticks;
-        public float X;
-        public float Y;
+        return (overscroll ?? fallback, null, null);
     }
 
     private sealed class HostState : WindowExtension
     {
         private static readonly WindowExtensionSlot<HostState> s_slot = new();
 
-        private readonly TouchSample[] _samples = new TouchSample[SampleCapacity];
-        private int _sampleCount;
-        private int _sampleHead;
+        private readonly PointerVelocity _velocity = new();
         private Point _start;
         private Point _last;
         private Node? _target;
@@ -213,27 +206,30 @@ internal sealed class TouchScroll : TouchScrollRouting
             _start = _last = position;
             _target = hit;
             _scroller = null;
-            _sampleCount = 0;
-            _sampleHead = 0;
-            RecordSample(nowTicks, position);
+            _velocity.Clear();
+            _velocity.Add(nowTicks, position);
         }
 
         public bool Move(WindowHost host, Point position)
         {
-            long nowTicks = host.Clock.Now.Ticks;
+            long nowTicks = host.Delays.Now;
             if (!_dragging)
             {
                 float totalDx = _start.X - position.X;
                 float totalDy = _start.Y - position.Y;
                 if ((totalDx * totalDx) + (totalDy * totalDy) < TouchSlop * TouchSlop)
                 {
-                    RecordSample(nowTicks, position);
+                    _velocity.Add(nowTicks, position);
                     return false;
                 }
 
-                ITouchScrollable? scroller = FindScroller(_target, totalDx, totalDy);
+                (ITouchScrollable? scroller, Node? owner, IPointerTracker? tracker) = FindTaker(_target, totalDx, totalDy);
                 if (scroller is null)
                 {
+                    // A tracker takes the drag: the press's own keeps it, one around it takes the press, and the
+                    // window's own handling of this move moves it on.
+                    if (tracker is not null && host.PressTracker(out _) != tracker)
+                        host.HandPressTo(owner!, tracker, _start);
                     Reset();
                     return false;
                 }
@@ -249,7 +245,7 @@ internal sealed class TouchScroll : TouchScrollRouting
                 return false;
             }
 
-            RecordSample(nowTicks, position);
+            _velocity.Add(nowTicks, position);
             float dx = _last.X - position.X;
             float dy = _last.Y - position.Y;
             _last = position;
@@ -266,7 +262,11 @@ internal sealed class TouchScroll : TouchScrollRouting
             }
 
             ITouchScrollable? scroller = _scroller;
-            EstimateVelocity(host.Clock.Now.Ticks, position, out float vx, out float vy);
+            long nowTicks = host.Delays.Now;
+            _velocity.Add(nowTicks, position);
+            Point velocity = _velocity.Velocity(nowTicks);
+            float vx = -velocity.X; // In content terms: a finger moving up scrolls toward the end.
+            float vy = -velocity.Y;
             Reset();
             host.EndHover();
             if (scroller is { TouchScrollNode.IsMounted: true } && ((vx * vx) + (vy * vy)) >= MinFlingVelocity * MinFlingVelocity)
@@ -295,63 +295,7 @@ internal sealed class TouchScroll : TouchScrollRouting
             _dragging = false;
             _target = null;
             _scroller = null;
-            _sampleCount = 0;
-            _sampleHead = 0;
-        }
-
-        private void RecordSample(long ticks, Point position)
-        {
-            if (_sampleCount > 0)
-            {
-                int lastIdx = (_sampleHead + SampleCapacity - 1) % SampleCapacity;
-                if (_samples[lastIdx].Ticks == ticks &&
-                    _samples[lastIdx].X == position.X &&
-                    _samples[lastIdx].Y == position.Y)
-                {
-                    return;
-                }
-            }
-
-            _samples[_sampleHead] = new TouchSample { Ticks = ticks, X = position.X, Y = position.Y };
-            _sampleHead = (_sampleHead + 1) % SampleCapacity;
-            if (_sampleCount < SampleCapacity)
-                _sampleCount++;
-        }
-
-        private void EstimateVelocity(long nowTicks, Point upPosition, out float vx, out float vy)
-        {
-            RecordSample(nowTicks, upPosition);
-            vx = 0;
-            vy = 0;
-            if (_sampleCount < 2)
-                return;
-
-            int newestIdx = (_sampleHead + SampleCapacity - 1) % SampleCapacity;
-            TouchSample newest = _samples[newestIdx];
-            int oldestIdx = (_sampleHead - _sampleCount + SampleCapacity) % SampleCapacity;
-
-            bool found = false;
-            TouchSample oldest = default;
-            for (int i = 0; i < _sampleCount; i++)
-            {
-                int idx = (oldestIdx + i) % SampleCapacity;
-                TouchSample sample = _samples[idx];
-                if (nowTicks - sample.Ticks <= MaxSampleGapTicks)
-                {
-                    oldest = sample;
-                    found = true;
-                    break;
-                }
-            }
-
-            if (!found)
-                return;
-            long dtTicks = newest.Ticks - oldest.Ticks;
-            if (dtTicks <= 0)
-                return;
-            float dt = dtTicks / (float)TimeSpan.TicksPerSecond;
-            vx = Math.Clamp((oldest.X - newest.X) / dt, -MaxFlingVelocity, MaxFlingVelocity);
-            vy = Math.Clamp((oldest.Y - newest.Y) / dt, -MaxFlingVelocity, MaxFlingVelocity);
+            _velocity.Clear();
         }
     }
 }
