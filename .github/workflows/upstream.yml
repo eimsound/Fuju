@@ -1,0 +1,82 @@
+# Once a week, how the sources native/fetch.sh pins stand against their upstream (native/upstream.sh): the releases
+# after each pin, whether each patch applies to the newest, and which patch changes can go (native/patches/README.md).
+# It reports and changes nothing else.
+#
+# While something needs a person, one issue holds the report: created once (the marker below in its description finds
+# it again), then edited in place, with a comment, and reopened if it was closed, only when the findings change. An
+# issue closed by hand stays closed until they do. When nothing needs a person the issue is closed. A run that cannot
+# check (an upstream it cannot reach or read, a pin, patch or table row it cannot account for) fails.
+name: Upstream
+
+on:
+  schedule:
+    - cron: '17 6 * * 1'   # Mondays, 06:17 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: upstream
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    name: Check upstream
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Each pin is dated from the history of native/fetch.sh.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check
+        run: |
+          sh native/upstream.sh "$RUNNER_TEMP/upstream" > "$RUNNER_TEMP/report.md"
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the issue in step
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          marker='<!-- native/upstream.sh -->'
+          out=$RUNNER_TEMP/upstream
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          # The newest issue this workflow opened: "<number> <state>", or nothing.
+          issue=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=all&creator=github-actions%5Bbot%5D&per_page=100" \
+            --jq ".[] | select(.pull_request == null) | select((.body // \"\") | contains(\"$marker\")) | \"\(.number) \(.state)\"" \
+            | sort -n | tail -n 1)
+          number=${issue% *} state=${issue#* }
+
+          if [ ! -f "$out/title" ]; then
+            if [ "$state" = open ]; then
+              { echo "$marker"; echo; cat "$RUNNER_TEMP/report.md"; } > body.md
+              gh issue edit "$number" --body-file body.md
+              gh issue close "$number" --comment "Nothing needs a person now ($run)."
+              echo "Closed #$number." >> "$GITHUB_STEP_SUMMARY"
+            fi
+            exit 0
+          fi
+
+          findings=$(sha256sum < "$out/findings" | cut -d ' ' -f 1)
+          { echo "$marker"; echo "<!-- findings $findings -->"; echo; cat "$RUNNER_TEMP/report.md"; echo; echo "Run: $run"; } > body.md
+          title=$(cat "$out/title")
+          if [ -z "$issue" ]; then
+            url=$(gh issue create --title "$title" --body-file body.md)
+            echo "Opened $url." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          previous=$(gh issue view "$number" --json body --jq .body | sed -n 's/^<!-- findings \([0-9a-f]*\) -->$/\1/p')
+          gh issue edit "$number" --title "$title" --body-file body.md
+          if [ "$previous" = "$findings" ]; then
+            echo "Updated #$number ($state); the findings are unchanged." >> "$GITHUB_STEP_SUMMARY"
+          else
+            [ "$state" = open ] || gh issue reopen "$number"
+            { echo "The findings changed ($run):"; echo; cat "$out/findings"; } > comment.md
+            gh issue comment "$number" --body-file comment.md
+            echo "Updated #$number with new findings." >> "$GITHUB_STEP_SUMMARY"
+          fi

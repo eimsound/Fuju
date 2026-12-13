@@ -54,6 +54,11 @@ through trusted publishing, only from a commit on `main` that `build.yml` passed
 steps on your own machine, read the job for your system and run its steps; the sections below describe them. There
 are no git hooks.
 
+`.github/workflows/upstream.yml` builds nothing. Every Monday (and by hand) it runs `native/upstream.sh`, which reports
+how the native sources `native/fetch.sh` pins stand against their upstream: the releases after each pin, whether each
+patch applies to the newest, and which patch changes can go. It keeps one issue open with the report while something
+needs a person, closes it when nothing does, and fails when it cannot check (`native/patches/README.md`, "Upstream").
+
 ## Prerequisites
 
 ### macOS
