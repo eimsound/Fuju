@@ -342,9 +342,11 @@ public sealed class TextLayoutEditTests
     }
 
     /// <summary>One paragraph whose text keeps U+2028 as line breaks inside it, as a rich text editor's source does.</summary>
-    private sealed class OneParagraph(string text) : TextSource
+    private sealed class OneParagraph(string text, ParagraphOptions options = default) : TextSource
     {
         public string Text { get; set; } = text;
+
+        public override ParagraphOptions ParagraphOptions(int paragraph) => options;
 
         public override int ParagraphCount => 1;
 
@@ -368,13 +370,22 @@ public sealed class TextLayoutEditTests
             Parameters(70, TextWrapping.Wrap, maxLines: 3),
             Parameters(75, TextWrapping.Wrap, rightToLeft: true, direction: TextDirection.Auto),
         ];
-        for (int i = 0; i < parameters.Length; i++)
+        // The paragraph's own formatting too: a first line narrower than the rest, spacing and its own justification.
+        var formatted = new ParagraphOptions
+        {
+            StartIndent = 5, EndIndent = 3, FirstLineIndent = 14, SpaceBefore = 3, SpaceAfter = 2, Alignment = TextAlignment.Justify,
+        };
+        for (int i = 0; i < 2 * parameters.Length; i++)
         {
             var random = new Random(700 + i);
             var system = new ShapingTextSystem { UsesContext = i % 2 == 0 };
-            var source = new OneParagraph("");
+            ParagraphOptions options = i < parameters.Length ? default : formatted;
+            var source = new OneParagraph("", options);
             var layout = new TextLayout(source);
-            layout.Layout(system, parameters[i]);
+            TextLayoutParams laid = parameters[i % parameters.Length];
+            if (i >= parameters.Length)
+                laid.Lines.Justifier = ParagraphLayout.Justifier; // What UseJustification gives, for the paragraph's Justify.
+            layout.Layout(system, laid);
             for (int step = 0; step < 150; step++)
             {
                 string text = source.Text;
@@ -385,10 +396,10 @@ public sealed class TextLayoutEditTests
                     inserted[c] = alphabet[random.Next(alphabet.Length)];
                 source.Text = string.Concat(text.AsSpan(0, at), inserted, text.AsSpan(at + removed));
                 layout.EditParagraphs(0, 1, 1, at);
-                layout.Layout(system, parameters[i]);
+                layout.Layout(system, laid);
 
-                var fresh = new TextLayout(new OneParagraph(source.Text));
-                fresh.Layout(system, parameters[i]);
+                var fresh = new TextLayout(new OneParagraph(source.Text, options));
+                fresh.Layout(system, laid);
                 AssertSameLayout(fresh, layout, $"parameters {i}, step {step}, text \"{source.Text}\"");
             }
         }

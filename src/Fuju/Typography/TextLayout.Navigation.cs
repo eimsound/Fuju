@@ -88,7 +88,8 @@ public sealed partial class TextLayout
 
     /// <summary>
     /// The caret position on the line above or below, nearest to an x: the goal an editor keeps while the caret moves up
-    /// and down, so that it comes back to its column after a shorter line. False, leaving <paramref name="to"/> at
+    /// and down, so that it comes back to its column after a shorter line. The next line is the next by index, across
+    /// paragraphs, whatever space lies between them (<see cref="ParagraphOptions.SpaceBefore"/>). False, leaving <paramref name="to"/> at
     /// <paramref name="from"/>, above the first line or below the last, where each convention decides (the Mac goes to
     /// the text's start or end, Windows stays).
     /// </summary>
@@ -116,18 +117,53 @@ public sealed partial class TextLayout
         to = from;
         if (_laidOut == 0 || direction == 0)
             return false;
+        if (distance == 0)
+            return TryMoveOneLine(from, x, direction > 0, out to);
 
         // Relative to the caret's paragraph, in double precision: a document of a million lines is taller than a float
         // places to the pixel.
         double origin = ParagraphTop(ParagraphOf(from.Index));
         Rect caret = CaretRect(from.Index, from.IsUpstream, origin);
         bool down = direction > 0;
-        double y = distance > 0
-            ? caret.Y + (down ? distance : -distance) + (caret.Height / 2)
-            : (down ? caret.Bottom + 0.5 : caret.Y - 0.5);
+        double y = caret.Y + (down ? distance : -distance) + (caret.Height / 2);
         if (origin + y < 0 || origin + y >= TotalHeight)
             return false;
         to = HitTest(new Point(x, (float)y), origin);
+        return true;
+    }
+
+    /// <summary>
+    /// The caret position on the next or previous line by index, across paragraphs, nearest to an x: by line and not
+    /// by y, so that the space between paragraphs (<see cref="ParagraphOptions.SpaceBefore"/>) is stepped over.
+    /// </summary>
+    private bool TryMoveOneLine(TextPosition from, float x, bool down, out TextPosition to)
+    {
+        to = from;
+        if (!TryFindLine(from, out ParagraphLayout? paragraph, out _, out int l))
+            return false;
+        int p = ParagraphOf(Math.Clamp(from.Index, 0, _source.TotalLength));
+        if (down)
+        {
+            if (++l >= paragraph.LineCount)
+            {
+                if (++p >= _laidOut)
+                    return false;
+                paragraph = Paragraph(p);
+                l = 0;
+            }
+        }
+        else if (--l < 0)
+        {
+            if (--p < 0)
+                return false;
+            paragraph = Paragraph(p);
+            l = paragraph.LineCount - 1;
+        }
+
+        if (paragraph.LineCount == 0)
+            return false;
+        int index = HitTestLine(p, paragraph, l, x, out bool upstream);
+        to = new TextPosition(index, upstream ? TextAffinity.Upstream : TextAffinity.Downstream);
         return true;
     }
 

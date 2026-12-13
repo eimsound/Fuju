@@ -581,8 +581,15 @@ public sealed partial class TextLayout
             l++;
         if (lines.IsEmpty)
             return _source.ParagraphStart(p);
-        int local = paragraph.HitTest(l, point.X - LineLeft(paragraph, lines[l]));
-        upstream = l < lines.Length - 1 && local == lines[l].End && !lines[l].EndsWithLineBreak;
+        return HitTestLine(p, paragraph, l, point.X, out upstream);
+    }
+
+    /// <summary>The whole-text index nearest to an x on one line of a paragraph, and whether it is at a wrapped line's end.</summary>
+    private int HitTestLine(int p, ParagraphLayout paragraph, int l, float x, out bool upstream)
+    {
+        ref readonly LayoutLine line = ref paragraph.LineAt(l);
+        int local = paragraph.HitTest(l, x - LineLeft(paragraph, line));
+        upstream = l < paragraph.LineCount - 1 && local == line.End && !line.EndsWithLineBreak;
         return _source.ParagraphStart(p) + local;
     }
 

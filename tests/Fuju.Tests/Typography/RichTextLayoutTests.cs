@@ -1,4 +1,6 @@
 using Fuju.Editing;
+using Fuju.Graphics;
+using Fuju.Tests.Fakes;
 using Fuju.Typography;
 
 namespace Fuju.Tests.Typography;
@@ -129,6 +131,17 @@ public sealed class RichTextLayoutTests
         Assert.IsTrue(layout.TryMoveToLine(new TextPosition(6), 100, down: false, out TextPosition up));
         Assert.AreEqual(new TextPosition(3), up);
 
+        // Words and graphemes step over it as over a paragraph separator.
+        var plain = new StringTextSource();
+        plain.SetText("one\ntwo\nx");
+        for (int i = 0; i <= source.TotalLength; i++)
+        {
+            Assert.AreEqual(TextBoundaries.NextWordStart(plain, i), TextBoundaries.NextWordStart(source, i), $"next word start from {i}");
+            Assert.AreEqual(TextBoundaries.NextWordEnd(plain, i), TextBoundaries.NextWordEnd(source, i), $"next word end from {i}");
+            Assert.AreEqual(TextBoundaries.PreviousWordStart(plain, i), TextBoundaries.PreviousWordStart(source, i), $"previous word start from {i}");
+            Assert.AreEqual(TextBoundaries.NextGrapheme(plain, i), TextBoundaries.NextGrapheme(source, i), $"next grapheme from {i}");
+        }
+
         // A selection across it shows the break as the sliver a paragraph's end shows.
         Span<Rect> rects = stackalloc Rect[8];
         int count = layout.GetRangeRects(2, 6, rects);
@@ -246,5 +259,94 @@ public sealed class RichTextLayoutTests
             Assert.AreEqual(eager.ParagraphTop(p), lazy.ParagraphTop(p), "paragraph " + p);
         for (int i = 0; i <= eager.Source.TotalLength; i++)
             Assert.AreEqual(eager.CaretRect(new TextPosition(i)), lazy.CaretRect(new TextPosition(i)), "caret at " + i);
+    }
+
+    /// <summary>A rich text editor's view: its document laid out and painted, with the objects drawn where the layout puts them.</summary>
+    private sealed class RichView(RichSource source) : Node
+    {
+        private readonly TextLayout _layout = new(source);
+
+        protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)
+        {
+            _layout.Layout(pass.TextSystem, new TextLayoutOptions(Font, 14) { MaxWidth = 200, Wrapping = TextWrapping.Wrap });
+            _layout.AlignWidth = 200;
+            return new Size(200, (float)_layout.Height);
+        }
+
+        protected override void PaintContent(PaintContext context)
+        {
+            _layout.Paint(context, default, Color.Rgb(0, 0, 0));
+            for (int i = 0; i < source.TotalLength; i++)
+            {
+                if (_layout.TryGetObjectRect(i, out Rect box))
+                    context.FillRect(box, Color.Rgb(255, 0, 0));
+            }
+        }
+    }
+
+    [TestMethod]
+    public void AnIndentedSpacedParagraphWithALineBreakAndAnObjectPaintsEachPieceWhereItsLineIs()
+    {
+        var source = new RichSource("ab\u2028cd", "x\ufffc");
+        source.Options[0] = new ParagraphOptions { StartIndent = 20, SpaceBefore = 10 };
+        source.SetStyles(1, StyleSpan.InlineObject(1, Font, 14, 16, 16));
+        using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true }, () => new RichView(source));
+        string[] painted = ui.Window.RecordingSink!.Describe().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        string[] drawn = Array.FindAll(painted, line => line.StartsWith("DrawGlyphs", StringComparison.Ordinal) || line.StartsWith("FillQuad", StringComparison.Ordinal));
+
+        // Indented 20 and 10 below the paragraph's top, the break drawing nothing; the box above the next baseline.
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                "DrawGlyphs (20,21.2) size=14 glyphs=2 color=rgba(0,0,0,1) opacity=1 rtl=0 colorGlyphs=1 text=\"ab\"",
+                "DrawGlyphs (20,35.2) size=14 glyphs=2 color=rgba(0,0,0,1) opacity=1 rtl=0 colorGlyphs=1 text=\"cd\"",
+                "DrawGlyphs (0,54) size=14 glyphs=1 color=rgba(0,0,0,1) opacity=1 rtl=0 colorGlyphs=1 text=\"x\"",
+                "FillQuad [7,38,16,16] bg=rgba(1,0,0,1)",
+            },
+            drawn,
+            string.Join('\n', painted));
+    }
+
+    [TestMethod]
+    public void UpAndDownStepOverTheSpaceBetweenParagraphsAndStopAtTheTextsEnds()
+    {
+        foreach (bool lazy in new[] { false, true })
+        {
+            RichSource source = FormattedDocument();
+            var layout = new TextLayout(source);
+            if (lazy)
+            {
+                layout.UseLazyShaping();
+                layout.SetViewRange(0, 1000);
+            }
+
+            layout.Layout(Text, new TextLayoutOptions(Font, 14) { MaxWidth = 100, Wrapping = TextWrapping.Wrap });
+            layout.AlignWidth = 100;
+            int cdef = source.ParagraphStart(1);
+
+            // From the centred "ab" (4 below it) to the indented "cdef" (6 above it), and back.
+            Assert.IsTrue(layout.TryMoveToLine(new TextPosition(1), 24 + (2 * Advance), down: true, out TextPosition down), $"lazy: {lazy}");
+            Assert.AreEqual(new TextPosition(cdef + 2), down, $"lazy: {lazy}");
+            Assert.IsTrue(layout.TryMoveToLine(down, 43 + Advance, down: false, out TextPosition up));
+            Assert.AreEqual(new TextPosition(1), up, $"lazy: {lazy}");
+
+            // Within a paragraph, from its first line to its second.
+            int aaaa = source.ParagraphStart(2);
+            Assert.IsTrue(layout.TryMoveToLine(new TextPosition(aaaa + 1), 10, down: true, out TextPosition second));
+            Assert.AreEqual(new TextPosition(aaaa + 10), second, $"lazy: {lazy}");
+
+            // Space above the first paragraph and below the last is not a line to move to.
+            var spaced = new RichSource("a", "b");
+            spaced.Options[0] = new ParagraphOptions { SpaceBefore = 10 };
+            spaced.Options[1] = new ParagraphOptions { SpaceAfter = 10 };
+            var ends = new TextLayout(spaced);
+            if (lazy)
+                ends.UseLazyShaping();
+            ends.Layout(Text, new TextLayoutOptions(Font, 14));
+            Assert.IsFalse(ends.TryMoveToLine(new TextPosition(0), 0, down: false, out _), $"lazy: {lazy}");
+            Assert.IsFalse(ends.TryMoveToLine(new TextPosition(2), 0, down: true, out _), $"lazy: {lazy}");
+            Assert.IsTrue(ends.TryMoveToLine(new TextPosition(0), 0, down: true, out TextPosition next));
+            Assert.AreEqual(new TextPosition(2), next);
+        }
     }
 }

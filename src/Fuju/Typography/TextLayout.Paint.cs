@@ -251,9 +251,9 @@ public sealed partial class TextLayout
         for (int r = 0; r < runs.Length; r++)
         {
             ref readonly VisualRun run = ref runs[r];
-            if (run.IsTab || run.IsObject)
-                continue;
             ReadOnlySpan<ShapedGlyph> glyphs = paragraph.GlyphsOf(run);
+            if (run.IsTab || run.IsObject || (glyphs.IsEmpty && !run.IsEllipsis))
+                continue; // Nothing to draw: a tab, an object the editor draws, a line break inside the paragraph.
             var at = new Point(walk.Left + run.X, walk.Baseline);
             if (run.IsEllipsis)
             {
