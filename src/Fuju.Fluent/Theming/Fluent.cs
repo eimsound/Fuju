@@ -119,7 +119,7 @@ public static class FluentTextStyles
     // Each family names one of Segoe UI Variable's optical sizes, as WinUI's ramp does, so on Windows the optical size
     // stays the one named rather than following the size. Elsewhere the families fall back to the interface font, whose
     // optical size follows the size as the platform's own text does.
-    private static readonly OpticalSizing? NamedOpticalSize = OperatingSystem.IsWindows() ? OpticalSizing.None : null;
+    internal static readonly OpticalSizing? NamedOpticalSize = OperatingSystem.IsWindows() ? OpticalSizing.None : null;
 
     /// <summary>Text without a style: 14 at the font's own line height, regular, as a WinUI <c>TextBlock</c>.</summary>
     public static readonly TextStyleToken Default = ThemeTextStyles.Default;

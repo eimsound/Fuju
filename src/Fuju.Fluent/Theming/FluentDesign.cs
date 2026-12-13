@@ -72,8 +72,8 @@ public class FluentDesign : Design
 
         // Source: TextBlock_themeresources.xaml (the body and caption sizes), FluentTokens.md; Elevation.ForDepth at
         // Fluent's flyout depth, 32 (the layering page).
-        theme.Set(ThemeTextStyles.Default, new TextStyle(FluentTextStyles.TextFamily, 14))
-            .Set(ThemeTextStyles.Small, new TextStyle(FluentTextStyles.SmallFamily, 12, 16))
+        theme.Set(ThemeTextStyles.Default, new TextStyle(FluentTextStyles.TextFamily, 14, OpticalSizing: FluentTextStyles.NamedOpticalSize))
+            .Set(ThemeTextStyles.Small, new TextStyle(FluentTextStyles.SmallFamily, 12, 16, OpticalSizing: FluentTextStyles.NamedOpticalSize))
             .Set(ThemeElevation.Popup, variant == ThemeVariant.HighContrast ? default : Elevation.ForDepth(32, variant == ThemeVariant.Dark));
     }
 }
