@@ -1079,6 +1079,15 @@ public sealed partial class WindowHost : IWindowEvents
     }
 
     /// <inheritdoc/>
+    public void OnPinch(in PinchEvent pinchEvent)
+    {
+        _inputSinceFrame = true;
+        using HandlingScope handling = Handle();
+        if (!_closed && _root is not null)
+            PinchRouting.Installed?.OnTrackpadPinch(this, pinchEvent);
+    }
+
+    /// <inheritdoc/>
     public void OnFocusChanged(bool focused)
     {
         using HandlingScope handling = Handle();

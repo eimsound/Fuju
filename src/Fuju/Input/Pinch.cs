@@ -91,6 +91,9 @@ internal abstract class PinchRouting
 
     /// <summary>Observes a pointer event before press, long press and touch scrolling; returns whether a pinch took it.</summary>
     public abstract bool OnPointer(WindowHost host, in PointerEvent pointerEvent);
+
+    /// <summary>Gives a trackpad's pinch to the nearest node under the pointer that takes one.</summary>
+    public abstract void OnTrackpadPinch(WindowHost host, in PinchEvent pinchEvent);
 }
 
 /// <summary>
@@ -156,6 +159,41 @@ internal sealed class PinchRecognizer : PinchRouting
 
     public static void Install() => Installed ??= new PinchRecognizer();
 
+    public override void OnTrackpadPinch(WindowHost host, in PinchEvent pinchEvent)
+    {
+        HostState state = HostState.Of(host);
+        if (pinchEvent.Phase == PinchPhase.Started)
+        {
+            state.EndTrackpad(cancelled: true);
+            for (Node? node = host.HitTest(pinchEvent.Position); node is not null; node = node.Parent)
+            {
+                if (PinchTargets.Takes(node))
+                {
+                    state.Trackpad = node;
+                    state.TrackpadScale = 1;
+                    state.TrackpadAt = pinchEvent.Position;
+                    PinchTargets.Raise(node, PinchPhase.Started, 1, pinchEvent.Position);
+                    break;
+                }
+            }
+
+            return;
+        }
+
+        if (state.Trackpad is not { } target)
+            return;
+        if (pinchEvent.Phase == PinchPhase.Changed && target.IsMounted)
+        {
+            state.TrackpadScale = pinchEvent.Scale;
+            state.TrackpadAt = pinchEvent.Position;
+            PinchTargets.Raise(target, PinchPhase.Changed, pinchEvent.Scale, pinchEvent.Position);
+        }
+        else
+        {
+            state.EndTrackpad(pinchEvent.Phase == PinchPhase.Cancelled || !target.IsMounted);
+        }
+    }
+
     public override bool OnPointer(WindowHost host, in PointerEvent pointerEvent)
     {
         if (pointerEvent.PointerType != PointerType.Touch)
@@ -196,14 +234,28 @@ internal sealed class PinchRecognizer : PinchRouting
         private bool _hasLeftover;
         private uint _leftoverId;
 
+        // A trackpad's pinch in progress: the node that took it and its last scale.
+        public Node? Trackpad;
+        public float TrackpadScale;
+        public Point TrackpadAt;
+
         public static HostState? Find(WindowHost host) => host.GetExtension(s_slot);
+
+        public void EndTrackpad(bool cancelled)
+        {
+            if (Trackpad is not { } target)
+                return;
+            Trackpad = null;
+            if (target.IsMounted)
+                PinchTargets.Raise(target, cancelled ? PinchPhase.Cancelled : PinchPhase.Ended, TrackpadScale, TrackpadAt);
+        }
 
         public static HostState Of(WindowHost host) => host.GetOrCreateExtension(s_slot, static _ => new HostState());
 
         public override void OnClosed()
         {
             _hasFirst = _hasLeftover = false;
-            _firstHit = _target = null;
+            _firstHit = _target = Trackpad = null;
         }
 
         public bool Down(WindowHost host, uint id, Point position)

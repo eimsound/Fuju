@@ -351,6 +351,9 @@ public partial class TestWindow : IPlatformWindow
     public void TouchCancel(Point point, uint id = 1) =>
         Pointer(new PointerEvent(PointerEventKind.Cancel, point, PointerButton.Primary) { PointerType = PointerType.Touch, PointerId = id });
 
+    /// <summary>Delivers a trackpad's pinch, as a system that recognises one reports it.</summary>
+    public void Pinch(in PinchEvent pinchEvent) => Events.OnPinch(pinchEvent);
+
     /// <summary>Delivers a scroll (wheel or touchpad) event.</summary>
     public void Scroll(in ScrollEvent scrollEvent) => Events.OnScroll(scrollEvent);
 

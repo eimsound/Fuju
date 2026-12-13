@@ -20,7 +20,7 @@ Six parts make a platform package. Think in them:
 - **platform**: the `IPlatform`: the event loop (`Run`, `Post`, `Quit`), windows, the text system, and the optional
   interfaces for what the system has (settings, files, notifications, ...).
 - **window**: an `IPlatformWindow`, which calls the core through `IWindowEvents` (`OnFrame` when a frame was asked
-  for, `OnResize`, `OnPointer`, `OnKey`, text input).
+  for, `OnResize`, `OnPointer`, `OnPinch` for a trackpad's pinch, `OnKey`, text input).
 - **sink**: the `IPaintSink` a window returns from `PaintSink`: what the core paints, as commands per node, kept by the
   sink between frames as the system keeps its elements.
 - **native field**: `IPlatformNativeTextFields` on a sink window: the system's own text control edits in place of

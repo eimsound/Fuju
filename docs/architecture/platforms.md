@@ -271,6 +271,12 @@ part, so one source states them all without conditional compilation.
   the system's rules (the `Up` carries its `Down`'s count), modifiers, the pointer type (mouse, touch, pen) and a
   per-contact `PointerId`. The platform captures the pointer while a button is held and reports `Cancel` when the
   capture is lost. Other buttons than the primary do not click.
+  A touch's `ClickCount` counts taps by `TapCounter` (`src/Shared/Input/TapCounter.cs`) where the system does not count
+  them, so that a double tap is a double click.
+- **Pinch** (`PinchEvent`, `IWindowEvents.OnPinch`): a trackpad's pinch as the system recognises it, with its phase,
+  the pointer's position and the magnification since it began (a system that reports steps adds them up). Fingers on a
+  touch screen are not reported this way: the core recognises their pinch from the pointer events. Windows sends a
+  precision touchpad's pinch as `Ctrl` with the wheel, and the platform passes that on as a scroll.
   `IPlatform.OpensContextMenuOnRelease` says whether the secondary button's release (Windows) or press (macOS, GNOME,
   KDE; the default) asks for a context menu.
 - **Keyboard** (`src/Fuju/Platform/Keyboard.cs`, `src/Fuju/Input/Keys.cs`): `KeyCode` is the physical key, named after the W3C `code` value at

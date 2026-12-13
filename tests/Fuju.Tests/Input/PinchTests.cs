@@ -1,4 +1,5 @@
 using Fuju.Input;
+using Fuju.Platform;
 using Fuju.Testing;
 using static Fuju.UI;
 
@@ -91,5 +92,23 @@ public sealed class PinchTests
         CollectionAssert.AreEqual(new[] { 1f, 1.5f, 1.5f }, scales);
         Assert.AreEqual(0, outer, "only the nearest node takes the pinch");
         Assert.IsNotNull(pad);
+    }
+
+    [TestMethod]
+    public void ATrackpadsPinchZoomsTheScrollViewUnderThePointerAboutThePointer()
+    {
+        ScrollViewNode scroll = null!;
+        using var ui = UITest.Mount(
+            () => scroll = ScrollView(Stack().Width(600).Height(800), ScrollAxes.Both).ZoomMode(ScrollZoomMode.Enabled).Width(300).Height(200),
+            new Size(300, 200));
+
+        var at = new Point(100, 50);
+        ui.Window.Pinch(new PinchEvent(PinchPhase.Started, at, 1));
+        ui.Window.Pinch(new PinchEvent(PinchPhase.Changed, at, 1.5f));
+        ui.Window.Pinch(new PinchEvent(PinchPhase.Changed, at, 3));
+        ui.Window.Pinch(new PinchEvent(PinchPhase.Ended, at, 3));
+        ui.RunUntilIdle();
+        Assert.AreEqual(3f, scroll.ZoomFactor, 0.001f);
+        Assert.AreEqual(new Point(200, 100), scroll.ScrollOffset, "what was under the pointer stays under it");
     }
 }
