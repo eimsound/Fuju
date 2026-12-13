@@ -45,6 +45,7 @@ public sealed class PatchedFrameTests
                 Assert.AreEqual(other.Clips[i].Bounds, Clips[i].Bounds, what + ": clip " + i);
                 Assert.AreEqual(other.Clips[i].CornerRadii, Clips[i].CornerRadii, what + ": clip radii " + i);
                 Assert.AreEqual(other.Clips[i].Transform, Clips[i].Transform, what + ": clip transform " + i);
+                Assert.AreEqual(other.Clips[i], Clips[i], what + ": clip entry " + i);
             }
 
             CollectionAssert.AreEqual(other.Batches, Batches, what + ": batches");
@@ -158,6 +159,73 @@ public sealed class PatchedFrameTests
         ui.Settle();
         Assert.AreEqual(patched + 3, ui.Host.PatchedFrames);
         AssertSameAsFullRepaint(ui);
+    }
+
+    [TestMethod]
+    public void AChangeBesideATurnedNodeOrInsideAScaledOneIsPatchedAndOneOfTheTurnedNodePaintsAFullFrame()
+    {
+        // A turned square and a box the Scale modifier shrinks, each a transform of the scene's with clip entries of its own.
+        (ColumnLayout root, List<StackLayout> boxes, List<TextNode> labels) = Grid(3, 3);
+        TextNode scaledLabel = Text("cd").Color(Blue);
+        var turned = new TurnedSquare(Red, 30);
+        root.Add(Row(turned, Stack(scaledLabel).Width(30).Height(20).Background(Green).Scale(0.75f)));
+        using var ui = Harness.Open(() => root);
+        Assert.IsTrue(ui.Scene.Clips.ToArray().Any(c => !c.Transform.IsScaleTranslate), "the square is turned");
+        var check = new DamageCheck(ui);
+        int patched = ui.Host.PatchedFrames;
+
+        labels[4].Color(Green);
+        ui.Settle();
+        Assert.AreEqual(patched + 1, ui.Host.PatchedFrames, "a change outside them: " + ui.Host.PaintContext!.PatchRefusal);
+        check.Frame(ui, "outside");
+        AssertSameAsFullRepaint(ui, "outside");
+
+        // A settled scale is painted at its value, in the target's pixels: what it holds patches as anything else does.
+        patched = ui.Host.PatchedFrames;
+        scaledLabel.Color(Red);
+        ui.Settle();
+        Assert.AreEqual(patched + 1, ui.Host.PatchedFrames, "a change inside the scaled box: " + ui.Host.PaintContext!.PatchRefusal);
+        check.Frame(ui, "inside the scaled box");
+        AssertSameAsFullRepaint(ui, "inside the scaled box");
+
+        // What a turn holds is painted in its own coordinates and drawn through it, with clip entries of its own outside
+        // the ranges a patch writes: a change there paints a full frame.
+        patched = ui.Host.PatchedFrames;
+        turned.Color = Blue;
+        ui.Settle();
+        Assert.AreEqual(patched, ui.Host.PatchedFrames, "a change of the turned square");
+        AssertSameAsFullRepaint(ui, "the turned square");
+
+        boxes[0].Background(Blue);
+        ui.Settle();
+        Assert.AreEqual(patched + 1, ui.Host.PatchedFrames, "a change outside them again");
+        AssertSameAsFullRepaint(ui, "outside again");
+    }
+
+    /// <summary>A square painted turned about its centre.</summary>
+    private sealed class TurnedSquare(Color color, float degrees) : Node
+    {
+        private Color _color = color;
+
+        public Color Color
+        {
+            get => _color;
+            set
+            {
+                _color = value;
+                InvalidatePaint();
+            }
+        }
+
+        protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding) =>
+            constraints.Constrain(new Size(20, 20));
+
+        protected override void PaintContent(PaintContext context)
+        {
+            PaintContext.TransformState saved = context.PushTransform(AffineTransform.CreateRotationDegrees(degrees, new Point(10, 10)));
+            context.FillRect(new Rect(3, 3, 14, 14), _color);
+            context.PopTransform(saved);
+        }
     }
 
     [TestMethod]

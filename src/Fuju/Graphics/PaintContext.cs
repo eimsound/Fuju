@@ -1635,7 +1635,7 @@ public sealed partial class PaintContext
         _transform = _transform.After(relative);
         ClipRect entry = _scene.Clips[(int)_clip.Index];
         entry.Transform = _transform;
-        uint index = _scene.AddClip(entry);
+        uint index = _scene.AddUnpushedClip(entry);
         _clip = new ClipState { Bounds = _clip.Bounds == Unbounded ? Unbounded : relative.Unmap(_clip.Bounds), Index = index };
         _scene.PushTransform(record);
         _transformDepth++;

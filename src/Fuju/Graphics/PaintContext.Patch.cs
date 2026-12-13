@@ -274,8 +274,6 @@ public sealed partial class PaintContext
         if (Environment is null || !ReferenceEquals(scene, _lastScene) || scale != _lastScale || Surface != _lastSurface ||
             Environment.ReducesTransparency != _lastReducesTransparency || _lastFrameVersion == 0)
             return RefusePatch("not the last scene, scale or surface");
-        if (scene.HasTransforms)
-            return RefusePatch("a shown transform"); // Its clip entries lie outside the ranges a patch writes.
 
         PatchRefusal = null;
         _candidateCount = _throughCount = _candidateOps = 0;

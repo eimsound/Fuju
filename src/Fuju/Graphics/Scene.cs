@@ -1220,13 +1220,13 @@ public sealed partial class Scene
         {
             ClipRect around = _clips[clip];
             around.Transform = DrawTransform.Identity;
-            clip = AddClip(around);
+            clip = AddUnpushedClip(around);
             if (hasShape && !transform.IsRectilinearSimilarity)
             {
                 // A turned, skewed or unevenly scaled shape is no rounded rectangle of the target's: it confines the
                 // composite as a clip in its own frame, chained to the clip around it, over the box it covers.
                 Rect box = transform.Map(shape);
-                clip = AddClip(new ClipRect
+                clip = AddUnpushedClip(new ClipRect
                 {
                     Bounds = box.Intersect(around.Bounds),
                     CornerRadii = shapeRadii,
@@ -2374,6 +2374,17 @@ public sealed partial class Scene
     internal void PopClip() => Record(OpClipPop, 0, 0);
 
     /// <summary>
+    /// Adds a clip entry that no clip operation pushes (a transform's, a layer's under one), with a record no operation
+    /// reads, so that the entries stay one for each record and a push's record tells its entry's index (see <see cref="Patch"/>).
+    /// </summary>
+    internal uint AddUnpushedClip(in ClipRect clip)
+    {
+        uint index = AddClip(clip);
+        Append(ref _clipRecords, ref _clipRecordCount, clip);
+        return index;
+    }
+
+    /// <summary>
     /// Maps what the next node space holds, by the record's <see cref="TransformRecord.Relative"/>, from its coordinates to
     /// those of the space around it: that space orders and culls it where it is drawn. The clip entries of what the space
     /// holds carry the transform to the target (the caller's); this only places the space. Ended by
@@ -2391,9 +2402,6 @@ public sealed partial class Scene
         _pendingTransform = DrawTransform.Identity;
         Record(OpTransformPop, 0, 0);
     }
-
-    /// <summary>Whether the scene holds a shown transform (<see cref="PushTransform"/>).</summary>
-    internal bool HasTransforms => _transformRecordCount > 0;
 
     /// <summary>What a transform operation recorded.</summary>
     internal ref readonly TransformRecord RecordedTransform(uint op) => ref _transformRecords[op & IndexMask];
