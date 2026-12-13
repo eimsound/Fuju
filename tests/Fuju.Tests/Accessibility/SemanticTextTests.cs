@@ -180,6 +180,30 @@ public sealed class SemanticTextTests
         Assert.AreEqual("ab; ab;\n", only.Run!.Text);
         Assert.IsNull(only.NextOnLine);
         CheckConsistent(tree);
+
+        // And long again: the first run stays, and the runs after it are linked to it.
+        text.Value = [minified, new string('x', 600), "short"];
+        view.Lines = new Lines(text.Peek());
+        view.Invalidate();
+        Settle(h);
+        SemanticRecord[] again = [.. Runs(tree).Where(r => r.Run!.Paragraph == 0)];
+        Assert.AreEqual(first.Length, again.Length);
+        Assert.AreEqual(id, again[0].Id);
+        Assert.AreSame(again[1], again[0].NextOnLine);
+        CheckConsistent(tree);
+    }
+
+    [TestMethod]
+    public void SelectableTextCutShortByALineLimitExposesTheLinesItShows()
+    {
+        using var h = Harness.Open(() => Column(Text("first paragraph\nsecond paragraph").MaxLines(1).Selectable()), 400, 200);
+        SemanticTree tree = Activate(h);
+        SemanticRecord[] runs = [.. AllRecords(tree.Root!).Where(r => r.Kind == SemanticRecordKind.TextRun)];
+        Assert.IsNotEmpty(runs, "the line shown is exposed");
+        StringAssert.StartsWith(runs[0].Run!.Text, "first");
+
+        static IEnumerable<SemanticRecord> AllRecords(SemanticRecord record) =>
+            record.ChildSpan.ToArray().SelectMany(AllRecords).Prepend(record);
     }
 
     [TestMethod]

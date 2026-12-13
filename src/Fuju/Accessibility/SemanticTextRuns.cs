@@ -19,16 +19,21 @@ internal abstract class LayoutSemanticText : SemanticText
     /// <summary>The paragraphs whose lines are exposed: all of them, or a large lazily shaped document's in view.</summary>
     public virtual (int First, int Last) RunParagraphs(TextLayout layout) => (0, layout.ParagraphCount);
 
-    // Nothing until the layout has laid out every paragraph of its source (a text changed since): the layout that follows
-    // reads the lines again.
+    // Nothing while the layout is behind its source (a text changed since): the layout that follows reads the lines
+    // again. A text a line limit cut short has fewer paragraphs laid out than its source, and exposes those.
     public sealed override TextSource? Source =>
-        Layout is { ParagraphCount: > 0 } layout && layout.ParagraphCount == layout.Source.ParagraphCount ? layout.Source : null;
+        Layout is { ParagraphCount: > 0 } layout &&
+        (layout.ParagraphCount == layout.Source.ParagraphCount || (layout.IsTruncated && layout.ParagraphCount < layout.Source.ParagraphCount))
+            ? layout.Source
+            : null;
 
     protected internal sealed override (int First, int Last) ExposedParagraphs => Layout is { } layout ? RunParagraphs(layout) : (0, 0);
 
-    protected internal sealed override int LineCount(int paragraph) => Layout!.Paragraph(paragraph).Lines.Length;
+    protected internal sealed override int LineCount(int paragraph) => Math.Max(1, Layout!.Paragraph(paragraph).Lines.Length);
 
-    protected internal sealed override int LineStart(int paragraph, int line) => Layout!.Paragraph(paragraph).Lines[line].Start;
+    // A paragraph not broken into lines yet (inserted since the layout) is read as one line at its start.
+    protected internal sealed override int LineStart(int paragraph, int line) =>
+        Layout!.Paragraph(paragraph).Lines is { Length: > 0 } lines ? lines[Math.Min(line, lines.Length - 1)].Start : 0;
 
     protected internal sealed override bool IsRightToLeft(int paragraph) => Layout!.Paragraph(paragraph).IsRightToLeft;
 
@@ -36,7 +41,9 @@ internal abstract class LayoutSemanticText : SemanticText
     {
         TextLayout layout = Layout!;
         ParagraphLayout laid = layout.Paragraph(paragraph);
-        ref readonly LayoutLine row = ref laid.Lines[line];
+        if (laid.Lines.IsEmpty)
+            return new Rect(Origin.X, Origin.Y + (float)layout.ParagraphTop(paragraph), 0, 0);
+        ref readonly LayoutLine row = ref laid.Lines[Math.Min(line, laid.Lines.Length - 1)];
         Point origin = Origin;
         return new Rect(origin.X + layout.LineLeft(laid, row), origin.Y + (float)layout.ParagraphTop(paragraph) + row.Top, row.FullWidth, row.Height);
     }
