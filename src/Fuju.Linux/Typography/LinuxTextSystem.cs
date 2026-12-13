@@ -89,6 +89,10 @@ public sealed class LinuxTextSystem : ITextSystem, IDisposable
     public bool HasFamily(string family) => _inner.HasFamily(family);
 
     /// <inheritdoc/>
+    public bool AppendGlyphOutline(FontId font, ushort glyph, float size, PathBuilder path, in System.Numerics.Matrix3x2 transform) =>
+        _inner.AppendGlyphOutline(font, glyph, size, path, transform);
+
+    /// <inheritdoc/>
     /// <remarks>From the face's tables (see <see cref="FontFace"/>), scaled to the size.</remarks>
     /// <exception cref="ArgumentOutOfRangeException">The font is not from this text system, or the size is not positive and finite.</exception>
     public FontMetrics GetFontMetrics(FontId font, float size) => _inner.GetFontMetrics(font, size);

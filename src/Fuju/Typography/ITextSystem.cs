@@ -1,3 +1,4 @@
+using System.Numerics;
 namespace Fuju.Typography;
 
 /// <summary>Identifies a font face known to a text system.</summary>
@@ -444,4 +445,33 @@ public interface ITextSystem
     /// <param name="subpixelX">The horizontal position of the glyph origin within a device pixel, from 0 up to but not including 1.</param>
     /// <param name="foreground">The text colour, for glyphs that use it; opaque.</param>
     ColorGlyphBitmap RasterizeColorGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, Color foreground) => default;
+
+    /// <summary>
+    /// Appends a glyph's outline to a path: the shape <see cref="RasterizeGlyph"/> fills, as contours, for stroking it
+    /// or using the text as a shape.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The outline is in logical pixels at <paramref name="size"/>, x to the right and y down, with the glyph's origin
+    /// on the baseline at (0, 0), mapped by <paramref name="transform"/> before it is appended; to place a shaped glyph,
+    /// translate by the run's baseline origin plus <see cref="ShapedGlyph.X"/> and <see cref="ShapedGlyph.Y"/>. It is the
+    /// face the glyph is drawn from at that size (a variable face at the optical size the size gives) with what the
+    /// system synthesises: a synthetic oblique is slanted, and a synthetic bold is emboldened as the system draws it
+    /// (on the systems that embolden by drawing the outline a second time to the right, two outlines that the non-zero
+    /// rule unites). Every contour is closed. Nothing is hinted.
+    /// </para>
+    /// <para>
+    /// A glyph without ink (a space) appends nothing and returns <see langword="true"/>. A glyph that has no outline
+    /// returns <see langword="false"/> and appends nothing: a colour glyph (<see cref="GlyphBitmap.ColorGlyph"/>), a
+    /// glyph the system draws from a source it cannot read outlines from, and every glyph for a text system without
+    /// outlines (the default implementation, for text systems that tests write).
+    /// </para>
+    /// </remarks>
+    /// <param name="font">The font, as reported by shaping.</param>
+    /// <param name="glyph">The glyph index.</param>
+    /// <param name="size">The font size, in logical pixels.</param>
+    /// <param name="path">The path the outline is appended to.</param>
+    /// <param name="transform">The transform from the glyph's coordinates to the path's.</param>
+    /// <returns>Whether the glyph has an outline: <see langword="false"/> when it is drawn some other way.</returns>
+    bool AppendGlyphOutline(FontId font, ushort glyph, float size, PathBuilder path, in Matrix3x2 transform) => false;
 }

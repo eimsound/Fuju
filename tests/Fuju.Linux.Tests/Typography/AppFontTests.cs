@@ -37,6 +37,13 @@ public sealed class AppFontTests
     }
 
     [TestMethod]
+    public void GlyphOutlinesAreTheFacesInLogicalPixels()
+    {
+        using var text = new LinuxTextSystem();
+        AppFontChecks.GlyphOutlinesAreTheFacesInLogicalPixels(text);
+    }
+
+    [TestMethod]
     public void GenericFamiliesNameFacesOfTheirKind()
     {
         using var text = new LinuxTextSystem();

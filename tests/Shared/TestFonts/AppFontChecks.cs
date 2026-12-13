@@ -1,4 +1,6 @@
+using System.Numerics;
 using Fuju.Typography;
+using Fuju.Typography.Rasterization;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Fuju.Tests.TestFonts;
@@ -166,6 +168,38 @@ internal static class AppFontChecks
         Assert.IsFalse(text.TryResolveFont(FontDescriptor.FromStyleName(NewFamily(), "Bold"), out FontId missing), "a family not loaded is missing");
         Assert.AreEqual(text.ResolveFont(new FontDescriptor(null, 700)), missing, "and resolves to the interface font at the name's weight");
         Assert.IsTrue(text.TryResolveFont(new FontDescriptor(installedFamily), out _), "an installed family is found");
+    }
+
+    /// <summary>
+    /// A glyph's outline is its face's, in logical pixels at the size, y down from the baseline, through the transform,
+    /// every contour closed; a space has no ink and appends nothing.
+    /// </summary>
+    public static void GlyphOutlinesAreTheFacesInLogicalPixels(ITextSystem text)
+    {
+        string family = NewFamily();
+        text.AddFont(TestFontBuilder.Face(family, 400, false, advance: 500));
+        FontId font = text.ResolveFont(new FontDescriptor(family));
+        var buffer = new GlyphBuffer();
+        text.ShapeRun("A ", new ShapingRun(0, 2, font, Size, 0), buffer);
+        ShapedGlyph letter = buffer.Glyphs[0], space = buffer.Glyphs[1];
+
+        var path = new PathBuilder();
+        Assert.IsTrue(text.AppendGlyphOutline(letter.Font, letter.Glyph, Size, path, Matrix3x2.CreateTranslation(100, 50)), "a letter has an outline");
+        VectorPath outline = path.ToPath();
+        // The face's box runs from 50 to 450 units across and 0 to 700 up, of a 1000-unit em.
+        Rect bounds = outline.Bounds;
+        const float unit = Size / TestFontBuilder.UnitsPerEm;
+        Assert.AreEqual(100 + (50 * unit), bounds.X, 0.01f, "left");
+        Assert.AreEqual(50 - (700 * unit), bounds.Y, 0.01f, "top, above the baseline");
+        Assert.AreEqual(400 * unit, bounds.Width, 0.01f, "width");
+        Assert.AreEqual(700 * unit, bounds.Height, 0.01f, "height");
+        ReadOnlySpan<byte> commands = outline.Commands;
+        Assert.AreEqual((byte)OutlineVerb.MoveTo, commands[0], "one contour");
+        Assert.AreEqual((byte)OutlineVerb.Close, commands[^1], "closed");
+
+        path.Clear();
+        Assert.IsTrue(text.AppendGlyphOutline(space.Font, space.Glyph, Size, path, Matrix3x2.Identity), "a space has an outline");
+        Assert.IsTrue(path.ToPath().IsEmpty, "with nothing in it");
     }
 
     /// <summary>

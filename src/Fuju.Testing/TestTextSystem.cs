@@ -1,3 +1,4 @@
+using System.Numerics;
 using Fuju.Typography.Unicode;
 using Fuju.Typography;
 
@@ -145,6 +146,27 @@ public sealed class TestTextSystem : ITextSystem
         var coverage = new byte[width * height];
         coverage.AsSpan().Fill(255);
         return new GlyphBitmap(width, height, 0, -height, coverage);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The outline is the box <see cref="RasterizeGlyph"/> fills, as wide as the advance and as tall as the ascent, one
+    /// contour drawn clockwise on screen; a space has none, and a colour glyph no outline.
+    /// </remarks>
+    public bool AppendGlyphOutline(FontId font, ushort glyph, float size, PathBuilder path, in Matrix3x2 transform)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        if (font == ColorFont)
+            return false;
+        if (glyph == ' ')
+            return true;
+        float width = Advance(font, size), ascent = size * AscentRatio;
+        Vector2 a = Vector2.Transform(new Vector2(0, -ascent), transform);
+        Vector2 b = Vector2.Transform(new Vector2(width, -ascent), transform);
+        Vector2 c = Vector2.Transform(new Vector2(width, 0), transform);
+        Vector2 d = Vector2.Transform(new Vector2(0, 0), transform);
+        path.MoveTo(a.X, a.Y).LineTo(b.X, b.Y).LineTo(c.X, c.Y).LineTo(d.X, d.Y).Close();
+        return true;
     }
 
     /// <inheritdoc/>

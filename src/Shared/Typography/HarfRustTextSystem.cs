@@ -1,4 +1,6 @@
+using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using Fuju.Typography;
 using Fuju.Typography.Rasterization;
@@ -34,6 +36,10 @@ internal sealed unsafe class HarfRustTextSystem : ITextSystem, IDisposable
     private readonly OutlineSink _sink;
     private ColorGlyphPainter? _colorPainter;
     private readonly nint _drawFuncs;
+
+    // What AppendGlyphOutline draws with, made on its first call.
+    private PathSink? _pathSink;
+    private nint _pathDrawFuncs;
     private readonly nint _buffer;
     private Piece[] _pieces = new Piece[16];
     private AppFace[]? _appFaces;
@@ -248,6 +254,45 @@ internal sealed unsafe class HarfRustTextSystem : ITextSystem, IDisposable
         return (_colorPainter ??= new ColorGlyphPainter()).Paint(Instance(entry, size).Font, face, glyph, size * scale, subpixelX, foreground);
     }
 
+    /// <inheritdoc/>
+    public bool AppendGlyphOutline(FontId font, ushort glyph, float size, PathBuilder path, in Matrix3x2 transform)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ValidatePositive(size, nameof(size));
+        ArgumentNullException.ThrowIfNull(path);
+        FontEntry entry = Entry(font);
+        if (entry.Fallback is not null || entry.Face is not { } face || glyph >= face.GlyphCount)
+            return false;
+        if (face.HasColourGlyphs && face.IsDrawnInColour(glyph))
+            return false;
+
+        // Font units, y up, to the glyph's logical pixels, y down, slanted as RasterizeGlyph slants a synthetic oblique.
+        float s = size / face.UnitsPerEm;
+        var units = new Matrix3x2(s, 0, entry.SyntheticItalic ? s * GlyphRendering.ObliqueSkew : 0, -s, 0, 0);
+        PathSink sink = _pathSink ??= new PathSink();
+        nint funcs = _pathDrawFuncs != 0 ? _pathDrawFuncs : (_pathDrawFuncs = PathSink.CreateDrawFuncs());
+        nint hrFont = Instance(entry, size).Font;
+        sink.Begin(path, units * transform);
+        try
+        {
+            void* data = (void*)GCHandle.ToIntPtr(sink.Handle);
+            if (HarfRustApi.hr_font_draw_glyph_or_fail(hrFont, glyph, funcs, data) != 0 && entry.SyntheticBold)
+            {
+                sink.CloseContour();
+                sink.OffsetX = face.UnitsPerEm * GlyphRendering.EmboldenFraction;
+                HarfRustApi.hr_font_draw_glyph_or_fail(hrFont, glyph, funcs, data);
+            }
+
+            sink.End();
+        }
+        finally
+        {
+            sink.Clear();
+        }
+
+        return true;
+    }
+
     /// <summary>The face behind a font, for tests: its file, index and the settings the font applies.</summary>
     public (string? Path, int Index, float Weight, bool SyntheticBold, bool SyntheticItalic, bool ColourFace) Describe(FontId font)
     {
@@ -283,6 +328,9 @@ internal sealed unsafe class HarfRustTextSystem : ITextSystem, IDisposable
         _catalog?.Dispose();
         HarfRustApi.hr_buffer_destroy(_buffer);
         HarfRustApi.hr_draw_funcs_destroy(_drawFuncs);
+        if (_pathDrawFuncs != 0)
+            HarfRustApi.hr_draw_funcs_destroy(_pathDrawFuncs);
+        _pathSink?.Handle.Free();
         _colorPainter?.Dispose();
         _sink.Handle.Free();
     }
@@ -884,6 +932,160 @@ internal sealed unsafe class HarfRustTextSystem : ITextSystem, IDisposable
         public uint Script;
         public byte Language;
         public bool Words;
+    }
+
+    /// <summary>
+    /// Receives HarfRust's outline in font units and appends it to a path through a transform, closing every contour.
+    /// The callbacks catch what the path throws (a coordinate that is not finite) and <see cref="End"/> throws it, so
+    /// that no exception unwinds into HarfRust.
+    /// </summary>
+    private sealed class PathSink
+    {
+        private PathBuilder? _path;
+        private Matrix3x2 _transform;
+        private bool _open;
+        private ExceptionDispatchInfo? _failure;
+
+        public PathSink() => Handle = GCHandle.Alloc(this);
+
+        public GCHandle Handle { get; }
+
+        /// <summary>How far to the right, in font units, the outline is drawn: a synthetic bold's second copy.</summary>
+        public float OffsetX;
+
+        public void Begin(PathBuilder path, Matrix3x2 transform)
+        {
+            _path = path;
+            _transform = transform;
+            _open = false;
+            _failure = null;
+            OffsetX = 0;
+        }
+
+        public void CloseContour()
+        {
+            if (_open)
+                _path!.Close();
+            _open = false;
+        }
+
+        /// <summary>Closes the last contour and throws what a callback caught.</summary>
+        public void End()
+        {
+            if (_failure is null)
+                CloseContour();
+            _failure?.Throw();
+        }
+
+        public void Clear()
+        {
+            _path = null;
+            _failure = null;
+        }
+
+        public static nint CreateDrawFuncs()
+        {
+            nint funcs = HarfRustApi.hr_draw_funcs_create();
+            HarfRustApi.hr_draw_funcs_set_move_to_func(funcs, &MoveTo, null, 0);
+            HarfRustApi.hr_draw_funcs_set_line_to_func(funcs, &LineTo, null, 0);
+            HarfRustApi.hr_draw_funcs_set_quadratic_to_func(funcs, &QuadTo, null, 0);
+            HarfRustApi.hr_draw_funcs_set_cubic_to_func(funcs, &CubicTo, null, 0);
+            HarfRustApi.hr_draw_funcs_set_close_path_func(funcs, &ClosePath, null, 0);
+            HarfRustApi.hr_draw_funcs_make_immutable(funcs);
+            return funcs;
+        }
+
+        private static PathSink From(void* data) => Unsafe.As<PathSink>(GCHandle.FromIntPtr((nint)data).Target!);
+
+        private Vector2 Map(float x, float y) => Vector2.Transform(new Vector2(x + OffsetX, y), _transform);
+
+        [UnmanagedCallersOnly]
+        private static void MoveTo(nint funcs, void* data, void* state, float x, float y, void* user)
+        {
+            PathSink sink = From(data);
+            try
+            {
+                if (sink._failure is not null)
+                    return;
+                sink.CloseContour();
+                Vector2 p = sink.Map(x, y);
+                sink._path!.MoveTo(p.X, p.Y);
+                sink._open = true;
+            }
+            catch (Exception e)
+            {
+                sink._failure ??= ExceptionDispatchInfo.Capture(e);
+            }
+        }
+
+        [UnmanagedCallersOnly]
+        private static void LineTo(nint funcs, void* data, void* state, float x, float y, void* user)
+        {
+            PathSink sink = From(data);
+            try
+            {
+                if (sink._failure is not null)
+                    return;
+                Vector2 p = sink.Map(x, y);
+                sink._path!.LineTo(p.X, p.Y);
+                sink._open = true;
+            }
+            catch (Exception e)
+            {
+                sink._failure ??= ExceptionDispatchInfo.Capture(e);
+            }
+        }
+
+        [UnmanagedCallersOnly]
+        private static void QuadTo(nint funcs, void* data, void* state, float cx, float cy, float x, float y, void* user)
+        {
+            PathSink sink = From(data);
+            try
+            {
+                if (sink._failure is not null)
+                    return;
+                Vector2 c = sink.Map(cx, cy), p = sink.Map(x, y);
+                sink._path!.QuadTo(c.X, c.Y, p.X, p.Y);
+                sink._open = true;
+            }
+            catch (Exception e)
+            {
+                sink._failure ??= ExceptionDispatchInfo.Capture(e);
+            }
+        }
+
+        [UnmanagedCallersOnly]
+        private static void CubicTo(nint funcs, void* data, void* state, float c1x, float c1y, float c2x, float c2y, float x, float y, void* user)
+        {
+            PathSink sink = From(data);
+            try
+            {
+                if (sink._failure is not null)
+                    return;
+                Vector2 c1 = sink.Map(c1x, c1y), c2 = sink.Map(c2x, c2y), p = sink.Map(x, y);
+                sink._path!.CubicTo(c1.X, c1.Y, c2.X, c2.Y, p.X, p.Y);
+                sink._open = true;
+            }
+            catch (Exception e)
+            {
+                sink._failure ??= ExceptionDispatchInfo.Capture(e);
+            }
+        }
+
+        [UnmanagedCallersOnly]
+        private static void ClosePath(nint funcs, void* data, void* state, void* user)
+        {
+            PathSink sink = From(data);
+            try
+            {
+                if (sink._failure is null)
+                    sink.CloseContour();
+            }
+            catch (Exception e)
+            {
+                sink._failure ??= ExceptionDispatchInfo.Capture(e);
+            }
+        }
     }
 
     private sealed class OutlineSink
