@@ -3,6 +3,7 @@ using Fuju.Graphics;
 using Fuju.Styling;
 using Fuju.Testing;
 using Fuju.Tests.Fakes;
+using static Fuju.Tests.Controls.ControlTestSupport;
 using Fuju.TestSupport;
 using static Fuju.UI;
 
@@ -135,6 +136,78 @@ public sealed class StyleTransformTests
         // Settled a quarter turned: the child at the card's left end is drawn at its top.
         AssertPixel(ui, 32, 9, Green, "the child, turned to the top");
         AssertPixel(ui, 32, 33, Red, "the card, turned downwards");
+    }
+
+    [TestMethod]
+    public void AUniformNegativeScaleTurnsANodeHalfway()
+    {
+        using var ui = Harness.Open(
+            () => At17(Column(
+                Row(Stack().Width(15).Height(5).Background(Red), Stack().Width(15).Height(5)),
+                Row(Stack().Width(15).Height(5), Stack().Width(15).Height(5).Background(Green))).Scale(-1)),
+            Size, Size);
+        AssertPixel(ui, 40, 24, Red, "the top left quarter, turned to the bottom right");
+        AssertPixel(ui, 24, 19, Green, "the bottom right quarter, turned to the top left");
+        AssertPixel(ui, 24, 24, Color.Black, "the bottom left, from the empty top right");
+    }
+
+    [TestMethod]
+    public void AUniformScaleIsAboutTheTransformOrigin()
+    {
+        using var ui = Harness.Open(
+            () => At17(Stack().Width(10).Height(10).Background(Red).TransformOrigin(0, 0).Scale(2)), Size, Size);
+        // From its top left corner (17, 17): 17–37 on both axes.
+        AssertPixel(ui, 35, 35, Red, "grown right and down");
+        AssertPixel(ui, 15, 15, Color.Black, "nothing grown left or up");
+    }
+
+    [TestMethod]
+    public void EveryFrameOfTransitionsBetweenTheTwoWaysOfDrawingIsWhatAFullRepaintDraws()
+    {
+        // Into and out of a turn (drawn through the map, then by moving and scaling again), through a mirror (a scale of
+        // one axis passing zero), and a uniform scale about a corner.
+        foreach ((string what, Func<StackLayout, StackLayout> styled) in new (string, Func<StackLayout, StackLayout>)[]
+        {
+            ("turn", n => n.Hover(s => s.Rotate(90)).Transition(StyleProperties.Rotation, Motion.Milliseconds(64))),
+            ("turn and scale", n => n.Hover(s => s.Rotate(30).Scale(1.5f)).Transition(StyleProperties.Transform, Motion.Milliseconds(64))),
+            ("mirror", n => n.Hover(s => s.Scale(-1, 1)).Transition(StyleProperties.Scale, Motion.Milliseconds(64))),
+            ("scale about a corner", n => n.TransformOrigin(0, 0).Hover(s => s.Scale(1.5f)).Transition(StyleProperties.Scale, Motion.Milliseconds(64))),
+        })
+        {
+            foreach (bool sink in new[] { false, true })
+            {
+                StackLayout card = null!;
+                using var ui = Harness.Open(new TestOptions { PaintsIntoSink = sink }, () =>
+                    At17(card = styled(Stack(Stack().Width(10).Height(10).Background(Green)).Width(30).Height(10).Background(Red))));
+                string where = what + (sink ? ", into a sink" : "");
+                ui.Window.Move(UITest.CenterOf(card));
+                Settle(ui, where + ", in");
+                ui.Window.Move(new Point(1, 1));
+                Settle(ui, where + ", out");
+            }
+        }
+
+        static void Settle(Harness ui, string what)
+        {
+            if (ui.Window.RecordingSink is not { } sink)
+            {
+                Assert.IsGreaterThan(1, SettleComparing(ui, what), what + ": frames");
+                return;
+            }
+
+            int frames = 0;
+            while (ui.Window.Frame())
+            {
+                frames++;
+                Assert.IsLessThan(40, frames, what + ": the window kept requesting frames");
+                string retained = sink.Describe();
+                ui.Host.InvalidatePaint();
+                Assert.IsTrue(ui.Window.FrameAtSameTime(), what + ": the reference frame");
+                Assert.AreEqual(retained, sink.Describe(), what + ", frame " + frames);
+            }
+
+            Assert.IsGreaterThan(1, frames, what + ": frames");
+        }
     }
 
     [TestMethod]
