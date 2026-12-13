@@ -76,7 +76,7 @@ public sealed class ExternalAndVideoTextureTests
         Assert.IsTrue(ui.Host.AppWindow.SupportsExternalTexture(ExternalTextureKind.SoftwarePixels));
         Assert.IsFalse(ui.Host.AppWindow.SupportsExternalTexture(ExternalTextureKind.D3D11SharedHandle));
 
-        var first = new ExternalTextureDescriptor(ExternalTextureKind.SoftwarePixels, 100, 24, 18, ExternalTexturePixelFormat.Rgba8Premultiplied);
+        var first = new ExternalTextureDescriptor(ExternalTextureKind.SoftwarePixels, 100, 24, 18, ExternalTexturePixelFormat.Rgba8Unorm);
         ExternalTexture active = ui.Host.AppWindow.CreateExternalTexture(in first);
         Assert.AreEqual(1, ui.Renderer.ExternalTextureImportCount);
         Assert.AreEqual(0, active.Version);
@@ -118,6 +118,36 @@ public sealed class ExternalAndVideoTextureTests
         ui.Window.Close();
         Assert.IsTrue(active.IsDisposed);
         Assert.ThrowsExactly<ObjectDisposedException>(() => active.NotifyUpdated());
+    }
+
+    [TestMethod]
+    public void AnExternalTextureIsDrawnFromItsSourceTurnedAndWithWhatItsDescriptorSaysItsAlphaHolds()
+    {
+        var drawn = new Signal<ExternalTexture?>(null);
+        using var ui = Harness.Open(() => Stack(
+            Canvas(c =>
+            {
+                if (drawn.Value is { } ext)
+                    c.DrawExternalTexture(ext, new Rect(2, 3, 16, 9), new Rect(10, 12, 18, 32), default, Color.White, orientation: ImageOrientation.Rotate90);
+            }).Width(50).Height(50)));
+
+        // RGB32: the fourth byte is not alpha.
+        var rgb32 = new ExternalTextureDescriptor(ExternalTextureKind.SoftwarePixels, 100, 24, 18, alpha: TextureAlpha.Opaque);
+        drawn.Value = ui.Host.AppWindow.CreateExternalTexture(in rgb32);
+        ui.Settle();
+        PolySprite sprite = ui.Scene.PolySprites[0];
+        Assert.AreEqual(new Rect(2, 3, 16, 9), sprite.Source);
+        Assert.AreEqual(new Rect(10, 12, 18, 32), sprite.Bounds);
+        Assert.AreEqual(ImageOrientation.Rotate90, sprite.Orientation);
+        Assert.AreEqual(TextureAlpha.Opaque, sprite.Alpha);
+
+        // A browser's picture is premultiplied as it is copied, whatever its descriptor says.
+        var renderer = new MockVideoRenderer();
+        using var registry = new ExternalTextureRegistry(renderer);
+        ExternalTexture browser = registry.Create(new ExternalTextureDescriptor(ExternalTextureKind.BrowserExternalImage, 7, 64, 36, alpha: TextureAlpha.Straight));
+        Assert.AreEqual(TextureAlpha.Premultiplied, browser.SampledAlpha);
+        ExternalTexture opaque = registry.Create(new ExternalTextureDescriptor(ExternalTextureKind.BrowserExternalImage, 8, 64, 36, alpha: TextureAlpha.Opaque));
+        Assert.AreEqual(TextureAlpha.Opaque, opaque.SampledAlpha);
     }
 
     [TestMethod]

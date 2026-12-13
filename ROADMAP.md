@@ -37,14 +37,11 @@ to come, each on every renderer (Metal, Direct3D 11, wgpu, WebGPU, WebGL 2, the 
   - **Imported surfaces.** Two-plane NV12 `IOSurface`s on Metal; NV12 and YUY2 shared textures on Direct3D 11; DMA-BUF
     frames with a format modifier and up to four planes on wgpu's Vulkan on Linux. Each is converted to RGB on the GPU
     when it is notified updated, as video textures are.
-  - **Opaque surfaces.** An opaque flag, so that the unused byte of an RGB32 surface is not read as alpha.
   - **Fences.** Direct3D 11 surfaces shared between devices synchronised by a keyed mutex (NT handles) or an
     `ID3D11Fence`, waited on before the frame reads them and signalled after; today only a flush and the producer's
     discipline order them.
   - **Replacing a surface.** Allocates nothing and does not open it again: the last few imported surfaces are kept, as
     a camera cycles through a pool.
-  - **Drawing.** A source rectangle and an orientation (the eight EXIF ones: quarter turns, mirrors) on
-    `DrawVideoTexture` and `DrawExternalTexture`, with the source a `Stretch` (such as `UniformToFill`) gives.
   - **Tests.** The software and test renderers draw video textures and the real pixels of a software surface, and
     replace one without allocating, so that a component tests its pixels and its steady frames.
 - **Brushes**: gradients on rectangles, text and strokes; image and pattern brushes; two-point conical radial gradients

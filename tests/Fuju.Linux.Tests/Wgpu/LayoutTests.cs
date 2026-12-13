@@ -130,7 +130,8 @@ public sealed unsafe partial class LayoutTests
         AssertLayout(source, "PolySprite", sizeof(PolySprite),
             ("order", At(&sprite, &sprite.Order)), ("clip", At(&sprite, &sprite.Clip)), ("texture_id", At(&sprite, &sprite.Texture)), ("layer", At(&sprite, p + 3)),
             ("bounds", At(&sprite, &sprite.Bounds)), ("source", At(&sprite, &sprite.Source)), ("corner_radii", At(&sprite, &sprite.CornerRadii)),
-            ("tint", At(&sprite, &sprite.Tint)), ("nearest", At(&sprite, &sprite.Nearest)), ("reserved0", 84), ("reserved1", 88), ("reserved2", 92));
+            ("tint", At(&sprite, &sprite.Tint)), ("nearest", At(&sprite, &sprite.Nearest)), ("orientation", At(&sprite, &sprite.Orientation)), ("alpha", At(&sprite, &sprite.Alpha)),
+            ("reserved0", 92));
 
         LayerComposite composite = default;
         uint* c = (uint*)&composite;

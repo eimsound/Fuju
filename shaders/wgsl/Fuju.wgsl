@@ -119,9 +119,9 @@ struct PolySprite {
     corner_radii: vec4<f32>,
     tint: vec4<f32>,          // straight alpha
     nearest: u32,
+    orientation: u32,
+    alpha: u32,
     reserved0: u32,
-    reserved1: u32,
-    reserved2: u32,
 }
 
 struct LayerComposite {
@@ -444,6 +444,23 @@ fn map_underline(u_in: Underline, t: vec4<f32>) -> Underline {
     u.amplitude *= t.x;
     u.wavelength *= t.x;
     return u;
+}
+
+// The texel a point of a sprite shows: the point's place in the sprite's bounds, turned or mirrored by the sprite's
+// orientation (4 swaps the axes, then 1 mirrors across and 2 mirrors down), placed in the source rectangle.
+fn sprite_texel(p: vec2<f32>, bounds: vec4<f32>, source: vec4<f32>, orientation: u32) -> vec2<f32> {
+    var uv = (p - bounds.xy) / bounds.zw;
+    uv = select(uv, uv.yx, (orientation & 4u) != 0u);
+    uv.x = select(uv.x, 1.0 - uv.x, (orientation & 1u) != 0u);
+    uv.y = select(uv.y, 1.0 - uv.y, (orientation & 2u) != 0u);
+    return source.xy + uv * source.zw;
+}
+
+// A sprite's texel as premultiplied colour: its texels are premultiplied (0), straight (1), or opaque, whatever their
+// fourth channel holds (2).
+fn sprite_alpha(texel: vec4<f32>, alpha: u32) -> vec4<f32> {
+    let straight = vec4<f32>(texel.rgb * texel.a, texel.a);
+    return select(select(texel, vec4<f32>(texel.rgb, 1.0), alpha == 2u), straight, alpha == 1u);
 }
 
 fn map_poly_sprite(p_in: PolySprite, t: vec4<f32>) -> PolySprite {
@@ -1234,7 +1251,7 @@ fn poly_sprite_vertex(@builtin(vertex_index) vertex_id: u32, @builtin(instance_i
         let hi = sprite.bounds.xy + sprite.bounds.zw + margin;
         output.local = mix(lo, hi, unit_corner(vertex_id));
         output.position = to_clip_space(map_point(clip, output.local));
-        output.texel = sprite.source.xy + (output.local - sprite.bounds.xy) * (sprite.source.zw / sprite.bounds.zw);
+        output.texel = sprite_texel(output.local, sprite.bounds, sprite.source, sprite.orientation);
         output.general = 1u;
         return output;
     }
@@ -1244,7 +1261,7 @@ fn poly_sprite_vertex(@builtin(vertex_index) vertex_id: u32, @builtin(instance_i
     let hi = sprite.bounds.xy + sprite.bounds.zw;
     let position = clamp_corner(vertex_id, lo, hi, clip.bounds);
     output.position = to_clip_space(position);
-    output.texel = sprite.source.xy + (position - lo) * (sprite.source.zw / sprite.bounds.zw);
+    output.texel = sprite_texel(position, sprite.bounds, sprite.source, sprite.orientation);
     output.general = 0u;
     output.local = vec2<f32>(0.0);
     return output;
@@ -1271,6 +1288,7 @@ fn poly_sprite_fragment(input: PolySpriteVaryings) -> @location(0) vec4<f32> {
         texel = textureLoad(bound_texture, vec2<i32>(clamp(floor(input.texel), first, last)), 0);
     }
 
+    texel = sprite_alpha(texel, sprite.alpha);
     let point = window_point(input.position);
     var coverage = sprite.tint.a;
     if (input.general != 0u) {

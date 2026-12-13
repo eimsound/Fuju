@@ -925,7 +925,7 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
             View = view,
             Width = descriptor.Width,
             Height = descriptor.Height,
-            Format = ToTextureFormat(descriptor.PixelFormat),
+            Format = TextureFormat.Rgba8Premultiplied, // What the alpha holds is the sprite's (PolySprite.Alpha).
             Mipmapped = false,
             Live = true,
             IsExternal = true,
@@ -966,7 +966,7 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
         entry.View = newView;
         entry.Width = descriptor.Width;
         entry.Height = descriptor.Height;
-        entry.Format = ToTextureFormat(descriptor.PixelFormat);
+        entry.Format = TextureFormat.Rgba8Premultiplied;
         entry.Mipmapped = false;
         entry.MipmapsStale = false;
         entry.Live = true;
@@ -1027,9 +1027,6 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
         textureObject = texture;
         viewObject = view;
     }
-
-    private static TextureFormat ToTextureFormat(ExternalTexturePixelFormat format) =>
-        format == ExternalTexturePixelFormat.Rgba8Unorm ? TextureFormat.Rgba8 : TextureFormat.Rgba8Premultiplied;
 
     /// <summary>Creates a texture and its shader view on the current device.</summary>
     private void CreateTextureObjects(int width, int height, TextureFormat format, bool mipmapped, out void* textureObject, out void* viewObject)

@@ -18,10 +18,12 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`ExternalTexture`](#externaltexture) | A zero-copy GPU texture imported into an `Fuju.AppWindow`'s renderer from an external native surface. |
 | [`ExternalTextureDescriptor`](#externaltexturedescriptor) | Describes a native GPU surface to import zero-copy into a window's renderer. |
 | [`ExternalTextureKind`](#externaltexturekind) | Identifies the native handle kind carried by an `Graphics.ExternalTextureDescriptor`. |
-| [`ExternalTexturePixelFormat`](#externaltexturepixelformat) | Pixel layout of an imported external GPU texture. |
+| [`ExternalTexturePixelFormat`](#externaltexturepixelformat) | Pixel layout of an imported external GPU texture: the order of its channels. What its fourth channel holds is the descriptor's `ExternalTextureDescriptor.Alpha`. |
 | [`FrameDamage`](#framedamage) | What a frame changes on a window's surface, which the window works out and hands to `IRenderer.Render`: nothing, everything, or some rectangles; and what changed since any of the last few frames, for a renderer that draws into one of several buffers in turn. |
 | [`IPaintSink`](#ipaintsink) | Receives what a window paints as drawing commands grouped by node, instead of a `Graphics.Scene`: for a platform whose system draws (a page's elements) and for tools that read what is painted. |
 | [`IRenderer`](#irenderer) | Draws scenes to one surface. Each platform supplies its own implementation on its native graphics API. |
+| [`ImageOrientation`](#imageorientation) | How a picture as stored is turned or mirrored to be shown upright: the eight orientations of EXIF's orientation tag, which are also a camera's quarter turns, with or without a front camera's mirror. A sprite's `PolySprite.Orientation`; `Graphics.ImageOrientations` converts and combines them. |
+| [`ImageOrientations`](#imageorientations) | Converts and combines `Graphics.ImageOrientation`s, and places a turned picture in a box. |
 | [`LayerComposite`](#layercomposite) | Draws an offscreen layer's content back into the layer it was painted in: with one opacity for the whole group, optionally confined to a rounded shape, and optionally running a backdrop/effect chain over what is already behind it or its own content. All coordinates are in device pixels. Created by `Scene.PopLayer`. |
 | [`LayerEffectData`](#layereffectdata) | Describes one layer's effect chain inside a `Graphics.Scene`, with device-pixel metrics. |
 | [`LayerInfo`](#layerinfo) | A layer of a scene: content drawn into its own target and composited back by a `Graphics.LayerComposite`. |
@@ -60,6 +62,8 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`ShadowPrimitive`](#shadowprimitive) | The shadow of a rounded box: a rounded rectangle blurred with a Gaussian, drawn outside the box (a drop shadow) or inside it (an inset shadow). All coordinates are in device pixels. |
 | [`StrokeCap`](#strokecap) | The shape of the ends of an open stroke (SVG `stroke-linecap`). |
 | [`StrokeJoin`](#strokejoin) | The shape of a stroke where two of its lines or curves meet at an angle (SVG `stroke-linejoin`). |
+| [`TextureAlpha`](#texturealpha) | What the fourth channel of a texture a sprite draws holds. |
+| [`TextureFit`](#texturefit) | A picture placed in a box (`ImageOrientations.Fit`): the part of it that shows, and where. |
 | [`TextureFormat`](#textureformat) | The pixel layout of a renderer texture. |
 | [`TextureId`](#textureid) | Identifies a texture owned by a renderer. Zero is never a valid texture. |
 | [`Underline`](#underline) | A straight or wavy line, such as an underline, a strikethrough or a spelling squiggle. All coordinates are in device pixels. |
@@ -233,12 +237,13 @@ None that is public or protected.
 - `bool Supports(EffectShader shader)`: Returns whether the active renderer supports executing `shader`.
 - `float FromStart(float distance)`: The physical x of a point `distance` logical pixels from the content box's start edge: the left edge in left-to-right layout, the right edge in right-to-left layout. A drawing that places its x coordinates with it mirrors with the layout.
 - `float Resolve(MetricToken token)`: A metric token's value in the theme in effect at the node, in logical pixels.
-- `void DrawExternalTexture(ExternalTexture texture, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1f, bool nearest = false)`: Draws an external GPU texture scaled into a rectangle, optionally rounded and translucent.
-- `void DrawExternalTexture(ExternalTexture texture, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest = false)`: Draws part of an external GPU texture scaled into a rectangle, tinted and optionally rounded.
+- `void DrawExternalTexture(ExternalTexture texture, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1f, bool nearest = false, ImageOrientation orientation = ImageOrientation.Normal)`: Draws an external GPU texture scaled into a rectangle, optionally rounded, translucent and turned.
+- `void DrawExternalTexture(ExternalTexture texture, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest = false, ImageOrientation orientation = ImageOrientation.Normal)`: Draws part of an external GPU texture scaled into a rectangle, tinted, optionally rounded and turned.
 - `void DrawImage(Bitmap bitmap, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1f)`: Draws a bitmap scaled into a rectangle, optionally rounded and translucent.
 - `void DrawLine(Point from, Point to, Color color, float width = 1f, StrokeCap cap = StrokeCap.Butt)`: Draws a straight line of a width centred on the segment. A horizontal or vertical line with butt ends is a rectangle snapped to device pixels (a crisp grid line); any other is a stroke.
 - `void DrawRect(Rect bounds, Color fill, Color border, float borderWidth, CornerRadii cornerRadii = default)`: Fills a rectangle, rounded or not, and draws a border of one width inside it, as a node's background and border are drawn. Either colour may be transparent.
-- `void DrawVideoTexture(VideoTexture texture, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1f)`: Draws the last frame written to a video texture, scaled into a rectangle, optionally rounded and translucent.
+- `void DrawVideoTexture(VideoTexture texture, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1f, ImageOrientation orientation = ImageOrientation.Normal)`: Draws the last frame written to a video texture, scaled into a rectangle, optionally rounded, translucent and turned.
+- `void DrawVideoTexture(VideoTexture texture, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, ImageOrientation orientation = ImageOrientation.Normal)`: Draws part of the last frame written to a video texture into a rectangle, tinted, optionally rounded and turned.
 - `void FillCircle(Point center, float radius, Color color)`: Fills a circle.
 - `void FillPath(PathBuilder path, Color color)`: Fills a shape built in a builder from `CanvasContext.NewPath`, in logical pixels.
 - `void FillPath(VectorPath path, Color color, Point origin = default, float scale = 1f)`: Fills a path whose point (0, 0) is at `origin`, scaled by `scale` logical pixels per unit.
@@ -468,14 +473,14 @@ Describes a native GPU surface to import zero-copy into a window's renderer.
 
 **Constructors**
 
-- `ExternalTextureDescriptor(ExternalTextureKind kind, nint handle, int width, int height, ExternalTexturePixelFormat pixelFormat = ExternalTexturePixelFormat.Bgra8Unorm, int plane = 0, int stride = 0, bool premultipliedAlpha = true)`: Creates an external GPU texture descriptor.
+- `ExternalTextureDescriptor(ExternalTextureKind kind, nint handle, int width, int height, ExternalTexturePixelFormat pixelFormat = ExternalTexturePixelFormat.Bgra8Unorm, int plane = 0, int stride = 0, TextureAlpha alpha = TextureAlpha.Premultiplied)`: Creates an external GPU texture descriptor.
 
 **Properties**
 
 - `ExternalTextureKind Kind { get; }`: The native shared-handle kind.
 - `ExternalTexturePixelFormat PixelFormat { get; }`: The pixel format of the external surface.
+- `TextureAlpha Alpha { get; }`: What the fourth channel holds: premultiplied or straight alpha, or nothing (the surface is opaque).
 - `bool IsValid { get; }`: Whether this descriptor identifies a non-empty, non-zero-sized external surface.
-- `bool PremultipliedAlpha { get; }`: Whether RGB channels are premultiplied by alpha.
 - `int Height { get; }`: The texture height in texels.
 - `int Plane { get; }`: The plane index for multi-planar surfaces, or 0 for packed surfaces.
 - `int Stride { get; }`: Optional row stride in bytes, or 0 when owned by the native surface.
@@ -514,12 +519,11 @@ Identifies the native handle kind carried by an `Graphics.ExternalTextureDescrip
 
 `enum ExternalTexturePixelFormat : byte`
 
-Pixel layout of an imported external GPU texture.
+Pixel layout of an imported external GPU texture: the order of its channels. What its fourth channel holds is the descriptor's `ExternalTextureDescriptor.Alpha`.
 
 **Fields**
 
 - `Bgra8Unorm = 0`: 8-bit-per-channel BGRA unsigned normalized format (`DXGI_FORMAT_B8G8R8A8_UNORM` / `MTLPixelFormatBGRA8Unorm`).
-- `Rgba8Premultiplied = 2`: 8-bit-per-channel premultiplied RGBA unsigned normalized format.
 - `Rgba8Unorm = 1`: 8-bit-per-channel RGBA unsigned normalized format (`DXGI_FORMAT_R8G8B8A8_UNORM` / `MTLPixelFormatRGBA8Unorm`).
 
 
@@ -606,6 +610,42 @@ Draws scenes to one surface. Each platform supplies its own implementation on it
 - `void Resize(PixelSize size)`: Tells the renderer the surface's size in device pixels has changed.
 - `void UpdateTexture(TextureId texture, int x, int y, int width, int height, ReadOnlySpan<byte> pixels)`: Replaces a rectangle of a texture.
 - `void UpdateVideoTexture(TextureId texture, ReadOnlySpan<byte> luma, int lumaStride, ReadOnlySpan<byte> chroma, int chromaStride, VideoColorimetry colorimetry)`: Writes a video texture's next frame; the planes are copied before this returns.
+
+
+## ImageOrientation
+
+`enum ImageOrientation : uint`
+
+How a picture as stored is turned or mirrored to be shown upright: the eight orientations of EXIF's orientation tag, which are also a camera's quarter turns, with or without a front camera's mirror. A sprite's `PolySprite.Orientation`; `Graphics.ImageOrientations` converts and combines them.
+
+**Fields**
+
+- `FlipHorizontal = 1`: Mirrored left to right (EXIF 2).
+- `FlipVertical = 2`: Mirrored top to bottom (EXIF 4).
+- `Normal = 0`: Shown as stored (EXIF 1).
+- `Rotate180 = 3`: Turned half a turn (EXIF 3).
+- `Rotate270 = 5`: Turned a quarter turn anticlockwise (EXIF 8).
+- `Rotate90 = 6`: Turned a quarter turn clockwise (EXIF 6).
+- `Transpose = 4`: Mirrored across the diagonal from the top-left corner: rows become columns (EXIF 5).
+- `Transverse = 7`: Mirrored across the diagonal from the top-right corner (EXIF 7).
+
+
+## ImageOrientations
+
+`static class ImageOrientations`
+
+Converts and combines `Graphics.ImageOrientation`s, and places a turned picture in a box.
+
+**Methods**
+
+- `static ImageOrientation FromExif(int value)`: The orientation an EXIF orientation tag names; `ImageOrientation.Normal` for a value outside 1 to 8.
+- `static ImageOrientation FromRotation(int clockwiseDegrees, bool mirrored = false)`: The orientation that turns a picture clockwise by a number of degrees and then, if asked, mirrors what that shows left to right: a camera frame shown upright, from the sensor's rotation and whether the camera faces the user.
+- `static ImageOrientation Inverse(this ImageOrientation orientation)`: The orientation that undoes this one.
+- `static ImageOrientation Then(this ImageOrientation first, ImageOrientation second)`: The orientation that applies `first` and then `second` to what it shows.
+- `static Size Apply(this ImageOrientation orientation, Size stored)`: The size a picture of a stored size is shown at under the orientation.
+- `static TextureFit Fit(Size stored, ImageOrientation orientation, Rect box, Stretch stretch, Align horizontal = Align.Center, Align vertical = Align.Center)`: Where a picture goes in a box and which part of it shows, as an image node places its image: the picture turned by `orientation`, scaled by `stretch` and aligned, cut to the box. Draw the result's `TextureFit.Source` into its `TextureFit.Bounds` with the same orientation.
+- `static bool SwapsAxes(this ImageOrientation orientation)`: Whether the orientation swaps width and height: a quarter turn or a mirror across a diagonal.
+- `static int ToExif(this ImageOrientation orientation)`: The EXIF orientation tag's value for an orientation, 1 to 8.
 
 
 ## LayerComposite
@@ -876,8 +916,8 @@ None that is public or protected.
 - `bool PushClip(VectorPath path, Point origin, float scale, bool snap)`: Confines what follows to an arbitrary `Fuju.VectorPath`, optionally snapping its origin to a whole device pixel.
 - `bool PushSubpixel(bool subpixel)`: Enables or disables subpixel quad emission without integer snapping, returning the previous flag.
 - `bool Supports(EffectShader shader)`: Returns whether this context's renderer supports compiling and executing `shader`. When `false`, layers using the shader fall back to built-in passes or omit it.
-- `void DrawExternalTexture(ExternalTexture texture, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1f, bool nearest = false)`: Draws an external zero-copy GPU texture scaled into a rectangle, optionally rounded and translucent.
-- `void DrawExternalTexture(ExternalTexture texture, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest = false)`: Draws part of an external zero-copy GPU texture into a rectangle, tinted and optionally rounded.
+- `void DrawExternalTexture(ExternalTexture texture, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1f, bool nearest = false, ImageOrientation orientation = ImageOrientation.Normal)`: Draws an external zero-copy GPU texture scaled into a rectangle, optionally rounded, translucent and turned.
+- `void DrawExternalTexture(ExternalTexture texture, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest = false, ImageOrientation orientation = ImageOrientation.Normal)`: Draws part of an external zero-copy GPU texture into a rectangle, tinted, optionally rounded and turned.
 - `void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, Color color)`: Draws positioned glyphs, as `PaintContext.DrawGlyphs` does a line's.
 - `void DrawGlyphs(ShapedLine line, Point baselineOrigin, float fontSize, Color color)`: Draws a shaped line of text.
 - `void DrawImage(Bitmap bitmap, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1f, bool nearest = false)`: Draws a bitmap scaled to a rectangle.
@@ -885,7 +925,8 @@ None that is public or protected.
 - `void DrawPath(PathBuilder path, Point origin, float scale, in PaintBrush brush)`: Fills or strokes the shape a builder holds now with a brush: a colour, or a linear or radial gradient in the builder's coordinates, filling the shape or laid along a stroke (`PaintBrush.Stroked`). Nothing is kept from call to call, the stops included, so a shape and a gradient that both change every frame (an animation's) allocate nothing once the paint context's buffers have grown.
 - `void DrawShadow(Rect bounds, CornerRadii cornerRadii, in BoxShadow shadow)`: Draws the shadow of a rounded box, as CSS `box-shadow` does.
 - `void DrawUnderline(float x, float y, float width, float thickness, Color color, bool wavy = false)`: Draws a straight or wavy line, such as an underline, a strikethrough or a spelling squiggle.
-- `void DrawVideoTexture(VideoTexture texture, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1f)`: Draws the last frame written to a video texture, scaled into a rectangle, optionally rounded and translucent.
+- `void DrawVideoTexture(VideoTexture texture, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1f, ImageOrientation orientation = ImageOrientation.Normal)`: Draws the last frame written to a video texture, scaled into a rectangle, optionally rounded, translucent and turned.
+- `void DrawVideoTexture(VideoTexture texture, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, ImageOrientation orientation = ImageOrientation.Normal)`: Draws part of the last frame written to a video texture into a rectangle, tinted, optionally rounded and turned.
 - `void FillPath(PathBuilder path, Point origin, float scale, Color color)`: Fills the shape a builder holds now, as `PaintContext.FillPath` fills a path, without creating a `Fuju.VectorPath`: for a shape rebuilt every frame, such as a progress ring's arc.
 - `void FillPath(PathBuilder path, Point origin, float scale, Color color, Rect extent)`: Fills what a builder holds with bounds that hold `extent` (in the builder's coordinates) whatever the shape: a shape that changes inside it every frame (a progress ring's arc) keeps its bounds, so that its frames are patched in place (PaintContext.Patch.cs).
 - `void FillPath(PathBuilder path, Point origin, float scale, Color color, bool snap)`: Fills what a builder holds, as `PaintContext.FillPath` does; with `snap`, the origin is rounded to a whole device pixel, as an icon's is, which keeps a shape designed on a pixel grid sharp.
@@ -1328,8 +1369,10 @@ A rectangle textured from a colour texture (an image or a colour glyph), with an
 
 - `Color Tint`: The tint, straight alpha. White draws the texture as it is.
 - `CornerRadii CornerRadii`: The corner radii of `PolySprite.Bounds`.
+- `ImageOrientation Orientation`: How `PolySprite.Source` is turned or mirrored to fill `PolySprite.Bounds`: a quarter turn shows the source's rows as columns. `PolySprite.CornerRadii` stay on the corners of `PolySprite.Bounds`.
 - `Rect Bounds`: Where the sprite is drawn.
 - `Rect Source`: The source rectangle inside the texture, in texels.
+- `TextureAlpha Alpha`: What the texture's fourth channel holds; premultiplied colour by default.
 - `TextureId Texture`: The texture. Sprites are batched per texture.
 - `uint Clip`: Index into the scene's clip table. Zero means not clipped.
 - `uint Nearest`: Non-zero to sample the nearest texel instead of filtering, for pixel art or exact copies.
@@ -1501,6 +1544,47 @@ The shape of a stroke where two of its lines or curves meet at an angle (SVG `st
 - `Bevel = 2`: The corner is cut off by a straight line between the outer edges.
 - `Miter = 0`: The outer edges are extended until they meet, unless that is farther than the miter limit allows; then as `StrokeJoin.Bevel`.
 - `Round = 1`: A circular arc around the corner.
+
+
+## TextureAlpha
+
+`enum TextureAlpha : uint`
+
+What the fourth channel of a texture a sprite draws holds.
+
+**Fields**
+
+- `Opaque = 2`: Nothing: the texture is opaque, and whatever the channel holds (the unused byte of RGB32, say) is not read.
+- `Premultiplied = 0`: Alpha, by which the colour channels are already multiplied.
+- `Straight = 1`: Alpha, by which the colour channels are not multiplied: the renderer multiplies them as it samples.
+
+
+## TextureFit
+
+`readonly struct TextureFit : IEquatable<TextureFit>`
+
+A picture placed in a box (`ImageOrientations.Fit`): the part of it that shows, and where.
+
+**Constructors**
+
+- `TextureFit(Rect source, Rect bounds)`: Creates a fit.
+
+**Properties**
+
+- `Rect Bounds { get; }`: Where `TextureFit.Source` is drawn, in the box's coordinates.
+- `Rect Source { get; }`: The part of the picture that shows, in its stored texels.
+- `bool IsEmpty { get; }`: Whether nothing shows.
+
+**Methods**
+
+- `bool Equals(TextureFit other)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(TextureFit left, TextureFit right)`: Checks whether two fits differ.
+- `static bool operator ==(TextureFit left, TextureFit right)`: Checks whether two fits are equal.
 
 
 ## TextureFormat

@@ -346,7 +346,7 @@ public struct Underline : IScenePrimitive
 /// rounded corners and nearest-texel sampling. All coordinates are in device pixels.
 /// </summary>
 /// <remarks>
-/// The texture holds premultiplied RGBA (<see cref="TextureFormat.Rgba8Premultiplied"/>). Each texel is
+/// The texture holds RGBA, premultiplied unless <see cref="Alpha"/> says otherwise. Each texel is
 /// multiplied by <see cref="Tint"/>: its colour channels by the tint's colour and all four by the tint's
 /// alpha, so white with alpha <c>a</c> draws the texture at opacity <c>a</c>. Sampling is bilinear
 /// (trilinear on textures with mipmaps) and never reads outside <see cref="Source"/>, unless
@@ -404,9 +404,29 @@ public struct PolySprite : IScenePrimitive
     /// <summary>Non-zero to sample the nearest texel instead of filtering, for pixel art or exact copies.</summary>
     public uint Nearest;
 
+    /// <summary>
+    /// How <see cref="Source"/> is turned or mirrored to fill <see cref="Bounds"/>: a quarter turn shows the source's
+    /// rows as columns. <see cref="CornerRadii"/> stay on the corners of <see cref="Bounds"/>.
+    /// </summary>
+    public ImageOrientation Orientation;
+
+    /// <summary>What the texture's fourth channel holds; premultiplied colour by default.</summary>
+    public TextureAlpha Alpha;
+
     private uint _reserved0;
-    private uint _reserved1;
-    private uint _reserved2;
+}
+
+/// <summary>What the fourth channel of a texture a sprite draws holds.</summary>
+public enum TextureAlpha : uint
+{
+    /// <summary>Alpha, by which the colour channels are already multiplied.</summary>
+    Premultiplied = 0,
+
+    /// <summary>Alpha, by which the colour channels are not multiplied: the renderer multiplies them as it samples.</summary>
+    Straight = 1,
+
+    /// <summary>Nothing: the texture is opaque, and whatever the channel holds (the unused byte of RGB32, say) is not read.</summary>
+    Opaque = 2,
 }
 
 /// <summary>

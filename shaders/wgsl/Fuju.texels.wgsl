@@ -122,9 +122,9 @@ fn load_poly_sprite(index: u32) -> PolySprite {
     sprite.corner_radii = bitcast<vec4<f32>>(fetch_texel(poly_sprite_texels, base + 3u));
     sprite.tint = bitcast<vec4<f32>>(fetch_texel(poly_sprite_texels, base + 4u));
     sprite.nearest = last.x;
-    sprite.reserved0 = last.y;
-    sprite.reserved1 = last.z;
-    sprite.reserved2 = last.w;
+    sprite.orientation = last.y;
+    sprite.alpha = last.z;
+    sprite.reserved0 = last.w;
     return sprite;
 }
 

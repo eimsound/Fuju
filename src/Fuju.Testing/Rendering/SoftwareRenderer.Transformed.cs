@@ -117,7 +117,6 @@ public sealed partial class SoftwareRenderer
         if (!CoverMapped(pass, clip.Transform, loX, loY, hiX, hiY, clip.Bounds, out int x0, out int y0, out int x1, out int y1))
             return;
         bool clipped = clipIndex != 0 && clip.NeedsShape;
-        float scaleX = sprite.Source.Width / b.Width, scaleY = sprite.Source.Height / b.Height;
         float firstX = sprite.Source.X, firstY = sprite.Source.Y;
         float lastX = sprite.Source.X + sprite.Source.Width - 1, lastY = sprite.Source.Y + sprite.Source.Height - 1;
         float texLoX = sprite.Source.X + 0.5f, texLoY = sprite.Source.Y + 0.5f;
@@ -132,10 +131,10 @@ public sealed partial class SoftwareRenderer
                 frame.Local(px, py, out float lx, out float ly);
                 if (lx < loX || lx >= hiX || ly < loY || ly >= hiY)
                     continue;
-                float tx = sprite.Source.X + (lx - b.X) * scaleX, ty = sprite.Source.Y + (ly - b.Y) * scaleY;
-                Rgba texel = sprite.Nearest != 0
+                SpriteTexel(sprite, b, lx, ly, out float tx, out float ty);
+                Rgba texel = SpriteAlpha(sprite.Nearest != 0
                     ? texture.Read4((int)Math.Clamp(MathF.Floor(tx), firstX, lastX), (int)Math.Clamp(MathF.Floor(ty), firstY, lastY))
-                    : texture.Sample4(Math.Clamp(tx, texLoX, texHiX), Math.Clamp(ty, texLoY, texHiY));
+                    : texture.Sample4(Math.Clamp(tx, texLoX, texHiX), Math.Clamp(ty, texLoY, texHiY)), sprite.Alpha);
                 float coverage = sprite.Tint.A * EdgeCoverage(lx, ly, b, sprite.CornerRadii, frame);
                 if (clipped)
                     coverage *= Shading.ClipChainCoverage(px, py, clips, clipIndex);

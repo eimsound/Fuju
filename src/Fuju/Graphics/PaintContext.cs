@@ -648,13 +648,16 @@ public sealed partial class PaintContext
     }
 
     /// <summary>Draws part of a colour texture owned by this window's renderer.</summary>
-    /// <param name="texture">A texture in <see cref="TextureFormat.Rgba8Premultiplied"/>.</param>
+    /// <param name="texture">A texture in <see cref="TextureFormat.Rgba8Premultiplied"/>, or one whose alpha <paramref name="alpha"/> describes.</param>
     /// <param name="source">The part of the texture to draw, in texels.</param>
     /// <param name="bounds">Where to draw it, relative to the painting node.</param>
     /// <param name="cornerRadii">The corner radii of <paramref name="bounds"/>.</param>
     /// <param name="tint">Multiplies every texel; white draws the texture as it is, and its alpha is the opacity.</param>
     /// <param name="nearest">Whether to sample the nearest texel instead of filtering.</param>
-    internal void DrawTexture(TextureId texture, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest)
+    /// <param name="orientation">How the source is turned or mirrored to fill the bounds.</param>
+    /// <param name="alpha">What the texture's fourth channel holds.</param>
+    internal void DrawTexture(TextureId texture, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest,
+        ImageOrientation orientation = ImageOrientation.Normal, TextureAlpha alpha = TextureAlpha.Premultiplied)
     {
         if (tint.A <= 0)
             return;
@@ -668,17 +671,21 @@ public sealed partial class PaintContext
             CornerRadii = cornerRadii.Scale(Scale * _k).Clamp(snapped.Width, snapped.Height),
             Tint = tint,
             Nearest = nearest ? 1u : 0u,
+            Orientation = (ImageOrientation)((uint)orientation & 7),
+            Alpha = alpha,
         });
     }
 
-    /// <summary>Draws an external zero-copy GPU texture scaled into a rectangle, optionally rounded and translucent.</summary>
+    /// <summary>Draws an external zero-copy GPU texture scaled into a rectangle, optionally rounded, translucent and turned.</summary>
     /// <param name="texture">The external texture bound to this window's renderer.</param>
     /// <param name="bounds">Where to draw it, relative to the painting node.</param>
     /// <param name="cornerRadii">The corner radii of <paramref name="bounds"/>.</param>
     /// <param name="opacity">Opacity multiplier from 0 to 1.</param>
     /// <param name="nearest">Whether to sample the nearest texel instead of filtering.</param>
+    /// <param name="orientation">How the texture is turned or mirrored to fill <paramref name="bounds"/>.</param>
     /// <remarks>A window that paints into an <see cref="IPaintSink"/> has no external or video textures (creating one throws <see cref="NotSupportedException"/>), and this draws nothing there.</remarks>
-    public void DrawExternalTexture(ExternalTexture texture, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1, bool nearest = false)
+    public void DrawExternalTexture(ExternalTexture texture, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1, bool nearest = false,
+        ImageOrientation orientation = ImageOrientation.Normal)
     {
         ArgumentNullException.ThrowIfNull(texture);
         if (!SceneRendering.IsSupported || _sink is not null)
@@ -692,18 +699,24 @@ public sealed partial class PaintContext
             bounds,
             cornerRadii,
             new Color(1, 1, 1, Math.Clamp(opacity, 0f, 1f)),
-            nearest);
+            nearest,
+            orientation);
     }
 
-    /// <summary>Draws part of an external zero-copy GPU texture into a rectangle, tinted and optionally rounded.</summary>
+    /// <summary>Draws part of an external zero-copy GPU texture into a rectangle, tinted, optionally rounded and turned.</summary>
     /// <param name="texture">The external texture bound to this window's renderer.</param>
     /// <param name="source">The sub-rectangle to sample, in texels.</param>
     /// <param name="bounds">Where to draw it, relative to the painting node.</param>
     /// <param name="cornerRadii">The corner radii of <paramref name="bounds"/>.</param>
     /// <param name="tint">Tint and alpha multiplier.</param>
     /// <param name="nearest">Whether to sample the nearest texel instead of filtering.</param>
+    /// <param name="orientation">
+    /// How <paramref name="source"/> is turned or mirrored to fill <paramref name="bounds"/>: under a quarter turn its rows
+    /// fill the bounds' columns. <see cref="ImageOrientations.Fit"/> gives the source and bounds that fill a box.
+    /// </param>
     /// <remarks>A window that paints into an <see cref="IPaintSink"/> has no external or video textures (creating one throws <see cref="NotSupportedException"/>), and this draws nothing there.</remarks>
-    public void DrawExternalTexture(ExternalTexture texture, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest = false)
+    public void DrawExternalTexture(ExternalTexture texture, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest = false,
+        ImageOrientation orientation = ImageOrientation.Normal)
     {
         ArgumentNullException.ThrowIfNull(texture);
         if (!SceneRendering.IsSupported || _sink is not null)
@@ -715,25 +728,45 @@ public sealed partial class PaintContext
         if (source.Width <= 0 || source.Height <= 0)
             return;
 
-        DrawTexture(textureId, source, bounds, cornerRadii, tint, nearest);
+        DrawTexture(textureId, source, bounds, cornerRadii, tint, nearest, orientation, texture.SampledAlpha);
     }
 
-    /// <summary>Draws the last frame written to a video texture, scaled into a rectangle, optionally rounded and translucent.</summary>
+    /// <summary>Draws the last frame written to a video texture, scaled into a rectangle, optionally rounded, translucent and turned.</summary>
     /// <param name="texture">The video texture of this window.</param>
     /// <param name="bounds">Where to draw it, relative to the painting node.</param>
     /// <param name="cornerRadii">The corner radii of <paramref name="bounds"/>.</param>
     /// <param name="opacity">Opacity multiplier from 0 to 1.</param>
+    /// <param name="orientation">How the frame is turned or mirrored to fill <paramref name="bounds"/>.</param>
     /// <remarks>A window that paints into an <see cref="IPaintSink"/> has no external or video textures (creating one throws <see cref="NotSupportedException"/>), and this draws nothing there.</remarks>
-    public void DrawVideoTexture(VideoTexture texture, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1)
+    public void DrawVideoTexture(VideoTexture texture, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1,
+        ImageOrientation orientation = ImageOrientation.Normal)
+    {
+        ArgumentNullException.ThrowIfNull(texture);
+        DrawVideoTexture(texture, new Rect(0, 0, texture.Width, texture.Height), bounds, cornerRadii,
+            new Color(1, 1, 1, Math.Clamp(opacity, 0f, 1f)), orientation);
+    }
+
+    /// <summary>Draws part of the last frame written to a video texture into a rectangle, tinted, optionally rounded and turned.</summary>
+    /// <param name="texture">The video texture of this window.</param>
+    /// <param name="source">The part of the frame to draw, in its pixels.</param>
+    /// <param name="bounds">Where to draw it, relative to the painting node.</param>
+    /// <param name="cornerRadii">The corner radii of <paramref name="bounds"/>.</param>
+    /// <param name="tint">Tint and alpha multiplier.</param>
+    /// <param name="orientation">
+    /// How <paramref name="source"/> is turned or mirrored to fill <paramref name="bounds"/>: under a quarter turn its rows
+    /// fill the bounds' columns. <see cref="ImageOrientations.Fit"/> gives the source and bounds that fill a box.
+    /// </param>
+    /// <remarks>A window that paints into an <see cref="IPaintSink"/> has no external or video textures (creating one throws <see cref="NotSupportedException"/>), and this draws nothing there.</remarks>
+    public void DrawVideoTexture(VideoTexture texture, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint,
+        ImageOrientation orientation = ImageOrientation.Normal)
     {
         ArgumentNullException.ThrowIfNull(texture);
         if (!SceneRendering.IsSupported || _sink is not null)
             return;
-        if (opacity <= 0 || !texture.TryGetDrawable(out TextureId textureId))
+        if (tint.A <= 0 || source.Width <= 0 || source.Height <= 0 || !texture.TryGetDrawable(out TextureId textureId))
             return;
 
-        DrawTexture(textureId, new Rect(0, 0, texture.Width, texture.Height), bounds, cornerRadii,
-            new Color(1, 1, 1, Math.Clamp(opacity, 0f, 1f)), nearest: false);
+        DrawTexture(textureId, source, bounds, cornerRadii, tint, nearest: false, orientation, TextureAlpha.Opaque);
     }
 
     /// <summary>Fills a path with one colour, under the path's <see cref="VectorPath.FillRule"/>.</summary>

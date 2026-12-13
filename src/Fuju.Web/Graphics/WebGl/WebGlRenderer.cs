@@ -422,9 +422,7 @@ internal sealed unsafe partial class WebGlRenderer : IRenderer
         if (!SupportsExternalTexture(descriptor.Kind))
             throw new NotSupportedException("Unsupported external texture kind for WebGL 2.");
 
-        TextureFormat format = descriptor.PixelFormat == ExternalTexturePixelFormat.Rgba8Unorm
-            ? TextureFormat.Rgba8
-            : TextureFormat.Rgba8Premultiplied;
+        TextureFormat format = TextureFormat.Rgba8Premultiplied;
         int id = _textures.Add(new PixelSize(descriptor.Width, descriptor.Height), format, _maxTextureSize, mipmapped: false, isExternal: true);
         if (_glTextures.Length < _textures.Capacity)
         {
@@ -468,9 +466,7 @@ internal sealed unsafe partial class WebGlRenderer : IRenderer
 
         entry.Width = descriptor.Width;
         entry.Height = descriptor.Height;
-        entry.Format = descriptor.PixelFormat == ExternalTexturePixelFormat.Rgba8Unorm
-            ? TextureFormat.Rgba8
-            : TextureFormat.Rgba8Premultiplied;
+        entry.Format = TextureFormat.Rgba8Premultiplied;
         if (_lost)
             return;
 

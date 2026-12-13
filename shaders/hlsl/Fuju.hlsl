@@ -127,9 +127,9 @@ struct PolySprite
     float4 corner_radii;
     float4 tint;          // straight alpha
     uint nearest;
+    uint orientation;
+    uint alpha;
     uint reserved0;
-    uint reserved1;
-    uint reserved2;
 };
 
 // A filled path (src/Fuju/Graphics/Primitives.cs). Its triangles never reach a shader: the renderer maps them to its
@@ -495,6 +495,25 @@ Underline map_underline(Underline u, float4 t)
     u.amplitude *= t.x;
     u.wavelength *= t.x;
     return u;
+}
+
+// The texel a point of a sprite shows: the point's place in the sprite's bounds, turned or mirrored by the sprite's
+// orientation (4 swaps the axes, then 1 mirrors across and 2 mirrors down), placed in the source rectangle.
+float2 sprite_texel(float2 p, float4 bounds, float4 source, uint orientation)
+{
+    float2 uv = (p - bounds.xy) / bounds.zw;
+    uv = (orientation & 4u) != 0u ? uv.yx : uv;
+    uv.x = (orientation & 1u) != 0u ? 1.0 - uv.x : uv.x;
+    uv.y = (orientation & 2u) != 0u ? 1.0 - uv.y : uv.y;
+    return source.xy + uv * source.zw;
+}
+
+// A sprite's texel as premultiplied colour: its texels are premultiplied (0), straight (1), or opaque, whatever their
+// fourth channel holds (2).
+float4 sprite_alpha(float4 texel, uint alpha)
+{
+    float4 straight = float4(texel.rgb * texel.a, texel.a);
+    return alpha == 1u ? straight : alpha == 2u ? float4(texel.rgb, 1.0) : texel;
 }
 
 PolySprite map_poly_sprite(PolySprite p, float4 t)
@@ -1345,7 +1364,7 @@ PolySpriteVaryings poly_sprite_vertex(uint vertex_id : SV_VertexID, uint instanc
         float2 hi = sprite.bounds.xy + sprite.bounds.zw + margin;
         output.local = lerp(lo, hi, unit_corner(vertex_id));
         output.position = to_clip_space(map_point(clip, output.local));
-        output.texel = sprite.source.xy + (output.local - sprite.bounds.xy) * (sprite.source.zw / sprite.bounds.zw);
+        output.texel = sprite_texel(output.local, sprite.bounds, sprite.source, sprite.orientation);
         output.general = 1u;
         return output;
     }
@@ -1355,7 +1374,7 @@ PolySpriteVaryings poly_sprite_vertex(uint vertex_id : SV_VertexID, uint instanc
     float2 hi = sprite.bounds.xy + sprite.bounds.zw;
     float2 position = clamp_corner(vertex_id, lo, hi, clip.bounds);
     output.position = to_clip_space(position);
-    output.texel = sprite.source.xy + (position - lo) * (sprite.source.zw / sprite.bounds.zw);
+    output.texel = sprite_texel(position, sprite.bounds, sprite.source, sprite.orientation);
     output.general = 0u;
     output.local = (float2)0.0;
     return output;
@@ -1383,6 +1402,7 @@ float4 poly_sprite_fragment(PolySpriteVaryings input) : SV_Target
         texel = image.Load(int3(int2(clamp(floor(input.texel), first, last)), 0));
     }
 
+    texel = sprite_alpha(texel, sprite.alpha);
     float2 p = window_point(input.position);
     float coverage = sprite.tint.a;
     if (input.general != 0u)

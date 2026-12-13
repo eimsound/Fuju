@@ -425,9 +425,7 @@ internal sealed unsafe partial class WebGpuRenderer : IRenderer
         if (!SupportsExternalTexture(descriptor.Kind))
             throw new NotSupportedException("Unsupported external texture kind for WebGPU.");
 
-        TextureFormat format = descriptor.PixelFormat == ExternalTexturePixelFormat.Rgba8Unorm
-            ? TextureFormat.Rgba8
-            : TextureFormat.Rgba8Premultiplied;
+        TextureFormat format = TextureFormat.Rgba8Premultiplied;
         int id = _textures.Add(new PixelSize(descriptor.Width, descriptor.Height), format, MaxTextureSize, mipmapped: false, isExternal: true);
         if (_objects.Length < _textures.Capacity)
             Array.Resize(ref _objects, _textures.Capacity);
@@ -465,9 +463,7 @@ internal sealed unsafe partial class WebGpuRenderer : IRenderer
         if (descriptor.Width > MaxTextureSize || descriptor.Height > MaxTextureSize)
             throw new ArgumentOutOfRangeException(nameof(descriptor), "Texture dimensions must be between 1 and MaxTextureSize.");
 
-        entry.Format = descriptor.PixelFormat == ExternalTexturePixelFormat.Rgba8Unorm
-            ? TextureFormat.Rgba8
-            : TextureFormat.Rgba8Premultiplied;
+        entry.Format = TextureFormat.Rgba8Premultiplied;
         if (_gpu.Lost)
         {
             entry.Width = descriptor.Width;

@@ -322,40 +322,66 @@ public sealed class CanvasContext
             Context.DrawImage(bitmap, bounds, cornerRadii, opacity);
     }
 
-    /// <summary>Draws an external GPU texture scaled into a rectangle, optionally rounded and translucent.</summary>
+    /// <summary>Draws an external GPU texture scaled into a rectangle, optionally rounded, translucent and turned.</summary>
     /// <param name="texture">The external GPU texture owned by this window.</param>
     /// <param name="bounds">Where to draw it in the node's local coordinates.</param>
     /// <param name="cornerRadii">Optional rounded corners for <paramref name="bounds"/>.</param>
     /// <param name="opacity">Opacity multiplier from 0 to 1.</param>
     /// <param name="nearest">Whether to sample the nearest texel instead of linear filtering.</param>
-    public void DrawExternalTexture(ExternalTexture texture, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1, bool nearest = false)
+    /// <param name="orientation">How the texture is turned or mirrored to fill <paramref name="bounds"/>.</param>
+    public void DrawExternalTexture(ExternalTexture texture, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1, bool nearest = false,
+        ImageOrientation orientation = ImageOrientation.Normal)
     {
         if (_emptyClips == 0)
-            Context.DrawExternalTexture(texture, bounds, cornerRadii, opacity, nearest);
+            Context.DrawExternalTexture(texture, bounds, cornerRadii, opacity, nearest, orientation);
     }
 
-    /// <summary>Draws the last frame written to a video texture, scaled into a rectangle, optionally rounded and translucent.</summary>
+    /// <summary>Draws the last frame written to a video texture, scaled into a rectangle, optionally rounded, translucent and turned.</summary>
     /// <param name="texture">The video texture of this window.</param>
     /// <param name="bounds">Where to draw it in the node's local coordinates.</param>
     /// <param name="cornerRadii">Optional rounded corners for <paramref name="bounds"/>.</param>
     /// <param name="opacity">Opacity multiplier from 0 to 1.</param>
-    public void DrawVideoTexture(VideoTexture texture, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1)
+    /// <param name="orientation">How the frame is turned or mirrored to fill <paramref name="bounds"/>.</param>
+    public void DrawVideoTexture(VideoTexture texture, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1,
+        ImageOrientation orientation = ImageOrientation.Normal)
     {
         if (_emptyClips == 0)
-            Context.DrawVideoTexture(texture, bounds, cornerRadii, opacity);
+            Context.DrawVideoTexture(texture, bounds, cornerRadii, opacity, orientation);
     }
 
-    /// <summary>Draws part of an external GPU texture scaled into a rectangle, tinted and optionally rounded.</summary>
+    /// <summary>Draws part of the last frame written to a video texture into a rectangle, tinted, optionally rounded and turned.</summary>
+    /// <param name="texture">The video texture of this window.</param>
+    /// <param name="source">The part of the frame to draw, in its pixels.</param>
+    /// <param name="bounds">Where to draw it in the node's local coordinates.</param>
+    /// <param name="cornerRadii">Optional rounded corners for <paramref name="bounds"/>.</param>
+    /// <param name="tint">Tint and alpha multiplier.</param>
+    /// <param name="orientation">
+    /// How <paramref name="source"/> is turned or mirrored to fill <paramref name="bounds"/>.
+    /// <see cref="ImageOrientations.Fit"/> gives the source and bounds that fill a box.
+    /// </param>
+    public void DrawVideoTexture(VideoTexture texture, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint,
+        ImageOrientation orientation = ImageOrientation.Normal)
+    {
+        if (_emptyClips == 0)
+            Context.DrawVideoTexture(texture, source, bounds, cornerRadii, tint, orientation);
+    }
+
+    /// <summary>Draws part of an external GPU texture scaled into a rectangle, tinted, optionally rounded and turned.</summary>
     /// <param name="texture">The external GPU texture owned by this window.</param>
     /// <param name="source">The sub-rectangle to sample from the texture, in texels.</param>
     /// <param name="bounds">Where to draw it in the node's local coordinates.</param>
     /// <param name="cornerRadii">Optional rounded corners for <paramref name="bounds"/>.</param>
     /// <param name="tint">Tint and alpha multiplier.</param>
     /// <param name="nearest">Whether to sample the nearest texel instead of filtering.</param>
-    public void DrawExternalTexture(ExternalTexture texture, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest = false)
+    /// <param name="orientation">
+    /// How <paramref name="source"/> is turned or mirrored to fill <paramref name="bounds"/>.
+    /// <see cref="ImageOrientations.Fit"/> gives the source and bounds that fill a box.
+    /// </param>
+    public void DrawExternalTexture(ExternalTexture texture, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest = false,
+        ImageOrientation orientation = ImageOrientation.Normal)
     {
         if (_emptyClips == 0)
-            Context.DrawExternalTexture(texture, source, bounds, cornerRadii, tint, nearest);
+            Context.DrawExternalTexture(texture, source, bounds, cornerRadii, tint, nearest, orientation);
     }
 
     /// <summary>

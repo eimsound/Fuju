@@ -113,7 +113,10 @@ public enum ExternalTextureKind : byte
     BrowserExternalImage = 5,
 }
 
-/// <summary>Pixel layout of an imported external GPU texture.</summary>
+/// <summary>
+/// Pixel layout of an imported external GPU texture: the order of its channels. What its fourth channel holds is the
+/// descriptor's <see cref="ExternalTextureDescriptor.Alpha"/>.
+/// </summary>
 public enum ExternalTexturePixelFormat : byte
 {
     /// <summary>8-bit-per-channel BGRA unsigned normalized format (<c>DXGI_FORMAT_B8G8R8A8_UNORM</c> / <c>MTLPixelFormatBGRA8Unorm</c>).</summary>
@@ -121,9 +124,6 @@ public enum ExternalTexturePixelFormat : byte
 
     /// <summary>8-bit-per-channel RGBA unsigned normalized format (<c>DXGI_FORMAT_R8G8B8A8_UNORM</c> / <c>MTLPixelFormatRGBA8Unorm</c>).</summary>
     Rgba8Unorm = 1,
-
-    /// <summary>8-bit-per-channel premultiplied RGBA unsigned normalized format.</summary>
-    Rgba8Premultiplied = 2,
 }
 
 /// <summary>Describes a native GPU surface to import zero-copy into a window's renderer.</summary>
@@ -137,7 +137,11 @@ public readonly struct ExternalTextureDescriptor : IEquatable<ExternalTextureDes
     /// <param name="pixelFormat">The pixel layout of the external surface.</param>
     /// <param name="plane">The planar surface index (used by planar <c>IOSurface</c> images; 0 for packed formats).</param>
     /// <param name="stride">Optional row stride in bytes, or 0 when determined by the native surface.</param>
-    /// <param name="premultipliedAlpha">Whether colour channels are already premultiplied by alpha.</param>
+    /// <param name="alpha">
+    /// What the fourth channel holds: alpha that the colour is multiplied by, alpha that it is not, or nothing (an opaque
+    /// surface, such as RGB32 whose fourth byte is unused). A <see cref="ExternalTextureKind.BrowserExternalImage"/> is
+    /// premultiplied as it is copied, so straight alpha reads as premultiplied there.
+    /// </param>
     public ExternalTextureDescriptor(
         ExternalTextureKind kind,
         nint handle,
@@ -146,7 +150,7 @@ public readonly struct ExternalTextureDescriptor : IEquatable<ExternalTextureDes
         ExternalTexturePixelFormat pixelFormat = ExternalTexturePixelFormat.Bgra8Unorm,
         int plane = 0,
         int stride = 0,
-        bool premultipliedAlpha = true)
+        TextureAlpha alpha = TextureAlpha.Premultiplied)
     {
         if (width < 0)
             throw new ArgumentOutOfRangeException(nameof(width), width, "Width cannot be negative.");
@@ -164,7 +168,7 @@ public readonly struct ExternalTextureDescriptor : IEquatable<ExternalTextureDes
         PixelFormat = pixelFormat;
         Plane = plane;
         Stride = stride;
-        PremultipliedAlpha = premultipliedAlpha;
+        Alpha = alpha;
     }
 
     /// <summary>The native shared-handle kind.</summary>
@@ -188,8 +192,8 @@ public readonly struct ExternalTextureDescriptor : IEquatable<ExternalTextureDes
     /// <summary>Optional row stride in bytes, or 0 when owned by the native surface.</summary>
     public int Stride { get; }
 
-    /// <summary>Whether RGB channels are premultiplied by alpha.</summary>
-    public bool PremultipliedAlpha { get; }
+    /// <summary>What the fourth channel holds: premultiplied or straight alpha, or nothing (the surface is opaque).</summary>
+    public TextureAlpha Alpha { get; }
 
     /// <summary>Whether this descriptor identifies a non-empty, non-zero-sized external surface.</summary>
     public bool IsValid => Kind != ExternalTextureKind.None && Handle != 0 && Width > 0 && Height > 0;
@@ -203,7 +207,7 @@ public readonly struct ExternalTextureDescriptor : IEquatable<ExternalTextureDes
         && PixelFormat == other.PixelFormat
         && Plane == other.Plane
         && Stride == other.Stride
-        && PremultipliedAlpha == other.PremultipliedAlpha;
+        && Alpha == other.Alpha;
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is ExternalTextureDescriptor other && Equals(other);
@@ -217,7 +221,7 @@ public readonly struct ExternalTextureDescriptor : IEquatable<ExternalTextureDes
         (int)PixelFormat,
         Plane,
         Stride,
-        PremultipliedAlpha);
+        (int)Alpha);
 
     /// <summary>Checks whether two external texture descriptors are equal.</summary>
     public static bool operator ==(ExternalTextureDescriptor left, ExternalTextureDescriptor right) => left.Equals(right);
@@ -320,6 +324,10 @@ public sealed class ExternalTexture : IDisposable
             registry.Updated(_textureId);
         }
     }
+
+    /// <summary>What the fourth channel of the texture the renderer samples holds: a browser's picture is premultiplied as it is copied.</summary>
+    internal TextureAlpha SampledAlpha =>
+        Descriptor.Kind == ExternalTextureKind.BrowserExternalImage && Descriptor.Alpha == TextureAlpha.Straight ? TextureAlpha.Premultiplied : Descriptor.Alpha;
 
     internal bool TryGetDrawable(out TextureId textureId, out int width, out int height)
     {

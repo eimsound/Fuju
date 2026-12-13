@@ -124,9 +124,9 @@ fn read_poly_sprite(index: u32) -> PolySprite {
     s.tint = bitcast<vec4<f32>>(textureLoad(poly_sprites, texel_position(base + 4u), 0));
     let tail = textureLoad(poly_sprites, texel_position(base + 5u), 0);
     s.nearest = tail.x;
-    s.reserved1 = tail.y;
-    s.reserved2 = tail.z;
-    s.reserved3 = tail.w;
+    s.orientation = tail.y;
+    s.alpha = tail.z;
+    s.reserved1 = tail.w;
     return s;
 }
 

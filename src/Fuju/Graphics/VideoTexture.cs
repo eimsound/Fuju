@@ -119,7 +119,7 @@ public readonly struct VideoColorimetry : IEquatable<VideoColorimetry>
 /// drawn without converting their colours on the CPU. On Android a decoder's hardware buffers are drawn as they are, on
 /// the GPU (<see cref="Update(nint, PixelRect, VideoColorimetry)"/>). Created with
 /// <see cref="AppWindow.CreateVideoTexture"/> where <see cref="AppWindow.SupportsVideoTexture"/>; drawn with
-/// <see cref="CanvasContext.DrawVideoTexture(VideoTexture, Rect, CornerRadii, float)"/>.
+/// <see cref="CanvasContext.DrawVideoTexture(VideoTexture, Rect, CornerRadii, float, ImageOrientation)"/>.
 /// </summary>
 /// <remarks>All members must be called on the UI thread.</remarks>
 public sealed class VideoTexture : IDisposable

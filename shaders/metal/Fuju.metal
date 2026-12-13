@@ -145,9 +145,9 @@ struct PolySprite
     float4 corner_radii;
     float4 tint;          // straight alpha
     uint nearest;
+    uint orientation;
+    uint alpha;
     uint reserved0;
-    uint reserved1;
-    uint reserved2;
 };
 
 struct LayerComposite
@@ -189,6 +189,8 @@ static_assert(__builtin_offsetof(PolySprite, source) == 32, "PolySprite.source")
 static_assert(__builtin_offsetof(PolySprite, corner_radii) == 48, "PolySprite.corner_radii");
 static_assert(__builtin_offsetof(PolySprite, tint) == 64, "PolySprite.tint");
 static_assert(__builtin_offsetof(PolySprite, nearest) == 80, "PolySprite.nearest");
+static_assert(__builtin_offsetof(PolySprite, orientation) == 84, "PolySprite.orientation");
+static_assert(__builtin_offsetof(PolySprite, alpha) == 88, "PolySprite.alpha");
 
 // A filled path (src/Fuju/Graphics/Primitives.cs). Its triangles never reach a shader: the renderer maps them to its
 // coverage texture on the CPU (see "Paths" below). In the renderer's copy, is_color (the scene's piece_start) is 1 for a
@@ -541,6 +543,25 @@ static Underline map_underline(Underline u, float4 t)
     u.amplitude *= t.x;
     u.wavelength *= t.x;
     return u;
+}
+
+// The texel a point of a sprite shows: the point's place in the sprite's bounds, turned or mirrored by the sprite's
+// orientation (4 swaps the axes, then 1 mirrors across and 2 mirrors down), placed in the source rectangle.
+static float2 sprite_texel(float2 p, float4 bounds, float4 source, uint orientation)
+{
+    float2 uv = (p - bounds.xy) / bounds.zw;
+    uv = (orientation & 4u) != 0u ? uv.yx : uv;
+    uv.x = (orientation & 1u) != 0u ? 1.0 - uv.x : uv.x;
+    uv.y = (orientation & 2u) != 0u ? 1.0 - uv.y : uv.y;
+    return source.xy + uv * source.zw;
+}
+
+// A sprite's texel as premultiplied colour: its texels are premultiplied (0), straight (1), or opaque, whatever their
+// fourth channel holds (2).
+static float4 sprite_alpha(float4 texel, uint alpha)
+{
+    float4 straight = float4(texel.rgb * texel.a, texel.a);
+    return alpha == 1u ? straight : alpha == 2u ? float4(texel.rgb, 1.0) : texel;
 }
 
 static PolySprite map_poly_sprite(PolySprite p, float4 t)
@@ -1416,7 +1437,7 @@ vertex PolySpriteVaryings poly_sprite_vertex(
         float2 hi = sprite.bounds.xy + sprite.bounds.zw + margin;
         out.local = mix(lo, hi, unit_corner(vertex_id));
         out.position = to_clip_space(map_point(clip, out.local), uniforms);
-        out.texel = sprite.source.xy + (out.local - sprite.bounds.xy) * (sprite.source.zw / sprite.bounds.zw);
+        out.texel = sprite_texel(out.local, sprite.bounds, sprite.source, sprite.orientation);
         out.general = 1u;
         return out;
     }
@@ -1426,7 +1447,7 @@ vertex PolySpriteVaryings poly_sprite_vertex(
     float2 hi = sprite.bounds.xy + sprite.bounds.zw;
     float2 position = clamp_corner(vertex_id, lo, hi, clip.bounds);
     out.position = to_clip_space(position, uniforms);
-    out.texel = sprite.source.xy + (position - lo) * (sprite.source.zw / sprite.bounds.zw);
+    out.texel = sprite_texel(position, sprite.bounds, sprite.source, sprite.orientation);
     out.general = 0u;
     out.local = float2(0.0);
     return out;
@@ -1462,6 +1483,7 @@ fragment float4 poly_sprite_fragment(
         texel = image.sample(linear_sampler, clamp(in.texel, lo, hi) / size);
     }
 
+    texel = sprite_alpha(texel, sprite.alpha);
     float2 point = window_point(in.position, uniforms);
     float coverage = sprite.tint.a;
     if (in.general != 0u)

@@ -796,7 +796,7 @@ public sealed unsafe partial class MetalRenderer : IRenderer
             Handle = texture,
             Width = descriptor.Width,
             Height = descriptor.Height,
-            Format = descriptor.PixelFormat == ExternalTexturePixelFormat.Rgba8Unorm ? TextureFormat.Rgba8 : TextureFormat.Rgba8Premultiplied,
+            Format = TextureFormat.Rgba8Premultiplied, // What the alpha holds is the sprite's (PolySprite.Alpha).
             Mipmapped = false,
             Live = true,
             IsExternal = true,
@@ -822,7 +822,7 @@ public sealed unsafe partial class MetalRenderer : IRenderer
         entry.Handle = newHandle;
         entry.Width = descriptor.Width;
         entry.Height = descriptor.Height;
-        entry.Format = descriptor.PixelFormat == ExternalTexturePixelFormat.Rgba8Unorm ? TextureFormat.Rgba8 : TextureFormat.Rgba8Premultiplied;
+        entry.Format = TextureFormat.Rgba8Premultiplied;
         entry.Mipmapped = false;
         entry.Live = true;
         entry.IsExternal = true;
@@ -836,7 +836,7 @@ public sealed unsafe partial class MetalRenderer : IRenderer
         nuint pixelFormat = descriptor.PixelFormat switch
         {
             ExternalTexturePixelFormat.Bgra8Unorm => MTL.PixelFormatBGRA8Unorm,
-            ExternalTexturePixelFormat.Rgba8Unorm or ExternalTexturePixelFormat.Rgba8Premultiplied => MTL.PixelFormatRGBA8Unorm,
+            ExternalTexturePixelFormat.Rgba8Unorm => MTL.PixelFormatRGBA8Unorm,
             _ => throw new ArgumentOutOfRangeException(nameof(descriptor)),
         };
 

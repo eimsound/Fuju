@@ -247,9 +247,7 @@ public sealed class TestRenderer : IRenderer
             throw new NotSupportedException("Unsupported external texture kind for test renderer.");
 
         ExternalTextureImportCount++;
-        TextureFormat format = descriptor.PixelFormat == ExternalTexturePixelFormat.Rgba8Unorm
-            ? TextureFormat.Rgba8
-            : TextureFormat.Rgba8Premultiplied;
+        TextureFormat format = TextureFormat.Rgba8Premultiplied;
         PixelSize size = new(descriptor.Width, descriptor.Height);
 
         if (_capture is not null)
@@ -273,9 +271,7 @@ public sealed class TestRenderer : IRenderer
             throw new InvalidOperationException("Only external textures can be replaced via ReplaceExternalTexture.");
 
         ExternalTextureReplaceCount++;
-        TextureFormat format = descriptor.PixelFormat == ExternalTexturePixelFormat.Rgba8Unorm
-            ? TextureFormat.Rgba8
-            : TextureFormat.Rgba8Premultiplied;
+        TextureFormat format = TextureFormat.Rgba8Premultiplied;
         PixelSize size = new(descriptor.Width, descriptor.Height);
 
         _capture?.ReplaceExternalTexture(texture, in descriptor);

@@ -126,6 +126,8 @@ public sealed unsafe class LayoutTests
             ["corner_radii"] = Offset(ref p, ref p.CornerRadii),
             ["tint"] = Offset(ref p, ref p.Tint),
             ["nearest"] = Offset(ref p, ref p.Nearest),
+            ["orientation"] = Offset(ref p, ref p.Orientation),
+            ["alpha"] = Offset(ref p, ref p.Alpha),
         };
     }
 

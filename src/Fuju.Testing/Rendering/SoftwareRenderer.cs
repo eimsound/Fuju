@@ -1223,7 +1223,6 @@ public sealed partial class SoftwareRenderer : IRenderer
             return;
         bool rounded = clipIndex != 0 && clip.NeedsShape;
         bool shaped = Shading.HasRadii(sprite.CornerRadii);
-        float scaleX = sprite.Source.Width / b.Width, scaleY = sprite.Source.Height / b.Height;
         float firstX = sprite.Source.X, firstY = sprite.Source.Y;
         float lastX = sprite.Source.X + sprite.Source.Width - 1, lastY = sprite.Source.Y + sprite.Source.Height - 1;
         float loX = sprite.Source.X + 0.5f, loY = sprite.Source.Y + 0.5f;
@@ -1232,14 +1231,13 @@ public sealed partial class SoftwareRenderer : IRenderer
         for (int y = y0; y < y1; y++)
         {
             float py = pass.OriginY + y + 0.5f;
-            float ty = sprite.Source.Y + (py - b.Y) * scaleY;
             for (int x = x0; x < x1; x++)
             {
                 float px = pass.OriginX + x + 0.5f;
-                float tx = sprite.Source.X + (px - b.X) * scaleX;
-                Rgba texel = sprite.Nearest != 0
+                SpriteTexel(sprite, b, px, py, out float tx, out float ty);
+                Rgba texel = SpriteAlpha(sprite.Nearest != 0
                     ? texture.Read4((int)Math.Clamp(MathF.Floor(tx), firstX, lastX), (int)Math.Clamp(MathF.Floor(ty), firstY, lastY))
-                    : texture.Sample4(Math.Clamp(tx, loX, hiX), Math.Clamp(ty, loY, hiY));
+                    : texture.Sample4(Math.Clamp(tx, loX, hiX), Math.Clamp(ty, loY, hiY)), sprite.Alpha);
                 float coverage = sprite.Tint.A;
                 if (shaped)
                     coverage *= Shading.Saturate(Shading.AntialiasThreshold - Shading.RoundedRectSdf(px, py, sprite.Bounds, sprite.CornerRadii));
@@ -1249,6 +1247,29 @@ public sealed partial class SoftwareRenderer : IRenderer
             }
         }
     }
+
+    /// <summary><c>sprite_texel</c>: the texel a point of a sprite's bounds shows, through the sprite's orientation.</summary>
+    internal static void SpriteTexel(in PolySprite sprite, in Rect bounds, float px, float py, out float tx, out float ty)
+    {
+        float u = (px - bounds.X) / bounds.Width, v = (py - bounds.Y) / bounds.Height;
+        uint orientation = (uint)sprite.Orientation;
+        if ((orientation & 4) != 0)
+            (u, v) = (v, u);
+        if ((orientation & 1) != 0)
+            u = 1 - u;
+        if ((orientation & 2) != 0)
+            v = 1 - v;
+        tx = sprite.Source.X + u * sprite.Source.Width;
+        ty = sprite.Source.Y + v * sprite.Source.Height;
+    }
+
+    /// <summary><c>sprite_alpha</c>: a sprite's texel as premultiplied colour.</summary>
+    internal static Rgba SpriteAlpha(Rgba texel, TextureAlpha alpha) => alpha switch
+    {
+        TextureAlpha.Straight => new Rgba(texel.R * texel.A, texel.G * texel.A, texel.B * texel.A, texel.A),
+        TextureAlpha.Opaque => new Rgba(texel.R, texel.G, texel.B, 1),
+        _ => texel,
+    };
 
     // ---- Layers --------------------------------------------------------------------------------------
 
