@@ -239,7 +239,7 @@ Every branch ends here. With `Fuju.Testing` (`UITest.Mount`, `Click`, `Expect`, 
   `Expect(node).HasName(...)`, `IsChecked()`, `HasValue(...)`), and `ui.Audit()` passes;
 - light, dark and high contrast each resolve every token the control uses;
 - right-to-left layout mirrors it;
-- hover, press and steady frames allocate nothing (`GC.GetAllocatedBytesForCurrentThread` around warmed frames);
+- hover, press and steady frames allocate nothing (`Allocations.AssertNone` over the frames; never the counter read around them);
 - the application starts and shows it.
 
 Done when each item has a passing test or a run that showed it.

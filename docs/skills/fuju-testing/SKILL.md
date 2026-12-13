@@ -1,6 +1,6 @@
 ---
 name: fuju-testing
-description: Testing a Fuju application with Fuju.Testing. Use when writing, fixing or reviewing UI tests of a Fuju application or component (mounting it, acting by test identifier or intent, checking the window with Expect, auditing a screen, controlling time and asynchronous work), or when adding test identifiers to a Fuju UI.
+description: Testing a Fuju application with Fuju.Testing. Use when writing, fixing or reviewing UI tests of a Fuju application or component (mounting it, acting by test identifier or intent, checking the window with Expect, auditing a screen, controlling time and asynchronous work, checking that frames allocate nothing), or when adding test identifiers to a Fuju UI.
 ---
 
 # Testing a Fuju application
@@ -239,7 +239,19 @@ not the test. A placeholder is not a name.
   ([Asynchronous work](https://github.com/eimsound/Fuju/blob/main/docs/guide/testing.md#asynchronous-work)).
 - A fake service returns the task of a `TaskCompletionSource`, so the test decides when and how a call ends.
 
-## 8. Common mistakes
+## 8. Allocations
+
+A test that a frame, an event or a call allocates nothing gives it as a step to `Allocations.AssertNone(steps, i => ...)`
+([Allocations](https://github.com/eimsound/Fuju/blob/main/docs/guide/testing.md#allocations)); a bound rather than
+zero takes `Allocations.Measure` and its `Bytes`.
+
+- The steps run twice, with the same indices: warm-up, then measured. Do not warm up by hand before them, and count a
+  step's effects twice.
+- A step that moves between states covers each with its index (`i % 2`), so the warm-up has been through every one.
+- Never read `GC.GetAllocatedBytesForCurrentThread` around the code: a garbage collection during it makes the test
+  fail now and then by a few kilobytes nothing allocated. Never switch background collection off to hide that.
+
+## 9. Common mistakes
 
 - **`RunUntilIdle()` after an action or before `Expect`.** Both already ran the window; the call adds nothing.
 - **Retrying or waiting for an expectation** (loops, `Thread.Sleep`, polling). Nothing changes until the test acts or
