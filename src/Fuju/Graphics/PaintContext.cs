@@ -1114,12 +1114,33 @@ public sealed partial class PaintContext
         {
             var paintPath = new PaintPath(null, path.Commands, path.Coordinates, stroke.Width > 0 ? FillRule.NonZero : path.FillRule,
                 new Point(origin.X + _ix, origin.Y + _iy), scale, float.NaN);
+            if (brush.Bitmap is { } bitmap)
+            {
+                ObjectDisposedException.ThrowIf(bitmap.IsDisposed, bitmap);
+                if (_sinkHost is { } host)
+                    bitmap.DrawnInto(host);
+                NoteSinkImage(bitmap);
+            }
+
             sink.DrawPath(in paintPath, in brush);
             return;
         }
 
         if (!SceneRendering.IsSupported)
             return;
+
+        // A bitmap's place in the atlas: found (and uploaded, and kept for this frame) before anything is built.
+        TextureId imageTexture = brush.Texture;
+        Rect imageSource = brush.ImageSource;
+        if (brush.Bitmap is { } patternBitmap)
+        {
+            if (_images is null)
+                throw new InvalidOperationException("This paint context has no image atlas.");
+            (imageTexture, Rect slot) = _images.Get(patternBitmap);
+            imageSource = new Rect(slot.X + imageSource.X, slot.Y + imageSource.Y, imageSource.Width, imageSource.Height).Intersect(slot);
+            if (imageSource.IsEmpty)
+                return;
+        }
 
         if (stroke.Width > 0)
             _stroker ??= new PathStroker();
@@ -1147,7 +1168,7 @@ public sealed partial class PaintContext
                 t.M11, t.M12, t.M21, t.M22, t.OffsetX, t.OffsetY,
                 brush.Opacity, brush.Stops, s, s, bounds.X - ox, bounds.Y - oy, ref stopCount,
                 brush.FocalPoint.X, brush.FocalPoint.Y, brush.FocalRadius),
-            PaintBrushKind.Image => ImagePaint(in brush, s, s, bounds.X - ox, bounds.Y - oy),
+            PaintBrushKind.Image => ImagePaint(in brush, s, s, bounds.X - ox, bounds.Y - oy, imageTexture, imageSource),
             PaintBrushKind.SweepGradient => Gradient(PathPaintKind.SweepGradient,
                 t.M11, t.M12, t.M21, t.M22, t.OffsetX, t.OffsetY,
                 brush.Opacity, brush.Stops, s, s, bounds.X - ox, bounds.Y - oy, ref stopCount,
@@ -1467,7 +1488,7 @@ public sealed partial class PaintContext
     /// An image brush as the scene takes it: the map from the picture's texels to path units inverted and composed with the map from
     /// the path's pixels to path units (see <see cref="Gradient"/>); a picture that cannot be mapped paints nothing.
     /// </summary>
-    private static PathPaint ImagePaint(in PaintBrush brush, float m, float s, float cx, float cy)
+    private static PathPaint ImagePaint(in PaintBrush brush, float m, float s, float cx, float cy, TextureId texture, Rect source)
     {
         AffineTransform t = brush.ImageTransform;
         float det = t.M11 * t.M22 - t.M12 * t.M21;
@@ -1489,8 +1510,8 @@ public sealed partial class PaintContext
             G = (float)((int)brush.WrapX | ((int)brush.WrapY << 2)),
             H = brush.Nearest ? 1 : 0,
             I = brush.StraightAlpha ? 1 : 0,
-            Texture = brush.Texture,
-            Source = brush.ImageSource,
+            Texture = texture,
+            Source = source,
         };
     }
 

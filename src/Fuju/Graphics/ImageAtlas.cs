@@ -104,7 +104,17 @@ internal sealed class ImageAtlas : IDisposable, IAtlasClient
     {
         if (scene is null)
             return false;
-        return Samples(scene.RecordedPolySprites, entry) || Samples(scene.CulledPolySprites, entry);
+        if (Samples(scene.RecordedPolySprites, entry) || Samples(scene.CulledPolySprites, entry))
+            return true;
+
+        // A picture brush (a pattern) of a path reads it too.
+        foreach (ref readonly PathPaint paint in scene.PathPaints)
+        {
+            if (paint.Kind == PathPaintKind.Image && paint.Texture == entry.Texture && (entry.Slot < 0 || paint.Source.Intersects(entry.Source)))
+                return true;
+        }
+
+        return false;
 
         static bool Samples(ReadOnlySpan<PolySprite> sprites, in Entry entry)
         {

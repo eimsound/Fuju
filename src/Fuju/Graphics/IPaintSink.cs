@@ -394,8 +394,10 @@ public readonly ref struct PaintBrush
         BrushWrap wrapX = BrushWrap.Clamp,
         BrushWrap wrapY = BrushWrap.Clamp,
         bool nearest = false,
-        bool straightAlpha = false)
+        bool straightAlpha = false,
+        Bitmap? bitmap = null)
     {
+        Bitmap = bitmap;
         Kind = kind;
         Color = color;
         Opacity = opacity;
@@ -657,6 +659,45 @@ public readonly ref struct PaintBrush
     }
 
     /// <summary>
+    /// A fill with a picture that is part of a <see cref="Graphics.Bitmap"/>, as
+    /// <see cref="Image(TextureId, Rect, AffineTransform, BrushWrap, BrushWrap, bool, float, bool)"/>: the brush keeps the bitmap,
+    /// and the paint context that draws it uploads the bitmap to its image atlas (as <see cref="PaintContext.DrawImage(Bitmap, Rect, Rect, CornerRadii, Color, bool)"/>
+    /// does) and reads the picture from there, wrapping inside <paramref name="source"/>. The atlas keeps the bitmap while a
+    /// frame that draws it is the current or the previous one.
+    /// </summary>
+    /// <param name="bitmap">The bitmap; it must not be disposed while it is drawn.</param>
+    /// <param name="source">The part of the bitmap that is the picture, in the bitmap's pixels; positive size.</param>
+    /// <param name="imageToLocal">The map from the picture's pixels (its top-left corner is <c>(0, 0)</c>) to path units.</param>
+    /// <param name="wrapX">What is read left and right of the picture.</param>
+    /// <param name="wrapY">What is read above and below the picture.</param>
+    /// <param name="nearest">Whether to read the nearest pixel instead of mixing the four about the position.</param>
+    /// <param name="opacity">An opacity the picture is multiplied by, from 0 to 1.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="bitmap"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The source is not positive and finite, the transform or the opacity is not finite, or a wrap is not a defined value.</exception>
+    public static PaintBrush Image(Bitmap bitmap, Rect source, AffineTransform imageToLocal,
+        BrushWrap wrapX = BrushWrap.Clamp, BrushWrap wrapY = BrushWrap.Clamp, bool nearest = false, float opacity = 1)
+    {
+        ArgumentNullException.ThrowIfNull(bitmap);
+        PaintBrush texture = Image(default, source, imageToLocal, wrapX, wrapY, nearest, opacity, false);
+        return new(PaintBrushKind.Image, default, texture.Opacity, default, default, default, imageToLocal,
+            isStroke: false, 0, default, default, 0, imageSource: source, wrapX: wrapX, wrapY: wrapY, nearest: nearest, bitmap: bitmap);
+    }
+
+    /// <summary>
+    /// A fill with part of a bitmap repeated both ways as a pattern, such as a sprite cell: <paramref name="tiling"/> maps one
+    /// copy (the cell <paramref name="source"/>, in the bitmap's own pixels, its top-left corner at <c>(0, 0)</c>) into path units,
+    /// and the copies tile the plane from there. See <see cref="Image(Bitmap, Rect, AffineTransform, BrushWrap, BrushWrap, bool, float)"/>.
+    /// </summary>
+    /// <param name="bitmap">The bitmap; it must not be disposed while it is drawn.</param>
+    /// <param name="source">The cell of the bitmap that is one copy, in its pixels; positive size.</param>
+    /// <param name="tiling">The map from the cell's pixels to path units: its scale sizes a copy, its offset places a copy's corner, and it may turn or skew the pattern.</param>
+    /// <param name="opacity">An opacity the pattern is multiplied by, from 0 to 1.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="bitmap"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The source is not positive and finite, or the transform or the opacity is not finite.</exception>
+    public static PaintBrush Pattern(Bitmap bitmap, Rect source, AffineTransform tiling, float opacity = 1) =>
+        Image(bitmap, source, tiling, BrushWrap.Repeat, BrushWrap.Repeat, false, opacity);
+
+    /// <summary>
     /// A fill with a picture repeated both ways as a pattern: one copy, scaled to <paramref name="tileSize"/> path units, has its top-left
     /// corner at <paramref name="origin"/>, and the copies tile the plane from there.
     /// </summary>
@@ -688,14 +729,14 @@ public readonly ref struct PaintBrush
     public PaintBrush Stroked(float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, float miterLimit = 4) =>
         new(Kind, Color, Opacity, Stops, GradientStart, GradientEnd, RadialTransform,
             isStroke: true, float.IsFinite(width) ? width : 0, join, cap, MathF.Max(1, miterLimit), Dash,
-            FocalPoint, FocalRadius, StartAngle, EndAngle, Texture, ImageSource, WrapX, WrapY, Nearest, StraightAlpha);
+            FocalPoint, FocalRadius, StartAngle, EndAngle, Texture, ImageSource, WrapX, WrapY, Nearest, StraightAlpha, Bitmap);
 
     /// <summary>This brush with its stroke cut into dashes; it has no effect on a fill.</summary>
     /// <param name="dash">The dashes, in path units, or <see langword="null"/> for a solid stroke.</param>
     public PaintBrush Dashed(DashPattern? dash) =>
         new(Kind, Color, Opacity, Stops, GradientStart, GradientEnd, RadialTransform,
             IsStroke, StrokeWidth, StrokeJoin, StrokeCap, MiterLimit, dash, FocalPoint, FocalRadius, StartAngle, EndAngle,
-            Texture, ImageSource, WrapX, WrapY, Nearest, StraightAlpha);
+            Texture, ImageSource, WrapX, WrapY, Nearest, StraightAlpha, Bitmap);
 
     private static void CheckTransform(AffineTransform transform)
     {
@@ -762,6 +803,13 @@ public readonly ref struct PaintBrush
 
     /// <summary>For <see cref="PaintBrushKind.SweepGradient"/>, the angle of offset 1, in degrees, measured as <see cref="StartAngle"/> is.</summary>
     public float EndAngle { get; }
+
+    /// <summary>
+    /// For a <see cref="PaintBrushKind.Image"/> brush made from a <see cref="Graphics.Bitmap"/>, that bitmap; <see langword="null"/>
+    /// for one made from a texture. Its <see cref="ImageSource"/> is then in the bitmap's own pixels, and <see cref="Texture"/> is
+    /// not set: the paint context finds the bitmap's place in its image atlas when it draws.
+    /// </summary>
+    public Bitmap? Bitmap { get; }
 
     /// <summary>For <see cref="PaintBrushKind.Image"/>, the texture the picture is read from.</summary>
     public TextureId Texture { get; }

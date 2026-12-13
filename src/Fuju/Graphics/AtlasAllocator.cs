@@ -439,6 +439,15 @@ internal sealed class AtlasAllocator : IDisposable
                 _protectedRects.Add(sprite.Source);
                 _protectedTextures.Add(sprite.Texture);
             }
+
+            // A picture brush of a path (a pattern of a bitmap) reads a slot as a sprite does.
+            foreach (PathPaint paint in scene.PathPaints)
+            {
+                if (paint.Kind != PathPaintKind.Image)
+                    continue;
+                _protectedRects.Add(paint.Source);
+                _protectedTextures.Add(paint.Texture);
+            }
         }
     }
 

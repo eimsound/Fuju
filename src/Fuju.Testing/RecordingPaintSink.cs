@@ -362,6 +362,7 @@ public sealed class RecordingPaintSink : IPaintSink
             Hash = HashPath(path, brush),
             Dash = brush.Dash,
             Texture = brush.Texture.Value,
+            Bitmap = brush.Bitmap,
             RectA = brush.ImageSource,
             Matrix = brush.ImageTransform,
             Wrap = (byte)((int)brush.WrapX | ((int)brush.WrapY << 2) | (brush.Nearest ? 16 : 0) | (brush.StraightAlpha ? 32 : 0)),
@@ -546,6 +547,7 @@ public sealed class RecordingPaintSink : IPaintSink
         hash.Add(brush.StartAngle);
         hash.Add(brush.EndAngle);
         hash.Add(brush.Texture);
+        hash.Add(brush.Bitmap);
         hash.Add(brush.ImageSource);
         hash.Add((int)brush.WrapX | ((int)brush.WrapY << 2) | (brush.Nearest ? 16 : 0) | (brush.StraightAlpha ? 32 : 0));
         hash.Add(brush.MiterLimit);
@@ -685,7 +687,7 @@ public sealed class RecordingPaintSink : IPaintSink
                           PaintBrushKind.RadialGradient => "RadialGradient",
                           PaintBrushKind.FocalRadialGradient => "FocalRadialGradient focus=" + FormatPoint(cmd.PointB) + " focusRadius=" + Fmt(cmd.FloatE),
                           PaintBrushKind.SweepGradient => "SweepGradient from=" + Fmt(cmd.FloatE) + " to=" + Fmt(cmd.FloatF),
-                          PaintBrushKind.Image => "Image texture=" + cmd.Texture + " source=" + FormatRect(cmd.RectA) + " map=(" +
+                          PaintBrushKind.Image => "Image " + (cmd.Bitmap is { } bitmap ? "bitmap=" + bitmap.Width + "x" + bitmap.Height : "texture=" + cmd.Texture) + " source=" + FormatRect(cmd.RectA) + " map=(" +
                               Fmt(cmd.Matrix.M11) + "," + Fmt(cmd.Matrix.M12) + "," + Fmt(cmd.Matrix.M21) + "," + Fmt(cmd.Matrix.M22) + "," +
                               Fmt(cmd.Matrix.OffsetX) + "," + Fmt(cmd.Matrix.OffsetY) + ") wrap=" + WrapName(cmd.Wrap & 3) + "," + WrapName((cmd.Wrap >> 2) & 3) +
                               " nearest=" + ((cmd.Wrap & 16) != 0 ? '1' : '0') + " straight=" + ((cmd.Wrap & 32) != 0 ? '1' : '0'),
