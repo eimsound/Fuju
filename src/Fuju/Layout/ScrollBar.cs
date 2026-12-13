@@ -579,7 +579,7 @@ public sealed partial class ScrollBar : Node, IPointerTracker, ISlottedAnimator
 
     bool IPointerTracker.TracksPointer => IsEffectivelyEnabled && TakesPress;
 
-    bool IPointerTracker.PreventsTouchScroll => true;
+    bool IPointerTracker.PreventsPan(Platform.PointerType pointer) => true;
 
     /// <summary>
     /// Whether the press in progress is the bar's: a mouse's or a pen's always, a finger's only while the bar is expanded
@@ -694,7 +694,7 @@ public sealed class ScrollBarThumb : Node, IPointerTracker
 
     bool IPointerTracker.TracksPointer => _bar.TakesPress;
 
-    bool IPointerTracker.PreventsTouchScroll => true;
+    bool IPointerTracker.PreventsPan(Platform.PointerType pointer) => true;
 
     void IPointerTracker.PointerPressed(Point position)
     {

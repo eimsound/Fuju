@@ -14,15 +14,18 @@ internal interface IPointerTracker
     /// <summary>Whether the node follows the pointer now; one that does not is passed over by <see cref="PointerTracking.Find"/>.</summary>
     bool TracksPointer => true;
 
-    /// <summary>Whether a press on this tracker claims every touch drag instead of letting an outer <see cref="Scroller"/> pan.</summary>
-    bool PreventsTouchScroll => false;
+    /// <summary>
+    /// Whether a press on this tracker by a pointer that pans (a finger, or a pen: <see cref="TouchScroll.Pans"/>) claims
+    /// every drag of it instead of letting an outer <see cref="Scroller"/> pan.
+    /// </summary>
+    bool PreventsPan(Platform.PointerType pointer) => false;
 
     /// <summary>
-    /// Whether a finger's drag that has moved by <paramref name="moved"/> (in window coordinates) from where it pressed is
-    /// this tracker's rather than a <see cref="Scroller"/>'s above it: asked once, when the finger passes the touch slop,
-    /// of a tracker that does not claim every touch drag.
+    /// Whether a finger's or a pen's drag that has moved by <paramref name="moved"/> (in window coordinates) from where it
+    /// pressed is this tracker's rather than a <see cref="Scroller"/>'s above it: asked once, when the pointer passes the
+    /// touch slop, of a tracker that does not claim every such drag.
     /// </summary>
-    bool ClaimsTouchDrag(Point moved) => PreventsTouchScroll;
+    bool ClaimsPan(Platform.PointerType pointer, Point moved) => PreventsPan(pointer);
 
     /// <summary>
     /// Whether a finger held still on this tracker has just made it ready to lift what it presses (a drag source): the

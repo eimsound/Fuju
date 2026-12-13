@@ -87,6 +87,40 @@ public sealed class TouchScrollTests
     }
 
     [TestMethod]
+    public void APensTipPansAsAFingerDoesExceptWhereADragTakesPens()
+    {
+        static PointerEvent Pen(PointerEventKind kind, float x, float y, PointerButton button) =>
+            new(kind, new Point(x, y), button) { PointerType = PointerType.Pen, PointerId = 3 };
+
+        int clicks = 0, drags = 0;
+        StackLayout button = null!, handle = null!;
+        ScrollViewNode scroll = null!;
+        using var ui = Harness.Open(() =>
+            scroll = ScrollView(Column(
+                button = Button("Item", () => clicks++).Height(60),
+                handle = Stack().Height(60).Draggable(_ => drags++, pointers: DragPointers.Mouse | DragPointers.Pen),
+                Stack().Height(600)).AlignItems(Align.Stretch)).Height(200),
+            width: 300, height: 200);
+
+        Point start = UITest.CenterOf(button);
+        ui.Window.Pointer(Pen(PointerEventKind.Move, start.X, start.Y + 10, PointerButton.None)); // Hovering.
+        ui.Window.Pointer(Pen(PointerEventKind.Down, start.X, start.Y, PointerButton.Primary));
+        ui.Window.Pointer(Pen(PointerEventKind.Move, start.X, start.Y - 40, PointerButton.None));
+        ui.Window.Pointer(Pen(PointerEventKind.Up, start.X, start.Y - 40, PointerButton.Primary));
+        Assert.AreEqual(40, scroll.ScrollOffset.Y, 0.01f);
+        Assert.AreEqual(0, clicks);
+        Assert.IsFalse(button.IsPressed);
+
+        // A drag that takes pens keeps the pen, as one that takes fingers keeps a finger.
+        Point onHandle = UITest.CenterOf(handle);
+        ui.Window.Pointer(Pen(PointerEventKind.Down, onHandle.X, onHandle.Y, PointerButton.Primary));
+        ui.Window.Pointer(Pen(PointerEventKind.Move, onHandle.X, onHandle.Y - 30, PointerButton.None));
+        ui.Window.Pointer(Pen(PointerEventKind.Up, onHandle.X, onHandle.Y - 30, PointerButton.Primary));
+        Assert.AreEqual(40, scroll.ScrollOffset.Y, 0.01f);
+        Assert.IsGreaterThan(0, drags);
+    }
+
+    [TestMethod]
     public void NestedScrollersRouteTouchDragToMatchingAxisOrOuterAtEdge()
     {
         ScrollViewNode outer = null!;

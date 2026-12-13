@@ -1255,7 +1255,8 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         _selectsAtEdge = false;
     }
 
-    bool IPointerTracker.PreventsTouchScroll => _fingerDrags;
+    // A pen's tip selects in an editor, as the mouse does, where a finger scrolls its text.
+    bool IPointerTracker.PreventsPan(PointerType pointer) => pointer == PointerType.Pen ? _dragging : _fingerDrags;
 
     bool IPointerTracker.PointerReleased(Point position)
     {

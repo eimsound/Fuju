@@ -4,7 +4,7 @@ using Fuju.Platform;
 namespace Fuju;
 
 /// <summary>
-/// Turns touch drags over a <see cref="Scroller"/> into direct panning and inertial flings. Installed by the first
+/// Turns a finger's and a pen's drags over a <see cref="Scroller"/> into direct panning and inertial flings. Installed by the first
 /// <see cref="Scroller"/>, so an application without scrolling containers keeps none of it; one instance serves every window.
 /// </summary>
 internal abstract class TouchScrollRouting
@@ -57,9 +57,22 @@ internal sealed class TouchScroll : TouchScrollRouting
 
     public static void Install() => Installed ??= new TouchScroll();
 
+    /// <summary>
+    /// Whether a kind of pointer pans what it drags: a finger, and a pen's tip. Source: Windows, ScrollViewer: "Starting
+    /// with Windows 10, version 1709 (SDK 16299), the default behavior of an active pen in a UWP app is to scroll/pan
+    /// (just like touch, touchpad, and passive pen)"; UIKit, UIGestureRecognizer.allowedTouchTypes: "The default value of
+    /// this property contains all touch types", the pencil's among them, for a scroll view's pan; AOSP's ScrollView and
+    /// RecyclerView take a stylus's touch events as a finger's; Pointer Events, touch-action: it "does in fact apply to
+    /// all forms of pointer inputs that allow direct manipulation for panning and zooming", "such as touch or stylus on a
+    /// touchscreen". A pen pressed with its barrel button is a secondary press and pans nothing. A system where a stylus
+    /// is the mouse (GTK: "Kinetic scrolling only applies to devices with source GDK_SOURCE_TOUCHSCREEN") reports it as
+    /// one.
+    /// </summary>
+    internal static bool Pans(PointerType pointer) => pointer != PointerType.Mouse;
+
     public override bool OnPointer(WindowHost host, in PointerEvent pointerEvent)
     {
-        if (pointerEvent.PointerType != PointerType.Touch)
+        if (!Pans(pointerEvent.PointerType))
             return false;
 
         HostState? existing = HostState.Find(host);
@@ -71,21 +84,21 @@ internal sealed class TouchScroll : TouchScrollRouting
                     return false;
                 Node? hit = host.HitTest(pointerEvent.Position);
                 StopAncestorFlings(hit);
-                if (!MayPassOn(hit))
+                if (!MayPassOn(hit, pointerEvent.PointerType))
                     return false;
-                HostState.Of(host).Begin(pointerEvent.PointerId, pointerEvent.Position, host.Delays.Now, hit);
+                HostState.Of(host).Begin(pointerEvent.PointerId, pointerEvent.PointerType, pointerEvent.Position, host.InputNow, hit);
                 return false;
             }
 
-            case PointerEventKind.Move when existing is { Active: true } && pointerEvent.PointerId == existing.PointerId:
+            case PointerEventKind.Move when existing is { Active: true } && existing.Is(pointerEvent):
                 return existing.Move(host, pointerEvent.Position);
 
             case PointerEventKind.Up when pointerEvent.Button == PointerButton.Primary &&
-                                          existing is { Active: true } && pointerEvent.PointerId == existing.PointerId:
+                                          existing is { Active: true } && existing.Is(pointerEvent):
                 return existing.Up(host, pointerEvent.Position);
 
             case PointerEventKind.Cancel when existing is { Active: true } &&
-                                              (pointerEvent.PointerId == 0 || pointerEvent.PointerId == existing.PointerId):
+                                              (pointerEvent.PointerId == 0 || existing.Is(pointerEvent)):
                 return existing.Cancel(host);
 
             default:
@@ -108,12 +121,12 @@ internal sealed class TouchScroll : TouchScrollRouting
     /// Whether a finger's drag from <paramref name="hit"/> may go to something other than the press's own tracker: a
     /// scroller around it, or a tracker around the press's (a pull to refresh around a list whose item swipes).
     /// </summary>
-    private static bool MayPassOn(Node? hit)
+    private static bool MayPassOn(Node? hit, PointerType pointer)
     {
         bool tracked = false;
         for (Node? node = hit; node is not null; node = node.Parent)
         {
-            if (IsBlockingTracker(node))
+            if (IsBlockingTracker(node, pointer))
                 return tracked; // It claims every drag: as the press's, it keeps them; around it, it may take one.
             if (PressTrackerOf(node) is not null)
             {
@@ -138,11 +151,11 @@ internal sealed class TouchScroll : TouchScrollRouting
         return node.InteractionState?.Tracker is { TracksPointer: true } attached ? attached : null;
     }
 
-    private static bool IsBlockingTracker(Node node)
+    private static bool IsBlockingTracker(Node node, PointerType pointer)
     {
-        if (node is IPointerTracker { TracksPointer: true, PreventsTouchScroll: true } && node.IsEffectivelyEnabled)
+        if (node is IPointerTracker { TracksPointer: true } own && own.PreventsPan(pointer) && node.IsEffectivelyEnabled)
             return true;
-        return node.InteractionState?.Tracker is { TracksPointer: true, PreventsTouchScroll: true } && node.IsEffectivelyEnabled;
+        return node.InteractionState?.Tracker is { TracksPointer: true } attached && attached.PreventsPan(pointer) && node.IsEffectivelyEnabled;
     }
 
     /// <summary>
@@ -151,14 +164,14 @@ internal sealed class TouchScroll : TouchScrollRouting
     /// that moves along its axis; failing both, the nearest scroller pulled past an edge along the drag, else the nearest
     /// that moves at all. A tracker that is not the press's own takes the press from it (<see cref="WindowHost.HandPressTo"/>).
     /// </summary>
-    private static (ITouchScrollable? Scroller, Node? Owner, IPointerTracker? Tracker) FindTaker(Node? target, float totalDx, float totalDy)
+    private static (ITouchScrollable? Scroller, Node? Owner, IPointerTracker? Tracker) FindTaker(Node? target, PointerType pointer, float totalDx, float totalDy)
     {
         ITouchScrollable? fallback = null;
         ITouchScrollable? overscroll = null;
         var moved = new Point(-totalDx, -totalDy);
         for (Node? node = target; node is not null; node = node.Parent)
         {
-            if (PressTrackerOf(node) is { } tracker && (IsBlockingTracker(node) || tracker.ClaimsTouchDrag(moved)))
+            if (PressTrackerOf(node) is { } tracker && (IsBlockingTracker(node, pointer) || tracker.ClaimsPan(pointer, moved)))
                 return (null, node, tracker);
 
             if (node is ITouchScrollable scroller && node.IsEffectivelyVisible && node.IsEffectivelyEnabled)
@@ -187,10 +200,15 @@ internal sealed class TouchScroll : TouchScrollRouting
         private Node? _target;
         private ITouchScrollable? _scroller;
         private bool _dragging;
+        private PointerType _pointerType;
 
         public bool Active { get; private set; }
 
         public uint PointerId { get; private set; }
+
+        /// <summary>Whether an event is of the pointer that may pan.</summary>
+        public bool Is(in PointerEvent pointerEvent) =>
+            pointerEvent.PointerId == PointerId && pointerEvent.PointerType == _pointerType;
 
         public static HostState? Find(WindowHost host) => host.GetExtension(s_slot);
 
@@ -198,10 +216,11 @@ internal sealed class TouchScroll : TouchScrollRouting
 
         public override void OnClosed() => Reset();
 
-        public void Begin(uint pointerId, Point position, long nowTicks, Node? hit)
+        public void Begin(uint pointerId, PointerType pointerType, Point position, long nowTicks, Node? hit)
         {
             Active = true;
             PointerId = pointerId;
+            _pointerType = pointerType;
             _dragging = false;
             _start = _last = position;
             _target = hit;
@@ -212,7 +231,7 @@ internal sealed class TouchScroll : TouchScrollRouting
 
         public bool Move(WindowHost host, Point position)
         {
-            long nowTicks = host.Delays.Now;
+            long nowTicks = host.InputNow;
             if (!_dragging)
             {
                 float totalDx = _start.X - position.X;
@@ -223,7 +242,7 @@ internal sealed class TouchScroll : TouchScrollRouting
                     return false;
                 }
 
-                (ITouchScrollable? scroller, Node? owner, IPointerTracker? tracker) = FindTaker(_target, totalDx, totalDy);
+                (ITouchScrollable? scroller, Node? owner, IPointerTracker? tracker) = FindTaker(_target, _pointerType, totalDx, totalDy);
                 if (scroller is null)
                 {
                     // A tracker takes the drag: the press's own keeps it, one around it takes the press, and the
@@ -262,7 +281,7 @@ internal sealed class TouchScroll : TouchScrollRouting
             }
 
             ITouchScrollable? scroller = _scroller;
-            long nowTicks = host.Delays.Now;
+            long nowTicks = host.InputNow;
             _velocity.Add(nowTicks, position);
             Point velocity = _velocity.Velocity(nowTicks);
             float vx = -velocity.X; // In content terms: a finger moving up scrolls toward the end.

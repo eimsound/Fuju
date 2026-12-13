@@ -91,7 +91,7 @@ public sealed partial class SelectionArea : IPointerTracker
 
     bool IPointerTracker.TracksPointer => true;
 
-    bool IPointerTracker.PreventsTouchScroll => _pressedFor is { _dragging: true };
+    bool IPointerTracker.PreventsPan(PointerType pointer) => _pressedFor is { _dragging: true };
 
     void IPointerTracker.PointerPressed(Point position)
     {
@@ -151,9 +151,9 @@ public sealed partial class SelectionArea : IPointerTracker
         }
 
         _touchTap = false;
-        if (pointerEvent.PointerType == PointerType.Touch)
+        if (TouchScroll.Pans(pointerEvent.PointerType))
         {
-            // A finger landing may be a scroll, so it changes nothing; it lifts as a tap (PointerReleased) or is taken
+            // A finger landing (or a pen's tip, which pans as a finger does) may be a scroll, so it changes nothing; it lifts as a tap (PointerReleased) or is taken
             // by a scroll (PointerCancelled). A second tap selects the word, which the finger then does not drag.
             if (pointerEvent.ClickCount < 2)
                 _touchTap = true;
