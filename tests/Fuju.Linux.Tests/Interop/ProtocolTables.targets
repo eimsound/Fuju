@@ -18,7 +18,7 @@
 
   <ItemGroup>
     <!-- The extension files the generator reads (tools/linux/wayland/generate.cs). -->
-    <_FujuTablesXml Include="$(_FujuTablesXmlDir)xdg-shell.xml;$(_FujuTablesXmlDir)xdg-decoration-unstable-v1.xml;$(_FujuTablesXmlDir)viewporter.xml;$(_FujuTablesXmlDir)fractional-scale-v1.xml;$(_FujuTablesXmlDir)cursor-shape-v1.xml;$(_FujuTablesXmlDir)text-input-unstable-v3.xml;$(_FujuTablesXmlDir)xdg-foreign-unstable-v2.xml;$(_FujuTablesXmlDir)ext-background-effect-v1.xml;$(_FujuTablesXmlDir)xdg-activation-v1.xml" />
+    <_FujuTablesXml Include="$(_FujuTablesXmlDir)xdg-shell.xml;$(_FujuTablesXmlDir)xdg-decoration-unstable-v1.xml;$(_FujuTablesXmlDir)viewporter.xml;$(_FujuTablesXmlDir)fractional-scale-v1.xml;$(_FujuTablesXmlDir)cursor-shape-v1.xml;$(_FujuTablesXmlDir)text-input-unstable-v3.xml;$(_FujuTablesXmlDir)xdg-foreign-unstable-v2.xml;$(_FujuTablesXmlDir)ext-background-effect-v1.xml;$(_FujuTablesXmlDir)xdg-activation-v1.xml;$(_FujuTablesXmlDir)pointer-gestures-unstable-v1.xml" />
     <UpToDateCheckInput Include="$(_FujuTablesSource);@(_FujuTablesXml)" />
   </ItemGroup>
 
