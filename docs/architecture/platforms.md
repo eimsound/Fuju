@@ -271,12 +271,26 @@ part, so one source states them all without conditional compilation.
   the system's rules (the `Up` carries its `Down`'s count), modifiers, the pointer type (mouse, touch, pen) and a
   per-contact `PointerId`. The platform captures the pointer while a button is held and reports `Cancel` when the
   capture is lost. Other buttons than the primary do not click.
+- **Event time.** Pointer, scroll and pinch events carry `Time`: when the system says the event happened, on the
+  clock of the frame timestamps (`IPlatformWindow.FrameClockNow`), or zero where the system does not say, for which
+  the window takes the moment it handles the event. Speeds (a fling, a drag's velocity, a scroll gesture's) are
+  measured between these times, so events delivered late or several at once keep the speed the fingers had. macOS
+  gives `NSEvent.timestamp` and iOS `UITouch.timestamp`, both seconds since start-up as `CACurrentMediaTime` counts
+  them; Android `MotionEvent.getEventTime` (`uptimeMillis`, the clock of `System.nanoTime`); the web
+  `Event.timeStamp`, where it is on `performance.now()`'s clock; Wayland and X11 the server's 32-bit milliseconds,
+  whose start is unknown and which wrap, mapped onto the frame clock by `EventClock`
+  (`src/Shared/Input/EventClock.cs`: the first time is now, a time ahead of now moves the mapping back); Windows the
+  performance counter of `POINTER_INFO` for touch and pen. Windows' mouse and wheel messages carry a time in ticks of
+  10 to 16 ms, too coarse for a speed, and a trackpad's gestures on iOS and through DirectManipulation carry none:
+  those are left at zero. The window never takes a time later than now, and `PointerEventArgs.Timestamp`,
+  `ScrollEventArgs.Timestamp`, `PinchEventArgs.Timestamp` and `DragEventArgs.Timestamp` are that time.
   A touch's `ClickCount` counts taps by `TapCounter` (`src/Shared/Input/TapCounter.cs`) where the system does not count
   them, so that a double tap is a double click.
 - **Pinch** (`PinchEvent`, `IWindowEvents.OnPinch`): a trackpad's pinch as the system recognises it, with its phase,
   the pointer's position and the magnification since it began (a system that reports steps adds them up). Fingers on a
-  touch screen are not reported this way: the core recognises their pinch from the pointer events. Windows and the
-  browsers send a trackpad's pinch as `Ctrl` with the wheel, and the platform passes that on as a scroll; the web
+  touch screen are not reported this way: the core recognises their pinch from the pointer events. Windows reports a
+  precision touchpad's pinch from DirectManipulation (below, "Windows"); where that is not set up, and in the
+  browsers, a trackpad's pinch arrives as `Ctrl` with the wheel, and the platform passes that on as a scroll; the web
   platform passes Safari's gesture events on in the same form.
   `IPlatform.OpensContextMenuOnRelease` says whether the secondary button's release (Windows) or press (macOS, GNOME,
   KDE; the default) asks for a context menu.
@@ -344,9 +358,12 @@ part, so one source states them all without conditional compilation.
 - **Scrolling** (`src/Fuju/Platform/Scroll.cs`): deltas in logical pixels with the W3C sign (positive scrolls toward
   the end), the natural-scrolling preference already applied; `IsPrecise` for trackpads and free wheels, line deltas
   already converted with the platform's line height; gesture phases and momentum where the system has them (macOS
-  has both; Wayland reports phases for finger scrolling from `wl_pointer`'s axis source and stop events,
-  `WaylandSeat.FlushScroll`, without momentum; iOS reports phases from its scroll gesture, without momentum; Windows,
-  X11, Android and the web report `ScrollPhase.None`).
+  has both, and so has a precision touchpad on Windows, through DirectManipulation; Wayland reports phases for finger
+  scrolling from `wl_pointer`'s axis source and stop events, `WaylandSeat.FlushScroll`, X11 for a touchpad's from
+  XInput 2's scroll valuators, and iOS from its scroll gesture, all three without momentum; a mouse's wheel, Android
+  and the web report `ScrollPhase.None`). Where the system ends a gesture without momentum of its own
+  (`IPlatform.FlingsScrollGestures`: Linux and iOS), the scroller that took the gesture carries it on from the speed it
+  ended at, as a finger's fling (`ScrollViewTests.AGestureThatEndsAtSpeedIsCarriedOnWhereTheSystemSendsNoMomentum`).
 - **Cursors** (`CursorShape`, `src/Fuju/Input/CursorShape.cs`) are named after the CSS `cursor` values; a shape the system lacks shows the arrow. The platform
   reapplies the shape when the pointer re-enters.
 - **Clipboard** (`src/Fuju/Platform/Clipboard.cs`) is asynchronous because browsers and Wayland are; synchronous
@@ -543,6 +560,8 @@ Members with default implementations let a platform be brought up without them. 
 | `OpensContextMenuOnRelease` | false | all but Windows |
 | `WheelScrollProfile` | `ScrollProfile.Default` | none |
 | `TouchOverscroll` | `None`: content stops at the edge | all but iOS (`Bounce`) and Android 12 and later (`Stretch`) |
+| `FlingsScrollGestures` | false: the system sends a gesture's momentum, or there are no gestures | all but Linux and iOS |
+| `IPlatformWindow.FrameClockNow` | null: the last frame's timestamp plus what a stopwatch measured since | Linux, the web |
 | `Appearance`, `ObserveAppearance` | light, no accent; never changes | none |
 | `ObserveQuitRequests` | nothing | Linux, iOS, Android, the web |
 | `IPlatformWindow.IsOccluded` | false: a shown, unminimised window is seen | X11 ([the lifecycle](system-resources.md#the-applications-lifecycle)) |
@@ -806,8 +825,19 @@ WIC, written against Windows 11 only. The window's parts are partial files of `W
   caret; clauses come from `GCS_COMPCLAUSE`; reconversion and the document feed read the text around the caret
   (`Win32/Win32Window.Reconversion.cs`); password fields get no input context. A wheel notch is 100 logical pixels
   for three lines; a partial notch or a precision touchpad (`GetCurrentInputMessageSource`) is reported as precise;
-  there are no gesture phases. A handled press has its queued `WM_CHAR`s removed; losing focus releases every held
-  key.
+  wheel messages have no gesture phases. A handled press has its queued `WM_CHAR`s removed; losing focus releases
+  every held key.
+- **Precision touchpads** (`Win32/Win32Window.Touchpad.cs`, `Win32/TouchpadGestures.cs`,
+  `Interop/DirectManipulation.cs`). A window that receives a precision touchpad's wheel message sets DirectManipulation
+  up, once, as Chromium and Firefox do: a viewport over the window that shows nothing, configured for panning on both
+  axes with rails and inertia and for scaling, updated by hand. From then on the window hands it each touchpad contact
+  (`DM_POINTERHITTEST`, `SetContact`), those contacts make no wheel messages, and the viewport's status and its
+  content's transform become scroll events with their phases, the inertia as momentum, and pinch events; the
+  transform is set back after each sequence. While the viewport runs, the window asks it for updates with each tick of
+  the frame pacer. A touchpad's scroll over an inactive window does not activate it (`WM_POINTERACTIVATE`). Where
+  DirectManipulation cannot be set up, the wheel messages stay. The sequences are tested as the handler would report
+  them (`InputTests.APrecisionTouchpadsGesturesComeWithTheirPhasesTheirMomentumAndTheirPinch`); no touchpad has
+  driven them.
 - **Clipboard** (`Win32/Win32Clipboard.cs`), opened with a few short retries while another program holds it. A
   content is written in one opening: the text as `CF_UNICODETEXT`; `text/html` as the registered `HTML Format`
   (CF_HTML: UTF-8 with the `Version`, `StartHTML`, `EndHTML`, `StartFragment` and `EndFragment` byte offsets, the
@@ -898,8 +928,13 @@ Wayland and X11 (the table under "Windows and window features").
 - **Input.** Keyboards through libxkbcommon (on X11 through xkbcommon-x11 and the XKB extension): physical keys from
   the Linux key code (`Xkb/KeyTables.cs`), logical keys and shortcut characters from the keymap, dead keys and Compose
   from the locale's compose table (as compositions). Pointer, wheel and touchpad on Wayland from `wl_pointer`, one
-  `ScrollEvent` per pointer frame; on X11 from XInput 2.2 (required). Touch is implemented on both (`wl_touch`, XInput 2
-  touch) but tested on neither, for want of a virtual touch device.
+  `ScrollEvent` per pointer frame; on X11 from XInput 2.2 (required). X11 has no gesture phases of its own: a
+  touchpad (a device with XInput 2.4's gesture class, a dependent touch class, or libinput's or synaptics' device
+  properties) begins a gesture with its first scroll valuator motion and ends it with the motion libinput sends when
+  the fingers lift, whose valuators are set and have not moved, as GDK and Firefox read it; the pointer leaving the
+  window cancels it. Touch is implemented on both (`wl_touch`, XInput 2 touch) but tested on neither, for want of a
+  virtual touch device. X11 never cancels a touch, so the display cancels those of a window that is withdrawn or
+  destroyed itself, and passes on no update of a touch it did not see begin.
 - **Input methods.** Wayland: text-input-v3, the compositor routes keys to its input method. X11: IBus over Fuju's
   D-Bus client (`X11/X11InputMethod.cs`), which also reaches Fcitx 5 through its IBus front end and goes through
   `org.freedesktop.portal.IBus` inside Flatpak. Nothing starts until text input first becomes active; one input context

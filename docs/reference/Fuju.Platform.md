@@ -414,6 +414,7 @@ The operating system as the core sees it.
 - `ScrollProfile WheelScrollProfile { get; }`: The platform's smooth-scrolling profile for discrete mouse-wheel notches; continuous trackpad deltas apply directly with the system's own momentum. The default is `ScrollProfile.Default`.
 - `SystemAppearance Appearance { get; }`: The user's appearance settings now: light or dark, high contrast, accent colour, reduced motion. The default, for platforms that report nothing, is a light appearance with no accent colour.
 - `TouchOverscroll TouchOverscroll { get; }`: What a scrolling container shows when a finger drags or flings its content past an edge: nothing, the default, or the bounce of iOS (`TouchOverscroll.Bounce`) or the stretch of Android (`TouchOverscroll.Stretch`). Only content that overflows its container along the drag is pulled past its edge.
+- `bool FlingsScrollGestures { get; }`: Whether a scrolling container carries on, slowing down, a trackpad's scroll gesture whose fingers lift at speed (`ScrollPhase.Ended`): for a system that reports where the gesture ends and leaves the momentum to the application, as Wayland and X11 do and an iPad's trackpad. False, the default, where the system sends the momentum itself as further events (`ScrollEvent.IsMomentum`; macOS, Windows) or reports no phases.
 - `bool HasDock { get; }`: Whether the system has a Dock in which an application may be shown or not (macOS); see `IPlatform.SetShowsInDock`. The default is `false`.
 - `bool HasWindowButtons { get; }`: Whether windows have buttons (close, minimise, maximise): `true`, the default, on desktop systems; `false` on Android and iOS, where the system sizes, places and closes windows. Without them, `AppWindow.SystemDrawsWindowButtons` is `true`, so that a custom title bar draws none.
 - `bool HasWindows { get; }`: Whether the application has windows of its own on this platform: `true`, the default, on every system with a screen; `false` on a platform with none, such as a server whose only windows are those other platforms show (`App.OpenMainWindow`). Without them the core never calls `IPlatform.CreateWindow`: when the platform is ready (the callback of `IPlatform.Run`, or `AppSession.OpenMainWindow`) it starts the application without a main window, calling `App.OnStarted` outside every window, and the application runs until it quits (`App.Quit`, then `IPlatform.Quit`) or the loop ends; windows on other platforms coming and going never end it. Work the application's state has outside every window runs through `IPlatform.Post`, one post at a time. `IPlatform.RunsWithoutWindows` is not read then.
@@ -757,7 +758,7 @@ A native window and the surface inside it.
 - `Point Position { get; }`: Where the content's top-left corner is, in logical pixels from the top-left corner of the primary screen's work area (see `WindowOptions.Position`); moves are reported through `IWindowEvents.OnMoved`.
 - `Rect SystemTitleBarControls { get; }`: With a custom title bar, the part of the content the system's own window controls cover, in logical pixels of the content (macOS's traffic lights), which the application should keep clear of; empty where the application draws every control or the system draws the title bar.
 - `Size Size { get; }`: The content size, in logical pixels.
-- `TimeSpan? FrameClockNow { get; }`: The time now on the clock of the timestamps `IWindowEvents.OnFrame` gives, or `null` to leave it to the core: what a wait that starts between frames counts from (a long press, from the moment the finger landed, however long the window has been still).
+- `TimeSpan? FrameClockNow { get; }`: The time now on the clock of the timestamps `IWindowEvents.OnFrame` gives, or `null` to leave it to the core: what a wait that starts between frames counts from (a long press, from the moment the finger landed, however long the window has been still), and the clock an event's time is on (`PointerEvent.Time`, `ScrollEvent.Time`, `PinchEvent.Time`).
 - `WindowState State { get; }`: The window's state now; changes are reported through `IWindowEvents.OnStateChanged`.
 - `bool IsFocused { get; }`: Whether the window has keyboard focus now. Changes are reported through `IWindowEvents.OnFocusChanged`. The default, for platforms that do not track focus, is `true`.
 - `bool IsOccluded { get; }`: Whether the system says that nothing of the window can be seen now, although the application has not hidden it (`IPlatformWindow.SetVisible`) and it is not minimised: covered by other windows, on a virtual desktop or workspace that is not shown, its application hidden (Cmd+H on macOS), its scene or activity in the background (iOS, Android), its page in a tab that is not shown (the web). Changes are reported through `IWindowEvents.OnOcclusionChanged`. The default, for a platform that cannot tell, is `false`: the window counts as seen while it is shown and not minimised.
@@ -1199,6 +1200,7 @@ A trackpad's pinch or rotation, as the system recognises it (macOS' magnify and 
 
 - `PinchPhase Phase { get; init; }`: Where the pinch is.
 - `Point Position { get; init; }`: The pointer, in logical pixels relative to the top-left of the window's content.
+- `TimeSpan Time { get; init; }`: When the system says the event happened, on the clock of the timestamps `IWindowEvents.OnFrame` gives, or zero where the platform does not say (`PointerEvent.Time`).
 - `float Rotation { get; init; }`: How far the fingers have turned since the pinch began, in radians, clockwise on the screen.
 - `float Scale { get; init; }`: The magnification since the pinch began: 1 at the start, above 1 as the fingers spread.
 
@@ -1274,6 +1276,7 @@ A pointer event delivered to a window.
 - `PointerButton Button { get; init; }`: The button involved, for presses and releases.
 - `PointerEventKind Kind { get; init; }`: What happened.
 - `PointerType PointerType { get; init; }`: The kind of device.
+- `TimeSpan Time { get; init; }`: When the system says the event happened, on the clock of the timestamps `IWindowEvents.OnFrame` gives (`IPlatformWindow.FrameClockNow`), or zero where the platform does not say: the window then takes the moment it handles the event. A drag's and a fling's velocity is measured between these times, so a platform that gives the system's own keeps it steady when events are delivered late or in bursts.
 - `int ClickCount { get; init; }`: For a press, its position in a series of presses in quick succession at about the same place, counted by the system's rules: 1 for a single click, 2 for the press of a double click, and so on. The release that ends a press carries the same count. Zero for other events.
 - `uint PointerId { get; init; }`: Distinguishes pointers that are down at the same time: each touch has its own identifier for as long as it lasts. Zero for the mouse.
 
@@ -1448,6 +1451,7 @@ A wheel or trackpad scroll delivered to a window.
 - `KeyModifiers Modifiers { get; init; }`: The modifiers held.
 - `Point Position { get; init; }`: The pointer position, in logical pixels relative to the top-left of the window's content.
 - `ScrollPhase Phase { get; init; }`: Where this event falls in a gesture; `ScrollPhase.None` outside gestures.
+- `TimeSpan Time { get; init; }`: When the system says the event happened, on the clock of the timestamps `IWindowEvents.OnFrame` gives, or zero where the platform does not say (`PointerEvent.Time`).
 - `bool IsMomentum { get; init; }`: Whether the system generated this event as momentum after the fingers left the surface.
 - `bool IsPrecise { get; init; }`: Whether the delta is continuous (trackpad) rather than converted from wheel notches.
 - `float DeltaX { get; init; }`: How far to scroll horizontally, in logical pixels; positive scrolls right.

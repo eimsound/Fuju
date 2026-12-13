@@ -1021,7 +1021,7 @@ None that is public or protected.
 - `Point Velocity { get; }`: How fast the pointer has been moving, in logical pixels a second along each axis (positive to the right and down), over its last 150 milliseconds: as a scroll view measures a finger's fling, so a flick here feels like a flick there. At `DragPhase.Ended`, the speed the pointer left at; zero after it was held still.
 - `Point WindowPosition { get; }`: The pointer in logical window coordinates.
 - `PointerType PointerType { get; }`: The kind of pointer dragging.
-- `TimeSpan Timestamp { get; }`: When the window handled the pointer's event, on the clock of frame timestamps (`AnimationClock.Now`), which a test's window advances: the time between two steps is how long the pointer took between them.
+- `TimeSpan Timestamp { get; }`: When the pointer's event happened, on the clock of frame timestamps (`AnimationClock.Now`), which a test's window advances: the system's own time for the event where the platform gives it (`PointerEvent.Time`), else the moment the window handled it. The time between two steps is how long the pointer took between them.
 
 
 ## DragPhase
@@ -2151,6 +2151,7 @@ None that is public or protected.
 
 - `Align ItemAlignment { get; set; }`: How items are placed across the axis, unless they set their own alignment. Stretches by default.
 - `Orientation FlowOrientation { get; }`: The axis the items follow each other along.
+- `bool KeepsItemsInViewAtStart { get; set; }`: Whether a list scrolled to its very top keeps the items in view where they are when items are inserted before the first, as it does anywhere else: for a list that loads earlier items as its top is reached (a conversation's older messages), where what the user was reading must not be pushed away. False by default: the list stays at its top and what was inserted shows.
 - `float ContentCrossExtent { get; set; }`: The extent of the content across the axis (its width, for a vertical list), in logical pixels, or `Single.NaN` (the default) for a list that does not scroll across. When it is set, the list scrolls across too, with a second scroll bar, wheel and trackpad deltas, `Shift` with the wheel and the arrow keys across the axis; `Scroller.ScrollOffset` then has both components.
 - `float EstimatedItemExtent { get; set; }`: The extent assumed for unmeasured items until any item has been measured, in logical pixels.
 - `float FixedItemExtent { get; set; }`: The extent every item takes along the axis, in logical pixels, or `Single.NaN` (the default) for items that size themselves. With a fixed extent the list measures items with exactly that extent, positions are computed rather than summed, and a jump to any offset lands exactly: the path for very long uniform lists.
@@ -2160,6 +2161,7 @@ None that is public or protected.
 - `int FirstVisibleIndex { get; }`: The index of the first item visible in the viewport, as of the last layout. Tracked.
 - `int LastVisibleIndex { get; }`: The index of the last item visible in the viewport, as of the last layout, or -1 when the list is empty. Tracked. With `ListNode.FirstVisibleIndex` it is the visible range: what a screen reader announces as the rows on screen, or what an application loads data for.
 - `int PinnedHeaderIndex { get; }`: The source index of the section header currently pinned at the start edge of the viewport, as of the last layout, or -1 if none. Tracked.
+- `protected override Point ViewportOrigin { get; }`: (Inherited documentation.)
 - `protected override SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
 - `protected sealed override bool KnowsExtents { get; }`: (Inherited documentation.)
 
@@ -2655,7 +2657,7 @@ Marks the fixed-value form of a modifier. The source generator adds the two othe
 
 Accessibility modifiers: what a node is to assistive technologies (screen readers, voice control, switch access). The built-in controls need none of them: their behaviours say what they are.
 
-446 members, not listed here; see the XML documentation.
+449 members, not listed here; see the XML documentation.
 
 ## NamedKey
 
@@ -3711,6 +3713,7 @@ None that is public or protected.
 - `float MaxZoomFactor { get; set; }`: The largest allowed `ScrollViewNode.ZoomFactor`; at least `ScrollViewNode.MinZoomFactor`.
 - `float MinZoomFactor { get; set; }`: The smallest allowed `ScrollViewNode.ZoomFactor`; must be positive.
 - `float ZoomFactor { get; set; }`: The scale factor applied to `ScrollViewNode.Content`, clamped to `ScrollViewNode.MinZoomFactor`..`ScrollViewNode.MaxZoomFactor`; tracked.
+- `protected override Point ViewportOrigin { get; }`: (Inherited documentation.)
 
 **Methods**
 
@@ -3763,12 +3766,16 @@ The base of scrolling containers: `Fuju.ScrollViewNode`, the lazy list (`Fuju.Li
 - `Size ViewportSize { get; }`: The size of the area the content is seen through, as of the last layout. Tracked.
 - `bool IsScrollAnimating { get; }`: Whether an animated scroll is in progress.
 - `bool ShowsScrollBars { get; set; }`: Whether scroll bars are shown while the content overflows. On by default.
+- `protected bool IsOverscrolled { get; }`: Whether a pull past an edge shows now: the content is to be painted moved or stretched (`Scroller.PushOverscroll`) and hit where that puts it (`Scroller.FromOverscroll`).
 - `protected override SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
+- `protected virtual Point ViewportOrigin { get; }`: Where the viewport starts in the scroller's coordinates: the edges a stretch is anchored at, with the viewport's size from `Scroller.SetMetrics`. The scroller's own corner unless overridden; a scroller with padding around its viewport gives the padded corner.
 - `protected virtual bool KnowsExtents { get; }`: Whether the recorded content size is exact, so that a glide's end can be tested against the edges; false for content whose size is an estimate (a lazy list), whose glides run until `Scroller.CanScroll` stops them.
 - `static Easing SmoothScrollEasing { get; }`: The curve of a programmatic animated scroll (cubic ease-out; discrete wheel notches use `IPlatform.WheelScrollProfile`).
 
 **Methods**
 
+- `protected PaintContext.TransformState PushOverscroll(PaintContext context)`: Shows what is painted from here on where a finger's pull past an edge puts it: moved where the platform bounces, stretched from the edge where it stretches (`Platform.TouchOverscroll`); undo with `PaintContext.PopTransform`. A scroller that paints its own content or its children itself paints what scrolls between the two, inside its clip, and its bars outside them; without a pull it changes nothing. The base repaints the scroller whenever the pull changes.
+- `protected Point FromOverscroll(float x, float y)`: Where a point of the scroller's coordinates is in the content a pull moved or stretched (`Scroller.PushOverscroll`): what a scroller hit-tests its content with, so that a press lands on what is shown under it. The point itself without a pull.
 - `protected abstract void RevealCore(Node descendant, ScrollAlignment alignment)`: Scrolls so that a descendant node is visible, aligned as asked (`Scroller.ScrollIntoView`, `Scroller.BringIntoView`, focus moving onto it); `Scroller.RevealOffset` computes the offset along an axis. A scroller whose content is drawn, not nodes, reveals what it draws its own way and does nothing here.
 - `protected abstract void ScrollToCore(Point offset)`: Moves the content to an offset already restricted to the axes the container scrolls (a thumb dragged, `Home` and `End`, `Scroller.ScrollTo`), clamping it to the content, and records the result with `Scroller.SetMetrics`.
 - `protected float BesideSpace(ScrollBar? bar)`: The space a bar beside the content takes across its axis (the bar and its margin on both sides), when the window's setting is `ScrollBarMode.AlwaysBeside` and the container shows that bar; else zero. A container gives this space to the bar, at the end edge or the bottom, while its content overflows.

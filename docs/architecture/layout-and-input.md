@@ -232,7 +232,11 @@ finger's pull past an edge shows the content beyond it, where the platform shows
   vertical wheel events pass through horizontal-only containers to enclosing vertical scrollers
   (`AVerticalWheelScrollsAHorizontalContainerOnlyWithShift`). A `ScrollViewNode` whose zoom is enabled takes the
   primary modifier with the wheel as a zoom before it scrolls.
-- **Touch** (`src/Fuju/Layout/Scroller.Touch.cs`, installed by the first scroller). A finger that moves more than a
+- **Touch and pen** (`src/Fuju/Layout/Scroller.Touch.cs`, installed by the first scroller). A pen's tip pans as a
+  finger does (`TouchScroll.Pans`), as on Windows, iOS, Android and the web; pressed with its barrel button it is a
+  secondary press, and where a drag takes pens (`DragPointers.Pen`), in a text editor, where it selects, and on a
+  scroll bar it does that instead (`APensTipPansAsAFingerDoesExceptWhereADragTakesPens`). Over selectable text it
+  taps, double-taps and holds as a finger does. What follows says finger for both. A finger that moves more than a
   slop (`TouchScroll.TouchSlop`, 8 logical pixels) over a scroller pans the nearest enclosing one that can move along
   the drag's main axis, else the nearest that can move at all, and cancels the press so nothing is clicked; lifted at
   speed, it flings. Who takes the drag is asked once, at the slop, from the pressed node outwards: each pointer
@@ -245,7 +249,8 @@ finger's pull past an edge shows the content beyond it, where the platform shows
   from it (`WindowHost.HandPressTo`): a pull to refresh around a list whose item swipes across still pulls. The
   finger's speed, for a fling, a drag's `DragEventArgs.Velocity` and a scroll gesture's `ScrollEventArgs.Velocity`
   (from its deltas, counted from its `Began`), is measured alike (`PointerVelocity`: over the last 150 ms, at most
-  AOSP's 8000 a second), on the frame clock, which pointer, scroll and drag events carry as `Timestamp`. The thin indicator a
+  AOSP's 8000 a second), between the times the system gives its events
+  ([platforms, "Event time"](platforms.md)), which pointer, scroll, pinch and drag events carry as `Timestamp`. The thin indicator a
   finger sees is not interactive: a finger on it pans. Where the platform shows a pull past an edge
   (`IPlatform.TouchOverscroll`; `Scroller.Overscroll.cs`), a finger that drags overflowing content past an edge pulls
   it there, and a fling that reaches an edge carries on past it; a spring takes it back. On iOS the pull moves the
@@ -304,7 +309,10 @@ Nodes are not recycled: state belongs in the data, not in the item nodes.
   `InsertingAndRemovingAboveTheViewportKeepsTheVisibleContent`,
   `AnItemAboveTheViewportThatChangesHeightMovesNothingVisible`). The reported offset and content size are therefore
   estimates, corrected only in the scroll bar; jumping with `ScrollTo` or a thumb drag lands where the estimates say.
-  `FirstVisibleIndex` and `LastVisibleIndex` are tracked (`TheVisibleRangeIsReportedAndTracked`).
+  `FirstVisibleIndex` and `LastVisibleIndex` are tracked (`TheVisibleRangeIsReportedAndTracked`). At its very top a
+  list stays at the top when items are inserted before the first, as scroll anchoring on the web and a UIKit table
+  view do, so that they show; `KeepsItemsInViewAtStart` keeps the items in view there too, WinUI's
+  `ItemsUpdatingScrollMode.KeepItemsInView` (`AListAtItsVeryTopShowsItemsInsertedBeforeTheFirst`).
 - **Keys** must be unique: a key received twice throws
   (`StateListSpliceTests.ListHandlesOverflowClearReplaceAllSortAndDuplicateKeys`); the anchor follows its key, and if
   the anchor item is removed the first surviving item that was materialised keeps its place
