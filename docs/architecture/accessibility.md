@@ -317,6 +317,11 @@ modifiers and one key is not written. An access key is a shortcut like any other
 `accesskey`, which the browser would act on itself, with a modifier of its own, by clicking the mirror
 (`WritesAShortcutAsAriaKeyShortcutsWithThePagesPrimaryModifier`).
 
+What the mirror leaves out has no place in ARIA or would make the browser act: a link's URL (an `href` would have the
+browser follow the link itself, beside the application's own action), the visited state (a browser decides it from
+its history), a range's step and jump (a native slider's step is `any`, so that it does not round the value), and
+scroll offsets (the mirror's elements are placed where the scrolled content is).
+
 How the writer adds to the description, in order: an invalid element's error message, or "Invalid entry" when it
 names none; then its state description; then its description, or the text of what describes it; then, except on
 Windows, what is current ("Current page") and how a header sorts ("Sorted ascending"); joined with ", ". An error

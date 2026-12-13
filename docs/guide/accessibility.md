@@ -119,7 +119,7 @@ to that version, with no change to an application.
 | Heading and tree levels | macOS, Linux, Android, iOS | — |
 | The position and size of a set ("3 of 5") | macOS, Android, iOS | — |
 | The keyboard shortcut (`.KeyboardShortcut`, a menu item's accelerator); the web page says it (`aria-keyshortcuts`) | every system | #867 |
-| Annotations on an editor's text (spelling and grammar errors, search matches, suggestions, diagnostics); on the web page they are a list beside the field | every system | #847 (spelling and grammar) |
+| Annotations on an editor's text: no adapter reads the four AccessKit has a flag for (spelling and grammar errors, search matches, suggestions), and AccessKit has no place for a diagnostic or for an annotation's note. On the web page they are a list beside the field | every system | #847 (spelling and grammar errors); none for the others |
 | A check box's or switch's change of state, announced as it happens | Android | #861 |
 | The "show context menu" action: open a context menu with the menu key or `Shift`+`F10` | every system | — |
 
