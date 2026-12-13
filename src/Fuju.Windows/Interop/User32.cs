@@ -91,6 +91,29 @@ internal struct INPUT_MESSAGE_SOURCE
     public uint OriginId;
 }
 
+/// <summary><c>POINTER_INFO</c>: what the system knows of one pointer at one message.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct POINTER_INFO
+{
+    public uint PointerType;
+    public uint PointerId;
+    public uint FrameId;
+    public uint PointerFlags;
+    public nint SourceDevice;
+    public nint Target;
+    public POINT PixelLocation;
+    public POINT HimetricLocation;
+    public POINT PixelLocationRaw;
+    public POINT HimetricLocationRaw;
+    public uint Time;
+    public uint HistoryCount;
+    public int InputData;
+    public uint KeyStates;
+    /// <summary>The performance counter's value when the pointer message was received; zero where the device gave none.</summary>
+    public ulong PerformanceCount;
+    public int ButtonChangeType;
+}
+
 /// <summary><c>MINMAXINFO</c>.</summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct MINMAXINFO
@@ -431,7 +454,10 @@ internal static unsafe partial class User32
     internal const uint WM_POINTERDOWN = 0x0246;
     internal const uint WM_POINTERUP = 0x0247;
     internal const uint WM_POINTERLEAVE = 0x024A;
+    internal const uint WM_POINTERACTIVATE = 0x024B;
     internal const uint WM_POINTERCAPTURECHANGED = 0x024C;
+    internal const uint DM_POINTERHITTEST = 0x0250;
+    internal const nint PA_NOACTIVATE = 3;
     internal const int WHEEL_DELTA = 120;
     internal const uint WHEEL_PAGESCROLL = 0xFFFFFFFF;
     internal const uint SPI_GETWHEELSCROLLLINES = 0x0068;
@@ -459,6 +485,9 @@ internal static unsafe partial class User32
 
     [LibraryImport(Libraries.User32)]
     internal static partial int GetPointerType(uint pointerId, uint* pointerType);
+
+    [LibraryImport(Libraries.User32)]
+    internal static partial int GetPointerInfo(uint pointerId, POINTER_INFO* info);
 
     [LibraryImport(Libraries.User32)]
     internal static partial int GetCurrentInputMessageSource(INPUT_MESSAGE_SOURCE* source);

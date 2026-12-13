@@ -33,6 +33,20 @@ internal static unsafe class OleThread
         t_initialized = true;
     }
 
+    /// <summary>
+    /// Initialises OLE on the calling thread if it has not been, and returns whether it is: false on a thread that is a
+    /// multithreaded apartment, for what can do without (a touchpad's gestures).
+    /// </summary>
+    public static bool TryEnsureInitialized()
+    {
+        if (t_initialized)
+            return true;
+        if (Ole.OleInitialize(null) < 0)
+            return false;
+        t_initialized = true;
+        return true;
+    }
+
     /// <summary>A clipboard format's number: a predefined one, or the format registered for a name (registered on first use).</summary>
     public static ushort FormatOf(DataFormat format) => format.Kind switch
     {

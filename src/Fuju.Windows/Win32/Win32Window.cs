@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Fuju.Graphics;
 using Fuju.Input;
@@ -192,6 +193,9 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
     public float Scale => _scale;
 
     /// <inheritdoc />
+    public TimeSpan? FrameClockNow => WindowsPlatform.Now();
+
+    /// <inheritdoc />
     /// <remarks>The client rectangle in device pixels, which is the size of the swap chain's buffers.</remarks>
     public PixelSize PixelSize => _pixelSize;
 
@@ -275,6 +279,7 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
     /// <summary>Delivers a requested frame; called by the platform for each tick of its pacer.</summary>
     internal void DeliverFrame(TimeSpan timestamp)
     {
+        UpdateTouchpad();
         if (_closed || !_frameRequested || Suspended)
             return;
         // The cloak event comes after the window has been cloaked, and a tick can come before it.
@@ -298,6 +303,8 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
             return accessibilityResult;
         if (TryHandleMenuMessage(message, wParam))
             return 0;
+        if (TryHandleTouchpadMessage(message, wParam, out nint touchpadResult))
+            return touchpadResult;
         if (TryHandleFrameMessage(window, message, wParam, lParam, out nint frameResult))
             return frameResult;
         if (_platform.SessionEnd is { } sessionEnd && (message is User32.WM_QUERYENDSESSION or User32.WM_ENDSESSION))
@@ -457,8 +464,16 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
                 if (User32.GetPointerType(id, &type) != 0 && (type == User32.PT_TOUCH || type == User32.PT_PEN))
                 {
                     POINT screen = new() { X = User32.SignedLow(lParam), Y = User32.SignedHigh(lParam) };
+                    // When the contact moved, by the counter the frame clock reads (Source: POINTER_INFO, PerformanceCount:
+                    // "The value of the high-resolution performance counter when the pointer message was received"),
+                    // so several messages handled in one pass of the loop keep the times between them. The message time
+                    // counts in the system's ticks of 10 to 16 ms, too coarse to take a speed from.
+                    POINTER_INFO info;
+                    TimeSpan eventTime = User32.GetPointerInfo(id, &info) != 0 && info.PerformanceCount != 0
+                        ? Stopwatch.GetElapsedTime(0, (long)info.PerformanceCount)
+                        : default;
                     HandlePointer(message, id, type == User32.PT_PEN ? PointerType.Pen : PointerType.Touch,
-                        (uint)((wParam >> 16) & 0xFFFF), screen, User32.GetMessageTime());
+                        (uint)((wParam >> 16) & 0xFFFF), screen, User32.GetMessageTime(), eventTime);
                     return 0;
                 }
                 // The mouse (where mouse-in-pointer mode is on) and touchpads: Windows makes mouse messages of them.
@@ -571,9 +586,10 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
     /// <summary>
     /// A <c>WM_POINTER*</c> message of a touch or pen pointer, already decoded: the pointer identifier, the
     /// <c>POINTER_MESSAGE_FLAG_*</c> flags of the message's <c>WPARAM</c>, the position in screen pixels and the
-    /// message time. Called by the window procedure, and by the tests, which cannot create real pointers.
+    /// message time, and when the contact moved on the frame clock where the system says. Called by the window
+    /// procedure, and by the tests, which cannot create real pointers.
     /// </summary>
-    internal void HandlePointer(uint message, uint pointerId, PointerType type, uint flags, POINT screen, int time)
+    internal void HandlePointer(uint message, uint pointerId, PointerType type, uint flags, POINT screen, int time, TimeSpan eventTime = default)
     {
         if (_closed)
             return;
@@ -603,14 +619,14 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
                     _pointerButtons[slot] = (byte)button;
                     _pointerClickCounts[slot] = count;
                 }
-                ReportPointer(PointerEventKind.Down, position, button, count, type, pointerId);
+                ReportPointer(PointerEventKind.Down, position, button, count, type, pointerId, eventTime);
                 return;
             }
 
             case User32.WM_POINTERUPDATE:
                 if (type == PointerType.Touch)
                     _taps.Move(position);
-                ReportPointer(PointerEventKind.Move, position, PointerButton.None, 0, type, pointerId);
+                ReportPointer(PointerEventKind.Move, position, PointerButton.None, 0, type, pointerId, eventTime);
                 return;
 
             case User32.WM_POINTERUP:
@@ -624,13 +640,13 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
                 {
                     if (type == PointerType.Touch)
                         _taps.Cancel();
-                    ReportPointer(PointerEventKind.Cancel, position, PointerButton.None, 0, type, pointerId);
+                    ReportPointer(PointerEventKind.Cancel, position, PointerButton.None, 0, type, pointerId, eventTime);
                 }
                 else
                 {
                     if (type == PointerType.Touch)
                         _taps.Release(TimeSpan.FromTicks(time * TimeSpan.TicksPerMillisecond), type, button);
-                    ReportPointer(PointerEventKind.Up, position, button, count, type, pointerId);
+                    ReportPointer(PointerEventKind.Up, position, button, count, type, pointerId, eventTime);
                 }
                 return;
             }
@@ -639,17 +655,17 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
                 if (slot >= 0)
                 {
                     RemovePointer(slot);
-                    ReportPointer(PointerEventKind.Cancel, position, PointerButton.None, 0, type, pointerId);
+                    ReportPointer(PointerEventKind.Cancel, position, PointerButton.None, 0, type, pointerId, eventTime);
                 }
                 return;
 
             case User32.WM_POINTERLEAVE:
-                ReportPointer(PointerEventKind.Leave, position, PointerButton.None, 0, type, pointerId);
+                ReportPointer(PointerEventKind.Leave, position, PointerButton.None, 0, type, pointerId, eventTime);
                 return;
         }
     }
 
-    private void ReportPointer(PointerEventKind kind, Point position, PointerButton button, int clickCount, PointerType type, uint pointerId)
+    private void ReportPointer(PointerEventKind kind, Point position, PointerButton button, int clickCount, PointerType type, uint pointerId, TimeSpan eventTime)
     {
         PointerEvent pointerEvent = new(kind, position, button)
         {
@@ -657,6 +673,7 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
             Modifiers = Win32Keys.Modifiers(),
             PointerType = type,
             PointerId = pointerId,
+            Time = eventTime,
         };
         _events.OnPointer(in pointerEvent);
     }
@@ -784,6 +801,7 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
         _scale = scale;
         _pixelSize = pixelSize;
         _renderer.Resize(pixelSize);
+        _touchpad?.Resize(pixelSize);
         _accessibility?.OnScaleChanged(scale);
         _events.OnResize(size, scale);
 
@@ -843,6 +861,8 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
     {
         if (_window == 0)
             return;
+        DisposeTouchpad();
+
         // The swap chain goes before the window it presents to.
         _renderer.ReleaseSurface();
         nint window = _window;
