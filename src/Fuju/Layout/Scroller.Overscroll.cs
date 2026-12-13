@@ -11,8 +11,8 @@ namespace Fuju;
 // pan (TouchScroll) pulls; a pinch's pan, the wheel and code scroll to the edge and stop there.
 public abstract partial class Scroller
 {
-    // Ours: UIScrollView's resistance as commonly measured, shown = (1 − 1 / (pull · 0.55 / extent + 1)) · extent;
-    // Apple documents none.
+    // Ours: the resistance, shown = (1 − 1 / (pull · 0.55 / extent + 1)) · extent: half the extent's pull shows as a
+    // fifth of it, and no pull, however long, shows as the whole extent.
     private const float RubberBandFactor = 0.55f;
 
     // Ours: a critically damped spring of 12 rad/s brings a pull back in about 0.4 s and never past the edge, as
@@ -30,6 +30,9 @@ public abstract partial class Scroller
 
     /// <summary>How far the content is shown moved by a pull past an edge, in the container's coordinates.</summary>
     internal Point OverscrollShift { get; private set; }
+
+    /// <summary>Whether the content is pulled past its start: what pins to the start moves with it.</summary>
+    internal bool PulledPastStart => _pull.X < 0 || _pull.Y < 0;
 
     private bool BouncesOnTouch => Host is { } host && host.Platform.TouchOverscroll == TouchOverscroll.Bounce;
 

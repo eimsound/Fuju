@@ -33,6 +33,8 @@ Applications run on both (`net11.0-ios`, `net11.0-android`, the `fuju-mobile` te
 and the Android emulator. Remaining work:
 
 - A release build run on a real phone and tablet of each system, with the time of a cold start measured there.
+- Android's stretch at a scroller's edge (`TouchOverscroll`; iOS bounces): it scales the content along one axis, which
+  waits for paint transforms that scale each axis on its own.
 - VoiceOver and TalkBack used through their gestures, on a device. The trees have been read in the Simulator (through
   its accessibility API) and on the emulator (with TalkBack's touch exploration and `uiautomator`). AccessKit's iOS
   adapter reads radio buttons as switches and gives text fields, combo boxes and date pickers no text-field trait.

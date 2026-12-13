@@ -170,7 +170,8 @@ internal sealed class TouchScroll : TouchScrollRouting
             }
         }
 
-        return fallback ?? overscroll; // At an edge, where nothing moves: the nearest that bounces is pulled past it.
+        // At an edge, a scroller that bounces along the drag is pulled past it rather than another panned across it.
+        return overscroll ?? fallback;
     }
 
     private struct TouchSample

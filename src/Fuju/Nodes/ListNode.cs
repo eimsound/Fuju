@@ -1209,9 +1209,10 @@ public abstract partial class ListNode : Scroller
         }
     }
 
+    // Pulled past the start, the header moves with the items; past the end, it stays pinned over the body's clip.
     private void PaintPinned(PaintContext context, Node pinnedNode, bool shifted)
     {
-        if (!shifted)
+        if (!shifted || !PulledPastStart)
         {
             pinnedNode.PaintTree(context);
             return;
@@ -1256,7 +1257,7 @@ public abstract partial class ListNode : Scroller
         Node? pinnedNode = _pinnedItem?.Node;
         if (pinnedNode is not null && Contains(viewportRect, lx, ly))
         {
-            if (pinnedNode.HitTest(sx, sy) is { } headerHit)
+            if ((PulledPastStart ? pinnedNode.HitTest(sx, sy) : pinnedNode.HitTest(lx, ly)) is { } headerHit)
                 return headerHit;
         }
 
