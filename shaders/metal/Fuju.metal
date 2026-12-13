@@ -9,17 +9,23 @@
 // colour, and the pipelines blend with (One, OneMinusSourceAlpha) on a non-sRGB BGRA8 target, so
 // blending happens in gamma space (a project decision).
 //
-// Clipping: every primitive references an entry of the scene's clip table. The vertex stage clamps
-// the quad's geometry to the clip rectangle, which makes rectangular clips free in the fragment
-// stage. Only when the entry has non-zero radii does the fragment stage evaluate the clip's
-// rounded-rectangle distance and multiply its coverage in.
+// Clipping: every primitive references an entry of the scene's clip table. The entry's bounds are a
+// box in the target's pixels holding all it lets through; the vertex stage clamps the quad's geometry
+// to it, which makes rectangular clips free in the fragment stage. When the entry needs its shapes
+// (needs_shape: a rounded shape, a shape in a frame of its own, or a chain of entries) the fragment
+// stage multiplies in the coverage of each shape along the chain (clip_coverage).
 //
-// Transforms: the clip entry also carries the transform (a uniform scale, then an offset) from the
-// primitive's coordinates to the target's; the clip itself is in the target's. Every stage that
-// reads a primitive's geometry maps it first (map_quad and the like): a uniform scale scales every
-// distance alike, so the mapped primitive shades exactly as the original would with its
-// anti-aliasing widths scaled. A monochrome sprite that is scaled or moved by a fraction of a pixel
-// is filtered instead of fetched texel for texel.
+// Transforms: the clip entry also carries the affine transform from the primitive's coordinates to the
+// target's. Under a positive uniform scale with an offset (is_scale_translate), every stage that reads
+// a primitive's geometry maps it first (map_quad and the like): a uniform scale scales every distance
+// alike, so the mapped primitive shades exactly as the original would with its anti-aliasing widths
+// scaled; a monochrome sprite that is scaled or moved by a fraction of a pixel is filtered instead of
+// fetched texel for texel. Under any other map (a turn, a skew, a mirror, an uneven scale) the stage
+// draws the primitive's rectangle grown by one target pixel (local_margin) and mapped corner by
+// corner, passes the point in the primitive's own coordinates as a varying (exact: the map is affine),
+// and the fragment stage shades there with every length divided by the anti-aliasing width along the
+// shape's normal (antialias_width), so that it measures distances in target pixels; the box of the
+// clip is then tested per fragment, since the quad is no longer clamped to it.
 
 #include <metal_stdlib>
 
@@ -57,9 +63,17 @@ struct MonoSprite
 
 struct ClipRect
 {
-    float4 bounds;        // x, y, width, height
-    float4 corner_radii;  // top-left, top-right, bottom-right, bottom-left
-    float4 transform;     // scale, offset x, offset y, reserved: target = scale * p + offset
+    float4 bounds;           // x, y, width, height: a box of the target holding all the entry lets through
+    float4 corner_radii;     // of the shape: top-left, top-right, bottom-right, bottom-left
+    float4 transform;        // m11, m12, m21, m22: target = (m11 x + m21 y, m12 x + m22 y) + offset
+    float4 transform_offset; // offset x, offset y, reserved
+    float4 shape;            // x, y, width, height, in the frame's coordinates
+    float4 frame;            // m11, m12, m21, m22 of the map from the target to the shape's frame
+    float4 frame_offset;     // offset x, offset y, reserved
+    uint outer;              // another entry whose shape applies too, or 0
+    uint reserved0;
+    uint reserved1;
+    uint reserved2;
 };
 
 static_assert(sizeof(Quad) == 96, "Quad must be 96 bytes");
@@ -79,10 +93,15 @@ static_assert(__builtin_offsetof(MonoSprite, bounds) == 16, "MonoSprite.bounds")
 static_assert(__builtin_offsetof(MonoSprite, color) == 32, "MonoSprite.color");
 static_assert(__builtin_offsetof(MonoSprite, source) == 48, "MonoSprite.source");
 
-static_assert(sizeof(ClipRect) == 48, "ClipRect must be 48 bytes");
+static_assert(sizeof(ClipRect) == 128, "ClipRect must be 128 bytes");
 static_assert(__builtin_offsetof(ClipRect, bounds) == 0, "ClipRect.bounds");
 static_assert(__builtin_offsetof(ClipRect, corner_radii) == 16, "ClipRect.corner_radii");
 static_assert(__builtin_offsetof(ClipRect, transform) == 32, "ClipRect.transform");
+static_assert(__builtin_offsetof(ClipRect, transform_offset) == 48, "ClipRect.transform_offset");
+static_assert(__builtin_offsetof(ClipRect, shape) == 64, "ClipRect.shape");
+static_assert(__builtin_offsetof(ClipRect, frame) == 80, "ClipRect.frame");
+static_assert(__builtin_offsetof(ClipRect, frame_offset) == 96, "ClipRect.frame_offset");
+static_assert(__builtin_offsetof(ClipRect, outer) == 112, "ClipRect.outer");
 
 struct Shadow
 {
@@ -315,12 +334,69 @@ static uint checked_clip(uint clip, constant Uniforms &uniforms)
 
 // ---- Transforms (see the top of this file) ---------------------------------------------------
 
+// Whether an entry's transform is a positive uniform scale with an offset, under which a primitive is mapped to the
+// target and shaded there.
+static bool is_scale_translate(ClipRect clip)
+{
+    return clip.transform.y == 0.0 && clip.transform.z == 0.0 && clip.transform.x == clip.transform.w && clip.transform.x > 0.0;
+}
+
+// Such a transform as (scale, offset x, offset y, 0), the form the map_ functions below take.
+static float4 scale_offset(ClipRect clip)
+{
+    return float4(clip.transform.x, clip.transform_offset.xy, 0.0);
+}
+
 static bool is_identity(float4 t)
 {
     return t.x == 1.0 && t.y == 0.0 && t.z == 0.0;
 }
 
-// Whether a transform moves by whole pixels only, so that a sprite still lands texel for texel.
+// The linear part (m11, m12, m21, m22) of the inverse of a linear map.
+static float4 inverse_linear(float4 m)
+{
+    return float4(m.w, -m.y, -m.z, m.x) / (m.x * m.w - m.y * m.z);
+}
+
+// A point mapped by an entry's transform.
+static float2 map_point(ClipRect clip, float2 p)
+{
+    return float2(clip.transform.x * p.x + clip.transform.z * p.y, clip.transform.y * p.x + clip.transform.w * p.y) +
+        clip.transform_offset.xy;
+}
+
+// The smallest axis-aligned rectangle holding a rectangle mapped by an entry's transform.
+static float4 map_bounds(ClipRect clip, float4 r)
+{
+    float2 half_size = r.zw * 0.5;
+    float2 centre = map_point(clip, r.xy + half_size);
+    float2 extent = float2(abs(clip.transform.x) * half_size.x + abs(clip.transform.z) * half_size.y,
+        abs(clip.transform.y) * half_size.x + abs(clip.transform.w) * half_size.y);
+    return float4(centre - extent, extent * 2.0);
+}
+
+// How far, in a primitive's coordinates, one target pixel reaches across its vertical and its horizontal edges, for
+// the inverse linear map: the rows' lengths.
+static float2 local_margin(float4 inverse)
+{
+    return float2(length(float2(inverse.x, inverse.z)), length(float2(inverse.y, inverse.w)));
+}
+
+// How many units of a frame one target pixel spans along the frame's direction n, for the inverse (target to frame)
+// linear map: the length of the gradient of a distance growing along n. A distance divided by it is in target pixels,
+// exact for a straight edge under any affine map.
+static float antialias_width(float4 inverse, float2 n)
+{
+    return length(float2(n.x * inverse.x + n.y * inverse.y, n.x * inverse.z + n.y * inverse.w));
+}
+
+// Whether a target point lies in an entry's box, which a primitive drawn under a turn is not clamped to.
+static bool in_box(float2 point, float4 box)
+{
+    return all(point >= box.xy) && all(point < box.xy + box.zw);
+}
+
+// Whether a scale and offset move by whole pixels only, so that a sprite still lands texel for texel.
 static bool keeps_texels(float4 t)
 {
     return t.x == 1.0 && all(floor(t.yz) == t.yz);
@@ -334,7 +410,7 @@ static float4 map_rect(float4 r, float4 t)
 // The index of a clip entry whose transform a fragment stage must apply, or 0 for the identity.
 static uint transform_clip(uint clip_index, ClipRect clip)
 {
-    return is_identity(clip.transform) ? 0u : clip_index;
+    return is_identity(scale_offset(clip)) && is_scale_translate(clip) ? 0u : clip_index;
 }
 
 static float4 premultiply(float4 color)
@@ -372,10 +448,61 @@ static float rounded_rect_sdf(float2 point, float4 bounds, float4 radii)
     return rounded_rect_sdf_impl(corner_to_point + corner_radius, corner_radius);
 }
 
-// Coverage of a pixel by a rounded clip entry.
-static float clip_coverage(float2 point, ClipRect clip)
+// The direction a rounded rectangle's distance grows in at a point: the outward normal of its nearest edge or corner.
+static float2 rounded_rect_normal(float2 point, float4 bounds, float4 radii)
 {
-    return saturate(antialias_threshold - rounded_rect_sdf(point, clip.bounds, clip.corner_radii));
+    float2 half_size = bounds.zw * 0.5;
+    float2 center_to_point = point - (bounds.xy + half_size);
+    float corner_radius = pick_corner_radius(center_to_point, radii);
+    float2 k = abs(center_to_point) - half_size + corner_radius;
+    float2 side = float2(center_to_point.x < 0.0 ? -1.0 : 1.0, center_to_point.y < 0.0 ? -1.0 : 1.0);
+    if (corner_radius > 0.0 && k.x > 0.0 && k.y > 0.0)
+        return side * k / length(k);
+    return k.x > k.y ? float2(side.x, 0.0) : float2(0.0, side.y);
+}
+
+// Coverage of a pixel by a rounded rectangle in a primitive's own coordinates, for the inverse of its transform.
+static float edge_coverage(float2 local, float4 bounds, float4 radii, float4 inverse)
+{
+    float w = antialias_width(inverse, rounded_rect_normal(local, bounds, radii));
+    return saturate(antialias_threshold - rounded_rect_sdf(local, bounds, radii) / w);
+}
+
+static bool is_identity_frame(ClipRect clip)
+{
+    return all(clip.frame == float4(1.0, 0.0, 0.0, 1.0)) && all(clip.frame_offset.xy == float2(0.0));
+}
+
+// Whether an entry's shapes must be evaluated per pixel: a rounded shape, one in a frame of its own, or a chain.
+static bool needs_shape(ClipRect clip)
+{
+    return clip.outer != 0u || any(clip.corner_radii != 0.0) || !is_identity_frame(clip);
+}
+
+// Coverage of a pixel by one entry's shape, in the shape's frame.
+static float shape_coverage(float2 point, ClipRect clip)
+{
+    if (is_identity_frame(clip))
+        return saturate(antialias_threshold - rounded_rect_sdf(point, clip.shape, clip.corner_radii));
+    float2 q = float2(clip.frame.x * point.x + clip.frame.z * point.y, clip.frame.y * point.x + clip.frame.w * point.y) +
+        clip.frame_offset.xy;
+    return edge_coverage(q, clip.shape, clip.corner_radii, clip.frame);
+}
+
+// Coverage of a pixel by an entry's shape and those of the entries it chains to (at most four, ClipRect.MaxChain).
+static float clip_coverage(float2 point, device const ClipRect *clips, uint index, constant Uniforms &uniforms)
+{
+    float coverage = 1.0;
+    for (uint i = 0u; i < 4u; i++)
+    {
+        if (index == 0u || index >= uniforms.clip_count)
+            break;
+        ClipRect clip = clips[index];
+        coverage *= shape_coverage(point, clip);
+        index = clip.outer;
+    }
+
+    return coverage;
 }
 
 // Approximate distance to a quarter ellipse, exact on the axes. Positive inside the ellipse.
@@ -435,6 +562,10 @@ struct QuadVaryings
     uint simple [[flat]];
     // Index of the clip entry whose transform maps the quad, or 0 for the identity.
     uint transform_clip [[flat]];
+    // Non-zero under a transform that is not a scale and an offset: the quad is shaded at `local`.
+    uint general [[flat]];
+    // The point in the quad's own coordinates, under such a transform.
+    float2 local;
 };
 
 vertex QuadVaryings quad_vertex(
@@ -447,13 +578,28 @@ vertex QuadVaryings quad_vertex(
     Quad quad = quads[instance_id];
     uint clip_index = checked_clip(quad.clip, uniforms);
     ClipRect clip = clips[clip_index];
-    quad = map_quad(quad, clip.transform);
+    bool rounded_clip = needs_shape(clip);
+    QuadVaryings out;
+    out.quad = instance_id;
+    out.rounded_clip = rounded_clip ? clip_index : 0u;
+    out.transform_clip = transform_clip(clip_index, clip);
+    if (!is_scale_translate(clip))
+    {
+        float2 margin = local_margin(inverse_linear(clip.transform));
+        float2 lo = quad.bounds.xy - margin;
+        float2 hi = quad.bounds.xy + quad.bounds.zw + margin;
+        out.local = mix(lo, hi, unit_corner(vertex_id));
+        out.position = to_clip_space(map_point(clip, out.local), uniforms);
+        out.simple = 0u;
+        out.general = 1u;
+        return out;
+    }
 
+    quad = map_quad(quad, scale_offset(clip));
     float2 lo = quad.bounds.xy;
     float2 hi = quad.bounds.xy + quad.bounds.zw;
     bool shaped = any(quad.corner_radii != 0.0) || any(quad.border_widths != 0.0);
     bool aligned = all(floor(float4(lo, hi)) == float4(lo, hi));
-    bool rounded_clip = any(clip.corner_radii != 0.0);
 
     // Edges that are rounded or fall inside a pixel need the pixels just outside them as well, for
     // their partial coverage.
@@ -463,12 +609,10 @@ vertex QuadVaryings quad_vertex(
         hi += 1.0;
     }
 
-    QuadVaryings out;
     out.position = to_clip_space(clamp_corner(vertex_id, lo, hi, clip.bounds), uniforms);
-    out.quad = instance_id;
-    out.rounded_clip = rounded_clip ? clip_index : 0u;
     out.simple = (!shaped && aligned && !rounded_clip) ? 1u : 0u;
-    out.transform_clip = transform_clip(clip_index, clip);
+    out.general = 0u;
+    out.local = float2(0.0);
     return out;
 }
 
@@ -508,9 +652,11 @@ static float4 shade_quad(float2 point, Quad quad)
     bool is_beyond_inner_straight_border =
         straight_border_inner_corner_to_point.x > 0.0 || straight_border_inner_corner_to_point.y > 0.0;
 
+    // Half a pixel inside the inner edge and the outer one: a borderless quad's edge is anti-aliased on both sides.
     bool is_within_inner_straight_border =
         straight_border_inner_corner_to_point.x < -antialias_threshold &&
-        straight_border_inner_corner_to_point.y < -antialias_threshold;
+        straight_border_inner_corner_to_point.y < -antialias_threshold &&
+        corner_to_point.x <= -antialias_threshold && corner_to_point.y <= -antialias_threshold;
 
     // Well inside the fill and away from any rounded corner.
     if (is_within_inner_straight_border && !is_near_rounded_corner)
@@ -565,13 +711,29 @@ fragment float4 quad_fragment(
     Quad quad = quads[in.quad];
     if (in.simple != 0u)
         return premultiply(quad.background);
-    if (in.transform_clip != 0u)
-        quad = map_quad(quad, clips[in.transform_clip].transform);
-
     float2 point = window_point(in.position, uniforms);
-    float4 color = shade_quad(point, quad);
+    float4 color;
+    if (in.general != 0u)
+    {
+        ClipRect clip = clips[in.transform_clip];
+        if (!in_box(point, clip.bounds))
+            return float4(0.0);
+        float4 inverse = inverse_linear(clip.transform);
+        float w = antialias_width(inverse, rounded_rect_normal(in.local, quad.bounds, quad.corner_radii));
+        quad.bounds /= w;
+        quad.corner_radii /= w;
+        quad.border_widths /= w;
+        color = shade_quad(in.local / w, quad);
+    }
+    else
+    {
+        if (in.transform_clip != 0u)
+            quad = map_quad(quad, scale_offset(clips[in.transform_clip]));
+        color = shade_quad(point, quad);
+    }
+
     if (in.rounded_clip != 0u)
-        color *= clip_coverage(point, clips[in.rounded_clip]);
+        color *= clip_coverage(point, clips, in.rounded_clip, uniforms);
     return color;
 }
 
@@ -586,6 +748,10 @@ struct SpriteVaryings
     uint rounded_clip [[flat]];
     // Non-zero when a transform scales the sprite or moves it by a fraction of a pixel: the mask is filtered.
     uint filtered [[flat]];
+    // The clip entry of a sprite drawn under a transform that is not a scale and an offset, or 0.
+    uint general [[flat]];
+    // The point in the sprite's own coordinates, under such a transform.
+    float2 local;
 };
 
 vertex SpriteVaryings mono_sprite_vertex(
@@ -598,18 +764,31 @@ vertex SpriteVaryings mono_sprite_vertex(
     MonoSprite sprite = sprites[instance_id];
     uint clip_index = checked_clip(sprite.clip, uniforms);
     ClipRect clip = clips[clip_index];
-    sprite.bounds = map_rect(sprite.bounds, clip.transform);
+    SpriteVaryings out;
+    out.sprite = instance_id;
+    out.rounded_clip = needs_shape(clip) ? clip_index : 0u;
+    if (!is_scale_translate(clip))
+    {
+        float2 margin = local_margin(inverse_linear(clip.transform));
+        float2 lo = sprite.bounds.xy - margin;
+        float2 hi = sprite.bounds.xy + sprite.bounds.zw + margin;
+        out.local = mix(lo, hi, unit_corner(vertex_id));
+        out.position = to_clip_space(map_point(clip, out.local), uniforms);
+        out.texel = sprite.source.xy + (out.local - sprite.bounds.xy) * (sprite.source.zw / sprite.bounds.zw);
+        out.filtered = 1u;
+        out.general = clip_index;
+        return out;
+    }
 
+    sprite.bounds = map_rect(sprite.bounds, scale_offset(clip));
     float2 lo = sprite.bounds.xy;
     float2 hi = sprite.bounds.xy + sprite.bounds.zw;
     float2 position = clamp_corner(vertex_id, lo, hi, clip.bounds);
-
-    SpriteVaryings out;
     out.position = to_clip_space(position, uniforms);
     out.texel = sprite.source.xy + (position - lo) * (sprite.source.zw / sprite.bounds.zw);
-    out.sprite = instance_id;
-    out.rounded_clip = any(clip.corner_radii != 0.0) ? clip_index : 0u;
-    out.filtered = keeps_texels(clip.transform) ? 0u : 1u;
+    out.filtered = keeps_texels(scale_offset(clip)) ? 0u : 1u;
+    out.general = 0u;
+    out.local = float2(0.0);
     return out;
 }
 
@@ -655,8 +834,16 @@ fragment float4 mono_sprite_fragment(
     }
 
     float alpha = sprite.color.a * coverage;
+    float2 point = window_point(in.position, uniforms);
+    if (in.general != 0u)
+    {
+        ClipRect clip = clips[in.general];
+        if (!in_box(point, clip.bounds))
+            return float4(0.0);
+        alpha *= edge_coverage(in.local, sprite.bounds, float4(0.0), inverse_linear(clip.transform));
+    }
     if (in.rounded_clip != 0u)
-        alpha *= clip_coverage(window_point(in.position, uniforms), clips[in.rounded_clip]);
+        alpha *= clip_coverage(point, clips, in.rounded_clip, uniforms);
     return float4(sprite.color.rgb * alpha, alpha);
 }
 
@@ -871,7 +1058,7 @@ vertex PathVaryings path_vertex(
     PathFill path = paths[instance_id];
     uint clip_index = checked_clip(path.clip, uniforms);
     ClipRect clip = clips[clip_index];
-    float4 bounds = map_rect(path.bounds, clip.transform);
+    float4 bounds = is_scale_translate(clip) ? map_rect(path.bounds, scale_offset(clip)) : map_bounds(clip, path.bounds);
 
     // Every pixel the bounds touch: a sample of a pixel whose centre lies outside them may still be inside a triangle.
     float2 lo = floor(bounds.xy);
@@ -882,7 +1069,7 @@ vertex PathVaryings path_vertex(
     out.position = to_clip_space(position, uniforms);
     out.texel = position + path.coverage_offset;
     out.path = instance_id;
-    out.rounded_clip = any(clip.corner_radii != 0.0) ? clip_index : 0u;
+    out.rounded_clip = needs_shape(clip) ? clip_index : 0u;
     return out;
 }
 
@@ -897,7 +1084,7 @@ fragment float4 path_fragment(
     PathFill path = paths[in.path];
     float alpha = path.color.a;
     if (in.rounded_clip != 0u)
-        alpha *= clip_coverage(window_point(in.position, uniforms), clips[in.rounded_clip]);
+        alpha *= clip_coverage(window_point(in.position, uniforms), clips, in.rounded_clip, uniforms);
     if (path.is_color != 0u)
     {
         float2 last = float2(pictures.get_width() - 1, pictures.get_height() - 1);
@@ -1003,6 +1190,8 @@ struct ShadowVaryings
     uint shadow [[flat]];
     uint rounded_clip [[flat]];
     uint transform_clip [[flat]];
+    uint general [[flat]];
+    float2 local;
 };
 
 vertex ShadowVaryings shadow_vertex(
@@ -1015,28 +1204,42 @@ vertex ShadowVaryings shadow_vertex(
     Shadow shadow = shadows[instance_id];
     uint clip_index = checked_clip(shadow.clip, uniforms);
     ClipRect clip = clips[clip_index];
-    shadow = map_shadow(shadow, clip.transform);
+    bool general = !is_scale_translate(clip);
+    if (!general)
+        shadow = map_shadow(shadow, scale_offset(clip));
 
-    // A drop shadow reaches three standard deviations past its shape; an inset one stays in its box.
+    // A drop shadow reaches three standard deviations past its shape; an inset one stays in its box. The margin is one
+    // target pixel: in the shadow's own coordinates under a transform that is not a scale and an offset.
+    float2 margin = general ? local_margin(inverse_linear(clip.transform)) : float2(1.0);
     float2 lo;
     float2 hi;
     if (shadow.inset != 0u)
     {
-        lo = shadow.bounds.xy - 1.0;
-        hi = shadow.bounds.xy + shadow.bounds.zw + 1.0;
+        lo = shadow.bounds.xy - margin;
+        hi = shadow.bounds.xy + shadow.bounds.zw + margin;
     }
     else
     {
-        float margin = 3.0 * shadow.sigma + 1.0;
-        lo = shadow.shape_bounds.xy - margin;
-        hi = shadow.shape_bounds.xy + shadow.shape_bounds.zw + margin;
+        float2 reach = 3.0 * shadow.sigma + margin;
+        lo = shadow.shape_bounds.xy - reach;
+        hi = shadow.shape_bounds.xy + shadow.shape_bounds.zw + reach;
     }
 
     ShadowVaryings out;
-    out.position = to_clip_space(clamp_corner(vertex_id, lo, hi, clip.bounds), uniforms);
     out.shadow = instance_id;
-    out.rounded_clip = any(clip.corner_radii != 0.0) ? clip_index : 0u;
+    out.rounded_clip = needs_shape(clip) ? clip_index : 0u;
     out.transform_clip = transform_clip(clip_index, clip);
+    if (general)
+    {
+        out.local = mix(lo, hi, unit_corner(vertex_id));
+        out.position = to_clip_space(map_point(clip, out.local), uniforms);
+        out.general = 1u;
+        return out;
+    }
+
+    out.position = to_clip_space(clamp_corner(vertex_id, lo, hi, clip.bounds), uniforms);
+    out.general = 0u;
+    out.local = float2(0.0);
     return out;
 }
 
@@ -1047,9 +1250,25 @@ fragment float4 shadow_fragment(
     constant Uniforms &uniforms [[buffer(BufferIndexUniforms)]])
 {
     Shadow shadow = shadows[in.shadow];
-    if (in.transform_clip != 0u)
-        shadow = map_shadow(shadow, clips[in.transform_clip].transform);
-    float2 point = window_point(in.position, uniforms);
+    float2 window = window_point(in.position, uniforms);
+    float2 point = window;
+    if (in.general != 0u)
+    {
+        ClipRect clip = clips[in.transform_clip];
+        if (!in_box(window, clip.bounds))
+            return float4(0.0);
+        float w = antialias_width(inverse_linear(clip.transform), rounded_rect_normal(in.local, shadow.bounds, shadow.corner_radii));
+        shadow.bounds /= w;
+        shadow.corner_radii /= w;
+        shadow.shape_bounds /= w;
+        shadow.shape_radii /= w;
+        shadow.sigma /= w;
+        point = in.local / w;
+    }
+    else if (in.transform_clip != 0u)
+    {
+        shadow = map_shadow(shadow, scale_offset(clips[in.transform_clip]));
+    }
 
     float box = saturate(antialias_threshold - rounded_rect_sdf(point, shadow.bounds, shadow.corner_radii));
     float shape = shadow.sigma > 0.0
@@ -1062,7 +1281,7 @@ fragment float4 shadow_fragment(
     float alpha = shadow.inset != 0u ? (1.0 - shape) * box : shape * (1.0 - box);
     alpha *= shadow.color.a;
     if (in.rounded_clip != 0u)
-        alpha *= clip_coverage(point, clips[in.rounded_clip]);
+        alpha *= clip_coverage(window, clips, in.rounded_clip, uniforms);
     return float4(shadow.color.rgb * alpha, alpha);
 }
 
@@ -1074,6 +1293,8 @@ struct UnderlineVaryings
     uint underline [[flat]];
     uint rounded_clip [[flat]];
     uint transform_clip [[flat]];
+    uint general [[flat]];
+    float2 local;
 };
 
 vertex UnderlineVaryings underline_vertex(
@@ -1086,16 +1307,27 @@ vertex UnderlineVaryings underline_vertex(
     Underline underline = underlines[instance_id];
     uint clip_index = checked_clip(underline.clip, uniforms);
     ClipRect clip = clips[clip_index];
-    underline = map_underline(underline, clip.transform);
+    UnderlineVaryings out;
+    out.underline = instance_id;
+    out.rounded_clip = needs_shape(clip) ? clip_index : 0u;
+    out.transform_clip = transform_clip(clip_index, clip);
+    if (!is_scale_translate(clip))
+    {
+        float2 margin = local_margin(inverse_linear(clip.transform));
+        float2 lo = underline.bounds.xy - margin;
+        float2 hi = underline.bounds.xy + underline.bounds.zw + margin;
+        out.local = mix(lo, hi, unit_corner(vertex_id));
+        out.position = to_clip_space(map_point(clip, out.local), uniforms);
+        out.general = 1u;
+        return out;
+    }
 
+    underline = map_underline(underline, scale_offset(clip));
     float2 lo = underline.bounds.xy;
     float2 hi = underline.bounds.xy + underline.bounds.zw;
-
-    UnderlineVaryings out;
     out.position = to_clip_space(clamp_corner(vertex_id, lo, hi, clip.bounds), uniforms);
-    out.underline = instance_id;
-    out.rounded_clip = any(clip.corner_radii != 0.0) ? clip_index : 0u;
-    out.transform_clip = transform_clip(clip_index, clip);
+    out.general = 0u;
+    out.local = float2(0.0);
     return out;
 }
 
@@ -1110,10 +1342,29 @@ fragment float4 underline_fragment(
     constant Uniforms &uniforms [[buffer(BufferIndexUniforms)]])
 {
     Underline underline = underlines[in.underline];
-    if (in.transform_clip != 0u)
-        underline = map_underline(underline, clips[in.transform_clip].transform);
-    float2 point = window_point(in.position, uniforms);
+    float2 window = window_point(in.position, uniforms);
+    float2 point = window;
     float alpha = underline.color.a;
+    if (in.general != 0u)
+    {
+        // Shaded in its own coordinates, in units of one target pixel across it, and cut at its bounds with
+        // anti-aliasing, which a quad not on the pixel grid needs.
+        ClipRect clip = clips[in.transform_clip];
+        if (!in_box(window, clip.bounds))
+            return float4(0.0);
+        float w = antialias_width(inverse_linear(clip.transform), rounded_rect_normal(in.local, underline.bounds, float4(0.0)));
+        underline.bounds /= w;
+        underline.thickness /= w;
+        underline.amplitude /= w;
+        underline.wavelength /= w;
+        point = in.local / w;
+        alpha *= saturate(antialias_threshold - rounded_rect_sdf(point, underline.bounds, float4(0.0)));
+    }
+    else if (in.transform_clip != 0u)
+    {
+        underline = map_underline(underline, scale_offset(clips[in.transform_clip]));
+    }
+
     if (underline.wavy != 0u)
     {
         float frequency = 6.28318531 / underline.wavelength;
@@ -1126,7 +1377,7 @@ fragment float4 underline_fragment(
     }
 
     if (in.rounded_clip != 0u)
-        alpha *= clip_coverage(point, clips[in.rounded_clip]);
+        alpha *= clip_coverage(window, clips, in.rounded_clip, uniforms);
     return float4(underline.color.rgb * alpha, alpha);
 }
 
@@ -1139,6 +1390,8 @@ struct PolySpriteVaryings
     uint sprite [[flat]];
     uint rounded_clip [[flat]];
     uint transform_clip [[flat]];
+    uint general [[flat]];
+    float2 local;
 };
 
 vertex PolySpriteVaryings poly_sprite_vertex(
@@ -1151,18 +1404,30 @@ vertex PolySpriteVaryings poly_sprite_vertex(
     PolySprite sprite = poly_sprites[instance_id];
     uint clip_index = checked_clip(sprite.clip, uniforms);
     ClipRect clip = clips[clip_index];
-    sprite = map_poly_sprite(sprite, clip.transform);
+    PolySpriteVaryings out;
+    out.sprite = instance_id;
+    out.rounded_clip = needs_shape(clip) ? clip_index : 0u;
+    out.transform_clip = transform_clip(clip_index, clip);
+    if (!is_scale_translate(clip))
+    {
+        float2 margin = local_margin(inverse_linear(clip.transform));
+        float2 lo = sprite.bounds.xy - margin;
+        float2 hi = sprite.bounds.xy + sprite.bounds.zw + margin;
+        out.local = mix(lo, hi, unit_corner(vertex_id));
+        out.position = to_clip_space(map_point(clip, out.local), uniforms);
+        out.texel = sprite.source.xy + (out.local - sprite.bounds.xy) * (sprite.source.zw / sprite.bounds.zw);
+        out.general = 1u;
+        return out;
+    }
 
+    sprite = map_poly_sprite(sprite, scale_offset(clip));
     float2 lo = sprite.bounds.xy;
     float2 hi = sprite.bounds.xy + sprite.bounds.zw;
     float2 position = clamp_corner(vertex_id, lo, hi, clip.bounds);
-
-    PolySpriteVaryings out;
     out.position = to_clip_space(position, uniforms);
     out.texel = sprite.source.xy + (position - lo) * (sprite.source.zw / sprite.bounds.zw);
-    out.sprite = instance_id;
-    out.rounded_clip = any(clip.corner_radii != 0.0) ? clip_index : 0u;
-    out.transform_clip = transform_clip(clip_index, clip);
+    out.general = 0u;
+    out.local = float2(0.0);
     return out;
 }
 
@@ -1179,8 +1444,8 @@ fragment float4 poly_sprite_fragment(
     constexpr sampler linear_sampler(coord::normalized, address::clamp_to_edge, filter::linear, mip_filter::linear);
 
     PolySprite sprite = poly_sprites[in.sprite];
-    if (in.transform_clip != 0u)
-        sprite = map_poly_sprite(sprite, clips[in.transform_clip].transform);
+    if (in.transform_clip != 0u && in.general == 0u)
+        sprite = map_poly_sprite(sprite, scale_offset(clips[in.transform_clip]));
     float2 size = float2(image.get_width(), image.get_height());
     float4 texel;
     if (sprite.nearest != 0u)
@@ -1198,10 +1463,19 @@ fragment float4 poly_sprite_fragment(
 
     float2 point = window_point(in.position, uniforms);
     float coverage = sprite.tint.a;
-    if (any(sprite.corner_radii != 0.0))
+    if (in.general != 0u)
+    {
+        ClipRect clip = clips[in.transform_clip];
+        if (!in_box(point, clip.bounds))
+            return float4(0.0);
+        coverage *= edge_coverage(in.local, sprite.bounds, sprite.corner_radii, inverse_linear(clip.transform));
+    }
+    else if (any(sprite.corner_radii != 0.0))
+    {
         coverage *= saturate(antialias_threshold - rounded_rect_sdf(point, sprite.bounds, sprite.corner_radii));
+    }
     if (in.rounded_clip != 0u)
-        coverage *= clip_coverage(point, clips[in.rounded_clip]);
+        coverage *= clip_coverage(point, clips, in.rounded_clip, uniforms);
     return float4(texel.rgb * sprite.tint.rgb, texel.a) * coverage;
 }
 
@@ -1241,7 +1515,7 @@ vertex CompositeVaryings composite_vertex(
     CompositeVaryings out;
     out.position = to_clip_space(clamp_corner(vertex_id, lo, hi, clip.bounds), uniforms);
     out.composite = instance_id;
-    out.rounded_clip = any(clip.corner_radii != 0.0) ? clip_index : 0u;
+    out.rounded_clip = needs_shape(clip) ? clip_index : 0u;
     return out;
 }
 
@@ -1285,7 +1559,7 @@ fragment float4 composite_fragment(
     if ((composite.flags & 1u) != 0u)
         coverage *= saturate(antialias_threshold - rounded_rect_sdf(point, composite.bounds, composite.corner_radii));
     if (in.rounded_clip != 0u)
-        coverage *= clip_coverage(point, clips[in.rounded_clip]);
+        coverage *= clip_coverage(point, clips, in.rounded_clip, uniforms);
     return color * coverage;
 }
 

@@ -58,6 +58,11 @@ public sealed unsafe class LayoutTests
             ["bounds"] = Offset(ref c, ref c.Bounds),
             ["corner_radii"] = Offset(ref c, ref c.CornerRadii),
             ["transform"] = Offset(ref c, ref c.Transform),
+            ["transform_offset"] = Offset(ref c, ref c.Transform.OffsetX),
+            ["shape"] = Offset(ref c, ref c.Shape),
+            ["frame"] = Offset(ref c, ref c.Frame),
+            ["frame_offset"] = Offset(ref c, ref c.Frame.OffsetX),
+            ["outer"] = Offset(ref c, ref c.Outer),
         };
     }
 

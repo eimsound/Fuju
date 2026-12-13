@@ -23,6 +23,7 @@
     <ProjectReference Include="../../src/Fuju.Apple/Fuju.Apple.csproj" />
     <ProjectReference Include="../../src/Fuju.Fluent/Fuju.Fluent.csproj" />
     <Compile Include="../Shared/TestFonts/*.cs" Link="TestFonts/%(Filename)%(Extension)" />
+    <Compile Include="../Shared/Rendering/*.cs" Link="Rendering/%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!-- A document type, so that the application delegate implements application:openURLs: (Fuju.OpenFiles.IsSupported) for SignatureTests. -->
