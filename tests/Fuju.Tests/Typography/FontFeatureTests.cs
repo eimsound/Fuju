@@ -38,6 +38,10 @@ public sealed class FontFeatureTests
         Assert.AreEqual(1, merged.ValueOf("pnum"));
         Assert.AreEqual(FontFeatures.StylisticSet(3), FontFeatures.Of("ss03"));
         Assert.AreEqual(FontFeatures.Of("ss03").GetHashCode(), FontFeatures.StylisticSet(3).GetHashCode());
+        Assert.AreSame(features.With(FontFeatures.TabularFigures), features.With(FontFeatures.TabularFigures), "a repeated merge makes no new set");
+        FontVariations weight = FontVariations.Weight(450);
+        FontVariations height = FontVariations.Of("XHGT", 0.5f);
+        Assert.AreSame(weight.With(height), weight.With(height));
 
         Assert.ThrowsExactly<ArgumentException>(() => new FontFeature("lig"));
         Assert.ThrowsExactly<ArgumentException>(() => new FontFeature("liéa"));

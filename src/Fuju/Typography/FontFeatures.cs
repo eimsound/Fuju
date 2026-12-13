@@ -77,6 +77,7 @@ public sealed class FontFeatures : IEquatable<FontFeatures>
 {
     private readonly FontFeature[] _settings;
     private readonly int _hash;
+    private MergeResult? _lastMerge;
     private FontFeatures? _withoutOptionalLigatures;
 
     private FontFeatures(FontFeature[] sorted)
@@ -146,6 +147,17 @@ public sealed class FontFeatures : IEquatable<FontFeatures>
             return this;
         if (IsEmpty)
             return overrides;
+        // Text resolves its inherited settings again whenever it lays out (a canvas on every run), merging the same sets
+        // each time: the last merge is kept, so a repeat returns the same set and allocates nothing.
+        if (_lastMerge is { } last && ReferenceEquals(last.Overrides, overrides))
+            return last.Result;
+        FontFeatures result = Merge(overrides);
+        _lastMerge = new MergeResult(overrides, result);
+        return result;
+    }
+
+    private FontFeatures Merge(FontFeatures overrides)
+    {
         var merged = new FontFeature[_settings.Length + overrides._settings.Length];
         _settings.CopyTo(merged, 0);
         int count = _settings.Length;
@@ -156,6 +168,14 @@ public sealed class FontFeatures : IEquatable<FontFeatures>
         Array.Resize(ref merged, count);
         var result = new FontFeatures(merged);
         return result.Equals(this) ? this : result;
+    }
+
+    // One object, so that a merge is published whole to a reader on another thread.
+    private sealed class MergeResult(FontFeatures overrides, FontFeatures result)
+    {
+        public FontFeatures Overrides { get; } = overrides;
+
+        public FontFeatures Result { get; } = result;
     }
 
     /// <summary>The settings of both, the right one's value winning where both set a tag: <see cref="With"/>.</summary>
