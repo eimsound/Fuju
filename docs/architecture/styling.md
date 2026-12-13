@@ -135,7 +135,7 @@ It must invalidate exactly its node's paint and come with a replay test in `Reta
   `FocusOuter` and `FocusInner`; selected text; links; a popup's `Surface` and `SurfaceBorder`; `HoverFill`,
   `PressedFill` and the `HoverForeground` on them; `Divider`, `StrongBorder`, `StrongFill`, `StrongFillDisabled`; `Accent`, `AccentDisabled`, `OnAccent`,
   `OnAccentDisabled`; `Critical`, `Caution`, `Success`), `ThemeMetrics` (`CornerRadius` and the focus visual's metrics),
-  `ThemeTextStyles` (`Default`, `Small`), `ThemeMotion` (`Enter`, `Exit`, `StateChange`) and `ThemeElevation.Popup`. The
+  `ThemeTextStyles` (`Default`, `Small`, `Code`), `ThemeMotion` (`Enter`, `Exit`, `StateChange`) and `ThemeElevation.Popup`. The
   scroll bar's own tokens (`ScrollBarColors`) are WinUI's values as fixed colours in light and dark (one follows
   `ThemeColors.Foreground`), with a system colour each in high contrast. The core's drawn parts (menus, flyouts,
   tooltips, text fields, list views, tables, trees, grid views, split panels, links) take their colours from these

@@ -60,6 +60,11 @@ Text("Quote").Font(new FontFamily("Georgia")).Italic()
   | `TitleLarge` | 40 / 52 | semibold |
   | `Display` | 68 / 92 | semibold |
   | `Default` | 14 / the font's own | regular |
+  | `Code` | 14 / 20, in the system's monospaced family | regular |
+
+  `Code` is not WinUI's: the type ramp has no style for code. It is the core's `ThemeTextStyles.Code`, so an editor or
+  terminal that uses no Fluent styles has it too, in `FontFamily.Monospace` (Cascadia Mono, else Consolas, on Windows;
+  SF Mono on Apple systems).
 
   Properties set directly, such as `.FontSize(...)`, win over the entry.
 - `.FontSize(size)` is in logical pixels. `.FontWeight(weight)` is on the usual 100 to 900 scale: 400 is regular,

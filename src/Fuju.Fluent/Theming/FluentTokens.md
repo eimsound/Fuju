@@ -165,6 +165,11 @@ installed the platform's interface font is used (San Francisco on Apple systems)
 The line heights are from the typography page; WinUI's XAML styles leave `LineHeight` unset. Text without a style
 uses 14 px at the font's natural line height, as a WinUI `TextBlock` does.
 
+The ramp has no style for code. `FluentTextStyles.Code` is ours, the core's `ThemeTextStyles.Code`: Body's 14 / 20
+at 400 in the system's monospaced family (`FontFamily.Monospace`: Cascadia Mono, else Consolas, on Windows, as Windows
+Terminal and Visual Studio use; SF Mono on Apple systems). Fluent 2's web tokens name Consolas first
+(`fontFamilyMonospace`), which the generic family reaches where Cascadia Mono is not installed.
+
 ## Metrics, motion and elevation
 
 - Corner radius: `ControlCornerRadius` 4 (in-page controls, tooltips, bars), `OverlayCornerRadius` 8 (windows,

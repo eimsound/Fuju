@@ -148,6 +148,12 @@ public static class FluentTextStyles
     /// <summary>Display: 68/92 semibold.</summary>
     public static readonly TextStyleToken Display = TextStyleToken.Define(new TextStyle(DisplayFamily, 68, 92, 600, OpticalSizing: NamedOpticalSize));
 
+    /// <summary>
+    /// Code: body's 14/20 regular in the system's monospaced family (Cascadia Mono, else Consolas, on Windows; SF Mono
+    /// on Apple systems), as an editor or a terminal shows text. The type ramp has no code style; this is the core's.
+    /// </summary>
+    public static readonly TextStyleToken Code = ThemeTextStyles.Code;
+
     /// <summary>Body large strong: 18/24 semibold.</summary>
     public static readonly TextStyleToken BodyLargeStrong = TextStyleToken.Define(new TextStyle(TextFamily, 18, 24, 600, OpticalSizing: NamedOpticalSize));
 }

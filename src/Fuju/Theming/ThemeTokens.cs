@@ -154,7 +154,10 @@ public static class ThemeMetrics
     public static readonly MetricToken FocusInnerThickness = MetricToken.Define(1);
 }
 
-/// <summary>The text style of text that sets none. By default it is Fluent's: Segoe UI Variable at 14, where the system has it.</summary>
+/// <summary>
+/// The text styles that need no design system: that of text that sets none (by default Fluent's, Segoe UI Variable at
+/// 14 where the system has it), small text, and code.
+/// </summary>
 public static class ThemeTextStyles
 {
     /// <summary>Text without a style: 14 at the font's own line height, regular, in Segoe UI Variable where the system has it and the interface font elsewhere.</summary>
@@ -164,6 +167,13 @@ public static class ThemeTextStyles
     /// <summary>Small text, such as a column's sort priority: 12 on a 16 line.</summary>
     // Source: Fluent's caption size, 12/16.
     public static readonly TextStyleToken Small = TextStyleToken.Define(DefaultText.Small);
+
+    /// <summary>
+    /// Code, and text set in columns, as an editor or a terminal shows it: the system's monospaced family
+    /// (<see cref="FontFamily.Monospace"/>), 14 on a 20 line, regular.
+    /// </summary>
+    // Source: Fluent's body size, 14/20, in the family every system names monospace.
+    public static readonly TextStyleToken Code = TextStyleToken.Define(DefaultText.Code);
 }
 
 /// <summary>
@@ -177,6 +187,8 @@ internal static class DefaultText
     public static TextStyle Value => new(s_family, 14);
 
     public static TextStyle Small => new(s_family, 12, 16);
+
+    public static TextStyle Code => new(FontFamily.Monospace, 14, 20);
 }
 
 /// <summary>The motion the core uses itself: how a node enters and exits when <c>.Enter</c> and <c>.Exit</c> name none. By default it is Fluent's.</summary>

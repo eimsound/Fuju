@@ -61,7 +61,7 @@ The built-in token classes are named after WinUI's resource keys:
 | `FluentColors` | `ColorToken` | `TextFillColorPrimary`, `ControlFillColorDefault`, `AccentFillColorDefault`, `CardBackgroundFillColorDefault`, the button family's `ButtonBackground`... |
 | `FluentStrokes` | `StrokeToken` | `ControlElevationBorder` (a border with a different bottom edge), the button borders |
 | `FluentMetrics` | `MetricToken` | `ControlCornerRadius` (4), `OverlayCornerRadius` (8), the focus visual's widths |
-| `FluentTextStyles` | `TextStyleToken` | `Caption`, `Body`, `BodyStrong`, `Subtitle`, `Title`, `Display` |
+| `FluentTextStyles` | `TextStyleToken` | `Caption`, `Body`, `BodyStrong`, `Subtitle`, `Title`, `Display`, `Code` |
 | `FluentMotion` | `MotionToken` | `ControlFaster` (83 ms), `ControlFast` (167 ms), `ControlNormal` (250 ms) |
 | `FluentElevation` | `ElevationToken` | `Card`, `Tooltip`, `Flyout`, `Dialog` |
 
