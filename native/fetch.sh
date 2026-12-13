@@ -18,6 +18,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 tp=$here/third_party
 mkdir -p "$tp"
 
+# The pins: one line each, fetched below with git_source or crate_source. upstream.sh reads them, and the source and
+# patch lines below, to report what upstream has done since (patches/README.md, "Upstream").
 # name | url | tag | commit
 WGPU_NATIVE="wgpu-native https://github.com/gfx-rs/wgpu-native.git v29.0.1.1 6aed50955d934ac36049ba8d002034841633ae02"
 WGPU_HEADERS_COMMIT=673658bc2bd70ec39fc55ebe6bb0173cf6d0a603

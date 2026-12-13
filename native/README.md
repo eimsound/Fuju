@@ -71,7 +71,9 @@ linked); their `#[no_mangle]` functions are then exported from the static librar
 
 Maintenance cost: on a version bump, update the pin in `fetch.sh`, re-create the one-line patch, refresh
 `Cargo.lock`, copy the headers into `include/` (`build.sh` refuses headers that differ from the sources),
-rebuild every target and re-run the tests. The resvg backport goes away with resvg 0.51.
+rebuild every target and re-run the tests. The resvg backport goes away with resvg 0.51. `upstream.sh` (run every
+week by `.github/workflows/upstream.yml`) reports the releases after each pin and, for each patch change, whether it
+applies to the newest and whether its drop condition holds there (`patches/README.md`).
 
 ## Profile and flags
 
