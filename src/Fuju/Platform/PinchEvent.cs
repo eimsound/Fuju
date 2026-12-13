@@ -4,7 +4,7 @@ namespace Fuju.Platform;
 
 /// <summary>
 /// A trackpad's pinch, as the system recognises it (macOS' magnify gesture, a pinch on an iPad's trackpad, Wayland's
-/// pointer gestures, Safari's gesture events). A touch screen's fingers are not reported this way: they arrive as
+/// pointer gestures). A touch screen's fingers are not reported this way: they arrive as
 /// pointer events, and the core recognises their pinch itself.
 /// </summary>
 public readonly struct PinchEvent : IEquatable<PinchEvent>

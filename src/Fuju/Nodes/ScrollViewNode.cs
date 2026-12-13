@@ -354,6 +354,7 @@ public sealed class ScrollViewNode : Scroller, IPinchTarget
         if (!IsZoomChord(e.Modifiers))
             return false;
 
+        // The web platform turns Safari's pinch steps into wheel deltas by this factor (fuju_web.lib.js).
         ChangeZoom(_zoomFactor * MathF.Exp(-e.DeltaY * 0.0025f), ViewportPoint(e.Position));
         e.Handled = true;
         return true;

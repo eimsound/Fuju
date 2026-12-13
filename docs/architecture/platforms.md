@@ -275,8 +275,9 @@ part, so one source states them all without conditional compilation.
   them, so that a double tap is a double click.
 - **Pinch** (`PinchEvent`, `IWindowEvents.OnPinch`): a trackpad's pinch as the system recognises it, with its phase,
   the pointer's position and the magnification since it began (a system that reports steps adds them up). Fingers on a
-  touch screen are not reported this way: the core recognises their pinch from the pointer events. Windows sends a
-  precision touchpad's pinch as `Ctrl` with the wheel, and the platform passes that on as a scroll.
+  touch screen are not reported this way: the core recognises their pinch from the pointer events. Windows and the
+  browsers send a trackpad's pinch as `Ctrl` with the wheel, and the platform passes that on as a scroll; the web
+  platform passes Safari's gesture events on in the same form.
   `IPlatform.OpensContextMenuOnRelease` says whether the secondary button's release (Windows) or press (macOS, GNOME,
   KDE; the default) asks for a context menu.
 - **Keyboard** (`src/Fuju/Platform/Keyboard.cs`, `src/Fuju/Input/Keys.cs`): `KeyCode` is the physical key, named after the W3C `code` value at

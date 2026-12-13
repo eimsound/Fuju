@@ -489,6 +489,7 @@ addToLibrary({
         // followsTouch drops them too.
         e.preventDefault();
         FujuWeb.touchAt = performance.now();
+        if (e.pointerType === 'touch') w.fingers = (w.fingers || 0) + 1;
         if (!w.isPopup) FujuWeb.focusInput(w);
         const b = FujuWeb.button(e.button);
         if (b > 0) FujuWeb.pointer(w, e, FujuWeb.DOWN, b, 0);
@@ -496,6 +497,7 @@ addToLibrary({
       on('pointerup', (e) => {
         if (e.pointerType === 'mouse') return;
         FujuWeb.touchAt = performance.now();
+        if (e.pointerType === 'touch') w.fingers = Math.max(0, (w.fingers || 0) - 1);
         const b = FujuWeb.button(e.button);
         if (b > 0) FujuWeb.pointer(w, e, FujuWeb.UP, b, 0);
         if (w.isPopup || !w.textInput || !w.textInput.active) return;
@@ -515,7 +517,25 @@ addToLibrary({
         }
         FujuWeb.pointer(w, e, FujuWeb.MOVE, 0, 0);
       });
-      on('pointercancel', (e) => FujuWeb.pointer(w, e, FujuWeb.CANCEL, 0, 0));
+      on('pointercancel', (e) => {
+        if (e.pointerType === 'touch') w.fingers = Math.max(0, (w.fingers || 0) - 1);
+        FujuWeb.pointer(w, e, FujuWeb.CANCEL, 0, 0);
+      });
+      // Safari's pinch on a trackpad comes as its gesture events, where other browsers send the wheel with Control: it
+      // is passed on in that form, each step as the wheel delta the core's zoom turns back into the same scale
+      // (exp(-delta * 0.0025), ScrollViewNode). Fingers on a touch screen make gesture events too; the core pinches
+      // them from their pointer events, so these are dropped while a finger is down.
+      let gestureScale = 1;
+      on('gesturestart', (e) => { e.preventDefault(); gestureScale = 1; });
+      on('gesturechange', (e) => {
+        e.preventDefault(); // the page must not zoom
+        if (w.fingers > 0 || !(e.scale > 0)) return;
+        const step = e.scale / gestureScale;
+        gestureScale = e.scale;
+        const [x, y] = FujuWeb.position(w, e);
+        FujuWeb.deliver(() => FujuWeb.call(FujuWeb.WHEEL, w.id, x, y, 0, -Math.log(step) / 0.0025, 0, 0, FujuWeb.modifiers(e) | 2));
+      });
+      on('gestureend', (e) => e.preventDefault());
       on('pointerleave', (e) => FujuWeb.pointer(w, e, FujuWeb.LEAVE, 0, 0));
       on('contextmenu', (e) => e.preventDefault());
       on('wheel', (e) => {
