@@ -165,6 +165,18 @@ public readonly struct NativeTextFieldState : IEquatable<NativeTextFieldState>
     /// <summary>The line height in logical pixels.</summary>
     public float LineHeight { get; init; }
 
+    /// <summary>
+    /// The OpenType feature settings the text is shaped with, or <see langword="null"/> for the font's defaults. A field
+    /// that cannot set them shows the font's defaults.
+    /// </summary>
+    public FontFeatures? Features { get; init; }
+
+    /// <summary>
+    /// The space added after each character, in logical pixels; zero for none. Where it is not zero the optional
+    /// ligatures are off unless <see cref="Features"/> turns them on, as in drawn text.
+    /// </summary>
+    public float LetterSpacing { get; init; }
+
     /// <summary>The resolved text foreground colour.</summary>
     public Color Foreground { get; init; }
 
@@ -189,6 +201,8 @@ public readonly struct NativeTextFieldState : IEquatable<NativeTextFieldState>
         Font.Equals(other.Font) &&
         FontSize.Equals(other.FontSize) &&
         LineHeight.Equals(other.LineHeight) &&
+        FontFeatures.Same(Features, other.Features) &&
+        LetterSpacing.Equals(other.LetterSpacing) &&
         Foreground == other.Foreground &&
         SelectionBackground == other.SelectionBackground &&
         CaretColor == other.CaretColor &&
@@ -211,6 +225,7 @@ public readonly struct NativeTextFieldState : IEquatable<NativeTextFieldState>
         hash.Add(Font);
         hash.Add(FontSize);
         hash.Add(LineHeight);
+        hash.Add(LetterSpacing);
         hash.Add(Foreground);
         hash.Add(SelectionBackground);
         hash.Add(CaretColor);

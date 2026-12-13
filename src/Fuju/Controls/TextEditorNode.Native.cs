@@ -214,6 +214,8 @@ public sealed partial class TextEditorNode
             Font = _font,
             FontSize = _size,
             LineHeight = lineHeight,
+            Features = _features,
+            LetterSpacing = _letterSpacing,
             Foreground = foreground,
             SelectionBackground = selectionBackground,
             CaretColor = foreground,

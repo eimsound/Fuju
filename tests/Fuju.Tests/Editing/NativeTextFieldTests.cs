@@ -488,6 +488,16 @@ public sealed class NativeTextFieldTests
     }
 
     [TestMethod]
+    public void TheNativeFieldGetsTheFeaturesAndLetterSpacingTheEditorInherits()
+    {
+        using var ui = Harness.Open(NativeOptions, () =>
+            Column(TextField("12").Width(200)).FontFeatures(Fuju.Typography.FontFeatures.TabularFigures).LetterSpacing(0.1f));
+        NativeTextFieldState state = ui.Window.NativeTextFields.Single().State;
+        Assert.AreEqual(1, state.Features!.ValueOf("tnum"));
+        Assert.AreEqual(0.1f * state.FontSize, state.LetterSpacing, 1e-4f, "in logical pixels");
+    }
+
+    [TestMethod]
     public void AnEditInAReadOnlyFieldIsRevertedInTheNativeField()
     {
         var draft = new Signal<string>("fixed");
