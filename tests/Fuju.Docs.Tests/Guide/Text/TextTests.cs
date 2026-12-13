@@ -22,6 +22,10 @@ public sealed class TextTests
         using (var ui = UITest.Mount(() => new Fonts(), new TestOptions { TextSystem = new TestTextSystem { Runs = [] } }))
             Assert.AreEqual(28, ui.FindByText("Settings").TextSize);
 
+        var scoresText = new TestTextSystem { Runs = [] };
+        using (var ui = UITest.Mount(() => new Scores(), new TestOptions { TextSystem = scoresText }))
+            Assert.IsTrue(scoresText.Runs.Exists(r => r.Features?.ValueOf("tnum") == 1 && r.Features.ValueOf("smcp") == 1));
+
         var fontText = new TestTextSystem();
         using (var ui = UITest.Mount(() => new Welcome(), new TestOptions { TextSystem = fontText }))
             _ = AppFonts.Brand;

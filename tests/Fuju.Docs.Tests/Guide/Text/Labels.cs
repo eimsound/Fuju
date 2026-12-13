@@ -33,6 +33,21 @@ public sealed class Fonts : Component
         );
 }
 
+// snippet: features
+public sealed class Scores : Component
+{
+    protected override Node Build() =>
+        Column(
+            Text("Scores").FontFeatures(FontFeatures.SmallCaps).LetterSpacing(0.05f),
+            Text("1,024  98  7,310"),
+            Text("x => x != 0").Font(new FontFamily("Cascadia Code", "monospace")).FontFeatures(FontFeatures.NoLigatures),
+            Text("Condensed").FontVariations(FontVariations.Width(75) + FontVariations.Weight(650))
+        )
+        // Figures of one width for everything in the column: numbers line up and keep their place as they change.
+        .FontFeatures(FontFeatures.TabularFigures + FontFeatures.SlashedZero);
+}
+// endsnippet: features
+
 // snippet: own-font
 public static class AppFonts
 {

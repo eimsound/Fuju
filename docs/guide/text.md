@@ -66,7 +66,8 @@ Text("Quote").Font(new FontFamily("Georgia")).Italic()
   terminal that uses no Fluent styles has it too, in `FontFamily.Monospace` (Cascadia Mono, else Consolas, on Windows;
   SF Mono on Apple systems).
 
-  Properties set directly, such as `.FontSize(...)`, win over the entry.
+  Properties set directly, such as `.FontSize(...)`, win over the entry. The families name Segoe UI Variable's
+  optical sizes (Small, Text, Display); on Windows the entries keep the optical size their family names, as WinUI's do.
 - `.FontSize(size)` is in logical pixels. `.FontWeight(weight)` is on the usual 100 to 900 scale: 400 is regular,
   600 semibold, 700 bold. `.LineHeight(height)` sets a fixed line height in logical pixels; the extra space is
   shared above and below the text. Each line is a whole number of device pixels above and below its baseline (the
@@ -112,7 +113,8 @@ public sealed class Welcome : Component
 
 - The file is an OpenType or TrueType font (`.otf`, `.ttf`) or a collection of them (`.ttc`, `.otc`). Load every
   weight and style you use: a file of one face gives the family only that face. A variable font is set to the weight
-  asked for on macOS, iOS, Linux, Android and the web, and to its nearest named instance on Windows. Compressed web fonts (WOFF, WOFF2) are refused with an `ArgumentException` that says so, as is
+  asked for on macOS, iOS, Linux, Android and the web, and to its nearest named instance on Windows; `.FontVariations(...)`
+  sets any of its axes on every system ([Features, variable axes and spacing](#features-variable-axes-and-spacing)). Compressed web fonts (WOFF, WOFF2) are refused with an `ArgumentException` that says so, as is
   anything that is not a font.
 - The font is the application's alone, on every system, for as long as it runs; nothing is installed. It works on
   Core Text, DirectWrite and the HarfRust text system of Linux, Android and the web alike, and Fuju reads its names itself, so the family has the same
@@ -125,6 +127,61 @@ public sealed class Welcome : Component
 
 In tests, `Fuju.Testing`'s text system records the faces it is given (`TestTextSystem.AddedFaces`) and draws every
 family with the same boxes.
+
+### Features, variable axes and spacing
+
+A font can hold more than one way of drawing its text: figures of one width or of their own widths, small capitals,
+ligatures, alternate letters. Its OpenType features choose among them. A variable font also has axes (weight, width,
+optical size, slant, or axes of its own) that it can be set anywhere along.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/Labels.cs#features -->
+```csharp
+public sealed class Scores : Component
+{
+    protected override Node Build() =>
+        Column(
+            Text("Scores").FontFeatures(FontFeatures.SmallCaps).LetterSpacing(0.05f),
+            Text("1,024  98  7,310"),
+            Text("x => x != 0").Font(new FontFamily("Cascadia Code", "monospace")).FontFeatures(FontFeatures.NoLigatures),
+            Text("Condensed").FontVariations(FontVariations.Width(75) + FontVariations.Weight(650))
+        )
+        // Figures of one width for everything in the column: numbers line up and keep their place as they change.
+        .FontFeatures(FontFeatures.TabularFigures + FontFeatures.SlashedZero);
+}
+```
+<!-- endsnippet -->
+
+- `.FontFeatures(...)` takes a `FontFeatures` set. The named ones cover what applications usually need:
+  `TabularFigures` and `ProportionalFigures`, `LiningFigures` and `OldStyleFigures`, `SlashedZero`,
+  `DiagonalFractions`, `Ordinals`, `Superscript` and `Subscript`, `SmallCaps` and `AllSmallCaps`,
+  `CaseSensitiveForms`, `NoLigatures`, `NoContextualAlternates`, `NoKerning`, `StylisticSet(n)` and
+  `CharacterVariant(n)`, among others. `FontFeatures.Of("ss01")` or `Of("cv05", 2)` sets any feature by its
+  four-letter tag. `+` joins two sets, the right one winning where both set a feature.
+- `.FontVariations(...)` takes a `FontVariations` set: `Weight(650)`, `Width(75)` (a percentage), `Slant(-10)`,
+  `OpticalSize(24)`, or `Of("GRAD", 50)` for an axis of the font's own. An axis the font does not have is ignored; a
+  value outside the axis is brought within it. A `wght` axis set this way wins over `.FontWeight(...)`.
+- `.OpticalSizing(OpticalSizing.None)` keeps a variable font's optical size where the font puts it. By default
+  (`Auto`), a font with an optical size axis is set to the text's size, as browsers and Apple's systems do, so small
+  text gets the sturdier letters the font draws for it and large text the finer ones.
+- `.LetterSpacing(em)` adds space after each character, in ems (0.05 at 20 px is one pixel); a negative value
+  tightens. An emoji or a letter with its accents counts as one character. Spaced text does not use the font's
+  optional ligatures (fi, fl) unless its features turn them on.
+- Like the other text properties, these apply to a node's text and to all the text inside it, including text boxes.
+  Features and axes add up down the tree: a column with `TabularFigures` and a text inside it with `SmallCaps` has both;
+  where both set the same feature, the nearer one wins. A `TextStyle` can carry all four.
+- A feature only chooses among the glyphs a font has. A font without small capitals or fractions shows its usual
+  letters and figures; nothing is synthesised.
+- Chinese and Japanese punctuation can be set half-width with the font's own features: `ContextualHalfWidthSpacing`
+  (`chws`, the font decides where), `HalfWidthPunctuation` (`halt`) or `ProportionalAlternateWidths` (`palt`).
+
+The family names `sans-serif`, `serif` and `monospace` (`FontFamily.SansSerif`, `Serif`, `Monospace`) stand for the
+system's own family of that kind: SF Mono and New York on Apple systems, Cascadia Mono or Consolas and Times New Roman
+on Windows, fontconfig's choice on Linux. Ending a list with one keeps a monospaced fallback for code:
+`new FontFamily("JetBrains Mono", "monospace")`.
+
+The Fluent controls set the numbers they show with tabular figures: the number box and the colour picker's fields,
+the calendar, the date and time pickers, the pager and the info badge. Segoe UI's figures are already of one width,
+so on Windows this changes nothing; elsewhere it keeps the numbers from shifting as they change.
 
 ## Colour and inheritance
 
@@ -943,6 +1000,8 @@ objects are only in an application that sets a background or makes an inline obj
 - SVG-in-OpenType colour glyphs are drawn as their plain outline on Linux, Android and the web (no common system
   emoji font uses them).
 - A colour font's palette cannot be chosen; palette 0 is used.
+- On the web, text the browser draws (characters no bundled font covers) takes no font features or variable axes;
+  letter spacing still applies.
 - There is no vertical text and no hyphenation.
 - SVG images draw their text with resvg's own font matching and layout, not Fuju's text system. It finds the system's
   fonts (except on the web), the fonts the application loaded with `FontFamily.FromResource`, `FromBytes` or
