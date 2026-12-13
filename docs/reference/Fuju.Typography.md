@@ -31,6 +31,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`TextLayoutOptions`](#textlayoutoptions) | What a `Typography.TextLayout` lays its text out with besides the text and its styles: the font of text no span covers, the direction, and how lines are broken. |
 | [`TextPosition`](#textposition) | A caret's place in a laid-out text: an index in whole-text UTF-16 code units, and the side it belongs to at a wrap (`Typography.TextAffinity`), as `NSTextSelection`'s affinity and Flutter's `TextPosition` carry it. |
 | [`TextSource`](#textsource) | A text as paragraphs: where the core's layout, text boundaries and caret movement read text from. A document kept in another form (a rope, a list of lines, a rich text model) implements it to be laid out and stepped through without becoming one string. |
+| [`TextSpacingTrim`](#textspacingtrim) | Whether the blank half of full-width Chinese and Japanese punctuation is taken out where two marks meet, as CSS's `text-spacing-trim` says it: set on a node (`.TextSpacingTrim(...)`) for its text and the text inside it, or in a `Typography.TextLayoutOptions`. |
 | [`TextStroke`](#textstroke) | A line drawn along the outline of text's glyphs: its colour, its width, and whether it is drawn over the glyphs' fill or under it. Set on a text node (`.TextStroke(...)`) or a span (`TextSpan.Stroke`). |
 | [`VisualRun`](#visualrun) | A visual run of a line (`ParagraphLayout.RunsOf`): characters of one style and one bidirectional level, with their glyphs (`ParagraphLayout.GlyphsOf`). A line's runs are in visual order, left to right. |
 
@@ -426,6 +427,7 @@ The font a node's text inherits, resolved: what a text node at its place would b
 - `FontId Font { get; }`: The face: the first family of `InheritedFont.Family` the system has, at `InheritedFont.Weight`, slant and axes.
 - `FontVariations? Variations { get; }`: The settings of a variable face's axes, or `null` for none.
 - `OpticalSizing OpticalSizing { get; }`: Whether a variable face's optical size follows the font size.
+- `TextSpacingTrim SpacingTrim { get; }`: Whether adjacent full-width punctuation marks give up the blank between them (`.TextSpacingTrim(...)`).
 - `bool IsItalic { get; }`: Whether the text is italic.
 - `float LetterSpacing { get; }`: The space added after each character, in logical pixels.
 - `float LineHeight { get; }`: The line height, in logical pixels, or NaN for the font's own.
@@ -436,7 +438,7 @@ The font a node's text inherits, resolved: what a text node at its place would b
 **Methods**
 
 - `FontId FontWith(ITextSystem textSystem, int weight, bool italic)`: The face of the same family at another weight or slant, with the same axes: an editor's bold and italic runs, as a span's `Bold()` is to its text node.
-- `TextLayoutOptions ToLayoutOptions()`: Layout options that lay text out as a text node here would: this font, size, line height, features, letter spacing and language; the caller sets the rest (the width, wrapping, the direction).
+- `TextLayoutOptions ToLayoutOptions()`: Layout options that lay text out as a text node here would: this font, size, line height, features, letter spacing, punctuation trimming and language; the caller sets the rest (the width, wrapping, the direction).
 
 
 ## LayoutLine
@@ -717,6 +719,7 @@ What a `Typography.TextLayout` lays its text out with besides the text and its s
 - `FontFeatures? Features { get; init; }`: The OpenType feature settings of text no style span covers, or null.
 - `FontId Font { get; init; }`: The font of text no style span covers.
 - `TextDirection Direction { get; init; }`: How each paragraph's base direction is chosen; `TextDirection.Auto` by default.
+- `TextSpacingTrim SpacingTrim { get; init; }`: Whether adjacent full-width Chinese and Japanese punctuation marks give up the blank between them (`TextSpacingTrim.Normal`, the default).
 - `TextWrapping Wrapping { get; init; }`: How lines are broken when they are wider than `TextLayoutOptions.MaxWidth`; `TextWrapping.NoWrap` by default.
 - `bool Ellipsis { get; init; }`: Whether a line cut short by `TextLayoutOptions.MaxLines` or `TextLayoutOptions.MaxWidth` unwrapped ends with an ellipsis.
 - `bool IsRightToLeft { get; init; }`: Whether the surface the text is in is laid out right to left: the direction `TextDirection.Auto` falls back to and `TextDirection.Inherit` takes, and the side `TextLayout.Alignment` starts from (`Node.IsRightToLeft`).
@@ -795,6 +798,18 @@ A text as paragraphs: where the core's layout, text boundaries and caret movemen
 - `virtual ParagraphOptions ParagraphOptions(int paragraph)`: A paragraph's own formatting: alignment, indents, the space above and below it, line height and direction, over the layout's; the default (`default`) leaves everything to the layout. Read when the paragraph is laid out; a change is a change of the paragraph (`TextLayout.InvalidateParagraph`).
 - `virtual ReadOnlySpan<StyleSpan> ParagraphStyles(int paragraph)`: A paragraph's style spans (fonts, sizes, features and the caller's style indices), relative to the paragraph, sorted and not overlapping; empty (the default) for the layout's own font throughout. Like `TextSource.ParagraphText`, the span may be over a buffer the source reuses, and is read before the source is asked for another paragraph. A change of a paragraph's styles is a change of the paragraph (`TextLayout.InvalidateParagraph`); a change of colour alone need not be a style at all.
 - `virtual int ParagraphOf(int index)`: The paragraph holding a whole-text index; an index at a separator belongs to the paragraph it ends. The default searches `TextSource.ParagraphStart` by halves; a source with an index of its own answers faster.
+
+
+## TextSpacingTrim
+
+`enum TextSpacingTrim : byte`
+
+Whether the blank half of full-width Chinese and Japanese punctuation is taken out where two marks meet, as CSS's `text-spacing-trim` says it: set on a node (`.TextSpacingTrim(...)`) for its text and the text inside it, or in a `Typography.TextLayoutOptions`.
+
+**Fields**
+
+- `Normal = 0`: The blank between two adjacent marks is taken out. The default.
+- `SpaceAll = 1`: Every mark keeps its full width: for text set on a grid of squares.
 
 
 ## TextStroke

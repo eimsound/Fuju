@@ -117,6 +117,7 @@ A set of visual properties, each a value or a theme token, with optional state l
 - `Style Scale(float scale)`: Scales the node and its subtree about its transform origin (its centre unless `Style.TransformOrigin` says otherwise), without layout: where it is drawn, hit and reported to accessibility.
 - `Style Scale(float x, float y)`: Scales the node and its subtree on each axis about its transform origin, without layout; a negative scale mirrors it. See `Style.Scale`.
 - `Style Shadow(Elevation elevation)`: Casts explicit shadows.
+- `Style TextSpacingTrim(TextSpacingTrim trim)`: Sets whether adjacent full-width Chinese and Japanese punctuation marks give up the blank between them (`TextSpacingTrim.Normal`, the default), inherited by text in the subtree.
 - `Style TextStyle(TextStyleToken token)`: Sets an entry of the theme's type ramp, inherited, such as `FluentTextStyles.Body`.
 - `Style Transform(in AffineTransform matrix)`: Maps the node and its subtree by an affine matrix, after its scale and turn, about its transform origin, without layout: a skew, or a map given whole. A transition moves each of its six numbers on its own.
 - `Style TransformOrigin(float x, float y)`: The point the node scales and turns about, as a fraction of its box: (0, 0) its top-left corner, (0.5, 0.5) its centre, the default. Physical, as the translation is.
@@ -160,7 +161,8 @@ The properties a `Styling.Style` can set, as flags: for transitions and for stat
 - `Rotation = 2048`: The turn of the node and its subtree about its transform origin, applied when painting and hit testing.
 - `Scale = 128`: The scale of the node and its subtree on each axis about its transform origin, applied when painting and hit testing.
 - `Shadow = 512`: The shadow.
-- `Text = 134152192`: The inherited text properties that change layout.
+- `Text = 268369920`: The inherited text properties that change layout.
+- `TextSpacingTrim = 134217728`: Whether adjacent full-width punctuation marks give up the blank between them, inherited. Changes layout.
 - `TextStyle = 2097152`: A text style token (family, size, line height and weight at once), inherited. Changes layout.
 - `Transform = 14528`: Everything that transforms the node: translation, scale, turn, matrix and transform origin.
 - `TransformOrigin = 8192`: The point the node scales and turns about, as a fraction of its box.
