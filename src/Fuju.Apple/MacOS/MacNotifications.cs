@@ -176,7 +176,7 @@ internal static unsafe class MacNotifications
         notification.Activate();
     }
 
-    private static nint Center
+    internal static nint Center
     {
         get
         {

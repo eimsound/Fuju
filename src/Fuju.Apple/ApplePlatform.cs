@@ -21,7 +21,7 @@ namespace Fuju.Apple;
 /// event loop and is rethrown, with its original stack trace, by <see cref="Run"/>.
 /// </para>
 /// </remarks>
-public sealed class ApplePlatform : IPlatform, IPlatformScrollBarWatch, IPlatformSettingsStore, IPlatformMenuBar, IPlatformTrayIcons, IPlatformNotifications, IPlatformUriLauncher, IPlatformStorageAccess, IPlatformOpenRequests, IDisposable
+public sealed class ApplePlatform : IPlatform, IPlatformScrollBarWatch, IPlatformSettingsStore, IPlatformMenuBar, IPlatformTrayIcons, IPlatformNotifications, IPlatformUriLauncher, IPlatformStorageAccess, IPlatformOpenRequests, IPlatformPermissionSources, IDisposable
 {
     private readonly ITextSystem? _givenTextSystem;
     private CoreTextSystem? _ownTextSystem;
@@ -266,9 +266,35 @@ public sealed class ApplePlatform : IPlatform, IPlatformScrollBarWatch, IPlatfor
     public void ObserveSuspension(Action<bool>? changed) => MacOS.MacSleep.Observe(changed);
 
     /// <inheritdoc />
+    /// <remarks>
+    /// A quit request that carries the reason of the session's end (log out, restart, shut down), after which AppKit ends
+    /// the process; and the signals <c>SIGTERM</c>, <c>SIGINT</c> and <c>SIGHUP</c>, after which the event loop ends.
+    /// While a window asks before closing, a session's end is refused and the window asks, as for any quit request.
+    /// </remarks>
+    public void ObserveTermination(Action? terminating) => MacApplication.Instance.ObserveTermination(terminating);
+
+    /// <inheritdoc />
     /// <remarks>A dispatch source of the system's memory pressure; see <see cref="Interop.MemoryPressure"/>.</remarks>
     public void ObserveMemoryPressure(Action<bool>? warned) => Interop.MemoryPressure.Observe(warned);
 
     /// <inheritdoc/>
     void IPlatformScrollBarWatch.WatchScrollBars() => MacAppearance.WatchScrollBars();
+
+    private PermissionSource? _camera, _microphone, _location, _notificationPermission;
+
+    /// <inheritdoc/>
+    /// <remarks>AVFoundation's authorisation for video; see <see cref="MacOS.MacPermissions"/> for the usage description it needs.</remarks>
+    PermissionSource? IPlatformPermissionSources.Camera => _camera ??= new MacOS.MacCapturePermission(audio: false);
+
+    /// <inheritdoc/>
+    /// <remarks>AVFoundation's authorisation for audio.</remarks>
+    PermissionSource? IPlatformPermissionSources.Microphone => _microphone ??= new MacOS.MacCapturePermission(audio: true);
+
+    /// <inheritdoc/>
+    /// <remarks>CoreLocation's authorisation.</remarks>
+    PermissionSource? IPlatformPermissionSources.Location => _location ??= new MacOS.MacLocationPermission();
+
+    /// <inheritdoc/>
+    /// <remarks>The notification centre's authorisation; denied outside an application bundle.</remarks>
+    PermissionSource? IPlatformPermissionSources.Notifications => _notificationPermission ??= new MacOS.MacNotificationPermission();
 }

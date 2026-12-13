@@ -178,6 +178,7 @@ internal static class AppKit
     internal const nuint EventTypeOtherMouseDown = 25;
     internal const nuint EventTypeApplicationDefined = 15;
     internal const nuint TerminateCancel = 0;
+    internal const nuint TerminateNow = 1;
 
     internal const nuint TrackingMouseEnteredAndExited = 0x01;
     internal const nuint TrackingMouseMoved = 0x02;

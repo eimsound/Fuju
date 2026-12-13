@@ -1,3 +1,4 @@
+using Fuju.Apple.Interop;
 using Fuju.Platform;
 
 namespace Fuju.Apple.MacOS;
@@ -51,12 +52,69 @@ internal sealed partial class MacApplication
         return observer();
     }
 
-    /// <summary><c>applicationShouldTerminate:</c>: Cmd+Q, the application menu's or the Dock's Quit, a log-out.</summary>
-    internal void OnTerminateRequested()
+    private static class QuitSel // Its own selectors, so that they are made when the system first asks the application to quit.
+    {
+        internal static readonly nint SharedAppleEventManager = ObjC.Sel("sharedAppleEventManager"u8);
+        internal static readonly nint CurrentAppleEvent = ObjC.Sel("currentAppleEvent"u8);
+        internal static readonly nint AttributeDescriptorForKeyword = ObjC.Sel("attributeDescriptorForKeyword:"u8);
+        internal static readonly nint EnumCodeValue = ObjC.Sel("enumCodeValue"u8);
+    }
+
+    private const uint QuitReasonKeyword = 0x7768793F; // kAEQuitReason, 'why?'
+
+    private Action? _terminationObserver;
+    private Fuju.Lifecycle.TerminationSignals? _signals;
+
+    /// <summary>The core's callback that ends the application when the system does; see <see cref="IPlatform.ObserveTermination"/>.</summary>
+    internal void ObserveTermination(Action? terminating)
+    {
+        _terminationObserver = terminating;
+        _signals?.Dispose();
+        _signals = terminating is null ? null : new Fuju.Lifecycle.TerminationSignals(Interop.MainThreadQueue.Post, OnTerminationSignal);
+    }
+
+    /// <summary>A termination signal, on the main thread: the application ends, then the event loop, so that <see cref="IPlatform.Run"/> returns.</summary>
+    private void OnTerminationSignal()
+    {
+        _terminationObserver?.Invoke();
+        RequestStop();
+    }
+
+    /// <summary>
+    /// Whether the quit request being handled comes from the end of the user's session: the quit event the login
+    /// window sends carries a reason (<c>kAEQuitReason</c>: log out, restart, shut down), one from the user's Cmd+Q or
+    /// the Dock none.
+    /// </summary>
+    private static bool SessionIsEnding()
+    {
+        nint manager = Msg.Id(ObjC.Class("NSAppleEventManager"u8), QuitSel.SharedAppleEventManager);
+        nint current = manager == 0 ? 0 : Msg.Id(manager, QuitSel.CurrentAppleEvent);
+        nint reason = current == 0 ? 0 : Msg.IdForCode(current, QuitSel.AttributeDescriptorForKeyword, QuitReasonKeyword);
+        return reason != 0 && Msg.Code(reason, QuitSel.EnumCodeValue) != 0;
+    }
+
+    /// <summary>
+    /// <c>applicationShouldTerminate:</c>: Cmd+Q, the application menu's or the Dock's Quit, a log-out. Returns whether
+    /// AppKit is to end the process now (<c>NSTerminateNow</c>): at the end of the user's session, once the application
+    /// has ended inside this call.
+    /// </summary>
+    internal bool OnTerminateRequested()
     {
         if (QuitObserver is { } observer)
+        {
             Interop.MainThreadQueue.Post(observer); // After AppKit's terminate: has returned.
-        else
-            Quit();
+            return false;
+        }
+
+        if (_terminationObserver is { } terminating && SessionIsEnding())
+        {
+            // Refusing would stop the user's log-out, and the event loop's end would come too late: the application
+            // ends here, and AppKit exits the process, which lets the session end.
+            terminating();
+            return true;
+        }
+
+        Quit();
+        return false;
     }
 }

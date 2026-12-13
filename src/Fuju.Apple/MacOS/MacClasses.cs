@@ -341,7 +341,8 @@ internal static unsafe class MacClasses
         // requests it asks the application's windows first (MacApplication.OnTerminateRequested).
         try
         {
-            ApplicationOf(self)?.OnTerminateRequested();
+            if (ApplicationOf(self)?.OnTerminateRequested() == true)
+                return AppKit.TerminateNow; // The end of the user's session: the application has ended.
         }
         catch (Exception e)
         {

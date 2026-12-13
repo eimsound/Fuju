@@ -11,6 +11,7 @@
   <ItemGroup>
     <ProjectReference Include="../Fuju/Fuju.csproj" />
     <InternalsVisibleTo Include="Fuju.Apple.Tests" />
+    <Compile Include="../Shared/Lifecycle/TerminationSignals.cs" Link="Shared/Lifecycle/TerminationSignals.cs" />
   </ItemGroup>
 
   <!-- The Metal shaders, compiled at build time and embedded (Metal/Shaders.targets). -->
