@@ -74,6 +74,12 @@ public sealed class TestTextSystem : ITextSystem
     /// </summary>
     public bool ColorGlyphs { get; set; }
 
+    /// <summary>
+    /// Whether glyphs have outlines (<see cref="AppendGlyphOutline"/>); false for a text system that cannot give them,
+    /// under which text drawn through a turn falls back to the glyph atlas. True by default.
+    /// </summary>
+    public bool Outlines { get; set; } = true;
+
     /// <summary>The number of colour glyphs rasterised.</summary>
     public int RasterizeColorCalls { get; private set; }
 
@@ -156,7 +162,7 @@ public sealed class TestTextSystem : ITextSystem
     public bool AppendGlyphOutline(FontId font, ushort glyph, float size, PathBuilder path, in Matrix3x2 transform)
     {
         ArgumentNullException.ThrowIfNull(path);
-        if (font == ColorFont)
+        if (font == ColorFont || !Outlines)
             return false;
         if (glyph == ' ')
             return true;

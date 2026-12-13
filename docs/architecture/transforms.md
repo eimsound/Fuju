@@ -58,7 +58,11 @@ A node with a transform paints its subtree in one of two ways (`Node.PaintStyled
   is the map's largest scale, doubled when the map is not rectilinear (`PaintContext.PaintedScaleOf`), and drawn through
   the scene's transform `R(y) = O + (L / σ)·(y − O) + s·m` about the node's origin `O` for the map `q ↦ L·q + m`
   (`PaintContext.PushTransform(painted, shown)`). Under a turn, text and images are rasterised at twice the scale they
-  are shown at and sampled bilinearly, which keeps them sharp; a quarter turn or a mirror draws texels and edges exactly.
+  are shown at and sampled bilinearly, which keeps images sharp; a quarter turn or a mirror draws texels and edges exactly.
+  Text is not resampled: under such a map each mono glyph is filled from its outline, tessellated once and kept
+  (`GlyphMeshCache`), and covered by the GPU through the transform at any angle; colour glyphs (emoji) and glyphs
+  the text system has no outline for stay sprites (see text.md). Under a scale and a translation glyphs are
+  rasterised at the scale they are drawn at.
   A scale of zero is drawn through a millionth.
 
 Painted at the map its transitions end at and shown at its current one, a transforming subtree paints once and replays

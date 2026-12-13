@@ -329,6 +329,16 @@ The conclusions:
   line by the point of a `PathMeasure` (the path flattened to 1/16 px, with running lengths) at its advance's middle,
   turned to the path's tangent there, and appends it through `AppendGlyphOutline`; the result is an ordinary path, so
   every renderer and sink draws it.
+- **Text under a turn is filled from outlines.** Under a scale and a translation the atlas rasterises each glyph at the
+  size it is drawn at, so nothing is resampled. Under any other transform (a turn, a skew, a mirror, uneven scales:
+  `PaintContext.DrawsGlyphsAsOutlines`, the scene transform of the current clip entry not being a scale and a
+  translation) a glyph painted upright would be resampled, so `FillGlyphs` fills each mono glyph from its outline
+  instead: `AppendGlyphOutline` at the run's size, tessellated once and kept in a `GlyphMeshCache` by font, glyph,
+  size and device scale (4096 entries, emptied when full; a glyph without an outline is kept as a miss), then added as
+  a `PathFill` at the glyph's place, so the GPU covers it through the transform with its multisampled coverage, exact
+  at any angle. A glyph the text system gives no outline for (a colour glyph, or any glyph of a text system without
+  outlines) keeps its sprite. Paint sinks get the run and the transform as before; a text stroke already follows
+  outlines. A steady frame of turned text allocates nothing.
 - **Kerning, alignment and tracking need nothing new.** Kerning is the `kern` feature, alignment the layout's, and a
   uniform tracking is letter spacing (a Lottie tracking of `tr` is `tr / 1000` em); a tracking per character is a
   per-glyph offset in the consumer's own transform.

@@ -608,6 +608,7 @@ public sealed partial class PaintContext
         float s = Scale * _k;
         float originX = LocalX(baselineOrigin.X * s);
         float originY = LocalY(baselineOrigin.Y * s);
+        bool outlines = DrawsGlyphsAsOutlines;
         for (int i = 0; i < glyphs.Length; i++)
         {
             ref readonly ShapedGlyph glyph = ref glyphs[i];
@@ -619,6 +620,9 @@ public sealed partial class PaintContext
                 pixel += 1;
                 subpixel = 0;
             }
+
+            if (outlines && FillGlyphOutline(glyph, fontSize, s, _ix + pixel + ((float)subpixel / GlyphAtlas.SubpixelSteps), _iy + Snap(originY + glyph.Y * s), mono))
+                continue;
 
             pixel += _ix;
             float baseline = _iy + Snap(originY + glyph.Y * s);
@@ -1907,7 +1911,8 @@ public sealed partial class PaintContext
     /// applies it: painted at its value, snapped. Any other map (a rotation, a skew, a mirror, an uneven scale) is a
     /// transform of the scene's, which the renderer draws through: what follows is painted upright at the scale it is shown
     /// at (twice that under a map that turns rectangles off the axes, so that glyph masks are sampled two to one when they
-    /// are drawn turned) and drawn transformed, anti-aliased in the target's pixels.
+    /// are drawn turned) and drawn transformed, anti-aliased in the target's pixels. Text under such a map is not
+    /// resampled: its mono glyphs are filled from their outlines (colour glyphs stay sprites).
     /// </para>
     /// <para>A map that cannot be undone (a zero scale) shows nothing; the caller should not paint then.</para>
     /// </remarks>

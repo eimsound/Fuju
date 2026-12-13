@@ -905,6 +905,7 @@ A text system with fixed metrics and no fonts, the same on every machine: every 
 - `List<FontFaceInfo> AddedFaces { get; }`: The faces of the fonts the application loaded (`FontFamily.FromBytes`), in order.
 - `List<ShapingRun>? Runs { get; set; }`: The runs shaped, in order, when set to a list.
 - `bool ColorGlyphs { get; set; }`: Whether emoji are colour glyphs (default false). When set, an emoji sequence (a pictograph in emoji presentation, with its variation selector, skin tone modifiers, tags and zero-width-joined pictographs; a pair of regional indicators; a keycap) is one glyph of `TestTextSystem.ColorFont`, as wide as the font size, whose index is a hash of the sequence. It rasterises as a colour glyph (`GlyphBitmap.ColorGlyph`): a box as wide as the font size and as tall as the ascent, its top half and bottom half in two colours chosen by the glyph index, its edge pixels half transparent; a keycap's centre is in the foreground colour (`ColorGlyphBitmap.UsesForeground`). A pictograph followed by U+FE0E, or one whose default presentation is text with nothing after it, stays text.
+- `bool Outlines { get; set; }`: Whether glyphs have outlines (`TestTextSystem.AppendGlyphOutline`); false for a text system that cannot give them, under which text drawn through a turn falls back to the glyph atlas. True by default.
 - `int RasterizeCalls { get; }`: The number of glyphs rasterised.
 - `int RasterizeColorCalls { get; }`: The number of colour glyphs rasterised.
 - `int ShapeCalls { get; }`: The number of runs shaped.
