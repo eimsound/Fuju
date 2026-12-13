@@ -2,6 +2,7 @@ using Fuju.Apple.Interop;
 using Fuju.Apple.Metal;
 using Fuju.Apple.Tests.Support;
 using Fuju.Graphics;
+using Fuju.Testing;
 
 namespace Fuju.Apple.Tests.Metal;
 
@@ -9,8 +10,6 @@ namespace Fuju.Apple.Tests.Metal;
 [TestClass]
 public sealed class RendererBehaviourTests
 {
-    public TestContext TestContext { get; set; } = null!;
-
     /// <summary>A <c>CAMetalLayer</c> that is not in any window. It still vends drawables.</summary>
     private static nint CreateDetachedLayer()
     {
@@ -54,16 +53,6 @@ public sealed class RendererBehaviourTests
         Scene scene = BuildDemoLikeScene(texture);
         Color clear = new(0.1f, 0.1f, 0.12f, 1);
 
-        for (int i = 0; i < 10; i++)
-            renderer.Render(scene, clear);
-
-        const int frames = 300;
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < frames; i++)
-            renderer.Render(scene, clear);
-        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-
-        TestContext.WriteLine("Managed bytes allocated by " + frames + " calls to Render after warm-up: " + allocated);
-        Assert.AreEqual(0L, allocated);
+        Allocations.AssertNone(100, _ => renderer.Render(scene, clear), "frames rendered to a layer");
     }
 }
