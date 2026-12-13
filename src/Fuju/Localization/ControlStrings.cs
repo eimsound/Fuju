@@ -84,6 +84,30 @@ public sealed class ControlStrings
     /// <summary>The accessible description of a column sorted ascending (<c>"Sorted ascending"</c>).</summary>
     public string SortedAscending { get; init; } = "Sorted ascending";
 
+    /// <summary>
+    /// What a screen reader hears for an invalid field that names no error message (<c>"Invalid entry"</c>), on the
+    /// systems whose adapters read no invalid state.
+    /// </summary>
+    public string InvalidEntry { get; init; } = "Invalid entry";
+
+    /// <summary>What a screen reader hears for the current item of a set (<c>"Current"</c>), where the system reads no current state.</summary>
+    public string CurrentItem { get; init; } = "Current";
+
+    /// <summary>What a screen reader hears for the current page (<c>"Current page"</c>), where the system reads no current state.</summary>
+    public string CurrentPage { get; init; } = "Current page";
+
+    /// <summary>What a screen reader hears for the current step (<c>"Current step"</c>), where the system reads no current state.</summary>
+    public string CurrentStep { get; init; } = "Current step";
+
+    /// <summary>What a screen reader hears for the current location (<c>"Current location"</c>), where the system reads no current state.</summary>
+    public string CurrentLocation { get; init; } = "Current location";
+
+    /// <summary>What a screen reader hears for the current date, today (<c>"Current date"</c>), where the system reads no current state.</summary>
+    public string CurrentDate { get; init; } = "Current date";
+
+    /// <summary>What a screen reader hears for the current time (<c>"Current time"</c>), where the system reads no current state.</summary>
+    public string CurrentTime { get; init; } = "Current time";
+
     /// <summary>The accessible description of a column sorted descending (<c>"Sorted descending"</c>).</summary>
     public string SortedDescending { get; init; } = "Sorted descending";
 

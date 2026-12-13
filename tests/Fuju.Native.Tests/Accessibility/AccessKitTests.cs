@@ -168,7 +168,10 @@ public sealed unsafe class AccessKitTests
             Row().Width(30).Height(10).Role(SemanticRole.Figure).AccessibleName("Chart").SemanticItems(new TwoPoints()),
             Show(() => showPanel.Value, () => panel),
             next = Button("Next", () => { })), out Harness h);
+        AccessKitWriter.Platform target = AccessKitWriter.Target;
+        AccessKitWriter.Target = AccessKitWriter.Platform.Linux;
         using (h)
+        try
         {
             nint update = AccessKitWriter.Write(tree, full: true);
             string text = Debug(update);
@@ -179,9 +182,9 @@ public sealed unsafe class AccessKitTests
             StringAssert.Contains(text, "flow_to: [#" + nextId.ToString(CultureInfo.InvariantCulture) + "]");
             StringAssert.Contains(text, "aria_current: Step");
             StringAssert.Contains(text, "sort_direction: Descending");
-            // What no adapter reads in its own property is in the description: the error message of an invalid field,
-            // and how a header sorts.
-            StringAssert.Contains(text, "description: \"Too large\"");
+            // What the adapter reads in no property of its own is in the description: the error message of an invalid
+            // field, what is current and how a header sorts.
+            StringAssert.Contains(text, "description: \"Too large, Current step\"");
             StringAssert.Contains(text, "description: \"Sorted descending\"");
             StringAssert.Contains(text, "description: \"Archive\"");
             StringAssert.Contains(text, "GraphicsSymbol");
@@ -205,7 +208,89 @@ public sealed unsafe class AccessKitTests
             // The error message says something else: the field is sent again with it.
             errorText.Value = "Must be under 100";
             h.Settle();
-            StringAssert.Contains(delivered ?? "", "description: \"Must be under 100\"");
+            StringAssert.Contains(delivered ?? "", "description: \"Must be under 100, Current step\"");
+        }
+        finally
+        {
+            AccessKitWriter.Target = target;
+        }
+    }
+
+    [TestMethod]
+    public void WhatASystemReadsInNoPropertyOfItsOwnIsFoldedIntoTheTextItReadsAndNothingTwice()
+    {
+        Node? label = null, error = null;
+        SemanticTree tree = Open(() => Column(
+            label = Text("Amount"),
+            error = Text("Too large"),
+            Row().Width(20).Height(20).Focusable().Semantics(s => s.Role(SemanticRole.TextInput).Invalid().LabelledBy(label).ErrorMessage(error)
+                .StateDescription("Draft").Current(SemanticCurrent.Step)),
+            Row().Width(20).Height(20).Focusable().Semantics(s => s.Role(SemanticRole.TextInput).Name("Code").Invalid()),
+            Text("Name").Semantics(s => s.Role(SemanticRole.ColumnHeader).Sort(SortDirection.Descending)),
+            Row().Width(20).Height(20).Semantics(s => s.Role(SemanticRole.Group).Name("Colors").Description("Pick one").RoleDescription("palette")),
+            Row().Width(20).Height(20).Focusable().Semantics(s => s.Role(SemanticRole.Switch).Name("Wi-Fi").RoleDescription("toggle switch").Toggled(true).StateDescription("Enabled")),
+            Row().Width(20).Height(20).Semantics(s => s.Role(SemanticRole.Meter).Name("Signal").Range(3, 0, 5).StateDescription("Strong"))), out Harness h);
+        AccessKitWriter.Platform target = AccessKitWriter.Target;
+        using (h)
+        try
+        {
+            string Written(AccessKitWriter.Platform platform)
+            {
+                AccessKitWriter.Target = platform;
+                nint update = AccessKitWriter.Write(tree, full: true);
+                try
+                {
+                    return Debug(update);
+                }
+                finally
+                {
+                    AccessKitNative.TreeUpdateFree(update);
+                }
+            }
+
+            // Windows reads the current item and the sort as ARIA properties: they are not said again.
+            string windows = Written(AccessKitWriter.Platform.Windows);
+            StringAssert.Contains(windows, "description: \"Too large, Draft\"");
+            StringAssert.Contains(windows, "description: \"Invalid entry\"");
+            Assert.IsFalse(windows.Contains("Current step", StringComparison.Ordinal), windows);
+            Assert.IsFalse(windows.Contains("Sorted", StringComparison.Ordinal), windows);
+            StringAssert.Contains(windows, "label: \"Colors\"");
+            StringAssert.Contains(windows, "description: \"Pick one\"");
+            // As on the web page: a toggled element's state says itself, and a range's state description is its value's text.
+            Assert.IsFalse(windows.Contains(" description: \"Enabled\"", StringComparison.Ordinal), windows);
+            StringAssert.Contains(windows, "value: \"Strong\"");
+
+            foreach (AccessKitWriter.Platform desktop in new[] { AccessKitWriter.Platform.MacOS, AccessKitWriter.Platform.Linux })
+            {
+                string text = Written(desktop);
+                StringAssert.Contains(text, "description: \"Too large, Draft, Current step\"");
+                StringAssert.Contains(text, "description: \"Sorted descending\"");
+                StringAssert.Contains(text, "label: \"Colors\"");
+                Assert.IsFalse(text.Contains("label: \"Colors, palette\"", StringComparison.Ordinal), text);
+            }
+
+            // iOS reads no role description: a plain view's follows its name; a switch's is not, iOS names the role.
+            string ios = Written(AccessKitWriter.Platform.IOS);
+            StringAssert.Contains(ios, "label: \"Colors, palette\"");
+            StringAssert.Contains(ios, "description: \"Pick one\"");
+            StringAssert.Contains(ios, "label: \"Wi-Fi\"");
+            StringAssert.Contains(ios, "description: \"Too large, Draft, Current step\"");
+
+            // Android reads only the label: the role description and the description follow the name there.
+            string android = Written(AccessKitWriter.Platform.Android);
+            StringAssert.Contains(android, "label: \"Amount, Too large, Draft, Current step\"");
+            StringAssert.Contains(android, "label: \"Code, Invalid entry\"");
+            StringAssert.Contains(android, "label: \"Name, Sorted descending\"");
+            StringAssert.Contains(android, "label: \"Colors, palette, Pick one\"");
+            StringAssert.Contains(android, "label: \"Wi-Fi\"");
+            // The structured properties are still sent, for adapters that come to read them.
+            StringAssert.Contains(android, "aria_current: Step");
+            StringAssert.Contains(android, "sort_direction: Descending");
+            StringAssert.Contains(android, "state_description: \"Draft\"");
+        }
+        finally
+        {
+            AccessKitWriter.Target = target;
         }
     }
 

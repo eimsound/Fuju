@@ -841,6 +841,12 @@ Built-in strings displayed or reported to assistive technologies by Fuju's contr
 - `string ColorPreview { get; init; }`: The accessible name of a colour picker's preview swatch (`"Color preview"`).
 - `string ColorSpectrum { get; init; }`: The accessible name of a colour picker's saturation and value spectrum (`"Color spectrum"`).
 - `string Copy { get; init; }`: The edit menu's item that copies the selected text (`"Copy"`).
+- `string CurrentDate { get; init; }`: What a screen reader hears for the current date, today (`"Current date"`), where the system reads no current state.
+- `string CurrentItem { get; init; }`: What a screen reader hears for the current item of a set (`"Current"`), where the system reads no current state.
+- `string CurrentLocation { get; init; }`: What a screen reader hears for the current location (`"Current location"`), where the system reads no current state.
+- `string CurrentPage { get; init; }`: What a screen reader hears for the current page (`"Current page"`), where the system reads no current state.
+- `string CurrentStep { get; init; }`: What a screen reader hears for the current step (`"Current step"`), where the system reads no current state.
+- `string CurrentTime { get; init; }`: What a screen reader hears for the current time (`"Current time"`), where the system reads no current state.
 - `string Cut { get; init; }`: The edit menu's item that cuts the selected text (`"Cut"`).
 - `string Decrease { get; init; }`: The accessible name of a number box's decrement button (`"Decrease"`).
 - `string Delete { get; init; }`: The accessible name of a text box's clear button (`"Delete"`).
@@ -850,6 +856,7 @@ Built-in strings displayed or reported to assistive technologies by Fuju's contr
 - `string Hex { get; init; }`: The label and accessible name of a colour picker's hexadecimal input (`"Hex"`).
 - `string Hue { get; init; }`: The accessible name of a colour picker's hue slider (`"Hue"`).
 - `string Increase { get; init; }`: The accessible name of a number box's increment button (`"Increase"`).
+- `string InvalidEntry { get; init; }`: What a screen reader hears for an invalid field that names no error message (`"Invalid entry"`), on the systems whose adapters read no invalid state.
 - `string Last { get; init; }`: The accessible name of a pager's last-page button (`"Last"`).
 - `string Maximize { get; init; }`: The accessible name of a window's maximise button (`"Maximize"`).
 - `string Minimize { get; init; }`: The accessible name of a window's minimise button (`"Minimize"`).

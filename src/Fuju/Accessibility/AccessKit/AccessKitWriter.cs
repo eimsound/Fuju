@@ -49,9 +49,10 @@ internal static unsafe class AccessKitWriter
         SemanticProperties p = record.Properties;
         nint node = NodeNew(Role(record.Kind == SemanticRecordKind.TextRun ? SemanticRole.TextRun : p.Role));
 
-        WithUtf8(p.Name, node, &SetLabel);
-        WithUtf8(Description(p), node, &SetDescription);
-        WithUtf8(p.Value, node, &SetValue);
+        (string? label, string? description, string? value) = Texts(p);
+        WithUtf8(label, node, &SetLabel);
+        WithUtf8(description, node, &SetDescription);
+        WithUtf8(value, node, &SetValue);
         WithUtf8(p.Placeholder, node, &SetPlaceholder);
         WithUtf8(p.RoleDescription, node, &SetRoleDescription);
         WithUtf8(p.StateDescription, node, &SetStateDescription);
@@ -247,27 +248,103 @@ internal static unsafe class AccessKitWriter
             SetBounds(node, new AkRect { X1 = record.Width, Y1 = record.Height });
     }
 
+    /// <summary>The system whose adapter AccessKit runs: what the writer folds into text depends on what it reads.</summary>
+    internal enum Platform : byte { Windows, MacOS, Linux, Android, IOS }
+
+    /// <summary>The system written for: the one running, or another a test writes for.</summary>
+    internal static Platform Target { get; set; } =
+        OperatingSystem.IsWindows() ? Platform.Windows
+        : OperatingSystem.IsAndroid() ? Platform.Android
+        : OperatingSystem.IsIOS() ? Platform.IOS
+        : OperatingSystem.IsMacOS() ? Platform.MacOS
+        : Platform.Linux;
+
     /// <summary>
-    /// The description sent to AccessKit, with what its adapters read in no other form. No adapter reads
-    /// <c>described_by</c> or <c>error_message</c>, so the texts of their targets are sent in it: an invalid element's
-    /// error message first, as it is what the user has to act on, then its description. Only Windows reads
-    /// <c>sort_direction</c>, and only as an ARIA property, so a sorted header says how in it too. None leaves out a
-    /// description that repeats the name, so such a description is not sent.
+    /// The label and description sent to AccessKit. Every part of the model is also sent in its own property, for the
+    /// adapters that read it now or will; what the target's adapter reads in no form of its own is folded into text a
+    /// screen reader reads, in the user's language (<see cref="ControlStrings"/>):
+    /// <list type="bullet">
+    /// <item>No adapter reads <c>described_by</c>, <c>error_message</c>, <c>invalid</c> or <c>state_description</c>: the
+    /// description holds an invalid element's error message (or "Invalid entry" when it has none), then its state
+    /// description, then its own description or the text of what describes it. As on the web page's mirror, a range's
+    /// state description is its value's text when it has no other, and a toggled element's is not said: the toggled
+    /// state says it.</item>
+    /// <item>Only Windows reads <c>aria_current</c> and <c>sort_direction</c> (as ARIA properties): elsewhere the
+    /// description also says the current item's kind and how a sorted header sorts.</item>
+    /// <item>Android reads no description and no role description: they follow the name in the label. iOS reads no role
+    /// description: it follows the name there.</item>
+    /// </list>
+    /// A role description is folded only for a role the system shows as a plain view: where it has a name for the role
+    /// (a switch, a slider), the description would say the role twice. A description that repeats the name is not sent.
     /// </summary>
-    private static string? Description(SemanticProperties p)
+    private static (string? Label, string? Description, string? Value) Texts(SemanticProperties p)
     {
-        string? description = SemanticTree.ExposedDescription(p.Description ?? SemanticTree.RelationText(p, SemanticRelation.DescribedBy),
-            p.Name ?? SemanticTree.RelationText(p, SemanticRelation.LabelledBy));
-        if ((p.Flags & SemanticFlags.Invalid) != 0 && SemanticTree.RelationText(p, SemanticRelation.ErrorMessage) is { } error)
-            description = description is null ? error : string.Concat(error, " ", description);
-        if (p.SortDirection is 1 or 2 && p.Role is SemanticRole.ColumnHeader or SemanticRole.RowHeader)
+        ControlStrings strings = ControlStrings.CurrentUntracked;
+        Platform target = Target;
+        string? name = p.Name, value = p.Value;
+        string? state = p.Toggled == SemanticProperties.Unset ? p.StateDescription : null;
+        if (IsRange(p.Role) && string.IsNullOrEmpty(value))
+            (value, state) = (state, null);
+        string? description = Join(state, SemanticTree.ExposedDescription(p.Description ?? SemanticTree.RelationText(p, SemanticRelation.DescribedBy),
+            name ?? SemanticTree.RelationText(p, SemanticRelation.LabelledBy)));
+        if ((p.Flags & SemanticFlags.Invalid) != 0)
+            description = Join(SemanticTree.RelationText(p, SemanticRelation.ErrorMessage) ?? strings.InvalidEntry, description);
+        if (target != Platform.Windows)
         {
-            string sorted = p.SortDirection == 1 ? ControlStrings.Current.SortedAscending : ControlStrings.Current.SortedDescending;
-            description = description is null ? sorted : string.Concat(description, ", ", sorted);
+            if (p.Current != 0)
+                description = Join(description, CurrentText(strings, (SemanticCurrent)(p.Current - 1)));
+            if (p.SortDirection is 1 or 2 && p.Role is SemanticRole.ColumnHeader or SemanticRole.RowHeader)
+                description = Join(description, p.SortDirection == 1 ? strings.SortedAscending : strings.SortedDescending);
         }
 
-        return description;
+        if (target is Platform.Android or Platform.IOS)
+        {
+            string? roleDescription = p.RoleDescription is { Length: > 0 } && IsPlainView(target, p.Role) ? p.RoleDescription : null;
+            string? after = target == Platform.Android ? Join(roleDescription, description) : roleDescription;
+            if (after is not null)
+                name = Join(name ?? SemanticTree.RelationText(p, SemanticRelation.LabelledBy), after);
+        }
+
+        return (name, description, value);
     }
+
+    private static bool IsRange(SemanticRole role) =>
+        role is SemanticRole.Slider or SemanticRole.SpinButton or SemanticRole.ProgressIndicator or SemanticRole.Meter
+            or SemanticRole.ScrollBar or SemanticRole.Splitter;
+
+    private static string? Join(string? first, string? second) =>
+        string.IsNullOrEmpty(first) ? (string.IsNullOrEmpty(second) ? null : second)
+        : string.IsNullOrEmpty(second) ? first
+        : string.Concat(first, ", ", second);
+
+    private static string CurrentText(ControlStrings strings, SemanticCurrent current) => current switch
+    {
+        SemanticCurrent.Page => strings.CurrentPage,
+        SemanticCurrent.Step => strings.CurrentStep,
+        SemanticCurrent.Location => strings.CurrentLocation,
+        SemanticCurrent.Date => strings.CurrentDate,
+        SemanticCurrent.Time => strings.CurrentTime,
+        _ => strings.CurrentItem,
+    };
+
+    /// <summary>
+    /// Whether the system shows an element of the role as a plain view, with no name of its own for the role: Android
+    /// gives it no widget class (accesskit_android's <c>class_name</c>), iOS no trait and no text field
+    /// (accesskit_ios's <c>traits</c>).
+    /// </summary>
+    private static bool IsPlainView(Platform target, SemanticRole role) => target == Platform.Android
+        ? role is not (SemanticRole.TextInput or SemanticRole.MultilineTextInput or SemanticRole.SearchInput or SemanticRole.NumberInput
+            or SemanticRole.PasswordInput or SemanticRole.Slider or SemanticRole.ComboBox or SemanticRole.EditableComboBox
+            or SemanticRole.Button or SemanticRole.DefaultButton or SemanticRole.CheckBox or SemanticRole.RadioButton
+            or SemanticRole.RadioGroup or SemanticRole.Switch or SemanticRole.Canvas or SemanticRole.Image or SemanticRole.Meter
+            or SemanticRole.ProgressIndicator or SemanticRole.TabList or SemanticRole.Grid or SemanticRole.Table
+            or SemanticRole.TreeGrid or SemanticRole.List or SemanticRole.ListBox or SemanticRole.ScrollView or SemanticRole.Dialog
+            or SemanticRole.MenuItem or SemanticRole.MenuItemCheckBox or SemanticRole.MenuItemRadio or SemanticRole.Label)
+        : role is not (SemanticRole.Button or SemanticRole.DefaultButton or SemanticRole.DisclosureTriangle or SemanticRole.CheckBox
+            or SemanticRole.RadioButton or SemanticRole.Switch or SemanticRole.MenuItemCheckBox or SemanticRole.MenuItemRadio
+            or SemanticRole.Tab or SemanticRole.Link or SemanticRole.Image or SemanticRole.Label or SemanticRole.Heading
+            or SemanticRole.Slider or SemanticRole.SpinButton or SemanticRole.SearchInput or SemanticRole.TextInput
+            or SemanticRole.MultilineTextInput or SemanticRole.NumberInput or SemanticRole.PasswordInput);
 
     /// <summary>A text run's text and the geometry of its characters; AccessKit counts each character's length in UTF-8 bytes.</summary>
     private static void WriteRun(TextRunData run, nint node)

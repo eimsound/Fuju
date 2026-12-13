@@ -91,7 +91,7 @@ public static partial class Modifiers
         where T : Node => node.Relate(SemanticRelation.Details, details);
 
     /// <summary>Says that another node shows what is wrong with this one's value (an error below a field); read when the node is invalid.</summary>
-    /// <remarks>While the node is invalid, the web receives the relation and every system but Android the message in the description (<c>docs/architecture/accessibility.md</c>, "What a control can count on").</remarks>
+    /// <remarks>While the node is invalid, the web receives the relation and every system the message in the description (<c>docs/architecture/accessibility.md</c>, "What a control can count on").</remarks>
     public static T ErrorMessage<T>(this T node, Node message)
         where T : Node => node.Relate(SemanticRelation.ErrorMessage, [message]);
 
@@ -121,7 +121,7 @@ public static partial class Modifiers
     /// a wizard is at, today in a calendar. <see langword="null"/> takes it back. A selected item of a list or tab strip
     /// is selected, not current; current is for what has no selection to show it.
     /// </summary>
-    /// <remarks>The web and Windows receive it (<c>docs/architecture/accessibility.md</c>, "What a control can count on").</remarks>
+    /// <remarks>The web and Windows receive it as a state; the other systems read its kind in the description ("Current page") (<c>docs/architecture/accessibility.md</c>, "What a control can count on").</remarks>
     [Modifier]
     public static T AccessibleCurrent<T>(this T node, SemanticCurrent? current)
         where T : Node
