@@ -23,7 +23,7 @@ public sealed class PinchTests
                 .Width(300).Height(200),
             new Size(300, 200));
 
-        // The first finger lands on the button and presses it; the second, 100 px to its right, makes a pinch.
+        // The first finger lands on the button and presses it; the second, 100 px to its right, makes the two a pinch's.
         Point first = UITest.CenterOf(button);
         var second = new Point(first.X + 100, first.Y);
         ui.Window.TouchDown(first, id: 1);
@@ -31,27 +31,31 @@ public sealed class PinchTests
         ui.Window.TouchDown(second, id: 2);
         Assert.IsFalse(button.IsPressed, "the pinch ends the first finger's press");
 
-        // Spread to 200 px apart about the same centre: twice the zoom, and the content under the centre stays there.
+        // Spread to 120 px apart, past the slop: the pinch starts there; then to 240 px about the same centre, twice the
+        // zoom, and the content under the centre stays there.
         float cx = (first.X + second.X) / 2;
-        ui.Window.TouchMove(new Point(cx - 100, first.Y), id: 1);
-        ui.Window.TouchMove(new Point(cx + 100, first.Y), id: 2);
+        ui.Window.TouchMove(new Point(cx - 60, first.Y), id: 1);
+        ui.Window.TouchMove(new Point(cx + 60, first.Y), id: 2);
+        Assert.AreEqual(1f, scroll.ZoomFactor);
+        ui.Window.TouchMove(new Point(cx - 120, first.Y), id: 1);
+        ui.Window.TouchMove(new Point(cx + 120, first.Y), id: 2);
         ui.RunUntilIdle();
         Assert.AreEqual(2f, scroll.ZoomFactor, 0.001f);
         Assert.AreEqual(cx, scroll.ScrollOffset.X, 0.5f, "zoomed about the point between the fingers");
         Assert.AreEqual(first.Y, scroll.ScrollOffset.Y, 0.5f);
 
         // Both fingers move up together: the content pans with them.
-        ui.Window.TouchMove(new Point(cx - 100, first.Y - 30), id: 1);
-        ui.Window.TouchMove(new Point(cx + 100, first.Y - 30), id: 2);
+        ui.Window.TouchMove(new Point(cx - 120, first.Y - 30), id: 1);
+        ui.Window.TouchMove(new Point(cx + 120, first.Y - 30), id: 2);
         ui.RunUntilIdle();
         Assert.AreEqual(2f, scroll.ZoomFactor, 0.001f);
         Assert.AreEqual(first.Y + 30, scroll.ScrollOffset.Y, 0.5f);
 
         // One finger lifts: the pinch is over, and the other one lifting later clicks nothing and pans nothing.
         Point offset = scroll.ScrollOffset;
-        ui.Window.TouchUp(new Point(cx + 100, first.Y - 30), id: 2);
-        ui.Window.TouchMove(new Point(cx - 100, first.Y - 60), id: 1);
-        ui.Window.TouchUp(new Point(cx - 100, first.Y - 60), id: 1);
+        ui.Window.TouchUp(new Point(cx + 120, first.Y - 30), id: 2);
+        ui.Window.TouchMove(new Point(cx - 120, first.Y - 60), id: 1);
+        ui.Window.TouchUp(new Point(cx - 120, first.Y - 60), id: 1);
         ui.RunUntilIdle();
         Assert.AreEqual(offset, scroll.ScrollOffset);
         Assert.AreEqual(0, clicks);
@@ -83,9 +87,12 @@ public sealed class PinchTests
         ui.Window.TouchDown(new Point(100, 100), id: 1);
         ui.Window.TouchDown(new Point(200, 100), id: 2);
         ui.Window.TouchDown(new Point(150, 150), id: 3); // A third finger belongs to the pinch and changes nothing.
-        ui.Window.TouchMove(new Point(50, 100), id: 1);
+        ui.Window.TouchMove(new Point(90, 100), id: 1);
+        Assert.IsEmpty(phases, "fingers whose spread changed by less than the slop are not a pinch yet");
+        ui.Window.TouchMove(new Point(80, 100), id: 1); // 120 apart: it starts.
+        ui.Window.TouchMove(new Point(20, 100), id: 1); // 180 apart.
         ui.Window.TouchMove(new Point(140, 150), id: 3);
-        ui.Window.TouchCancel(new Point(50, 100), id: 1);
+        ui.Window.TouchCancel(new Point(20, 100), id: 1);
         ui.RunUntilIdle();
 
         CollectionAssert.AreEqual(new[] { PinchPhase.Started, PinchPhase.Changed, PinchPhase.Cancelled }, phases);

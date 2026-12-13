@@ -98,8 +98,8 @@ public static partial class InputModifiers
     }
 
     /// <summary>
-    /// Calls a handler through a pinch over the node: two fingers on a touch screen, from the moment the second lands
-    /// until one lifts, or a trackpad's pinch where the system reports one (macOS, iPadOS, Linux on Wayland).
+    /// Calls a handler through a pinch over the node: two fingers on a touch screen, from the moment they have moved
+    /// enough to be a pinch until one lifts, or a trackpad's pinch where the system reports one (macOS, iPadOS, Linux on Wayland).
     /// The nearest node around both fingers that takes pinches (this modifier, a scroll view that zooms, a semantic
     /// zoom) takes the whole pinch: the first finger's press, long press and panning end without a click, and no other
     /// node sees the fingers until they lift. Disabled nodes take none.

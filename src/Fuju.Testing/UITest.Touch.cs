@@ -70,24 +70,33 @@ public sealed partial class UITest
 
     /// <summary>
     /// Pinches over a node with two fingers: they land on either side of its centre, <paramref name="spread"/> logical
-    /// pixels apart along the horizontal, move in <paramref name="steps"/> steps one frame apart until they are
-    /// <paramref name="scale"/> times as far apart (above 1 spreads them, a zoom in; below 1 brings them together, a zoom
-    /// out), and lift; then runs until idle.
+    /// pixels apart along the horizontal, move apart (or together) one frame later just far enough to be a pinch, move on
+    /// in <paramref name="steps"/> steps one frame apart until they are <paramref name="scale"/> times as far apart as
+    /// when the pinch started (above 1 spreads them, a zoom in; below 1 brings them together, a zoom out), and lift; then
+    /// runs until idle. The pinch's last scale is <paramref name="scale"/>.
     /// </summary>
     public void Pinch(Node node, float scale, float spread = 100, int steps = 8)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(scale);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(spread);
+        if (scale < 1)
+            ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(spread, 2 * PinchStartReach);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(steps);
         Point centre = ReachableCenter(node);
         float half = spread / 2;
         PointerWindow.TouchDown(new Point(centre.X - half, centre.Y), id: 1);
         PointerWindow.TouchDown(new Point(centre.X + half, centre.Y), id: 2);
         RunUntilIdle();
-        float reach = half;
+        // Just past the distance the fingers' spread must change by before they are a pinch, from where the scale counts.
+        float start = half + (scale >= 1 ? PinchStartReach : -PinchStartReach);
+        float reach = start;
+        AdvanceTime(_options.FrameInterval);
+        PointerWindow.TouchMove(new Point(centre.X - reach, centre.Y), id: 1);
+        PointerWindow.TouchMove(new Point(centre.X + reach, centre.Y), id: 2);
+        RunUntilIdle();
         for (int i = 1; i <= steps; i++)
         {
-            reach = half * (1 + ((scale - 1) * i / steps));
+            reach = start * (1 + ((scale - 1) * i / steps));
             AdvanceTime(_options.FrameInterval);
             PointerWindow.TouchMove(new Point(centre.X - reach, centre.Y), id: 1);
             PointerWindow.TouchMove(new Point(centre.X + reach, centre.Y), id: 2);
@@ -98,6 +107,10 @@ public sealed partial class UITest
         PointerWindow.TouchUp(new Point(centre.X + reach, centre.Y), id: 2);
         RunUntilIdle();
     }
+
+    // Source: the core's pinch slop, AOSP ScaleGestureDetector's mSpanSlop (twice the 8 dp touch slop), split between the
+    // two fingers, and half a pixel more.
+    private const float PinchStartReach = 8.5f;
 
     // Source: SystemAppearance.LongPressMilliseconds, and the core's 500 ms where the platform reports none.
     private TimeSpan LongPressTime =>

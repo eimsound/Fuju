@@ -250,9 +250,12 @@ finger's pull past an edge shows the content beyond it, where the platform shows
   stays at the edge: the pull only moves or stretches what is painted and hit. Tests:
   `tests/Fuju.Tests/Layout/TouchScrollTests.cs`.
 - **Pinch** (`src/Fuju/Input/Pinch.cs`, installed by the first `.OnPinch` or zooming scroll view). A second finger
-  that lands while the first is down makes a pinch for the nearest node around both that takes one (`.OnPinch`, a
-  `ScrollViewNode` whose zoom is enabled, which zooms about the point between the fingers and pans as it moves); the
-  first finger's press, long press and pan end, and no other node sees the fingers until they lift. A trackpad's
+  that lands while the first is down belongs, with the first, to the nearest node around both that takes a pinch
+  (`.OnPinch`, a `ScrollViewNode` whose zoom is enabled, which zooms about the point between the fingers and pans as it
+  moves): the first finger's press, long press and pan end, and no other node sees the fingers until they lift. The
+  pinch starts, its scale counting from there, once the distance between the fingers has changed by more than twice
+  the touch slop (Android's `ScaleGestureDetector`; UIKit gives no figure); Android's least span for a pinch, 27 mm, is
+  not applied. A trackpad's
   pinch, as the platform reports it (`IWindowEvents.OnPinch`), goes to the nearest taker under the pointer. Tests:
   `tests/Fuju.Tests/Input/PinchTests.cs`.
 - **Keys.** The focused scroller, and one an unhandled key bubbles to, handles the arrows (`LineStep`), Page Up/Down and

@@ -278,7 +278,7 @@ Where a pinch is.
 - `Cancelled = 3`: The system took the fingers away (they became a system gesture): undo what the pinch did, if anything.
 - `Changed = 1`: The fingers moved.
 - `Ended = 2`: A finger lifted, or the trackpad's pinch ended: the last `PinchEventArgs.Scale` stands.
-- `Started = 0`: The second finger landed, or a trackpad's pinch began: `PinchEventArgs.Scale` is 1.
+- `Started = 0`: Two fingers moved enough to be a pinch, or a trackpad's pinch began: `PinchEventArgs.Scale` is 1.
 
 
 ## PointerEventArgs

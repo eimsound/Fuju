@@ -5,7 +5,9 @@ namespace Fuju.Input;
 /// <summary>Where a pinch is.</summary>
 public enum PinchPhase : byte
 {
-    /// <summary>The second finger landed, or a trackpad's pinch began: <see cref="PinchEventArgs.Scale"/> is 1.</summary>
+    /// <summary>
+    /// Two fingers moved enough to be a pinch, or a trackpad's pinch began: <see cref="PinchEventArgs.Scale"/> is 1.
+    /// </summary>
     Started,
 
     /// <summary>The fingers moved.</summary>
@@ -152,10 +154,11 @@ internal static class PinchTargets
 internal sealed class PinchRecognizer : PinchRouting
 {
     /// <summary>
-    /// The least distance, in logical pixels, between two fingers that can start a pinch. Ours: below it the ratio of
-    /// distances jumps with every pixel a finger moves.
+    /// How far, in logical pixels, the distance between two fingers must change before they are a pinch. Source: AOSP
+    /// ScaleGestureDetector, <c>mSpanSlop</c>, twice the touch slop; UIKit's pinch begins "when the user moves the two
+    /// fingers enough to create a pinch gesture", without saying how far.
     /// </summary>
-    internal const float MinSpread = 8;
+    internal const float SpanSlop = 2 * TouchScroll.TouchSlop;
 
     public static void Install() => Installed ??= new PinchRecognizer();
 
@@ -229,6 +232,7 @@ internal sealed class PinchRecognizer : PinchRouting
         private Point _second;
         private float _startSpread;
         private float _scale;
+        private bool _started; // The fingers have moved enough to be a pinch: Started was raised.
 
         // A finger of an ended pinch that is still down: its moves and its lift belong to nothing.
         private bool _hasLeftover;
@@ -274,21 +278,21 @@ internal sealed class PinchRecognizer : PinchRouting
             }
 
             Node? secondHit = host.HitTest(position);
-            float spread = Distance(_first, position);
-            if (spread < MinSpread || FindTarget(_firstHit, secondHit) is not { } target)
+            if (FindTarget(_firstHit, secondHit) is not { } target)
                 return false;
 
             _target = target;
             _secondId = id;
             _second = position;
-            _startSpread = spread;
+            _startSpread = Distance(_first, position);
             _scale = 1;
+            _started = false;
 
-            // The first finger's press, long press and pan end: the two fingers are a pinch now.
+            // The first finger's press, long press and pan end: the two fingers are the pinch's, which starts once they
+            // have moved enough.
             host.CancelPress();
             ContextRouting.Installed?.CancelHold(host);
             TouchScrollRouting.Installed?.CancelTouch(host);
-            PinchTargets.Raise(target, PinchPhase.Started, 1, Centre(_first, _second));
             return true;
         }
 
@@ -314,7 +318,18 @@ internal sealed class PinchRecognizer : PinchRouting
                 return true;
             }
 
-            _scale = Distance(_first, _second) / _startSpread;
+            float spread = Distance(_first, _second);
+            if (!_started)
+            {
+                if (MathF.Abs(spread - _startSpread) <= SpanSlop || spread <= 0)
+                    return true;
+                _started = true; // The scale counts from here, as UIKit's and Android's do.
+                _startSpread = spread;
+                PinchTargets.Raise(_target, PinchPhase.Started, 1, Centre(_first, _second));
+                return true;
+            }
+
+            _scale = spread / _startSpread;
             PinchTargets.Raise(_target, PinchPhase.Changed, _scale, Centre(_first, _second));
             return true;
         }
@@ -352,7 +367,7 @@ internal sealed class PinchRecognizer : PinchRouting
             _leftoverId = liftedId == _firstId ? _secondId : _firstId;
             _target = null;
             ClearFirst();
-            if (target.IsMounted)
+            if (_started && target.IsMounted)
                 PinchTargets.Raise(target, cancelled ? PinchPhase.Cancelled : PinchPhase.Ended, _scale, centre);
         }
 
