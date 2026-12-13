@@ -4,6 +4,8 @@ Generated from Fuju.Testing by `tools/docs/ApiReference.cs`; do not edit. [All n
 
 | Type | Summary |
 |---|---|
+| [`AllocationMeasurement`](#allocationmeasurement) | The bytes measured steps allocated on their thread; see `Allocations.Measure`. |
+| [`Allocations`](#allocations) | Measures the managed bytes code allocates on the calling thread, for a test that checks that a steady frame, an event or a call allocates nothing once warm: `Allocations.AssertNone(16, i => ui.AdvanceTime(frame))`. |
 | [`Expectation`](#expectation) | What a test expects of one node: the node with a test identifier (`UITest.Expect`), a node found (`UITest.Expect`) or the text node with a text (`UITest.ExpectText`), in the whole window or within a container (`ui.Within("card").ExpectText("Draft").IsVisible()`): `ui.Expect("welcome").HasText("Welcome, Ada")`, `ui.Expect("agree").IsChecked()`, `ui.Expect("error").IsAbsent()`, `ui.ExpectText("No results").IsAbsent()`. Each member checks once, now, and throws a `Testing.UITestException` that says what was expected, what the node has instead, where the node is and what the window holds. Members return the expectation, so several chain: `ui.Expect("sign-in").IsVisible().IsEnabled().HasText("Sign in")`. |
 | [`Image`](#image) | Pixels captured from a renderer or read from a file: RGBA, 8 bits per channel, rows top to bottom, with premultiplied alpha, as `IRenderer.RenderToPixels` returns them. |
 | [`ImageComparison`](#imagecomparison) | Compares images pixel by pixel with a tolerance per channel, and against reference images stored as PNG files. |
@@ -32,6 +34,41 @@ Generated from Fuju.Testing by `tools/docs/ApiReference.cs`; do not edit. [All n
 | [`TextureContents`](#texturecontents) | A texture's size, format and contents: rows top to bottom, tightly packed. |
 | [`UITest`](#uitest) | One window of a Fuju application under test, on a `Testing.TestPlatform`: no operating system window opens. Mount a component (`UITest.Mount`), a window description (`UITest.Mount`) or run a whole application (`UITest.Run`); then act as a user would (`UITest.Click`, `UITest.Type`, `UITest.Press`), say what the window should then show (`UITest.Expect`), control time and asynchronous work, change the environment, and capture what is drawn. |
 | [`UITestException`](#uitestexception) | A failed expectation of Fuju.Testing: a node that was not found, a click on a node that something else covers, a capture that differs from its reference image, work that never finished. Test frameworks report it as a failed test like any other exception. |
+
+## AllocationMeasurement
+
+`sealed class AllocationMeasurement`
+
+The bytes measured steps allocated on their thread; see `Allocations.Measure`.
+
+**Constructors**
+
+None that is public or protected.
+
+**Properties**
+
+- `ReadOnlySpan<long> BytesPerStep { get; }`: The bytes each measured step allocated, by the step's index.
+- `bool Interrupted { get; }`: Whether a garbage collection may have run during the measured steps, so that `AllocationMeasurement.Bytes` may include bytes nothing allocated: the steps or other threads allocated more than 64 MB.
+- `int Steps { get; }`: The number of steps measured.
+- `long Bytes { get; }`: The bytes all measured steps allocated.
+- `long WarmUpBytes { get; }`: The bytes the warm-up allocated: what the first calls cost, buffers grown and caches filled.
+
+**Methods**
+
+- `override string ToString()`: The bytes and each step that allocated: "48 bytes in 2 of 16 steps (step 3: 24, step 11: 24)".
+
+
+## Allocations
+
+`static class Allocations`
+
+Measures the managed bytes code allocates on the calling thread, for a test that checks that a steady frame, an event or a call allocates nothing once warm: `Allocations.AssertNone(16, i => ui.AdvanceTime(frame))`.
+
+**Methods**
+
+- `static AllocationMeasurement Measure(int steps, Action<int> step)`: Warms up and measures the bytes the steps allocate on the calling thread.
+- `static void AssertNone(int steps, Action<int> step, string? what = null)`: Warms up, measures, and throws if a measured step allocated anything.
+
 
 ## Expectation
 
