@@ -1,7 +1,8 @@
 # Text
 
 This file covers how Fuju turns a string into glyphs on the screen and how text is edited: the contract each
-platform's text system implements, paragraph layout and wrapping in the core, rich text and links, selection, text effects, the
+platform's text system implements, paragraph layout and wrapping in the core, font features, variable axes and letter
+spacing, rich text and links, selection, text effects, the
 text editor and its document, the Unicode algorithms, the glyph rasteriser and the text stack of each system. It is part of the architecture document; the principles, the coding rules and the map of
 sections are in [`../architecture.md`](../architecture.md). The user's view is in
 [`../guide/text.md`](../guide/text.md) and [`../guide/controls/text-input.md`](../guide/controls/text-input.md).
@@ -23,7 +24,9 @@ UI thread.
   carry zero. Every implementation makes id 0 the regular interface font, so `default(FontId)` is usable
   (`CoreTextSystem`, `DirectWriteTextSystem` and `LinuxTextSystem` say so in their remarks; the interface does not).
   A family list (`FontFamily`) is resolved outside the interface, name by name, by `FontFallback`
-  (`src/Fuju/Theming/FontFallback.cs`).
+  (`src/Fuju/Theming/FontFallback.cs`). The generic names `sans-serif`, `serif` and `monospace` stand for the system's
+  family of each kind; a description's variable axes and optical sizing (`FontDescriptor.Variations`, `OpticalSizing`)
+  are part of the face it resolves to (see "Font features, variable axes and letter spacing").
 - **`AddFont(ReadOnlySpan<byte>)`** makes the faces of an application's font file (`.otf`, `.ttf`, `.ttc`, `.otc`,
   whole, in memory) available to `ResolveFont` for this process only. The core calls it for each font the application
   loads (`FontFamily.FromBytes` and the other factories), with data it has checked with `FontFaceInfo.Read`. Each
@@ -37,7 +40,8 @@ UI thread.
   one bidirectional level (`ShapingRun.Start`, `Length`, `Font`, `Size`, `BidiLevel`; odd is right to left), and the
   text's language (`ShapingRun.Language`, a BCP 47 tag in canonical case from the nearest `.Language(...)` or the
   window's `Window.Language`, or null for the user's own language), which decides which face Han ideographs fall back
-  to and the shaper's localised forms. The rules an implementation must keep:
+  to and the shaper's localised forms; and the OpenType features to shape with (`ShapingRun.Features`, null for the
+  font's defaults), for every face of the run, fallback faces included. The rules an implementation must keep:
   - Shape only `[Start, Start + Length)`. The rest of the paragraph is context a shaper may use (Arabic joining
     across a change of style) and must not produce glyphs for.
   - The level is final: shape in that direction and never re-run the bidirectional algorithm.
@@ -90,7 +94,8 @@ nodes use (justification's internals, inline objects, padding, effects) stays in
   takes the first strong character (rules P2 and P3) and falls back to the node's direction; `Inherit` takes the
   node's direction; `LeftToRight` and `RightToLeft` force it. A left-to-right paragraph with no right-to-left
   letters, Arabic digits or bidi controls skips the resolver (`ParagraphLayout.NeedsBidi`).
-- **Runs.** A paragraph is cut into runs of one font, one size and one level, which go to `ShapeRun`. A run longer
+- **Runs.** A paragraph is cut into runs of one font, one size, one feature set, one letter spacing and one level,
+  which go to `ShapeRun`. A run longer
   than `ParagraphLayout.MaxItemLength` (1,024 code units) is cut at a space, else at a cluster start: shaping cost
   grows faster than the length on some systems, and Core Text declines to typeset some runs of about ten thousand
   characters.
@@ -181,6 +186,99 @@ nodes use (justification's internals, inline objects, padding, effects) stays in
 - Tests: `tests/Fuju.Tests/Typography/TextLayoutTests.cs`, `TextLayoutEditTests.cs` and `JustifyTests.cs` (on a fake
   text system). On Core Text and DirectWrite, `ParagraphLayoutTests` (`tests/Fuju.Apple.Tests/Typography/`,
   `tests/Fuju.Windows.Tests/Editing/`) checks that the system shapes a run at its level whatever its text.
+
+## Font features, variable axes and letter spacing
+
+Text can ask a font for its OpenType features (`FontFeatures`, `src/Fuju/Typography/FontFeatures.cs`), set a variable
+font's axes (`FontVariations`, `FontVariations.cs`), choose whether the optical size follows the size
+(`OpticalSizing`), and space its characters (`.LetterSpacing(em)`). The model was chosen against CSS, DirectWrite and
+Core Text:
+
+| | CSS | DirectWrite | Core Text | Fuju |
+|---|---|---|---|---|
+| Features | `font-feature-settings` (one inherited list, replaced whole) and the `font-variant-*` properties (each inherited on its own) | `IDWriteTypography`, a list per range of a layout | `kCTFontFeatureSettingsAttribute`, part of the font | `FontFeatures` per run (`ShapingRun.Features`), merged per tag down the tree |
+| Variable axes | `font-variation-settings` (one list, replaced whole) | values on the face (`IDWriteFontResource::CreateFontFace`) and the format (`IDWriteTextFormat3::SetFontAxisValues`) | `kCTFontVariationAttribute`, part of the font | `FontVariations` in the face's description (`FontDescriptor.Variations`), merged per axis |
+| Optical size | `font-optical-sizing: auto` by default: `opsz` is the size in CSS pixels | off unless the format asks (`SetAutomaticFontAxes`) | automatic by default: `opsz` is the size in points | `OpticalSizing.Auto` by default: `opsz` is the size in logical pixels |
+| Spacing | `letter-spacing`, after each typographic character unit; optional ligatures off when it is not zero | `IDWriteTextLayout1::SetCharacterSpacing` | `kCTKernAttributeName`, `kCTTrackingAttributeName` | in the core, after shaping, the same on every system |
+| Kerning | `font-kerning` | the `kern` feature | the `kern` feature, and `kCTKernAttributeName` 0 to turn it off | the `kern` feature |
+| Generic families | `serif`, `sans-serif`, `monospace`, `system-ui` and others | none | the system designs (`NSFontDescriptorSystemDesign…`) | `sans-serif`, `serif` and `monospace` (`FontFamily.SansSerif`, `Serif`, `Monospace`), part of `ResolveFont`'s contract |
+
+The conclusions, and where each lives:
+
+- **Features belong to the run, not the face.** A feature chooses which glyphs of a face are used, never what a glyph
+  looks like, so a face shaped with `tnum` or `ss01` is the same face: its glyphs share one `FontId` and one glyph atlas
+  entry per glyph, size and subpixel position. `ShapingRun.Features` carries them to `ShapeRun`; the core cuts runs
+  where they change (`TextLayoutParams.DefaultFeatures`, `StyleSpan`). Core Text, whose fonts carry their features,
+  keeps one sized font per feature set behind the same id.
+- **Axes belong to the face.** An axis changes outlines and metrics, so a description with axes
+  (`FontDescriptor.Variations`) resolves to a face of its own, with its own id, as a weight does. Each text system
+  applies the axes the face has, clamped to their ranges; `wght` wins over the weight, `ital` and `slnt` over the slant,
+  `opsz` over automatic optical sizing.
+- **Optical size follows the size by default**, as in CSS and Core Text: a face with an `opsz` axis that the text
+  does not set takes the size in logical pixels (CSS's pixels; a logical pixel counts as a point). DirectWrite does not
+  do this by itself, and is made to. `OpticalSizing.None` keeps the face's own value, which a type ramp built on a
+  font's named optical sizes needs: `FluentTextStyles` names Segoe UI Variable's Small, Text and Display instances, as
+  WinUI does, and sets `None` on Windows so that the named instance stays (`FluentTextStyles.NamedOpticalSize`);
+  elsewhere those names fall back to the interface font, whose optical size follows the size as the system's own text
+  does. A face whose optical size follows the size is not the same face as one whose optical size does not
+  (`FontDescriptor.OpticalSizing`).
+- **Letter spacing is the core's**, so it is the same on every system and the caret, hit testing and selection see it:
+  after shaping, each character's advance grows by the spacing, a character being a grapheme cluster or a cluster the
+  shaper made (a ligature counts once). The space goes after the character in its direction: on its right in a
+  left-to-right run, on its left in a right-to-left one. As CSS asks, spacing that is not zero turns off the optional
+  ligatures (`liga`, `clig`, `dlig`, `hlig`) unless the text sets them itself (`FontFeatures.WithoutOptionalLigatures`).
+  The value is in ems, resolved to logical pixels at the text's size.
+- **Kerning is a feature** (`FontFeatures.NoKerning`), as in DirectWrite and HarfRust; Core Text also needs a kern
+  attribute of zero, which `FontTable` adds when the run's features turn `kern` off.
+- **Inheritance is per tag.** `.FontFeatures(...)` and `.FontVariations(...)` on a node add to what its ancestors set:
+  the sets merge per feature or axis, the nearest setting winning (`TextInheritance.AddFeatures`, `AddVariations`), so
+  a container's `tnum` and a span's `ss01` both apply. This follows CSS's `font-variant-*` properties rather than
+  `font-feature-settings`, whose list a child replaces whole. The named sets set both members of an opposite pair
+  (`TabularFigures` is `tnum` on and `pnum` off) so that a nearer one replaces a farther one. A `TextStyle` carries
+  features, axes, letter spacing and optical sizing like the other properties it sets. Sets are immutable and sorted
+  by tag; each keeps its last merge, so text that resolves the same settings again allocates nothing.
+- **Generic families.** `sans-serif`, `serif` and `monospace` stand for the system's own family of each kind, at the
+  weight and slant asked for (`ITextSystem.ResolveFont`): on Core Text the interface font and its serif and monospaced
+  designs (San Francisco, New York, SF Mono); on DirectWrite the interface font and the first installed of Times New
+  Roman and Georgia, or of Cascadia Mono, Consolas and Courier New; on Linux fontconfig's configuration of the names;
+  on Android the families and aliases of the system's font configuration; on the web the first bundled font of the
+  kind. A system without one resolves the name as an unknown family, to the interface font. A family list can end with
+  one, as in CSS: `new FontFamily("JetBrains Mono", "monospace")`.
+- **Not in the model.** Width is the `wdth` axis, with no property of its own. Small capitals, superscripts and
+  fractions come from the font's `smcp`, `sups` and `frac`; a font without them shows ordinary glyphs, nothing is
+  synthesised (CSS's `font-synthesis`). CJK punctuation is compressed by the font's `chws`, `halt` or `palt`, not by
+  an algorithm of the core (CSS's `text-spacing-trim`).
+
+Per system:
+
+- **HarfRust** (Linux, Android, the web) passes the features to `hr_shape` for every face of a run, the fallback faces
+  included, from a stack buffer. A face's axes are set when its HarfRust font is made (`HarfRustTextSystem.EntryFor`);
+  a face whose optical size follows the size keeps a font per size, up to eight, the oldest replaced, and shapes and
+  draws each size with its own. On the web, text no bundled font covers is drawn by the browser
+  (`BrowserFallbackGlyphs`) without the features or axes.
+- **Core Text** puts the features on the sized font's descriptor (`FontTable.GetSized`, keyed by size, language and
+  features) and the axes and optical sizing on the face's. Core Text gives the faces it falls back to none of a font's
+  feature settings, and a cascade list does not reach the interface font's own fallback, so when a run falls back,
+  `CoreTextSystem.Refont` names each fallback range's face with the features and sets the text again. The interface
+  font's Chinese face (PingFang's UI variant) ignores `halt` and `palt`.
+- **DirectWrite** sets one `IDWriteTypography` per feature set on the layout (`DirectWriteTextSystem.Typography`,
+  cached), which reaches every face of it, fallback ones included; tags are written with their first character in the
+  low byte. Axes make a face from the font's resource at the matched face's values with the description's over them,
+  and the text format sets them too so the layout selects that face. When the optical size follows the size, the face
+  keeps a format per optical size, the size rounded to a half pixel and kept within the axis, up to eight; each size's
+  face comes back from the layout as a run face with an id of its own. Without `IDWriteTextFormat3` (before Windows 10
+  1709) the format sets no axes.
+- **`Fuju.Testing`'s text system** records each run (`TestTextSystem.Runs`, features included) and each description it
+  resolves (`TestTextSystem.Descriptors`), so tests check what reaches the text system rather than glyphs.
+- **Native text fields** get the editor's features and letter spacing in `NativeTextFieldState`; a field that cannot
+  set them shows the font's defaults.
+
+Tests: `tests/Fuju.Tests/Typography/FontFeatureTests.cs` (sets, inheritance, spacing, what reaches the text system);
+on each real text system, `AppFontChecks` (`tests/Shared/TestFonts/`) shapes a test font built with a `liga`
+ligature, an `ss01` alternate, `kern`, and a custom and an `opsz` axis (`TestFontBuilder.TypographyFace`), and checks
+that the generic families name faces of their kind (`FeaturesChooseTheFontsGlyphs`, `AxesAndTheOpticalSizeVaryTheFace`,
+`GenericFamiliesNameFacesOfTheirKind`, run by each platform's `AppFontTests`). The Fluent controls' tabular figures are
+guarded once, on the number box (`NumberBoxTests.ItsNumberIsShapedWithTabularFigures`).
 
 ## Rich text and links
 
@@ -603,7 +701,8 @@ wrapping it in a public class of its own (`LinuxTextSystem`, `AndroidTextSystem`
   browser.
 - **Metrics** come from the `hhea`, `OS/2` and `post` tables; a variable face's metric variations (`MVAR`) are applied
   at its instance (`MetricVariations.cs`). Variable faces are set on their `wght` axis, and on `ital` or `slnt` when
-  no italic face exists.
+  no italic face exists; a description's axes and an optical size that follows the size are set over these (see
+  "Font features, variable axes and letter spacing").
 - **Synthetic styles** (`GlyphRendering.cs`), only when the system has no real face: bold by drawing the outline a
   second time 1/24 em to the right, with the advance grown as much; italic as a 12° slant. Where fontconfig's
   configuration fakes a weight or slant, the face's real style is recovered.
