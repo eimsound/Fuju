@@ -32,6 +32,26 @@ public sealed class TextLayoutTests
         Assert.AreEqual(metrics.GetHashCode(), copy.GetHashCode());
     }
 
+    [TestMethod]
+    public void ALayoutsOutlineIsItsGlyphsWhereItDrawsThem()
+    {
+        TextLayout layout = Lay("Ab c");
+        var path = new PathBuilder();
+        Assert.IsTrue(layout.AppendOutline(path, new Point(100, 50)), "every glyph has an outline");
+        VectorPath outline = path.ToPath();
+
+        // The test text system's boxes, 7 wide and 11.2 tall at 14 px, standing on the first baseline; the space has none.
+        Rect bounds = outline.Bounds;
+        Assert.AreEqual(100, bounds.X, 0.001f);
+        Assert.AreEqual(50 + layout.Paragraph(0).Lines[0].Baseline - (14 * 0.8f), bounds.Y, 0.001f);
+        Assert.AreEqual(4 * 7, bounds.Width, 0.001f);
+        Assert.AreEqual(14 * 0.8f, bounds.Height, 0.001f);
+        int contours = 0;
+        foreach (byte command in outline.Commands)
+            contours += command == (byte)Fuju.Typography.Rasterization.OutlineVerb.MoveTo ? 1 : 0;
+        Assert.AreEqual(3, contours, "one per letter");
+    }
+
     private static TextLayout Lay(string text, float width = float.PositiveInfinity, TextWrapping wrapping = TextWrapping.NoWrap,
         int maxLines = 0, bool rightToLeft = false, TextDirection direction = TextDirection.Auto, TextAlignment alignment = TextAlignment.Start)
     {

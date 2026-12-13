@@ -1,3 +1,4 @@
+using System.Numerics;
 using Fuju.Graphics;
 using Fuju.Platform;
 
@@ -31,6 +32,59 @@ public sealed partial class TextLayout
         if (!TryParagraphRange(ref start, ref end, out int first, out int last))
             return;
         PaintText(context, origin, color, start, end, first, last + 1, originY);
+    }
+
+    /// <summary>
+    /// Appends the outline of every glyph of the layout to a path, where <see cref="Paint"/> draws it: the text as a
+    /// shape, to stroke, fill with a gradient, clip with or animate as one.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Each glyph's outline is the text system's (<see cref="ITextSystem.AppendGlyphOutline"/>) at its run's size, from the
+    /// text system the layout was last laid out with, in logical pixels with <paramref name="origin"/> at the layout's
+    /// origin; contours are closed and fill with the non-zero rule, as glyphs do. Glyphs without an outline (colour
+    /// glyphs such as emoji) are left out. With lazy shaping, every paragraph is shaped.
+    /// </para>
+    /// <para>
+    /// For an outline glyph by glyph (a glyph moved, turned or scaled by an animation), walk the layout's lines and runs
+    /// (<see cref="Paragraph"/>, <see cref="ParagraphLayout.RunsOf"/>, <see cref="ParagraphLayout.GlyphsOf"/>) and append
+    /// each glyph through <see cref="ITextSystem.AppendGlyphOutline"/> with a transform of its own.
+    /// </para>
+    /// </remarks>
+    /// <param name="path">The path the outlines are appended to.</param>
+    /// <param name="origin">Where the layout's origin falls in the path's coordinates.</param>
+    /// <returns>Whether every glyph had an outline: <see langword="false"/> when some were left out.</returns>
+    /// <exception cref="InvalidOperationException">The text has not been laid out.</exception>
+    public bool AppendOutline(PathBuilder path, Point origin)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ITextSystem text = _textSystem ?? throw new InvalidOperationException("The text has not been laid out.");
+        int start = 0, end = int.MaxValue;
+        if (!TryParagraphRange(ref start, ref end, out int first, out int last))
+            return true;
+        bool all = true;
+        LineWalk walk = new(this, origin, 0, first, last + 1, readText: false);
+        while (walk.Next())
+        {
+            ParagraphLayout paragraph = walk.Paragraph;
+            ReadOnlySpan<VisualRun> runs = paragraph.RunsOf(walk.Line);
+            for (int r = 0; r < runs.Length; r++)
+            {
+                ref readonly VisualRun run = ref runs[r];
+                if (run.IsTab || run.IsObject)
+                    continue;
+                ReadOnlySpan<ShapedGlyph> glyphs = paragraph.GlyphsOf(run);
+                float x = walk.Left + run.X;
+                for (int g = 0; g < glyphs.Length; g++)
+                {
+                    ref readonly ShapedGlyph glyph = ref glyphs[g];
+                    all &= text.AppendGlyphOutline(glyph.Font, glyph.Glyph, run.Size, path,
+                        Matrix3x2.CreateTranslation(x + glyph.X, walk.Baseline + glyph.Y));
+                }
+            }
+        }
+
+        return all;
     }
 
     /// <summary>
