@@ -11,11 +11,18 @@ namespace Fuju.Apple.Typography;
 /// <remarks>
 /// <para>
 /// A face is identified by its PostScript name together with its variation-axis values, excluding the
-/// optical-size axis (<c>opsz</c>). Core Text sets <c>opsz</c> from the point size automatically, so
-/// two sizes of the system font are the same face while its weights (<c>wght</c>) are not. Whenever a
-/// face is needed at a size it is recreated from the stored font with
-/// <c>CTFontCreateCopyWithAttributes</c>, which derives size-dependent properties (optical size,
-/// tracking) exactly as Core Text does for the font it shaped with.
+/// optical-size axis (<c>opsz</c>), and by how its optical size is set. Core Text sets <c>opsz</c> from the point
+/// size automatically, so two sizes of the system font are the same face while its weights (<c>wght</c>) are not;
+/// a face whose description turns optical sizing off, or sets <c>opsz</c> itself, is a face of its own. Whenever a
+/// face is needed at a size it is recreated from the stored font with <c>CTFontCreateCopyWithAttributes</c>, which
+/// derives size-dependent properties (optical size, tracking) exactly as Core Text does for the font it shaped with;
+/// optical sizing off is <c>kCTFontOpticalSizeAttribute</c> <c>none</c> there.
+/// </para>
+/// <para>
+/// A run's features go on the sized font (<c>kCTFontFeatureSettingsAttribute</c>) and, since Core Text does not pass a
+/// font's settings to the faces it falls back to, on each face of an explicit cascade list made from the default one
+/// for the run's language. <c>kern</c> off is <c>kCTKernAttributeName</c> 0 on the text as well: Core Text keeps
+/// kerning whatever the setting.
 /// </para>
 /// <para>
 /// Ownership: every stored pointer is a +1 reference owned by this table and released in
@@ -32,6 +39,15 @@ internal sealed unsafe class FontTable : IDisposable
 
     /// <summary>The variation-axis tag <c>'wght'</c>.</summary>
     private const int WeightAxisTag = ('w' << 24) | ('g' << 16) | ('h' << 8) | 't';
+
+    /// <summary>The feature tag <c>'kern'</c>.</summary>
+    private const uint KernFeatureTag = ('k' << 24) | ('e' << 16) | ('r' << 8) | 'n';
+
+    /// <summary>A face's optical size when it follows the size, as Core Text sets it by default.</summary>
+    private const float FollowsSize = float.NaN;
+
+    /// <summary>A face's optical size when optical sizing is off: the axis's default.</summary>
+    private const float OpticalSizingOff = 0;
 
     /// <summary>Upper bound on cached sized fonts and on remembered run fonts before a flush.</summary>
     private const int CacheLimit = 256;
@@ -147,7 +163,7 @@ internal sealed unsafe class FontTable : IDisposable
             void* font = CreateFont(normalized);
             try
             {
-                id = Register(font);
+                id = Register(font, OpticalSizeOf(normalized));
             }
             finally
             {
@@ -169,7 +185,14 @@ internal sealed unsafe class FontTable : IDisposable
     internal static FontDescriptor Normalize(in FontDescriptor descriptor) => new(
         string.IsNullOrEmpty(descriptor.Family) ? null : descriptor.Family,
         descriptor.Weight <= 0 ? 400 : Math.Min(descriptor.Weight, 1000),
-        descriptor.Italic);
+        descriptor.Italic,
+        descriptor.Variations,
+        descriptor.OpticalSizing);
+
+    /// <summary>How a description sets its face's optical size: its own <c>opsz</c>, off, or following the size.</summary>
+    private static float OpticalSizeOf(in FontDescriptor descriptor) =>
+        descriptor.Variations?.ValueOf(OpticalSizeAxisTag) is float set ? set
+        : descriptor.OpticalSizing == OpticalSizing.None ? OpticalSizingOff : FollowsSize;
 
     /// <summary>Whether a face draws colour glyphs (for example Apple Color Emoji).</summary>
     public bool IsColor(FontId id) => FaceAt(id).IsColor;
@@ -180,33 +203,171 @@ internal sealed unsafe class FontTable : IDisposable
     /// <summary>
     /// Returns the face at a given size, with a cached attribute dictionary for attributed strings that also carries a
     /// language (<c>kCTLanguageAttributeName</c>, which decides the fallback cascade for Han ideographs among other
-    /// things) when one is given. The references are borrowed: they stay valid until the next call that may flush the cache.
+    /// things) when one is given, and with a run's features (see the remarks on the class). The references are borrowed:
+    /// they stay valid until the next call that may flush the cache.
     /// </summary>
-    public SizedFont GetSized(FontId id, float size, string? language = null)
+    public SizedFont GetSized(FontId id, float size, string? language = null, FontFeatures? features = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        var key = new SizedKey(id.Value, size, language);
+        var key = new SizedKey(id.Value, size, language, features);
         if (_sized.TryGetValue(key, out SizedFont sized))
         {
             return sized;
         }
 
-        void* baseFont = FaceAt(id).Font;
+        ref Face face = ref FaceAt(id);
         if (_sized.Count >= CacheLimit)
         {
             FlushSized();
         }
 
-        void* font = CoreText.CTFontCreateCopyWithAttributes(baseFont, size, null, null);
+        void* descriptor = CreateSizedDescriptor(face, language, features);
+        void* font = CoreText.CTFontCreateCopyWithAttributes(face.Font, size, null, descriptor);
+        CF.Release(descriptor);
+
         void* tag = language is null ? null : CF.CreateString(language);
-        void** keys = stackalloc void*[2] { DataSymbols.kCTFontAttributeName, language is null ? null : DataSymbols.kCTLanguageAttributeName };
-        void** values = stackalloc void*[2] { font, tag };
+        float zero = 0;
+        void* noKerning = features?.ValueOf(KernFeatureTag) == 0 ? CF.CFNumberCreate(null, CF.kCFNumberFloat32Type, &zero) : null;
+        void** keys = stackalloc void*[3];
+        void** values = stackalloc void*[3];
+        int count = 0;
+        keys[count] = DataSymbols.kCTFontAttributeName;
+        values[count++] = font;
+        if (tag != null)
+        {
+            keys[count] = DataSymbols.kCTLanguageAttributeName;
+            values[count++] = tag;
+        }
+
+        if (noKerning != null)
+        {
+            keys[count] = DataSymbols.kCTKernAttributeName;
+            values[count++] = noKerning;
+        }
+
         void* attributes = CF.CFDictionaryCreate(
-            null, keys, values, language is null ? 1 : 2, DataSymbols.kCFTypeDictionaryKeyCallBacks, DataSymbols.kCFTypeDictionaryValueCallBacks);
+            null, keys, values, count, DataSymbols.kCFTypeDictionaryKeyCallBacks, DataSymbols.kCFTypeDictionaryValueCallBacks);
         CF.Release(tag);
+        CF.Release(noKerning);
         sized = new SizedFont(font, attributes);
         _sized.Add(key, sized);
         return sized;
+    }
+
+    /// <summary>
+    /// The attributes a face takes at a size beyond the size (+1), or null when it takes none: optical sizing off, and a
+    /// run's features on it and on the faces of its cascade.
+    /// </summary>
+    private static void* CreateSizedDescriptor(in Face face, string? language, FontFeatures? features)
+    {
+        bool off = face.OpticalSize == OpticalSizingOff && DataSymbols.kCTFontOpticalSizeAttribute != null;
+        if (!off && features is null)
+        {
+            return null;
+        }
+
+        void* none = off ? CF.CreateString("none") : null;
+        void* settings = features is null ? null : CreateFeatureSettings(features);
+        void* cascade = settings is null ? null : CreateFeatureCascade(face.Font, language, settings);
+        void** keys = stackalloc void*[3];
+        void** values = stackalloc void*[3];
+        int count = 0;
+        if (none != null)
+        {
+            keys[count] = DataSymbols.kCTFontOpticalSizeAttribute;
+            values[count++] = none;
+        }
+
+        if (settings != null)
+        {
+            keys[count] = DataSymbols.kCTFontFeatureSettingsAttribute;
+            values[count++] = settings;
+        }
+
+        if (cascade != null)
+        {
+            keys[count] = DataSymbols.kCTFontCascadeListAttribute;
+            values[count++] = cascade;
+        }
+
+        void* attributes = CF.CFDictionaryCreate(
+            null, keys, values, count, DataSymbols.kCFTypeDictionaryKeyCallBacks, DataSymbols.kCFTypeDictionaryValueCallBacks);
+        void* descriptor = CoreText.CTFontDescriptorCreateWithAttributes(attributes);
+        CF.Release(attributes);
+        CF.Release(none);
+        CF.Release(settings);
+        CF.Release(cascade);
+        return descriptor;
+    }
+
+    /// <summary>A <c>kCTFontFeatureSettingsAttribute</c> array of OpenType settings (+1).</summary>
+    private static void* CreateFeatureSettings(FontFeatures features)
+    {
+        ReadOnlySpan<FontFeature> list = features.Settings;
+        void** settings = stackalloc void*[Math.Min(list.Length, 64)];
+        int count = 0;
+        void** keys = stackalloc void*[2] { DataSymbols.kCTFontOpenTypeFeatureTag, DataSymbols.kCTFontOpenTypeFeatureValue };
+        void** values = stackalloc void*[2];
+        for (int i = 0; i < list.Length && count < 64; i++)
+        {
+            int value = list[i].Value;
+            values[0] = CF.CreateString(list[i].TagName);
+            values[1] = CF.CFNumberCreate(null, CF.kCFNumberSInt32Type, &value);
+            settings[count++] = CF.CFDictionaryCreate(
+                null, keys, values, 2, DataSymbols.kCFTypeDictionaryKeyCallBacks, DataSymbols.kCFTypeDictionaryValueCallBacks);
+            CF.Release(values[0]);
+            CF.Release(values[1]);
+        }
+
+        void* array = CF.CFArrayCreate(null, settings, count, DataSymbols.kCFTypeArrayCallBacks);
+        for (int i = 0; i < count; i++)
+        {
+            CF.Release(settings[i]);
+        }
+
+        return array;
+    }
+
+    /// <summary>
+    /// The default cascade of a font for a language, each face with the feature settings (+1); null when there is none.
+    /// </summary>
+    private static void* CreateFeatureCascade(void* font, string? language, void* settings)
+    {
+        void* tag = language is null ? null : CF.CreateString(language);
+        void* languages = tag is null ? null : CF.CFArrayCreate(null, &tag, 1, DataSymbols.kCFTypeArrayCallBacks);
+        void* defaults = CoreText.CTFontCopyDefaultCascadeListForLanguages(font, languages);
+        CF.Release(languages);
+        CF.Release(tag);
+        nint count = defaults == null ? 0 : CF.CFArrayGetCount(defaults);
+        if (count == 0)
+        {
+            CF.Release(defaults);
+            return null;
+        }
+
+        void* key = DataSymbols.kCTFontFeatureSettingsAttribute;
+        void* attributes = CF.CFDictionaryCreate(
+            null, &key, &settings, 1, DataSymbols.kCFTypeDictionaryKeyCallBacks, DataSymbols.kCFTypeDictionaryValueCallBacks);
+        void*[] featured = new void*[count];
+        for (nint i = 0; i < count; i++)
+        {
+            featured[i] = CoreText.CTFontDescriptorCreateCopyWithAttributes(CF.CFArrayGetValueAtIndex(defaults, i), attributes);
+        }
+
+        void* cascade;
+        fixed (void** p = featured)
+        {
+            cascade = CF.CFArrayCreate(null, p, count, DataSymbols.kCFTypeArrayCallBacks);
+        }
+
+        foreach (void* d in featured)
+        {
+            CF.Release(d);
+        }
+
+        CF.Release(attributes);
+        CF.Release(defaults);
+        return cascade;
     }
 
     /// <summary>
@@ -231,10 +392,10 @@ internal sealed unsafe class FontTable : IDisposable
             }
 
             // A hash collision between different fonts: correct but uncached.
-            return CF.CFEqual(runFont, requestedSized) != 0 ? requested : Register(runFont);
+            return CF.CFEqual(runFont, requestedSized) != 0 ? requested : Register(runFont, FollowsSize);
         }
 
-        FontId id = CF.CFEqual(runFont, requestedSized) != 0 ? requested : Register(runFont);
+        FontId id = CF.CFEqual(runFont, requestedSized) != 0 ? requested : Register(runFont, FollowsSize);
         if (_runFonts.Count >= CacheLimit)
         {
             FlushRunFonts();
@@ -286,15 +447,19 @@ internal sealed unsafe class FontTable : IDisposable
         return ref _faces[id.Value];
     }
 
-    /// <summary>Finds or adds the face of a font. The font is borrowed; the table retains it if added.</summary>
-    private FontId Register(void* font)
+    /// <summary>
+    /// Finds or adds the face of a font whose optical size is set as given (see <see cref="OpticalSizeOf"/>). The font is
+    /// borrowed; the table retains it if added.
+    /// </summary>
+    private FontId Register(void* font, float opticalSize)
     {
         void* postScriptName = CoreText.CTFontCopyPostScriptName(font);
         void* variationKey = CreateVariationKey(font);
         for (int i = 0; i < _faceCount; i++)
         {
             ref Face face = ref _faces[i];
-            if (CF.CFEqual(face.PostScriptName, postScriptName) != 0 && SameVariations(face.VariationKey, variationKey))
+            if (CF.CFEqual(face.PostScriptName, postScriptName) != 0 && SameVariations(face.VariationKey, variationKey)
+                && face.OpticalSize.Equals(opticalSize))
             {
                 CF.Release(postScriptName);
                 CF.Release(variationKey);
@@ -308,7 +473,7 @@ internal sealed unsafe class FontTable : IDisposable
         }
 
         bool isColor = (CoreText.CTFontGetSymbolicTraits(font) & CoreText.kCTFontTraitColorGlyphs) != 0;
-        _faces[_faceCount] = new Face(CoreFoundation.CFRetain(font), postScriptName, variationKey, isColor);
+        _faces[_faceCount] = new Face(CoreFoundation.CFRetain(font), postScriptName, variationKey, isColor, opticalSize);
         return new FontId(_faceCount++);
     }
 
@@ -336,14 +501,60 @@ internal sealed unsafe class FontTable : IDisposable
         return key;
     }
 
-    /// <summary>Creates the font for a descriptor (+1). Never returns null.</summary>
+    /// <summary>Creates the font for a descriptor (+1), at its variation axes. Never returns null.</summary>
     private void* CreateFont(in FontDescriptor descriptor)
     {
+        void* font = CreateFaceFont(descriptor);
+        return descriptor.Variations is { } variations ? ApplyVariations(font, variations) : font;
+    }
+
+    /// <summary>The font (+1) at the axis values given, over those it has; the font itself when Core Text declines them.</summary>
+    private static void* ApplyVariations(void* font, FontVariations variations)
+    {
+        void* descriptor = CoreText.CTFontCopyFontDescriptor(font);
+        foreach (FontVariation setting in variations.Settings)
+        {
+            uint tag = setting.Tag;
+            void* axis = CF.CFNumberCreate(null, CF.kCFNumberSInt32Type, &tag);
+            void* varied = CoreText.CTFontDescriptorCreateCopyWithVariation(descriptor, axis, setting.Value);
+            CF.Release(axis);
+            if (varied != null)
+            {
+                CF.Release(descriptor);
+                descriptor = varied;
+            }
+        }
+
+        void* result = CoreText.CTFontCreateWithFontDescriptor(descriptor, ReferenceSize, null);
+        CF.Release(descriptor);
+        if (result == null)
+        {
+            return font;
+        }
+
+        CF.Release(font);
+        return result;
+    }
+
+    /// <summary>
+    /// The face for a descriptor's family, weight and slant (+1): an application's family first, then an installed one;
+    /// the generic families are the interface font's designs (<c>sans-serif</c> and <c>system-ui</c> the interface font,
+    /// <c>serif</c> New York, <c>monospace</c> SF Mono). Never returns null.
+    /// </summary>
+    private void* CreateFaceFont(in FontDescriptor descriptor)
+    {
         void* traits = CreateTraits(WeightTrait(descriptor.Weight), descriptor.Italic);
+        bool regular = descriptor.Weight == 400 && !descriptor.Italic;
         try
         {
             if (!string.IsNullOrEmpty(descriptor.Family))
             {
+                if (GenericDesign(descriptor.Family, out void* design))
+                {
+                    void* system = CreateSystemFont(traits, regular);
+                    return design == null ? system : CreateDesignFont(system, design);
+                }
+
                 void* font = _matchApp is { } match ? (void*)match(descriptor.Family, descriptor.Weight, descriptor.Italic) : null;
                 if (font != null)
                 {
@@ -357,12 +568,62 @@ internal sealed unsafe class FontTable : IDisposable
                 }
             }
 
-            return CreateSystemFont(traits, descriptor.Weight == 400 && !descriptor.Italic);
+            return CreateSystemFont(traits, regular);
         }
         finally
         {
             CF.Release(traits);
         }
+    }
+
+    /// <summary>
+    /// Whether a family is a generic one the interface font stands for, and the system design it takes (null: the
+    /// interface font as it is, or a design the system lacks).
+    /// </summary>
+    private static bool GenericDesign(string family, out void* design)
+    {
+        design = null;
+        if (family.Equals("sans-serif", StringComparison.OrdinalIgnoreCase) || family.Equals("system-ui", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (family.Equals("serif", StringComparison.OrdinalIgnoreCase))
+        {
+            design = DataSymbols.SystemDesignSerif;
+            return true;
+        }
+
+        if (family.Equals("monospace", StringComparison.OrdinalIgnoreCase))
+        {
+            design = DataSymbols.SystemDesignMonospaced;
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The interface font at a weight and slant in a system design (+1), through the font descriptor's
+    /// <c>fontDescriptorWithDesign:</c>, which keeps the weight and slant; the font itself where the system has no such
+    /// design. Consumes <paramref name="system"/>.
+    /// </summary>
+    private static void* CreateDesignFont(void* system, void* design)
+    {
+        void* descriptor = CoreText.CTFontCopyFontDescriptor(system);
+        nint selector = ObjC.Sel("fontDescriptorWithDesign:"u8);
+        nint designed = ObjC.class_getInstanceMethod(ObjC.object_getClass((nint)descriptor), selector) == 0
+            ? 0
+            : Msg.Id((nint)descriptor, selector, (nint)design);
+        void* font = designed == 0 ? null : CoreText.CTFontCreateWithFontDescriptor((void*)designed, ReferenceSize, null);
+        CF.Release(descriptor);
+        if (font == null)
+        {
+            return system;
+        }
+
+        CF.Release(system);
+        return font;
     }
 
     /// <summary>
@@ -531,26 +792,31 @@ internal sealed unsafe class FontTable : IDisposable
         public readonly FontId Face = face;
     }
 
-    private readonly struct Face(void* font, void* postScriptName, void* variationKey, bool isColor)
+    private readonly struct Face(void* font, void* postScriptName, void* variationKey, bool isColor, float opticalSize)
     {
         public readonly void* Font = font;
         public readonly void* PostScriptName = postScriptName;
         public readonly void* VariationKey = variationKey;
         public readonly bool IsColor = isColor;
+
+        /// <summary>How the face's optical size is set: <see cref="FollowsSize"/>, <see cref="OpticalSizingOff"/> or its own <c>opsz</c>.</summary>
+        public readonly float OpticalSize = opticalSize;
     }
 
-    private readonly struct SizedKey(int face, float size, string? language) : IEquatable<SizedKey>
+    private readonly struct SizedKey(int face, float size, string? language, FontFeatures? features) : IEquatable<SizedKey>
     {
         private readonly int _face = face;
         private readonly float _size = size;
         private readonly string? _language = language;
+        private readonly FontFeatures? _features = features;
 
         public bool Equals(SizedKey other) =>
-            _face == other._face && _size.Equals(other._size) && string.Equals(_language, other._language, StringComparison.Ordinal);
+            _face == other._face && _size.Equals(other._size) && string.Equals(_language, other._language, StringComparison.Ordinal)
+            && Equals(_features, other._features);
 
         public override bool Equals(object? obj) => obj is SizedKey other && Equals(other);
 
-        public override int GetHashCode() => HashCode.Combine(_face, _size, _language?.Length ?? 0);
+        public override int GetHashCode() => HashCode.Combine(_face, _size, _language?.Length ?? 0, _features?.GetHashCode() ?? 0);
     }
 }
 

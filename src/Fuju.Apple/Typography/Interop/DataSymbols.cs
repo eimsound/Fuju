@@ -22,6 +22,9 @@ internal static unsafe partial class DataSymbols
     /// <summary><c>RTLD_LAZY</c> from <c>dlfcn.h</c>.</summary>
     internal const int RTLD_LAZY = 0x1;
 
+    /// <summary><c>RTLD_DEFAULT</c>: every image loaded, for a symbol of a framework that is loaded by name.</summary>
+    private static readonly void* RTLD_DEFAULT = (void*)-2;
+
     /// <summary><c>kCTFontAttributeName</c>: the attributed-string key for a <c>CTFont</c>.</summary>
     public static readonly void* kCTFontAttributeName;
 
@@ -33,6 +36,37 @@ internal static unsafe partial class DataSymbols
 
     /// <summary><c>kCTLanguageAttributeName</c>: the attributed-string key for the text's language, a locale identifier.</summary>
     public static readonly void* kCTLanguageAttributeName;
+
+    /// <summary><c>kCTKernAttributeName</c>: the attributed-string key for kerning; 0 turns the font's kerning off.</summary>
+    public static readonly void* kCTKernAttributeName;
+
+    /// <summary><c>kCTFontFeatureSettingsAttribute</c>: an array of feature settings, each a dictionary.</summary>
+    public static readonly void* kCTFontFeatureSettingsAttribute;
+
+    /// <summary><c>kCTFontOpenTypeFeatureTag</c>: a feature setting's OpenType tag, a <c>CFString</c>.</summary>
+    public static readonly void* kCTFontOpenTypeFeatureTag;
+
+    /// <summary><c>kCTFontOpenTypeFeatureValue</c>: a feature setting's value, a <c>CFNumber</c>.</summary>
+    public static readonly void* kCTFontOpenTypeFeatureValue;
+
+    /// <summary><c>kCTFontCascadeListAttribute</c>: the descriptors of the faces a font falls back to, in order.</summary>
+    public static readonly void* kCTFontCascadeListAttribute;
+
+    /// <summary>
+    /// <c>kCTFontOpticalSizeAttribute</c>: how a font's optical size follows its size; the string <c>none</c> leaves it at
+    /// the axis's default. Null where the system lacks it.
+    /// </summary>
+    public static readonly void* kCTFontOpticalSizeAttribute;
+
+    /// <summary>
+    /// The system designs of the interface font, serif (New York) and monospaced (SF Mono):
+    /// <c>NSFontDescriptorSystemDesignSerif</c> and <c>NSFontDescriptorSystemDesignMonospaced</c>, or UIKit's. Null where
+    /// the system lacks them.
+    /// </summary>
+    public static readonly void* SystemDesignSerif;
+
+    /// <inheritdoc cref="SystemDesignSerif"/>
+    public static readonly void* SystemDesignMonospaced;
 
     /// <summary><c>kCTFontWeightTrait</c>: a <c>CFNumber</c> from -1 to 1, 0 being regular.</summary>
     public static readonly void* kCTFontWeightTrait;
@@ -55,6 +89,9 @@ internal static unsafe partial class DataSymbols
     /// <summary>The address of <c>kCFTypeSetCallBacks</c>.</summary>
     public static readonly void* kCFTypeSetCallBacks;
 
+    /// <summary>The address of <c>kCFTypeArrayCallBacks</c>.</summary>
+    public static readonly void* kCFTypeArrayCallBacks;
+
     /// <summary><c>kCFPreferencesAnyApplication</c>: the global preferences domain.</summary>
     public static readonly void* kCFPreferencesAnyApplication;
 
@@ -70,6 +107,15 @@ internal static unsafe partial class DataSymbols
         kCTFontTraitsAttribute = Value(coreText, "kCTFontTraitsAttribute\0"u8);
         kCTFontWeightTrait = Value(coreText, "kCTFontWeightTrait\0"u8);
         kCTLanguageAttributeName = Value(coreText, "kCTLanguageAttributeName\0"u8);
+        kCTKernAttributeName = Value(coreText, "kCTKernAttributeName\0"u8);
+        kCTFontFeatureSettingsAttribute = Value(coreText, "kCTFontFeatureSettingsAttribute\0"u8);
+        kCTFontOpenTypeFeatureTag = Value(coreText, "kCTFontOpenTypeFeatureTag\0"u8);
+        kCTFontOpenTypeFeatureValue = Value(coreText, "kCTFontOpenTypeFeatureValue\0"u8);
+        kCTFontCascadeListAttribute = Value(coreText, "kCTFontCascadeListAttribute\0"u8);
+        kCTFontOpticalSizeAttribute = OptionalValue(coreText, "kCTFontOpticalSizeAttribute\0"u8);
+        bool appKit = OperatingSystem.IsMacOS();
+        SystemDesignSerif = OptionalValue(RTLD_DEFAULT, appKit ? "NSFontDescriptorSystemDesignSerif\0"u8 : "UIFontDescriptorSystemDesignSerif\0"u8);
+        SystemDesignMonospaced = OptionalValue(RTLD_DEFAULT, appKit ? "NSFontDescriptorSystemDesignMonospaced\0"u8 : "UIFontDescriptorSystemDesignMonospaced\0"u8);
         kCTFontSymbolicTrait = Value(coreText, "kCTFontSymbolicTrait\0"u8);
         kCTTypesetterOptionForcedEmbeddingLevel = Value(coreText, "kCTTypesetterOptionForcedEmbeddingLevel\0"u8);
         kCFPreferencesAnyApplication = Value(coreFoundation, "kCFPreferencesAnyApplication\0"u8);
@@ -77,6 +123,7 @@ internal static unsafe partial class DataSymbols
         kCFTypeDictionaryKeyCallBacks = Address(coreFoundation, "kCFTypeDictionaryKeyCallBacks\0"u8);
         kCFTypeDictionaryValueCallBacks = Address(coreFoundation, "kCFTypeDictionaryValueCallBacks\0"u8);
         kCFTypeSetCallBacks = Address(coreFoundation, "kCFTypeSetCallBacks\0"u8);
+        kCFTypeArrayCallBacks = Address(coreFoundation, "kCFTypeArrayCallBacks\0"u8);
     }
 
     private static void* Open(string path)
@@ -102,6 +149,16 @@ internal static unsafe partial class DataSymbols
             }
 
             return address;
+        }
+    }
+
+    /// <summary>The pointer stored in a data symbol, or null when no loaded image has the symbol.</summary>
+    private static void* OptionalValue(void* library, ReadOnlySpan<byte> nullTerminatedName)
+    {
+        fixed (byte* name = nullTerminatedName)
+        {
+            void* address = dlsym(library, name);
+            return address == null ? null : *(void**)address;
         }
     }
 

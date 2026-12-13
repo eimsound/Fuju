@@ -144,7 +144,7 @@ public sealed unsafe class CoreTextSystem : ITextSystem, IDisposable
         }
 
         using var pool = AutoreleasePool.Push();
-        SizedFont sized = _fonts.GetSized(run.Font, run.Size, run.Language);
+        SizedFont sized = _fonts.GetSized(run.Font, run.Size, run.Language, run.Features);
         void* str = CF.CreateString(text.Slice(run.Start, run.Length));
         void* attributed = CF.CFAttributedStringCreate(null, str, sized.Attributes);
         void* typesetter = CoreText.CTTypesetterCreateWithAttributedStringAndOptions(attributed, run.IsRightToLeft ? _rightToLeftOptions : _leftToRightOptions);

@@ -68,6 +68,9 @@ internal static unsafe partial class CoreText
     public static partial void* CTFontDescriptorCreateCopyWithVariation(void* original, void* variationIdentifier, double variationValue);
 
     [LibraryImport(Libraries.CoreText)]
+    public static partial void* CTFontCopyDefaultCascadeListForLanguages(void* font, void* languagePrefList);
+
+    [LibraryImport(Libraries.CoreText)]
     public static partial uint CTFontGetSymbolicTraits(void* font);
 
     [LibraryImport(Libraries.CoreText)]

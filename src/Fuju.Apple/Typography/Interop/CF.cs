@@ -33,6 +33,9 @@ internal static unsafe partial class CF
     /// <summary><c>kCFNumberSInt64Type</c>.</summary>
     public const nint kCFNumberSInt64Type = 4;
 
+    /// <summary><c>kCFNumberFloat32Type</c>.</summary>
+    public const nint kCFNumberFloat32Type = 5;
+
     /// <summary><c>kCFNumberDoubleType</c>.</summary>
     public const nint kCFNumberDoubleType = 13;
 
@@ -101,6 +104,9 @@ internal static unsafe partial class CF
 
     [LibraryImport(Libraries.CoreFoundation)]
     public static partial void* CFArrayGetValueAtIndex(void* array, nint index);
+
+    [LibraryImport(Libraries.CoreFoundation)]
+    public static partial void* CFArrayCreate(void* allocator, void** values, nint count, void* callBacks);
 
     [LibraryImport(Libraries.CoreFoundation)]
     public static partial void* CFPreferencesCopyAppValue(void* key, void* applicationId);
