@@ -278,10 +278,18 @@ public sealed class SemanticTreeTests
                 Assert.AreSame(record, node.SemanticRecord);
             for (int i = 0; i < record.ChildCount; i++)
             {
-                Assert.AreSame(record, record.Children[i].Parent);
-                Visit(record.Children[i]);
+                SemanticRecord child = record.Children[i];
+                Assert.AreSame(record, child.Parent);
+                // The runs of one line are linked to the runs beside them, both ways, and to nothing else.
+                SemanticRecord? before = i > 0 ? record.Children[i - 1] : null, after = i + 1 < record.ChildCount ? record.Children[i + 1] : null;
+                Assert.AreSame(SameLine(before, child) ? before : null, child.PreviousOnLine, "A run's previous run on its line.");
+                Assert.AreSame(SameLine(child, after) ? after : null, child.NextOnLine, "A run's next run on its line.");
+                Visit(child);
             }
         }
+
+        static bool SameLine(SemanticRecord? a, SemanticRecord? b) =>
+            a?.Run is { } x && b?.Run is { } y && x.Paragraph == y.Paragraph && x.Line == y.Line;
     }
 
     /// <summary>Consumes the pending changes as the platform would, without AccessKit (the native tests write real updates).</summary>

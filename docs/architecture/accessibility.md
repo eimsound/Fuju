@@ -94,7 +94,8 @@ its own lines (the code editor, a terminal) writes one over its own layout.
   characters (grapheme clusters) and words with the rules its caret moves by (`TextBoundaries`). A screen reader's next
   word is therefore the caret's next word, and an editor writes no text segmentation of its own
   (`AnEditorsLinesInViewAndTheCaretsLineAreRunsWithItsCharactersAndWords`).
-- **Identity and cost.** A run is keyed by its paragraph and line, so a line keeps its element while it stays exposed.
+- **Identity and cost.** A run is keyed by its paragraph, its line and its place in the line (see "Long lines"), so a
+  line keeps its element while it stays exposed.
   A run is sent again only when its text or geometry changed. Reading lines that did not change allocates nothing
   (`ALineKeepsItsElementWhileItStaysExposedAndReadingUnchangedLinesAllocatesNothing`). The lines are read after the
   node's layout, after the selection changes, and after `SemanticText.Invalidate`, which an editor calls when it scrolls
@@ -116,10 +117,12 @@ What this cannot say follows from AccessKit's text model, in which a text range 
   document and a search of text never exposed do not reach the system.
 - A run has no absolute line number. A screen reader that announces "line 4,032" counts the runs it has, so editors
   that matter here say the line in the element's value or a status bar.
-- **Annotations** on ranges of text (spelling and grammar errors, search matches, a compiler's diagnostics) have no
-  place yet. AccessKit has four flags on a run for some of them, and no adapter reads them, and there is no concept
-  for a diagnostic. Until an adapter can say them, an editor gives a diagnostic as a description of the element or an
-  announcement.
+- **Annotations** on ranges of text (spelling and grammar errors, search matches, a compiler's diagnostics) belong in
+  the model by its own rule, since UI Automation's text pattern and ARIA can say them, but they are not in it yet. The
+  form they would take: ranges with a kind and a note, given by `SemanticText` for each exposed paragraph. Fuju.Testing
+  and the web mirror would carry them. A run would be cut at their edges, for AccessKit's four flags on a run (spelling
+  error, grammar error, search match, suggestion), which no adapter reads yet; AccessKit has no concept for a
+  diagnostic. Until then an editor says a diagnostic in the element's description or in an announcement.
 
 ## Roles on each system
 
