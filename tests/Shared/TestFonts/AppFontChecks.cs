@@ -140,6 +140,31 @@ internal static class AppFontChecks
     }
 
     /// <summary>
+    /// A style name names a face: a face of the family whose own style name it is (one whose words say nothing, so that
+    /// only the name can find it), a variable face's named instance, and otherwise the weight its words give. A family
+    /// the system lacks is reported missing.
+    /// </summary>
+    public static void StyleNamesNameFaces(ITextSystem text)
+    {
+        string family = NewFamily();
+        text.AddFont(TestFontBuilder.Face(family, 400, false, advance: 500));
+        text.AddFont(TestFontBuilder.Face(family, 300, false, advance: 300)); // Its style name is "W300".
+        text.AddFont(TestFontBuilder.Face(family, 700, false, advance: 700));
+        Assert.IsTrue(text.TryResolveFont(FontDescriptor.FromStyleName(family, "W300"), out FontId light), "the loaded family is found");
+        Assert.AreEqual(2 * 0.3f * Size, Width(text, light, "Ab"), 0.05f, "the face named W300, whose words give 400");
+        Assert.AreEqual(2 * 0.7f * Size, Width(text, text.ResolveFont(FontDescriptor.FromStyleName(family, "bold")), "Ab"), 0.05f, "Bold, in any case");
+
+        string variable = NewFamily();
+        text.AddFont(TestFontBuilder.TypographyFace(variable));
+        FontId wide = text.ResolveFont(FontDescriptor.FromStyleName(variable, TestFontBuilder.WideInstanceName) with { OpticalSizing = OpticalSizing.None });
+        const float unit = Size / TestFontBuilder.UnitsPerEm;
+        Assert.AreEqual((500 + TestFontBuilder.TestAxisAdvance) * unit, Width(text, wide, "A"), 0.05f, "the named instance's axes");
+
+        Assert.IsFalse(text.TryResolveFont(FontDescriptor.FromStyleName(NewFamily(), "Bold"), out FontId missing), "a family not loaded is missing");
+        Assert.AreEqual(text.ResolveFont(new FontDescriptor(null, 700)), missing, "and resolves to the interface font at the name's weight");
+    }
+
+    /// <summary>
     /// The generic families name faces of their kind: <c>monospace</c> gives every letter one advance, and <c>serif</c>
     /// and <c>sans-serif</c> are faces of their own.
     /// </summary>

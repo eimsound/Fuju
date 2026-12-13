@@ -32,8 +32,9 @@ internal static class TestFontBuilder
     /// <item>
     /// the axis <c>TEST</c> (0 to 100, default 0) adds up to <see cref="TestAxisAdvance"/> to every advance, and
     /// <c>opsz</c> (<see cref="MinOpticalSize"/> to <see cref="MaxOpticalSize"/>, default the least) up to
-    /// <see cref="OpticalSizeAdvance"/>, both linearly.
+    /// <see cref="OpticalSizeAdvance"/>, both linearly;
     /// </item>
+    /// <item>named instances <c>Regular</c>, at the axes' defaults, and <see cref="WideInstanceName"/>, with <c>TEST</c> at 100.</item>
     /// </list>
     /// </summary>
     public static byte[] TypographyFace(string family) => BuildFace(new FaceSpec(family, 400, false, 500), typography: true);
@@ -49,6 +50,9 @@ internal static class TestFontBuilder
 
     /// <summary>What the <c>TEST</c> axis at 100 adds to every advance.</summary>
     public const int TestAxisAdvance = 500;
+
+    /// <summary>The style name of the typography face's named instance that sets <c>TEST</c> to 100.</summary>
+    public const string WideInstanceName = "Wide";
 
     /// <summary>What <c>opsz</c> at its most adds to every advance.</summary>
     public const int OpticalSizeAdvance = 640;
@@ -304,10 +308,17 @@ internal static class TestFontBuilder
     {
         var s = new MemoryStream();
         var w = new BigEndianWriter(s);
-        w.U16(1); w.U16(0); w.U16(16); w.U16(2); w.U16((ushort)s_axes.Length); w.U16(20); w.U16(0); w.U16((ushort)(4 + (4 * s_axes.Length)));
+        w.U16(1); w.U16(0); w.U16(16); w.U16(2); w.U16((ushort)s_axes.Length); w.U16(20); w.U16(2); w.U16((ushort)(4 + (4 * s_axes.Length)));
         foreach ((string tag, float min, float def, float max, _, ushort name) in s_axes)
         {
             Tag(w, tag); Fixed(w, min); Fixed(w, def); Fixed(w, max); w.U16(0); w.U16(name);
+        }
+
+        // Named instances: "Regular" at the axes' defaults, and "Wide" (WideInstanceName) with TEST at 100.
+        foreach ((ushort name, float test) in new (ushort, float)[] { (17, 0), (258, 100) })
+        {
+            w.U16(name); w.U16(0);
+            Fixed(w, test); Fixed(w, MinOpticalSize);
         }
 
         return s.ToArray();
@@ -572,7 +583,7 @@ internal static class TestFontBuilder
             (1, face.Family), (2, style), (4, face.Family + " " + style), (6, postScript), (16, face.Family), (17, style),
         ];
         if (typography)
-            names = [.. names, (256, "Test"), (257, "Optical size")];
+            names = [.. names, (256, "Test"), (257, "Optical size"), (258, WideInstanceName)];
         var storage = new MemoryStream();
         var s = new MemoryStream();
         var w = new BigEndianWriter(s);

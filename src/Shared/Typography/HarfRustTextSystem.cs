@@ -40,7 +40,7 @@ internal sealed unsafe class HarfRustTextSystem : ITextSystem, IDisposable
     private int _appFaceCount;
     private nint[]? _appData;
     private int _appDataCount;
-    private Func<string, int, bool, FaceMatch?>? _matchApp;
+    private Func<string, int, bool, string?, FaceMatch?>? _matchApp;
     private byte _runHan;
     private nint _runHarfRustLanguage;
     private string? _interfaceFamily;
@@ -310,20 +310,21 @@ internal sealed unsafe class HarfRustTextSystem : ITextSystem, IDisposable
         string? family = string.IsNullOrWhiteSpace(descriptor.Family) ? null : descriptor.Family;
         FontVariations? variations = descriptor.Variations;
         OpticalSizing sizing = descriptor.OpticalSizing;
-        var key = new FontDescriptor(family, weight, descriptor.Italic, variations, sizing);
+        string? style = string.IsNullOrWhiteSpace(descriptor.StyleName) ? null : descriptor.StyleName;
+        var key = new FontDescriptor(family, weight, descriptor.Italic, variations, sizing) { StyleName = style };
         if (_byDescriptor.TryGetValue(key, out int id))
             return id;
 
-        if (family is not null && _fonts.Count > 0 && _matchApp is { } match && match(family, weight, descriptor.Italic) is { } app)
+        if (family is not null && _fonts.Count > 0 && _matchApp is { } match && match(family, weight, descriptor.Italic, style) is { } app)
         {
-            id = EntryFor(app, weight, descriptor.Italic, variations, sizing);
+            id = EntryFor(app, weight, descriptor.Italic, variations, sizing, style);
         }
         else if (family is not null && _fonts.Count > 0)
         {
-            if (_catalog is null || !_catalog.Match(family, weight, descriptor.Italic, out FaceMatch named))
+            if (_catalog is null || !_catalog.Match(family, weight, descriptor.Italic, style, out FaceMatch named))
                 id = Resolve(new FontDescriptor(null, weight, descriptor.Italic, variations, sizing));
             else
-                id = EntryFor(named, weight, descriptor.Italic, variations, sizing);
+                id = EntryFor(named, weight, descriptor.Italic, variations, sizing, style);
         }
         else if (_catalog is not null && _interfaceFamily is not null && _catalog.Match(_interfaceFamily, weight, descriptor.Italic, out FaceMatch desktop))
         {
@@ -342,7 +343,7 @@ internal sealed unsafe class HarfRustTextSystem : ITextSystem, IDisposable
         return id;
     }
 
-    private FaceMatch? MatchApp(string family, int weight, bool italic)
+    private FaceMatch? MatchApp(string family, int weight, bool italic, string? style)
     {
         int best = -1, bestScore = int.MaxValue;
         for (int i = 0; i < _appFaceCount; i++)
@@ -350,7 +351,10 @@ internal sealed unsafe class HarfRustTextSystem : ITextSystem, IDisposable
             FontFaceInfo info = _appFaces![i].Info;
             if (!string.Equals(info.Family, family, StringComparison.OrdinalIgnoreCase) && !string.Equals(info.LegacyFamily, family, StringComparison.OrdinalIgnoreCase))
                 continue;
-            int score = (info.Italic == italic ? 0 : 10_000) + (info.IsVariable ? 0 : Math.Abs(info.Weight - weight));
+            // A face named by its style wins outright; a variable face, whose named instances may carry the name, next.
+            int score = style is not null && string.Equals(info.Style, style, StringComparison.OrdinalIgnoreCase)
+                ? -1
+                : (info.Italic == italic ? 0 : 10_000) + (info.IsVariable ? 0 : Math.Abs(info.Weight - weight));
             if (score < bestScore)
             {
                 bestScore = score;
@@ -385,11 +389,15 @@ internal sealed unsafe class HarfRustTextSystem : ITextSystem, IDisposable
     /// <see cref="Instance"/>). The axes apply in that order, the description's last, so its <c>wght</c> wins over the
     /// weight's. A face without axes takes none and draws as it is.
     /// </summary>
-    private int EntryFor(in FaceMatch match, int weight, bool italic, FontVariations? variations, OpticalSizing sizing)
+    private int EntryFor(in FaceMatch match, int weight, bool italic, FontVariations? variations, OpticalSizing sizing, string? style = null)
     {
         FontFace? face = Face(match.Path, match.Index);
         if (face is null)
             return _fonts.Count > 0 ? 0 : EmptyEntry(weight, italic);
+
+        // A variable face's named instance of the style asked for sets its axes, under those the description sets.
+        if (style is not null && face.IsVariable && face.NamedInstance(style) is { } instance)
+            variations = instance.With(variations);
 
         float applied = face.HasWeightAxis ? Math.Clamp(weight, face.MinWeight, face.MaxWeight) : match.Weight;
         bool italicAxis = italic && !match.Italic && face.HasItalicAxis;

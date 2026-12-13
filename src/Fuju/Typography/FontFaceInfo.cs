@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 
 namespace Fuju.Typography;
 
-/// <summary>What a font file says about one of its faces: its family names, weight and slant.</summary>
+/// <summary>What a font file says about one of its faces: its family names, style name, weight and slant.</summary>
 /// <remarks>
 /// Read from the file's own tables (<c>name</c>, <c>OS/2</c>, <c>head</c>) by <see cref="Read"/>, the same on every
 /// system, so that an application's font is known by the same names everywhere. Text systems that match faces
@@ -44,6 +44,32 @@ public readonly struct FontFaceInfo : IEquatable<FontFaceInfo>
 
     /// <summary>Whether the face has variation axes (an <c>fvar</c> table).</summary>
     public bool IsVariable { get; init; }
+
+    /// <summary>
+    /// The face's style name (<c>name</c> ID 17, else ID 2), such as <c>"Bold Italic"</c> or <c>"SemiBold Condensed"</c>;
+    /// empty when the file gives none (see <see cref="FontDescriptor.StyleName"/>).
+    /// </summary>
+    public string Style { get => field ?? ""; init; }
+
+    // A variable face's named instances, as fvar lists them: each one's style name and axis values.
+    private (string Name, FontVariations Axes)[]? Instances { get; init; }
+
+    /// <summary>
+    /// The axis values of the variable face's named instance (an <c>fvar</c> instance) whose style name is
+    /// <paramref name="styleName"/>, without regard to case, or <see langword="null"/> when it has none of that name.
+    /// </summary>
+    public FontVariations? NamedInstance(string? styleName)
+    {
+        if (Instances is null || string.IsNullOrWhiteSpace(styleName))
+            return null;
+        foreach ((string name, FontVariations axes) in Instances)
+        {
+            if (string.Equals(name, styleName.Trim(), StringComparison.OrdinalIgnoreCase))
+                return axes;
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// Reads the faces of a font file: OpenType or TrueType (<c>.otf</c>, <c>.ttf</c>) or a collection of them
@@ -91,8 +117,7 @@ public readonly struct FontFaceInfo : IEquatable<FontFaceInfo>
         if (12 + (16 * tables) > face.Length)
             throw NotAFont("its table directory is cut short");
 
-        ReadOnlySpan<byte> name = default, os2 = default, head = default;
-        bool variable = false;
+        ReadOnlySpan<byte> name = default, os2 = default, head = default, fvar = default;
         for (int t = 0; t < tables; t++)
         {
             ReadOnlySpan<byte> record = face.Slice(12 + (16 * t), 16);
@@ -109,7 +134,7 @@ public readonly struct FontFaceInfo : IEquatable<FontFaceInfo>
             else if (tableTag == Tag('h', 'e', 'a', 'd'))
                 head = table;
             else if (tableTag == Tag('f', 'v', 'a', 'r'))
-                variable = true;
+                fvar = table;
         }
 
         string? legacy = ReadName(name, 1);
@@ -124,7 +149,45 @@ public readonly struct FontFaceInfo : IEquatable<FontFaceInfo>
         bool italic = os2.Length >= 64
             ? (BinaryPrimitives.ReadUInt16BigEndian(os2[62..]) & 0x201) != 0
             : head.Length >= 46 && (BinaryPrimitives.ReadUInt16BigEndian(head[44..]) & 2) != 0;
-        return new FontFaceInfo(index, typographic, wws, weight, italic, variable);
+        return new FontFaceInfo(index, typographic, wws, weight, italic, !fvar.IsEmpty)
+        {
+            Style = ReadName(name, 17) ?? ReadName(name, 2) ?? "",
+            Instances = ReadInstances(fvar, name),
+        };
+    }
+
+    /// <summary>The named instances of <c>fvar</c>: each one's subfamily name and its coordinates on every axis.</summary>
+    private static (string Name, FontVariations Axes)[]? ReadInstances(ReadOnlySpan<byte> fvar, ReadOnlySpan<byte> name)
+    {
+        if (fvar.Length < 16)
+            return null;
+        int axesOffset = BinaryPrimitives.ReadUInt16BigEndian(fvar[4..]);
+        int axisCount = BinaryPrimitives.ReadUInt16BigEndian(fvar[8..]);
+        int axisSize = BinaryPrimitives.ReadUInt16BigEndian(fvar[10..]);
+        int instanceCount = BinaryPrimitives.ReadUInt16BigEndian(fvar[12..]);
+        int instanceSize = BinaryPrimitives.ReadUInt16BigEndian(fvar[14..]);
+        if (instanceCount == 0 || axisSize < 20 || instanceSize < 4 + (4 * axisCount) || axesOffset + ((long)axisCount * axisSize) > fvar.Length)
+            return null;
+        var instances = new List<(string, FontVariations)>(instanceCount);
+        int first = axesOffset + (axisCount * axisSize);
+        var settings = new FontVariation[axisCount];
+        for (int i = 0; i < instanceCount; i++)
+        {
+            int at = first + (i * instanceSize);
+            if (at + instanceSize > fvar.Length)
+                break;
+            if (ReadName(name, BinaryPrimitives.ReadUInt16BigEndian(fvar[at..])) is not { } instanceName)
+                continue;
+            for (int a = 0; a < axisCount; a++)
+            {
+                uint tag = BinaryPrimitives.ReadUInt32BigEndian(fvar[(axesOffset + (a * axisSize))..]);
+                settings[a] = new FontVariation(tag, BinaryPrimitives.ReadInt32BigEndian(fvar[(at + 4 + (4 * a))..]) / 65536f);
+            }
+
+            instances.Add((instanceName, FontVariations.Of(settings)));
+        }
+
+        return instances.Count == 0 ? null : instances.ToArray();
     }
 
     /// <summary>
@@ -198,7 +261,7 @@ public readonly struct FontFaceInfo : IEquatable<FontFaceInfo>
     public bool Equals(FontFaceInfo other) =>
         Index == other.Index && string.Equals(Family, other.Family, StringComparison.Ordinal) &&
         string.Equals(LegacyFamily, other.LegacyFamily, StringComparison.Ordinal) && Weight == other.Weight &&
-        Italic == other.Italic && IsVariable == other.IsVariable;
+        Italic == other.Italic && IsVariable == other.IsVariable && string.Equals(Style, other.Style, StringComparison.Ordinal);
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is FontFaceInfo other && Equals(other);

@@ -146,6 +146,95 @@ internal sealed unsafe class FontFace : IDisposable
     /// <summary>The <c>opsz</c> axis's range, when there is one.</summary>
     public float MaxOpticalSize { get; private set; }
 
+    private Dictionary<string, Fuju.Typography.FontVariations?>? _namedInstances;
+
+    /// <summary>
+    /// The axis values of the face's named instance (an <c>fvar</c> instance) whose subfamily name is
+    /// <paramref name="styleName"/>, without regard to case; null when the face has none of that name. Read once per name.
+    /// </summary>
+    public Fuju.Typography.FontVariations? NamedInstance(string styleName)
+    {
+        _namedInstances ??= new Dictionary<string, Fuju.Typography.FontVariations?>(StringComparer.OrdinalIgnoreCase);
+        if (_namedInstances.TryGetValue(styleName, out Fuju.Typography.FontVariations? known))
+            return known;
+        var state = new InstanceSearch { Name = styleName };
+        WithTable(HarfRustApi.Tag('n', 'a', 'm', 'e'), ref state, static (ReadOnlySpan<byte> table, ref InstanceSearch s) => s.Names = table.ToArray());
+        if (state.Names is not null)
+            WithTable(HarfRustApi.Tag('f', 'v', 'a', 'r'), ref state, static (ReadOnlySpan<byte> table, ref InstanceSearch s) => s.Found = FindInstance(table, s.Names!, s.Name));
+        _namedInstances[styleName] = state.Found;
+        return state.Found;
+    }
+
+    private struct InstanceSearch
+    {
+        public string Name;
+        public byte[]? Names;
+        public Fuju.Typography.FontVariations? Found;
+    }
+
+    private static Fuju.Typography.FontVariations? FindInstance(ReadOnlySpan<byte> fvar, ReadOnlySpan<byte> names, string styleName)
+    {
+        if (fvar.Length < 16)
+            return null;
+        int axesOffset = BinaryPrimitives.ReadUInt16BigEndian(fvar[4..]);
+        int axisCount = BinaryPrimitives.ReadUInt16BigEndian(fvar[8..]);
+        int axisSize = BinaryPrimitives.ReadUInt16BigEndian(fvar[10..]);
+        int instanceCount = BinaryPrimitives.ReadUInt16BigEndian(fvar[12..]);
+        int instanceSize = BinaryPrimitives.ReadUInt16BigEndian(fvar[14..]);
+        if (axisSize < 20 || instanceSize < 4 + (4 * axisCount) || axesOffset + ((long)axisCount * axisSize) > fvar.Length)
+            return null;
+        int instances = axesOffset + (axisCount * axisSize);
+        for (int i = 0; i < instanceCount; i++)
+        {
+            int at = instances + (i * instanceSize);
+            if (at + instanceSize > fvar.Length)
+                break;
+            int nameId = BinaryPrimitives.ReadUInt16BigEndian(fvar[at..]);
+            if (!NameIs(names, nameId, styleName))
+                continue;
+            var settings = new Fuju.Typography.FontVariation[axisCount];
+            for (int a = 0; a < axisCount; a++)
+            {
+                uint tag = BinaryPrimitives.ReadUInt32BigEndian(fvar[(axesOffset + (a * axisSize))..]);
+                float value = BinaryPrimitives.ReadInt32BigEndian(fvar[(at + 4 + (4 * a))..]) / 65536f;
+                settings[a] = new Fuju.Typography.FontVariation(tag, value);
+            }
+
+            return Fuju.Typography.FontVariations.Of(settings);
+        }
+
+        return null;
+    }
+
+    /// <summary>Whether any Unicode or Windows record of a name ID reads <paramref name="text"/>, without regard to case.</summary>
+    private static bool NameIs(ReadOnlySpan<byte> table, int nameId, string text)
+    {
+        if (table.Length < 6)
+            return false;
+        int count = BinaryPrimitives.ReadUInt16BigEndian(table[2..]);
+        int storage = BinaryPrimitives.ReadUInt16BigEndian(table[4..]);
+        Span<char> chars = stackalloc char[128];
+        for (int i = 0; i < count && 6 + (12 * (i + 1)) <= table.Length; i++)
+        {
+            ReadOnlySpan<byte> r = table.Slice(6 + (12 * i), 12);
+            int platform = BinaryPrimitives.ReadUInt16BigEndian(r);
+            if (BinaryPrimitives.ReadUInt16BigEndian(r[6..]) != nameId || (platform != 0 && platform != 3))
+                continue;
+            int length = BinaryPrimitives.ReadUInt16BigEndian(r[8..]);
+            int offset = storage + BinaryPrimitives.ReadUInt16BigEndian(r[10..]);
+            if (offset > table.Length || length > table.Length - offset || length / 2 > chars.Length)
+                continue;
+            ReadOnlySpan<byte> bytes = table.Slice(offset, length);
+            int n = length / 2;
+            for (int c = 0; c < n; c++)
+                chars[c] = (char)BinaryPrimitives.ReadUInt16BigEndian(bytes[(2 * c)..]);
+            if (chars[..n].Trim().Equals(text.AsSpan().Trim(), StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
+    }
+
     /// <summary>Whether the face has bitmap strikes (<c>CBDT</c> or <c>sbix</c>): every glyph counts as colour.</summary>
     public bool HasBitmapStrikes { get; private set; }
 

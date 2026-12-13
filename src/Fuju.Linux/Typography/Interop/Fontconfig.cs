@@ -21,6 +21,7 @@ internal static unsafe class Fontconfig
     public static ReadOnlySpan<byte> Family => "family\0"u8;
     public static ReadOnlySpan<byte> Weight => "weight\0"u8;
     public static ReadOnlySpan<byte> Slant => "slant\0"u8;
+    public static ReadOnlySpan<byte> Style => "style\0"u8;
     public static ReadOnlySpan<byte> File => "file\0"u8;
     public static ReadOnlySpan<byte> Index => "index\0"u8;
     public static ReadOnlySpan<byte> CharSet => "charset\0"u8;

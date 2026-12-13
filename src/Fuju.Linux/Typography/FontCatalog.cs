@@ -54,10 +54,13 @@ internal sealed unsafe class FontCatalog : IFontCatalog
     /// <param name="italic">Whether an italic is wanted.</param>
     /// <param name="match">The face.</param>
     /// <returns>Whether the face belongs to <paramref name="family"/> (always true for null).</returns>
-    public bool Match(string? family, int weight, bool italic, out FaceMatch match)
+    public bool Match(string? family, int weight, bool italic, out FaceMatch match) => Match(family, weight, italic, null, out match);
+
+    /// <summary>Finds the best face, the one whose style fontconfig names <paramref name="style"/> first (a named instance included).</summary>
+    public bool Match(string? family, int weight, bool italic, string? style, out FaceMatch match)
     {
         match = default;
-        nint pattern = CreatePattern(family ?? "sans-serif", weight, italic, null, false);
+        nint pattern = CreatePattern(family ?? "sans-serif", weight, italic, null, false, style);
         int result;
         nint font = Fontconfig.FontMatch(_config, pattern, &result);
         Fontconfig.PatternDestroy(pattern);
@@ -94,10 +97,12 @@ internal sealed unsafe class FontCatalog : IFontCatalog
         Fontconfig.ConfigDestroy(_config);
     }
 
-    private nint CreatePattern(string family, int weight, bool italic, string? language, bool colour)
+    private nint CreatePattern(string family, int weight, bool italic, string? language, bool colour, string? style = null)
     {
         nint pattern = Fontconfig.PatternCreate();
         WithUtf8(family, pattern, Fontconfig.Family, static (p, name, value) => Fontconfig.PatternAddString(p, name, value));
+        if (style is not null)
+            WithUtf8(style, pattern, Fontconfig.Style, static (p, name, value) => Fontconfig.PatternAddString(p, name, value));
         fixed (byte* name = Fontconfig.Weight)
             Fontconfig.PatternAddDouble(pattern, name, Fontconfig.WeightFromOpenTypeDouble(Math.Clamp(weight, 1, 1000)));
         fixed (byte* name = Fontconfig.Slant)
