@@ -13,16 +13,19 @@ namespace Fuju;
 // from the edge it is pulled past, as Android's EdgeEffect stretches it.
 public abstract partial class Scroller
 {
-    // Ours: the resistance, shown = (1 − 1 / (pull · 0.55 / extent + 1)) · extent: half the extent's pull shows as a
-    // fifth of it, and no pull, however long, shows as the whole extent.
+    // Source: UIKit's UIScrollView, _rubberBandOffsetForOffset:maxOffset:minOffset:range:outside: and its
+    // _currentRubberBandCoefficient, 0.55: shown = (1 − 1 / (pull · 0.55 / extent + 1)) · extent, the extent being the
+    // viewport's along the axis.
     private const float RubberBandFactor = 0.55f;
 
-    // Ours: a critically damped spring of 12 rad/s brings a pull back in about 0.4 s and never past the edge, as
-    // UIScrollView's does.
-    private const float BounceFrequency = 12f;
+    // Source: UIKit's UIScrollView, _getBouncingDecelerationOffset:forTimeInterval:…: past an edge, the content goes back
+    // as x′ = v − x / 100 ms, while its speed v slows at the deceleration rate and by 1 / 100 ms besides, so that
+    // x(t) = e^(−t/100 ms)·(x₀ + v₀·(1 − rateᵗ) / −ln rate), t in milliseconds; it stops within half a point of the edge.
+    private const float BounceReturn = 10f; // 1 / 100 ms, a second.
+    private const float BounceRest = 0.5f;
 
-    private const float RestPull = 0.5f;
-    private const float RestSpeed = 5f;
+    // Source: UIScrollView.DecelerationRate.normal, UIKit's default: 0.998 a millisecond, −ln 0.998 · 1000 a second.
+    private static readonly float BounceDeceleration = -MathF.Log(0.998f) * 1000;
 
     // Source: AOSP EdgeEffect.java (android14-release), NATURAL_FREQUENCY and DAMPING_RATIO: the stretch's spring, just
     // short of critically damped.
@@ -173,9 +176,14 @@ public abstract partial class Scroller
             // Source: EdgeEffect.java, onAbsorb: a fling that meets the edge starts the spring at its speed times 13.
             velocity *= AbsorbFactor;
             _stretchSide = new Vector2(SideOf(_pull.X, velocity.X), SideOf(_pull.Y, velocity.Y));
+            _bounceFrom = _pull;
+        }
+        else
+        {
+            // The bounce moves what is shown, from where the pull shows the content.
+            _bounceFrom = new Vector2(Resist(_pull.X, _viewport.Width), Resist(_pull.Y, _viewport.Height));
         }
 
-        _bounceFrom = _pull;
         _bounceVelocity = velocity;
         _bounceTicks = clock.Now.Ticks;
         _bouncing = true;
@@ -195,20 +203,54 @@ public abstract partial class Scroller
         if (OverscrollMode == TouchOverscroll.Stretch)
             return AdvanceStretch(now);
 
-        // x(t) = (x₀ + (v₀ + ωx₀)t)·e^(−ωt): critically damped, so a pull returns without crossing the edge.
         float t = MathF.Max(0, (now.Ticks - _bounceTicks) / (float)TimeSpan.TicksPerSecond);
-        float decay = MathF.Exp(-BounceFrequency * t);
-        Vector2 b = _bounceVelocity + (BounceFrequency * _bounceFrom);
-        Vector2 pull = (_bounceFrom + (b * t)) * decay;
-        Vector2 velocity = (_bounceVelocity - (BounceFrequency * t * b)) * decay;
-        if (t > 0 && pull.LengthSquared() < RestPull * RestPull && velocity.LengthSquared() < RestSpeed * RestSpeed)
+        float inX = 0, inY = 0;
+        bool x = StepBounce(ref _pull.X, ref inX, _bounceFrom.X, _bounceVelocity.X, _viewport.Width, t);
+        bool y = StepBounce(ref _pull.Y, ref inY, _bounceFrom.Y, _bounceVelocity.Y, _viewport.Height, t);
+        if (!x && !y)
         {
             EndPull();
+            // Back past the edge with speed to spare: the content goes on scrolling with it, as UIKit's does.
+            if ((inX != 0 || inY != 0) && Host is { } host)
+                _fling.Start(inX, inY, host.Clock.Now.Ticks);
             return false;
         }
 
-        _pull = pull;
         ShowPull();
+        return true;
+    }
+
+    /// <summary>
+    /// The bounce along an axis at a time since it began from <paramref name="from"/> (as shown) at
+    /// <paramref name="velocity"/>, in content terms; false once it is over, with the speed it crossed the edge at, if it did.
+    /// </summary>
+    private static bool StepBounce(ref float pull, ref float crossing, float from, float velocity, float extent, float t)
+    {
+        if (from == 0 && velocity == 0)
+        {
+            pull = 0;
+            return false;
+        }
+
+        float side = from != 0 ? MathF.Sign(from) : MathF.Sign(velocity);
+        float back = MathF.Exp(-BounceReturn * t);
+        float slowing = MathF.Exp(-BounceDeceleration * t);
+        float shown = back * (from + (velocity * (1 - slowing) / BounceDeceleration));
+        float speed = velocity * back * slowing;
+        if (MathF.Sign(shown) == -side)
+        {
+            pull = 0;
+            crossing = speed; // Inward, past the edge.
+            return false;
+        }
+
+        if (t > 0 && MathF.Abs(shown) < BounceRest && (speed - (BounceReturn * shown)) * side <= 0)
+        {
+            pull = 0;
+            return false;
+        }
+
+        pull = Unresist(shown, extent);
         return true;
     }
 
@@ -345,6 +387,23 @@ public abstract partial class Scroller
         float linear = LinearStretch * distance;
         float exponential = ExpStretch * (1 - MathF.Exp(-distance * MathF.E / ExpStretchDistance));
         return MathF.CopySign(linear + exponential, pull);
+    }
+
+    /// <summary>How fast what is shown moves for a finger moving at a speed with this pull: the resistance's slope.</summary>
+    private static float ResistedSpeed(float pull, float speed, float extent)
+    {
+        float k = (MathF.Abs(pull) * RubberBandFactor / MathF.Max(1, extent)) + 1;
+        return speed * RubberBandFactor / (k * k);
+    }
+
+    /// <summary>The pull that shows as much (the resistance undone), short of the whole extent no pull reaches.</summary>
+    private static float Unresist(float shown, float extent)
+    {
+        if (shown == 0)
+            return 0;
+        extent = MathF.Max(1, extent);
+        float part = MathF.Min(MathF.Abs(shown) / extent, 0.99f);
+        return MathF.CopySign(part * extent / (RubberBandFactor * (1 - part)), shown);
     }
 
     private static float Resist(float pull, float extent)

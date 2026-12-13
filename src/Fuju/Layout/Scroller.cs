@@ -1062,7 +1062,10 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
         {
             if (OverscrollMode != TouchOverscroll.Stretch)
             {
-                ReleasePull(Vector2.Zero); // Pulled past an edge: the content springs back; a fling would only push it.
+                // Pulled past an edge: the content bounces back from how fast it was shown moving as the finger lifted.
+                ReleasePull(new Vector2(
+                    _pull.X != 0 ? ResistedSpeed(_pull.X, velocityX, _viewport.Width) : 0,
+                    _pull.Y != 0 ? ResistedSpeed(_pull.Y, velocityY, _viewport.Height) : 0));
                 return;
             }
 

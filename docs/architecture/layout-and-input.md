@@ -241,7 +241,10 @@ finger's pull past an edge shows the content beyond it, where the platform shows
   finger sees is not interactive: a finger on it pans. Where the platform shows a pull past an edge
   (`IPlatform.TouchOverscroll`; `Scroller.Overscroll.cs`), a finger that drags overflowing content past an edge pulls
   it there, and a fling that reaches an edge carries on past it; a spring takes it back. On iOS the pull moves the
-  content, with growing resistance. On Android 12 and later it stretches the content along the drag from the edge it is
+  content with UIScrollView's resistance, and the content goes back, or a fling carries it past the edge and back, by
+  UIScrollView's bounce, with its deceleration rate; a finger that lifts past the edge hands the bounce the speed the
+  content was shown moving at, which approximates UIKit (whose choice of speed there is not known), and the fling
+  before the edge decelerates as Fuju's flings do everywhere, not at UIKit's rate. On Android 12 and later it stretches the content along the drag from the edge it is
   pulled past, by at most about three hundredths, with the intensity, spring and fling absorption of Android's
   `EdgeEffect`; the content is painted unstretched and shown stretched, so it replays as the stretch changes. The offset
   stays at the edge: the pull only moves or stretches what is painted and hit. Tests:
