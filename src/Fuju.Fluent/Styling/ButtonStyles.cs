@@ -28,6 +28,13 @@ public static class ButtonStyles
     /// </summary>
     public static Insets Padding => new(12, 6, 12, 7);
 
+    /// <summary>
+    /// The padding of a button with only an icon (<c>FluentUI.IconButton</c>): 8 around a 16 px icon, a 32 px square
+    /// with the border, Fluent 2's medium icon-only button, about as tall as a button with a label beside it.
+    /// </summary>
+    // Ours: WinUI gives an icon in a button the label's padding (ButtonPadding), which is not square; see FluentTokens.md.
+    public static Insets IconPadding => new(8);
+
     /// <summary>The standard button: <c>DefaultButtonStyle</c>.</summary>
     public static Style Standard => s_standard ??= Build(
         FluentColors.ButtonBackground, FluentColors.ButtonBackgroundPointerOver, FluentColors.ButtonBackgroundPressed, FluentColors.ButtonBackgroundDisabled,

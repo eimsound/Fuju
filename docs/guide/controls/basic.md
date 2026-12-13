@@ -35,6 +35,21 @@ HyperlinkButton("Privacy statement", () => Clicks++),
   or a `Command` (see [Asynchronous work](../async.md)), or no action at all for a button that only opens a flyout or a
   menu attached to it: `Button("View").Flyout(...)`.
 
+### Buttons with an icon
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsBasic/Controls.cs#icon-buttons -->
+```csharp
+SubtleIconButton(Glyphs.Search, "Find", () => Clicks++),
+ToggleIconButton(Glyphs.Checkmark, "Match case", () => MatchCase, v => MatchCase = v),
+SubtleIconButton(Glyphs.More, "More options").MenuFlyout(MenuFlyoutItem("Settings", () => Clicks++)),
+```
+<!-- endsnippet -->
+
+- `IconButton(icon, name, onClick)` and `SubtleIconButton` show a 16 px icon and no label, in a 32 px square. The name
+  says what the button does: assistive technologies read it and the tooltip shows it, so it cannot be left out.
+- `ToggleIconButton(icon, name, isChecked, setChecked)` is a `ToggleButton` with an icon: a find bar's "Match case".
+- Without an action, an icon button opens what is attached to it: `SubtleIconButton(Glyphs.More, "More options").MenuFlyout(...)`.
+
 ## RepeatButton
 
 A button that clicks repeatedly while it is held: at once, again after 500 ms, then every 33 ms (WinUI's

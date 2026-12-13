@@ -25,7 +25,6 @@ boundaries, its layout, caret movement, painting and scrolling are public
   take from the modifiers and the theme around it, for an editor's own text (today only the core's nodes read them).
 - **Text ranges for accessibility**: a node's lines and ranges for the semantic tree's text, with the accessibility
   model's text pattern.
-- **Fluent**: a button with only an icon, and a monospace text style.
 
 ## Drawing
 

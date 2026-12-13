@@ -7,6 +7,7 @@ public sealed partial class Buttons : Component
 {
     [State] public partial int Clicks { get; set; }
     [State] public partial int Volume { get; set; }
+    [State] public partial bool MatchCase { get; set; }
 
     protected override Node Build() =>
         Column(
@@ -16,6 +17,11 @@ public sealed partial class Buttons : Component
             SubtleButton("More", () => Clicks++),
             HyperlinkButton("Privacy statement", () => Clicks++),
             // endsnippet: buttons
+            // snippet: icon-buttons
+            SubtleIconButton(Glyphs.Search, "Find", () => Clicks++),
+            ToggleIconButton(Glyphs.Checkmark, "Match case", () => MatchCase, v => MatchCase = v),
+            SubtleIconButton(Glyphs.More, "More options").MenuFlyout(MenuFlyoutItem("Settings", () => Clicks++)),
+            // endsnippet: icon-buttons
             // snippet: repeat
             RepeatButton("+", () => Volume++),
             // endsnippet: repeat

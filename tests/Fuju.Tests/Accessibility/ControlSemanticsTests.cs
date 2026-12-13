@@ -18,6 +18,8 @@ public sealed class ControlSemanticsTests
             HyperlinkButton("Help", () => s.Clicks++),
             RepeatButton("More", () => s.Clicks++),
             ToggleButton("Bold", () => s.Bold, v => s.Bold = v),
+            SubtleIconButton(Glyphs.Close, "Close panel", () => s.Clicks++),
+            ToggleIconButton(Glyphs.Search, "Match case", () => s.Bold, v => s.Bold = v),
             CheckBox("Agree", () => s.Agree, v => s.Agree = v),
             CheckBox("Some", () => s.Some, v => s.Some = v),
             RadioButtons(() => s.Choice, i => s.Choice = i, "Small", "Large"),
@@ -81,6 +83,10 @@ public sealed class ControlSemanticsTests
         _ = FindElement(tree, SemanticRole.Link, "Help");
         _ = FindElement(tree, SemanticRole.Link, "terms");
         Assert.AreEqual(SemanticProperties.False, FindElement(tree, SemanticRole.Button, "Bold").Properties.Toggled);
+        SemanticRecord close = FindElement(tree, SemanticRole.Button, "Close panel");
+        Assert.AreEqual(SemanticProperties.Unset, close.Properties.Toggled);
+        Assert.AreEqual((32f, 32f), (close.Width, close.Height), "An icon button is a square around its icon.");
+        Assert.AreEqual(SemanticProperties.False, FindElement(tree, SemanticRole.Button, "Match case").Properties.Toggled);
         Assert.AreEqual(SemanticProperties.False, FindElement(tree, SemanticRole.CheckBox, "Agree").Properties.Toggled);
         Assert.AreEqual(SemanticProperties.Mixed, FindElement(tree, SemanticRole.CheckBox, "Some").Properties.Toggled);
         SemanticRecord group = FindElement(tree, SemanticRole.RadioGroup);
