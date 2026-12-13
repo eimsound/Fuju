@@ -594,9 +594,16 @@ public sealed partial class ScrollBar : Node, IPointerTracker, ISlottedAnimator
         return 0;
     }
 
-    bool IPointerTracker.TracksPointer => IsEffectivelyEnabled;
+    bool IPointerTracker.TracksPointer => IsEffectivelyEnabled && TakesPress;
 
     bool IPointerTracker.PreventsTouchScroll => true;
+
+    /// <summary>
+    /// Whether the press in progress is the bar's: a mouse's or a pen's always, a finger's only while the bar is expanded
+    /// or always shown. The thin indicator a finger sees while it pans is not interactive, as WinUI's touch indicator is
+    /// not: a finger that lands on it pans the content.
+    /// </summary>
+    internal bool TakesPress => Host is not { IsTouchDown: true } || _expanded || _alwaysShown;
 
     void IPointerTracker.PointerPressed(Point position)
     {
@@ -701,6 +708,8 @@ public sealed class ScrollBarThumb : Node, IPointerTracker
 
     /// <summary>Whether the thumb is being dragged. Tracked.</summary>
     public bool IsDragging => Get(ref _dragging);
+
+    bool IPointerTracker.TracksPointer => _bar.TakesPress;
 
     bool IPointerTracker.PreventsTouchScroll => true;
 

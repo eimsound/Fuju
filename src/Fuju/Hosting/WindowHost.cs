@@ -803,6 +803,21 @@ public sealed partial class WindowHost : IWindowEvents
             return;
         if (pointerEvent.Kind is PointerEventKind.Move or PointerEventKind.Down)
             PointerPosition = pointerEvent.Position;
+
+        // Whether the press in progress is a finger's: set before anything sees the press, cleared by any lift, whoever
+        // takes the event (a pan, a pinch).
+        if (pointerEvent.PointerType == PointerType.Touch)
+        {
+            if (pointerEvent.Kind == PointerEventKind.Down && pointerEvent.Button == PointerButton.Primary)
+                IsTouchDown = true;
+            else if (pointerEvent.Kind is PointerEventKind.Up or PointerEventKind.Cancel)
+                IsTouchDown = false;
+        }
+        else if (pointerEvent.Kind is PointerEventKind.Down or PointerEventKind.Cancel)
+        {
+            IsTouchDown = false;
+        }
+
         PointerRouting.Installed?.OnPointer(this, pointerEvent);
         if (_closed)
             return;
@@ -846,8 +861,6 @@ public sealed partial class WindowHost : IWindowEvents
                 else
                     HoverAt(hit);
                 bool pressed = false;
-                if (isTouch)
-                    IsTouchDown = true; // Before the press shows: what follows the pressed state asks whether a finger made it.
                 if (_captured is null && hit is not null)
                 {
                     _captured = hit;
@@ -882,8 +895,6 @@ public sealed partial class WindowHost : IWindowEvents
 
             case PointerEventKind.Up when pointerEvent.Button == PointerButton.Primary:
             {
-                if (isTouch)
-                    IsTouchDown = false;
                 if (_captured is not null && !IsCapturedPointer(pointerEvent))
                     break;
                 if (isTouch && _touchFocusPending)
@@ -951,7 +962,6 @@ public sealed partial class WindowHost : IWindowEvents
 
                 _touchFocusPending = false;
                 _touchFocusTarget = null;
-                IsTouchDown = false;
 
                 UpdatePressed(null);
                 _captured = null;

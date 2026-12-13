@@ -153,7 +153,7 @@ public sealed class TouchScrollTests
     }
 
     [TestMethod]
-    public void DraggableAndScrollBarThumbPreventOuterTouchScroll()
+    public void ADraggableKeepsAFingerAndTheScrollIndicatorLetsItPan()
     {
         int drags = 0;
         StackLayout draggable = null!;
@@ -171,10 +171,23 @@ public sealed class TouchScrollTests
         Assert.IsGreaterThan(0, drags);
         Assert.AreEqual(0, scroll.ScrollOffset.Y, 0.01f, "Draggable claims the touch instead of outer scrolling.");
 
+        // The thin indicator a finger sees is not interactive, as WinUI's touch indicator is not: a finger on the thumb
+        // pans the content as anywhere else.
         Point thumb = UITest.CenterOf(scroll.VerticalBar!.Thumb);
         TouchDown(ui.Window, thumb.X, thumb.Y);
-        TouchMove(ui.Window, thumb.X, thumb.Y + 30);
-        TouchUp(ui.Window, thumb.X, thumb.Y + 30);
+        TouchMove(ui.Window, thumb.X, thumb.Y - 30);
+        TouchUp(ui.Window, thumb.X, thumb.Y - 30);
+        Assert.AreEqual(30, scroll.ScrollOffset.Y, 0.01f);
+        Assert.IsFalse(scroll.VerticalBar.Thumb.IsDragging);
+
+        // The mouse that follows drags the thumb: the finger's lift ended its press, whoever took it.
+        scroll.ScrollTo(0, 0);
+        ui.Window.Frame();
+        thumb = UITest.CenterOf(scroll.VerticalBar.Thumb);
+        ui.Window.Move(thumb);
+        ui.Window.Down(thumb);
+        ui.Window.Move(new Point(thumb.X, thumb.Y + 30));
+        ui.Window.Up(new Point(thumb.X, thumb.Y + 30));
         Assert.IsGreaterThan(0, scroll.ScrollOffset.Y, "Dragging the thumb downward scrolls forward.");
     }
 
