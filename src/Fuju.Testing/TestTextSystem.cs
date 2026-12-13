@@ -14,6 +14,13 @@ namespace Fuju.Testing;
 /// <para>
 /// With <see cref="ColorGlyphs"/>, emoji become colour glyphs, as an emoji font makes them: see that property.
 /// </para>
+/// <para>
+/// Every family name, the generic ones included, resolves to the same faces, and OpenType features and variable axes
+/// change no glyph or advance: a test sees what reached the text system in <see cref="Runs"/> (each run's
+/// <see cref="ShapingRun.Features"/>) and <see cref="Descriptors"/> (each description's
+/// <see cref="FontDescriptor.Variations"/> and <see cref="FontDescriptor.OpticalSizing"/>). Letter spacing is the core's
+/// and shows in the layout's widths.
+/// </para>
 /// </remarks>
 /// <remarks>
 /// Layout and captured images that use it do not depend on the fonts of the machine, so reference images made
@@ -49,6 +56,9 @@ public sealed class TestTextSystem : ITextSystem
     /// <summary>The runs shaped, in order, when set to a list.</summary>
     public List<ShapingRun>? Runs { get; set; }
 
+    /// <summary>The descriptions resolved, in order, when set to a list.</summary>
+    public List<FontDescriptor>? Descriptors { get; set; }
+
     /// <summary>The face of colour glyphs, when <see cref="ColorGlyphs"/> is set.</summary>
     public static FontId ColorFont => new(5);
 
@@ -75,7 +85,11 @@ public sealed class TestTextSystem : ITextSystem
 
     /// <inheritdoc/>
     /// <remarks>Weights of 600 and more resolve to font 2, italic to font 4, everything else to font 1.</remarks>
-    public FontId ResolveFont(in FontDescriptor descriptor) => new(descriptor.Weight >= 600 ? 2 : descriptor.Italic ? 4 : 1);
+    public FontId ResolveFont(in FontDescriptor descriptor)
+    {
+        Descriptors?.Add(descriptor);
+        return new(descriptor.Weight >= 600 ? 2 : descriptor.Italic ? 4 : 1);
+    }
 
     /// <inheritdoc/>
     public FontMetrics GetFontMetrics(FontId font, float size) =>

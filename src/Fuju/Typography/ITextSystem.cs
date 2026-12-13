@@ -28,8 +28,16 @@ public readonly struct FontId : IEquatable<FontId>
 
 /// <summary>Describes the font an application asks for.</summary>
 /// <remarks>
+/// <para>
 /// <c>default(FontDescriptor)</c> and <c>new FontDescriptor()</c> have a weight of zero, not 400:
 /// the parameter defaults belong to the constructor, which neither of them calls.
+/// </para>
+/// <para>
+/// Everything in a description decides the face's outlines and advances, so two descriptions that differ resolve to
+/// different faces: the family, weight and slant choose it, and <see cref="Variations"/> and <see cref="OpticalSizing"/>
+/// set a variable face's axes. What only chooses among a face's glyphs, its OpenType features, belongs to the run that
+/// is shaped (<see cref="ShapingRun.Features"/>).
+/// </para>
 /// </remarks>
 public readonly struct FontDescriptor : IEquatable<FontDescriptor>
 {
@@ -37,14 +45,23 @@ public readonly struct FontDescriptor : IEquatable<FontDescriptor>
     /// <param name="Family">The family name, or <see langword="null"/> for the system's interface font.</param>
     /// <param name="Weight">The weight on the usual 100 to 900 scale; 400 is regular.</param>
     /// <param name="Italic">Whether an italic face is wanted.</param>
-    public FontDescriptor(string? Family = null, int Weight = 400, bool Italic = false)
+    /// <param name="Variations">Settings of a variable face's axes, or <see langword="null"/> for none.</param>
+    /// <param name="OpticalSizing">Whether a variable face's optical size follows the font size.</param>
+    public FontDescriptor(string? Family = null, int Weight = 400, bool Italic = false, FontVariations? Variations = null,
+        OpticalSizing OpticalSizing = OpticalSizing.Auto)
     {
         this.Family = Family;
         this.Weight = Weight;
         this.Italic = Italic;
+        this.Variations = Variations is { IsEmpty: false } ? Variations : null;
+        this.OpticalSizing = OpticalSizing;
     }
 
-    /// <summary>The family name, or <see langword="null"/> for the system's interface font.</summary>
+    /// <summary>
+    /// The family name, or <see langword="null"/> for the system's interface font. The generic names
+    /// <c>"sans-serif"</c>, <c>"serif"</c> and <c>"monospace"</c> (<see cref="Theming.FontFamily.SansSerif"/> and the
+    /// others) stand for the system's own family of each kind (see <see cref="ITextSystem.ResolveFont"/>).
+    /// </summary>
     public string? Family { get; init; }
 
     /// <summary>
@@ -56,17 +73,33 @@ public readonly struct FontDescriptor : IEquatable<FontDescriptor>
     /// <summary>Whether an italic face is wanted.</summary>
     public bool Italic { get; init; }
 
+    /// <summary>
+    /// Settings of a variable face's axes, or <see langword="null"/> for none: each applies to a face that has the axis,
+    /// clamped to its range, and wins over what <see cref="Weight"/>, <see cref="Italic"/> and <see cref="OpticalSizing"/>
+    /// put on the same axis (<c>wght</c>; <c>ital</c> and <c>slnt</c>; <c>opsz</c>).
+    /// </summary>
+    public FontVariations? Variations { get; init; }
+
+    /// <summary>
+    /// Whether a variable face's optical size axis (<c>opsz</c>) follows the font size (the default), or stays at the
+    /// face's default. A text system that honours <see cref="OpticalSizing.Auto"/> sets the axis from the size it is
+    /// given in each call, so one face id serves every size.
+    /// </summary>
+    public OpticalSizing OpticalSizing { get; init; }
+
     /// <inheritdoc/>
-    /// <remarks>Family names are compared ordinally.</remarks>
+    /// <remarks>Family names are compared ordinally, variations by content.</remarks>
     public bool Equals(FontDescriptor other) =>
-        string.Equals(Family, other.Family, StringComparison.Ordinal) && Weight == other.Weight && Italic == other.Italic;
+        string.Equals(Family, other.Family, StringComparison.Ordinal) && Weight == other.Weight && Italic == other.Italic &&
+        (byte)OpticalSizing == (byte)other.OpticalSizing && FontVariations.Same(Variations, other.Variations);
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is FontDescriptor other && Equals(other);
 
     /// <inheritdoc/>
     public override int GetHashCode() =>
-        HashCode.Combine(Family is null ? 0 : string.GetHashCode(Family, StringComparison.Ordinal), Weight, Italic);
+        HashCode.Combine(Family is null ? 0 : string.GetHashCode(Family, StringComparison.Ordinal), Weight, Italic, (byte)OpticalSizing,
+            FontVariations.HashOf(Variations));
 
     /// <summary>Whether two descriptions are equal.</summary>
     public static bool operator ==(FontDescriptor left, FontDescriptor right) => left.Equals(right);
@@ -245,9 +278,22 @@ public interface ITextSystem
 {
     /// <summary>Finds the face that best matches a description. Never fails; falls back to the system font.</summary>
     /// <remarks>
+    /// <para>
     /// A family added with <see cref="AddFont"/> is found by any of its names (<see cref="FontFaceInfo.Family"/>,
     /// <see cref="FontFaceInfo.LegacyFamily"/>), ignoring case, before an installed family of the same name; within it
     /// the face nearest the weight and slant is chosen (a variable face is set to the weight), as for an installed one.
+    /// </para>
+    /// <para>
+    /// The generic names <c>"sans-serif"</c>, <c>"serif"</c> and <c>"monospace"</c>, in any case, resolve to the system's
+    /// own family of that kind, at the weight and slant asked for: the one its own applications use (on Apple systems the
+    /// system font's designs, San Francisco, New York and SF Mono; elsewhere the system's configuration of those names, or
+    /// its usual families). A system without a family of the kind resolves the name as an unknown one, to the interface font.
+    /// </para>
+    /// <para>
+    /// A description's <see cref="FontDescriptor.Variations"/> and <see cref="FontDescriptor.OpticalSizing"/> set the
+    /// axes of the face it resolves to, so descriptions that differ in them are different faces, with ids of their own
+    /// whenever the face has any of the axes. A face without the axes may share an id with the description without them.
+    /// </para>
     /// </remarks>
     FontId ResolveFont(in FontDescriptor descriptor);
 
@@ -290,7 +336,10 @@ public interface ITextSystem
     /// <see cref="ShapingRun.Start"/> + <see cref="ShapingRun.Length"/> is shaped; the rest is context that a shaper
     /// may use (for Arabic joining across a change of style, say) and must not produce glyphs for.
     /// </param>
-    /// <param name="run">What to shape, and how.</param>
+    /// <param name="run">
+    /// What to shape, and how. Its <see cref="ShapingRun.Features"/> are applied over the shaper's defaults to the run's
+    /// glyphs in every face it uses, the requested one and those fallback found.
+    /// </param>
     /// <param name="output">
     /// Receives the run, after whatever it already holds: every glyph in visual order (left to right, whatever the
     /// direction) through <see cref="GlyphBuffer.Add"/>, with <see cref="ShapedGlyph.X"/> measured from the run's

@@ -98,7 +98,10 @@ public readonly struct ShapingRun : IEquatable<ShapingRun>
     /// The language of the text as a BCP 47 tag (<c>"ja"</c>, <c>"zh-Hant"</c>), or <see langword="null"/> for the user's
     /// own language as the system reports it.
     /// </param>
-    public ShapingRun(int Start, int Length, FontId Font, float Size, byte BidiLevel, string? Language = null)
+    /// <param name="Features">
+    /// OpenType feature settings applied over the shaper's defaults, or <see langword="null"/> for none.
+    /// </param>
+    public ShapingRun(int Start, int Length, FontId Font, float Size, byte BidiLevel, string? Language = null, FontFeatures? Features = null)
     {
         this.Start = Start;
         this.Length = Length;
@@ -106,6 +109,7 @@ public readonly struct ShapingRun : IEquatable<ShapingRun>
         this.Size = Size;
         this.BidiLevel = BidiLevel;
         this.Language = Language;
+        this.Features = Features is { IsEmpty: false } ? Features : null;
     }
 
     /// <summary>The run's first character, as an index into the paragraph.</summary>
@@ -140,12 +144,25 @@ public readonly struct ShapingRun : IEquatable<ShapingRun>
     /// </remarks>
     public string? Language { get; init; }
 
+    /// <summary>
+    /// OpenType feature settings for the run, or <see langword="null"/> for none: each turns a feature on or off, or picks
+    /// an alternate, over what the shaper applies by default (<c>kern</c>, <c>liga</c>, <c>calt</c>, <c>clig</c> and the
+    /// script's required features stay on unless a setting turns them off).
+    /// </summary>
+    /// <remarks>
+    /// Features choose glyphs; they never change a face's outlines, so the glyphs they give are rasterised as any other
+    /// glyph of the face (<see cref="ITextSystem.RasterizeGlyph"/> is not told them). A text system applies them in every
+    /// face the run uses, fallback faces included, as a browser applies <c>font-feature-settings</c>.
+    /// </remarks>
+    public FontFeatures? Features { get; init; }
+
     /// <summary>Whether the run reads right to left: its level is odd.</summary>
     public bool IsRightToLeft => (BidiLevel & 1) != 0;
 
     /// <inheritdoc/>
     public bool Equals(ShapingRun other) =>
         Start == other.Start && Length == other.Length && Font == other.Font && Size.Equals(other.Size) && BidiLevel == other.BidiLevel &&
+        FontFeatures.Same(Features, other.Features) &&
         string.Equals(Language, other.Language, StringComparison.Ordinal);
 
     /// <inheritdoc/>
