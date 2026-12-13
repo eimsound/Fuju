@@ -15,12 +15,32 @@ namespace Fuju.Generators;
 /// <remarks>
 /// A native import binds directly when its library is listed as a <c>DirectPInvoke</c> item in a
 /// <c>build/*.targets</c> file of the assembly, which applications import; the build passes those files to
-/// the analyzer as additional files. Imports are read from <c>[LibraryImport]</c> and <c>[DllImport]</c>
+/// the analyzer as additional files. A library also binds directly when the assembly declares its Apple framework
+/// (<c>[assembly: Fuju.Platform.AppleFramework("CoreMedia")]</c>, which Fuju's build file turns into the item), and
+/// when it is one of the system libraries Fuju.Apple's and Fuju.iOS's build files bind for every application
+/// (<see cref="AppleCoreLibraries"/>). Imports are read from <c>[LibraryImport]</c> and <c>[DllImport]</c>
 /// written in source (the <c>[DllImport]</c> that <c>[LibraryImport]</c> generates is not inspected again).
 /// </remarks>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class NativeAotConstructAnalyzer : DiagnosticAnalyzer
 {
+    /// <summary>
+    /// The libraries every Fuju application on macOS and iOS binds directly: those both Fuju.Apple.targets and
+    /// Fuju.iOS.targets list (a test keeps them in step).
+    /// </summary>
+    internal static readonly string[] AppleCoreLibraries =
+    [
+        "/usr/lib/libSystem.B.dylib",
+        "/usr/lib/libobjc.A.dylib",
+        "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation",
+        "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics",
+        "/System/Library/Frameworks/CoreText.framework/CoreText",
+        "/System/Library/Frameworks/Foundation.framework/Foundation",
+        "/System/Library/Frameworks/Metal.framework/Metal",
+        "/System/Library/Frameworks/QuartzCore.framework/QuartzCore",
+        "/System/Library/Frameworks/ImageIO.framework/ImageIO",
+    ];
+
     private static readonly Regex DirectPInvokeItem = new(
         "<DirectPInvoke\\s+Include\\s*=\\s*\"([^\"]+)\"", RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
@@ -42,7 +62,7 @@ public sealed class NativeAotConstructAnalyzer : DiagnosticAnalyzer
                 return;
             }
 
-            DirectBinding binding = DirectBinding.Read(start.Options.AdditionalFiles, start.CancellationToken);
+            DirectBinding binding = DirectBinding.Read(start.Options.AdditionalFiles, start.Compilation.Assembly, start.CancellationToken);
             INamedTypeSymbol? libraryImport = start.Compilation.GetTypeByMetadataName("System.Runtime.InteropServices.LibraryImportAttribute");
             INamedTypeSymbol? range = start.Compilation.GetTypeByMetadataName("System.Range");
 
@@ -109,10 +129,21 @@ public sealed class NativeAotConstructAnalyzer : DiagnosticAnalyzer
     {
         public bool HasTargets { get; } = hasTargets;
 
-        public static DirectBinding Read(ImmutableArray<AdditionalText> files, CancellationToken token)
+        public static DirectBinding Read(ImmutableArray<AdditionalText> files, IAssemblySymbol assembly, CancellationToken token)
         {
-            var libraries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var libraries = new HashSet<string>(AppleCoreLibraries, StringComparer.OrdinalIgnoreCase);
             bool any = false;
+            foreach (AttributeData data in assembly.GetAttributes())
+            {
+                if (data.AttributeClass?.ToDisplayString() == "Fuju.Platform.AppleFrameworkAttribute"
+                    && data.ConstructorArguments.Length == 1
+                    && data.ConstructorArguments[0].Value is string framework)
+                {
+                    libraries.Add("/System/Library/Frameworks/" + framework + ".framework/" + framework);
+                    any = true;
+                }
+            }
+
             foreach (AdditionalText file in files)
             {
                 if (!file.Path.EndsWith(".targets", StringComparison.OrdinalIgnoreCase))

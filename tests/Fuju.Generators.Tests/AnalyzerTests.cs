@@ -351,6 +351,37 @@ public sealed class AnalyzerTests
     }
 
     [TestMethod]
+    public void AppleFrameworksDeclaredByTheAssemblyAndTheOnesEveryAppleApplicationBindsBindDirectly()
+    {
+        Expect(new[] { "FUJU0202" }, Ids("""
+            using System.Runtime.InteropServices;
+            [assembly: Fuju.Platform.AppleFramework("CoreMedia")]
+            public static partial class Native
+            {
+                [LibraryImport("/System/Library/Frameworks/CoreMedia.framework/CoreMedia")]
+                public static partial double CMTimeGetSeconds(long time);
+
+                [LibraryImport("/usr/lib/libobjc.A.dylib")]
+                public static partial nint objc_getClass(nint name);
+
+                [LibraryImport("/System/Library/Frameworks/AVFoundation.framework/AVFoundation")]
+                public static partial nint AVMediaTypeVideo();
+            }
+            """, Framework));
+
+        // The libraries counted as bound for every application are in both Apple platforms' build files.
+        string src = Path.Combine(Path.GetDirectoryName(ThisFile())!, "..", "..", "src");
+        foreach (string targets in new[] { "Fuju.Apple/build/Fuju.Apple.targets", "Fuju.iOS/build/Fuju.iOS.targets" })
+        {
+            string text = File.ReadAllText(Path.Combine(src, targets));
+            foreach (string library in Fuju.Generators.NativeAotConstructAnalyzer.AppleCoreLibraries)
+                StringAssert.Contains(text, "<DirectPInvoke Include=\"" + library + "\" />", targets);
+        }
+    }
+
+    private static string ThisFile([System.Runtime.CompilerServices.CallerFilePath] string path = "") => path;
+
+    [TestMethod]
     public void ApplicationsAreNotChecked()
     {
         Expect([], Ids(Bloat));
