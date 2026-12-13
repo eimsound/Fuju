@@ -11,7 +11,9 @@ states and properties, a name and a description, relations to other elements, ac
 Automation, NSAccessibility, AT-SPI, Android's `AccessibilityNodeInfo`, UIAccessibility) are reached through AccessKit,
 whose schema is ARIA's; the web reaches ARIA itself, through a hidden DOM mirror (`WebAccessibility`). A concept is in
 the model when one of the six systems can say it, even if AccessKit's adapters drop it today: an application describes
-what it means once, and each adapter that learns to say it says it without a change to the application.
+what it means once, and each adapter that learns to say it says it without a change to the application. Where each
+part reaches today is under "What a control can count on", which a control's author reads before relying on any part
+beyond the role, name, value and the common states.
 
 ## What an element carries
 
@@ -35,10 +37,13 @@ what it means once, and each adapter that learns to say it says it without a cha
   cell's row, column and spans, and a column header's sort direction (`SortDirection`). Positions are in the whole
   source, so a virtualised list or table that shows a few rows of many says where each is
   (`AVirtualisedTableAndATreeGiveCountsAndPositionsOfTheWholeSource`).
-- **Relations** (`SemanticRelation`): labelled by, described by, controls, owns, details, error message, flows to,
-  active descendant, popup for. Each is a list of nodes, kept in the order given (labelled by and described by join
-  their targets' texts in it); error message, active descendant and popup for take one. A target that is not an element
-  stands for the first element inside it. A relation is written only to an element already sent, and an element that
+- **Relations** (`SemanticRelation`): labelled by, described by, controls, details, error message, flows to, active
+  descendant. Each is a list of nodes, kept in the order given (labelled by and described by join their targets' texts
+  in it); error message and active descendant take one. A target that is not an element stands for the first element
+  inside it. What an element contains, and the popup it opened, are said by the tree's structure rather than a
+  relation: an element is inside the element of the node it is built in, and a popup's content is inside the element
+  that opened it. That is what ARIA's `aria-owns` does in a browser, and what AccessKit's own `owns` property asks for
+  only where the structure cannot say it, which in a Fuju tree is nowhere; so the model has neither owns nor popup for. A relation is written only to an element already sent, and an element that
   relates to others is sent again when an element appears or goes, so that AccessKit, which aborts on a relation to an
   unknown node, never holds a dangling one and gets each relation once its target exists
   (`RelationsCustomActionsTheCurrentItemSortingAndItemsAreWritten`).
@@ -237,9 +242,11 @@ AccessKit numbering.
 | Video | group | Video | Group (group) | AXGroupRole | Video | View | — |
 | Audio | group | Audio | Group (group) | AXGroupRole | Audio | View | — |
 
-Two of AccessKit's mappings are wrong: on macOS a heading's role is the string `Heading` rather than `AXHeading`, and on
-Windows a mark's ARIA role is `marker` rather than `mark`. Android and iOS distinguish few roles: most document,
-landmark and graphics roles reach them as plain views, so the name, role description and value carry the meaning there.
+Two of AccessKit's mappings are wrong, and Fuju's native library patches both (`native/patches/README.md`): on macOS a
+heading's role was the string `Heading` rather than `AXHeading`, and on Windows a mark's ARIA role `marker` rather than
+`mark`; the table gives the patched roles. Android and iOS distinguish few roles: most document, landmark and graphics
+roles reach them as plain views, and neither adapter reads a role description, so only the name and the value carry
+the meaning there.
 
 ## What reaches each system
 
@@ -248,30 +255,61 @@ adapter folds the relation into the element's name; "—" means the adapter drop
 
 | Part of the model | Web | Windows | macOS | Linux (AT-SPI) | Android | iOS |
 |---|---|---|---|---|---|---|
-| Role, name, value, states toggled, selected, expanded, disabled | yes | yes | yes | yes | yes | yes |
-| Description | `aria-description` | yes | yes | yes | yes | yes |
+| Role, name, states toggled, selected, expanded, disabled | yes | yes | yes | yes | yes | yes |
+| Value | yes | yes | yes | a number (a range's), and a text field's text; no other text | yes, as the view's text | yes |
+| Description | `aria-description` | yes | yes | yes | — | yes |
+| Role description | `aria-roledescription` | yes | yes | yes | — | — |
 | Labelled by | `aria-labelledby` | name | name | name | name | name |
-| Described by | `aria-describedby` | description (sent resolved) | description (sent resolved) | description (sent resolved) | description (sent resolved) | description (sent resolved) |
+| Described by | `aria-describedby` | description (sent resolved) | description (sent resolved) | description (sent resolved) | — | description (sent resolved) |
+| Error message (while invalid) | `aria-errormessage`, `aria-invalid` | description (sent resolved) | description (sent resolved) | description (sent resolved) | — | description (sent resolved) |
 | Controls | `aria-controls` | ControllerFor | linked elements | `ControllerFor` relation | — | — |
-| Owns, details, error message, flows to, popup for | `aria-details`, `aria-errormessage` (while invalid), `aria-flowto` | — | — | — | — | — |
+| Details, flows to | `aria-details`, `aria-flowto` | — | — | — | — | — |
 | Active descendant | `aria-activedescendant` | effective focus | effective focus | effective focus | effective focus | effective focus |
 | Custom actions | a button each, named by `aria-actions` | — | — | — | — | — |
 | Current item | `aria-current` | ARIA properties | — | — | — | — |
-| Sort direction | `aria-sort` | ARIA properties | — | — | — | — |
-| Invalid, state description, keyboard shortcut | `aria-invalid` | — | — | — | — | — |
+| Sort direction | `aria-sort` | ARIA properties, and the description | description | description | — | description |
+| Heading level, tree item level | `aria-level` | yes | — | — | — | — |
+| Position and size of a set | `aria-posinset`, `aria-setsize` | yes | — | object attributes | — | — |
+| Invalid (without an error message) | `aria-invalid` | — | — | — | — | — |
+| State description, keyboard shortcut | — | — | — | — | — | — |
 | Table and grid size, row and column index and span | `aria-rowcount`, `aria-colindex` and the rest | — | — | — | — | — |
 | Live regions | `aria-live` (and the roles that imply it) | name changes announced | name changes announced | name changes announced | name changes announced | name changes announced |
 | Text runs: text, selection, caret | the field itself; read only, with its exposed lines, when it gives only those | text pattern | text attributes | Text interface | text and selection of edit texts | value only |
 | Items | elements | elements | elements | elements | elements | elements |
 
-What no system receives yet is still worth saying: the web mirror says all of it, Fuju.Testing reads all of it
-(`ui.FindAccessible`, `ui.PerformAccessibilityAction(element, "Delete")`, `ui.Audit()`), and each AccessKit adapter that
-learns a property says it without a change to the application. The "—" cells are limits of AccessKit's released
-adapters. Where Fuju can work within what AccessKit releases, it does so in its own code, as with lines longer than a
-run can hold (see "Text a node draws itself"). Otherwise a cell closes when a released AccessKit says it, or through a
-small patch to the adapter kept as a patch file in `native/patches/` (never a fork or a copy of AccessKit's source).
-Such a patch is listed in `native/patches/README.md` with what it changes, why, the upstream issue or pull request,
-and when it can be dropped. None of the cells above has one yet.
+Fuju.Testing reads every row. Sources, at the pinned versions: Android sets its content description from the label
+alone and never reads `description()` or `role_description` (`accesskit_android` 0.9.1, `src/node.rs`); iOS reads no
+`role_description`; AT-SPI's Value interface is numeric, and AccessKit's `main` adds a text value only after 0.21.x
+(`f0a9cb9`, unreleased); Windows reads `row_index_text` and `column_index_text` into ARIA properties, but Fuju gives
+positions as numbers, which no adapter reads. "Description (sent resolved)" is Fuju's own doing: the writer puts the
+targets' text in the description, since no adapter reads the relation itself, and Android does not read the
+description either.
+
+### What a control can count on
+
+Setting something in the model does not make every system say it. For someone writing a control:
+
+- **Everywhere:** the role (as each system distinguishes it, see the table of roles), the name, the value, the states
+  toggled, selected, expanded and disabled, the active descendant, live regions, text runs and items. These carry a
+  control on their own: a control must be usable with them alone.
+- **Everywhere but Android:** the description, and with it what Fuju sends in it: the text of a described-by
+  relation, an invalid element's error message, and how a sorted header sorts. On Android, put what matters in the
+  name or the value.
+- **On some systems:** the role description (not Android or iOS), controls (Windows, macOS, Linux), the current item
+  (Windows), the sort direction as a state (Windows), heading and tree levels (Windows), the position and size of a set
+  (Windows, Linux).
+- **Only the web page's mirror and Fuju.Testing:** custom actions, details, flows to, the invalid state without an
+  error message, and a table's or grid's counts, row and column indices and spans. A custom action must also be
+  reachable another way (a keyboard shortcut, a context menu, a button), and a table must make sense read row by row.
+- **Only Fuju.Testing:** the state description and the keyboard shortcut. The state description is read nowhere; use
+  it beside a state the systems know (a switch is toggled, whatever its "On" and "Off" text), never instead of one.
+
+These are limits of AccessKit's released adapters (the version is pinned in `native/fetch.sh`), not of the systems,
+most of which have a place for each. Fuju does not patch the adapters to add what they lack and does not ask
+AccessKit for it: a cell of the table closes when a released AccessKit says it and Fuju moves to that version, with no
+change to an application. What Fuju can do with what AccessKit releases, it does in its own code: the description that
+carries relations, errors and sorting, and lines longer than a run can hold (see "Text a node draws itself"). The only
+patches to the adapters (`native/patches/README.md`) fix two wrong role names.
 
 ## What the model does not say yet
 
