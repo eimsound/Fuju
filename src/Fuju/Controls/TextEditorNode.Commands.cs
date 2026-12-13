@@ -33,6 +33,7 @@ public sealed partial class TextEditorNode
             TextCommand.ScrollToEnd => max,
             _ => CaretCentre(),
         };
+        _view.StopGlide();
         ScrollTo(_scrollX, Math.Clamp(y, 0, max));
         return true;
     }

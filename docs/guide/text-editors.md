@@ -578,7 +578,8 @@ public sealed class LogView : Scroller
   as an offset (`ScrollToCore`, from a thumb dragged, `Home` or `End`). `CanScroll` says whether it can go further; a
   wheel turn it cannot take goes on to the scroller around it.
 - **What it tells the base.** `SetMetrics` records the offset, the viewport and the content's size for the bars, the
-  accessibility tree and `ScrollOffset`, as floats; `LayoutBars` lays the bars out in every layout.
+  accessibility tree and `ScrollOffset`, as floats; `LayoutBars` lays the bars out in every layout;
+  `ScrollBarAxes` leaves out the bar of an axis that scrolls without one.
 - **The text.** `UseLazyShaping` and `SetViewRange` shape only the paragraphs in view; the others count at an estimated
   height until they are shown. Paragraphs scrolled away are released again past `ShapedParagraphsKept` (512 by
   default), so that memory stays bounded however far the user scrolls; a paragraph's layout from `Paragraph` is read
@@ -588,7 +589,8 @@ public sealed class LogView : Scroller
   faster the further beyond, as text views do. `EdgeScroller` does it: `Track` takes each position of the drag and
   returns where to select to (the edge, while it scrolls); after each frame that scrolls it calls back with the edge's
   point, to select to what came into view; `Stop` ends it with the drag. It scrolls the innermost scroller the pointer
-  is beyond, the editor itself here, the page around an editor that is not a scroller.
+  is beyond, the editor itself here, the page around an editor that is not a scroller. The core's text boxes
+  scroll the same way, through a scroller of their own inside their frame.
 
 ## Testing it
 

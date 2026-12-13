@@ -46,7 +46,7 @@ public sealed class TextAreaScrollBarTests
         Assert.AreEqual(new Size(200, 100), area.Size);
         Assert.AreEqual(182f, area.Viewport.Size.Width, 0.01f);
         Assert.AreEqual(1, area.Editor.Layout.Paragraph(0).LineCount, "fits on one line over the auto-hiding bar");
-        Assert.AreEqual(rightToLeft ? 7f : 11f, area.Viewport.Position.X, 0.01f);
+        Assert.AreEqual(rightToLeft ? 7f : 11f, (area.View.Position.X + area.Viewport.Position.X), 0.01f);
 
         SetMode(ui, ScrollBarMode.AlwaysBeside);
         Assert.AreEqual(new Size(200, 100), area.Size, "the text area keeps its width");
@@ -56,16 +56,16 @@ public sealed class TextAreaScrollBarTests
 
         if (rightToLeft)
         {
-            Assert.AreEqual(1 + ScrollBar.EdgeMargin, bar.Position.X, 0.01f, "bar sits on the left in RTL");
-            Assert.AreEqual(7f + Space, area.Viewport.Position.X, 0.01f, "viewport shifts right of the bar in RTL");
-            Assert.AreEqual(200f - 11f, area.Viewport.Position.X + area.Viewport.Size.Width, 0.01f, "start edge keeps its padding");
-            Assert.IsLessThanOrEqualTo(area.Viewport.Position.X, bar.Position.X + bar.Size.Width, "no overlap between bar and viewport");
+            Assert.AreEqual(1 + ScrollBar.EdgeMargin, (area.View.Position.X + bar.Position.X), 0.01f, "bar sits on the left in RTL");
+            Assert.AreEqual(7f + Space, (area.View.Position.X + area.Viewport.Position.X), 0.01f, "viewport shifts right of the bar in RTL");
+            Assert.AreEqual(200f - 11f, (area.View.Position.X + area.Viewport.Position.X) + area.Viewport.Size.Width, 0.01f, "start edge keeps its padding");
+            Assert.IsLessThanOrEqualTo((area.View.Position.X + area.Viewport.Position.X), (area.View.Position.X + bar.Position.X) + bar.Size.Width, "no overlap between bar and viewport");
         }
         else
         {
-            Assert.AreEqual(200f - 1f - ScrollBar.EdgeMargin - ScrollBar.DefaultThickness, bar.Position.X, 0.01f, "bar sits on the right in LTR");
-            Assert.AreEqual(11f, area.Viewport.Position.X, 0.01f, "start edge keeps its padding");
-            Assert.IsLessThanOrEqualTo(bar.Position.X, area.Viewport.Position.X + area.Viewport.Size.Width, "no overlap between viewport and bar");
+            Assert.AreEqual(200f - 1f - ScrollBar.EdgeMargin - ScrollBar.DefaultThickness, (area.View.Position.X + bar.Position.X), 0.01f, "bar sits on the right in LTR");
+            Assert.AreEqual(11f, (area.View.Position.X + area.Viewport.Position.X), 0.01f, "start edge keeps its padding");
+            Assert.IsLessThanOrEqualTo((area.View.Position.X + bar.Position.X), (area.View.Position.X + area.Viewport.Position.X) + area.Viewport.Size.Width, "no overlap between viewport and bar");
         }
 
         // Switching to AlwaysShown or AutoHide returns the full width to the text.
@@ -73,7 +73,7 @@ public sealed class TextAreaScrollBarTests
         Assert.IsTrue(bar.IsAlwaysShown && bar.IsExpanded);
         Assert.AreEqual(182f, area.Viewport.Size.Width, 0.01f);
         Assert.AreEqual(1, area.Editor.Layout.Paragraph(0).LineCount);
-        Assert.AreEqual(rightToLeft ? 7f : 11f, area.Viewport.Position.X, 0.01f);
+        Assert.AreEqual(rightToLeft ? 7f : 11f, (area.View.Position.X + area.Viewport.Position.X), 0.01f);
 
         SetMode(ui, ScrollBarMode.AutoHide);
         Assert.IsFalse(bar.IsAlwaysShown);
@@ -98,7 +98,7 @@ public sealed class TextAreaScrollBarTests
         Assert.IsFalse(bar.IsVisible, "text that fits needs no bar");
         Assert.AreEqual(182f, area.Viewport.Size.Width, 0.01f);
         Assert.AreEqual(1, area.Editor.Layout.Paragraph(0).LineCount);
-        Assert.AreEqual(rightToLeft ? 7f : 11f, area.Viewport.Position.X, 0.01f);
+        Assert.AreEqual(rightToLeft ? 7f : 11f, (area.View.Position.X + area.Viewport.Position.X), 0.01f);
 
         // Growing the text past the height adds the bar and narrows the wrap width.
         area.Text = OverflowingParagraphs(24, 15);

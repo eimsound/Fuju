@@ -33,14 +33,6 @@ public sealed partial class TextEditorNode
             _editor.Detach();
         }
     }
-
-    /// <summary>Scrolls the text inside the box, in layout coordinates.</summary>
-    private void ScrollTo(float x, double y)
-    {
-        _scrollX = x;
-        _scrollY = y;
-        InvalidateLayout();
-    }
 }
 
 public static partial class UI

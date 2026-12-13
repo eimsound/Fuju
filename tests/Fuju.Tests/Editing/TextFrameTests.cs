@@ -26,7 +26,7 @@ public sealed class TextFrameTests
         Frames(ui);
 
         // Below the header, in the middle of the frame: wherever the field draws its text's first line.
-        float fieldBaseline = field.BoundsInWindow.Y + field.Viewport.Position.Y + field.Editor.Layout.Paragraph(0).LineAt(0).Baseline;
+        float fieldBaseline = field.Viewport.BoundsInWindow.Y + field.Editor.Layout.Paragraph(0).LineAt(0).Baseline;
         float labelBaseline = label.BoundsInWindow.Y + label.Layout!.Paragraph(0).LineAt(0).Baseline;
         Assert.IsGreaterThan(field.BoundsInWindow.Y + 30, fieldBaseline);
         Assert.AreEqual(fieldBaseline, labelBaseline, 0.01f);

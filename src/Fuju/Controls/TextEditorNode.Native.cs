@@ -70,7 +70,7 @@ public sealed partial class TextEditorNode
 
         _nativeClient = client;
         _nativeField = field;
-        _viewport.IsVisible = false;
+        _view.IsVisible = false;
         ClearChunksForNativeMode();
         _blinker.Stop();
         PushNativeTextAndSelection();
@@ -90,7 +90,7 @@ public sealed partial class TextEditorNode
             _nativeShift = 0;
             _nativeCompositionLength = 0;
             _editor.EndComposition(); // A composition the field had not finished is given up.
-            _viewport.IsVisible = true;
+            _view.IsVisible = true;
             field.Dispose();
         }
 

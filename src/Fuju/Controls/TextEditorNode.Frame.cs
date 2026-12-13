@@ -7,17 +7,16 @@ namespace Fuju;
 
 /// <summary>
 /// What a text box has around its text: the header above its frame and the description below it, as WinUI's
-/// <c>TextBox</c> template has (<c>HeaderContentPresenter</c>, <c>DescriptionPresenter</c>), and a text area's scroll bar,
-/// the Windows 11 auto-hiding bar of <see cref="Scroller"/>, inside the border at the end edge.
+/// <c>TextBox</c> template has (<c>HeaderContentPresenter</c>, <c>DescriptionPresenter</c>). A text area's scroll bar
+/// is its scroller's (<c>TextEditorNode.Scrolling.cs</c>).
 /// </summary>
-public sealed partial class TextEditorNode : IScrollBarSource
+public sealed partial class TextEditorNode
 {
     private TextNode? _header;
     private TextNode? _description;
     private float _headerBand;
     private float _descriptionBand;
     private float _validationBand;
-    private ScrollBar? _verticalBar;
 
     /// <summary>The text shown above the field, which also names it for assistive technology; empty for none.</summary>
     public string HeaderText
@@ -32,9 +31,6 @@ public sealed partial class TextEditorNode : IScrollBarSource
         get => _description?.Content ?? "";
         set => SetBand(ref _description, value, Look.Description);
     }
-
-    /// <summary>The text area's vertical scroll bar; none for a single-line field.</summary>
-    public ScrollBar? VerticalBar => _verticalBar;
 
     private void SetBand(ref TextNode? node, string? text, Style style)
     {
@@ -51,13 +47,6 @@ public sealed partial class TextEditorNode : IScrollBarSource
         node.Content = text;
         node.IsVisible = text.Length > 0;
         InvalidateLayout();
-    }
-
-    /// <summary>A text area's scroll bar, created with it.</summary>
-    private void CreateBar()
-    {
-        _verticalBar = new ScrollBar(this, vertical: true);
-        AddChild(_verticalBar);
     }
 
     /// <inheritdoc/>
@@ -93,7 +82,7 @@ public sealed partial class TextEditorNode : IScrollBarSource
         return node.Size.Height + pass.Grid.Round(gap);
     }
 
-    /// <summary>Places the header, the description and the scroll bar once the field has its size.</summary>
+    /// <summary>Places the header, the validation message and the description once the field has its size.</summary>
     private void PlaceExtras(LayoutPass pass, Size field, in Edges padding)
     {
         float nodeWidth = field.Width + padding.Horizontal;
@@ -104,45 +93,7 @@ public sealed partial class TextEditorNode : IScrollBarSource
             validation.SetPosition(new Point(pass.RightToLeft ? nodeWidth - validation.Size.Width : 0, _headerBand + frameHeight + Look.ValidationGap));
         if (_description is { IsVisible: true })
             _description.SetPosition(new Point(pass.RightToLeft ? nodeWidth - _description.Size.Width : 0, _headerBand + frameHeight + _validationBand));
-        if (_verticalBar is not { } bar)
-            return;
-
-        // Inside the border (the template's ScrollViewer has the border thickness as its margin), at the end edge.
-        // A bar whose space MeasureField kept (_besideKept) stays visible even if lazy shaping later adjusts TotalHeight.
-        const float Border = 1;
-        const float M = ScrollBar.EdgeMargin;
-        bool overflows = (_besideKept || _editor.Layout.TotalHeight > _contentSize.Height + 0.5f) && IsEffectivelyEnabled;
-        bar.IsVisible = overflows;
-        if (!overflows)
-            return;
-        float length = Math.Max(0, frameHeight - (2 * Border) - (2 * M));
-        bar.Measure(pass, Constraints.Tight(new Size(bar.Thickness, length)));
-        float x = pass.RightToLeft ? Border + M : nodeWidth - Border - M - bar.Thickness;
-        bar.SetPosition(new Point(x, _headerBand + Border + M));
-        bar.ApplyMode(Host?.ScrollBars ?? ScrollBarMode.AutoHide); // "Always show scroll bars" (ScrollBar.Mode.cs).
     }
-
-    /// <summary>The text scrolled: the bar's thumb follows and its indicator shows.</summary>
-    private void OnScrolled()
-    {
-        if (_verticalBar is { IsVisible: true } bar)
-        {
-            bar.PlaceThumb();
-            bar.ShowIndicator();
-        }
-    }
-
-    Size IScrollBarSource.ViewportSizeUntracked => _contentSize;
-
-    Size IScrollBarSource.ContentSizeUntracked => new(_contentSize.Width, (float)Math.Min(float.MaxValue, _editor.Layout.TotalHeight));
-
-    Point IScrollBarSource.CurrentOffsetUntracked => new(0, (float)_scrollY);
-
-    void IScrollBarSource.ScrollBy(float dx, float dy) => ScrollTo(_scrollX, _scrollY + dy);
-
-    void IScrollBarSource.ScrollTo(float x, float y) => ScrollTo(_scrollX, y);
-
-    void IScrollBarSource.ShowScrollIndicators() => _verticalBar?.ShowIndicator();
 }
 
 public static partial class TextModifiers

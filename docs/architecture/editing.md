@@ -178,8 +178,13 @@ view and the lazy list show as the system's bounce or stretch, does not show in 
   (`RevealCore`, with `RevealOffset` for the arithmetic), and stops a glide when its content is replaced
   (`StopScrollAnimation`).
 
-`TextEditorNode` scrolls its text area's viewport itself, in the same double-precision model (its `_scrollY` and its
-chunks of 64 paragraphs), and is not a `Scroller`. `LogView` in `tests/Fuju.Docs.Tests/Guide/TextEditors/` scrolls two
+`TextEditorNode` scrolls its text through a `Scroller` of its own (`TextScroller`, `TextEditorNode.Scrolling.cs`), a
+child that fills the frame inside its border and holds the viewport that clips the text, because the box itself has a
+first line others align by and a frame around its text, which a scroller has not. The box keeps the position, down the
+document in double precision, and the scroller tells it every movement (`ScrollByCore`, `ScrollToCore`) and is told
+what is shown (`SetMetrics`); the wheel and its glide, the trackpad, a finger and its fling and the bar are the
+base's. The scroller takes no focus and is no element for assistive technologies, so the keys and the text input are
+the box's; it shows a bar down the text only (`ScrollBarAxes`), as WinUI's `TextBox` shows none across. `LogView` in `tests/Fuju.Docs.Tests/Guide/TextEditors/` scrolls two
 million lines through a lazily shaped `TextLayout` by keys, the trackpad and the bars, and paints only what is in view
 (`AScrollerOfOnesOwnMovesALongTextByThePixelAndPaintsWhatIsInView`).
 
@@ -189,8 +194,10 @@ can move that way, at 15 pixels a second for each pixel beyond, up to 1500 (ours
 calling the owner back with the point inside the edge after each frame's scroll. A selection area uses it
 (`SelectionArea.Input.cs`), and an editor outside the core does
 (`ADragHeldBelowAScrollerOfOnesOwnScrollsOnAndSelectsWhatComesIntoView`); its frames allocate nothing
-(`AnEditorOnThePublicModelBlinksMovesPaintsAndScrollsAtTheEdgeAllocatingNothing`). The text area, which scrolls itself
-and is not a `Scroller`, follows the pointer only as it moves.
+(`AnEditorOnThePublicModelBlinksMovesPaintsAndScrollsAtTheEdgeAllocatingNothing`). The text boxes do, for a drag of
+the pointer, of a finger after a long press and of a selection handle: a text area down its lines and a single-line
+field across its line (`ADragHeldBeyondATextBoxsEdgeScrollsItOnAndExtendsTheSelection`). While the text scrolls on, the
+selection ends at what is last in view and the caret is not brought further into view, so the speed is the scroll's.
 
 ## Assistive technologies
 

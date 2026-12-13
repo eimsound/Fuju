@@ -180,6 +180,54 @@ public sealed class TextControlTests
         Assert.AreEqual(CursorShape.Text, ui.Window.Cursor);
     }
 
+    [TestMethod]
+    public void ADragHeldBeyondATextBoxsEdgeScrollsItOnAndExtendsTheSelection()
+    {
+        TextEditorNode area = null!, field = null!;
+        string lines = string.Join("\n", Enumerable.Range(0, 60).Select(i => "line " + i));
+        using Harness ui = Open(() => Column(
+            area = TextArea(lines).Height(100),
+            field = TextField(new string('w', 200)).Width(120)));
+        Frames(ui);
+
+        // Below the text area: its lines scroll on with the clock while the pointer stays still.
+        Rect box = area.BoundsInWindow;
+        Point origin = Origin(area);
+        ui.Window.Down(origin.X + 1, origin.Y + 5);
+        ui.Window.Move(origin.X + 1, box.Bottom + 40);
+        Assert.IsTrue(area.IsEdgeScrolling);
+        int before = area.Selection.Caret;
+        for (int i = 0; i < 20; i++)
+            ui.Window.Frame();
+        Assert.IsGreaterThan(40, area.ScrollOffset.Y, "held beyond the edge, the text scrolls with the clock");
+        Assert.IsGreaterThan(before, area.Selection.Caret, "and the selection extends to what comes into view");
+        Assert.AreEqual(0, area.Selection.Anchor);
+
+        // Back inside, it stops; released, nothing goes on.
+        ui.Window.Move(origin.X + 1, origin.Y + 5);
+        Frames(ui);
+        Assert.IsFalse(area.IsEdgeScrolling);
+        float offset = area.ScrollOffset.Y;
+        ui.Window.Up(origin.X + 1, origin.Y + 5);
+        Frames(ui);
+        Assert.AreEqual(offset, area.ScrollOffset.Y);
+
+        // A single-line field scrolls on across its line.
+        box = field.BoundsInWindow;
+        origin = Origin(field);
+        ui.Window.Down(origin.X + 1, origin.Y + 5);
+        ui.Window.Move(box.Right + 40, origin.Y + 5);
+        Assert.IsTrue(field.IsEdgeScrolling);
+        before = field.Selection.Caret;
+        for (int i = 0; i < 20; i++)
+            ui.Window.Frame();
+        Assert.IsGreaterThan(40, field.ScrollOffset.X);
+        Assert.IsGreaterThan(before, field.Selection.Caret);
+        ui.Window.Up(box.Right + 40, origin.Y + 5);
+        Frames(ui);
+        Assert.IsFalse(field.IsEdgeScrolling);
+    }
+
     // ---- Input methods ----
 
     [TestMethod]

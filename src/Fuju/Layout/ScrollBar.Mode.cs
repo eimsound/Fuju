@@ -10,7 +10,7 @@ public sealed partial class ScrollBar
     private bool _alwaysShown;
 
     /// <summary>
-    /// The window's scroll-bar setting changed: every node with scroll bars (scrolling containers, lists, text areas)
+    /// The window's scroll-bar setting changed: every node with scroll bars (scrolling containers, lists, the scrollers of text areas)
     /// lays them out again. Set as the window's hook by the first bar created.
     /// </summary>
     private static void OnScrollBarsChanged(WindowHost host)
@@ -22,7 +22,7 @@ public sealed partial class ScrollBar
 
         static void Invalidate(Node node)
         {
-            if (node is IScrollBarSource)
+            if (node is Scroller)
                 node.InvalidateLayoutFromOutside();
             foreach (Node child in node.Children)
                 Invalidate(child);

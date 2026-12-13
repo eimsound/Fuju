@@ -85,7 +85,20 @@ public sealed partial class TextEditorNode : ISelectionHandleOwner
     {
         if (_draggedHandle != handle)
             return;
-        Point local = ToView(new Point(position.X, position.Y - (_handleGrabY * ScaleToWindow())));
+
+        // The point the handle moves, the line's middle above the finger: held beyond an edge, the text scrolls on.
+        var point = new Point(position.X, position.Y - (_handleGrabY * ScaleToWindow()));
+        DragHandleTo(TrackEdge(point, _handleFollow ??= DragHandleTo));
+    }
+
+    private Action<Point>? _handleFollow;
+
+    private void DragHandleTo(Point point)
+    {
+        if (_draggedHandle is not { } handle)
+            return;
+        _selectsAtEdge = IsEdgeScrolling;
+        Point local = ToView(point, _selectsAtEdge);
         int index = _editor.HitTest(local, out _, _scrollY);
         int start = _editor.SelectionStart, end = _editor.SelectionEnd;
 
@@ -94,6 +107,7 @@ public sealed partial class TextEditorNode : ISelectionHandleOwner
             _editor.Select(end, Math.Min(index, TextBoundaries.PreviousGrapheme(_editor.Document, _editor.Breaker, end)));
         else
             _editor.Select(start, Math.Max(index, TextBoundaries.NextGrapheme(_editor.Document, _editor.Breaker, start)));
+        _selectsAtEdge = false;
     }
 
     void ISelectionHandleOwner.EndHandleDrag(SelectionHandle handle)
@@ -101,6 +115,7 @@ public sealed partial class TextEditorNode : ISelectionHandleOwner
         if (_draggedHandle != handle)
             return;
         _draggedHandle = null;
+        StopEdgeScrolling();
 
         OpenEditBar(); // It comes back once the finger has lifted, if it had been closed.
     }

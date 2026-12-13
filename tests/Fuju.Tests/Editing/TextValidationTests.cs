@@ -133,8 +133,8 @@ public sealed class TextValidationTests
         Assert.IsTrue(area.VerticalBar!.IsVisible);
         Assert.IsTrue(area.ValidationRow!.IsVisible);
         Assert.IsGreaterThan(0f, area.FrameBounds.Y, "header shifts FrameBounds down");
-        Assert.IsGreaterThanOrEqualTo(area.FrameBounds.Y, area.VerticalBar.Position.Y);
-        Assert.IsLessThanOrEqualTo(area.FrameBounds.Y + area.FrameBounds.Height, area.VerticalBar.Position.Y + area.VerticalBar.Size.Height);
+        Assert.IsGreaterThanOrEqualTo(area.FrameBounds.Y, (area.View.Position.Y + area.VerticalBar.Position.Y));
+        Assert.IsLessThanOrEqualTo(area.FrameBounds.Y + area.FrameBounds.Height, (area.View.Position.Y + area.VerticalBar.Position.Y) + area.VerticalBar.Size.Height);
         Assert.IsGreaterThanOrEqualTo(area.FrameBounds.Y + area.FrameBounds.Height, area.ValidationRow.Position.Y);
         AssertSameAsFullRepaint(areaUi, "multiline textarea with header, validation, helptext");
 

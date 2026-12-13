@@ -597,12 +597,14 @@ translation, scale and colour. It is a transition into the text's own look, so n
 `TextBoundaries.cs`, `TextKeyBindings.cs`, `UndoHistory.cs`, in namespace `Fuju.Editing`).
 
 - **Structure of the node.** The node is the frame (padding, background, border, state styles from
-  `TextFieldStyles`). Inside, a clipping viewport holds the text in chunk nodes of 64 paragraphs
+  `TextFieldStyles`). Inside, a `Scroller` of the node's own fills the frame within its border
+  ([editing.md](editing.md#scrolling-a-long-document)); in it, a clipping viewport holds the text in chunk nodes of 64 paragraphs
   (`TextEditorNode.ChunkSize`) and the caret in a node of its own. A blink repaints the caret, a keystroke its
   chunk, a moving selection the chunks whose range changed; only the chunks in view are nodes, reused as the view
   moves. A chunk scrolled into view is painted, not replayed (`AChunkMovedByAWheelScrollReplaysAndOneScrolledIntoViewPaints`).
   The header and help text (`.Header`, `.HelpText`) sit outside the frame; `TextArea` has the Windows 11 auto-hiding
-  scroll bar inside its border at the end edge.
+  scroll bar inside its border at the end edge, its scroller's. The wheel moves a text area's lines and, with
+  `Shift`, a single-line field's text; a vertical wheel turn over a single-line field goes on to what is around it.
 - **Caret and selection** move by grapheme, word, line, paragraph, page and document, in visual order with bidi;
   hit testing snaps to graphemes. Words (`TextBoundaries`) are runs of grapheme clusters of one class, a cluster
   classed by the code point it starts with: letters, digits and marks; ideographs; kana; Hangul; white space; any

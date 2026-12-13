@@ -17,7 +17,7 @@ namespace Fuju;
 /// <remarks>
 /// <para>
 /// The node is the control: its padding, background, border and state styles are the field's frame. Inside, a
-/// clipping viewport holds the text in chunks of paragraphs, each its own node, and the caret, its own node, so that
+/// <see cref="Scroller"/> of its own scrolls a clipping viewport, which holds the text in chunks of paragraphs, each its own node, and the caret, its own node, so that
 /// a blinking caret repaints the caret alone, a keystroke repaints the chunk it changed, a moving selection repaints
 /// the chunks whose selected range changed, and chunks scrolled out of view are not painted at all.
 /// </para>
@@ -46,9 +46,6 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     private float _lineHeight = float.NaN;
     private bool _fontResolved;
     private ITextSystem? _textSystem;
-    private float _scrollX;
-    private double _scrollY;
-    private bool _revealCaret;
     private int _paintedSelectionStart;
     private int _paintedSelectionEnd;
     private int _paintedCompositionStart = -1;
@@ -73,7 +70,6 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     private bool _revealBoxInAncestors;
     private float _reservedEnd;
     private float _lineOffset;
-    private bool _besideKept;
     private float _lastFieldMaxWidth;
 
     internal TextEditorNode(bool multiline, bool password, TextDocument? document = null)
@@ -88,7 +84,8 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         _viewport = new ViewportNode();
         _caret = new CaretNode(this);
         _blinker = new CaretBlinker(_caret, () => CaretShown);
-        AddChild(_viewport);
+        _view = new TextScroller(this, _viewport);
+        AddChild(_view);
         _viewport.Add(_caret);
         if (!multiline)
         {
@@ -97,10 +94,6 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
                 : new TextFieldButton(Look, Glyphs.Clear, ClearText, null);
             AddChild(_button);
         }
-        else
-        {
-            CreateBar();
-        }
 
         NodeInput input = NodeInput.Of(this);
         NodeInput.AddBehaviorKeyDown(this, OnKeyDown);
@@ -108,8 +101,6 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         input.WindowFocusChanged += OnWindowFocusChanged;
         input.HasCursor = true;
         input.Cursor = CursorShape.Text;
-        input.Scroll += OnScrollWheel;
-        TouchScroll.Install(); // A finger scrolls the text too.
         _ownerScope = Scope.Current;
         _editMenuHandler = OnContextRequested;
         input.ContextRequested += _editMenuHandler;
@@ -208,9 +199,6 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
 
     internal ViewportNode Viewport => _viewport;
 
-    /// <summary>The scroll offset of the text inside the viewport.</summary>
-    internal Point ScrollOffset => new(_scrollX, (float)_scrollY);
-
     /// <summary>Whether an input method is composing text in the field: keys then belong to the input method.</summary>
     public bool IsComposing => _editor.IsComposing;
 
@@ -287,6 +275,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         _editor.SetText(value);
         _besideKept = false;
         _revealCaret = false;
+        _view.StopGlide();
         _scrollX = 0;
         _scrollY = 0;
     }
@@ -494,7 +483,8 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         if (_draggedHandle is null)
             _editBar?.Close(); // A finger's command opens it again.
         _blinker.Restart();
-        _revealCaret = true;
+        if (!_selectsAtEdge)
+            _revealCaret = true; // While a drag scrolls the text on, the caret is at the edge and the view is the scroll's.
         InvalidateSelectionChunks();
         InvalidateOwnLayout(); // Places the caret node; nothing is shaped again and the size cannot change.
         UpdateBlinking();
@@ -603,9 +593,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         int buttons = (button ? 1 : 0) + (_endButtons?.Count ?? 0);
         float buttonsWidth = buttons == 0 ? 0 : (buttons * Look.InnerButtonWidth) + ((buttons - 1) * Look.InnerButtonGap) + Look.InnerButtonInset + 1;
         float buttonReserve = buttons > 0 ? Math.Max(0, buttonsWidth - (pass.RightToLeft ? padding.Left : padding.Right)) : 0;
-        float barSpace = _verticalBar is { } bar && Host is { ScrollBars: ScrollBarMode.AlwaysBeside } && IsEffectivelyEnabled
-            ? bar.Thickness + (2 * ScrollBar.EdgeMargin)
-            : 0;
+        float barSpace = IsEffectivelyEnabled ? _view.BesideSpace() : 0;
         if (constraints.MaxWidth > _lastFieldMaxWidth)
             _besideKept = false;
         _lastFieldMaxWidth = constraints.MaxWidth;
@@ -706,7 +694,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
             }
         }
 
-        ArrangeLayers(pass, padding, view);
+        ArrangeLayers(pass, padding, view, size);
         if (buttons > 0)
         {
             // From the end edge inwards: the added buttons, the last added outermost, then the built-in one (as WinUI's
@@ -754,7 +742,11 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         if (!_revealCaret)
             return;
         _revealCaret = false;
+        float x = _scrollX;
+        double y = _scrollY;
         RevealCaret(viewport);
+        if (x != _scrollX || y != _scrollY)
+            _view.StopGlide(); // The caret took the view elsewhere: a glide or a fling does not carry it off again.
     }
 
     private void RevealCaret(Size viewport)
@@ -814,7 +806,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
 
     internal float ViewportLeft(in Edges padding, bool rightToLeft) => padding.Left + (rightToLeft ? _reservedEnd : 0);
 
-    private void ArrangeLayers(LayoutPass pass, in Edges padding, Size viewport)
+    private void ArrangeLayers(LayoutPass pass, in Edges padding, Size viewport, Size field)
     {
         _nativeViewportRect = new Rect(ViewportLeft(padding, pass.RightToLeft), TextTop(padding), viewport.Width, viewport.Height);
         if (_nativeField is not null)
@@ -829,14 +821,17 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
             return;
         }
 
+        // The scroller fills the frame inside its border (the template's ScrollViewer has the border thickness as its
+        // margin), so that its bar is at the frame's end edge; the viewport inside it is the content box.
+        const float Border = 1;
+        var box = new Size(Math.Max(0, field.Width + padding.Horizontal - (2 * Border)), Math.Max(0, field.Height + padding.Vertical - (2 * Border)));
+        _view.SetPosition(new Point(Border, FrameTop + Border));
         _viewport.Measure(pass, Constraints.Tight(viewport));
-        _viewport.SetPosition(new Point(ViewportLeft(padding, pass.RightToLeft), TextTop(padding)));
+        _viewport.SetPosition(new Point(ViewportLeft(padding, pass.RightToLeft) - Border, TextTop(padding) - FrameTop - Border));
         TextLayout layout = _editor.Layout;
         float width = Math.Max(viewport.Width, layout.AlignWidth + CaretWidth);
-        if (_scrollX != _arrangedScrollX || _scrollY != _arrangedScrollY)
-            OnScrolled();
-        _arrangedScrollX = _scrollX;
-        _arrangedScrollY = _scrollY;
+        RecordScroll();
+        _view.PlaceBars(pass, box, _besideKept); // A bar whose space the field kept stays, even if lazy shaping has since made the text fit.
         int paragraphs = layout.ParagraphCount;
 
         // Only the chunks in view are nodes; they are reused as the view moves.
@@ -868,6 +863,10 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         Rect caret = CaretRectInView();
         _caret.Measure(pass, Constraints.Tight(new Size(CaretWidth, caret.Height)));
         _caret.SetPosition(new Point(caret.X, caret.Y));
+
+        // Last, so that what the bars and the chunks asked for while they were placed is settled. Not tight: a later
+        // change inside the scroller (its bars' setting) lays the field out again.
+        _view.Measure(pass, new Constraints(0, box.Width, 0, box.Height));
         if (_revealInAncestors)
         {
             _revealInAncestors = false;
@@ -933,8 +932,6 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     }
 
     private readonly List<ChunkNode> _spareChunks = [];
-    private float _arrangedScrollX;
-    private double _arrangedScrollY;
 
     /// <summary>Repaints the chunk nodes showing chunks <paramref name="first"/> to <paramref name="last"/>.</summary>
     private void InvalidateChunks(int first, int last)
@@ -1091,6 +1088,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     /// <inheritdoc/>
     protected override void OnUnmount()
     {
+        StopEdgeScrolling();
         _blinker.Stop();
         DisposeNativeTextField();
         FollowDocument(false);
@@ -1175,23 +1173,6 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
             _editor.Insert(text, EditKind.Other);
     }
 
-    private void OnScrollWheel(ScrollEventArgs args)
-    {
-        if (Scroller.IsZoomChord(args.Modifiers))
-            return; // A zoom request, as for a scroller: it bubbles.
-        TextLayout layout = _editor.Layout;
-        float maxX = Math.Max(0, layout.AlignWidth + CaretWidth - _contentSize.Width);
-        double maxY = Math.Max(0, layout.TotalHeight - _contentSize.Height);
-        float dx = _editor.IsMultiline ? args.DeltaX : args.DeltaX + args.DeltaY;
-        float dy = _editor.IsMultiline ? args.DeltaY : 0;
-        float x = Math.Clamp(_scrollX + dx, 0, maxX);
-        double y = Math.Clamp(_scrollY + dy, 0, maxY);
-        if (x == _scrollX && y == _scrollY)
-            return;
-        args.Handled = true;
-        ScrollTo(x, y);
-    }
-
     // ---- Pointer ----
 
     bool IPointerTracker.TracksPointer => true;
@@ -1239,21 +1220,36 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
 
     void IPointerTracker.PointerMoved(Point position)
     {
-        if (!_dragging)
-            return;
-        Point local = ToView(position);
+        if (_dragging)
+            DragSelectionTo(TrackEdge(position, _dragFollow ??= DragSelectionTo));
+    }
+
+    private Action<Point>? _dragFollow;
+    private bool _selectsAtEdge;
+
+    /// <summary>
+    /// Extends the drag's selection to a window position: the pointer's, or, while the text scrolls on because the
+    /// pointer is held beyond an edge, the edge's, where the selection ends at what is last in view.
+    /// </summary>
+    private void DragSelectionTo(Point position)
+    {
+        _selectsAtEdge = IsEdgeScrolling;
+        Point local = ToView(position, _selectsAtEdge);
         int index = _editor.HitTest(local, out bool upstream, _scrollY);
         if (_granularity == 1)
         {
             _editor.Select(_dragAnchorStart, index, upstream);
-            return;
+        }
+        else
+        {
+            (int start, int end) = _granularity == 2 ? _editor.WordAt(index) : ParagraphRange(index);
+            if (index < _dragAnchorStart)
+                _editor.Select(_dragAnchorEnd, start);
+            else
+                _editor.Select(_dragAnchorStart, Math.Max(end, _dragAnchorEnd));
         }
 
-        (int start, int end) = _granularity == 2 ? _editor.WordAt(index) : ParagraphRange(index);
-        if (index < _dragAnchorStart)
-            _editor.Select(_dragAnchorEnd, start);
-        else
-            _editor.Select(_dragAnchorStart, Math.Max(end, _dragAnchorEnd));
+        _selectsAtEdge = false;
     }
 
     bool IPointerTracker.PreventsTouchScroll => _fingerDrags;
@@ -1265,6 +1261,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         bool fingerDragged = _fingerDrags;
         _touchPress = _fingerDrags = false;
         _dragging = false;
+        StopEdgeScrolling();
         return fingerDragged; // A mouse's selection drag still lets the release click, as before; a finger's long press clicks nothing.
     }
 
@@ -1272,16 +1269,26 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     {
         _touchPress = _fingerDrags = false;
         _dragging = false;
+        StopEdgeScrolling();
     }
 
     private (int Start, int End) ParagraphRange(int index) => _editor.IsMultiline ? _editor.ParagraphAt(index) : (0, _editor.Document.Length);
 
     /// <summary>A window position relative to the view: x in layout coordinates, y from the scroll offset.</summary>
-    private Point ToView(Point window)
+    /// <param name="window">The position, in window coordinates.</param>
+    /// <param name="inView">Whether to bring a position outside the view to its nearest point inside.</param>
+    private Point ToView(Point window, bool inView = false)
     {
         Point local = PointerTracking.ToLocal(this, window);
         Edges padding = ResolvedPadding;
-        return new Point(local.X - ViewportLeft(padding, IsRightToLeft) + _scrollX, local.Y - TextTop(padding));
+        float x = local.X - ViewportLeft(padding, IsRightToLeft), y = local.Y - TextTop(padding);
+        if (inView)
+        {
+            x = Math.Clamp(x, 0, Math.Max(0, _contentSize.Width - CaretWidth));
+            y = Math.Clamp(y, 0, Math.Max(0, _contentSize.Height - 1));
+        }
+
+        return new Point(x + _scrollX, y);
     }
 
     /// <summary>The viewport: clips the text to the content box and is never hit itself.</summary>

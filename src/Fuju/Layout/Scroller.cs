@@ -95,7 +95,7 @@ public enum ScrollAlignment : byte
 /// estimate where the content's size is (<see cref="KnowsExtents"/>), as a lazy list's is.
 /// </para>
 /// </remarks>
-public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSource, ITouchScrollable, IFrameRateHint
+public abstract partial class Scroller : Node, ISlottedAnimator, ITouchScrollable, IFrameRateHint
 {
     /// <summary>How far an arrow key scrolls, in logical pixels.</summary>
     public const float LineStep = 40;
@@ -680,14 +680,6 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
 
     /// <summary>The content size as last set, without tracking.</summary>
     internal Size ContentSizeUntracked => _content;
-
-    Size IScrollBarSource.ViewportSizeUntracked => _viewport;
-
-    Size IScrollBarSource.ContentSizeUntracked => _content;
-
-    Point IScrollBarSource.CurrentOffsetUntracked => _offset;
-
-    void IScrollBarSource.ShowScrollIndicators() => ShowScrollIndicators();
 
     /// <summary>
     /// Adds the horizontal axis to a container created with the vertical one only (a lazy list that scrolls across its

@@ -12,17 +12,6 @@ builds a native engine.
 The components written and those planned are listed in the extensions repository,
 [Fuju.Toolkit](https://github.com/eimsound/Fuju.Toolkit), which keeps its own plan.
 
-## Text editing surfaces
-
-An editor written outside the core (a code editor, a rich text editor) is to be built on the same public model as
-`TextEditorNode`; the editing keys, the window's text system and settings, the caret's blink, the text source, its
-boundaries, its layout, caret movement, painting, scrolling and the lines assistive technologies read are public
-([editing.md](docs/architecture/editing.md)). Still to come:
-
-- **Long documents**: a lazily shaped layout that lets go of paragraphs far out of view, which today stay shaped once
-  shaped; and the text area's viewport on the public `Scroller`, which it scrolls today with its own code, so that a
-  drag that selects scrolls it on while held beyond its edge (`EdgeScroller`), as it does a scroller.
-
 ## Drawing
 
 Transforms are any 2D affine map, on every renderer and a sink ([transforms.md](docs/architecture/transforms.md)). Still

@@ -167,7 +167,8 @@ The document form exists for `TextArea` only.
 ## Selection
 
 The user selects by dragging, double-clicking a word, triple-clicking a paragraph, shift-clicking, or holding
-`Shift` with the movement keys. From code, `Select(anchor, caret)` and `SelectAll()` set it and `Selection` reads it,
+`Shift` with the movement keys. A drag held beyond the box's edge scrolls its text on, the faster the further beyond,
+and the selection follows: a text area's lines up and down, a single-line field's text sideways. From code, `Select(anchor, caret)` and `SelectAll()` set it and `Selection` reads it,
 in UTF-16 code units. The caret moves by whole characters (grapheme clusters), and in visual order in text that
 mixes directions. A word, for word movement, word deletion and double-click, is a run of letters and digits with their
 accents, of ideographs, of kana, of Hangul or of white space; any other character is a word on its own: a punctuation

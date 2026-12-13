@@ -7,23 +7,6 @@ using Fuju.Theming;
 
 namespace Fuju;
 
-/// <summary>What a <see cref="ScrollBar"/> scrolls: a <see cref="Scroller"/>, or a text area, which scrolls its text itself.</summary>
-internal interface IScrollBarSource
-{
-    Size ViewportSizeUntracked { get; }
-
-    Size ContentSizeUntracked { get; }
-
-    Point CurrentOffsetUntracked { get; }
-
-    void ScrollBy(float dx, float dy);
-
-    void ScrollTo(float x, float y);
-
-    /// <summary>Shows the bars' indicators, as the pointer moving over the container does.</summary>
-    void ShowScrollIndicators();
-}
-
 /// <summary>
 /// One scroll bar of a <see cref="Scroller"/>, in the Windows 11 look: an overlay along the container's end edge
 /// (vertical) or bottom (horizontal) that shows a thin indicator while the content moves or the pointer moves over
@@ -88,7 +71,7 @@ public sealed partial class ScrollBar : Node, IPointerTracker, ISlottedAnimator
     private static readonly Motion Fade = Motion.Milliseconds(83); // Source: ScrollBar_themeresources.xaml, ControlFasterAnimationDuration.
     private static readonly Motion Grow = Motion.Milliseconds(167, Easing.FastOutSlowIn); // Source: ScrollBar_themeresources.xaml, ControlFastAnimationDuration with ControlFastOutSlowInKeySpline.
 
-    private readonly IScrollBarSource _owner;
+    private readonly Scroller _owner;
     private float _thickness = DefaultThickness;
     private float _inset;
     private float _minThumb = 30;
@@ -114,7 +97,7 @@ public sealed partial class ScrollBar : Node, IPointerTracker, ISlottedAnimator
     private int _slot = -1;
     private AnimationClock? _clock;
 
-    internal ScrollBar(IScrollBarSource owner, bool vertical)
+    internal ScrollBar(Scroller owner, bool vertical)
     {
         _owner = owner;
         IsVertical = vertical;
@@ -126,10 +109,10 @@ public sealed partial class ScrollBar : Node, IPointerTracker, ISlottedAnimator
         WindowHost.ScrollBarsChanged ??= OnScrollBarsChanged; // ScrollBar.Mode.cs
     }
 
-    /// <summary>The node the bar scrolls: a <see cref="Scroller"/>, or a text area (<see cref="TextEditorNode"/>).</summary>
-    public Node Owner => (Node)_owner;
+    /// <summary>The node the bar scrolls: a <see cref="Scroller"/> (a text area's is the scroller inside its frame).</summary>
+    public Node Owner => _owner;
 
-    internal IScrollBarSource ScrollSource => _owner;
+    internal Scroller ScrollSource => _owner;
 
     /// <summary>Whether the bar scrolls the vertical axis.</summary>
     public bool IsVertical { get; }
@@ -732,7 +715,7 @@ public sealed class ScrollBarThumb : Node, IPointerTracker
         if (!_bar.IsVertical && _bar.IsRightToLeft)
             moved = -moved;
         float target = _startOffset + (moved * _bar.Max / travel);
-        IScrollBarSource owner = _bar.ScrollSource;
+        Scroller owner = _bar.ScrollSource;
         Point current = owner.CurrentOffsetUntracked;
         if (_bar.IsVertical)
             owner.ScrollTo(current.X, target);

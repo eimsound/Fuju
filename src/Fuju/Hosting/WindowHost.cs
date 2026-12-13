@@ -1507,7 +1507,7 @@ public sealed partial class WindowHost : IWindowEvents
         {
             if (node is ScrollBar b)
                 bar ??= b;
-            else if (node is IScrollBarSource source && node.IsEffectivelyEnabled)
+            else if (node is Scroller source && node.IsEffectivelyEnabled)
                 source.ShowScrollIndicators();
         }
 
