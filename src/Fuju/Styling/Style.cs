@@ -55,6 +55,7 @@ public sealed class Style
     internal Typography.FontVariations? FontVariationsValue;
     internal float LetterSpacingValue;
     internal byte OpticalSizingValue;
+    internal byte TextSpacingTrimValue;
 
     // Applied to the node when the style is: they belong to layout and input, not to this storage.
     internal Insets? PaddingValue;
@@ -434,6 +435,17 @@ public sealed class Style
         return this;
     }
 
+    /// <summary>
+    /// Sets whether adjacent full-width Chinese and Japanese punctuation marks give up the blank between them
+    /// (<see cref="Typography.TextSpacingTrim.Normal"/>, the default), inherited by text in the subtree.
+    /// </summary>
+    public Style TextSpacingTrim(Typography.TextSpacingTrim trim)
+    {
+        Change(StyleProperties.TextSpacingTrim);
+        TextSpacingTrimValue = (byte)trim;
+        return this;
+    }
+
     // ---- Applied to the node ----
 
     /// <summary>
@@ -587,6 +599,8 @@ public sealed class Style
             LetterSpacingValue = other.LetterSpacingValue;
         if ((set & StyleProperties.OpticalSizing) != 0)
             OpticalSizingValue = other.OpticalSizingValue;
+        if ((set & StyleProperties.TextSpacingTrim) != 0)
+            TextSpacingTrimValue = other.TextSpacingTrimValue;
         Set |= set;
     }
 

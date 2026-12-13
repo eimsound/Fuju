@@ -20,6 +20,9 @@ internal struct TextLayoutParams : IEquatable<TextLayoutParams>
     /// <summary>The letter spacing of text no style span covers, in logical pixels.</summary>
     public float DefaultLetterSpacing;
 
+    /// <summary>Whether adjacent full-width punctuation marks give up the blank between them.</summary>
+    public TextSpacingTrim SpacingTrim;
+
     /// <summary>The language of the whole text (<see cref="ShapingRun.Language"/>), or null.</summary>
     public string? Language;
 
@@ -28,7 +31,7 @@ internal struct TextLayoutParams : IEquatable<TextLayoutParams>
     public readonly bool ShapingEquals(in TextLayoutParams other) =>
         Direction == other.Direction && RightToLeft == other.RightToLeft && DefaultFont == other.DefaultFont && DefaultSize == other.DefaultSize &&
         DefaultStyle == other.DefaultStyle && TextLanguage.Same(Language, other.Language) && FontFeatures.Same(DefaultFeatures, other.DefaultFeatures) &&
-        DefaultLetterSpacing.Equals(other.DefaultLetterSpacing);
+        DefaultLetterSpacing.Equals(other.DefaultLetterSpacing) && SpacingTrim == other.SpacingTrim;
 
     public readonly bool Equals(TextLayoutParams other) => ShapingEquals(other) && Lines.Equals(other.Lines);
 
@@ -363,7 +366,7 @@ public sealed partial class TextLayout
             ReadOnlySpan<char> text = _source.ParagraphText(p);
             paragraph.Shape(textSystem, text, _source.ParagraphStyles(p), direction, parameters.RightToLeft,
                 parameters.DefaultFont, parameters.DefaultSize, parameters.DefaultStyle, parameters.Lines.Breaker, parameters.Language,
-                parameters.DefaultFeatures, parameters.DefaultLetterSpacing);
+                parameters.DefaultFeatures, parameters.DefaultLetterSpacing, parameters.SpacingTrim);
             if (limited)
             {
                 own.MaxLines = maxLines - lines;

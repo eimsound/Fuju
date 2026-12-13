@@ -16,8 +16,10 @@ namespace Fuju.Typography;
 public readonly struct InheritedFont
 {
     internal InheritedFont(FontId font, float size, float lineHeight, FontFeatures? features, float letterSpacing,
-        FontFamily? family, int weight, bool italic, FontVariations? variations, OpticalSizing opticalSizing, string? language)
+        FontFamily? family, int weight, bool italic, FontVariations? variations, OpticalSizing opticalSizing, string? language,
+        TextSpacingTrim spacingTrim)
     {
+        SpacingTrim = spacingTrim;
         Font = font;
         Size = size;
         LineHeight = lineHeight;
@@ -30,6 +32,9 @@ public readonly struct InheritedFont
         OpticalSizing = opticalSizing;
         Language = language;
     }
+
+    /// <summary>Whether adjacent full-width punctuation marks give up the blank between them (<c>.TextSpacingTrim(...)</c>).</summary>
+    public TextSpacingTrim SpacingTrim { get; }
 
     /// <summary>The face: the first family of <see cref="Family"/> the system has, at <see cref="Weight"/>, slant and axes.</summary>
     public FontId Font { get; }
@@ -80,13 +85,14 @@ public readonly struct InheritedFont
 
     /// <summary>
     /// Layout options that lay text out as a text node here would: this font, size, line height, features, letter
-    /// spacing and language; the caller sets the rest (the width, wrapping, the direction).
+    /// spacing, punctuation trimming and language; the caller sets the rest (the width, wrapping, the direction).
     /// </summary>
     /// <returns>The options.</returns>
     public TextLayoutOptions ToLayoutOptions() => new(Font, Size)
     {
         Features = Features,
         LetterSpacing = LetterSpacing,
+        SpacingTrim = SpacingTrim,
         Language = Language,
         LineHeight = LineHeight,
     };

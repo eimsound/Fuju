@@ -17,9 +17,12 @@ public sealed class TextLayoutEditTests
     /// A shaper with the features that make incremental layout hard: Arabic letters take narrower forms where they
     /// join a neighbour (looking past the run when <see cref="UsesContext"/>, as HarfBuzz does, or only inside it, as
     /// Core Text does, so that a piece cut at a line break differs from the whole run), "fi" is one ligature glyph,
-    /// "V" kerns after "A", and font 3 is wide and tall. Every other code unit is one glyph of half the size.
+    /// "V" kerns after "A", and font 3 is wide and tall. Every other code unit is one glyph of half the size, but the
+    /// full-width punctuation marks, the middle dot and the ideographic space, which are as wide as the size: an opening
+    /// mark's outline is the end half of its square and a closing mark's the start half, as a Chinese or Japanese font
+    /// draws them, so that the layout trims the blank between two.
     /// </summary>
-    private sealed class ShapingTextSystem : ITextSystem
+    internal sealed class ShapingTextSystem : ITextSystem
     {
         public bool UsesContext { get; init; }
 
@@ -36,6 +39,19 @@ public sealed class TextLayoutEditTests
         public GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX) => default;
 
         private static bool Joins(char c) => c is >= 'ؠ' and <= 'ي';
+
+        private static bool IsFullWidth(char c) => c is '「' or '『' or '（' or '」' or '』' or '）' or '、' or '。' or '・' or '\u3000';
+
+        public bool AppendGlyphOutline(FontId font, ushort glyph, float size, PathBuilder path, in System.Numerics.Matrix3x2 transform)
+        {
+            char c = (char)glyph;
+            float advance = IsFullWidth(c) || font.Value == 3 ? size : size / 2;
+            (float left, float right) = c is '「' or '『' or '（' ? (advance / 2, advance) : c is '」' or '』' or '）' or '、' or '。' ? (0, advance / 2) : (0, advance);
+            if (c is ' ' or '\u3000')
+                return true;
+            path.MoveTo(left, -size * 0.8f).LineTo(right, -size * 0.8f).LineTo(right, 0).LineTo(left, 0).Close();
+            return true;
+        }
 
         public void ShapeRun(ReadOnlySpan<char> text, in ShapingRun run, GlyphBuffer output)
         {
@@ -59,7 +75,7 @@ public sealed class TextLayoutEditTests
                     continue;
                 }
 
-                float a = advance;
+                float a = IsFullWidth(c) ? run.Size : advance;
                 ushort glyph = c;
                 if (Joins(c))
                 {
@@ -269,7 +285,7 @@ public sealed class TextLayoutEditTests
         }
     }
 
-    private const string Alphabet = "abcdefghij  klmnfiAVx*\t.,-\nאבגمرحبا 12 中文́😀\r";
+    private const string Alphabet = "abcdefghij  klmnfiAVx*\t.,-\nאבגمرحبا 12 中文́😀\r「『（」』）、。・\u3000「」、";
 
     /// <summary>The alphabet with inline objects (U+FFFC), which decorated styles lay out as boxes.</summary>
     private const string DecoratedAlphabet = Alphabet + "\uFFFC\uFFFC**";

@@ -395,6 +395,15 @@ public static partial class Modifiers
     public static T OpticalSizing<T>(this T node, Typography.OpticalSizing sizing)
         where T : Node => SetText(node, static (s, v) => s.OpticalSizing((Typography.OpticalSizing)v), (byte)sizing);
 
+    /// <summary>
+    /// Sets whether adjacent full-width Chinese and Japanese punctuation marks give up the blank between them
+    /// (<see cref="Typography.TextSpacingTrim.Normal"/>, the default) or keep their full width
+    /// (<see cref="Typography.TextSpacingTrim.SpaceAll"/>, for text set on a grid): a text node's own, or that
+    /// inherited by the text in a subtree.
+    /// </summary>
+    public static T TextSpacingTrim<T>(this T node, Typography.TextSpacingTrim trim)
+        where T : Node => SetText(node, static (s, v) => s.TextSpacingTrim((Typography.TextSpacingTrim)v), (byte)trim);
+
     // ---- Opacity and transforms ----
 
     /// <summary>

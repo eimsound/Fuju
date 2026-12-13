@@ -368,6 +368,7 @@ public sealed partial class TextNode : Node
             DefaultStyle = 0,
             DefaultFeatures = _styles[0].Features,
             DefaultLetterSpacing = _styles[0].LetterSpacing,
+            SpacingTrim = _inherited.SpacingTrim,
             Language = _resolvedLanguage,
             Lines = new LineOptions
             {

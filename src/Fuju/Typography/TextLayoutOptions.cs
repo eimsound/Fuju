@@ -35,6 +35,12 @@ public readonly struct TextLayoutOptions : IEquatable<TextLayoutOptions>
     /// <summary>The letter spacing of text no style span covers, in logical pixels.</summary>
     public float LetterSpacing { get; init; }
 
+    /// <summary>
+    /// Whether adjacent full-width Chinese and Japanese punctuation marks give up the blank between them
+    /// (<see cref="TextSpacingTrim.Normal"/>, the default).
+    /// </summary>
+    public TextSpacingTrim SpacingTrim { get; init; }
+
     /// <summary>The language of the text, a BCP 47 tag, for the shaper's language-specific forms; null for none.</summary>
     public string? Language { get; init; }
 
@@ -75,7 +81,7 @@ public readonly struct TextLayoutOptions : IEquatable<TextLayoutOptions>
     /// <inheritdoc/>
     public bool Equals(TextLayoutOptions other) =>
         Font == other.Font && Size.Equals(other.Size) && Style == other.Style && FontFeatures.Same(Features, other.Features) &&
-        LetterSpacing.Equals(other.LetterSpacing) && TextLanguage.Same(Language, other.Language) && Direction == other.Direction &&
+        LetterSpacing.Equals(other.LetterSpacing) && SpacingTrim == other.SpacingTrim && TextLanguage.Same(Language, other.Language) && Direction == other.Direction &&
         IsRightToLeft == other.IsRightToLeft && MaxWidth.Equals(other.MaxWidth) && Wrapping == other.Wrapping && MaxLines == other.MaxLines &&
         Ellipsis == other.Ellipsis && LineHeight.Equals(other.LineHeight) && TabWidth.Equals(other.TabWidth) && PixelScale.Equals(other.PixelScale);
 
@@ -101,6 +107,7 @@ public readonly struct TextLayoutOptions : IEquatable<TextLayoutOptions>
         DefaultStyle = Style,
         DefaultFeatures = Features,
         DefaultLetterSpacing = LetterSpacing,
+        SpacingTrim = SpacingTrim,
         Language = Language,
         Lines = new LineOptions
         {

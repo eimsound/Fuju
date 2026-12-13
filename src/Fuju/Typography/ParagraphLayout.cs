@@ -109,6 +109,13 @@ public sealed partial class ParagraphLayout
     private const byte InsideGraphemeFlag = 2;
 
     /// <summary>
+    /// A character whose glyph lies before the place the character takes: an opening mark that gave up the blank start
+    /// of its square (<see cref="PunctuationTrim"/>). Set from <see cref="_trimmedStarts"/>, or from a piece shaped for
+    /// a line, when advances are computed, which read it.
+    /// </summary>
+    private const byte StartTrimmedFlag = 4;
+
+    /// <summary>
     /// The longest run sent to the text system at once. Shaping cost grows faster than the length on some systems,
     /// and Core Text declines to typeset some runs of ten thousand characters; longer runs are cut at a space.
     /// </summary>
@@ -153,6 +160,11 @@ public sealed partial class ParagraphLayout
     private int _defaultStyle;
     private FontFeatures? _defaultFeatures;
     private float _defaultLetterSpacing;
+    private TextSpacingTrim _spacingTrim;
+
+    // The characters of the shaped items whose start was trimmed, in order; null until there is one.
+    private int[]? _trimmedStarts;
+    private int _trimmedStartCount;
     private string? _language;
     private TextDirection _direction;
     private bool _rightToLeft;
@@ -320,9 +332,10 @@ public sealed partial class ParagraphLayout
     /// <param name="language">The language of the text (<see cref="ShapingRun.Language"/>), or null.</param>
     /// <param name="defaultFeatures">The feature settings of text no span covers, or null.</param>
     /// <param name="defaultLetterSpacing">The letter spacing of text no span covers, in logical pixels.</param>
+    /// <param name="spacingTrim">Whether adjacent full-width punctuation marks give up the blank between them.</param>
     internal void Shape(ITextSystem textSystem, ReadOnlySpan<char> text, ReadOnlySpan<StyleSpan> styles, TextDirection direction, bool rightToLeft,
         FontId defaultFont, float defaultSize, int defaultStyle, TextBreaker? breaker = null, string? language = null,
-        FontFeatures? defaultFeatures = null, float defaultLetterSpacing = 0)
+        FontFeatures? defaultFeatures = null, float defaultLetterSpacing = 0, TextSpacingTrim spacingTrim = TextSpacingTrim.Normal)
     {
         if (ReferenceEquals(_shapedWith, textSystem) && ReferenceEquals(_shapedBreaker, breaker))
         {
@@ -330,7 +343,7 @@ public sealed partial class ParagraphLayout
                 return;
             if (direction == _direction && rightToLeft == _rightToLeft && defaultFont == _defaultFont && defaultSize.Equals(_defaultSize) &&
                 defaultStyle == _defaultStyle && TextLanguage.Same(language, _language) && FontFeatures.Same(defaultFeatures, _defaultFeatures) &&
-                defaultLetterSpacing.Equals(_defaultLetterSpacing) &&
+                defaultLetterSpacing.Equals(_defaultLetterSpacing) && spacingTrim == _spacingTrim &&
                 ShapeEdited(textSystem, text, styles, direction, rightToLeft, breaker))
                 return;
         }
@@ -344,6 +357,7 @@ public sealed partial class ParagraphLayout
         _defaultStyle = defaultStyle;
         _defaultFeatures = defaultFeatures;
         _defaultLetterSpacing = defaultLetterSpacing;
+        _spacingTrim = spacingTrim;
         _language = language;
         _direction = direction;
         _rightToLeft = rightToLeft;
@@ -719,6 +733,9 @@ public sealed partial class ParagraphLayout
     private int ShapeItems(ITextSystem textSystem, ReadOnlySpan<char> text, int fromItem, int saved)
     {
         _glyphCount = fromItem > 0 ? _items[fromItem - 1].GlyphStart + _items[fromItem - 1].GlyphCount : 0;
+        int keptEnd = fromItem > 0 ? _items[fromItem - 1].End : 0;
+        while (_trimmedStartCount > 0 && _trimmedStarts![_trimmedStartCount - 1] >= keptEnd)
+            _trimmedStartCount--;
         int stable = fromItem < _itemCount ? _items[fromItem].Start : _length;
         bool matching = saved > 0;
         GlyphBuffer buffer = s_buffer;
@@ -765,6 +782,16 @@ public sealed partial class ParagraphLayout
 
             buffer.Clear();
             float shaped = ShapePiece(textSystem, text, item.Start, item.Length, item, item.Level, buffer);
+            if (PunctuationTrim.TrimmedStartCount > 0)
+            {
+                ReadOnlySpan<int> trimmed = PunctuationTrim.TrimmedStarts.AsSpan(0, PunctuationTrim.TrimmedStartCount);
+                _trimmedStarts ??= new int[Math.Max(8, trimmed.Length)];
+                if (_trimmedStartCount + trimmed.Length > _trimmedStarts.Length)
+                    Array.Resize(ref _trimmedStarts, Math.Max(_trimmedStarts.Length * 2, _trimmedStartCount + trimmed.Length));
+                trimmed.CopyTo(_trimmedStarts.AsSpan(_trimmedStartCount));
+                _trimmedStartCount += trimmed.Length;
+            }
+
             float shift = PaddingShift(item.Level, item.PadStart, item.PadEnd);
             if (shift != 0)
                 ShiftGlyphs(buffer.GlyphsForWriting, shift);
@@ -796,12 +823,16 @@ public sealed partial class ParagraphLayout
 
     /// <summary>
     /// Shapes <paramref name="length"/> characters at <paramref name="start"/> in an item's style at a level, into an
-    /// empty buffer: its features, then its letter spacing. Returns the piece's advance.
+    /// empty buffer: its features, then its punctuation's trimming (the characters whose start was trimmed are left in
+    /// <see cref="PunctuationTrim.TrimmedStarts"/>), then its letter spacing. Returns the piece's advance.
     /// </summary>
     private float ShapePiece(ITextSystem textSystem, ReadOnlySpan<char> text, int start, int length, in Item item, byte level, GlyphBuffer buffer)
     {
         textSystem.ShapeRun(text, new ShapingRun(start, length, item.Font, item.Size, level, _language, item.Features), buffer);
         float width = buffer.RunCount > 0 ? buffer.RunWidths[0] : 0;
+        PunctuationTrim.TrimmedStartCount = 0;
+        if (_spacingTrim == TextSpacingTrim.Normal && (level & 1) == 0 && PunctuationTrim.MayApply(text.Slice(start, length)))
+            width -= PunctuationTrim.Apply(textSystem, buffer.GlyphsForWriting, text, start, length, item.Size, width);
         if (item.LetterSpacing != 0)
             width += SpaceLetters(buffer.GlyphsForWriting, text, item.LetterSpacing, (level & 1) != 0);
         return width;
@@ -945,8 +976,21 @@ public sealed partial class ParagraphLayout
         }
 
         ReadOnlySpan<ShapedGlyph> glyphs = new(_glyphs, item.GlyphStart, item.GlyphCount);
+        MarkTrimmedStarts(flags, item.Start, new ReadOnlySpan<int>(_trimmedStarts, 0, _trimmedStartCount));
         ComputeAdvances(glyphs, item.Start, item.Width - item.PadStart - item.PadEnd, advances, flags, PaddingShift(item.Level, item.PadStart, item.PadEnd));
         AddPadding(advances, item.PadStart, item.PadEnd);
+    }
+
+    /// <summary>Marks, among a run's characters from <paramref name="start"/>, those listed as trimmed at their start, and no others.</summary>
+    private static void MarkTrimmedStarts(Span<byte> flags, int start, ReadOnlySpan<int> trimmed)
+    {
+        for (int i = 0; i < flags.Length; i++)
+            flags[i] &= unchecked((byte)~StartTrimmedFlag);
+        foreach (int at in trimmed)
+        {
+            if ((uint)(at - start) < (uint)flags.Length)
+                flags[at - start] |= StartTrimmedFlag;
+        }
     }
 
     /// <summary>
@@ -1023,8 +1067,10 @@ public sealed partial class ParagraphLayout
     {
         int length = advances.Length;
         advances.Clear();
+        byte kept = 0;
         for (int i = 0; i < flags.Length; i++)
-            flags[i] &= InsideGraphemeFlag; // The grapheme boundaries stay; the clusters are found again.
+            kept |= flags[i] &= InsideGraphemeFlag | StartTrimmedFlag; // The grapheme boundaries stay, and the trimmed starts; the clusters are found again.
+        bool trimmedStarts = (kept & StartTrimmedFlag) != 0;
         if (glyphs.IsEmpty)
         {
             if (length > 0)
@@ -1051,6 +1097,8 @@ public sealed partial class ParagraphLayout
                 left = glyphs[g].X - shift;
                 while (next < glyphs.Length && glyphs[next].Cluster == cluster)
                     left = Math.Min(left, glyphs[next++].X - shift);
+                if (trimmedStarts)
+                    left = PlaceOf(glyphs, g, start, width, shift, flags);
                 left = previous >= 0 ? Math.Max(left, previousLeft) : 0; // The first cluster from the run's edge: no part of the advance is lost.
             }
 
@@ -1093,6 +1141,25 @@ public sealed partial class ParagraphLayout
 
             c = e;
         }
+    }
+
+    /// <summary>
+    /// Where the cluster whose glyphs start at <paramref name="g"/> starts: its leftmost glyph's origin, or, for a
+    /// character trimmed at its start, the middle between that origin and where the next cluster starts. Such a glyph
+    /// was moved back by the half of its advance it gave up, so its origin is as far before the character's place as
+    /// the character is wide.
+    /// </summary>
+    private static float PlaceOf(ReadOnlySpan<ShapedGlyph> glyphs, int g, int start, float width, float shift, ReadOnlySpan<byte> flags)
+    {
+        int cluster = glyphs[g].Cluster;
+        float left = glyphs[g].X - shift;
+        int next = g;
+        while (next < glyphs.Length && glyphs[next].Cluster == cluster)
+            left = Math.Min(left, glyphs[next++].X - shift);
+        if ((uint)(cluster - start) >= (uint)flags.Length || (flags[cluster - start] & StartTrimmedFlag) == 0)
+            return left;
+        float right = next < glyphs.Length ? PlaceOf(glyphs, next, start, width, shift, flags) : width;
+        return (left + right) / 2;
     }
 
     // ---- Lines ----
@@ -1766,6 +1833,7 @@ public sealed partial class ParagraphLayout
             _lineGlyphCount += glyphs.Length;
             run.GlyphCount = glyphs.Length;
             run.Width = shaped + padStart + padEnd;
+            MarkTrimmedStarts(_flags.AsSpan(ps, pe - ps), ps, PunctuationTrim.TrimmedStarts.AsSpan(0, PunctuationTrim.TrimmedStartCount));
             ComputeAdvances(glyphs, ps, shaped, _advances.AsSpan(ps, pe - ps), _flags.AsSpan(ps, pe - ps), shift);
             AddPadding(_advances.AsSpan(ps, pe - ps), padStart, padEnd);
 
@@ -2037,7 +2105,11 @@ public sealed partial class ParagraphLayout
     }
 
     /// <summary>Forgets cached font metrics, for a text system whose fonts changed.</summary>
-    internal static void ClearMetrics() => s_metricsCount = 0;
+    internal static void ClearMetrics()
+    {
+        s_metricsCount = 0;
+        PunctuationTrim.Clear();
+    }
 
     /// <summary>Grows the per-character arrays, keeping their contents (an edit keeps what lies before it), by doubling once they hold text.</summary>
     private void EnsureCharCapacity(int length)

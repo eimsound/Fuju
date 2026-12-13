@@ -12,7 +12,7 @@ namespace Fuju.Styling;
 internal struct TextInheritance
 {
     private const int HasFamily = 1, HasSize = 2, HasWeight = 4, HasItalic = 8, HasLineHeight = 16, HasLetterSpacing = 32, HasOpticalSizing = 64,
-        All = 127;
+        HasSpacingTrim = 128, All = 255;
 
     public FontFamily? Family;
     public float Size;
@@ -23,6 +23,7 @@ internal struct TextInheritance
     /// <summary>The letter spacing, in ems.</summary>
     public float LetterSpacing;
     public OpticalSizing OpticalSizing;
+    public TextSpacingTrim SpacingTrim;
 
     /// <summary>The feature settings of every level, the nearest winning per feature; null for none.</summary>
     public FontFeatures? Features;
@@ -90,6 +91,14 @@ internal struct TextInheritance
         _has |= HasOpticalSizing;
     }
 
+    public void TakeSpacingTrim(TextSpacingTrim trim)
+    {
+        if ((_has & HasSpacingTrim) != 0)
+            return;
+        SpacingTrim = trim;
+        _has |= HasSpacingTrim;
+    }
+
     /// <summary>Adds a farther level's feature settings: those already taken win.</summary>
     public void AddFeatures(FontFeatures? features)
     {
@@ -154,6 +163,8 @@ internal struct TextInheritance
             TakeLetterSpacing(local.LetterSpacingValue);
         if ((set & StyleProperties.OpticalSizing) != 0)
             TakeOpticalSizing((OpticalSizing)local.OpticalSizingValue);
+        if ((set & StyleProperties.TextSpacingTrim) != 0)
+            TakeSpacingTrim((TextSpacingTrim)local.TextSpacingTrimValue);
         if ((set & StyleProperties.FontFeatures) != 0)
             AddFeatures(local.FontFeaturesValue);
         if ((set & StyleProperties.FontVariations) != 0)

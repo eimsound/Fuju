@@ -20,7 +20,7 @@ internal static class TextFonts
         float size = (text.Size > 0 ? text.Size : TextNode.DefaultFontSize) * textScale;
         FontId font = FontFallback.Resolve(textSystem, text.Family, text.Weight, text.Italic, text.Variations, text.OpticalSizing);
         return new InheritedFont(font, size, text.LineHeight * textScale, text.Features, text.LetterSpacing * size,
-            text.Family, text.Weight, text.Italic, text.Variations, text.OpticalSizing, Language(node));
+            text.Family, text.Weight, text.Italic, text.Variations, text.OpticalSizing, Language(node), text.SpacingTrim);
     }
 }
 

@@ -43,6 +43,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     private float _size = TextNode.DefaultFontSize;
     private FontFeatures? _features;
     private float _letterSpacing;
+    private TextSpacingTrim _spacingTrim;
     private float _lineHeight = float.NaN;
     private bool _fontResolved;
     private ITextSystem? _textSystem;
@@ -327,6 +328,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
             IsRightToLeft = IsRightToLeft,
             Features = _features,
             LetterSpacing = _letterSpacing,
+            SpacingTrim = _spacingTrim,
             Language = _language,
             LineHeight = _lineHeight,
             PixelScale = host.Scale,
@@ -620,6 +622,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
                 IsRightToLeft = pass.RightToLeft,
                 Features = _features,
                 LetterSpacing = _letterSpacing,
+                SpacingTrim = _spacingTrim,
                 Language = _language,
                 MaxWidth = wrap ? Math.Max(1, constraints.MaxWidth - reserve - CaretWidth) : float.PositiveInfinity,
                 Wrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap,
@@ -988,7 +991,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         PaintEnvironment environment = Host!.PaintEnvironment;
         Theme theme = environment.Theme;
         _placeholderLayout ??= new PlaceholderLayout();
-        TextLayout layout = _placeholderLayout.Layout(textSystem, _placeholder, _font, _size, _features, _letterSpacing, _lineHeight, IsRightToLeft, _contentSize.Width, LayoutGrid.Scale);
+        TextLayout layout = _placeholderLayout.Layout(textSystem, _placeholder, _font, _size, _features, _letterSpacing, _spacingTrim, _lineHeight, IsRightToLeft, _contentSize.Width, LayoutGrid.Scale);
         Color color = theme.Get(environment.DisabledDepth > 0 ? ThemeColors.ForegroundDisabled : ThemeColors.ForegroundSecondary);
         Edges padding = ResolvedPadding;
         TextPainter.Paint(context, layout, new Point(ViewportLeft(padding, IsRightToLeft), TextTop(padding)), color, default, -1, -1, default, -1, -1, -1, 0);
@@ -1384,6 +1387,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         _lineHeight = font.LineHeight;
         _features = font.Features;
         _letterSpacing = font.LetterSpacing;
+        _spacingTrim = font.SpacingTrim;
     }
 
     /// <summary>The placeholder's own small layout.</summary>
@@ -1395,8 +1399,8 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
 
         public PlaceholderLayout() => _layout = new TextLayout(_source);
 
-        public TextLayout Layout(ITextSystem textSystem, string text, FontId font, float size, FontFeatures? features, float letterSpacing, float lineHeight,
-            bool rightToLeft, float width, float scale)
+        public TextLayout Layout(ITextSystem textSystem, string text, FontId font, float size, FontFeatures? features, float letterSpacing, TextSpacingTrim spacingTrim,
+            float lineHeight, bool rightToLeft, float width, float scale)
         {
             if (!ReferenceEquals(text, _text))
             {
@@ -1410,6 +1414,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
                 IsRightToLeft = rightToLeft,
                 Features = features,
                 LetterSpacing = letterSpacing,
+                SpacingTrim = spacingTrim,
                 MaxWidth = width,
                 MaxLines = 1,
                 Ellipsis = true,

@@ -163,6 +163,9 @@ public sealed class Scores : Component
 - `.OpticalSizing(OpticalSizing.None)` keeps a variable font's optical size where the font puts it. By default
   (`Auto`), a font with an optical size axis is set to the text's size, as browsers and Apple's systems do, so small
   text gets the sturdier letters the font draws for it and large text the finer ones.
+- Chinese and Japanese punctuation is set as a typesetter sets it: where two full-width marks meet (`」「`, `。」`,
+  `）、`), the blank half of one is taken out, in every font whose marks are full width, on every system.
+  `.TextSpacingTrim(TextSpacingTrim.SpaceAll)` keeps every mark's full square, for text set on a grid.
 - `.LetterSpacing(em)` adds space after each character, in ems (0.05 at 20 px is one pixel); a negative value
   tightens. An emoji or a letter with its accents counts as one character. Spaced text does not use the font's
   optional ligatures (fi, fl) unless its features turn them on.
@@ -171,8 +174,9 @@ public sealed class Scores : Component
   where both set the same feature, the nearer one wins. A `TextStyle` can carry all four.
 - A feature only chooses among the glyphs a font has. A font without small capitals or fractions shows its usual
   letters and figures; nothing is synthesised.
-- Chinese and Japanese punctuation can be set half-width with the font's own features: `ContextualHalfWidthSpacing`
-  (`chws`, the font decides where), `HalfWidthPunctuation` (`halt`) or `ProportionalAlternateWidths` (`palt`).
+- Chinese and Japanese punctuation can be set half-width throughout with the font's own features:
+  `HalfWidthPunctuation` (`halt`) or `ProportionalAlternateWidths` (`palt`); `ContextualHalfWidthSpacing` (`chws`)
+  is the font's own trimming of adjacent marks, which Fuju then leaves to it.
 
 The family names `sans-serif`, `serif` and `monospace` (`FontFamily.SansSerif`, `Serif`, `Monospace`) stand for the
 system's own family of that kind: SF Mono and New York on Apple systems, Cascadia Mono or Consolas and Times New Roman
@@ -1164,6 +1168,9 @@ objects are only in an application that sets a background or makes an inline obj
 - A colour font's palette cannot be chosen; palette 0 is used.
 - On the web, text the browser draws (characters no bundled font covers) takes no font features or variable axes,
   and has no outline, so no stroke; letter spacing still applies.
+- A full-width punctuation mark at the start or the end of a line keeps its width, unless the mark beside it on the
+  line before or after trims it. Text in a system's own text field, and on the web text the browser draws, is not
+  trimmed.
 - There is no vertical text and no hyphenation.
 - SVG images draw their text with resvg's own font matching and layout, not Fuju's text system. It finds the system's
   fonts (except on the web), the fonts the application loaded with `FontFamily.FromResource`, `FromBytes` or

@@ -91,6 +91,9 @@ public enum StyleProperties : uint
     /// <summary>Whether a variable font's optical size follows the font size, inherited. Changes layout.</summary>
     OpticalSizing = 1 << 26,
 
+    /// <summary>Whether adjacent full-width punctuation marks give up the blank between them, inherited. Changes layout.</summary>
+    TextSpacingTrim = 1 << 27,
+
     /// <summary>The colours: background, border and foreground.</summary>
     Colors = Background | BorderColor | Foreground,
 
@@ -101,7 +104,7 @@ public enum StyleProperties : uint
     Paint = 0xFFFF,
 
     /// <summary>The inherited text properties that change layout.</summary>
-    Text = FontFamily | FontSize | FontWeight | Italic | LineHeight | TextStyle | Language | FontFeatures | FontVariations | LetterSpacing | OpticalSizing,
+    Text = FontFamily | FontSize | FontWeight | Italic | LineHeight | TextStyle | Language | FontFeatures | FontVariations | LetterSpacing | OpticalSizing | TextSpacingTrim,
 }
 
 /// <summary>A colour given as a value or as a theme token.</summary>

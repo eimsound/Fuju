@@ -236,6 +236,33 @@ The conclusions, and where each lives:
   left-to-right run, on its left in a right-to-left one. As CSS asks, spacing that is not zero turns off the optional
   ligatures (`liga`, `clig`, `dlig`, `hlig`) unless the text sets them itself (`FontFeatures.WithoutOptionalLigatures`).
   The value is in ems, resolved to logical pixels at the text's size.
+- **Full-width punctuation is trimmed by the core** (`TextSpacingTrim.Normal`, the default; `PunctuationTrim`), since
+  no system's text layout does it and few fonts carry `chws`: where two marks meet, one gives up the blank half of its
+  square, as CSS's `text-spacing-trim: normal` sets them. A closing mark (a closing bracket or quotation mark,
+  `、。，．：；`) gives up its end before a closing mark, an opening mark, the middle dot `・` or an ideographic space;
+  an opening mark gives up its start after an opening mark, a middle dot or an ideographic space, and after a
+  closing mark only when that one could not give up its own.
+  - **The glyph decides.** A mark is trimmed only when its glyph advances by an em (0.9 to 1.1) and its ink lies in
+    the half that stays, read from its outline (`AppendGlyphOutline`, kept per font and glyph). A comma a Traditional
+    Chinese font centres, a colon a Japanese font centres, a proportional glyph, one a font's own `chws`, `halt` or
+    `palt` already narrowed and every mark of the Apple systems' interface font therefore stay as the font set them,
+    and so does a glyph without an outline (text the web's browser draws). A neighbour must be full width too, so a
+    Latin font's quotation mark trims nothing.
+  - **Only the text decides**, not the line. What is beside a mark is read from the paragraph's text across spans,
+    fallback fonts and line breaks, as a font's `chws` reads it, so a mark is set the same wherever a line is
+    broken and the breaker's measure is what is drawn (`WhatIsBesideAMarkIsReadAcrossSpansAndLines`). This is where
+    Fuju leaves CSS: a line's first opening mark and last closing mark keep their width unless the mark beside them,
+    on the line before or after, trims them; CSS also trims a closing mark that would not fit its line.
+  - **Advances and glyphs.** It runs after shaping and before letter spacing (`ParagraphLayout.ShapePiece`), on
+    left-to-right runs, and only for a piece that holds such a mark. A trimmed closing mark's advance is halved. A
+    trimmed opening mark's glyph is moved back by the half it gave up, so that its ink starts where the character
+    does, and the paragraph lists such characters (`_trimmedStarts`) for `ComputeAdvances`, which otherwise takes a
+    glyph's origin for its character's start: the caret, hit testing and selection see the trimmed widths
+    (`AMarkGivesUpItsBlankHalfBesideAnotherAndNowhereElse`). An edit beside a mark lays out as a fresh layout does
+    (the random edits of `TextLayoutEditTests`, whose shaper has such marks).
+  - `TextSpacingTrim.SpaceAll` (`.TextSpacingTrim(...)`, inherited like the other text properties;
+    `TextLayoutOptions.SpacingTrim`) keeps every mark's square, for text set on a grid. Right-to-left runs are not
+    trimmed.
 - **Kerning is a feature** (`FontFeatures.NoKerning`), as in DirectWrite and HarfRust; Core Text also needs a kern
   attribute of zero, which `FontTable` adds when the run's features turn `kern` off.
 - **Inheritance is per tag.** `.FontFeatures(...)` and `.FontVariations(...)` on a node add to what its ancestors set:
@@ -254,8 +281,7 @@ The conclusions, and where each lives:
   one, as in CSS: `new FontFamily("JetBrains Mono", "monospace")`.
 - **Not in the model.** Width is the `wdth` axis, with no property of its own. Small capitals, superscripts and
   fractions come from the font's `smcp`, `sups` and `frac`; a font without them shows ordinary glyphs, nothing is
-  synthesised (CSS's `font-synthesis`). CJK punctuation is compressed by the font's `chws`, `halt` or `palt`, not by
-  an algorithm of the core (CSS's `text-spacing-trim`).
+  synthesised (CSS's `font-synthesis`).
 
 Per system:
 
@@ -279,7 +305,7 @@ Per system:
 - **`Fuju.Testing`'s text system** records each run (`TestTextSystem.Runs`, features included) and each description it
   resolves (`TestTextSystem.Descriptors`), so tests check what reaches the text system rather than glyphs.
 - **Native text fields** get the editor's features and letter spacing in `NativeTextFieldState`; a field that cannot
-  set them shows the font's defaults.
+  set them shows the font's defaults. Their punctuation is spaced as the system's field spaces it.
 
 Tests: `tests/Fuju.Tests/Typography/FontFeatureTests.cs` (sets, inheritance, spacing, what reaches the text system);
 on each real text system, `AppFontChecks` (`tests/Shared/TestFonts/`) shapes a test font built with a `liga`

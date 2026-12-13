@@ -192,7 +192,7 @@ public sealed partial class TextLayout
             LineOptions lines = owner.LineOptionsOf(p, layout, _params, out TextDirection direction);
             ReadOnlySpan<char> text = source.ParagraphText(p);
             layout.Shape(_textSystem!, text, source.ParagraphStyles(p), direction, _params.RightToLeft, _params.DefaultFont,
-                _params.DefaultSize, _params.DefaultStyle, _params.Lines.Breaker, _params.Language, _params.DefaultFeatures, _params.DefaultLetterSpacing);
+                _params.DefaultSize, _params.DefaultStyle, _params.Lines.Breaker, _params.Language, _params.DefaultFeatures, _params.DefaultLetterSpacing, _params.SpacingTrim);
             layout.Break(_textSystem!, text, lines);
             if (_synced)
                 _heights.Set(p, layout.Height);

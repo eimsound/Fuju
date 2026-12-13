@@ -322,6 +322,7 @@ public sealed class CanvasContext
             DefaultSize = size,
             DefaultFeatures = _text.Features,
             DefaultLetterSpacing = _text.LetterSpacing * size,
+            SpacingTrim = _text.SpacingTrim,
             Lines = new LineOptions { MaxWidth = float.PositiveInfinity, LineHeight = float.NaN, TabWidth = float.NaN },
         };
         TextLayout layout = shaped.Layout;
