@@ -159,12 +159,12 @@ public sealed partial class ToolTipBehaviour : ISlottedAnimator
         if (_owner.Host is not { IsShowing: true } host || !_owner.IsEffectivelyEnabled)
             return;
         Service service = Service.Of(host.TopLevel);
-        long hover = host.SystemSettings.HoverTimeOrDefault * TimeSpan.TicksPerMillisecond;
+        long hover = host.SystemAppearance.HoverTimeOrDefault * TimeSpan.TicksPerMillisecond;
         bool reshow = !keyboard && service.LastClosed > 0 &&
                       host.Delays.Now - service.LastClosed < ReshowWindowMilliseconds * TimeSpan.TicksPerMillisecond;
 
         // WinUI: mouse 2x, reshow "1.5x" cast to an integer, so 1x; keyboard 2x.
-        long delay = hold ? host.SystemSettings.LongPressOrDefault * TimeSpan.TicksPerMillisecond : keyboard ? 2 * hover : reshow ? hover : 2 * hover;
+        long delay = hold ? host.SystemAppearance.LongPressOrDefault * TimeSpan.TicksPerMillisecond : keyboard ? 2 * hover : reshow ? hover : 2 * hover;
         _pendingKeyboard = keyboard;
         _pendingHold = hold;
         CancelWait();

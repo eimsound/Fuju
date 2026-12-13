@@ -139,7 +139,7 @@ internal sealed class DragBehaviour(Node node, Action<DragEventArgs> handler, fl
 
     private bool IsHeld =>
         _pressed && _heldOnly && node.Host is { } host &&
-        host.Delays.Now - _pressedTicks >= host.SystemSettings.LongPressOrDefault * TimeSpan.TicksPerMillisecond;
+        host.Delays.Now - _pressedTicks >= host.SystemAppearance.LongPressOrDefault * TimeSpan.TicksPerMillisecond;
 
     private bool IsAlongAxis(Point moved) => axis switch
     {

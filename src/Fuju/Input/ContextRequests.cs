@@ -275,7 +275,7 @@ internal sealed class ContextRequests : ContextRouting
             // The system's long-press time. WinUI requests the context menu when the system's gesture recogniser reports a
             // hold, and 500 ms after that on a draggable or pannable element (CONTEXT_REQUEST_ON_HOLD_DELAY_MSEC,
             // ContextMenuProcessor.cpp 21): that is the default where the system reports none.
-            host.Delays.WakeAt(this, host.Delays.After(TimeSpan.FromTicks(host.SystemSettings.LongPressOrDefault * TimeSpan.TicksPerMillisecond)));
+            host.Delays.WakeAt(this, host.Delays.After(TimeSpan.FromTicks(host.SystemAppearance.LongPressOrDefault * TimeSpan.TicksPerMillisecond)));
         }
 
         public void MoveHold(Point position)

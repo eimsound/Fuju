@@ -595,7 +595,7 @@ internal sealed partial class MenuLevel : ISlottedAnimator
             return;
         _pendingSub = pending;
         _waiting = true;
-        int delay = host.SystemSettings.MenuShowDelayMilliseconds ?? SubMenuDelayMilliseconds;
+        int delay = host.SystemAppearance.MenuShowDelayMilliseconds ?? SubMenuDelayMilliseconds;
         host.Delays.WakeAt(this, host.Delays.After(TimeSpan.FromTicks(delay * TimeSpan.TicksPerMillisecond)));
     }
 

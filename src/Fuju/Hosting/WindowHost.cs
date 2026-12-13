@@ -332,8 +332,12 @@ public sealed partial class WindowHost : IWindowEvents
     /// <summary>The scene of the last frame that painted.</summary>
     internal Scene Scene => SceneRendering.IsSupported && _sceneState is { } s ? s.Scene : throw new InvalidOperationException("The window has no scene.");
 
-    /// <summary>The platform's text system, for a node that lays text out outside a layout pass (an editor given a key before its first frame).</summary>
-    internal Typography.ITextSystem TextSystem => _platform.TextSystem;
+    /// <summary>
+    /// The text system of the window's platform: what a node lays its text out with (a layout pass gives the same one,
+    /// <see cref="LayoutPass.TextSystem"/>), here for one that lays text out outside a pass, as an editor given a key
+    /// before its first frame does. Windows of one platform share it.
+    /// </summary>
+    public Typography.ITextSystem TextSystem => _platform.TextSystem;
 
     internal GlyphAtlas? Atlas => SceneRendering.IsSupported ? _sceneState?.Atlas : null;
 

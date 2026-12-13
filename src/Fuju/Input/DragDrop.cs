@@ -176,7 +176,7 @@ internal sealed class DragDropBehavior : NodeBehavior, IPointerTracker
 
     private bool IsHeld =>
         _armed && _host is { } host && DragGesture.Find(host) is not { IsEnabled: true } &&
-        host.Delays.Now - _pressedTicks >= host.SystemSettings.LongPressOrDefault * TimeSpan.TicksPerMillisecond;
+        host.Delays.Now - _pressedTicks >= host.SystemAppearance.LongPressOrDefault * TimeSpan.TicksPerMillisecond;
 
     void IPointerTracker.PointerPressed(Point position)
     {

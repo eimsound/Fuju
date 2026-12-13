@@ -8,8 +8,8 @@ namespace Fuju;
 /// lie on (<see cref="Grid"/>).
 /// </summary>
 /// <remarks>
-/// Internally it holds the pass number used to catch double measurement, the text system leaves measure with, the
-/// direction inherited by the node being measured and a scratch stack of the children each container is arranging.
+/// Internally it holds the pass number used to catch double measurement, the direction inherited by the node being
+/// measured and a scratch stack of the children each container is arranging.
 /// </remarks>
 public sealed class LayoutPass
 {
@@ -36,7 +36,12 @@ public sealed class LayoutPass
     /// <summary>The current pass number. Every node is measured at most once per number.</summary>
     internal uint Id { get; private set; }
 
-    internal ITextSystem TextSystem { get; }
+    /// <summary>
+    /// The text system the window's text is laid out with: its platform's, or in a test the one the test platform was
+    /// given. A node that lays text out in <see cref="Node.MeasureContent"/> uses this one, never a global, so that the
+    /// text of each window is measured by the system that draws it.
+    /// </summary>
+    public ITextSystem TextSystem { get; }
 
     /// <summary>
     /// Whether the node being measured lays out right to left. A node's measurement sets it for its
