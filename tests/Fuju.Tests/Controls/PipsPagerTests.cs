@@ -48,4 +48,22 @@ public sealed class PipsPagerTests
         ui.Pump();
         Assert.IsFalse(next.IsVisible, "focus went elsewhere");
     }
+
+    [TestMethod]
+    public void AFingerThatGoesOnToPanLeavesNoButtons()
+    {
+        PipsPagerNode pager = null!;
+        using Harness ui = Harness.Open(() => ScrollView(Column(
+            pager = FluentUI.PipsPager(() => 5, () => 0, _ => { }),
+            Spacer().Height(900))).Height(300), 400, 300);
+        Node next = pager.Children[^2];
+        Point onPager = UITest.CenterOf(pager);
+        ui.Window.TouchDown(onPager);
+        ui.Pump();
+        Assert.IsTrue(next.IsVisible);
+        ui.Window.TouchMove(new Point(onPager.X, onPager.Y - 40));
+        ui.Window.TouchUp(new Point(onPager.X, onPager.Y - 40));
+        ui.Pump();
+        Assert.IsFalse(next.IsVisible);
+    }
 }
