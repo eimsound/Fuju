@@ -41,6 +41,7 @@ Fuju's source generators and analyzers (`src/Fuju.Generators`) report these diag
 | [FUJU0300](#fuju0300) | Warning | Public type shares its name with an implicitly imported type |
 | [FUJU0301](#fuju0301) | Warning | Public type shares its name with another of Fuju's public types |
 | [FUJU0400](#fuju0400) | Warning | Design value without a stated source |
+| [FUJU0500](#fuju0500) | Warning | Allocations read from the thread's counter in a test |
 | [FUJU1001](#fuju1001) | Warning | A platform package setting without the package |
 
 The groups:
@@ -369,6 +370,19 @@ What counts as a written value (`src/Fuju.Generators/Analyzers/DesignValueAnalyz
 - a `const` or `static readonly` field initialised with a literal whose name says it is a time (it contains `Millisecond`, `Ticks`, `Delay`, `Duration`, `Interval` or `Timeout`).
 
 Not checked: sizes and offsets (too many, and too often arithmetic, to tell a design value from a computation); a literal that reaches one of these calls through a constant whose name is not a time word (`Motion.Milliseconds(Columns)` with `const int Columns = 4`). Pinned by `LiteralDurationsEasingsAndColoursInTheFrameworkNeedASourceOrOursComment`.
+
+## Tests (projects that reference Fuju.Testing)
+
+### FUJU0500
+
+`GC.GetAllocatedBytesForCurrentThread` called or named in a project that references Fuju.Testing. Read around code under test, it counts the unused rest of the thread's allocation buffer, up to a few kilobytes, when a garbage collection (a background one in particular) retires the buffer meanwhile; whether one does depends on what earlier tests left behind and on time, so the test fails now and then. Measure with `Allocations.AssertNone` or `Allocations.Measure` ([Allocations](guide/testing.md#allocations)), which warm the steps up and then measure them in a region no garbage collection runs in.
+
+```csharp
+long before = GC.GetAllocatedBytesForCurrentThread();          // FUJU0500
+Allocations.AssertNone(16, i => Frame(i), "frames of the fade"); // measured without a collection
+```
+
+The analyzer is `src/Fuju.Generators/Analyzers/AllocationCounterAnalyzer.cs`; Fuju.Testing itself is not checked. Pinned by `TheThreadsAllocationCounterIsReportedWhereFujuTestingIsReferenced`.
 
 ## Build (Fuju.Sdk)
 

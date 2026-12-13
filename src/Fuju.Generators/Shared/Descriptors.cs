@@ -205,6 +205,13 @@ internal static class Descriptors
         "Design value without a stated source",
         "{0} writes a duration, easing or colour without saying where it comes from; use a theme token, or add a comment with 'Source:' and where it was read, or 'Ours:' and why no source applies");
 
+    // ---- Testing ----
+
+    public static readonly DiagnosticDescriptor AllocationCounterInTest = Warning(
+        "FUJU0500", Correctness,
+        "Allocations read from the thread's counter in a test",
+        "GC.GetAllocatedBytesForCurrentThread counts bytes nothing allocated when a garbage collection runs meanwhile, so the test fails now and then; measure with Fuju.Testing's Allocations.AssertNone or Allocations.Measure");
+
     private static DiagnosticDescriptor Error(string id, string category, string title, string message, bool compilationEnd = false) =>
         Create(id, category, title, message, DiagnosticSeverity.Error, compilationEnd);
 

@@ -223,9 +223,10 @@ Allocations.AssertNone(16, i => Frame(i % 2), "frames of the fade");
   step alternates between. A test that counts what its step does counts it twice.
 - **Assert zero, or a bound with `Allocations.Measure`.** A failure names each step that allocated and its bytes.
   Do not divide by the number of steps or take the lowest of several runs: either hides an allocation.
-- **Never read `GC.GetAllocatedBytesForCurrentThread` around the code.** A garbage collection running meanwhile, a
-  background one in particular, makes it count the unused rest of the thread's allocation buffer, up to a few
-  kilobytes nothing allocated, so such a test fails now and then. `Allocations` measures in a region no garbage
+- **Never read `GC.GetAllocatedBytesForCurrentThread` around the code** ([FUJU0500](diagnostics.md#fuju0500) reports
+  it in every project that references Fuju.Testing). A garbage collection running meanwhile, a background one in
+  particular, makes it count the unused rest of the thread's allocation buffer, up to a few kilobytes nothing
+  allocated, so such a test fails now and then. `Allocations` measures in a region no garbage
   collection runs in, after waiting for one in progress. The test projects run with background collection on, as
   applications do; do not switch it off.
 
@@ -392,7 +393,7 @@ that part.
 | Direct binding of native imports | FUJU0202 (an import whose library is not a `DirectPInvoke` item of the assembly's `build/*.targets`) |
 | Design values have a stated source | FUJU0400: durations, easings and colours written as literals anywhere in framework assemblies. Sizes and offsets are not checked: reviewers check them against `FluentTokens.md` |
 | An application pays only for what it uses | Not checked: reviewers check it |
-| No LINQ, formatting or allocation in per-frame paths; steady frames allocate nothing | Mechanism-level allocation tests, measured with `Allocations` (for example `tests/Fuju.Tests/Hosting/AllocationTests.cs`, `Input/InputAllocationTests.cs`, `Async/AsyncAllocationTests.cs`, and the renderers' `RendererBehaviourTests`). That a new per-frame path allocates nothing: reviewers check it |
+| No LINQ, formatting or allocation in per-frame paths; steady frames allocate nothing | Mechanism-level allocation tests, measured with `Allocations` (FUJU0500 reports the thread's allocation counter read in a test instead) (for example `tests/Fuju.Tests/Hosting/AllocationTests.cs`, `Input/InputAllocationTests.cs`, `Async/AsyncAllocationTests.cs`, and the renderers' `RendererBehaviourTests`). That a new per-frame path allocates nothing: reviewers check it |
 | What changes the paint invalidates exactly its node, tested against a full repaint | Mechanism-level replay tests (`RetainedPaintTests`, `RetainedStyleTests`, and `ControlTestSupport.AssertSameAsFullRepaint`). Reviewers check new painting mechanisms against full repaint |
 | Layout works mirrored | Mechanism-level direction tests (`tests/Fuju.Tests/Layout/DirectionTests.cs` and container-specific RTL tests where a container arranges asymmetrically). Reviewers check it |
 | Hand-written native signatures and tables match what they call | macOS: `SignatureTests` and the other `*SignatureTests` (the Objective-C type encodings of the selectors they list, against the runtime; a selector not listed is not checked). Linux: `ProtocolTableTests` (the Wayland protocol tables, against wayland-scanner's). AccessKit: `AccessKitTests.TheBindingsMatchTheHeader` (struct sizes, the action request's offsets and some enum values, against `accesskit.h`). Shader structs: each renderer's `LayoutTests`. Every other hand-written layout, slot and signature (Win32, COM, DirectWrite, Core Text, X11, HarfRust, wgpu): reviewers check it against the headers |

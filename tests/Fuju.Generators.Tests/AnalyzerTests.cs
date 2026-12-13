@@ -451,4 +451,28 @@ public sealed class AnalyzerTests
             "Fuju.Graphics.Glow,Fuju.Theming.Glow,Other.Glow",
             string.Join(",", found.Select(static d => d.GetMessage(System.Globalization.CultureInfo.InvariantCulture).Split('\'')[1])));
     }
+
+    // ---- FUJU0500 ----
+
+    [TestMethod]
+    public void TheThreadsAllocationCounterIsReportedWhereFujuTestingIsReferenced()
+    {
+        const string source = """
+            using System;
+            public static class Steady
+            {
+                public static long Bytes(Action step)
+                {
+                    long before = GC.GetAllocatedBytesForCurrentThread();     // FUJU0500
+                    step();
+                    Func<long> read = GC.GetAllocatedBytesForCurrentThread;   // FUJU0500
+                    return read() - before + GC.GetTotalAllocatedBytes();
+                }
+            }
+            """;
+        MetadataReference testing = Harness.CompileReference("Fuju.Testing", "namespace Fuju.Testing { public static class Allocations { } }");
+        Expect(["FUJU0500", "FUJU0500"], Harness.Ids(Harness.Analyze([source], extraReferences: [testing])));
+        Expect([], Ids(source));
+        Expect([], Harness.Ids(Harness.Analyze(source, "namespace Fuju.Testing { public static class Allocations { } }")));
+    }
 }
