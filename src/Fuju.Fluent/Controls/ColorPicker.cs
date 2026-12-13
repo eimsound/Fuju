@@ -176,7 +176,7 @@ public sealed partial class ColorPickerNode : Layout
             .CornerRadius(FluentMetrics.ControlCornerRadius)
             .Focusable()
             .FocusVisible(static s => s.FocusVisual())
-            .Draggable(OnHueDrag)
+            .Draggable(OnHueDrag, axis: Orientation.Horizontal)
             .Semantics(new SliderSemantics(this, isAlpha: false));
         HueSlider.OnControlKeyDown(OnHueKeyDown);
 
@@ -192,7 +192,7 @@ public sealed partial class ColorPickerNode : Layout
                 .CornerRadius(FluentMetrics.ControlCornerRadius)
                 .Focusable()
                 .FocusVisible(static s => s.FocusVisual())
-                .Draggable(OnAlphaDrag)
+                .Draggable(OnAlphaDrag, axis: Orientation.Horizontal)
                 .Semantics(new SliderSemantics(this, isAlpha: true));
             AlphaSlider.OnControlKeyDown(OnAlphaKeyDown);
             _root.Add(AlphaSlider);

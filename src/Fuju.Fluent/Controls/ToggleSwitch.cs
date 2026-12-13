@@ -65,7 +65,7 @@ public static partial class FluentUI
             .MinWidth(ToggleSwitchStyles.MinWidth)
             .Style(ToggleSwitchStyles.Area)
             .Checkable(isOn, setOn, keypad: false)
-            .Draggable(track.OnDrag, threshold: 1);
+            .Draggable(track.OnDrag, threshold: 1, axis: Orientation.Horizontal);
         track.InteractionStateFrom(area);
         knob.InteractionStateFrom(area);
         track.Area = area;

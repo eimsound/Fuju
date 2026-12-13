@@ -133,12 +133,15 @@ public static partial class Modifiers
     /// a scroll view needs to start panning) more along this axis than across it, and otherwise the press is no drag. A
     /// finger's drag across the axis then pans the scroll view around the node, and one along it pans a scroll view
     /// below the node that can move that way, as WinUI's rails do. <see langword="null"/>, the default, for a drag in any
-    /// direction that a finger takes from every scroll view around.
+    /// direction that a finger takes from every scroll view around. With an axis and no threshold, a mouse or a pen still
+    /// drags from the press (a slider's track), while a finger waits to see its direction, and one that lifts where it
+    /// landed makes a drag that starts and ends there, as a click would.
     /// </param>
     /// <param name="pointers">
     /// The kinds of pointer that drag; a press from another kind is not followed and clicks as usual, and a finger that
     /// does not drag leaves the scroll views around to pan. WinUI's flip views and swipes move with a finger or a pen,
-    /// not the mouse.
+    /// not the mouse. <see cref="DragPointers.HeldTouch"/> takes a finger only once it has been held still, as WinUI's
+    /// tabs and list items are lifted.
     /// </param>
     public static T Draggable<T>(this T node, Action<DragEventArgs> onDrag, float threshold = 0, float systemMultiple = 0,
         Orientation? axis = null, DragPointers pointers = DragPointers.All)

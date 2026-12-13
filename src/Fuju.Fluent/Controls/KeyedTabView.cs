@@ -322,7 +322,7 @@ public sealed partial class KeyedTabViewNode<T, TKey> : Layout
         if (_move is not null || _tearOut is not null)
         {
             entry.HasDrag = true;
-            header.Draggable(e => OnDrag(entry, e), DragThreshold, systemMultiple: 2);
+            header.Draggable(e => OnDrag(entry, e), DragThreshold, systemMultiple: 2, pointers: DragPointers.Mouse | DragPointers.Pen | DragPointers.HeldTouch);
         }
 
         header.AddInteractionFollower(this);
@@ -343,7 +343,7 @@ public sealed partial class KeyedTabViewNode<T, TKey> : Layout
             if (!entry.HasDrag)
             {
                 entry.HasDrag = true;
-                entry.Header.Draggable(e => OnDrag(entry, e), DragThreshold, systemMultiple: 2);
+                entry.Header.Draggable(e => OnDrag(entry, e), DragThreshold, systemMultiple: 2, pointers: DragPointers.Mouse | DragPointers.Pen | DragPointers.HeldTouch);
             }
         }
     }

@@ -599,7 +599,7 @@ public sealed partial class NavigationViewNode : Layout
         _paneResizeGrip = UI.Stack()
             .Style(SplitPanelStyles.Divider)
             .Cursor(CursorShape.ResizeColumn)
-            .Draggable(OnResizeDrag)
+            .Draggable(OnResizeDrag, axis: Orientation.Horizontal)
             .Adjustable(() => OpenPaneLength, length => ResizePane((float)length), minimumLength, maximumLength,
                 smallChange: ResizeKeyboardStep, largeChange: ResizeKeyboardStep, orientation: Orientation.Vertical)
             .Role(SemanticRole.Splitter)

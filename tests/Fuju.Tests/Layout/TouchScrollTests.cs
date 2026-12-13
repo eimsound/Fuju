@@ -1,3 +1,4 @@
+using Fuju.Testing;
 using Fuju.Platform;
 using Fuju.Tests.Fakes;
 using static Fuju.UI;
@@ -221,6 +222,78 @@ public sealed class TouchScrollTests
         ui.Window.Up(new Point(b.X - 6, b.Y));
         Assert.IsEmpty(phases);
         Assert.AreEqual(1, clicks);
+    }
+
+    [TestMethod]
+    public void AnAxisDragFromThePressTakesAMouseAtOnceAndAFingerAlongItsAxisOrAsATap()
+    {
+        List<string> log = [];
+        StackLayout track = null!;
+        ScrollViewNode scroll = null!;
+        using var ui = Harness.Open(() =>
+            scroll = ScrollView(Column(
+                track = Stack().Width(200).Height(40)
+                    .Draggable(e => log.Add(e.Phase + " " + e.Position.X), axis: Orientation.Horizontal),
+                Stack().Height(600))).Height(200),
+            width: 300, height: 200);
+        Point c = UITest.CenterOf(track);
+
+        // A mouse: from the press, as a slider's track jumps to a click.
+        ui.Window.Down(c);
+        ui.Window.Up(c);
+        CollectionAssert.AreEqual(new[] { "Started 100", "Ended 100" }, log);
+
+        // A finger that goes across the axis: the page scrolls, and the drag never starts.
+        log.Clear();
+        TouchDown(ui.Window, c.X, c.Y);
+        Assert.IsEmpty(log, "a finger waits to see which way it goes");
+        TouchMove(ui.Window, c.X, c.Y - 20);
+        TouchUp(ui.Window, c.X, c.Y - 20);
+        Assert.AreEqual(20, scroll.ScrollOffset.Y, 0.01f);
+        Assert.IsEmpty(log);
+
+        // A tap: the drag a click makes, where the finger landed.
+        scroll.ScrollTo(0, 0);
+        ui.Window.Frame();
+        TouchDown(ui.Window, c.X - 50, c.Y);
+        TouchUp(ui.Window, c.X - 50, c.Y);
+        CollectionAssert.AreEqual(new[] { "Started 50", "Ended 50" }, log);
+
+        // Along the axis: the drag has the finger.
+        log.Clear();
+        TouchDown(ui.Window, c.X, c.Y);
+        TouchMove(ui.Window, c.X + 20, c.Y);
+        TouchUp(ui.Window, c.X + 20, c.Y);
+        CollectionAssert.AreEqual(new[] { "Started 120", "Ended 120" }, log);
+        Assert.AreEqual(0, scroll.ScrollOffset.Y, 0.01f);
+    }
+
+    [TestMethod]
+    public void ADragForHeldFingersLeavesAFingerThatMovesAtOnceToTheScroller()
+    {
+        List<DragPhase> phases = [];
+        StackLayout tab = null!;
+        ScrollViewNode strip = null!;
+        using var ui = UITest.Mount(
+            () => strip = ScrollView(Row(
+                tab = Stack().Width(100).Height(40)
+                    .Draggable(e => phases.Add(e.Phase), threshold: 4, pointers: DragPointers.Mouse | DragPointers.HeldTouch),
+                Stack().Width(800).Height(40)), ScrollAxes.Horizontal).Width(300).Height(40),
+            new Size(300, 40));
+        Point c = UITest.CenterOf(tab);
+
+        ui.Swipe(tab, -40, 0);
+        Assert.IsEmpty(phases);
+        Assert.IsTrue(strip.ScrollOffset.X > 0, "the strip pans");
+
+        strip.ScrollTo(0, 0);
+        ui.RunAnimations();
+        ui.Window.TouchDown(c);
+        ui.AdvanceTime(TimeSpan.FromMilliseconds(520));
+        ui.Window.TouchMove(new Point(c.X + 30, c.Y));
+        ui.Window.TouchUp(new Point(c.X + 30, c.Y));
+        CollectionAssert.AreEqual(new[] { DragPhase.Started, DragPhase.Ended }, phases);
+        Assert.AreEqual(0, strip.ScrollOffset.X, 0.01f);
     }
 
     [TestMethod]

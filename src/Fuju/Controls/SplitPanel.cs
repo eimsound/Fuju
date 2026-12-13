@@ -71,7 +71,7 @@ public sealed partial class SplitPanelNode : Layout
         _divider = new SplitDivider(this);
         _divider.Cursor(_vertical ? CursorShape.ResizeRow : CursorShape.ResizeColumn)
             .Style(SplitPanelStyles.Divider)
-            .Draggable(OnDrag);
+            .Draggable(OnDrag, axis: orientation);
         NodeInput.Of(_divider).Focusability = Focusability.Focusable;
         NodeInput.AddBehaviorKeyDown(_divider, OnKey);
         AddChild(start);

@@ -122,7 +122,7 @@ public sealed class SliderNode : Layout
         }
 
         AddChild(_thumb);
-        this.Style(SliderStyles.Root).Draggable(OnDrag);
+        this.Style(SliderStyles.Root).Draggable(OnDrag, axis: orientation);
         Binding<double>.Start(this, value, static (n, _) => ((SliderNode)n).OnValueChanged());
     }
 

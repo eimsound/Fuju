@@ -32,6 +32,13 @@ public enum DragPointers : byte
     /// <summary>A pen or stylus.</summary>
     Pen = 4,
 
+    /// <summary>
+    /// A finger held still for the system's long-press time first, as WinUI's list items and tabs are lifted: a finger
+    /// that moves at once leaves the scroll views around to pan, and one held still half a second longer asks for the
+    /// context menu instead. Without <see cref="Touch"/>.
+    /// </summary>
+    HeldTouch = 8,
+
     /// <summary>Any pointer.</summary>
     All = Mouse | Touch | Pen,
 }
@@ -98,6 +105,8 @@ internal sealed class DragBehaviour(Node node, Action<DragEventArgs> handler, fl
     private Platform.PointerType _pointerType;
     private bool _pressed;
     private bool _dragging;
+    private bool _heldOnly;     // This finger drags only once held still.
+    private long _pressedTicks;
 
     /// <summary>Whether a drag is in progress.</summary>
     public bool IsDragging => _dragging;
@@ -116,13 +125,21 @@ internal sealed class DragBehaviour(Node node, Action<DragEventArgs> handler, fl
     /// How far the pointer moves before the drag decides whether it starts: its threshold, and with an axis, for a finger,
     /// at least the distance after which a scroll view around would pan, so that both decide on the same movement.
     /// </summary>
-    private float StartDistance => axis is not null && _pointerType == Platform.PointerType.Touch
+    private float StartDistance => (axis is not null || _heldOnly) && _pointerType == Platform.PointerType.Touch
         ? MathF.Max(Threshold, TouchScroll.TouchSlop) : Threshold;
 
-    // Without an axis, a drag that a finger can start claims every touch drag over it; with one, only those along it.
+    // Without an axis, a drag that a finger can start claims every touch drag over it; with one, only those along it. A
+    // drag for held fingers claims a finger once it has been held.
     bool IPointerTracker.PreventsTouchScroll => axis is null && (pointers & DragPointers.Touch) != 0;
 
-    bool IPointerTracker.ClaimsTouchDrag(Point moved) => (pointers & DragPointers.Touch) != 0 && IsAlongAxis(moved);
+    bool IPointerTracker.ClaimsTouchDrag(Point moved) =>
+        ((pointers & DragPointers.Touch) != 0 || IsHeld) && IsAlongAxis(moved);
+
+    bool IPointerTracker.LiftsOnHold => IsHeld;
+
+    private bool IsHeld =>
+        _pressed && _heldOnly && node.Host is { } host &&
+        host.Delays.Now - _pressedTicks >= host.SystemSettings.LongPressOrDefault * TimeSpan.TicksPerMillisecond;
 
     private bool IsAlongAxis(Point moved) => axis switch
     {
@@ -145,12 +162,17 @@ internal sealed class DragBehaviour(Node node, Action<DragEventArgs> handler, fl
             Platform.PointerType.Pen => DragPointers.Pen,
             _ => DragPointers.Mouse,
         };
-        _pressed = (pointers & kind) != 0; // A press from another kind of pointer is not followed: it clicks as usual.
+        _heldOnly = kind == DragPointers.Touch && (pointers & DragPointers.Touch) == 0 && (pointers & DragPointers.HeldTouch) != 0;
+        _pressed = (pointers & kind) != 0 || _heldOnly; // A press from another kind of pointer is not followed: it clicks as usual.
         if (!_pressed)
             return;
+        _pressedTicks = node.Host?.Delays.Now ?? 0;
         _start = _last = position;
         _startLocal = PointerTracking.ToLocal(node, position);
-        if (Threshold <= 0 && axis is null)
+
+        // A drag that starts at the press starts there, except for a finger on one with an axis: that one waits to see
+        // which way the finger goes, as a scroll view around may take it.
+        if (Threshold <= 0 && (axis is null || pointerType != Platform.PointerType.Touch) && !_heldOnly)
             Begin(position);
     }
 
@@ -165,6 +187,12 @@ internal sealed class DragBehaviour(Node node, Action<DragEventArgs> handler, fl
             float distance = StartDistance;
             if ((dx * dx) + (dy * dy) < distance * distance || (dx == 0 && dy == 0))
                 return;
+            if (_heldOnly && !IsHeld)
+            {
+                _pressed = false; // Moved before it was held: a scroll view around pans, or the finger does nothing.
+                return;
+            }
+
             if (!IsAlongAxis(new Point(dx, dy)))
             {
                 _pressed = false; // Across the axis: this press is not a drag, and stays a click until it is released.
@@ -181,6 +209,16 @@ internal sealed class DragBehaviour(Node node, Action<DragEventArgs> handler, fl
     bool IPointerTracker.PointerReleased(Point position)
     {
         bool dragged = _dragging;
+        if (!dragged && _pressed && _pointerType == Platform.PointerType.Touch && Threshold <= 0 && axis is not null)
+        {
+            // A finger that waited to see its direction and lifted where it landed: the drag a mouse would have made by
+            // pressing there (a slider's value jumps to a tap), started and ended at once.
+            _pressed = false;
+            Begin(_start);
+            Raise(DragPhase.Ended, position);
+            return false;
+        }
+
         _pressed = false;
         if (dragged)
         {
