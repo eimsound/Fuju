@@ -9,7 +9,7 @@ using Fuju.Platform;
 namespace Fuju.Linux.Wayland;
 
 /// <summary>
-/// The clipboard of a Wayland seat, through its <c>wl_data_device</c>: plain text in and out, other formats out.
+/// The clipboard of a Wayland seat, through its <c>wl_data_device</c>: plain text and other formats, in and out.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -17,7 +17,10 @@ namespace Fuju.Linux.Wayland;
 /// Reading asks the offer for UTF-8 text into a pipe and reads the pipe from the event loop as the owner writes it,
 /// so a slow owner does not block the UI thread; the task completes when the owner closes its end. When the platform
 /// owns the selection itself, the text is returned directly. Text types are tried in the order
-/// <c>text/plain;charset=utf-8</c>, <c>UTF8_STRING</c>, <c>text/plain</c>, <c>TEXT</c>, <c>STRING</c>.
+/// <c>text/plain;charset=utf-8</c>, <c>UTF8_STRING</c>, <c>text/plain</c>, <c>TEXT</c>, <c>STRING</c>. Another format is
+/// read the same way under the type the offer names it by (MIME types compared without regard to case), decoded by
+/// <see cref="ClipboardFormats.Decode"/>; the offer's types, which the compositor sends before the selection, say
+/// whether it is there without reading.
 /// </para>
 /// <para>
 /// <b>Writing.</b> A <c>wl_data_source</c> offering those types becomes the selection, which needs the serial of a
@@ -43,12 +46,20 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
     private nint _device;
     private nint _selection;
     private int _selectionTypes; // Bit i: the offer has TextTypes[i].
-    private readonly Dictionary<nint, int> _offers = [];
+    private readonly Dictionary<nint, Offer> _offers = [];
     private nint _source;
     private byte[]? _sourceText;
     private string? _sourceString;
     private byte[][]? _sourceTypes; // The other formats' MIME types, null-terminated.
     private byte[][]? _sourceData; // Their data, as UTF-8.
+    private ClipboardContent? _sourceContent;
+
+    /// <summary>What an offer offers: the text types (bit i for <see cref="TextTypes"/>[i]) and every MIME type by name.</summary>
+    private sealed class Offer
+    {
+        public int TextTypes;
+        public List<string> Types = [];
+    }
 
     public WaylandClipboard(WaylandDisplay display, WaylandSeat seat, nint device)
         : base(display.Platform)
@@ -80,16 +91,65 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
             return ValueTask.FromCanceled<string?>(cancellationToken);
 
         int type = System.Numerics.BitOperations.TrailingZeroCount(_selectionTypes);
+        return new ValueTask<string?>(Receive(TextTypes[type], cancellationToken));
+    }
+
+    /// <inheritdoc />
+    public ValueTask<string?> GetFormatAsync(string mimeType, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(mimeType);
+        if (ClipboardFormats.IsPlainText(mimeType))
+            return GetTextAsync(cancellationToken);
+        _display.Platform.RequireUiThread();
+        if (_source != 0)
+            return ValueTask.FromResult(_sourceContent?.Get(mimeType));
+        if (OfferedType(mimeType) is not { } offered)
+            return ValueTask.FromResult<string?>(null);
+        if (cancellationToken.IsCancellationRequested)
+            return ValueTask.FromCanceled<string?>(cancellationToken);
+        return new ValueTask<string?>(Receive(Encoding.UTF8.GetBytes(offered + "\0"), cancellationToken));
+    }
+
+    /// <inheritdoc />
+    public ValueTask<bool> HasFormatAsync(string mimeType, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(mimeType);
+        _display.Platform.RequireUiThread();
+        if (cancellationToken.IsCancellationRequested)
+            return ValueTask.FromCanceled<bool>(cancellationToken);
+        if (ClipboardFormats.IsPlainText(mimeType))
+            return ValueTask.FromResult(_source != 0 || (_selection != 0 && _selectionTypes != 0));
+        if (_source != 0)
+            return ValueTask.FromResult(_sourceContent?.Get(mimeType) is not null);
+        return ValueTask.FromResult(OfferedType(mimeType) is not null);
+    }
+
+    /// <summary>The selection's type that names a MIME type, as the offer spells it; null if it offers none.</summary>
+    private string? OfferedType(string mimeType)
+    {
+        if (_selection == 0 || !_offers.TryGetValue(_selection, out Offer? offer))
+            return null;
+        foreach (string type in offer.Types)
+        {
+            if (string.Equals(type, mimeType, StringComparison.OrdinalIgnoreCase))
+                return type;
+        }
+
+        return null;
+    }
+
+    /// <summary>Asks the selection for a type (null-terminated) into a pipe, read from the event loop.</summary>
+    private Task<string?> Receive(byte[] mime, CancellationToken cancellationToken)
+    {
         int* fds = stackalloc int[2];
         if (Libc.pipe2(fds, Libc.O_CLOEXEC) != 0)
-            return ValueTask.FromResult<string?>(null);
-        fixed (byte* mime = TextTypes[type])
-            WlDataOffer.Receive(_selection, mime, fds[1]);
+            return System.Threading.Tasks.Task.FromResult<string?>(null);
+        fixed (byte* p = mime)
+            WlDataOffer.Receive(_selection, p, fds[1]);
         _display.Flush();
         Libc.close(fds[1]);
         Libc.SetNonBlocking(fds[0]);
-        PipeReader reader = new(_display.Platform, fds[0], cancellationToken);
-        return new ValueTask<string?>(reader.Task);
+        return new PipeReader(_display.Platform, fds[0], cancellationToken).Task;
     }
 
     /// <inheritdoc />
@@ -126,7 +186,7 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
             for (int i = 0; i < content.FormatCount; i++)
             {
                 string mimeType = content.GetMimeType(i);
-                if (IsPlainText(mimeType))
+                if (ClipboardFormats.IsPlainText(mimeType))
                     continue; // The content's text is the plain text.
                 byte[] mime = Encoding.UTF8.GetBytes(mimeType + "\0");
                 fixed (byte* p = mime)
@@ -136,6 +196,7 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
             }
             _sourceTypes = [.. types];
             _sourceData = [.. data];
+            _sourceContent = content;
         }
         _sourceString = text;
         _sourceText = Encoding.UTF8.GetBytes(text);
@@ -143,11 +204,6 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
         _display.Flush();
         return true;
     }
-
-    /// <summary>Whether a MIME type is <c>text/plain</c>, with or without parameters.</summary>
-    private static bool IsPlainText(string mimeType) =>
-        mimeType.StartsWith("text/plain", StringComparison.OrdinalIgnoreCase)
-        && (mimeType.Length == 10 || mimeType[10] is ';' or ' ');
 
     /// <summary>What the source serves for a requested MIME type: one of the other formats, else the text.</summary>
     private byte[]? SourceDataFor(byte* requested)
@@ -192,7 +248,7 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
             switch (opcode)
             {
                 case WlDataDevice.Events.DataOffer:
-                    _offers[args[0].O] = 0;
+                    _offers[args[0].O] = new Offer();
                     Listen(args[0].O);
                     DragHook?.OnDataOffer(args[0].O);
                     return;
@@ -202,7 +258,7 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
                     if (_selection != 0 && _selection != offer)
                         DestroyOffer(_selection);
                     _selection = offer;
-                    _selectionTypes = offer != 0 && _offers.TryGetValue(offer, out int types) ? types : 0;
+                    _selectionTypes = offer != 0 && _offers.TryGetValue(offer, out Offer? selected) ? selected.TextTypes : 0;
                     return;
                 }
                 case WlDataDevice.Events.Enter:
@@ -247,16 +303,17 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
         }
 
         DragHook?.OnOfferEvent(proxy, opcode, args);
-        if (opcode == WlDataOffer.Events.Offer && _offers.ContainsKey(proxy))
+        if (opcode == WlDataOffer.Events.Offer && _offers.TryGetValue(proxy, out Offer? offered))
         {
             ReadOnlySpan<byte> mime = new(args[0].S, (int)Libc.strlen(args[0].S) + 1);
             for (int i = 0; i < TextTypes.Length; i++)
             {
                 if (mime.SequenceEqual(TextTypes[i]))
-                    _offers[proxy] |= 1 << i;
+                    offered.TextTypes |= 1 << i;
             }
+            offered.Types.Add(Encoding.UTF8.GetString(mime[..^1]));
             if (proxy == _selection)
-                _selectionTypes = _offers[proxy];
+                _selectionTypes = offered.TextTypes;
         }
     }
 
@@ -276,6 +333,7 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
         _sourceString = null;
         _sourceTypes = null;
         _sourceData = null;
+        _sourceContent = null;
     }
 
     /// <summary>Reads a pipe to its end from the event loop, then completes with the text.</summary>
@@ -319,7 +377,7 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
                 }
                 if (read < 0 && Marshal.GetLastPInvokeError() == Libc.EAGAIN && (revents & (Libc.POLLHUP | Libc.POLLERR)) == 0)
                     return; // More later.
-                Finish(read < 0 && Marshal.GetLastPInvokeError() != Libc.EAGAIN ? null : Encoding.UTF8.GetString(_buffer, 0, _length));
+                Finish(read < 0 && Marshal.GetLastPInvokeError() != Libc.EAGAIN ? null : ClipboardFormats.Decode(_buffer.AsSpan(0, _length)));
                 return;
             }
         }

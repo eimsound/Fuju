@@ -17,6 +17,11 @@ namespace Fuju.Apple.MacOS;
 /// under the MIME type itself, as WebKit and Chromium write custom types. Each format is a string, which the
 /// pasteboard stores as UTF-8.
 /// </para>
+/// <para>
+/// A format is read under the same type as a string (<c>stringForType:</c>, as Chromium reads <c>public.html</c>), and
+/// whether it is there is whether the pasteboard's <c>types</c> name it, which reads no data (<c>availableTypeFromArray:</c>
+/// also counts types the pasteboard would convert to, as plain text from HTML, that <c>stringForType:</c> then does not give).
+/// </para>
 /// </remarks>
 internal sealed unsafe class MacClipboard : IClipboard, IDisposable
 {
@@ -69,6 +74,43 @@ internal sealed unsafe class MacClipboard : IClipboard, IDisposable
     }
 
     /// <inheritdoc />
+    public ValueTask<string?> GetFormatAsync(string mimeType, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(mimeType);
+        if (IsPlainText(mimeType))
+            return GetTextAsync(cancellationToken);
+        if (cancellationToken.IsCancellationRequested)
+            return ValueTask.FromCanceled<string?>(cancellationToken);
+        using ObjC.AutoreleasePoolScope pool = ObjC.AutoreleasePool();
+        nint type = PasteboardType(mimeType);
+        nint text = Msg.Id(_pasteboard, AppKit.Sel.StringForType, type);
+        string? result = text == 0 ? null : ToManaged(text);
+        ObjC.Release(type);
+        return new ValueTask<string?>(result);
+    }
+
+    /// <inheritdoc />
+    public ValueTask<bool> HasFormatAsync(string mimeType, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(mimeType);
+        if (cancellationToken.IsCancellationRequested)
+            return ValueTask.FromCanceled<bool>(cancellationToken);
+        using ObjC.AutoreleasePoolScope pool = ObjC.AutoreleasePool();
+        nint type = IsPlainText(mimeType) ? ObjC.Retain(TypeString) : PasteboardType(mimeType);
+        nint types = Msg.Id(_pasteboard, ReadSel.Types);
+        bool available = types != 0 && Msg.Bool(types, ReadSel.ContainsObject, type) != 0;
+        ObjC.Release(type);
+        return new ValueTask<bool>(available);
+    }
+
+    /// <summary>The selectors that check for a type, registered when one is first checked for.</summary>
+    private static class ReadSel
+    {
+        internal static readonly nint Types = ObjC.Sel("types"u8);
+        internal static readonly nint ContainsObject = ObjC.Sel("containsObject:"u8);
+    }
+
+    /// <inheritdoc />
     public ValueTask<bool> SetTextAsync(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -107,7 +149,7 @@ internal sealed unsafe class MacClipboard : IClipboard, IDisposable
     {
         if (string.Equals(mimeType, "text/html", StringComparison.OrdinalIgnoreCase))
             return Foundation.NewString("public.html");
-        nint mime = Foundation.NewString(mimeType);
+        nint mime = Foundation.NewString(mimeType.ToLowerInvariant()); // MIME types are case-insensitive, pasteboard types are not.
         nint contentTypes = ContentTypeClass;
         if (contentTypes == 0)
             return mime;

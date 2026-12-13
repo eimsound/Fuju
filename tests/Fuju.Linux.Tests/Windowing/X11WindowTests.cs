@@ -1,3 +1,4 @@
+using System.Text;
 using Fuju.Graphics;
 using Fuju.Linux.Platform;
 using Fuju.Linux.X11;
@@ -262,6 +263,50 @@ public sealed class X11WindowTests
                 Assert.AreEqual(theirs.Length, get.Result?.Length ?? -1);
                 Assert.AreEqual(theirs, get.Result);
             }
+            window.Close();
+        }
+    }
+
+    [TestMethod]
+    public void AnotherClientsHtmlIsReadByItsTargetAndItsTargetsSayWhatIsThere()
+    {
+        using Xvfb x = new();
+        (LinuxPlatform platform, X11Window window, RecordingEvents events) = Open(x);
+        using (platform)
+        {
+            DrawAndSettle(platform, window, events);
+            X11Clipboard clipboard = (X11Clipboard)platform.Clipboard!;
+            T Await<T>(ValueTask<T> task, string what)
+            {
+                Assert.IsTrue(platform.Pump(() => task.IsCompleted, 15_000), what);
+                return task.Result;
+            }
+
+            // UTF-8, then UTF-16 with a byte order mark as Firefox writes text/html.
+            foreach ((string html, bool utf16) in new[] { ("<meta charset=\"utf-8\"><b>héllo</b> 世界", false), ("<i>wörld</i> 你好", true) })
+            {
+                byte[] bytes = utf16 ? [0xFF, 0xFE, .. Encoding.Unicode.GetBytes(html)] : Encoding.UTF8.GetBytes(html);
+                string file = Path.Combine(x.RuntimeDirectory, "clip.html");
+                File.WriteAllBytes(file, bytes);
+                x.Run("sh", "-c \"xclip -i -selection clipboard -t text/html < " + file + " > /dev/null 2>&1\"");
+                for (int tries = 0; tries < 50 && Await(clipboard.GetFormatAsync("text/html"), "GetFormatAsync completed") != html; tries++)
+                    Thread.Sleep(100); // Until this xclip owns the selection.
+                ValueTask<string?> read = clipboard.GetFormatAsync("text/html");
+                ValueTask<bool> has = clipboard.HasFormatAsync("Text/HTML");
+                ValueTask<bool> hasMarkdown = clipboard.HasFormatAsync("text/markdown");
+                Assert.AreEqual(html, Await(read, "GetFormatAsync completed"));
+                Assert.IsTrue(Await(has, "HasFormatAsync completed"));
+                Assert.IsFalse(Await(hasMarkdown, "HasFormatAsync for another type completed"));
+                Assert.IsNull(Await(clipboard.GetFormatAsync("text/markdown"), "a type the owner does not list, which xclip would answer with its data"));
+            }
+
+            // Its own content it answers itself.
+            var content = new ClipboardContent("plain");
+            content.Set("text/html", "<i>ours</i>");
+            Assert.IsTrue(clipboard.SetContentAsync(content).Result);
+            Assert.AreEqual("<i>ours</i>", Await(clipboard.GetFormatAsync("text/html"), "own"));
+            Assert.IsTrue(Await(clipboard.HasFormatAsync("text/plain"), "own"));
+            Assert.IsFalse(Await(clipboard.HasFormatAsync("text/markdown"), "own"));
             window.Close();
         }
     }

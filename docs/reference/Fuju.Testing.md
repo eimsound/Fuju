@@ -492,8 +492,10 @@ A clipboard that holds a string, and the other formats of the content last put o
 
 **Methods**
 
+- `ValueTask<bool> HasFormatAsync(string mimeType, CancellationToken cancellationToken = default)`: (Inherited documentation.)
 - `ValueTask<bool> SetContentAsync(ClipboardContent content)`: (Inherited documentation.)
 - `ValueTask<bool> SetTextAsync(string text)`: (Inherited documentation.)
+- `ValueTask<string?> GetFormatAsync(string mimeType, CancellationToken cancellationToken = default)`: The clipboard's data in a format: the text for `text/plain`, else the format of the content last put on it (`TestClipboard.SetContentAsync`, as another application's copy puts it in a test).
 - `ValueTask<string?> GetTextAsync(CancellationToken cancellationToken = default)`: (Inherited documentation.)
 - `string? GetFormat(string mimeType)`: The clipboard's data in a format other than plain text, or `null` if it has none in it.
 

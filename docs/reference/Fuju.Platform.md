@@ -334,8 +334,10 @@ The system clipboard, as a platform provides it through `IPlatform.Clipboard`.
 
 **Methods**
 
+- `ValueTask<bool> HasFormatAsync(string mimeType, CancellationToken cancellationToken = default)`: Whether the clipboard holds a format (`IClipboard.GetFormatAsync`), without reading it where the system allows: to enable a "Paste with formatting" command, or to choose what to read. The default answers for `text/plain` by reading the text.
 - `ValueTask<bool> SetContentAsync(ClipboardContent content)`: Replaces the clipboard's contents with plain text and the content's other formats (HTML, Markdown), each under the name the system's applications look for. The default writes only the plain text, through `IClipboard.SetTextAsync`, as does a content without other formats.
 - `ValueTask<bool> SetTextAsync(string text)`: Replaces the clipboard's contents with plain text.
+- `ValueTask<string?> GetFormatAsync(string mimeType, CancellationToken cancellationToken = default)`: Reads the clipboard in a format by MIME type: `text/html` to paste another application's rich text with its formatting, `text/markdown`, or another format an application wrote under its MIME type. The default reads `text/plain` through `IClipboard.GetTextAsync` and nothing else, as on a platform that reads no other format.
 - `ValueTask<string?> GetTextAsync(CancellationToken cancellationToken = default)`: Reads the clipboard as plain text.
 
 

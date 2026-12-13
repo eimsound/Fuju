@@ -127,6 +127,22 @@ public sealed class DesktopIntegrationTests
             Assert.AreEqual("#C42B1C", ui.FindByTestId<TextNode>("swatch").Content);
         }
 
+        using (var ui = UITest.Mount(() => new NotePad()))
+        {
+            ui.Focus(ui.FindByTestId("pad"));
+            var copied = new ClipboardContent("bold"); // As a browser copies bold text.
+            copied.Set("text/html", "<b>bold</b>");
+            _ = ui.Platform.TestClipboard.SetContentAsync(copied);
+            ui.PressShortcut('v');
+            ui.RunUntilIdle();
+            Assert.AreEqual("HTML: <b>bold</b>", ui.FindByTestId<TextNode>("pad").Content);
+
+            ui.Platform.TestClipboard.Text = "plain";
+            ui.PressShortcut('v');
+            ui.RunUntilIdle();
+            Assert.AreEqual("plain", ui.FindByTestId<TextNode>("pad").Content);
+        }
+
         using (var ui = UITest.Mount(() => new Snippet("var x = 1;")))
         {
             ui.Click(ui.FindByText("Copy"));

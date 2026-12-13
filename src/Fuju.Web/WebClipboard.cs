@@ -24,11 +24,19 @@ namespace Fuju.Web;
 /// (<c>navigator.clipboard.write</c>); over plain HTTP the copy event carries both. Browsers refuse most other types,
 /// so content's other formats are not written.
 /// </para>
+/// <para>
+/// A format is read from the first clipboard item that has it (<c>navigator.clipboard.read</c>): browsers read
+/// <c>text/plain</c> and <c>text/html</c>, Chromium the HTML without its scripts. Whether it is there is read the same
+/// way, as the browser tells a page the types only with the items, so it may ask the user too. Over plain HTTP both work
+/// only from the handler of a key press, from its <c>paste</c> event.
+/// </para>
 /// </remarks>
 internal sealed unsafe class WebClipboard : IClipboard
 {
     private readonly Dictionary<int, TaskCompletionSource<string?>> _reads = [];
     private readonly Dictionary<int, TaskCompletionSource<bool>> _writes = [];
+    private readonly Dictionary<int, TaskCompletionSource<string?>> _formats = [];
+    private readonly Dictionary<int, TaskCompletionSource<bool>> _checks = [];
     private int _nextRequest;
 
     public WebClipboard(WebPlatform platform)
@@ -57,6 +65,59 @@ internal sealed unsafe class WebClipboard : IClipboard
         }
         return new ValueTask<string?>(completion.Task);
     }
+
+    /// <inheritdoc />
+    public ValueTask<string?> GetFormatAsync(string mimeType, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(mimeType);
+        if (IsPlainText(mimeType))
+            return GetTextAsync(cancellationToken);
+        if (cancellationToken.IsCancellationRequested)
+            return ValueTask.FromCanceled<string?>(cancellationToken);
+        int request = ++_nextRequest;
+        if (ReadFormat(request, mimeType, check: false) < 0)
+            return ValueTask.FromResult<string?>(null);
+        var completion = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _formats.Add(request, completion);
+        CancelWith(cancellationToken, _formats, request);
+        return new ValueTask<string?>(completion.Task);
+    }
+
+    /// <inheritdoc />
+    public ValueTask<bool> HasFormatAsync(string mimeType, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(mimeType);
+        if (cancellationToken.IsCancellationRequested)
+            return ValueTask.FromCanceled<bool>(cancellationToken);
+        int request = ++_nextRequest;
+        if (ReadFormat(request, IsPlainText(mimeType) ? "text/plain" : mimeType, check: true) < 0)
+            return ValueTask.FromResult(false);
+        var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _checks.Add(request, completion);
+        CancelWith(cancellationToken, _checks, request);
+        return new ValueTask<bool>(completion.Task);
+    }
+
+    private static int ReadFormat(int request, string mimeType, bool check)
+    {
+        fixed (char* type = mimeType)
+            return Browser.fuju_web_clipboard_read_format(request, type, mimeType.Length, check ? 1 : 0);
+    }
+
+    private static void CancelWith<T>(CancellationToken cancellationToken, Dictionary<int, TaskCompletionSource<T>> pending, int request)
+    {
+        if (!cancellationToken.CanBeCanceled)
+            return;
+        cancellationToken.Register(static state =>
+        {
+            var (requests, id) = ((Dictionary<int, TaskCompletionSource<T>>, int))state!;
+            if (requests.Remove(id, out TaskCompletionSource<T>? waiting))
+                waiting.TrySetCanceled();
+        }, (pending, request));
+    }
+
+    private static bool IsPlainText(string mimeType) =>
+        mimeType.StartsWith("text/plain", StringComparison.OrdinalIgnoreCase) && (mimeType.Length == 10 || mimeType[10] is ';' or ' ');
 
     /// <inheritdoc />
     public ValueTask<bool> SetTextAsync(string text)
@@ -98,6 +159,10 @@ internal sealed unsafe class WebClipboard : IClipboard
     {
         if (_reads.Remove(request, out TaskCompletionSource<string?>? read))
             read.TrySetResult(status == 1 ? new string(text) : null);
+        else if (_formats.Remove(request, out TaskCompletionSource<string?>? format))
+            format.TrySetResult(status == 1 && !text.IsEmpty ? new string(text) : null);
+        else if (_checks.Remove(request, out TaskCompletionSource<bool>? check))
+            check.TrySetResult(status == 1 && text.SequenceEqual("1"));
         else if (_writes.Remove(request, out TaskCompletionSource<bool>? write))
             write.TrySetResult(status == 2);
     }

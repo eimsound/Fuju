@@ -22,6 +22,8 @@ addToLibrary({
     popups: new Map(),
     channel: null,
     pendingRead: -1,
+    pendingReadType: 'text/plain', // what the pending read wants from the paste event
+    pendingReadCheck: false, // whether it only asks whether the type is there
     pendingCopy: null,
     pendingCopyHtml: null,
     keyDispatching: false,
@@ -854,8 +856,13 @@ addToLibrary({
         e.preventDefault();
         if (FujuWeb.pendingRead >= 0) {
           const request = FujuWeb.pendingRead;
+          const type = FujuWeb.pendingReadType, check = FujuWeb.pendingReadCheck;
           FujuWeb.pendingRead = -1;
-          FujuWeb.clipboardResult(request, 1, text);
+          FujuWeb.pendingReadType = 'text/plain';
+          FujuWeb.pendingReadCheck = false;
+          const data = e.clipboardData;
+          if (check) FujuWeb.clipboardResult(request, 1, data && Array.from(data.types).includes(type) ? '1' : '');
+          else FujuWeb.clipboardResult(request, 1, type === 'text/plain' ? text : data ? data.getData(type) : '');
         } else if (w.textInput.active && text) {
           FujuWeb.sendText(w, 0, text, 0, 0); // a paste from the browser's own menu
         }
@@ -896,6 +903,8 @@ addToLibrary({
         setTimeout(() => {
           if (FujuWeb.pendingRead === request) {
             FujuWeb.pendingRead = -1;
+            FujuWeb.pendingReadType = 'text/plain';
+            FujuWeb.pendingReadCheck = false;
             FujuWeb.clipboardResult(request, 0, '');
           }
         }, 0);
@@ -1811,6 +1820,32 @@ addToLibrary({
     // clipboard's text, so that key keeps its default action.
     if (!FujuWeb.keyDispatching || FujuWeb.pendingRead >= 0) return -1;
     FujuWeb.pendingRead = request;
+    FujuWeb.keyKeepsDefault = true;
+    return 0;
+  },
+
+  // Reads a format of the clipboard by MIME type (check: only whether it is there, answered '1' or ''): the first
+  // clipboard item that has the type, through navigator.clipboard.read, which Chromium gives text/html of without
+  // scripts; without it (plain HTTP), from the paste event of the key being handled, as fuju_web_clipboard_read.
+  // Returns as fuju_web_clipboard_read does; the result is '' where the clipboard has no such type.
+  fuju_web_clipboard_read_format__deps: ['$FujuWeb'],
+  fuju_web_clipboard_read_format: (request, type, length, check) => {
+    const mime = FujuWeb.text(type, length).toLowerCase(); // as the browser lists types
+    if (navigator.clipboard && navigator.clipboard.read) {
+      navigator.clipboard.read().then(async (items) => {
+        for (const item of items) {
+          if (!item.types.includes(mime)) continue;
+          if (check) return '1';
+          return await (await item.getType(mime)).text();
+        }
+        return '';
+      }).then((data) => FujuWeb.clipboardResult(request, 1, data), () => FujuWeb.clipboardResult(request, 0, ''));
+      return 0;
+    }
+    if (!FujuWeb.keyDispatching || FujuWeb.pendingRead >= 0) return -1;
+    FujuWeb.pendingRead = request;
+    FujuWeb.pendingReadType = mime;
+    FujuWeb.pendingReadCheck = !!check;
     FujuWeb.keyKeepsDefault = true;
     return 0;
   },

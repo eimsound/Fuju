@@ -541,8 +541,45 @@ application's own commands.
 `SetContentAsync(content)` writes plain text with other formats beside it, so that an application pasting it takes
 the richest one it understands: a `ClipboardContent` holds the text, and `content.Set("text/html", html)` adds a
 format by MIME type. Each system gets the formats under its own names (HTML is `public.html` on macOS and CF_HTML on
-Windows; Linux offers the MIME types themselves). A browser takes HTML beside the text and nothing else. Reading
-gives the plain text only.
+Windows; Linux offers the MIME types themselves). A browser takes HTML beside the text and nothing else.
+
+`GetFormatAsync(mimeType)` reads a format under the same names: `text/html` for another application's formatting
+(on Windows the fragment that was copied, elsewhere the markup as written, often a whole document), `text/markdown`,
+or a type of your own. It returns `null` when the clipboard has no such format. Browsers, Android and iOS read
+`text/html` beside the text; iOS and Android tell the user when an application reads what another copied, so read
+when the user pastes. `HasFormatAsync(mimeType)` says whether a format is there without reading it where the system
+allows, to enable a "Paste with formatting" command. A paste that takes the richest format:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/Clipboard.cs#paste-formatted -->
+```csharp
+public sealed partial class NotePad : Component
+{
+    private static readonly KeyChord Paste = new('v', KeyModifiers.Primary);
+
+    [State] public partial string Pasted { get; set; } = "";
+
+    protected override Node Build() =>
+        Text(() => Pasted).Padding(8).Focusable().TestId("pad")
+            .OnKeyDown(e =>
+            {
+                if (e.Window.Clipboard is { } clipboard && e.Matches(Paste))
+                {
+                    _ = PasteAsync(clipboard);
+                    e.Handled = true;
+                }
+            });
+
+    private async Task PasteAsync(IClipboard clipboard)
+    {
+        // The richest format there is: another application's formatting, else its text.
+        if (await clipboard.GetFormatAsync("text/html") is { } html)
+            Pasted = "HTML: " + html;
+        else if (await clipboard.GetTextAsync() is { } text)
+            Pasted = text;
+    }
+}
+```
+<!-- endsnippet -->
 
 The clipboard is `AppWindow.Clipboard` (`null` on a platform without one), reached from any handler with
 `AppWindow.Current` or, in a key, scroll, context-menu or drop event, with the event's `Window`. A copy button:

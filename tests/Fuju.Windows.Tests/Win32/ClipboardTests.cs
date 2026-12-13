@@ -53,6 +53,84 @@ public sealed unsafe class ClipboardTests
         });
     }
 
+    [TestMethod]
+    public void AnotherProgramsHtmlIsReadAsItsFragmentAndItsFormatsAreSeenWithoutReading()
+    {
+        UiThread.Run(() =>
+        {
+            using WindowsPlatform platform = new();
+            IClipboard clipboard = platform.Clipboard!;
+
+            // As a browser writes it since Windows 10 20H2: version 1.0, a source address, and context around the fragment.
+            const string fragment = "<b>bold</b> and <i>héllo</i> 世界";
+            const string before = "<html><body>\r\n<ul><li><!--StartFragment-->";
+            const string after = "<!--EndFragment--></li></ul>\r\n</body></html>";
+            string Header(int startHtml, int endHtml, int startFragment, int endFragment) => string.Create(CultureInfo.InvariantCulture,
+                $"Version:1.0\r\nStartHTML:{startHtml:D10}\r\nEndHTML:{endHtml:D10}\r\nStartFragment:{startFragment:D10}\r\nEndFragment:{endFragment:D10}\r\nSourceURL:https://example.com/page\r\n");
+            int headerLength = Header(0, 0, 0, 0).Length;
+            int start = headerLength + before.Length;
+            int end = start + Encoding.UTF8.GetByteCount(fragment);
+            byte[] html = Encoding.UTF8.GetBytes(Header(headerLength, end + after.Length, start, end) + before + fragment + after + "\0");
+            Write((Win32Clipboard)clipboard, ("HTML Format", html), ("text/markdown", Encoding.UTF8.GetBytes("**bold**\0")));
+
+            Assert.AreEqual(fragment, clipboard.GetFormatAsync("text/html").Result);
+            Assert.AreEqual(fragment, clipboard.GetFormatAsync("TEXT/HTML").Result);
+            Assert.AreEqual("**bold**", clipboard.GetFormatAsync("text/markdown").Result);
+            Assert.IsTrue(clipboard.HasFormatAsync("text/html").Result);
+            Assert.IsTrue(clipboard.HasFormatAsync("text/markdown").Result);
+            Assert.IsFalse(clipboard.HasFormatAsync("text/plain").Result, "only what was written");
+            Assert.IsNull(clipboard.GetFormatAsync(Custom).Result);
+            Assert.IsFalse(clipboard.HasFormatAsync(Custom).Result);
+
+            // What the platform writes it reads back as written.
+            var content = new ClipboardContent("plain");
+            content.Set("text/html", fragment);
+            Assert.IsTrue(clipboard.SetContentAsync(content).Result);
+            Assert.AreEqual(fragment, clipboard.GetFormatAsync("text/html").Result);
+            Assert.AreEqual("plain", clipboard.GetFormatAsync("text/plain").Result);
+            Assert.IsTrue(clipboard.HasFormatAsync("text/plain").Result);
+        });
+    }
+
+    [TestMethod]
+    public void AFragmentWhoseOffsetsAreWrongIsFoundByItsCommentsAndOneWithoutContextByItsOffsets()
+    {
+        byte[] wrong = Encoding.UTF8.GetBytes(
+            "Version:0.9\r\nStartHTML:0000000105\r\nEndHTML:0000000999\r\nStartFragment:0000000900\r\nEndFragment:0000000990\r\n" +
+            "<html><body><!--StartFragment--><u>u</u><!--EndFragment--></body></html>");
+        Assert.AreEqual("<u>u</u>", Win32Clipboard.HtmlFragment(wrong));
+
+        const string header = "Version:1.0\r\nStartHTML:-1\r\nEndHTML:-1\r\nStartFragment:0000000089\r\nEndFragment:0000000097\r\n";
+        Assert.AreEqual(89, header.Length);
+        Assert.AreEqual("<s>s</s>", Win32Clipboard.HtmlFragment(Encoding.UTF8.GetBytes(header + "<s>s</s>")));
+        Assert.AreEqual("<p>no header</p>", Win32Clipboard.HtmlFragment("<p>no header</p>"u8));
+    }
+
+    /// <summary>
+    /// Puts formats on the clipboard as another program would, each a block of bytes under a registered name, opened for
+    /// the platform's window: emptied without an owner, the clipboard refuses data.
+    /// </summary>
+    private static void Write(Win32Clipboard clipboard, params (string Name, byte[] Data)[] formats)
+    {
+        Assert.IsTrue(clipboard.Open(CancellationToken.None), "OpenClipboard");
+        try
+        {
+            Assert.AreNotEqual(0, User32.EmptyClipboard());
+            foreach ((string name, byte[] data) in formats)
+            {
+                nint memory = Kernel32.GlobalAlloc(Kernel32.GMEM_MOVEABLE, (nuint)data.Length);
+                byte* bytes = (byte*)Kernel32.GlobalLock(memory);
+                data.CopyTo(new Span<byte>(bytes, data.Length));
+                Kernel32.GlobalUnlock(memory);
+                Assert.AreNotEqual(0, User32.SetClipboardData(Format(name), memory), name);
+            }
+        }
+        finally
+        {
+            User32.CloseClipboard();
+        }
+    }
+
     private static int Offset(string header, string name)
     {
         int at = header.IndexOf("\r\n" + name + ":", StringComparison.Ordinal) + name.Length + 3;

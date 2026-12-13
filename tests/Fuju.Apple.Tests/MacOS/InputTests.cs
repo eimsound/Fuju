@@ -488,6 +488,62 @@ public sealed unsafe partial class InputTests
         CollectionAssert.AreEquivalent(plainOnly, afterText, "Text written afterwards replaces every format.");
     }
 
+    [TestMethod]
+    public void AnotherApplicationsFormatsAreReadUnderTheTypesContentIsWrittenUnder()
+    {
+        string? html = null, markdown = null, plain = null, custom = null, missing = null;
+        bool hasHtml = false, hasMarkdown = false, hasPlain = false, hasMissing = true;
+        MainThread.Invoke(() =>
+        {
+            using ObjC.AutoreleasePoolScope pool = ObjC.AutoreleasePool();
+            AppKit.EnsureLoaded();
+            nint pasteboard = Msg.Id(ObjC.Class("NSPasteboard"u8), ObjC.Sel("pasteboardWithUniqueName"u8));
+
+            // As another application writes them: data under each type, without plain text.
+            Msg.Int(pasteboard, ObjC.Sel("clearContents"u8));
+            WriteUtf8(pasteboard, "public.html", "<meta charset='utf-8'><b>héllo</b> 世界");
+            WriteUtf8(pasteboard, "net.daringfireball.markdown", "**héllo**");
+            WriteUtf8(pasteboard, "application/x-fuju-test", "custom ✓");
+            using (var clipboard = new MacClipboard(pasteboard))
+            {
+                html = clipboard.GetFormatAsync("text/html").Result;
+                markdown = clipboard.GetFormatAsync("text/markdown").Result;
+                custom = clipboard.GetFormatAsync("Application/X-Fuju-Test").Result; // MIME types are case-insensitive
+                plain = clipboard.GetFormatAsync("text/plain").Result;
+                missing = clipboard.GetFormatAsync("text/rtf").Result;
+                hasHtml = clipboard.HasFormatAsync("text/html").Result;
+                hasMarkdown = clipboard.HasFormatAsync("text/markdown").Result;
+                hasPlain = clipboard.HasFormatAsync("text/plain").Result;
+                hasMissing = clipboard.HasFormatAsync("text/rtf").Result;
+            }
+
+            Msg.Void(pasteboard, ObjC.Sel("releaseGlobally"u8));
+        }, TestTimeout);
+
+        Assert.AreEqual("<meta charset='utf-8'><b>héllo</b> 世界", html);
+        Assert.AreEqual("**héllo**", markdown);
+        Assert.AreEqual("custom ✓", custom);
+        Assert.IsNull(plain);
+        Assert.IsNull(missing);
+        Assert.IsTrue(hasHtml);
+        Assert.IsTrue(hasMarkdown);
+        Assert.IsFalse(hasPlain);
+        Assert.IsFalse(hasMissing);
+    }
+
+    private static void WriteUtf8(nint pasteboard, string type, string text)
+    {
+        byte[] bytes = System.Text.Encoding.UTF8.GetBytes(text);
+        nint name = Foundation.NewString(type);
+        fixed (byte* p = bytes)
+        {
+            nint data = Msg.Id(ObjC.Class("NSData"u8), ObjC.Sel("dataWithBytes:length:"u8), (nint)p, (nuint)bytes.Length);
+            Assert.AreNotEqual(0, Msg.Bool(pasteboard, ObjC.Sel("setData:forType:"u8), data, name), type);
+        }
+
+        ObjC.Release(name);
+    }
+
     private static string? ReadUtf8(nint pasteboard, string type)
     {
         nint name = Foundation.NewString(type);

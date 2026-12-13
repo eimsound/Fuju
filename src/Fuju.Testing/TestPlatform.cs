@@ -298,6 +298,27 @@ public sealed class TestClipboard : IClipboard
     /// <inheritdoc/>
     public ValueTask<string?> GetTextAsync(CancellationToken cancellationToken = default) => new(Text);
 
+    /// <summary>
+    /// The clipboard's data in a format: the text for <c>text/plain</c>, else the format of the content last put on it
+    /// (<see cref="SetContentAsync"/>, as another application's copy puts it in a test).
+    /// </summary>
+    /// <inheritdoc/>
+    public ValueTask<string?> GetFormatAsync(string mimeType, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(mimeType);
+        return new(IsPlainText(mimeType) ? Text : GetFormat(mimeType));
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<bool> HasFormatAsync(string mimeType, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(mimeType);
+        return new((IsPlainText(mimeType) ? Text : GetFormat(mimeType)) is not null);
+    }
+
+    private static bool IsPlainText(string mimeType) =>
+        mimeType.StartsWith("text/plain", StringComparison.OrdinalIgnoreCase) && (mimeType.Length == 10 || mimeType[10] is ';' or ' ');
+
     /// <inheritdoc/>
     public ValueTask<bool> SetTextAsync(string text)
     {

@@ -38,3 +38,32 @@ public sealed partial class Swatch : Component
     }
 }
 // endsnippet: clipboard
+
+// snippet: paste-formatted
+public sealed partial class NotePad : Component
+{
+    private static readonly KeyChord Paste = new('v', KeyModifiers.Primary);
+
+    [State] public partial string Pasted { get; set; } = "";
+
+    protected override Node Build() =>
+        Text(() => Pasted).Padding(8).Focusable().TestId("pad")
+            .OnKeyDown(e =>
+            {
+                if (e.Window.Clipboard is { } clipboard && e.Matches(Paste))
+                {
+                    _ = PasteAsync(clipboard);
+                    e.Handled = true;
+                }
+            });
+
+    private async Task PasteAsync(IClipboard clipboard)
+    {
+        // The richest format there is: another application's formatting, else its text.
+        if (await clipboard.GetFormatAsync("text/html") is { } html)
+            Pasted = "HTML: " + html;
+        else if (await clipboard.GetTextAsync() is { } text)
+            Pasted = text;
+    }
+}
+// endsnippet: paste-formatted

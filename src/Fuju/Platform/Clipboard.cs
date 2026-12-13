@@ -22,6 +22,59 @@ public interface IClipboard
     /// <returns>The text, or <see langword="null"/> when the clipboard holds no text or access was refused.</returns>
     ValueTask<string?> GetTextAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Reads the clipboard in a format by MIME type: <c>text/html</c> to paste another application's rich text with its
+    /// formatting, <c>text/markdown</c>, or another format an application wrote under its MIME type. The default reads
+    /// <c>text/plain</c> through <see cref="GetTextAsync"/> and nothing else, as on a platform that reads no other format.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The names are those <see cref="SetContentAsync"/> writes, so that content copied in one application is pasted in
+    /// another with its formats. On Windows <c>text/html</c> is read from <c>HTML Format</c> (CF_HTML): the fragment
+    /// between its header's <c>StartFragment</c> and <c>EndFragment</c> byte offsets, which is what was copied, without
+    /// the document around it. On macOS and iOS it is <c>public.html</c>; on Android the clip's HTML text
+    /// (<c>ClipData.Item.getHtmlText</c>); on Linux the selection's <c>text/html</c> as UTF-8, or as UTF-16 where a byte
+    /// order mark says so (as Firefox writes it); in a browser the clipboard item's <c>text/html</c>, which Chromium
+    /// strips of scripts. Except on Windows the markup is what the application wrote: a fragment or a whole document,
+    /// often with a <c>&lt;meta charset&gt;</c> before it, for an HTML parser to read. Another MIME type is read under
+    /// the name <see cref="SetContentAsync"/> writes it, as UTF-8 (on iOS <c>text/markdown</c> is
+    /// <c>net.daringfireball.markdown</c>, as on macOS). Browsers read only <c>text/plain</c> and <c>text/html</c>;
+    /// Android reads another type as the text of a clip whose description names it.
+    /// </para>
+    /// <para>
+    /// Reading may tell the user: iOS shows that the application pasted from another, Android 12 and later too, and a
+    /// browser may ask. Read when the user pastes, not to look; <see cref="HasFormatAsync"/> asks whether a format is
+    /// there without reading it where the system allows.
+    /// </para>
+    /// </remarks>
+    /// <param name="mimeType">The MIME type, such as <c>text/html</c>, compared without regard to case.</param>
+    /// <param name="cancellationToken">Cancels a read that has not completed (one waiting on another application, say).</param>
+    /// <returns>The data, or <see langword="null"/> when the clipboard holds none in that format or access was refused.</returns>
+    ValueTask<string?> GetFormatAsync(string mimeType, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(mimeType);
+        return ClipboardContent.IsPlainText(mimeType) ? GetTextAsync(cancellationToken) : ValueTask.FromResult<string?>(null);
+    }
+
+    /// <summary>
+    /// Whether the clipboard holds a format (<see cref="GetFormatAsync"/>), without reading it where the system allows:
+    /// to enable a "Paste with formatting" command, or to choose what to read. The default answers for
+    /// <c>text/plain</c> by reading the text.
+    /// </summary>
+    /// <remarks>
+    /// Windows, macOS, iOS (<c>UIPasteboard.contains</c>, which shows the user nothing), Android (the clip's
+    /// description) and Wayland know the formats without reading; X11 asks the selection's owner for its
+    /// <c>TARGETS</c>; a browser reads the clipboard to see its types, which it may ask the user to allow.
+    /// </remarks>
+    /// <param name="mimeType">The MIME type, compared without regard to case.</param>
+    /// <param name="cancellationToken">Cancels a check that has not completed.</param>
+    /// <returns>Whether the format is there; <see langword="false"/> when access was refused.</returns>
+    async ValueTask<bool> HasFormatAsync(string mimeType, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(mimeType);
+        return ClipboardContent.IsPlainText(mimeType) && await GetTextAsync(cancellationToken).ConfigureAwait(true) is not null;
+    }
+
     /// <summary>Replaces the clipboard's contents with plain text.</summary>
     /// <param name="text">The text.</param>
     /// <returns>Whether the clipboard now holds the text; <see langword="false"/> when access was refused.</returns>
@@ -121,6 +174,11 @@ public sealed class ClipboardContent
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)index, (uint)_count, nameof(index));
         return _types[index];
     }
+
+    /// <summary>Whether a MIME type is <c>text/plain</c>, with or without parameters (<c>text/plain;charset=utf-8</c>).</summary>
+    internal static bool IsPlainText(string mimeType) =>
+        mimeType.StartsWith("text/plain", StringComparison.OrdinalIgnoreCase)
+        && (mimeType.Length == 10 || mimeType[10] is ';' or ' ');
 
     /// <summary>The data of a format, in the order they were first set.</summary>
     /// <param name="index">From 0 to <see cref="FormatCount"/> − 1.</param>

@@ -7,7 +7,7 @@ using Fuju.Platform;
 namespace Fuju.Linux.X11;
 
 /// <summary>
-/// The <c>CLIPBOARD</c> selection through a hidden window of the platform's own: text in and out, other formats out.
+/// The <c>CLIPBOARD</c> selection through a hidden window of the platform's own: text and other formats, in and out.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -21,7 +21,10 @@ namespace Fuju.Linux.X11;
 /// <para>
 /// <b>Reading.</b> <see cref="GetTextAsync"/> converts the selection to <c>UTF8_STRING</c> (falling back to
 /// <c>STRING</c>), receives <c>INCR</c> transfers, and gives up with null when the owner does not answer within three
-/// seconds. One read runs at a time; a second call while one runs gets the same result.
+/// seconds. Another format is read by converting the selection to the atom its MIME type names, decoded by
+/// <see cref="ClipboardFormats.Decode"/>; whether it is there, by converting it to <c>TARGETS</c> and looking for that
+/// atom. One read runs at a time and the others wait their turn; a call for the text while a read of the text is
+/// waiting or running gets the same result.
 /// </para>
 /// <para>
 /// The selection does not outlive the application: X11 has no clipboard manager protocol that every desktop runs
@@ -40,12 +43,30 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
     private uint _ownedTime;
     private uint[]? _ownedTargets; // The other formats' atoms.
     private byte[][]? _ownedData; // Their data, as UTF-8.
+    private ClipboardContent? _ownedContent;
 
-    // The read in progress.
-    private TaskCompletionSource<string?>? _read;
+    // The reads, the first in progress.
+    private readonly List<Read> _reads = [];
     private uint _readTarget;
     private bool _incoming;
     private List<byte>? _incomingData;
+    private bool _disposed;
+
+    private enum ReadKind
+    {
+        Text, // UTF8_STRING, then STRING
+        Format, // TARGETS, then the format if it is listed: some owners (xclip) answer every target with their data
+        Targets,
+    }
+
+    private sealed class Read(ReadKind kind, uint target)
+    {
+        public readonly ReadKind Kind = kind;
+        public readonly uint Target = target;
+        public bool Listed; // A format read: TARGETS listed the format, which is being read.
+        public readonly TaskCompletionSource<string?> Text = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly TaskCompletionSource<uint[]?> Targets = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
 
     // Incremental sends in progress.
     private readonly List<Transfer> _transfers = [];
@@ -82,18 +103,70 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
             return ValueTask.FromResult<string?>(_ownedText);
         if (cancellationToken.IsCancellationRequested)
             return ValueTask.FromCanceled<string?>(cancellationToken);
-        if (_read is null)
+        Read? read = _reads.Find(static r => r.Kind == ReadKind.Text);
+        if (read is null)
         {
             if (_display.SelectionOwner(_display.Atoms.Clipboard) == 0)
                 return ValueTask.FromResult<string?>(null);
-            _read = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
-            Request(_display.Atoms.Utf8String);
-            _timeout.Start(TimeoutMilliseconds, 0);
+            read = Enqueue(ReadKind.Text, _display.Atoms.Utf8String);
         }
-        Task<string?> task = _read.Task;
-        if (cancellationToken.CanBeCanceled)
-            task = task.WaitAsync(cancellationToken);
-        return new ValueTask<string?>(task);
+
+        return new ValueTask<string?>(Wait(read.Text.Task, cancellationToken));
+    }
+
+    /// <inheritdoc />
+    public ValueTask<string?> GetFormatAsync(string mimeType, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(mimeType);
+        if (ClipboardFormats.IsPlainText(mimeType))
+            return GetTextAsync(cancellationToken);
+        _display.Platform.RequireUiThread();
+        if (_ownedText is not null)
+            return ValueTask.FromResult(_ownedContent?.Get(mimeType));
+        if (cancellationToken.IsCancellationRequested)
+            return ValueTask.FromCanceled<string?>(cancellationToken);
+        if (_display.SelectionOwner(_display.Atoms.Clipboard) == 0)
+            return ValueTask.FromResult<string?>(null);
+        uint atom = InternAll([mimeType.ToLowerInvariant()])[0];
+        if (atom == 0)
+            return ValueTask.FromResult<string?>(null);
+        return new ValueTask<string?>(Wait(Enqueue(ReadKind.Format, atom).Text.Task, cancellationToken));
+    }
+
+    /// <inheritdoc />
+    public ValueTask<bool> HasFormatAsync(string mimeType, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(mimeType);
+        _display.Platform.RequireUiThread();
+        bool plain = ClipboardFormats.IsPlainText(mimeType);
+        if (_ownedText is not null)
+            return ValueTask.FromResult(plain || _ownedContent?.Get(mimeType) is not null);
+        if (cancellationToken.IsCancellationRequested)
+            return ValueTask.FromCanceled<bool>(cancellationToken);
+        if (_display.SelectionOwner(_display.Atoms.Clipboard) == 0)
+            return ValueTask.FromResult(false);
+        uint[] wanted = plain ? [_display.Atoms.Utf8String, Xcb.AtomString, .. InternAll(["text/plain", "text/plain;charset=utf-8"])] : InternAll([mimeType.ToLowerInvariant()]);
+        return new ValueTask<bool>(ClipboardFormats.ContainsAny(Wait(Enqueue(ReadKind.Targets, _display.Atoms.Targets).Targets.Task, cancellationToken), wanted));
+    }
+
+    private static Task<T> Wait<T>(Task<T> task, CancellationToken cancellationToken) =>
+        cancellationToken.CanBeCanceled ? task.WaitAsync(cancellationToken) : task;
+
+    /// <summary>Adds a read, starting it when no other runs.</summary>
+    private Read Enqueue(ReadKind kind, uint target)
+    {
+        var read = new Read(kind, target);
+        _reads.Add(read);
+        if (_reads.Count == 1)
+            Start();
+        return read;
+    }
+
+    private void Start()
+    {
+        Read read = _reads[0];
+        Request(read.Kind == ReadKind.Format && !read.Listed ? _display.Atoms.Targets : read.Target);
+        _timeout.Start(TimeoutMilliseconds, 0);
     }
 
     /// <inheritdoc />
@@ -115,13 +188,16 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
         for (int i = 0; i < content.FormatCount; i++)
         {
             string mimeType = content.GetMimeType(i);
-            if (IsPlainText(mimeType))
+            if (ClipboardFormats.IsPlainText(mimeType))
                 continue; // The content's text is the plain text.
             names.Add(mimeType);
             data.Add(Encoding.UTF8.GetBytes(content.GetData(i)));
         }
 
-        return ValueTask.FromResult(Own(content.Text, InternAll(names), [.. data]));
+        bool owned = Own(content.Text, InternAll(names), [.. data]);
+        if (owned)
+            _ownedContent = content;
+        return ValueTask.FromResult(owned);
     }
 
     /// <summary>Takes the selection for the text and the other formats' targets.</summary>
@@ -137,6 +213,7 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
         _ownedTime = time;
         _ownedTargets = targets;
         _ownedData = data;
+        _ownedContent = null;
         return true;
     }
 
@@ -164,15 +241,12 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
         return atoms;
     }
 
-    /// <summary>Whether a MIME type is <c>text/plain</c>, with or without parameters.</summary>
-    private static bool IsPlainText(string mimeType) =>
-        mimeType.StartsWith("text/plain", StringComparison.OrdinalIgnoreCase)
-        && (mimeType.Length == 10 || mimeType[10] is ';' or ' ');
-
     public void Dispose()
     {
+        _disposed = true;
         _timeout.Dispose();
-        Finish(null);
+        while (_reads.Count > 0)
+            Finish(null);
         Xcb.DestroyWindow(_display.Connection, _window);
     }
 
@@ -183,28 +257,50 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
         _display.Flush();
     }
 
-    private void Finish(string? text)
+    /// <summary>Ends the read in progress with what was received (null for nothing), and starts the next.</summary>
+    private void Finish(byte[]? data)
     {
         _timeout.Stop();
-        TaskCompletionSource<string?>? read = _read;
-        _read = null;
         _incoming = false;
         _incomingData = null;
-        read?.TrySetResult(text);
-    }
+        if (_reads.Count == 0)
+            return;
+        Read read = _reads[0];
+        if (read.Kind == ReadKind.Format && !read.Listed && data is not null && !_disposed
+            && System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(data).Contains(read.Target))
+        {
+            read.Listed = true;
+            Start();
+            return;
+        }
 
-    private string Decode(ReadOnlySpan<byte> bytes) =>
-        _readTarget == Xcb.AtomString ? Encoding.Latin1.GetString(bytes) : Encoding.UTF8.GetString(bytes);
+        _reads.RemoveAt(0);
+        switch (read.Kind)
+        {
+            case ReadKind.Targets:
+                read.Targets.TrySetResult(data is null ? null : System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(data).ToArray());
+                break;
+            case ReadKind.Text:
+                read.Text.TrySetResult(data is null ? null : _readTarget == Xcb.AtomString ? Encoding.Latin1.GetString(data) : Encoding.UTF8.GetString(data));
+                break;
+            default:
+                read.Text.TrySetResult(data is null || !read.Listed ? null : ClipboardFormats.Decode(data));
+                break;
+        }
+
+        if (_reads.Count > 0 && !_disposed)
+            Start();
+    }
 
     // ---- Events ----
 
     public void OnSelectionNotify(XcbSelectionNotifyEvent* e)
     {
-        if (e->Requestor != _window || e->Selection != _display.Atoms.Clipboard || _read is null)
-            return;
+        if (e->Requestor != _window || e->Selection != _display.Atoms.Clipboard || _reads.Count == 0 || e->Target != _readTarget)
+            return; // Not ours, or the late answer to a read that timed out.
         if (e->Property == Xcb.AtomNone)
         {
-            if (_readTarget == _display.Atoms.Utf8String)
+            if (_reads[0].Kind == ReadKind.Text && _readTarget == _display.Atoms.Utf8String)
                 Request(Xcb.AtomString);
             else
                 Finish(null);
@@ -220,7 +316,7 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
             _display.Flush();
             return;
         }
-        Finish(data is null ? null : Decode(data));
+        Finish(data);
     }
 
     public void OnPropertyNotify(XcbPropertyNotifyEvent* e)
@@ -233,8 +329,7 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
             _display.Flush();
             if (chunk is null || chunk.Length == 0)
             {
-                byte[] all = _incomingData?.ToArray() ?? [];
-                Finish(Decode(all));
+                Finish(_incomingData?.ToArray() ?? []);
                 return;
             }
             _incomingData?.AddRange(chunk);
@@ -268,6 +363,7 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
             _ownedUtf8 = null;
             _ownedTargets = null;
             _ownedData = null;
+            _ownedContent = null;
         }
     }
 

@@ -4,7 +4,8 @@ using Fuju.Platform;
 namespace Fuju.Android;
 
 /// <summary>
-/// The Android clipboard through <see cref="ClipboardManager"/>, supporting plain text and <c>text/html</c>.
+/// The Android clipboard through <see cref="ClipboardManager"/>: plain text and <c>text/html</c> written, those and the
+/// types a clip's description names read.
 /// </summary>
 internal sealed class AndroidClipboard : IClipboard
 {
@@ -45,6 +46,76 @@ internal sealed class AndroidClipboard : IClipboard
             return ValueTask.FromResult<string?>(null);
         }
     }
+
+    /// <summary>
+    /// Reads a format from the primary clip's first item: <c>text/html</c> is its HTML text
+    /// (<c>ClipData.Item.getHtmlText</c>); another MIME type the clip's description names is the item's text.
+    /// </summary>
+    /// <inheritdoc/>
+    public ValueTask<string?> GetFormatAsync(string mimeType, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(mimeType);
+        if (IsPlainText(mimeType))
+            return GetTextAsync(cancellationToken);
+        mimeType = mimeType.ToLowerInvariant(); // ClipDescription compares MIME types case-sensitively.
+        if (cancellationToken.IsCancellationRequested)
+            return ValueTask.FromCanceled<string?>(cancellationToken);
+        if (_manager is null)
+            return ValueTask.FromResult<string?>(null);
+
+        try
+        {
+            ClipData? clip = _manager.PrimaryClip;
+            if (clip is null || clip.ItemCount == 0 || clip.GetItemAt(0) is not { } item)
+                return ValueTask.FromResult<string?>(null);
+            string? data = string.Equals(mimeType, ClipDescription.MimetypeTextHtml, StringComparison.OrdinalIgnoreCase)
+                ? item.HtmlText
+                : clip.Description?.HasMimeType(mimeType) == true ? item.Text?.ToString() : null;
+            return ValueTask.FromResult<string?>(string.IsNullOrEmpty(data) ? null : data);
+        }
+        catch (Java.Lang.SecurityException)
+        {
+            return ValueTask.FromResult<string?>(null);
+        }
+        catch (Java.Lang.RuntimeException)
+        {
+            return ValueTask.FromResult<string?>(null);
+        }
+    }
+
+    /// <summary>
+    /// Whether the primary clip's description names a format (plain text: any text the clip holds, HTML included), read
+    /// without the clip's data.
+    /// </summary>
+    /// <inheritdoc/>
+    public ValueTask<bool> HasFormatAsync(string mimeType, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(mimeType);
+        if (cancellationToken.IsCancellationRequested)
+            return ValueTask.FromCanceled<bool>(cancellationToken);
+        if (_manager is null)
+            return ValueTask.FromResult(false);
+
+        try
+        {
+            ClipDescription? description = _manager.PrimaryClipDescription;
+            bool has = description is not null && (IsPlainText(mimeType)
+                ? description.HasMimeType(ClipDescription.MimetypeTextPlain) || description.HasMimeType(ClipDescription.MimetypeTextHtml)
+                : description.HasMimeType(mimeType.ToLowerInvariant()));
+            return ValueTask.FromResult(has);
+        }
+        catch (Java.Lang.SecurityException)
+        {
+            return ValueTask.FromResult(false);
+        }
+        catch (Java.Lang.RuntimeException)
+        {
+            return ValueTask.FromResult(false);
+        }
+    }
+
+    private static bool IsPlainText(string mimeType) =>
+        mimeType.StartsWith("text/plain", StringComparison.OrdinalIgnoreCase) && (mimeType.Length == 10 || mimeType[10] is ';' or ' ');
 
     /// <inheritdoc/>
     public ValueTask<bool> SetTextAsync(string text)

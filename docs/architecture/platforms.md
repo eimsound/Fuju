@@ -351,10 +351,15 @@ part, so one source states them all without conditional compilation.
   reapplies the shape when the pointer re-enters.
 - **Clipboard** (`src/Fuju/Platform/Clipboard.cs`) is asynchronous because browsers and Wayland are; synchronous
   platforms complete before returning. It is called from input handlers, because the web needs a user gesture and X11
-  and Wayland an input serial. It reads plain text and writes plain text or a `ClipboardContent`: the text and other
-  formats by MIME type, all replacing what the clipboard held. Each platform writes the formats under its system's
-  names (below; iOS and Android write `text/html` beside the text and no other format); a content with no other formats takes the plain-text path, and a format named `text/plain` is
-  skipped because the content's text is the plain text. The interface's default writes the text alone.
+  and Wayland an input serial. It reads plain text or one format by MIME type (`GetFormatAsync`, the data as the
+  writer gave it, null where the format is absent), asks whether a format is there without reading it
+  (`HasFormatAsync`), and writes plain text or a `ClipboardContent`: the text and other formats by MIME type, all
+  replacing what the clipboard held. MIME types are compared case-insensitively. Each platform writes the formats under its system's
+  names (below; iOS and Android write `text/html` beside the text and no other format) and reads them under the same
+  names (iOS reads `text/html` as `public.html`, `text/markdown` as `net.daringfireball.markdown` and another type
+  under the MIME type; Android reads a clip's HTML text, or its text when its description lists the type); a content with no other formats takes the plain-text path, and a format named `text/plain` is
+  skipped because the content's text is the plain text. The interface's default writes the text alone and reads only
+  `text/plain`.
 - **Window focus.** `IPlatformWindow.IsFocused` and `OnFocusChanged` report whether the window has keyboard focus (on
   macOS: the key window of the active application). Shortcuts, focus styles and popup dismissal depend on it.
 
@@ -668,7 +673,9 @@ assumptions the web and the mobile systems cannot meet:
   read only after the drop (see "File pickers and drag and drop"). `Fuju.Web` does not implement `IPlatformDragDrop`.
 - **Clipboard** is asynchronous and called from input handlers for the same reasons (see "Input"). `Fuju.Web` writes
   a content's `text/html` beside the text as one `ClipboardItem` (over plain HTTP, through the copy event); browsers
-  refuse most other types, so the other formats are not written.
+  refuse most other types, so the other formats are not written. A format is read from the first
+  `navigator.clipboard.read()` item that has it (Chromium removes scripts from `text/html`), and over plain HTTP from
+  the paste event of the key being handled, as text is.
 - **Accessibility.** `WebAccessibility` reads `AccessibilityTree.ReadRoot()`, acknowledges delivery and sends the tree
   as JSON to `fuju_web.lib.js`, which mirrors it into a transparent DOM tree inside the window's container element and
   routes the DOM's clicks, focus and slider changes back to `tree.Perform`.
@@ -739,7 +746,9 @@ feature parts reach AppKit only when their feature is used.
 - **Clipboard** (`MacOS/MacClipboard.cs`): the general pasteboard. A content is one pasteboard item: the text as
   `public.utf8-plain-text`, `text/html` as `public.html`, any other MIME type under the type identifier
   `UTType` declares for it (`text/markdown` is `net.daringfireball.markdown`), or, where the system knows none (a
-  dynamic identifier), under the MIME type itself, as WebKit and Chromium write custom types.
+  dynamic identifier), under the MIME type itself, as WebKit and Chromium write custom types. A format is read as a
+  string under the same type; whether it is there is whether the pasteboard's `types` contain it
+  (`availableTypeFromArray:` would also answer for types the system converts to, plain text from HTML).
 - **Unused load commands are dropped.** `Fuju.Apple.targets` links with `-Wl,-dead_strip_dylibs`, which removes the libraries the
   .NET link line names for runtime features Fuju does not use (the Swift runtime, ICU, CryptoKit, Network, Security, GSS) and AppKit's.
 
@@ -802,7 +811,9 @@ WIC, written against Windows 11 only. The window's parts are partial files of `W
   (CF_HTML: UTF-8 with the `Version`, `StartHTML`, `EndHTML`, `StartFragment` and `EndFragment` byte offsets, the
   fragment wrapped in `<html><body>` between the fragment comments, as Chromium and Firefox write it); any other MIME
   type as a format registered under the MIME type itself, UTF-8 with a terminating null, since Windows has no
-  convention for MIME types and that name is the one another program would ask for.
+  convention for MIME types and that name is the one another program would ask for. `text/html` is read as the
+  fragment of `HTML Format`, between `StartFragment` and `EndFragment` when they are valid byte offsets, else
+  between the fragment comments, else the HTML after the header; another format as UTF-8 up to its first null.
 - **Popups** are owned `WS_POPUP` windows with `WS_EX_NOACTIVATE` and `WS_EX_TOOLWINDOW` that answer `WM_MOUSEACTIVATE`
   with `MA_NOACTIVATE` and are shown with `SW_SHOWNA` after their first frame; placement uses the monitor that holds
   the anchor's centre, and a DPI change places them again from the request (`Win32Window.Popup.cs`).
@@ -897,7 +908,9 @@ Wayland and X11 (the table under "Windows and window features").
   characters on IBus) ends the composition and replaces the range. IBus's preedit attributes give the composition's
   clauses (`IBusText.cs`); Wayland's text-input-v3 has none.
 - **Clipboard**: Wayland's data device; X11's `CLIPBOARD` selection with INCR transfers in both directions and a 3 s
-  time-out; no hand-off to a clipboard manager. Text is read; text is offered as `text/plain;charset=utf-8`,
+  time-out; no hand-off to a clipboard manager. Text is read, and a format by its offered type (Wayland) or by its target
+  once `TARGETS` lists it (X11, since some owners answer every target with their data), decoded as UTF-8 or as UTF-16
+  by its byte order mark (Firefox writes `text/html` that way); reads queue behind each other. Text is offered as `text/plain;charset=utf-8`,
   `UTF8_STRING`, `text/plain`, `TEXT` and `STRING`, and a content's other formats beside it under their MIME types
   (Wayland's offered types, X11 targets whose atoms are named by them), as UTF-8. **Cursors**: Wayland's cursor-shape-v1 by name, else the
   cursor theme through libwayland-cursor (`XCURSOR_THEME`, `XCURSOR_SIZE`); X11 through libXcursor, else the core

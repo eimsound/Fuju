@@ -181,6 +181,14 @@ internal static unsafe class Browser
     public static extern int fuju_web_clipboard_read(int request);
 
     /// <summary>
+    /// Reads a format of the clipboard by MIME type, or with <paramref name="check"/> 1 only whether it is there (the
+    /// result <c>"1"</c>, else empty); returns as <see cref="fuju_web_clipboard_read"/> does, the result empty where
+    /// the clipboard has no such type.
+    /// </summary>
+    [DllImport(Libraries.Browser)]
+    public static extern int fuju_web_clipboard_read_format(int request, char* type, int length, int check);
+
+    /// <summary>
     /// Opens a URI: an <c>http</c> or <c>https</c> one in a new tab without access to the page, any other through a
     /// hidden frame that hands it to the browser's handler for the scheme. 1 the browser was asked, 0 the call threw.
     /// </summary>

@@ -265,6 +265,15 @@ public sealed class WaylandInputTests
         ValueTask<string?> get = clipboard.GetTextAsync();
         s.Pump(() => get.IsCompleted, "GetTextAsync completes");
         Assert.AreEqual("from another client", get.Result);
+
+        // Another client's HTML: offered by type, read through a pipe like the text.
+        s.Sway.Run("wl-copy", "--type text/html --", "<b>héllo</b> 世界");
+        s.Pump(() => clipboard.HasFormatAsync("text/html").Result, "the HTML offer arrived");
+        Assert.IsFalse(clipboard.HasFormatAsync("text/markdown").Result);
+        ValueTask<string?> html = clipboard.GetFormatAsync("TEXT/HTML");
+        s.Pump(() => html.IsCompleted, "GetFormatAsync completes");
+        Assert.AreEqual("<b>héllo</b> 世界", html.Result);
+        Assert.IsNull(clipboard.GetFormatAsync("text/markdown").Result);
     }
 
     [TestMethod]
