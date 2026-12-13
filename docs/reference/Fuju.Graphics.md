@@ -911,6 +911,8 @@ How a layer's content is composited with what is already drawn behind it, so tha
 - `DestinationOut = 4`: The backdrop where the content is not: `D · (1 − αS)`. Subtracts the content from what was drawn before it.
 - `LumaIn = 7`: The content scaled by the luminance of the backdrop: `S · L(D)`. A luma track matte.
 - `LumaOut = 8`: The content scaled by one minus the luminance of the backdrop: `S · (1 − L(D))`. An inverted luma track matte.
+- `Maximum = 9`: The larger of the two, per channel and in alpha: `max(S, D)`. Lottie's "lighten" mask mode.
+- `Minimum = 10`: The smaller of the two, per channel and in alpha: `min(S, D)`. Lottie's "darken" mask mode.
 - `SourceAtop = 2`: The content over the backdrop, but only where the backdrop is: `S · αD + D · (1 − αS)`.
 - `SourceIn = 0`: The content where the backdrop is: `S · αD`. The backdrop is replaced; an alpha track matte.
 - `SourceOut = 1`: The content where the backdrop is not: `S · (1 − αD)`. An inverted alpha track matte.

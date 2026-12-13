@@ -5,7 +5,7 @@ using Fuju.Testing;
 namespace Fuju.TestSupport;
 
 /// <summary>
-/// Checks of a renderer's layer operators (<see cref="LayerOperator"/>): each of the nine over backdrops and sources of
+/// Checks of a renderer's layer operators (<see cref="LayerOperator"/>): each of the eleven over backdrops and sources of
 /// several alphas, with a faded layer and a rounded one, and a luma track matte, drawn by the renderer and by
 /// <see cref="SoftwareRenderer"/>, whose operators are written out on the CPU.
 /// </summary>
@@ -29,7 +29,7 @@ internal static class OperatorChecks
         using IRenderer renderer = create();
         using var reference = new SoftwareRenderer();
         Assert.IsTrue(renderer.SupportsEffect(LayerOperators.Shader), "The renderer runs the operator shader.");
-        for (int o = 0; o <= (int)LayerOperator.LumaOut; o++)
+        for (int o = 0; o <= (int)LayerOperator.Minimum; o++)
             Compare(renderer, reference, BuildGrid((LayerOperator)o), new PixelSize(Columns * Cell, Rows * Cell), $"Operator {o}");
     }
 

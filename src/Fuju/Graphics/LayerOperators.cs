@@ -32,6 +32,8 @@ public static class LayerOperators
                 case 5u: { return d * s.a + s * (1.0 - d.a); }
                 case 6u: { return s * (1.0 - d.a) + d * (1.0 - s.a); }
                 case 7u: { return s * luma; }
+                case 9u: { return max(s, d); }
+                case 10u: { return min(s, d); }
                 default: { return s * (1.0 - luma); }
             }
         }
@@ -60,6 +62,10 @@ public static class LayerOperators
                 r = s * (1.0 - d.a) + d * (1.0 - s.a);
             else if (op == 7u)
                 r = s * luma;
+            else if (op == 9u)
+                r = max(s, d);
+            else if (op == 10u)
+                r = min(s, d);
             return r;
         }
         """u8,
@@ -87,6 +93,10 @@ public static class LayerOperators
                 r = s * (1.0 - d.a) + d * (1.0 - s.a);
             else if (op == 7u)
                 r = s * luma;
+            else if (op == 9u)
+                r = max(s, d);
+            else if (op == 10u)
+                r = min(s, d);
             return r;
         }
         """u8);
@@ -102,12 +112,12 @@ public static class LayerOperators
 
     private static Vector4[] CreateParameters()
     {
-        var parameters = new Vector4[(int)LayerOperator.LumaOut + 1];
+        var parameters = new Vector4[(int)LayerOperator.Minimum + 1];
         for (int i = 0; i < parameters.Length; i++)
             parameters[i] = new Vector4(i, 0, 0, 0);
         return parameters;
     }
 
     /// <summary>Whether <paramref name="op"/> is one of the defined operators.</summary>
-    internal static bool IsDefined(LayerOperator op) => (int)op <= (int)LayerOperator.LumaOut;
+    internal static bool IsDefined(LayerOperator op) => (int)op <= (int)LayerOperator.Minimum;
 }

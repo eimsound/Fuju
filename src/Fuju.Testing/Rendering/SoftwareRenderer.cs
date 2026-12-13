@@ -1656,7 +1656,7 @@ public sealed partial class SoftwareRenderer : IRenderer
         if (p.Kind != SceneEffectPass.ShaderKind || !p.ReplacesBackdrop || !ReferenceEquals(p.Shader, LayerOperators.Shader) || p.ParamCount < 1)
             return null;
         float op = scene.EffectParameters[p.ParamStart].X;
-        return op >= 0 && op < 9 ? (LayerOperator)(int)(op + 0.5f) : null;
+        return op >= 0 && op < (int)LayerOperator.Minimum + 1 ? (LayerOperator)(int)(op + 0.5f) : null;
     }
 
     /// <summary>The blend mode of a layer whose chain is the one pass of <see cref="BlendModes.Shader"/>; Normal otherwise.</summary>

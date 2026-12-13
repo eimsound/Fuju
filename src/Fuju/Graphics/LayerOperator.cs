@@ -29,8 +29,11 @@ namespace Fuju.Graphics;
 /// <para>
 /// <b>Combined masks</b>: draw the masks into an isolated group, each in a layer whose operator combines it with the
 /// masks drawn before it: <see cref="BlendMode.Normal"/> (an ordinary layer) adds, <see cref="DestinationOut"/> subtracts,
-/// <see cref="DestinationIn"/> intersects and <see cref="Xor"/> takes the difference. Then use the group as a matte
-/// as above.
+/// <see cref="DestinationIn"/> intersects, <see cref="Xor"/> takes the difference (Lottie's add, subtract,
+/// intersect and difference), <see cref="Maximum"/> lightens and <see cref="Minimum"/> darkens (Lottie's lighten and
+/// darken: the larger or the smaller of the mask and the masks before it). Then use the group as a matte as above.
+/// A mask's feather is a Gaussian blur of the mask group: give the group an effect chain that blurs its content
+/// (<see cref="EffectPass.Blur"/>) and use it as the matte, so a feathered edge is a ramp instead of a step.
 /// </para>
 /// </remarks>
 public enum LayerOperator : byte
@@ -61,4 +64,10 @@ public enum LayerOperator : byte
 
     /// <summary>The content scaled by one minus the luminance of the backdrop: <c>S · (1 − L(D))</c>. An inverted luma track matte.</summary>
     LumaOut,
+
+    /// <summary>The larger of the two, per channel and in alpha: <c>max(S, D)</c>. Lottie's "lighten" mask mode.</summary>
+    Maximum,
+
+    /// <summary>The smaller of the two, per channel and in alpha: <c>min(S, D)</c>. Lottie's "darken" mask mode.</summary>
+    Minimum,
 }

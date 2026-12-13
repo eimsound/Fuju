@@ -25,7 +25,7 @@ public sealed class LayerOperatorTests
     public void EachOperatorOverAKnownBackdropMatchesItsFormula()
     {
         using var software = new SoftwareRenderer();
-        for (int o = 0; o <= (int)LayerOperator.LumaOut; o++)
+        for (int o = 0; o <= (int)LayerOperator.Minimum; o++)
         {
             var op = (LayerOperator)o;
             byte[] pixels = Render(software, Cell * Columns, Cell * Rows, () => new GridNode(op, 1));
@@ -153,6 +153,74 @@ public sealed class LayerOperatorTests
     }
 
     [TestMethod]
+    public void MasksCombineByTheirMaximumAndMinimum()
+    {
+        // Mask A covers x 0..12, mask B 8..16, B at half alpha: lighten takes the larger alpha everywhere (1 on 0..12,
+        // 0.5 on 12..16); darken takes the smaller (0.5 on 8..12, 0 elsewhere).
+        using var software = new SoftwareRenderer();
+        foreach ((LayerOperator op, Func<int, double> alpha) in new (LayerOperator, Func<int, double>)[]
+        {
+            (LayerOperator.Maximum, x => x < 12 ? 1 : 0.5),
+            (LayerOperator.Minimum, x => x is >= 8 and < 12 ? 0.5 : 0),
+        })
+        {
+            byte[] pixels = Render(software, Cell, Cell, () => new PaintNode(Cell, Cell, context =>
+            {
+                context.PushLayer();
+                context.FillRect(new Rect(0, 0, 12, Cell), new Color(0, 0, 0, 1));
+                context.PushLayer(new Rect(0, 0, Cell, Cell), op);
+                context.FillRect(new Rect(8, 0, 8, Cell), new Color(0, 0, 0, 0.5f));
+                context.PopLayer();
+                context.PushLayer(new Rect(0, 0, Cell, Cell), LayerOperator.SourceIn);
+                context.FillRect(new Rect(0, 0, Cell, Cell), new Color(1, 0, 0, 1));
+                context.PopLayer();
+                context.PopLayer();
+            }));
+            for (int x = 0; x < Cell; x++)
+            {
+                double a = alpha(x);
+                AssertPixel(pixels, Cell, x, 8, [a, 0, 0, a], $"{op}, column {x}");
+            }
+        }
+    }
+
+    [TestMethod]
+    public void AMaskGroupBlurredAsALayerFeathersItsMatte()
+    {
+        // The mask (x 16..48 of 64) is drawn in a layer whose effect chain blurs its content; used as the matte of
+        // red content by SourceIn, its edges are ramps across the blur's reach, not steps.
+        using var software = new SoftwareRenderer();
+        EffectPass[] feather = [EffectPass.Blur(4, EffectSource.Content), EffectPass.Composite(EffectSource.Previous, EffectSource.Backdrop)];
+        byte[] pixels = Render(software, 64, 16, () => new PaintNode(64, 16, context =>
+        {
+            context.PushLayer();
+            context.PushLayer(new Rect(0, 0, 64, 16), default, feather);
+            context.FillRect(new Rect(16, 0, 32, 16), new Color(0, 0, 0, 1));
+            context.PopLayer();
+            context.PushLayer(new Rect(0, 0, 64, 16), LayerOperator.SourceIn);
+            context.FillRect(new Rect(0, 0, 64, 16), new Color(1, 0, 0, 1));
+            context.PopLayer();
+            context.PopLayer();
+        }));
+        double[] alphas = new double[64];
+        for (int x = 0; x < 64; x++)
+            alphas[x] = pixels[(8 * 64 + x) * 4 + 3] / 255.0;
+        Assert.IsGreaterThan(0.95, alphas[32], "Well inside the mask.");
+        Assert.IsLessThan(0.05, alphas[2], "Well outside the mask.");
+        Assert.IsLessThan(0.05, alphas[61], "Well outside the mask.");
+        int between = 0;
+        for (int x = 4; x < 28; x++)
+        {
+            if (alphas[x] is > 0.05 and < 0.95)
+                between++;
+            Assert.IsGreaterThanOrEqualTo(alphas[x - 1] - 2.0 / 255, alphas[x], "The left edge rises monotonically.");
+        }
+
+        Assert.IsGreaterThanOrEqualTo(6, between, "The edge is a ramp of several pixels, not a step.");
+        Assert.IsTrue(alphas[15] is > 0.3 and < 0.7 && alphas[16] is > 0.3 and < 0.7, $"The edge is half covered at the mask's boundary: {alphas[15]:F2}, {alphas[16]:F2}.");
+    }
+
+    [TestMethod]
     public void ASinkReceivesTheOperatorAndNoEffectPasses()
     {
         using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true }, () => new GridNode(LayerOperator.Xor, 1));
@@ -213,6 +281,8 @@ public sealed class LayerOperatorTests
                 LayerOperator.DestinationAtop => d[c] * asrc + s[c] * (1 - ad),
                 LayerOperator.Xor => s[c] * (1 - ad) + d[c] * (1 - asrc),
                 LayerOperator.LumaIn => s[c] * luma,
+                LayerOperator.Maximum => Math.Max(s[c], d[c]),
+                LayerOperator.Minimum => Math.Min(s[c], d[c]),
                 _ => s[c] * (1 - luma),
             };
         }
