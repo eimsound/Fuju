@@ -227,6 +227,14 @@ internal static unsafe class Browser
     [DllImport(Libraries.Browser)]
     public static extern void fuju_web_permission_watch(int id, char* name, int nameLength);
 
+    /// <summary>
+    /// Asks the user for what a kind covers by using the browser's API for it: 0 the camera, 1 the microphone, 2 the
+    /// location, 3 notifications. The answer arrives through <see cref="Callbacks.Permission"/> with minus
+    /// <paramref name="id"/>: 1 granted, 2 denied, 4 no answer.
+    /// </summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_permission_request(int id, int kind);
+
     /// <summary>Starts (1) or stops (0) the <see cref="Callbacks.Appearance"/> callback on changes of the appearance media queries.</summary>
     [DllImport(Libraries.Browser)]
     public static extern void fuju_web_observe_appearance(int observe);
@@ -355,7 +363,11 @@ internal static unsafe class Browser
         /// </summary>
         public const int Pinch = 20;
 
-        /// <summary>A permission's state from the Permissions API: (number, state), the state 0 prompt, 1 granted, 2 denied, 3 the browser cannot query the name.</summary>
+        /// <summary>
+        /// A permission's state from the Permissions API: (number, state), the state 0 prompt, 1 granted, 2 denied, 3 the
+        /// browser cannot query the name. With a negative number, the answer to the request of that number
+        /// (<see cref="fuju_web_permission_request"/>): 1 granted, 2 denied, 4 no answer.
+        /// </summary>
         public const int Permission = 21;
         public const int Count = 22;
     }

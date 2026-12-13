@@ -1360,7 +1360,8 @@ addToLibrary({
     document.addEventListener('visibilitychange', () => lifecycle(0, document.visibilityState === 'hidden' ? 1 : 0));
     document.addEventListener('freeze', () => lifecycle(1, 1));
     document.addEventListener('resume', () => lifecycle(1, 0));
-    window.addEventListener('pagehide', (e) => { if (e.persisted) lifecycle(1, 1); });
+    // A page hidden for good is unloaded: the application ends here, in the last code the browser runs for it.
+    window.addEventListener('pagehide', (e) => lifecycle(e.persisted ? 1 : 2, 1));
     window.addEventListener('pageshow', (e) => { if (e.persisted) lifecycle(1, 0); });
     window.addEventListener('blur', () => { for (const w of FujuWeb.windows.values()) FujuWeb.setFocus(w, false); });
     window.addEventListener('focus', () => {
@@ -2000,6 +2001,59 @@ addToLibrary({
       report(state(status.state));
       status.addEventListener('change', () => report(state(status.state)));
     }, () => report(3));
+  },
+
+  // Asks the user for what a kind covers by using the browser's API for it, which is how a browser asks: 0 the
+  // camera and 1 the microphone (a capture that is stopped at once), 2 the location (one position), 3 notifications.
+  // The answer arrives through the permission callback with -id: 1 granted, 2 denied, 4 no answer (the question was
+  // dismissed, or there is no device to ask about), which leaves the state as it was.
+  fuju_web_permission_request__deps: ['$FujuWeb'],
+  fuju_web_permission_request: (id, kind) => {
+    const answer = (value) => FujuWeb.deliver(() => FujuWeb.call(FujuWeb.PERMISSION, -id, value));
+    // The API failed as it does for a refusal and for a question the user closed alike: denied only if the browser
+    // says so, or cannot say.
+    const refused = (name) => {
+      let query = null;
+      try {
+        query = navigator.permissions ? navigator.permissions.query({ name }) : null;
+      } catch {
+      }
+      if (!query) answer(2);
+      else query.then((status) => answer(status.state === 'denied' ? 2 : status.state === 'granted' ? 1 : 4), () => answer(2));
+    };
+    try {
+      if (kind === 0 || kind === 1) {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          queueMicrotask(() => answer(2)); // Not a secure context: the browser gives no device.
+          return;
+        }
+        navigator.mediaDevices.getUserMedia(kind === 0 ? { video: true } : { audio: true }).then((stream) => {
+          for (const track of stream.getTracks()) track.stop();
+          answer(1);
+        }, (error) => {
+          if (error && (error.name === 'NotAllowedError' || error.name === 'SecurityError')) refused(kind === 0 ? 'camera' : 'microphone');
+          else answer(4);
+        });
+      } else if (kind === 2) {
+        if (!navigator.geolocation) {
+          queueMicrotask(() => answer(2));
+          return;
+        }
+        // Any other failure (no position, a timeout) comes after the user allowed it.
+        navigator.geolocation.getCurrentPosition(() => answer(1), (error) => {
+          if (error && error.code === 1) refused('geolocation');
+          else answer(1);
+        });
+      } else if (typeof Notification === 'undefined') {
+        queueMicrotask(() => answer(2));
+      } else {
+        const asked = (state) => answer(state === 'granted' ? 1 : state === 'denied' ? 2 : 4);
+        const promise = Notification.requestPermission(asked); // The callback is the old form, where no promise is returned.
+        if (promise && promise.then) promise.then(asked, () => answer(4));
+      }
+    } catch {
+      queueMicrotask(() => answer(4));
+    }
   },
 
   fuju_web_observe_appearance__deps: ['$FujuWeb'],

@@ -271,6 +271,16 @@ public sealed partial class WebPlatform : IPlatform, IPlatformUriLauncher, IPlat
     /// </remarks>
     public void ObserveSuspension(Action<bool>? changed) => _suspension = changed;
 
+    private Action? _termination;
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// The page being unloaded (<c>pagehide</c> that does not keep it in the back-forward cache): the user closed the tab,
+    /// navigated away or reloaded. Only synchronous work is done before the page goes. A browser gives no notice when it
+    /// discards a hidden tab, and a phone's may give none when the user leaves the browser.
+    /// </remarks>
+    public void ObserveTermination(Action? terminating) => _termination = terminating;
+
     /// <inheritdoc />
     /// <remarks>
     /// Tokens of the items of the File System Access API's pickers: <see cref="StorageItem.Remember"/> stores the
@@ -1019,13 +1029,22 @@ public sealed partial class WebPlatform : IPlatform, IPlatformUriLauncher, IPlat
                 return;
             if (kind == 0)
                 platform.OnPageHidden(value != 0);
-            else
+            else if (kind == 1)
                 platform._suspension?.Invoke(value != 0);
+            else
+                platform.OnPageUnloading();
         }
         catch (Exception e)
         {
             ReportCallbackError(e);
         }
+    }
+
+    /// <summary>The page is being unloaded: the application ends in this last notice, then the loop.</summary>
+    private void OnPageUnloading()
+    {
+        _termination?.Invoke();
+        Quit();
     }
 
     private void OnPageHidden(bool hidden)
