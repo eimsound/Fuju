@@ -166,7 +166,7 @@ nodes use (justification's internals, inline objects, padding, effects) stays in
   (`StyleSpan.PaddingStart`, `PaddingEnd`) is item data: it is added to the advance of the item's first or last
   character, its glyphs are shifted past the start padding (`PaddingShift`), and `Item.SameRun` compares it, so a
   changed padding reshapes that item. `StringTextSource.ParagraphStyles` keeps padding only at the span's true ends
-  when a span crosses a paragraph. A tab takes no padding. An inline object (`StyleSpan.Object`) is an item of one
+  when a span crosses a paragraph. A tab takes no padding. An inline object (`StyleSpan.InlineObject`, which `TextNode` makes for an `InlineObjectSpan`) is an item of one
   U+FFFC with no glyphs and the object's width; it is never shaped, U+FFFC does not make a paragraph need bidi, and
   `SameRun` compares its size, baseline and alignment. Line breaking treats it as class CB, with a break allowed on
   both sides. A line with object runs takes its height from the objects as well as its fonts (`FitObject`): one on
@@ -174,7 +174,7 @@ nodes use (justification's internals, inline objects, padding, effects) stays in
   the span font's letters, `FontMetrics.LetterMiddle`: `(cap + x) / 4` above the baseline, estimated from the size
   where a font gives neither height), one at the top or bottom makes the line at
   least as tall as itself, and a fixed line height still grows to fit. `TryGetObjectBox` gives where an object is
-  drawn. `TextLayoutEditTests.RandomEditsOfPaddedSpansAndInlineObjectsLayOutAsAFreshLayout` covers both.
+  drawn, and `TextLayout.TryGetObjectRect` the same in layout coordinates for an editor of its own. `TextLayoutEditTests.RandomEditsOfPaddedSpansAndInlineObjectsLayOutAsAFreshLayout` covers both.
 - **What changed.** `TextLayout.ChangedTop` is the top of the first line the last layout built or moved; a layer
   drawn over part of the text, such as the selection, repaints only when this reaches it.
 - **Geometry.** `ParagraphLayout` answers caret positions, hit tests and selection rectangles in visual order with

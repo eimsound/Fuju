@@ -1610,9 +1610,13 @@ public sealed partial class ParagraphLayout
     /// left end (inside its padding), and its top relative to the paragraph's top. False when the object is not shown
     /// (a line limit or an ellipsis left it out).
     /// </summary>
-    internal bool TryGetObjectBox(ITextSystem textSystem, int index, out int lineIndex, out float x, out float y)
+    internal bool TryGetObjectBox(ITextSystem textSystem, int index, out int lineIndex, out float x, out float y) =>
+        TryGetObjectBox(textSystem, index, out lineIndex, out x, out y, out _, out _);
+
+    /// <summary>As the other overload, with the box's width and height.</summary>
+    internal bool TryGetObjectBox(ITextSystem textSystem, int index, out int lineIndex, out float x, out float y, out float width, out float height)
     {
-        x = y = 0;
+        x = y = width = height = 0;
         lineIndex = -1;
         if (index < 0 || index >= _length || _lineCount == 0)
             return false;
@@ -1628,7 +1632,8 @@ public sealed partial class ParagraphLayout
                 continue;
             ref Item item = ref _items[ItemAt(index)];
             x = run.X + PaddingShift(run.Level, item.PadStart, item.PadEnd);
-            float height = item.ObjectHeight;
+            width = item.Width - item.PadStart - item.PadEnd;
+            height = item.ObjectHeight;
             float baseline = line.Baseline;
             y = (InlineAlignment)(item.Object - 1) switch
             {

@@ -484,6 +484,29 @@ public sealed partial class TextLayout
     }
 
     /// <summary>
+    /// Where an inline object (<see cref="StyleSpan.InlineObject"/>) is drawn: its box, inside its padding, in layout
+    /// coordinates, placed on its line by its alignment and mirrored with the text in a right-to-left line. False when
+    /// the character at the index is not an object shown: not laid out as one, or left out by a line limit or an
+    /// ellipsis.
+    /// </summary>
+    /// <param name="index">The object's U+FFFC, in whole-text indices.</param>
+    /// <param name="rect">The box; empty when false.</param>
+    /// <param name="originY">A y subtracted from the result, in double precision, for a layout taller than a float places exactly.</param>
+    public bool TryGetObjectRect(int index, out Rect rect, double originY = 0)
+    {
+        rect = default;
+        if (_laidOut == 0 || _textSystem is null || index < 0)
+            return false;
+        int p = ParagraphOf(index);
+        ParagraphLayout paragraph = Paragraph(p);
+        if (!paragraph.TryGetObjectBox(_textSystem, index - _source.ParagraphStart(p), out int l, out float x, out float y, out float width, out float height))
+            return false;
+        float left = LineLeft(paragraph, paragraph.LineAt(l));
+        rect = new Rect(left + x, (float)(ParagraphTop(p) - originY) + y, width, height);
+        return true;
+    }
+
+    /// <summary>
     /// The caret position nearest to a point: a grapheme boundary on the line the point's y is in (the first or last
     /// line above or below the text), upstream where it is a wrapped line's end.
     /// </summary>

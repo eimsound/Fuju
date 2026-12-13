@@ -76,6 +76,10 @@ public sealed class LineDocument : TextSource
 - **Fonts** for a part of a paragraph come from `ParagraphStyles`, as `StyleSpan`s: a font, a size, feature settings,
   and a style index of yours that comes back on each `VisualRun`. Colour is not a style: it is chosen when you paint,
   so colouring tokens anew lays nothing out again.
+- **Inline objects**, an image or a formula in a line, are a U+FFFC in the text with a
+  `StyleSpan.InlineObject(start, font, size, width, height, alignment)` over it. The layout breaks lines around the
+  box and grows its line to fit; the object's `VisualRun` draws nothing, and `layout.TryGetObjectRect(index, out rect)`
+  is where you draw it.
 
 ## The editor
 

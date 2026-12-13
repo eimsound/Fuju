@@ -404,6 +404,7 @@ Font matching, shaping and glyph rasterisation. Each platform supplies its own i
 - `FontId ResolveFont(in FontDescriptor descriptor)`: Finds the face that best matches a description. Never fails; falls back to the system font.
 - `FontMetrics GetFontMetrics(FontId font, float size)`: The metrics of a face at a size, in logical pixels.
 - `GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX)`: Rasterises one glyph to a coverage mask.
+- `bool HasFamily(string family)`: Whether the text system has a family by a name, ignoring case: one the application added with `ITextSystem.AddFont` (by any of its names) or one installed, as `ITextSystem.ResolveFont` would find it.
 - `void AddFont(ReadOnlySpan<byte> data)`: Makes the faces of an application's font available to `ITextSystem.ResolveFont`, for this process only: an OpenType or TrueType file (`.otf`, `.ttf`) or a collection (`.ttc`, `.otc`), whole, in memory.
 - `void ShapeRun(ReadOnlySpan<char> text, in ShapingRun run, GlyphBuffer output)`: Shapes one run of text: one requested font and size, one bidirectional level.
 
@@ -553,12 +554,21 @@ A stretch of a paragraph in one font, size and set of font features: what a `Typ
 
 - `FontFeatures? Features { get; init; }`: The OpenType feature settings the span is shaped with, or null for none.
 - `FontId Font { get; init; }`: The font.
+- `InlineAlignment ObjectAlignment { get; }`: Where an inline object sits on its line, vertically; `InlineAlignment.Baseline` for text.
+- `bool IsObject { get; }`: Whether the span is an inline object (`StyleSpan.InlineObject`): its U+FFFC laid out as a box.
 - `float LetterSpacing { get; init; }`: Space added after each character (each grapheme or shaped cluster), in logical pixels; zero for none.
+- `float ObjectBaseline { get; }`: For an object on `InlineAlignment.Baseline`: how far below the object's top the text's baseline runs, in logical pixels (its height, for an object that stands on the baseline).
+- `float ObjectHeight { get; }`: An inline object's height, in logical pixels; zero for text.
+- `float ObjectWidth { get; }`: An inline object's width, in logical pixels; zero for text.
 - `float Size { get; init; }`: The size, in logical pixels.
 - `int End { get; }`: The index after the span's last character.
 - `int Length { get; init; }`: The length, in UTF-16 code units.
 - `int Start { get; init; }`: The first character, in the paragraph's text.
 - `int Style { get; init; }`: The caller's index for colour and decorations; the layout only carries it through.
+
+**Methods**
+
+- `static StyleSpan InlineObject(int start, FontId font, float size, float width, float height, InlineAlignment alignment = InlineAlignment.Baseline, float baseline = float.NaN, int style = 0)`: A span that lays out one U+FFFC (OBJECT REPLACEMENT CHARACTER) as a box of a size, not as a glyph: an image, a formula or a control an editor draws in the text. The box takes part in line breaking as one unbreakable piece, which a line may break before and after, and the line it is on grows to fit it.
 
 
 ## TextAffinity
@@ -606,6 +616,7 @@ A text of one or more paragraphs laid out, as the core's text nodes and text box
 - `TextPosition LineStart(TextPosition position)`: The logical start of the line a position is on, as `Home` moves on Windows.
 - `TextPosition MoveVisually(TextPosition from, bool right)`: One caret stop to the left or right on the screen, as an arrow key moves: on a line of one direction the next or previous grapheme boundary (a paragraph separator is one step), on a line that mixes directions the nearest caret position on that side by x, and past the line's last one on that side, a logical step into the neighbouring line.
 - `bool Layout(ITextSystem textSystem, in TextLayoutOptions options)`: Lays out what changed since the last call: shapes the paragraphs whose text, styles or shaping options changed, and breaks lines where the width or the line options changed.
+- `bool TryGetObjectRect(int index, out Rect rect, double originY = 0)`: Where an inline object (`StyleSpan.InlineObject`) is drawn: its box, inside its padding, in layout coordinates, placed on its line by its alignment and mirrored with the text in a right-to-left line. False when the character at the index is not an object shown: not laid out as one, or left out by a line limit or an ellipsis.
 - `bool TryMoveByDistance(TextPosition from, float x, double distance, out TextPosition to)`: The caret position a distance above or below the caret, nearest to an x, as page movement moves it (the distance a page's height). False, leaving `to` at `from`, where that falls outside the text.
 - `bool TryMoveToLine(TextPosition from, float x, bool down, out TextPosition to)`: The caret position on the line above or below, nearest to an x: the goal an editor keeps while the caret moves up and down, so that it comes back to its column after a shorter line. False, leaving `to` at `from`, above the first line or below the last, where each convention decides (the Mac goes to the text's start or end, Windows stays).
 - `double ParagraphTop(int index)`: Where a paragraph's first line starts, in double precision; see `TextLayout.TotalHeight`.
