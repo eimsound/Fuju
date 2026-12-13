@@ -170,6 +170,9 @@ internal unsafe struct IDWriteFont
     public int GetFaceNames(IDWriteLocalizedStrings** names) =>
         ((delegate* unmanaged[Stdcall]<IDWriteFont*, IDWriteLocalizedStrings**, int>)_vtbl[Slots.IDWriteFont_GetFaceNames])(Self, names);
 
+    public int GetInformationalStrings(int id, IDWriteLocalizedStrings** strings, int* exists) =>
+        ((delegate* unmanaged[Stdcall]<IDWriteFont*, int, IDWriteLocalizedStrings**, int*, int>)_vtbl[Slots.IDWriteFont_GetInformationalStrings])(Self, id, strings, exists);
+
     public int CreateFontFace(IDWriteFontFace** face) =>
         ((delegate* unmanaged[Stdcall]<IDWriteFont*, IDWriteFontFace**, int>)_vtbl[Slots.IDWriteFont_CreateFontFace])(Self, face);
 }

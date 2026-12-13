@@ -10,6 +10,8 @@ internal static class DW
     public const int DWRITE_FACTORY_TYPE_SHARED = 0;
     public const int DWRITE_FONT_WEIGHT_NORMAL = 400;
     public const int DWRITE_FONT_STRETCH_NORMAL = 5;
+    public const int DWRITE_INFORMATIONAL_STRING_WIN32_SUBFAMILY_NAMES = 12;
+    public const int DWRITE_INFORMATIONAL_STRING_TYPOGRAPHIC_SUBFAMILY_NAMES = 14;
     public const int DWRITE_FONT_STYLE_NORMAL = 0;
     public const int DWRITE_FONT_STYLE_ITALIC = 2;
     public const int DWRITE_FONT_SIMULATIONS_BOLD = 1;

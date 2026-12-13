@@ -481,22 +481,25 @@ internal sealed unsafe class FontTable : IDisposable
         }
     }
 
-    /// <summary>The family's font (+1) whose face name, in any of its languages, is the style name; null when none is.</summary>
+    /// <summary>
+    /// The family's font (+1) whose face name, or its own subfamily name (Win32 or typographic, which DirectWrite's
+    /// face names, derived from its weight, stretch and style, may not be), in any of its languages, is the style name;
+    /// null when none is.
+    /// </summary>
     private static IDWriteFont* FontNamed(IDWriteFontFamily* family, string styleName)
     {
         uint count = family->GetFontCount();
         for (uint i = 0; i < count; i++)
         {
             IDWriteFont* font = null;
-            IDWriteLocalizedStrings* names = null;
             try
             {
-                if (family->GetFont(i, &font) < 0 || font == null || font->GetFaceNames(&names) < 0 || names == null)
+                if (family->GetFont(i, &font) < 0 || font == null)
                 {
                     continue;
                 }
 
-                if (HasString(names, styleName))
+                if (IsNamed(font, styleName))
                 {
                     IDWriteFont* found = font;
                     font = null;
@@ -505,12 +508,42 @@ internal sealed unsafe class FontTable : IDisposable
             }
             finally
             {
-                Com.Release(names);
                 Com.Release(font);
             }
         }
 
         return null;
+    }
+
+    /// <summary>Whether the font's face name or one of its subfamily names is the style name.</summary>
+    private static bool IsNamed(IDWriteFont* font, string styleName)
+    {
+        IDWriteLocalizedStrings* names = null;
+        try
+        {
+            if (font->GetFaceNames(&names) >= 0 && names != null && HasString(names, styleName))
+            {
+                return true;
+            }
+
+            ReadOnlySpan<int> ids = [DW.DWRITE_INFORMATIONAL_STRING_WIN32_SUBFAMILY_NAMES, DW.DWRITE_INFORMATIONAL_STRING_TYPOGRAPHIC_SUBFAMILY_NAMES];
+            foreach (int id in ids)
+            {
+                Com.Release(names);
+                names = null;
+                int exists = 0;
+                if (font->GetInformationalStrings(id, &names, &exists) >= 0 && exists != 0 && names != null && HasString(names, styleName))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+        finally
+        {
+            Com.Release(names);
+        }
     }
 
     /// <summary>Whether any of the strings is the text, ignoring case.</summary>

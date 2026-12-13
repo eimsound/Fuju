@@ -66,6 +66,7 @@ internal static class Slots
     public const int IDWriteFont_GetStretch = 5;
     public const int IDWriteFont_GetStyle = 6;
     public const int IDWriteFont_GetFaceNames = 8;
+    public const int IDWriteFont_GetInformationalStrings = 9;
     public const int IDWriteFont_CreateFontFace = 13;
 
     public const int IDWriteLocalizedStrings_GetCount = 3;

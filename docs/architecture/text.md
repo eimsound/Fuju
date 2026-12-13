@@ -111,24 +111,6 @@ nodes use (justification's internals, inline objects, padding, effects) stays in
   line breaks; `Wrap` breaks where UAX #14 allows and breaks a word wider than the line between grapheme clusters,
   which is also how Thai, Lao, Khmer and Myanmar text without spaces breaks;
   `WrapAnywhere` breaks between any two clusters. Trailing spaces hang. Lines are reordered with rules L1 and L2.
-- **Paragraph formatting.** `TextLayout.LineOptionsOf` puts a paragraph's `ParagraphOptions` over the layout's line
-  options before it is shaped and broken, in the eager and the lazy path alike, and keeps them on the
-  `ParagraphLayout` (`Options`) for `LineLeft`. The start and end indents narrow `MaxWidth`, and
-  `LineOptions.FirstLineIndent` narrows the first line further (`MaxWidthAt`): breaking, the ellipsis and
-  justification use it. `LineLeft` aligns within `AlignWidth` less the indents, from the start side of the layout's
-  direction, or the paragraph's own when its options give one. The spacing is inside the paragraph: `Break` starts
-  the first line at `SpaceBefore` and `Height` adds `SpaceAfter`, both on the pixel grid. Paragraph tops, the lazy
-  layout's prefix sums, and every query and painter that adds `ParagraphTop` to a line's top therefore follow without
-  change. A paragraph's own line height replaces the layout's, and a paragraph aligned `Justify` gets the layout's
-  justifier while any other alignment drops it. `TextLayout.Width` takes in the indents (`ExtentOf`). The default
-  options take a fast path and change nothing.
-- **Line breaks inside a paragraph.** A `TextSource` may keep U+2028 LINE SEPARATOR in a paragraph's text (the
-  core's own sources split paragraphs at it). `FindLineEnd` ends the line after it whatever the wrapping, and a
-  break at the paragraph's end is followed by an empty line. It is an item of its own (`Item.IsBreak`), never shaped,
-  with no advance; it hangs like a trailing space, so alignment leaves it out, and a line it ends is not justified.
-  `LayoutLine.EndsWithLineBreak` marks the line: the caret stops before the break (`HitTest`'s end caret,
-  `TextLayout.LineEnd`) and after it at the next line's start, where `LineOf` ignores the upstream affinity a wrap
-  takes; `GetRangeRects` shows a selected break as the sliver of a selected paragraph separator.
 - **Semantic paint sinks.** When a window paints into an `IPaintSink` ([Painting into a sink](graphics.md#painting-into-a-sink)), `TextPainter`, `TextNode` and `TextEditorNode` pass the underlying `ReadOnlySpan<char>` slice and `TextStart` cluster base alongside the shaped glyph positions in `PaintGlyphRun`, allocating nothing.
 - **Line limit and ellipsis** (`.MaxLines(n)`, `TextNode.LineLimit`): the limit applies across paragraphs, the last
   shown line ends with U+2026 in the style of the character it follows, and a single line wider than the space is
@@ -192,7 +174,7 @@ nodes use (justification's internals, inline objects, padding, effects) stays in
   (`StyleSpan.PaddingStart`, `PaddingEnd`) is item data: it is added to the advance of the item's first or last
   character, its glyphs are shifted past the start padding (`PaddingShift`), and `Item.SameRun` compares it, so a
   changed padding reshapes that item. `StringTextSource.ParagraphStyles` keeps padding only at the span's true ends
-  when a span crosses a paragraph. A tab takes no padding. An inline object (`StyleSpan.InlineObject`, which `TextNode` makes for an `InlineObjectSpan`) is an item of one
+  when a span crosses a paragraph. A tab takes no padding. An inline object (`StyleSpan.Object`) is an item of one
   U+FFFC with no glyphs and the object's width; it is never shaped, U+FFFC does not make a paragraph need bidi, and
   `SameRun` compares its size, baseline and alignment. Line breaking treats it as class CB, with a break allowed on
   both sides. A line with object runs takes its height from the objects as well as its fonts (`FitObject`): one on
@@ -200,7 +182,7 @@ nodes use (justification's internals, inline objects, padding, effects) stays in
   the span font's letters, `FontMetrics.LetterMiddle`: `(cap + x) / 4` above the baseline, estimated from the size
   where a font gives neither height), one at the top or bottom makes the line at
   least as tall as itself, and a fixed line height still grows to fit. `TryGetObjectBox` gives where an object is
-  drawn, and `TextLayout.TryGetObjectRect` the same in layout coordinates for an editor of its own. `TextLayoutEditTests.RandomEditsOfPaddedSpansAndInlineObjectsLayOutAsAFreshLayout` covers both.
+  drawn. `TextLayoutEditTests.RandomEditsOfPaddedSpansAndInlineObjectsLayOutAsAFreshLayout` covers both.
 - **What changed.** `TextLayout.ChangedTop` is the top of the first line the last layout built or moved; a layer
   drawn over part of the text, such as the selection, repaints only when this reaches it.
 - **Geometry.** `ParagraphLayout` answers caret positions, hit tests and selection rectangles in visual order with
@@ -317,7 +299,7 @@ stroke is paint, as a colour is.
 
 | | CSS | DirectWrite | Core Text | Fuju |
 |---|---|---|---|---|
-| A face by style name | none (`font-weight`, `font-style`, `font-stretch` only) | the family's fonts' face names (`IDWriteFont::GetFaceNames`) | `kCTFontStyleNameAttribute` | `FontDescriptor.StyleName`, with the weight, slant and width its words give (`FontDescriptor.FromStyleName`) |
+| A face by style name | none (`font-weight`, `font-style`, `font-stretch` only) | the family's fonts' face names (`IDWriteFont::GetFaceNames`) and subfamily names (`GetInformationalStrings`) | `kCTFontStyleNameAttribute` | `FontDescriptor.StyleName`, with the weight, slant and width its words give (`FontDescriptor.FromStyleName`) |
 | Whether a family exists | none (a missing family falls through the list) | `IDWriteFontCollection::FindFamilyName` | a descriptor with the family mandatory | `ITextSystem.HasFamily`, `FontResolution.TryResolveFont` |
 | Glyph outlines | none (canvas and SVG draw text, they do not give its path) | `IDWriteFontFace::GetGlyphRunOutline` | `CTFontCreatePathForGlyph` | `ITextSystem.AppendGlyphOutline` into a `PathBuilder`; `TextLayout.AppendOutline` |
 | Stroke | `-webkit-text-stroke`, `paint-order` | a geometry stroked by Direct2D | `kCTStrokeWidthAttributeName` (negative to fill too, always over) | `TextStroke` on a text node or span: colour, width, over or under the fill, join |
@@ -370,8 +352,9 @@ Per system:
   the fill shows the edges where the two overlap.
 - **Core Text** matches the style attribute in the family (`FontTable.CreateFamilyStyleFont`) and an application
   face's named instance; outlines are `CTFontCreatePathForGlyph` of the sized font, read with `CGPathApply`, y flipped.
-- **DirectWrite** compares the family's fonts' face names in every language (`FontTable.FontNamed`) and gives the text
-  formats the chosen font's own weight, style, stretch and axis values, so that a layout selects it again; an
+- **DirectWrite** compares the family's fonts' face names in every language, then their Win32 and typographic
+  subfamily names, which its face names, derived from weight, stretch and style, need not be (`FontTable.FontNamed`),
+  and gives the text formats the chosen font's own weight, style, stretch and axis values, so that a layout selects it again; an
   application's variable face's named instance comes from its `fvar`. Outlines are `GetGlyphRunOutline` into a geometry
   sink written in C# (`GeometrySink`), with the face's simulations.
 - **`Fuju.Testing`'s text system** outlines each glyph as the box it fills, so tests of strokes and outlines see exact
