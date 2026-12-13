@@ -2,11 +2,10 @@
 
 A component that holds something of the system's (a camera, a microphone, a location, a sensor, a media session, a
 connection that feeds only what is shown) needs the same few things on every system: to know when the user can no
-longer see it, so that it lets go; to know when memory is short; and to ask the user for access and hear the answer.
+longer see it, so that it lets go; to know when memory is short; to ask the user for access and hear the answer; and
+to declare what the application must state to the system for it.
 This file describes what the core provides for each, how each system's own model maps onto it, and what a platform
-implements. What the application must declare to the system for a component (a usage description in Apple's
-Info.plist, an entitlement, a Flatpak permission) the application still declares itself; Android merges a component's
-`[assembly: UsesPermission]` into the application's manifest, by package or by project reference.
+implements, and how a component declares at build time what each system must be told for it.
 
 ## The application's lifecycle
 
@@ -134,3 +133,42 @@ settings shows.
 `SetPermission` sets a status (announced, or left for the return to `Active` to find), `AnswerPermissionRequests`
 answers every request from then on, and `PendingPermissionRequests` with `AnswerPermissionRequest` hold a request open
 and answer it from any thread. `PermissionRequests` and `OpenedPermissionSettings` record what was asked.
+
+## Declarations
+
+### The mechanism
+
+A component says what the systems must be told for it once, with attributes on its assembly (`Fuju.Platform`):
+`AppleUsageDescription`, `MacEntitlement`, `iOSEntitlement`, `AppleFramework` and `FlatpakPermission`. The core's
+build file (`src/Fuju/build/Fuju.Declarations.targets`, imported by `Fuju.targets`) runs after
+`ResolveAssemblyReferences` in every executable that is not a test project, reads the attributes of each referenced
+assembly that is not the framework's, and makes `FujuDeclaration` items (the value, its `Kind` and the declaring
+assembly as `Source`). The platforms' build files write them where each system reads them.
+
+Reading the assemblies rather than items of a component's build file is what makes a project reference work the same
+as a package reference: a package's `buildTransitive` file is imported, a referenced project's is not, but both put
+their assembly in `ReferencePath`. The task is an inline one (`RoslynCodeTaskFactory`), which compiles against
+netstandard, so it reaches `System.Reflection.MetadataLoadContext`, which ships beside MSBuild, through reflection and
+uses only `Assembly` and `CustomAttributeData` directly. Its result is kept in `obj/` and read again only when a
+reference changes, so a warm build does not compile the task.
+
+### Each system
+
+| Declaration | Where it goes |
+| --- | --- |
+| `AppleUsageDescription` | macOS: the bundle's Info.plist (`FujuPackage`); iOS: a partial app manifest. The text is the application's `FujuUsageDescription` item; a declared key with no text, by an item or in the application's own plist, stops the build, since the system ends the process when the component asks |
+| `MacEntitlement` | merged into `FujuCodesignEntitlements` for `codesign`, the application's value winning: the hardened runtime a packaged application is signed with refuses the camera, the microphone and the location without them |
+| `iOSEntitlement` | `CustomEntitlements`, unless the application sets it |
+| `AppleFramework` | `DirectPInvoke` of the framework and `-framework` for a macOS or iOS runtime identifier |
+| `FlatpakPermission` | the Flatpak manifest's `finish-args`; `Fuju.Linux` itself declares `--system-talk-name=org.freedesktop.login1` for the computer's sleep |
+
+Android needs none of them: its workload merges a library's `[assembly: UsesPermission]` and `[UsesFeature]` into the
+application's manifest, by package and by project reference. Windows asks desktop applications to declare nothing, and
+the web nothing.
+
+### What it does not carry
+
+A component's build steps, native code built for the application's target (a WebAssembly archive, a JavaScript
+library linked into the runtime), are not declarations: they stay in the component's `buildTransitive` file, which an
+application referencing the component by project imports itself. `Fuju.Packaging.Tests` guards the mechanism with a
+stand-in component referenced once by project and once by package.

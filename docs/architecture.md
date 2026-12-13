@@ -84,6 +84,7 @@ Graphics backends: Metal on macOS and iOS and Direct3D 11 on Windows, both hand-
 | Constraints the contracts must not deepen (what the web and the mobile platforms need of the contracts) | [architecture/platforms.md](architecture/platforms.md#constraints-the-contracts-must-not-deepen) |
 | The application's lifecycle (the model, its timing, what the core does with it, each system's mapping, testing) | [architecture/system-resources.md](architecture/system-resources.md#the-applications-lifecycle) |
 | Permissions (who answers, each system's channel, testing) | [architecture/system-resources.md](architecture/system-resources.md#permissions) |
+| A component's declarations (usage descriptions, entitlements, frameworks, Flatpak permissions, read from the referenced assemblies) | [architecture/system-resources.md](architecture/system-resources.md#declarations) |
 | Apple platform bindings | [architecture/platforms.md](architecture/platforms.md#apple-platform-bindings) |
 | Windows platform bindings | [architecture/platforms.md](architecture/platforms.md#windows-platform-bindings) |
 | Linux platform bindings (and its tests) | [architecture/platforms.md](architecture/platforms.md#linux-platform-bindings) |

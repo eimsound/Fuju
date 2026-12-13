@@ -38,15 +38,17 @@ example; a test fails when a page and its source differ.
     clipboard, opening links, settings, the system menu bar, tray icons and system notifications.
 14. [Images and icons](images-and-icons.md): bitmaps, SVG, vector paths and the Fluent icon set.
 15. [Accessibility](accessibility.md): what screen readers see and how to describe your own controls.
+16. [The camera, the location and other things of the system's](system-resources.md): asking the user for a
+    permission, letting go while the window cannot be seen, and what a component declares for each system.
 
 ## Shipping
 
-16. [Testing](testing.md): `Fuju.Testing`, mounting components without a window, acting by test identifier and
+17. [Testing](testing.md): `Fuju.Testing`, mounting components without a window, acting by test identifier and
     intent, expectations, audits, time and pixels.
-17. [Publishing and size](publishing.md): Native AOT, packaging per system, release optimisation, what each
+18. [Publishing and size](publishing.md): Native AOT, packaging per system, release optimisation, what each
     feature costs and how to keep an application small.
-18. [Hot Reload](hot-reload.md): what survives an edit and what does not.
-19. [Troubleshooting](troubleshooting.md): every diagnostic the analyzers report, and the size traps.
+19. [Hot Reload](hot-reload.md): what survives an edit and what does not.
+20. [Troubleshooting](troubleshooting.md): every diagnostic the analyzers report, and the size traps.
 
 ## API reference
 
