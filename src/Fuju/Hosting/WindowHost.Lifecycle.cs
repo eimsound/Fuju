@@ -33,7 +33,10 @@ public sealed partial class WindowHost
     internal static bool StartsOnScreen(IPlatformWindow window, bool hidden) =>
         !hidden && window.State != WindowState.Minimized && !window.IsOccluded;
 
-    /// <summary>The window opened: it takes part in the application's lifecycle on its platform.</summary>
+    /// <summary>
+    /// The window opened: it takes part in the application's lifecycle on its platform. A popup does not: it counts
+    /// through its owner, which keeps the focus while it is open.
+    /// </summary>
     private void StartLifecycle(IPlatformWindow window)
     {
         _occluded = window.IsOccluded;

@@ -34,13 +34,17 @@ public sealed class LifecycleTests
         {
             Effect.Start(() => states.Add(AppLifecycle.State));
             Effect.Start(() => seen.Add(AppWindow.Current.IsOnScreen));
-            return Stack().Width(10).Height(10);
-        });
+            return Column(
+                Stack().Width(10).Height(10),
+                ShowPopup(() => true, () => Stack().Width(10).Height(10), new PopupOptions { LightDismiss = false }));
+        }, new Size(100, 100));
         CollectionAssert.AreEqual(new[] { AppState.Active }, states);
         CollectionAssert.AreEqual(new[] { true }, seen);
         Assert.IsTrue(ui.Platform.ObservesSuspension, "reading the state follows the platform's suspension");
+        Assert.HasCount(1, ui.Window.Popups);
 
         // Going out of sight is reported before the platform's notice returns: the system may stop the application next.
+        // The popup, which never has the focus and which the platform does not report occluded, counts through its owner.
         ui.Window.SetOccluded(true);
         Assert.AreEqual(AppState.Background, states[^1]);
         Assert.IsFalse(seen[^1]);
