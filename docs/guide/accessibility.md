@@ -94,8 +94,12 @@ AccessKit's adapters for macOS, Windows and Linux leave some of this out, so a s
   state (VoiceOver finds the selection in a list box, not in a grid).
 - On Windows every grid cell offers selection to Narrator, even in a table that selects nothing.
 - No adapter passes on a state description (a switch's "On" and "Off" text), custom actions, or the "show context
-  menu" action: a context menu is opened with the menu key or `Shift`+`F10`. The web page's mirror does not offer
-  custom actions or the "show context menu" action either.
+  menu" action: a context menu is opened with the menu key or `Shift`+`F10`. The web page's mirror offers custom
+  actions, as a button each, but not "show context menu".
+- Most relations (owns, details, error message, flows to), the current item, a column's sort direction and a table's
+  counts and positions reach the web page's mirror and tests; of AccessKit's adapters only Windows passes on the
+  current item and sorting. [The semantic model](../architecture/accessibility.md#what-reaches-each-system) has the
+  table.
 
 The tree is built only when an assistive technology first asks for it (or a test reads it); until then it costs a null
 check per change. On the web it is built when the window opens, as the page's mirror needs it. Once built, it follows the same invalidation as layout and painting, and only changed elements are
@@ -202,7 +206,10 @@ The icon inside is not read; the button's name is "Play" or "Pause", following t
 | `.Heading(level)` | a heading from 1 to 6; screen reader users jump between headings. |
 | `.AccessibilityHidden()` | hides the node and everything in it: for decoration, or for content that is said another way. It is still drawn and still reacts. |
 | `.LiveRegion()` | changes of the node's text are read even while the user is elsewhere (a status line, a count of results). `LiveRegion.Assertive` interrupts; keep it for what is urgent. |
-| `.Controls(node)`, `.Owns(node)`, `.PopupFor(node)` | relations: a tab controls its panel, a menu button owns its menu. |
+| `.Controls(node)`, `.Owns(node)`, `.PopupFor(node)` | relations: a tab controls its panel, a menu button owns its menu. `.Controls`, `.Owns`, `.LabelledBy` and `.DescribedBy` take several nodes, in order. |
+| `.Details(node)`, `.ErrorMessage(node)`, `.FlowsTo(node)` | where more about the node is, the message that says why its value is invalid (read while it is), and what to read next when that is not what follows in the tree. |
+| `.AccessibleCurrent(current)` | the item a set of links or tabs is at: the page, step, location, date or time (`SemanticCurrent`), as a breadcrumb's last link is the current page. |
+| `.Role(SemanticRole.Navigation)` and the other landmarks | a part of the window a screen reader jumps to: `Banner`, `Main`, `Navigation`, `Complementary`, `ContentInfo`, `Search`, `Form`, `Region`. Two landmarks of one kind need different names. |
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Accessibility/Describing.cs#label -->
 ```csharp
@@ -352,6 +359,27 @@ An icon inside a button is read as the button's name, so name the button, not th
 ("Dismiss", "Arrow Left") describe the drawing, not what it means where you use it, so Fuju does not use them as
 names.
 
+### Things a control draws itself
+
+A control that draws many things on one canvas, or text of its own, describes each of them so that a screen reader
+can reach it. It does not need a node for each.
+
+- **Items.** A chart's points, a map's markers or a diagram's shapes are items: an object deriving from
+  `SemanticItems`, attached with `.SemanticItems(items)`. It lists the items by keys of its choosing, describes each
+  with the same `SemanticsBuilder` a node uses, says where each is in the control's coordinates, and carries out
+  actions on them. `FocusedItem` names the item the arrow keys are on. Items follow the control through scrolling and
+  transforms, and a control with thousands of things lists those near the view, or groups the rest (a thousand points
+  as ten ranges).
+- **Text.** An editor, a terminal or a document viewer that lays out and draws its own text exposes it with a
+  `SemanticText`, attached with `.SemanticText(text)` or returned from a node type's `SemanticText`. It gives the
+  text as a `TextSource`, where each line is, and where each character is across its line. Fuju finds the characters
+  and words, sends the lines, and keeps the caret's line exposed. A large document exposes the lines near its view
+  (`ExposedParagraphs`), and calls `Invalidate` when it scrolls or edits without a layout. Give the node the role
+  `MultilineTextInput` for an editor, or `Document` for text to read.
+
+Both cost nothing while no assistive technology is attached. [The semantic model](../architecture/accessibility.md)
+says what each system makes of them.
+
 ## Test identifiers are automation identifiers
 
 `.TestId(id)` identifies a node for `Fuju.Testing` (`ui.FindByTestId("send")`). The same identifier is given to the
@@ -382,7 +410,9 @@ snapshot of `AccessibleElement`s (role, name, value, states, actions, bounds, ch
 `ui.FindAccessible(role, name)` finds the one element with a role and name; `ui.AccessibleElementOf(node)` finds a
 node's element, or for a control that is no element itself the element of its stand-in;
 `ui.PerformAccessibilityAction(element, action)` asks an element to act, as a screen reader would, and runs until
-idle. Tests of an application's behaviour read the same tree through expectations
+idle; `ui.PerformAccessibilityAction(element, "Delete")` performs a custom action by its name. `element.Related(relation)`
+gives the targets of any relation, `CustomActions`, `Current` and `Sort` the rest, and a control's items and text lines
+are elements like any other. Tests of an application's behaviour read the same tree through expectations
 (`ui.Expect("notifications").IsChecked()`, `ui.Audit()`), which work alike for every control; see
 [Testing](testing.md#expectations). The tree itself is for what only it shows: relations, actions, positions in a set.
 
