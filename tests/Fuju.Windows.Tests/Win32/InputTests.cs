@@ -539,6 +539,77 @@ public sealed unsafe class InputTests
         Assert.AreEqual(0, events.Scrolls[3].DeltaY);
     }
 
+    [TestMethod]
+    public void APrecisionTouchpadsGesturesComeWithTheirPhasesTheirMomentumAndTheirPinch()
+    {
+        // A touchpad's contacts cannot be made here; DirectManipulation is set up for real, and what it would report of
+        // them is given to the window as its handler gives it.
+        const int Running = DirectManipulation.StatusRunning, Inertia = DirectManipulation.StatusInertia, Ready = DirectManipulation.StatusReady;
+        float scale = 0;
+        bool attached = false;
+        InputRecorder events = WithWindow((window, _, _) =>
+        {
+            scale = window.Scale;
+            attached = window.EnsureTouchpad();
+
+            // Two fingers pan and lift at speed: the pan, then its inertia.
+            window.HandleTouchpadStatus(Running, Ready);
+            window.HandleTouchpadContent(1, 0, -10);
+            window.HandleTouchpadContent(1, 4, -30);
+            window.HandleTouchpadStatus(Inertia, Running);
+            window.HandleTouchpadContent(1, 4, -40);
+            window.HandleTouchpadStatus(Ready, Inertia);
+
+            // The transform is set back for the next sequence, which says nothing.
+            window.HandleTouchpadStatus(Running, Ready);
+            window.HandleTouchpadContent(1, 0, 0);
+            window.HandleTouchpadStatus(Ready, Running);
+
+            // A pinch that begins as a pan.
+            window.HandleTouchpadStatus(Running, Ready);
+            window.HandleTouchpadContent(1, 2, 0);
+            window.HandleTouchpadContent(1.25f, 20, 20);
+            window.HandleTouchpadContent(1.5f, 40, 40);
+            window.HandleTouchpadStatus(Inertia, Running);
+            window.HandleTouchpadStatus(Ready, Inertia);
+
+            // A mouse's wheel goes on as it did.
+            POINT screen = ToScreen(window.NativeWindow, 30, 20);
+            Send(window, WM_MOUSEWHEEL, 120 << 16, Position(screen.X, screen.Y));
+        });
+
+        Assert.IsTrue(attached, "DirectManipulation takes the window");
+        (ScrollPhase Phase, bool Momentum, float X, float Y)[] expected =
+        [
+            (ScrollPhase.Began, false, 0, 10), // The content moves up: the view scrolls towards the end.
+            (ScrollPhase.Changed, false, -4, 20),
+            (ScrollPhase.Ended, false, 0, 0),
+            (ScrollPhase.Began, true, 0, 0),
+            (ScrollPhase.Changed, true, 0, 10),
+            (ScrollPhase.Ended, true, 0, 0),
+            (ScrollPhase.Began, false, -2, 0),
+            (ScrollPhase.Ended, false, 0, 0),
+        ];
+        Assert.HasCount(expected.Length + 1, events.Scrolls);
+        for (int i = 0; i < expected.Length; i++)
+        {
+            ScrollEvent scroll = events.Scrolls[i];
+            Assert.AreEqual((expected[i].Phase, expected[i].Momentum), (scroll.Phase, scroll.IsMomentum), "event " + i);
+            Assert.AreEqual(expected[i].X, scroll.DeltaX * scale, 0.001, "event " + i);
+            Assert.AreEqual(expected[i].Y, scroll.DeltaY * scale, 0.001, "event " + i);
+        }
+
+        Assert.AreEqual(ScrollPhase.None, events.Scrolls[^1].Phase);
+        Assert.IsTrue(events.Scrolls[0].IsPrecise);
+        CollectionAssert.AreEqual(new (PinchPhase, float)[]
+        {
+            (PinchPhase.Started, 1),
+            (PinchPhase.Changed, 1.25f),
+            (PinchPhase.Changed, 1.5f),
+            (PinchPhase.Ended, 1.5f),
+        }, events.Pinches.ConvertAll(e => (e.Phase, e.Scale)).ToArray());
+    }
+
     // ---- Pointer ----
 
     [TestMethod]

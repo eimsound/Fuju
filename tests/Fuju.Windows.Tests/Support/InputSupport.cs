@@ -11,6 +11,7 @@ internal sealed class InputRecorder : IWindowEvents
     public readonly List<string> Text = [];
     public readonly List<ScrollEvent> Scrolls = [];
     public readonly List<PointerEvent> Pointers = [];
+    public readonly List<PinchEvent> Pinches = [];
 
     /// <summary>Everything in order: keys, text and composition callbacks, the input method's edits, focus changes.</summary>
     public readonly List<string> Log = [];
@@ -27,6 +28,8 @@ internal sealed class InputRecorder : IWindowEvents
     }
 
     public void OnPointer(in PointerEvent pointerEvent) => Pointers.Add(pointerEvent);
+
+    public void OnPinch(in PinchEvent pinchEvent) => Pinches.Add(pinchEvent);
 
     public void OnCloseRequested() => CloseRequests++;
 

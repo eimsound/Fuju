@@ -70,8 +70,10 @@ namespace Fuju.Windows.Win32;
 /// pixels per line, the figure Chromium uses on Windows, so that the default three lines give 100 pixels a
 /// notch. A delta that is not a whole number of notches (a high-resolution or free-spinning wheel) or that
 /// comes from a precision touchpad (<c>GetCurrentInputMessageSource</c>) is reported as precise. Windows
-/// reports no gesture phases or momentum with wheel messages, so every event has
-/// <see cref="ScrollPhase.None"/>; a precision touchpad's own momentum arrives as further wheel messages.
+/// reports no gesture phases or momentum with wheel messages, so these events have
+/// <see cref="ScrollPhase.None"/>. A precision touchpad's gestures come with their phases, their momentum and their
+/// pinch through DirectManipulation instead, from its second gesture over the window on
+/// (<c>Win32Window.Touchpad.cs</c>); where that cannot be set up, they stay wheel messages, the momentum among them.
 /// </para>
 /// <para>
 /// <b>Focus</b> is the window having the keyboard focus (<c>WM_SETFOCUS</c>, <c>WM_KILLFOCUS</c>).
@@ -777,6 +779,8 @@ internal sealed unsafe partial class Win32Window
 
         INPUT_MESSAGE_SOURCE source;
         bool touchpad = User32.GetCurrentInputMessageSource(&source) != 0 && source.DeviceType == User32.IMDT_TOUCHPAD;
+        if (touchpad)
+            EnsureTouchpad(); // From its next contact on, the touchpad's gestures come with their phases (Win32Window.Touchpad.cs).
         float notches = delta / (float)User32.WHEEL_DELTA;
         float dx = 0, dy = 0;
         if (message == User32.WM_MOUSEWHEEL)
