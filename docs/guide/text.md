@@ -336,6 +336,38 @@ public sealed class ShapedTitle(string text, string family, string style) : Node
   keeps the name, which chooses the family's face of exactly that name, or a variable font's named instance, before
   the words do.
 
+### Text along a path
+
+`TextLayout.AppendOutlineAlongPath(target, measure, startOffset)` lays the first line of a layout along a path, each
+glyph turned to the direction the path runs where the glyph's middle falls, as SVG's `textPath` does. A `PathMeasure`
+measures the path (its first contour) by length and is reused from frame to frame:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/Shapes.cs#along -->
+```csharp
+public sealed class TextOnAnArc
+{
+    private readonly PathBuilder _arc = new();
+    private readonly PathMeasure _measure = new();
+    private readonly PathBuilder _shape = new();
+
+    /// <summary>Lays a laid out line along an arc and fills it; glyphs past the arc's end are left out.</summary>
+    public void Paint(PaintContext context, TextLayout layout, float progress)
+    {
+        _arc.Clear();
+        _arc.AddArc(new Point(150, 150), 100, 180, 180);
+        _measure.Reset(_arc);
+        _shape.Clear();
+        layout.AppendOutlineAlongPath(_shape, _measure, progress * _measure.Length);
+        context.FillPath(_shape, default, 1, Color.Rgb(30, 90, 200));
+    }
+}
+```
+<!-- endsnippet -->
+
+A glyph stays straight, so a tight curve spreads the far sides of the letters; a glyph past either end of the path is
+left out, and only the first line is laid out, from its start. The measure also answers
+`TryGetPosition(distance, out position, out tangent)` for a marker or a label that moves along the path.
+
 ## Wrapping, line breaks and truncation
 
 By default a text node does not wrap. A line wider than the space it is given overflows that space, as a WinUI

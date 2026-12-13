@@ -88,6 +88,65 @@ public sealed partial class TextLayout
     }
 
     /// <summary>
+    /// Appends the outline of the layout's first line to a path, laid along another path: text on a curve, a circle, a
+    /// wave. Fill or stroke the result with a colour or a brush as any path.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Each glyph stands on the path as SVG's <c>textPath</c> sets it: it is placed by the point of the path at the
+    /// distance of its advance's middle from the start of the line (plus <paramref name="startOffset"/>), turned to the
+    /// direction the path runs there, with its baseline on the path and its own vertical offset (a superscript's) kept
+    /// perpendicular to it. A glyph is straight, not bent: a tight curve spreads the letters' far sides. A glyph whose
+    /// middle falls off the path's ends is left out. Only the first line is laid along the path, from its start: a line
+    /// break, a second line and the alignment are ignored.
+    /// </para>
+    /// <para>
+    /// Glyph outlines come from <see cref="ITextSystem.AppendGlyphOutline"/>, as for <see cref="AppendOutline"/>, so
+    /// the text system must be one that gives outlines; the path is measured as <see cref="PathMeasure"/> does, by its
+    /// first contour.
+    /// </para>
+    /// </remarks>
+    /// <param name="target">The path the outlines are appended to.</param>
+    /// <param name="path">The measured path the text runs along.</param>
+    /// <param name="startOffset">The distance along the path where the line starts; negative starts the text before it.</param>
+    /// <returns>Whether every glyph that was placed had an outline: <see langword="false"/> when some were left out.</returns>
+    /// <exception cref="InvalidOperationException">The text has not been laid out.</exception>
+    public bool AppendOutlineAlongPath(PathBuilder target, PathMeasure path, float startOffset = 0)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(path);
+        ITextSystem text = _textSystem ?? throw new InvalidOperationException("The text has not been laid out.");
+        if (ParagraphCount == 0)
+            return true;
+        ParagraphLayout paragraph = Paragraph(0);
+        if (paragraph.LineCount == 0)
+            return true;
+        bool all = true;
+        ReadOnlySpan<VisualRun> runs = paragraph.RunsOf(paragraph.LineAt(0));
+        for (int r = 0; r < runs.Length; r++)
+        {
+            ref readonly VisualRun run = ref runs[r];
+            if (run.IsTab || run.IsObject)
+                continue;
+            ReadOnlySpan<ShapedGlyph> glyphs = paragraph.GlyphsOf(run);
+            for (int g = 0; g < glyphs.Length; g++)
+            {
+                ref readonly ShapedGlyph glyph = ref glyphs[g];
+                float advance = (g + 1 < glyphs.Length ? glyphs[g + 1].X : run.Width) - glyph.X;
+                if (!path.TryGetPosition(startOffset + run.X + glyph.X + (advance / 2), out Point at, out Vector2 along))
+                    continue;
+                // The glyph's own axes, turned to the path: x along it, y to its right (down, for a path running right).
+                var turn = new Matrix3x2(along.X, along.Y, -along.Y, along.X,
+                    at.X - (along.X * advance / 2) - (along.Y * glyph.Y),
+                    at.Y - (along.Y * advance / 2) + (along.X * glyph.Y));
+                all &= text.AppendGlyphOutline(glyph.Font, glyph.Glyph, run.Size, target, turn);
+            }
+        }
+
+        return all;
+    }
+
+    /// <summary>
     /// Fills a selection's highlight: the rectangles of <see cref="GetRangeRects"/>, and a sliver past the end of each
     /// paragraph whose separator the range takes. Paint it before the text.
     /// </summary>

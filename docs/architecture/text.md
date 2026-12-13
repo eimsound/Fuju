@@ -325,6 +325,10 @@ The conclusions:
   layout where `Paint` draws it; a glyph-by-glyph consumer walks the public lines, runs and glyphs and gives each glyph
   a transform of its own, which is how a tracking per character or an animated glyph is drawn (the guide's
   `ShapedTitle`).
+- **Text along a path is per-glyph transforms too.** `TextLayout.AppendOutlineAlongPath` places each glyph of the first
+  line by the point of a `PathMeasure` (the path flattened to 1/16 px, with running lengths) at its advance's middle,
+  turned to the path's tangent there, and appends it through `AppendGlyphOutline`; the result is an ordinary path, so
+  every renderer and sink draws it.
 - **Kerning, alignment and tracking need nothing new.** Kerning is the `kern` feature, alignment the layout's, and a
   uniform tracking is letter spacing (a Lottie tracking of `tr` is `tr / 1000` em); a tracking per character is a
   per-glyph offset in the consumer's own transform.

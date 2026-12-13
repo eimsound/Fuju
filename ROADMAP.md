@@ -41,7 +41,7 @@ to come, each on every renderer (Metal, Direct3D 11, wgpu, WebGPU, WebGL 2, the 
   - **Recordings.** A recording of paint calls drawn again under any transform without going back through the CPU,
     for content whose shapes stay while their transforms animate (an animation's layers, a map).
 - **Text under transforms**: glyphs rasterised at the angle and scale they are drawn at instead of upright and
-  resampled; text along a path.
+  resampled.
 
 ## Localisation
 

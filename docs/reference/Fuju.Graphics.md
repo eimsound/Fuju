@@ -55,6 +55,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`PathCoverageDraw`](#pathcoveragedraw) | One draw of a coverage pass (see `Graphics.PathCoverageLayout`): a piece of a path, its triangles filled into the stencil inside `PathCoverageDraw.Scissor` of layer `PathCoverageDraw.Layer` and then covered with `PathCoverageDraw.Alpha` where the stencil is not zero. |
 | [`PathCoverageLayout`](#pathcoveragelayout) | What a renderer needs to draw a scene's paths (see `Graphics.PathFill`) into textures of its own before the scene: a rectangle of those textures for every path that can be seen, the path's triangles mapped there, and the draws that fill them. Shared by every renderer, so that they all place, map and paint paths alike. |
 | [`PathFill`](#pathfill) | A path: triangles drawn with four samples per pixel, filled with one colour or painted shape by shape. All coordinates are in device pixels. |
+| [`PathMeasure`](#pathmeasure) | Measures a path by its length: where the point a distance along it falls, and which way the path runs there. It is what lays text, dashes or a moving marker along a curve. |
 | [`PathOutlines`](#pathoutlines) | Strokes with round ends built as filled outlines, for shapes that must not need the stroker (`Graphics.PathStroker`, about 10 KB): the glyphs, and the controls that animate them or draw arcs. Every contour runs clockwise (with y down), as a circle from `PathBuilder.AddCircle` does, so that pieces that overlap add up under the non-zero rule. |
 | [`PathPaint`](#pathpaint) | One paint of a piece of a colour path (see `Graphics.PathFill`): drawn where the piece fills a sample, blended over what the paints and pieces before it drew there, except a shadow, which is drawn wherever it falls. |
 | [`PathPaintKind`](#pathpaintkind) | What a paint of a `Graphics.PathPiece` draws where the piece fills (see `Graphics.PathPaint`). |
@@ -1436,6 +1437,27 @@ A path: triangles drawn with four samples per pixel, filled with one colour or p
 - `uint PieceCount`: The number of pieces. Assigned by the scene.
 - `uint PieceStart`: The index of the first piece in `Scene.PathPieces`. Assigned by the scene.
 - `uint VertexStart`: The index of the first point in `Scene.PathVertices`. Assigned by the scene.
+
+
+## PathMeasure
+
+`sealed class PathMeasure`
+
+Measures a path by its length: where the point a distance along it falls, and which way the path runs there. It is what lays text, dashes or a moving marker along a curve.
+
+**Constructors**
+
+- `PathMeasure()`
+
+**Properties**
+
+- `float Length { get; }`: The length of the path's first contour, in path units; 0 when it has none.
+
+**Methods**
+
+- `bool TryGetPosition(float distance, out Point position, out Vector2 tangent, bool extend = false)`: Finds the point a distance along the path and the direction the path runs there.
+- `void Reset(PathBuilder path)`: Measures what a builder holds now.
+- `void Reset(VectorPath path, float scale = 1f)`: Measures a path.
 
 
 ## PathOutlines
