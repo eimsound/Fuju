@@ -183,7 +183,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`StretchDirection`](#stretchdirection) | Which way a `Fuju.ViewboxNode` may scale its child relative to its natural size. |
 | [`SystemMenuBar`](#systemmenubar) | The application's menus in the system's menu bar: on macOS, the menu bar at the top of the screen. |
 | [`SystemNotification`](#systemnotification) | A notification shown by the system: in Notification Centre on macOS, as a toast in the notification centre on Windows, by the desktop's notification service on Linux, in the notification centre on iOS and the notification shade on Android. It has a title, a text, and an action that runs when the user activates it. |
-| [`SystemPermission`](#systempermission) | A permission the user gives the application to reach something of theirs through the system: a camera, a microphone, the location, notifications. A component creates one per kind, keeps it for the application's run, and reads `SystemPermission.Status` (tracked) before it uses what the permission covers. |
+| [`SystemPermission`](#systempermission) | A permission the user gives the application to reach something of theirs through the system: a camera, a microphone, the location, notifications. Those four are `SystemPermission.Camera`, `SystemPermission.Microphone`, `SystemPermission.Location` and `SystemPermission.Notifications`, which every system answers for; a component creates one for any other kind, with its own `Fuju.PermissionSource`, and keeps it for the application's run. Code reads `SystemPermission.Status` (tracked) before it uses what the permission covers. |
 | [`TableViewColumn<T>`](#tableviewcolumnt) | A column of a table; see `UI.TableViewColumn`. |
 | [`TableViewColumnHeaderSemantics`](#tableviewcolumnheadersemantics) | What a table's header cell is: a column header (UI Automation HeaderItem, ARIA `columnheader`) with Invoke when the column sorts, and its sort state (`aria-sort`). |
 | [`TableViewColumnMenuEventArgs`](#tableviewcolumnmenueventargs) | What a request for a column's menu carries; see `.OnColumnMenu(…)`. |
@@ -3018,6 +3018,7 @@ A component's own code for a permission on the system it runs on, where the syst
 **Methods**
 
 - `abstract PermissionStatus Query()`: The status as the system has it now. Called on the UI thread; cheap.
+- `protected void NotifyChanged()`: Tells the permissions this source answers for that the system's status has changed, or that an answer `PermissionSource.Query` was waiting for has arrived: each reads `PermissionSource.Query` again. Call on the UI thread.
 - `virtual Task<PermissionStatus> RequestAsync()`: Asks the user where the system asks; completes, on any thread, with the status after the answer. The default asks nothing and answers `PermissionSource.Query`.
 
 
@@ -4296,7 +4297,7 @@ None that is public or protected.
 
 `sealed class SystemPermission : Observable`
 
-A permission the user gives the application to reach something of theirs through the system: a camera, a microphone, the location, notifications. A component creates one per kind, keeps it for the application's run, and reads `SystemPermission.Status` (tracked) before it uses what the permission covers.
+A permission the user gives the application to reach something of theirs through the system: a camera, a microphone, the location, notifications. Those four are `SystemPermission.Camera`, `SystemPermission.Microphone`, `SystemPermission.Location` and `SystemPermission.Notifications`, which every system answers for; a component creates one for any other kind, with its own `Fuju.PermissionSource`, and keeps it for the application's run. Code reads `SystemPermission.Status` (tracked) before it uses what the permission covers.
 
 **Constructors**
 
@@ -4309,6 +4310,10 @@ A permission the user gives the application to reach something of theirs through
 - `PermissionStatus Status { get; }`: Where the permission stands now. Tracked; read on the UI thread. The first read asks the system, and the status follows the system from then on (see the remarks of `Fuju.SystemPermission`).
 - `bool CanOpenSettings { get; }`: Whether `SystemPermission.OpenSettingsAsync` can show the system's settings for the permission: on Android, iOS and Windows (for a `SystemPermission.WindowsCapability`) the platform's page, elsewhere the `PermissionSource.SettingsUri` of the source, where it has one.
 - `bool IsGranted { get; }`: Whether the user has given the permission (`SystemPermission.Status` is `PermissionStatus.Granted`). Tracked.
+- `static SystemPermission Camera { get; }`: The permission to use a camera, answered by the system the application runs on: AVFoundation's authorisation on macOS and iOS, the runtime permission `android.permission.CAMERA`, the privacy setting of Windows (which asks a desktop application nothing), the camera portal in a Linux sandbox (outside one the desktop asks nothing), and the browser's question for `getUserMedia`. Named `"camera"`.
+- `static SystemPermission Location { get; }`: The permission to read the device's location while the application is in use, answered by the system the application runs on: CoreLocation's authorisation on macOS and iOS, the runtime permissions `ACCESS_FINE_LOCATION` and `ACCESS_COARSE_LOCATION` on Android (granted when the user gives either), the privacy setting of Windows, the location portal on Linux, and the browser's question for the Geolocation API. Named `"location"`.
+- `static SystemPermission Microphone { get; }`: The permission to record sound, answered by the system the application runs on: AVFoundation's authorisation on macOS and iOS, the runtime permission `android.permission.RECORD_AUDIO`, the privacy setting of Windows, and the browser's question for `getUserMedia`. A Linux desktop asks nothing. Named `"microphone"`.
+- `static SystemPermission Notifications { get; }`: The permission to show the user notifications (`Fuju.SystemNotification`), answered by the system the application runs on: the notification centre's authorisation on macOS and iOS, the runtime permission `android.permission.POST_NOTIFICATIONS` on Android, the notification setting of Windows for the application (which asks nothing), and the browser's question for the Notifications API. A Linux desktop asks nothing. Named `"notifications"`.
 - `string Name { get; }`: The permission's name, the same on every system.
 - `string? WebPermission { get; init; }`: The name the web's Permissions API knows it by (`"camera"`, `"microphone"`, `"geolocation"`), or `null`. A browser that does not know the name reports `PermissionStatus.NotDetermined`.
 - `string? WindowsCapability { get; init; }`: The Windows capability whose privacy setting covers it (`"webcam"`, `"microphone"`, `"location"`), or `null`: Windows then asks nothing.

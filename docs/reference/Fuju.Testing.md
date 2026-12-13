@@ -661,6 +661,7 @@ How a `Testing.UITest` or `Testing.TestPlatform` sets up its platform and window
 
 **Properties**
 
+- `Dictionary<string, PermissionSource>? PermissionSources { get; init; }`: The platform's own sources for the permissions Fuju knows (`SystemPermission.Camera` and the others), by name: `"camera"`, `"microphone"`, `"location"`, `"notifications"`. When set, the platform is a system without a channel that answers by name, as macOS, iOS and Linux are: a component's `SystemPermission.Source` answers, then the source given here for the kind, and with neither the permission is granted. For a test of a source, or of what follows one; `null` by default: the test platform answers for every permission by its name.
 - `Dictionary<string, string>? Settings { get; init; }`: The application's settings the platform starts with, as stored text by key (see `TestPlatform.Settings`); none by default.
 - `Func<IRenderer>? CreateRenderer { get; init; }`: Creates the renderer that draws captures, once per window; by default a `Testing.SoftwareRenderer`, which works on any machine. Pass a platform's offscreen renderer (`MetalRenderer.CreateOffscreen`, `D3D11Renderer.CreateOffscreen`) to capture what that GPU renderer draws.
 - `IImageDecoder? ImageDecoder { get; init; }`: The image decoder the platform offers (`IPlatform.ImageDecoder`): none by default, so images load only through decoders the code under test brings. Pass a platform's to decode real files.
@@ -683,7 +684,7 @@ How a `Testing.UITest` or `Testing.TestPlatform` sets up its platform and window
 
 ## TestPlatform
 
-`sealed class TestPlatform : IPlatform, IPlatformUriLauncher, IDisposable, IPlatformOpenRequests, IPlatformPermissions, IPlatformSettingsStore`
+`sealed class TestPlatform : IPlatform, IPlatformUriLauncher, IDisposable, IPlatformOpenRequests, IPlatformPermissions, IPlatformPermissionSources, IPlatformSettingsStore`
 
 A platform without an operating system: windows are `Testing.TestWindow`s that a test drives, posted work waits in a queue until the test runs it, and the clipboard and the system appearance are values the test sets.
 
@@ -720,6 +721,7 @@ A platform without an operating system: windows are `Testing.TestWindow`s that a
 - `bool ObservesQuitRequests { get; }`: Whether the core is routing the system's quit requests to the application (a window that asks before closing is open).
 - `bool ObservesReopenRequests { get; }`: Whether the core is routing the system's requests to show the application to its hidden windows (a window has been hidden).
 - `bool ObservesSuspension { get; }`: Whether the core follows the system's suspension (code has read `AppLifecycle.State`).
+- `bool ObservesTermination { get; }`: Whether the core listens for the system ending the application (while an application runs).
 - `bool OpensContextMenuOnRelease { get; set; }`: (Inherited documentation.)
 - `bool QuitRequested { get; }`: Whether `TestPlatform.Quit` has been called.
 - `bool RunsWithoutWindows { get; }`: (Inherited documentation.)
@@ -752,6 +754,7 @@ A platform without an operating system: windows are `Testing.TestWindow`s that a
 - `void ObserveQuitRequests(Action? requested)`: (Inherited documentation.)
 - `void ObserveReopenRequests(Func<bool>? requested)`: (Inherited documentation.)
 - `void ObserveSuspension(Action<bool>? changed)`: (Inherited documentation.)
+- `void ObserveTermination(Action? terminating)`: (Inherited documentation.)
 - `void Post(Action action)`: (Inherited documentation.)
 - `void Quit()`: (Inherited documentation.)
 - `void RequestOpenFromSystem(params StorageItem[] items)`: Asks the application to open files as the system does (a double-click in the file manager, a file dropped on the Dock icon): delivered to `App.OnOpenFiles` at once while the application runs, or held, as a platform holds the files it was started with, until it has started. Call it before `App.Run` for the files the application starts with.
@@ -760,6 +763,7 @@ A platform without an operating system: windows are `Testing.TestWindow`s that a
 - `void SetPermission(string name, PermissionStatus status, bool announced = true)`: Sets what the system has for a permission, as the user would in the system's settings. Where the system announces the change, the permissions of that name that have been read are told at once; otherwise they read it when the application next becomes active. Raw: on the UI thread, and nothing else runs.
 - `void SetShowsInDock(bool shows)`: (Inherited documentation.)
 - `void SetSuspended(bool suspended)`: The system suspends the application (the computer goes to sleep, the browser freezes the page) or resumes it, as its notice would: the core has done what the change asks before this returns. Raw: nothing else runs; see `UITest.Suspended`.
+- `void TerminateFromSystem()`: Ends the application as the system does without asking it (the session ending, a termination signal, the page unloading): the application has ended when this returns (`App.Ending` raised, its windows closed), and the event loop ends as after `IPlatform.Quit`. Does nothing while no application runs.
 - `void WarnMemory(bool critical)`: The system warns that memory is short, as its notice would. Raw: nothing else runs; see `UITest.WarnMemory`.
 - `void WriteSetting(string key, string? value)`: (Inherited documentation.)
 
