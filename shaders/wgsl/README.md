@@ -80,22 +80,34 @@ in WGSL equals the C# layout because every `vec4<f32>` already starts at a multi
 
 ## Transforms
 
-As in `Fuju.metal`, a `ClipRect` is 48 bytes: `bounds`, `corner_radii`, then `transform` (scale, offset x, offset y,
-reserved), the map `target = scale * p + offset` from the coordinates of the primitives that reference the entry to the
-target's pixels; the clip's own bounds and radii are already in the target's. Each vertex stage maps its instance
-after loading it (`map_quad`, `map_shadow`, `map_underline`, `map_poly_sprite`, the bounds alone for a monochrome
-sprite), and a fragment stage that loads the instance again maps it again through the entry its `transform_clip`
-varying names (0 for the identity). A monochrome sprite whose transform is not a whole-pixel translation sets
-`filtered` and reads its mask with `sample_mask`: four `textureLoad`s blended bilinearly, the position clamped to the
-centres of the source's edge texels, as on Metal.
+As in `Fuju.metal` (and `../metal/PORTING.md`, "Transforms in clip entries"), a `ClipRect` is 128 bytes: `bounds`,
+`corner_radii`, `transform` (m11, m12, m21, m22) and `transform_offset`, the affine map from the coordinates of the
+primitives that reference the entry to the target's pixels, `shape`, `frame` and `frame_offset` (the clip's rounded
+rectangle and the map from the target to its frame), and `outer`, the entry it chains to, then three reserved words.
+Under a positive uniform scale with an offset (`is_scale_translate`) each vertex stage maps its instance after loading
+it with `scale_offset(clip)` (`map_quad`, `map_shadow`, `map_underline`, `map_poly_sprite`, the bounds alone for a
+monochrome sprite), and a fragment stage that loads the instance again maps it again through the entry its
+`transform_clip` varying names (0 for the identity). A monochrome sprite whose transform is not a whole-pixel
+translation sets `filtered` and reads its mask with `sample_mask`: four `textureLoad`s blended bilinearly, the position
+clamped to the centres of the source's edge texels, as on Metal. Under any other transform the stages draw the
+primitive's rectangle grown by `local_margin` and mapped corner by corner, pass `local` and the flat `general`, and the
+fragment stages test `in_box` and shade at `local` with every length divided by `antialias_width`; `needs_shape`
+decides where `clip_coverage` follows the chain of shapes. What differs from Metal:
+
+| Metal | WGSL | Why |
+|---|---|---|
+| `clip_coverage(point, clips, index, uniforms)` | `clip_coverage(point, index)`, which calls `load_clip` in its loop and reads `uniforms.clip_count` at module scope; the index is copied into a `var` | The arrays are reached through the data access files, and WGSL parameters are immutable. |
+| `general ? local_margin(...) : float2(1.0)` (the shadow's margin), `is_scale_translate(clip) ? map_rect(...) : map_bounds(...)` (the path's bounds) | `if` / `else` | `select` evaluates both operands; these call functions. |
+| `if (!in_box(...)) return float4(0.0);` in `poly_sprite_fragment` | The same, after `textureSample` | The sample must stay in uniform control flow; the other fragment stages that test `in_box` sample nothing with derivatives. |
 
 ## The two data access files
 
 - `Fuju.storage.wgsl`: the eight arrays as read-only storage buffers, holding the scene's arrays exactly as the C#
   structs lay them out (Metal, Direct3D and Vulkan read them the same way).
 - `Fuju.texels.wgsl`: the same bytes in RGBA32Uint textures of 2048 columns, one 16-byte texel per row of a struct
-  (a quad is 6 texels, a sprite 4, a clip 3, a shadow 7, an underline 4, a colour sprite 6, a composite 5, a path 4), floats
-  recovered with `bitcast`, per component where a row mixes `u32` and `f32` members. For GL ES 3.0, whose vertex stage has
+  (a quad is 6 texels, a sprite 4, a clip 8, a shadow 7, an underline 4, a colour sprite 6, a composite 5, a path 4), floats
+  recovered with `bitcast`, per component where a row mixes `u32` and `f32` members (a clip's `outer` and reserved
+  words, its last texel, are read as they are). For GL ES 3.0, whose vertex stage has
   no storage buffers; wgpu reports that as `maxStorageBuffersPerShaderStage` below 2 (each pipeline reads its own
   array and the clips). The WebGL 2 renderer of the web
   platform packs its data the same way.

@@ -90,7 +90,10 @@ public sealed unsafe partial class LayoutTests
 
         ClipRect clip = default;
         AssertLayout(source, "ClipRect", sizeof(ClipRect),
-            ("bounds", At(&clip, &clip.Bounds)), ("corner_radii", At(&clip, &clip.CornerRadii)), ("transform", At(&clip, &clip.Transform)));
+            ("bounds", At(&clip, &clip.Bounds)), ("corner_radii", At(&clip, &clip.CornerRadii)), ("transform", At(&clip, &clip.Transform)),
+            ("transform_offset", At(&clip, &clip.Transform.OffsetX)), ("shape", At(&clip, &clip.Shape)), ("frame", At(&clip, &clip.Frame)),
+            ("frame_offset", At(&clip, &clip.Frame.OffsetX)), ("outer", At(&clip, &clip.Outer)), ("reserved0", At(&clip, &clip.Outer + 1)),
+            ("reserved1", At(&clip, &clip.Outer + 2)), ("reserved2", At(&clip, &clip.Outer + 3)));
 
         WgpuRenderer.Uniforms uniforms = default;
         AssertLayout(source, "Uniforms", sizeof(WgpuRenderer.Uniforms),

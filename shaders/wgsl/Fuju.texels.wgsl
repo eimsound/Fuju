@@ -52,11 +52,20 @@ fn load_sprite(index: u32) -> MonoSprite {
 }
 
 fn load_clip(index: u32) -> ClipRect {
-    let base = index * 3u;
+    let base = index * 8u;
+    let last = fetch_texel(clip_texels, base + 7u);
     var clip: ClipRect;
     clip.bounds = bitcast<vec4<f32>>(fetch_texel(clip_texels, base));
     clip.corner_radii = bitcast<vec4<f32>>(fetch_texel(clip_texels, base + 1u));
     clip.transform = bitcast<vec4<f32>>(fetch_texel(clip_texels, base + 2u));
+    clip.transform_offset = bitcast<vec4<f32>>(fetch_texel(clip_texels, base + 3u));
+    clip.shape = bitcast<vec4<f32>>(fetch_texel(clip_texels, base + 4u));
+    clip.frame = bitcast<vec4<f32>>(fetch_texel(clip_texels, base + 5u));
+    clip.frame_offset = bitcast<vec4<f32>>(fetch_texel(clip_texels, base + 6u));
+    clip.outer = last.x;
+    clip.reserved0 = last.y;
+    clip.reserved1 = last.z;
+    clip.reserved2 = last.w;
     return clip;
 }
 

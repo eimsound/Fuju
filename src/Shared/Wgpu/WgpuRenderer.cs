@@ -55,7 +55,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
     internal const int UnderlineStride = 64;
     internal const int PolySpriteStride = 96;
     internal const int CompositeStride = 80;
-    internal const int ClipStride = 48;
+    internal const int ClipStride = 128;
 
     /// <summary>The stride of a primitive kind's array.</summary>
     private static int Stride(int kind) => kind switch
