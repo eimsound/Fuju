@@ -2621,7 +2621,7 @@ Marks the fixed-value form of a modifier. The source generator adds the two othe
 
 Accessibility modifiers: what a node is to assistive technologies (screen readers, voice control, switch access). The built-in controls need none of them: their behaviours say what they are.
 
-447 members, not listed here; see the XML documentation.
+445 members, not listed here; see the XML documentation.
 
 ## NamedKey
 

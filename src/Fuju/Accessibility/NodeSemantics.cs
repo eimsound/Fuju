@@ -82,7 +82,7 @@ internal sealed class NodeSemantics
     /// <summary>Sets the targets of a relation (<see langword="null"/> to remove it).</summary>
     public void SetRelation(SemanticRelation relation, Node[]? targets)
     {
-        Relations ??= new Node[]?[(int)SemanticRelation.PopupFor + 1];
+        Relations ??= new Node[]?[(int)SemanticRelation.ActiveDescendant + 1];
         Relations[(int)relation] = targets;
     }
 

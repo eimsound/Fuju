@@ -264,9 +264,6 @@ internal static unsafe partial class AccessKitNative
     [LibraryImport(Library, EntryPoint = "accesskit_node_push_controlled")]
     public static partial void PushControlled(nint node, ulong item);
 
-    [LibraryImport(Library, EntryPoint = "accesskit_node_push_owned")]
-    public static partial void PushOwned(nint node, ulong item);
-
     [LibraryImport(Library, EntryPoint = "accesskit_node_push_detail")]
     public static partial void PushDetail(nint node, ulong item);
 
@@ -284,9 +281,6 @@ internal static unsafe partial class AccessKitNative
 
     [LibraryImport(Library, EntryPoint = "accesskit_node_set_active_descendant")]
     public static partial void SetActiveDescendant(nint node, ulong value);
-
-    [LibraryImport(Library, EntryPoint = "accesskit_node_set_popup_for")]
-    public static partial void SetPopupFor(nint node, ulong value);
 
     [LibraryImport(Library, EntryPoint = "accesskit_node_set_transform")]
     public static partial void SetTransform(nint node, AkAffine value);

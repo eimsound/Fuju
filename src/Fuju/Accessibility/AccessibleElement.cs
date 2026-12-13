@@ -308,7 +308,7 @@ public sealed class AccessibleElement
             if (element._relationTargets is not { } targets)
                 continue;
             byNode ??= IndexByNode(tree);
-            var resolved = new AccessibleElement[]?[(int)SemanticRelation.PopupFor + 1];
+            var resolved = new AccessibleElement[]?[(int)SemanticRelation.ActiveDescendant + 1];
             foreach (SemanticRelationTarget target in targets)
             {
                 if (Resolve(byNode, target.Target) is not { } related)

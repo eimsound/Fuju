@@ -85,15 +85,13 @@ public static partial class Modifiers
     public static T Controls<T>(this T node, params Node[] controlled)
         where T : Node => node.Relate(SemanticRelation.Controls, controlled);
 
-    /// <summary>Says that the node owns others that sit elsewhere in the tree (a menu button the menu in its popup).</summary>
-    public static T Owns<T>(this T node, params Node[] owned)
-        where T : Node => node.Relate(SemanticRelation.Owns, owned);
-
     /// <summary>Says that other nodes give more about this one: a footnote, a longer explanation, a chart's data table.</summary>
+    /// <remarks>Only the web and tests receive it (<c>docs/architecture/accessibility.md</c>, "What a control can count on").</remarks>
     public static T Details<T>(this T node, params Node[] details)
         where T : Node => node.Relate(SemanticRelation.Details, details);
 
     /// <summary>Says that another node shows what is wrong with this one's value (an error below a field); read when the node is invalid.</summary>
+    /// <remarks>While the node is invalid, the web receives the relation and every system but Android the message in the description (<c>docs/architecture/accessibility.md</c>, "What a control can count on").</remarks>
     public static T ErrorMessage<T>(this T node, Node message)
         where T : Node => node.Relate(SemanticRelation.ErrorMessage, [message]);
 
@@ -101,12 +99,9 @@ public static partial class Modifiers
     /// Says that reading goes on at other nodes after this one, where the order to read in is not the order of the tree
     /// (a column of an article continued elsewhere); a screen reader offers to follow it.
     /// </summary>
+    /// <remarks>Only the web and tests receive it (<c>docs/architecture/accessibility.md</c>, "What a control can count on").</remarks>
     public static T FlowsTo<T>(this T node, params Node[] next)
         where T : Node => node.Relate(SemanticRelation.FlowsTo, next);
-
-    /// <summary>Says that the node is the popup of another: a menu of the button that opened it.</summary>
-    public static T PopupFor<T>(this T node, Node owner)
-        where T : Node => node.Relate(SemanticRelation.PopupFor, [owner]);
 
     private static T Relate<T>(this T node, SemanticRelation relation, Node[] targets)
         where T : Node
@@ -126,6 +121,7 @@ public static partial class Modifiers
     /// a wizard is at, today in a calendar. <see langword="null"/> takes it back. A selected item of a list or tab strip
     /// is selected, not current; current is for what has no selection to show it.
     /// </summary>
+    /// <remarks>The web and Windows receive it (<c>docs/architecture/accessibility.md</c>, "What a control can count on").</remarks>
     [Modifier]
     public static T AccessibleCurrent<T>(this T node, SemanticCurrent? current)
         where T : Node
@@ -268,6 +264,7 @@ public static partial class Modifiers
     /// Adds an action assistive technologies offer for the node under a name, besides its click ("Delete",
     /// "Reply"): what a context menu or a swipe would do for a pointer user.
     /// </summary>
+    /// <remarks>Only the web and tests receive custom actions: offer the action another way too (<c>docs/architecture/accessibility.md</c>, "What a control can count on").</remarks>
     public static T AccessibleAction<T>(this T node, string name, Action action)
         where T : Node
     {

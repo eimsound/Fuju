@@ -311,15 +311,13 @@ How one element relates to others (ARIA's relationship attributes); see `Semanti
 
 **Fields**
 
-- `ActiveDescendant = 7`: The descendant that is active while this element keeps focus; one target (`aria-activedescendant`).
+- `ActiveDescendant = 6`: The descendant that is active while this element keeps focus; one target (`aria-activedescendant`).
 - `Controls = 2`: The elements whose content or presence this one controls: a tab its panel, a combo box its list (`aria-controls`).
 - `DescribedBy = 1`: The elements whose text describes this one, joined in order (`aria-describedby`).
-- `Details = 4`: Elements that give more about this one: a footnote, a longer explanation (`aria-details`).
-- `ErrorMessage = 5`: The element that says what is wrong with this one's value; one target (`aria-errormessage`).
-- `FlowsTo = 6`: The elements to read after this one, where reading order is not the tree's (`aria-flowto`).
+- `Details = 3`: Elements that give more about this one: a footnote, a longer explanation (`aria-details`).
+- `ErrorMessage = 4`: The element that says what is wrong with this one's value; one target (`aria-errormessage`).
+- `FlowsTo = 5`: The elements to read after this one, where reading order is not the tree's (`aria-flowto`).
 - `LabelledBy = 0`: The elements whose text names this one, joined in order (`aria-labelledby`).
-- `Owns = 3`: Elements that are this one's children although they sit elsewhere in the tree (`aria-owns`).
-- `PopupFor = 8`: The element this one is the popup of: a menu of the button that opened it; one target.
 
 
 ## SemanticRole
@@ -481,7 +479,7 @@ None that is public or protected.
 - `SemanticsBuilder Busy(bool busy = true)`: Marks the element as busy: its content is being updated.
 - `SemanticsBuilder Cell(int row, int column, int rowSpan = 1, int columnSpan = 1)`: Sets a cell's position in its table (from 0) and its span.
 - `SemanticsBuilder Controls(Node? controlled)`: The element controls another (a tab its panel, a combo box its list).
-- `SemanticsBuilder Current(SemanticCurrent? current)`: Says that the element is the current one among related elements, and of which kind (a navigation view's selected page, a calendar's today); `null` takes it back.
+- `SemanticsBuilder Current(SemanticCurrent? current)`: Says that the element is the current one among related elements, and of which kind (a breadcrumb's last page, a calendar's today); `null` takes it back. A selected item is selected, not current.
 - `SemanticsBuilder CustomAction(int id, string name)`: Offers an action under a name besides the element's standard ones ("Delete", "Archive", "Reply"): what a swipe, a context menu or a button that shows on hover does for a pointer user. The identifier, 0 or more, comes back in `SemanticActionRequest.CustomAction` to the `ISemanticBehaviour.Perform` (or `Node.PerformSemanticAction`) of the describer that offered it; an action offered again with the same identifier replaces the earlier one. Actions are described like any value, so a control offers those its state allows.
 - `SemanticsBuilder DescribedBy(Node? description)`: The element is described by another's text.
 - `SemanticsBuilder Description(string? description)`: Sets the description: more about the element, read after its name and role.
@@ -503,13 +501,11 @@ None that is public or protected.
 - `SemanticsBuilder NoRange()`: Removes a numeric value set before (an indeterminate progress bar has none).
 - `SemanticsBuilder NotToggled()`: Removes a checked state set before: for a control built on a toggling behaviour that is not a toggle (an expander's header).
 - `SemanticsBuilder Orientation(Orientation orientation)`: Sets the axis of a slider, scroll bar, list, splitter or tool bar.
-- `SemanticsBuilder Owns(Node? owned)`: The element owns another that is elsewhere in the tree (a menu button the menu in its popup).
 - `SemanticsBuilder Placeholder(string? placeholder)`: Sets the hint a text field shows while it is empty.
-- `SemanticsBuilder PopupFor(Node? owner)`: This element is the popup of another (a menu of the button that opened it).
 - `SemanticsBuilder PositionInSet(int position, int size)`: Sets where the element is in its set (a list item's, a tab's, a radio button's), counting from 1, and how large the set is. For a virtualised list this is the item's index in the whole list, not among the items that exist.
 - `SemanticsBuilder Range(double value, double minimum, double maximum, double step = double.NaN, double jump = double.NaN)`: Sets a numeric value in a range (a slider's, a progress bar's), with its limits and steps. Pass `Double.NaN` for anything that does not apply. A value that an assistive technology may change also needs the `SemanticActions.SetValue`, `SemanticActions.Increment` and `SemanticActions.Decrement` actions.
 - `SemanticsBuilder ReadOnly(bool readOnly = true)`: Marks the element's value read-only.
-- `SemanticsBuilder Relation(SemanticRelation relation, params scoped ReadOnlySpan<Node> targets)`: Relates the element to others, replacing what an earlier describer set for the same relation; no targets remove it. A target that is not an element is related through the first element inside it. `SemanticRelation.ErrorMessage`, `SemanticRelation.ActiveDescendant` and `SemanticRelation.PopupFor` take one target.
+- `SemanticsBuilder Relation(SemanticRelation relation, params scoped ReadOnlySpan<Node> targets)`: Relates the element to others, replacing what an earlier describer set for the same relation; no targets remove it. A target that is not an element is related through the first element inside it. `SemanticRelation.ErrorMessage` and `SemanticRelation.ActiveDescendant` take one target.
 - `SemanticsBuilder RemoveActions(SemanticActions actions)`: Removes actions set before.
 - `SemanticsBuilder RemoveCustomAction(int id)`: Removes a custom action offered before.
 - `SemanticsBuilder Required(bool required = true)`: Marks a field as one that must be filled in.

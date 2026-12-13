@@ -61,6 +61,7 @@ public sealed class SemanticsBuilder
     }
 
     /// <summary>Sets the description: more about the element, read after its name and role.</summary>
+    /// <remarks>Every system but Android receives it; see <c>docs/architecture/accessibility.md</c>, "What a control can count on".</remarks>
     public SemanticsBuilder Description(string? description)
     {
         _properties.Description = description;
@@ -82,6 +83,7 @@ public sealed class SemanticsBuilder
     }
 
     /// <summary>Sets what a screen reader calls the role instead of its usual name ("toggle switch" for a button that toggles).</summary>
+    /// <remarks>The web, Windows, macOS and Linux receive it; Android and iOS do not (<c>docs/architecture/accessibility.md</c>, "What a control can count on").</remarks>
     public SemanticsBuilder RoleDescription(string? description)
     {
         _properties.RoleDescription = description;
@@ -89,6 +91,7 @@ public sealed class SemanticsBuilder
     }
 
     /// <summary>Sets text that describes the element's state, read instead of the platform's wording for it.</summary>
+    /// <remarks>No system receives it yet, only tests: set it beside a state the systems know, never instead of one (<c>docs/architecture/accessibility.md</c>, "What a control can count on").</remarks>
     public SemanticsBuilder StateDescription(string? description)
     {
         _properties.StateDescription = description;
@@ -96,6 +99,7 @@ public sealed class SemanticsBuilder
     }
 
     /// <summary>Sets the keyboard shortcut that activates the element, as text ("Ctrl+S").</summary>
+    /// <remarks>No system receives it yet, only tests (<c>docs/architecture/accessibility.md</c>, "What a control can count on").</remarks>
     public SemanticsBuilder KeyboardShortcut(string? shortcut)
     {
         _properties.KeyboardShortcut = shortcut;
@@ -175,6 +179,7 @@ public sealed class SemanticsBuilder
     public SemanticsBuilder Required(bool required = true) => Flag(SemanticFlags.Required, required);
 
     /// <summary>Marks a field's value as invalid.</summary>
+    /// <remarks>On its own it reaches only the web; with an <see cref="ErrorMessage"/>, every system but Android reads the message in the description (<c>docs/architecture/accessibility.md</c>, "What a control can count on").</remarks>
     public SemanticsBuilder Invalid(bool invalid = true) => Flag(SemanticFlags.Invalid, invalid);
 
     /// <summary>Marks the element as modal: while it is shown, nothing outside it can be used (a dialog).</summary>
@@ -196,6 +201,7 @@ public sealed class SemanticsBuilder
     public SemanticsBuilder Visited(bool visited = true) => Flag(SemanticFlags.Visited, visited);
 
     /// <summary>Sets a heading's level (1 to 6), or a tree item's depth (1 for top-level items).</summary>
+    /// <remarks>The web and Windows receive it (<c>docs/architecture/accessibility.md</c>, "What a control can count on").</remarks>
     public SemanticsBuilder Level(int level)
     {
         _properties.Level = Math.Max(0, level);
@@ -215,6 +221,7 @@ public sealed class SemanticsBuilder
     }
 
     /// <summary>Sets a table's or grid's size in rows and columns (all of them, for a virtualised one); -1 for unknown.</summary>
+    /// <remarks>Only the web and tests receive table positions: a table must make sense read row by row (<c>docs/architecture/accessibility.md</c>, "What a control can count on").</remarks>
     public SemanticsBuilder TableSize(int rows, int columns)
     {
         _properties.RowCount = rows;
@@ -230,6 +237,7 @@ public sealed class SemanticsBuilder
     }
 
     /// <summary>Sets a cell's position in its table (from 0) and its span.</summary>
+    /// <remarks>Only the web and tests receive table positions (<c>docs/architecture/accessibility.md</c>, "What a control can count on").</remarks>
     public SemanticsBuilder Cell(int row, int column, int rowSpan = 1, int columnSpan = 1)
     {
         _properties.RowIndex = row;
@@ -302,9 +310,10 @@ public sealed class SemanticsBuilder
     }
 
     /// <summary>
-    /// Says that the element is the current one among related elements, and of which kind (a navigation view's selected
-    /// page, a calendar's today); <see langword="null"/> takes it back.
+    /// Says that the element is the current one among related elements, and of which kind (a breadcrumb's last page, a
+    /// calendar's today); <see langword="null"/> takes it back. A selected item is selected, not current.
     /// </summary>
+    /// <remarks>The web and Windows receive it (<c>docs/architecture/accessibility.md</c>, "What a control can count on").</remarks>
     public SemanticsBuilder Current(SemanticCurrent? current)
     {
         _properties.Current = current is { } value ? (byte)(1 + (int)value) : (byte)0;
@@ -312,6 +321,7 @@ public sealed class SemanticsBuilder
     }
 
     /// <summary>Says how a column header's or row header's column or row is sorted; <see langword="null"/> takes it back.</summary>
+    /// <remarks>The web and Windows receive it as a state; every system but Android reads it in the description too ("Sorted ascending") (<c>docs/architecture/accessibility.md</c>, "What a control can count on").</remarks>
     public SemanticsBuilder Sort(SortDirection? direction)
     {
         _properties.SortDirection = direction is { } value ? (byte)(1 + (int)value) : (byte)0;
@@ -320,12 +330,12 @@ public sealed class SemanticsBuilder
 
     /// <summary>
     /// Relates the element to others, replacing what an earlier describer set for the same relation; no targets remove
-    /// it. A target that is not an element is related through the first element inside it. <see cref="SemanticRelation.ErrorMessage"/>,
-    /// <see cref="SemanticRelation.ActiveDescendant"/> and <see cref="SemanticRelation.PopupFor"/> take one target.
+    /// it. A target that is not an element is related through the first element inside it. <see cref="SemanticRelation.ErrorMessage"/>
+    /// and <see cref="SemanticRelation.ActiveDescendant"/> take one target.
     /// </summary>
     public SemanticsBuilder Relation(SemanticRelation relation, params ReadOnlySpan<Node> targets)
     {
-        if (targets.Length > 1 && relation is SemanticRelation.ErrorMessage or SemanticRelation.ActiveDescendant or SemanticRelation.PopupFor)
+        if (targets.Length > 1 && relation is SemanticRelation.ErrorMessage or SemanticRelation.ActiveDescendant)
             targets = targets[..1];
         _properties.SetRelation(relation, targets);
         return this;
@@ -340,23 +350,20 @@ public sealed class SemanticsBuilder
     /// <summary>The element controls another (a tab its panel, a combo box its list).</summary>
     public SemanticsBuilder Controls(Node? controlled) => Relation(SemanticRelation.Controls, controlled is null ? [] : [controlled]);
 
-    /// <summary>The element owns another that is elsewhere in the tree (a menu button the menu in its popup).</summary>
-    public SemanticsBuilder Owns(Node? owned) => Relation(SemanticRelation.Owns, owned is null ? [] : [owned]);
-
     /// <summary>Another element gives details about this one.</summary>
+    /// <remarks>Only the web and tests receive it (<c>docs/architecture/accessibility.md</c>, "What a control can count on").</remarks>
     public SemanticsBuilder Details(Node? details) => Relation(SemanticRelation.Details, details is null ? [] : [details]);
 
     /// <summary>Another element shows the error of this one's value.</summary>
+    /// <remarks>While the element is invalid, the web receives the relation and every system but Android the message in the description (<c>docs/architecture/accessibility.md</c>, "What a control can count on").</remarks>
     public SemanticsBuilder ErrorMessage(Node? message) => Relation(SemanticRelation.ErrorMessage, message is null ? [] : [message]);
 
     /// <summary>Reading goes on at another element after this one, where reading order is not the tree's.</summary>
+    /// <remarks>Only the web and tests receive it (<c>docs/architecture/accessibility.md</c>, "What a control can count on").</remarks>
     public SemanticsBuilder FlowsTo(Node? next) => Relation(SemanticRelation.FlowsTo, next is null ? [] : [next]);
 
     /// <summary>The descendant that is active while this element keeps focus (a list's current item, a menu's highlighted item).</summary>
     public SemanticsBuilder ActiveDescendant(Node? descendant) => Relation(SemanticRelation.ActiveDescendant, descendant is null ? [] : [descendant]);
-
-    /// <summary>This element is the popup of another (a menu of the button that opened it).</summary>
-    public SemanticsBuilder PopupFor(Node? owner) => Relation(SemanticRelation.PopupFor, owner is null ? [] : [owner]);
 
     /// <summary>
     /// Offers an action under a name besides the element's standard ones ("Delete", "Archive", "Reply"): what a swipe, a
@@ -368,6 +375,7 @@ public sealed class SemanticsBuilder
     /// </summary>
     /// <param name="id">The action's identifier, unique on the element.</param>
     /// <param name="name">What an assistive technology calls it.</param>
+    /// <remarks>Only the web and tests receive custom actions: offer each another way too (a shortcut, a context menu) (<c>docs/architecture/accessibility.md</c>, "What a control can count on").</remarks>
     public SemanticsBuilder CustomAction(int id, string name)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(id);

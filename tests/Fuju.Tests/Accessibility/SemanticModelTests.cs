@@ -272,7 +272,6 @@ public sealed class SemanticModelTests
         Assert.AreEqual("Required", field.Related(SemanticRelation.ErrorMessage).Single().Value);
         Assert.HasCount(2, field.Related(SemanticRelation.LabelledBy));
         Assert.HasCount(1, field.Related(SemanticRelation.Details));
-        Assert.IsEmpty(field.Related(SemanticRelation.Owns));
     }
 
     [TestMethod]

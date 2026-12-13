@@ -96,10 +96,11 @@ AccessKit's adapters for macOS, Windows and Linux leave some of this out, so a s
 - No adapter passes on a state description (a switch's "On" and "Off" text), custom actions, or the "show context
   menu" action: a context menu is opened with the menu key or `Shift`+`F10`. The web page's mirror offers custom
   actions, as a button each, but not "show context menu".
-- Most relations (owns, details, error message, flows to), the current item, a column's sort direction and a table's
-  counts and positions reach the web page's mirror and tests; of AccessKit's adapters only Windows passes on the
-  current item and sorting. [The semantic model](../architecture/accessibility.md#what-reaches-each-system) has the
-  table.
+- Details, flows to, the current item and a table's counts and positions reach the web page's mirror and tests; of
+  AccessKit's adapters only Windows passes on the current item. An error message and a column's sort direction reach
+  every system but Android, as text after the element's description, and Android's adapter reads no description at
+  all: there, only the name and the value carry what a control says.
+  [What a control can count on](../architecture/accessibility.md#what-a-control-can-count-on) lists all of it.
 
 The tree is built only when an assistive technology first asks for it (or a test reads it); until then it costs a null
 check per change. On the web it is built when the window opens, as the page's mirror needs it. Once built, it follows the same invalidation as layout and painting, and only changed elements are
@@ -221,7 +222,7 @@ The icon inside is not read; the button's name is "Play" or "Pause", following t
 | `.Heading(level)` | a heading from 1 to 6; screen reader users jump between headings. |
 | `.AccessibilityHidden()` | hides the node and everything in it: for decoration, or for content that is said another way. It is still drawn and still reacts. |
 | `.LiveRegion()` | changes of the node's text are read even while the user is elsewhere (a status line, a count of results). `LiveRegion.Assertive` interrupts; keep it for what is urgent. |
-| `.Controls(node)`, `.Owns(node)`, `.PopupFor(node)` | relations: a tab controls its panel, a menu button owns its menu. `.Controls`, `.Owns`, `.LabelledBy` and `.DescribedBy` take several nodes, in order. |
+| `.Controls(node)` | a relation: a tab controls its panel. `.Controls`, `.LabelledBy` and `.DescribedBy` take several nodes, in order. What a node contains, and the popup it opens, need no relation: they are where they are built. |
 | `.Details(node)`, `.ErrorMessage(node)`, `.FlowsTo(node)` | where more about the node is, the message that says why its value is invalid (read while it is), and what to read next when that is not what follows in the tree. |
 | `.AccessibleCurrent(current)` | the item a set of links or tabs is at: the page, step, location, date or time (`SemanticCurrent`), as a breadcrumb's last link is the current page. |
 | `.Role(SemanticRole.Navigation)` and the other landmarks | a part of the window a screen reader jumps to: `Banner`, `Main`, `Navigation`, `Complementary`, `ContentInfo`, `Search`, `Form`, `Region`. Two landmarks of one kind need different names. |

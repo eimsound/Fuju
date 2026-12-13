@@ -210,6 +210,12 @@ public enum PopupKind : byte
 }
 
 /// <summary>How one element relates to others (ARIA's relationship attributes); see <see cref="SemanticsBuilder.Relation"/>.</summary>
+/// <remarks>
+/// What an element contains, and the popup it opened, are said by the tree's structure, not by a relation: an element is
+/// inside the element of the node it is built in, and a popup's content is inside the element that opened it. ARIA's
+/// <c>aria-owns</c> exists to move an element in a tree an author cannot shape, which a Fuju tree never needs.
+/// Where each relation reaches: <c>docs/architecture/accessibility.md</c>, "What reaches each system".
+/// </remarks>
 public enum SemanticRelation : byte
 {
     /// <summary>The elements whose text names this one, joined in order (<c>aria-labelledby</c>).</summary>
@@ -220,9 +226,6 @@ public enum SemanticRelation : byte
 
     /// <summary>The elements whose content or presence this one controls: a tab its panel, a combo box its list (<c>aria-controls</c>).</summary>
     Controls,
-
-    /// <summary>Elements that are this one's children although they sit elsewhere in the tree (<c>aria-owns</c>).</summary>
-    Owns,
 
     /// <summary>Elements that give more about this one: a footnote, a longer explanation (<c>aria-details</c>).</summary>
     Details,
@@ -235,9 +238,6 @@ public enum SemanticRelation : byte
 
     /// <summary>The descendant that is active while this element keeps focus; one target (<c>aria-activedescendant</c>).</summary>
     ActiveDescendant,
-
-    /// <summary>The element this one is the popup of: a menu of the button that opened it; one target.</summary>
-    PopupFor,
 }
 
 /// <summary>One target of a relation.</summary>

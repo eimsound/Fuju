@@ -520,10 +520,8 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
     {
         if (mirror.Action is null)
         {
-            for (int kind = 0; kind <= (int)SemanticRelation.PopupFor; kind++)
+            for (int kind = 0; kind <= (int)SemanticRelation.ActiveDescendant; kind++)
             {
-                // aria-owns would move the element in the browser's tree, where the mirror already places a popup under its
-                // opener; a popup's relation to its opener is the opener's aria-controls.
                 string? attribute = (SemanticRelation)kind switch
                 {
                     SemanticRelation.LabelledBy => "aria-labelledby",
