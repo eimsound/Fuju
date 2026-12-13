@@ -1,4 +1,5 @@
 using Fuju;
+using Fuju.Styling;
 using Fuju.Theming;
 using static Fuju.UI;
 
@@ -52,4 +53,15 @@ public static class Basics
             .Opacity(0.5f)
             .TestId("faded");
     // endsnippet: opacity
+
+    // snippet: transforms
+    public static Node Badge(Func<bool> open) =>
+        Row(
+            Text("Downloads"),
+            Text("›")
+                .Rotate(() => open() ? 90 : 0)
+                .Transition(StyleProperties.Rotation, FluentMotion.ControlNormal)
+                .TestId("chevron"))
+            .Gap(8);
+    // endsnippet: transforms
 }

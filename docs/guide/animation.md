@@ -24,8 +24,8 @@ public static Node Item(string label) =>
 
 The background now fades over 83 milliseconds when the pointer comes and goes, as WinUI's controls do. The
 properties are flags of `StyleProperties` and combine with `|`: `Background`, `BorderColor`, `Foreground`,
-`Opacity`, `Translation`, `Scale`, `CornerRadii`, `BorderWidths`, `Ring` (the focus visual) and `Shadow` (both of an
-elevation's shadows), and the groups `Colors` and `Transform`. The motion is a theme token (`FluentMotion.ControlFaster`), a `Motion`, a `Spring`, or a `TimeSpan` for
+`Opacity`, `Translation`, `Scale`, `Rotation`, `Matrix`, `TransformOrigin`, `CornerRadii`, `BorderWidths`, `Ring` (the
+focus visual) and `Shadow` (both of an elevation's shadows), and the groups `Colors` and `Transform`. The motion is a theme token (`FluentMotion.ControlFaster`), a `Motion`, a `Spring`, or a `TimeSpan` for
 a linear change. A later transition for the same property replaces an earlier one.
 
 Transitions animate paint properties only: the frames repaint the node and lay nothing out. `BackgroundSizing` is a

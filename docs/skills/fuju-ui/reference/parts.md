@@ -108,7 +108,10 @@ the content's size; `PaintContent(context)` and `PaintChildren(context)`: `conte
 `StrokePath`, `PushClip`/`PopClip`, `PushTransform`/`PopTransform`, `context.Theme`, `context.Foreground`,
 `context.IsDisabled`; `HitsContent`, `HitTestChildren`; `SemanticRoleHint`, `DescribeSemantics`,
 `PerformSemanticAction`; `OnMount`, `OnUnmount`, `OnStateSourceChanged`. Children: `AddChild`, `InsertChild`,
-`RemoveChildAt`, `ReplaceChildren`. Invalidation: `InvalidateLayout`, `InvalidatePaint`, `InvalidateSemantics`. Values
+`RemoveChildAt`, `ReplaceChildren`. `PushTransform` takes any `AffineTransform` (a turn, a skew, a mirror) and only
+draws: hit testing and `PointFromWindow` follow a node's own transform (`.Translate`, `.Scale`, `.Rotate`,
+`.Transform`), so a node that turns a child gives the child the transform rather than pushing it around the child.
+Invalidation: `InvalidateLayout`, `InvalidatePaint`, `InvalidateSemantics`. Values
 that change: `Binding<T>.Start(node, value, static (n, v) => ...)`, `Effect.Start(...)`. State: `Bounds`,
 `IsRightToLeft`, `IsEffectivelyEnabled`, `WindowHost`. A node that draws text itself overrides `GetFirstLine` to report
 where its first line is, so that rows align by it. Something attached without being a child (a popup, a probe):

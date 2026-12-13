@@ -348,8 +348,9 @@ and `src/Fuju/Hosting/WindowHost.cs`; tests are in `tests/Fuju.Tests/Input/`. Wh
   its bounds (`Node.HitsContent`: a link that wraps covers only its text). Hover is the deepest hit node and its
   ancestors. When a layout or a scroll moves content under a mouse that stays still, the next frame hit-tests its place
   again (`HoverFollowsContentThatMovesUnderAStationaryPointer`): what left the pointer is no longer hovered and its
-  tooltip closes. Paint-time transforms (`.Translate`, `.Scale`) do not move hit areas; a `ScrollViewNode`'s zoom and a
-  `ViewboxNode`'s scale do, as those nodes hit-test their content where it is shown. There is no tunnelling phase:
+  tooltip closes. A node is hit where it is drawn: through its transform (`.Translate`, `.Scale`, `.Rotate`,
+  `.Transform`), as shown, and a `ScrollViewNode`'s zoom and a `ViewboxNode`'s scale (see
+  [Transforms](transforms.md#input-bounds-and-popups)); a transform alone does not take hover again. There is no tunnelling phase:
   every event bubbles.
 - **Pointer.** A primary press captures the node under the pointer; its ancestors show as pressed while the pointer is
   over them. On release, the click goes to the innermost clickable ancestor of the captured node that also contains

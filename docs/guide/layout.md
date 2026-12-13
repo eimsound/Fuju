@@ -25,8 +25,9 @@ out: sizes, padding and gaps to the nearest device pixel, the size content asks 
 nearest, and the space a row or grid shares out so that the parts still add up to it. Each line of text is a whole
 number of device pixels above and below its baseline. So a control looks the same wherever it is on the page, a label
 sits the same distance from the box beside it in every row, and things that touch in layout touch on screen. When the
-window moves to a display of another scale, everything is laid out again. A `.Translate(...)`, a `.Scale(...)` and what a
-node draws itself are not layout, and are drawn where they fall (see [Styling](styling.md)).
+window moves to a display of another scale, everything is laid out again. A node's transform (`.Translate(...)`,
+`.Scale(...)`, `.Rotate(...)`, `.Transform(...)`) and what a node draws itself are not layout, and are drawn where they
+fall (see [Styling](styling.md)).
 
 Layout runs only when something that affects it changes (a text, a size modifier, a child added or removed), and
 only for the part of the tree that the change affects. Colour and other paint changes never lay anything out.
@@ -597,8 +598,8 @@ public static Node Segments() =>
 ```
 <!-- endsnippet -->
 
-`.Translate(...)` moves what a node paints after layout, and stays physical: this square is drawn 20 pixels to the
-right of the centre in both directions. If an offset should follow the direction, use padding or alignment
+`.Translate(...)` moves a node after layout, where it is drawn and where the pointer hits it, and stays physical: this
+square is drawn 20 pixels to the right of the centre in both directions. If an offset should follow the direction, use padding or alignment
 instead, or negate it yourself from `Node.ResolvedDirection`.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Layout/RightToLeft.cs#translate -->

@@ -60,7 +60,8 @@ and FUJU0018:
 
 - **Sink.** `IPaintSink` (frames, `BeginNode`/`EndNode`/`RetainNode`, `contentChanged`, the drawing commands,
   `PlaceTextField`), `PaintFrame`, `PaintGlyphRun` (glyphs with the `Text` they stand for), `PaintPath`, `PaintBrush`,
-  `PaintLayer`, `PaintTransform`, `Bitmap.Pixels` and `Bitmap.Version`:
+  `PaintLayer`, `PaintTransform` (its `Matrix` any 2D affine map, a turn or a skew included, in the node's coordinates),
+  `Bitmap.Pixels` and `Bitmap.Version`:
   [`IPaintSink.cs`](https://github.com/eimsound/Fuju/blob/main/src/Fuju/Graphics/IPaintSink.cs). Summary:
   [graphics, "Painting into a sink"](https://github.com/eimsound/Fuju/blob/main/docs/architecture/graphics.md#painting-into-a-sink).
   The core's side is guarded by `PaintSinkTests` (`tests/Fuju.Tests/Graphics`); `RecordingPaintSink` (Fuju.Testing)

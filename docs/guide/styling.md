@@ -406,6 +406,35 @@ every frame that paints the node pays an offscreen pass for it, for as long as t
 cheap for a few surfaces and noticeable for hundreds, such as every row of a long list fading in at once. To make a
 single colour translucent, use a colour with alpha (`colour.WithAlpha(0.5f)`) instead, which costs nothing.
 
+## Transforms
+
+A node can be moved, scaled, turned, mirrored and skewed after layout: `.Translate(x, y)`, `.Scale(s)` or `.Scale(x, y)`
+(a negative scale mirrors), `.Rotate(degrees)` (clockwise), and `.Transform(matrix)` for any `AffineTransform`, a skew
+for example. They turn and scale about the node's centre, or about the point `.TransformOrigin(x, y)` gives as a
+fraction of its box (`(0, 0)` is the top-left corner). However they are written, they apply in one order: the matrix,
+then the scale, then the turn, then the translation. A transform takes no part in layout: the node keeps its place and
+its neighbours do not move. It is drawn and hit where the transform puts it, and its children with it.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Styling/Basics.cs#transforms -->
+```csharp
+public static Node Badge(Func<bool> open) =>
+    Row(
+        Text("Downloads"),
+        Text("›")
+            .Rotate(() => open() ? 90 : 0)
+            .Transition(StyleProperties.Rotation, FluentMotion.ControlNormal)
+            .TestId("chevron"))
+        .Gap(8);
+```
+<!-- endsnippet -->
+
+Each is a property a state style can set and a transition can animate (`StyleProperties.Translation`, `Scale`,
+`Rotation`, `Matrix`, `TransformOrigin`, or all of them as `Transform`). An animated transform is cheap: the node and
+its subtree paint once and are drawn through the changing transform. A node that is turned or skewed is painted upright
+at twice its scale and drawn through the transform, so its text stays sharp at any angle; quarter turns and mirrors are
+drawn exactly. `Node.BoundsInWindow` is the upright rectangle around the node as it is drawn, and
+`Node.PointFromWindow` takes a point of the window into the node's own coordinates, through every transform around it.
+
 ## Building your own control
 
 Fuju has no templates. The built-in controls are made of public parts, and so are yours:

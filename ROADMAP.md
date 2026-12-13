@@ -28,6 +28,27 @@ grapheme and word boundaries are public ([editing.md](docs/architecture/editing.
   model's text pattern.
 - **Fluent**: a button with only an icon, and a monospace text style.
 
+## Drawing
+
+Transforms are any 2D affine map, on every renderer and a sink ([transforms.md](docs/architecture/transforms.md)). Still
+to come, each on every renderer (Metal, Direct3D 11, wgpu, WebGPU, WebGL 2, the software renderer) and through
+`IPaintSink`:
+
+- **Accessibility under transforms**: an element of a turned, skewed or unevenly scaled node, or one scaled about
+  another origin, reported with its whole transform (AccessKit's per-node affine); today the semantic tree places
+  elements through a translation and one scale about the centre.
+- **Custom effects under turned clips**: an effect's last pass clipped by the whole chain of clip entries, each in its
+  frame, as other primitives are; today by its composite's own entry.
+- **Stroke dashes**: dash arrays and an offset for stroked paths and borders.
+- **Brushes**: gradients on rectangles, text and strokes; image and pattern brushes; focal radial and sweep (conic)
+  gradients.
+- **Compositing**: blend modes; a layer's content as a mask (by alpha or luminance, inverted or not), masks combined,
+  feathered and faded.
+- **Geometry kept on the GPU**: paths triangulated once and drawn again under another transform without being built
+  again, for content with as many paths as a map.
+- **Text under transforms**: glyphs rasterised at the angle and scale they are drawn at instead of upright and
+  resampled; text along a path.
+
 ## Localisation
 
 - **Translating an application.** String tables generated at compile time, strongly typed and without reflection,

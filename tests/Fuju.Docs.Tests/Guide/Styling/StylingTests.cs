@@ -56,6 +56,19 @@ public sealed class StylingTests
             using (var ui = UITest.Mount(() => Fuju.UI.Column(Basics.Faded()), new Size(200, 100)))
                 Assert.AreEqual(0.5f, ui.FindByTestId("faded").GroupOpacity);
 
+            var open = new Signal<bool>(false);
+            using (var ui = UITest.Mount(() => Fuju.UI.Column(Basics.Badge(() => open.Value)).Padding(20), new Size(200, 100)))
+            {
+                Node chevron = ui.FindByTestId("chevron");
+                Rect upright = chevron.BoundsInWindow;
+                open.Value = true;
+                ui.RunAnimations();
+                Rect turned = chevron.BoundsInWindow;
+                Assert.AreEqual(upright.Width, turned.Height, 0.01f, "turned a quarter, about its centre");
+                Assert.AreEqual(upright.Height, turned.Width, 0.01f);
+                ui.Click(chevron);
+            }
+
             int opened = 0;
             using (var ui = UITest.Mount(() => Fuju.UI.Column(States.ListRow("Inbox", () => opened++)).Padding(8), new Size(200, 100)))
             {

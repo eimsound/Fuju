@@ -92,11 +92,12 @@ sources" below, and FUJU0400, which enforces it for durations, easings and colou
 - **Background inside the border.** `Style.BackgroundInsideBorder()` is WinUI's `BackgroundSizing = InnerBorderEdge`:
   the fill stops at the border, which then shows what is behind the node (`StylePainter.PaintDecoration`). A
   `StrokeToken` can give one edge (top or bottom) its own colour, as Fluent's elevation borders do.
-- **Paint-time transforms.** `.Translate` and `.Scale` act only when painting (`PaintContext.PushTransform`); they take
-  no part in layout or hit testing. There is no rotation. The node's subtree is painted at the transform's target (the
-  value a running transition ends at) and shown at its current value: while it animates, the renderer draws what the
-  subtree painted through a transform of the scene's, and the subtree replays instead of painting and rasterising
-  again (see [Graphics](graphics.md#scene), "Transforms").
+- **Transforms.** `.Translate`, `.Scale` (one or two axes), `.Rotate`, `.Transform` (a matrix) and `.TransformOrigin`
+  take no part in layout; the node is drawn and hit through them. The node's subtree is painted at the transform's
+  target (the value a running transition ends at) and shown at its current value: while it animates, the renderer draws
+  what the subtree painted through a transform of the scene's, and the subtree replays instead of painting and
+  rasterising again. A translation with one scale is painted in place; any other map is painted upright and drawn
+  through it (see [Transforms](transforms.md)).
 - **Retained paint.** A style change, a state layer, a transition frame, enter and exit and a theme override mark only
   their own node (`NodeStyle.Touch`); a styled node compares what it passes to its subtree (theme, foreground, disabled,
   painted scale) with what it passed last time and repaints the whole subtree when it differs

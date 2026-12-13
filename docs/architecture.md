@@ -78,6 +78,7 @@ Graphics backends: Metal on macOS and iOS and Direct3D 11 on Windows, both hand-
 | Textures, atlases and images | [architecture/graphics.md](architecture/graphics.md#textures-atlases-and-images) |
 | Vector paths and icons | [architecture/graphics.md](architecture/graphics.md#vector-paths-and-icons) |
 | Painting into a sink | [architecture/graphics.md](architecture/graphics.md#painting-into-a-sink) |
+| Transforms (the map; a node's transform; painting through it; clip entries in their frames; renderers; input, bounds and popups) | [architecture/transforms.md](architecture/transforms.md) |
 | Renderers; The software renderer; Adding a renderer primitive | [architecture/graphics.md](architecture/graphics.md#renderers) |
 | The platform contract (Windows and window features; Popups; Materials and backdrops; Input; File pickers and drag and drop; Files the system asks the application to open; The system appearance and its settings; Accessibility adapters; Optional members; Platform packages built outside this repository) | [architecture/platforms.md](architecture/platforms.md#the-platform-contract) |
 | Constraints the contracts must not deepen (what the web and the mobile platforms need of the contracts) | [architecture/platforms.md](architecture/platforms.md#constraints-the-contracts-must-not-deepen) |
