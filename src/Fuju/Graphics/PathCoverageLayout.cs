@@ -302,10 +302,23 @@ public sealed class PathCoverageLayout
             return 0;
         EnsureVertices(count);
         Span<Point> mapped = _vertices.AsSpan(_vertexCount, count);
-        for (int v = 0; v < count; v++)
+        if (t.IsScaleTranslate)
         {
-            Point point = points[at + v];
-            mapped[v] = new Point(t.Scale * (bounds.X + point.X) + t.OffsetX + dx, t.Scale * (bounds.Y + point.Y) + t.OffsetY + dy);
+            float k = t.M11;
+            for (int v = 0; v < count; v++)
+            {
+                Point point = points[at + v];
+                mapped[v] = new Point(k * (bounds.X + point.X) + t.OffsetX + dx, k * (bounds.Y + point.Y) + t.OffsetY + dy);
+            }
+        }
+        else
+        {
+            for (int v = 0; v < count; v++)
+            {
+                Point point = points[at + v];
+                float x = bounds.X + point.X, y = bounds.Y + point.Y;
+                mapped[v] = new Point(t.M11 * x + t.M21 * y + t.OffsetX + dx, t.M12 * x + t.M22 * y + t.OffsetY + dy);
+            }
         }
 
         _vertexCount += count;
@@ -344,11 +357,13 @@ public sealed class PathCoverageLayout
         ReadOnlySpan<Point> points = scene.PathVertices;
         ReadOnlySpan<PathPaint> paints = scene.PathPaints;
         ReadOnlySpan<GradientStop> stops = scene.PathStops;
-        float s = t.Scale;
         float colorDx = place.X - region.X, colorDy = place.Y - region.Y;
-        // A texel p of the colour texture is the pixel p − offset of the target, the point (p − offset − transform offset) / s
-        // of the path's pixels, and relative to its bounds that minus their corner: p / s − k.
-        float kx = (colorDx + t.OffsetX) / s + path.Bounds.X, ky = (colorDy + t.OffsetY) / s + path.Bounds.Y;
+        // A texel q of the colour texture is the pixel q − offset of the target, the point T⁻¹(q − offset) of the path's
+        // pixels, and relative to its bounds that minus their corner: the map below, from texels to the path's pixels.
+        DrawTransform inverse = t.Inverse();
+        var texelToPath = new DrawTransform(inverse.M11, inverse.M12, inverse.M21, inverse.M22,
+            inverse.OffsetX - inverse.M11 * colorDx - inverse.M21 * colorDy - path.Bounds.X,
+            inverse.OffsetY - inverse.M12 * colorDx - inverse.M22 * colorDy - path.Bounds.Y);
         int at = (int)path.VertexStart;
         int paint = (int)path.PaintStart;
         foreach (PathPiece piece in pieces)
@@ -378,7 +393,7 @@ public sealed class PathCoverageLayout
                     filled = true;
                 }
 
-                AddPaint(pp, stops, s, kx, ky, place, layer, p == lastFill);
+                AddPaint(pp, stops, texelToPath, place, layer, p == lastFill);
             }
 
             at += (int)piece.VertexCount;
@@ -387,18 +402,19 @@ public sealed class PathCoverageLayout
     }
 
     /// <summary>The draws of a paint that is not a shadow: one, or one per run of 16 stops of a longer gradient.</summary>
-    private void AddPaint(in PathPaint paint, ReadOnlySpan<GradientStop> stops, float s, float kx, float ky, PixelRect place, int layer, bool last)
+    private void AddPaint(in PathPaint paint, ReadOnlySpan<GradientStop> stops, in DrawTransform m, PixelRect place, int layer, bool last)
     {
         var u = new PathPaintUniforms { Kind = (uint)paint.Kind, Color = paint.Color };
         float a = paint.A, b = paint.B, c = paint.C, d = paint.D, e = paint.E, f = paint.F;
+        // m maps a texel to the path's pixels relative to its bounds: x = m11·qx + m21·qy + ox, y = m12·qx + m22·qy + oy.
         if (paint.Kind == PathPaintKind.LinearGradient)
         {
-            u.Map0 = new Vector4(a / s, b / s, c - (a * kx) - (b * ky), 0);
+            u.Map0 = new Vector4(a * m.M11 + b * m.M12, a * m.M21 + b * m.M22, c + a * m.OffsetX + b * m.OffsetY, 0);
         }
         else if (paint.Kind == PathPaintKind.RadialGradient)
         {
-            u.Map0 = new Vector4(a / s, b / s, c / s, d / s);
-            u.Map1 = new Vector4(e - (a * kx) - (c * ky), f - (b * kx) - (d * ky), 0, 0);
+            u.Map0 = new Vector4(a * m.M11 + c * m.M12, b * m.M11 + d * m.M12, a * m.M21 + c * m.M22, b * m.M21 + d * m.M22);
+            u.Map1 = new Vector4(a * m.OffsetX + c * m.OffsetY + e, b * m.OffsetX + d * m.OffsetY + f, 0, 0);
         }
 
         bool gradient = paint.Kind is PathPaintKind.LinearGradient or PathPaintKind.RadialGradient;
@@ -434,7 +450,7 @@ public sealed class PathCoverageLayout
         PixelRect region, PixelRect colorPlace, int colorLayer, bool evenOdd, in PathPaint paint)
     {
         float s = t.Scale;
-        float sx = paint.A * s, sy = paint.B * s, sigma = paint.C * s;
+        float sx = t.M11 * paint.A + t.M21 * paint.B, sy = t.M12 * paint.A + t.M22 * paint.B, sigma = paint.C * s;
         if (!(sigma > 0) || !(paint.Color.A > 0) || !float.IsFinite(sx) || !float.IsFinite(sy) || !float.IsFinite(sigma))
             return;
         int radius = Math.Min(64, (int)MathF.Ceiling(3f * sigma) + 1);
@@ -447,7 +463,8 @@ public sealed class PathCoverageLayout
         for (int v = 0; v < count; v++)
         {
             Point point = points[at + v];
-            float x = t.Scale * (bounds.X + point.X) + t.OffsetX, y = t.Scale * (bounds.Y + point.Y) + t.OffsetY;
+            float px = bounds.X + point.X, py = bounds.Y + point.Y;
+            float x = t.M11 * px + t.M21 * py + t.OffsetX, y = t.M12 * px + t.M22 * py + t.OffsetY;
             minX = MathF.Min(minX, x);
             minY = MathF.Min(minY, y);
             maxX = MathF.Max(maxX, x);

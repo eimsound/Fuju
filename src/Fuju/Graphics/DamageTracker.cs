@@ -360,7 +360,12 @@ internal sealed partial class DamageTracker
             _clipHashes = new ulong[Math.Max(clips.Length, _clipHashes.Length * 2)];
         _clipCount = clips.Length;
         for (int i = 0; i < clips.Length; i++)
-            _clipHashes[i] = PrimitiveIds.OfAll(0xC11Bu, MemoryMarshal.Cast<ClipRect, ulong>(clips.Slice(i, 1)));
+        {
+            // An entry's chain confines what references it too: its hash holds that of the entry it chains to.
+            uint outer = clips[i].Outer;
+            ulong seed = outer != 0 && outer < (uint)i ? _clipHashes[outer] ^ 0x0C7E_12C0_FFEEUL : 0xC11Bu;
+            _clipHashes[i] = PrimitiveIds.OfAll(seed, MemoryMarshal.Cast<ClipRect, ulong>(clips.Slice(i, 1)));
+        }
 
         ReadOnlySpan<Batch> batches = scene.Batches;
         for (int b = 0; b < batches.Length; b++)

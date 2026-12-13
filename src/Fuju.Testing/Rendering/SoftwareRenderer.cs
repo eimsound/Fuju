@@ -32,7 +32,7 @@ namespace Fuju.Testing;
 /// an unchanged size allocates nothing. All members must be called on one thread at a time.
 /// </para>
 /// </remarks>
-public sealed class SoftwareRenderer : IRenderer
+public sealed partial class SoftwareRenderer : IRenderer
 {
     /// <summary>Intermediate targets are sized up to a multiple of this, as the Metal renderer does.</summary>
     private const int TargetGranularity = 64;
@@ -617,6 +617,12 @@ public sealed class SoftwareRenderer : IRenderer
     {
         uint clipIndex = CheckedClip(source.Clip, clips.Length);
         ref readonly ClipRect clip = ref clips[(int)clipIndex];
+        if (!clip.Transform.IsScaleTranslate)
+        {
+            DrawQuadTransformed(pass, source, clips, clipIndex);
+            return;
+        }
+
         Quad quad = Mapped(source, clip.Transform);
 
         float loX = quad.Bounds.X, loY = quad.Bounds.Y;
@@ -624,7 +630,7 @@ public sealed class SoftwareRenderer : IRenderer
         bool shaped = Shading.HasRadii(quad.CornerRadii) || quad.BorderWidths.Left != 0 || quad.BorderWidths.Top != 0
             || quad.BorderWidths.Right != 0 || quad.BorderWidths.Bottom != 0;
         bool aligned = MathF.Floor(loX) == loX && MathF.Floor(loY) == loY && MathF.Floor(hiX) == hiX && MathF.Floor(hiY) == hiY;
-        bool roundedClip = Shading.HasRadii(clip.CornerRadii);
+        bool roundedClip = clip.NeedsShape;
         if (shaped || !aligned)
         {
             loX -= 1;
@@ -652,7 +658,7 @@ public sealed class SoftwareRenderer : IRenderer
                 float px = pass.OriginX + x + 0.5f;
                 Rgba color = Shading.ShadeQuad(px, py, quad);
                 if (rounded)
-                    color *= Shading.ClipCoverage(px, py, clip);
+                    color *= Shading.ClipChainCoverage(px, py, clips, clipIndex);
                 pass.Target.Blend(x, y, color);
             }
         }
@@ -662,10 +668,16 @@ public sealed class SoftwareRenderer : IRenderer
     {
         uint clipIndex = CheckedClip(sprite.Clip, clips.Length);
         ref readonly ClipRect clip = ref clips[(int)clipIndex];
+        if (!clip.Transform.IsScaleTranslate)
+        {
+            DrawMonoSpriteTransformed(pass, sprite, clips, clipIndex, texture);
+            return;
+        }
+
         Rect b = Map(clip.Transform, sprite.Bounds);
         if (!Cover(pass, b.X, b.Y, b.X + b.Width, b.Y + b.Height, clip.Bounds, out int x0, out int y0, out int x1, out int y1))
             return;
-        bool rounded = clipIndex != 0 && Shading.HasRadii(clip.CornerRadii);
+        bool rounded = clipIndex != 0 && clip.NeedsShape;
         bool filtered = !KeepsTexels(clip.Transform); // Moved by a fraction or scaled: the mask is filtered, as an image is.
         float scaleX = sprite.Source.Width / b.Width, scaleY = sprite.Source.Height / b.Height;
         float firstX = sprite.Source.X, firstY = sprite.Source.Y;
@@ -686,7 +698,7 @@ public sealed class SoftwareRenderer : IRenderer
                 float coverage = filtered ? texture.Sample1(Math.Clamp(tx, loX, hiX), Math.Clamp(ty, loY, hiY)) : texture.Read1(texelX, texelY);
                 float alpha = sprite.Color.A * coverage;
                 if (rounded)
-                    alpha *= Shading.ClipCoverage(px, py, clip);
+                    alpha *= Shading.ClipChainCoverage(px, py, clips, clipIndex);
                 pass.Target.Blend(x, y, new Rgba(sprite.Color.R * alpha, sprite.Color.G * alpha, sprite.Color.B * alpha, alpha));
             }
         }
@@ -1016,7 +1028,7 @@ public sealed class SoftwareRenderer : IRenderer
         ReadOnlySpan<ClipRect> clips = scene.Clips;
         uint clipIndex = CheckedClip(path.Clip, clips.Length);
         ref readonly ClipRect clip = ref clips[(int)clipIndex];
-        Rect b = Map(clip.Transform, path.Bounds);
+        Rect b = clip.Transform.Map(path.Bounds);
         // Every pixel the mapped bounds touch: a sample of a pixel whose centre lies outside them may be inside the path.
         if (!Cover(pass, MathF.Floor(b.X), MathF.Floor(b.Y), MathF.Ceiling(b.X + b.Width), MathF.Ceiling(b.Y + b.Height), clip.Bounds,
             out int x0, out int y0, out int x1, out int y1))
@@ -1025,7 +1037,7 @@ public sealed class SoftwareRenderer : IRenderer
         Point offset = index < _pathLayout.PathCount ? _pathLayout.Offsets[index] : default;
         int layer = index < _pathLayout.PathCount ? _pathLayout.Layers[index] : 0;
         bool color = index < _pathLayout.PathCount && _pathLayout.Colors[index];
-        bool rounded = clipIndex != 0 && Shading.HasRadii(clip.CornerRadii);
+        bool rounded = clipIndex != 0 && clip.NeedsShape;
         int lastX = _pathCoverageWidth - 1, lastY = _pathCoverageHeight - 1;
         for (int y = y0; y < y1; y++)
         {
@@ -1040,7 +1052,7 @@ public sealed class SoftwareRenderer : IRenderer
                     int t = (texelY * _pathCoverageWidth + texelX) * 4;
                     float k = path.Color.A / 255f;
                     if (rounded)
-                        k *= Shading.ClipCoverage(px, py, clip);
+                        k *= Shading.ClipChainCoverage(px, py, clips, clipIndex);
                     if (_pathColor[t + 3] == 0 || k == 0)
                         continue;
                     pass.Target.Blend(x, y, new Rgba(_pathColor[t] * k, _pathColor[t + 1] * k, _pathColor[t + 2] * k, _pathColor[t + 3] * k));
@@ -1051,7 +1063,7 @@ public sealed class SoftwareRenderer : IRenderer
                 if (alpha == 0)
                     continue;
                 if (rounded)
-                    alpha *= Shading.ClipCoverage(px, py, clip);
+                    alpha *= Shading.ClipChainCoverage(px, py, clips, clipIndex);
                 pass.Target.Blend(x, y, new Rgba(path.Color.R * alpha, path.Color.G * alpha, path.Color.B * alpha, alpha));
             }
         }
@@ -1119,6 +1131,12 @@ public sealed class SoftwareRenderer : IRenderer
     {
         uint clipIndex = CheckedClip(source.Clip, clips.Length);
         ref readonly ClipRect clip = ref clips[(int)clipIndex];
+        if (!clip.Transform.IsScaleTranslate)
+        {
+            DrawShadowTransformed(pass, source, clips, clipIndex);
+            return;
+        }
+
         ShadowPrimitive shadow = Mapped(source, clip.Transform);
         float loX, loY, hiX, hiY;
         if (shadow.Inset != 0)
@@ -1139,7 +1157,7 @@ public sealed class SoftwareRenderer : IRenderer
 
         if (!Cover(pass, loX, loY, hiX, hiY, clip.Bounds, out int x0, out int y0, out int x1, out int y1))
             return;
-        bool rounded = clipIndex != 0 && Shading.HasRadii(clip.CornerRadii);
+        bool rounded = clipIndex != 0 && clip.NeedsShape;
         for (int y = y0; y < y1; y++)
         {
             float py = pass.OriginY + y + 0.5f;
@@ -1148,7 +1166,7 @@ public sealed class SoftwareRenderer : IRenderer
                 float px = pass.OriginX + x + 0.5f;
                 float alpha = Shading.ShadowAlpha(px, py, shadow);
                 if (rounded)
-                    alpha *= Shading.ClipCoverage(px, py, clip);
+                    alpha *= Shading.ClipChainCoverage(px, py, clips, clipIndex);
                 pass.Target.Blend(x, y, new Rgba(shadow.Color.R * alpha, shadow.Color.G * alpha, shadow.Color.B * alpha, alpha));
             }
         }
@@ -1158,11 +1176,17 @@ public sealed class SoftwareRenderer : IRenderer
     {
         uint clipIndex = CheckedClip(source.Clip, clips.Length);
         ref readonly ClipRect clip = ref clips[(int)clipIndex];
+        if (!clip.Transform.IsScaleTranslate)
+        {
+            DrawUnderlineTransformed(pass, source, clips, clipIndex);
+            return;
+        }
+
         Underline underline = Mapped(source, clip.Transform);
         Rect b = underline.Bounds;
         if (!Cover(pass, b.X, b.Y, b.X + b.Width, b.Y + b.Height, clip.Bounds, out int x0, out int y0, out int x1, out int y1))
             return;
-        bool rounded = clipIndex != 0 && Shading.HasRadii(clip.CornerRadii);
+        bool rounded = clipIndex != 0 && clip.NeedsShape;
         for (int y = y0; y < y1; y++)
         {
             float py = pass.OriginY + y + 0.5f;
@@ -1171,7 +1195,7 @@ public sealed class SoftwareRenderer : IRenderer
                 float px = pass.OriginX + x + 0.5f;
                 float alpha = Shading.UnderlineAlpha(px, py, underline);
                 if (rounded)
-                    alpha *= Shading.ClipCoverage(px, py, clip);
+                    alpha *= Shading.ClipChainCoverage(px, py, clips, clipIndex);
                 pass.Target.Blend(x, y, new Rgba(underline.Color.R * alpha, underline.Color.G * alpha, underline.Color.B * alpha, alpha));
             }
         }
@@ -1181,6 +1205,12 @@ public sealed class SoftwareRenderer : IRenderer
     {
         uint clipIndex = CheckedClip(source.Clip, clips.Length);
         ref readonly ClipRect clip = ref clips[(int)clipIndex];
+        if (!clip.Transform.IsScaleTranslate)
+        {
+            DrawPolySpriteTransformed(pass, source, clips, clipIndex, texture);
+            return;
+        }
+
         PolySprite sprite = source;
         if (!clip.Transform.IsIdentity)
         {
@@ -1191,7 +1221,7 @@ public sealed class SoftwareRenderer : IRenderer
         Rect b = sprite.Bounds;
         if (!Cover(pass, b.X, b.Y, b.X + b.Width, b.Y + b.Height, clip.Bounds, out int x0, out int y0, out int x1, out int y1))
             return;
-        bool rounded = clipIndex != 0 && Shading.HasRadii(clip.CornerRadii);
+        bool rounded = clipIndex != 0 && clip.NeedsShape;
         bool shaped = Shading.HasRadii(sprite.CornerRadii);
         float scaleX = sprite.Source.Width / b.Width, scaleY = sprite.Source.Height / b.Height;
         float firstX = sprite.Source.X, firstY = sprite.Source.Y;
@@ -1214,7 +1244,7 @@ public sealed class SoftwareRenderer : IRenderer
                 if (shaped)
                     coverage *= Shading.Saturate(Shading.AntialiasThreshold - Shading.RoundedRectSdf(px, py, sprite.Bounds, sprite.CornerRadii));
                 if (rounded)
-                    coverage *= Shading.ClipCoverage(px, py, clip);
+                    coverage *= Shading.ClipChainCoverage(px, py, clips, clipIndex);
                 pass.Target.Blend(x, y, new Rgba(texel.R * sprite.Tint.R * coverage, texel.G * sprite.Tint.G * coverage, texel.B * sprite.Tint.B * coverage, texel.A * coverage));
             }
         }
@@ -1383,7 +1413,7 @@ public sealed class SoftwareRenderer : IRenderer
         float hiY = pathMask ? MathF.Ceiling(b.Y + b.Height + grow) : b.Y + b.Height + grow;
         if (!Cover(pass, loX, loY, hiX, hiY, clipBounds, out int x0, out int y0, out int x1, out int y1))
             return;
-        bool rounded = clipIndex != 0 && Shading.HasRadii(clip.CornerRadii);
+        bool rounded = clipIndex != 0 && clip.NeedsShape;
         Point maskOffset = default;
         int maskLayer = 0;
         if (pathMask && (!_pathLayout.TryGetMask(scene, composite, out maskOffset, out maskLayer) ||
@@ -1435,7 +1465,7 @@ public sealed class SoftwareRenderer : IRenderer
                 if (shape)
                     coverage *= Shading.Saturate(Shading.AntialiasThreshold - Shading.RoundedRectSdf(px, py, composite.Bounds, composite.CornerRadii));
                 if (rounded)
-                    coverage *= Shading.ClipCoverage(px, py, clip);
+                    coverage *= Shading.ClipChainCoverage(px, py, clips, clipIndex);
                 pass.Target.Blend(x, y, color * coverage);
             }
         }

@@ -68,6 +68,8 @@ public sealed partial class Scene
     {
         Bounds = new Rect(-1e9f, -1e9f, 2e9f, 2e9f),
         Transform = DrawTransform.Identity,
+        Shape = new Rect(-1e9f, -1e9f, 2e9f, 2e9f),
+        Frame = DrawTransform.Identity,
     };
 
     private struct LayerRecord
@@ -481,8 +483,10 @@ public sealed partial class Scene
 
     /// <summary>Adds a clip to the clip table and returns its index.</summary>
     /// <remarks>
-    /// The caller is responsible for intersecting nested rectangular clips before adding them;
-    /// an entry stands on its own. A transform with a zero scale (the default) is stored as the identity.
+    /// The caller is responsible for intersecting nested clips before adding them: an entry stands on its own but for
+    /// the entries it chains to (<see cref="ClipRect.Outer"/>, which must come before it), and its
+    /// <see cref="ClipRect.Bounds"/> must hold all it lets through. A zero transform or frame (the default) is stored as
+    /// the identity, and an empty shape as the bounds.
     /// </remarks>
     public uint AddClip(in ClipRect clip)
     {
@@ -491,8 +495,14 @@ public sealed partial class Scene
             Array.Resize(ref _clips, _clips.Length * 2);
         ref ClipRect entry = ref _clips[_clipCount];
         entry = clip;
-        if (entry.Transform.Scale == 0)
+        if (entry.Transform.IsZero)
             entry.Transform = DrawTransform.Identity;
+        if (entry.Frame.IsZero)
+            entry.Frame = DrawTransform.Identity;
+        if (entry.Shape.Width <= 0 || entry.Shape.Height <= 0)
+            entry.Shape = entry.Bounds;
+        if (entry.Outer >= (uint)_clipCount)
+            entry.Outer = 0;
         return (uint)_clipCount++;
     }
 
@@ -503,6 +513,30 @@ public sealed partial class Scene
             return bounds;
         ref readonly DrawTransform t = ref _clips[clip].Transform;
         return t.Scale == 1 && t.OffsetX == 0 && t.OffsetY == 0 ? bounds : t.Map(bounds);
+    }
+
+    /// <summary>
+    /// Corner radii carried through a map that keeps rectangles axis-aligned and circles round: scaled, and moved to the
+    /// corners their corners land on (a mirror swaps sides, a quarter turn moves each corner to the next).
+    /// </summary>
+    internal static CornerRadii MapRadii(in CornerRadii radii, in DrawTransform t)
+    {
+        if (t.IsScaleTranslate)
+            return t.M11 == 1 ? radii : radii.Scale(t.M11);
+        float s = t.Scale;
+        Span<float> mapped = stackalloc float[4];
+        Corner(-1, -1, radii.TopLeft, t, s, mapped);
+        Corner(1, -1, radii.TopRight, t, s, mapped);
+        Corner(1, 1, radii.BottomRight, t, s, mapped);
+        Corner(-1, 1, radii.BottomLeft, t, s, mapped);
+        return new CornerRadii(mapped[0], mapped[1], mapped[2], mapped[3]);
+
+        static void Corner(float x, float y, float r, in DrawTransform t, float s, Span<float> mapped)
+        {
+            float mx = t.M11 * x + t.M21 * y, my = t.M12 * x + t.M22 * y;
+            int at = my < 0 ? (mx < 0 ? 0 : 1) : (mx < 0 ? 3 : 2);
+            mapped[at] = r * s;
+        }
     }
 
     /// <summary>Appends a quad. Quads that are entirely clipped away are dropped.</summary>
@@ -1181,11 +1215,35 @@ public sealed partial class Scene
         CornerRadii shapeRadii = options.Shape.CornerRadii;
         uint maskIndex = options.Mask;
         Rect maskBounds = maskIndex != 0 && maskIndex <= (uint)_layerMaskCount ? _layerMasks[(int)maskIndex - 1].Bounds : default;
+        bool hasShape = options.HasShape;
         if (clip != 0 && _clips[clip].Transform is { IsIdentity: false } transform)
         {
-            clip = AddClip(new ClipRect { Bounds = _clips[clip].Bounds, CornerRadii = _clips[clip].CornerRadii, Transform = DrawTransform.Identity });
-            shape = transform.Map(shape);
-            shapeRadii = shapeRadii.Scale(transform.Scale);
+            ClipRect around = _clips[clip];
+            around.Transform = DrawTransform.Identity;
+            clip = AddClip(around);
+            if (hasShape && !transform.IsRectilinearSimilarity)
+            {
+                // A turned, skewed or unevenly scaled shape is no rounded rectangle of the target's: it confines the
+                // composite as a clip in its own frame, chained to the clip around it, over the box it covers.
+                Rect box = transform.Map(shape);
+                clip = AddClip(new ClipRect
+                {
+                    Bounds = box.Intersect(around.Bounds),
+                    CornerRadii = shapeRadii,
+                    Shape = shape,
+                    Frame = transform.Inverse(),
+                    Outer = clip,
+                });
+                shape = box;
+                shapeRadii = default;
+                hasShape = false;
+            }
+            else
+            {
+                shape = transform.Map(shape);
+                shapeRadii = MapRadii(shapeRadii, transform);
+            }
+
             if (maskIndex != 0 && maskIndex <= (uint)_layerMaskCount)
             {
                 _layerMasks[(int)maskIndex - 1].Transform = transform;
@@ -1205,11 +1263,11 @@ public sealed partial class Scene
             Layer = _currentLayer,
             Source = (uint)id,
             Bounds = options.HasShape ? shape : maskIndex != 0 ? maskBounds : visible,
-            CornerRadii = options.HasShape ? shapeRadii : default,
+            CornerRadii = hasShape ? shapeRadii : default,
             ContentBounds = visible,
             Opacity = opacity,
             BackdropReach = backdrop ? effect.BackdropReach : 0,
-            Flags = (options.HasShape ? LayerComposite.ShapeFlag : 0) |
+            Flags = (hasShape ? LayerComposite.ShapeFlag : 0) |
                     (backdrop ? LayerComposite.BackdropFlag : 0) |
                     (hasEffect ? LayerComposite.EffectFlag : 0) |
                     (maskIndex != 0 ? LayerComposite.PathMaskFlag : 0),

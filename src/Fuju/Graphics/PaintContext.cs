@@ -1540,20 +1540,108 @@ public sealed partial class PaintContext
             (1 - f) * oy + s * (shownTranslateY + pivotY) - f * s * (translateY + pivotY));
         if (!relative.IsIdentity && f > 0 && float.IsFinite(f))
         {
-            if (_patching)
-                _patchTransform = true; // A patched frame writes ranges in place; this one's transform lies outside them.
-            _transform = _transform.After(relative);
-            ref readonly ClipRect around = ref _scene.Clips[(int)_clip.Index];
-            uint index = _scene.AddClip(new ClipRect { Bounds = around.Bounds, CornerRadii = around.CornerRadii, Transform = _transform });
-            _clip = new ClipState { Bounds = _clip.Bounds == Unbounded ? Unbounded : relative.Unmap(_clip.Bounds), Index = index };
-            _scene.PushTransform(relative);
-            _transformDepth++;
-            _transformPushes++;
+            PushSceneTransform(relative);
             saved = new TransformState(saved.X, saved.Y, saved.K, saved.Ix, saved.Fx, saved.Iy, saved.Fy, saved.Subpixel, saved.Clip, saved.Transform, pushed: true);
         }
 
         StateChanged();
         return saved;
+    }
+
+    /// <summary>
+    /// Applies an affine transform to what follows: a point <c>p</c> of the current node's logical coordinates is drawn
+    /// where <paramref name="transform"/> maps it. Undo with <see cref="PopTransform"/>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A translation with a positive uniform scale is applied as <see cref="PushTransform(float, float, float, float, float, bool)"/>
+    /// applies it: painted at its value, snapped. Any other map (a rotation, a skew, a mirror, an uneven scale) is a
+    /// transform of the scene's, which the renderer draws through: what follows is painted upright at the scale it is shown
+    /// at (twice that under a map that turns rectangles off the axes, so that glyph masks are sampled two to one when they
+    /// are drawn turned) and drawn transformed, anti-aliased in the target's pixels.
+    /// </para>
+    /// <para>A map that cannot be undone (a zero scale) shows nothing; the caller should not paint then.</para>
+    /// </remarks>
+    public TransformState PushTransform(in AffineTransform transform) => PushTransform(transform, transform);
+
+    /// <summary>
+    /// Applies an affine transform that is painted at one value and shown at another, for a transform that animates: what
+    /// follows is painted as <see cref="PushTransform(in AffineTransform)"/> paints it under <paramref name="painted"/>
+    /// and drawn by the renderer through <paramref name="shown"/>, so that what a node's range painted replays under any
+    /// shown value without being painted again. Undo with <see cref="PopTransform"/>, after the node's range ends.
+    /// </summary>
+    /// <remarks>Both maps are of the current node's logical coordinates.</remarks>
+    public TransformState PushTransform(in AffineTransform painted, in AffineTransform shown)
+    {
+        if (IsScaleTranslate(painted) && IsScaleTranslate(shown))
+        {
+            if (painted == shown)
+                return PushTransform(painted.OffsetX, painted.OffsetY, painted.M11, 0, 0);
+            return PushTransform(painted.OffsetX, painted.OffsetY, painted.M11, 0, 0, shown.OffsetX, shown.OffsetY, shown.M11);
+        }
+
+        var saved = new TransformState(_x, _y, _k, _ix, _fx, _iy, _fy, _subpixel);
+        if (_sink is { } sink)
+        {
+            if (!shown.IsIdentity && shown.IsInvertible)
+            {
+                // In the node's coordinates: the map about the current origin.
+                var m = new AffineTransform(shown.M11, shown.M12, shown.M21, shown.M22,
+                    _ix + shown.OffsetX - (shown.M11 * _ix) - (shown.M21 * _iy),
+                    _iy + shown.OffsetY - (shown.M12 * _ix) - (shown.M22 * _iy));
+                sink.PushTransform(new PaintTransform(m));
+                return new TransformState(saved.X, saved.Y, saved.K, saved.Ix, saved.Fx, saved.Iy, saved.Fy, saved.Subpixel, default, default, pushed: true);
+            }
+
+            return saved;
+        }
+
+        if (!SceneRendering.IsSupported || !shown.IsInvertible || !painted.IsInvertible)
+            return saved;
+
+        // Painted upright at sigma times the current scale, about the node's origin O; shown through the map R from what is
+        // painted to the coordinates around: a node point q is painted at O + s·sigma·q and shown at O + s·M(q), so
+        // R(y) = O + (L / sigma)(y − O) + s·m for the shown map M(q) = L·q + m.
+        float sigma = painted.MaxScale * (painted.IsRectilinear ? 1 : 2);
+        if (!(sigma > 0) || !float.IsFinite(sigma))
+            return saved;
+        float ox = _ix + _fx, oy = _iy + _fy, s = Scale * _k;
+        saved = new TransformState(_x, _y, _k, _ix, _fx, _iy, _fy, _subpixel, _clip, _transform, pushed: false);
+        _k *= sigma;
+        _subpixel = true;
+        float a = shown.M11 / sigma, b = shown.M12 / sigma, c = shown.M21 / sigma, d = shown.M22 / sigma;
+        var relative = new DrawTransform(a, b, c, d,
+            ox - (a * ox) - (c * oy) + (s * shown.OffsetX),
+            oy - (b * ox) - (d * oy) + (s * shown.OffsetY));
+        if (!relative.IsIdentity)
+        {
+            PushSceneTransform(relative);
+            saved = new TransformState(saved.X, saved.Y, saved.K, saved.Ix, saved.Fx, saved.Iy, saved.Fy, saved.Subpixel, saved.Clip, saved.Transform, pushed: true);
+        }
+
+        StateChanged();
+        return saved;
+    }
+
+    private static bool IsScaleTranslate(in AffineTransform t) => t.M12 == 0 && t.M21 == 0 && t.M11 == t.M22 && t.M11 > 0 && float.IsFinite(t.M11);
+
+    /// <summary>
+    /// Records a transform of the scene's for the next node's range: <paramref name="relative"/> maps what is painted
+    /// from now on to the coordinates painted in so far. The clip entry the range's primitives reference is the current
+    /// one with the composed transform.
+    /// </summary>
+    private void PushSceneTransform(in DrawTransform relative)
+    {
+        if (_patching)
+            _patchTransform = true; // A patched frame writes ranges in place; this one's transform lies outside them.
+        _transform = _transform.After(relative);
+        ClipRect entry = _scene.Clips[(int)_clip.Index];
+        entry.Transform = _transform;
+        uint index = _scene.AddClip(entry);
+        _clip = new ClipState { Bounds = _clip.Bounds == Unbounded ? Unbounded : relative.Unmap(_clip.Bounds), Index = index };
+        _scene.PushTransform(relative);
+        _transformDepth++;
+        _transformPushes++;
     }
 
     /// <summary>Restores the transform saved by <see cref="PushTransform(float, float, float, float, float, bool)"/>.</summary>
@@ -1954,16 +2042,98 @@ public sealed partial class PaintContext
             Array.Resize(ref _clips, _clips.Length * 2);
         _clips[_clipDepth++] = _clip;
         _clipPushes++;
-        var entry = new ClipRect { Bounds = visible, CornerRadii = uncut.CornerRadii, Transform = _transform };
-        if (_transformDepth > 0)
-        {
-            entry.Bounds = _transform.Map(visible);
-            entry.CornerRadii = uncut.CornerRadii.Scale(_transform.Scale);
-        }
-
+        ClipRect entry = ClipEntry(uncut, visible, hasLayer);
         uint index = _scene.PushClip(uncut, entry);
         _clip = new ClipState { Bounds = visible, Index = index, HasLayer = hasLayer };
         StateChanged();
+    }
+
+    /// <summary>
+    /// The clip entry for a clip pushed in the coordinates painted in: <paramref name="visible"/> (the clip cut by the box
+    /// of the clip around it) with the clip's radii, under the current transform.
+    /// </summary>
+    /// <remarks>
+    /// Where the transform keeps rectangles axis-aligned (and corners round, for a rounded clip) the clip is a rectangle of
+    /// the target's, cut by the clip around it if that is one too, as nested clips always were. Otherwise it is a shape in
+    /// the frame painted in, cut by the clip around it if that is in the same frame, and chained to it if not; a chain at
+    /// its longest is cut at the clip's box, which a clip that only opens a mask layer (whose mask confines what it draws)
+    /// leaves to the mask.
+    /// </remarks>
+    private ClipRect ClipEntry(in ClipRect uncut, Rect visible, bool hasLayer)
+    {
+        ClipRect around = _scene.Clips[(int)_clip.Index];
+        CornerRadii radii = uncut.CornerRadii;
+        bool rounded = radii.TopLeft != 0 || radii.TopRight != 0 || radii.BottomRight != 0 || radii.BottomLeft != 0;
+        if (_transformDepth == 0)
+            return new ClipRect { Bounds = visible, CornerRadii = radii, Transform = _transform, Outer = around.Outer };
+
+        if (_transform.IsRectilinearSimilarity || (_transform.IsRectilinear && !rounded))
+        {
+            Rect box = _transform.Map(visible);
+            var entry = new ClipRect { Bounds = box, CornerRadii = Scene.MapRadii(radii, _transform), Transform = _transform };
+            if (around.Frame.IsIdentity)
+            {
+                entry.Outer = around.Outer;
+            }
+            else
+            {
+                entry.Bounds = box.Intersect(around.Bounds);
+                entry.Shape = box;
+                entry.Outer = _clip.Index;
+            }
+
+            return entry;
+        }
+
+        DrawTransform frame = _transform.Inverse();
+        if (hasLayer)
+        {
+            // A box only for culling, under a mask that confines what is drawn: the clip around it, cut by the box.
+            around.Bounds = _transform.Map(visible).Intersect(around.Bounds);
+            around.Transform = _transform;
+            return around;
+        }
+
+        if (!around.Frame.IsIdentity && around.Frame == frame)
+        {
+            // In the frame of the clip around it: the two intersect there, with the inner radii, as in the target's.
+            Rect shape = around.Shape.Intersect(visible);
+            return new ClipRect
+            {
+                Bounds = _transform.Map(shape).Intersect(around.Bounds),
+                CornerRadii = radii,
+                Transform = _transform,
+                Shape = shape,
+                Frame = frame,
+                Outer = around.Outer,
+            };
+        }
+
+        uint outer = _clip.Index;
+        if (ChainLength(outer) >= ClipRect.MaxChain)
+            outer = _scene.Clips[(int)outer].Outer; // At its longest: the box of what is dropped still cuts it.
+        return new ClipRect
+        {
+            Bounds = _transform.Map(visible).Intersect(around.Bounds),
+            CornerRadii = radii,
+            Transform = _transform,
+            Shape = visible,
+            Frame = frame,
+            Outer = outer,
+        };
+    }
+
+    private int ChainLength(uint index)
+    {
+        int n = 0;
+        ReadOnlySpan<ClipRect> clips = _scene.Clips;
+        while (index != 0 && n <= ClipRect.MaxChain)
+        {
+            n++;
+            index = clips[(int)index].Outer;
+        }
+
+        return n;
     }
 
     // ---- Retained paint ----

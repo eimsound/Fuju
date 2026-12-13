@@ -132,10 +132,10 @@ public interface IPaintSink
     /// <summary>Ends the layer started by the innermost <see cref="PushLayer"/>.</summary>
     void PopLayer();
 
-    /// <summary>Applies a shown translation and scale around a pivot point.</summary>
+    /// <summary>Applies a shown transform (<see cref="PaintTransform.Matrix"/>, any affine map) to what follows.</summary>
     /// <remarks>
-    /// A node's style transform (a translation or scale it is shown at, animated or not) is the first command inside the
-    /// node, with its pivot at the node's centre, and a node retained keeps it.
+    /// A node's style transform (a translation, scale, rotation or matrix it is shown at, animated or not) is the first
+    /// command inside the node, about the node's transform origin, and a node retained keeps it.
     /// </remarks>
     void PushTransform(in PaintTransform transform);
 
@@ -515,96 +515,40 @@ public readonly ref struct PaintLayer
 }
 
 /// <summary>
-/// An affine map of the plane: a point <c>(x, y)</c> maps to
-/// <c>(M11 · x + M21 · y + OffsetX, M12 · x + M22 · y + OffsetY)</c>, the SVG matrix <c>(a, b, c, d, e, f)</c>.
+/// A shown transform passed to <see cref="IPaintSink.PushTransform"/>: an affine map of the logical coordinates
+/// relative to the enclosing node (those every command inside it uses), applied to what the commands up to the matching
+/// <see cref="IPaintSink.PopTransform"/> draw.
 /// </summary>
-public readonly struct AffineTransform : IEquatable<AffineTransform>
-{
-    /// <summary>Creates a transform from its six coefficients.</summary>
-    /// <param name="M11">How much x changes per unit of the source's x.</param>
-    /// <param name="M12">How much y changes per unit of the source's x.</param>
-    /// <param name="M21">How much x changes per unit of the source's y.</param>
-    /// <param name="M22">How much y changes per unit of the source's y.</param>
-    /// <param name="OffsetX">The x the source's origin maps to.</param>
-    /// <param name="OffsetY">The y the source's origin maps to.</param>
-    public AffineTransform(float M11, float M12, float M21, float M22, float OffsetX, float OffsetY)
-    {
-        this.M11 = M11;
-        this.M12 = M12;
-        this.M21 = M21;
-        this.M22 = M22;
-        this.OffsetX = OffsetX;
-        this.OffsetY = OffsetY;
-    }
-
-    /// <summary>How much x changes per unit of the source's x (SVG <c>a</c>).</summary>
-    public float M11 { get; }
-
-    /// <summary>How much y changes per unit of the source's x (SVG <c>b</c>).</summary>
-    public float M12 { get; }
-
-    /// <summary>How much x changes per unit of the source's y (SVG <c>c</c>).</summary>
-    public float M21 { get; }
-
-    /// <summary>How much y changes per unit of the source's y (SVG <c>d</c>).</summary>
-    public float M22 { get; }
-
-    /// <summary>The x the source's origin maps to (SVG <c>e</c>).</summary>
-    public float OffsetX { get; }
-
-    /// <summary>The y the source's origin maps to (SVG <c>f</c>).</summary>
-    public float OffsetY { get; }
-
-    /// <inheritdoc/>
-    public bool Equals(AffineTransform other) =>
-        M11.Equals(other.M11) && M12.Equals(other.M12) && M21.Equals(other.M21) && M22.Equals(other.M22) &&
-        OffsetX.Equals(other.OffsetX) && OffsetY.Equals(other.OffsetY);
-
-    /// <inheritdoc/>
-    public override bool Equals(object? obj) => obj is AffineTransform other && Equals(other);
-
-    /// <inheritdoc/>
-    public override int GetHashCode() => HashCode.Combine(M11, M12, M21, M22, OffsetX, OffsetY);
-
-    /// <summary>Whether two transforms are equal.</summary>
-    public static bool operator ==(AffineTransform left, AffineTransform right) => left.Equals(right);
-
-    /// <summary>Whether two transforms differ.</summary>
-    public static bool operator !=(AffineTransform left, AffineTransform right) => !left.Equals(right);
-}
-
-/// <summary>A shown translation and scale transform passed to <see cref="IPaintSink.PushTransform"/>.</summary>
 public readonly struct PaintTransform : IEquatable<PaintTransform>
 {
-    /// <summary>Creates a paint transform.</summary>
+    /// <summary>Creates a paint transform from its map.</summary>
+    /// <param name="matrix">The map, in logical pixels relative to the enclosing node.</param>
+    public PaintTransform(AffineTransform matrix) => Matrix = matrix;
+
+    /// <summary>
+    /// Creates the paint transform of a translation and a uniform scale about a pivot: a point <c>p</c> is shown at
+    /// <c>pivot + scale · (p − pivot) + translation</c>.
+    /// </summary>
     /// <param name="translation">The translation in logical pixels.</param>
     /// <param name="scale">The scale factor.</param>
-    /// <param name="pivot">The pivot point the scale is applied about, relative to the enclosing node in logical pixels.</param>
+    /// <param name="pivot">The point the scale is applied about, relative to the enclosing node in logical pixels.</param>
     public PaintTransform(Point translation, float scale, Point pivot)
+        : this(new AffineTransform(scale, 0, 0, scale,
+            pivot.X * (1 - scale) + translation.X, pivot.Y * (1 - scale) + translation.Y))
     {
-        Translation = translation;
-        Scale = scale;
-        Pivot = pivot;
     }
 
-    /// <summary>The translation in logical pixels.</summary>
-    public Point Translation { get; }
-
-    /// <summary>The uniform scale factor.</summary>
-    public float Scale { get; }
-
-    /// <summary>The pivot point the scale is applied about, relative to the enclosing node in logical pixels.</summary>
-    public Point Pivot { get; }
+    /// <summary>The map, in logical pixels relative to the enclosing node.</summary>
+    public AffineTransform Matrix { get; }
 
     /// <inheritdoc/>
-    public bool Equals(PaintTransform other) =>
-        Translation == other.Translation && Scale.Equals(other.Scale) && Pivot == other.Pivot;
+    public bool Equals(PaintTransform other) => Matrix.Equals(other.Matrix);
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is PaintTransform other && Equals(other);
 
     /// <inheritdoc/>
-    public override int GetHashCode() => HashCode.Combine(Translation, Scale, Pivot);
+    public override int GetHashCode() => Matrix.GetHashCode();
 
     /// <summary>Whether two transforms are equal.</summary>
     public static bool operator ==(PaintTransform left, PaintTransform right) => left.Equals(right);

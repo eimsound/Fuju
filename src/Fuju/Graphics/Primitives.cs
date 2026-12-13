@@ -911,59 +911,135 @@ public readonly struct LayerInfo : IEquatable<LayerInfo>
 }
 
 /// <summary>
-/// An entry of a scene's clip table. Primitives are confined to the intersection of their own bounds
-/// and the clip they reference, and drawn through the entry's <see cref="Transform"/>.
+/// An entry of a scene's clip table: where the primitives that reference it are drawn (<see cref="Transform"/>), and
+/// what confines them (<see cref="Bounds"/>, a shape and the entries it chains to).
 /// </summary>
 /// <remarks>
 /// <para>
-/// Clips live in a table rather than inline in each primitive, so that what a clip can describe may
-/// grow without changing the primitive layout.
+/// Clips live in a table rather than inline in each primitive, so that what a clip can describe may grow without
+/// changing the primitive layouts.
 /// </para>
 /// <para>
-/// The clip is in the pixels of the target the primitives are drawn into; the primitives' own coordinates are mapped
-/// there by <see cref="Transform"/> (the identity outside a transformed subtree). A renderer maps a primitive's corners
-/// through the transform, confines the result to the clip, and shades the primitive in its own coordinates.
+/// The primitives' own coordinates are mapped to the target's pixels by <see cref="Transform"/> (the identity outside a
+/// transformed subtree). What they may cover is the intersection of <see cref="Bounds"/>, a box in the target's pixels,
+/// with the entry's shape (<see cref="Shape"/> with <see cref="CornerRadii"/>, a rounded rectangle in the coordinates
+/// <see cref="Frame"/> maps the target's pixels to) and with the shape of every entry <see cref="Outer"/> chains to. A
+/// clip pushed in the target's frame (no transform, or one that keeps rectangles axis-aligned and corners round) has
+/// <see cref="Frame"/> the identity and its shape intersected with the clips around it, as nested rectangles are; one
+/// pushed in a turned, skewed or unevenly scaled frame keeps its shape in that frame and chains to the clip around it.
+/// <see cref="Bounds"/> holds everything the chain lets through, so that culling, damage and a renderer's scissor and
+/// quad clamping read the box alone.
 /// </para>
-/// <para>48 bytes; see <see cref="Quad"/> for the layout rules.</para>
+/// <para>
+/// <see cref="Scene.AddClip"/> fills what is left default: a zero transform or frame is the identity, and an empty
+/// shape is <see cref="Bounds"/>.
+/// </para>
+/// <para>128 bytes; see <see cref="Quad"/> for the layout rules.</para>
 /// </remarks>
-[StructLayout(LayoutKind.Sequential, Size = 48)]
+[StructLayout(LayoutKind.Sequential, Size = 128)]
 public struct ClipRect
 {
-    /// <summary>The clip rectangle, in device pixels of the target.</summary>
+    /// <summary>
+    /// A box in the target's pixels holding everything the entry lets through: its shape (mapped) and its chain cut by
+    /// one another. For a clip in the target's frame without a chain, the clip rectangle itself.
+    /// </summary>
     public Rect Bounds;
 
-    /// <summary>The corner radii of the clip. Zero for a plain rectangle.</summary>
+    /// <summary>The corner radii of the shape, in the shape's coordinates. Zero for a plain rectangle.</summary>
     public CornerRadii CornerRadii;
 
     /// <summary>
-    /// How the coordinates of the primitives that reference this entry map to the target's pixels. A default
-    /// value (a zero scale) is the identity: <see cref="Scene.AddClip"/> stores it as one.
+    /// How the coordinates of the primitives that reference this entry map to the target's pixels. A default value (all
+    /// zero) is the identity: <see cref="Scene.AddClip"/> stores it as one.
     /// </summary>
     public DrawTransform Transform;
+
+    /// <summary>The clip's rounded rectangle, in the coordinates <see cref="Frame"/> maps to. Empty: <see cref="Bounds"/>.</summary>
+    public Rect Shape;
+
+    /// <summary>
+    /// The map from the target's pixels to the coordinates of <see cref="Shape"/>: the identity (and a default value) for
+    /// a shape in the target's pixels, otherwise the inverse of the transform it was pushed under.
+    /// </summary>
+    public DrawTransform Frame;
+
+    /// <summary>The index of another entry whose shape confines the primitives too, or zero.</summary>
+    public uint Outer;
+
+    private uint _reserved0;
+    private uint _reserved1;
+    private uint _reserved2;
+
+    /// <summary>
+    /// The longest chain a renderer follows from an entry through <see cref="Outer"/>, the entry included: a constant
+    /// bound for the loop in every shader. The scene never builds a longer one.
+    /// </summary>
+    public const int MaxChain = 4;
+
+    /// <summary>
+    /// Whether the entry's shapes must be evaluated at each pixel: its shape is rounded, in another frame than the
+    /// target's, or chained. Otherwise <see cref="Bounds"/> alone is the clip.
+    /// </summary>
+    public readonly bool NeedsShape =>
+        Outer != 0 || !Frame.IsIdentity ||
+        CornerRadii.TopLeft != 0 || CornerRadii.TopRight != 0 || CornerRadii.BottomRight != 0 || CornerRadii.BottomLeft != 0;
 }
 
 /// <summary>
-/// A uniform scale followed by an offset, from the device pixels a primitive was painted in to the pixels of the target
-/// it is drawn into: <c>target = Scale · p + (OffsetX, OffsetY)</c>. The transform of a subtree whose scale or
-/// translation animates, so that what it painted is drawn moved and scaled without being painted again.
+/// An affine map from the device pixels a primitive was painted in to the pixels of the target it is drawn into:
+/// <c>target = (M11 · x + M21 · y + OffsetX, M12 · x + M22 · y + OffsetY)</c>, as <see cref="AffineTransform"/>. The
+/// transform of a subtree shown otherwise than it was painted: turned, skewed, mirrored, or moved and scaled while it
+/// animates, so that what it painted is drawn transformed without being painted again.
 /// </summary>
-/// <remarks>16 bytes; see <see cref="Quad"/> for the layout rules.</remarks>
-[StructLayout(LayoutKind.Sequential, Size = 16)]
+/// <remarks>
+/// <para>
+/// A renderer shades a primitive whose transform is the identity or a positive uniform scale with an offset
+/// (<see cref="IsScaleTranslate"/>) in the target's pixels, with its lengths scaled; under any other it shades it in its
+/// own coordinates and measures anti-aliasing in the target's pixels (see <c>shaders/metal/PORTING.md</c>,
+/// "Transforms").
+/// </para>
+/// <para>32 bytes; see <see cref="Quad"/> for the layout rules.</para>
+/// </remarks>
+[StructLayout(LayoutKind.Sequential, Size = 32)]
 public struct DrawTransform : IEquatable<DrawTransform>
 {
     /// <summary>The identity.</summary>
     public static DrawTransform Identity => new(1, 0, 0);
 
-    /// <summary>Creates a transform.</summary>
+    /// <summary>Creates a uniform scale followed by an offset.</summary>
     public DrawTransform(float scale, float offsetX, float offsetY)
+        : this(scale, 0, 0, scale, offsetX, offsetY)
     {
-        Scale = scale;
+    }
+
+    /// <summary>Creates a transform from its six coefficients (see <see cref="AffineTransform"/>).</summary>
+    public DrawTransform(float m11, float m12, float m21, float m22, float offsetX, float offsetY)
+    {
+        M11 = m11;
+        M12 = m12;
+        M21 = m21;
+        M22 = m22;
         OffsetX = offsetX;
         OffsetY = offsetY;
     }
 
-    /// <summary>The scale, greater than zero.</summary>
-    public float Scale;
+    /// <summary>Creates the transform of an <see cref="AffineTransform"/>.</summary>
+    public DrawTransform(in AffineTransform t)
+        : this(t.M11, t.M12, t.M21, t.M22, t.OffsetX, t.OffsetY)
+    {
+    }
+
+    /// <summary>How much x changes per unit of the source's x.</summary>
+    public float M11;
+
+    /// <summary>How much y changes per unit of the source's x.</summary>
+    public float M12;
+
+    /// <summary>How much x changes per unit of the source's y.</summary>
+    public float M21;
+
+    /// <summary>How much y changes per unit of the source's y.</summary>
+    public float M22;
 
     /// <summary>The horizontal offset, in target pixels.</summary>
     public float OffsetX;
@@ -971,43 +1047,119 @@ public struct DrawTransform : IEquatable<DrawTransform>
     /// <summary>The vertical offset, in target pixels.</summary>
     public float OffsetY;
 
-    private float _reserved;
+    private float _reserved0;
+    private float _reserved1;
+
+    /// <summary>The same map as an <see cref="AffineTransform"/>.</summary>
+    public readonly AffineTransform Affine => new(M11, M12, M21, M22, OffsetX, OffsetY);
 
     /// <summary>Whether this is the identity.</summary>
-    public readonly bool IsIdentity => Scale == 1 && OffsetX == 0 && OffsetY == 0;
+    public readonly bool IsIdentity => M11 == 1 && M12 == 0 && M21 == 0 && M22 == 1 && OffsetX == 0 && OffsetY == 0;
+
+    /// <summary>Whether every coefficient is zero: a default value, which <see cref="Scene.AddClip"/> takes for the identity.</summary>
+    internal readonly bool IsZero => M11 == 0 && M12 == 0 && M21 == 0 && M22 == 0 && OffsetX == 0 && OffsetY == 0;
+
+    /// <summary>
+    /// Whether the map is a positive uniform scale followed by an offset, under which a primitive is shaded in the
+    /// target's pixels with its lengths scaled by <see cref="Scale"/>.
+    /// </summary>
+    public readonly bool IsScaleTranslate => M12 == 0 && M21 == 0 && M11 == M22 && M11 > 0;
+
+    /// <summary>Whether the map keeps rectangles axis-aligned (see <see cref="AffineTransform.IsRectilinear"/>).</summary>
+    public readonly bool IsRectilinear => (M12 == 0 && M21 == 0) || (M11 == 0 && M22 == 0);
+
+    /// <summary>
+    /// Whether the map keeps rectangles axis-aligned and circles round: a uniform scale with mirrors and quarter turns,
+    /// and an offset.
+    /// </summary>
+    internal readonly bool IsRectilinearSimilarity =>
+        (M12 == 0 && M21 == 0 && MathF.Abs(M11) == MathF.Abs(M22)) || (M11 == 0 && M22 == 0 && MathF.Abs(M12) == MathF.Abs(M21));
+
+    /// <summary>
+    /// The scale lengths are multiplied by: exact for a uniform scale with turns and mirrors; for any other map, the
+    /// square root of the area factor.
+    /// </summary>
+    public readonly float Scale => IsScaleTranslate ? M11 : MathF.Sqrt(MathF.Abs((M11 * M22) - (M12 * M21)));
+
+    /// <summary>The largest factor any length is multiplied by.</summary>
+    internal readonly float MaxScale => IsScaleTranslate ? M11 : AffineTransform.MaxScaleOf(M11, M12, M21, M22);
 
     /// <summary>A point mapped to the target.</summary>
-    public readonly Point Map(Point p) => new(Scale * p.X + OffsetX, Scale * p.Y + OffsetY);
+    public readonly Point Map(Point p) => new(M11 * p.X + M21 * p.Y + OffsetX, M12 * p.X + M22 * p.Y + OffsetY);
 
-    /// <summary>A rectangle mapped to the target.</summary>
-    public readonly Rect Map(in Rect r) => new(Scale * r.X + OffsetX, Scale * r.Y + OffsetY, Scale * r.Width, Scale * r.Height);
+    /// <summary>
+    /// The smallest axis-aligned rectangle holding a rectangle mapped to the target; exactly the rectangle mapped when the
+    /// map keeps rectangles axis-aligned.
+    /// </summary>
+    public readonly Rect Map(in Rect r)
+    {
+        if (M12 == 0 && M21 == 0)
+        {
+            if (M11 > 0 && M22 > 0)
+                return new Rect(M11 * r.X + OffsetX, M22 * r.Y + OffsetY, M11 * r.Width, M22 * r.Height);
+            float x0 = M11 * r.X + OffsetX, x1 = M11 * (r.X + r.Width) + OffsetX;
+            float y0 = M22 * r.Y + OffsetY, y1 = M22 * (r.Y + r.Height) + OffsetY;
+            return new Rect(MathF.Min(x0, x1), MathF.Min(y0, y1), MathF.Abs(x1 - x0), MathF.Abs(y1 - y0));
+        }
 
-    /// <summary>A rectangle of the target mapped back to the primitives' coordinates.</summary>
+        if (M11 == 0 && M22 == 0)
+        {
+            float x0 = M21 * r.Y + OffsetX, x1 = M21 * (r.Y + r.Height) + OffsetX;
+            float y0 = M12 * r.X + OffsetY, y1 = M12 * (r.X + r.Width) + OffsetY;
+            return new Rect(MathF.Min(x0, x1), MathF.Min(y0, y1), MathF.Abs(x1 - x0), MathF.Abs(y1 - y0));
+        }
+
+        return AffineTransform.BoundsOf(M11, M12, M21, M22, OffsetX, OffsetY, r);
+    }
+
+    /// <summary>The smallest rectangle of the primitives' coordinates whose map holds a rectangle of the target.</summary>
     public readonly Rect Unmap(in Rect r)
     {
-        float inv = 1 / Scale;
-        return new Rect((r.X - OffsetX) * inv, (r.Y - OffsetY) * inv, r.Width * inv, r.Height * inv);
+        if (IsScaleTranslate)
+        {
+            float inv = 1 / M11;
+            return new Rect((r.X - OffsetX) * inv, (r.Y - OffsetY) * inv, r.Width * inv, r.Height * inv);
+        }
+
+        return Inverse().Map(r);
     }
 
     /// <summary>This transform applied after <paramref name="inner"/>.</summary>
-    public readonly DrawTransform After(in DrawTransform inner) =>
-        new(Scale * inner.Scale, Scale * inner.OffsetX + OffsetX, Scale * inner.OffsetY + OffsetY);
+    public readonly DrawTransform After(in DrawTransform inner)
+    {
+        if (IsScaleTranslate && inner.IsScaleTranslate)
+            return new DrawTransform(M11 * inner.M11, M11 * inner.OffsetX + OffsetX, M11 * inner.OffsetY + OffsetY);
+        return new DrawTransform(
+            M11 * inner.M11 + M21 * inner.M12,
+            M12 * inner.M11 + M22 * inner.M12,
+            M11 * inner.M21 + M21 * inner.M22,
+            M12 * inner.M21 + M22 * inner.M22,
+            M11 * inner.OffsetX + M21 * inner.OffsetY + OffsetX,
+            M12 * inner.OffsetX + M22 * inner.OffsetY + OffsetY);
+    }
 
-    /// <summary>The transform that undoes this one.</summary>
+    /// <summary>The transform that undoes this one; the identity for one that cannot be undone.</summary>
     public readonly DrawTransform Inverse()
     {
-        float inv = 1 / Scale;
-        return new DrawTransform(inv, -OffsetX * inv, -OffsetY * inv);
+        if (IsScaleTranslate)
+        {
+            float inv = 1 / M11;
+            return new DrawTransform(inv, -OffsetX * inv, -OffsetY * inv);
+        }
+
+        return Affine.TryInvert(out AffineTransform inverse) ? new DrawTransform(inverse) : Identity;
     }
 
     /// <inheritdoc/>
-    public readonly bool Equals(DrawTransform other) => Scale.Equals(other.Scale) && OffsetX.Equals(other.OffsetX) && OffsetY.Equals(other.OffsetY);
+    public readonly bool Equals(DrawTransform other) =>
+        M11.Equals(other.M11) && M12.Equals(other.M12) && M21.Equals(other.M21) && M22.Equals(other.M22) &&
+        OffsetX.Equals(other.OffsetX) && OffsetY.Equals(other.OffsetY);
 
     /// <inheritdoc/>
     public override readonly bool Equals(object? obj) => obj is DrawTransform other && Equals(other);
 
     /// <inheritdoc/>
-    public override readonly int GetHashCode() => HashCode.Combine(Scale, OffsetX, OffsetY);
+    public override readonly int GetHashCode() => HashCode.Combine(M11, M12, M21, M22, OffsetX, OffsetY);
 
     /// <summary>Whether two transforms are equal.</summary>
     public static bool operator ==(DrawTransform left, DrawTransform right) => left.Equals(right);

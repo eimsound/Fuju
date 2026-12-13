@@ -89,8 +89,11 @@ internal static class PrimitiveIds
             {
                 ref readonly LayerMask mask = ref scene.LayerMasks[(int)maskIndex - 1];
                 h = Fold(h ^ mask.PieceCount ^ Secret0,
-                    ((ulong)BitConverter.SingleToUInt32Bits(mask.Transform.Scale) |
+                    ((ulong)BitConverter.SingleToUInt32Bits(mask.Transform.M11) |
                      ((ulong)BitConverter.SingleToUInt32Bits(mask.Transform.OffsetX) << 32)) ^ Secret1);
+                h = Fold(h ^ ((ulong)BitConverter.SingleToUInt32Bits(mask.Transform.M12) |
+                     ((ulong)BitConverter.SingleToUInt32Bits(mask.Transform.M21) << 32)) ^ Secret3,
+                    BitConverter.SingleToUInt32Bits(mask.Transform.M22) ^ Secret0);
                 h = Fold(h ^ ((ulong)BitConverter.SingleToUInt32Bits(mask.Transform.OffsetY) |
                      ((ulong)BitConverter.SingleToUInt32Bits(mask.Bounds.X - composite.Bounds.X) << 32)) ^ Secret2,
                     BitConverter.SingleToUInt32Bits(mask.Bounds.Y - composite.Bounds.Y) ^ Secret3);

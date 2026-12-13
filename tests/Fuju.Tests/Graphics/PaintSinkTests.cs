@@ -437,7 +437,7 @@ public sealed class PaintSinkTests
         Assert.AreEqual(2, sink.PaintedNodeCount);
         Assert.IsFalse(sink.ContentChanged(column));
         Assert.IsTrue(sink.ContentChanged(moving));
-        StringAssert.Contains(sink.Describe(moving), "PushTransform t=(5,0)");
+        StringAssert.Contains(sink.Describe(moving), "PushTransform m=(1,0,0,1,5,0)");
 
         // A node inside the marker moves, and the marker paints where it is: the marker comes changed.
         gap.Value = 20;

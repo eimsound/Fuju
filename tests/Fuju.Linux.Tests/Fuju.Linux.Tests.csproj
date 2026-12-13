@@ -18,6 +18,7 @@
     <!-- The end-to-end tests run the counter shared with the other platforms' suites. -->
     <Compile Include="../Shared/Counter/Counter.cs" Link="EndToEnd/Counter.cs" />
     <Compile Include="../Shared/TestFonts/*.cs" Link="TestFonts/%(Filename)%(Extension)" />
+    <Compile Include="../Shared/Rendering/*.cs" Link="Rendering/%(Filename)%(Extension)" />
   </ItemGroup>
 
   <Import Project="../../src/Fuju.Linux/build/Fuju.Linux.targets" />

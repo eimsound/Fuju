@@ -46,6 +46,79 @@ internal static class Shading
     internal static float ClipCoverage(float px, float py, in ClipRect clip) =>
         Saturate(AntialiasThreshold - RoundedRectSdf(px, py, clip.Bounds, clip.CornerRadii));
 
+    /// <summary>
+    /// <c>rounded_rect_normal</c>: the direction a rounded rectangle's distance grows in at a point, the outward normal of
+    /// its nearest edge or corner (unit length, the signs of the point's side).
+    /// </summary>
+    internal static void RoundedRectNormal(float px, float py, in Rect bounds, in CornerRadii radii, out float nx, out float ny)
+    {
+        float hx = bounds.Width * 0.5f, hy = bounds.Height * 0.5f;
+        float cx = px - (bounds.X + hx), cy = py - (bounds.Y + hy);
+        float radius = PickCornerRadius(cx, cy, radii);
+        float kx = MathF.Abs(cx) - hx + radius, ky = MathF.Abs(cy) - hy + radius;
+        float sx = cx < 0 ? -1 : 1, sy = cy < 0 ? -1 : 1;
+        if (radius > 0 && kx > 0 && ky > 0)
+        {
+            float length = MathF.Sqrt(kx * kx + ky * ky);
+            nx = sx * kx / length;
+            ny = sy * ky / length;
+        }
+        else if (kx > ky)
+        {
+            nx = sx;
+            ny = 0;
+        }
+        else
+        {
+            nx = 0;
+            ny = sy;
+        }
+    }
+
+    /// <summary>
+    /// <c>antialias_width</c>: how many units of a frame one target pixel spans along a normal of that frame, for
+    /// <paramref name="inverse"/>, the map from target pixels to the frame. A distance in the frame divided by it is a
+    /// distance in target pixels, exact for a straight edge under any affine map.
+    /// </summary>
+    internal static float AntialiasWidth(in DrawTransform inverse, float nx, float ny)
+    {
+        float gx = nx * inverse.M11 + ny * inverse.M12, gy = nx * inverse.M21 + ny * inverse.M22;
+        return MathF.Sqrt(gx * gx + gy * gy);
+    }
+
+    /// <summary><c>shape_coverage</c>: the coverage of a pixel by one clip entry's shape, in its own frame.</summary>
+    internal static float ShapeCoverage(float px, float py, in ClipRect clip)
+    {
+        if (clip.Frame.IsIdentity)
+            return Saturate(AntialiasThreshold - RoundedRectSdf(px, py, clip.Shape, clip.CornerRadii));
+        ref readonly DrawTransform f = ref clip.Frame;
+        float qx = f.M11 * px + f.M21 * py + f.OffsetX, qy = f.M12 * px + f.M22 * py + f.OffsetY;
+        RoundedRectNormal(qx, qy, clip.Shape, clip.CornerRadii, out float nx, out float ny);
+        float w = AntialiasWidth(f, nx, ny);
+        return Saturate(AntialiasThreshold - RoundedRectSdf(qx, qy, clip.Shape, clip.CornerRadii) / w);
+    }
+
+    /// <summary><c>clip_coverage</c>: the coverage of a pixel by a clip entry's shape and those of the entries it chains to.</summary>
+    internal static float ClipChainCoverage(float px, float py, ReadOnlySpan<ClipRect> clips, uint index)
+    {
+        float coverage = 1;
+        for (int i = 0; i < ClipRect.MaxChain; i++)
+        {
+            if (index == 0 || index >= (uint)clips.Length)
+                break;
+            ref readonly ClipRect clip = ref clips[(int)index];
+            coverage *= ShapeCoverage(px, py, clip);
+            index = clip.Outer;
+        }
+
+        return coverage;
+    }
+
+    /// <summary>Lengths divided by <paramref name="w"/>: a rectangle in the units a shading function measures in pixels.</summary>
+    internal static Rect Divided(in Rect r, float w) => new(r.X / w, r.Y / w, r.Width / w, r.Height / w);
+
+    internal static CornerRadii Divided(in CornerRadii r, float w) => new(r.TopLeft / w, r.TopRight / w, r.BottomRight / w, r.BottomLeft / w);
+
     internal static bool HasRadii(in CornerRadii r) => r.TopLeft != 0 || r.TopRight != 0 || r.BottomRight != 0 || r.BottomLeft != 0;
 
     private static float QuarterEllipseSdf(float x, float y, float rx, float ry)
@@ -75,7 +148,9 @@ internal static class Shading
 
         float innerX = ctpX + reducedX, innerY = ctpY + reducedY;
         bool beyondInner = innerX > 0 || innerY > 0;
-        bool withinInner = innerX < -AntialiasThreshold && innerY < -AntialiasThreshold;
+        // Half a pixel inside the inner edge and the outer one: a borderless quad's edge is anti-aliased on both sides.
+        bool withinInner = innerX < -AntialiasThreshold && innerY < -AntialiasThreshold &&
+            ctpX <= -AntialiasThreshold && ctpY <= -AntialiasThreshold;
 
         if (withinInner && !nearRoundedCorner)
             return background;

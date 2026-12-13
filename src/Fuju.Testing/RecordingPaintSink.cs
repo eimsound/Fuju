@@ -417,9 +417,7 @@ public sealed class RecordingPaintSink : IPaintSink
         CurrentEntry().Commands.Add(new Command
         {
             Kind = CommandKind.PushTransform,
-            Point = transform.Translation,
-            FloatA = transform.Scale,
-            PointB = transform.Pivot,
+            Matrix = transform.Matrix,
         });
     }
 
@@ -481,7 +479,7 @@ public sealed class RecordingPaintSink : IPaintSink
             if (a.Kind != b.Kind || !ReferenceEquals(a.Child?.Node, b.Child?.Node) || !ReferenceEquals(a.Bitmap, b.Bitmap) ||
                 !string.Equals(a.Text, b.Text, StringComparison.Ordinal) || a.RectA != b.RectA || a.RectB != b.RectB ||
                 a.Point != b.Point || a.PointB != b.PointB || a.ColorA != b.ColorA || a.ColorB != b.ColorB ||
-                a.Edges != b.Edges || a.Radii != b.Radii || !a.Shadow.Equals(b.Shadow) ||
+                a.Edges != b.Edges || a.Radii != b.Radii || !a.Shadow.Equals(b.Shadow) || a.Matrix != b.Matrix ||
                 !a.FloatA.Equals(b.FloatA) || !a.FloatB.Equals(b.FloatB) || !a.FloatC.Equals(b.FloatC) || !a.FloatD.Equals(b.FloatD) ||
                 a.IntA != b.IntA || a.IntB != b.IntB || a.IntC != b.IntC || a.ByteA != b.ByteA || a.ByteB != b.ByteB ||
                 a.ByteC != b.ByteC || a.ByteD != b.ByteD || a.Flag != b.Flag || a.FlagB != b.FlagB || a.Hash != b.Hash)
@@ -666,9 +664,9 @@ public sealed class RecordingPaintSink : IPaintSink
                     sb.Append("PopLayer");
                     break;
                 case CommandKind.PushTransform:
-                    sb.Append("PushTransform t=").Append(FormatPoint(cmd.Point))
-                      .Append(" scale=").Append(Fmt(cmd.FloatA))
-                      .Append(" pivot=").Append(FormatPoint(cmd.PointB));
+                    sb.Append("PushTransform m=(").Append(Fmt(cmd.Matrix.M11)).Append(',').Append(Fmt(cmd.Matrix.M12)).Append(',')
+                      .Append(Fmt(cmd.Matrix.M21)).Append(',').Append(Fmt(cmd.Matrix.M22)).Append(',')
+                      .Append(Fmt(cmd.Matrix.OffsetX)).Append(',').Append(Fmt(cmd.Matrix.OffsetY)).Append(')');
                     break;
                 case CommandKind.PopTransform:
                     sb.Append("PopTransform");
@@ -724,6 +722,7 @@ public sealed class RecordingPaintSink : IPaintSink
         public Edges Edges;
         public CornerRadii Radii;
         public BoxShadow Shadow;
+        public AffineTransform Matrix;
         public float FloatA;
         public float FloatB;
         public float FloatC;
