@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using Fuju.Typography;
 using Fuju.Windows.Interop;
 using Fuju.Windows.Typography.Interop;
@@ -18,6 +19,15 @@ namespace Fuju.Windows.Typography;
 /// contract rasterises at the shaping size, so that scale must travel with the id.
 /// </para>
 /// <para>
+/// <b>Variation axes.</b> A description's axes make a face of their own, created from the font's resource at the
+/// matched face's values with the description's over them; its text format sets them too
+/// (<c>IDWriteTextFormat3::SetFontAxisValues</c>), so that layouts select the same face. When the description's optical
+/// sizing is automatic and the face has an <c>opsz</c> axis it leaves, the face's formats set <c>opsz</c> to the size in
+/// logical pixels, rounded to a half and kept within the axis, one format per value; the faces of those sizes come back
+/// as run faces, each an id of its own. A face whose optical size follows the size is not the face of the same font
+/// whose optical size does not.
+/// </para>
+/// <para>
 /// <b>Fallback faces</b> arrive as the font face of a glyph run. DirectWrite's factory caches faces, so the same
 /// fallback face usually comes back as the same pointer; runs are mapped through a bounded cache keyed by that
 /// pointer (held with a reference so it cannot be reused) before the slower comparison with every face.
@@ -34,6 +44,15 @@ internal sealed unsafe class FontTable : IDisposable
 
     /// <summary>Upper bound on remembered run faces before a flush.</summary>
     private const int RunFaceCacheLimit = 256;
+
+    /// <summary>The optical sizes a face keeps a text format at, the oldest replaced past them.</summary>
+    private const int OpticalFormatLimit = 8;
+
+    /// <summary>The axis tag <c>opsz</c> as Fuju writes it, its first character in the highest byte.</summary>
+    private const uint OpticalSizeTag = ('o' << 24) | ('p' << 16) | ('s' << 8) | 'z';
+
+    /// <summary>The axis tag <c>opsz</c> as DirectWrite writes it, its first character in the lowest byte.</summary>
+    private const uint DWriteOpticalSizeTag = ('z' << 24) | ('s' << 16) | ('p' << 8) | 'o';
 
     private readonly DWriteFactory* _factory;
     private IDWriteFontCollection* _collection;
@@ -110,7 +129,9 @@ internal sealed unsafe class FontTable : IDisposable
     internal static FontDescriptor Normalize(in FontDescriptor descriptor) => new(
         string.IsNullOrEmpty(descriptor.Family) ? null : descriptor.Family,
         descriptor.Weight <= 0 ? 400 : Math.Min(descriptor.Weight, 999),
-        descriptor.Italic);
+        descriptor.Italic,
+        descriptor.Variations,
+        descriptor.OpticalSizing);
 
     /// <summary>The face behind an id. Throws for ids this table did not produce.</summary>
     public ref Face FaceAt(FontId id)
@@ -124,14 +145,55 @@ internal sealed unsafe class FontTable : IDisposable
         return ref _faces[id.Value];
     }
 
-    /// <summary>The text format that selects a face, created on first use (borrowed).</summary>
-    public IDWriteTextFormat* GetFormat(ref Face face)
+    /// <summary>
+    /// The text format that selects a face at an em size, created on first use (borrowed): one for the face, or, when
+    /// its optical size follows the size, one per optical size.
+    /// </summary>
+    public IDWriteTextFormat* GetFormat(ref Face face, float emSize)
     {
-        if (face.Format != null)
+        if (!face.FollowsSize)
         {
+            if (face.Format == null)
+            {
+                face.Format = CreateFormat(face, float.NaN);
+            }
+
             return face.Format;
         }
 
+        float opticalSize = MathF.Round(Math.Clamp(emSize, face.MinOpticalSize, face.MaxOpticalSize) * 2) / 2;
+        OpticalFormat[] formats = face.OpticalFormats ??= new OpticalFormat[OpticalFormatLimit];
+        for (int i = 0; i < face.OpticalFormatCount; i++)
+        {
+            if (formats[i].OpticalSize == opticalSize)
+            {
+                return formats[i].Format;
+            }
+        }
+
+        IDWriteTextFormat* format = CreateFormat(face, opticalSize);
+        int slot;
+        if (face.OpticalFormatCount < formats.Length)
+        {
+            slot = face.OpticalFormatCount++;
+        }
+        else
+        {
+            slot = face.NextOpticalFormat;
+            face.NextOpticalFormat = (slot + 1) % formats.Length;
+            Com.Release(formats[slot].Format);
+        }
+
+        formats[slot] = new OpticalFormat { OpticalSize = opticalSize, Format = format };
+        return format;
+    }
+
+    /// <summary>
+    /// A text format (+1) for a face's family, weight, style and stretch, with its axis values and, unless NaN, an
+    /// optical size. Where DirectWrite has no <c>IDWriteTextFormat3</c> the format sets no axes.
+    /// </summary>
+    private IDWriteTextFormat* CreateFormat(in Face face, float opticalSize)
+    {
         IDWriteTextFormat* format;
         fixed (char* family = face.FamilyName)
         fixed (char* locale = _locale)
@@ -142,7 +204,29 @@ internal sealed unsafe class FontTable : IDisposable
         }
 
         Com.Check(format->SetWordWrapping(DW.DWRITE_WORD_WRAPPING_NO_WRAP), "IDWriteTextFormat::SetWordWrapping");
-        face.Format = format;
+        int axes = face.Axes?.Length ?? 0;
+        int count = axes + (float.IsNaN(opticalSize) ? 0 : 1);
+        if (count > 0)
+        {
+            var format3 = (IDWriteTextFormat3*)Com.Query(format, Iids.IDWriteTextFormat3);
+            if (format3 != null)
+            {
+                Span<DWRITE_FONT_AXIS_VALUE> values = count <= 32 ? stackalloc DWRITE_FONT_AXIS_VALUE[count] : new DWRITE_FONT_AXIS_VALUE[count];
+                face.Axes?.CopyTo(values);
+                if (!float.IsNaN(opticalSize))
+                {
+                    values[axes] = new DWRITE_FONT_AXIS_VALUE { AxisTag = DWriteOpticalSizeTag, Value = opticalSize };
+                }
+
+                fixed (DWRITE_FONT_AXIS_VALUE* p = values)
+                {
+                    format3->SetFontAxisValues(p, (uint)count);
+                }
+
+                Com.Release(format3);
+            }
+        }
+
         return format;
     }
 
@@ -198,6 +282,11 @@ internal sealed unsafe class FontTable : IDisposable
         {
             ref Face face = ref _faces[i];
             Com.Release(face.Format);
+            for (int j = 0; j < face.OpticalFormatCount; j++)
+            {
+                Com.Release(face.OpticalFormats![j].Format);
+            }
+
             Com.Release(face.FontFace);
             face = default;
         }
@@ -258,6 +347,8 @@ internal sealed unsafe class FontTable : IDisposable
         IDWriteFont* font = null;
         IDWriteFontFace* face = null;
         IDWriteFontFace5* face5 = null;
+        IDWriteFontFace5* varied = null;
+        IDWriteFontResource* resource = null;
         try
         {
             Com.Check(family->GetFirstMatchingFont(descriptor.Weight, DW.DWRITE_FONT_STRETCH_NORMAL, style, &font), "IDWriteFontFamily::GetFirstMatchingFont");
@@ -268,11 +359,38 @@ internal sealed unsafe class FontTable : IDisposable
                 throw new InvalidOperationException("The font face does not implement IDWriteFontFace5.");
             }
 
+            // The description's axes, and whether its optical size follows the size.
+            DWRITE_FONT_AXIS_VALUE[]? axes = null;
+            bool followsSize = false;
+            float minOpticalSize = 0, maxOpticalSize = 0;
+            if (face5->HasVariations() != 0 && face5->GetFontResource(&resource) >= 0 && resource != null)
+            {
+                if (descriptor.OpticalSizing == OpticalSizing.Auto && descriptor.Variations?.ValueOf(OpticalSizeTag) is null)
+                {
+                    followsSize = OpticalSizeRange(resource, out minOpticalSize, out maxOpticalSize);
+                }
+
+                if (descriptor.Variations is { } variations)
+                {
+                    axes = new DWRITE_FONT_AXIS_VALUE[variations.Count];
+                    for (int i = 0; i < axes.Length; i++)
+                    {
+                        FontVariation setting = variations.Settings[i];
+                        axes[i] = new DWRITE_FONT_AXIS_VALUE { AxisTag = BinaryPrimitives.ReverseEndianness(setting.Tag), Value = setting.Value };
+                    }
+
+                    varied = Vary(face5, resource, axes);
+                }
+            }
+
             // The same family, weight, style and stretch select the same font when a text layout matches them.
-            return Register(face5, 1f, familyName, descriptor.Weight, style, DW.DWRITE_FONT_STRETCH_NORMAL);
+            return Register(varied != null ? varied : face5, 1f, familyName, descriptor.Weight, style, DW.DWRITE_FONT_STRETCH_NORMAL,
+                axes, followsSize, minOpticalSize, maxOpticalSize);
         }
         finally
         {
+            Com.Release(resource);
+            Com.Release(varied);
             Com.Release(face5);
             Com.Release(face);
             Com.Release(font);
@@ -281,6 +399,74 @@ internal sealed unsafe class FontTable : IDisposable
                 Com.Release(family);
             }
         }
+    }
+
+    /// <summary>The range of a font's <c>opsz</c> axis; false when it has none.</summary>
+    private static bool OpticalSizeRange(IDWriteFontResource* resource, out float min, out float max)
+    {
+        min = max = 0;
+        uint count = Math.Min(resource->GetFontAxisCount(), 64u);
+        DWRITE_FONT_AXIS_RANGE* ranges = stackalloc DWRITE_FONT_AXIS_RANGE[(int)count];
+        if (count == 0 || resource->GetFontAxisRanges(ranges, count) < 0)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            if (ranges[i].AxisTag == DWriteOpticalSizeTag && ranges[i].MaxValue > ranges[i].MinValue)
+            {
+                min = ranges[i].MinValue;
+                max = ranges[i].MaxValue;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The face of a font at a face's own axis values with some set over them (+1), or null when DirectWrite declines.
+    /// </summary>
+    private static IDWriteFontFace5* Vary(IDWriteFontFace5* face, IDWriteFontResource* resource, DWRITE_FONT_AXIS_VALUE[] axes)
+    {
+        uint own = Math.Min(face->GetFontAxisValueCount(), 64u);
+        int capacity = (int)own + axes.Length;
+        Span<DWRITE_FONT_AXIS_VALUE> values = capacity <= 64 ? stackalloc DWRITE_FONT_AXIS_VALUE[capacity] : new DWRITE_FONT_AXIS_VALUE[capacity];
+        int count = 0;
+        fixed (DWRITE_FONT_AXIS_VALUE* p = values)
+        {
+            if (own > 0 && face->GetFontAxisValues(p, own) >= 0)
+            {
+                count = (int)own;
+            }
+        }
+
+        foreach (DWRITE_FONT_AXIS_VALUE axis in axes)
+        {
+            int at = 0;
+            while (at < count && values[at].AxisTag != axis.AxisTag)
+            {
+                at++;
+            }
+
+            values[at] = axis;
+            if (at == count)
+            {
+                count++;
+            }
+        }
+
+        IDWriteFontFace5* varied;
+        fixed (DWRITE_FONT_AXIS_VALUE* p = values)
+        {
+            if (resource->CreateFontFace(face->GetSimulations(), p, (uint)count, &varied) < 0)
+            {
+                return null;
+            }
+        }
+
+        return varied;
     }
 
     /// <summary>An installed family by name (+1), or null if there is none.</summary>
@@ -305,14 +491,17 @@ internal sealed unsafe class FontTable : IDisposable
 
     /// <summary>
     /// Finds or adds a face. The face is borrowed; the table takes its own reference if it adds it. A null family
-    /// name means the format parameters are read from the face itself.
+    /// name means the format parameters are read from the face itself. The axes and the optical size range are the
+    /// description's (see the remarks on the class).
     /// </summary>
-    private FontId Register(IDWriteFontFace5* face, float scale, string? familyName, int weight, int style, int stretch)
+    private FontId Register(IDWriteFontFace5* face, float scale, string? familyName, int weight, int style, int stretch,
+        DWRITE_FONT_AXIS_VALUE[]? axes = null, bool followsSize = false, float minOpticalSize = 0, float maxOpticalSize = 0)
     {
         for (int i = 0; i < _faceCount; i++)
         {
             ref Face existing = ref _faces[i];
-            if (existing.Scale == scale && (existing.FontFace == face || existing.FontFace->FaceEquals(face->AsFontFace) != 0))
+            if (existing.Scale == scale && existing.FollowsSize == followsSize
+                && (existing.FontFace == face || existing.FontFace->FaceEquals(face->AsFontFace) != 0))
             {
                 return new FontId(i);
             }
@@ -363,6 +552,10 @@ internal sealed unsafe class FontTable : IDisposable
             Weight = weight,
             Style = style,
             Stretch = stretch,
+            Axes = axes,
+            FollowsSize = followsSize,
+            MinOpticalSize = minOpticalSize,
+            MaxOpticalSize = maxOpticalSize,
         };
         return new FontId(_faceCount++);
     }
@@ -412,6 +605,34 @@ internal sealed unsafe class FontTable : IDisposable
 
         /// <inheritdoc cref="FamilyName"/>
         public int Stretch;
+
+        /// <summary>The axis values the description sets, in DirectWrite's tags; null for none.</summary>
+        public DWRITE_FONT_AXIS_VALUE[]? Axes;
+
+        /// <summary>Whether the optical size follows the size, within the axis's range.</summary>
+        public bool FollowsSize;
+
+        /// <summary>The <c>opsz</c> axis's range, when the optical size follows the size.</summary>
+        public float MinOpticalSize;
+
+        /// <inheritdoc cref="MinOpticalSize"/>
+        public float MaxOpticalSize;
+
+        /// <summary>The formats at the optical sizes used so far (owned), when it follows the size.</summary>
+        public OpticalFormat[]? OpticalFormats;
+
+        /// <summary>How many of <see cref="OpticalFormats"/> are made, and which goes next once all are.</summary>
+        public int OpticalFormatCount;
+
+        /// <inheritdoc cref="OpticalFormatCount"/>
+        public int NextOpticalFormat;
+    }
+
+    /// <summary>A text format at one optical size.</summary>
+    internal struct OpticalFormat
+    {
+        public float OpticalSize;
+        public IDWriteTextFormat* Format;
     }
 
     private readonly struct RunFaceKey(nint face, int scale) : IEquatable<RunFaceKey>

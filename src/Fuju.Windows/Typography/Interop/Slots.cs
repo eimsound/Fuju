@@ -74,7 +74,15 @@ internal static class Slots
     public const int IDWriteFontFace3_GetFamilyNames = 40;
     public const int IDWriteFontFace3_GetInformationalStrings = 42;
     public const int IDWriteFontFace3_GetRecommendedRenderingMode = 44; // overload HRESULT(FLOAT, FLOAT, FLOAT, DWRITE_MATRIX const*, BOOL, DWRITE_OUTLINE_THRESHOLD, DWRITE_MEASURING_MODE, IDWriteRenderingParams*, DWRITE_RENDERING_MODE1*, DWRITE_GRID_FIT_MODE*)
+    public const int IDWriteFontFace5_GetFontAxisValueCount = 53;
+    public const int IDWriteFontFace5_GetFontAxisValues = 54;
+    public const int IDWriteFontFace5_HasVariations = 55;
+    public const int IDWriteFontFace5_GetFontResource = 56;
     public const int IDWriteFontFace5_Equals = 57;
+
+    public const int IDWriteFontResource_GetFontAxisCount = 5;
+    public const int IDWriteFontResource_GetFontAxisRanges = 7;
+    public const int IDWriteFontResource_CreateFontFace = 13;
 
     // IDWriteRenderingParams1 : IDWriteRenderingParams.
     public const int IDWriteRenderingParams_GetGamma = 3;
@@ -84,6 +92,7 @@ internal static class Slots
     // IDWriteTextLayout : IDWriteTextFormat.
     public const int IDWriteTextFormat_SetWordWrapping = 5;
     public const int IDWriteTextFormat_SetReadingDirection = 6;
+    public const int IDWriteTextFormat3_SetFontAxisValues = 38;
     public const int IDWriteTextLayout_SetFontFamilyName = 31;
     public const int IDWriteTextLayout_SetFontSize = 35;
     public const int IDWriteTextLayout_SetTypography = 40;

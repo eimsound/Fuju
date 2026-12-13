@@ -64,6 +64,7 @@ internal static class Iids
     public static readonly Guid IDWriteFontFace2 = new(0xd8b768ff, 0x64bc, 0x4e66, 0x98, 0x2b, 0xec, 0x8e, 0x87, 0xf6, 0x93, 0xf7);
     public static readonly Guid IDWriteFontFace3 = new(0xd37d7598, 0x09be, 0x4222, 0xa2, 0x36, 0x20, 0x81, 0x34, 0x1c, 0xc1, 0xf2);
     public static readonly Guid IDWriteFontFace5 = new(0x98eff3a5, 0xb667, 0x479a, 0xb1, 0x45, 0xe2, 0xfa, 0x5b, 0x9f, 0xdc, 0x29);
+    public static readonly Guid IDWriteTextFormat3 = new(0x6d3b5641, 0xe550, 0x430d, 0xa8, 0x5b, 0xb7, 0xbf, 0x48, 0xa9, 0x34, 0x27);
     public static readonly Guid IDWriteRenderingParams1 = new(0x94413cf4, 0xa6fc, 0x4248, 0x8b, 0x50, 0x66, 0x74, 0x34, 0x8f, 0xca, 0xd3);
     public static readonly Guid IDWriteFactory8 = new(0xee0a7fb5, 0xdef4, 0x4c23, 0xa4, 0x54, 0xc9, 0xc7, 0xdc, 0x87, 0x83, 0x98);
     public static readonly Guid ID2D1Factory1 = new(0xbb12d362, 0xdaee, 0x4b9a, 0xaa, 0x1d, 0x14, 0xba, 0x40, 0x1c, 0xfa, 0x1f);
@@ -160,6 +161,21 @@ internal struct DWRITE_TEXT_RANGE
 {
     public uint StartPosition;
     public uint Length;
+}
+
+/// <summary><c>DWRITE_FONT_AXIS_VALUE</c>: an axis's tag, its first character in the lowest byte, and its value.</summary>
+internal struct DWRITE_FONT_AXIS_VALUE
+{
+    public uint AxisTag;
+    public float Value;
+}
+
+/// <summary><c>DWRITE_FONT_AXIS_RANGE</c>: an axis's tag and the values it takes.</summary>
+internal struct DWRITE_FONT_AXIS_RANGE
+{
+    public uint AxisTag;
+    public float MinValue;
+    public float MaxValue;
 }
 
 /// <summary>

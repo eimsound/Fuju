@@ -259,6 +259,16 @@ internal unsafe struct IDWriteFontFace5
     public int GetRecommendedRenderingMode(float emSize, float dpiX, float dpiY, DWRITE_MATRIX* transform, int isSideways, int outlineThreshold, int measuringMode, void* renderingParams, int* renderingMode, int* gridFitMode) =>
         ((delegate* unmanaged[Stdcall]<IDWriteFontFace5*, float, float, float, DWRITE_MATRIX*, int, int, int, void*, int*, int*, int>)_vtbl[Slots.IDWriteFontFace3_GetRecommendedRenderingMode])(Self, emSize, dpiX, dpiY, transform, isSideways, outlineThreshold, measuringMode, renderingParams, renderingMode, gridFitMode);
 
+    public uint GetFontAxisValueCount() => ((delegate* unmanaged[Stdcall]<IDWriteFontFace5*, uint>)_vtbl[Slots.IDWriteFontFace5_GetFontAxisValueCount])(Self);
+
+    public int GetFontAxisValues(DWRITE_FONT_AXIS_VALUE* values, uint count) =>
+        ((delegate* unmanaged[Stdcall]<IDWriteFontFace5*, DWRITE_FONT_AXIS_VALUE*, uint, int>)_vtbl[Slots.IDWriteFontFace5_GetFontAxisValues])(Self, values, count);
+
+    public int HasVariations() => ((delegate* unmanaged[Stdcall]<IDWriteFontFace5*, int>)_vtbl[Slots.IDWriteFontFace5_HasVariations])(Self);
+
+    public int GetFontResource(IDWriteFontResource** resource) =>
+        ((delegate* unmanaged[Stdcall]<IDWriteFontFace5*, IDWriteFontResource**, int>)_vtbl[Slots.IDWriteFontFace5_GetFontResource])(Self, resource);
+
     public int FaceEquals(IDWriteFontFace* other) =>
         ((delegate* unmanaged[Stdcall]<IDWriteFontFace5*, IDWriteFontFace*, int>)_vtbl[Slots.IDWriteFontFace5_Equals])(Self, other);
 }
@@ -274,6 +284,31 @@ internal unsafe struct IDWriteRenderingParams1
     public float GetEnhancedContrast() => ((delegate* unmanaged[Stdcall]<IDWriteRenderingParams1*, float>)_vtbl[Slots.IDWriteRenderingParams_GetEnhancedContrast])(Self);
 
     public float GetGrayscaleEnhancedContrast() => ((delegate* unmanaged[Stdcall]<IDWriteRenderingParams1*, float>)_vtbl[Slots.IDWriteRenderingParams1_GetGrayscaleEnhancedContrast])(Self);
+}
+
+/// <summary><c>IDWriteFontResource</c>: a font file's face before its axis values are chosen.</summary>
+internal unsafe struct IDWriteFontResource
+{
+    private readonly void** _vtbl;
+
+    private IDWriteFontResource* Self => (IDWriteFontResource*)Unsafe.AsPointer(ref this);
+
+    public uint GetFontAxisCount() => ((delegate* unmanaged[Stdcall]<IDWriteFontResource*, uint>)_vtbl[Slots.IDWriteFontResource_GetFontAxisCount])(Self);
+
+    public int GetFontAxisRanges(DWRITE_FONT_AXIS_RANGE* ranges, uint count) =>
+        ((delegate* unmanaged[Stdcall]<IDWriteFontResource*, DWRITE_FONT_AXIS_RANGE*, uint, int>)_vtbl[Slots.IDWriteFontResource_GetFontAxisRanges])(Self, ranges, count);
+
+    public int CreateFontFace(int simulations, DWRITE_FONT_AXIS_VALUE* values, uint count, IDWriteFontFace5** face) =>
+        ((delegate* unmanaged[Stdcall]<IDWriteFontResource*, int, DWRITE_FONT_AXIS_VALUE*, uint, IDWriteFontFace5**, int>)_vtbl[Slots.IDWriteFontResource_CreateFontFace])(Self, simulations, values, count, face);
+}
+
+/// <summary><c>IDWriteTextFormat3</c>, for the axis values of the faces a format selects.</summary>
+internal unsafe struct IDWriteTextFormat3
+{
+    private readonly void** _vtbl;
+
+    public int SetFontAxisValues(DWRITE_FONT_AXIS_VALUE* values, uint count) =>
+        ((delegate* unmanaged[Stdcall]<IDWriteTextFormat3*, DWRITE_FONT_AXIS_VALUE*, uint, int>)_vtbl[Slots.IDWriteTextFormat3_SetFontAxisValues])((IDWriteTextFormat3*)Unsafe.AsPointer(ref this), values, count);
 }
 
 internal unsafe struct IDWriteTextFormat

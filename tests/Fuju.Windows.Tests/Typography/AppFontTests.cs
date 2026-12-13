@@ -3,7 +3,7 @@ using Fuju.Windows.Typography;
 
 namespace Fuju.Windows.Tests.Typography;
 
-/// <summary>Fonts an application loads, their features and the generic families on DirectWrite (<see cref="AppFontChecks"/>).</summary>
+/// <summary>Fonts an application loads, their features and axes and the generic families on DirectWrite (<see cref="AppFontChecks"/>).</summary>
 [TestClass]
 public sealed class AppFontTests
 {
@@ -19,6 +19,13 @@ public sealed class AppFontTests
     {
         using var text = new DirectWriteTextSystem();
         AppFontChecks.FeaturesChooseTheFontsGlyphs(text);
+    }
+
+    [TestMethod]
+    public void AxesAndTheOpticalSizeVaryTheFace()
+    {
+        using var text = new DirectWriteTextSystem();
+        AppFontChecks.AxesAndTheOpticalSizeVaryTheFace(text);
     }
 
     [TestMethod]

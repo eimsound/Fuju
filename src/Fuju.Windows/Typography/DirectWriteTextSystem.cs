@@ -500,7 +500,7 @@ public sealed unsafe class DirectWriteTextSystem : ITextSystem, IDisposable
         FontFeatures? features = null)
     {
         ref FontTable.Face face = ref _fonts.FaceAt(font);
-        IDWriteTextFormat* format = _fonts.GetFormat(ref face);
+        IDWriteTextFormat* format = _fonts.GetFormat(ref face, size * face.Scale);
         // A forced direction is applied with a directional override in front of the text (LRO or RLO), so that
         // DirectWrite gives every character the run's direction instead of resolving it again; shaping drops the
         // override's own cluster.
