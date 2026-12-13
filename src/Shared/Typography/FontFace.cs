@@ -134,6 +134,18 @@ internal sealed unsafe class FontFace : IDisposable
     /// <summary>The most slanted value of the <c>slnt</c> axis.</summary>
     public float MinSlant { get; private set; }
 
+    /// <summary>Whether the face has variation axes at all.</summary>
+    public bool IsVariable { get; private set; }
+
+    /// <summary>Whether the face has an <c>opsz</c> axis.</summary>
+    public bool HasOpticalSizeAxis { get; private set; }
+
+    /// <summary>The <c>opsz</c> axis's range, when there is one.</summary>
+    public float MinOpticalSize { get; private set; }
+
+    /// <summary>The <c>opsz</c> axis's range, when there is one.</summary>
+    public float MaxOpticalSize { get; private set; }
+
     /// <summary>Whether the face has bitmap strikes (<c>CBDT</c> or <c>sbix</c>): every glyph counts as colour.</summary>
     public bool HasBitmapStrikes { get; private set; }
 
@@ -387,6 +399,7 @@ internal sealed unsafe class FontFace : IDisposable
         uint total = HarfRustApi.hr_ot_var_get_axis_infos(_face, 0, &count, null);
         if (total == 0)
             return;
+        IsVariable = true;
         Span<HrAxisInfo> axes = stackalloc HrAxisInfo[(int)Math.Min(total, 32u)];
         count = (uint)axes.Length;
         fixed (HrAxisInfo* p = axes)
@@ -408,6 +421,12 @@ internal sealed unsafe class FontFace : IDisposable
             {
                 HasSlantAxis = true;
                 MinSlant = axis.MinValue;
+            }
+            else if (axis.Tag == HarfRustApi.Tag('o', 'p', 's', 'z') && axis.MaxValue > axis.MinValue)
+            {
+                HasOpticalSizeAxis = true;
+                MinOpticalSize = axis.MinValue;
+                MaxOpticalSize = axis.MaxValue;
             }
         }
     }

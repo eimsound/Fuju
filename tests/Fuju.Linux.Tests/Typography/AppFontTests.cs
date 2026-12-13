@@ -4,7 +4,7 @@ using Fuju.Typography;
 
 namespace Fuju.Linux.Tests.Typography;
 
-/// <summary>Fonts an application loads, and the language of text, on the Linux text system (<see cref="AppFontChecks"/>).</summary>
+/// <summary>Fonts an application loads, their features and axes, the generic families and the language of text, on the Linux text system (<see cref="AppFontChecks"/>).</summary>
 [TestClass]
 public sealed class AppFontTests
 {
@@ -13,6 +13,27 @@ public sealed class AppFontTests
     {
         using var text = new LinuxTextSystem();
         AppFontChecks.LoadedFacesResolveByNameWeightAndSlant(text);
+    }
+
+    [TestMethod]
+    public void FeaturesChooseTheFontsGlyphs()
+    {
+        using var text = new LinuxTextSystem();
+        AppFontChecks.FeaturesChooseTheFontsGlyphs(text);
+    }
+
+    [TestMethod]
+    public void AxesAndTheOpticalSizeVaryTheFace()
+    {
+        using var text = new LinuxTextSystem();
+        AppFontChecks.AxesAndTheOpticalSizeVaryTheFace(text);
+    }
+
+    [TestMethod]
+    public void GenericFamiliesNameFacesOfTheirKind()
+    {
+        using var text = new LinuxTextSystem();
+        AppFontChecks.GenericFamiliesNameFacesOfTheirKind(text);
     }
 
     [TestMethod]
