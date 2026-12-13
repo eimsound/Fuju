@@ -315,14 +315,15 @@ public sealed class ScrollViewNode : Scroller, IPinchTarget
     protected internal override void PaintChildren(PaintContext context)
     {
         float zoom = _zoomFactor;
-        if (zoom == 1f)
+        Point shift = OverscrollShift;
+        if (zoom == 1f && shift == default)
         {
             base.PaintChildren(context);
             return;
         }
 
         Point pos = _content.Position;
-        PaintContext.TransformState saved = context.PushTransform(0, 0, zoom, pos.X, pos.Y, subpixel: true);
+        PaintContext.TransformState saved = context.PushTransform(shift.X, shift.Y, zoom, pos.X, pos.Y, subpixel: zoom != 1f);
         _content.PaintTree(context);
         context.PopTransform(saved);
         VerticalBar?.PaintTree(context);
@@ -337,6 +338,9 @@ public sealed class ScrollViewNode : Scroller, IPinchTarget
         if (VerticalBar is { } v && v.HitTest(lx, ly) is { } vHit)
             return vHit;
 
+        Point shift = OverscrollShift;
+        lx -= shift.X;
+        ly -= shift.Y;
         float zoom = _zoomFactor;
         if (zoom == 1f)
             return _content.HitTest(lx, ly);

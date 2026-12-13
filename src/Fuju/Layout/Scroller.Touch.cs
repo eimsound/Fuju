@@ -36,6 +36,17 @@ internal interface ITouchScrollable
 
     /// <summary>Stops a fling: a finger landed.</summary>
     void StopTouchAnimation();
+
+    /// <summary>
+    /// Whether a drag by this much (in content terms) pulls the content past an edge it is at, where the platform
+    /// bounces (<see cref="IPlatform.TouchOverscroll"/>).
+    /// </summary>
+    bool CanOverscrollTouch(float scrollDx, float scrollDy) => false;
+
+    /// <summary>The finger that panned left without a fling (it was cancelled, or another gesture took it): what it pulled past an edge goes back.</summary>
+    void ReleaseTouch()
+    {
+    }
 }
 
 /// <summary>The one implementation of <see cref="TouchScrollRouting"/>.</summary>
@@ -135,6 +146,7 @@ internal sealed class TouchScroll : TouchScrollRouting
     private static ITouchScrollable? FindScroller(Node? target, float totalDx, float totalDy)
     {
         ITouchScrollable? fallback = null;
+        ITouchScrollable? overscroll = null;
         bool trackerAsked = false;
         for (Node? node = target; node is not null; node = node.Parent)
         {
@@ -153,10 +165,12 @@ internal sealed class TouchScroll : TouchScrollRouting
                     return scroller;
                 if (fallback is null && scroller.CanScrollTouch(totalDx, totalDy, requirePrimaryAxis: false))
                     fallback = scroller;
+                if (overscroll is null && scroller.CanOverscrollTouch(totalDx, totalDy))
+                    overscroll = scroller;
             }
         }
 
-        return fallback;
+        return fallback ?? overscroll; // At an edge, where nothing moves: the nearest that bounces is pulled past it.
     }
 
     private struct TouchSample
@@ -255,12 +269,16 @@ internal sealed class TouchScroll : TouchScrollRouting
             host.EndHover();
             if (scroller is { TouchScrollNode.IsMounted: true } && ((vx * vx) + (vy * vy)) >= MinFlingVelocity * MinFlingVelocity)
                 scroller.StartTouchFling(vx, vy);
+            else
+                scroller?.ReleaseTouch();
             return true;
         }
 
         public bool Cancel(WindowHost host)
         {
             bool wasDragging = _dragging;
+            if (wasDragging)
+                _scroller?.ReleaseTouch();
             Reset();
             if (!wasDragging)
                 return false;

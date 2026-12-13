@@ -1021,6 +1021,13 @@ public interface IPlatform
     ScrollProfile WheelScrollProfile => ScrollProfile.Default;
 
     /// <summary>
+    /// What a scrolling container shows when a finger drags or flings its content past an edge: nothing, the default, or
+    /// the bounce of iOS (<see cref="Fuju.Platform.TouchOverscroll.Bounce"/>). Only content that overflows its container
+    /// along the drag bounces.
+    /// </summary>
+    TouchOverscroll TouchOverscroll => TouchOverscroll.None;
+
+    /// <summary>
     /// The user's appearance settings now: light or dark, high contrast, accent colour, reduced motion. The default,
     /// for platforms that report nothing, is a light appearance with no accent colour.
     /// </summary>

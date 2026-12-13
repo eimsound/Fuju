@@ -1103,9 +1103,13 @@ public abstract partial class ListNode : Scroller
     /// <inheritdoc/>
     protected internal override void PaintChildren(PaintContext context)
     {
+        bool shifted = OverscrollShift != default;
         if (!_hasStickyHeaders)
         {
-            base.PaintChildren(context);
+            if (shifted)
+                PaintShifted(context);
+            else
+                base.PaintChildren(context);
             return;
         }
 
@@ -1120,7 +1124,10 @@ public abstract partial class ListNode : Scroller
         bool needBodyClip = needViewportClip || _pinnedBottom > 0;
         if (!needBodyClip && pinnedNode is null)
         {
-            base.PaintChildren(context);
+            if (shifted)
+                PaintShifted(context);
+            else
+                base.PaintChildren(context);
             return;
         }
 
@@ -1134,6 +1141,8 @@ public abstract partial class ListNode : Scroller
 
         if (paintBody)
         {
+            // Inside the clip, which stays on the viewport while the items are pulled past an edge.
+            PaintContext.TransformState body = shifted ? PushOverscroll(context) : default;
             for (int i = 0; i < itemCount; i++)
             {
                 Node child = children[i];
@@ -1148,6 +1157,8 @@ public abstract partial class ListNode : Scroller
                     child.PaintTree(context);
             }
 
+            if (shifted)
+                context.PopTransform(body);
             if (bodyClipped)
                 context.PopClip();
         }
@@ -1158,13 +1169,13 @@ public abstract partial class ListNode : Scroller
             {
                 if (context.PushClip(viewportRect, ClipRadiiFor(viewportRect, outerRadii)))
                 {
-                    pinnedNode.PaintTree(context);
+                    PaintPinned(context, pinnedNode, shifted);
                     context.PopClip();
                 }
             }
             else
             {
-                pinnedNode.PaintTree(context);
+                PaintPinned(context, pinnedNode, shifted);
             }
         }
 
@@ -1176,10 +1187,46 @@ public abstract partial class ListNode : Scroller
         }
     }
 
+    /// <summary>Paints the items pulled past an edge (<see cref="Scroller.OverscrollShift"/>), and the bars where they are.</summary>
+    private void PaintShifted(PaintContext context)
+    {
+        ReadOnlySpan<Node> children = Children;
+        int itemCount = _items.Count;
+        PaintContext.TransformState saved = PushOverscroll(context);
+        for (int i = 0; i < itemCount; i++)
+            children[i].PaintTree(context);
+        for (int i = itemCount; i < children.Length; i++)
+        {
+            if (children[i].IsExiting)
+                children[i].PaintTree(context);
+        }
+
+        context.PopTransform(saved);
+        for (int i = itemCount; i < children.Length; i++)
+        {
+            if (!children[i].IsExiting)
+                children[i].PaintTree(context);
+        }
+    }
+
+    private void PaintPinned(PaintContext context, Node pinnedNode, bool shifted)
+    {
+        if (!shifted)
+        {
+            pinnedNode.PaintTree(context);
+            return;
+        }
+
+        PaintContext.TransformState saved = PushOverscroll(context);
+        pinnedNode.PaintTree(context);
+        context.PopTransform(saved);
+    }
+
     /// <inheritdoc/>
     protected internal override Node? HitTestChildren(float lx, float ly)
     {
-        if (!_hasStickyHeaders)
+        Point shift = OverscrollShift;
+        if (!_hasStickyHeaders && shift == default)
             return base.HitTestChildren(lx, ly);
 
         ReadOnlySpan<Node> children = Children;
@@ -1191,11 +1238,25 @@ public abstract partial class ListNode : Scroller
                 return barHit;
         }
 
+        if (!_hasStickyHeaders)
+        {
+            for (int i = itemCount - 1; i >= 0; i--)
+            {
+                if (children[i].HitTest(lx - shift.X, ly - shift.Y) is { } shiftedHit)
+                    return shiftedHit;
+            }
+
+            return null;
+        }
+
+        // The clips stay on the viewport; what they show is pulled by the shift.
+        float sx = lx - shift.X;
+        float sy = ly - shift.Y;
         Rect viewportRect = ContentViewportRect();
         Node? pinnedNode = _pinnedItem?.Node;
         if (pinnedNode is not null && Contains(viewportRect, lx, ly))
         {
-            if (pinnedNode.HitTest(lx, ly) is { } headerHit)
+            if (pinnedNode.HitTest(sx, sy) is { } headerHit)
                 return headerHit;
         }
 
@@ -1207,7 +1268,7 @@ public abstract partial class ListNode : Scroller
                 Node child = children[i];
                 if (child == pinnedNode)
                     continue;
-                if (child.HitTest(lx, ly) is { } itemHit)
+                if (child.HitTest(sx, sy) is { } itemHit)
                     return itemHit;
             }
         }

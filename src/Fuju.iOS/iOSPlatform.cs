@@ -226,6 +226,10 @@ public sealed class iOSPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
     public ScrollProfile WheelScrollProfile => ScrollProfile.MacOS;
 
     /// <inheritdoc/>
+    /// <remarks><c>UIScrollView</c>'s <c>bounces</c>, on by default.</remarks>
+    public TouchOverscroll TouchOverscroll => TouchOverscroll.Bounce;
+
+    /// <inheritdoc/>
     /// <remarks>
     /// The system's light or dark style comes from a window scene, not a window: <c>SetAppearance</c> overrides each
     /// window's style (and so its view controller's) to match the application's theme. Every window watches its scene's

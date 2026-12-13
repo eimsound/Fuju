@@ -98,6 +98,10 @@ public sealed partial class TestPlatform : IPlatform, IPlatformUriLauncher, IDis
     public ScrollProfile WheelScrollProfile { get; set; } = ScrollProfile.Default;
 
     /// <inheritdoc/>
+    /// <remarks>Settable, so that a test can act as iOS (<see cref="Fuju.Platform.TouchOverscroll.Bounce"/>).</remarks>
+    public TouchOverscroll TouchOverscroll { get; set; }
+
+    /// <inheritdoc/>
     /// <remarks>None by default (<see cref="TestOptions.ImageDecoder"/>); set one for code that loads encoded images.</remarks>
     public Fuju.Imaging.IImageDecoder? ImageDecoder { get; set; }
 

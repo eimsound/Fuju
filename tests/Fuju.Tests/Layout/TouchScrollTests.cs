@@ -153,6 +153,52 @@ public sealed class TouchScrollTests
     }
 
     [TestMethod]
+    public void WhereThePlatformBouncesAFingerPullsPastTheEdgeAndAFlingCarriesPastItAndBothSpringBack()
+    {
+        ScrollViewNode scroll = null!;
+        using var ui = Harness.Open(() =>
+            scroll = ScrollView(Stack().Width(200).Height(400)).Height(200),
+            width: 200, height: 200);
+
+        TouchDown(ui.Window, 100, 50);
+        TouchMove(ui.Window, 100, 150);
+        Assert.AreEqual(default, scroll.OverscrollShift, "Where the platform does not bounce, the content stops at the edge.");
+        TouchUp(ui.Window, 100, 150);
+
+        ui.Platform.TouchOverscroll = TouchOverscroll.Bounce;
+        TouchDown(ui.Window, 100, 50);
+        TouchMove(ui.Window, 100, 150);
+        Assert.AreEqual(0, scroll.ScrollOffset.Y, "The offset stays at the edge.");
+        Assert.IsTrue(scroll.OverscrollShift.Y is > 0 and < 100, $"Pulled down, less than the finger moved: {scroll.OverscrollShift.Y}.");
+        TouchMove(ui.Window, 100, 30);
+        Assert.AreEqual(default, scroll.OverscrollShift);
+        Assert.AreEqual(20, scroll.ScrollOffset.Y, 0.01f, "Back past the edge, the rest scrolls.");
+        TouchMove(ui.Window, 100, 150);
+        TouchUp(ui.Window, 100, 150);
+        Assert.IsGreaterThan(0f, scroll.OverscrollShift.Y);
+        ui.Window.Wait(TimeSpan.FromSeconds(1));
+        Assert.AreEqual(default, scroll.OverscrollShift, "Released, it springs back.");
+
+        TouchDown(ui.Window, 100, 180);
+        TouchMove(ui.Window, 100, 150);
+        ui.Window.Frame();
+        TouchMove(ui.Window, 100, 100);
+        ui.Window.Frame();
+        TouchUp(ui.Window, 100, 50);
+        float furthest = 0;
+        for (int i = 0; i < 60; i++)
+        {
+            ui.Window.Frame();
+            furthest = MathF.Min(furthest, scroll.OverscrollShift.Y);
+        }
+
+        Assert.IsLessThan(0f, furthest, "A fling that reaches the end carries the content past it.");
+        Assert.AreEqual(200, scroll.ScrollOffset.Y, 0.01f);
+        Assert.AreEqual(default, scroll.OverscrollShift);
+        Assert.IsFalse(scroll.IsScrollAnimating);
+    }
+
+    [TestMethod]
     public void ADraggableKeepsAFingerAndTheScrollIndicatorLetsItPan()
     {
         int drags = 0;

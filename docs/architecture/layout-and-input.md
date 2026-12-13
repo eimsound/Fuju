@@ -238,7 +238,10 @@ overscroll.
   speed, it flings. A pointer tracker that prevents touch scrolling (`.Draggable` without an axis, an expanded scroll
   bar) keeps the drag; one with an axis keeps a finger only along it, and one that lifts only held fingers (a drag
   source, `DragPointers.HeldTouch`) keeps a finger held still for the long-press time first. The thin indicator a
-  finger sees is not interactive: a finger on it pans. Tests: `tests/Fuju.Tests/Layout/TouchScrollTests.cs`.
+  finger sees is not interactive: a finger on it pans. Where the platform bounces (`IPlatform.TouchOverscroll`, iOS;
+  `Scroller.Overscroll.cs`), a finger that drags overflowing content past an edge pulls it there with growing
+  resistance, and a fling that reaches an edge carries on past it; a spring takes it back. The offset stays at the edge:
+  the pull only moves what is painted and hit. Tests: `tests/Fuju.Tests/Layout/TouchScrollTests.cs`.
 - **Pinch** (`src/Fuju/Input/Pinch.cs`, installed by the first `.OnPinch` or zooming scroll view). A second finger
   that lands while the first is down makes a pinch for the nearest node around both that takes one (`.OnPinch`, a
   `ScrollViewNode` whose zoom is enabled, which zooms about the point between the fingers and pans as it moves); the

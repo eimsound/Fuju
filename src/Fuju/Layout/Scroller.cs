@@ -395,6 +395,10 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
 
     bool IAnimator.Tick(TimeSpan now, bool reduceMotion)
     {
+        bool bouncing = _bouncing && AdvanceBounce(now, reduceMotion);
+        if (!_track.Active && !_wheel.Active && !_fling.Active)
+            return bouncing;
+
         bool running;
         Vector2 step;
         if (_wheel.Active)
@@ -419,11 +423,18 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
                            (step.Y != 0 && CanScroll(vertical: true, step.Y > 0));
             if (!canMove)
             {
+                // A fling carries on past the edge it reaches, where the platform bounces.
+                Vector2 velocity = _fling.Active && BouncesOnTouch ? _fling.Velocity : Vector2.Zero;
                 _track.Stop();
                 _wheel.Stop();
                 _fling.Stop();
                 LandOnEdges();
-                return false; // At the edge: nothing more to glide.
+                if (velocity.X != 0 && (!Overflows(vertical: false) || CanScroll(vertical: false, velocity.X > 0)))
+                    velocity.X = 0;
+                if (velocity.Y != 0 && (!Overflows(vertical: true) || CanScroll(vertical: true, velocity.Y > 0)))
+                    velocity.Y = 0;
+                ReleasePull(velocity);
+                return _bouncing; // At the edge: nothing more to glide.
             }
 
             ScrollByCore(step.X, step.Y);
@@ -431,7 +442,7 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
 
         if (!running)
             LandOnEdges();
-        return running;
+        return running || bouncing;
     }
 
     /// <summary>A glide has ended: on the edges it was going to, exactly.</summary>
@@ -458,7 +469,8 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
         _track.Stop();
         _wheel.Stop();
         _fling.Stop();
-        _clock?.Remove(this);
+        if (!_bouncing)
+            _clock?.Remove(this);
     }
 
     /// <summary>
@@ -596,6 +608,12 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
     protected override void OnUnmount()
     {
         StopAnimation();
+        if (_bouncing || _pull != Vector2.Zero)
+        {
+            _clock?.Remove(this);
+            EndPull();
+        }
+
         base.OnUnmount();
     }
 
@@ -937,9 +955,18 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
 
     bool ITouchScrollable.CanScrollTouch(float scrollDx, float scrollDy, bool requirePrimaryAxis) => CanScrollTouch(scrollDx, scrollDy, requirePrimaryAxis);
 
-    void ITouchScrollable.ApplyTouchDrag(float scrollDx, float scrollDy) => ApplyTouchDrag(scrollDx, scrollDy);
+    bool ITouchScrollable.CanOverscrollTouch(float scrollDx, float scrollDy) => CanOverscrollTouch(scrollDx, scrollDy);
+
+    // A finger's pan, which may pull past an edge; a pinch's pan (ApplyTouchDrag) does not.
+    void ITouchScrollable.ApplyTouchDrag(float scrollDx, float scrollDy)
+    {
+        AdjustTouchDelta(ref scrollDx, ref scrollDy);
+        PanByFinger(scrollDx, scrollDy);
+    }
 
     void ITouchScrollable.StartTouchFling(float velocityX, float velocityY) => StartTouchFling(velocityX, velocityY);
+
+    void ITouchScrollable.ReleaseTouch() => ReleasePull(Vector2.Zero);
 
     void ITouchScrollable.StopTouchAnimation() => StopTouchAnimation();
 
@@ -966,6 +993,12 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
 
     internal void StartTouchFling(float velocityX, float velocityY)
     {
+        if (_pull != Vector2.Zero)
+        {
+            ReleasePull(Vector2.Zero); // Pulled past an edge: the content springs back; a fling would only push it.
+            return;
+        }
+
         AdjustTouchDelta(ref velocityX, ref velocityY);
         if (velocityX != 0 && !CanScroll(vertical: false, velocityX > 0))
             velocityX = 0;
@@ -997,6 +1030,10 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
         private Vector2 _total;
         private Vector2 _applied;
         private long _startTicks;
+        private float _decay;
+
+        /// <summary>How fast it goes now, as of the last step.</summary>
+        public readonly Vector2 Velocity => _velocity * _decay;
 
         public void Start(float vx, float vy, long nowTicks)
         {
@@ -1008,6 +1045,7 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
             }
 
             Active = true;
+            _decay = 1;
             _velocity = new Vector2(vx, vy);
             _total = _velocity / Deceleration;
             _applied = Vector2.Zero;
@@ -1031,6 +1069,7 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
             }
 
             float decay = MathF.Exp(-Deceleration * (float)elapsed);
+            _decay = decay;
             bool done = (_velocity.LengthSquared() * decay * decay) <= StopSpeed * StopSpeed;
             Vector2 next = _total * (1f - decay);
             delta = next - _applied;

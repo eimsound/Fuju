@@ -177,3 +177,16 @@ public readonly struct ScrollProfile : IEquatable<ScrollProfile>
     /// <summary>Whether two profiles differ.</summary>
     public static bool operator !=(ScrollProfile left, ScrollProfile right) => !left.Equals(right);
 }
+
+/// <summary>What a scrolling container shows when a finger drags or flings its content past an edge.</summary>
+public enum TouchOverscroll : byte
+{
+    /// <summary>Nothing: the content stops at the edge. The default, and the desktop systems'.</summary>
+    None,
+
+    /// <summary>
+    /// The content follows the finger past the edge, ever more slowly, and springs back when the finger lifts; a fling
+    /// that reaches the edge carries on past it and springs back. As on iOS.
+    /// </summary>
+    Bounce,
+}
