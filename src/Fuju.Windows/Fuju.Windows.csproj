@@ -12,6 +12,7 @@
     <ProjectReference Include="../Fuju/Fuju.csproj" />
     <InternalsVisibleTo Include="Fuju.Windows.Tests" />
     <Compile Include="../Shared/Input/WholeCharacters.cs" Link="Input/Shared/WholeCharacters.cs" />
+    <Compile Include="../Shared/Input/TapCounter.cs" Link="Input/Shared/TapCounter.cs" />
   </ItemGroup>
 
   <!-- The HLSL shaders, compiled by fxc at build time and embedded (Direct3D/Shaders.targets). -->

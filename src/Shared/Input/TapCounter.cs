@@ -4,8 +4,9 @@ namespace Fuju.Input;
 
 /// <summary>
 /// Counts presses in quick succession where the system gives no count a finger can use (Android's motion events, a
-/// browser's touch and pen events, and iOS, whose <c>UITouch.tapCount</c> takes a second touch long after the first, or
-/// after a press that was held or dragged, as a double tap). A press continues a series the way Android's
+/// browser's touch and pen events, X11's and Wayland's touches, a Windows touch pointer, whose only count is the mouse's
+/// few-pixel double-click rectangle, and iOS, whose <c>UITouch.tapCount</c> takes a second touch long after the first,
+/// or after a press that was held or dragged, as a double tap). A press continues a series the way Android's
 /// <c>GestureDetector</c> decides a double tap: the press before it was a tap (lifted within <see cref="TapTimeout"/>
 /// and never more than <see cref="TouchSlop"/> from where it went down), this one comes between
 /// <see cref="DoubleTapMinTime"/> and <see cref="DoubleTapTimeout"/> after that tap lifted, from the same kind of device

@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Fuju.Graphics;
+using Fuju.Input;
 using Fuju.Platform;
 using Fuju.Windows.Direct3D;
 using Fuju.Windows.Interop;
@@ -519,6 +520,8 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
         return modifiers;
     }
 
+    private TapCounter _taps; // A finger's taps.
+
     /// <summary>
     /// The click count of a press: one more than the last press's if it was of the same button and pointer type,
     /// within the double-click time and inside the double-click rectangle around the first press of the series.
@@ -573,7 +576,11 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
                 PointerButton button = type == PointerType.Pen && (flags & User32.POINTER_MESSAGE_FLAG_SECONDBUTTON) != 0
                     ? PointerButton.Secondary
                     : PointerButton.Primary;
-                int count = CountClick(button, type, client, time);
+                // A finger's taps are counted as on every other system without a count of its own: the mouse's
+                // double-click rectangle is a few pixels, narrower than a fingertip lands twice.
+                int count = type == PointerType.Touch
+                    ? _taps.Press(TimeSpan.FromTicks(time * TimeSpan.TicksPerMillisecond), position, type, button)
+                    : CountClick(button, type, client, time);
                 if (slot < 0 && _pointerCount < MaxPointers)
                 {
                     slot = _pointerCount++;
@@ -589,6 +596,8 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
             }
 
             case User32.WM_POINTERUPDATE:
+                if (type == PointerType.Touch)
+                    _taps.Move(position);
                 ReportPointer(PointerEventKind.Move, position, PointerButton.None, 0, type, pointerId);
                 return;
 
@@ -600,9 +609,17 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
                 int count = _pointerClickCounts[slot];
                 RemovePointer(slot);
                 if ((flags & User32.POINTER_MESSAGE_FLAG_CANCELED) != 0)
+                {
+                    if (type == PointerType.Touch)
+                        _taps.Cancel();
                     ReportPointer(PointerEventKind.Cancel, position, PointerButton.None, 0, type, pointerId);
+                }
                 else
+                {
+                    if (type == PointerType.Touch)
+                        _taps.Release(TimeSpan.FromTicks(time * TimeSpan.TicksPerMillisecond), type, button);
                     ReportPointer(PointerEventKind.Up, position, button, count, type, pointerId);
+                }
                 return;
             }
 
