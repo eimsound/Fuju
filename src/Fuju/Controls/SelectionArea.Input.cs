@@ -476,8 +476,8 @@ public sealed partial class SelectionArea : IPointerTracker
     {
         if (args.Handled || args.Kind != KeyEventKind.Down || Effective != this)
             return; // Text made selectable inside an area leaves its keys to that area, further up.
-        EditingKeyBindings keys = EditingKeyBindings.For(args.Host.Input.PrimaryModifier);
-        if (!keys.TryMatch(args.Event, out EditBinding binding))
+        TextKeyBindings keys = TextKeyBindings.For(args.EditingConvention);
+        if (!keys.TryMatch(args.Event, out TextKeyBinding binding))
             return;
         switch (binding.Command)
         {
@@ -487,29 +487,29 @@ public sealed partial class SelectionArea : IPointerTracker
             case TextCommand.Copy:
                 Copy();
                 break;
-            case TextCommand.MoveLeft or TextCommand.MoveRight when binding.Extends:
+            case TextCommand.MoveLeft or TextCommand.MoveRight when binding.ExtendsSelection:
                 Extend(SelectionMovement.Character, binding.Command == TextCommand.MoveRight);
                 break;
-            case TextCommand.MoveWordLeft or TextCommand.MoveWordStartLeft or TextCommand.MoveWordRight or TextCommand.MoveWordEndRight when binding.Extends:
+            case TextCommand.MoveWordLeft or TextCommand.MoveWordStartLeft or TextCommand.MoveWordRight or TextCommand.MoveWordEndRight when binding.ExtendsSelection:
             {
                 bool right = binding.Command is TextCommand.MoveWordRight or TextCommand.MoveWordEndRight;
-                Extend(keys.IsMac ? SelectionMovement.WordEnd : SelectionMovement.Word, right);
+                Extend(keys.Convention == TextEditingConvention.Mac ? SelectionMovement.WordEnd : SelectionMovement.Word, right);
                 break;
             }
 
-            case TextCommand.MoveUp or TextCommand.MoveDown when binding.Extends:
+            case TextCommand.MoveUp or TextCommand.MoveDown when binding.ExtendsSelection:
                 ExtendByLine(binding.Command == TextCommand.MoveDown);
                 break;
-            case TextCommand.MoveLineStart or TextCommand.MoveParagraphStart when binding.Extends:
+            case TextCommand.MoveLineStart or TextCommand.MoveParagraphStart when binding.ExtendsSelection:
                 ExtendInParagraph(forward: false);
                 break;
-            case TextCommand.MoveLineEnd or TextCommand.MoveParagraphEnd when binding.Extends:
+            case TextCommand.MoveLineEnd or TextCommand.MoveParagraphEnd when binding.ExtendsSelection:
                 ExtendInParagraph(forward: true);
                 break;
-            case TextCommand.MoveDocumentStart when binding.Extends:
+            case TextCommand.MoveDocumentStart when binding.ExtendsSelection:
                 ExtendToEdge(forward: false);
                 break;
-            case TextCommand.MoveDocumentEnd when binding.Extends:
+            case TextCommand.MoveDocumentEnd when binding.ExtendsSelection:
                 ExtendToEdge(forward: true);
                 break;
             default:

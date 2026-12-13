@@ -105,7 +105,8 @@ internal sealed partial class TextEditor
 
     public TextBreaker Breaker { get; set; } = UnicodeTextBreaker.Instance;
 
-    public EditingKeyBindings KeyBindings { get; set; } = EditingKeyBindings.Windows;
+    /// <summary>The conventions that decide the movements that differ between systems (see <see cref="TextEditingConvention"/>).</summary>
+    public TextEditingConvention Convention { get; set; }
 
     /// <summary>Whether line breaks may be typed or pasted; a single-line editor turns pasted ones into spaces (see <see cref="Filter"/>).</summary>
     public bool IsMultiline { get; set; }
@@ -605,7 +606,7 @@ internal sealed partial class TextEditor
             target = forward ? _document.Length : 0;
         else if (!forward)
             target = TextBoundaries.PreviousWordStart(_document, Breaker, _caret);
-        else if (KeyBindings.IsMac || command == TextCommand.MoveWordEndRight)
+        else if (Convention == TextEditingConvention.Mac || command == TextCommand.MoveWordEndRight)
             target = TextBoundaries.NextWordEnd(_document, Breaker, _caret);
         else
             target = TextBoundaries.NextWordStart(_document, Breaker, _caret);
@@ -665,7 +666,7 @@ internal sealed partial class TextEditor
         {
             // Past the first or last line: macOS goes to the start or end; Windows stays on a single line, and goes to
             // the start or end of a multi-line field only for page movement.
-            bool toEdge = KeyBindings.IsMac || distance > 0;
+            bool toEdge = Convention == TextEditingConvention.Mac || distance > 0;
             if (toEdge)
             {
                 MoveTo(down ? _document.Length : 0, extend);

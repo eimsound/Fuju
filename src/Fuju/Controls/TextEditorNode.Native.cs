@@ -45,7 +45,7 @@ public sealed partial class TextEditorNode
             return false;
         if (_nativeComposing || _editor.IsComposing)
             return true;
-        if (!EditingKeyBindings.For(host.Input.PrimaryModifier).TryMatch(keyEvent, out EditBinding binding))
+        if (!TextKeyBindings.For(host.EditingConvention).TryMatch(keyEvent, out TextKeyBinding binding))
             return false;
         return binding.Command switch
         {

@@ -318,6 +318,14 @@ public sealed partial class WindowHost : IWindowEvents
 
     internal WindowInput Input { get; }
 
+    /// <summary>
+    /// The text editing conventions the window follows: <see cref="Editing.TextEditingConvention.Mac"/> where the
+    /// platform's shortcuts use <c>Command</c> (macOS, iOS, the web on Apple's systems), else
+    /// <see cref="Editing.TextEditingConvention.Windows"/>.
+    /// </summary>
+    public Editing.TextEditingConvention EditingConvention =>
+        Input.PrimaryModifier == KeyModifiers.Meta ? Editing.TextEditingConvention.Mac : Editing.TextEditingConvention.Windows;
+
     /// <summary>The node whose cursor applies: the one that captured the pointer, else the hovered one.</summary>
     internal Node? PointerTarget => _captured ?? _hovered;
 

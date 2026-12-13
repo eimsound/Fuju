@@ -2,70 +2,131 @@ using Fuju.Platform;
 
 namespace Fuju.Editing;
 
-/// <summary>One entry of a key binding table: a key with exactly these modifiers runs a command.</summary>
-internal readonly struct EditBinding
+/// <summary>
+/// Whose text editing conventions a window follows: which keys edit text, and the few movements that differ beyond
+/// the keys. The core takes it from the platform's primary modifier (<see cref="IPlatform.PrimaryModifier"/>):
+/// <c>Command</c> means <see cref="Mac"/>, <c>Control</c> means <see cref="Windows"/>.
+/// </summary>
+public enum TextEditingConvention : byte
 {
-    public EditBinding(NamedKey key, KeyModifiers modifiers, TextCommand command, bool extends = false)
+    /// <summary>
+    /// Windows' text boxes, which Linux, Android and the web outside Apple's systems share: a word step to the right
+    /// goes to the next word's start, and <c>Up</c> on the first line of a text (or <c>Down</c> on its last) does not move.
+    /// </summary>
+    Windows,
+
+    /// <summary>
+    /// macOS's text views, which iOS with a hardware keyboard and the web on Apple's systems share: a word step to the
+    /// right goes to the word's end, and <c>Up</c> on the first line goes to the text's start (<c>Down</c> on the last, to
+    /// its end).
+    /// </summary>
+    Mac,
+}
+
+/// <summary>One entry of a <see cref="TextKeyBindings"/> table: a key pressed with exactly these modifiers runs a command.</summary>
+public readonly struct TextKeyBinding : IEquatable<TextKeyBinding>
+{
+    /// <summary>Binds a named key.</summary>
+    /// <param name="key">The key.</param>
+    /// <param name="modifiers">The modifiers held with it, exactly.</param>
+    /// <param name="command">The command it runs.</param>
+    /// <param name="extendsSelection">Whether the command, a movement, extends the selection.</param>
+    public TextKeyBinding(NamedKey key, KeyModifiers modifiers, TextCommand command, bool extendsSelection = false)
     {
-        Named = key;
-        Character = (char)0;
+        Key = key;
+        Character = '\0';
         Modifiers = modifiers;
         Command = command;
-        Extends = extends;
+        ExtendsSelection = extendsSelection;
     }
 
-    public EditBinding(char character, KeyModifiers modifiers, TextCommand command, bool extends = false)
+    /// <summary>Binds a character key, whatever its case.</summary>
+    /// <param name="character">The character the key types without modifiers.</param>
+    /// <param name="modifiers">The modifiers held with it, exactly.</param>
+    /// <param name="command">The command it runs.</param>
+    /// <param name="extendsSelection">Whether the command, a movement, extends the selection.</param>
+    public TextKeyBinding(char character, KeyModifiers modifiers, TextCommand command, bool extendsSelection = false)
     {
-        Named = NamedKey.Character;
+        Key = NamedKey.Character;
         Character = char.ToLowerInvariant(character);
         Modifiers = modifiers;
         Command = command;
-        Extends = extends;
+        ExtendsSelection = extendsSelection;
     }
 
-    public NamedKey Named { get; }
+    /// <summary>The named key, or <see cref="NamedKey.Character"/> for a character key.</summary>
+    public NamedKey Key { get; }
 
+    /// <summary>For a character key, the character in lower case; otherwise U+0000.</summary>
     public char Character { get; }
 
+    /// <summary>The modifiers held with the key, exactly.</summary>
     public KeyModifiers Modifiers { get; }
 
+    /// <summary>The command the key runs.</summary>
     public TextCommand Command { get; }
 
-    /// <summary>Whether the command extends the selection rather than moving the caret.</summary>
-    public bool Extends { get; }
+    /// <summary>Whether the command, a movement, extends the selection rather than moving the caret.</summary>
+    public bool ExtendsSelection { get; }
+
+    /// <inheritdoc/>
+    public bool Equals(TextKeyBinding other) =>
+        Key == other.Key && Character == other.Character && Modifiers == other.Modifiers && Command == other.Command &&
+        ExtendsSelection == other.ExtendsSelection;
+
+    /// <inheritdoc/>
+    public override bool Equals(object? obj) => obj is TextKeyBinding other && Equals(other);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine((int)Key, Character, (int)Modifiers, (int)Command, ExtendsSelection);
+
+    /// <summary>Whether two bindings are equal.</summary>
+    public static bool operator ==(TextKeyBinding left, TextKeyBinding right) => left.Equals(right);
+
+    /// <summary>Whether two bindings differ.</summary>
+    public static bool operator !=(TextKeyBinding left, TextKeyBinding right) => !left.Equals(right);
 }
 
 /// <summary>
-/// The editing keys of one platform's text fields. The core picks the table from the platform's primary modifier:
-/// <c>Command</c> means macOS conventions (<see cref="Mac"/>), which iOS and the web on Apple systems share,
-/// <c>Control</c> Windows' (<see cref="Windows"/>), which Linux, Android and the web elsewhere share.
+/// The editing keys of one convention's text boxes: the table from key presses to <see cref="TextCommand"/>s that
+/// <see cref="Input.KeyEventArgs.InterpretEditingKey"/> uses where the system does not interpret keys itself.
 /// </summary>
 /// <remarks>
-/// A movement bound without <c>Shift</c> is also bound with it, extending the selection. Keys that produce text are
-/// not in the tables; they arrive as text input.
+/// <para>
+/// A movement bound without <c>Shift</c> is also bound with it, extending the selection. Keys that produce text are not
+/// in the tables; they arrive as text input.
+/// </para>
+/// <para>
+/// A node that edits text does not normally read a table: it calls <see cref="Input.KeyEventArgs.InterpretEditingKey"/>
+/// from its key handler and carries out the commands that arrive through
+/// <see cref="Input.ITextInputTarget.OnTextCommand"/>, which is how the system's own key bindings reach it on macOS. A
+/// node that only selects (a selectable text) matches the table itself, since the system interprets keys only for an
+/// element that takes text.
+/// </para>
 /// </remarks>
-internal sealed class EditingKeyBindings
+public sealed class TextKeyBindings
 {
-    private static EditingKeyBindings? s_windows;
-    private static EditingKeyBindings? s_mac;
-    private readonly EditBinding[] _bindings;
+    private static TextKeyBindings? s_windows;
+    private static TextKeyBindings? s_mac;
+    private readonly TextKeyBinding[] _bindings;
 
-    private EditingKeyBindings(EditBinding[] bindings, bool isMac)
+    private TextKeyBindings(TextKeyBinding[] bindings, TextEditingConvention convention)
     {
         _bindings = bindings;
-        IsMac = isMac;
+        Convention = convention;
     }
 
-    /// <summary>Whether these are macOS conventions, which also decide some behaviour beyond keys (Up on the first line goes to the start).</summary>
-    public bool IsMac { get; }
+    /// <summary>The convention whose keys these are.</summary>
+    public TextEditingConvention Convention { get; }
 
-    public ReadOnlySpan<EditBinding> Bindings => _bindings;
+    /// <summary>Every binding, movements first, each followed by its form with <c>Shift</c>.</summary>
+    public ReadOnlySpan<TextKeyBinding> Bindings => _bindings;
 
-    /// <summary>The table for a platform whose shortcuts use <paramref name="primary"/>.</summary>
-    public static EditingKeyBindings For(KeyModifiers primary) => primary == KeyModifiers.Meta ? Mac : Windows;
+    /// <summary>The table of a convention.</summary>
+    public static TextKeyBindings For(TextEditingConvention convention) => convention == TextEditingConvention.Mac ? Mac : Windows;
 
-    /// <summary>The Windows text box keys (also used on Linux, Android and the web outside Apple systems).</summary>
-    public static EditingKeyBindings Windows => s_windows ??= new EditingKeyBindings(WithShift(
+    /// <summary>Windows' text box keys, which Linux, Android and the web outside Apple's systems share.</summary>
+    public static TextKeyBindings Windows => s_windows ??= new TextKeyBindings(WithShift(
     [
         new(NamedKey.ArrowLeft, KeyModifiers.None, TextCommand.MoveLeft),
         new(NamedKey.ArrowRight, KeyModifiers.None, TextCommand.MoveRight),
@@ -101,10 +162,15 @@ internal sealed class EditingKeyBindings
         new('z', KeyModifiers.Control | KeyModifiers.Shift, TextCommand.Redo),
         new(NamedKey.Enter, KeyModifiers.None, TextCommand.InsertLineBreak),
         new(NamedKey.Enter, KeyModifiers.Shift, TextCommand.InsertLineBreak),
-    ]), isMac: false);
+    ]), TextEditingConvention.Windows);
 
-    /// <summary>The macOS text field keys (<c>NSStandardKeyBindingResponding</c>'s defaults, Emacs keys included).</summary>
-    public static EditingKeyBindings Mac => s_mac ??= new EditingKeyBindings(WithShift(
+    /// <summary>
+    /// macOS's text view keys (<c>NSStandardKeyBindingResponding</c>'s defaults, Emacs keys included), used where the
+    /// system does not interpret keys itself: on iOS with a hardware keyboard and on the web on Apple's systems. On macOS
+    /// the system's own key bindings decide instead (see <see cref="Input.KeyEventArgs.InterpretEditingKey"/>); there
+    /// <c>Home</c> and <c>End</c> scroll, and here they move to the text's ends.
+    /// </summary>
+    public static TextKeyBindings Mac => s_mac ??= new TextKeyBindings(WithShift(
     [
         new(NamedKey.ArrowLeft, KeyModifiers.None, TextCommand.MoveLeft),
         new(NamedKey.ArrowRight, KeyModifiers.None, TextCommand.MoveRight),
@@ -148,20 +214,23 @@ internal sealed class EditingKeyBindings
         new(NamedKey.Enter, KeyModifiers.None, TextCommand.InsertLineBreak),
         new(NamedKey.Enter, KeyModifiers.Shift, TextCommand.InsertLineBreak),
         new(NamedKey.Enter, KeyModifiers.Alt, TextCommand.InsertLineBreak),
-    ]), isMac: true);
+    ]), TextEditingConvention.Mac);
 
-    /// <summary>Finds the binding for a key press, if any.</summary>
-    public bool TryMatch(in KeyEvent keyEvent, out EditBinding binding)
+    /// <summary>Finds the binding for a key press, if there is one.</summary>
+    /// <param name="keyEvent">The press. Its <c>Shift</c>, <c>Control</c>, <c>Alt</c> and <c>Meta</c> must match exactly.</param>
+    /// <param name="binding">The binding found.</param>
+    /// <returns>Whether a binding matched.</returns>
+    public bool TryMatch(in KeyEvent keyEvent, out TextKeyBinding binding)
     {
         const KeyModifiers Held = KeyModifiers.Shift | KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta;
         KeyModifiers modifiers = keyEvent.Modifiers & Held;
         Key key = keyEvent.Key;
         char character = key.IsCharacter && key.CodePoint < 0x10000 ? char.ToLowerInvariant((char)key.CodePoint) : '\0';
-        foreach (EditBinding b in _bindings)
+        foreach (TextKeyBinding b in _bindings)
         {
-            if (b.Modifiers != modifiers || b.Named != key.Named)
+            if (b.Modifiers != modifiers || b.Key != key.Named)
                 continue;
-            if (b.Named == NamedKey.Character && b.Character != character)
+            if (b.Key == NamedKey.Character && b.Character != character)
                 continue;
             binding = b;
             return true;
@@ -171,17 +240,24 @@ internal sealed class EditingKeyBindings
         return false;
     }
 
+    /// <summary>
+    /// The commands of the standard Edit menu (select all, copy, cut, paste, undo, redo), which macOS's key bindings do
+    /// not hold: a menu item's key equivalent sends them, and without one the table does.
+    /// </summary>
+    internal static bool IsMenuCommand(TextCommand command) =>
+        command is TextCommand.SelectAll or TextCommand.Copy or TextCommand.Cut or TextCommand.Paste or TextCommand.Undo or TextCommand.Redo;
+
     /// <summary>The movements, each also with <c>Shift</c> (extending), followed by the other bindings.</summary>
-    private static EditBinding[] WithShift(EditBinding[] movements, EditBinding[] others)
+    private static TextKeyBinding[] WithShift(TextKeyBinding[] movements, TextKeyBinding[] others)
     {
-        var all = new EditBinding[(movements.Length * 2) + others.Length];
+        var all = new TextKeyBinding[(movements.Length * 2) + others.Length];
         int n = 0;
-        foreach (EditBinding m in movements)
+        foreach (TextKeyBinding m in movements)
         {
             all[n++] = m;
-            all[n++] = m.Named == NamedKey.Character
-                ? new EditBinding(m.Character, m.Modifiers | KeyModifiers.Shift, m.Command, extends: true)
-                : new EditBinding(m.Named, m.Modifiers | KeyModifiers.Shift, m.Command, extends: true);
+            all[n++] = m.Key == NamedKey.Character
+                ? new TextKeyBinding(m.Character, m.Modifiers | KeyModifiers.Shift, m.Command, extendsSelection: true)
+                : new TextKeyBinding(m.Key, m.Modifiers | KeyModifiers.Shift, m.Command, extendsSelection: true);
         }
 
         others.CopyTo(all, n);

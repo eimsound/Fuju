@@ -312,7 +312,6 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
 
     void ITextInputTarget.OnTextInput(ReadOnlySpan<char> text)
     {
-        _interpretPerformed = true;
         if (!IsEffectivelyEnabled || _nativeField is not null)
             return;
         PrepareForInput();
@@ -321,7 +320,6 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
 
     void ITextInputTarget.OnCompositionStart()
     {
-        _interpretPerformed = true;
         if (_nativeField is not null)
             return;
         PrepareForInput();
@@ -353,7 +351,6 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
 
     void ITextInputTarget.OnCompositionUpdate(ReadOnlySpan<char> text, int selectionStart, int selectionLength)
     {
-        _interpretPerformed = true;
         if (_nativeField is not null)
             return;
         _editor.UpdateComposition(text, selectionStart, selectionLength);
@@ -361,7 +358,6 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
 
     void ITextInputTarget.OnCompositionUpdate(ReadOnlySpan<char> text, int selectionStart, int selectionLength, ReadOnlySpan<CompositionClause> clauses)
     {
-        _interpretPerformed = true;
         if (_nativeField is not null)
             return;
         _editor.UpdateComposition(text, selectionStart, selectionLength, clauses);
@@ -621,7 +617,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
 
         bool wrap = _editor.IsMultiline && _wraps && float.IsFinite(constraints.MaxWidth);
         PixelGrid grid = pass.Grid;
-        _editor.KeyBindings = EditingKeyBindings.For(Host?.Input.PrimaryModifier ?? KeyModifiers.Control);
+        _editor.Convention = Host?.EditingConvention ?? TextEditingConvention.Windows;
         TextLayout layout = _editor.Layout;
         if (_editor.IsMultiline && float.IsFinite(constraints.MaxHeight) && !layout.IsLazy)
             layout.UseLazyShaping(); // A bounded text area shapes what it shows; one that grows with its text shapes it all.
@@ -1118,21 +1114,10 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         if (args.Kind != KeyEventKind.Down || _editor.IsComposing || args.Handled || _nativeField is not null)
             return;
         HideHandles();
-        _editor.KeyBindings = EditingKeyBindings.For(args.Host.Input.PrimaryModifier);
+        _editor.Convention = args.EditingConvention;
         PrepareForInput();
-        bool matched = _editor.KeyBindings.TryMatch(args.Event, out EditBinding binding);
-        if (!(matched && IsMenuCommand(binding.Command)) && TryInterpret(args))
-            return; // The system's key bindings decided (macOS).
-        if (matched && PerformCommand(binding.Command, binding.Extends))
-            args.Handled = true;
+        args.InterpretEditingKey(); // The commands arrive through OnTextCommand.
     }
-
-    /// <summary>
-    /// The commands of the standard Edit menu (<c>Command</c>+<c>A</c>, <c>C</c>, <c>X</c>, <c>V</c>, <c>Z</c>), which macOS's key
-    /// bindings do not hold: a menu item's key equivalent sends them, and without one the core's table does.
-    /// </summary>
-    private static bool IsMenuCommand(TextCommand command) =>
-        command is TextCommand.SelectAll or TextCommand.Copy or TextCommand.Cut or TextCommand.Paste or TextCommand.Undo or TextCommand.Redo;
 
     /// <summary>Runs an editing command from a key table, the system's key bindings or a menu action.</summary>
     /// <returns>Whether it applied here; one that did not leaves its key press to go on up the tree.</returns>

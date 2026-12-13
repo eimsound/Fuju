@@ -6,34 +6,12 @@ namespace Fuju;
 
 public sealed partial class TextEditorNode
 {
-    private bool _interpretPerformed;
-
-    /// <summary>
-    /// On a platform whose system interprets keys (macOS), has it decide what this press does, at the text box's own place
-    /// in the key's route (after the application's handlers): the text, composition or editing commands it reports
-    /// arrive synchronously. The press is handled if any of them applied here; otherwise it goes on up the tree (a
-    /// <c>cancelOperation:</c> from <c>Escape</c>, an <c>insertTab:</c>, a line break in a single-line field).
-    /// </summary>
-    /// <returns>Whether the platform interpreted the press; if not, the core's key table decides.</returns>
-    private bool TryInterpret(KeyEventArgs args)
-    {
-        _interpretPerformed = false;
-        if (!args.Host.InterpretKey())
-            return false;
-        if (_interpretPerformed)
-            args.Handled = true;
-        _interpretPerformed = false;
-        return true;
-    }
-
     bool ITextInputTarget.OnTextCommand(TextCommand command, bool extendSelection)
     {
         if (!IsEffectivelyEnabled || _editor.IsComposing)
             return false;
         PrepareForInput();
-        bool performed = PerformCommand(command, extendSelection);
-        _interpretPerformed |= performed;
-        return performed;
+        return PerformCommand(command, extendSelection);
     }
 
     /// <summary>The commands that move the view and not the caret (macOS's <c>Home</c>, <c>End</c>, <c>Page Up</c> and <c>Page Down</c>).</summary>

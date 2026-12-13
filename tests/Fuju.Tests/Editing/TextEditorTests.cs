@@ -21,7 +21,7 @@ public sealed class TextEditorTests
         var editor = new TextEditor(password)
         {
             IsMultiline = multiline,
-            KeyBindings = mac ? EditingKeyBindings.Mac : EditingKeyBindings.Windows,
+            Convention = mac ? TextEditingConvention.Mac : TextEditingConvention.Windows,
         };
         editor.LayOut(new TestTextSystem(), new TextLayoutParams
         {

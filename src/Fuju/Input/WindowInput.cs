@@ -685,6 +685,7 @@ internal sealed class WindowInput
             Handlers.Exit(entered);
         }
 
+        TextActions++;
         UpdateTextInput();
     }
 
@@ -695,6 +696,7 @@ internal sealed class WindowInput
         EndComposition();
         _composing = target;
         target.OnCompositionStart();
+        TextActions++;
         UpdateTextInput();
     }
 
@@ -712,6 +714,7 @@ internal sealed class WindowInput
             target.OnCompositionUpdate(text, selectionStart, selectionLength);
         else
             target.OnCompositionUpdate(text, selectionStart, selectionLength, clauses);
+        TextActions++;
         UpdateTextInput();
     }
 
@@ -737,9 +740,21 @@ internal sealed class WindowInput
             Handlers.Exit(entered);
         }
 
+        if (performed)
+            TextActions++;
         UpdateTextInput();
         return performed;
     }
+
+    /// <summary>
+    /// How many times a text target has taken text, a composition, an input method's edit or selection, or performed an
+    /// editing command, on the UI thread: <see cref="KeyEventArgs.InterpretEditingKey"/> compares it before and after the
+    /// system interprets a press, to tell whether anything it made of the press applied.
+    /// </summary>
+    internal static int TextActions { get; private set; }
+
+    /// <summary>Whether the focused node takes text.</summary>
+    public bool HasTextTarget => TextTarget is not null;
 
     /// <summary>The input method reads the focused text target's text.</summary>
     public string ReadText(int start, int length) => TextTarget is { } target && length > 0 ? target.ReadText(start, length) : "";
@@ -759,6 +774,7 @@ internal sealed class WindowInput
             Handlers.Exit(entered);
         }
 
+        TextActions++;
         UpdateTextInput();
     }
 
@@ -768,6 +784,7 @@ internal sealed class WindowInput
         if (TextTarget is not { } target)
             return;
         target.SelectText(anchor, caret);
+        TextActions++;
         UpdateTextInput();
     }
 
