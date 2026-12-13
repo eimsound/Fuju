@@ -34,9 +34,6 @@ to come, each on every renderer (Metal, Direct3D 11, wgpu, WebGPU, WebGL 2, the 
 - **Video and external textures**:
   - **Imported surfaces.** DMA-BUF frames with a format modifier and up to four planes on wgpu's Vulkan on Linux, converted
     to RGB on the GPU when they are notified updated, as the other renderers' imported surfaces are.
-  - **Fences.** Direct3D 11 surfaces shared between devices synchronised by a keyed mutex (NT handles) or an
-    `ID3D11Fence`, waited on before the frame reads them and signalled after; today only a flush and the producer's
-    discipline order them.
 - **Brushes**: gradients on rectangles, text and strokes; image and pattern brushes.
 - **Compositing**:
   - **Masks combined further.** Masks combined by lighten and darken, and a mask with a feathered edge.

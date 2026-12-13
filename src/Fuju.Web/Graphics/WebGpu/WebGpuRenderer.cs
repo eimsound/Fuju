@@ -454,6 +454,8 @@ internal sealed unsafe partial class WebGpuRenderer : IRenderer
             throw new ArgumentException("External texture descriptor must specify a valid handle and positive dimensions.", nameof(descriptor));
         if (!SupportsExternalTexture(descriptor.Kind))
             throw new NotSupportedException("Unsupported external texture kind for WebGPU.");
+        if (descriptor.Sync.Kind != ExternalTextureSyncKind.None)
+            throw new NotSupportedException("WebGPU cannot synchronise a surface with a keyed mutex or a fence; only Direct3D 11 can.");
 
         TextureFormat format = TextureFormat.Rgba8Premultiplied;
         int id = _textures.Add(new PixelSize(descriptor.Width, descriptor.Height), format, MaxTextureSize, mipmapped: false, isExternal: true);
@@ -486,6 +488,8 @@ internal sealed unsafe partial class WebGpuRenderer : IRenderer
             throw new ArgumentException("External texture descriptor must specify a valid handle and positive dimensions.", nameof(descriptor));
         if (!SupportsExternalTexture(descriptor.Kind))
             throw new NotSupportedException("Unsupported external texture kind for WebGPU.");
+        if (descriptor.Sync.Kind != ExternalTextureSyncKind.None)
+            throw new NotSupportedException("WebGPU cannot synchronise a surface with a keyed mutex or a fence; only Direct3D 11 can.");
 
         ref TextureInfo entry = ref _textures.Get(texture);
         if (!entry.IsExternal)

@@ -281,6 +281,8 @@ public sealed partial class SoftwareRenderer : IRenderer
             throw new ArgumentException("External texture descriptor must specify a valid handle and positive dimensions.", nameof(descriptor));
         if (!SupportsExternalTexture(descriptor.Kind))
             throw new NotSupportedException("Unsupported external texture kind for software renderer.");
+        if (descriptor.Sync.Kind != ExternalTextureSyncKind.None)
+            throw new NotSupportedException("The software renderer cannot synchronise a surface with a keyed mutex or a fence; only Direct3D 11 can.");
         if (descriptor.Width > MaxTextureSize || descriptor.Height > MaxTextureSize)
             throw new ArgumentOutOfRangeException(nameof(descriptor), "Texture dimensions exceed MaxTextureSize.");
 
@@ -310,6 +312,8 @@ public sealed partial class SoftwareRenderer : IRenderer
             throw new ArgumentException("External texture descriptor must specify a valid handle and positive dimensions.", nameof(descriptor));
         if (!SupportsExternalTexture(descriptor.Kind))
             throw new NotSupportedException("Unsupported external texture kind for software renderer.");
+        if (descriptor.Sync.Kind != ExternalTextureSyncKind.None)
+            throw new NotSupportedException("The software renderer cannot synchronise a surface with a keyed mutex or a fence; only Direct3D 11 can.");
         if (descriptor.Width > MaxTextureSize || descriptor.Height > MaxTextureSize)
             throw new ArgumentOutOfRangeException(nameof(descriptor), "Texture dimensions exceed MaxTextureSize.");
 

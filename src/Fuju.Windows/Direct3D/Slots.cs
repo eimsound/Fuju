@@ -2,7 +2,7 @@ namespace Fuju.Windows.Direct3D;
 
 /// <summary>
 /// Vtable slot numbers of the DXGI and Direct3D 11 methods this assembly calls, from the interface
-/// declarations of the Windows SDK 10.0.26100.0 headers (dxgi.h, dxgi1_2.h, dxgi1_3.h, d3d11.h).
+/// declarations of the Windows SDK 10.0.26100.0 headers (dxgi.h, dxgi1_2.h, dxgi1_3.h, d3d11.h, d3d11_3.h, d3d11_4.h).
 /// </summary>
 /// <remarks>
 /// IUnknown takes slots 0 to 2; then come the methods of each base interface in declaration order, then
@@ -23,6 +23,10 @@ internal static class Slots
 
     // IDXGIDevice : IDXGIObject
     public const int IDXGIDevice_GetAdapter = 7;
+
+    // IDXGIKeyedMutex : IDXGIDeviceSubObject : IDXGIObject
+    public const int IDXGIKeyedMutex_AcquireSync = 8;
+    public const int IDXGIKeyedMutex_ReleaseSync = 9;
 
     // IDXGISwapChain : IDXGIDeviceSubObject : IDXGIObject; IDXGISwapChain1; IDXGISwapChain2
     public const int IDXGISwapChain_Present = 8;
@@ -55,6 +59,9 @@ internal static class Slots
     // ID3D11Device1 : ID3D11Device : IUnknown
     public const int ID3D11Device1_OpenSharedResource1 = 48;
 
+    // ID3D11Device5 : ID3D11Device4 : ID3D11Device3 : ID3D11Device2 : ID3D11Device1 : ID3D11Device
+    public const int ID3D11Device5_OpenSharedFence = 67;
+
     // ID3D11DeviceContext : ID3D11DeviceChild : IUnknown
     public const int ID3D11DeviceContext_VSSetConstantBuffers = 7;
     public const int ID3D11DeviceContext_PSSetShaderResources = 8;
@@ -85,6 +92,10 @@ internal static class Slots
     public const int ID3D11DeviceContext_ResolveSubresource = 57;
     public const int ID3D11DeviceContext_ClearState = 110;
     public const int ID3D11DeviceContext_Flush = 111;
+
+    // ID3D11DeviceContext4 : ID3D11DeviceContext3 : ID3D11DeviceContext2 : ID3D11DeviceContext1 : ID3D11DeviceContext
+    public const int ID3D11DeviceContext4_Signal = 147;
+    public const int ID3D11DeviceContext4_Wait = 148;
 
     // IDCompositionDevice : IUnknown (dcomp.h)
     public const int IDCompositionDevice_Commit = 3;

@@ -22,6 +22,8 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`ExternalTextureDescriptor`](#externaltexturedescriptor) | Describes a native GPU surface to import zero-copy into a window's renderer. |
 | [`ExternalTextureKind`](#externaltexturekind) | Identifies the native handle kind carried by an `Graphics.ExternalTextureDescriptor`. |
 | [`ExternalTexturePixelFormat`](#externaltexturepixelformat) | Pixel layout of an imported external GPU texture: the order of its channels. What its fourth channel holds is the descriptor's `ExternalTextureDescriptor.Alpha`. |
+| [`ExternalTextureSync`](#externaltexturesync) | How the renderer waits for the producer of a surface shared between devices (`ExternalTextureDescriptor.Sync`). |
+| [`ExternalTextureSyncKind`](#externaltexturesynckind) | How a shared Direct3D 11 surface is synchronised between the device that writes it and the renderer that draws it. |
 | [`FrameDamage`](#framedamage) | What a frame changes on a window's surface, which the window works out and hands to `IRenderer.Render`: nothing, everything, or some rectangles; and what changed since any of the last few frames, for a renderer that draws into one of several buffers in turn. |
 | [`IPaintSink`](#ipaintsink) | Receives what a window paints as drawing commands grouped by node, instead of a `Graphics.Scene`: for a platform whose system draws (a page's elements) and for tools that read what is painted. |
 | [`IRenderer`](#irenderer) | Draws scenes to one surface. Each platform supplies its own implementation on its native graphics API. |
@@ -544,12 +546,13 @@ Describes a native GPU surface to import zero-copy into a window's renderer.
 
 **Constructors**
 
-- `ExternalTextureDescriptor(ExternalTextureKind kind, nint handle, int width, int height, ExternalTexturePixelFormat pixelFormat = ExternalTexturePixelFormat.Bgra8Unorm, int plane = 0, int stride = 0, TextureAlpha alpha = TextureAlpha.Premultiplied, VideoColorimetry colorimetry = default)`: Creates an external GPU texture descriptor.
+- `ExternalTextureDescriptor(ExternalTextureKind kind, nint handle, int width, int height, ExternalTexturePixelFormat pixelFormat = ExternalTexturePixelFormat.Bgra8Unorm, int plane = 0, int stride = 0, TextureAlpha alpha = TextureAlpha.Premultiplied, VideoColorimetry colorimetry = default, ExternalTextureSync sync = default)`: Creates an external GPU texture descriptor.
 
 **Properties**
 
 - `ExternalTextureKind Kind { get; }`: The native shared-handle kind.
 - `ExternalTexturePixelFormat PixelFormat { get; }`: The pixel format of the external surface.
+- `ExternalTextureSync Sync { get; }`: How the renderer waits for the producer before it reads the surface; none by default.
 - `TextureAlpha Alpha { get; }`: What the fourth channel holds: premultiplied or straight alpha, or nothing (the surface is opaque).
 - `VideoColorimetry Colorimetry { get; }`: How a YUV surface's samples map to RGB; unused for an RGB surface.
 - `bool IsValid { get; }`: Whether this descriptor identifies a non-empty, non-zero-sized external surface.
@@ -600,6 +603,49 @@ Pixel layout of an imported external GPU texture: the order of its channels. Wha
 - `Nv12 = 2`: Video as two planes: a luma plane (Y', one byte a texel), then a plane of interleaved Cb and Cr bytes at half the width and half the height (4:2:0), as a camera or a decoder shares it (`DXGI_FORMAT_NV12`, a biplanar `IOSurface`). The renderer converts it to RGB with the descriptor's `ExternalTextureDescriptor.Colorimetry`, and draws it opaque.
 - `Rgba8Unorm = 1`: 8-bit-per-channel RGBA unsigned normalized format (`DXGI_FORMAT_R8G8B8A8_UNORM` / `MTLPixelFormatRGBA8Unorm`).
 - `Yuy2 = 3`: Video as one plane of pixel pairs, four bytes a pair: Y'0, Cb, Y'1, Cr (4:2:2), as USB cameras share it (`DXGI_FORMAT_YUY2`). The renderer converts it to RGB with the descriptor's `ExternalTextureDescriptor.Colorimetry`, and draws it opaque.
+
+
+## ExternalTextureSync
+
+`readonly struct ExternalTextureSync : IEquatable<ExternalTextureSync>`
+
+How the renderer waits for the producer of a surface shared between devices (`ExternalTextureDescriptor.Sync`).
+
+**Properties**
+
+- `ExternalTextureSyncKind Kind { get; }`: How the surface is synchronised; `ExternalTextureSyncKind.None` for a default value.
+- `int TimeoutMilliseconds { get; }`: For a keyed mutex, how long the renderer waits to acquire it, in milliseconds.
+- `nint FenceHandle { get; }`: For a fence, the shared `HANDLE` of the `ID3D11Fence`.
+- `ulong AcquireKey { get; }`: For a keyed mutex, the key the renderer acquires it with (the key the producer released it with).
+- `ulong ReleaseKey { get; }`: For a keyed mutex, the key the renderer releases it with (the key the producer acquires it with).
+- `ulong SignalValue { get; }`: For a fence, the value the GPU signals after it has read the surface; 0 signals nothing.
+- `ulong WaitValue { get; }`: For a fence, the value the GPU waits for before it reads the surface.
+
+**Methods**
+
+- `bool Equals(ExternalTextureSync other)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+- `static ExternalTextureSync Fence(nint sharedFenceHandle, ulong waitValue, ulong signalValue = 0)`: Synchronises with a shared fence.
+- `static ExternalTextureSync KeyedMutex(ulong acquireKey, ulong releaseKey, int timeoutMilliseconds = 100)`: Synchronises with a keyed mutex.
+
+**Operators**
+
+- `static bool operator !=(ExternalTextureSync left, ExternalTextureSync right)`: Checks whether two synchronisations differ.
+- `static bool operator ==(ExternalTextureSync left, ExternalTextureSync right)`: Checks whether two synchronisations are equal.
+
+
+## ExternalTextureSyncKind
+
+`enum ExternalTextureSyncKind : byte`
+
+How a shared Direct3D 11 surface is synchronised between the device that writes it and the renderer that draws it.
+
+**Fields**
+
+- `Fence = 2`: A shared `ID3D11Fence` orders the work: the renderer's GPU waits for the fence to reach a value before it copies the surface, and signals a value after.
+- `KeyedMutex = 1`: The surface was created with `D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX`: the renderer acquires its keyed mutex with the acquire key, copies the surface, and releases the mutex with the release key.
+- `None = 0`: No synchronisation: the producer and the renderer order their use of the surface themselves.
 
 
 ## FrameDamage

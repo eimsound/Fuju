@@ -149,6 +149,130 @@ public enum ExternalTexturePixelFormat : byte
     Yuy2 = 3,
 }
 
+/// <summary>How a shared Direct3D 11 surface is synchronised between the device that writes it and the renderer that draws it.</summary>
+public enum ExternalTextureSyncKind : byte
+{
+    /// <summary>No synchronisation: the producer and the renderer order their use of the surface themselves.</summary>
+    None = 0,
+
+    /// <summary>
+    /// The surface was created with <c>D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX</c>: the renderer acquires its keyed mutex with
+    /// the acquire key, copies the surface, and releases the mutex with the release key.
+    /// </summary>
+    KeyedMutex = 1,
+
+    /// <summary>
+    /// A shared <c>ID3D11Fence</c> orders the work: the renderer's GPU waits for the fence to reach a value before it copies
+    /// the surface, and signals a value after.
+    /// </summary>
+    Fence = 2,
+}
+
+/// <summary>
+/// How the renderer waits for the producer of a surface shared between devices (<see cref="ExternalTextureDescriptor.Sync"/>).
+/// </summary>
+/// <remarks>
+/// Only Direct3D 11 honours it; another renderer throws <see cref="NotSupportedException"/> for a descriptor that has one.
+/// A synchronised surface is never drawn from directly: each time it is imported, replaced or notified updated
+/// (<see cref="ExternalTexture.NotifyUpdated"/>) the renderer waits as this says, copies it (an RGB surface) or converts it
+/// (a YUV one) into a picture of its own, and lets go of the surface, so the producer may write it again at once. A keyed
+/// mutex that is not released in time leaves the last picture on screen. A fence is waited on at one value: to wait on a
+/// later one, replace the texture's descriptor with a new <see cref="Fence"/>.
+/// </remarks>
+public readonly struct ExternalTextureSync : IEquatable<ExternalTextureSync>
+{
+    private ExternalTextureSync(ExternalTextureSyncKind kind, ulong acquireKey, ulong releaseKey, int timeoutMilliseconds,
+        nint fenceHandle, ulong waitValue, ulong signalValue)
+    {
+        Kind = kind;
+        AcquireKey = acquireKey;
+        ReleaseKey = releaseKey;
+        TimeoutMilliseconds = timeoutMilliseconds;
+        FenceHandle = fenceHandle;
+        WaitValue = waitValue;
+        SignalValue = signalValue;
+    }
+
+    /// <summary>How the surface is synchronised; <see cref="ExternalTextureSyncKind.None"/> for a default value.</summary>
+    public ExternalTextureSyncKind Kind { get; }
+
+    /// <summary>For a keyed mutex, the key the renderer acquires it with (the key the producer released it with).</summary>
+    public ulong AcquireKey { get; }
+
+    /// <summary>For a keyed mutex, the key the renderer releases it with (the key the producer acquires it with).</summary>
+    public ulong ReleaseKey { get; }
+
+    /// <summary>For a keyed mutex, how long the renderer waits to acquire it, in milliseconds.</summary>
+    public int TimeoutMilliseconds { get; }
+
+    /// <summary>For a fence, the shared <c>HANDLE</c> of the <c>ID3D11Fence</c>.</summary>
+    public nint FenceHandle { get; }
+
+    /// <summary>For a fence, the value the GPU waits for before it reads the surface.</summary>
+    public ulong WaitValue { get; }
+
+    /// <summary>For a fence, the value the GPU signals after it has read the surface; 0 signals nothing.</summary>
+    public ulong SignalValue { get; }
+
+    /// <summary>Synchronises with a keyed mutex.</summary>
+    /// <param name="acquireKey">The key the producer released the mutex with.</param>
+    /// <param name="releaseKey">The key the renderer releases the mutex with once it has copied the surface.</param>
+    /// <param name="timeoutMilliseconds">
+    /// How long to wait for the mutex, 100 by default. When it is not released in time the update is skipped and the
+    /// last picture stays.
+    /// </param>
+    public static ExternalTextureSync KeyedMutex(ulong acquireKey, ulong releaseKey, int timeoutMilliseconds = 100)
+    {
+        if (timeoutMilliseconds < 0)
+            throw new ArgumentOutOfRangeException(nameof(timeoutMilliseconds), timeoutMilliseconds, "The timeout cannot be negative.");
+        return new ExternalTextureSync(ExternalTextureSyncKind.KeyedMutex, acquireKey, releaseKey, timeoutMilliseconds, 0, 0, 0);
+    }
+
+    /// <summary>Synchronises with a shared fence.</summary>
+    /// <param name="sharedFenceHandle">The shared <c>HANDLE</c> of an <c>ID3D11Fence</c> created with <c>D3D11_FENCE_FLAG_SHARED</c>.</param>
+    /// <param name="waitValue">The value the GPU waits for before it reads the surface.</param>
+    /// <param name="signalValue">The value the GPU signals when it has read the surface, or 0 to signal nothing.</param>
+    public static ExternalTextureSync Fence(nint sharedFenceHandle, ulong waitValue, ulong signalValue = 0)
+    {
+        if (sharedFenceHandle == 0)
+            throw new ArgumentException("The shared fence handle cannot be null.", nameof(sharedFenceHandle));
+        return new ExternalTextureSync(ExternalTextureSyncKind.Fence, 0, 0, 0, sharedFenceHandle, waitValue, signalValue);
+    }
+
+    /// <inheritdoc/>
+    public bool Equals(ExternalTextureSync other) =>
+        Kind == other.Kind
+        && AcquireKey == other.AcquireKey
+        && ReleaseKey == other.ReleaseKey
+        && TimeoutMilliseconds == other.TimeoutMilliseconds
+        && FenceHandle == other.FenceHandle
+        && WaitValue == other.WaitValue
+        && SignalValue == other.SignalValue;
+
+    /// <inheritdoc/>
+    public override bool Equals(object? obj) => obj is ExternalTextureSync other && Equals(other);
+
+    /// <inheritdoc/>
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add((int)Kind);
+        hash.Add(AcquireKey);
+        hash.Add(ReleaseKey);
+        hash.Add(TimeoutMilliseconds);
+        hash.Add(FenceHandle);
+        hash.Add(WaitValue);
+        hash.Add(SignalValue);
+        return hash.ToHashCode();
+    }
+
+    /// <summary>Checks whether two synchronisations are equal.</summary>
+    public static bool operator ==(ExternalTextureSync left, ExternalTextureSync right) => left.Equals(right);
+
+    /// <summary>Checks whether two synchronisations differ.</summary>
+    public static bool operator !=(ExternalTextureSync left, ExternalTextureSync right) => !left.Equals(right);
+}
+
 /// <summary>Describes a native GPU surface to import zero-copy into a window's renderer.</summary>
 /// <remarks>
 /// A surface of <see cref="ExternalTexturePixelFormat.Nv12"/> or <see cref="ExternalTexturePixelFormat.Yuy2"/> is video:
@@ -157,6 +281,8 @@ public enum ExternalTexturePixelFormat : byte
 /// NV12 <see cref="ExternalTextureKind.IOSurface"/>s and throws <see cref="NotSupportedException"/> for YUY2; Direct3D 11
 /// takes NV12 and YUY2 shared textures; the software and test renderers take both as
 /// <see cref="ExternalTextureKind.SoftwarePixels"/>; the wgpu renderer and the web renderers take neither yet.
+/// A descriptor with an <see cref="ExternalTextureSync"/> is honoured by Direct3D 11 only; every other renderer throws
+/// <see cref="NotSupportedException"/> for it.
 /// </remarks>
 public readonly struct ExternalTextureDescriptor : IEquatable<ExternalTextureDescriptor>
 {
@@ -177,6 +303,10 @@ public readonly struct ExternalTextureDescriptor : IEquatable<ExternalTextureDes
     /// The matrix and range that convert a YUV surface's samples to RGB (BT.601 limited range when left default). Ignored
     /// for an RGB surface.
     /// </param>
+    /// <param name="sync">
+    /// How the renderer waits for the producer, for a surface shared between devices (none when left default). Honoured by
+    /// Direct3D 11; any other renderer throws <see cref="NotSupportedException"/> for a surface that has one.
+    /// </param>
     public ExternalTextureDescriptor(
         ExternalTextureKind kind,
         nint handle,
@@ -186,7 +316,8 @@ public readonly struct ExternalTextureDescriptor : IEquatable<ExternalTextureDes
         int plane = 0,
         int stride = 0,
         TextureAlpha alpha = TextureAlpha.Premultiplied,
-        VideoColorimetry colorimetry = default)
+        VideoColorimetry colorimetry = default,
+        ExternalTextureSync sync = default)
     {
         if (width < 0)
             throw new ArgumentOutOfRangeException(nameof(width), width, "Width cannot be negative.");
@@ -206,6 +337,7 @@ public readonly struct ExternalTextureDescriptor : IEquatable<ExternalTextureDes
         Stride = stride;
         Alpha = alpha;
         Colorimetry = colorimetry;
+        Sync = sync;
     }
 
     /// <summary>The native shared-handle kind.</summary>
@@ -235,6 +367,9 @@ public readonly struct ExternalTextureDescriptor : IEquatable<ExternalTextureDes
     /// <summary>How a YUV surface's samples map to RGB; unused for an RGB surface.</summary>
     public VideoColorimetry Colorimetry { get; }
 
+    /// <summary>How the renderer waits for the producer before it reads the surface; none by default.</summary>
+    public ExternalTextureSync Sync { get; }
+
     /// <summary>Whether <see cref="PixelFormat"/> is a YUV one, converted to RGB when imported and when written.</summary>
     public bool IsYuv => PixelFormat is ExternalTexturePixelFormat.Nv12 or ExternalTexturePixelFormat.Yuy2;
 
@@ -251,7 +386,8 @@ public readonly struct ExternalTextureDescriptor : IEquatable<ExternalTextureDes
         && Plane == other.Plane
         && Stride == other.Stride
         && Alpha == other.Alpha
-        && Colorimetry == other.Colorimetry;
+        && Colorimetry == other.Colorimetry
+        && Sync == other.Sync;
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is ExternalTextureDescriptor other && Equals(other);
@@ -270,6 +406,7 @@ public readonly struct ExternalTextureDescriptor : IEquatable<ExternalTextureDes
         hash.Add((int)Alpha);
         hash.Add((int)Colorimetry.Matrix);
         hash.Add((int)Colorimetry.Range);
+        hash.Add(Sync);
         return hash.ToHashCode();
     }
 
@@ -365,6 +502,8 @@ public sealed class ExternalTexture : IDisposable
     /// The window draws every sprite of this texture again in its next frame (see <see cref="IRenderer.Render(Scene, Color, FrameDamage)"/>).
     /// A <see cref="ExternalTextureKind.BrowserExternalImage"/> is copied into the texture rather than shared with it,
     /// so its current picture (a playing video's frame, say) is copied again. A YUV surface is converted to RGB again.
+    /// A surface with an <see cref="ExternalTextureDescriptor.Sync"/> is waited for and copied again; if its keyed mutex is
+    /// not released in time, the last picture stays.
     /// </remarks>
     public void NotifyUpdated()
     {
@@ -375,7 +514,7 @@ public sealed class ExternalTexture : IDisposable
         Version++;
         if (_hasTexture && _registry is { } registry)
         {
-            if (Descriptor.Kind == ExternalTextureKind.BrowserExternalImage || Descriptor.IsYuv)
+            if (Descriptor.Kind == ExternalTextureKind.BrowserExternalImage || Descriptor.IsYuv || Descriptor.Sync.Kind != ExternalTextureSyncKind.None)
                 registry.Replace(_textureId, Descriptor);
             registry.Updated(_textureId);
         }

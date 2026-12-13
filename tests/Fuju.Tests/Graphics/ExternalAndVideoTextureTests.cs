@@ -445,6 +445,54 @@ public sealed class ExternalAndVideoTextureTests
         Assert.AreEqual(2, renderer.ExternalReplaces);
     }
 
+    [TestMethod]
+    public void ASynchronisedSurfaceIsComparedHashedValidatedAndReplacedAgainOnNotifyUpdated()
+    {
+        ExternalTextureSync mutex = ExternalTextureSync.KeyedMutex(1, 2);
+        Assert.AreEqual(ExternalTextureSyncKind.KeyedMutex, mutex.Kind);
+        Assert.AreEqual(100, mutex.TimeoutMilliseconds);
+        Assert.AreEqual(mutex, ExternalTextureSync.KeyedMutex(1, 2, 100));
+        Assert.AreEqual(mutex.GetHashCode(), ExternalTextureSync.KeyedMutex(1, 2, 100).GetHashCode());
+        Assert.AreNotEqual(mutex, ExternalTextureSync.KeyedMutex(1, 2, 50));
+        Assert.AreNotEqual(mutex, ExternalTextureSync.KeyedMutex(2, 1));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => ExternalTextureSync.KeyedMutex(0, 0, -1));
+
+        ExternalTextureSync fence = ExternalTextureSync.Fence(0x40, 5);
+        Assert.AreEqual(0UL, fence.SignalValue);
+        Assert.AreEqual(5UL, fence.WaitValue);
+        Assert.AreNotEqual(fence, ExternalTextureSync.Fence(0x40, 5, 6));
+        Assert.AreNotEqual(fence, mutex);
+        Assert.AreEqual(default, new ExternalTextureDescriptor(ExternalTextureKind.SoftwarePixels, 8, 4, 4).Sync);
+        Assert.ThrowsExactly<ArgumentException>(() => ExternalTextureSync.Fence(0, 1));
+
+        var plain = new ExternalTextureDescriptor(ExternalTextureKind.D3D11SharedHandle, 8, 4, 4);
+        var synchronised = new ExternalTextureDescriptor(ExternalTextureKind.D3D11SharedHandle, 8, 4, 4, sync: mutex);
+        Assert.AreNotEqual(plain, synchronised);
+        Assert.AreEqual(synchronised, new ExternalTextureDescriptor(ExternalTextureKind.D3D11SharedHandle, 8, 4, 4, sync: ExternalTextureSync.KeyedMutex(1, 2)));
+        Assert.AreEqual(
+            synchronised.GetHashCode(),
+            new ExternalTextureDescriptor(ExternalTextureKind.D3D11SharedHandle, 8, 4, 4, sync: ExternalTextureSync.KeyedMutex(1, 2)).GetHashCode());
+
+        // The renderer waits and copies again on every update of a synchronised surface, as for a browser's picture.
+        var renderer = new MockVideoRenderer();
+        using var registry = new ExternalTextureRegistry(renderer);
+        ExternalTexture texture = registry.Create(in synchronised);
+        texture.NotifyUpdated();
+        Assert.AreEqual(1, renderer.ExternalReplaces);
+        Assert.AreEqual(synchronised, renderer.LastReplaced);
+    }
+
+    [TestMethod]
+    public void TheSoftwareRendererRejectsASynchronisedSurface()
+    {
+        using var renderer = new SoftwareRenderer();
+        var plain = new ExternalTextureDescriptor(ExternalTextureKind.SoftwarePixels, 8, 4, 4);
+        var synchronised = new ExternalTextureDescriptor(ExternalTextureKind.SoftwarePixels, 8, 4, 4, sync: ExternalTextureSync.Fence(0x40, 1));
+        Assert.ThrowsExactly<NotSupportedException>(() => renderer.ImportExternalTexture(in synchronised));
+        TextureId id = renderer.ImportExternalTexture(in plain);
+        Assert.ThrowsExactly<NotSupportedException>(() => renderer.ReplaceExternalTexture(id, in synchronised));
+    }
+
     private sealed class MockVideoRenderer : IRenderer
     {
         private uint _nextId = 1;

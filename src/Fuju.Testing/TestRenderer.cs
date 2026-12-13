@@ -248,6 +248,8 @@ public sealed class TestRenderer : IRenderer
             throw new ArgumentException("External texture descriptor must specify a valid handle and positive dimensions.", nameof(descriptor));
         if (!SupportsExternalTexture(descriptor.Kind))
             throw new NotSupportedException("Unsupported external texture kind for test renderer.");
+        if (descriptor.Sync.Kind != ExternalTextureSyncKind.None)
+            throw new NotSupportedException("The test renderer cannot synchronise a surface with a keyed mutex or a fence; only Direct3D 11 can.");
 
         ExternalTextureImportCount++;
         TextureFormat format = TextureFormat.Rgba8Premultiplied;
@@ -273,6 +275,8 @@ public sealed class TestRenderer : IRenderer
             throw new ArgumentException("External texture descriptor must specify a valid handle and positive dimensions.", nameof(descriptor));
         if (!SupportsExternalTexture(descriptor.Kind))
             throw new NotSupportedException("Unsupported external texture kind for test renderer.");
+        if (descriptor.Sync.Kind != ExternalTextureSyncKind.None)
+            throw new NotSupportedException("The test renderer cannot synchronise a surface with a keyed mutex or a fence; only Direct3D 11 can.");
         if (!_textures.TryGetValue(texture.Value, out TextureContents? existing))
             throw new ArgumentException("The texture does not exist.", nameof(texture));
         if (!existing.IsExternal)

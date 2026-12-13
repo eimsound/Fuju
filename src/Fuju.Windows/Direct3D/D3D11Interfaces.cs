@@ -244,3 +244,44 @@ internal unsafe struct ID3D11DeviceContext
     public void Flush() =>
         ((delegate* unmanaged[Stdcall]<ID3D11DeviceContext*, void>)Vtbl[ID3D11DeviceContext_Flush])(This);
 }
+
+/// <summary><c>IDXGIKeyedMutex</c>: the mutex of a surface created with <c>D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX</c>.</summary>
+internal unsafe struct IDXGIKeyedMutex
+{
+    public void** Vtbl;
+
+    private IDXGIKeyedMutex* This => (IDXGIKeyedMutex*)Unsafe.AsPointer(ref this);
+
+    /// <summary>Waits for the mutex to be released with <paramref name="key"/>; <c>WAIT_TIMEOUT</c> and <c>WAIT_ABANDONED</c> are success codes.</summary>
+    public int AcquireSync(ulong key, uint milliseconds) =>
+        ((delegate* unmanaged[Stdcall]<IDXGIKeyedMutex*, ulong, uint, int>)Vtbl[IDXGIKeyedMutex_AcquireSync])(This, key, milliseconds);
+
+    public int ReleaseSync(ulong key) =>
+        ((delegate* unmanaged[Stdcall]<IDXGIKeyedMutex*, ulong, int>)Vtbl[IDXGIKeyedMutex_ReleaseSync])(This, key);
+}
+
+internal unsafe struct ID3D11Device5
+{
+    public void** Vtbl;
+
+    private ID3D11Device5* This => (ID3D11Device5*)Unsafe.AsPointer(ref this);
+
+    /// <summary>Opens the shared <c>ID3D11Fence</c> a handle names; the result is an <c>ID3D11Fence</c>.</summary>
+    public int OpenSharedFence(nint fence, Guid* returnedInterface, void** fenceObject) =>
+        ((delegate* unmanaged[Stdcall]<ID3D11Device5*, nint, Guid*, void**, int>)Vtbl[ID3D11Device5_OpenSharedFence])(This, fence, returnedInterface, fenceObject);
+}
+
+internal unsafe struct ID3D11DeviceContext4
+{
+    public void** Vtbl;
+
+    private ID3D11DeviceContext4* This => (ID3D11DeviceContext4*)Unsafe.AsPointer(ref this);
+
+    /// <summary>Queues the fence being set to <paramref name="value"/> after the work queued so far.</summary>
+    public int Signal(void* fence, ulong value) =>
+        ((delegate* unmanaged[Stdcall]<ID3D11DeviceContext4*, void*, ulong, int>)Vtbl[ID3D11DeviceContext4_Signal])(This, fence, value);
+
+    /// <summary>Makes the GPU wait, before the work queued after it, for the fence to reach <paramref name="value"/>.</summary>
+    public int Wait(void* fence, ulong value) =>
+        ((delegate* unmanaged[Stdcall]<ID3D11DeviceContext4*, void*, ulong, int>)Vtbl[ID3D11DeviceContext4_Wait])(This, fence, value);
+}

@@ -147,7 +147,7 @@ public sealed unsafe partial class D3D11Renderer
     private void CreateVideoObjects(ref TextureEntry entry)
     {
         entry.VideoDirty = false;
-        CreateVideoPicture(entry.Width, entry.Height, out entry.Texture, out entry.TargetView, out entry.View);
+        CreateVideoPicture(entry.Width, entry.Height, D3D.DXGI_FORMAT_B8G8R8A8_UNORM, out entry.Texture, out entry.TargetView, out entry.View);
 
         D3D11_TEXTURE2D_DESC desc = new()
         {
@@ -177,10 +177,10 @@ public sealed unsafe partial class D3D11Renderer
     }
 
     /// <summary>
-    /// Makes a video's BGRA picture, which is also a render target. Whatever it made is released if it fails, so that
+    /// Makes a video's picture (BGRA, or the order of a synchronised RGB surface it is copied from), which is also a render target. Whatever it made is released if it fails, so that
     /// nothing leaks when the device is lost.
     /// </summary>
-    private void CreateVideoPicture(int width, int height, out void* picture, out void* targetView, out void* shaderView)
+    private void CreateVideoPicture(int width, int height, uint format, out void* picture, out void* targetView, out void* shaderView)
     {
         D3D11_TEXTURE2D_DESC desc = new()
         {
@@ -188,7 +188,7 @@ public sealed unsafe partial class D3D11Renderer
             Height = (uint)height,
             MipLevels = 1,
             ArraySize = 1,
-            Format = D3D.DXGI_FORMAT_B8G8R8A8_UNORM,
+            Format = format,
             SampleDesc = new DXGI_SAMPLE_DESC { Count = 1 },
             Usage = D3D.D3D11_USAGE_DEFAULT,
             BindFlags = D3D.D3D11_BIND_RENDER_TARGET | D3D.D3D11_BIND_SHADER_RESOURCE,
@@ -256,13 +256,13 @@ public sealed unsafe partial class D3D11Renderer
         for (int i = 0; i < _dirtyVideoCount; i++)
         {
             ref TextureEntry entry = ref _textures[_dirtyVideos[i]];
-            if (!(entry.IsVideo || entry.Yuv != null) || !entry.VideoDirty || entry.TargetView == null)
+            if (!(entry.IsVideo || entry.Surfaces is { IsYuv: true }) || !entry.VideoDirty || entry.TargetView == null)
                 continue; // Destroyed, or its identifier reused since.
             entry.VideoDirty = false;
 
             // A video texture's planes, or the planes of the surface an external texture shows now.
-            void* lumaView = entry.Yuv is { } surfaces ? surfaces.CurrentLumaView : entry.LumaView;
-            void* chromaView = entry.Yuv is { } shown ? shown.CurrentChromaView : entry.ChromaView;
+            void* lumaView = entry.Surfaces is { IsYuv: true } surfaces ? surfaces.CurrentLumaView : entry.LumaView;
+            void* chromaView = entry.Surfaces is { IsYuv: true } shown ? shown.CurrentChromaView : entry.ChromaView;
             if (lumaView == null)
                 continue;
 
@@ -295,13 +295,24 @@ public sealed unsafe partial class D3D11Renderer
         _dirtyVideoCount = 0;
     }
 
-    // ---- Imported NV12 and YUY2 surfaces ----------------------------------------------------------------
+    // ---- Imported NV12 and YUY2 surfaces, and synchronised ones -----------------------------------------
+
+    /// <summary>
+    /// A keyed mutex that was not released in time, or was abandoned, left a synchronised surface unread: the update was
+    /// skipped and the last picture stayed.
+    /// </summary>
+    internal int SyncTimeouts { get; private set; }
+
+    // Source: winerror.h; AcquireSync returns them as success codes.
+    private const int WaitAbandoned = 0x80;
+    private const int WaitTimedOut = 0x102;
 
     /// <summary>
     /// The surfaces an external texture has opened, the last few: a camera cycles a pool of surfaces, and each is opened
-    /// once (the shared texture and its views on the planes) and found again by its handle and kind.
+    /// once (the shared texture, its views on the planes of a YUV one, and the keyed mutex or fence of a synchronised
+    /// one) and found again by its handle and kind.
     /// </summary>
-    private sealed class YuvSurfaces
+    private sealed class OpenedSurfaces(bool isYuv)
     {
         public const int Capacity = 4;
         public readonly nint[] Handles = new nint[Capacity];
@@ -309,12 +320,25 @@ public sealed unsafe partial class D3D11Renderer
         public readonly int[] Widths = new int[Capacity];
         public readonly int[] Heights = new int[Capacity];
         public readonly byte[] Formats = new byte[Capacity];
+        public readonly byte[] SyncKinds = new byte[Capacity];
+        public readonly nint[] FenceHandles = new nint[Capacity];
         public readonly nint[] Resources = new nint[Capacity];
         public readonly nint[] LumaViews = new nint[Capacity];
         public readonly nint[] ChromaViews = new nint[Capacity];
+        public readonly nint[] KeyedMutexes = new nint[Capacity];
+        public readonly nint[] Fences = new nint[Capacity];
         public int Count;
         public int Next;
         public int Current = -1;
+
+        /// <summary>Whether the surfaces are NV12 or YUY2 (converted into the picture), not RGB (copied into it).</summary>
+        public readonly bool IsYuv = isYuv;
+
+        /// <summary>The <c>ID3D11DeviceContext4</c> that waits on and signals fences, once a fence is opened.</summary>
+        public nint FenceContext;
+
+        /// <summary>The DXGI format of the picture the surfaces are turned into.</summary>
+        public uint PictureFormat;
 
         public void* CurrentLumaView => Current >= 0 ? (void*)LumaViews[Current] : null;
         public void* CurrentChromaView => Current >= 0 ? (void*)ChromaViews[Current] : null;
@@ -323,15 +347,18 @@ public sealed unsafe partial class D3D11Renderer
     /// <summary>
     /// Makes the surface a descriptor names the one shown: found among the opened ones, or opened (evicting the oldest).
     /// An NV12 surface gets two views on its one texture, <c>R8_UNORM</c> on the luma plane and <c>R8G8_UNORM</c> on the
-    /// chroma plane; a YUY2 surface gets one, <c>R8G8B8A8_UNORM</c>, a texel to a pair of pixels.
+    /// chroma plane; a YUY2 surface gets one, <c>R8G8B8A8_UNORM</c>, a texel to a pair of pixels. A synchronised surface
+    /// also gets its keyed mutex, or the fence it names.
     /// </summary>
-    private void OpenYuvSurface(YuvSurfaces surfaces, in ExternalTextureDescriptor descriptor)
+    private void OpenSurface(OpenedSurfaces surfaces, in ExternalTextureDescriptor descriptor)
     {
+        ExternalTextureSync sync = descriptor.Sync;
         for (int i = 0; i < surfaces.Count; i++)
         {
             if (surfaces.Handles[i] == descriptor.Handle && surfaces.Kinds[i] == (byte)descriptor.Kind
                 && surfaces.Widths[i] == descriptor.Width && surfaces.Heights[i] == descriptor.Height
-                && surfaces.Formats[i] == (byte)descriptor.PixelFormat)
+                && surfaces.Formats[i] == (byte)descriptor.PixelFormat
+                && surfaces.SyncKinds[i] == (byte)sync.Kind && surfaces.FenceHandles[i] == sync.FenceHandle)
             {
                 surfaces.Current = i;
                 return;
@@ -342,34 +369,49 @@ public sealed unsafe partial class D3D11Renderer
             throw new ArgumentOutOfRangeException(nameof(descriptor), "Texture dimensions exceed Direct3D 11's maximum texture size.");
 
         void* resource = OpenSharedTexture(in descriptor);
-        void* luma = null, chroma = null;
+        void* luma = null, chroma = null, mutex = null, fence = null;
         try
         {
-            bool nv12 = descriptor.PixelFormat == ExternalTexturePixelFormat.Nv12;
-            luma = CreatePlaneView(resource, nv12 ? D3D.DXGI_FORMAT_R8_UNORM : D3D.DXGI_FORMAT_R8G8B8A8_UNORM);
-            if (nv12)
-                chroma = CreatePlaneView(resource, D3D.DXGI_FORMAT_R8G8_UNORM);
+            if (descriptor.IsYuv)
+            {
+                bool nv12 = descriptor.PixelFormat == ExternalTexturePixelFormat.Nv12;
+                luma = CreatePlaneView(resource, nv12 ? D3D.DXGI_FORMAT_R8_UNORM : D3D.DXGI_FORMAT_R8G8B8A8_UNORM);
+                if (nv12)
+                    chroma = CreatePlaneView(resource, D3D.DXGI_FORMAT_R8G8_UNORM);
+            }
+
+            if (sync.Kind == ExternalTextureSyncKind.KeyedMutex)
+            {
+                Guid mutexIid = Iids.IDXGIKeyedMutex;
+                if (Com.QueryInterface(resource, &mutexIid, &mutex) < 0)
+                    throw new ArgumentException("The shared texture has no keyed mutex: create it with D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX.", nameof(descriptor));
+            }
+            else if (sync.Kind == ExternalTextureSyncKind.Fence)
+            {
+                fence = OpenFence(surfaces, sync.FenceHandle);
+            }
         }
         catch
         {
+            Com.Release(ref fence);
+            Com.Release(ref mutex);
+            Com.Release(ref chroma);
             Com.Release(ref luma);
             Com.Release(ref resource);
             throw;
         }
 
         int slot;
-        if (surfaces.Count < YuvSurfaces.Capacity)
+        if (surfaces.Count < OpenedSurfaces.Capacity)
         {
             slot = surfaces.Count++;
         }
         else
         {
             slot = surfaces.Next;
-            surfaces.Next = (surfaces.Next + 1) % YuvSurfaces.Capacity;
+            surfaces.Next = (surfaces.Next + 1) % OpenedSurfaces.Capacity;
             // Direct3D keeps what the GPU still uses alive.
-            Com.Release((void*)surfaces.LumaViews[slot]);
-            Com.Release((void*)surfaces.ChromaViews[slot]);
-            Com.Release((void*)surfaces.Resources[slot]);
+            ReleaseSlot(surfaces, slot);
         }
 
         surfaces.Handles[slot] = descriptor.Handle;
@@ -377,10 +419,53 @@ public sealed unsafe partial class D3D11Renderer
         surfaces.Widths[slot] = descriptor.Width;
         surfaces.Heights[slot] = descriptor.Height;
         surfaces.Formats[slot] = (byte)descriptor.PixelFormat;
+        surfaces.SyncKinds[slot] = (byte)sync.Kind;
+        surfaces.FenceHandles[slot] = sync.FenceHandle;
         surfaces.Resources[slot] = (nint)resource;
         surfaces.LumaViews[slot] = (nint)luma;
         surfaces.ChromaViews[slot] = (nint)chroma;
+        surfaces.KeyedMutexes[slot] = (nint)mutex;
+        surfaces.Fences[slot] = (nint)fence;
         surfaces.Current = slot;
+    }
+
+    /// <summary>
+    /// Opens a shared fence on this device, and finds the context that waits on and signals it. A device or context
+    /// without Direct3D 11.4 (<c>ID3D11Device5</c> and <c>ID3D11DeviceContext4</c>) cannot.
+    /// </summary>
+    private void* OpenFence(OpenedSurfaces surfaces, nint sharedHandle)
+    {
+        const string Missing = "Synchronising a shared surface with a fence needs Direct3D 11.4 (ID3D11Device5 and ID3D11DeviceContext4), which this device does not have.";
+        if (surfaces.FenceContext == 0)
+        {
+            Guid contextIid = Iids.ID3D11DeviceContext4;
+            void* fenceContext = null;
+            if (Com.QueryInterface(_context.Context, &contextIid, &fenceContext) < 0)
+                throw new NotSupportedException(Missing);
+            surfaces.FenceContext = (nint)fenceContext;
+        }
+
+        Guid deviceIid = Iids.ID3D11Device5;
+        void* device5 = null;
+        if (Com.QueryInterface(_context.Device, &deviceIid, &device5) < 0)
+            throw new NotSupportedException(Missing);
+        try
+        {
+            Guid fenceIid = Iids.ID3D11Fence;
+            void* fence = null;
+            int hr = ((ID3D11Device5*)device5)->OpenSharedFence(sharedHandle, &fenceIid, &fence);
+            if (hr < 0)
+            {
+                Com.Release(fence);
+                CheckDevice(hr, "OpenSharedFence");
+            }
+
+            return fence;
+        }
+        finally
+        {
+            Com.Release(device5);
+        }
     }
 
     /// <summary>A shader view of a planar video texture as one plane's format: the first (luma) plane, or the chroma plane.</summary>
@@ -404,50 +489,58 @@ public sealed unsafe partial class D3D11Renderer
         return view;
     }
 
-    private static void ReleaseYuv(YuvSurfaces surfaces)
+    private static void ReleaseSlot(OpenedSurfaces surfaces, int slot)
+    {
+        Com.Release((void*)surfaces.LumaViews[slot]);
+        Com.Release((void*)surfaces.ChromaViews[slot]);
+        Com.Release((void*)surfaces.KeyedMutexes[slot]);
+        Com.Release((void*)surfaces.Fences[slot]);
+        Com.Release((void*)surfaces.Resources[slot]);
+    }
+
+    private static void ReleaseSurfaces(OpenedSurfaces surfaces)
     {
         for (int i = 0; i < surfaces.Count; i++)
-        {
-            Com.Release((void*)surfaces.LumaViews[i]);
-            Com.Release((void*)surfaces.ChromaViews[i]);
-            Com.Release((void*)surfaces.Resources[i]);
-        }
-
+            ReleaseSlot(surfaces, i);
+        Com.Release((void*)surfaces.FenceContext);
+        surfaces.FenceContext = 0;
         surfaces.Count = 0;
         surfaces.Next = 0;
         surfaces.Current = -1;
     }
 
     /// <summary>Releases the surfaces an external texture opened; its picture is released with the texture's own objects.</summary>
-    private static void ReleaseYuv(ref TextureEntry entry)
+    private static void ReleaseSurfaces(ref TextureEntry entry)
     {
-        if (entry.Yuv is { } surfaces)
-            ReleaseYuv(surfaces);
-        entry.Yuv = null;
+        if (entry.Surfaces is { } surfaces)
+            ReleaseSurfaces(surfaces);
+        entry.Surfaces = null;
         entry.VideoDirty = false;
     }
 
     /// <summary>
-    /// Opens a YUV surface and makes the picture it is converted into, again on a new device if this one is lost. What
-    /// was made is released on failure.
+    /// Opens a YUV or synchronised surface and makes the picture it is converted or copied into, again on a new device if
+    /// this one is lost. What was made is released on failure.
     /// </summary>
-    private void ImportYuvRecovering(in ExternalTextureDescriptor descriptor, out YuvSurfaces surfaces, out void* picture, out void* shaderView, out void* targetView)
+    private void ImportSurfacesRecovering(in ExternalTextureDescriptor descriptor, out OpenedSurfaces surfaces, out void* picture, out void* shaderView, out void* targetView)
     {
+        uint format = PictureFormatOf(in descriptor);
         for (int attempt = 0; ; attempt++)
         {
-            surfaces = new YuvSurfaces();
+            surfaces = new OpenedSurfaces(descriptor.IsYuv);
             picture = null;
             shaderView = null;
             targetView = null;
             try
             {
-                OpenYuvSurface(surfaces, in descriptor);
-                CreateVideoPicture(descriptor.Width, descriptor.Height, out picture, out targetView, out shaderView);
+                OpenSurface(surfaces, in descriptor);
+                CreateVideoPicture(descriptor.Width, descriptor.Height, format, out picture, out targetView, out shaderView);
+                surfaces.PictureFormat = format;
                 return;
             }
             catch (DeviceLostException lost)
             {
-                ReleaseYuv(surfaces);
+                ReleaseSurfaces(surfaces);
                 Com.Release(ref shaderView);
                 Com.Release(ref targetView);
                 Com.Release(ref picture);
@@ -457,7 +550,7 @@ public sealed unsafe partial class D3D11Renderer
             }
             catch
             {
-                ReleaseYuv(surfaces);
+                ReleaseSurfaces(surfaces);
                 Com.Release(ref shaderView);
                 Com.Release(ref targetView);
                 Com.Release(ref picture);
@@ -466,35 +559,46 @@ public sealed unsafe partial class D3D11Renderer
         }
     }
 
+    /// <summary>The format of the picture a surface is turned into: BGRA for a YUV one, the surface's own order for an RGB one.</summary>
+    private static uint PictureFormatOf(in ExternalTextureDescriptor descriptor) =>
+        descriptor.PixelFormat == ExternalTexturePixelFormat.Rgba8Unorm ? D3D.DXGI_FORMAT_R8G8B8A8_UNORM : D3D.DXGI_FORMAT_B8G8R8A8_UNORM;
+
     /// <summary>
-    /// Replaces an external texture's surface by a YUV one: the same handle again says the surface was written, and is
-    /// converted again without opening it; another handle is opened (or found among the last few) first.
+    /// Replaces an external texture's surface by a YUV or synchronised one: the same handle again says the surface was
+    /// written, and is converted or copied again without opening it; another handle is opened (or found among the last
+    /// few) first.
     /// </summary>
-    private void ReplaceYuv(TextureId texture, in ExternalTextureDescriptor descriptor)
+    private void ReplaceSurfaces(TextureId texture, in ExternalTextureDescriptor descriptor)
     {
+        uint format = PictureFormatOf(in descriptor);
         for (int attempt = 0; ; attempt++)
         {
             ref TextureEntry entry = ref GetTexture(texture);
             void* picture = null, shaderView = null, targetView = null;
-            YuvSurfaces surfaces = entry.Yuv ?? new YuvSurfaces();
+            OpenedSurfaces? previous = entry.Surfaces;
+            bool reuse = previous is not null && previous.IsYuv == descriptor.IsYuv;
+            OpenedSurfaces surfaces = reuse ? previous! : new OpenedSurfaces(descriptor.IsYuv);
             try
             {
-                OpenYuvSurface(surfaces, in descriptor);
-                if (entry.Yuv is null || entry.Texture == null || entry.TargetView == null
-                    || entry.Width != descriptor.Width || entry.Height != descriptor.Height)
+                OpenSurface(surfaces, in descriptor);
+                if (!reuse || entry.Texture == null || entry.TargetView == null
+                    || entry.Width != descriptor.Width || entry.Height != descriptor.Height || surfaces.PictureFormat != format)
                 {
-                    CreateVideoPicture(descriptor.Width, descriptor.Height, out picture, out targetView, out shaderView);
+                    CreateVideoPicture(descriptor.Width, descriptor.Height, format, out picture, out targetView, out shaderView);
                     Com.Release(ref entry.View);
                     Com.Release(ref entry.Texture);
                     Com.Release(ref entry.TargetView);
                     entry.Texture = picture;
                     entry.View = shaderView;
                     entry.TargetView = targetView;
+                    surfaces.PictureFormat = format;
                 }
 
-                if (entry.Yuv is null)
+                if (!reuse)
                 {
-                    entry.Yuv = surfaces;
+                    if (previous is not null)
+                        ReleaseSurfaces(previous);
+                    entry.Surfaces = surfaces;
                     entry.VideoMatrix = new float[12];
                 }
 
@@ -504,13 +608,22 @@ public sealed unsafe partial class D3D11Renderer
                 entry.Mipmapped = false;
                 entry.MipmapsStale = false;
                 entry.VideoFormat = descriptor.PixelFormat == ExternalTexturePixelFormat.Yuy2 ? VideoPixelFormat.Yuy2 : VideoPixelFormat.Nv12;
-                MarkVideoDirty(texture, descriptor.Colorimetry);
+                if (descriptor.Sync.Kind != ExternalTextureSyncKind.None)
+                {
+                    entry.VideoDirty = false; // What was waiting for the next frame would read the surface unsynchronised.
+                    UpdateSynchronised(texture, in descriptor);
+                }
+                else
+                {
+                    MarkVideoDirty(texture, descriptor.Colorimetry);
+                }
+
                 return;
             }
             catch (Exception e)
             {
-                if (!ReferenceEquals(entry.Yuv, surfaces))
-                    ReleaseYuv(surfaces);
+                if (!ReferenceEquals(entry.Surfaces, surfaces))
+                    ReleaseSurfaces(surfaces);
                 if (entry.Texture != picture)
                 {
                     Com.Release(ref shaderView);
@@ -526,6 +639,60 @@ public sealed unsafe partial class D3D11Renderer
                 if (!_textures[texture.Value].Live)
                     return; // The window destroyed it when told the contents were lost, and imports the surface again.
             }
+        }
+    }
+
+    /// <summary>
+    /// Brings a synchronised surface's current contents into the texture's picture: waits for the producer (a keyed mutex
+    /// acquired, or the GPU told to wait for a fence), copies the surface or converts its planes, lets go of it (the mutex
+    /// released, the fence signalled) and flushes so that the producer sees it promptly. A mutex not acquired in time leaves
+    /// the picture as it was and is counted in <see cref="SyncTimeouts"/>.
+    /// </summary>
+    private void UpdateSynchronised(TextureId texture, in ExternalTextureDescriptor descriptor)
+    {
+        ExternalTextureSync sync = descriptor.Sync;
+        ref TextureEntry entry = ref _textures[texture.Value];
+        OpenedSurfaces surfaces = entry.Surfaces!;
+        int slot = surfaces.Current;
+        ID3D11DeviceContext* context = _context.Context;
+        bool keyed = sync.Kind == ExternalTextureSyncKind.KeyedMutex;
+        ID3D11DeviceContext4* fenceContext = (ID3D11DeviceContext4*)surfaces.FenceContext;
+        if (keyed)
+        {
+            int hr = ((IDXGIKeyedMutex*)surfaces.KeyedMutexes[slot])->AcquireSync(sync.AcquireKey, (uint)sync.TimeoutMilliseconds);
+            if (hr == WaitTimedOut || hr == WaitAbandoned)
+            {
+                SyncTimeouts++;
+                return;
+            }
+
+            CheckDevice(hr, "AcquireSync");
+        }
+        else
+        {
+            CheckDevice(fenceContext->Wait((void*)surfaces.Fences[slot], sync.WaitValue), "ID3D11DeviceContext4.Wait");
+        }
+
+        try
+        {
+            if (surfaces.IsYuv)
+            {
+                MarkVideoDirty(texture, descriptor.Colorimetry);
+                ConvertVideos();
+            }
+            else
+            {
+                context->CopyResource(entry.Texture, (void*)surfaces.Resources[slot]);
+            }
+
+            if (!keyed && sync.SignalValue != 0)
+                CheckDevice(fenceContext->Signal((void*)surfaces.Fences[slot], sync.SignalValue), "ID3D11DeviceContext4.Signal");
+            context->Flush();
+        }
+        finally
+        {
+            if (keyed)
+                ((IDXGIKeyedMutex*)surfaces.KeyedMutexes[slot])->ReleaseSync(sync.ReleaseKey);
         }
     }
 }
