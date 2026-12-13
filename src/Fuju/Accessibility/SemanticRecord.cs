@@ -1,3 +1,5 @@
+using Fuju.Graphics;
+
 namespace Fuju.Accessibility;
 
 /// <summary>
@@ -7,8 +9,8 @@ namespace Fuju.Accessibility;
 /// <remarks>
 /// <para>
 /// Geometry is relative to the parent element: the element's own rectangle is (0, 0, <see cref="Width"/>,
-/// <see cref="Height"/>) placed by the transform x' = <see cref="Scale"/> · x + <see cref="X"/> (and likewise for
-/// y) in the parent's coordinates. A scroll therefore changes only the transforms of the scroll container's own
+/// <see cref="Height"/>) placed by the affine map <see cref="Transform"/> in the parent's coordinates (a node's
+/// position, its own transform and those of the nodes between it and its parent's node, turns and skews included). A scroll therefore changes only the transforms of the scroll container's own
 /// children, and a move of a subtree only the transform of its top element.
 /// </para>
 /// <para>
@@ -44,9 +46,7 @@ internal sealed class SemanticRecord
     /// <summary>The tracked computation that describes the element; see <see cref="SemanticTree"/>.</summary>
     public SemanticComputation? Computation;
 
-    public float X;
-    public float Y;
-    public float Scale = 1;
+    public AffineTransform Transform = AffineTransform.Identity;
     public float Width;
     public float Height;
 

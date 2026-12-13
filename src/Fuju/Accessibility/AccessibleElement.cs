@@ -1,3 +1,5 @@
+using Fuju.Graphics;
+
 namespace Fuju.Accessibility;
 
 /// <summary>
@@ -299,7 +301,7 @@ public sealed class AccessibleElement
     /// <summary>Builds the snapshot of a tree, with its relations, and the names and descriptions they give, resolved.</summary>
     internal static AccessibleElement ReadTree(SemanticRecord root)
     {
-        AccessibleElement tree = Read(root, null, 1, 0, 0);
+        AccessibleElement tree = Read(root, null, AffineTransform.Identity);
         Dictionary<Node, AccessibleElement>? byNode = null;
         foreach (AccessibleElement element in tree.DescendantsAndSelf())
         {
@@ -387,17 +389,16 @@ public sealed class AccessibleElement
     }
 
     /// <summary>Builds the snapshot of a record and everything below it.</summary>
-    internal static AccessibleElement Read(SemanticRecord record, AccessibleElement? parent, float scale, float x, float y)
+    internal static AccessibleElement Read(SemanticRecord record, AccessibleElement? parent, in AffineTransform toParentWindow)
     {
-        // The record's transform composed onto its parent's.
-        float s = scale * record.Scale;
-        float ox = x + scale * record.X, oy = y + scale * record.Y;
-        var element = new AccessibleElement(record, new Rect(ox, oy, record.Width * s, record.Height * s), parent);
+        // The record's transform composed onto its parent's; the bounds hold the element as drawn, turned or not.
+        AffineTransform map = record.Transform * toParentWindow;
+        var element = new AccessibleElement(record, map.MapBounds(new Rect(0, 0, record.Width, record.Height)), parent);
         if (record.ChildCount > 0)
         {
             var children = new AccessibleElement[record.ChildCount];
             for (int i = 0; i < children.Length; i++)
-                children[i] = Read(record.Children[i], element, s, ox, oy);
+                children[i] = Read(record.Children[i], element, map);
             element.SetChildren(children);
         }
 

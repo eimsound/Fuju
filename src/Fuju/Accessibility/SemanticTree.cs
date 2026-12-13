@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using Fuju.Accessibility.AccessKit;
 using Fuju.Input;
 using Fuju.Platform;
+using Fuju.Graphics;
 
 namespace Fuju.Accessibility;
 
@@ -51,7 +52,7 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
     private readonly Stack<List<SemanticRecord>> _recordLists = new();
     private readonly Stack<List<ulong>> _keyLists = new();
     private readonly SemanticsBuilder _builder = new();
-    private readonly Dictionary<Node, (float X, float Y, float Scale)> _transformed = [];
+    private readonly Dictionary<Node, AffineTransform> _transformed = [];
     private IPlatformAccessibility? _platform;
     private SemanticRecord? _root;
     private GCHandle _handle;
@@ -324,26 +325,29 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
     /// <summary>Whether any node is known to paint with a transform, so that painting reports transforms that end.</summary>
     internal bool HasTransformedNodes => _transformed.Count > 0;
 
-    /// <summary><paramref name="node"/> painted with a paint-time transform, or without one after having had one.</summary>
-    internal void OnTransformPainted(Node node, Point translation, float scale)
+    /// <summary>
+    /// <paramref name="node"/> painted with its own transform (<paramref name="map"/>, its style's map as shown), or
+    /// without one after having had one.
+    /// </summary>
+    internal void OnTransformPainted(Node node, in AffineTransform map)
     {
-        bool identity = translation.X == 0 && translation.Y == 0 && scale == 1;
+        bool identity = map.IsIdentity;
         bool fromNothing = false;
-        if (_transformed.TryGetValue(node, out var known))
+        if (_transformed.TryGetValue(node, out AffineTransform known))
         {
-            if (known.X == translation.X && known.Y == translation.Y && known.Scale == scale)
+            if (known == map)
                 return;
-            fromNothing = known.Scale == 0 && scale != 0;
+            fromNothing = !known.IsInvertible && map.IsInvertible;
             if (identity)
                 _transformed.Remove(node);
             else
-                _transformed[node] = (translation.X, translation.Y, scale);
+                _transformed[node] = map;
         }
         else
         {
             if (identity)
                 return;
-            _transformed[node] = (translation.X, translation.Y, scale);
+            _transformed[node] = map;
         }
 
         if (fromNothing && Element(node) is { } element)
@@ -1116,35 +1120,27 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
     /// <summary>Places an element relative to its parent: its size, and the transform from its coordinates to its parent's.</summary>
     private void UpdateGeometry(SemanticRecord record)
     {
-        float x = 0, y = 0, scale = 1;
+        AffineTransform transform;
         Size size;
         if (record.Node is { } node)
         {
-            ToWindow(node, out scale, out x, out y);
+            transform = ToWindow(node);
             KnowTransforms(node, record.Parent?.Node);
             if (record.Parent?.Node is { } parentNode)
             {
-                ToWindow(parentNode, out float ps, out float ptx, out float pty);
-                if (ps == 0)
-                {
-                    // A parent painted at scale 0 has everything inside it at its origin with no size, whatever this
-                    // transform is: it is not found by dividing by zero. Leaving scale 0 places the whole subtree
-                    // again (OnTransformPainted).
-                    scale = 1;
-                    x = y = 0;
-                }
-                else
-                {
-                    scale /= ps;
-                    x = (x - ptx) / ps;
-                    y = (y - pty) / ps;
-                }
+                // A parent its transform flattens (a scale of zero) has everything inside it at its origin with no size,
+                // whatever this transform is: it is not found by undoing the flat map. Leaving it places the whole
+                // subtree again (OnTransformPainted).
+                transform = ToWindow(parentNode).TryInvert(out AffineTransform fromParent)
+                    ? transform * fromParent
+                    : AffineTransform.Identity;
             }
 
             size = node.Size;
         }
         else if (record.Kind == SemanticRecordKind.Window)
         {
+            transform = AffineTransform.Identity;
             size = _host.Size;
         }
         else if (record.Kind == SemanticRecordKind.Item)
@@ -1152,8 +1148,7 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
             // In its owner's coordinates, which are its owner's element's; relative to a parent item's corner.
             Rect bounds = record.ItemBounds;
             Point origin = record.Parent is { Kind: SemanticRecordKind.Item } parentItem ? parentItem.ItemBounds.Origin : default;
-            x = bounds.X - origin.X;
-            y = bounds.Y - origin.Y;
+            transform = AffineTransform.CreateTranslation(bounds.X - origin.X, bounds.Y - origin.Y);
             size = bounds.Size;
         }
         else
@@ -1161,11 +1156,9 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
             return;
         }
 
-        if (x == record.X && y == record.Y && scale == record.Scale && size.Width == record.Width && size.Height == record.Height)
+        if (transform == record.Transform && size.Width == record.Width && size.Height == record.Height)
             return;
-        record.X = x;
-        record.Y = y;
-        record.Scale = scale;
+        record.Transform = transform;
         record.Width = size.Width;
         record.Height = size.Height;
         MarkPending(record);
@@ -1181,39 +1174,22 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
         for (Node? current = node; current is not null && current != parent; current = current.Parent)
         {
             if (current.StyleDataOrNull is { Current.HasTransform: true } style)
-                _transformed[current] = (style.Current.Translation.X, style.Current.Translation.Y, style.Current.ScaleX);
+                _transformed[current] = style.Current.MapIn(current.Size, keepZeroScale: true);
         }
     }
 
     /// <summary>
-    /// The transform from a node's own coordinates to its top-level window's content coordinates, as painted: layout
-    /// positions (which include scroll offsets), paint-time translations and scales, and popups' placements.
+    /// The transform from a node's own coordinates to its top-level window's content coordinates, as drawn: layout
+    /// positions (which include scroll offsets), the nodes' own transforms as shown, the scales parents apply to their
+    /// children, and popups' placements.
     /// </summary>
-    internal static void ToWindow(Node node, out float scale, out float x, out float y)
+    internal static AffineTransform ToWindow(Node node)
     {
-        scale = 1;
-        x = y = 0;
+        AffineTransform map = AffineTransform.Identity;
         Node? current = node;
         while (current is not null)
         {
-            // Apply current's place in its parent: p' = pos + vs·(c + s·(p - c) + t), for paint-time scales and the one the parent applies (a viewbox, a zoomed scroll view).
-            Point position = current.Position;
-            if (current.StyleDataOrNull is { Current.HasTransform: true } style)
-            {
-                float s = style.Current.ScaleX;
-                float cx = current.Size.Width / 2, cy = current.Size.Height / 2;
-                float ox = cx - s * cx + style.Current.Translation.X;
-                float oy = cy - s * cy + style.Current.Translation.Y;
-                x = s * x + ox;
-                y = s * y + oy;
-                scale *= s;
-            }
-
-            float vs = Node.ScaleInParent(current);
-            x = vs * x + position.X;
-            y = vs * y + position.Y;
-            scale *= vs;
-
+            map *= current.ToParent();
             if (current.Parent is { } parent)
             {
                 current = parent;
@@ -1224,9 +1200,9 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
             WindowHost? host = current.Host;
             if (host is null || !host.IsPopup || host.PopupNode is not { } popup)
                 break;
+            Point position = current.Position;
             Rect placement = popup.PlacementUntracked;
-            x += placement.X - position.X;
-            y += placement.Y - position.Y;
+            float x = placement.X - position.X, y = placement.Y - position.Y;
             current = null;
             // The declaring window's content coordinates, which for a nested popup are again a popup's.
             WindowHost? declaring = popup.Host;
@@ -1237,7 +1213,11 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
                 y += outerPlacement.Y - outerRoot.Position.Y;
                 declaring = outer.Host;
             }
+
+            map *= AffineTransform.CreateTranslation(x, y);
         }
+
+        return map;
     }
 
     // ---- Text ----

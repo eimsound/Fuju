@@ -1,5 +1,6 @@
 using System.Text;
 using static Fuju.Accessibility.AccessKit.AccessKitNative;
+using Fuju.Graphics;
 
 namespace Fuju.Accessibility.AccessKit;
 
@@ -233,9 +234,11 @@ internal static unsafe class AccessKitWriter
             if (coordinateScale != 1)
                 SetTransform(node, new AkAffine { A = coordinateScale, D = coordinateScale });
         }
-        else if (record.X != 0 || record.Y != 0 || record.Scale != 1)
+        else if (!record.Transform.IsIdentity)
         {
-            SetTransform(node, new AkAffine { A = record.Scale, D = record.Scale, E = record.X, F = record.Y });
+            // AccessKit's affine maps x' = a·x + c·y + e, y' = b·x + d·y + f.
+            AffineTransform t = record.Transform;
+            SetTransform(node, new AkAffine { A = t.M11, B = t.M12, C = t.M21, D = t.M22, E = t.OffsetX, F = t.OffsetY });
         }
 
         if (record.Kind != SemanticRecordKind.Announcement)

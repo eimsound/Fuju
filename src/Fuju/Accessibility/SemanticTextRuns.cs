@@ -1,3 +1,4 @@
+using Fuju.Graphics;
 using Fuju.Editing;
 using Fuju.Typography;
 
@@ -88,8 +89,7 @@ internal static class SemanticTextRuns
             SemanticRecord run = record.Children[i];
             if (run.Kind != SemanticRecordKind.TextRun)
                 continue;
-            run.X += dx;
-            run.Y += dy;
+            run.Transform *= AffineTransform.CreateTranslation(dx, dy);
             tree.Changed(run);
         }
     }
@@ -123,11 +123,10 @@ internal static class SemanticTextRuns
                 if (changed)
                     run.Run = data;
                 float x = origin.X + left, y = origin.Y + top + line.Top, width = line.FullWidth, height = line.Height;
-                if (changed || run.X != x || run.Y != y || run.Width != width || run.Height != height)
+                var place = AffineTransform.CreateTranslation(x, y);
+                if (changed || run.Transform != place || run.Width != width || run.Height != height)
                 {
-                    run.X = x;
-                    run.Y = y;
-                    run.Scale = 1;
+                    run.Transform = place;
                     run.Width = width;
                     run.Height = height;
                     run.Properties.Role = SemanticRole.TextRun;

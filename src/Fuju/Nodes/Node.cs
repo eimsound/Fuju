@@ -1052,7 +1052,7 @@ public abstract partial class Node : Observable
             }
 
             if (_host.ActiveSemantics is { } semantics && (r.HasTransform || semantics.HasTransformedNodes))
-                semantics.OnTransformPainted(this, r.Translation, r.ScaleX);
+                semantics.OnTransformPainted(this, r.HasTransform ? r.MapIn(_size, keepZeroScale: true) : AffineTransform.Identity);
 
             // Prepare found a change nothing marked (a safety net), or the subtree inherits something else now.
             if (style.TakePaintChange(environment.Theme, environment.Foreground, environment.HasForeground, environment.DisabledDepth > 0, rasterScale, out bool subtree))

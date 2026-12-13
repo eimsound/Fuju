@@ -48,9 +48,11 @@ public sealed class ViewboxTests
         SemanticRecord? found = FindSemanticButton(tree.Root!);
 
         Assert.IsNotNull(found);
-        Assert.AreEqual(expectedBounds.X, found.X, 0.01f);
-        Assert.AreEqual(expectedBounds.Y, found.Y, 0.01f);
-        Assert.AreEqual(2f, found.Scale, 0.01f);
+        Assert.AreEqual(expectedBounds.X, found.Transform.OffsetX, 0.01f);
+        Assert.AreEqual(expectedBounds.Y, found.Transform.OffsetY, 0.01f);
+        Assert.AreEqual(2f, found.Transform.M11, 0.01f);
+        Assert.AreEqual(2f, found.Transform.M22, 0.01f);
+        Assert.IsTrue(found.Transform.IsRectilinear);
         Assert.AreEqual(50f, found.Width, 0.01f);
         Assert.AreEqual(20f, found.Height, 0.01f);
     }

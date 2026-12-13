@@ -1,7 +1,9 @@
+using Fuju.Accessibility;
 using Fuju.Animation;
 using Fuju.Graphics;
 using Fuju.Styling;
 using Fuju.Testing;
+using Fuju.Tests.Accessibility;
 using Fuju.Tests.Fakes;
 using static Fuju.UI;
 
@@ -127,6 +129,52 @@ public sealed class TransformHitTestTests
         Assert.AreEqual(new Rect(20, 120, 40, 20), popup.Request.Anchor, "beside where the box settles");
         ui.Settle();
         Assert.AreEqual(new Rect(20, 120, 40, 20), box.BoundsInWindow);
+    }
+
+    [TestMethod]
+    public void AnElementIsReportedWhereItsNodeIsDrawnTurnedSkewedOrScaledAboutItsOrigin()
+    {
+        var cases = new (string What, Func<StackLayout, StackLayout> Styled, Rect Bar, Rect Child)[]
+        {
+            // The child, 10 × 10 at the bar's left end, turns with it to its top.
+            ("turned", n => n.Rotate(90), new Rect(27, 7, 10, 30), new Rect(27, 7, 10, 10)),
+            ("scaled across about its corner", n => n.TransformOrigin(0, 0).Scale(2, 1), new Rect(17, 17, 60, 10), new Rect(17, 17, 20, 10)),
+            // x' = x + y about the centre (32, 22).
+            ("skewed", n => n.Transform(new AffineTransform(1, 0, 1, 1, 0, 0)), new Rect(12, 17, 40, 10), new Rect(12, 17, 20, 10)),
+        };
+
+        foreach ((string what, Func<StackLayout, StackLayout> styled, Rect bar, Rect child) in cases)
+        {
+            using var ui = Harness.Open(() => At17(styled(
+                Stack(Stack().Width(10).Height(10).AccessibleName("Child").Role(SemanticRole.Image))
+                    .Width(30).Height(10).AccessibleName("Bar").Role(SemanticRole.Group))), Size, Size);
+            SemanticTreeTests.Activate(ui);
+            AccessibleElement root = ui.Host.ReadAccessibility()!;
+            AssertRect(bar, root.DescendantsAndSelf().Single(e => e.Name == "Bar").Bounds, what + ", the bar");
+            AssertRect(child, root.DescendantsAndSelf().Single(e => e.Name == "Child").Bounds, what + ", its child");
+        }
+
+        static void AssertRect(Rect expected, Rect actual, string what)
+        {
+            Assert.AreEqual(expected.X, actual.X, 1e-3f, what + ": " + actual);
+            Assert.AreEqual(expected.Y, actual.Y, 1e-3f, what + ": " + actual);
+            Assert.AreEqual(expected.Width, actual.Width, 1e-3f, what + ": " + actual);
+            Assert.AreEqual(expected.Height, actual.Height, 1e-3f, what + ": " + actual);
+        }
+    }
+
+    [TestMethod]
+    public void AnElementFollowsATurnAsItChangesAndWhenItEnds()
+    {
+        var angle = new Signal<float>(90);
+        using var ui = Harness.Open(() => At17(Stack().Width(30).Height(10).AccessibleName("Bar").Role(SemanticRole.Group).Rotate(() => angle.Value)), Size, Size);
+        SemanticTreeTests.Activate(ui);
+        Assert.AreEqual(new Rect(27, 7, 10, 30), Bar().Bounds);
+        angle.Value = 0;
+        SemanticTreeTests.Settle(ui);
+        Assert.AreEqual(new Rect(17, 17, 30, 10), Bar().Bounds);
+
+        AccessibleElement Bar() => ui.Host.ReadAccessibility()!.DescendantsAndSelf().Single(e => e.Name == "Bar");
     }
 
     [TestMethod]

@@ -34,9 +34,6 @@ Transforms are any 2D affine map, on every renderer and a sink ([transforms.md](
 to come, each on every renderer (Metal, Direct3D 11, wgpu, WebGPU, WebGL 2, the software renderer) and through
 `IPaintSink`:
 
-- **Accessibility under transforms**: an element of a turned, skewed or unevenly scaled node, or one scaled about
-  another origin, reported with its whole transform (AccessKit's per-node affine); today the semantic tree places
-  elements through a translation and one scale about the centre.
 - **Custom effects under turned clips**: an effect's last pass clipped by the whole chain of clip entries, each in its
   frame, as other primitives are; today by its composite's own entry.
 - **Stroke dashes**: dash arrays and an offset for stroked paths and borders.

@@ -124,14 +124,17 @@ viewbox, a zoomed scroll view) and its position. Everything that places a node g
   sliding in before clicking it.
 - **Hover** is taken again after a layout or a scroll moves content under a still pointer, not when only a transform
   changes: the pointer's next move takes it. A node that shrinks when hovered would otherwise flicker at its edge.
-- **Accessibility** places an element through its node's translation and its horizontal scale about the centre
-  (`SemanticTree.ToWindow`); a turn, a skew, uneven scales and another origin are not yet reported (see the roadmap).
+- **Accessibility**: each element's transform relative to its parent element is the affine map of the nodes between
+  them (`SemanticRecord.Transform`, from `SemanticTree.ToWindow`), which AccessKit receives whole (its per-node
+  affine); `AccessibleElement.Bounds` is the upright rectangle around the element as drawn. A parent its transform
+  flattens places what is inside it at its origin with no size.
 
 ## Tests
 
 `TransformTests` and `TransformChecks` (the scene and every renderer), `StyleTransformTests` (the style model, both ways
-of painting, transitions against full repaints into a scene and a sink, allocation), `TransformHitTestTests` and
-`KeyedTabViewTests.ADraggedTabIsHitWhereItIsDrawnAndKeepsThePointItWasGrabbedAtUnderThePointer` (input),
+of painting, transitions against full repaints into a scene and a sink, allocation), `TransformHitTestTests` (input, bounds and
+accessibility), `KeyedTabViewTests.ADraggedTabIsHitWhereItIsDrawnAndKeepsThePointItWasGrabbedAtUnderThePointer`,
+`AccessKitTests.ATurnedElementCarriesItsWholeTransform`,
 `RetainedPaintTests.ScrollingByWholePixelsReplaysTurnedAndScaledContentMoved`,
 `PatchedFrameTests.AChangeBesideATurnedNodeOrInsideAScaledOneIsPatchedAndOneOfTheTurnedNodePaintsAFullFrame` and
 `RandomChangesWithTurnsPatchAsAFullFrameBuilds` (retained and patched frames), and each renderer's `…TransformTests`.

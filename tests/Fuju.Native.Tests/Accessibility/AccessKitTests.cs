@@ -76,6 +76,19 @@ public sealed unsafe class AccessKitTests
     }
 
     [TestMethod]
+    public void ATurnedElementCarriesItsWholeTransform()
+    {
+        SemanticTree tree = Open(() => Column(Button("Turned", () => { }).Rotate(90)).Padding(16), out Harness h);
+        using (h)
+        {
+            nint update = AccessKitWriter.Write(tree, full: true);
+            string text = Debug(update);
+            AccessKitNative.TreeUpdateFree(update);
+            StringAssert.Contains(text, "Affine([0.0, 1.0, -1.0, 0.0,", "a quarter turn, as AccessKit's a, b, c, d: " + text);
+        }
+    }
+
+    [TestMethod]
     public void WithoutTheFocusActionNoElementCarriesItAndEveryOtherActionStays()
     {
         SemanticTree tree = Open(() => ScrollView(Column(Button("+", () => { }), Button("-", () => { }))).Height(100), out Harness h);
