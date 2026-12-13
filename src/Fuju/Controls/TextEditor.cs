@@ -43,7 +43,7 @@ internal sealed partial class TextEditor
     private readonly MaskedSource? _mask;
     private readonly TextLayout _layout;
     private ITextSystem? _textSystem;
-    private TextLayoutParams _params;
+    private TextLayoutOptions _options;
     private int _anchor;
     private int _caret;
     private bool _upstream;
@@ -175,19 +175,19 @@ internal sealed partial class TextEditor
 
     // ---- Layout ----
 
-    /// <summary>Lays the display text out with a text system and parameters; later navigation re-uses them.</summary>
-    public void LayOut(ITextSystem textSystem, in TextLayoutParams parameters)
+    /// <summary>Lays the display text out with a text system and options; later navigation re-uses them.</summary>
+    public void LayOut(ITextSystem textSystem, in TextLayoutOptions options)
     {
         _textSystem = textSystem;
-        _params = parameters;
-        _layout.Layout(textSystem, parameters);
+        _options = options;
+        _layout.Layout(textSystem, options);
     }
 
-    /// <summary>Lays out what an edit changed, with the parameters of the last <see cref="LayOut"/>.</summary>
+    /// <summary>Lays out what an edit changed, with the options of the last <see cref="LayOut"/>.</summary>
     public void EnsureLayout()
     {
         if (_textSystem is not null)
-            _layout.Layout(_textSystem, _params);
+            _layout.Layout(_textSystem, _options);
     }
 
     // ---- Text ----
@@ -593,8 +593,15 @@ internal sealed partial class TextEditor
             return;
         }
 
-        (int index, bool upstream) = VisualStep(_caret, _upstream, right);
-        MoveTo(index, extend, upstream);
+        if (IsPassword)
+        {
+            // One line of one direction, stepped through the text's own clusters rather than the bullets shown.
+            MoveTo(right ? TextBoundaries.NextGrapheme(_document, Breaker, _caret) : TextBoundaries.PreviousGrapheme(_document, Breaker, _caret), extend);
+            return;
+        }
+
+        TextPosition to = _layout.MoveVisually(Position(_caret, _upstream), right);
+        MoveTo(to.Index, extend, to.IsUpstream);
     }
 
     private void MoveByWord(TextCommand command, bool extend)
@@ -618,32 +625,21 @@ internal sealed partial class TextEditor
         int caret = end ? SelectionEnd : SelectionStart;
         if (extend)
             caret = _caret;
-        int target = LineEdge(caret, _upstream && caret == _caret, end);
-        bool upstream = end && IsWrappedLineEnd(target);
-        MoveTo(target, extend, upstream);
+        TextPosition from = Position(caret, _upstream && caret == _caret);
+        TextPosition target = end ? _layout.LineEnd(from) : _layout.LineStart(from);
+        MoveTo(target.Index, extend, target.IsUpstream);
     }
 
     /// <summary>The logical start or end of the visual line holding an index.</summary>
     private int LineEdge(int index, bool upstream, bool end)
     {
-        int p = _layout.ParagraphOf(index);
-        ParagraphLayout paragraph = _layout.Paragraph(p);
-        int start = _layout.ParagraphStart(p);
-        int l = paragraph.LineOf(index - start, upstream);
-        ref readonly LayoutLine line = ref paragraph.LineAt(l);
-        if (!end)
-            return start + line.Start;
-        return l == paragraph.LineCount - 1 ? start + paragraph.Length : start + line.End;
+        EnsureLayout();
+        TextPosition from = Position(index, upstream);
+        return end ? _layout.LineEnd(from).Index : _layout.LineStart(from).Index;
     }
 
-    private bool IsWrappedLineEnd(int index)
-    {
-        int p = _layout.ParagraphOf(index);
-        ParagraphLayout paragraph = _layout.Paragraph(p);
-        int local = index - _layout.ParagraphStart(p);
-        int l = paragraph.LineOf(local, upstream: true);
-        return l < paragraph.LineCount - 1 && paragraph.LineAt(l).End == local;
-    }
+    private static TextPosition Position(int index, bool upstream) =>
+        new(index, upstream ? TextAffinity.Upstream : TextAffinity.Downstream);
 
     private void MoveVertically(bool down, bool extend, float distance)
     {
@@ -654,15 +650,12 @@ internal sealed partial class TextEditor
             Select(from, from);
         }
 
-        // Relative to the caret's paragraph, in double precision: a document of a million lines is taller than a float
-        // places to the pixel.
-        double origin = _layout.ParagraphTop(_layout.ParagraphOf(_caret));
-        Rect caret = _layout.CaretRect(_caret, _upstream, origin);
-        float goal = float.IsNaN(_goalX) ? caret.X : _goalX;
-        float y = distance > 0
-            ? (down ? caret.Y + distance + (caret.Height / 2) : caret.Y - distance + (caret.Height / 2))
-            : (down ? caret.Bottom + 0.5f : caret.Y - 0.5f);
-        if (origin + y < 0 || origin + y >= _layout.TotalHeight)
+        TextPosition caret = Position(_caret, _upstream);
+        float goal = float.IsNaN(_goalX) ? _layout.CaretRect(caret).X : _goalX;
+        bool moved = distance > 0
+            ? _layout.TryMoveByDistance(caret, goal, down ? distance : -distance, out TextPosition to)
+            : _layout.TryMoveToLine(caret, goal, down, out to);
+        if (!moved)
         {
             // Past the first or last line: macOS goes to the start or end; Windows stays on a single line, and goes to
             // the start or end of a multi-line field only for page movement.
@@ -676,9 +669,8 @@ internal sealed partial class TextEditor
             return;
         }
 
-        int index = _layout.HitTest(new Point(goal, y), out bool upstream, origin);
-        index = TextBoundaries.SnapToGrapheme(_document, Breaker, index);
-        MoveTo(index, extend, upstream);
+        int index = TextBoundaries.SnapToGrapheme(_document, Breaker, to.Index);
+        MoveTo(index, extend, to.IsUpstream);
         _goalX = goal;
     }
 
@@ -686,66 +678,6 @@ internal sealed partial class TextEditor
     {
         int p = _layout.ParagraphOf(index);
         return p < _layout.ParagraphCount && _layout.Paragraph(p).IsRightToLeft;
-    }
-
-    /// <summary>
-    /// One grapheme to the left or right on screen. On a line of one direction this is a logical step; on a line that
-    /// mixes directions it is the nearest caret position in that direction, by x.
-    /// </summary>
-    private (int Index, bool Upstream) VisualStep(int caret, bool upstream, bool right)
-    {
-        int p = _layout.ParagraphOf(caret);
-        if (p >= _layout.ParagraphCount)
-            return (caret, false);
-        ParagraphLayout paragraph = _layout.Paragraph(p);
-        int start = _layout.ParagraphStart(p);
-        int local = caret - start;
-        int l = paragraph.LineOf(local, upstream);
-        ref readonly LayoutLine line = ref paragraph.LineAt(l);
-        bool forward = right != paragraph.IsRightToLeft;
-        if (IsUnidirectional(paragraph, line))
-        {
-            int next = forward ? TextBoundaries.NextGrapheme(_document, Breaker, caret) : TextBoundaries.PreviousGrapheme(_document, Breaker, caret);
-            return (next, false);
-        }
-
-        // Mixed directions: the nearest boundary on this line on that side of the caret's x.
-        float x = _layout.CaretRect(caret, upstream).X;
-        int lineEnd = l == paragraph.LineCount - 1 ? paragraph.Length : line.End;
-        int best = -1;
-        float bestDistance = float.MaxValue;
-        ReadOnlySpan<char> text = _document.ParagraphText(p);
-        for (int i = line.Start; i <= lineEnd; i = i < text.Length ? Breaker.NextGrapheme(text, i) : i + 1)
-        {
-            if (i == local)
-                continue;
-            float cx = _layout.CaretRect(start + i, upstream: i == lineEnd && l < paragraph.LineCount - 1).X;
-            float d = right ? cx - x : x - cx;
-            if (d > 0.01f && d < bestDistance)
-            {
-                bestDistance = d;
-                best = i;
-            }
-        }
-
-        if (best >= 0)
-            return (start + best, best == lineEnd && l < paragraph.LineCount - 1);
-
-        // Nothing further on this line: step logically into the neighbouring line.
-        int step = forward ? TextBoundaries.NextGrapheme(_document, Breaker, caret) : TextBoundaries.PreviousGrapheme(_document, Breaker, caret);
-        return (step, false);
-    }
-
-    private static bool IsUnidirectional(ParagraphLayout paragraph, in LayoutLine line)
-    {
-        ReadOnlySpan<VisualRun> runs = paragraph.RunsOf(line);
-        for (int r = 0; r < runs.Length; r++)
-        {
-            if (runs[r].IsRightToLeft != paragraph.IsRightToLeft)
-                return false;
-        }
-
-        return true;
     }
 
     // ---- Pointer helpers ----
@@ -757,8 +689,9 @@ internal sealed partial class TextEditor
     public int HitTest(Point point, out bool upstream, double originY = 0)
     {
         EnsureLayout();
-        int index = _layout.HitTest(point, out upstream, originY);
-        return TextBoundaries.SnapToGrapheme(_document, Breaker, index);
+        TextPosition position = _layout.HitTest(point, originY);
+        upstream = position.IsUpstream;
+        return TextBoundaries.SnapToGrapheme(_document, Breaker, position.Index);
     }
 
     /// <summary>The word around an index (the whole text in password mode).</summary>

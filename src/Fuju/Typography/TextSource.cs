@@ -65,8 +65,15 @@ public abstract class TextSource
         return lo;
     }
 
-    /// <summary>A paragraph's style spans, relative to the paragraph; empty for one style throughout.</summary>
-    internal virtual ReadOnlySpan<StyleSpan> ParagraphStyles(int paragraph) => default;
+    /// <summary>
+    /// A paragraph's style spans (fonts, sizes, features and the caller's style indices), relative to the paragraph,
+    /// sorted and not overlapping; empty (the default) for the layout's own font throughout. Like
+    /// <see cref="ParagraphText"/>, the span may be over a buffer the source reuses, and is read before the source is
+    /// asked for another paragraph. A change of a paragraph's styles is a change of the paragraph
+    /// (<see cref="TextLayout.InvalidateParagraph"/>); a change of colour alone need not be a style at all.
+    /// </summary>
+    /// <param name="paragraph">The paragraph, from 0 to <see cref="ParagraphCount"/> - 1.</param>
+    public virtual ReadOnlySpan<StyleSpan> ParagraphStyles(int paragraph) => default;
 
     /// <summary>The length of the whole text.</summary>
     public int TotalLength

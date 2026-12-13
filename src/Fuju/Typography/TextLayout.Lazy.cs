@@ -1,18 +1,18 @@
 namespace Fuju.Typography;
 
-internal sealed partial class TextLayout
+public sealed partial class TextLayout
 {
     /// <summary>
     /// Shapes paragraphs only as they are needed, for a large document in a text area: those in the view range
-    /// (<see cref="SetViewRange"/>) at each <see cref="Layout"/>, and any other as soon as it is asked for
+    /// (<see cref="SetViewRange"/>) at each <see cref="Layout(ITextSystem, in TextLayoutOptions)"/>, and any other as soon as it is asked for
     /// (<see cref="Paragraph"/>: the caret's, one a selection or a movement reaches). The rest count at an estimated
     /// height, so that opening a document of a million lines shapes a screenful, and paragraph tops are prefix sums
     /// (<see cref="PrefixIndex{T}"/>) that an edit updates in O(log n).
     /// </summary>
     /// <remarks>
-    /// Only the editor calls this, so the lazy code is reached through <see cref="LazyMode"/>, whose one implementation
-    /// is created here: an application with labels only keeps none of it. Lazy layout has no line limit (the editor has
-    /// none). The width is that of the widest line shaped so far.
+    /// Only an editor calls this, so the lazy code is reached only from here: an application with labels only keeps none
+    /// of it. Lazy layout has no line limit, and the width is that of the widest line shaped so far. A paragraph once
+    /// shaped stays shaped until it changes.
     /// </remarks>
     public void UseLazyShaping()
     {

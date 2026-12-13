@@ -61,9 +61,9 @@ internal sealed partial class TextEditor
         start = Math.Clamp(start, 0, _document.Length);
         end = Math.Clamp(end, start, _document.Length);
         Span<Rect> rects = stackalloc Rect[8];
-        int count = end > start ? _layout.GetRangeRects(start, end, rects) : 0;
+        int count = end > start ? _layout.GetRangeRects(start, end, rects, originY) : 0;
         if (count == 0)
-            return _layout.CaretRect(start, upstream: false, originY);
+            return _layout.CaretRect(new Typography.TextPosition(start), originY);
         float left = rects[0].X, right = rects[0].Right;
         for (int i = 1; i < count && rects[i].Y == rects[0].Y; i++)
         {
@@ -71,7 +71,7 @@ internal sealed partial class TextEditor
             right = Math.Max(right, rects[i].Right);
         }
 
-        return new Rect(left, (float)(rects[0].Y - originY), right - left, rects[0].Height);
+        return new Rect(left, rects[0].Y, right - left, rects[0].Height);
     }
 
     /// <summary>
@@ -81,7 +81,6 @@ internal sealed partial class TextEditor
     public int CharacterAt(Point point, double originY = 0)
     {
         int index = HitTest(point, out _, originY);
-        Point at = new(point.X, (float)(point.Y + originY));
         int next = TextBoundaries.NextGrapheme(_document, Breaker, index);
         if (next > index && Holds(index, next))
             return index;
@@ -91,10 +90,10 @@ internal sealed partial class TextEditor
         bool Holds(int start, int end)
         {
             Span<Rect> rects = stackalloc Rect[4];
-            int count = _layout.GetRangeRects(start, end, rects);
+            int count = _layout.GetRangeRects(start, end, rects, originY);
             for (int i = 0; i < count; i++)
             {
-                if (rects[i].Contains(at))
+                if (rects[i].Contains(point))
                     return true;
             }
 

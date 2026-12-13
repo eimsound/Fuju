@@ -159,8 +159,7 @@ public sealed class TextLayoutEditTests
         var span = new StyleSpan(start, end - start, new FontId(wide ? 3 : 1), Size, wide ? 2 : 1);
         if (padded && wide)
         {
-            span.PaddingStart = 3;
-            span.PaddingEnd = 5;
+            span = span with { PaddingStart = 3, PaddingEnd = 5 };
         }
 
         return span;

@@ -333,16 +333,14 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         ApplyFont(TextFonts.Resolve(this, _textSystem));
         _language = TextFonts.Language(this);
         _fontResolved = true;
-        _editor.LayOut(_textSystem, new TextLayoutParams
+        _editor.LayOut(_textSystem, new TextLayoutOptions(_font, _size)
         {
-            Direction = TextDirection.Auto,
-            RightToLeft = IsRightToLeft,
-            DefaultFont = _font,
-            DefaultSize = _size,
-            DefaultFeatures = _features,
-            DefaultLetterSpacing = _letterSpacing,
+            IsRightToLeft = IsRightToLeft,
+            Features = _features,
+            LetterSpacing = _letterSpacing,
             Language = _language,
-            Lines = new LineOptions { MaxWidth = float.PositiveInfinity, Breaker = _editor.Breaker, LineHeight = _lineHeight, TabWidth = float.NaN, Scale = host.Scale },
+            LineHeight = _lineHeight,
+            PixelScale = host.Scale,
         });
     }
 
@@ -629,24 +627,16 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         for (int attempt = 0; ; attempt++)
         {
             reserve = grid.Round(buttonReserve + (beside ? barSpace : 0));
-            var parameters = new TextLayoutParams
+            var parameters = new TextLayoutOptions(_font, _size)
             {
-                Direction = TextDirection.Auto,
-                RightToLeft = pass.RightToLeft,
-                DefaultFont = _font,
-                DefaultSize = _size,
-                DefaultFeatures = _features,
-                DefaultLetterSpacing = _letterSpacing,
+                IsRightToLeft = pass.RightToLeft,
+                Features = _features,
+                LetterSpacing = _letterSpacing,
                 Language = _language,
-                Lines = new LineOptions
-                {
-                    MaxWidth = wrap ? Math.Max(1, constraints.MaxWidth - reserve - CaretWidth) : float.PositiveInfinity,
-                    Wrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap,
-                    Breaker = _editor.Breaker,
-                    LineHeight = _lineHeight,
-                    TabWidth = float.NaN,
-                    Scale = grid.Scale,
-                },
+                MaxWidth = wrap ? Math.Max(1, constraints.MaxWidth - reserve - CaretWidth) : float.PositiveInfinity,
+                Wrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap,
+                LineHeight = _lineHeight,
+                PixelScale = grid.Scale,
             };
             int anchor = -1;
             double anchorOffset = 0;
@@ -1408,15 +1398,16 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
                 _layout.InvalidateAll();
             }
 
-            _layout.Layout(textSystem, new TextLayoutParams
+            _layout.Layout(textSystem, new TextLayoutOptions(font, size)
             {
-                Direction = TextDirection.Auto,
-                RightToLeft = rightToLeft,
-                DefaultFont = font,
-                DefaultSize = size,
-                DefaultFeatures = features,
-                DefaultLetterSpacing = letterSpacing,
-                Lines = new LineOptions { MaxWidth = width, MaxLines = 1, Ellipsis = true, LineHeight = lineHeight, TabWidth = float.NaN, Scale = scale },
+                IsRightToLeft = rightToLeft,
+                Features = features,
+                LetterSpacing = letterSpacing,
+                MaxWidth = width,
+                MaxLines = 1,
+                Ellipsis = true,
+                LineHeight = lineHeight,
+                PixelScale = scale,
             });
             _layout.AlignWidth = width;
             return _layout;

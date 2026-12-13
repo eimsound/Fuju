@@ -31,10 +31,13 @@ public sealed partial class TextNode
         Size size = span.MeasuredSize;
         float width = float.IsFinite(size.Width) ? size.Width : 0;
         float height = float.IsFinite(size.Height) ? size.Height : 0;
-        style.Object = (byte)((byte)span.VerticalAlignment + 1);
-        style.ObjectWidth = width;
-        style.ObjectHeight = height;
-        style.ObjectBaseline = span.MeasuredBaseline + span.BaselineShift;
+        style = style with
+        {
+            Object = (byte)((byte)span.VerticalAlignment + 1),
+            ObjectWidth = width,
+            ObjectHeight = height,
+            ObjectBaseline = span.MeasuredBaseline + span.BaselineShift,
+        };
     }
 }
 

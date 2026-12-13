@@ -38,20 +38,36 @@ internal struct TextLayoutParams : IEquatable<TextLayoutParams>
 }
 
 /// <summary>
-/// A text of one or more paragraphs laid out: each paragraph a <see cref="ParagraphLayout"/>, stacked, with the line
-/// limit applied across them, alignment, and the geometry queries in whole-text indices.
+/// A text of one or more paragraphs laid out, as the core's text nodes and text boxes lay theirs out: each paragraph a
+/// <see cref="ParagraphLayout"/> (bidirectional text, shaping with font fallback, line breaking by UAX #14, tabs,
+/// grapheme clusters as caret stops), stacked, with the line limit applied across them, alignment, the geometry queries
+/// an editor needs in whole-text indices (carets, hit tests, range rectangles), caret movement in visual order, and
+/// painting.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Results are kept until the text, the styles or the parameters change: <see cref="Layout"/> shapes only the
-/// paragraphs invalidated since the last call and breaks lines only where the width or the line options changed, so
-/// laying out again at the width it was laid out at does nothing. A source that edits one paragraph invalidates only
-/// that one (<see cref="InvalidateParagraph"/>, <see cref="ReplaceParagraphs"/>); the others keep their shaping and
-/// lines, and only the paragraph tops below it move.
+/// The text is a <see cref="TextSource"/>, which the layout reads paragraph by paragraph with each paragraph's styles
+/// (<see cref="TextSource.ParagraphStyles"/>). Results are kept until the text, the styles or the options change:
+/// <see cref="Layout(ITextSystem, in TextLayoutOptions)"/> shapes only the paragraphs invalidated since the last call
+/// and breaks lines only where the width or the line options changed, so laying out again at the width it was laid
+/// out at does nothing. The owner of the source says what changed: one paragraph (<see cref="InvalidateParagraph"/>),
+/// a range of paragraphs replaced (<see cref="ReplaceParagraphs"/>), an edit within one (<see cref="EditParagraphs"/>),
+/// or everything (<see cref="InvalidateAll"/>); the others keep their shaping and lines, and only the paragraph tops
+/// below them move.
 /// </para>
-/// <para>Not thread-safe: the UI thread's.</para>
+/// <para>
+/// Positions are in layout coordinates: x from the left of the width lines are aligned in (<see cref="AlignWidth"/>),
+/// y from the first paragraph's top. Vertical positions are doubles where a text can be taller than a float places to
+/// the pixel (<see cref="TotalHeight"/>, <see cref="ParagraphTop"/>); the queries that return rectangles take an origin
+/// in double precision their y is measured from, such as a text area's scroll position.
+/// </para>
+/// <para>
+/// A large document is laid out lazily (<see cref="UseLazyShaping"/>): only the paragraphs in view and those asked for
+/// are shaped. Neither laying out again nor a query allocates once the layout's buffers have grown. Not thread-safe: the
+/// UI thread's.
+/// </para>
 /// </remarks>
-internal sealed partial class TextLayout
+public sealed partial class TextLayout
 {
     private TextSource _source;
     private ParagraphLayout[] _paragraphs = new ParagraphLayout[1];
@@ -67,13 +83,18 @@ internal sealed partial class TextLayout
     private int _lineCount;
     private bool _truncated;
     private LazyMode? _lazy;
+    private LineJustifier? _justifier;
 
+    /// <summary>Creates a layout of a text; nothing is laid out until <see cref="Layout(ITextSystem, in TextLayoutOptions)"/>.</summary>
+    /// <param name="source">The text.</param>
     public TextLayout(TextSource source)
     {
+        ArgumentNullException.ThrowIfNull(source);
         _source = source;
         _count = 0;
     }
 
+    /// <summary>The text laid out.</summary>
     public TextSource Source => _source;
 
     /// <summary>The number of paragraphs laid out: fewer than the source's when a line limit cut the text short.</summary>
@@ -82,12 +103,13 @@ internal sealed partial class TextLayout
     /// <summary>The width of the widest line, without trailing white space.</summary>
     public float Width => _width;
 
-    /// <summary>The height of every line laid out.</summary>
+    /// <summary>The height of every line laid out (see <see cref="TotalHeight"/> for a tall text).</summary>
     public float Height => (float)TotalHeight;
 
     /// <summary>
-    /// How far down the last <see cref="Layout"/> left the lines as they were: everything drawn above this y is
-    /// unchanged; infinity when it changed nothing. A layer drawn over part of the text repaints only when this reaches it.
+    /// How far down the last <see cref="Layout(ITextSystem, in TextLayoutOptions)"/> left the lines as they were:
+    /// everything drawn above this y is unchanged; infinity when it changed nothing. A layer drawn over part of the text
+    /// repaints only when this reaches it.
     /// </summary>
     public double ChangedTop { get; private set; } = double.PositiveInfinity;
 
@@ -97,36 +119,52 @@ internal sealed partial class TextLayout
     /// </summary>
     public double TotalHeight => _lazy is null ? _tops[_laidOut] : _lazy.Height;
 
+    /// <summary>The number of lines laid out; with lazy shaping, those of the paragraphs shaped.</summary>
     public int LineCount => _lineCount;
 
     /// <summary>Whether a line limit or an ellipsis left text out.</summary>
     public bool IsTruncated => _truncated;
 
-    /// <summary>The width lines are aligned in; set before painting or hit testing.</summary>
+    /// <summary>
+    /// The width lines are aligned in: the width of the box the text is shown in, usually <see cref="Width"/> or the
+    /// width lines wrap at. Set before painting or hit testing; zero by default.
+    /// </summary>
     public float AlignWidth { get; set; }
 
+    /// <summary>
+    /// How lines are placed across <see cref="AlignWidth"/>, from the side <see cref="TextLayoutOptions.IsRightToLeft"/>
+    /// says. <see cref="TextAlignment.Justify"/> stretches wrapped lines only after <see cref="UseJustification"/>.
+    /// </summary>
     public TextAlignment Alignment { get; set; }
 
     /// <summary>A paragraph's layout; with lazy shaping (<see cref="UseLazyShaping"/>) it is shaped now if it is not yet.</summary>
+    /// <param name="index">The paragraph, from 0 to <see cref="ParagraphCount"/> - 1.</param>
     public ParagraphLayout Paragraph(int index) => _lazy is null ? _paragraphs[index] : _lazy.Ensure(index);
 
     /// <summary>Where a paragraph's first line starts, in double precision; see <see cref="TotalHeight"/>.</summary>
+    /// <param name="index">The paragraph, from 0 to <see cref="ParagraphCount"/> (the bottom of the last).</param>
     public double ParagraphTop(int index) => _lazy is null ? _tops[index] : _lazy.Top(index);
 
     /// <summary>Whether paragraphs are shaped only as they are needed (see <see cref="UseLazyShaping"/>).</summary>
     public bool IsLazy => _lazy is not null;
 
     /// <summary>
-    /// With lazy shaping, the vertical range (in layout coordinates) that <see cref="Layout"/> shapes and breaks, beyond
-    /// which paragraphs keep an estimated height until they are needed. Ignored otherwise.
+    /// With lazy shaping, the vertical range (in layout coordinates) that <see cref="Layout(ITextSystem, in TextLayoutOptions)"/>
+    /// shapes and breaks, beyond which paragraphs keep an estimated height until they are needed. Ignored otherwise.
     /// </summary>
+    /// <param name="top">The top of the view.</param>
+    /// <param name="bottom">Its bottom.</param>
     public void SetViewRange(double top, double bottom) => _lazy?.SetView(top, bottom);
 
+    /// <summary>A paragraph's first character, in whole-text indices (the source's).</summary>
+    /// <param name="index">The paragraph.</param>
     public int ParagraphStart(int index) => _source.ParagraphStart(index);
 
     /// <summary>Replaces the source and drops every paragraph's layout.</summary>
+    /// <param name="source">The new text.</param>
     public void SetSource(TextSource source)
     {
+        ArgumentNullException.ThrowIfNull(source);
         _source = source;
         InvalidateAll();
     }
@@ -147,6 +185,7 @@ internal sealed partial class TextLayout
     }
 
     /// <summary>One paragraph's text or styles changed.</summary>
+    /// <param name="index">The paragraph.</param>
     public void InvalidateParagraph(int index)
     {
         if (_lazy is not null)
@@ -164,6 +203,9 @@ internal sealed partial class TextLayout
     /// Paragraphs <paramref name="index"/> to <paramref name="index"/> + <paramref name="removed"/> were replaced by
     /// <paramref name="inserted"/> new ones; the layouts of the others are kept.
     /// </summary>
+    /// <param name="index">The first paragraph replaced.</param>
+    /// <param name="removed">The number of paragraphs there were.</param>
+    /// <param name="inserted">The number there are now.</param>
     public void ReplaceParagraphs(int index, int removed, int inserted)
     {
         if (_lazy is not null)
@@ -201,12 +243,16 @@ internal sealed partial class TextLayout
     }
 
     /// <summary>
-    /// An edit (<see cref="ParagraphEdit"/>) replaced paragraphs <paramref name="index"/> to <paramref name="index"/> +
-    /// <paramref name="removed"/> with <paramref name="inserted"/> new ones, the first of which starts where the old
-    /// first did and has the same text and styles before <paramref name="localStart"/>. That paragraph keeps its layout
-    /// and lays out again only what the edit can have changed (<see cref="ParagraphLayout.Edit"/>); the others are
-    /// laid out anew, and the paragraphs outside the edit keep theirs.
+    /// An edit replaced paragraphs <paramref name="index"/> to <paramref name="index"/> + <paramref name="removed"/>
+    /// with <paramref name="inserted"/> new ones, the first of which starts where the old first did and has the same
+    /// text and styles before <paramref name="localStart"/>: typing, or a deletion, in one paragraph. That paragraph
+    /// keeps its layout and lays out again only what the edit can have changed (see <see cref="ParagraphLayout"/>); the
+    /// others are laid out anew, and the paragraphs outside the edit keep theirs.
     /// </summary>
+    /// <param name="index">The paragraph the edit starts in.</param>
+    /// <param name="removed">The number of paragraphs the edit touched, at least one.</param>
+    /// <param name="inserted">The number there are now in their place, at least one.</param>
+    /// <param name="localStart">Where the edit starts, relative to the first paragraph.</param>
     public void EditParagraphs(int index, int removed, int inserted, int localStart)
     {
         if (_lazy is not null || removed < 1 || inserted < 1 || index >= _count)
@@ -227,8 +273,29 @@ internal sealed partial class TextLayout
         _anyDirty = true;
     }
 
+    /// <summary>
+    /// Lays out what changed since the last call: shapes the paragraphs whose text, styles or shaping options changed,
+    /// and breaks lines where the width or the line options changed.
+    /// </summary>
+    /// <param name="textSystem">The text system of the window the text is shown in (<see cref="LayoutPass.TextSystem"/>,
+    /// <see cref="WindowHost.TextSystem"/>).</param>
+    /// <param name="options">The font of text no span covers, the direction and the line options.</param>
+    /// <returns>Whether anything was laid out again.</returns>
+    public bool Layout(ITextSystem textSystem, in TextLayoutOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(textSystem);
+        TextLayoutParams parameters = options.ToParams(Alignment == TextAlignment.Justify ? _justifier : null);
+        return Layout(textSystem, parameters);
+    }
+
+    /// <summary>
+    /// Makes <see cref="TextAlignment.Justify"/> stretch wrapped lines to the width. Only code that justifies calls it,
+    /// so that other programs carry none of justification's code.
+    /// </summary>
+    public void UseJustification() => _justifier = ParagraphLayout.Justifier;
+
     /// <summary>Shapes and breaks what changed; returns whether anything was laid out again.</summary>
-    public bool Layout(ITextSystem textSystem, in TextLayoutParams parameters)
+    internal bool Layout(ITextSystem textSystem, in TextLayoutParams parameters)
     {
         ChangedTop = double.PositiveInfinity;
         if (!ReferenceEquals(textSystem, _textSystem) || !_hasParams || !parameters.ShapingEquals(_params))
@@ -346,8 +413,11 @@ internal sealed partial class TextLayout
     // ---- Geometry, in whole-text indices and layout coordinates ----
 
     /// <summary>The x of a line's left end after alignment within <see cref="AlignWidth"/>.</summary>
+    /// <param name="paragraph">The paragraph (<see cref="Paragraph"/>).</param>
+    /// <param name="line">One of its lines.</param>
     public float LineLeft(ParagraphLayout paragraph, in LayoutLine line)
     {
+        ArgumentNullException.ThrowIfNull(paragraph);
         // Alignment follows the node's direction, so that a mirrored interface keeps its text at the start edge
         // whatever the text's own direction; the trailing white space hangs on the paragraph's end side.
         float width = AlignWidth;
@@ -362,10 +432,12 @@ internal sealed partial class TextLayout
         return paragraph.IsRightToLeft ? contentLeft - line.TrailingWidth : contentLeft;
     }
 
-    /// <summary>The paragraph holding a whole-text index.</summary>
+    /// <summary>The paragraph holding a whole-text index (a separator belongs to the paragraph it ends), among those laid out.</summary>
+    /// <param name="index">The index.</param>
     public int ParagraphOf(int index) => Math.Max(0, Math.Min(_source.ParagraphOf(index), _laidOut - 1));
 
     /// <summary>The paragraph whose lines span a y position (clamped to the first and last).</summary>
+    /// <param name="y">The y, in layout coordinates.</param>
     public int ParagraphAtY(double y)
     {
         if (_lazy is not null)
@@ -384,11 +456,19 @@ internal sealed partial class TextLayout
         return Math.Max(lo, 0);
     }
 
+    /// <summary>
+    /// The caret at a position: its x, and its line's top and height, in layout coordinates; zero wide. At a wrap, an
+    /// upstream position's caret is at the end of the earlier line.
+    /// </summary>
+    /// <param name="position">The position.</param>
+    /// <param name="originY">A y subtracted from the result, in double precision, for a layout taller than a float places exactly.</param>
+    public Rect CaretRect(TextPosition position, double originY = 0) => CaretRect(position.Index, position.IsUpstream, originY);
+
     /// <summary>The caret for a whole-text index: x, the line's top and height, in layout coordinates.</summary>
     /// <param name="index">The index.</param>
     /// <param name="upstream">At a wrapped line's end, whether the caret shows at the end of the earlier line.</param>
     /// <param name="originY">A y subtracted from the result, in double precision, for a layout taller than a float places exactly.</param>
-    public Rect CaretRect(int index, bool upstream, double originY = 0)
+    internal Rect CaretRect(int index, bool upstream, double originY = 0)
     {
         if (_laidOut == 0)
             return default;
@@ -403,11 +483,23 @@ internal sealed partial class TextLayout
         return new Rect(x, (float)(ParagraphTop(p) - originY) + line.Top, 0, line.Height);
     }
 
+    /// <summary>
+    /// The caret position nearest to a point: a grapheme boundary on the line the point's y is in (the first or last
+    /// line above or below the text), upstream where it is a wrapped line's end.
+    /// </summary>
+    /// <param name="point">The point, in layout coordinates, its y relative to <paramref name="originY"/>.</param>
+    /// <param name="originY">Where the point's y is measured from, in double precision.</param>
+    public TextPosition HitTest(Point point, double originY = 0)
+    {
+        int index = HitTest(point, out bool upstream, originY);
+        return new TextPosition(index, upstream ? TextAffinity.Upstream : TextAffinity.Downstream);
+    }
+
     /// <summary>The whole-text index nearest to a point, and whether it is at a wrapped line's end (upstream).</summary>
     /// <param name="point">The point, its y relative to <paramref name="originY"/>.</param>
     /// <param name="upstream">Whether the index is at a wrapped line's end.</param>
     /// <param name="originY">Where the point's y is measured from, in double precision.</param>
-    public int HitTest(Point point, out bool upstream, double originY = 0)
+    internal int HitTest(Point point, out bool upstream, double originY = 0)
     {
         upstream = false;
         if (_laidOut == 0)
@@ -427,11 +519,18 @@ internal sealed partial class TextLayout
     }
 
     /// <summary>
-    /// The rectangles that cover a whole-text range, line by line, in layout coordinates. A range that runs past a
-    /// line's end covers the line's end as well (to the right for left-to-right paragraphs), as selections show.
+    /// The rectangles that cover a whole-text range, line by line, in layout coordinates: a selection's highlight. A
+    /// line of both directions gives a rectangle for each stretch of the range on it, left to right. A range that takes
+    /// a paragraph's separator covers a sliver past the paragraph's end, on its end side, as selections show.
     /// </summary>
-    /// <returns>The number of rectangles written; stops when <paramref name="rects"/> is full.</returns>
-    public int GetRangeRects(int start, int end, Span<Rect> rects, float firstY = float.NegativeInfinity, float lastY = float.PositiveInfinity)
+    /// <param name="start">The range's start, in whole-text indices.</param>
+    /// <param name="end">Its end.</param>
+    /// <param name="rects">Where the rectangles go.</param>
+    /// <param name="originY">A y subtracted from the results, in double precision, for a layout taller than a float places exactly.</param>
+    /// <returns>The number of rectangles written; stops when <paramref name="rects"/> is full. Clamp a long range to
+    /// the paragraphs in view first (<see cref="ParagraphAtY"/>), as a lazily shaped layout shapes every paragraph
+    /// the range reaches.</returns>
+    public int GetRangeRects(int start, int end, Span<Rect> rects, double originY = 0)
     {
         if (_laidOut == 0 || end <= start)
             return 0;
@@ -441,10 +540,6 @@ internal sealed partial class TextLayout
         int p1 = ParagraphOf(Math.Max(start, end - 1));
         for (int p = p0; p <= p1 && count < rects.Length; p++)
         {
-            if (ParagraphTop(p + 1) < firstY)
-                continue;
-            if (ParagraphTop(p) > lastY)
-                break;
             ParagraphLayout paragraph = Paragraph(p);
             int pStart = _source.ParagraphStart(p);
             int s = Math.Max(0, start - pStart);
@@ -458,7 +553,7 @@ internal sealed partial class TextLayout
                 if (e <= line.Start || s >= lineEnd)
                     continue;
                 float left = LineLeft(paragraph, line);
-                float top = (float)ParagraphTop(p) + line.Top;
+                float top = (float)(ParagraphTop(p) - originY) + line.Top;
                 int n = paragraph.GetRangeExtents(l, s, Math.Min(e, line.End), extents);
                 for (int i = 0; i < n && count < rects.Length; i++)
                     rects[count++] = new Rect(left + extents[2 * i], top, extents[(2 * i) + 1] - extents[2 * i], line.Height);

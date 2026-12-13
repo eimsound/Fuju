@@ -284,7 +284,7 @@ internal sealed class StringTextSource : TextSource
     public override int ParagraphOf(int index) => OldParagraphOf(index);
 
     /// <summary>The style spans that overlap a paragraph, found by binary search, relative to it.</summary>
-    internal override ReadOnlySpan<StyleSpan> ParagraphStyles(int paragraph)
+    public override ReadOnlySpan<StyleSpan> ParagraphStyles(int paragraph)
     {
         if (_spanCount == 0)
             return default;
@@ -316,12 +316,13 @@ internal sealed class StringTextSource : TextSource
             if (n == _scratch.Length)
                 Array.Resize(ref _scratch, n * 2);
             // A span cut by the paragraph keeps its padding only at the ends it really has here.
-            StyleSpan piece = span;
-            piece.Start = s - start;
-            piece.Length = e - s;
-            piece.PaddingStart = s == span.Start ? span.PaddingStart : 0;
-            piece.PaddingEnd = e == span.Start + span.Length ? span.PaddingEnd : 0;
-            _scratch[n++] = piece;
+            _scratch[n++] = span with
+            {
+                Start = s - start,
+                Length = e - s,
+                PaddingStart = s == span.Start ? span.PaddingStart : 0,
+                PaddingEnd = e == span.Start + span.Length ? span.PaddingEnd : 0,
+            };
         }
 
         return new ReadOnlySpan<StyleSpan>(_scratch, 0, n);

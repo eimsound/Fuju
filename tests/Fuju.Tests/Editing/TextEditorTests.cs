@@ -23,18 +23,10 @@ public sealed class TextEditorTests
             IsMultiline = multiline,
             Convention = mac ? TextEditingConvention.Mac : TextEditingConvention.Windows,
         };
-        editor.LayOut(new TestTextSystem(), new TextLayoutParams
+        editor.LayOut(new TestTextSystem(), new TextLayoutOptions(new FontId(1), 14)
         {
-            DefaultFont = new FontId(1),
-            DefaultSize = 14,
-            Lines = new LineOptions
-            {
-                MaxWidth = width,
-                Wrapping = float.IsFinite(width) ? TextWrapping.Wrap : TextWrapping.NoWrap,
-                Breaker = UnicodeTextBreaker.Instance,
-                LineHeight = float.NaN,
-                TabWidth = float.NaN,
-            },
+            MaxWidth = width,
+            Wrapping = float.IsFinite(width) ? TextWrapping.Wrap : TextWrapping.NoWrap,
         });
         editor.SetText(text);
         editor.EnsureLayout();

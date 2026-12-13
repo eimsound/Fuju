@@ -3,57 +3,6 @@ using Fuju.Typography.Unicode;
 
 namespace Fuju.Typography;
 
-/// <summary>A stretch of a paragraph in one requested font and size, with the caller's style index.</summary>
-internal struct StyleSpan
-{
-    public int Start;
-    public int Length;
-    public FontId Font;
-    public float Size;
-
-    /// <summary>The caller's index for colour and decorations; the layout only carries it through.</summary>
-    public int Style;
-
-    /// <summary>The OpenType feature settings the span is shaped with, or null for none.</summary>
-    public FontFeatures? Features;
-
-    /// <summary>Space added after each character (each grapheme or shaped cluster), in logical pixels; zero for none.</summary>
-    public float LetterSpacing;
-
-    /// <summary>
-    /// Space before the span's first character, in logical pixels, laid out as part of that character's advance; zero
-    /// on a stretch cut from a span that starts earlier (a span across a paragraph break).
-    /// </summary>
-    public float PaddingStart;
-
-    /// <summary>Space after the span's last character, as <see cref="PaddingStart"/>; zero where the span goes on.</summary>
-    public float PaddingEnd;
-
-    /// <summary>
-    /// For an inline object (a stretch of one U+FFFC laid out as a box, not shaped): its alignment plus one
-    /// (<see cref="InlineAlignment"/>); zero for text.
-    /// </summary>
-    public byte Object;
-
-    /// <summary>An inline object's width.</summary>
-    public float ObjectWidth;
-
-    /// <summary>An inline object's height.</summary>
-    public float ObjectHeight;
-
-    /// <summary>For <see cref="InlineAlignment.Baseline"/>: how far below the object's top the text's baseline goes.</summary>
-    public float ObjectBaseline;
-
-    public StyleSpan(int start, int length, FontId font, float size, int style)
-    {
-        Start = start;
-        Length = length;
-        Font = font;
-        Size = size;
-        Style = style;
-    }
-}
-
 /// <summary>What a paragraph is broken into lines with.</summary>
 internal struct LineOptions : IEquatable<LineOptions>
 {
@@ -102,114 +51,31 @@ internal struct LineOptions : IEquatable<LineOptions>
     public override readonly int GetHashCode() => HashCode.Combine(MaxWidth, (int)Wrapping, MaxLines, Ellipsis, LineHeight, TabWidth, Scale);
 }
 
-/// <summary>One laid-out line of a paragraph. Indices are relative to the paragraph.</summary>
-internal struct LayoutLine
-{
-    /// <summary>The first character.</summary>
-    public int Start;
-
-    /// <summary>One past the last character shown, trailing white space included (before an ellipsis, where the line was cut).</summary>
-    public int End;
-
-    /// <summary>One past the last character that belongs to the line; equals <see cref="End"/> unless an ellipsis cut it short.</summary>
-    public int ContentEnd;
-
-    /// <summary>The visual runs, in <see cref="ParagraphLayout"/>'s run list.</summary>
-    public int RunStart;
-
-    public int RunCount;
-
-    /// <summary>The advance of everything on the line, trailing white space and ellipsis included.</summary>
-    public float FullWidth;
-
-    /// <summary>The advance of the trailing white space, which hangs and is not aligned.</summary>
-    public float TrailingWidth;
-
-    /// <summary>The line's top, relative to the paragraph's top.</summary>
-    public float Top;
-
-    public float Height;
-
-    /// <summary>The baseline, relative to the paragraph's top.</summary>
-    public float Baseline;
-
-    public float Ascent;
-
-    public float Descent;
-
-    /// <summary>
-    /// One past the last character the line depends on: the characters whose advances, break opportunities and
-    /// shaping decided where it ends and how it is drawn. While nothing before it changes, the line comes out the same.
-    /// <see cref="int.MaxValue"/> for a paragraph's last line, which depends on where the text ends.
-    /// </summary>
-    public int Reach;
-
-    /// <summary>The width that counts for alignment and measuring: without the trailing white space.</summary>
-    public readonly float Width => FullWidth - TrailingWidth;
-}
-
-/// <summary>A visual run of a line: one style and one level, with its glyphs.</summary>
-internal struct VisualRun
-{
-    /// <summary>The first character, relative to the paragraph; for an ellipsis, where it stands in for the rest.</summary>
-    public int Start;
-
-    public int Length;
-
-    public byte Level;
-
-    /// <summary>The caller's style index.</summary>
-    public int Style;
-
-    public FontId Font;
-
-    public float Size;
-
-    /// <summary>The run's left edge, relative to the line's left end.</summary>
-    public float X;
-
-    public float Width;
-
-    /// <summary>The glyphs, in <see cref="ParagraphLayout"/>'s line glyph list; X relative to the run's left edge.</summary>
-    public int GlyphStart;
-
-    public int GlyphCount;
-
-    public bool IsTab;
-
-    /// <summary>Whether the run is an inline object's box: no glyphs, its advance the object's width and padding.</summary>
-    public bool IsObject;
-
-    public bool IsEllipsis;
-
-    public readonly bool IsRightToLeft => (Level & 1) != 0;
-
-    public readonly int End => Start + Length;
-}
-
 /// <summary>
-/// One paragraph shaped and broken into lines: bidirectional levels, runs of one style and level shaped through the
-/// text system, lines, their visual runs and glyphs, and the geometry queries editing needs (caret positions, hit
-/// testing, selection ranges). Text between hard line breaks only; the caller splits paragraphs.
+/// One paragraph of a <see cref="TextLayout"/>, shaped and broken into lines (<see cref="TextLayout.Paragraph"/>):
+/// bidirectional levels, runs of one style and level shaped through the text system, lines, their visual runs and
+/// glyphs, and the geometry editing needs within the paragraph (caret positions, hit testing, range extents). Indices
+/// are relative to the paragraph, x to a line's left end and y to the paragraph's top; the <see cref="TextLayout"/>
+/// gives each paragraph's place.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Shaping (<see cref="Shape"/>) runs when the text or its styles change; breaking (<see cref="Break"/>) when the
-/// width or the options change, and reuses the shaped glyphs: a run that a line takes whole is copied, a run a
-/// break cuts is sliced at cluster boundaries, and reshaped only where a joining script (Arabic and its relatives)
-/// meets the cut, since its letters change form there. Every array grows and is reused, so neither shaping nor
-/// breaking allocates once the arrays are large enough.
+/// The layout shapes a paragraph when its text or styles change, and breaks it into lines when the width or the
+/// options change, reusing the shaped glyphs: a run that a line takes whole is copied, a run a break cuts is sliced at
+/// cluster boundaries, and reshaped only where a joining script (Arabic and its relatives) meets the cut, since its
+/// letters change form there. Every array grows and is reused, so neither shaping nor breaking allocates once the
+/// arrays are large enough.
 /// </para>
 /// <para>
-/// An edit (<see cref="Edit"/>) keeps what it cannot have changed. The levels are resolved again and compared; the
-/// items before the edit whose boundaries and shaping context lie before it keep their glyphs; the items from there on
-/// are shaped again, and while the new glyphs of a left-to-right item equal the old ones the earlier text counts as
-/// unchanged too. The lines before the first one whose <see cref="LayoutLine.Reach"/> passes the unchanged text are
-/// kept, and breaking resumes there. With a justifier, every line is broken again.
+/// An edit (<see cref="TextLayout.EditParagraphs"/>) keeps what it cannot have changed. The levels are resolved again
+/// and compared; the items before the edit whose boundaries and shaping context lie before it keep their glyphs; the
+/// items from there on are shaped again, and while the new glyphs of a left-to-right item equal the old ones the
+/// earlier text counts as unchanged too. The lines before the first one the unchanged text cannot have decided are
+/// kept, and breaking resumes there. With justification, every line is broken again.
 /// </para>
-/// <para>Not thread-safe; the shared scratch state belongs to the UI thread.</para>
+/// <para>What a paragraph returns stays valid until its layout next changes. Not thread-safe: the UI thread's.</para>
 /// </remarks>
-internal sealed partial class ParagraphLayout
+public sealed partial class ParagraphLayout
 {
     private const char Tab = '\t';
     private const char EllipsisChar = '\u2026';
@@ -293,23 +159,30 @@ internal sealed partial class ParagraphLayout
     private bool _broken;
     private LineOptions _brokenWith;
 
+    /// <summary>Creates an empty paragraph; a <see cref="TextLayout"/> lays it out.</summary>
+    internal ParagraphLayout()
+    {
+    }
+
     /// <summary>The paragraph's length in code units, without its separator.</summary>
     public int Length => _length;
 
     /// <summary>The paragraph embedding level: 0 left to right, 1 right to left.</summary>
-    public byte Level => _level;
+    internal byte Level => _level;
 
+    /// <summary>Whether the paragraph's base direction is right to left.</summary>
     public bool IsRightToLeft => (_level & 1) != 0;
 
     /// <summary>Whether the text has been shaped since it last changed.</summary>
-    public bool IsShaped => _shapedWith is not null && _editFrom == int.MaxValue;
+    internal bool IsShaped => _shapedWith is not null && _editFrom == int.MaxValue;
 
     /// <summary>Whether lines are laid out for the current shaping.</summary>
-    public bool IsBroken => _broken;
+    internal bool IsBroken => _broken;
 
     /// <summary>Whether <see cref="Break"/> stopped before the end of the text (a line limit) or cut a line with an ellipsis.</summary>
     public bool IsTruncated => _truncated;
 
+    /// <summary>The number of lines.</summary>
     public int LineCount => _lineCount;
 
     /// <summary>The height of all lines.</summary>
@@ -318,29 +191,40 @@ internal sealed partial class ParagraphLayout
     /// <summary>The width of the widest line, without trailing white space.</summary>
     public float Width { get; private set; }
 
+    /// <summary>The lines, top to bottom.</summary>
     public ReadOnlySpan<LayoutLine> Lines => new(_lines, 0, _lineCount);
 
     /// <summary>
     /// The top of the first line the last <see cref="Break"/> built, relative to the paragraph; the lines above it were
     /// kept as they were. Infinity when it kept every line.
     /// </summary>
-    public float ChangedTop { get; private set; } = float.PositiveInfinity;
+    internal float ChangedTop { get; private set; } = float.PositiveInfinity;
 
+    /// <summary>A line.</summary>
+    /// <param name="index">The line, from 0 to <see cref="LineCount"/> - 1.</param>
     public ref readonly LayoutLine LineAt(int index) => ref _lines[index];
 
+    /// <summary>A line's visual runs, in visual order from left to right.</summary>
+    /// <param name="line">One of this paragraph's lines.</param>
     public ReadOnlySpan<VisualRun> RunsOf(in LayoutLine line) => new(_runs, line.RunStart, line.RunCount);
 
+    /// <summary>
+    /// A run's glyphs, positioned relative to the run's left edge on the baseline, each with the index of the character
+    /// that starts its cluster (relative to the paragraph). Draw them with
+    /// <see cref="Graphics.PaintContext.DrawGlyphs(ReadOnlySpan{ShapedGlyph}, Point, float, Color)"/> at the run's size.
+    /// </summary>
+    /// <param name="run">One of this paragraph's runs.</param>
     public ReadOnlySpan<ShapedGlyph> GlyphsOf(in VisualRun run) => new(_lineGlyphs, run.GlyphStart, run.GlyphCount);
 
     /// <summary>The advance of one character as last laid out (a ligature's advance is shared by its characters).</summary>
-    public float AdvanceAt(int index) => _advances[index];
+    internal float AdvanceAt(int index) => _advances[index];
 
     /// <summary>
     /// The number of characters from <paramref name="start"/> to <paramref name="end"/> that start a cluster: a
     /// grapheme cluster when the paragraph was shaped with a breaker, else one of the shaper's clusters, never the low
     /// half of a surrogate pair. Text effects number the clusters of a range by it.
     /// </summary>
-    public int CountClusters(int start, int end)
+    internal int CountClusters(int start, int end)
     {
         int count = 0;
         bool graphemes = _shapedBreaker is not null;
@@ -355,21 +239,21 @@ internal sealed partial class ParagraphLayout
     }
 
     /// <summary>Whether the character at <paramref name="index"/> starts a cluster, as <see cref="CountClusters"/> counts them.</summary>
-    public bool IsClusterStart(int index)
+    internal bool IsClusterStart(int index)
     {
         byte flags = _flags[index];
         return (flags & InsideGraphemeFlag) == 0 && (_shapedBreaker is not null || (flags & ClusterStartFlag) != 0);
     }
 
     /// <summary>Drops the shaping, so that the next <see cref="Shape"/> shapes again.</summary>
-    public void Invalidate()
+    internal void Invalidate()
     {
         _shapedWith = null;
         _broken = false;
     }
 
     /// <summary>Drops the lines, so that the next <see cref="Break"/> breaks again.</summary>
-    public void InvalidateLines()
+    internal void InvalidateLines()
     {
         _broken = false;
         _restartLine = 0;
@@ -380,7 +264,7 @@ internal sealed partial class ParagraphLayout
     /// text, the same before <paramref name="start"/>, and lays out again only what the change can have reached. Edits
     /// accumulate until then.
     /// </summary>
-    public void Edit(int start)
+    internal void Edit(int start)
     {
         if (_shapedWith is not null)
             _editFrom = Math.Min(_editFrom, Math.Max(0, start));
@@ -405,7 +289,7 @@ internal sealed partial class ParagraphLayout
     /// <param name="language">The language of the text (<see cref="ShapingRun.Language"/>), or null.</param>
     /// <param name="defaultFeatures">The feature settings of text no span covers, or null.</param>
     /// <param name="defaultLetterSpacing">The letter spacing of text no span covers, in logical pixels.</param>
-    public void Shape(ITextSystem textSystem, ReadOnlySpan<char> text, ReadOnlySpan<StyleSpan> styles, TextDirection direction, bool rightToLeft,
+    internal void Shape(ITextSystem textSystem, ReadOnlySpan<char> text, ReadOnlySpan<StyleSpan> styles, TextDirection direction, bool rightToLeft,
         FontId defaultFont, float defaultSize, int defaultStyle, TextBreaker? breaker = null, string? language = null,
         FontFeatures? defaultFeatures = null, float defaultLetterSpacing = 0)
     {
@@ -1188,7 +1072,7 @@ internal sealed partial class ParagraphLayout
     /// <param name="text">The same text as was shaped.</param>
     /// <param name="options">The options.</param>
     /// <returns>The number of lines.</returns>
-    public int Break(ITextSystem textSystem, ReadOnlySpan<char> text, in LineOptions options)
+    internal int Break(ITextSystem textSystem, ReadOnlySpan<char> text, in LineOptions options)
     {
         if (_broken && _brokenWith.Equals(options))
         {
@@ -1725,7 +1609,7 @@ internal sealed partial class ParagraphLayout
     /// left end (inside its padding), and its top relative to the paragraph's top. False when the object is not shown
     /// (a line limit or an ellipsis left it out).
     /// </summary>
-    public bool TryGetObjectBox(ITextSystem textSystem, int index, out int lineIndex, out float x, out float y)
+    internal bool TryGetObjectBox(ITextSystem textSystem, int index, out int lineIndex, out float x, out float y)
     {
         x = y = 0;
         lineIndex = -1;
@@ -1899,8 +1783,16 @@ internal sealed partial class ParagraphLayout
 
     // ---- Geometry ----
 
+    /// <summary>
+    /// The line holding a character index: an index where one line ends and the next starts belongs to the next line,
+    /// unless its affinity is <see cref="TextAffinity.Upstream"/>.
+    /// </summary>
+    /// <param name="index">The index, relative to the paragraph.</param>
+    /// <param name="affinity">The side the index belongs to where a line wraps.</param>
+    public int LineOf(int index, TextAffinity affinity = TextAffinity.Downstream) => LineOf(index, affinity == TextAffinity.Upstream);
+
     /// <summary>The line holding a character index; an index at a line's end belongs to the next line unless <paramref name="upstream"/>.</summary>
-    public int LineOf(int index, bool upstream = false)
+    internal int LineOf(int index, bool upstream)
     {
         for (int l = 0; l < _lineCount; l++)
         {
@@ -1916,6 +1808,8 @@ internal sealed partial class ParagraphLayout
     /// The caret's x position for a character index on a line, relative to the line's left end: the leading edge of
     /// the character at the index, or the trailing edge of the one before it when the index ends the line.
     /// </summary>
+    /// <param name="lineIndex">The line.</param>
+    /// <param name="index">The index, relative to the paragraph, on that line.</param>
     public float CaretX(int lineIndex, int index)
     {
         ref LayoutLine line = ref _lines[lineIndex];
@@ -1939,7 +1833,12 @@ internal sealed partial class ParagraphLayout
         return IsRightToLeft ? 0 : line.FullWidth;
     }
 
-    /// <summary>The character boundary nearest to an x position on a line (relative to the line's left end).</summary>
+    /// <summary>
+    /// The caret stop nearest to an x position on a line: a grapheme boundary, relative to the paragraph. A wrapped line's
+    /// end does not count the space it broke after, so that a click past it stays on the line.
+    /// </summary>
+    /// <param name="lineIndex">The line.</param>
+    /// <param name="x">The x, relative to the line's left end.</param>
     public int HitTest(int lineIndex, float x)
     {
         ref LayoutLine line = ref _lines[lineIndex];
@@ -1990,9 +1889,15 @@ internal sealed partial class ParagraphLayout
     }
 
     /// <summary>
-    /// Calls back with the horizontal extents, on one line, covered by the characters from <paramref name="start"/>
-    /// to <paramref name="end"/>, relative to the line's left end; adjacent extents are merged.
+    /// The horizontal extents, on one line, covered by the characters from <paramref name="start"/> to
+    /// <paramref name="end"/>, relative to the line's left end, left to right; adjacent extents are merged. A range in
+    /// text of both directions covers several.
     /// </summary>
+    /// <param name="lineIndex">The line.</param>
+    /// <param name="start">The range's start, relative to the paragraph.</param>
+    /// <param name="end">Its end.</param>
+    /// <param name="extents">Pairs of left and right edges; it holds as many as fit.</param>
+    /// <returns>The number of extents written (pairs).</returns>
     public int GetRangeExtents(int lineIndex, int start, int end, Span<float> extents)
     {
         ref LayoutLine line = ref _lines[lineIndex];

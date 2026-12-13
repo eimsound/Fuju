@@ -16,7 +16,7 @@ internal abstract class LineJustifier
     public abstract void Restore(ParagraphLayout paragraph);
 }
 
-internal sealed partial class ParagraphLayout
+public sealed partial class ParagraphLayout
 {
     private static LineJustifier? s_justifier;
 
