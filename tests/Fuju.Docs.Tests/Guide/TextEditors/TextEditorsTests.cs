@@ -101,4 +101,28 @@ public sealed class TextEditorsTests
         }
     }
     // endsnippet: test
+
+    [TestMethod]
+    public void AScrollerOfOnesOwnMovesALongTextByThePixelAndPaintsWhatIsInView()
+    {
+        // Two million lines of 14 px: taller than a float places to the pixel (its step there is 2 px).
+        var view = new LogView(new NumberedLines(2_000_000));
+        using (var ui = UITest.Mount(() => view, new Size(300, 140), new TestOptions { PaintsIntoSink = true }))
+        {
+            ui.Focus(view);
+            Assert.IsTrue(ui.Press(Key.End));
+            Assert.AreEqual((2_000_000 * 14.0) - 140, view.Top);
+
+            // An arrow key and a trackpad's pixel move it by exactly that much, at the far end.
+            ui.Press(Key.ArrowUp);
+            Assert.AreEqual((2_000_000 * 14.0) - 140 - Scroller.LineStep, view.Top);
+            ui.Scroll(view, 0, 1);
+            Assert.AreEqual((2_000_000 * 14.0) - 140 - Scroller.LineStep + 1, view.Top);
+
+            // What is painted is the lines in view: the first cut by a pixel at the top.
+            IReadOnlyList<string> painted = ui.Sink.TextOf(view);
+            Assert.AreEqual("Line 1999987", painted[0]);
+            Assert.AreEqual("Line 1999997", painted[^1]);
+        }
+    }
 }

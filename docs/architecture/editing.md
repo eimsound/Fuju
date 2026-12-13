@@ -148,3 +148,27 @@ queries in whole-text indices.
 `NoteEditor` in `tests/Fuju.Docs.Tests/Guide/TextEditors/`, written against the public API alone, is an editor of
 wrapped text of both directions, with movement by the platform's keys, a pointer, selection and an input method's
 composition (`AnEditorOnThePublicLayoutMovesEditsAndPaintsWrappedTextOfBothDirections`).
+
+## Scrolling a long document
+
+`Scroller` (`src/Fuju/Layout/Scroller*.cs`) is public to subclass: `ScrollViewNode` and the lazy list are two, and an
+editor's view of a long document is another. The base owns the input and the look of scrolling: the wheel and its
+glide, the trackpad and its latching, fingers, flings and the bounce where the system bounces, the keys, the bars and
+the window's bar setting, the accessibility tree's scroll position. The subclass owns where its content is.
+
+- **Positions are the subclass's.** Every movement reaches it as an amount (`ScrollByCore`: a notch's glide step, a
+  trackpad's delta, a finger, an arrow key) or as an offset (`ScrollToCore`: a thumb, `Home`, `End`, `ScrollTo`). A
+  subclass that keeps its position in double precision adds the amounts to it, so that a document taller than a float
+  places moves by the pixel at its end as at its start; the lazy list keeps an anchor item and an offset in it.
+- **The base's record** (`SetMetrics`: offset, viewport, content size) is in floats, for the bars, `ScrollOffset` and
+  the semantic tree; a content size that is an estimate says so (`KnowsExtents`), and glides then run until
+  `CanScroll` says the edge is reached.
+- **The rest of the contract**: the subclass adds the bars after its content (`AddBars`), lays them out in every layout
+  (`LayoutBars`, with `BesideSpace` for a bar the window's setting puts beside the content), reveals a descendant node
+  (`RevealCore`, with `RevealOffset` for the arithmetic), and stops a glide when its content is replaced
+  (`StopScrollAnimation`).
+
+`TextEditorNode` scrolls its text area's viewport itself, in the same double-precision model (its `_scrollY` and its
+chunks of 64 paragraphs), and is not a `Scroller`. `LogView` in `tests/Fuju.Docs.Tests/Guide/TextEditors/` scrolls two
+million lines through a lazily shaped `TextLayout` by keys, the trackpad and the bars, and paints only what is in view
+(`AScrollerOfOnesOwnMovesALongTextByThePixelAndPaintsWhatIsInView`).
