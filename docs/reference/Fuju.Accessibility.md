@@ -16,6 +16,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`SemanticItems`](#semanticitems) | Elements of the semantic tree that are not nodes: the parts a node draws itself and that a user explores one by one, such as a chart's data points and series, a map's markers, a diagram's shapes. The node lists them by key, describes each as a node is described, says where each is, and carries out what assistive technologies ask of them; the semantic tree makes an element for each, below the node's element and after its nodes' elements. |
 | [`SemanticRelation`](#semanticrelation) | How one element relates to others (ARIA's relationship attributes); see `SemanticsBuilder.Relation`. |
 | [`SemanticRole`](#semanticrole) | What an element of the semantic tree is to assistive technologies: the role a screen reader announces and the operations it offers. The set holds WAI-ARIA 1.2's roles, the graphics roles of the WAI-ARIA Graphics Module, and the few that systems have beyond them (a title bar, a terminal, video and audio), which each platform maps to its own (UI Automation control types on Windows, NSAccessibility roles and subroles on macOS, AT-SPI roles on Linux, Android's class names, UIKit's traits on iOS, ARIA roles on the web); the numbering is Fuju's own. The mapping table is in the architecture document (`docs/architecture/accessibility.md`). |
+| [`SemanticText`](#semantictext) | Text a node draws itself, exposed line by line: what a screen reader reads by character, word and line, where it shows each character, and where the selection is. A code editor, a terminal or a rich text editor written outside the core gives its text through it, as the core's text boxes give theirs. |
 | [`SemanticsBuilder`](#semanticsbuilder) | Describes one element of the semantic tree: what a behaviour (`ISemanticBehaviour.Describe`), a built-in node, or an application's `.Semantics(...)` callback says the element is. Each call sets one value and returns the builder. |
 | [`SortDirection`](#sortdirection) | How a column or row is sorted (ARIA's `aria-sort`). |
 
@@ -429,6 +430,32 @@ What an element of the semantic tree is to assistive technologies: the role a sc
 - `TreeItem = 38`: An item of a `SemanticRole.Tree`.
 - `Video = 98`: Moving pictures: a video, a camera's preview.
 - `Window = 2`: A window's or popup's root.
+
+
+## SemanticText
+
+`abstract class SemanticText`
+
+Text a node draws itself, exposed line by line: what a screen reader reads by character, word and line, where it shows each character, and where the selection is. A code editor, a terminal or a rich text editor written outside the core gives its text through it, as the core's text boxes give theirs.
+
+**Constructors**
+
+- `protected SemanticText()`
+
+**Properties**
+
+- `abstract TextSource? Source { get; }`: The text, or `null` while there is none to expose (before the first layout).
+- `protected Node? Owner { get; }`: The node the text belongs to, once the semantic tree read it.
+- `protected virtual (int First, int Last) ExposedParagraphs { get; }`: The paragraphs whose lines are exposed, from `First` up to but not including `Last`: all by default; a large document gives those in and near the view. The paragraphs holding the selection's ends are exposed as well.
+
+**Methods**
+
+- `protected abstract (float Left, float Width) CharacterBounds(int paragraph, int line, int start, int end)`: Where one character of a line is across the line, in the node's own coordinates: the left edge of the box it takes and its width (0 for one that takes no room).
+- `protected abstract Rect LineBounds(int paragraph, int line)`: Where a line is, in the node's own coordinates (its top-left corner at 0, 0), as last laid out and drawn.
+- `protected virtual bool IsRightToLeft(int paragraph)`: Whether a paragraph reads right to left.
+- `protected virtual int LineCount(int paragraph)`: The number of lines a paragraph is shown as: 1 unless it wraps.
+- `protected virtual int LineStart(int paragraph, int line)`: Where a line starts, as an index in its paragraph's text: 0 for the first line.
+- `void Invalidate()`: Tells the semantic tree that the lines changed in a way it cannot see: the text, the view, or where lines are drawn, without a layout of the node. Does nothing while no assistive technology is attached.
 
 
 ## SemanticsBuilder

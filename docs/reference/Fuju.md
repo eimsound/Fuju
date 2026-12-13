@@ -2584,7 +2584,7 @@ Marks the fixed-value form of a modifier. The source generator adds the two othe
 
 Accessibility modifiers: what a node is to assistive technologies (screen readers, voice control, switch access). The built-in controls need none of them: their behaviours say what they are.
 
-446 members, not listed here; see the XML documentation.
+447 members, not listed here; see the XML documentation.
 
 ## NamedKey
 
@@ -2767,6 +2767,7 @@ An element of the interface tree. A node is created once and lives as long as it
 - `protected virtual Rect FrameBounds { get; }`: Where the node's style draws its frame (shadow, background, border, focus ring): its whole bounds, except in a control that puts something outside its frame, as a text box puts its header above it.
 - `protected virtual SemanticItems? SemanticItems { get; }`: The elements this node draws itself, which are not nodes (a chart's data points, a map's markers), or `null`: by default those attached with `.SemanticItems(...)`. A node type that draws such parts overrides it; see `Accessibility.SemanticItems`.
 - `protected virtual SemanticRole SemanticRoleHint { get; }`: Whether the node is exposed on its own by what it is, without modifiers: text, images with names, scroll containers, text fields.
+- `protected virtual SemanticText? SemanticText { get; }`: The text this node draws whose lines are exposed to assistive technologies (a text field's, a selectable text's, an editor's), or `null`: by default the one attached with `.SemanticText(...)`. A node type that draws text a user reads and moves through line by line overrides it; see `Accessibility.SemanticText`.
 - `string? TestIdentifier { get; set; }`: The identifier tests find the node by, set with the `TestId` modifier; `null` if none. Not shown to users; the accessibility tree gives it to the system as the element's automation identifier (UI Automation's `AutomationId`, `accessibilityIdentifier` on macOS, the AT-SPI accessible id on Linux). A control that is no element itself gives it to the element that stands for it (see `Node.SemanticStandIn`).
 
 **Methods**
@@ -4517,6 +4518,7 @@ None that is public or protected.
 - `int LengthLimit { get; set; }`: The most UTF-16 code units the text may hold; zero, the default, for no limit.
 - `protected override Rect FrameBounds { get; }`: (Inherited documentation.)
 - `protected override SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
+- `protected override SemanticText? SemanticText { get; }`: (Inherited documentation.)
 - `string DescriptionText { get; set; }`: The text shown below the field, which also describes it for assistive technology; empty for none.
 - `string HeaderText { get; set; }`: The text shown above the field, which also names it for assistive technology; empty for none.
 - `string PlaceholderText { get; set; }`: Text shown while the field is empty.
@@ -4827,6 +4829,7 @@ Text: one or more paragraphs, plain or with styled spans and links. Created with
 - `int LineCount { get; }`: The number of lines as of the last layout.
 - `int LineLimit { get; set; }`: The most lines shown, or zero for no limit. Text beyond the last line is left out and the last line ends with an ellipsis; with it, a line wider than the space is cut short with an ellipsis rather than overflowing. Set with `.MaxLines(...)`.
 - `protected override SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
+- `protected override SemanticText? SemanticText { get; }`: (Inherited documentation.)
 - `string Content { get; set; }`: The text. For a node made of spans, their texts joined.
 
 **Methods**

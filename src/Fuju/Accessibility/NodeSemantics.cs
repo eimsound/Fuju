@@ -26,6 +26,9 @@ internal sealed class NodeSemantics
     /// <summary>The elements the application attached that are not nodes (<c>.SemanticItems(...)</c>), if any.</summary>
     public SemanticItems? Items;
 
+    /// <summary>The text whose lines the application attached (<c>.SemanticText(...)</c>), if any.</summary>
+    public SemanticText? Text;
+
     /// <summary>The application's own behaviour object (<c>.Semantics(ISemanticBehaviour)</c>), if any.</summary>
     public ISemanticBehaviour? Behaviour;
 

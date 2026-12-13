@@ -23,9 +23,10 @@ public sealed class TextBoxSemanticsTests
 
         h.Window.Scroll(50, 50, 0, 500_000);
         Settle(h);
-        SemanticRecord first = record.ChildSpan.ToArray().First(r => r.Kind == SemanticRecordKind.TextRun);
-        StringAssert.StartsWith(first.Run!.Text, "line ");
-        Assert.AreNotEqual("line 0\n", first.Run.Text, "the exposed lines moved with the view");
+        string[] exposed = record.ChildSpan.ToArray().Where(r => r.Kind == SemanticRecordKind.TextRun).Select(r => r.Run!.Text).ToArray();
+        Assert.AreEqual("line 0\n", exposed[0], "the caret's line stays exposed, so the caret is in a line the system knows");
+        Assert.IsTrue(exposed.Skip(1).All(t => t.StartsWith("line ", StringComparison.Ordinal) && t != "line 1\n"), "the other exposed lines moved with the view");
+        Assert.IsTrue(exposed.Length is > 1 and <= (2 * TextEditorNode.ChunkSize) + 1, $"{exposed.Length} runs");
     }
 
     [TestMethod]

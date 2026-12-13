@@ -653,6 +653,16 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
         // content); otherwise aria-label. A select-only combo box shows its value as its content.
         string? name = NullIfEmpty(element.Name);
         string? value = NullIfEmpty(element.Value);
+        // A text an element exposes line by line without a value (an editor's SemanticText, of a document that may be
+        // far larger than its lines in view): the field holds the lines exposed, and is read-only, since the page would
+        // set the whole text to them.
+        bool lineView = false;
+        if (value is null && mirror.IsTextField && ExposedLines(element) is { } lines)
+        {
+            value = lines;
+            lineView = true;
+        }
+
         bool live = element.Live != LiveRegion.Off || role is "status" or "alert" or "log";
         string? text = null;
         if (ProhibitsName(role) || live)
@@ -701,7 +711,7 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
         if (element.IsDisabled && SupportsDisabled(role))
             writer.WriteString("aria-disabled", "true");
         bool textField = mirror.IsTextField;
-        if (element.IsReadOnly)
+        if (element.IsReadOnly || lineView)
         {
             if (textField)
                 writer.WriteString("readonly", "");
@@ -926,6 +936,19 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
         writer.WriteEndArray();
         writer.WriteBoolean("click", true);
         writer.WriteEndObject();
+    }
+
+    /// <summary>The text of an element's text runs, in order, or null if it has none.</summary>
+    private static string? ExposedLines(AccessibleElement element)
+    {
+        StringBuilder? text = null;
+        foreach (AccessibleElement child in element.Children)
+        {
+            if (child.Role == SemanticRole.TextRun)
+                (text ??= new StringBuilder()).Append(child.Value);
+        }
+
+        return text?.ToString();
     }
 
     private static void WriteOptional(Utf8JsonWriter writer, string name, string? value)

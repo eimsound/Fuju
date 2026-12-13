@@ -554,9 +554,12 @@ in `tests/Fuju.Tests/Accessibility/`.
   Requests that arrive on another thread are copied and posted to the UI thread.
 - **Popups, text, announcements.** A popup's content is the child of its `PopupNode`, placed where its surface is,
   because popups never take the system's focus and this is how focus inside a menu reaches a screen reader
-  (`MenusFlyoutsAndAComboBoxExposeTheirPopupsWhereTheyAreDeclared`). Text fields and the text of selection areas expose their lines
-  as text runs with the selection and caret (each text its own part of an area's selection), and take selection and editing requests (`SemanticTextRuns.cs`;
-  `ATextFieldExposesItsTextLinesAndSelectionAndTakesEdits`); a password box exposes no text. `WindowHost.Announce`
+  (`MenusFlyoutsAndAComboBoxExposeTheirPopupsWhereTheyAreDeclared`). Text fields, the text of selection areas, and any node with a `SemanticText`
+  expose their lines as text runs with the selection and caret (each text its own part of an area's selection). They
+  take selection and editing requests (`SemanticText.cs`, `SemanticTextRuns.cs`;
+  `ATextFieldExposesItsTextLinesAndSelectionAndTakesEdits`), and a large document exposes the lines near its view and
+  those of the selection ([The semantic model](accessibility.md#text-a-node-draws-itself)). A password box exposes no
+  text. `WindowHost.Announce`
   adds a live region to the window (`AnAnnouncementIsALiveRegionOfTheWindow`).
 - **Consistency.** AccessKit aborts the process on an inconsistent update. `ChurnKeepsTheTreeConsistent` adds,
   removes and moves `For` items, switches a `Dynamic`, opens popups, scrolls a list and edits a field, and checks every

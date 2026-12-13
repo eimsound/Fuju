@@ -250,6 +250,21 @@ public static partial class Modifiers
     }
 
     /// <summary>
+    /// Attaches the text the node draws itself, exposed line by line to assistive technologies (an editor's, a
+    /// terminal's). See <see cref="Accessibility.SemanticText"/>. Attaching another replaces it.
+    /// </summary>
+    public static T SemanticText<T>(this T node, SemanticText text)
+        where T : Node
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (!SemanticTree.IsSupported)
+            return node; // Without accessibility, nothing is kept: the switch is trimmed to a constant.
+        node.SemanticsData.Text = text;
+        node.OnSemanticsDataChanged();
+        return node;
+    }
+
+    /// <summary>
     /// Adds an action assistive technologies offer for the node under a name, besides its click ("Delete",
     /// "Reply"): what a context menu or a swipe would do for a pointer user.
     /// </summary>

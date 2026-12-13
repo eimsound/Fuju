@@ -199,6 +199,59 @@ public sealed unsafe class AccessKitTests
         }
     }
 
+    /// <summary>A thousand lines, ten in view from line 500, 7 px characters.</summary>
+    private sealed class FarView : SemanticText
+    {
+        private readonly Typography.TextSource _source = new ManyLines();
+
+        public override Typography.TextSource Source => _source;
+
+        protected internal override (int First, int Last) ExposedParagraphs => (500, 510);
+
+        protected internal override Rect LineBounds(int paragraph, int line) => new(0, (paragraph - 500) * 10, 70, 10);
+
+        protected internal override (float Left, float Width) CharacterBounds(int paragraph, int line, int start, int end) =>
+            ((start - _source.ParagraphStart(paragraph)) * 7, (end - start) * 7);
+
+        private sealed class ManyLines : Typography.TextSource
+        {
+            public override int ParagraphCount => 1000;
+
+            public override int ParagraphStart(int paragraph) => paragraph * 10;
+
+            public override ReadOnlySpan<char> ParagraphText(int paragraph) => "123456789";
+
+            public override int SeparatorLength(int paragraph) => paragraph < 999 ? 1 : 0;
+        }
+    }
+
+    [TestMethod]
+    public void AnEditorsSelectionFarOutOfViewIsWrittenInTheLinesOfItsEnds()
+    {
+        // The anchor on line 3 and the caret on line 900, both out of view: their lines are runs, so AccessKit gets a
+        // selection between nodes it knows rather than none (or an abort).
+        SemanticTree tree = Open(() => Row().Width(100).Height(100).Focusable().SemanticText(new FarView())
+            .Semantics(s => s.Role(SemanticRole.MultilineTextInput).TextSelection(32, 9004)), out Harness h);
+        using (h)
+        {
+            nint update = AccessKitWriter.Write(tree, full: true);
+            string text = Debug(update);
+            AccessKitNative.TreeUpdateFree(update);
+            StringAssert.Contains(text, "text_selection: TextSelection { anchor: TextPosition { node: #");
+            StringAssert.Contains(text, "character_index: 2 }"); // 32: line 3, character 2
+            StringAssert.Contains(text, "character_index: 4 }"); // 9004: line 900, character 4
+            Assert.AreEqual(12, CountOf(text, "role: TextRun"), "ten lines in view and the lines of the selection's ends");
+        }
+
+        static int CountOf(string text, string part)
+        {
+            int count = 0;
+            for (int i = text.IndexOf(part, StringComparison.Ordinal); i >= 0; i = text.IndexOf(part, i + 1, StringComparison.Ordinal))
+                count++;
+            return count;
+        }
+    }
+
     [TestMethod]
     public void TheBindingsMatchTheHeader()
     {

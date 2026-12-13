@@ -352,6 +352,43 @@ public sealed class WebAccessibilityTests
         }
     }
 
+    private sealed class TwoLinesInView : SemanticText
+    {
+        private readonly TextSource _source = new Paragraphs();
+
+        public override TextSource Source => _source;
+
+        protected override (int First, int Last) ExposedParagraphs => (1, 3);
+
+        protected override Rect LineBounds(int paragraph, int line) => new(0, (paragraph - 1) * 10, 50, 10);
+
+        protected override (float Left, float Width) CharacterBounds(int paragraph, int line, int start, int end) => (0, 5);
+
+        private sealed class Paragraphs : TextSource
+        {
+            public override int ParagraphCount => 100;
+
+            public override int ParagraphStart(int paragraph) => paragraph * 2;
+
+            public override ReadOnlySpan<char> ParagraphText(int paragraph) => "x";
+
+            public override int SeparatorLength(int paragraph) => paragraph < 99 ? 1 : 0;
+        }
+    }
+
+    [TestMethod]
+    public void AFieldThatExposesOnlyItsLinesInViewHoldsThemReadOnly()
+    {
+        // A document of a hundred lines with two in view: the mirror's field holds those two, and does not take a value
+        // the page would set the whole document to.
+        JsonElement root = Serialize(() => UI.Row().Width(100).Height(40).Focusable().SemanticText(new TwoLinesInView())
+            .Role(SemanticRole.MultilineTextInput).AccessibleName("Code").TestId("code"));
+        JsonElement code = ByTestId(root, "code");
+        Assert.AreEqual("textarea", code.GetProperty("tag").GetString());
+        Assert.AreEqual("x\nx\n", code.GetProperty("value").GetString());
+        Assert.IsNotNull(Attr(code, "readonly"));
+    }
+
     [TestMethod]
     public void AnActionButtonsIdentifierCarriesItsElementAndActionAndNothingThatDoesNotFit()
     {

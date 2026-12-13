@@ -14,7 +14,8 @@ public sealed partial class TextEditorNode
     protected internal override SemanticRole SemanticRoleHint =>
         IsPassword ? SemanticRole.PasswordInput : IsMultiline ? SemanticRole.MultilineTextInput : SemanticRole.TextInput;
 
-    internal override SemanticTextSource? SemanticTextLayout => _semanticSource ??= new EditorTextSource(this);
+    /// <inheritdoc/>
+    protected internal override SemanticText? SemanticText => _semanticSource ??= new EditorTextSource(this);
 
     /// <inheritdoc/>
     protected internal override void DescribeSemantics(SemanticsBuilder semantics)
@@ -65,28 +66,9 @@ public sealed partial class TextEditorNode
         }
     }
 
-    private sealed class EditorTextSource(TextEditorNode node) : SemanticTextSource
+    private sealed class EditorTextSource(TextEditorNode node) : LayoutSemanticText
     {
         public override TextLayout? Layout => node._editor.Layout;
-
-        public override string DisplayText
-        {
-            get
-            {
-                if (!node.IsPassword)
-                    return node.Text;
-                // The mask the field shows: one bullet per character, nothing for the second half of a surrogate pair.
-                TextSource display = node._editor.Display;
-                var text = new System.Text.StringBuilder(display.TotalLength);
-                for (int p = 0; p < display.ParagraphCount; p++)
-                {
-                    text.Append(display.ParagraphText(p));
-                    text.Append('\n', display.SeparatorLength(p));
-                }
-
-                return text.ToString();
-            }
-        }
 
         public override Point Origin
         {
@@ -111,12 +93,8 @@ public sealed partial class TextEditorNode
             return (first, last);
         }
 
-        public override TextBreaker Breaker => node._editor.Breaker;
+        internal override TextBreaker Breaker => node._editor.Breaker;
 
-        public override bool IsOneWord => node.IsPassword;
-
-        public override (int Anchor, int Caret) Selection => (node._editor.Anchor, node._editor.Caret);
-
-        public override void Select(int anchor, int caret) => node._editor.Select(anchor, caret);
+        internal override bool IsOneWord => node.IsPassword;
     }
 }

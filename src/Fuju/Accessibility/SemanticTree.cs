@@ -267,6 +267,13 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
     }
 
     /// <summary><paramref name="node"/>'s items changed: they are listed and described again, and the focus may have moved among them.</summary>
+    /// <summary>A node's <see cref="SemanticText"/> changed without a layout: its lines are read again.</summary>
+    internal void OnSemanticTextChanged(Node node)
+    {
+        if (node.SemanticRecord is { } record)
+            Mark(record, SemanticDirt.TextRuns | SemanticDirt.Properties);
+    }
+
     internal void OnItemsChanged(Node node)
     {
         if (Find(node) is not { } record)
@@ -715,7 +722,7 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
             if (node.SemanticRoleHint == SemanticRole.Label && properties.Role != SemanticRole.Label)
             {
                 // Text given another role (a heading, a cell): its text is its name, not its value.
-                properties.Name ??= node.SemanticText;
+                properties.Name ??= node.SemanticLabelText;
                 properties.Value = null;
             }
 
@@ -754,6 +761,11 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
             // A row that moved in a virtualised table (rows added or removed above it): its cells' row index follows it.
             if (properties.Role == SemanticRole.Row && properties.RowIndex != record.Properties.RowIndex)
                 MarkChildren(record, SemanticDirt.Properties);
+            // The lines of the selection's ends are exposed wherever they are: a selection that moved without a layout
+            // (a caret moved into a line out of view) reads the lines again.
+            if ((properties.SelectionAnchor != record.Properties.SelectionAnchor || properties.SelectionFocus != record.Properties.SelectionFocus) &&
+                node?.SemanticText is not null)
+                Mark(record, SemanticDirt.TextRuns);
             record.Scratch = record.Properties;
             record.Properties = properties;
             MarkPending(record);
@@ -804,7 +816,7 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
             {
                 // An item of text is a list item named by its text.
                 if (properties.Role == SemanticRole.Label)
-                    properties.Name ??= node.SemanticText;
+                    properties.Name ??= node.SemanticLabelText;
                 properties.Role = SemanticRole.ListItem;
             }
 
@@ -871,7 +883,7 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
     /// <summary>The text of a node and everything inside it, joined with spaces (a tooltip's, for its owner's description); null if there is none.</summary>
     internal static string? PlainText(Node node)
     {
-        string? result = node.SemanticText is { Length: > 0 } own ? own : null;
+        string? result = node.SemanticLabelText is { Length: > 0 } own ? own : null;
         foreach (Node child in node.Children)
         {
             if (child.IsSemanticallyOut || PlainText(child) is not { } text)
@@ -918,7 +930,7 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
         NodeSemantics? data = node.SemanticsDataOrNull;
         if (data is { HasName: true })
             return data.Name ?? "";
-        return hint == SemanticRole.Label ? node.SemanticText ?? "" : "";
+        return hint == SemanticRole.Label ? node.SemanticLabelText ?? "" : "";
     }
 
     /// <summary>Whether a node is an element of its own; see the remarks of the type.</summary>
@@ -930,7 +942,7 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
         if (fold && hint is SemanticRole.Label or SemanticRole.Image)
             return false;
         if (node.SemanticsDataOrNull is { } data &&
-            (data.Role != SemanticRole.None || data.HasName || data.HasDescription || data.Describe is not null || data.Live != LiveRegion.Off || data.Items is not null ||
+            (data.Role != SemanticRole.None || data.HasName || data.HasDescription || data.Describe is not null || data.Live != LiveRegion.Off || data.Items is not null || data.Text is not null ||
              data.CustomActionNames is not null || data.Relations is not null || data.Current is not null || data.HeadingLevel > 0 || data.Behaviour is not null))
             return true;
         if (node.InteractionState is { } interaction &&
@@ -1222,7 +1234,7 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
 
     // ---- Text ----
 
-    private static bool HasTextRuns(SemanticRecord record) => record.Node?.SemanticTextLayout is not null;
+    private static bool HasTextRuns(SemanticRecord record) => record.Node?.SemanticText is not null;
 
     /// <summary>Makes, updates or drops the lines of a text field or selectable text.</summary>
     private void UpdateTextRuns(SemanticRecord record)

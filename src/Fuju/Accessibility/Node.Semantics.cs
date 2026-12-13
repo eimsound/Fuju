@@ -87,13 +87,17 @@ public abstract partial class Node
     protected internal virtual bool PerformSemanticAction(in SemanticActionRequest request) => false;
 
     /// <summary>The text the node shows, for a node whose role hint is <see cref="SemanticRole.Label"/> (a text node's content).</summary>
-    internal virtual string? SemanticText => null;
+    internal virtual string? SemanticLabelText => null;
 
     /// <summary>A node outside the node's children whose content is exposed as the node's (a popup's root, for its popup node).</summary>
     internal virtual Node? SemanticContentRoot => null;
 
-    /// <summary>The text whose lines are exposed as text runs (a text field's, a selectable text's), if the node has such text.</summary>
-    internal virtual SemanticTextSource? SemanticTextLayout => null;
+    /// <summary>
+    /// The text this node draws whose lines are exposed to assistive technologies (a text field's, a selectable text's,
+    /// an editor's), or <see langword="null"/>: by default the one attached with <c>.SemanticText(...)</c>. A node type
+    /// that draws text a user reads and moves through line by line overrides it; see <see cref="Accessibility.SemanticText"/>.
+    /// </summary>
+    protected internal virtual SemanticText? SemanticText => _extras?.Semantics?.Text;
 
     /// <summary>Whether the node is marked exiting or hidden, so that the semantic tree leaves it out.</summary>
     internal bool IsSemanticallyOut => (_flags & (NodeFlags.Hidden | NodeFlags.Exiting)) != 0 || _extras?.Semantics is { Hidden: true };

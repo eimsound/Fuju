@@ -14,10 +14,11 @@ public sealed partial class TextNode
 
     // An inline object reads as its alternative text; the line-by-line text of a selectable text keeps its U+FFFC, one
     // character in the layout's indices, and the object's node is an element of its own at its place among the children.
-    internal override string? SemanticText => _objectCount > 0 ? TextIn(0, TextLength) : Content;
+    internal override string? SemanticLabelText => _objectCount > 0 ? TextIn(0, TextLength) : Content;
 
-    internal override SemanticTextSource? SemanticTextLayout =>
-        SelectionBehavior is not null ? _semanticSource ??= new SelectableTextSource(this) : null;
+    /// <inheritdoc/>
+    protected internal override SemanticText? SemanticText =>
+        SelectionBehavior is not null ? _semanticSource ??= new SelectableTextSource(this) : base.SemanticText;
 
     /// <summary>The text's part in selection, created for text inside a selection area that has none yet; null outside one.</summary>
     private SelectableText? SelectionBehavior => (_behavior ?? TextMembership.Installed?.Join(this)) as SelectableText;
@@ -25,7 +26,7 @@ public sealed partial class TextNode
     /// <inheritdoc/>
     protected internal override void DescribeSemantics(SemanticsBuilder semantics)
     {
-        semantics.Value(SemanticText);
+        semantics.Value(SemanticLabelText);
         if (SelectionBehavior is { } selectable)
         {
             semantics.TextSelection(selectable.Anchor, selectable.Caret).Actions(SemanticActions.SetTextSelection);
@@ -45,13 +46,11 @@ public sealed partial class TextNode
 
     private bool ResolvedDirectionIsRightToLeft() => _layout is { ParagraphCount: > 0 } layout ? layout.Paragraph(0).IsRightToLeft : IsRightToLeft;
 
-    private sealed class SelectableTextSource(TextNode node) : SemanticTextSource
+    private sealed class SelectableTextSource(TextNode node) : LayoutSemanticText
     {
         public override TextLayout? Layout => node._layout;
 
-        public override string DisplayText => node.Content;
-
-        public override TextBreaker Breaker => node._behavior!.Breaker!;
+        internal override TextBreaker Breaker => node._behavior!.Breaker!;
 
         public override Point Origin
         {
@@ -61,9 +60,5 @@ public sealed partial class TextNode
                 return new Point(padding.Left, padding.Top);
             }
         }
-
-        public override (int Anchor, int Caret) Selection => node._behavior is SelectableText s ? (s.Anchor, s.Caret) : (0, 0);
-
-        public override void Select(int anchor, int caret) => (node._behavior as SelectableText)?.Select(anchor, caret);
     }
 }

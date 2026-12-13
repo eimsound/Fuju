@@ -51,8 +51,8 @@ what it means once, and each adapter that learns to say it says it without a cha
 - **A live region**: polite or assertive, atomic or not. Alert is assertive and status and log are polite without being
   told, as ARIA's roles imply; an explicit setting wins
   (`RolesThatAreLiveRegionsAreLiveWithoutBeingToldAndAnExplicitSettingWins`).
-- **Text runs**: a text field's or selectable text's lines, with the selection (see "Popups, text, announcements" in
-  [Accessibility](layout-and-input.md#accessibility)).
+- **Text runs**: lines of text with their characters, words and the selection, from a text field, selectable text, or
+  any node that draws text itself (see "Text a node draws itself" below).
 
 ### Items: elements that are not nodes
 
@@ -80,6 +80,41 @@ its nodes' elements, under the item's parent item.
   thousand points as ten ranges), with each listed item's place in the whole, as a virtualised list does. Nothing runs
   while no assistive technology is attached, and a steady frame allocates nothing
   (`ChurnWithItemsKeepsTheTreeConsistentAndSteadyFramesAllocateNothing`).
+
+### Text a node draws itself
+
+A node exposes the text it draws as **text runs** through a `SemanticText`, from `Node.SemanticText` or
+`.SemanticText(text)`. The core's text boxes and selectable text use one over their `TextLayout`. An editor that draws
+its own lines (the code editor, a terminal) writes one over its own layout.
+
+- **Lines.** The text is a `TextSource`: paragraphs whose indices count across the whole text. These are the indices
+  of the selection (`SemanticsBuilder.TextSelection`) and of requests to select or replace text. A paragraph is shown
+  as one line or more (`LineCount`, `LineStart`), and each line is one run. The node supplies geometry only, in its own
+  coordinates: where a line is (`LineBounds`) and where a character is across it (`CharacterBounds`). The core finds
+  characters (grapheme clusters) and words with the rules its caret moves by (`TextBoundaries`). A screen reader's next
+  word is therefore the caret's next word, and an editor writes no text segmentation of its own
+  (`AnEditorsLinesInViewAndTheCaretsLineAreRunsWithItsCharactersAndWords`).
+- **Identity and cost.** A run is keyed by its paragraph and line, so a line keeps its element while it stays exposed.
+  A run is sent again only when its text or geometry changed. Reading lines that did not change allocates nothing
+  (`ALineKeepsItsElementWhileItStaysExposedAndReadingUnchangedLinesAllocatesNothing`). The lines are read after the
+  node's layout, after the selection changes, and after `SemanticText.Invalidate`, which an editor calls when it scrolls
+  or edits without a layout.
+- **Large documents.** A document of a hundred thousand lines exposes the paragraphs it names in `ExposedParagraphs`
+  (those in and near the view), plus the paragraphs holding the selection's two ends wherever they are. The caret is
+  therefore always in a line the system knows, and a selection far out of view still has both ends
+  (`AnEditorsSelectionFarOutOfViewIsWrittenInTheLinesOfItsEnds`).
+
+What this cannot say follows from AccessKit's text model, in which a text range covers only runs present in the tree:
+
+- A screen reader reads and searches the exposed lines. Reading past them moves the caret, and the application
+  scrolls to follow it, so the next lines are exposed, as in a browser's virtualised editor. A "say all" of the whole
+  document and a search of text never exposed do not reach the system.
+- A run has no absolute line number. A screen reader that announces "line 4,032" counts the runs it has, so editors
+  that matter here say the line in the element's value or a status bar.
+- **Annotations** on ranges of text (spelling and grammar errors, search matches, a compiler's diagnostics) have no
+  place yet. AccessKit has four flags on a run for some of them, and no adapter reads them, and there is no concept
+  for a diagnostic. Until an adapter can say them, an editor gives a diagnostic as a description of the element or an
+  announcement.
 
 ## Roles on each system
 
@@ -218,7 +253,7 @@ adapter folds the relation into the element's name; "—" means the adapter drop
 | Invalid, state description, keyboard shortcut | `aria-invalid` | — | — | — | — | — |
 | Table and grid size, row and column index and span | `aria-rowcount`, `aria-colindex` and the rest | — | — | — | — | — |
 | Live regions | `aria-live` (and the roles that imply it) | name changes announced | name changes announced | name changes announced | name changes announced | name changes announced |
-| Text runs: text, selection, caret | the field itself | text pattern | text attributes | Text interface | text and selection of edit texts | value only |
+| Text runs: text, selection, caret | the field itself; read only, with its exposed lines, when it gives only those | text pattern | text attributes | Text interface | text and selection of edit texts | value only |
 | Items | elements | elements | elements | elements | elements | elements |
 
 What no system receives yet is still worth saying: the web mirror says all of it, Fuju.Testing reads all of it
@@ -229,10 +264,6 @@ such changes would go until they are released upstream.
 
 ## What the model does not say yet
 
-- **Large and self-drawn text.** Text runs come from a `TextLayout` (`SemanticTextSource`, internal): a text field's, a
-  selectable text's. An editor that draws its own text has no way to expose its lines, selection and caret as runs, and
-  AccessKit's text range covers only runs present in the tree, so a document's lines out of view are not in it.
-  Annotations on ranges of text (spelling and grammar errors, search matches, diagnostics) have no place either; AccessKit
-  has flags for some of them on a run, which no adapter reads.
+- **Text beyond the exposed lines, and annotations on text.** See "Text a node draws itself" above.
 - **Table semantics on the systems.** Tables and grids carry their counts and positions, which only the web receives
   (see above).

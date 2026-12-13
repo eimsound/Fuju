@@ -64,15 +64,6 @@ internal sealed class SemanticRecord
     /// <summary>For a text run: the text, and its characters' lengths (UTF-16), positions and widths, in its own coordinates.</summary>
     public TextRunData? Run;
 
-    /// <summary>For an element with text runs: the text, layout size and origin they were made from, so that a layout that changed neither (a caret move) keeps them.</summary>
-    public string? RunsText;
-    public Size RunsLayoutSize;
-    public Point RunsOrigin;
-
-    /// <summary>The paragraphs whose lines are the text runs: all, or those of a lazily shaped document in view.</summary>
-    public int RunsFirst;
-    public int RunsLast;
-
     public SemanticDirt Dirt;
     public bool Queued;
     public bool Pending;
@@ -160,6 +151,10 @@ internal enum SemanticDirt : byte
 /// <summary>A line of text exposed as a text run (AccessKit's model of editable and selectable text).</summary>
 internal sealed class TextRunData
 {
+    /// <summary>The line's paragraph and its index among the paragraph's lines: its identity, kept while it is exposed.</summary>
+    public int Paragraph;
+    public int Line;
+
     /// <summary>The offset of the line's first character in the owner's text (UTF-16).</summary>
     public int Start;
     public string Text = "";
