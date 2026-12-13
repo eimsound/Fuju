@@ -54,6 +54,7 @@ public sealed partial class NoteEditor : Node, ITextInputTarget
 {
     private readonly LineDocument _document = new();
     private readonly TextLayout _layout;
+    private InheritedFont? _font;
     private readonly CaretBlinker _blinker;
     private TextPosition _caret;
     private int _anchor;
@@ -103,8 +104,9 @@ public sealed partial class NoteEditor : Node, ITextInputTarget
 
     protected override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)
     {
-        FontId font = pass.TextSystem.ResolveFont(new FontDescriptor());
-        _layout.Layout(pass.TextSystem, new TextLayoutOptions(font, 14)
+        // The font a text node here would be drawn in: the modifiers around the editor, then the theme's.
+        _font ??= ResolveInheritedFont(pass.TextSystem);
+        _layout.Layout(pass.TextSystem, _font.Value.ToLayoutOptions() with
         {
             IsRightToLeft = pass.IsRightToLeft,
             MaxWidth = constraints.MaxWidth,
@@ -114,6 +116,14 @@ public sealed partial class NoteEditor : Node, ITextInputTarget
         Size size = constraints.Constrain(new Size(_layout.Width, _layout.Height));
         _layout.AlignWidth = size.Width;
         return size;
+    }
+
+    // A font modifier around the editor, the theme or the system's text scale changed.
+    protected override void OnInheritedTextChanged()
+    {
+        _font = null;
+        _layout.InvalidateAll();
+        InvalidateLayout();
     }
 
     protected override void PaintContent(PaintContext context)

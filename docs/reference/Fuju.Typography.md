@@ -17,6 +17,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`GlyphBitmap`](#glyphbitmap) | A rasterised glyph: an 8-bit coverage mask and where it sits relative to the glyph origin; or, for a colour glyph, `GlyphBitmap.ColorGlyph`, the word that the glyph is drawn by `ITextSystem.RasterizeColorGlyph` instead. |
 | [`GlyphBuffer`](#glyphbuffer) | A growable list of shaped glyphs that `ITextSystem.ShapeRun` appends to. The core owns it and reuses it, so shaping into it allocates nothing once it has grown to the size of the text. |
 | [`ITextSystem`](#itextsystem) | Font matching, shaping and glyph rasterisation. Each platform supplies its own implementation on its native text stack, or on the bundled one where the platform has none. |
+| [`InheritedFont`](#inheritedfont) | The font a node's text inherits, resolved: what a text node at its place would be drawn in, from the node's own modifiers, its ancestors' (`.FontFamily(...)`, `.FontSize(...)`, `.TextStyle(...)`, `.FontFeatures(...)` and the others) and the theme's default text style. A node that lays out text of its own (an editor written on `Typography.TextLayout`) takes it from `Node.ResolveInheritedFont`. |
 | [`LayoutLine`](#layoutline) | One line of a laid-out paragraph (`ParagraphLayout.Lines`): the characters it shows and its metrics. Indices are relative to the paragraph; x is relative to the line's left end (`TextLayout.LineLeft`), y to the paragraph's top. |
 | [`OpticalSizing`](#opticalsizing) | Whether a variable font's optical size follows the text's size: CSS's `font-optical-sizing`. |
 | [`ParagraphLayout`](#paragraphlayout) | One paragraph of a `Typography.TextLayout`, shaped and broken into lines (`TextLayout.Paragraph`): bidirectional levels, runs of one style and level shaped through the text system, lines, their visual runs and glyphs, and the geometry editing needs within the paragraph (caret positions, hit testing, range extents). Indices are relative to the paragraph, x to a line's left end and y to the paragraph's top; the `Typography.TextLayout` gives each paragraph's place. |
@@ -410,6 +411,32 @@ Font matching, shaping and glyph rasterisation. Each platform supplies its own i
 - `bool HasFamily(string family)`: Whether the text system has a family by a name, ignoring case: one the application added with `ITextSystem.AddFont` (by any of its names) or one installed, as `ITextSystem.ResolveFont` would find it.
 - `void AddFont(ReadOnlySpan<byte> data)`: Makes the faces of an application's font available to `ITextSystem.ResolveFont`, for this process only: an OpenType or TrueType file (`.otf`, `.ttf`) or a collection (`.ttc`, `.otc`), whole, in memory.
 - `void ShapeRun(ReadOnlySpan<char> text, in ShapingRun run, GlyphBuffer output)`: Shapes one run of text: one requested font and size, one bidirectional level.
+
+
+## InheritedFont
+
+`readonly struct InheritedFont`
+
+The font a node's text inherits, resolved: what a text node at its place would be drawn in, from the node's own modifiers, its ancestors' (`.FontFamily(...)`, `.FontSize(...)`, `.TextStyle(...)`, `.FontFeatures(...)` and the others) and the theme's default text style. A node that lays out text of its own (an editor written on `Typography.TextLayout`) takes it from `Node.ResolveInheritedFont`.
+
+**Properties**
+
+- `FontFamily? Family { get; }`: The families asked for, in order, or `null` for the system's interface font.
+- `FontFeatures? Features { get; }`: The OpenType features of every level, the nearest winning per feature, or `null` for none.
+- `FontId Font { get; }`: The face: the first family of `InheritedFont.Family` the system has, at `InheritedFont.Weight`, slant and axes.
+- `FontVariations? Variations { get; }`: The settings of a variable face's axes, or `null` for none.
+- `OpticalSizing OpticalSizing { get; }`: Whether a variable face's optical size follows the font size.
+- `bool IsItalic { get; }`: Whether the text is italic.
+- `float LetterSpacing { get; }`: The space added after each character, in logical pixels.
+- `float LineHeight { get; }`: The line height, in logical pixels, or NaN for the font's own.
+- `float Size { get; }`: The size, in logical pixels.
+- `int Weight { get; }`: The weight, on the 100 to 900 scale.
+- `string? Language { get; }`: The language of the text (a BCP 47 tag), or `null` where none is set.
+
+**Methods**
+
+- `FontId FontWith(ITextSystem textSystem, int weight, bool italic)`: The face of the same family at another weight or slant, with the same axes: an editor's bold and italic runs, as a span's `Bold()` is to its text node.
+- `TextLayoutOptions ToLayoutOptions()`: Layout options that lay text out as a text node here would: this font, size, line height, features, letter spacing and language; the caller sets the rest (the width, wrapping, the direction).
 
 
 ## LayoutLine

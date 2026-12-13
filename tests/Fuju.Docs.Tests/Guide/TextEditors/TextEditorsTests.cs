@@ -74,6 +74,30 @@ public sealed class TextEditorsTests
         }
     }
 
+    [TestMethod]
+    public void AnEditorOfOnesOwnIsDrawnInTheFontItsPlaceInherits()
+    {
+        // The size, features and letter spacing a text node inside the column would take, and their change later.
+        var editor = new NoteEditor();
+        var size = new Signal<float>(20);
+        Node column = UI.Column(editor).FontSize(() => size.Value).FontFeatures(FontFeatures.TabularFigures).LetterSpacing(0.1f);
+        using var ui = UITest.Mount(() => column, new Size(400, 200));
+        InheritedFont font = editor.ResolveInheritedFont(ui.Host.TextSystem);
+        Assert.AreEqual(20, font.Size);
+        Assert.AreEqual(2, font.LetterSpacing, 0.001f);
+        Assert.IsTrue(FontFeatures.TabularFigures.Equals(font.Features));
+        Assert.AreEqual(font.Font, font.FontWith(ui.Host.TextSystem, font.Weight, font.IsItalic));
+
+        ui.Focus(editor);
+        ui.Type("12");
+        float caret = editor.Layout.CaretRect(editor.Caret).X;
+        Assert.AreEqual(20, editor.Layout.CaretRect(editor.Caret).Height);
+        size.Value = 30;
+        ui.RunUntilIdle();
+        Assert.AreEqual(30, editor.Layout.CaretRect(editor.Caret).Height);
+        Assert.IsGreaterThan(caret, editor.Layout.CaretRect(editor.Caret).X);
+    }
+
     // snippet: test
     [TestMethod]
     public void EachSystemsKeysMoveByItsWords()

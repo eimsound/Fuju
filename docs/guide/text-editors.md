@@ -82,6 +82,12 @@ public sealed class LineDocument : TextSource
 - **A line break inside a paragraph**, a rich text editor's Shift+Enter, is U+2028 LINE SEPARATOR kept in the
   paragraph's text. The line ends after it (`LayoutLine.EndsWithLineBreak`), the caret stops before and after it as at
   a paragraph's end and the next one's start, and the paragraph's formatting goes on across it.
+- **The font of the text** is the one a text node in the editor's place would be drawn in:
+  `ResolveInheritedFont(textSystem)` gives the family, size, weight, line height, features, letter spacing and language
+  the editor takes from the modifiers around it (`.FontSize(...)`, `.FontFamily(...)`, `.TextStyle(...)`) and the
+  theme, with the system's text scale applied; its `ToLayoutOptions()` are layout options with them, and
+  `FontWith(textSystem, weight, italic)` is the same family's bold or italic face. Resolve it when you lay out, keep
+  it, and drop it in `OnInheritedTextChanged`, which is called when any of them changes.
 - **Fonts** for a part of a paragraph come from `ParagraphStyles`, as `StyleSpan`s: a font, a size, feature settings,
   and a style index of yours that comes back on each `VisualRun`. Colour is not a style: it is chosen when you paint,
   so colouring tokens anew lays nothing out again.
@@ -99,6 +105,7 @@ public sealed partial class NoteEditor : Node, ITextInputTarget
 {
     private readonly LineDocument _document = new();
     private readonly TextLayout _layout;
+    private InheritedFont? _font;
     private readonly CaretBlinker _blinker;
     private TextPosition _caret;
     private int _anchor;
@@ -148,8 +155,9 @@ public sealed partial class NoteEditor : Node, ITextInputTarget
 
     protected override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)
     {
-        FontId font = pass.TextSystem.ResolveFont(new FontDescriptor());
-        _layout.Layout(pass.TextSystem, new TextLayoutOptions(font, 14)
+        // The font a text node here would be drawn in: the modifiers around the editor, then the theme's.
+        _font ??= ResolveInheritedFont(pass.TextSystem);
+        _layout.Layout(pass.TextSystem, _font.Value.ToLayoutOptions() with
         {
             IsRightToLeft = pass.IsRightToLeft,
             MaxWidth = constraints.MaxWidth,
@@ -159,6 +167,14 @@ public sealed partial class NoteEditor : Node, ITextInputTarget
         Size size = constraints.Constrain(new Size(_layout.Width, _layout.Height));
         _layout.AlignWidth = size.Width;
         return size;
+    }
+
+    // A font modifier around the editor, the theme or the system's text scale changed.
+    protected override void OnInheritedTextChanged()
+    {
+        _font = null;
+        _layout.InvalidateAll();
+        InvalidateLayout();
     }
 
     protected override void PaintContent(PaintContext context)

@@ -1285,9 +1285,27 @@ public abstract partial class Node : Observable
             _children![i].InvalidateInheritedText();
     }
 
-    /// <summary>Drops what was resolved from inherited text properties; text nodes lay out again.</summary>
+    /// <summary>
+    /// Called on a mounted node when an inherited text property (the family, size, weight, slant, line height, letter
+    /// spacing, features, axes, a text style, the language), the theme or the system's text scale changed around it.
+    /// Text nodes drop what they resolved and lay out again; a node that lays out text of its own with
+    /// <see cref="ResolveInheritedFont"/> does the same.
+    /// </summary>
     protected internal virtual void OnInheritedTextChanged()
     {
+    }
+
+    /// <summary>
+    /// The font text drawn by this node inherits: what a text node here, with no font modifiers of its own, is drawn in.
+    /// For a node that lays out its own text (an editor on <see cref="Typography.TextLayout"/>): resolve it when laying
+    /// out, keep it, and resolve it again after <see cref="OnInheritedTextChanged"/>.
+    /// </summary>
+    /// <param name="textSystem">The text system of the window the text is shown in (<see cref="LayoutPass.TextSystem"/>, <see cref="WindowHost.TextSystem"/>).</param>
+    /// <returns>The font, its size, line height, features, letter spacing and language, resolved.</returns>
+    public Typography.InheritedFont ResolveInheritedFont(Typography.ITextSystem textSystem)
+    {
+        ArgumentNullException.ThrowIfNull(textSystem);
+        return Typography.TextFonts.Resolve(this, textSystem);
     }
 
     /// <summary>

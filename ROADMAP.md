@@ -22,8 +22,6 @@ boundaries, its layout, caret movement, painting, scrolling and the lines assist
 - **Long documents**: a lazily shaped layout that lets go of paragraphs far out of view, which today stay shaped once
   shaped; and the text area's viewport on the public `Scroller`, which it scrolls today with its own code, so that a
   drag that selects scrolls it on while held beyond its edge (`EdgeScroller`), as it does a scroller.
-- **The font a node inherits**: the family, size, weight, line height, features and letter spacing a text node would
-  take from the modifiers and the theme around it, for an editor's own text (today only the core's nodes read them).
 
 ## Drawing
 

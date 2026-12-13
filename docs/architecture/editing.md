@@ -73,6 +73,13 @@ outside the core drives the same route on every convention (`EditingKeyTests` in
   a node measures, and `WindowHost.TextSystem` outside a pass (a key handled before the first frame). Both are the
   window's platform's, or in a test the test platform's, so nothing needs a running application, and windows of
   different platforms in one process each measure with their own.
+- **The font the node inherits.** `Node.ResolveInheritedFont(textSystem)` is the font a text node in the editor's
+  place would be drawn in, as an `InheritedFont`: the face, size, line height, features, letter spacing and language
+  resolved from the modifiers around the node and the theme by the walk every text resolves its font through
+  (`TextInheritance`), with the system's text scale, and the family, weight, slant and axes behind the face, from
+  which `FontWith` gives the family's other weights and slants. `Node.OnInheritedTextChanged` tells the node when to
+  resolve it again. `TextEditorNode` takes its font from the same resolution
+  (`AnEditorOfOnesOwnIsDrawnInTheFontItsPlaceInherits`).
 - **The system's settings.** `WindowHost.SystemAppearance` is what the platform last reported: the caret's blink
   period, the hover and long-press times, the text scale. It is not tracked; an editor reads a value when it uses it.
   A double click is counted by the platform (`PointerEvent.ClickCount`), so an editor reads no interval of its own.

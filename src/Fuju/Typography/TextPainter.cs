@@ -19,25 +19,9 @@ internal static class TextFonts
         float textScale = node.Host?.TextScale ?? 1; // SystemAppearance.TextScale, as text nodes apply it.
         float size = (text.Size > 0 ? text.Size : TextNode.DefaultFontSize) * textScale;
         FontId font = FontFallback.Resolve(textSystem, text.Family, text.Weight, text.Italic, text.Variations, text.OpticalSizing);
-        return new InheritedFont(font, size, text.LineHeight * textScale, text.Features, text.LetterSpacing * size);
+        return new InheritedFont(font, size, text.LineHeight * textScale, text.Features, text.LetterSpacing * size,
+            text.Family, text.Weight, text.Italic, text.Variations, text.OpticalSizing, Language(node));
     }
-}
-
-/// <summary>What a node's text inherits, resolved: see <see cref="TextFonts.Resolve"/>.</summary>
-internal readonly struct InheritedFont(FontId font, float size, float lineHeight, FontFeatures? features, float letterSpacing)
-{
-    public FontId Font { get; } = font;
-
-    /// <summary>The size, in logical pixels.</summary>
-    public float Size { get; } = size;
-
-    /// <summary>The line height, in logical pixels, or NaN for the font's own.</summary>
-    public float LineHeight { get; } = lineHeight;
-
-    public FontFeatures? Features { get; } = features;
-
-    /// <summary>The letter spacing, in logical pixels.</summary>
-    public float LetterSpacing { get; } = letterSpacing;
 }
 
 /// <summary>

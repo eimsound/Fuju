@@ -2835,6 +2835,7 @@ An element of the interface tree. A node is created once and lives as long as it
 
 **Methods**
 
+- `InheritedFont ResolveInheritedFont(ITextSystem textSystem)`: The font text drawn by this node inherits: what a text node here, with no font modifiers of its own, is drawn in. For a node that lays out its own text (an editor on `Typography.TextLayout`): resolve it when laying out, keep it, and resolve it again after `Node.OnInheritedTextChanged`.
 - `NodeInteraction GetInteraction()`: The node's interaction state now: hover, press (by the pointer or by `Space` or `Enter` held), keyboard focus and drag-over, as its state styles see it. For a node that draws or lays out by its own or a part's state.
 - `Point PointFromWindow(Point window)`: A point in logical pixels of the window's content in the node's own coordinates (from its top-left corner, before its transform), as of the last layout: through the transforms of the node and its ancestors as they are shown, as hit testing takes the pointer. Under a turn, a move of the pointer to the right may be a move up in the node.
 - `Point PointToWindow(Point local)`: A point in the node's own coordinates in logical pixels of the window's content, where it is drawn: the inverse of `Node.PointFromWindow`.
@@ -2850,7 +2851,7 @@ An element of the interface tree. A node is created once and lives as long as it
 - `protected virtual bool HitsContent(float x, float y)`: Whether a point inside the node's bounds, in its own coordinates, hits the node itself: a link that wraps over two lines covers only its text, and a layer that only draws is never hit. Children are tested regardless.
 - `protected virtual bool PerformSemanticAction(in SemanticActionRequest request)`: Carries out an assistive technology's request that the built-in node type handles itself; whether it did.
 - `protected virtual void DescribeSemantics(SemanticsBuilder semantics)`: Describes what the built-in node type exposes; the behaviour and the application's modifiers describe after it.
-- `protected virtual void OnInheritedTextChanged()`: Drops what was resolved from inherited text properties; text nodes lay out again.
+- `protected virtual void OnInheritedTextChanged()`: Called on a mounted node when an inherited text property (the family, size, weight, slant, line height, letter spacing, features, axes, a text style, the language), the theme or the system's text scale changed around it. Text nodes drop what they resolved and lay out again; a node that lays out text of its own with `Node.ResolveInheritedFont` does the same.
 - `protected virtual void OnMount()`: Called when the node becomes part of a window's tree, before its children are mounted.
 - `protected virtual void OnStateSourceChanged()`: The node whose interaction state this node follows (`.InteractionStateFrom(...)`) changed state: hover, press or focus. Repaints by default; a part whose layout depends on the state (a toggle switch's track, which sizes its knob) also lays itself out again here, before the frame's layout.
 - `protected virtual void OnUnmount()`: Called when the node leaves a window's tree, after its children have been unmounted.
