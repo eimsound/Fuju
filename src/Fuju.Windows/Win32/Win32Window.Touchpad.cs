@@ -173,6 +173,8 @@ internal sealed unsafe partial class Win32Window : ITouchpadGestureSink
 internal sealed unsafe class TouchpadViewport : ComOwner
 {
     private static readonly void** s_vtable = CreateVtable();
+    internal static string DiagFailure = "";
+    private static bool Fail(string step, int hr) { DiagFailure = step + " hr=0x" + hr.ToString("X8"); return false; }
 
     private readonly Win32Window _owner;
     private readonly nint _window;
@@ -197,7 +199,10 @@ internal sealed unsafe class TouchpadViewport : ComOwner
     public static TouchpadViewport? Create(Win32Window owner, nint window, PixelSize size)
     {
         if (!OleThread.TryEnsureInitialized())
+        {
+            DiagFailure = "ole";
             return null;
+        }
         var viewport = new TouchpadViewport(owner, window);
         if (viewport.SetUp(size))
             return viewport;
@@ -211,45 +216,37 @@ internal sealed unsafe class TouchpadViewport : ComOwner
     {
         Guid clsid = DirectManipulation.ClsidManager, iid = DirectManipulation.IidManager;
         void* manager = null;
-        if (Ole.CoCreateInstance(&clsid, null, Ole.CLSCTX_INPROC_SERVER, &iid, &manager) < 0 || manager == null)
-            return false;
+        { int hr1 = Ole.CoCreateInstance(&clsid, null, Ole.CLSCTX_INPROC_SERVER, &iid, &manager); if (hr1 < 0 || manager == null) return Fail("step1: Ole.CoCreateInstance(&clsid, null, Ole.C", hr1); }
         _manager = manager;
 
         iid = DirectManipulation.IidUpdateManager;
         void* updateManager = null;
-        if (DirectManipulation.GetUpdateManager(_manager, &iid, &updateManager) < 0 || updateManager == null)
-            return false;
+        { int hr2 = DirectManipulation.GetUpdateManager(_manager, &iid, &updateManager); if (hr2 < 0 || updateManager == null) return Fail("step2: DirectManipulation.GetUpdateManager(_man", hr2); }
         _updateManager = updateManager;
 
         iid = DirectManipulation.IidViewport;
         void* viewport = null;
-        if (DirectManipulation.CreateViewport(_manager, _window, &iid, &viewport) < 0 || viewport == null)
-            return false;
+        { int hr3 = DirectManipulation.CreateViewport(_manager, _window, &iid, &viewport); if (hr3 < 0 || viewport == null) return Fail("step3: DirectManipulation.CreateViewport(_manag", hr3); }
         _viewport = viewport;
 
         const int Configuration = DirectManipulation.ConfigurationInteraction | DirectManipulation.ConfigurationTranslationX |
             DirectManipulation.ConfigurationTranslationY | DirectManipulation.ConfigurationTranslationInertia |
             DirectManipulation.ConfigurationRailsX | DirectManipulation.ConfigurationRailsY | DirectManipulation.ConfigurationScaling;
-        if (DirectManipulation.ActivateConfiguration(_viewport, Configuration) < 0 || _disposed)
-            return false;
-        if (DirectManipulation.SetViewportOptions(_viewport, DirectManipulation.ViewportOptionsManualUpdate) < 0 || _disposed)
-            return false;
+        { int hr4 = DirectManipulation.ActivateConfiguration(_viewport, Configuration); if (hr4 < 0 || _disposed) return Fail("step4: DirectManipulation.ActivateConfiguration", hr4); }
+        { int hr5 = DirectManipulation.SetViewportOptions(_viewport, DirectManipulation.ViewportOptionsManualUpdate); if (hr5 < 0 || _disposed) return Fail("step5: DirectManipulation.SetViewportOptions(_v", hr5); }
 
         _handler = ComObject.Create(s_vtable, this);
         uint cookie;
-        if (DirectManipulation.AddEventHandler(_viewport, _window, _handler, &cookie) < 0 || _disposed)
-            return false;
+        { int hr6 = DirectManipulation.AddEventHandler(_viewport, _window, _handler, &cookie); if (hr6 < 0 || _disposed) return Fail("step6: DirectManipulation.AddEventHandler(_view", hr6); }
         _cookie = cookie;
         _handlerAdded = true;
 
         if (!SetRect(size) || _disposed)
-            return false;
-        if (DirectManipulation.Activate(_manager, _window) < 0 || _disposed)
-            return false;
+            return Fail("setrect", 0);
+        { int hr7 = DirectManipulation.Activate(_manager, _window); if (hr7 < 0 || _disposed) return Fail("step7: DirectManipulation.Activate(_manager, _w", hr7); }
         _activated = true;
-        if (DirectManipulation.Enable(_viewport) < 0 || _disposed)
-            return false;
-        return DirectManipulation.Update(_updateManager) >= 0 && !_disposed;
+        { int hr8 = DirectManipulation.Enable(_viewport); if (hr8 < 0 || _disposed) return Fail("step8: DirectManipulation.Enable(_viewport)", hr8); }
+        { int hrU = DirectManipulation.Update(_updateManager); return hrU >= 0 && !_disposed ? true : Fail("update", hrU); }
     }
 
     // The viewport shows nothing: its rectangle is only what its content is measured in, and what the transform is set

@@ -578,7 +578,7 @@ public sealed unsafe class InputTests
             Send(window, WM_MOUSEWHEEL, 120 << 16, Position(screen.X, screen.Y));
         });
 
-        Assert.IsTrue(attached, "DirectManipulation takes the window");
+        Assert.IsTrue(attached, "DirectManipulation takes the window: " + TouchpadViewport.DiagFailure);
         (ScrollPhase Phase, bool Momentum, float X, float Y)[] expected =
         [
             (ScrollPhase.Began, false, 0, 10), // The content moves up: the view scrolls towards the end.
