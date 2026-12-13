@@ -267,9 +267,11 @@ adapter folds the relation into the element's name; "—" means the adapter drop
 What no system receives yet is still worth saying: the web mirror says all of it, Fuju.Testing reads all of it
 (`ui.FindAccessible`, `ui.PerformAccessibilityAction(element, "Delete")`, `ui.Audit()`), and each AccessKit adapter that
 learns a property says it without a change to the application. The "—" cells are limits of AccessKit's released
-adapters, and Fuju does not patch or fork AccessKit to close them: a cell closes when a released AccessKit says it and
-Fuju moves to that version. Where Fuju can work within what AccessKit releases, it does so in its own code, as with
-lines longer than a run can hold (see "Text a node draws itself").
+adapters. Where Fuju can work within what AccessKit releases, it does so in its own code, as with lines longer than a
+run can hold (see "Text a node draws itself"). Otherwise a cell closes when a released AccessKit says it, or through a
+small patch to the adapter kept as a patch file in `native/patches/` (never a fork or a copy of AccessKit's source).
+Such a patch is listed in `native/patches/README.md` with what it changes, why, the upstream issue or pull request,
+and when it can be dropped. None of the cells above has one yet.
 
 ## What the model does not say yet
 
