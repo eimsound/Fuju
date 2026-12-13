@@ -99,7 +99,11 @@ public sealed class SemanticsBuilder
     }
 
     /// <summary>Sets the keyboard shortcut that activates the element, as text ("Ctrl+S").</summary>
-    /// <remarks>No system receives it yet, only tests (<c>docs/architecture/accessibility.md</c>, "What a control can count on").</remarks>
+    /// <remarks>
+    /// The web page's mirror says it (<c>aria-keyshortcuts</c>) when it is written as modifiers and one key joined by
+    /// <c>+</c>, as a menu's accelerator is; no other system receives it yet, and tests read it
+    /// (<c>docs/architecture/accessibility.md</c>, "What a control can count on"). Saying it registers no shortcut.
+    /// </remarks>
     public SemanticsBuilder KeyboardShortcut(string? shortcut)
     {
         _properties.KeyboardShortcut = shortcut;

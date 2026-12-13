@@ -162,7 +162,7 @@ internal sealed unsafe partial class WebWindow : IPlatformWindow, IWebSurface, I
             return null;
         if (AppContext.TryGetSwitch("Fuju.Accessibility.IsSupported", out bool supported) && !supported)
             return null;
-        _accessibility = new WebAccessibility(this, tree);
+        _accessibility = new WebAccessibility(this, tree, _platform.PrimaryModifier == KeyModifiers.Meta);
         return _accessibility;
     }
 

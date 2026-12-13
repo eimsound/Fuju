@@ -449,6 +449,28 @@ public sealed class WebAccessibilityTests
     }
 
     [TestMethod]
+    public void WritesAShortcutAsAriaKeyShortcutsWithThePagesPrimaryModifier()
+    {
+        JsonElement root = Serialize(() => UI.Column(
+            UI.Text("Save").Clickable(() => { }).Role(SemanticRole.Button).Semantics(s => s.KeyboardShortcut("Ctrl+S")).TestId("save"),
+            UI.Text("Help").Clickable(() => { }).Role(SemanticRole.Button).Semantics(s => s.KeyboardShortcut("press the big key")).TestId("help")));
+        Assert.AreEqual("Control+S", Attr(ByTestId(root, "save"), "aria-keyshortcuts"));
+        Assert.IsNull(Attr(ByTestId(root, "help"), "aria-keyshortcuts"), "a text that is no key combination is not written");
+        Assert.IsNull(Attr(ByTestId(root, "save"), "accesskey"), "the browser would act on an access key itself");
+
+        // Ctrl is the primary modifier (Command on an Apple system); modifiers come first, then the key by its name.
+        Assert.AreEqual("Meta+S", WebAccessibility.AriaKeyShortcuts("Ctrl+S", applePlatform: true));
+        Assert.AreEqual("Control+Alt+Shift+W", WebAccessibility.AriaKeyShortcuts("shift+alt+ctrl+w", applePlatform: false));
+        Assert.AreEqual("Shift+Meta+S", WebAccessibility.AriaKeyShortcuts("⇧⌘S", applePlatform: true));
+        Assert.AreEqual("Control+Plus", WebAccessibility.AriaKeyShortcuts("Ctrl++", applePlatform: false));
+        Assert.AreEqual("Alt+ArrowLeft", WebAccessibility.AriaKeyShortcuts("Alt+Left", applePlatform: false));
+        Assert.AreEqual("F5", WebAccessibility.AriaKeyShortcuts("F5", applePlatform: false));
+        Assert.AreEqual("Delete", WebAccessibility.AriaKeyShortcuts("Delete", applePlatform: false));
+        Assert.AreEqual("Backspace", WebAccessibility.AriaKeyShortcuts("Delete", applePlatform: true), "the key that deletes backwards, as a Mac's menus read it");
+        Assert.AreEqual("Control+Space", WebAccessibility.AriaKeyShortcuts("Control+Space", applePlatform: true));
+    }
+
+    [TestMethod]
     public void AnActionButtonsIdentifierCarriesItsElementAndActionAndNothingThatDoesNotFit()
     {
         foreach (int action in new[] { 0, 1, -1, -7, (1 << 30) - 1, -(1 << 30) })

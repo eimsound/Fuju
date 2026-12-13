@@ -24,9 +24,11 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
     private readonly AccessibilityTree _tree;
     private string _lastJson = "";
     private bool _disposed;
+    private readonly bool _applePlatform;
 
-    public WebAccessibility(WebWindow window, AccessibilityTree tree)
+    public WebAccessibility(WebWindow window, AccessibilityTree tree, bool applePlatform)
     {
+        _applePlatform = applePlatform;
         _window = window;
         _tree = tree;
         _tree.RequestActivation();
@@ -42,7 +44,7 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
         if (root is null)
             return;
 
-        string json = SerializeTree(root, _tree.FocusedElementId, _window.Id);
+        string json = SerializeTree(root, _tree.FocusedElementId, _window.Id, _applePlatform);
         if (string.Equals(json, _lastJson, StringComparison.Ordinal))
             return;
         _lastJson = json;
@@ -303,8 +305,9 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
     }
 
     /// <summary>Serializes a semantic tree snapshot into compact JSON for DOM mirror reconciliation.</summary>
-    internal static string SerializeTree(AccessibleElement root, ulong focusedElementId, int windowId = 0)
+    internal static string SerializeTree(AccessibleElement root, ulong focusedElementId, int windowId = 0, bool applePlatform = false)
     {
+        t_applePlatform = applePlatform;
         AccessibleElement? announcement = null;
         Mirror mirror = Collect(root, focusedElementId, ref announcement);
         Place(mirror);
@@ -314,6 +317,103 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
         Write(writer, mirror, null, focusedElementId, announcement, windowId);
         writer.Flush();
         return Encoding.UTF8.GetString(buffer.WrittenSpan);
+    }
+
+    // Whether the tree being written is for a page on an Apple system, where the primary modifier is Command.
+    [ThreadStatic] private static bool t_applePlatform;
+
+    /// <summary>
+    /// A keyboard shortcut's text ("Ctrl+S") as aria-keyshortcuts writes it ("Control+S"; "Meta+S" on an Apple system,
+    /// where Ctrl stands for the primary modifier, Command): modifiers, then one key by its name as a key event gives
+    /// it. Null for a text that is not modifiers and a key joined by "+".
+    /// </summary>
+    /// <remarks>
+    /// The text is read as the system menus read an accelerator: <c>Ctrl</c> the primary modifier; <c>Cmd</c>,
+    /// <c>Command</c>, <c>Meta</c> or <c>⌘</c>; <c>Control</c> or <c>⌃</c>; <c>Alt</c>, <c>Option</c>, <c>Opt</c> or
+    /// <c>⌥</c>; <c>Shift</c> or <c>⇧</c> (the symbols also directly before the key); then one character or a key's
+    /// name. <c>Delete</c> is the key that deletes backwards on an Apple system and forwards elsewhere; <c>Del</c>
+    /// deletes forwards.
+    /// </remarks>
+    internal static string? AriaKeyShortcuts(string? shortcut, bool applePlatform)
+    {
+        if (string.IsNullOrWhiteSpace(shortcut))
+            return null;
+        const int Control = 1, Alt = 2, Shift = 4, Meta = 8;
+        int modifiers = 0;
+        ReadOnlySpan<char> rest = shortcut.AsSpan().Trim();
+        while (true)
+        {
+            int plus = rest.Length > 1 ? rest[..^1].IndexOf('+') : -1; // a final '+' is the key itself
+            if (plus < 0)
+                break;
+            int modifier = Modifier(rest[..plus].Trim());
+            if (modifier == 0)
+                return null;
+            modifiers |= modifier;
+            rest = rest[(plus + 1)..].Trim();
+        }
+
+        while (rest.Length > 1 && Modifier(rest[..1]) is var symbol && symbol != 0)
+        {
+            modifiers |= symbol;
+            rest = rest[1..];
+        }
+
+        if (Key(rest) is not { } key)
+            return null;
+        return ((modifiers & Control) != 0 ? "Control+" : "") + ((modifiers & Alt) != 0 ? "Alt+" : "") + ((modifiers & Shift) != 0 ? "Shift+" : "") +
+            ((modifiers & Meta) != 0 ? "Meta+" : "") + key;
+
+        int Modifier(ReadOnlySpan<char> name) =>
+            Named(name, "Ctrl") ? (applePlatform ? Meta : Control)
+            : Named(name, "Cmd") || Named(name, "Command") || Named(name, "Meta") || name.SequenceEqual("⌘") ? Meta
+            : Named(name, "Control") || name.SequenceEqual("⌃") ? Control
+            : Named(name, "Alt") || Named(name, "Option") || Named(name, "Opt") || name.SequenceEqual("⌥") ? Alt
+            : Named(name, "Shift") || name.SequenceEqual("⇧") ? Shift
+            : 0;
+
+        string? Key(ReadOnlySpan<char> name)
+        {
+            if (name.Length == 1)
+            {
+                return name[0] switch
+                {
+                    '↑' => "ArrowUp",
+                    '↓' => "ArrowDown",
+                    '←' => "ArrowLeft",
+                    '→' => "ArrowRight",
+                    '+' => "Plus",
+                    _ => char.IsControl(name[0]) || char.IsWhiteSpace(name[0]) ? null : char.ToUpperInvariant(name[0]).ToString(),
+                };
+            }
+
+            if (name.Length is 2 or 3 && name[0] is 'F' or 'f' && char.IsAsciiDigit(name[1]) && (name.Length == 2 || char.IsAsciiDigit(name[2])))
+            {
+                int f = name.Length == 2 ? name[1] - '0' : ((name[1] - '0') * 10) + (name[2] - '0');
+                if (f is >= 1 and <= 20)
+                    return "F" + f.ToString(CultureInfo.InvariantCulture);
+            }
+
+            return Named(name, "Enter") || Named(name, "Return") ? "Enter"
+                : Named(name, "Tab") ? "Tab"
+                : Named(name, "Space") ? "Space"
+                : Named(name, "Esc") || Named(name, "Escape") ? "Escape"
+                : Named(name, "Backspace") ? "Backspace"
+                : Named(name, "Delete") ? (applePlatform ? "Backspace" : "Delete")
+                : Named(name, "Del") ? "Delete"
+                : Named(name, "Insert") ? "Insert"
+                : Named(name, "Home") ? "Home"
+                : Named(name, "End") ? "End"
+                : Named(name, "PageUp") ? "PageUp"
+                : Named(name, "PageDown") ? "PageDown"
+                : Named(name, "Up") ? "ArrowUp"
+                : Named(name, "Down") ? "ArrowDown"
+                : Named(name, "Left") ? "ArrowLeft"
+                : Named(name, "Right") ? "ArrowRight"
+                : null;
+        }
+
+        static bool Named(ReadOnlySpan<char> name, string expected) => name.Equals(expected, StringComparison.OrdinalIgnoreCase);
     }
 
     // An element and the elements below it that are exposed: text runs, hidden elements (but the focused one and live
@@ -766,6 +866,9 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
         // value written as the element's content is not said twice either.
         if (description is not null && !string.Equals(description, text, StringComparison.Ordinal))
             writer.WriteString("aria-description", description);
+        // The shortcut is said, not acted on: the application's own key handling runs it. No accesskey, which the browser
+        // would act on itself, clicking the mirror.
+        WriteOptional(writer, "aria-keyshortcuts", AriaKeyShortcuts(element.KeyboardShortcut, t_applePlatform));
         if (role is not null && !string.IsNullOrEmpty(element.RoleDescription))
             writer.WriteString("aria-roledescription", element.RoleDescription);
         if (native && !string.IsNullOrEmpty(element.Placeholder))
