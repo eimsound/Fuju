@@ -82,6 +82,7 @@ Graphics backends: Metal on macOS and iOS and Direct3D 11 on Windows, both hand-
 | Renderers; The software renderer; Adding a renderer primitive | [architecture/graphics.md](architecture/graphics.md#renderers) |
 | The platform contract (Windows and window features; Popups; Materials and backdrops; Input; File pickers and drag and drop; Files the system asks the application to open; The system appearance and its settings; Accessibility adapters; Optional members; Platform packages built outside this repository) | [architecture/platforms.md](architecture/platforms.md#the-platform-contract) |
 | Constraints the contracts must not deepen (what the web and the mobile platforms need of the contracts) | [architecture/platforms.md](architecture/platforms.md#constraints-the-contracts-must-not-deepen) |
+| The application's lifecycle (the model, its timing, what the core does with it, each system's mapping, testing) | [architecture/system-resources.md](architecture/system-resources.md#the-applications-lifecycle) |
 | Apple platform bindings | [architecture/platforms.md](architecture/platforms.md#apple-platform-bindings) |
 | Windows platform bindings | [architecture/platforms.md](architecture/platforms.md#windows-platform-bindings) |
 | Linux platform bindings (and its tests) | [architecture/platforms.md](architecture/platforms.md#linux-platform-bindings) |

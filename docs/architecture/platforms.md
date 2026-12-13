@@ -540,6 +540,9 @@ Members with default implementations let a platform be brought up without them. 
 | `TouchOverscroll` | `None`: content stops at the edge | all but iOS (`Bounce`) and Android 12 and later (`Stretch`) |
 | `Appearance`, `ObserveAppearance` | light, no accent; never changes | none |
 | `ObserveQuitRequests` | nothing | Linux, iOS, Android, the web |
+| `IPlatformWindow.IsOccluded` | false: a shown, unminimised window is seen | X11 ([the lifecycle](system-resources.md#the-applications-lifecycle)) |
+| `ObserveSuspension` | nothing: the system gives no notice | iOS, Android (Linux where logind cannot be reached) |
+| `ObserveMemoryPressure` | nothing: no warning | the web |
 | `RunsWithoutWindows`, `HasDock`, `SetShowsInDock`, `ObserveReopenRequests` | false; nothing | all but macOS |
 | `HasWindows` | true | all six (a platform package's server sets false) |
 | `HasWindowButtons` | true | macOS, Windows, Linux, the web |
