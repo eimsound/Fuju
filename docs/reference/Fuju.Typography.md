@@ -714,6 +714,7 @@ A visual run of a line (`ParagraphLayout.RunsOf`): characters of one style and o
 
 **Properties**
 
+- `FontFeatures? Features { get; }`: The OpenType feature settings the glyphs were shaped with (`ShapingRun.Features`), or `null` for the font's defaults.
 - `FontId Font { get; }`: The font the glyphs are in: the span's, or the one fallback found for characters it lacks.
 - `bool IsEllipsis { get; }`: Whether the run is the ellipsis that ends a line cut short.
 - `bool IsObject { get; }`: Whether the run is an inline object's box: no glyphs, its advance the object's width and padding.

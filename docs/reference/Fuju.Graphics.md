@@ -952,6 +952,7 @@ A shaped run of glyphs passed to `IPaintSink.DrawGlyphs`.
 **Properties**
 
 - `Color Color { get; }`: The text colour.
+- `FontFeatures? Features { get; }`: The OpenType feature settings the glyphs were shaped with, or `null` for the font's defaults. A sink that draws `PaintGlyphRun.Text` as text itself sets them too (CSS's `font-feature-settings`), so that it draws the glyphs that were measured.
 - `Point BaselineOrigin { get; }`: The baseline origin relative to the enclosing node, in logical pixels.
 - `ReadOnlySpan<ShapedGlyph> Glyphs { get; }`: Positioned glyphs in visual order; positions are relative to `PaintGlyphRun.BaselineOrigin`.
 - `ReadOnlySpan<char> Text { get; }`: The source characters the glyphs represent in logical order, or empty when unavailable.
