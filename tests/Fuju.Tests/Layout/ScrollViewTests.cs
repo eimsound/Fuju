@@ -1,3 +1,4 @@
+using Fuju.Input;
 using Fuju.Platform;
 using Fuju.Testing;
 using Fuju.Tests.Fakes;
@@ -185,7 +186,7 @@ public sealed class ScrollViewTests
     }
 
     [TestMethod]
-    public void FocusMovedByTheKeyboardOrTheProgramIsScrolledIntoView()
+    public void FocusMovedByTheKeyboardOrTheProgramIsScrolledIntoViewAndShownByWhereItComesFrom()
     {
         StackLayout first = Box(50, 20).Clickable(() => { }), second = Box(50, 20).Clickable(() => { });
         ScrollViewNode scroll = null!;
@@ -199,6 +200,24 @@ public sealed class ScrollViewTests
 
         Assert.IsTrue(first.Focus());
         Assert.AreEqual(0, scroll.ScrollOffset.Y, "So does focusing from code.");
+
+        // Given back without scrolling (a bar over an editor closed), it stays where it is; the keyboard was used last,
+        // so it shows.
+        Assert.IsTrue(second.Focus(FocusOrigin.Program, preventScroll: true));
+        Assert.AreEqual(0, scroll.ScrollOffset.Y);
+        Assert.IsTrue(second.InteractionState!.IsFocusVisible);
+
+        // Focus a node takes as it is pressed neither scrolls nor shows, whatever was used last.
+        scroll.ScrollTo(0, scroll.MaxScrollOffset.Y);
+        Assert.IsTrue(first.Focus(FocusOrigin.Pointer));
+        Assert.AreEqual(scroll.MaxScrollOffset.Y, scroll.ScrollOffset.Y);
+        Assert.IsFalse(first.InteractionState!.IsFocusVisible);
+
+        // Focus the keyboard moves (a control's arrow keys among its parts) shows and is revealed.
+        Assert.IsTrue(second.Focus(FocusOrigin.Keyboard));
+        Assert.IsTrue(first.Focus(FocusOrigin.Keyboard));
+        Assert.AreEqual(0, scroll.ScrollOffset.Y);
+        Assert.IsTrue(first.InteractionState!.IsFocusVisible);
     }
 
     [TestMethod]

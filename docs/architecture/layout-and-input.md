@@ -383,9 +383,13 @@ and `src/Fuju/Hosting/WindowHost.cs`; tests are in `tests/Fuju.Tests/Input/`. Wh
   clickable or takes text; `.Focusable(bool)` overrides), visible and enabled, ancestors included, and not exiting.
   Focus arrives by a primary press (the nearest focusable node at or above the one pressed; pressing anything else
   clears focus; a touch gives it when the finger lifts, so a finger that scrolls moves no focus), by Tab and
-  Shift+Tab, or by `Node.Focus`. Keyboard focus is *visible* (the `FocusVisible` style); pointer focus is not visible;
-  programmatic focus is visible if the keyboard was used last. Keyboard and programmatic focus scroll into view
-  (`ScrollViewTests.FocusMovedByTheKeyboardOrTheProgramIsScrolledIntoView`); pointer focus does not.
+  Shift+Tab, or by `Node.Focus`. Where it comes from (`FocusOrigin`, WinUI's `FocusState`) decides how it shows:
+  keyboard focus is *visible* (the `FocusVisible` style); pointer focus is not visible; programmatic focus is visible
+  if the keyboard was used last. Keyboard and programmatic focus scroll into view unless the caller prevents it
+  (`Node.Focus(origin, preventScroll)`, the web's `focus({ preventScroll })`); pointer focus does not
+  (`ScrollViewTests.FocusMovedByTheKeyboardOrTheProgramIsScrolledIntoViewAndShownByWhereItComesFrom`). A control gives
+  the origin of the input that moved focus: a selection area, which takes focus from a scroller pressed inside it,
+  gives `Pointer`. Focus restored after the focused node went keeps whether it showed, and does not scroll.
   Both focus styles show only while the window has keyboard focus. When the window loses focus the held key is
   released, a composition ends and focus styles hide; the focused node is kept.
 - **Restoration.** When the focused node is removed, hidden, disabled or starts exiting, focus moves to its nearest

@@ -74,7 +74,7 @@ public sealed partial class NoteEditor : Node, ITextInputTarget
         });
         this.OnPointerPressed(e =>
         {
-            Focus();
+            Focus(FocusOrigin.Pointer); // as a press gives it: nothing scrolls under the pointer
             MoveTo(_layout.HitTest(e.Position), extend: (e.Modifiers & KeyModifiers.Shift) != 0);
         });
         this.OnFocusChanged(focused =>

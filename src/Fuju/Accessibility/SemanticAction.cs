@@ -3,7 +3,7 @@ namespace Fuju.Accessibility;
 /// <summary>
 /// An operation an assistive technology can ask an element to perform (AccessKit's actions). The framework routes
 /// each to the code path the pointer and the keyboard use: <see cref="Click"/> is a click, <see cref="Focus"/> is
-/// <see cref="Node.Focus"/>, <see cref="Increment"/> is the arrow key a slider takes.
+/// <see cref="Node.Focus()"/>, <see cref="Increment"/> is the arrow key a slider takes.
 /// </summary>
 /// <remarks>The values are bit positions in <see cref="SemanticActions"/>.</remarks>
 public enum SemanticAction : byte

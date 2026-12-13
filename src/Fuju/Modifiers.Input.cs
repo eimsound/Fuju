@@ -12,7 +12,7 @@ namespace Fuju;
 /// <b>Focus.</b> At most one node has focus. A node can take it when it is mounted, focusable,
 /// visible and enabled (ancestors included). Focus arrives by a primary press (the nearest focusable
 /// node at or above the one pressed; pressing anything else clears focus), by <c>Tab</c> and
-/// <c>Shift</c>+<c>Tab</c>, or by <see cref="Node.Focus"/>. Focus that arrives by keyboard is
+/// <c>Shift</c>+<c>Tab</c>, or by <see cref="Node.Focus()"/>. Focus that arrives by keyboard is
 /// <i>visible</i> and shows the <c>FocusVisible</c> style; focus from a press is not; programmatic
 /// focus is visible if the keyboard was used last. Both focus styles show only while the window
 /// itself has keyboard focus.

@@ -615,7 +615,7 @@ public sealed partial class UITest : IDisposable
         Type(text);
     }
 
-    /// <summary>Moves focus to a node directly (as a program does with <see cref="Node.Focus"/>), then runs until idle.</summary>
+    /// <summary>Moves focus to a node directly (as a program does with <see cref="Node.Focus()"/>), then runs until idle.</summary>
     /// <returns>Whether the node took focus.</returns>
     public bool Focus(Node node)
     {

@@ -89,7 +89,7 @@ public static partial class Modifiers
 
     /// <summary>
     /// Keeps a focusable node out of <c>Tab</c> order (<see langword="false"/>), or puts it back: it still takes focus
-    /// from a press, from <see cref="Node.Focus"/> or from its control's arrow keys, and once it has focus, <c>Tab</c>
+    /// from a press, from <see cref="Node.Focus()"/> or from its control's arrow keys, and once it has focus, <c>Tab</c>
     /// moves on from it as from any stop. A radio group makes only its selected button a stop this way.
     /// </summary>
     [Modifier]

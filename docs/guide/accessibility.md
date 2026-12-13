@@ -160,6 +160,21 @@ Other focus modifiers: `.Focusable(false)` takes a node out of focus altogether;
 by click and by its control's arrow keys but skips it on `Tab` (a radio group makes only its selected button a stop
 this way); `.OnFocusChanged(...)` is called when the node gains or loses focus.
 
+**Focus from code.** `node.Focus()` gives focus as the program: it is shown as keyboard focus if the keyboard was used
+last, and scrolled into view. `node.Focus(origin, preventScroll)` says where it comes from, as the core's own focus
+does, which decides both:
+
+| Origin | Shown as keyboard focus | Scrolled into view |
+|---|---|---|
+| `FocusOrigin.Program` | if the keyboard was used last | unless `preventScroll` |
+| `FocusOrigin.Pointer` | never | never |
+| `FocusOrigin.Keyboard` | always | unless `preventScroll` |
+
+A control that takes focus as it is pressed gives `Pointer`, so the page does not move under the pointer and a click
+does not become a drag. One that moves focus among its parts with the arrow keys gives `Keyboard`. Focus given back
+where the user already is, such as an editor's when a find bar over it closes, passes `preventScroll: true`, as the
+web's `focus({ preventScroll: true })` does.
+
 **Focus visible.** The built-in controls draw Fluent's focus visual, a two-colour ring, when focus arrived by
 keyboard, and not when the control was clicked. A control of your own gets it with a `FocusVisible` state style:
 

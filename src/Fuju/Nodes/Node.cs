@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Fuju.Graphics;
+using Fuju.Input;
 using Fuju.Styling;
 using Fuju.Theming;
 
@@ -449,10 +450,31 @@ public abstract partial class Node : Observable
 
     /// <summary>
     /// Gives the node focus, if it can take it: it must be mounted, focusable (see
-    /// <c>.Focusable()</c>; clickable nodes are), visible and enabled.
+    /// <c>.Focusable()</c>; clickable nodes are), visible and enabled. The program gives it
+    /// (<see cref="FocusOrigin.Program"/>): it is shown as keyboard focus if the keyboard was used last, and scrolled into
+    /// view.
     /// </summary>
     /// <returns>Whether the node has focus now.</returns>
-    public bool Focus() => _host is { } host && host.Input.Focus(this);
+    public bool Focus() => Focus(FocusOrigin.Program);
+
+    /// <summary>
+    /// Gives the node focus, if it can take it, from where the user's action came, which decides whether it is shown as
+    /// keyboard focus and whether it is scrolled into view, as the core's own focus is: a node that takes focus as it is
+    /// pressed gives <see cref="FocusOrigin.Pointer"/>, so that nothing scrolls under the pointer and no focus visual
+    /// shows; a control moving focus among its parts with the arrow keys gives <see cref="FocusOrigin.Keyboard"/>.
+    /// </summary>
+    /// <param name="origin">Where the focus comes from.</param>
+    /// <param name="preventScroll">
+    /// Leave the content where it is: focus given back to an editor when a bar over it closes, where the user's place
+    /// in it must not move. Focus from a pointer never scrolls.
+    /// </param>
+    /// <returns>Whether the node has focus now.</returns>
+    public bool Focus(FocusOrigin origin, bool preventScroll = false)
+    {
+        if (origin > FocusOrigin.Keyboard)
+            throw new ArgumentOutOfRangeException(nameof(origin));
+        return _host is { } host && host.Input.Focus(this, origin, preventScroll);
+    }
 
     // ---- Tree ----
 

@@ -67,7 +67,7 @@ public sealed partial class SelectionArea : IPointerTracker
     {
         if (!Locate(position, out Node participant, out int offset) || !PositionOf(participant, offset, out SelectionEndpoint at))
             return false;
-        host.Input.FocusFromPointer(_node);
+        _node.Focus(FocusOrigin.Pointer);
         _granularity = 2;
         (int start, int end) = GranuleAt(participant, offset);
         _dragStart = at.WithOffset(start);
@@ -120,7 +120,7 @@ public sealed partial class SelectionArea : IPointerTracker
             if (area._node.Host is { } host && area.Locate(position, out Node participant, out int offset) &&
                 area.PositionOf(participant, offset, out SelectionEndpoint at))
             {
-                host.Input.FocusFromPointer(area._node);
+                area._node.Focus(FocusOrigin.Pointer);
                 area.SetEndpoints(at, at);
             }
 
@@ -164,7 +164,7 @@ public sealed partial class SelectionArea : IPointerTracker
 
         if (!Locate(pointerEvent.Position, out Node participant, out int offset) || !PositionOf(participant, offset, out SelectionEndpoint at))
             return;
-        host.Input.FocusFromPointer(_node);
+        _node.Focus(FocusOrigin.Pointer);
         _granularity = Math.Clamp(pointerEvent.ClickCount, 1, 3);
         _dragging = true;
         _dragMoved = false;

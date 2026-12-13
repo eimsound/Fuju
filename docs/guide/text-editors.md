@@ -106,7 +106,7 @@ public sealed partial class NoteEditor : Node, ITextInputTarget
         });
         this.OnPointerPressed(e =>
         {
-            Focus();
+            Focus(FocusOrigin.Pointer); // as a press gives it: nothing scrolls under the pointer
             MoveTo(_layout.HitTest(e.Position), extend: (e.Modifiers & KeyModifiers.Shift) != 0);
         });
         this.OnFocusChanged(focused =>
@@ -328,7 +328,9 @@ public sealed partial class NoteEditor : Node, ITextInputTarget
   backwards. `LineStart` and `LineEnd` are the ends of the line on screen; at a wrap, `LineEnd` is upstream, so the
   caret stays at the end of the line. `TryMoveToLine` moves up and down to a goal x the editor keeps.
   `TextBoundaries` gives graphemes for deletion and words for word movement.
-- **The pointer.** `HitTest` gives the caret stop nearest a point, a grapheme boundary, with its affinity.
+- **The pointer.** `HitTest` gives the caret stop nearest a point, a grapheme boundary, with its affinity. A press
+  takes focus with `Focus(FocusOrigin.Pointer)`, which neither scrolls nor shows a focus ring, so the page stays still
+  under the pointer; focus given back later (a find bar closed) is `Focus(FocusOrigin.Program, preventScroll: true)`.
 - **Painting.** In order: `PaintSelectionBackground`, `Paint`, `PaintSelectedText`, then `PaintComposition` for an
   input method's text, which underlines each clause as the system does. Each takes a range, so an editor that colours
   tokens calls `Paint` once for each colour, and a long document paints only the part in view.

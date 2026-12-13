@@ -2,15 +2,6 @@ using Fuju.Platform;
 
 namespace Fuju.Input;
 
-/// <summary>How focus arrived, which decides whether it is shown as keyboard focus.</summary>
-internal enum FocusOrigin : byte
-{
-    Pointer,
-    Keyboard,
-    Program,
-    Restore,
-}
-
 /// <summary>
 /// One window's focus, keyboard routing, shortcuts, scroll routing, text input and cursor. The
 /// <see cref="WindowHost"/> owns one and forwards the platform's input callbacks to it; pointer hit
@@ -97,19 +88,20 @@ internal sealed class WindowInput
 
     // ---- Focus ----
 
-    /// <summary>Programmatic focus; see <see cref="Node.Focus"/>.</summary>
-    public bool Focus(Node node)
+    /// <summary>Focus the application gives; see <see cref="Node.Focus(FocusOrigin, bool)"/>.</summary>
+    public bool Focus(Node node, FocusOrigin origin, bool preventScroll)
     {
         bool moves = _focused != node;
-        if (!SetFocus(node, FocusOrigin.Program) || _focused != node)
+        if (!SetFocus(node, origin, scroll: origin != FocusOrigin.Pointer && !preventScroll) || _focused != node)
             return false;
-        if (moves)
+        // A press asks for the soft keyboard again, as a tap on a focused field does; other focus only when it moves.
+        if (moves || origin == FocusOrigin.Pointer)
             RequestKeyboard();
         return true;
     }
 
     /// <summary>Clears focus.</summary>
-    public void ClearFocus() => SetFocus(null, FocusOrigin.Program);
+    public void ClearFocus() => SetFocus(null, FocusOrigin.Program, scroll: false);
 
     /// <summary>Moves focus to the next or previous node in traversal order, as <c>Tab</c> does.</summary>
     /// <returns>Whether anything could take focus.</returns>
@@ -120,18 +112,6 @@ internal sealed class WindowInput
             return false;
         if (_focused != before)
             RequestKeyboard(); // As Focus does: a flyout that opens on a form asks for the keyboard for its first field.
-        return true;
-    }
-
-    /// <summary>
-    /// Focus that a press gives to a node other than the nearest focusable one it landed in: a selection area takes it
-    /// from a scroller inside it. Not shown as keyboard focus, and nothing scrolls.
-    /// </summary>
-    public bool FocusFromPointer(Node node)
-    {
-        if (!SetFocus(node, FocusOrigin.Pointer) || _focused != node)
-            return false;
-        RequestKeyboard();
         return true;
     }
 
@@ -148,13 +128,13 @@ internal sealed class WindowInput
         {
             if (CanFocus(node))
             {
-                SetFocus(node, FocusOrigin.Pointer);
+                SetFocus(node, FocusOrigin.Pointer, scroll: false);
                 RequestKeyboard();
                 return;
             }
         }
 
-        SetFocus(null, FocusOrigin.Pointer);
+        SetFocus(null, FocusOrigin.Pointer, scroll: false);
     }
 
     public void OnFocusChanged(bool focused)
@@ -201,7 +181,11 @@ internal sealed class WindowInput
             Restore(excluded: subtree, start: parent);
     }
 
-    private bool SetFocus(Node? node, FocusOrigin origin)
+    /// <summary>Moves focus.</summary>
+    /// <param name="node">The node, or <see langword="null"/> for none.</param>
+    /// <param name="origin">Where it comes from, which decides whether it is visible; <see langword="null"/> for focus restored, which keeps it as it was.</param>
+    /// <param name="scroll">Whether to scroll the node into view.</param>
+    private bool SetFocus(Node? node, FocusOrigin? origin, bool scroll)
     {
         if (node is not null && !CanFocus(node))
             return false;
@@ -248,7 +232,7 @@ internal sealed class WindowInput
 
         // Focus that the keyboard or the program moved must be visible: scroll it into view. A press
         // already happened where the user was looking, and restoring focus must not move the content.
-        if (node is not null && origin is FocusOrigin.Keyboard or FocusOrigin.Program && _focused == node)
+        if (node is not null && scroll && _focused == node)
             Scroller.BringIntoView(node);
         return true;
     }
@@ -272,7 +256,7 @@ internal sealed class WindowInput
         {
             if ((excluded is null || !excluded.IsAncestorOrSelf(node)) && CanFocus(node))
             {
-                SetFocus(node, FocusOrigin.Restore);
+                SetFocus(node, null, scroll: false);
                 return;
             }
         }
@@ -284,11 +268,11 @@ internal sealed class WindowInput
             if (entry is null || entry == _focused || (excluded is not null && excluded.IsAncestorOrSelf(entry)) || !CanFocus(entry))
                 continue;
             _history[index] = null;
-            SetFocus(entry, FocusOrigin.Restore);
+            SetFocus(entry, null, scroll: false);
             return;
         }
 
-        SetFocus(null, FocusOrigin.Restore);
+        SetFocus(null, null, scroll: false);
     }
 
     private void Remember(Node node)
@@ -352,7 +336,7 @@ internal sealed class WindowInput
             ? _order[backward ? count - 1 : 0]
             : _order[(index + (backward ? count - 1 : 1)) % count];
         _order.Clear();
-        SetFocus(next, origin);
+        SetFocus(next, origin, scroll: true);
         return true;
     }
 

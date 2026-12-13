@@ -433,7 +433,7 @@ public sealed class SemanticsBuilder
 /// <see cref="Perform"/> runs on the UI thread, outside any frame, and should take the path the pointer and the
 /// keyboard take (a checkbox's <c>Toggle</c>, a slider's step). Return <see langword="false"/> for an action the
 /// behaviour does not handle; the framework then tries its own routing (clicks go to the node's click handler,
-/// focus to <see cref="Node.Focus"/>, scrolling to the enclosing scroll containers).
+/// focus to <see cref="Node.Focus()"/>, scrolling to the enclosing scroll containers).
 /// </para>
 /// </remarks>
 public interface ISemanticBehaviour
