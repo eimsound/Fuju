@@ -74,8 +74,11 @@ public abstract partial class Scroller
     /// <summary>How far the content is shown moved by a pull past an edge, in the container's coordinates, where it bounces.</summary>
     internal Point OverscrollShift { get; private set; }
 
-    /// <summary>Whether a pull past an edge shows: the content is moved or stretched (<see cref="OverscrollMap"/>).</summary>
-    internal bool IsOverscrolled => OverscrollShift != default || _stretch != Vector2.Zero;
+    /// <summary>
+    /// Whether a pull past an edge shows now: the content is to be painted moved or stretched
+    /// (<see cref="PushOverscroll"/>) and hit where that puts it (<see cref="FromOverscroll"/>).
+    /// </summary>
+    protected internal bool IsOverscrolled => OverscrollShift != default || _stretch != Vector2.Zero;
 
     /// <summary>
     /// Where a pull past an edge shows the content, in the container's coordinates: moved where it bounces, stretched from
@@ -97,8 +100,12 @@ public abstract partial class Scroller
         }
     }
 
-    /// <summary>Where the viewport starts in the container's coordinates: the edges a stretch is anchored at.</summary>
-    private protected virtual Point ViewportOrigin => default;
+    /// <summary>
+    /// Where the viewport starts in the scroller's coordinates: the edges a stretch is anchored at, with the viewport's
+    /// size from <see cref="SetMetrics"/>. The scroller's own corner unless overridden; a scroller with padding around
+    /// its viewport gives the padded corner.
+    /// </summary>
+    protected virtual Point ViewportOrigin => default;
 
     /// <summary>Whether the content is pulled past its start: what pins to the start moves with it.</summary>
     internal bool PulledPastStart => _pull.X < 0 || _pull.Y < 0;
@@ -429,8 +436,16 @@ public abstract partial class Scroller
         return MathF.CopySign(shown, pull);
     }
 
-    /// <summary>Shows what paints where the pull puts it (<see cref="OverscrollMap"/>); undo with <see cref="PaintContext.PopTransform"/>.</summary>
-    private protected PaintContext.TransformState PushOverscroll(PaintContext context)
+    /// <summary>
+    /// Shows what is painted from here on where a finger's pull past an edge puts it: moved where the platform bounces,
+    /// stretched from the edge where it stretches (<see cref="TouchOverscroll"/>); undo with
+    /// <see cref="PaintContext.PopTransform"/>. A scroller that paints its own content or its children itself paints what
+    /// scrolls between the two, inside its clip, and its bars outside them; without a pull it changes nothing. The base
+    /// repaints the scroller whenever the pull changes.
+    /// </summary>
+    /// <param name="context">The context the scroller paints with.</param>
+    /// <returns>What <see cref="PaintContext.PopTransform"/> takes.</returns>
+    protected PaintContext.TransformState PushOverscroll(PaintContext context)
     {
         if (_stretch != Vector2.Zero)
             return context.PushTransform(AffineTransform.Identity, OverscrollMap); // Painted as it is, so that it replays stretched.
@@ -438,8 +453,14 @@ public abstract partial class Scroller
         return context.PushTransform(shift.X, shift.Y, 1, 0, 0);
     }
 
-    /// <summary>Where a point of the container's coordinates is in what the pull moved or stretched.</summary>
-    private protected Point FromOverscroll(float x, float y)
+    /// <summary>
+    /// Where a point of the scroller's coordinates is in the content a pull moved or stretched
+    /// (<see cref="PushOverscroll"/>): what a scroller hit-tests its content with, so that a press lands on what is shown
+    /// under it. The point itself without a pull.
+    /// </summary>
+    /// <param name="x">The point's x, in the scroller's coordinates.</param>
+    /// <param name="y">The point's y, in the scroller's coordinates.</param>
+    protected Point FromOverscroll(float x, float y)
     {
         if (_stretch == Vector2.Zero)
             return new Point(x - OverscrollShift.X, y - OverscrollShift.Y);

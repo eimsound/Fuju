@@ -376,6 +376,18 @@ public static partial class Modifiers
     }
 
     /// <summary>
+    /// Has a list scrolled to its very top keep the items in view where they are when items are inserted before the
+    /// first, instead of staying at its top and showing them: for a list that loads earlier items as its top is reached.
+    /// </summary>
+    [Modifier]
+    public static ListNode<T, TKey> KeepItemsInViewAtStart<T, TKey>(this ListNode<T, TKey> node, bool keep = true)
+        where TKey : notnull
+    {
+        node.KeepsItemsInViewAtStart = keep;
+        return node;
+    }
+
+    /// <summary>
     /// Sets the extent a list assumes for items it has not measured until it has measured any; after
     /// that it uses their average.
     /// </summary>
