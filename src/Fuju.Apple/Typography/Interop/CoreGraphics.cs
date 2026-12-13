@@ -47,6 +47,14 @@ internal struct CGAffineTransform
     public static CGAffineTransform Identity => new() { A = 1, D = 1 };
 }
 
+/// <summary><c>CGPathElement</c>: a <c>CGPathElementType</c> and its points (one, two for a quadratic curve, three for a cubic).</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct CGPathElement
+{
+    public int Type;
+    public CGPoint* Points;
+}
+
 /// <summary>The Core Graphics functions used by the text system.</summary>
 /// <remarks>
 /// C <c>bool</c> parameters are declared as <see cref="byte"/> so that no marshalling code is generated.
@@ -62,6 +70,28 @@ internal static unsafe partial class CoreGraphics
 
     [LibraryImport(Libraries.CoreGraphics)]
     public static partial void CGContextRelease(void* context);
+
+    /// <summary><c>CGPathElementType</c>: <c>kCGPathElementMoveToPoint</c>.</summary>
+    public const int kCGPathElementMoveToPoint = 0;
+
+    /// <summary><c>kCGPathElementAddLineToPoint</c>.</summary>
+    public const int kCGPathElementAddLineToPoint = 1;
+
+    /// <summary><c>kCGPathElementAddQuadCurveToPoint</c>.</summary>
+    public const int kCGPathElementAddQuadCurveToPoint = 2;
+
+    /// <summary><c>kCGPathElementAddCurveToPoint</c>.</summary>
+    public const int kCGPathElementAddCurveToPoint = 3;
+
+    /// <summary><c>kCGPathElementCloseSubpath</c>.</summary>
+    public const int kCGPathElementCloseSubpath = 4;
+
+    /// <summary>Calls a function for each element of a path, in order.</summary>
+    [LibraryImport(Libraries.CoreGraphics)]
+    public static partial void CGPathApply(void* path, void* info, delegate* unmanaged<void*, CGPathElement*, void> function);
+
+    [LibraryImport(Libraries.CoreGraphics)]
+    public static partial void CGPathRelease(void* path);
 
     [LibraryImport(Libraries.CoreGraphics)]
     public static partial void CGContextSetAllowsAntialiasing(void* context, byte allows);

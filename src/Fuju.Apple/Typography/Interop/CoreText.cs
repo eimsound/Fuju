@@ -119,6 +119,10 @@ internal static unsafe partial class CoreText
     [LibraryImport(Libraries.CoreText)]
     public static partial void CTFontDrawGlyphs(void* font, ushort* glyphs, CGPoint* positions, nuint count, void* context);
 
+    /// <summary>A glyph's outline as a <c>CGPath</c> (+1), or null when it has none (a bitmap glyph).</summary>
+    [LibraryImport(Libraries.CoreText)]
+    public static partial void* CTFontCreatePathForGlyph(void* font, ushort glyph, CGAffineTransform* matrix);
+
     // Lines and runs.
 
     [LibraryImport(Libraries.CoreText)]

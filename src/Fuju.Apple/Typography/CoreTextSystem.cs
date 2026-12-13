@@ -1,3 +1,7 @@
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
+using System.Runtime.InteropServices;
 using Fuju.Apple.Typography.Interop;
 using Fuju.Typography;
 
@@ -57,6 +61,7 @@ public sealed unsafe class CoreTextSystem : ITextSystem, IDisposable
     private readonly FontTable _fonts;
     private readonly GlyphRasterizer _rasterizer = new();
     private ColorGlyphRasterizer? _colorRasterizer;
+    private GlyphPathSink? _pathSink; // Made on the first AppendGlyphOutline.
 
     private ushort[] _glyphScratch = new ushort[64];
     private CGPoint[] _positionScratch = new CGPoint[64];
@@ -376,6 +381,143 @@ public sealed unsafe class CoreTextSystem : ITextSystem, IDisposable
             sized.Font, glyph, scale, Math.Clamp(subpixelX, 0f, LargestBelowOne), foreground);
     }
 
+    /// <inheritdoc/>
+    /// <remarks>The outline is Core Text's (<c>CTFontCreatePathForGlyph</c>) of the face at the size.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The font is not from this text system, or the size is not positive and finite.</exception>
+    public bool AppendGlyphOutline(FontId font, ushort glyph, float size, PathBuilder path, in Matrix3x2 transform)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ValidatePositive(size, nameof(size));
+        ArgumentNullException.ThrowIfNull(path);
+        if (_fonts.IsColor(font))
+        {
+            return false;
+        }
+
+        using var pool = AutoreleasePool.Push();
+        SizedFont sized = _fonts.GetSized(font, size);
+        var flip = new CGAffineTransform { A = 1, D = -1 }; // Core Text's y up to the glyph's y down.
+        void* outline = CoreText.CTFontCreatePathForGlyph(sized.Font, glyph, &flip);
+        if (outline == null)
+        {
+            return true; // A glyph without ink; a face's bitmap glyphs are its colour ones.
+        }
+
+        GlyphPathSink sink = _pathSink ??= new GlyphPathSink();
+        sink.Begin(path, transform);
+        try
+        {
+            CoreGraphics.CGPathApply(outline, (void*)GCHandle.ToIntPtr(sink.Handle), &GlyphPathSink.Apply);
+            sink.End();
+        }
+        finally
+        {
+            sink.Clear();
+            CoreGraphics.CGPathRelease(outline);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Appends a <c>CGPath</c>'s elements to a path through a transform, closing every contour. The callback catches
+    /// what the path throws (a coordinate that is not finite) and <see cref="End"/> throws it, so that nothing unwinds
+    /// into Core Graphics.
+    /// </summary>
+    private sealed class GlyphPathSink
+    {
+        private PathBuilder? _path;
+        private Matrix3x2 _transform;
+        private bool _open;
+        private ExceptionDispatchInfo? _failure;
+
+        public GlyphPathSink() => Handle = GCHandle.Alloc(this);
+
+        public GCHandle Handle { get; }
+
+        public void Begin(PathBuilder path, Matrix3x2 transform)
+        {
+            _path = path;
+            _transform = transform;
+            _open = false;
+            _failure = null;
+        }
+
+        /// <summary>Closes the last contour and throws what the callback caught.</summary>
+        public void End()
+        {
+            _failure?.Throw();
+            if (_open)
+            {
+                _path!.Close();
+            }
+        }
+
+        public void Clear()
+        {
+            _path = null;
+            _failure = null;
+        }
+
+        private Vector2 Map(CGPoint p) => Vector2.Transform(new Vector2((float)p.X, (float)p.Y), _transform);
+
+        [UnmanagedCallersOnly]
+        public static void Apply(void* info, CGPathElement* element)
+        {
+            var sink = Unsafe.As<GlyphPathSink>(GCHandle.FromIntPtr((nint)info).Target!);
+            if (sink._failure is not null)
+            {
+                return;
+            }
+
+            try
+            {
+                PathBuilder path = sink._path!;
+                CGPoint* p = element->Points;
+                switch (element->Type)
+                {
+                    case CoreGraphics.kCGPathElementMoveToPoint:
+                        if (sink._open)
+                        {
+                            path.Close();
+                        }
+
+                        Vector2 m = sink.Map(p[0]);
+                        path.MoveTo(m.X, m.Y);
+                        sink._open = true;
+                        break;
+                    case CoreGraphics.kCGPathElementAddLineToPoint:
+                        Vector2 l = sink.Map(p[0]);
+                        path.LineTo(l.X, l.Y);
+                        sink._open = true;
+                        break;
+                    case CoreGraphics.kCGPathElementAddQuadCurveToPoint:
+                        Vector2 qc = sink.Map(p[0]), q = sink.Map(p[1]);
+                        path.QuadTo(qc.X, qc.Y, q.X, q.Y);
+                        sink._open = true;
+                        break;
+                    case CoreGraphics.kCGPathElementAddCurveToPoint:
+                        Vector2 c1 = sink.Map(p[0]), c2 = sink.Map(p[1]), c = sink.Map(p[2]);
+                        path.CubicTo(c1.X, c1.Y, c2.X, c2.Y, c.X, c.Y);
+                        sink._open = true;
+                        break;
+                    case CoreGraphics.kCGPathElementCloseSubpath:
+                        if (sink._open)
+                        {
+                            path.Close();
+                        }
+
+                        sink._open = false;
+                        break;
+                }
+            }
+            catch (Exception e)
+            {
+                sink._failure = ExceptionDispatchInfo.Capture(e);
+            }
+        }
+    }
+
     /// <summary>Releases every Core Text and Core Graphics object the text system holds.</summary>
     public void Dispose()
     {
@@ -387,6 +529,7 @@ public sealed unsafe class CoreTextSystem : ITextSystem, IDisposable
         _disposed = true;
         _rasterizer.Dispose();
         _colorRasterizer?.Dispose();
+        _pathSink?.Handle.Free();
         _fonts.Dispose();
         CF.Release(_leftToRightOptions);
         CF.Release(_rightToLeftOptions);
