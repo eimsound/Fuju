@@ -17,8 +17,22 @@ public sealed partial class AndroidPlatform : IPlatformPermissions
         status = PermissionStatus.NotDetermined;
         if (permission.AndroidPermissions.Count == 0)
             return false;
-        status = AndroidPermissions.Query(ApplicationContext, permission.AndroidPermissions);
+        status = NotificationsBeforeTheirPermission(permission.AndroidPermissions) ?? AndroidPermissions.Query(ApplicationContext, permission.AndroidPermissions);
         return true;
+    }
+
+    /// <summary>
+    /// Before Android 13 there is no permission for notifications, and the system asks nothing: an application shows
+    /// them until the user turns them off in the settings. For <c>POST_NOTIFICATIONS</c> alone on those versions,
+    /// whether they are on (<c>NotificationManager.areNotificationsEnabled</c>); otherwise <see langword="null"/>.
+    /// </summary>
+    private PermissionStatus? NotificationsBeforeTheirPermission(IReadOnlyList<string> names)
+    {
+        if (OperatingSystem.IsAndroidVersionAtLeast(33) || names.Count != 1 || names[0] != "android.permission.POST_NOTIFICATIONS")
+            return null;
+        return global::Android.App.NotificationManager.FromContext(ApplicationContext) is { } manager && !manager.AreNotificationsEnabled()
+            ? PermissionStatus.Denied
+            : PermissionStatus.Granted;
     }
 
     /// <inheritdoc/>
@@ -31,6 +45,8 @@ public sealed partial class AndroidPlatform : IPlatformPermissions
         IReadOnlyList<string> names = permission.AndroidPermissions;
         if (names.Count == 0)
             return null;
+        if (NotificationsBeforeTheirPermission(names) is { } notifications)
+            return Task.FromResult(notifications);
         if (AndroidPermissions.Query(ApplicationContext, names) == PermissionStatus.Granted)
             return Task.FromResult(PermissionStatus.Granted);
         FujuActivity? activity = (window as AndroidWindow)?.Activity;
