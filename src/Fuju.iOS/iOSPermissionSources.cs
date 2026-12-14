@@ -2,7 +2,6 @@ extern alias ios;
 
 using Fuju.Apple.Interop;
 using ios::AVFoundation;
-using ios::CoreLocation;
 using ios::Foundation;
 using ios::UserNotifications;
 
@@ -38,72 +37,6 @@ internal sealed class iOSCapturePermission(bool audio) : PermissionSource
         var answer = new TaskCompletionSource<PermissionStatus>(TaskCreationOptions.RunContinuationsAsynchronously);
         AVCaptureDevice.RequestAccessForMediaType(Media, granted => answer.TrySetResult(granted ? PermissionStatus.Granted : PermissionStatus.Denied));
         return answer.Task;
-    }
-}
-
-/// <summary>
-/// The location's permission while the application is in use: CoreLocation's authorisation, read from a
-/// <c>CLLocationManager</c> made on the main thread, whose delegate hears every change, the user's answer among them.
-/// Without <c>NSLocationWhenInUseUsageDescription</c> the system does not ask, and the permission is denied.
-/// </summary>
-internal sealed class iOSLocationPermission : PermissionSource
-{
-    private readonly CLLocationManager _manager = new();
-    private readonly Handler _handler; // The manager keeps a weak reference.
-    private readonly bool _declared = NSBundle.MainBundle.ObjectForInfoDictionary("NSLocationWhenInUseUsageDescription") is not null;
-    private PermissionStatus _status;
-    private TaskCompletionSource<PermissionStatus>? _request;
-
-    internal iOSLocationPermission()
-    {
-        _status = Read();
-        _handler = new Handler(this);
-        _manager.Delegate = _handler;
-    }
-
-    /// <inheritdoc/>
-    public override PermissionStatus Query() => _status = Read();
-
-    private PermissionStatus Read() => _manager.AuthorizationStatus switch
-    {
-        CLAuthorizationStatus.NotDetermined => _declared ? PermissionStatus.NotDetermined : PermissionStatus.Denied,
-        CLAuthorizationStatus.Restricted => PermissionStatus.Restricted,
-        CLAuthorizationStatus.AuthorizedAlways or CLAuthorizationStatus.AuthorizedWhenInUse => PermissionStatus.Granted,
-        _ => PermissionStatus.Denied,
-    };
-
-    /// <inheritdoc/>
-    public override Task<PermissionStatus> RequestAsync()
-    {
-        PermissionStatus status = Query();
-        if (status != PermissionStatus.NotDetermined)
-            return Task.FromResult(status);
-        if (_request is { } open)
-            return open.Task;
-        _request = new TaskCompletionSource<PermissionStatus>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _manager.RequestWhenInUseAuthorization();
-        return _request.Task;
-    }
-
-    /// <summary>The manager's status changed, or the manager has just been made; on the main thread.</summary>
-    private void OnChanged()
-    {
-        PermissionStatus before = _status;
-        PermissionStatus status = Read();
-        _status = status;
-        if (status != PermissionStatus.NotDetermined && _request is { } request)
-        {
-            _request = null;
-            request.TrySetResult(status);
-        }
-
-        if (status != before)
-            NotifyChanged();
-    }
-
-    private sealed class Handler(iOSLocationPermission owner) : CLLocationManagerDelegate
-    {
-        public override void DidChangeAuthorization(CLLocationManager manager) => owner.OnChanged();
     }
 }
 
