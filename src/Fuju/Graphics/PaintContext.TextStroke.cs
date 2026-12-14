@@ -55,8 +55,13 @@ public sealed partial class PaintContext
         if (_glyphOutlines is not { } path)
             return;
         Color color = stroke.Color;
-        if (path.Commands.Length > 0)
-            StrokePath(path, default, 1, opacity >= 1 ? color : color.WithAlpha(color.A * opacity), stroke.Width, stroke.Join, StrokeCap.Butt);
+        if (opacity < 1)
+            color = color.WithAlpha(color.A * opacity);
+        // A blurred stroke is the brush's soft silhouette of the stroke, with nothing sharp over it.
+        if (path.Commands.Length > 0 && stroke.Blur > 0)
+            DrawPath(path, default, 1, PaintBrush.Solid(color).Stroked(stroke.Width, stroke.Join).Blurred(stroke.Blur));
+        else if (path.Commands.Length > 0)
+            StrokePath(path, default, 1, color, stroke.Width, stroke.Join, StrokeCap.Butt);
         path.Clear();
     }
 }

@@ -42,6 +42,17 @@ public sealed class TextStrokeTests
     }
 
     [TestMethod]
+    public void ABlurredStrokeIsItsSoftSilhouetteAndNothingSharp()
+    {
+        // The halo of width 4 is the band x 6 to 10, blurred with a sigma of 2: about 56 % red at x 6, 10 % at x 3.
+        using var ui = Harness.Open(() => Column(Letter(new TextStroke(Red, 4).Blurred(2))).Padding(8), Size, Size);
+        Color edge = Pixel(ui, 6, 16), beyond = Pixel(ui, 3, 16);
+        Assert.IsTrue(edge.R is > 0.4f and < 0.7f && edge.G == 0, $"the stroke's edge, softened: {edge}");
+        Assert.IsTrue(beyond.R is > 0.04f and < 0.2f, $"the blur reaches beyond the stroke: {beyond}");
+        AssertPixel(ui, 13, 16, Green, "the fill, sharp over it");
+    }
+
+    [TestMethod]
     public void SelectedTextKeepsItsStrokeOverTheHighlight()
     {
         // The selection paints its highlight over the text and the glyphs again in the selected-text colour.
@@ -95,7 +106,7 @@ public sealed class TextStrokeTests
     {
         GlyphsNode node = null!;
         using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true }, () => Column(node = new GlyphsNode()));
-        StringAssert.Contains(ui.Window.RecordingSink!.Describe(node), "stroke=rgba(1,1,1,1),2,over,miter", "the token's colour, the rest as given");
+        StringAssert.Contains(ui.Window.RecordingSink!.Describe(node), "stroke=rgba(1,1,1,1),2,over,miter,blur=1", "the token's colour, the rest as given");
     }
 
     /// <summary>A node that draws one glyph of its own, stroked in the selected-text colour.</summary>
@@ -106,7 +117,7 @@ public sealed class TextStrokeTests
         protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding) => new(20, 20);
 
         protected override void PaintContent(PaintContext context) =>
-            context.DrawGlyphs(_glyphs, new Point(0, 16), 20, Green, new TextStroke(ThemeColors.SelectionForeground, 2, overFill: true, StrokeJoin.Miter));
+            context.DrawGlyphs(_glyphs, new Point(0, 16), 20, Green, new TextStroke(ThemeColors.SelectionForeground, 2, overFill: true, StrokeJoin.Miter).Blurred(1));
     }
 
     [TestMethod]
@@ -123,11 +134,16 @@ public sealed class TextStrokeTests
 
     private static void AssertPixel(Harness ui, int x, int y, Color expected, string what)
     {
+        Color actual = Pixel(ui, x, y);
+        Assert.AreEqual(expected, actual, $"{what} at ({x}, {y}): {actual.R},{actual.G},{actual.B}");
+    }
+
+    private static Color Pixel(Harness ui, int x, int y)
+    {
         // The window's own renderer, which holds the glyph atlas.
         byte[] pixels = new byte[Size * Size * 4];
         ui.Renderer.RenderToPixels(ui.Scene, new PixelSize(Size, Size), Color.Black, pixels);
         int i = (y * Size + x) * 4;
-        var actual = Color.Rgb(pixels[i], pixels[i + 1], pixels[i + 2]);
-        Assert.AreEqual(expected, actual, $"{what} at ({x}, {y}): {actual.R},{actual.G},{actual.B}");
+        return Color.Rgb(pixels[i], pixels[i + 1], pixels[i + 2]);
     }
 }

@@ -666,6 +666,8 @@ public sealed class RecordingPaintSink : IPaintSink
                           .Append(',').Append(Fmt(cmd.Stroke.Width))
                           .Append(cmd.Stroke.OverFill ? ",over" : ",under")
                           .Append(cmd.Stroke.Join switch { StrokeJoin.Miter => ",miter", StrokeJoin.Round => ",round", _ => ",bevel" });
+                        if (cmd.Stroke.Blur > 0)
+                            sb.Append(",blur=").Append(Fmt(cmd.Stroke.Blur));
                     }
 
                     break;

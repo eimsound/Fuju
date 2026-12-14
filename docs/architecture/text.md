@@ -328,7 +328,7 @@ stroke is paint, as a colour is.
 | A face by style name | none (`font-weight`, `font-style`, `font-stretch` only) | the family's fonts' face names (`IDWriteFont::GetFaceNames`) and subfamily names (`GetInformationalStrings`) | `kCTFontStyleNameAttribute` | `FontDescriptor.StyleName`, with the weight, slant and width its words give (`FontDescriptor.FromStyleName`) |
 | Whether a family exists | none (a missing family falls through the list) | `IDWriteFontCollection::FindFamilyName` | a descriptor with the family mandatory | `ITextSystem.HasFamily`, `FontResolution.TryResolveFont` |
 | Glyph outlines | none (canvas and SVG draw text, they do not give its path) | `IDWriteFontFace::GetGlyphRunOutline` | `CTFontCreatePathForGlyph` | `ITextSystem.AppendGlyphOutline` into a `PathBuilder`; `TextLayout.AppendOutline` |
-| Stroke | `-webkit-text-stroke`, `paint-order` | a geometry stroked by Direct2D | `kCTStrokeWidthAttributeName` (negative to fill too, always over) | `TextStroke` on a text node or span: colour, width, over or under the fill, join |
+| Stroke | `-webkit-text-stroke`, `paint-order` | a geometry stroked by Direct2D | `kCTStrokeWidthAttributeName` (negative to fill too, always over) | `TextStroke` on a text node or span: colour, width, over or under the fill, join, blur |
 
 The conclusions:
 
@@ -378,8 +378,10 @@ The conclusions:
   uniform tracking is letter spacing (a Lottie tracking of `tr` is `tr / 1000` em); a tracking per character is a
   per-glyph offset in the consumer's own transform.
 - **A stroke is paint, of a node or a span.** `TextStroke` is a colour (or a theme token), a width in logical pixels
-  centred on the outline, whether it is drawn over the fill, and a join (round by default, so that glyph corners do not
-  spike). It never lays out again, and it is not inherited: like a span's decorations it belongs to the text it is set
+  centred on the outline, whether it is drawn over the fill, a join (round by default, so that glyph corners do not
+  spike) and a blur (`TextStroke.Blurred`): a blurred stroke is drawn with a blurred brush (`PaintBrush.Blurred`), the
+  stroke's Gaussian silhouette and nothing sharp, and a sink gets the blur with the run, to draw as CSS's
+  `text-shadow` with no offset. It never lays out again, and it is not inherited: like a span's decorations it belongs to the text it is set
   on, and a container's would reach every control's label. A span's own replaces the node's (`TextSpan.Stroke`).
 - **Pay for use.** Text without a stroke runs none of it: `PaintContext.DrawGlyphs` strokes only a run whose stroke is
   visible, through `StrokeGlyphs` (`PaintContext.TextStroke.cs`), which builds the run's outlines into one reused
@@ -428,8 +430,8 @@ Per system:
 
 Tests: `AppFontChecks.StyleNamesNameFaces` (a face found only by its name, a named instance's axes, the words' weight,
 a missing family reported and an installed one found) and `GlyphOutlinesAreTheFacesInLogicalPixels`, on every system;
-`tests/Fuju.Tests/Typography/TextStrokeTests.cs` (the stroke's place under or over the fill in pixels, what a sink
-gets, a span's own, repainting stroked text allocating nothing, a layout's outline); the guide's `MapLabels` and
+`tests/Fuju.Tests/Typography/TextStrokeTests.cs` (the stroke's place under or over the fill in pixels, a blurred stroke's
+soft silhouette, what a sink gets, a span's own, repainting stroked text allocating nothing, a layout's outline); the guide's `MapLabels` and
 `ShapedTitle`.
 
 ## Rich text and links

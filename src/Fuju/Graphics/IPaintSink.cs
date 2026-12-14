@@ -279,7 +279,9 @@ public readonly ref struct PaintGlyphRun
     /// The stroke along the glyphs' outlines, its colour resolved, drawn over or under their fill as it says; the default
     /// (no width) for none. Its colour is at <see cref="Opacity"/> as the fill's is. A sink that draws
     /// <see cref="Text"/> as text itself strokes it too (CSS's <c>-webkit-text-stroke</c> and <c>paint-order</c>). The
-    /// run is passed when the text colour is transparent and the stroke is not: outlined text.
+    /// run is passed when the text colour is transparent and the stroke is not: outlined text. A blurred stroke
+    /// (<see cref="TextStroke.Blur"/>) is drawn as the stroke's Gaussian-blurred silhouette only, as
+    /// <see cref="PaintBrush.Blurred"/> is (CSS's <c>text-shadow</c> with no offset).
     /// </summary>
     public TextStroke Stroke { get; }
 }

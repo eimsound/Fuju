@@ -29,7 +29,7 @@ features and axes add up per tag down the tree. A control that shows numbers whi
 count, a time, a value, an axis's labels) sets `.FontFeatures(FontFeatures.TabularFigures)` on those texts, as the
 Fluent controls do; code takes `FontFeatures.NoLigatures` where ligatures would hide the characters typed, and a
 family list ending in `"monospace"`. A text node's `.TextStroke(new TextStroke(color, width))` strokes its glyphs'
-outlines under the fill (a halo over a map or a photograph) or over it (`overFill: true`); it is paint only and not
+outlines under the fill (a halo over a map or a photograph) or over it (`overFill: true`), sharp or blurred (`.Blurred(sigma)`, a soft halo); it is paint only and not
 inherited, and a span's `.Stroke(...)` replaces it. Text as a shape comes from `TextLayout.AppendOutline` or, glyph by
 glyph, `ITextSystem.AppendGlyphOutline`; a font named by family and style ("Roboto", "Bold Italic") from
 `FontDescriptor.FromStyleName`, with `TryResolveFont` saying whether the family was there.

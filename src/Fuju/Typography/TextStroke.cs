@@ -22,6 +22,10 @@ namespace Fuju.Typography;
 /// Glyphs without an outline (colour glyphs such as emoji) keep their fill and have no stroke. The default value
 /// (no width) draws nothing.
 /// </para>
+/// <para>
+/// A blurred stroke (<see cref="Blurred"/>) is drawn as a soft copy of itself and nothing sharp, as a map label's halo
+/// blur is: under the fill, a glow that fades into what is behind the text.
+/// </para>
 /// </remarks>
 public readonly struct TextStroke : IEquatable<TextStroke>
 {
@@ -49,7 +53,7 @@ public readonly struct TextStroke : IEquatable<TextStroke>
     {
     }
 
-    private TextStroke(ColorValue color, float width, bool overFill, StrokeJoin join)
+    private TextStroke(ColorValue color, float width, bool overFill, StrokeJoin join, float blur = 0)
     {
         if (!(width >= 0) || !float.IsFinite(width))
             throw new ArgumentOutOfRangeException(nameof(width), width, "A stroke's width must be zero or more, and finite.");
@@ -57,6 +61,7 @@ public readonly struct TextStroke : IEquatable<TextStroke>
         Width = width;
         OverFill = overFill;
         Join = join;
+        Blur = blur;
     }
 
     /// <summary>The colour, or transparent when the stroke uses a theme colour (<see cref="ColorToken"/>).</summary>
@@ -74,21 +79,38 @@ public readonly struct TextStroke : IEquatable<TextStroke>
     /// <summary>How the stroke turns at the outline's corners.</summary>
     public StrokeJoin Join { get; }
 
+    /// <summary>The standard deviation of the stroke's Gaussian blur, in logical pixels; zero for a sharp stroke.</summary>
+    public float Blur { get; }
+
+    /// <summary>
+    /// This stroke blurred by a Gaussian (<see cref="PaintBrush.Blurred"/>): a soft copy of itself at the same place, with
+    /// nothing sharp over it. The blur reaches about three times <paramref name="sigma"/> beyond the stroke; the peak of a
+    /// stroke thinner than the blur is lower than its colour's alpha.
+    /// </summary>
+    /// <param name="sigma">The standard deviation, in logical pixels; zero is a sharp stroke.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="sigma"/> is negative or not finite.</exception>
+    public TextStroke Blurred(float sigma)
+    {
+        if (!float.IsFinite(sigma) || sigma < 0)
+            throw new ArgumentOutOfRangeException(nameof(sigma), sigma, "A blur's sigma must be finite and not negative.");
+        return new TextStroke(_color, Width, OverFill, Join, sigma);
+    }
+
     /// <summary>Whether the stroke draws anything: it has a width (its colour may still be transparent).</summary>
     public bool IsVisible => Width > 0;
 
     /// <summary>The stroke with its colour resolved against a theme.</summary>
-    internal TextStroke ResolvedIn(Theme theme) => _color.Token == 0 ? this : new TextStroke(ColorValue.Of(_color.Resolve(theme)), Width, OverFill, Join);
+    internal TextStroke ResolvedIn(Theme theme) => _color.Token == 0 ? this : new TextStroke(ColorValue.Of(_color.Resolve(theme)), Width, OverFill, Join, Blur);
 
     /// <inheritdoc/>
     public bool Equals(TextStroke other) =>
-        _color.Equals(other._color) && Width.Equals(other.Width) && OverFill == other.OverFill && Join == other.Join;
+        _color.Equals(other._color) && Width.Equals(other.Width) && OverFill == other.OverFill && Join == other.Join && Blur.Equals(other.Blur);
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is TextStroke other && Equals(other);
 
     /// <inheritdoc/>
-    public override int GetHashCode() => HashCode.Combine(_color, Width, OverFill, (int)Join);
+    public override int GetHashCode() => HashCode.Combine(_color, Width, OverFill, (int)Join, Blur);
 
     /// <summary>Whether two strokes are the same.</summary>
     public static bool operator ==(TextStroke left, TextStroke right) => left.Equals(right);

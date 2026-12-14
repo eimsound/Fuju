@@ -13,6 +13,8 @@ public sealed class MapLabels : Component
         Column(
             // A halo: a white stroke under the fill keeps the name legible over the map.
             Text("Harbour Street").FontWeight(600).TextStroke(new TextStroke(Color.White, 3)),
+            // A soft halo: the same stroke blurred, as a map style's halo blur is.
+            Text("Old Town").FontWeight(600).TextStroke(new TextStroke(Color.White, 3).Blurred(1.5f)),
             // Outlined: a stroke over a fill that is not there.
             Text("SALE").FontSize(40).Color(Color.Transparent).TextStroke(new TextStroke(Color.Rgb(200, 30, 30), 2, overFill: true)),
             // One word of a line.

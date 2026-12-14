@@ -227,6 +227,8 @@ public sealed class MapLabels : Component
         Column(
             // A halo: a white stroke under the fill keeps the name legible over the map.
             Text("Harbour Street").FontWeight(600).TextStroke(new TextStroke(Color.White, 3)),
+            // A soft halo: the same stroke blurred, as a map style's halo blur is.
+            Text("Old Town").FontWeight(600).TextStroke(new TextStroke(Color.White, 3).Blurred(1.5f)),
             // Outlined: a stroke over a fill that is not there.
             Text("SALE").FontSize(40).Color(Color.Transparent).TextStroke(new TextStroke(Color.Rgb(200, 30, 30), 2, overFill: true)),
             // One word of a line.
@@ -239,7 +241,8 @@ public sealed class MapLabels : Component
 - `.TextStroke(...)` on a text node takes a `TextStroke`: a colour (or a theme token), a width in logical pixels, and
   whether it is drawn over the fill. A span's `.Stroke(...)` replaces the node's in the span; `default` there draws
   none. The stroke is centred on the outline, so under the fill only its outer half shows, as a vector editor's halo
-  does; corners are round unless the stroke says otherwise.
+  does; corners are round unless the stroke says otherwise. `.Blurred(sigma)` softens it: the stroke is drawn as its
+  Gaussian-blurred silhouette, sigma in logical pixels, with nothing sharp left over, as a map style's halo blur is.
 - It is paint only: changing it repaints and never lays the text out again, and the layout leaves no room for it, so a
   wide stroke reaches beyond the node as a glyph's overhang can. It is not inherited: a container's stroke would
   reach every label of every control inside it.
