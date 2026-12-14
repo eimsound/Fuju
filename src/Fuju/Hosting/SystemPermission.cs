@@ -66,10 +66,11 @@ public abstract class PermissionSource
 
 /// <summary>
 /// A permission the user gives the application to reach something of theirs through the system: a camera, a
-/// microphone, the location, notifications. Those four are <see cref="Camera"/>, <see cref="Microphone"/>,
-/// <see cref="Location"/> and <see cref="Notifications"/>, which every system answers for; a component creates one
-/// for any other kind, with its own <see cref="PermissionSource"/>, and keeps it for the application's run. Code
-/// reads <see cref="Status"/> (tracked) before it uses what the permission covers.
+/// microphone, the location, a sensor. The feature that uses the thing (a component, or the application) creates one
+/// per kind, with its own <see cref="PermissionSource"/> for the systems whose frameworks ask, and keeps it for the
+/// application's run; Fuju provides the model and the channels only the framework has. Code reads
+/// <see cref="Status"/> (tracked) before it uses what the permission covers. <see cref="Notifications"/> is Fuju's
+/// own, for its <see cref="SystemNotification"/>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -77,9 +78,8 @@ public abstract class PermissionSource
 /// (<see cref="IPlatformPermissions"/>): Android for the names in <see cref="AndroidPermissions"/>, the web's
 /// Permissions API for <see cref="WebPermission"/> (the status only: a browser asks when its API is used), Windows'
 /// privacy settings for <see cref="WindowsCapability"/>, and a test platform for every permission by its
-/// <see cref="Name"/>. Otherwise the component's <see cref="Source"/> answers, and for the kinds Fuju knows
-/// (<see cref="Camera"/>, <see cref="Microphone"/>, <see cref="Location"/>, <see cref="Notifications"/>) the platform's
-/// own code for the system's framework (<see cref="IPlatformPermissionSources"/>). With none of them, the system asks
+/// <see cref="Name"/>. Otherwise the component's <see cref="Source"/> answers (for <see cref="Notifications"/>, the
+/// platform's own, <see cref="IPlatformNotifications.NotificationPermission"/>). With none of them, the system asks
 /// nothing for the permission, and it is <see cref="PermissionStatus.Granted"/>.
 /// </para>
 /// <para>
@@ -107,8 +107,8 @@ public sealed class SystemPermission : Observable
     private byte _status; // A PermissionStatus; tracked. A byte, as an enum given to Set would keep Enum's formatting (FUJU0204).
     private bool _started;
     private IPlatform? _platform; // The platform the status was last read from.
-    private readonly Func<IPlatform, PermissionSource?>? _kind; // Reads the platform's own source for the kind; null for a component's permission.
-    private PermissionSource? _system; // The platform's own source for the kind on _platform.
+    private readonly Func<IPlatform, PermissionSource?>? _kind; // Reads the platform's own source (notifications); null for a component's permission.
+    private PermissionSource? _system; // The platform's own source on _platform.
     private Action? _sourceChanged;
     private TaskCompletionSource<PermissionStatus>? _request; // The open request, on _platform.
 
@@ -131,72 +131,14 @@ public sealed class SystemPermission : Observable
         _kind = kind;
     }
 
-    private static SystemPermission? s_camera;
-    private static SystemPermission? s_microphone;
-    private static SystemPermission? s_location;
     private static SystemPermission? s_notifications;
-
-    /// <summary>
-    /// The permission to use a camera, answered by the system the application runs on: AVFoundation's authorisation on
-    /// macOS and iOS, the runtime permission <c>android.permission.CAMERA</c>, the privacy setting of Windows (which
-    /// asks a desktop application nothing), the camera portal in a Flatpak sandbox on Linux (outside one the desktop
-    /// asks nothing), and the browser's question for <c>getUserMedia</c>. Named <c>"camera"</c>.
-    /// </summary>
-    /// <remarks>
-    /// The application declares the use: <c>NSCameraUsageDescription</c> on macOS and iOS (a
-    /// <c>FujuUsageDescription</c> item; without it the permission is <see cref="PermissionStatus.Denied"/> and nothing
-    /// is asked) and <c>android.permission.CAMERA</c> in the Android manifest. The build adds the entitlement the
-    /// hardened runtime of macOS needs when the application gives the usage description.
-    /// </remarks>
-    public static SystemPermission Camera => s_camera ??= new("camera", static platform => (platform as IPlatformPermissionSources)?.Camera)
-    {
-        AndroidPermissions = ["android.permission.CAMERA"],
-        WebPermission = "camera",
-        WindowsCapability = "webcam",
-    };
-
-    /// <summary>
-    /// The permission to record sound, answered by the system the application runs on: AVFoundation's authorisation on
-    /// macOS and iOS, the runtime permission <c>android.permission.RECORD_AUDIO</c>, the privacy setting of Windows,
-    /// and the browser's question for <c>getUserMedia</c>. A Linux desktop asks nothing. Named <c>"microphone"</c>.
-    /// </summary>
-    /// <remarks>
-    /// The application declares the use: <c>NSMicrophoneUsageDescription</c> on macOS and iOS (a
-    /// <c>FujuUsageDescription</c> item; without it the permission is <see cref="PermissionStatus.Denied"/> and nothing
-    /// is asked) and <c>android.permission.RECORD_AUDIO</c> in the Android manifest.
-    /// </remarks>
-    public static SystemPermission Microphone => s_microphone ??= new("microphone", static platform => (platform as IPlatformPermissionSources)?.Microphone)
-    {
-        AndroidPermissions = ["android.permission.RECORD_AUDIO"],
-        WebPermission = "microphone",
-        WindowsCapability = "microphone",
-    };
-
-    /// <summary>
-    /// The permission to read the device's location while the application is in use, answered by the system the
-    /// application runs on: CoreLocation's authorisation on macOS and iOS, the runtime permissions
-    /// <c>ACCESS_FINE_LOCATION</c> and <c>ACCESS_COARSE_LOCATION</c> on Android (granted when the user gives either),
-    /// the question Windows asks once for an application, the location portal in a Flatpak sandbox on Linux (outside
-    /// one the desktop asks nothing), and the browser's question for the Geolocation API. Named <c>"location"</c>.
-    /// </summary>
-    /// <remarks>
-    /// The application declares the use: <c>NSLocationWhenInUseUsageDescription</c> on iOS and
-    /// <c>NSLocationUsageDescription</c> on macOS (<c>FujuUsageDescription</c> items; without them the permission is
-    /// <see cref="PermissionStatus.Denied"/> and nothing is asked) and the two permissions in the Android manifest. The
-    /// location while the application is in the background is another permission on iOS and Android, which this is not.
-    /// </remarks>
-    public static SystemPermission Location => s_location ??= new("location", static platform => (platform as IPlatformPermissionSources)?.Location)
-    {
-        AndroidPermissions = ["android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION"],
-        WebPermission = "geolocation",
-    };
 
     /// <summary>
     /// The permission to show the user notifications (<see cref="SystemNotification"/>), answered by the system the
     /// application runs on: the notification centre's authorisation on macOS and iOS, the runtime permission
-    /// <c>android.permission.POST_NOTIFICATIONS</c> on Android (before Android 13, whether notifications are on), the notification setting of Windows for the
-    /// application (which asks nothing), and the browser's question for the Notifications API. A Linux desktop asks
-    /// nothing. Named <c>"notifications"</c>.
+    /// <c>android.permission.POST_NOTIFICATIONS</c> on Android (before Android 13, whether notifications are on), and
+    /// the notification setting of Windows for the application (which asks nothing). The web reads the browser's
+    /// status by name. A Linux desktop asks nothing. Named <c>"notifications"</c>.
     /// </summary>
     /// <remarks>
     /// <see cref="SystemNotification.Show"/> asks by itself where the user has not been asked; an application asks
@@ -204,7 +146,7 @@ public sealed class SystemPermission : Observable
     /// notification centre serves application bundles only: in a program run outside one the permission is
     /// <see cref="PermissionStatus.Denied"/>.
     /// </remarks>
-    public static SystemPermission Notifications => s_notifications ??= new("notifications", static platform => (platform as IPlatformPermissionSources)?.Notifications)
+    public static SystemPermission Notifications => s_notifications ??= new("notifications", static platform => (platform as IPlatformNotifications)?.NotificationPermission)
     {
         AndroidPermissions = ["android.permission.POST_NOTIFICATIONS"],
         WebPermission = "notifications",

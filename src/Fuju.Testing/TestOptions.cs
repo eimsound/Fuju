@@ -117,12 +117,10 @@ public sealed class TestOptions
     public Dictionary<string, string>? Settings { get; init; }
 
     /// <summary>
-    /// The platform's own sources for the permissions Fuju knows (<see cref="SystemPermission.Camera"/> and the
-    /// others), by name: <c>"camera"</c>, <c>"microphone"</c>, <c>"location"</c>, <c>"notifications"</c>. When set, the
-    /// platform is a system without a channel that answers by name, as macOS, iOS and Linux are: a component's
-    /// <see cref="SystemPermission.Source"/> answers, then the source given here for the kind, and with neither the
-    /// permission is granted. For a test of a source, or of what follows one; <see langword="null"/> by default: the
-    /// test platform answers for every permission by its name.
+    /// Whether the platform answers for every permission by its name (<see langword="true"/>, the default), so that a
+    /// component's source never reaches the system under test. <see langword="false"/> makes it a system without a
+    /// channel by name, as macOS, iOS and Linux are: a component's <see cref="SystemPermission.Source"/> answers, and a
+    /// permission without one is granted. For a test of a source, or of what follows one.
     /// </summary>
-    public Dictionary<string, PermissionSource>? PermissionSources { get; init; }
+    public bool AnswersPermissionsByName { get; init; } = true;
 }

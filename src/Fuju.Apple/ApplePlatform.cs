@@ -21,7 +21,7 @@ namespace Fuju.Apple;
 /// event loop and is rethrown, with its original stack trace, by <see cref="Run"/>.
 /// </para>
 /// </remarks>
-public sealed class ApplePlatform : IPlatform, IPlatformScrollBarWatch, IPlatformSettingsStore, IPlatformMenuBar, IPlatformTrayIcons, IPlatformNotifications, IPlatformUriLauncher, IPlatformStorageAccess, IPlatformOpenRequests, IPlatformPermissionSources, IDisposable
+public sealed class ApplePlatform : IPlatform, IPlatformScrollBarWatch, IPlatformSettingsStore, IPlatformMenuBar, IPlatformTrayIcons, IPlatformNotifications, IPlatformUriLauncher, IPlatformStorageAccess, IPlatformOpenRequests, IDisposable
 {
     private readonly ITextSystem? _givenTextSystem;
     private CoreTextSystem? _ownTextSystem;
@@ -280,24 +280,9 @@ public sealed class ApplePlatform : IPlatform, IPlatformScrollBarWatch, IPlatfor
     /// <inheritdoc/>
     void IPlatformScrollBarWatch.WatchScrollBars() => MacAppearance.WatchScrollBars();
 
-    private PermissionSource? _camera, _microphone, _location, _notificationPermission;
-
-    /// <inheritdoc/>
-    /// <remarks>AVFoundation's authorisation for video; see <see cref="MacOS.MacPermissions"/> for the usage description it needs.</remarks>
-    PermissionSource? IPlatformPermissionSources.Camera => _camera ??= new MacOS.MacCapturePermission(audio: false);
-
-    /// <inheritdoc/>
-    /// <remarks>AVFoundation's authorisation for audio.</remarks>
-    PermissionSource? IPlatformPermissionSources.Microphone => _microphone ??= new MacOS.MacCapturePermission(audio: true);
-
-    /// <inheritdoc/>
-    /// <remarks>CoreLocation's authorisation.</remarks>
-    PermissionSource? IPlatformPermissionSources.Location => _location ??= new AppleLocationPermission(
-        // macOS shows NSLocationUsageDescription; the key iOS reads is accepted too, as Xcode's templates write it.
-        MacOS.MacPermissions.Declares("NSLocationUsageDescription") || MacOS.MacPermissions.Declares("NSLocationWhenInUseUsageDescription"),
-        MacOS.MacPermissions.PrivacyPage("Privacy_LocationServices"));
+    private PermissionSource? _notificationPermission;
 
     /// <inheritdoc/>
     /// <remarks>The notification centre's authorisation; denied outside an application bundle.</remarks>
-    PermissionSource? IPlatformPermissionSources.Notifications => _notificationPermission ??= new MacOS.MacNotificationPermission();
+    PermissionSource? IPlatformNotifications.NotificationPermission => _notificationPermission ??= new MacOS.MacNotificationPermission();
 }

@@ -303,7 +303,6 @@ public sealed partial class Counter : Component
     [State] public partial string? Name { get; set; }
     [State] public partial bool Bold { get; set; }
     [State] public partial bool Agree { get; set; }
-    [State] public partial string Asked { get; set; } = "";
 
     // Written as the page is unloaded (pagehide raises App.Ending, which tears the window down), read after a reload.
     private static readonly Setting<string> s_ended = AppSettings.String("ended");
@@ -326,8 +325,6 @@ public sealed partial class Counter : Component
                 .TestId("baskets").Height(110),
             CalendarView(new DateOnly(2025, 3, 15)).TestId("calendar"),
             CalendarDatePicker(new DateOnly(2025, 3, 15)).AccessibleName("Date").TestId("date"),
-            Button("Notify", async () => Asked = "Notifications " + await SystemPermission.Notifications.RequestAsync()).TestId("notify"),
-            Text(() => Asked).TestId("asked"),
             Text(() => "Ended " + (s_ended.Value is { Length: > 0 } ended ? ended : "no")).TestId("ended")
         ).Gap(8).Width(300)).Padding(16).Gap(16);
 }
@@ -387,7 +384,6 @@ with socketserver.TCPServer(("127.0.0.1", 0), handler) as httpd:
             browser = p.chromium.launch(executable_path=chrome_bin, headless=True,
                 args=["--enable-unsafe-swiftshader", "--use-gl=angle", "--no-sandbox", "--force-renderer-accessibility"])
             page = browser.new_page(viewport={"width": 800, "height": 600})
-            page.context.grant_permissions(["notifications"], origin=f"http://127.0.0.1:{port}")
             errors = []
             page.on("pageerror", lambda err: errors.append(str(err)))
             page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
@@ -512,13 +508,8 @@ with socketserver.TCPServer(("127.0.0.1", 0), handler) as httpd:
             page.keyboard.press("Escape")
             wait(lambda: page.evaluate("() => !document.querySelector('.fuju-a11y [data-testid=date]').hasAttribute('aria-controls')"), "aria-controls to go with the popup")
 
-            # A permission asked for through the browser's API answers through Fuju's callback.
-            mirror_text = lambda test_id: page.evaluate("() => { const e = document.querySelector('.fuju-a11y [data-testid=" + test_id + "]'); return e ? e.textContent : null; }")
-            tab_to("notify")
-            page.keyboard.press("Enter")
-            wait(lambda: mirror_text("asked") == "Notifications Granted", "the notification permission's answer")
-
             # Unloading the page ends the application: what App.Ending's handlers write is there after a reload.
+            mirror_text = lambda test_id: page.evaluate("() => { const e = document.querySelector('.fuju-a11y [data-testid=" + test_id + "]'); return e ? e.textContent : null; }")
             assert mirror_text("ended") == "Ended no", f"ended before unloading: {mirror_text('ended')}"
             page.reload(wait_until="domcontentloaded", timeout=60000)
             wait(lambda: mirror_text("ended") == "Ended yes", "the setting written as the page was unloaded")
@@ -526,7 +517,7 @@ with socketserver.TCPServer(("127.0.0.1", 0), handler) as httpd:
             unlabelled = [n for n in ax_nodes() if text(n, "role") in ("textbox", "searchbox", "combobox", "spinbutton") and not text(n, "name")]
             assert not unlabelled, f"unlabelled text fields: {unlabelled}"
             assert not errors, f"page errors: {errors}"
-            print("focus, typing, composition, toggle, check box, list boxes, calendar grid, aria-controls, announcement, permission request and unload checked")
+            print("focus, typing, composition, toggle, check box, list boxes, calendar grid, aria-controls, announcement and unload checked")
             browser.close()
     finally:
         httpd.shutdown()

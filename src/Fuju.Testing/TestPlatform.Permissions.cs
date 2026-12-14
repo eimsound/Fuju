@@ -7,15 +7,14 @@ namespace Fuju.Testing;
 /// by its <see cref="SystemPermission.Name"/>, so a component's source never reaches the system under test.
 /// </summary>
 /// <remarks>
-/// With <see cref="TestOptions.PermissionSources"/> the platform does not answer, and the sources do: a component's
-/// own, then the one the options give for the kind. Otherwise:
-/// a permission starts <see cref="PermissionStatus.NotDetermined"/>. <see cref="SetPermission"/> changes what the
+/// With <see cref="TestOptions.AnswersPermissionsByName"/> off the platform answers for none, and components' sources
+/// do. Otherwise a permission starts <see cref="PermissionStatus.NotDetermined"/>. <see cref="SetPermission"/> changes what the
 /// system has, as the user would in the system's settings. A request for a permission that is granted or restricted
 /// answers at once without asking, as the systems do; any other request asks the user: it is answered with what
 /// <see cref="AnswerPermissionRequests"/> set for the permission, or, without that, it waits until the test answers
 /// it (<see cref="AnswerPermissionRequest"/>), from any thread.
 /// </remarks>
-public sealed partial class TestPlatform : IPlatformPermissions, IPlatformPermissionSources
+public sealed partial class TestPlatform : IPlatformPermissions
 {
     private readonly Lock _permissionLock = new();
     private readonly Dictionary<string, PermissionStatus> _permissions = [];
@@ -111,32 +110,17 @@ public sealed partial class TestPlatform : IPlatformPermissions, IPlatformPermis
         held.SetResult(answer);
     }
 
-    /// <summary>Whether the platform answers by name: not while the test gives sources (<see cref="TestOptions.PermissionSources"/>).</summary>
-    private bool AnswersPermissions => _options.PermissionSources is null;
-
-    /// <inheritdoc/>
-    PermissionSource? IPlatformPermissionSources.Camera => _options.PermissionSources?.GetValueOrDefault("camera");
-
-    /// <inheritdoc/>
-    PermissionSource? IPlatformPermissionSources.Microphone => _options.PermissionSources?.GetValueOrDefault("microphone");
-
-    /// <inheritdoc/>
-    PermissionSource? IPlatformPermissionSources.Location => _options.PermissionSources?.GetValueOrDefault("location");
-
-    /// <inheritdoc/>
-    PermissionSource? IPlatformPermissionSources.Notifications => _options.PermissionSources?.GetValueOrDefault("notifications");
-
     /// <inheritdoc/>
     bool IPlatformPermissions.TryQuery(SystemPermission permission, out PermissionStatus status)
     {
         status = GetPermission(permission.Name);
-        return AnswersPermissions;
+        return _options.AnswersPermissionsByName;
     }
 
     /// <inheritdoc/>
     Task<PermissionStatus>? IPlatformPermissions.RequestAsync(SystemPermission permission, IPlatformWindow? window)
     {
-        if (!AnswersPermissions)
+        if (!_options.AnswersPermissionsByName)
             return null;
         string name = permission.Name;
         lock (_permissionLock)
@@ -167,7 +151,7 @@ public sealed partial class TestPlatform : IPlatformPermissions, IPlatformPermis
     }
 
     /// <inheritdoc/>
-    bool IPlatformPermissions.CanOpenSettings(SystemPermission permission) => AnswersPermissions;
+    bool IPlatformPermissions.CanOpenSettings(SystemPermission permission) => _options.AnswersPermissionsByName;
 
     /// <inheritdoc/>
     Task<bool> IPlatformPermissions.OpenSettingsAsync(SystemPermission permission)

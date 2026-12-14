@@ -36,6 +36,15 @@ public interface IPlatformNotifications
     /// <param name="body">Its text below the title; <see langword="null"/> for none.</param>
     /// <param name="events">Receives the user's activation, on the UI thread.</param>
     IPlatformNotification? ShowNotification(string title, string? body, INotificationEvents events);
+
+    /// <summary>
+    /// The platform's code for the permission to show notifications (<see cref="SystemPermission.Notifications"/>),
+    /// where the system's notification framework asks for it and has no channel by name
+    /// (<see cref="IPlatformPermissions"/>): the notification centre on macOS and iOS, the notifier's setting on
+    /// Windows. <see langword="null"/>, the default, where the system asks nothing: the permission is then granted.
+    /// Read once, on the UI thread, the first time the permission's status is read.
+    /// </summary>
+    PermissionSource? NotificationPermission => null;
 }
 
 /// <summary>A notification shown by <see cref="IPlatformNotifications.ShowNotification"/>.</summary>

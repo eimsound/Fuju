@@ -111,9 +111,6 @@ internal sealed unsafe class PortalStandIn : IDisposable
     /// <summary>The request paths closed with <c>Request.Close</c>.</summary>
     public ConcurrentQueue<string> Closed { get; } = new();
 
-    /// <summary>The camera and location calls received (<c>AccessCamera</c>, <c>CreateSession</c>, <c>Start</c>), in order.</summary>
-    public ConcurrentQueue<string> AccessCalls { get; } = new();
-
     /// <summary>The sessions closed with <c>Session.Close</c>.</summary>
     public ConcurrentQueue<string> ClosedSessions { get; } = new();
 
@@ -168,30 +165,6 @@ internal sealed unsafe class PortalStandIn : IDisposable
             case ("org.freedesktop.portal.OpenURI", "OpenURI") when HasOpenUri:
                 OpenUri(bus, call);
                 return;
-            case ("org.freedesktop.portal.Camera", "AccessCamera"):
-            {
-                DBusReader reader = call.Reader();
-                AccessCalls.Enqueue("AccessCamera");
-                AnswerRequest(bus, call, Options(ref reader));
-                return;
-            }
-            case ("org.freedesktop.portal.Location", "CreateSession"):
-            {
-                DBusReader reader = call.Reader();
-                AccessCalls.Enqueue("CreateSession");
-                DBusWriter body = bus.Body();
-                body.String(Session(call.Sender!, (string)Options(ref reader)["session_handle_token"]));
-                bus.Reply(call, "o");
-                return;
-            }
-            case ("org.freedesktop.portal.Location", "Start"):
-            {
-                DBusReader reader = call.Reader();
-                AccessCalls.Enqueue("Start " + reader.String());
-                reader.String();
-                AnswerRequest(bus, call, Options(ref reader));
-                return;
-            }
             case ("org.freedesktop.portal.Inhibit", "CreateMonitor"):
             {
                 DBusReader reader = call.Reader();
@@ -225,21 +198,6 @@ internal sealed unsafe class PortalStandIn : IDisposable
                 bus.ReplyError(call, "org.freedesktop.DBus.Error.UnknownMethod", "No such method " + call.Member);
                 return;
         }
-    }
-
-    // A request answered at once with Response, or with an error.
-    private void AnswerRequest(DBusConnection bus, DBusMessage call, Dictionary<string, object> options)
-    {
-        if (Answer == ChooserAnswer.Error)
-        {
-            bus.ReplyError(call, "org.freedesktop.portal.Error.NotAllowed", "Not allowed");
-            return;
-        }
-        string handle = Predicted(call.Sender!, (string)options["handle_token"]);
-        EmitResponse(bus, handle, Response, []);
-        DBusWriter body = bus.Body();
-        body.String(handle);
-        bus.Reply(call, "o");
     }
 
     private void Choose(DBusConnection bus, DBusMessage call)

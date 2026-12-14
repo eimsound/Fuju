@@ -54,19 +54,9 @@ public sealed partial class SignatureTests
     }
 
     [TestMethod]
-    public void PermissionSelectorsMatchTheHeaders()
+    public void QuitReasonSelectorsMatchTheHeaders()
     {
         List<string> f = [];
-        LibSystem.LoadFramework(MacPermissions.AVFoundation);
-        LibSystem.LoadFramework(AppleLocationPermission.CoreLocation);
-        nint device = ObjC.Class("AVCaptureDevice"u8);
-        nint manager = ObjC.Class("CLLocationManager"u8);
-        Check(f, "NSBundle", ObjC.Class("NSBundle"u8), "objectForInfoDictionaryKey:", "@@:@");
-        Check(f, "AVCaptureDevice", device, "authorizationStatusForMediaType:", "q@:@", classMethod: true);
-        Check(f, "AVCaptureDevice", device, "requestAccessForMediaType:completionHandler:", "v@:@@?", classMethod: true);
-        Check(f, "CLLocationManager", manager, "authorizationStatus", "i@:");
-        Check(f, "CLLocationManager", manager, "requestWhenInUseAuthorization", "v@:");
-        Check(f, "CLLocationManager", manager, "setDelegate:", "v@:@");
         // The quit event's reason, read when the system asks the application to quit.
         Check(f, "NSAppleEventManager", ObjC.Class("NSAppleEventManager"u8), "sharedAppleEventManager", "@@:", classMethod: true);
         Check(f, "NSAppleEventManager", ObjC.Class("NSAppleEventManager"u8), "currentAppleEvent", "@@:");

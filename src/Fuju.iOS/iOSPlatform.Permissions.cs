@@ -1,6 +1,5 @@
 extern alias ios;
 
-using Fuju.Apple;
 using Fuju.Platform;
 using ios::Foundation;
 using ios::UIKit;
@@ -8,33 +7,15 @@ using ios::UIKit;
 namespace Fuju.iOS;
 
 // The application's page of the Settings app, where iOS lists each permission the application has asked for. iOS has
-// no channel that works by name: each framework asks for its own. The platform's sources answer for the kinds Fuju
-// knows (AVFoundation, CoreLocation, UserNotifications); a component's PermissionSource for any other.
-public sealed partial class iOSPlatform : IPlatformPermissions, IPlatformPermissionSources
+// no channel that works by name: each framework asks for its own, which a component's PermissionSource does. The
+// permission to show notifications is the platform's own, since notifications are.
+public sealed partial class iOSPlatform : IPlatformPermissions
 {
-    private PermissionSource? _cameraPermission;
-    private PermissionSource? _microphonePermission;
-    private PermissionSource? _locationPermission;
     private PermissionSource? _notificationPermission;
 
     /// <inheritdoc/>
-    PermissionSource? IPlatformPermissionSources.Camera => _cameraPermission ??= new iOSCapturePermission(audio: false);
-
-    /// <inheritdoc/>
-    PermissionSource? IPlatformPermissionSources.Microphone => _microphonePermission ??= new iOSCapturePermission(audio: true);
-
-    /// <inheritdoc/>
-    /// <remarks>
-    /// CoreLocation's authorisation while the application is in use, through the Objective-C runtime and not the
-    /// bindings: a class of the bindings' that the system calls back is kept in every application, and with it the
-    /// framework, whether or not the application reads the location (see <see cref="AppleLocationPermission"/>).
-    /// Without <c>NSLocationWhenInUseUsageDescription</c> the system does not ask, and the permission is denied.
-    /// </remarks>
-    PermissionSource? IPlatformPermissionSources.Location => _locationPermission ??= new AppleLocationPermission(
-        NSBundle.MainBundle.ObjectForInfoDictionary("NSLocationWhenInUseUsageDescription") is not null, settings: null);
-
-    /// <inheritdoc/>
-    PermissionSource? IPlatformPermissionSources.Notifications => _notificationPermission ??= new iOSNotificationPermission();
+    /// <remarks>The notification centre's authorisation (alerts and sounds), the one a notification asks for.</remarks>
+    PermissionSource? IPlatformNotifications.NotificationPermission => _notificationPermission ??= new iOSNotificationPermission();
 
     private Action? _termination;
 
@@ -54,7 +35,7 @@ public sealed partial class iOSPlatform : IPlatformPermissions, IPlatformPermiss
     }
 
     /// <inheritdoc/>
-    /// <remarks>Always <see langword="false"/>: a source answers.</remarks>
+    /// <remarks>Always <see langword="false"/>: the component's <see cref="SystemPermission.Source"/> answers.</remarks>
     bool IPlatformPermissions.TryQuery(SystemPermission permission, out PermissionStatus status)
     {
         status = PermissionStatus.NotDetermined;
@@ -62,7 +43,7 @@ public sealed partial class iOSPlatform : IPlatformPermissions, IPlatformPermiss
     }
 
     /// <inheritdoc/>
-    /// <remarks>Always <see langword="null"/>: a source asks.</remarks>
+    /// <remarks>Always <see langword="null"/>: the component's <see cref="SystemPermission.Source"/> asks.</remarks>
     Task<PermissionStatus>? IPlatformPermissions.RequestAsync(SystemPermission permission, IPlatformWindow? window) => null;
 
     /// <inheritdoc/>

@@ -4,14 +4,15 @@ using static Fuju.UI;
 namespace SystemResources;
 
 // snippet: permission
-public static class Contacts
+public static class Camera
 {
-    // A kind Fuju does not know: one per kind, kept for the application's run. Android answers by the names; a
-    // component passes a PermissionSource with its own code for the systems whose framework asks (Source = ...).
-    public static readonly SystemPermission Permission = new("contacts")
+    // One per kind, kept for the application's run. A component on macOS, iOS or Linux also passes its
+    // PermissionSource: its code for AVFoundation's authorisation or the camera portal.
+    public static readonly SystemPermission Permission = new("camera")
     {
-        AndroidPermissions = ["android.permission.READ_CONTACTS"],
-        WindowsCapability = "contacts",
+        AndroidPermissions = ["android.permission.CAMERA"],
+        WebPermission = "camera",
+        WindowsCapability = "webcam",
     };
 }
 // endsnippet: permission
@@ -23,7 +24,7 @@ public sealed partial class Scanner : Component
 
     protected override Node Build()
     {
-        SystemPermission camera = SystemPermission.Camera;
+        SystemPermission camera = Camera.Permission;
         AppWindow window = AppWindow.Current;
         // The camera runs only while the user allows it and the window can be seen: start or stop the device here.
         Effect.Start(() => Running = camera.IsGranted && window.IsOnScreen);

@@ -1,5 +1,4 @@
 using System.Runtime.Versioning;
-using Fuju.Windows.Tests.Support;
 using Microsoft.Win32;
 
 namespace Fuju.Windows.Tests.Win32;
@@ -46,43 +45,5 @@ public sealed class PermissionTests
         {
             Registry.CurrentUser.DeleteSubKeyTree(Key, throwOnMissingSubKey: false);
         }
-    }
-
-    private sealed class Known(PermissionStatus status) : PermissionSource
-    {
-        public override PermissionStatus Query() => status;
-    }
-
-    [TestMethod]
-    public void WindowsAnswersForTheLocationThroughTheInterfacesAsTheirHeadersLayThemOut()
-    {
-        PermissionStatus? before = null, answer = null;
-        bool asked = false;
-        UiThread.Run(() =>
-        {
-            using WindowsPlatform platform = new();
-            Loop.Run(platform, () =>
-            {
-                before = Fuju.Windows.Win32.Win32LocationAccess.Check();
-                // Where the user has not answered, asking shows Windows' question, which nothing here could answer.
-                if (before is null or PermissionStatus.NotDetermined
-                    || Fuju.Windows.Win32.Win32LocationAccess.Request(platform, new Known(before.Value)) is not { } request)
-                {
-                    platform.Quit();
-                    return;
-                }
-
-                asked = true;
-                request.ContinueWith(task => platform.Post(() =>
-                {
-                    answer = task.Result;
-                    platform.Quit();
-                }), TaskScheduler.Default);
-            });
-        });
-
-        Assert.IsNotNull(before, "AppCapability says where the application's access to the location stands");
-        if (asked)
-            Assert.AreEqual(before, answer, "Windows answers from the settings once the user has answered");
     }
 }
