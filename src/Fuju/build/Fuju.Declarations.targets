@@ -23,10 +23,45 @@
       FlatpakPermission       Fuju.Linux.Packaging.targets: the Flatpak manifest's finish-args.
 
     Android needs nothing here: its workload merges a library's [assembly: UsesPermission] and [UsesFeature] into the
-    application's manifest, by package and by project reference alike. A component's build steps (native code built
-    for the application's target) are not declarations: they stay in the component's buildTransitive file, which an
-    application referencing the component by project imports itself.
+    application's manifest, by package and by project reference alike.
+
+    A component's JavaScript for the web is declared in its project, since it is a file and not a fact about the
+    assembly: the Emscripten library that implements the component's native imports of one module, named after the
+    module (fuju_camera.lib.js, or fuju_camera.js, for [LibraryImport("fuju_camera")]):
+
+      <FujuWebScriptLibrary Include="js/fuju_camera.lib.js" />
+
+    It reaches the application either way. By package: the item puts the file into the component's package under
+    fuju/web/, where Fuju.Web.targets looks in every package the application references. By project: the
+    application's build asks each project it references (FujuGetWebScriptLibraries, which every project that
+    references Fuju has, and which asks that project's own references in turn). Fuju.Web.targets links the library
+    with an empty archive that names the module.
+
+    Any other build step of a component (native code compiled for the application's target, say) stays in the
+    component's buildTransitive file, which reaches an application that references the component by package only:
+    MSBuild decides what a project imports before it knows the project's references, so a project reference cannot
+    bring a file of targets with it, and an application that references such a component by project imports that
+    file itself.
   -->
+
+  <ItemGroup Condition="'@(FujuWebScriptLibrary)' != ''">
+    <None Remove="@(FujuWebScriptLibrary)" />
+    <None Include="@(FujuWebScriptLibrary)" Pack="true" PackagePath="fuju/web" Visible="false" />
+  </ItemGroup>
+
+  <!-- This project's JavaScript libraries for the web and those of the projects it references, as full paths. -->
+  <Target Name="FujuGetWebScriptLibraries" DependsOnTargets="PrepareProjectReferences" Returns="@(_FujuWebScriptLibraryPath)">
+    <MSBuild Projects="@(_MSBuildProjectReferenceExistent)" Targets="FujuGetWebScriptLibraries" SkipNonexistentTargets="true"
+             BuildInParallel="$(BuildInParallel)"
+             Properties="%(_MSBuildProjectReferenceExistent.SetConfiguration); %(_MSBuildProjectReferenceExistent.SetPlatform); %(_MSBuildProjectReferenceExistent.SetTargetFramework)"
+             RemoveProperties="%(_MSBuildProjectReferenceExistent.GlobalPropertiesToRemove)$(_GlobalPropertiesToRemoveFromProjectReferences)"
+             Condition="'@(_MSBuildProjectReferenceExistent)' != ''">
+      <Output TaskParameter="TargetOutputs" ItemName="_FujuWebScriptLibraryPath" />
+    </MSBuild>
+    <ItemGroup>
+      <_FujuWebScriptLibraryPath Include="@(FujuWebScriptLibrary->'%(FullPath)')" />
+    </ItemGroup>
+  </Target>
 
   <UsingTask TaskName="FujuReadDeclarations" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
     <Task><Code Type="Class" Language="cs" Source="$(MSBuildThisFileDirectory)Fuju.Declarations.cs" /></Task>

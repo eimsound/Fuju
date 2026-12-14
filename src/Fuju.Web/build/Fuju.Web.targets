@@ -84,6 +84,40 @@
     <StaticWebAssetFingerprintPattern Include="FujuJavaScript" Pattern="*.js" Expression="#[.{fingerprint}]!" />
   </ItemGroup>
 
+  <!--
+    The JavaScript libraries of the components the application references (FujuWebScriptLibrary, see
+    Fuju.Declarations.targets): those of the projects it references, its own, and the files under fuju/web/ of every
+    package it references. Each implements the native imports of the module it is named after, and is linked as
+    fuju_web.lib.js is: as an Emscripten library, with an empty archive that names the module.
+  -->
+  <Target Name="_FujuWebFindScriptLibraries" DependsOnTargets="ResolveAssemblyReferences;FujuGetWebScriptLibraries">
+    <ItemGroup>
+      <_FujuWebPackageReference Include="@(ReferencePath)" Condition="'%(ReferencePath.NuGetPackageId)' != '' and '%(ReferencePath.PathInPackage)' != ''" />
+      <!-- The package's directory: the assembly's path without its path in the package. -->
+      <_FujuWebPackageRoot Include="$([System.String]::Copy('%(_FujuWebPackageReference.FullPath)').Replace('\', '/').Replace('%(_FujuWebPackageReference.PathInPackage)', ''))" Condition="'@(_FujuWebPackageReference)' != ''" />
+      <_FujuWebPackageRoot Remove="@(_FujuWebPackageRoot)" Condition="!Exists('%(Identity)fuju/web')" />
+      <_FujuWebScriptLibraryFile Include="@(_FujuWebScriptLibraryPath)" KeepMetadata="Module" />
+      <_FujuWebScriptLibraryFile Include="%(_FujuWebPackageRoot.Identity)fuju/web/*.js" Condition="'@(_FujuWebPackageRoot)' != ''" />
+      <_FujuWebScriptLibraryFile Update="@(_FujuWebScriptLibraryFile)" Module="$([System.Text.RegularExpressions.Regex]::Replace('%(Filename)', '\.lib$', ''))" />
+    </ItemGroup>
+  </Target>
+  <Target Name="_FujuWebScriptLibraries" Condition="'$(_FujuWebApplies)' == 'true'"
+          DependsOnTargets="_SetupEmscripten;_FujuWebFindScriptLibraries" BeforeTargets="_PrepareForBrowserWasmBuildNative">
+    <ItemGroup>
+      <_FujuWebScriptLibraryArchive Include="@(_FujuWebScriptLibraryFile->'$(_FujuWebNativeDirectory)%(Module).a')" />
+      <_FujuWebScriptEnvironment Include="@(EmscriptenEnvVars)" />
+      <_FujuWebScriptEnvironment Include="EM_CACHE=$(WasmCachePath)" />
+      <_FujuWebScriptEnvironment Include="EM_FROZEN_CACHE=1" />
+    </ItemGroup>
+    <MakeDir Directories="$(_FujuWebNativeDirectory)" Condition="'@(_FujuWebScriptLibraryFile)' != ''" />
+    <Exec Command="emar rcs &quot;%(_FujuWebScriptLibraryArchive.Identity)&quot;" EnvironmentVariables="@(_FujuWebScriptEnvironment)"
+          Condition="'@(_FujuWebScriptLibraryArchive)' != '' and !Exists('%(_FujuWebScriptLibraryArchive.Identity)')" />
+    <ItemGroup>
+      <DirectPInvoke Include="@(_FujuWebScriptLibraryFile->'%(Module)')" />
+      <NativeFileReference Include="@(_FujuWebScriptLibraryArchive)" />
+      <Content Include="@(_FujuWebScriptLibraryFile)" Kind="js-library" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" Visible="false" />
+    </ItemGroup>
+  </Target>
   <UsingTask TaskName="FujuWebPrepareAssets" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
     <Task><Code Type="Class" Language="cs" Source="$(MSBuildThisFileDirectory)Fuju.Web.Assets.cs" /></Task>
   </UsingTask>
