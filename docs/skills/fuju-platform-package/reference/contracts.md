@@ -33,9 +33,8 @@ The lifecycle a platform reports (a window's occlusion, the system's suspension,
 the application with `ObserveTermination`, each from the system's own notice) and each system's mapping:
 [system resources, "The application's lifecycle"](https://github.com/eimsound/Fuju/blob/main/docs/architecture/system-resources.md#the-applications-lifecycle).
 The permissions a platform answers by name where its system has a channel for them (`IPlatformPermissions`), its
-own sources for the camera, the microphone, the location and notifications where the system's framework asks
-(`IPlatformPermissionSources`, a member per kind, null where the system asks nothing), and what it leaves to a
-component's source:
+source for the notification permission where the system's notification centre asks
+(`IPlatformNotifications.NotificationPermission`), and what it declines to a component's source:
 [system resources, "Permissions"](https://github.com/eimsound/Fuju/blob/main/docs/architecture/system-resources.md#permissions).
 What a platform without blocking start-up, threads or system windows must not assume:
 [platforms, "Constraints the contracts must not deepen"](https://github.com/eimsound/Fuju/blob/main/docs/architecture/platforms.md#constraints-the-contracts-must-not-deepen).

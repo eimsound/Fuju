@@ -3,55 +3,46 @@
 A component that holds something of the system's (a camera, a microphone, the location, a sensor, a media session)
 needs a few things from Fuju: to ask the user for access and hear the answer; to know when the user can no longer
 see it, so that it lets the thing go; to know when the application ends; and to tell each system, at build time,
-what the application must declare for it. This page shows each. [The architecture](../architecture/system-resources.md) describes how each system's own
-model maps onto them.
+what the application must declare for it. This page shows each.
+[The architecture](../architecture/system-resources.md) describes how each system's own model maps onto them.
 
 ## The permission
 
-The camera, the microphone, the location and notifications are permissions Fuju knows: `SystemPermission.Camera`,
-`SystemPermission.Microphone`, `SystemPermission.Location` and `SystemPermission.Notifications`. Each is answered by
-the system the application runs on, with nothing for a component to write:
-
-| | Camera, microphone | Location | Notifications |
-| --- | --- | --- | --- |
-| macOS, iOS | the system asks once | the system asks once | the system asks once |
-| Android | the system asks; a second refusal is final | the same; either the precise or the approximate location grants it | asked from Android 13; before it, on until turned off |
-| Windows | nothing is asked: on until turned off in Settings | Windows asks once for the application | nothing is asked: on until turned off |
-| Linux | asked in a Flatpak sandbox (the camera; the microphone is never asked); otherwise nothing is asked | asked in a Flatpak sandbox; otherwise nothing is asked | nothing is asked |
-| The web | the browser asks | the browser asks | the browser asks |
-
-Where nothing is asked the permission is `Granted`. An application carries only the kinds it reads: one that only
-shows notifications has none of the camera's or the location's code, and no store asks it why it wants them.
-
-A component creates a permission of its own for any other kind, one per kind, kept for the application's run. Its
-name is the same on every system, and a test platform knows it by that name; the other properties name it on the
-systems that have a channel of their own for permissions.
+A component creates one `SystemPermission` per kind and keeps it for the application's run. Its name is the same on
+every system, and a test platform knows it by that name; the other properties name it on the systems that have a
+channel of their own for permissions.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/SystemResources/Scanner.cs#permission -->
 ```csharp
-public static class Contacts
+public static class Camera
 {
-    // A kind Fuju does not know: one per kind, kept for the application's run. Android answers by the names; a
-    // component passes a PermissionSource with its own code for the systems whose framework asks (Source = ...).
-    public static readonly SystemPermission Permission = new("contacts")
+    // One per kind, kept for the application's run. A component on macOS, iOS or Linux also passes its
+    // PermissionSource: its code for AVFoundation's authorisation or the camera portal.
+    public static readonly SystemPermission Permission = new("camera")
     {
-        AndroidPermissions = ["android.permission.READ_CONTACTS"],
-        WindowsCapability = "contacts",
+        AndroidPermissions = ["android.permission.CAMERA"],
+        WebPermission = "camera",
+        WindowsCapability = "webcam",
     };
 }
 ```
 <!-- endsnippet -->
 
 - **Android** asks for the `AndroidPermissions` together, and the permission is granted when the user gives any of
-  them.
-- **The web** reads `WebPermission` through the Permissions API; for a kind of the component's own the browser asks
-  when the component first uses its API, during a click or a key press.
+  them (an approximate location, say).
+- **The web** reads `WebPermission` through the Permissions API; the browser asks when the component first uses its
+  API, during a click or a key press.
 - **Windows** reads `WindowsCapability` from its privacy settings and asks nothing: the user turns access on and off
   in Settings.
-- **macOS, iOS and Linux** have no channel that works by name: each framework asks for its own. The component passes
-  a `PermissionSource` with that code (`Source`): `Query` reads the status, `RequestAsync` asks, `SettingsUri` names
-  the settings page where a platform has none, and `NotifyChanged` says that the system's answer changed. A source a
-  component gives for one of the four kinds above answers instead of Fuju's.
+- **macOS, iOS and Linux** have no channel that works by name: each framework asks for its own (AVFoundation,
+  CoreLocation, the desktop portals). The component passes a `PermissionSource` with that code (`Source`): `Query`
+  reads the status, `RequestAsync` asks, `SettingsUri` names the settings page where a platform has none, and
+  `NotifyChanged` says that the system's answer changed.
+
+The permission is the component's because the code that asks is: the framework that asks for the camera is the one
+that opens it. `SystemPermission.Notifications` is the one Fuju makes itself, for `SystemNotification`: the
+notification centre answers it on macOS, iOS and Windows, Android asks from Android 13, and a browser's
+`notifications` permission is read by its name.
 
 `Status` is tracked: `NotDetermined`, `Granted`, `Denied` or `Restricted` (a policy the user cannot change). It
 follows the system: Fuju reads it again after each request, when the system announces a change, and whenever the
@@ -71,7 +62,7 @@ public sealed partial class Scanner : Component
 
     protected override Node Build()
     {
-        SystemPermission camera = SystemPermission.Camera;
+        SystemPermission camera = Camera.Permission;
         AppWindow window = AppWindow.Current;
         // The camera runs only while the user allows it and the window can be seen: start or stop the device here.
         Effect.Start(() => Running = camera.IsGranted && window.IsOnScreen);
@@ -92,13 +83,6 @@ where the system says so, or while the system suspends the application. It is tr
 camera as the window leaves the screen and starts it again when it comes back. `AppLifecycle.State` says the same for
 the whole application (`Active`, `Inactive`, `Background`, `Suspended`), and `AppLifecycle.MemoryWarning` is raised
 when the system runs short of memory: give back caches and buffers that can be made again.
-
-A few things are the systems' own and show through. On Linux a sandbox's portal cannot be read without asking, so
-the camera and the location are `NotDetermined` in each run until the application asks, even where the user's
-earlier answer is remembered and no dialog appears. A browser shows its question only during a click or a key press;
-a question the user leaves open in Firefox never answers, so do not wait on `RequestAsync` before showing the rest of
-the interface. On macOS a program run outside an application bundle is never asked: its permissions read `Denied`
-unless the system already has an answer for whatever started it.
 
 In a test, the test platform answers for every permission by its name and never reaches the system:
 `ui.Platform.AnswerPermissionRequests("camera", PermissionStatus.Granted)` answers every request from then on;
@@ -173,9 +157,10 @@ application gives it in its project file:
 Without it, macOS and iOS end the process when the component asks, so a macOS bundle (`FujuPackage`) or an iOS build
 that references the component and gives no text stops with an error naming the key and the component. A key the
 application already writes in its own Info.plist (`FujuInfoPlist`, or the iOS project's `Info.plist`) is left to it.
-A macOS bundle also gets the hardened runtime's entitlement for each use the application describes, so an
-application that reads `SystemPermission.Camera` declares only the text. A macOS run that is not packaged has no
-Info.plist of its own, and Fuju asks nothing there.
+A macOS bundle also gets the hardened runtime's entitlement for each use the application describes (the camera, the
+microphone, the location, the contacts, the calendars, the photos, Apple events), so the application declares only
+the text. A macOS run that is not packaged has no Info.plist of its own: the system asks on behalf of the terminal or
+the IDE that started it.
 
 A component that implements its native imports in JavaScript for the web names the library in its project, and it
 reaches the application whether the component is referenced by package or by project:

@@ -661,7 +661,6 @@ How a `Testing.UITest` or `Testing.TestPlatform` sets up its platform and window
 
 **Properties**
 
-- `Dictionary<string, PermissionSource>? PermissionSources { get; init; }`: The platform's own sources for the permissions Fuju knows (`SystemPermission.Camera` and the others), by name: `"camera"`, `"microphone"`, `"location"`, `"notifications"`. When set, the platform is a system without a channel that answers by name, as macOS, iOS and Linux are: a component's `SystemPermission.Source` answers, then the source given here for the kind, and with neither the permission is granted. For a test of a source, or of what follows one; `null` by default: the test platform answers for every permission by its name.
 - `Dictionary<string, string>? Settings { get; init; }`: The application's settings the platform starts with, as stored text by key (see `TestPlatform.Settings`); none by default.
 - `Func<IRenderer>? CreateRenderer { get; init; }`: Creates the renderer that draws captures, once per window; by default a `Testing.SoftwareRenderer`, which works on any machine. Pass a platform's offscreen renderer (`MetalRenderer.CreateOffscreen`, `D3D11Renderer.CreateOffscreen`) to capture what that GPU renderer draws.
 - `IImageDecoder? ImageDecoder { get; init; }`: The image decoder the platform offers (`IPlatform.ImageDecoder`): none by default, so images load only through decoders the code under test brings. Pass a platform's to decode real files.
@@ -672,6 +671,7 @@ How a `Testing.UITest` or `Testing.TestPlatform` sets up its platform and window
 - `SystemAppearance Appearance { get; init; }`: The system appearance the platform reports at start (light by default); see `UITest.Appearance`.
 - `TimeSpan FrameInterval { get; init; }`: The time between display refreshes: between the frames `UITest.AdvanceTime` delivers and the step of `TestWindow.Frame`. 16 ms by default, about 60 Hz and a whole number of milliseconds, so that animation values at each frame come out exact.
 - `TimeSpan Timeout { get; init; }`: How long `UITest.RunUntilIdle` and `UITest.RunUntil` wait for work on other threads before they fail; 10 seconds by default. Only a broken test reaches it.
+- `bool AnswersPermissionsByName { get; init; }`: Whether the platform answers for every permission by its name (`true`, the default), so that a component's source never reaches the system under test. `false` makes it a system without a channel by name, as macOS, iOS and Linux are: a component's `SystemPermission.Source` answers, and a permission without one is granted. For a test of a source, or of what follows one.
 - `bool DragGesture { get; init; }`: Whether drags start with the system's own gesture, as iOS's long press starts them, instead of when a press moves past the drag threshold (`IPlatformDragDrop.EnableDragGesture`); `false` by default. `TestWindow.RecogniseDragGesture` plays the gesture.
 - `bool HasWindowButtons { get; init; }`: Whether the platform's windows have buttons (`IPlatform.HasWindowButtons`): `true` by default, as on a desktop system; `false` to test as on Android and iOS.
 - `bool InterpretsKeys { get; init; }`: Whether the windows interpret key presses themselves, as macOS's do (`IPlatformWindow.InterpretKey`): a press that a text editing node interprets (`KeyEventArgs.InterpretEditingKey`) becomes the commands of AppKit's standard key bindings, sent through `IWindowEvents.OnTextCommand`, so that `Home` and `End` scroll and `Ctrl`+`T` transposes. `false` by default: the core's tables decide. Set it with `TestOptions.PrimaryModifier``Meta` to test as on macOS.
@@ -684,7 +684,7 @@ How a `Testing.UITest` or `Testing.TestPlatform` sets up its platform and window
 
 ## TestPlatform
 
-`sealed class TestPlatform : IPlatform, IPlatformUriLauncher, IDisposable, IPlatformOpenRequests, IPlatformPermissions, IPlatformPermissionSources, IPlatformSettingsStore`
+`sealed class TestPlatform : IPlatform, IPlatformUriLauncher, IDisposable, IPlatformOpenRequests, IPlatformPermissions, IPlatformSettingsStore`
 
 A platform without an operating system: windows are `Testing.TestWindow`s that a test drives, posted work waits in a queue until the test runs it, and the clipboard and the system appearance are values the test sets.
 

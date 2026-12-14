@@ -36,7 +36,6 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`IPlatformNotification`](#iplatformnotification) | A notification shown by `IPlatformNotifications.ShowNotification`. |
 | [`IPlatformNotifications`](#iplatformnotifications) | Notifications shown by the system (`Fuju.SystemNotification`). A platform implements it alongside `Platform.IPlatform` where the system has a notification service; the core finds it by a type test, so an application that never shows a notification keeps none of it. |
 | [`IPlatformOpenRequests`](#iplatformopenrequests) | The system's requests to open files with the application: those it was started with (a double-click in the file manager, "Open with") and those it is given while it runs (a file dropped on its Dock icon, a document opened in it on iOS or Android). A platform implements it alongside `Platform.IPlatform`; the core finds it by a type test. |
-| [`IPlatformPermissionSources`](#iplatformpermissionsources) | The platform's own code for the permissions most components need (`SystemPermission.Camera`, `SystemPermission.Microphone`, `SystemPermission.Location`, `SystemPermission.Notifications`), where the system has no channel that works by name (`Platform.IPlatformPermissions`) and each of its frameworks asks for its own: AVFoundation, CoreLocation and the notification centre on Apple's systems, the desktop portals on Linux, the browser's APIs that ask when used. A platform implements it alongside `Platform.IPlatform`; the core finds it by a type test. |
 | [`IPlatformPermissions`](#iplatformpermissions) | The system's own channel for the user's permissions, where it has one that works by name for any permission (`Fuju.SystemPermission`): Android's runtime permissions, the web's Permissions API, Windows' privacy settings, the system's settings page. A platform implements it alongside `Platform.IPlatform`; the core finds it by a type test, so an application that never asks for a permission keeps none of it. |
 | [`IPlatformPopup`](#iplatformpopup) | A popup: a surface of its own, owned by another window, that never takes keyboard focus from it. Created with `IPlatformWindow.CreatePopup`. |
 | [`IPlatformScrollBarWatch`](#iplatformscrollbarwatch) | Optional for an `Platform.IPlatform` whose "always show scroll bars" setting (`SystemAppearance.ScrollBars`) takes code of its own to read or watch: Windows' registry watcher, macOS's scroller style and its notification. |
@@ -592,6 +591,7 @@ Notifications shown by the system (`Fuju.SystemNotification`). A platform implem
 
 **Properties**
 
+- `PermissionSource? NotificationPermission { get; }`: The platform's code for the permission to show notifications (`SystemPermission.Notifications`), where the system's notification framework asks for it and has no channel by name (`Platform.IPlatformPermissions`): the notification centre on macOS and iOS, the notifier's setting on Windows. `null`, the default, where the system asks nothing: the permission is then granted. Read once, on the UI thread, the first time the permission's status is read.
 - `bool CanShowNotifications { get; }`: Whether the system can show this process's notifications: on macOS only in an application bundle, on Linux only with a session bus and a notification service on it. Read on the UI thread; a platform may ask the system the first time and keep the answer.
 
 **Methods**
@@ -608,20 +608,6 @@ The system's requests to open files with the application: those it was started w
 **Methods**
 
 - `void ObserveOpenRequests(Action<StorageItem[]>? requested)`: Sets the callback the platform calls, on the UI thread, with the files and folders the system asks the application to open (never an empty array), or `null` to stop. Requests that arrived while none was set are delivered to the new callback before this returns.
-
-
-## IPlatformPermissionSources
-
-`interface IPlatformPermissionSources`
-
-The platform's own code for the permissions most components need (`SystemPermission.Camera`, `SystemPermission.Microphone`, `SystemPermission.Location`, `SystemPermission.Notifications`), where the system has no channel that works by name (`Platform.IPlatformPermissions`) and each of its frameworks asks for its own: AVFoundation, CoreLocation and the notification centre on Apple's systems, the desktop portals on Linux, the browser's APIs that ask when used. A platform implements it alongside `Platform.IPlatform`; the core finds it by a type test.
-
-**Properties**
-
-- `PermissionSource? Camera { get; }`: The platform's code for the camera's permission, or `null`: the system asks nothing.
-- `PermissionSource? Location { get; }`: The platform's code for the location's permission, or `null`: the system asks nothing.
-- `PermissionSource? Microphone { get; }`: The platform's code for the microphone's permission, or `null`: the system asks nothing.
-- `PermissionSource? Notifications { get; }`: The platform's code for the permission to show notifications, or `null`: the system asks nothing.
 
 
 ## IPlatformPermissions
