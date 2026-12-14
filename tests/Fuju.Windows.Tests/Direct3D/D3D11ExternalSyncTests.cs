@@ -56,6 +56,9 @@ public sealed unsafe class D3D11ExternalSyncTests
             Write(texture, mutex, 0, 1, Blue);
             var descriptor = new ExternalTextureDescriptor(ExternalTextureKind.D3D11SharedHandle, handle, Edge, Edge, sync: ExternalTextureSync.KeyedMutex(1, 0, 20));
             TextureId id = renderer.ImportExternalTexture(descriptor);
+            // Reading the picture back finishes the import's copy: WARP may otherwise still be running it once the producer
+            // writes past the mutex below, and copy the new contents.
+            AssertCentre(renderer, id, 0, 0, 255, "once imported");
 
             // The producer holds the mutex while it writes: the renderer gives up after its timeout.
             Assert.AreEqual(0, ((IDXGIKeyedMutex*)mutex)->AcquireSync(0, 100));
