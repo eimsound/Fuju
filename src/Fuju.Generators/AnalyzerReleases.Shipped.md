@@ -54,3 +54,11 @@ Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
 FUJU0017 | Fuju.Usage | Error | More than one platform registered for the target
 FUJU0018 | Fuju.Usage | Error | The platform registration is invalid
+
+## Release 0.1.0.17
+
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|-------
+FUJU0500 | Fuju.Correctness | Warning | Allocations read from the thread's counter in a test

@@ -5,4 +5,3 @@
 
 Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
-FUJU0500 | Fuju.Correctness | Warning | Allocations read from the thread's counter in a test
