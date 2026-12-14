@@ -392,12 +392,21 @@ public sealed partial class Sparkline : Component
   one line of text with `DrawText` and `MeasureText`, in the font the node inherits; a `Bitmap` with `DrawImage`; and
   `PushClip`/`PopClip` (rectangles, rounded rectangles, `VectorPath`, `PathBuilder` or `IShape`) and
   `PushLayer`/`PopLayer` for clipping and group opacity. A layer pushed with a `BlendMode` (`PushLayer(bounds,
-  BlendMode.Multiply)`; the sixteen modes of W3C Compositing and Blending, including `Hue`, `Color` and `Luminosity`)
-  is combined with what the canvas has already drawn behind it instead of covering it. Where a renderer cannot blend
+  BlendMode.Multiply)`; the sixteen modes of W3C Compositing and Blending, including `Hue`, `Color` and `Luminosity`,
+  and `PlusLighter`, which adds the colours as a vector animation's "add" does) is combined with what the canvas has already drawn behind it instead of covering it. Where a renderer cannot blend
   (WebGL 2), the layer is drawn as `BlendMode.Normal`. A layer pushed with a `LayerOperator` (`PushLayer(bounds,
   LayerOperator.SourceIn)`) replaces what the canvas drew behind it inside its bounds by a Porter-Duff operator or a
   luma matte of it, so that one drawing masks another (track mattes and combined masks); where a renderer cannot, it
   is a plain layer.
+- **Brushes.** `DrawPath(path, origin, scale, brush)` and `FillRect(bounds, radii, brush)` paint with a `PaintBrush`:
+  a solid colour, a linear, radial, focal radial or sweep gradient, part of a `Bitmap` (`PaintBrush.Image`) or a cell
+  of one repeated both ways (`PaintBrush.Pattern(bitmap, cell, tiling)`, a sprite sheet's pattern), filling or
+  `.Stroked(...)` and `.Dashed(...)`. A solid brush `.Blurred(sigma)` draws the shape as a soft Gaussian copy of itself,
+  in its colour: a glow, or a blurred halo under text.
+- **Recordings.** A `PaintRecording` keeps what its callback draws and `c.DrawRecording(recording, transform)` draws it
+  again under any transform without running the callback: a map's tiles or an animation's layers, built once and
+  panned, zoomed and turned every frame. It is drawn again from its callback only when it is zoomed past the scale it
+  was drawn at (once per doubling) or after `recording.Invalidate()`.
 - **Theme tokens are resolved when it paints.** `c.Resolve(FluentColors.X)` reads the theme in effect at the node,
   `c.Foreground` the colour text there would have, `c.Theme` everything else. Switching between light, dark and high
   contrast, or a `.Theme(...)` above the canvas, repaints it in the new colours without rebuilding anything.

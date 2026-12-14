@@ -376,6 +376,12 @@ A glyph stays straight, so a tight curve spreads the far sides of the letters; a
 left out, and only the first line is laid out, from its start. The measure also answers
 `TryGetPosition(distance, out position, out tangent)` for a marker or a label that moves along the path.
 
+To draw the glyphs rather than build one outline, give each its own transform:
+`context.DrawGlyphs(glyphs, transforms, fontSize, color)` places glyph `i` by `transforms[i]` (from its pen position on
+the baseline to the node), as a map does with street names along a road. A turned glyph is filled from its outline,
+made once per font, glyph and size and moved by its transform each frame, so labels that move with the map allocate
+nothing.
+
 ## Wrapping, line breaks and truncation
 
 By default a text node does not wrap. A line wider than the space it is given overflows that space, as a WinUI

@@ -379,6 +379,6 @@ public static class BlendModes
         return parameters;
     }
 
-    /// <summary>Whether <paramref name="mode"/> is one of the sixteen defined modes.</summary>
+    /// <summary>Whether <paramref name="mode"/> is one of the defined modes (<see cref="BlendMode.PlusLighter"/> is drawn as a <see cref="LayerOperator.Plus"/> layer, not by this shader).</summary>
     internal static bool IsDefined(BlendMode mode) => (int)mode <= (int)BlendMode.PlusLighter;
 }
