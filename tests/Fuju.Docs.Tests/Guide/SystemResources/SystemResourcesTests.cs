@@ -28,4 +28,14 @@ public sealed class SystemResourcesTests
         ui.Click(ui.FindByText("Open settings"));
         CollectionAssert.AreEqual(new[] { "camera" }, ui.Platform.OpenedPermissionSettings);
     }
+
+    [TestMethod]
+    public void TheDraftIsSavedWhenTheApplicationLeavesTheScreen()
+    {
+        Draft? draft = null;
+        using var ui = UITest.Mount(() => draft = new Draft());
+        int before = draft!.Saves;
+        ui.WindowOccluded = true;
+        Assert.AreEqual(before + 1, draft.Saves);
+    }
 }
