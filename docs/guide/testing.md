@@ -863,14 +863,7 @@ Assert.AreNotEqual(outside, inside);
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Testing/SignInTests.cs#capture -->
 ```csharp
-[TestMethod]
-public void TheFormLooksAsBefore()
-{
-    using var ui = UITest.Mount(() => new SignIn(), new Size(240, 140));
-    ui.Type("user", "Ada");
-
-    ui.AssertMatchesReference("sign-in");          // References/sign-in.png next to this file
-}
+ui.AssertMatchesReference(reference);          // "sign-in" alone is References/sign-in.png next to this file
 ```
 <!-- endsnippet -->
 
@@ -889,6 +882,10 @@ public void TheFormLooksAsBefore()
 ```sh
 FUJU_UPDATE_REFERENCES=1 dotnet test
 ```
+
+A reference holds a whole look still: any change in how Fuju draws fails it, whether or not the component still does
+what it should. Check what a component does with expectations, the sink, or a capture's pixels where it draws, and keep
+a reference for a look that is meant not to change.
 
 A reference is portable, the same on every machine, only when it is drawn by the software renderer and laid out
 with the test text system, which are the defaults. The software renderer is a port of Fuju's GPU shaders to the CPU

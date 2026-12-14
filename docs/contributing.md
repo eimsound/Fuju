@@ -321,6 +321,9 @@ primitive kind, or a change to an existing one, touches every renderer at once:
   - A steady-state allocation check in `RendererBehaviourTests` (see "Allocation tests").
 - **Verify visually on every system**: macOS, Windows and Linux (Vulkan and GL, each
   with storage buffers and data textures), rather than adding pixel comparison tests to CI.
+  Blend modes, layer operators and every other rendering formula (gradients, blurs, sampling, colour conversion) are
+  verified this way, by eye on each system; CI verifies only behaviour: what the scene records, what a paint sink
+  receives, counters, layouts against the shader contract, and steady frames that allocate nothing.
 
 ## Licence and third-party notices
 

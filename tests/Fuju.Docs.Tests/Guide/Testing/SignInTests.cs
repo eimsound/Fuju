@@ -358,16 +358,28 @@ public sealed class SignInTests
     }
     // endsnippet: options
 
-    // snippet: capture
     [TestMethod]
-    public void TheFormLooksAsBefore()
+    public void AMissingReferenceIsWrittenAndFailsAndThenMatches()
     {
         using var ui = UITest.Mount(() => new SignIn(), new Size(240, 140));
         ui.Type("user", "Ada");
+        string directory = Path.Combine(Path.GetTempPath(), "fuju-docs-" + Guid.NewGuid().ToString("N"));
+        string reference = Path.Combine(directory, "sign-in.png");
+        try
+        {
+            Assert.ThrowsExactly<UITestException>(() => ui.AssertMatchesReference(reference));
+            Assert.IsTrue(File.Exists(reference), "the capture is written as the reference");
 
-        ui.AssertMatchesReference("sign-in");          // References/sign-in.png next to this file
+            // snippet: capture
+            ui.AssertMatchesReference(reference);          // "sign-in" alone is References/sign-in.png next to this file
+            // endsnippet: capture
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
     }
-    // endsnippet: capture
 
     [TestMethod]
     public void ACaptureIsAnImage()
