@@ -57,6 +57,8 @@ public sealed class PermissionTests
     public void WindowsAnswersForTheLocationThroughTheInterfacesAsTheirHeadersLayThemOut()
     {
         PermissionStatus? before = null, answer = null;
+        bool asking = false;
+        Timer? giveUp = null;
         UiThread.Run(() =>
         {
             using WindowsPlatform platform = new();
@@ -70,15 +72,19 @@ public sealed class PermissionTests
                     return;
                 }
 
+                asking = true;
                 asked.ContinueWith(task => platform.Post(() =>
                 {
                     answer = task.Result;
                     platform.Quit();
                 }), TaskScheduler.Default);
+                giveUp = Loop.After(platform, 5000, platform.Quit);
             });
         });
 
+        giveUp?.Dispose();
+        Assert.IsTrue(asking, "Geolocator.RequestAccessAsync could not be called; the status was " + before);
         Assert.IsNotNull(before, "AppCapability says where the application's access to the location stands");
-        Assert.IsNotNull(answer, "Geolocator.RequestAccessAsync answers through the completed handler");
+        Assert.IsNotNull(answer, "Geolocator.RequestAccessAsync did not answer through the completed handler; the status was " + before);
     }
 }
