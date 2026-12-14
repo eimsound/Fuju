@@ -830,10 +830,12 @@ A line drawn along the outline of text's glyphs: its colour, its width, and whet
 - `StrokeJoin Join { get; }`: How the stroke turns at the outline's corners.
 - `bool IsVisible { get; }`: Whether the stroke draws anything: it has a width (its colour may still be transparent).
 - `bool OverFill { get; }`: Whether the stroke is drawn over the fill rather than under it.
+- `float Blur { get; }`: The standard deviation of the stroke's Gaussian blur, in logical pixels; zero for a sharp stroke.
 - `float Width { get; }`: The width, in logical pixels, centred on the outline.
 
 **Methods**
 
+- `TextStroke Blurred(float sigma)`: This stroke blurred by a Gaussian (`PaintBrush.Blurred`): a soft copy of itself at the same place, with nothing sharp over it. The blur reaches about three times `sigma` beyond the stroke; the peak of a stroke thinner than the blur is lower than its colour's alpha.
 - `bool Equals(TextStroke other)`: (Inherited documentation.)
 - `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
