@@ -388,12 +388,15 @@ public sealed partial class Sparkline : Component
 <!-- endsnippet -->
 
 - **What it draws.** `FillRect`, `FillRoundedRect`, `DrawRect` (fill and border), `DrawLine`, `StrokePolyline`,
-  `FillCircle`; any shape with `NewPath()` and `FillPath` or `StrokePath` (joins, caps and a `DashPattern`, as in SVG); a `VectorPath`;
+  `FillCircle`; any shape with `NewPath()` and `FillPath` or `StrokePath` (joins, caps and a `DashPattern`, as in SVG,
+  and `nonScaling: true` for a width and dashes in logical pixels that stay so as the path is scaled or zoomed, as SVG's
+  `vector-effect: non-scaling-stroke`); a `VectorPath`;
   one line of text with `DrawText` and `MeasureText`, in the font the node inherits; a `Bitmap` with `DrawImage`; and
   `PushClip`/`PopClip` (rectangles, rounded rectangles, `VectorPath`, `PathBuilder` or `IShape`) and
   `PushLayer`/`PopLayer` for clipping and group opacity. A layer pushed with a `BlendMode` (`PushLayer(bounds,
   BlendMode.Multiply)`; the sixteen modes of W3C Compositing and Blending, including `Hue`, `Color` and `Luminosity`,
-  and `PlusLighter`, which adds the colours as a vector animation's "add" does) is combined with what the canvas has already drawn behind it instead of covering it. Where a renderer cannot blend
+  `PlusLighter`, which adds the colours as a vector animation's "add" does, and `HardMix`, which takes each channel to 0
+  or 1 by whether the two colours add up to 1, as After Effects' "hard mix" does) is combined with what the canvas has already drawn behind it instead of covering it. Where a renderer cannot blend
   (WebGL 2), the layer is drawn as `BlendMode.Normal`. A layer pushed with a `LayerOperator` (`PushLayer(bounds,
   LayerOperator.SourceIn)`) replaces what the canvas drew behind it inside its bounds by a Porter-Duff operator or a
   luma matte of it, so that one drawing masks another (track mattes and combined masks); where a renderer cannot, it
@@ -401,7 +404,7 @@ public sealed partial class Sparkline : Component
 - **Brushes.** `DrawPath(path, origin, scale, brush)` and `FillRect(bounds, radii, brush)` paint with a `PaintBrush`:
   a solid colour, a linear, radial, focal radial or sweep gradient, part of a `Bitmap` (`PaintBrush.Image`) or a cell
   of one repeated both ways (`PaintBrush.Pattern(bitmap, cell, tiling)`, a sprite sheet's pattern), filling or
-  `.Stroked(...)` and `.Dashed(...)`. A solid brush `.Blurred(sigma)` draws the shape as a soft Gaussian copy of itself,
+  `.Stroked(...)`, `.Dashed(...)` and `.NonScaling()`. A solid brush `.Blurred(sigma)` draws the shape as a soft Gaussian copy of itself,
   in its colour: a glow, or a blurred halo under text.
 - **Recordings.** A `PaintRecording` keeps what its callback draws and `c.DrawRecording(recording, transform)` draws it
   again under any transform without running the callback: a map's tiles or an animation's layers, built once and

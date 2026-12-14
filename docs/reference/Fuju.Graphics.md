@@ -203,6 +203,7 @@ How a layer's contents are combined with what is already drawn behind it, as def
 - `Difference = 10`: The absolute difference of the two colours in each channel.
 - `Exclusion = 11`: Like `BlendMode.Difference` with lower contrast.
 - `HardLight = 8`: Multiplies or screens depending on how light the layer's colour is.
+- `HardMix = 17`: Each channel is 1 where the layer's and the backdrop's colours add up to 1 or more and 0 elsewhere: `B(Cb, Cs) = Cs + Cb ≥ 1 ? 1 : 0` on unpremultiplied colours, composited as the separable W3C modes are. After Effects' and Photoshop's "hard mix", Lottie's blend mode 17 (Skottie's `hardMix` blender, `min(floor(Cs + Cb), 1)`).
 - `Hue = 12`: The hue of the layer with the saturation and luminosity of the backdrop.
 - `Lighten = 5`: The lighter of the two colours in each channel.
 - `Luminosity = 15`: The luminosity of the layer with the hue and saturation of the backdrop.
@@ -329,8 +330,8 @@ None that is public or protected.
 - `void PushLayer(Rect bounds, CornerRadii cornerRadii, float opacity = 1f)`: Starts a shaped layer confined to a rounded rectangle and composited at `opacity`.
 - `void PushLayer(Rect bounds, LayerOperator op, float opacity = 1f)`: Starts a layer confined to a rectangle whose contents are composited with what is drawn behind it by `op`, replacing it inside the rectangle; a plain layer where the renderer cannot.
 - `void PushLayer(float opacity)`: Starts a group drawn offscreen and composited at an opacity until the matching `CanvasContext.PopLayer`, so that its overlapping shapes do not show through one another. Layers the callback leaves open are closed after it.
-- `void StrokePath(PathBuilder path, Color color, float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, DashPattern? dash = null)`: Strokes a shape built in a builder from `CanvasContext.NewPath`, in logical pixels; `dash` cuts the stroke into dashes.
-- `void StrokePath(VectorPath path, Color color, float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, Point origin = default, float scale = 1f, DashPattern? dash = null)`: Strokes a path whose point (0, 0) is at `origin`; the width and the `dash` lengths are in the path's units.
+- `void StrokePath(PathBuilder path, Color color, float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, DashPattern? dash = null, bool nonScaling = false)`: Strokes a shape built in a builder from `CanvasContext.NewPath`, in logical pixels; `dash` cuts the stroke into dashes, and `nonScaling` keeps the width and the dashes in the window's logical pixels under a transform that scales the canvas.
+- `void StrokePath(VectorPath path, Color color, float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, Point origin = default, float scale = 1f, DashPattern? dash = null, bool nonScaling = false)`: Strokes a path whose point (0, 0) is at `origin`; the width and the `dash` lengths are in the path's units, or with `nonScaling` in logical pixels whatever scales the path (SVG's `non-scaling-stroke`; see `PaintContext.StrokePath`).
 - `void StrokePolyline(ReadOnlySpan<Point> points, Color color, float width = 1f, StrokeJoin join = StrokeJoin.Round, StrokeCap cap = StrokeCap.Round)`: Strokes the open line through a sequence of points, as a line chart draws its series.
 
 
@@ -1028,7 +1029,7 @@ Describes how a `Graphics.PaintPath` is filled or stroked.
 - `BrushWrap WrapX { get; }`: For `PaintBrushKind.Image`, what is read left and right of the picture.
 - `BrushWrap WrapY { get; }`: For `PaintBrushKind.Image`, what is read above and below the picture.
 - `Color Color { get; }`: The colour for a `PaintBrushKind.Solid` brush.
-- `DashPattern? Dash { get; }`: The dashes the stroke is cut into, in path units, when `PaintBrush.IsStroke` is `true`; `null` for a solid stroke.
+- `DashPattern? Dash { get; }`: The dashes the stroke is cut into, in the width's units, when `PaintBrush.IsStroke` is `true`; `null` for a solid stroke.
 - `PaintBrushKind Kind { get; }`: The paint kind.
 - `Point FocalPoint { get; }`: For `PaintBrushKind.FocalRadialGradient`, the centre of the focal circle (offset 0) in the unit circle's space, the one `PaintBrush.RadialTransform` maps to path units.
 - `Point GradientEnd { get; }`: For `PaintBrushKind.LinearGradient`, the end point at offset 1 in path units.
@@ -1039,6 +1040,7 @@ Describes how a `Graphics.PaintPath` is filled or stroked.
 - `StrokeCap StrokeCap { get; }`: The end cap style when `PaintBrush.IsStroke` is `true`.
 - `StrokeJoin StrokeJoin { get; }`: The corner join style when `PaintBrush.IsStroke` is `true`.
 - `TextureId Texture { get; }`: For `PaintBrushKind.Image`, the texture the picture is read from.
+- `bool IsNonScaling { get; }`: Whether the stroke's width and dashes are in the window's logical pixels instead of path units, whatever transforms the path, as SVG's `vector-effect: non-scaling-stroke` (`PaintBrush.NonScaling`).
 - `bool IsStroke { get; }`: `true` to stroke the path; `false` to fill it with `PaintPath.FillRule`.
 - `bool Nearest { get; }`: For `PaintBrushKind.Image`, whether the nearest texel is read instead of a mix of four.
 - `bool StraightAlpha { get; }`: For `PaintBrushKind.Image`, whether the texture's alpha is straight rather than premultiplied.
@@ -1048,12 +1050,13 @@ Describes how a `Graphics.PaintPath` is filled or stroked.
 - `float MiterLimit { get; }`: The miter limit ratio when `PaintBrush.IsStroke` is `true`.
 - `float Opacity { get; }`: An overall opacity multiplier from 0 to 1 applied to the brush.
 - `float StartAngle { get; }`: For `PaintBrushKind.SweepGradient`, the angle of offset 0, in degrees clockwise from the positive x axis of the space `PaintBrush.RadialTransform` maps to path units (its origin is the centre).
-- `float StrokeWidth { get; }`: The stroke width in path units when `PaintBrush.IsStroke` is `true`.
+- `float StrokeWidth { get; }`: The stroke width when `PaintBrush.IsStroke` is `true`: in path units, or in logical pixels when `PaintBrush.IsNonScaling`.
 
 **Methods**
 
 - `PaintBrush Blurred(float sigma)`: This brush as a Gaussian-blurred silhouette: a path painted with it (`PaintContext.DrawPath`, `PaintContext.FillRect`) is drawn as a soft copy of itself, at the same place, in the brush's colour, as a text halo's blur is. The brush's stroke, if it has one, is what blurs.
 - `PaintBrush Dashed(DashPattern? dash)`: This brush with its stroke cut into dashes; it has no effect on a fill.
+- `PaintBrush NonScaling(bool nonScaling = true)`: This brush with its stroke's width and dashes in the window's logical pixels whatever scales the path, as SVG's `vector-effect: non-scaling-stroke` (see `PaintContext.StrokePath`); it has no effect on a fill.
 - `PaintBrush Stroked(float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, float miterLimit = 4f)`: This brush's paint laid along a stroke instead of filling the shape.
 - `static PaintBrush FocalRadialGradient(AffineTransform transform, Point focus, float focusRadius, ReadOnlySpan<GradientStop> stops, float opacity = 1f)`: A fill with a focal radial gradient (see `PaintBrush.FocalRadialGradient`) whose unit circle (the circle at offset 1) `transform` maps into path units, as for `PaintBrush.RadialGradient`: an elliptical or skewed gradient.
 - `static PaintBrush FocalRadialGradient(Point center, float radius, Point focus, float focusRadius, ReadOnlySpan<GradientStop> stops, float opacity = 1f)`: A fill with a radial gradient that has a focal circle (a two-point conical gradient: SVG's `fx`, `fy` and `fr`, Lottie's highlight), in path units (pad spread); see `PaintBrush.LinearGradient`. Offset 0 is the focal circle and offset 1 the circle of `center` and `radius`; the colour at a point is the one of the largest offset whose circle (between those two, with a radius that is not negative) passes through it, and a point no such circle reaches, which is possible when the focal circle is not inside the other, is not painted.
@@ -1157,8 +1160,8 @@ None that is public or protected.
 - `void PushLayer(Rect bounds, CornerRadii cornerRadii, float opacity = 1f)`: Starts a layer confined to a rounded rectangle and composites it at `opacity`.
 - `void PushLayer(Rect bounds, LayerOperator op, float opacity = 1f)`: Starts a layer confined to a rectangle whose contents are composited with what is already drawn behind it by `op`, replacing it inside the rectangle, at `opacity`.
 - `void PushLayer(float opacity = 1f)`: Starts a layer: what is painted until `PaintContext.PopLayer` is drawn offscreen and composited back as one, at `opacity`. Overlapping content inside it does not show through itself, unlike content that is each made translucent on its own.
-- `void StrokePath(PathBuilder path, Point origin, float scale, Color color, float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, float miterLimit = 4f, DashPattern? dash = null)`: Strokes the shape a builder holds now, as `PaintContext.StrokePath` strokes a path, without creating a `Fuju.VectorPath`; see `PaintContext.FillPath`.
-- `void StrokePath(VectorPath path, Point origin, float scale, Color color, float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, float miterLimit = 4f, DashPattern? dash = null)`: Strokes a path with one colour, as SVG's `stroke` does.
+- `void StrokePath(PathBuilder path, Point origin, float scale, Color color, float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, float miterLimit = 4f, DashPattern? dash = null, bool nonScaling = false)`: Strokes the shape a builder holds now, as `PaintContext.StrokePath` strokes a path, without creating a `Fuju.VectorPath`; see `PaintContext.FillPath`.
+- `void StrokePath(VectorPath path, Point origin, float scale, Color color, float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, float miterLimit = 4f, DashPattern? dash = null, bool nonScaling = false)`: Strokes a path with one colour, as SVG's `stroke` does.
 
 
 ## PaintContext.TransformState
