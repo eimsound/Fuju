@@ -37,6 +37,8 @@ internal sealed unsafe class PortalStandIn : IDisposable
 {
     private readonly Thread _thread;
     private readonly ConcurrentQueue<(string Path, uint Response, string[] Uris)> _responses = new();
+    private readonly ConcurrentQueue<uint> _sessionStates = new();
+    private (string Sender, string Session)? _monitor;
     private volatile bool _stop;
 
     /// <param name="address">The bus.</param>
@@ -64,6 +66,22 @@ internal sealed unsafe class PortalStandIn : IDisposable
                     bus.OnReady(poll.Revents);
                 while (_responses.TryDequeue(out var response))
                     EmitResponse(bus, response.Path, response.Response, response.Uris);
+                while (_sessionStates.TryDequeue(out uint state) && _monitor is { } monitor)
+                {
+                    DBusWriter body = bus.Body();
+                    body.String(monitor.Session);
+                    var states = body.BeginArray(8);
+                    body.BeginStruct();
+                    body.String("screensaver-active");
+                    body.Variant("b");
+                    body.Boolean(false);
+                    body.BeginStruct();
+                    body.String("session-state");
+                    body.Variant("u");
+                    body.UInt32(state);
+                    body.EndArray(states);
+                    bus.Emit("/org/freedesktop/portal/desktop", "org.freedesktop.portal.Inhibit", "StateChanged", "oa{sv}", monitor.Sender);
+                }
             }
             bus.Dispose();
         });
@@ -92,6 +110,24 @@ internal sealed unsafe class PortalStandIn : IDisposable
 
     /// <summary>The request paths closed with <c>Request.Close</c>.</summary>
     public ConcurrentQueue<string> Closed { get; } = new();
+
+    /// <summary>The camera and location calls received (<c>AccessCamera</c>, <c>CreateSession</c>, <c>Start</c>), in order.</summary>
+    public ConcurrentQueue<string> AccessCalls { get; } = new();
+
+    /// <summary>The sessions closed with <c>Session.Close</c>.</summary>
+    public ConcurrentQueue<string> ClosedSessions { get; } = new();
+
+    /// <summary>The sessions the caller acknowledged with <c>Inhibit.QueryEndResponse</c>.</summary>
+    public ConcurrentQueue<string> EndResponses { get; } = new();
+
+    /// <summary>Whether a session monitor has been created (<c>Inhibit.CreateMonitor</c>).</summary>
+    public bool HasMonitor => _monitor is not null;
+
+    /// <summary>Emits <c>Inhibit.StateChanged</c> with a session state to the monitor's creator, from the stand-in's thread.</summary>
+    public void ChangeSessionState(uint state) => _sessionStates.Enqueue(state);
+
+    private static string Session(string sender, string token) =>
+        "/org/freedesktop/portal/desktop/session/" + sender.TrimStart(':').Replace('.', '_') + "/" + token;
 
     /// <summary>Emits a Response on <paramref name="path"/>, from the stand-in's thread.</summary>
     public void Respond(string path, uint response, params string[] uris) => _responses.Enqueue((path, response, uris));
@@ -132,6 +168,54 @@ internal sealed unsafe class PortalStandIn : IDisposable
             case ("org.freedesktop.portal.OpenURI", "OpenURI") when HasOpenUri:
                 OpenUri(bus, call);
                 return;
+            case ("org.freedesktop.portal.Camera", "AccessCamera"):
+            {
+                DBusReader reader = call.Reader();
+                AccessCalls.Enqueue("AccessCamera");
+                AnswerRequest(bus, call, Options(ref reader));
+                return;
+            }
+            case ("org.freedesktop.portal.Location", "CreateSession"):
+            {
+                DBusReader reader = call.Reader();
+                AccessCalls.Enqueue("CreateSession");
+                DBusWriter body = bus.Body();
+                body.String(Session(call.Sender!, (string)Options(ref reader)["session_handle_token"]));
+                bus.Reply(call, "o");
+                return;
+            }
+            case ("org.freedesktop.portal.Location", "Start"):
+            {
+                DBusReader reader = call.Reader();
+                AccessCalls.Enqueue("Start " + reader.String());
+                reader.String();
+                AnswerRequest(bus, call, Options(ref reader));
+                return;
+            }
+            case ("org.freedesktop.portal.Inhibit", "CreateMonitor"):
+            {
+                DBusReader reader = call.Reader();
+                reader.String();
+                Dictionary<string, object> options = Options(ref reader);
+                _monitor = (call.Sender!, Session(call.Sender!, (string)options["session_handle_token"]));
+                DBusWriter body = bus.Body();
+                body.String(Predicted(call.Sender!, (string)options["handle_token"]));
+                bus.Reply(call, "o");
+                return;
+            }
+            case ("org.freedesktop.portal.Inhibit", "QueryEndResponse"):
+            {
+                DBusReader reader = call.Reader();
+                EndResponses.Enqueue(reader.String());
+                bus.Body();
+                bus.Reply(call, "");
+                return;
+            }
+            case ("org.freedesktop.portal.Session", "Close"):
+                ClosedSessions.Enqueue(call.Path!);
+                bus.Body();
+                bus.Reply(call, "");
+                return;
             case ("org.freedesktop.portal.Request", "Close"):
                 Closed.Enqueue(call.Path!);
                 bus.Body();
@@ -141,6 +225,21 @@ internal sealed unsafe class PortalStandIn : IDisposable
                 bus.ReplyError(call, "org.freedesktop.DBus.Error.UnknownMethod", "No such method " + call.Member);
                 return;
         }
+    }
+
+    // A request answered at once with Response, or with an error.
+    private void AnswerRequest(DBusConnection bus, DBusMessage call, Dictionary<string, object> options)
+    {
+        if (Answer == ChooserAnswer.Error)
+        {
+            bus.ReplyError(call, "org.freedesktop.portal.Error.NotAllowed", "Not allowed");
+            return;
+        }
+        string handle = Predicted(call.Sender!, (string)options["handle_token"]);
+        EmitResponse(bus, handle, Response, []);
+        DBusWriter body = bus.Body();
+        body.String(handle);
+        bus.Reply(call, "o");
     }
 
     private void Choose(DBusConnection bus, DBusMessage call)

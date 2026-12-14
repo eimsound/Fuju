@@ -77,4 +77,28 @@ public sealed class LifecycleTests
         Assert.AreEqual(sleepReports, sleep.Count, "no report once suspension is no longer observed");
         Assert.AreEqual(warningReports, warnings.Count, "no report once memory pressure is no longer observed");
     }
+
+    [TestMethod]
+    public void TheSessionsEndAsThePortalAnnouncesItEndsTheApplicationAfterItsQuestionIsAnswered()
+    {
+        using Sway sway = new();
+        using PrivateBus session = new();
+        using PortalStandIn portal = new(session.Address);
+        using LinuxPlatform platform = new(null, LinuxBackend.Wayland, sway.ConnectionName) { SessionBusAddress = session.Address };
+
+        int ended = 0;
+        platform.ObserveTermination(() => ended++);
+        Assert.IsTrue(platform.Pump(() => portal.HasMonitor, 5000), "no session monitor was created");
+
+        Assert.IsTrue(SendUntil(platform, () => portal.ChangeSessionState(2), () => !portal.EndResponses.IsEmpty), "the portal's question was not answered");
+        Assert.AreEqual(0, ended, "the session is only asking");
+        Assert.IsTrue(SendUntil(platform, () => portal.ChangeSessionState(3), () => ended > 0), "the session's end was not reported");
+
+        platform.ObserveTermination(null);
+        Assert.IsTrue(platform.Pump(() => !portal.ClosedSessions.IsEmpty, 5000), "the monitor's session was not closed");
+        int reports = ended;
+        portal.ChangeSessionState(3);
+        platform.PumpIdle(200);
+        Assert.AreEqual(reports, ended, "no report once termination is no longer observed");
+    }
 }
