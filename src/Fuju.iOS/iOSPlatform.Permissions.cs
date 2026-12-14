@@ -7,12 +7,46 @@ using ios::UIKit;
 namespace Fuju.iOS;
 
 // The application's page of the Settings app, where iOS lists each permission the application has asked for. iOS has
-// no channel that works by name: each framework asks for its own (AVFoundation, CoreLocation), which a component's
-// PermissionSource does.
-public sealed partial class iOSPlatform : IPlatformPermissions
+// no channel that works by name: each framework asks for its own. The platform's sources answer for the kinds Fuju
+// knows (AVFoundation, CoreLocation, UserNotifications); a component's PermissionSource for any other.
+public sealed partial class iOSPlatform : IPlatformPermissions, IPlatformPermissionSources
 {
+    private PermissionSource? _cameraPermission;
+    private PermissionSource? _microphonePermission;
+    private PermissionSource? _locationPermission;
+    private PermissionSource? _notificationPermission;
+
     /// <inheritdoc/>
-    /// <remarks>Always <see langword="false"/>: the component's <see cref="SystemPermission.Source"/> answers.</remarks>
+    PermissionSource? IPlatformPermissionSources.Camera => _cameraPermission ??= new iOSCapturePermission(audio: false);
+
+    /// <inheritdoc/>
+    PermissionSource? IPlatformPermissionSources.Microphone => _microphonePermission ??= new iOSCapturePermission(audio: true);
+
+    /// <inheritdoc/>
+    PermissionSource? IPlatformPermissionSources.Location => _locationPermission ??= new iOSLocationPermission();
+
+    /// <inheritdoc/>
+    PermissionSource? IPlatformPermissionSources.Notifications => _notificationPermission ??= new iOSNotificationPermission();
+
+    private Action? _termination;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The notice is <c>applicationWillTerminate:</c>, which iOS sends an application it ends while the application
+    /// runs, in front or in the background, and gives a few seconds; the callback runs inside it. An application iOS
+    /// has suspended, which is how most leave memory, is ended without it.
+    /// </remarks>
+    public void ObserveTermination(Action? terminating) => _termination = terminating;
+
+    /// <summary><c>applicationWillTerminate:</c>, from <see cref="FujuAppDelegate"/>.</summary>
+    internal static void OnWillTerminate()
+    {
+        if (s_shared is { _disposed: false } platform)
+            platform._termination?.Invoke();
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>Always <see langword="false"/>: a source answers.</remarks>
     bool IPlatformPermissions.TryQuery(SystemPermission permission, out PermissionStatus status)
     {
         status = PermissionStatus.NotDetermined;
@@ -20,7 +54,7 @@ public sealed partial class iOSPlatform : IPlatformPermissions
     }
 
     /// <inheritdoc/>
-    /// <remarks>Always <see langword="null"/>: the component's <see cref="SystemPermission.Source"/> asks.</remarks>
+    /// <remarks>Always <see langword="null"/>: a source asks.</remarks>
     Task<PermissionStatus>? IPlatformPermissions.RequestAsync(SystemPermission permission, IPlatformWindow? window) => null;
 
     /// <inheritdoc/>
