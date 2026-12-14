@@ -16,6 +16,12 @@ namespace Fuju.Graphics;
 /// turns, curves whose radius is smaller than half the width, cusps) at the cost of more contours.
 /// </para>
 /// <para>
+/// Every vertex of the outline is a point of the flattened path (its anchor) plus an offset whose length is a multiple of
+/// the half width, and both reach the sink (<see cref="IOutlineSink.MoveTo(float, float, float, float)"/>). So an outline
+/// made at one scale is the outline at another, with the same half width, by scaling the anchors alone, as long as the
+/// choices that depend on the path's length in pixels still hold: what <see cref="Stroke"/> returns says how far.
+/// </para>
+/// <para>
 /// Vertices that come from flattening a curve never get the path's join: they belong to a smooth curve, whose stroke
 /// has no corners there. Where the curve bends gently the lines on both sides are merged into one strip; where it
 /// bends more tightly than half the width, each vertex gets a disc, which makes the stroke there exactly the set of
@@ -31,13 +37,14 @@ internal sealed class PathStroker : IPathStroker
     private bool[] _smooth = new bool[128];   // per point: it lies inside a curve
     private int _count;
     private bool _hadSegment;                 // the current subpath has a line or curve, perhaps of no length
-    private readonly float[] _polygon = new float[2 * 80];
+    private readonly float[] _polygon = new float[4 * 80]; // anchor x, anchor y, offset x, offset y per vertex
     private float[] _dirs = new float[64];     // per line: its unit direction
     private float[] _lengths = new float[32];  // per line: its length
     private bool[] _merges = new bool[32];     // per vertex: the strip runs on through it
-    private float[] _scratch = new float[64];
+    private float[] _scratch = new float[128];
     private float[] _source = new float[256];  // x, y pairs of a subpath being cut into dashes
     private bool[] _sourceSmooth = new bool[128];
+    private float _mergeRatio;                 // the largest h · turn / length of a vertex the strips run through
 
     /// <summary>Feeds the stroke outline of a path, mapped by <paramref name="transform"/>, into <paramref name="sink"/>.</summary>
     /// <param name="sink">A rasteriser between <c>Begin</c> (with the identity transform) and <c>Finish</c>.</param>
@@ -48,14 +55,22 @@ internal sealed class PathStroker : IPathStroker
     /// <param name="join">The join.</param>
     /// <param name="cap">The cap.</param>
     /// <param name="miterLimit">The miter limit, as SVG's <c>stroke-miterlimit</c>: the largest ratio of miter length to stroke width.</param>
-    /// <param name="dash">The dashes, in path units, or <see langword="null"/> for a solid stroke.</param>
-    public void Stroke(IOutlineSink sink, ReadOnlySpan<byte> verbs, ReadOnlySpan<float> p, in OutlineTransform transform, float halfWidth, StrokeJoin join, StrokeCap cap, float miterLimit, DashPattern? dash = null)
+    /// <param name="dash">The dashes, or <see langword="null"/> for a solid stroke.</param>
+    /// <param name="dashScale">The device pixels per unit of the dashes' lengths.</param>
+    /// <returns>
+    /// The range of factors by which the anchors may be scaled, the offsets kept, for the outline to stay the stroke of the
+    /// path so scaled: down to where a strip that runs through a gentle turn would fold, and no higher than 1 when a curve was
+    /// flattened (its chords would show). A dashed stroke holds at its own scale only.
+    /// </returns>
+    public (float Min, float Max) Stroke(IOutlineSink sink, ReadOnlySpan<byte> verbs, ReadOnlySpan<float> p, in OutlineTransform transform, float halfWidth, StrokeJoin join, StrokeCap cap, float miterLimit, DashPattern? dash, float dashScale)
     {
         if (!(halfWidth > 0))
-            return;
+            return (1, 1);
         if (dash is { IsSolid: true })
             dash = null;
-        float scale = MathF.Sqrt(MathF.Abs(transform.M11 * transform.M22 - transform.M12 * transform.M21));
+        float scale = dashScale;
+        bool curved = false;
+        _mergeRatio = 0;
         int c = 0;
         bool closed = false;
         _count = 0;
@@ -81,6 +96,7 @@ internal sealed class PathStroker : IPathStroker
                 case OutlineVerb.QuadTo:
                 {
                     _hadSegment = true;
+                    curved = true;
                     Map(transform, p[c], p[c + 1], out float x1, out float y1);
                     Map(transform, p[c + 2], p[c + 3], out float x2, out float y2);
                     float ddx = x - 2 * x1 + x2, ddy = y - 2 * y1 + y2;
@@ -101,6 +117,7 @@ internal sealed class PathStroker : IPathStroker
                 case OutlineVerb.CubicTo:
                 {
                     _hadSegment = true;
+                    curved = true;
                     Map(transform, p[c], p[c + 1], out float x1, out float y1);
                     Map(transform, p[c + 2], p[c + 3], out float x2, out float y2);
                     Map(transform, p[c + 4], p[c + 5], out float x3, out float y3);
@@ -131,6 +148,7 @@ internal sealed class PathStroker : IPathStroker
         }
 
         Flush(sink, closed, halfWidth, join, cap, miterLimit, dash, scale);
+        return dash is not null ? (1, 1) : (_mergeRatio, curved ? 1 : float.PositiveInfinity);
     }
 
     private static void Map(in OutlineTransform t, float x, float y, out float dx, out float dy)
@@ -291,7 +309,7 @@ internal sealed class PathStroker : IPathStroker
                 if (cap == StrokeCap.Round)
                     Circle(sink, x, y, h);
                 else if (cap == StrokeCap.Square)
-                    Polygon(sink, [x - h, y - h, x + h, y - h, x + h, y + h, x - h, y + h]);
+                    Polygon(sink, [x, y, -h, -h, x, y, h, -h, x, y, h, h, x, y, -h, h]);
             }
 
             _count = 0;
@@ -393,31 +411,42 @@ internal sealed class PathStroker : IPathStroker
         // A turn of more than 20 degrees ends the strip whatever the lengths: its miter point would stand out by
         // more than 1.5 % of the half width.
         float turn = MathF.Acos(Math.Clamp(dot, -1, 1));
-        return turn < 1e-4f || turn < 0.35f && MathF.Min(_lengths[a], _lengths[b]) >= h * turn;
+        if (turn < 1e-4f)
+            return true;
+        float shorter = MathF.Min(_lengths[a], _lengths[b]);
+        if (!(turn < 0.35f && shorter >= h * turn))
+            return false;
+        _mergeRatio = MathF.Max(_mergeRatio, h * turn / shorter);
+        return true;
     }
 
-    /// <summary>The point at distance h from vertex v on one side (+1 along the lines' normals, -1 against them), where the offsets of lines before and after meet.</summary>
-    private void Offset(int v, int before, int after, float h, int side, out float x, out float y)
+    /// <summary>
+    /// Sets vertex <paramref name="i"/> of <paramref name="poly"/> to the point at distance h from vertex v on one side (+1
+    /// along the lines' normals, -1 against them), where the offsets of lines before and after meet: v and the offset.
+    /// </summary>
+    private void Offset(Span<float> poly, int i, int v, int before, int after, float h, int side)
     {
         float n1x = -_dirs[2 * before + 1], n1y = _dirs[2 * before];
         float n2x = -_dirs[2 * after + 1], n2y = _dirs[2 * after];
         float k = side * h / (1 + n1x * n2x + n1y * n2y);
-        x = _line[2 * v] + (n1x + n2x) * k;
-        y = _line[2 * v + 1] + (n1y + n2y) * k;
+        poly[4 * i] = _line[2 * v];
+        poly[4 * i + 1] = _line[2 * v + 1];
+        poly[4 * i + 2] = (n1x + n2x) * k;
+        poly[4 * i + 3] = (n1y + n2y) * k;
     }
 
     /// <summary>One strip over <paramref name="count"/> lines from vertex <paramref name="start"/>.</summary>
     private void Strip(IOutlineSink sink, int start, int count, int n, float h)
     {
-        Span<float> poly = Scratch(4 * (count + 1));
-        int last = 2 * (2 * (count + 1)) - 2;
+        Span<float> poly = Scratch(8 * (count + 1));
+        int last = 2 * (count + 1) - 1;
         for (int i = 0; i <= count; i++)
         {
             int v = (start + i) % n;
             int before = i == 0 ? start : (start + i - 1) % n;
             int after = i == count ? (start + count - 1) % n : v;
-            Offset(v, before, after, h, 1, out poly[2 * i], out poly[2 * i + 1]);
-            Offset(v, before, after, h, -1, out poly[last - 2 * i], out poly[last - 2 * i + 1]);
+            Offset(poly, i, v, before, after, h, 1);
+            Offset(poly, last - i, v, before, after, h, -1);
         }
 
         Polygon(sink, poly);
@@ -426,13 +455,13 @@ internal sealed class PathStroker : IPathStroker
     /// <summary>A closed subpath without corners: its two offset loops, the outer one wound positively and the inner one the other way.</summary>
     private void Ring(IOutlineSink sink, int n, float h)
     {
-        Span<float> both = Scratch(4 * n);
-        Span<float> left = both.Slice(0, 2 * n), right = both.Slice(2 * n, 2 * n);
+        Span<float> both = Scratch(8 * n);
+        Span<float> left = both.Slice(0, 4 * n), right = both.Slice(4 * n, 4 * n);
         for (int v = 0; v < n; v++)
         {
             int before = (v - 1 + n) % n;
-            Offset(v, before, v, h, 1, out left[2 * v], out left[2 * v + 1]);
-            Offset(v, before, v, h, -1, out right[2 * v], out right[2 * v + 1]);
+            Offset(left, v, v, before, v, h, 1);
+            Offset(right, v, v, before, v, h, -1);
         }
 
         float leftArea = SignedArea(left), rightArea = SignedArea(right);
@@ -459,33 +488,39 @@ internal sealed class PathStroker : IPathStroker
         return _scratch.AsSpan(0, floats);
     }
 
-    private static float SignedArea(ReadOnlySpan<float> xy)
+    /// <summary>The signed area of a polygon of (anchor, offset) vertices, each at anchor plus offset.</summary>
+    private static float SignedArea(ReadOnlySpan<float> v)
     {
-        int n = xy.Length / 2;
+        int n = v.Length / 4;
         float area = 0;
         for (int i = 0, j = n - 1; i < n; j = i++)
-            area += xy[2 * j] * xy[2 * i + 1] - xy[2 * i] * xy[2 * j + 1];
+        {
+            float xj = v[4 * j] + v[4 * j + 2], yj = v[4 * j + 1] + v[4 * j + 3];
+            float xi = v[4 * i] + v[4 * i + 2], yi = v[4 * i + 1] + v[4 * i + 3];
+            area += xj * yi - xi * yj;
+        }
+
         return area;
     }
 
-    /// <summary>Emits a closed polygon wound positively (<paramref name="sign"/> 1) or negatively (-1).</summary>
-    private static void Contour(IOutlineSink sink, ReadOnlySpan<float> xy, int sign)
+    /// <summary>Emits a closed polygon of (anchor, offset) vertices wound positively (<paramref name="sign"/> 1) or negatively (-1).</summary>
+    private static void Contour(IOutlineSink sink, ReadOnlySpan<float> v, int sign)
     {
-        int n = xy.Length / 2;
-        float area = SignedArea(xy);
+        int n = v.Length / 4;
+        float area = SignedArea(v);
         if (area == 0)
             return;
         if (area * sign > 0)
         {
-            sink.MoveTo(xy[0], xy[1]);
+            sink.MoveTo(v[0], v[1], v[2], v[3]);
             for (int i = 1; i < n; i++)
-                sink.LineTo(xy[2 * i], xy[2 * i + 1]);
+                sink.LineTo(v[4 * i], v[4 * i + 1], v[4 * i + 2], v[4 * i + 3]);
         }
         else
         {
-            sink.MoveTo(xy[2 * n - 2], xy[2 * n - 1]);
+            sink.MoveTo(v[4 * n - 4], v[4 * n - 3], v[4 * n - 2], v[4 * n - 1]);
             for (int i = n - 2; i >= 0; i--)
-                sink.LineTo(xy[2 * i], xy[2 * i + 1]);
+                sink.LineTo(v[4 * i], v[4 * i + 1], v[4 * i + 2], v[4 * i + 3]);
         }
 
         sink.Close();
@@ -524,13 +559,13 @@ internal sealed class PathStroker : IPathStroker
                 if (1 + dot > 1e-6f && 2 / (1 + dot) <= miterLimit * miterLimit)
                 {
                     float k = 1 / (1 + dot);
-                    Polygon(sink, [bx, by, bx + n1x, by + n1y, bx + (n1x + n2x) * k, by + (n1y + n2y) * k, bx + n2x, by + n2y]);
+                    Polygon(sink, [bx, by, 0, 0, bx, by, n1x, n1y, bx, by, (n1x + n2x) * k, (n1y + n2y) * k, bx, by, n2x, n2y]);
                     return;
                 }
 
                 goto default;
             default:
-                Polygon(sink, [bx, by, bx + n1x, by + n1y, bx + n2x, by + n2y]);
+                Polygon(sink, [bx, by, 0, 0, bx, by, n1x, n1y, bx, by, n2x, n2y]);
                 return;
         }
     }
@@ -550,7 +585,7 @@ internal sealed class PathStroker : IPathStroker
         dx = dx / l * h;
         dy = dy / l * h;
         float nx = -dy, ny = dx;
-        Polygon(sink, [bx + nx, by + ny, bx + nx + dx, by + ny + dy, bx - nx + dx, by - ny + dy, bx - nx, by - ny]);
+        Polygon(sink, [bx, by, nx, ny, bx, by, nx + dx, ny + dy, bx, by, dx - nx, dy - ny, bx, by, -nx, -ny]);
     }
 
     /// <summary>A pie slice of radius h at (x, y) from the offset n1 to the offset n2, the short way round.</summary>
@@ -563,16 +598,19 @@ internal sealed class PathStroker : IPathStroker
         else if (sweep < -MathF.PI)
             sweep += 2 * MathF.PI;
         int steps = ArcSteps(h, MathF.Abs(sweep));
-        Span<float> poly = _polygon.AsSpan(0, 2 * (steps + 2));
+        Span<float> poly = _polygon.AsSpan(0, 4 * (steps + 2));
         poly[0] = x;
         poly[1] = y;
+        poly[2] = poly[3] = 0;
         for (int i = 0; i <= steps; i++)
         {
             float a = a1 + sweep * i / steps;
             // The points lie on the arc's chords; pushed out so the polygon's area matches the arc's (see Circle).
             float r = i == 0 || i == steps ? h : h * ChordScale(sweep / steps);
-            poly[2 + 2 * i] = x + r * MathF.Cos(a);
-            poly[3 + 2 * i] = y + r * MathF.Sin(a);
+            poly[4 + 4 * i] = x;
+            poly[5 + 4 * i] = y;
+            poly[6 + 4 * i] = r * MathF.Cos(a);
+            poly[7 + 4 * i] = r * MathF.Sin(a);
         }
 
         Polygon(sink, poly);
@@ -582,13 +620,15 @@ internal sealed class PathStroker : IPathStroker
     private void Circle(IOutlineSink sink, float x, float y, float r)
     {
         int steps = Math.Max(8, ArcSteps(r, 2 * MathF.PI));
-        Span<float> poly = _polygon.AsSpan(0, 2 * steps);
+        Span<float> poly = _polygon.AsSpan(0, 4 * steps);
         float scale = r * ChordScale(2 * MathF.PI / steps);
         for (int i = 0; i < steps; i++)
         {
             float a = 2 * MathF.PI * i / steps;
-            poly[2 * i] = x + scale * MathF.Cos(a);
-            poly[2 * i + 1] = y + scale * MathF.Sin(a);
+            poly[4 * i] = x;
+            poly[4 * i + 1] = y;
+            poly[4 * i + 2] = scale * MathF.Cos(a);
+            poly[4 * i + 3] = scale * MathF.Sin(a);
         }
 
         Polygon(sink, poly);
@@ -619,7 +659,7 @@ internal sealed class PathStroker : IPathStroker
 internal interface IPathStroker
 {
     /// <summary>See <see cref="PathStroker.Stroke"/>.</summary>
-    void Stroke(IOutlineSink sink, ReadOnlySpan<byte> verbs, ReadOnlySpan<float> coordinates, in OutlineTransform transform, float halfWidth, StrokeJoin join, StrokeCap cap, float miterLimit, DashPattern? dash = null);
+    (float Min, float Max) Stroke(IOutlineSink sink, ReadOnlySpan<byte> verbs, ReadOnlySpan<float> coordinates, in OutlineTransform transform, float halfWidth, StrokeJoin join, StrokeCap cap, float miterLimit, DashPattern? dash, float dashScale);
 }
 
 /// <summary>The shape of a stroke where two of its lines or curves meet at an angle (SVG <c>stroke-linejoin</c>).</summary>
@@ -648,10 +688,15 @@ public enum StrokeCap : byte
     Square,
 }
 
-/// <summary>How a path is stroked: its width (zero for a fill), join, cap, miter limit and dashes.</summary>
-internal readonly struct StrokeStyle(float width, StrokeJoin join, StrokeCap cap, float miterLimit, DashPattern? dash = null) : IEquatable<StrokeStyle>
+/// <summary>
+/// How a path is stroked: its width (zero for a fill), join, cap, miter limit and dashes, and whether the width and the
+/// dashes are in the window's logical pixels instead of the path's units (<see cref="NonScaling"/>).
+/// </summary>
+internal readonly struct StrokeStyle(float width, StrokeJoin join, StrokeCap cap, float miterLimit, DashPattern? dash = null, bool nonScaling = false) : IEquatable<StrokeStyle>
 {
     public float Width { get; } = width;
+
+    public bool NonScaling { get; } = nonScaling;
 
     public StrokeJoin Join { get; } = join;
 
@@ -662,9 +707,10 @@ internal readonly struct StrokeStyle(float width, StrokeJoin join, StrokeCap cap
     public DashPattern? Dash { get; } = dash is { IsSolid: true } ? null : dash;
 
     public bool Equals(StrokeStyle other) =>
-        Width.Equals(other.Width) && Join == other.Join && Cap == other.Cap && MiterLimit.Equals(other.MiterLimit) && Equals(Dash, other.Dash);
+        Width.Equals(other.Width) && Join == other.Join && Cap == other.Cap && MiterLimit.Equals(other.MiterLimit) && Equals(Dash, other.Dash) &&
+        NonScaling == other.NonScaling;
 
     public override bool Equals(object? obj) => obj is StrokeStyle other && Equals(other);
 
-    public override int GetHashCode() => HashCode.Combine(Width, (int)Join | ((int)Cap << 8), MiterLimit, Dash);
+    public override int GetHashCode() => HashCode.Combine(Width, (int)Join | ((int)Cap << 8) | (NonScaling ? 1 << 16 : 0), MiterLimit, Dash);
 }

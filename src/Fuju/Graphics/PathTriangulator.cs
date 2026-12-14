@@ -13,6 +13,12 @@ internal interface IOutlineSink
 
     /// <summary>Closes the current contour.</summary>
     void Close();
+
+    /// <summary>Starts a contour at an anchor plus an offset (see <see cref="PathStroker"/>), closing the current one.</summary>
+    void MoveTo(float anchorX, float anchorY, float offsetX, float offsetY) => MoveTo(anchorX + offsetX, anchorY + offsetY);
+
+    /// <summary>Adds a straight line from the current point to an anchor plus an offset.</summary>
+    void LineTo(float anchorX, float anchorY, float offsetX, float offsetY) => LineTo(anchorX + offsetX, anchorY + offsetY);
 }
 
 /// <summary>
@@ -22,7 +28,9 @@ internal interface IOutlineSink
 /// <remarks>
 /// A fan covers every point of the plane as many times, with signs, as the contour winds around it, so filling the fans
 /// of every contour by the non-zero or even-odd rule fills the path by that rule. Points are made relative to the top
-/// left of what they cover by <see cref="Finish"/>.
+/// left of what they cover by <see cref="Finish"/>. Started with <c>anchored</c>, it keeps each point's anchor and offset
+/// apart as well (<see cref="Anchors"/>, <see cref="Offsets"/>), and keeps the triangles that cover nothing, so that the
+/// same triangles placed with the anchors scaled are the outline at another scale (<see cref="PathMesh.TryRescale"/>).
 /// </remarks>
 internal sealed class PathTriangulator : IOutlineSink
 {
@@ -37,11 +45,21 @@ internal sealed class PathTriangulator : IOutlineSink
     private int _pieceStart;
     private float _startX, _startY;   // the current contour's first point, the centre of its fan
     private float _lastX, _lastY;     // the current point
+    private Point _startAnchor, _startOffset, _lastAnchor, _lastOffset;
+    private bool _anchored;
+    private Point[] _anchors = [];
+    private Point[] _offsets = [];
     private int _contourPoints;       // points of the current contour so far; zero when none is open
     private float _minX, _minY, _maxX, _maxY;
 
     /// <summary>The triangles' points, three to a triangle, after <see cref="Finish"/> relative to <see cref="Bounds"/>.</summary>
     public ReadOnlySpan<Point> Points => _points.AsSpan(0, _count);
+
+    /// <summary>When started anchored, each point's anchor, in the coordinates it was made in (not moved by <see cref="Finish"/>).</summary>
+    public ReadOnlySpan<Point> Anchors => _anchored ? _anchors.AsSpan(0, _count) : default;
+
+    /// <summary>When started anchored, each point's offset from its anchor.</summary>
+    public ReadOnlySpan<Point> Offsets => _anchored ? _offsets.AsSpan(0, _count) : default;
 
     /// <summary>The pieces the points belong to, in order.</summary>
     public ReadOnlySpan<PathPiece> Pieces => _pieces.AsSpan(0, _pieceCount);
@@ -52,9 +70,11 @@ internal sealed class PathTriangulator : IOutlineSink
     /// <summary>What the triangles cover, in the coordinates they were made in; empty if there are none.</summary>
     public Rect Bounds { get; private set; }
 
-    /// <summary>Starts a new set of pieces.</summary>
-    public void Reset()
+    /// <summary>Starts a new set of pieces; <paramref name="anchored"/> keeps anchors and offsets apart (see the remarks).</summary>
+    public void Reset(bool anchored = false)
     {
+        _anchored = anchored;
+        _startAnchor = _startOffset = _lastAnchor = _lastOffset = default;
         _count = 0;
         _pieceCount = 0;
         _pieceStart = 0;
@@ -126,22 +146,39 @@ internal sealed class PathTriangulator : IOutlineSink
         Close();
     }
 
-    public void MoveTo(float x, float y)
+    public void MoveTo(float x, float y) => MoveTo(x, y, 0, 0);
+
+    public void MoveTo(float anchorX, float anchorY, float offsetX, float offsetY)
     {
-        _startX = _lastX = x;
-        _startY = _lastY = y;
+        _startAnchor = _lastAnchor = new Point(anchorX, anchorY);
+        _startOffset = _lastOffset = new Point(offsetX, offsetY);
+        _startX = _lastX = anchorX + offsetX;
+        _startY = _lastY = anchorY + offsetY;
         _contourPoints = 1;
-        Include(x, y);
+        Include(_startX, _startY);
     }
 
-    public void LineTo(float x, float y)
+    public void LineTo(float x, float y) => LineTo(x, y, 0, 0);
+
+    public void LineTo(float anchorX, float anchorY, float offsetX, float offsetY)
     {
         if (_contourPoints == 0)
-            MoveTo(_lastX, _lastY); // A line after a close starts where the closed contour did.
-        if (_contourPoints >= 2)
-            Triangle(_startX, _startY, _lastX, _lastY, x, y);
+            MoveTo(_lastAnchor.X, _lastAnchor.Y, _lastOffset.X, _lastOffset.Y); // A line after a close starts where the closed contour did.
+        float x = anchorX + offsetX, y = anchorY + offsetY;
+        if (_contourPoints >= 2 && Triangle(_startX, _startY, _lastX, _lastY, x, y) && _anchored)
+        {
+            _anchors[_count - 3] = _startAnchor;
+            _offsets[_count - 3] = _startOffset;
+            _anchors[_count - 2] = _lastAnchor;
+            _offsets[_count - 2] = _lastOffset;
+            _anchors[_count - 1] = new Point(anchorX, anchorY);
+            _offsets[_count - 1] = new Point(offsetX, offsetY);
+        }
+
         _lastX = x;
         _lastY = y;
+        _lastAnchor = new Point(anchorX, anchorY);
+        _lastOffset = new Point(offsetX, offsetY);
         _contourPoints++;
         Include(x, y);
     }
@@ -152,6 +189,8 @@ internal sealed class PathTriangulator : IOutlineSink
         {
             _lastX = _startX;
             _lastY = _startY;
+            _lastAnchor = _startAnchor;
+            _lastOffset = _startOffset;
         }
 
         _contourPoints = 0;
@@ -197,16 +236,24 @@ internal sealed class PathTriangulator : IOutlineSink
         return n >= 1 ? n <= 1024 ? (int)n : 1024 : 1;
     }
 
-    private void Triangle(float ax, float ay, float bx, float by, float cx, float cy)
+    private bool Triangle(float ax, float ay, float bx, float by, float cx, float cy)
     {
         float area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
-        if (area == 0 || !float.IsFinite(area))
-            return; // Covers no sample, or is not a triangle at all.
+        // Covers no sample, or is not a triangle at all. An anchored one that covers nothing here may at another scale.
+        if (!float.IsFinite(area) || area == 0 && !_anchored)
+            return false;
         if (_points.Length - _count < 3)
             Array.Resize(ref _points, _points.Length * 2);
+        if (_anchored && _anchors.Length < _points.Length)
+        {
+            Array.Resize(ref _anchors, _points.Length);
+            Array.Resize(ref _offsets, _points.Length);
+        }
+
         _points[_count++] = new Point(ax, ay);
         _points[_count++] = new Point(bx, by);
         _points[_count++] = new Point(cx, cy);
+        return true;
     }
 
     private void Include(float x, float y)
@@ -260,9 +307,18 @@ internal sealed class PathMesh
     private Point[] _points = [];
     private int _pieceCount;
     private int _pointCount;
+    private Point[] _anchors = [];
+    private Point[] _offsets = [];
+    private float _anchorScale, _minScale, _maxScale;
 
     /// <summary>The device pixels per path unit.</summary>
     public float Scale { get; private set; }
+
+    /// <summary>How many times the mesh was made (<see cref="Set"/>), not counting the times it was moved (<see cref="TryRescale"/>).</summary>
+    public int Made { get; private set; }
+
+    /// <summary>Half the stroke's width in device pixels; zero for a fill.</summary>
+    public float HalfWidth { get; private set; }
 
     /// <summary>Whether x was negated.</summary>
     public bool Mirrored { get; private set; }
@@ -282,16 +338,66 @@ internal sealed class PathMesh
     /// <summary>The pieces' tags (see <see cref="PathTriangulator.Tags"/>).</summary>
     public ReadOnlySpan<int> Tags => _tags.AsSpan(0, _pieceCount);
 
-    /// <summary>Whether the mesh was made for a scale, mirroring and stroke.</summary>
-    public bool Matches(float scale, bool mirrored, in StrokeStyle stroke) =>
-        Scale == scale && Mirrored == mirrored && Stroke.Equals(stroke);
+    /// <summary>Whether the mesh was made for a scale, mirroring and stroke of a half width in device pixels.</summary>
+    public bool Matches(float scale, bool mirrored, in StrokeStyle stroke, float halfWidth) =>
+        Scale == scale && Mirrored == mirrored && Stroke.Equals(stroke) && HalfWidth == halfWidth;
 
-    /// <summary>Keeps what a triangulator made for a scale, mirroring and stroke.</summary>
-    public void Set(float scale, bool mirrored, in StrokeStyle stroke, PathTriangulator triangles)
+    /// <summary>
+    /// Places the triangles of a stroke kept with its anchors (<see cref="Set"/>) at another scale, with the same half width
+    /// in device pixels: each point is its anchor scaled plus its offset, so nothing is stroked or triangulated again.
+    /// False, and nothing changed, when the mesh was not kept so or the scale lies outside the range its outline holds for.
+    /// </summary>
+    public bool TryRescale(float scale, bool mirrored, in StrokeStyle stroke, float halfWidth)
     {
+        if (_anchorScale <= 0 || Mirrored != mirrored || HalfWidth != halfWidth || !Stroke.Equals(stroke) ||
+            !(scale >= _minScale && scale <= _maxScale))
+            return false;
+        float f = scale / _anchorScale;
+        float minX = float.PositiveInfinity, minY = float.PositiveInfinity, maxX = float.NegativeInfinity, maxY = float.NegativeInfinity;
+        for (int i = 0; i < _pointCount; i++)
+        {
+            var p = new Point(_anchors[i].X * f + _offsets[i].X, _anchors[i].Y * f + _offsets[i].Y);
+            _points[i] = p;
+            minX = MathF.Min(minX, p.X);
+            minY = MathF.Min(minY, p.Y);
+            maxX = MathF.Max(maxX, p.X);
+            maxY = MathF.Max(maxY, p.Y);
+        }
+
+        for (int i = 0; i < _pointCount; i++)
+            _points[i] = new Point(_points[i].X - minX, _points[i].Y - minY);
+        Bounds = _pointCount == 0 ? default : new Rect(minX, minY, maxX - minX, maxY - minY);
+        Scale = scale;
+        return true;
+    }
+
+    /// <summary>
+    /// Keeps what a triangulator made for a scale, mirroring and stroke; with a <paramref name="range"/> of factors (see
+    /// <see cref="PathStroker.Stroke"/>) and an anchored triangulator, its anchors and offsets too, for <see cref="TryRescale"/>.
+    /// </summary>
+    public void Set(float scale, bool mirrored, in StrokeStyle stroke, float halfWidth, PathTriangulator triangles, (float Min, float Max) range = default)
+    {
+        Made++;
         Scale = scale;
         Mirrored = mirrored;
         Stroke = stroke;
+        HalfWidth = halfWidth;
+        _anchorScale = 0;
+        if (!triangles.Anchors.IsEmpty && range.Max > range.Min)
+        {
+            if (_anchors.Length < triangles.Anchors.Length)
+            {
+                _anchors = new Point[triangles.Anchors.Length];
+                _offsets = new Point[triangles.Anchors.Length];
+            }
+
+            triangles.Anchors.CopyTo(_anchors);
+            triangles.Offsets.CopyTo(_offsets);
+            _anchorScale = scale;
+            _minScale = scale * range.Min;
+            _maxScale = scale * range.Max;
+        }
+
         Bounds = triangles.Bounds;
         ReadOnlySpan<PathPiece> pieces = triangles.Pieces;
         ReadOnlySpan<Point> points = triangles.Points;

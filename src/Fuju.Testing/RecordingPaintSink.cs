@@ -352,6 +352,7 @@ public sealed class RecordingPaintSink : IPaintSink
             FloatF = brush.EndAngle,
             ColorA = brush.Color,
             Flag = brush.IsStroke,
+            FlagB = brush.IsNonScaling,
             IntA = path.Commands.Length,
             IntB = path.Coordinates.Length,
             IntC = brush.Stops.Length,
@@ -699,6 +700,7 @@ public sealed class RecordingPaintSink : IPaintSink
                       })
                       .Append(cmd.Blur > 0 ? " blur=" + Fmt(cmd.Blur) : "")
                       .Append(" stroke=").Append(cmd.Flag ? Fmt(cmd.FloatC) : "0")
+                      .Append(cmd.Flag && cmd.FlagB ? " nonScaling=1" : "")
                       .Append(cmd.Dash is { } dash ? " dash=" + string.Join(',', dash.Intervals.ToArray().Select(Fmt)) + "@" + Fmt(dash.Offset) : "")
                       .Append(" color=").Append(FormatColor(cmd.ColorA))
                       .Append(" opacity=").Append(Fmt(cmd.FloatD));

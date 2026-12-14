@@ -215,12 +215,16 @@ public sealed class CanvasContext
             Context.FillPath(path, origin, scale, color);
     }
 
-    /// <summary>Strokes a path whose point (0, 0) is at <paramref name="origin"/>; the width and the <paramref name="dash"/> lengths are in the path's units.</summary>
+    /// <summary>
+    /// Strokes a path whose point (0, 0) is at <paramref name="origin"/>; the width and the <paramref name="dash"/> lengths are
+    /// in the path's units, or with <paramref name="nonScaling"/> in logical pixels whatever scales the path (SVG's
+    /// <c>non-scaling-stroke</c>; see <see cref="PaintContext.StrokePath(VectorPath, Point, float, Color, float, StrokeJoin, StrokeCap, float, DashPattern, bool)"/>).
+    /// </summary>
     public void StrokePath(VectorPath path, Color color, float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt,
-        Point origin = default, float scale = 1, DashPattern? dash = null)
+        Point origin = default, float scale = 1, DashPattern? dash = null, bool nonScaling = false)
     {
         if (_emptyClips == 0)
-            Context.StrokePath(path, origin, scale, color, width, join, cap, 4, dash);
+            Context.StrokePath(path, origin, scale, color, width, join, cap, 4, dash, nonScaling);
     }
 
     /// <summary>Fills a shape built in a builder from <see cref="NewPath"/>, in logical pixels.</summary>
@@ -231,12 +235,17 @@ public sealed class CanvasContext
             Context.FillPath(path, default, 1, color);
     }
 
-    /// <summary>Strokes a shape built in a builder from <see cref="NewPath"/>, in logical pixels; <paramref name="dash"/> cuts the stroke into dashes.</summary>
-    public void StrokePath(PathBuilder path, Color color, float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, DashPattern? dash = null)
+    /// <summary>
+    /// Strokes a shape built in a builder from <see cref="NewPath"/>, in logical pixels; <paramref name="dash"/> cuts the stroke
+    /// into dashes, and <paramref name="nonScaling"/> keeps the width and the dashes in the window's logical pixels under a
+    /// transform that scales the canvas.
+    /// </summary>
+    public void StrokePath(PathBuilder path, Color color, float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, DashPattern? dash = null,
+        bool nonScaling = false)
     {
         CheckOwn(path);
         if (_emptyClips == 0)
-            Context.StrokePath(path, default, 1, color, width, join, cap, 4, dash);
+            Context.StrokePath(path, default, 1, color, width, join, cap, 4, dash, nonScaling);
     }
 
     private void CheckOwn(PathBuilder path)

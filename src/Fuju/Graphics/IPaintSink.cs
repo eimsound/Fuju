@@ -398,8 +398,10 @@ public readonly ref struct PaintBrush
         bool nearest = false,
         bool straightAlpha = false,
         Bitmap? bitmap = null,
-        float blur = 0)
+        float blur = 0,
+        bool nonScaling = false)
     {
+        IsNonScaling = nonScaling;
         Blur = blur;
         Bitmap = bitmap;
         Kind = kind;
@@ -431,9 +433,9 @@ public readonly ref struct PaintBrush
         new(PaintBrushKind.Solid, color, opacity, default, default, default, default,
             isStroke: false, 0, default, default, 0);
 
-    internal static PaintBrush SolidStroke(Color color, float width, StrokeJoin join, StrokeCap cap, float miterLimit, DashPattern? dash) =>
+    internal static PaintBrush SolidStroke(Color color, float width, StrokeJoin join, StrokeCap cap, float miterLimit, DashPattern? dash, bool nonScaling) =>
         new(PaintBrushKind.Solid, color, 1f, default, default, default, default,
-            isStroke: true, width, join, cap, miterLimit, dash);
+            isStroke: true, width, join, cap, miterLimit, dash, nonScaling: nonScaling);
 
     /// <summary>A fill with one colour.</summary>
     /// <param name="color">The colour.</param>
@@ -733,14 +735,25 @@ public readonly ref struct PaintBrush
     public PaintBrush Stroked(float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, float miterLimit = 4) =>
         new(Kind, Color, Opacity, Stops, GradientStart, GradientEnd, RadialTransform,
             isStroke: true, float.IsFinite(width) ? width : 0, join, cap, MathF.Max(1, miterLimit), Dash,
-            FocalPoint, FocalRadius, StartAngle, EndAngle, Texture, ImageSource, WrapX, WrapY, Nearest, StraightAlpha, Bitmap, Blur);
+            FocalPoint, FocalRadius, StartAngle, EndAngle, Texture, ImageSource, WrapX, WrapY, Nearest, StraightAlpha, Bitmap, Blur, IsNonScaling);
 
     /// <summary>This brush with its stroke cut into dashes; it has no effect on a fill.</summary>
-    /// <param name="dash">The dashes, in path units, or <see langword="null"/> for a solid stroke.</param>
+    /// <param name="dash">The dashes, in the stroke width's units, or <see langword="null"/> for a solid stroke.</param>
     public PaintBrush Dashed(DashPattern? dash) =>
         new(Kind, Color, Opacity, Stops, GradientStart, GradientEnd, RadialTransform,
             IsStroke, StrokeWidth, StrokeJoin, StrokeCap, MiterLimit, dash, FocalPoint, FocalRadius, StartAngle, EndAngle,
-            Texture, ImageSource, WrapX, WrapY, Nearest, StraightAlpha, Bitmap, Blur);
+            Texture, ImageSource, WrapX, WrapY, Nearest, StraightAlpha, Bitmap, Blur, IsNonScaling);
+
+    /// <summary>
+    /// This brush with its stroke's width and dashes in the window's logical pixels whatever scales the path, as SVG's
+    /// <c>vector-effect: non-scaling-stroke</c> (see <see cref="PaintContext.StrokePath(VectorPath, Point, float, Color, float, StrokeJoin, StrokeCap, float, DashPattern, bool)"/>);
+    /// it has no effect on a fill.
+    /// </summary>
+    /// <param name="nonScaling">Whether the stroke does not scale; <see langword="false"/> gives the stroke in path units back.</param>
+    public PaintBrush NonScaling(bool nonScaling = true) =>
+        new(Kind, Color, Opacity, Stops, GradientStart, GradientEnd, RadialTransform,
+            IsStroke, StrokeWidth, StrokeJoin, StrokeCap, MiterLimit, Dash, FocalPoint, FocalRadius, StartAngle, EndAngle,
+            Texture, ImageSource, WrapX, WrapY, Nearest, StraightAlpha, Bitmap, Blur, nonScaling);
 
     /// <summary>
     /// This brush as a Gaussian-blurred silhouette: a path painted with it (<see cref="PaintContext.DrawPath(PathBuilder, Point, float, in PaintBrush)"/>,
@@ -761,7 +774,7 @@ public readonly ref struct PaintBrush
             throw new ArgumentException("Only a solid brush can be blurred.", nameof(sigma));
         return new(Kind, Color, Opacity, Stops, GradientStart, GradientEnd, RadialTransform,
             IsStroke, StrokeWidth, StrokeJoin, StrokeCap, MiterLimit, Dash, FocalPoint, FocalRadius, StartAngle, EndAngle,
-            Texture, ImageSource, WrapX, WrapY, Nearest, StraightAlpha, Bitmap, sigma);
+            Texture, ImageSource, WrapX, WrapY, Nearest, StraightAlpha, Bitmap, sigma, IsNonScaling);
     }
 
     private static void CheckTransform(AffineTransform transform)
@@ -874,7 +887,7 @@ public readonly ref struct PaintBrush
     /// <summary><see langword="true"/> to stroke the path; <see langword="false"/> to fill it with <see cref="PaintPath.FillRule"/>.</summary>
     public bool IsStroke { get; }
 
-    /// <summary>The stroke width in path units when <see cref="IsStroke"/> is <see langword="true"/>.</summary>
+    /// <summary>The stroke width when <see cref="IsStroke"/> is <see langword="true"/>: in path units, or in logical pixels when <see cref="IsNonScaling"/>.</summary>
     public float StrokeWidth { get; }
 
     /// <summary>The corner join style when <see cref="IsStroke"/> is <see langword="true"/>.</summary>
@@ -886,8 +899,14 @@ public readonly ref struct PaintBrush
     /// <summary>The miter limit ratio when <see cref="IsStroke"/> is <see langword="true"/>.</summary>
     public float MiterLimit { get; }
 
-    /// <summary>The dashes the stroke is cut into, in path units, when <see cref="IsStroke"/> is <see langword="true"/>; <see langword="null"/> for a solid stroke.</summary>
+    /// <summary>The dashes the stroke is cut into, in the width's units, when <see cref="IsStroke"/> is <see langword="true"/>; <see langword="null"/> for a solid stroke.</summary>
     public DashPattern? Dash { get; }
+
+    /// <summary>
+    /// Whether the stroke's width and dashes are in the window's logical pixels instead of path units, whatever transforms
+    /// the path, as SVG's <c>vector-effect: non-scaling-stroke</c> (<see cref="NonScaling"/>).
+    /// </summary>
+    public bool IsNonScaling { get; }
 }
 
 /// <summary>Describes an isolated compositing layer passed to <see cref="IPaintSink.PushLayer"/>.</summary>

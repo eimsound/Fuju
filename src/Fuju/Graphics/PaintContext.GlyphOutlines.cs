@@ -55,7 +55,7 @@ public sealed partial class PaintContext
             Outline(triangles, path.Commands, path.Coordinates, scale, mirrored: false, default);
             triangles.EndPiece(path.FillRule == FillRule.EvenOdd, 1);
             triangles.Finish();
-            mesh.Set(scale, mirrored: false, default, triangles);
+            mesh.Set(scale, mirrored: false, default, 0, triangles);
         }
 
         path.Clear();

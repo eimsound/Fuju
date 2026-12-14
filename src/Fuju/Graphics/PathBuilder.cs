@@ -16,7 +16,7 @@ namespace Fuju;
 /// A builder can be reused: <see cref="ToPath"/> leaves it as it is, <see cref="Clear"/> empties it. The methods
 /// return the builder so that calls chain. A shape that changes every frame (a progress ring's arc) can be painted
 /// straight from a builder with <see cref="Graphics.PaintContext.FillPath(PathBuilder, Point, float, Color)"/> and
-/// <see cref="Graphics.PaintContext.StrokePath(PathBuilder, Point, float, Color, float, Graphics.StrokeJoin, Graphics.StrokeCap, float, Graphics.DashPattern)"/>,
+/// <see cref="Graphics.PaintContext.StrokePath(PathBuilder, Point, float, Color, float, Graphics.StrokeJoin, Graphics.StrokeCap, float, Graphics.DashPattern, bool)"/>,
 /// rebuilt with <see cref="Clear"/> each time, which creates no <see cref="VectorPath"/> and allocates nothing.
 /// </para>
 /// </remarks>

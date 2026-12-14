@@ -954,24 +954,44 @@ public sealed partial class PaintContext
     /// <param name="origin">Where the path's point (0, 0) goes, relative to the painting node.</param>
     /// <param name="scale">Logical pixels per path unit.</param>
     /// <param name="color">The colour.</param>
-    /// <param name="width">The stroke's width, in path units (so it scales with the path), centred on the path.</param>
+    /// <param name="width">
+    /// The stroke's width, centred on the path: in path units, so that it scales with the path, or with
+    /// <paramref name="nonScaling"/> in logical pixels.
+    /// </param>
     /// <param name="join">The shape of corners; SVG's default is <see cref="StrokeJoin.Miter"/>.</param>
     /// <param name="cap">The shape of open ends; SVG's default is <see cref="StrokeCap.Butt"/>.</param>
     /// <param name="miterLimit">The largest ratio of a miter's length to the stroke width before it is bevelled, as SVG's <c>stroke-miterlimit</c>; at least one.</param>
-    /// <param name="dash">The dashes to cut the stroke into, in path units, or <see langword="null"/> for a solid stroke.</param>
+    /// <param name="dash">The dashes to cut the stroke into, in the width's units, or <see langword="null"/> for a solid stroke.</param>
+    /// <param name="nonScaling">
+    /// Whether the width and the dashes are in the window's logical pixels whatever scales the path (<paramref name="scale"/>,
+    /// <see cref="PushTransform(in AffineTransform)"/> and the other transforms painted), as SVG's
+    /// <c>vector-effect: non-scaling-stroke</c> strokes: a line one pixel wide stays so as the path is zoomed.
+    /// </param>
     /// <remarks>
+    /// <para>
     /// The stroke is turned into a fill outline on the CPU and drawn as <see cref="FillPath(VectorPath, Point, float, Color)"/>
     /// draws a path; the outline is always filled with the non-zero rule.
+    /// </para>
+    /// <para>
+    /// A solid stroke with <paramref name="nonScaling"/> keeps its outline with the path as a point of the path and an
+    /// offset for each vertex, so that painted at another scale its triangles are moved, not stroked again: a zoom that
+    /// changes <paramref name="scale"/> every frame strokes the path once. It is stroked again when the width or the
+    /// window's scale changes, above the scale it was stroked at when the path has curves (whose chords would show), and
+    /// far enough below it that a gentle turn its outline runs through would fold. A dashed one is cut again at every
+    /// scale, its dashes being in pixels. Under a transform shown otherwise than it was painted
+    /// (<see cref="PushTransform(float, float, float, float, float, float, float, float)"/>), the stroke scales with the
+    /// difference until it is painted again.
+    /// </para>
     /// </remarks>
     public void StrokePath(VectorPath path, Point origin, float scale, Color color, float width,
-        StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, float miterLimit = 4, DashPattern? dash = null)
+        StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, float miterLimit = 4, DashPattern? dash = null, bool nonScaling = false)
     {
         ArgumentNullException.ThrowIfNull(path);
         if (!(width > 0))
             return;
         if (SceneRendering.IsSupported && _sink is null)
             _stroker ??= new PathStroker();
-        DrawPath(path, origin, scale, color, new StrokeStyle(width, join, cap, MathF.Max(1, miterLimit), dash), float.NaN, snap: false);
+        DrawPath(path, origin, scale, color, new StrokeStyle(width, join, cap, MathF.Max(1, miterLimit), dash, nonScaling), float.NaN, snap: false);
     }
 
     /// <summary>
@@ -994,33 +1014,34 @@ public sealed partial class PaintContext
     }
 
     /// <summary>
-    /// Strokes the shape a builder holds now, as <see cref="StrokePath(VectorPath, Point, float, Color, float, StrokeJoin, StrokeCap, float, DashPattern)"/>
+    /// Strokes the shape a builder holds now, as <see cref="StrokePath(VectorPath, Point, float, Color, float, StrokeJoin, StrokeCap, float, DashPattern, bool)"/>
     /// strokes a path, without creating a <see cref="VectorPath"/>; see <see cref="FillPath(PathBuilder, Point, float, Color)"/>.
     /// </summary>
     /// <param name="path">The builder.</param>
     /// <param name="origin">Where the path's point (0, 0) goes, relative to the painting node.</param>
     /// <param name="scale">Logical pixels per path unit.</param>
     /// <param name="color">The colour.</param>
-    /// <param name="width">The stroke's width, in path units.</param>
+    /// <param name="width">The stroke's width, in path units, or with <paramref name="nonScaling"/> in logical pixels.</param>
     /// <param name="join">The shape of corners.</param>
     /// <param name="cap">The shape of open ends.</param>
     /// <param name="miterLimit">The miter limit; at least one.</param>
-    /// <param name="dash">The dashes to cut the stroke into, in path units, or <see langword="null"/> for a solid stroke.</param>
+    /// <param name="dash">The dashes to cut the stroke into, in the width's units, or <see langword="null"/> for a solid stroke.</param>
+    /// <param name="nonScaling">Whether the width and the dashes are in logical pixels whatever scales the path, as SVG's <c>non-scaling-stroke</c>.</param>
     public void StrokePath(PathBuilder path, Point origin, float scale, Color color, float width,
-        StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, float miterLimit = 4, DashPattern? dash = null)
+        StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, float miterLimit = 4, DashPattern? dash = null, bool nonScaling = false)
     {
         ArgumentNullException.ThrowIfNull(path);
         if (!(width > 0))
             return;
         if (SceneRendering.IsSupported && _sink is null)
             _stroker ??= new PathStroker();
-        DrawPath(path, origin, scale, color, new StrokeStyle(width, join, cap, MathF.Max(1, miterLimit), dash), snap: false);
+        DrawPath(path, origin, scale, color, new StrokeStyle(width, join, cap, MathF.Max(1, miterLimit), dash, nonScaling), snap: false);
     }
 
     /// <summary>
     /// Fills or strokes what a builder holds (see <see cref="FillPath(PathBuilder, Point, float, Color)"/>); with
     /// <paramref name="snap"/>, the origin is rounded to a whole device pixel, as an icon's is. A stroke needs the
-    /// stroker installed first (<see cref="StrokePath(PathBuilder, Point, float, Color, float, StrokeJoin, StrokeCap, float, DashPattern)"/> does it).
+    /// stroker installed first (<see cref="StrokePath(PathBuilder, Point, float, Color, float, StrokeJoin, StrokeCap, float, DashPattern, bool)"/> does it).
     /// </summary>
     internal void DrawPath(PathBuilder path, Point origin, float scale, Color color, in StrokeStyle stroke, bool snap) =>
         DrawPath(path, origin, scale, color, stroke, snap, default);
@@ -1064,7 +1085,7 @@ public sealed partial class PaintContext
                 scale,
                 float.NaN);
             PaintBrush brush = stroke.Width > 0
-                ? PaintBrush.SolidStroke(color, stroke.Width, stroke.Join, stroke.Cap, stroke.MiterLimit, stroke.Dash)
+                ? PaintBrush.SolidStroke(color, stroke.Width, stroke.Join, stroke.Cap, stroke.MiterLimit, stroke.Dash, stroke.NonScaling)
                 : PaintBrush.SolidFill(color);
             sink.DrawPath(in paintPath, in brush);
             return;
@@ -1098,7 +1119,7 @@ public sealed partial class PaintContext
         ArgumentNullException.ThrowIfNull(path);
         if (brush.IsStroke && !(brush.StrokeWidth > 0))
             return;
-        var stroke = brush.IsStroke ? new StrokeStyle(brush.StrokeWidth, brush.StrokeJoin, brush.StrokeCap, brush.MiterLimit, brush.Dash) : default;
+        var stroke = brush.IsStroke ? new StrokeStyle(brush.StrokeWidth, brush.StrokeJoin, brush.StrokeCap, brush.MiterLimit, brush.Dash, brush.IsNonScaling) : default;
         if (brush.Kind == PaintBrushKind.Solid && brush.Blur > 0)
         {
             DrawBlurredPath(path, origin, scale, in brush, stroke);
@@ -1201,7 +1222,7 @@ public sealed partial class PaintContext
             var paintPath = new PaintPath(null, path.Commands, path.Coordinates, stroke.Width > 0 ? FillRule.NonZero : path.FillRule,
                 new Point(origin.X + _ix, origin.Y + _iy), scale, float.NaN);
             PaintBrush sunk = (stroke.Width > 0
-                ? PaintBrush.SolidStroke(color, stroke.Width, stroke.Join, stroke.Cap, stroke.MiterLimit, stroke.Dash)
+                ? PaintBrush.SolidStroke(color, stroke.Width, stroke.Join, stroke.Cap, stroke.MiterLimit, stroke.Dash, stroke.NonScaling)
                 : PaintBrush.SolidFill(color)).Blurred(brush.Blur);
             sink.DrawPath(in paintPath, in sunk);
             return;
@@ -1275,7 +1296,7 @@ public sealed partial class PaintContext
                 scale,
                 mirrorAxis);
             PaintBrush brush = stroke.Width > 0
-                ? PaintBrush.SolidStroke(color, stroke.Width, stroke.Join, stroke.Cap, stroke.MiterLimit, stroke.Dash)
+                ? PaintBrush.SolidStroke(color, stroke.Width, stroke.Join, stroke.Cap, stroke.MiterLimit, stroke.Dash, stroke.NonScaling)
                 : PaintBrush.SolidFill(color);
             sink.DrawPath(in paintPath, in brush);
             return;
@@ -1297,14 +1318,18 @@ public sealed partial class PaintContext
     private PathMesh MeshOf(VectorPath path, float s, bool mirrored, in StrokeStyle stroke)
     {
         PathMesh? kept = path.Mesh;
-        if (kept is not null && kept.Matches(s, mirrored, stroke))
+        float h = stroke.Width > 0 ? HalfWidthOf(stroke, s) : 0;
+        if (kept is not null && (kept.Matches(s, mirrored, stroke, h) || stroke.NonScaling && kept.TryRescale(s, mirrored, stroke, h)))
             return kept;
 
         PathTriangulator triangles = _triangulator ??= new PathTriangulator();
-        triangles.Reset();
+        // A solid stroke of a width in pixels keeps its anchors, so that another scale moves its triangles (TryRescale).
+        bool anchored = stroke.NonScaling && stroke.Dash is null;
+        triangles.Reset(anchored);
+        (float Min, float Max) range = default;
         if (stroke.Width > 0)
         {
-            Outline(triangles, path.Commands, path.Coordinates, s, mirrored, stroke);
+            range = Outline(triangles, path.Commands, path.Coordinates, s, mirrored, stroke);
             triangles.EndPiece(evenOdd: false, 1);
         }
         else if (path.HasLayers)
@@ -1325,21 +1350,39 @@ public sealed partial class PaintContext
 
         triangles.Finish();
         kept ??= path.Mesh = new PathMesh();
-        kept.Set(s, mirrored, stroke, triangles);
+        kept.Set(s, mirrored, stroke, h, triangles, anchored ? range : default);
         return kept;
     }
 
-    /// <summary>Adds the outline of commands and coordinates, scaled by <paramref name="s"/> about the origin, or its stroke.</summary>
-    private void Outline(PathTriangulator triangles, ReadOnlySpan<byte> verbs, ReadOnlySpan<float> coordinates, float s, bool mirrored, in StrokeStyle stroke)
+    /// <summary>
+    /// Adds the outline of commands and coordinates, scaled by <paramref name="s"/> about the origin, or its stroke; for a
+    /// stroke, returns the range of factors of <paramref name="s"/> its outline holds for (see <see cref="PathStroker.Stroke"/>).
+    /// </summary>
+    private (float Min, float Max) Outline(PathTriangulator triangles, ReadOnlySpan<byte> verbs, ReadOnlySpan<float> coordinates, float s, bool mirrored, in StrokeStyle stroke)
     {
         if (stroke.Width > 0)
         {
-            _stroker!.Stroke(triangles, verbs, coordinates, new OutlineTransform(mirrored ? -s : s, 0, 0, s, 0, 0),
-                stroke.Width * s / 2, stroke.Join, stroke.Cap, stroke.MiterLimit, stroke.Dash);
-            return;
+            return _stroker!.Stroke(triangles, verbs, coordinates, new OutlineTransform(mirrored ? -s : s, 0, 0, s, 0, 0),
+                HalfWidthOf(stroke, s), stroke.Join, stroke.Cap, stroke.MiterLimit, stroke.Dash, stroke.NonScaling ? PixelsPerLogicalShown() : s);
         }
 
         triangles.Append(verbs, coordinates, mirrored ? -s : s, s, 0, 0);
+        return default;
+    }
+
+    /// <summary>Half a stroke's width in device pixels, for a path drawn at <paramref name="s"/> device pixels per unit.</summary>
+    private float HalfWidthOf(in StrokeStyle stroke, float s) => stroke.Width * (stroke.NonScaling ? PixelsPerLogicalShown() : s) / 2;
+
+    /// <summary>
+    /// The device pixels painted per logical pixel of the window as it is shown: the window's scale, divided by the scale of
+    /// the scene's transform that what is painted now is drawn through (a map painted upright at twice its scale is shown at
+    /// half). A transform that is not a uniform scale contributes the square root of its determinant.
+    /// </summary>
+    private float PixelsPerLogicalShown()
+    {
+        float det = MathF.Abs(_transform.M11 * _transform.M22 - _transform.M12 * _transform.M21);
+        float shown = MathF.Sqrt(det);
+        return shown > 0 && float.IsFinite(shown) ? Scale / shown : Scale;
     }
 
     /// <summary>
@@ -1570,7 +1613,7 @@ public sealed partial class PaintContext
     private PathMesh ColorMeshOf(VectorPath path, ColorPath colors, float s, bool mirrored)
     {
         PathMesh? kept = path.Mesh;
-        if (kept is not null && kept.Matches(s, mirrored, default))
+        if (kept is not null && kept.Matches(s, mirrored, default, 0))
             return kept;
 
         PathTriangulator triangles = _triangulator ??= new PathTriangulator();
@@ -1586,7 +1629,7 @@ public sealed partial class PaintContext
         // The bounds hold the shadows: a shape's moved and blurred silhouette reaches this far beyond it.
         triangles.Finish(default, colors.MaxShadowReach * s);
         kept ??= path.Mesh = new PathMesh();
-        kept.Set(s, mirrored, default, triangles);
+        kept.Set(s, mirrored, default, 0, triangles);
         return kept;
     }
 
