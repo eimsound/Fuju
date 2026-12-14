@@ -16,8 +16,9 @@
                               app manifest), with the text of the application's FujuUsageDescription item:
                                 <FujuUsageDescription Include="NSCameraUsageDescription" Text="Scans documents." />
                               A declared key the application gives no text for, by an item or in its own plist, stops
-                              the build. A macOS run that is not packaged has no Info.plist of its own: the system asks
-                              on behalf of the terminal or the IDE that started it.
+                              the build. A macOS run that is not packaged has no Info.plist of its own: the system
+                              judges by the program that started it, so Fuju asks nothing there. A macOS bundle
+                              also gets the hardened runtime's entitlement for each use the application describes.
       MacEntitlement          Fuju.Apple.Packaging.targets: merged into FujuCodesignEntitlements for codesign.
       iOSEntitlement          Fuju.iOS.targets: CustomEntitlements.
       FlatpakPermission       Fuju.Linux.Packaging.targets: the Flatpak manifest's finish-args.

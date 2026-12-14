@@ -35,9 +35,33 @@ The state is derived, never set: each platform reports its windows' occlusion, m
 suspension and its memory warnings, and the core works the state out (`LifecycleMonitor`, `Hosting/AppLifecycle.cs`).
 The same rules then hold everywhere, and `Fuju.Testing` drives them by reporting the same facts.
 
-There is no notice of the application's end. iOS, Android and the browsers end an application in the background
-without one, and a desktop's own end is `App.Ending`. What must survive the system ending the application is saved
-when `State` drops to `Background`. This is the convention of iOS (`sceneDidEnterBackground`) and Android (`onStop`).
+### The system ending the application
+
+The application's own end is `App.Ending`: the last window closed, or `App.Quit`. When the system ends the
+application and says so, the same event is raised, inside the system's notice (`IPlatform.ObserveTermination`, which
+the session observes from its start to its stop): the session stops there and then, `Ending` runs, the windows close
+and the trees are torn down, before the notice returns, because the system may end the process as soon as it does.
+There is no second event for it: what an application does at its end does not depend on who ended it.
+
+No system promises the notice. Each sends it in some cases and ends the process without a word in others (a forced
+kill everywhere; a process the system suspended in the background on iOS, Android and the web). So `Ending` is where
+an application finishes in order, and never the only place it saves: what must survive is saved when `State` drops
+to `Background`, which every system reports first. This is the convention of iOS (`sceneDidEnterBackground`) and
+Android (`onStop`), and it holds on a desktop too.
+
+| System | The notice, where `App.Ending` is raised | Ended without it |
+|---|---|---|
+| macOS | the quit Apple event that carries a reason (`kAEQuitReason`: log out, restart, shut down), which ends the application without asking its windows; `SIGTERM`, `SIGINT` and `SIGHUP` | Force Quit, `SIGKILL`. A quit without a reason (Cmd+Q, the Dock) is the user's, and asks the windows as closing them does |
+| Windows | `WM_ENDSESSION` saying that the session ends (log off, restart, shut down), on a top-level window the platform keeps for it, never shown, so that an application without a window hears it once | the Task Manager's End task on a process, `TerminateProcess` |
+| Linux | `SIGTERM`, `SIGINT`, `SIGHUP`; and where the desktop portal watches the session (`org.freedesktop.portal.Inhibit`'s monitor: GNOME, KDE Plasma), its `StateChanged` to ending. The portal's question before that (query end) is acknowledged at once: the application does not hold the session back | `SIGKILL`; a session that ends by closing the display connection on a desktop without the monitor |
+| iOS | `applicationWillTerminate:`, which iOS sends an application it ends while the application runs (in front, or in the background while it still runs), with a few seconds to finish | a suspended application, which is how most leave memory; the user swiping a suspended application away |
+| Android | none: `onDestroy` is not promised, and a process is ended in the cached state | always. The last callback Android promises is `onStop`, which is `Background` |
+| The web | `pagehide` of a page that is not kept in the back-forward cache: the page is unloaded. What the handler writes synchronously (the settings) is kept | a tab discarded or a browser ended while the page is hidden; `pagehide` is not reliable on phones. The last event a browser promises is `visibilitychange` to hidden, which is `Background` |
+
+The termination signals are taken by one shared class (`src/Shared/Lifecycle/TerminationSignals.cs`): the first signal
+is cancelled and posted to the UI thread, where the application ends and the loop returns; a second one, or any once
+the session has stopped, does what the system does by default, so a process whose UI thread is stuck can still be
+stopped.
 
 ### Timing
 
@@ -76,6 +100,7 @@ a popup is seen through its owner.
 | `IWindowEvents.OnOcclusionChanged(bool)`, `IPlatformWindow.IsOccluded` | Nothing of the window can be seen, as the system judges, though it is open, shown and not minimised |
 | `IPlatform.ObserveSuspension(Action<bool>?)` | The system is about to stop running the application's code (`true`), and runs it again (`false`). Called from the system's own notice, which may be the last chance to run |
 | `IPlatform.ObserveMemoryPressure(Action<bool>?)` | Memory is short; `true` when the system is about to end processes |
+| `IPlatform.ObserveTermination(Action?)` | The system is ending the application and says so: called from inside the system's notice, on the UI thread. The core ends the session in the call |
 
 Each system's mapping:
 
@@ -94,45 +119,97 @@ Each system's mapping:
 cover a window, `TestPlatform.SetSuspended` the platform, and `TestPlatform.WarnMemory` memory. `UITest` has the
 same as properties that run until idle: `WindowOccluded`, `WindowFocused`, `Suspended`, `WarnMemory`. A component's
 test drives its window off the screen and back and checks that it let go and took the resource again.
-`TestPlatform.ObservesSuspension` and `ObservesMemoryPressure` say whether the core is listening.
+`TestPlatform.ObservesSuspension`, `ObservesMemoryPressure` and `ObservesTermination` say whether the core is
+listening, and `TestPlatform.TerminateFromSystem` ends the application as a system's notice does.
 
 ## Permissions
 
 ### The model
 
-A component creates one `SystemPermission` per kind (`"camera"`, `"location"`) and keeps it. `Status` is tracked:
-`NotDetermined`, `Granted`, `Denied` or `Restricted` (a policy the user cannot change). `RequestAsync` asks the user
-where the system asks; a request while another is open returns the open one, and its answer, from whatever thread the
-system gives it, reaches `Status` on the UI thread. `OpenSettingsAsync` shows the system's settings where the user
-changes a refusal, where `CanOpenSettings`.
+A `SystemPermission` is one kind of access the user gives (`Status`, tracked: `NotDetermined`, `Granted`, `Denied`,
+or `Restricted` by a policy the user cannot change). `RequestAsync` asks the user where the system asks; a request
+while another is open returns the open one, and its answer, from whatever thread the system gives it, reaches
+`Status` on the UI thread. `OpenSettingsAsync` shows the system's settings where the user changes a refusal, where
+`CanOpenSettings`.
+
+Four kinds are the core's: `SystemPermission.Camera`, `Microphone`, `Location` and `Notifications`. Every platform
+answers for them, so a component that needs one writes no code for any system. A component creates a permission of
+its own for any other kind (contacts, a sensor), with its own `PermissionSource`.
 
 Who answers, in order:
 
-1. **The platform**, where its system has a channel that works by name (`IPlatformPermissions`, found by a type test).
-2. **The component's `PermissionSource`**, its own code for the system's framework: AVFoundation or CoreLocation on
-   Apple's systems, a desktop portal on Linux, a browser API that asks when used.
-3. **Neither**: the system asks nothing, and the permission is `Granted`.
+1. **The platform by name**, where its system has a channel that works by name (`IPlatformPermissions`, found by a
+   type test): Android's runtime permissions, the web's Permissions API (the status), Windows' privacy settings, and
+   a test platform.
+2. **The component's `PermissionSource`**, where it gave one: its own code for the system's framework. It wins over
+   the platform's source below, so a component that already has one keeps its behaviour.
+3. **The platform's source for the kind** (`IPlatformPermissionSources`: one member per kind, each a
+   `PermissionSource` or null), for the four kinds the core knows.
+4. **None of them**: the system asks nothing, and the permission is `Granted`.
 
-The status is read on its first read, after each request, when the platform announces a change, and whenever the
-application becomes `Active` (`LifecycleMonitor.BecameActive`), which is when a change the user made in the system's
-settings shows.
+`IPlatformPermissionSources` has a member per kind, and each kind's `SystemPermission` is made when first read, so
+that an application carries only the kinds it uses: under Native AOT the other members, their sources and the names
+of the system classes in them are trimmed. This matters beyond size. Apple's store refuses an application whose
+binary refers to the location's or the camera's classes without the usage description for them; an application that
+only shows notifications must not carry the location's. For the same reason the platforms open Apple's frameworks at
+run time (macOS: `dlopen`, classes by name) or through bindings that hold no class of their own, and the location's
+source, whose delegate would be a registered class kept in every iOS application, uses the Objective-C runtime on
+both systems (`src/Fuju.Apple/Permissions/AppleLocationPermission.cs`).
+
+The status is read on its first read, after each request, when the platform or the source announces a change
+(`PermissionSource.NotifyChanged`), and whenever the application becomes `Active` (`LifecycleMonitor.BecameActive`),
+which is when a change the user made in the system's settings shows.
+
+A source never asks where asking would end the process: on macOS and iOS a permission whose usage description the
+application's Info.plist lacks reads `Denied` instead of `NotDetermined`, and a request answers that.
 
 ### Each system
+
+The four kinds:
+
+| System | Camera, microphone | Location | Notifications |
+| --- | --- | --- | --- |
+| macOS | AVFoundation's authorisation for the media type; asks once | CoreLocation's authorisation (`requestWhenInUseAuthorization`), followed through the manager's delegate | the notification centre's authorisation, read asynchronously (the status is the last answer); denied outside an application bundle |
+| iOS | the same, through the bindings | the same source as macOS | the same, through the bindings; the request is the one a notification makes |
+| Android | by name: `CAMERA`, `RECORD_AUDIO` | by name: `ACCESS_FINE_LOCATION` and `ACCESS_COARSE_LOCATION`, granted when the user gives either | by name: `POST_NOTIFICATIONS`; before Android 13, which has no such permission and asks nothing, whether notifications are on (`areNotificationsEnabled`) |
+| Windows | by name, from the privacy settings (`webcam`, `microphone`): Windows asks a desktop application nothing for them | the application's own access (`AppCapability.Create("location").CheckAccess`, after the privacy settings' switches), asked for with `Geolocator.RequestAccessAsync`, which Windows shows once for an application | the notifier's setting (`ToastNotifier.Setting`): on until the user, a policy or the manifest turns them off; nothing is asked |
+| Linux | in a Flatpak sandbox the camera portal's `AccessCamera`; the microphone has no portal and no question (the sandbox's audio permission). Outside a sandbox nothing asks: granted | in a Flatpak sandbox the location portal (`CreateSession`, `Start`, the session closed on the answer); outside nothing asks | nothing asks: granted |
+| The web | the status by name through the Permissions API; asked with `getUserMedia`, whose stream is stopped at once | the status by name; asked with `getCurrentPosition` | the status by name; asked with `Notification.requestPermission` |
+
+What is the systems' own and shows through:
+
+- **Linux.** A portal has no way to read an answer without asking, so the camera and the location are
+  `NotDetermined` in each run until the application asks, even where the portal remembers the user's answer and
+  answers without a dialog.
+- **Windows.** The location's question is Windows' own and is shown once for an application; afterwards the settings
+  answer. Where Windows has no `AppCapability` (before Windows 10 1809) the privacy settings' switches answer alone.
+- **The web.** A browser shows a question only during a click or a key press. A request the user dismisses answers
+  `NotDetermined`; in Firefox a question left open never answers, so the request stays open until the user decides.
+  Safari announces no change of a permission: the status follows on the return to `Active`. Firefox before 132 does
+  not know `camera` and `microphone` by name: they read `NotDetermined` until asked.
+- **macOS.** A program started outside an application bundle has no Info.plist of its own, and the system judges by
+  whatever started it, which the process cannot read: its permissions read `Denied` until the system already has an
+  answer, and nothing is asked.
+
+Any permission, by the channels a platform has:
 
 | System | Status | Request | Settings |
 | --- | --- | --- | --- |
 | Android | `AndroidPermissions` names: granted if any is; denied once the user has answered for one | one queue for the process through the activity in front (`onRequestPermissionsResult`); a dismissed question leaves the status | the application's details page |
-| The web | `WebPermission` through the Permissions API, followed by its change events; a name the browser does not know is `NotDetermined` | none: the browser asks when its API is used | none |
+| The web | `WebPermission` through the Permissions API, followed by its change events; a name the browser does not know is `NotDetermined` | the four kinds only; for another name the browser asks when its API is used | none |
 | Windows | `WindowsCapability` from the privacy settings (`CapabilityAccessManager\ConsentStore`): the computer's switch off is `Restricted`; the user's switch for all applications, or for desktop applications (for a packaged application, its own), off is `Denied` | none: Windows asks a desktop application nothing | `ms-settings:privacy-<page>` |
 | iOS | the source | the source | the application's page of Settings |
 | macOS, Linux | the source | the source | the source's `SettingsUri` |
 
 ### Testing
 
-`TestPlatform` answers for every permission by its name, so a component's tests never reach its source:
-`SetPermission` sets a status (announced, or left for the return to `Active` to find), `AnswerPermissionRequests`
-answers every request from then on, and `PendingPermissionRequests` with `AnswerPermissionRequest` hold a request open
-and answer it from any thread. `PermissionRequests` and `OpenedPermissionSettings` record what was asked.
+`TestPlatform` answers for every permission by its name, the four kinds included (`"camera"`, `"microphone"`,
+`"location"`, `"notifications"`), so a component's tests never reach a source: `SetPermission` sets a status
+(announced, or left for the return to `Active` to find), `AnswerPermissionRequests` answers every request from then
+on, and `PendingPermissionRequests` with `AnswerPermissionRequest` hold a request open and answer it from any thread.
+`PermissionRequests` and `OpenedPermissionSettings` record what was asked. A test of a platform's own sources gives
+them instead (`TestOptions.PermissionSources`, by kind name): the test platform then has no channel by name, as
+macOS has none.
 
 ## Declarations
 
@@ -157,7 +234,7 @@ reference changes, so a warm build does not compile the task.
 | Declaration | Where it goes |
 | --- | --- |
 | `AppleUsageDescription` | macOS: the bundle's Info.plist (`FujuPackage`); iOS: a partial app manifest. The text is the application's `FujuUsageDescription` item; a declared key with no text, by an item or in the application's own plist, stops the build, since the system ends the process when the component asks |
-| `MacEntitlement` | merged into `FujuCodesignEntitlements` for `codesign`, the application's value winning: the hardened runtime a packaged application is signed with refuses the camera, the microphone and the location without them |
+| `MacEntitlement` | merged into `FujuCodesignEntitlements` for `codesign`, the application's value winning: the hardened runtime a packaged application is signed with refuses the camera, the microphone and the location without them. The bundle gets the same entitlement for each use the application describes itself (`FujuUsageDescription` for the camera, the microphone, the location, contacts, calendars, photos, Apple events), so an application that uses `SystemPermission.Camera` with no component declares one thing, the text |
 | `iOSEntitlement` | `CustomEntitlements`, unless the application sets it |
 | `AppleFramework` | `DirectPInvoke` of the framework and `-framework` for a macOS or iOS runtime identifier |
 | `FlatpakPermission` | the Flatpak manifest's `finish-args`; `Fuju.Linux` itself declares `--system-talk-name=org.freedesktop.login1` for the computer's sleep |
@@ -166,9 +243,30 @@ Android needs none of them: its workload merges a library's `[assembly: UsesPerm
 application's manifest, by package and by project reference. Windows asks desktop applications to declare nothing, and
 the web nothing.
 
+### A component's JavaScript for the web
+
+A file, not a fact about the assembly, so it is an item in the component's project and not an attribute: the
+Emscripten library that implements the component's native imports of one module, named after the module.
+
+```xml
+<ItemGroup>
+  <FujuWebScriptLibrary Include="js/fuju_camera.lib.js" />  <!-- [LibraryImport("fuju_camera")] -->
+</ItemGroup>
+```
+
+It reaches the application by package and by project reference alike. The item puts the file into the component's
+package under `fuju/web/`, and the web platform's build file looks there in every package the application references.
+For a project reference the application's build asks each referenced project for its libraries
+(`FujuGetWebScriptLibraries` in `Fuju.Declarations.targets`, which every project that references Fuju has and which
+asks that project's own references in turn): items cannot be imported from a referenced project, but a target of it
+can be called. `Fuju.Web.targets` then links each library as it links its own: as an Emscripten JavaScript library,
+with an empty archive that names the module for the runtime's import table.
+
 ### What it does not carry
 
-A component's build steps, native code built for the application's target (a WebAssembly archive, a JavaScript
-library linked into the runtime), are not declarations: they stay in the component's `buildTransitive` file, which an
-application referencing the component by project imports itself. `Fuju.Packaging.Tests` guards the mechanism with a
-stand-in component referenced once by project and once by package.
+Any other build step of a component, such as native code compiled for the application's target, stays in the
+component's `buildTransitive` file, which reaches an application that references the component by package only.
+MSBuild decides what a project imports before it knows the project's references, so a project reference cannot bring
+a file of targets with it; an application that references such a component by project imports that file itself.
+`Fuju.Packaging.Tests` guards both mechanisms with a stand-in component referenced once by project and once by
+package.
