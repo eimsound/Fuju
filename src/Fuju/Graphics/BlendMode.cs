@@ -61,4 +61,12 @@ public enum BlendMode : byte
     /// cannot be produced by drawing over the backdrop; a paint sink still receives <see cref="PlusLighter"/>.
     /// </summary>
     PlusLighter,
+
+    /// <summary>
+    /// Each channel is 1 where the layer's and the backdrop's colours add up to 1 or more and 0 elsewhere:
+    /// <c>B(Cb, Cs) = Cs + Cb ≥ 1 ? 1 : 0</c> on unpremultiplied colours, composited as the separable W3C modes are. After
+    /// Effects' and Photoshop's "hard mix", Lottie's blend mode 17 (Skottie's <c>hardMix</c> blender,
+    /// <c>min(floor(Cs + Cb), 1)</c>).
+    /// </summary>
+    HardMix,
 }

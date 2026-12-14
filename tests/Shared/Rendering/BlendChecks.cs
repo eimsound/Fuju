@@ -18,10 +18,11 @@ internal static class BlendChecks
         new(0.2f, 0.6f, 0.9f, 1), new(0.9f, 0.5f, 0.1f, 1), new(0.5f, 0.1f, 0.7f, 0.5f), new(0.1f, 0.8f, 0.3f, 0.5f),
     ];
 
-    // No source channel near 0 or 1, where ColorBurn and ColorDodge multiply the backdrop's rounding to 8 bits many times over.
+    // No source channel near 0 or 1, where ColorBurn and ColorDodge multiply the backdrop's rounding to 8 bits many times over,
+    // and no source and backdrop channel that add up to near 1, where HardMix steps from 0 to 1.
     private static readonly Color[] s_sources =
     [
-        new(0.7f, 0.35f, 0.45f, 1), new(0.3f, 0.8f, 0.6f, 1), new(0.75f, 0.4f, 0.5f, 0.5f), new(0.45f, 0.4f, 0.8f, 0.5f),
+        new(0.7f, 0.35f, 0.45f, 1), new(0.3f, 0.8f, 0.6f, 1), new(0.75f, 0.35f, 0.5f, 0.5f), new(0.45f, 0.3f, 0.8f, 0.5f),
     ];
 
     public static void EachBlendModeIsDrawnAsTheSoftwareRendererDrawsIt(Func<IRenderer> create)
@@ -29,8 +30,10 @@ internal static class BlendChecks
         using IRenderer renderer = create();
         using var reference = new SoftwareRenderer();
         Assert.IsTrue(renderer.SupportsEffect(BlendModes.Shader), "The renderer runs the blend shader.");
-        for (int m = 1; m <= (int)BlendMode.Luminosity; m++)
+        for (int m = 1; m <= (int)BlendMode.HardMix; m++)
         {
+            if (m == (int)BlendMode.PlusLighter)
+                continue; // A Plus operator layer, checked with the operators.
             Scene scene = BuildScene((BlendMode)m);
             byte[] expected = Render(reference, scene);
             byte[] actual = Render(renderer, scene);

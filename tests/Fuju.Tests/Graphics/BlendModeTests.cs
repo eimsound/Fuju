@@ -25,8 +25,10 @@ public sealed class BlendModeTests
     public void EachModeOverAKnownBackdropMatchesTheW3cFormulas()
     {
         using var software = new SoftwareRenderer();
-        for (int m = 0; m <= (int)BlendMode.Luminosity; m++)
+        for (int m = 0; m <= (int)BlendMode.HardMix; m++)
         {
+            if (m == (int)BlendMode.PlusLighter)
+                continue; // Not a W3C mode; tested below.
             var mode = (BlendMode)m;
             byte[] pixels = Render(software, mode, 1);
             for (int row = 0; row < Rows; row++)
@@ -175,6 +177,7 @@ public sealed class BlendModeTests
             case BlendMode.Saturation: return SetLum(SetSat(cb, Sat(cs)), Lum(cb));
             case BlendMode.Color: return SetLum(cs, Lum(cb));
             case BlendMode.Luminosity: return SetLum(cb, Lum(cs));
+            case BlendMode.HardMix: return Each(cb, cs, (b, s) => b + s >= 1 ? 1 : 0);
             default: throw new ArgumentOutOfRangeException(nameof(mode));
         }
     }

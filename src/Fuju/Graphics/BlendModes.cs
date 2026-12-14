@@ -108,6 +108,7 @@ public static class BlendModes
                 case 13u: { return fuju_set_lum(fuju_set_sat(cb, fuju_sat(cs)), fuju_lum(cb)); }
                 case 14u: { return fuju_set_lum(cs, fuju_lum(cb)); }
                 case 15u: { return fuju_set_lum(cb, fuju_lum(cs)); }
+                case 17u: { return step(vec3<f32>(1.0), cb + cs); }
                 default: { return cs; }
             }
         }
@@ -209,6 +210,7 @@ public static class BlendModes
                 case 13u: return fuju_set_lum(fuju_set_sat(cb, fuju_sat(cs)), fuju_lum(cb));
                 case 14u: return fuju_set_lum(cs, fuju_lum(cb));
                 case 15u: return fuju_set_lum(cb, fuju_lum(cs));
+                case 17u: return step(float3(1.0f), cb + cs);
                 default: return cs;
             }
         }
@@ -343,6 +345,8 @@ public static class BlendModes
                 r = fuju_set_lum(cs, fuju_lum(cb));
             else if (mode == 15u)
                 r = fuju_set_lum(cb, fuju_lum(cs));
+            else if (mode == 17u)
+                r = step(float3(1.0, 1.0, 1.0), cb + cs);
             return r;
         }
 
@@ -373,12 +377,12 @@ public static class BlendModes
 
     private static Vector4[] CreateParameters()
     {
-        var parameters = new Vector4[(int)BlendMode.Luminosity + 1];
+        var parameters = new Vector4[(int)BlendMode.HardMix + 1];
         for (int i = 0; i < parameters.Length; i++)
             parameters[i] = new Vector4(i, 0, 0, 0);
         return parameters;
     }
 
     /// <summary>Whether <paramref name="mode"/> is one of the defined modes (<see cref="BlendMode.PlusLighter"/> is drawn as a <see cref="LayerOperator.Plus"/> layer, not by this shader).</summary>
-    internal static bool IsDefined(BlendMode mode) => (int)mode <= (int)BlendMode.PlusLighter;
+    internal static bool IsDefined(BlendMode mode) => (int)mode <= (int)BlendMode.HardMix;
 }

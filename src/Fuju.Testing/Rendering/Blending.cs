@@ -64,6 +64,7 @@ internal static class Blending
             case BlendMode.Saturation: return SetLum(SetSat(cb, Sat(cs)), Lum(cb));
             case BlendMode.Color: return SetLum(cs, Lum(cb));
             case BlendMode.Luminosity: return SetLum(cb, Lum(cs));
+            case BlendMode.HardMix: return PerChannel(cb, cs, HardMix);
             default: return cs;
         }
     }
@@ -79,6 +80,9 @@ internal static class Blending
 
     private static readonly Func<float, float, float> HardLight = (cb, cs) =>
         cs <= 0.5f ? cb * 2 * cs : cb + (2 * cs - 1) - cb * (2 * cs - 1);
+
+    // Source: Skottie's hard mix blender (modules/skottie/src/BlendModes.cpp), min(floor(Cs + Cb), 1).
+    private static readonly Func<float, float, float> HardMix = (cb, cs) => cb + cs >= 1 ? 1 : 0;
 
     private static readonly Func<float, float, float> SoftLight = (cb, cs) =>
     {

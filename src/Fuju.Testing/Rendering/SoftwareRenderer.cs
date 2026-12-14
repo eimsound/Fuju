@@ -1668,7 +1668,7 @@ public sealed partial class SoftwareRenderer : IRenderer
         if (p.Kind != SceneEffectPass.ShaderKind || !ReferenceEquals(p.Shader, BlendModes.Shader) || p.ParamCount < 1)
             return BlendMode.Normal;
         float mode = scene.EffectParameters[p.ParamStart].X;
-        return mode >= 0 && mode < 16 ? (BlendMode)(int)(mode + 0.5f) : BlendMode.Normal;
+        return mode >= 0 && mode < (int)BlendMode.HardMix + 1 ? (BlendMode)(int)(mode + 0.5f) : BlendMode.Normal;
     }
 
     private void ResolvePassSource(EffectSource source, Target? layer, PxRect content,
