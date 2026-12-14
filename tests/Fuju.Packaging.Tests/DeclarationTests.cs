@@ -47,8 +47,12 @@ public sealed class DeclarationTests
         string directory = RealDirectory("Camera");
         string project = Path.Combine(directory, "Camera.csproj");
         File.WriteAllText(project, "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net11.0</TargetFramework>"
-            + "<PackageId>Stand.In.Camera</PackageId><Version>1.0.0</Version></PropertyGroup></Project>");
+            + "<PackageId>Stand.In.Camera</PackageId><Version>1.1.0</Version><FujuNativeEnabled>false</FujuNativeEnabled></PropertyGroup>"
+            + "<ItemGroup><FujuWebScriptLibrary Include=\"js/stand_in_camera.lib.js\" /></ItemGroup>"
+            + "<Import Project=\"" + Src("Fuju/build/Fuju.targets") + "\" /></Project>");
         File.WriteAllText(Path.Combine(directory, "Camera.cs"), ComponentSource);
+        Directory.CreateDirectory(Path.Combine(directory, "js"));
+        File.WriteAllText(Path.Combine(directory, "js", "stand_in_camera.lib.js"), "mergeInto(LibraryManager.library, {});");
         string feed = Path.Combine(directory, "feed");
         Run("pack \"" + project + "\" -o \"" + feed + "\" -nologo", directory);
         return (project, feed);
@@ -85,7 +89,7 @@ public sealed class DeclarationTests
 
     private static string ByProject => "<ProjectReference Include=\"" + s_component.Value.Project + "\" />";
 
-    private const string ByPackage = "<PackageReference Include=\"Stand.In.Camera\" Version=\"1.0.0\" />";
+    private const string ByPackage = "<PackageReference Include=\"Stand.In.Camera\" Version=\"1.1.0\" />";
 
     [TestMethod]
     public void AComponentsDeclarationsReachTheApplicationByProjectAndByPackageAndTheFlatpakManifestTakesThem()
@@ -106,6 +110,19 @@ public sealed class DeclarationTests
             ["MSBuildProjectName"], target: "ResolveAssemblyReferences;FujuLinuxFlatpakManifest", restore: true);
         using JsonDocument manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(package, "org.example.Flat.json")));
         CollectionAssert.Contains(manifest.RootElement.GetProperty("finish-args").EnumerateArray().Select(a => a.GetString()).ToArray(), "--device=all");
+    }
+
+    [TestMethod]
+    public void AComponentsJavaScriptLibraryReachesAWebApplicationByProjectAndByPackage()
+    {
+        foreach (string reference in new[] { ByProject, ByPackage })
+        {
+            Evaluation app = MSBuild.Evaluate(App("Scripted", reference, "", "Fuju.Web/build/Fuju.Web.targets"), null, ["MSBuildProjectName"],
+                ["_FujuWebScriptLibraryFile"], "_FujuWebFindScriptLibraries", restore: true);
+            string library = app.Items("_FujuWebScriptLibraryFile", "Module").Single();
+            StringAssert.EndsWith(library, "stand_in_camera.lib.js|stand_in_camera", reference);
+            Assert.IsTrue(File.Exists(library.Split('|')[0]), library);
+        }
     }
 
     [TestMethod]
