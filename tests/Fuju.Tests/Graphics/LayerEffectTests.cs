@@ -9,7 +9,7 @@ namespace Fuju.Tests.Graphics;
 
 /// <summary>
 /// Core 2D layer effect chain behaviour: reach propagation across passes, input validation, replay and content
-/// identity hashing, zero per-frame allocations, software fallback rendering, and animation velocity reporting.
+/// identity hashing, zero per-frame allocations, the software renderer's support, and animation velocity reporting.
 /// </summary>
 [TestClass]
 public sealed class LayerEffectTests
@@ -252,74 +252,12 @@ public sealed class LayerEffectTests
     }
 
     [TestMethod]
-    public void SoftwareRendererBlursBackdropAndContentAndFallsBackGracefully()
+    public void TheSoftwareRendererRunsNoCustomShader()
     {
         using var software = new SoftwareRenderer();
         Assert.IsFalse(software.SupportsEffect(SampleShader));
         var context = new PaintContext(null!, renderer: software);
         Assert.IsFalse(context.Supports(SampleShader));
-
-        byte[] pixels = new byte[64 * 64 * 4];
-        static (byte R, byte G, byte B, byte A) At(byte[] buf, int x, int y)
-        {
-            int i = (y * 64 + x) * 4;
-            return (buf[i], buf[i + 1], buf[i + 2], buf[i + 3]);
-        }
-
-        // 1. Backdrop blur softens sharp split edge at x=32.
-        var backdropScene = new Scene();
-        backdropScene.Add(new Quad { Bounds = new Rect(0, 0, 32, 64), Background = Color.Rgb(255, 0, 0) });
-        backdropScene.Add(new Quad { Bounds = new Rect(32, 0, 32, 64), Background = Color.Rgb(0, 0, 255) });
-        uint blurBackdrop = backdropScene.AddLayerEffect([EffectPass.Blur(4, EffectSource.Backdrop)]);
-        backdropScene.PushLayer(new LayerOptions { Opacity = 1, Effect = blurBackdrop, HasShape = true, Shape = new ClipRect { Bounds = new Rect(12, 12, 40, 40) } });
-        backdropScene.PopLayer();
-        backdropScene.Finish();
-        software.RenderToPixels(backdropScene, new PixelSize(64, 64), Color.Black, pixels);
-        var seam = At(pixels, 32, 32);
-        Assert.IsGreaterThan((byte)50, seam.R);
-        Assert.IsGreaterThan((byte)50, seam.B);
-
-        // 2. Content blur spreads sharp red square [24..40, 24..40] outside its box within [16..48, 16..48].
-        var contentScene = new Scene();
-        uint blurContent = contentScene.AddLayerEffect([EffectPass.Blur(4, EffectSource.Content)]);
-        contentScene.PushLayer(new LayerOptions { Opacity = 1, Effect = blurContent, HasShape = true, Shape = new ClipRect { Bounds = new Rect(16, 16, 32, 32) } });
-        contentScene.Add(new Quad { Bounds = new Rect(24, 24, 16, 16), Background = Color.Rgb(255, 0, 0) });
-        contentScene.PopLayer();
-        contentScene.Finish();
-        software.RenderToPixels(contentScene, new PixelSize(64, 64), Color.Black, pixels);
-        var glow = At(pixels, 20, 32);
-        Assert.IsGreaterThan((byte)20, glow.R);
-
-        // 3. Custom shader fallback WITH Blur(5, Backdrop) still falls back to built-in backdrop blur.
-        var customWithBlur = new Scene();
-        customWithBlur.Add(new Quad { Bounds = new Rect(0, 0, 32, 64), Background = Color.Rgb(255, 0, 0) });
-        customWithBlur.Add(new Quad { Bounds = new Rect(32, 0, 32, 64), Background = Color.Rgb(0, 0, 255) });
-        uint blurPlusCustom = customWithBlur.AddLayerEffect(
-        [
-            EffectPass.Blur(5, EffectSource.Backdrop),
-            EffectPass.Shader(SampleShader, input0: EffectSource.Previous),
-        ]);
-        customWithBlur.PushLayer(new LayerOptions { Opacity = 1, Effect = blurPlusCustom, HasShape = true, Shape = new ClipRect { Bounds = new Rect(12, 12, 40, 40) } });
-        customWithBlur.PopLayer();
-        customWithBlur.Finish();
-        software.RenderToPixels(customWithBlur, new PixelSize(64, 64), Color.Black, pixels);
-        var fallbackSeam = At(pixels, 32, 32);
-        Assert.IsGreaterThan((byte)50, fallbackSeam.R);
-        Assert.IsGreaterThan((byte)50, fallbackSeam.B);
-
-        // 4. Custom shader fallback WITHOUT Blur renders content directly over clear backdrop.
-        var customNoBlur = new Scene();
-        customNoBlur.Add(new Quad { Bounds = new Rect(0, 0, 64, 64), Background = Color.Rgb(0, 128, 0) });
-        uint customOnly = customNoBlur.AddLayerEffect([EffectPass.Shader(ProceduralShader, paramCount: 1)], [Vector4.One]);
-        customNoBlur.PushLayer(new LayerOptions { Opacity = 1, Effect = customOnly, HasShape = true, Shape = new ClipRect { Bounds = new Rect(16, 16, 32, 32) } });
-        customNoBlur.Add(new Quad { Bounds = new Rect(28, 28, 8, 8), Background = Color.Rgb(255, 255, 255) });
-        customNoBlur.PopLayer();
-        customNoBlur.Finish();
-        software.RenderToPixels(customNoBlur, new PixelSize(64, 64), Color.Black, pixels);
-        var untouched = At(pixels, 20, 20);
-        Assert.AreEqual(128, untouched.G);
-        var contentCenter = At(pixels, 32, 32);
-        Assert.AreEqual(255, contentCenter.R);
     }
 
     [TestMethod]

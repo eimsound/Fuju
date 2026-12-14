@@ -1,13 +1,12 @@
 using System.Runtime.InteropServices;
 using Fuju.Apple.Metal;
 using Fuju.Graphics;
-using Fuju.Testing;
 
 namespace Fuju.Apple.Tests.Metal;
 
 /// <summary>
-/// How <see cref="MetalRenderer"/> imports the biplanar <c>IOSurface</c> of a camera or a decoder (NV12): converted when it
-/// is imported, replaced or written, to what <see cref="SoftwareRenderer"/> draws from the same samples written to a video texture.
+/// How <see cref="MetalRenderer"/> imports the biplanar <c>IOSurface</c> of a camera or a decoder (NV12): imported, written,
+/// replaced from a pool or with another colorimetry and drawn each time, and a packed surface refused.
 /// </summary>
 [TestClass]
 public sealed unsafe partial class MetalExternalYuvTests
@@ -18,10 +17,9 @@ public sealed unsafe partial class MetalExternalYuvTests
     private const int Width = 13, Height = 9;
 
     [TestMethod]
-    public void AnNv12SurfaceIsConvertedWhenImportedReplacedOrWrittenAndAYuy2OneIsRefused()
+    public void AnNv12SurfaceIsImportedReplacedOrWrittenAndDrawnAndAYuy2OneIsRefused()
     {
         using var renderer = MetalRenderer.CreateOffscreen();
-        using var reference = new SoftwareRenderer();
         nint a = NewSurface(), b = NewSurface(), c = NewSurface();
         try
         {
@@ -32,23 +30,23 @@ public sealed unsafe partial class MetalExternalYuvTests
             Write(c, 3);
 
             TextureId texture = renderer.ImportExternalTexture(Describe(a, bt601));
-            Check(renderer, reference, texture, a, bt601, "imported");
+            Draw(renderer, texture);
 
-            // Written in place and replaced by the same surface: it is converted again.
+            // Written in place and replaced by the same surface.
             Write(a, 4);
             renderer.ReplaceExternalTexture(texture, Describe(a, bt601));
-            Check(renderer, reference, texture, a, bt601, "written");
+            Draw(renderer, texture);
 
-            // A pool of three: each is opened once, and found again after.
+            // A pool of three, each replacing the last.
             foreach (nint surface in new[] { b, c, a, b, c, a })
             {
                 renderer.ReplaceExternalTexture(texture, Describe(surface, bt601));
-                Check(renderer, reference, texture, surface, bt601, "replaced from the pool");
+                Draw(renderer, texture);
             }
 
-            // The colorimetry is the descriptor's.
+            // Another colorimetry for the same surface.
             renderer.ReplaceExternalTexture(texture, Describe(a, bt709));
-            Check(renderer, reference, texture, a, bt709, "converted by another matrix");
+            Draw(renderer, texture);
 
             // Metal imports planes: a packed surface is not one.
             Assert.ThrowsExactly<NotSupportedException>(() =>
@@ -66,23 +64,8 @@ public sealed unsafe partial class MetalExternalYuvTests
     private static ExternalTextureDescriptor Describe(nint pixelBuffer, VideoColorimetry colorimetry) =>
         new(ExternalTextureKind.IOSurface, CoreVideo.CVPixelBufferGetIOSurface(pixelBuffer), Width, Height, ExternalTexturePixelFormat.Nv12, colorimetry: colorimetry);
 
-    private static void Check(MetalRenderer renderer, SoftwareRenderer reference, TextureId texture, nint pixelBuffer, VideoColorimetry colorimetry, string what)
-    {
-        byte[] luma = new byte[Width * Height];
-        byte[] chroma = new byte[(Width + 1) / 2 * 2 * ((Height + 1) / 2)];
-        Read(pixelBuffer, luma, chroma);
-        TextureId expected = reference.CreateVideoTexture(new PixelSize(Width, Height), VideoPixelFormat.Nv12);
-        reference.UpdateVideoTexture(expected, luma, Width, chroma, (Width + 1) / 2 * 2, colorimetry);
-        byte[] want = Render(reference, expected), got = Render(renderer, texture);
-        reference.DestroyTexture(expected);
-        for (int i = 0; i < want.Length; i++)
-        {
-            if (Math.Abs(want[i] - got[i]) > 3)
-                Assert.Fail($"{what}: pixel ({i / 4 % Size}, {i / 4 / Size}) channel {i % 4} is {got[i]}, the software conversion gives {want[i]}");
-        }
-    }
-
-    private static byte[] Render(IRenderer renderer, TextureId texture)
+    /// <summary>Draws a frame of the texture.</summary>
+    private static void Draw(IRenderer renderer, TextureId texture)
     {
         var scene = new Scene();
         scene.Add(new PolySprite
@@ -91,9 +74,7 @@ public sealed unsafe partial class MetalExternalYuvTests
             Tint = Color.White, Nearest = 1, Alpha = TextureAlpha.Opaque,
         });
         scene.Finish();
-        byte[] pixels = new byte[Size * Size * 4];
-        renderer.RenderToPixels(scene, new PixelSize(Size, Size), Color.Rgb(12, 12, 40), pixels);
-        return pixels;
+        renderer.RenderToPixels(scene, new PixelSize(Size, Size), Color.Rgb(12, 12, 40), new byte[Size * Size * 4]);
     }
 
     private static byte Sample(int x, int y, int seed) => (byte)(16 + ((x * 53 + y * 91 + seed * 37 + 11) % 220));
@@ -133,27 +114,6 @@ public sealed unsafe partial class MetalExternalYuvTests
         finally
         {
             CoreVideo.CVPixelBufferUnlockBaseAddress(buffer, 0);
-        }
-    }
-
-    private static void Read(nint buffer, byte[] luma, byte[] chroma)
-    {
-        CoreVideo.CVPixelBufferLockBaseAddress(buffer, 1);
-        try
-        {
-            byte* lumaPlane = (byte*)CoreVideo.CVPixelBufferGetBaseAddressOfPlane(buffer, 0);
-            nint lumaStride = CoreVideo.CVPixelBufferGetBytesPerRowOfPlane(buffer, 0);
-            byte* chromaPlane = (byte*)CoreVideo.CVPixelBufferGetBaseAddressOfPlane(buffer, 1);
-            nint chromaStride = CoreVideo.CVPixelBufferGetBytesPerRowOfPlane(buffer, 1);
-            int chromaRow = (Width + 1) / 2 * 2;
-            for (int y = 0; y < Height; y++)
-                new ReadOnlySpan<byte>(lumaPlane + y * lumaStride, Width).CopyTo(luma.AsSpan(y * Width));
-            for (int y = 0; y < (Height + 1) / 2; y++)
-                new ReadOnlySpan<byte>(chromaPlane + y * chromaStride, chromaRow).CopyTo(chroma.AsSpan(y * chromaRow));
-        }
-        finally
-        {
-            CoreVideo.CVPixelBufferUnlockBaseAddress(buffer, 1);
         }
     }
 

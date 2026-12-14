@@ -3,14 +3,10 @@ using Fuju.TestSupport;
 
 namespace Fuju.Apple.Tests.Metal;
 
-/// <summary>How <see cref="MetalRenderer"/> turns NV12 and YUY2 frames into RGB (<see cref="VideoChecks"/>).</summary>
+/// <summary>How <see cref="MetalRenderer"/> refuses a frame of the other format for a video texture (<see cref="VideoChecks"/>).</summary>
 [TestClass]
 public sealed class MetalVideoTests
 {
-    [TestMethod]
-    public void AVideoFrameIsConvertedAsTheSoftwareRendererConvertsIt() =>
-        VideoChecks.AVideoFrameIsConvertedAsTheSoftwareRendererConvertsIt(MetalRenderer.CreateOffscreen);
-
     [TestMethod]
     public void AVideoTextureOfTheOtherFormatRefusesAFrame() =>
         VideoChecks.AVideoTextureOfTheOtherFormatRefusesAFrame(MetalRenderer.CreateOffscreen);

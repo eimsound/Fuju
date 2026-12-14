@@ -99,16 +99,13 @@ ways, by its clip entry's `Transform`: a translation with one positive scale map
 before, and shades in the target's pixels; any other map draws the primitive's own rectangle grown by its margin,
 passes the local point to the fragment stage, and divides every length by `w = |inverse-transpose · n|` so that edges
 keep a one-pixel ramp. The clip box is tested per fragment and `clip_coverage` walks the chain. `PORTING.md` gives the
-struct, the chain and each stage; the per-backend checks are `TransformChecks` (`tests/Shared/Rendering`), which every
-renderer's suite runs.
+struct, the chain and each stage.
 
 A layer effect's last pass is clipped as every other primitive is: the effect's host wrapper (Metal, Direct3D 11, wgpu,
 WebGPU) is given the clip table and its composite's entry (`ClipIndex` and `ClipCount` in `EffectUniforms`, zero when the
 entry needs no shape) and multiplies the pass's coverage (opacity, shape, and for a replacing pass the `k` of
 `mix(D, op, k)`) by `clip_coverage` over the whole chain, each entry in its frame; the rectangle it covers is the
 composite's bounds inside the entry's box. The software renderer does the same (`Shading.ClipChainCoverage`).
-`EffectClipChecks` (`tests/Shared/Rendering`) draws a blend layer and an operator layer inside a clip turned by 30° with
-rounded corners and a plain one in it.
 
 ## Into a sink
 
@@ -152,7 +149,7 @@ viewbox, a zoomed scroll view) and its position. Everything that places a node g
 
 ## Tests
 
-`TransformTests` and `TransformChecks` (the scene and every renderer), `PaintRecordingTests` (recordings under a transform), `StyleTransformTests` (the style model, both ways
+`TransformTests` (the scene, and what a node paints under a turn), `PaintRecordingTests` (recordings under a transform), `StyleTransformTests` (the style model, both ways
 of painting, transitions against full repaints into a scene and a sink, allocation), `TransformHitTestTests` (input, bounds and
 accessibility), `KeyedTabViewTests.ADraggedTabIsHitWhereItIsDrawnAndKeepsThePointItWasGrabbedAtUnderThePointer`,
 `AccessKitTests.ATurnedElementCarriesItsWholeTransform`,

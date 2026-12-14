@@ -2,7 +2,6 @@ using System.Numerics;
 using Fuju.Graphics;
 using Fuju.Tests.Fakes;
 using Fuju.Testing;
-using Fuju.TestSupport;
 using Fuju.Typography;
 
 namespace Fuju.Tests.Graphics;

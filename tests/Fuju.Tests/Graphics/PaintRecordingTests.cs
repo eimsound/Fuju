@@ -1,7 +1,6 @@
 using Fuju.Graphics;
 using Fuju.Testing;
 using Fuju.Tests.Fakes;
-using Fuju.TestSupport;
 
 namespace Fuju.Tests.Graphics;
 
@@ -43,7 +42,9 @@ public sealed class PaintRecordingTests
     private static byte[] Pixels(Harness ui)
     {
         using var software = new SoftwareRenderer();
-        return TransformChecks.Render(software, ui.Scene, Color.Transparent);
+        byte[] pixels = new byte[Px * Px * 4];
+        software.RenderToPixels(ui.Scene, new PixelSize(Px, Px), Color.Transparent, pixels);
+        return pixels;
     }
 
     private static int MostDifferent(byte[] a, byte[] b)

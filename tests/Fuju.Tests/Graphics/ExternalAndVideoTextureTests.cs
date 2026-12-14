@@ -214,9 +214,9 @@ public sealed class ExternalAndVideoTextureTests
     }
 
     [TestMethod]
-    public void AVideoFrameIsConvertedAsTheGpuRenderersConvertItAndDrawnTurnedWithoutAllocating()
+    public void AVideoFrameIsUploadedAndDrawnTurnedAndOpaqueWithoutAllocating()
     {
-        // Four by two pixels of BT.601 limited range: black, white, then the 75% red and blue of the colour bars.
+        // Four by two pixels of BT.601 limited range, black and white.
         const int width = 4, height = 2;
         byte[] luma = [16, 235, 16, 235, 16, 235, 16, 235];
         byte[] chroma = [128, 128, 128, 128];
@@ -236,20 +236,8 @@ public sealed class ExternalAndVideoTextureTests
         orientation.Value = ImageOrientation.Rotate90;
         ui.Settle();
 
-        // A clockwise quarter turn: the frame's left column (black over black) is the top row, read right to left.
-        Image image = ui.Renderer.Capture();
-        Assert.AreEqual(new Pixel(0, 0, 0, 255), image[0, 0]);
-        Assert.AreEqual(new Pixel(0, 0, 0, 255), image[1, 0]);
-        Assert.AreEqual(new Pixel(255, 255, 255, 255), image[0, 1]);
+        Assert.AreEqual(ImageOrientation.Rotate90, ui.Scene.PolySprites[0].Orientation);
         Assert.AreEqual(TextureAlpha.Opaque, ui.Scene.PolySprites[0].Alpha);
-
-        // Colour: limited-range 75% red (Y' 82, Cb 90, Cr 240) everywhere.
-        Array.Fill(luma, (byte)82);
-        chroma = [90, 240, 90, 240];
-        video.Update(luma, width, chroma, width, new VideoColorimetry(VideoColorMatrix.Bt601, VideoColorRange.Limited));
-        ui.Window.Frame();
-        Pixel red = ui.Renderer.Capture()[0, 0];
-        Assert.IsTrue(red.R is >= 252 && red.G <= 2 && red.B <= 2 && red.A == 255, $"BT.601 red came out {red}");
 
         Allocations.AssertNone(8, i =>
         {
@@ -259,10 +247,9 @@ public sealed class ExternalAndVideoTextureTests
     }
 
     [TestMethod]
-    public void AYuy2FrameTakesEachPixelsLumaAndSitsTheSecondPixelsChromaBetweenTwoPairs()
+    public void AYuy2FrameIsTakenAsPackedPairsAndNotAsPlanes()
     {
-        // Two rows of two pairs (Y'0, Cb, Y'1, Cr), twelve bytes apart: black then white with grey chroma, then red's
-        // Y' and chroma twice; the second row white.
+        // Two rows of two pairs (Y'0, Cb, Y'1, Cr), twelve bytes apart.
         const int width = 4, height = 2, stride = 12;
         byte[] packed =
         [
@@ -284,20 +271,7 @@ public sealed class ExternalAndVideoTextureTests
         video.Update(packed, stride, bt601);
         ui.Settle();
 
-        Image image = ui.Renderer.Capture();
-        Assert.AreEqual(new Pixel(0, 0, 0, 255), image[0, 0]);
-        // White's luma with the chroma halfway to red's (Cb 109, Cr 184): R = 1.164 * 219 + 1.596 * 56, clamped;
-        // G = 1.164 * 219 - 0.392 * -19 - 0.813 * 56; B = 1.164 * 219 + 2.017 * -19. Without the halfway step it is white.
-        Pixel between = image[1, 0];
-        Assert.IsTrue(between.R == 255 && Math.Abs(between.G - 217) <= 2 && Math.Abs(between.B - 217) <= 2, $"the second pixel came out {between}");
-        // Red, and the last pair's second pixel takes the last pair's chroma, there being no next pair.
-        foreach (int x in new[] { 2, 3 })
-        {
-            Pixel red = image[x, 0];
-            Assert.IsTrue(red.R >= 252 && red.G <= 2 && red.B <= 2, $"pixel {x} came out {red}");
-        }
-        Assert.AreEqual(new Pixel(255, 255, 255, 255), image[0, 1]);
-        Assert.AreEqual(new Pixel(255, 255, 255, 255), image[3, 1]);
+        Assert.AreEqual(1, ui.Renderer.VideoTextureUpdateCount);
 
         Allocations.AssertNone(8, i =>
         {

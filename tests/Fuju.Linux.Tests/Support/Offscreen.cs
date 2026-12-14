@@ -3,32 +3,6 @@ using Fuju.Wgpu;
 
 namespace Fuju.Linux.Tests.Support;
 
-/// <summary>An 8-bit RGBA pixel.</summary>
-internal readonly record struct Rgba(byte R, byte G, byte B, byte A)
-{
-    public override string ToString() => "(" + R + ", " + G + ", " + B + ", " + A + ")";
-}
-
-/// <summary>Read-back pixels of an offscreen render.</summary>
-internal sealed class Image(int width, int height, byte[] rgba)
-{
-    public int Width { get; } = width;
-
-    public int Height { get; } = height;
-
-    /// <summary>The pixels: rows top to bottom, red, green, blue, alpha, premultiplied.</summary>
-    public byte[] Bytes { get; } = rgba;
-
-    public Rgba this[int x, int y]
-    {
-        get
-        {
-            int i = (y * Width + x) * 4;
-            return new Rgba(Bytes[i], Bytes[i + 1], Bytes[i + 2], Bytes[i + 3]);
-        }
-    }
-}
-
 /// <summary>
 /// Offscreen rendering for tests through one shared renderer per configuration: wgpu's Vulkan back end (lavapipe
 /// where there is no GPU) and its GL back end (llvmpipe through EGL), each with the scene read from storage buffers and from
@@ -65,12 +39,10 @@ internal static class OffscreenRenderer
     public static WgpuRenderer Create(string configuration) => WgpuRenderer.CreateOffscreen(ContextFor(configuration));
 
     /// <summary>Finishes the scene and renders it.</summary>
-    public static Image Render(WgpuRenderer renderer, Scene scene, int width, int height, Color clear)
+    public static void Render(WgpuRenderer renderer, Scene scene, int width, int height, Color clear)
     {
         scene.Finish();
-        byte[] pixels = new byte[width * height * 4];
-        renderer.RenderToPixels(scene, new PixelSize(width, height), clear, pixels);
-        return new Image(width, height, pixels);
+        renderer.RenderToPixels(scene, new PixelSize(width, height), clear, new byte[width * height * 4]);
     }
 }
 

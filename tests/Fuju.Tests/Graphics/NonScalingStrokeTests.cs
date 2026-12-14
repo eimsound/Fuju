@@ -123,14 +123,17 @@ public sealed class NonScalingStrokeTests
         Assert.AreEqual(1, mesh.Made, "the stroke was outlined once, at the first scale");
         Assert.AreEqual(4f, mesh.Scale);
 
-        // What it moved to is the stroke at that scale.
-        using var software = new SoftwareRenderer();
-        byte[] moved = new byte[120 * 60 * 4];
-        software.RenderToPixels(ui.Scene, new PixelSize(120, 60), Color.Black, moved);
+        // What it moved to covers what the stroke at that scale covers, within a tenth of a pixel.
+        Rect moved = ui.Scene.PathFills[0].Bounds;
         VectorPath fresh = new PathBuilder().MoveTo(0, 0).LineTo(10, 8).LineTo(20, 0).LineTo(30, 8).ToPath();
-        byte[] direct = Draw(120, 60, c => c.StrokePath(fresh, new Point(4, 4), 4, Red, 5, StrokeJoin.Round, StrokeCap.Round, nonScaling: true));
-        for (int i = 0; i < moved.Length; i++)
-            Assert.IsTrue(Math.Abs(moved[i] - direct[i]) <= 2, $"pixel {i / 4 % 120}, {i / 4 / 120} channel {i % 4}: {moved[i]}, stroked at that scale {direct[i]}");
+        using (var direct = Harness.Open(() => new Canvas(120, 60, c =>
+            c.StrokePath(fresh, new Point(4, 4), 4, Red, 5, StrokeJoin.Round, StrokeCap.Round, nonScaling: true)), width: 120, height: 60))
+        {
+            Rect expected = direct.Scene.PathFills[0].Bounds;
+            Assert.IsTrue(MathF.Abs(moved.X - expected.X) < 0.1f && MathF.Abs(moved.Y - expected.Y) < 0.1f
+                && MathF.Abs(moved.Width - expected.Width) < 0.1f && MathF.Abs(moved.Height - expected.Height) < 0.1f,
+                $"moved to {moved.X},{moved.Y},{moved.Width},{moved.Height}, stroked at that scale {expected.X},{expected.Y},{expected.Width},{expected.Height}");
+        }
 
         // Zooming back out, within the range its outline holds for, moves it as well.
         scale = 3;

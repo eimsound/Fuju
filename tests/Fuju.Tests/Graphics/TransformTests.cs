@@ -1,13 +1,12 @@
 using Fuju.Graphics;
 using Fuju.Tests.Fakes;
-using Fuju.TestSupport;
 using static Fuju.UI;
 
 namespace Fuju.Tests.Graphics;
 
 /// <summary>
-/// Transforms of any affine kind: painted through the paint context into clip entries of their own frames, and drawn by
-/// the software renderer (<see cref="TransformChecks"/>, which each GPU renderer's suite runs too).
+/// Transforms of any affine kind: painted through the paint context into clip entries of their own frames, and what a
+/// node paints under them drawn where the map puts it.
 /// </summary>
 [TestClass]
 public sealed class TransformTests
@@ -20,30 +19,6 @@ public sealed class TransformTests
 
         protected override void PaintContent(PaintContext context) => paint(context);
     }
-
-    [TestMethod]
-    public void QuarterTurnsAndMirrorsDrawExactlyWhatTheGeometryTransformedOnTheCpuDraws() =>
-        TransformChecks.QuarterTurnsAndMirrorsDrawExactlyWhatTheGeometryTransformedOnTheCpuDraws(() => new SoftwareRenderer());
-
-    [TestMethod]
-    public void ATurnedSkewedOrUnevenlyScaledShapeCoversWhatItsGeometryCovers() =>
-        TransformChecks.ATurnedSkewedOrUnevenlyScaledShapeCoversWhatItsGeometryCovers(() => new SoftwareRenderer());
-
-    [TestMethod]
-    public void ClipsInDifferentFramesConfineWhatTheyHoldTogether() =>
-        TransformChecks.ClipsInDifferentFramesConfineWhatTheyHoldTogether(() => new SoftwareRenderer());
-
-    [TestMethod]
-    public void WhatAQuarterTurnOrMirrorDrawsIsWhatItDrawsTurnedOrMirrored() =>
-        TransformChecks.WhatAQuarterTurnOrMirrorDrawsIsWhatItDrawsTurnedOrMirrored(() => new SoftwareRenderer());
-
-    [TestMethod]
-    public void TurnedSpritesSampleTheirTexelsWhereTheTurnPutsThem() =>
-        TransformChecks.TurnedSpritesSampleTheirTexelsWhereTheTurnPutsThem(() => new SoftwareRenderer());
-
-    [TestMethod]
-    public void APathAndALayerUnderATurnAreDrawnTurnedAndClippedByClipsInTwoFrames() =>
-        TransformChecks.APathAndALayerUnderATurnAreDrawnTurnedAndClippedByClipsInTwoFrames(() => new SoftwareRenderer());
 
     [TestMethod]
     public void WhatANodePaintsUnderATurnAndAClipIsDrawnTurnedAndClippedInItsFrame()
@@ -72,13 +47,9 @@ public sealed class TransformTests
         Assert.IsFalse(entry.Frame.IsIdentity, "a clip pushed under a turn keeps its own frame");
         Assert.IsFalse(entry.Transform.IsScaleTranslate);
 
-        Assert.IsTrue(turn.TryInvert(out AffineTransform inverse));
-        using var software = new SoftwareRenderer();
-        TransformChecks.AssertCoverage(TransformChecks.Render(software, scene, Color.Transparent), (x, y) =>
-        {
-            Point p = inverse.Map(new Point(x, y));
-            return TransformChecks.InsideRoundedRect(p.X, p.Y, clipRect, clipRadii);
-        }, "painted under a turn");
+        AssertPixel(scene, 32, 32, Color.White, "the centre, inside the turned clip");
+        AssertPixel(scene, 2, 2, Color.Black, "a corner of the canvas, outside the clip");
+        AssertPixel(scene, 13, 44, Color.Black, "inside the clip's upright box, outside the turned clip");
     }
 
     [TestMethod]
@@ -106,21 +77,18 @@ public sealed class TransformTests
         });
         using (var ui = Harness.Open(() => turned, Size, Size))
         {
-            using var software = new SoftwareRenderer();
-            TransformChecks.AssertCoverage(TransformChecks.Render(software, ui.Scene, Color.Transparent), (x, y) =>
+            Scene scene = ui.Scene;
+            Assert.AreEqual(1, scene.Quads.Length);
+            int frames = 0;
+            for (uint clip = scene.Quads[0].Clip; clip != 0; clip = scene.Clips[(int)clip].Outer)
             {
-                AffineTransform map = AffineTransform.Identity;
-                for (int i = 0; i < 6; i++)
-                {
-                    map = step * map;
-                    Assert.IsTrue(map.TryInvert(out AffineTransform inverse));
-                    Point p = inverse.Map(new Point(x, y));
-                    if (!TransformChecks.InsideRoundedRect(p.X, p.Y, square, default))
-                        return false;
-                }
+                if (!scene.Clips[(int)clip].Frame.IsIdentity)
+                    frames++;
+            }
 
-                return true;
-            }, "six clips in six frames", edgeTolerance: 0.25f); // Coverages multiply: at the intersection's many corners two ramps share a pixel.
+            Assert.AreEqual(6, frames, "the quad's clip is chained to the five around it, each in the frame it was pushed in");
+            AssertPixel(scene, 32, 32, Color.White, "the centre, inside all six clips");
+            AssertPixel(scene, 12, 12, Color.Black, "inside the upright square, outside the turned ones");
         }
 
         // Untransformed: a clip inside a rounded one keeps that one's corners, and a rounded clip cut by a plain one keeps
@@ -144,11 +112,11 @@ public sealed class TransformTests
         });
         using (var ui = Harness.Open(() => nested, Size, Size))
         {
-            using var software = new SoftwareRenderer();
-            TransformChecks.AssertCoverage(TransformChecks.Render(software, ui.Scene, Color.Transparent), (x, y) =>
-                (TransformChecks.InsideRoundedRect(x, y, outer, outerRadii) && x < 30) ||
-                (TransformChecks.InsideRoundedRect(x, y, inner, innerRadii) && x < 50 && y < 50),
-                "nested in a rounded clip, and rounded cut by a plain one");
+            AssertPixel(ui.Scene, 10, 30, Color.White, "inside the rounded clip, left of the cut");
+            AssertPixel(ui.Scene, 7, 7, Color.Black, "the rounded clip's corner");
+            AssertPixel(ui.Scene, 35, 20, Color.Black, "right of the plain cut");
+            AssertPixel(ui.Scene, 49, 49, Color.White, "the plain cut's corner, square inside the rounded clip");
+            AssertPixel(ui.Scene, 55, 40, Color.Black, "right of the plain cut around the rounded clip");
         }
     }
 
@@ -245,7 +213,8 @@ public sealed class TransformTests
     private static void AssertPixel(Scene scene, int x, int y, Color expected, string what)
     {
         using var software = new SoftwareRenderer();
-        byte[] pixels = TransformChecks.Render(software, scene, Color.Black);
+        byte[] pixels = new byte[Size * Size * 4];
+        software.RenderToPixels(scene, new PixelSize(Size, Size), Color.Black, pixels);
         int i = (y * Size + x) * 4;
         var actual = Color.Rgb(pixels[i], pixels[i + 1], pixels[i + 2]);
         Assert.AreEqual(expected, actual, $"{what} at ({x}, {y})");

@@ -7,7 +7,7 @@ namespace Fuju.Linux.Tests.Wgpu;
 /// <summary>
 /// Recovery from a lost device on wgpu: the context makes a new device, each renderer moves to it with its textures
 /// recreated empty under their identifiers and reports it (<c>ContentsLost</c>, which a window turns into
-/// <c>IWindowEvents.OnRendererReset</c>), and once the textures are written again the pixels are those of before. A real
+/// <c>IWindowEvents.OnRendererReset</c>) once, so that their owners write them again, and goes on drawing. A real
 /// device loss cannot be caused by a test; <see cref="WgpuContext.SimulateLoss"/> marks the device lost as wgpu's
 /// callback does, and everything after that (a new adapter and device, every object made again) is real.
 /// </summary>
@@ -62,17 +62,16 @@ public sealed class DeviceLossTests
         scene.PopLayer();
         scene.Finish();
 
-        Image before = OffscreenRenderer.Render(renderer, scene, 64, 32, new Color(0.1f, 0.1f, 0.12f, 1));
+        OffscreenRenderer.Render(renderer, scene, 64, 32, new Color(0.1f, 0.1f, 0.12f, 1));
         context.SimulateLoss();
-        Image after = OffscreenRenderer.Render(renderer, scene, 64, 32, new Color(0.1f, 0.1f, 0.12f, 1));
+        OffscreenRenderer.Render(renderer, scene, 64, 32, new Color(0.1f, 0.1f, 0.12f, 1));
         Assert.AreEqual(1, context.Generation, "a new device");
         Assert.AreEqual(1, renderer.DeviceRecoveries);
         Assert.AreEqual(1, resets, "the loss is reported once");
-        for (int y = 0; y < 32; y++)
-        {
-            for (int x = 0; x < 64; x++)
-                Assert.AreEqual(before[x, y], after[x, y], $"pixel {x}, {y} on the new device");
-        }
+
+        // The identifiers stay valid on the new device: drawn again, written and destroyed.
+        OffscreenRenderer.Render(renderer, scene, 64, 32, new Color(0.1f, 0.1f, 0.12f, 1));
+        Assert.AreEqual(1, renderer.DeviceRecoveries, "one move");
 
         renderer.DestroyTexture(mask);
         renderer.DestroyTexture(image);

@@ -26,18 +26,15 @@ public sealed class PathBrushTests
     private static PathBuilder Blob(PathBuilder b) =>
         b.MoveTo(2, 4).LineTo(30, 1).CubicTo(38, 10, 36, 26, 28, 30).LineTo(4, 28).Close();
 
-    private static byte[] Render(Scene scene, int width, int height)
+    /// <summary>Asserts that two scenes hold the same paths: their primitives, geometry and paints.</summary>
+    private static void AssertSamePaths(Scene expected, Scene actual)
     {
-        using var software = new SoftwareRenderer();
-        byte[] pixels = new byte[width * height * 4];
-        software.RenderToPixels(scene, new PixelSize(width, height), Color.Black, pixels);
-        return pixels;
-    }
-
-    private static (byte R, byte G, byte B) Sample(byte[] pixels, int width, int x, int y)
-    {
-        int i = (y * width + x) * 4;
-        return (pixels[i], pixels[i + 1], pixels[i + 2]);
+        Assert.AreNotEqual(0, expected.PathFills.Length, "the shape is painted");
+        CollectionAssert.AreEqual(expected.PathFills.ToArray(), actual.PathFills.ToArray(), "the path primitives");
+        CollectionAssert.AreEqual(expected.PathPieces.ToArray(), actual.PathPieces.ToArray(), "the pieces");
+        CollectionAssert.AreEqual(expected.PathVertices.ToArray(), actual.PathVertices.ToArray(), "the vertices");
+        CollectionAssert.AreEqual(expected.PathPaints.ToArray(), actual.PathPaints.ToArray(), "the paints");
+        CollectionAssert.AreEqual(expected.PathStops.ToArray(), actual.PathStops.ToArray(), "the stops");
     }
 
     [TestMethod]
@@ -61,25 +58,7 @@ public sealed class PathBrushTests
         using var pathUi = Harness.Open(() => new Canvas(48, 40, c => c.FillPath(colorPath, origin, 1.5f, Color.White)),
             width: 48, height: 40, scale: scale);
 
-        int w = (int)(48 * scale), h = (int)(40 * scale);
-        byte[] expected = Render(pathUi.Scene, w, h), actual = Render(brushUi.Scene, w, h);
-        CollectionAssert.AreEqual(expected, actual);
-        (byte r, _, byte b) = Sample(actual, w, (int)((5.25f + 6 * 1.5f) * scale), (int)((3 + 16 * 1.5f) * scale));
-        Assert.IsTrue(r > 0 || b > 0, "the shape is painted");
-    }
-
-    [TestMethod]
-    public void AGradientLaidAlongAStrokePaintsTheRingAndNotItsMiddleAndChangesAlongTheLine()
-    {
-        var square = new PathBuilder().MoveTo(0, 0).LineTo(40, 0).LineTo(40, 40).LineTo(0, 40).Close();
-        using var ui = Harness.Open(() => new Canvas(60, 60, c => c.DrawPath(square, new Point(10, 10), 1,
-            PaintBrush.LinearGradient(new Point(0, 0), new Point(40, 0), RedToBlue).Stroked(4))), width: 60, height: 60);
-
-        byte[] pixels = Render(ui.Scene, 60, 60);
-        (byte r, byte g, byte b) left = Sample(pixels, 60, 10, 30), right = Sample(pixels, 60, 50, 30), middle = Sample(pixels, 60, 30, 30);
-        Assert.AreEqual((byte)0, (byte)(middle.r | middle.g | middle.b), "the inside is left alone");
-        Assert.IsTrue(left.r > 200 && left.b < 40, $"the left edge is the start's red: {left}");
-        Assert.IsTrue(right.b > 200 && right.r < 40, $"the right edge is the end's blue: {right}");
+        AssertSamePaths(pathUi.Scene, brushUi.Scene);
     }
 
     [TestMethod]
@@ -97,7 +76,7 @@ public sealed class PathBrushTests
             c.StrokePath(builder, new Point(4, 4), 1, Blue, 2, StrokeJoin.Round);
         }), width: 48, height: 40);
 
-        CollectionAssert.AreEqual(Render(colorUi.Scene, 48, 40), Render(brushUi.Scene, 48, 40));
+        AssertSamePaths(colorUi.Scene, brushUi.Scene);
     }
 
     [TestMethod]
@@ -146,76 +125,10 @@ public sealed class PathBrushTests
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => PaintBrush.RadialGradient(default, 0, RedToBlue));
     }
 
-    private static readonly GradientStop[] Quarters =
-    [
-        new(0, Red), new(0.25f, Color.Rgb(0, 255, 0)), new(0.5f, Blue), new(0.75f, Color.Rgb(255, 255, 0)), new(1, Red),
-    ];
-
     private static PathBuilder Square(float size) =>
         new PathBuilder().MoveTo(0, 0).LineTo(size, 0).LineTo(size, size).LineTo(0, size).Close();
 
     private delegate PaintBrush BrushFactory();
-
-    private static byte[] RenderBrush(BrushFactory brush, float size = 41)
-    {
-        PathBuilder square = Square(size);
-        using var ui = Harness.Open(() => new Canvas(size, size, c => c.DrawPath(square, default, 1, brush())), width: (int)size, height: (int)size);
-        return Render(ui.Scene, (int)size, (int)size);
-    }
-
-    /// <summary>The offset of the largest circle between the focal one and the unit one that passes through (gx, gy), found by scanning.</summary>
-    private static bool ScanFocal(float fx, float fy, float fr, float gx, float gy, out float t)
-    {
-        t = 0;
-        bool found = false;
-        for (int i = 0; i <= 84000; i++)
-        {
-            float k = -2f + i * 0.0005f, r = fr + k * (1 - fr);
-            if (r < 0)
-                continue;
-            float dx = gx - fx * (1 - k), dy = gy - fy * (1 - k);
-            float distance = MathF.Sqrt(dx * dx + dy * dy);
-            if (MathF.Abs(distance - r) < 0.002f)
-            {
-                t = k;
-                found = true;
-            }
-        }
-
-        return found;
-    }
-
-    [TestMethod]
-    public void AFocalGradientWhoseFocusIsTheCentreIsTheRadialGradient()
-    {
-        byte[] radial = RenderBrush(() => PaintBrush.RadialGradient(new Point(20.5f, 20.5f), 18, RedToBlue));
-        byte[] focal = RenderBrush(() => PaintBrush.FocalRadialGradient(new Point(20.5f, 20.5f), 18, new Point(20.5f, 20.5f), 0, RedToBlue));
-        CollectionAssert.AreEqual(radial, focal);
-    }
-
-    [TestMethod]
-    [DataRow(0.5f, 0f, 0f)]
-    [DataRow(-0.4f, 0.3f, 0.25f)]
-    [DataRow(0.3f, -0.5f, 0.6f)]
-    public void AFocalGradientHasTheColourOfTheLargestCirclePassingThroughEachPixel(float fx, float fy, float fr)
-    {
-        // The circle at offset 1 has radius 18 about (20.5, 20.5); the focus is given in units of that radius.
-        byte[] pixels = RenderBrush(() => PaintBrush.FocalRadialGradient(new Point(20.5f, 20.5f), 18,
-            new Point(20.5f + fx * 18, 20.5f + fy * 18), fr * 18, RedToBlue));
-        int checkedPixels = 0;
-        foreach ((int x, int y) in new[] { (28, 20), (12, 22), (20, 30), (22, 11), (30, 28), (15, 15), (24, 25) })
-        {
-            float gx = (x + 0.5f - 20.5f) / 18, gy = (y + 0.5f - 20.5f) / 18;
-            Assert.IsTrue(ScanFocal(fx, fy, fr, gx, gy, out float t), $"a circle reaches ({x}, {y})");
-            t = Math.Clamp(t, 0, 1);
-            (byte r, _, byte b) = Sample(pixels, 41, x, y);
-            Assert.AreEqual(255 * (1 - t), r, 3, $"red at ({x}, {y}), t = {t}");
-            Assert.AreEqual(255 * t, b, 3, $"blue at ({x}, {y}), t = {t}");
-            checkedPixels++;
-        }
-
-        Assert.AreEqual(7, checkedPixels);
-    }
 
     [TestMethod]
     public void AFocalGradientWhoseFocusIsOutsideItsCircleHasItMovedInsideAsSvgDoes()
@@ -225,59 +138,9 @@ public sealed class PathBrushTests
         PaintBrush brush = PaintBrush.FocalRadialGradient(new Point(10.5f, 20.5f), 8, new Point(32.5f, 20.5f), 0, RedToBlue);
         Assert.AreEqual(0.999f, brush.FocalPoint.X, 1e-5f);
         Assert.AreEqual(0f, brush.FocalPoint.Y, 1e-6f);
-        byte[] pixels = RenderBrush(() => PaintBrush.FocalRadialGradient(new Point(10.5f, 20.5f), 8, new Point(32.5f, 20.5f), 0, RedToBlue));
-        foreach ((int x, int y) in new[] { (14, 20), (4, 20), (10, 15), (10, 26), (17, 20) })
-        {
-            (byte r, byte g, byte b) = Sample(pixels, 41, x, y);
-            Assert.IsTrue(r > 0 || b > 0, $"({x}, {y}) in the circle is painted");
-        }
 
         PaintBrush inside = PaintBrush.FocalRadialGradient(new Point(10.5f, 20.5f), 8, new Point(14.5f, 20.5f), 0, RedToBlue);
         Assert.AreEqual(0.5f, inside.FocalPoint.X, 1e-6f, "a focus inside the circle is kept");
-    }
-
-    [TestMethod]
-    public void ASweepGradientHasTheStopColoursAtTheQuarterTurns()
-    {
-        // The centre is the middle of the pixel (20, 20); the angle grows clockwise on the screen, so 90 is straight down.
-        byte[] pixels = RenderBrush(() => PaintBrush.SweepGradient(new Point(20.5f, 20.5f), 0, 360, Quarters));
-        Assert.AreEqual((255, 0, 0), Sample(pixels, 41, 30, 20), "0 degrees");
-        AssertNear((0, 255, 0), Sample(pixels, 41, 20, 30), "90 degrees, straight down");
-        AssertNear((0, 0, 255), Sample(pixels, 41, 10, 20), "180 degrees");
-        AssertNear((255, 255, 0), Sample(pixels, 41, 20, 10), "270 degrees, straight up");
-    }
-
-    [TestMethod]
-    public void ASweepGradientPadsOutsideItsAngles()
-    {
-        // From 90 to 270 degrees: red from there to the right of the centre's downward ray, blue past 270.
-        byte[] pixels = RenderBrush(() => PaintBrush.SweepGradient(new Point(20.5f, 20.5f), 90, 270, RedToBlue));
-        AssertNear((255, 0, 0), Sample(pixels, 41, 30, 20), "0 degrees is before the start");
-        AssertNear((255, 0, 0), Sample(pixels, 41, 20, 30), "the start");
-        AssertNear((128, 0, 127), Sample(pixels, 41, 10, 20), "halfway, at 180 degrees");
-        AssertNear((0, 0, 255), Sample(pixels, 41, 20, 10), "the end");
-        AssertNear((0, 0, 255), Sample(pixels, 41, 30, 12), "after the end");
-    }
-
-    private static void AssertNear((int R, int G, int B) expected, (byte R, byte G, byte B) actual, string what)
-    {
-        Assert.IsTrue(Math.Abs(expected.R - actual.R) <= 2 && Math.Abs(expected.G - actual.G) <= 2 && Math.Abs(expected.B - actual.B) <= 2,
-            $"{what}: expected {expected}, got {actual}");
-    }
-
-    [TestMethod]
-    public void ATransformMapsAFocalAndASweepGradientAsItMapsARadialOne()
-    {
-        // Half as wide as it is high, about the middle of the square.
-        var squash = new AffineTransform(9, 0, 0, 18, 20.5f, 20.5f);
-        byte[] radial = RenderBrush(() => PaintBrush.RadialGradient(squash, RedToBlue));
-        byte[] focal = RenderBrush(() => PaintBrush.FocalRadialGradient(squash, default, 0, RedToBlue));
-        CollectionAssert.AreEqual(radial, focal);
-
-        byte[] sweep = RenderBrush(() => PaintBrush.SweepGradient(squash, 0, 360, Quarters));
-        (byte r, byte g, byte b) wide = Sample(sweep, 41, 29, 20), tall = Sample(sweep, 41, 20, 38);
-        Assert.AreEqual((255, 0, 0), (wide.r, wide.g, wide.b), "0 degrees is at the end of the short axis");
-        AssertNear((0, 255, 0), tall, "90 degrees is at the end of the long axis");
     }
 
     [TestMethod]

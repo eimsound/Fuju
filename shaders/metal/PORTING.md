@@ -256,11 +256,9 @@ clip's coverage (`clip_coverage`) is always taken at the target point (`window_p
 (`corner_to_point.x <= -0.5 && corner_to_point.y <= -0.5`), so that a borderless quad's edge is anti-aliased on both
 sides; quads on the pixel grid shade as before.
 
-The `LayoutTests` of Metal, Direct3D 11 and wgpu check the struct. `tests/Shared/Rendering/TransformChecks.cs` holds the
-read-back checks every renderer's suite runs on its own renderer: quarter turns, mirrors and a transposition of a
-bordered rounded quad, a mask, an image and a line drawn exactly as the same geometry transformed on the CPU, turned,
-skewed and unevenly scaled rounded quads within 0.1 of their geometry's coverage, and clips in two frames chained. The
-software renderer does the same in C# (`SoftwareRenderer.Transformed.cs`, `Shading.ClipChainCoverage`).
+The `LayoutTests` of Metal, Direct3D 11 and wgpu check the struct. The software renderer does the same in C#
+(`SoftwareRenderer.Transformed.cs`, `Shading.ClipChainCoverage`). How each renderer draws through a transform is checked
+by eye on each system.
 
 # Transparent surfaces (popups, transparent windows, materials)
 

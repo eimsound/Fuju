@@ -4,7 +4,6 @@ using Fuju.Styling;
 using Fuju.Testing;
 using Fuju.Tests.Fakes;
 using static Fuju.Tests.Controls.ControlTestSupport;
-using Fuju.TestSupport;
 using static Fuju.UI;
 
 namespace Fuju.Tests.Styling;
@@ -266,7 +265,8 @@ public sealed class StyleTransformTests
     private static void AssertPixel(Harness ui, int x, int y, Color expected, string what)
     {
         using var software = new SoftwareRenderer();
-        byte[] pixels = TransformChecks.Render(software, ui.Scene, Color.Black);
+        byte[] pixels = new byte[Size * Size * 4];
+        software.RenderToPixels(ui.Scene, new PixelSize(Size, Size), Color.Black, pixels);
         int i = (y * Size + x) * 4;
         var actual = Color.Rgb(pixels[i], pixels[i + 1], pixels[i + 2]);
         Assert.AreEqual(expected, actual, $"{what} at ({x}, {y}): {actual.R},{actual.G},{actual.B}");
