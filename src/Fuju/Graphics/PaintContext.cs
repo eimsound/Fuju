@@ -974,11 +974,11 @@ public sealed partial class PaintContext
     /// </para>
     /// <para>
     /// A solid stroke with <paramref name="nonScaling"/> keeps its outline with the path as a point of the path and an
-    /// offset for each vertex, so that painted at another scale its triangles are moved, not stroked again: a zoom that
-    /// changes <paramref name="scale"/> every frame strokes the path once. It is stroked again when the width or the
-    /// window's scale changes, above the scale it was stroked at when the path has curves (whose chords would show), and
-    /// far enough below it that a gentle turn its outline runs through would fold. A dashed one is cut again at every
-    /// scale, its dashes being in pixels. Under a transform shown otherwise than it was painted
+    /// offset for each vertex, so that painted at another scale or width its triangles are moved, not stroked again: a zoom
+    /// that changes <paramref name="scale"/> and the width every frame strokes the path once. It is stroked again when the
+    /// width grows past twice the one it was stroked at, above the scale it was stroked at when the path has curves (whose
+    /// chords would show), and where the scale shrinks so far against the width that a gentle turn its outline runs through
+    /// would fold. A dashed one is cut again at every scale, its dashes being in pixels. Under a transform shown otherwise than it was painted
     /// (<see cref="PushTransform(float, float, float, float, float, float, float, float)"/>), the stroke scales with the
     /// difference until it is painted again.
     /// </para>

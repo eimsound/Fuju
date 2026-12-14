@@ -58,9 +58,10 @@ internal sealed class PathStroker : IPathStroker
     /// <param name="dash">The dashes, or <see langword="null"/> for a solid stroke.</param>
     /// <param name="dashScale">The device pixels per unit of the dashes' lengths.</param>
     /// <returns>
-    /// The range of factors by which the anchors may be scaled, the offsets kept, for the outline to stay the stroke of the
-    /// path so scaled: down to where a strip that runs through a gentle turn would fold, and no higher than 1 when a curve was
-    /// flattened (its chords would show). A dashed stroke holds at its own scale only.
+    /// The range of factors f by which the anchors may be scaled, with the offsets scaled by g, for the outline to stay the
+    /// stroke of the path so scaled at g times the half width: f / g down to where a strip that runs through a gentle turn
+    /// would fold, and f no higher than 1 when a curve was flattened (its chords would show). A dashed stroke holds at its
+    /// own scale only.
     /// </returns>
     public (float Min, float Max) Stroke(IOutlineSink sink, ReadOnlySpan<byte> verbs, ReadOnlySpan<float> p, in OutlineTransform transform, float halfWidth, StrokeJoin join, StrokeCap cap, float miterLimit, DashPattern? dash, float dashScale)
     {
@@ -711,6 +712,10 @@ internal readonly struct StrokeStyle(float width, StrokeJoin join, StrokeCap cap
         NonScaling == other.NonScaling;
 
     public override bool Equals(object? obj) => obj is StrokeStyle other && Equals(other);
+
+    /// <summary>Whether <paramref name="other"/> is this stroke but perhaps for its width.</summary>
+    public bool HasShapeOf(in StrokeStyle other) =>
+        Join == other.Join && Cap == other.Cap && MiterLimit.Equals(other.MiterLimit) && Equals(Dash, other.Dash) && NonScaling == other.NonScaling;
 
     public override int GetHashCode() => HashCode.Combine(Width, (int)Join | ((int)Cap << 8) | (NonScaling ? 1 << 16 : 0), MiterLimit, Dash);
 }

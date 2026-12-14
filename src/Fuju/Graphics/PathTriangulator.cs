@@ -30,7 +30,8 @@ internal interface IOutlineSink
 /// of every contour by the non-zero or even-odd rule fills the path by that rule. Points are made relative to the top
 /// left of what they cover by <see cref="Finish"/>. Started with <c>anchored</c>, it keeps each point's anchor and offset
 /// apart as well (<see cref="Anchors"/>, <see cref="Offsets"/>), and keeps the triangles that cover nothing, so that the
-/// same triangles placed with the anchors scaled are the outline at another scale (<see cref="PathMesh.TryRescale"/>).
+/// same triangles placed with the anchors and the offsets scaled are the outline at another scale and width
+/// (<see cref="PathMesh.TryRescale"/>).
 /// </remarks>
 internal sealed class PathTriangulator : IOutlineSink
 {
@@ -309,7 +310,7 @@ internal sealed class PathMesh
     private int _pointCount;
     private Point[] _anchors = [];
     private Point[] _offsets = [];
-    private float _anchorScale, _minScale, _maxScale;
+    private float _anchorScale, _anchorHalfWidth, _minRatio, _maxRatio;
 
     /// <summary>The device pixels per path unit.</summary>
     public float Scale { get; private set; }
@@ -343,20 +344,24 @@ internal sealed class PathMesh
         Scale == scale && Mirrored == mirrored && Stroke.Equals(stroke) && HalfWidth == halfWidth;
 
     /// <summary>
-    /// Places the triangles of a stroke kept with its anchors (<see cref="Set"/>) at another scale, with the same half width
-    /// in device pixels: each point is its anchor scaled plus its offset, so nothing is stroked or triangulated again.
-    /// False, and nothing changed, when the mesh was not kept so or the scale lies outside the range its outline holds for.
+    /// Places the triangles of a stroke kept with its anchors (<see cref="Set"/>) at another scale and half width in device
+    /// pixels: each point is its anchor scaled by the scale's ratio plus its offset scaled by the half width's, so nothing is
+    /// stroked or triangulated again. False, and nothing changed, when the mesh was not kept so, the stroke differs in more
+    /// than its width, or the scale and width lie outside what its outline holds for: the scale no higher than its range
+    /// allows (see <see cref="PathStroker.Stroke"/>), the scale's ratio over the width's no lower, and the width at most twice
+    /// the one it was made for, beyond which its round joins and caps would show their chords.
     /// </summary>
     public bool TryRescale(float scale, bool mirrored, in StrokeStyle stroke, float halfWidth)
     {
-        if (_anchorScale <= 0 || Mirrored != mirrored || HalfWidth != halfWidth || !Stroke.Equals(stroke) ||
-            !(scale >= _minScale && scale <= _maxScale))
+        if (_anchorScale <= 0 || Mirrored != mirrored || !Stroke.HasShapeOf(stroke))
             return false;
-        float f = scale / _anchorScale;
+        float f = scale / _anchorScale, g = halfWidth / _anchorHalfWidth;
+        if (!(f <= _maxRatio && f >= _minRatio * g && g > 0 && g <= 2))
+            return false;
         float minX = float.PositiveInfinity, minY = float.PositiveInfinity, maxX = float.NegativeInfinity, maxY = float.NegativeInfinity;
         for (int i = 0; i < _pointCount; i++)
         {
-            var p = new Point(_anchors[i].X * f + _offsets[i].X, _anchors[i].Y * f + _offsets[i].Y);
+            var p = new Point(_anchors[i].X * f + _offsets[i].X * g, _anchors[i].Y * f + _offsets[i].Y * g);
             _points[i] = p;
             minX = MathF.Min(minX, p.X);
             minY = MathF.Min(minY, p.Y);
@@ -368,6 +373,8 @@ internal sealed class PathMesh
             _points[i] = new Point(_points[i].X - minX, _points[i].Y - minY);
         Bounds = _pointCount == 0 ? default : new Rect(minX, minY, maxX - minX, maxY - minY);
         Scale = scale;
+        Stroke = stroke;
+        HalfWidth = halfWidth;
         return true;
     }
 
@@ -394,8 +401,9 @@ internal sealed class PathMesh
             triangles.Anchors.CopyTo(_anchors);
             triangles.Offsets.CopyTo(_offsets);
             _anchorScale = scale;
-            _minScale = scale * range.Min;
-            _maxScale = scale * range.Max;
+            _anchorHalfWidth = halfWidth;
+            _minRatio = range.Min;
+            _maxRatio = range.Max;
         }
 
         Bounds = triangles.Bounds;

@@ -104,16 +104,17 @@ public sealed class NonScalingStrokeTests
     public void AZoomMovesTheOutlineInsteadOfStrokingItAgain()
     {
         VectorPath zigzag = new PathBuilder().MoveTo(0, 0).LineTo(10, 8).LineTo(20, 0).LineTo(30, 8).ToPath();
-        float scale = 2;
+        float scale = 2, width = 3;
         Canvas? canvas = null;
         using var ui = Harness.Open(() => canvas = new Canvas(120, 60, c =>
-            c.StrokePath(zigzag, new Point(4, 4), scale, Red, 3, StrokeJoin.Round, StrokeCap.Round, nonScaling: true)), width: 120, height: 60);
+            c.StrokePath(zigzag, new Point(4, 4), scale, Red, width, StrokeJoin.Round, StrokeCap.Round, nonScaling: true)), width: 120, height: 60);
         PathMesh mesh = zigzag.Mesh!;
         Assert.AreEqual(1, mesh.Made);
 
         for (int step = 1; step <= 8; step++)
         {
             scale = 2 + step * 0.25f;
+            width = 3 + step * 0.25f; // A width that follows the zoom, as a map style's often does.
             canvas!.Repaint();
             ui.Settle();
         }
@@ -127,7 +128,7 @@ public sealed class NonScalingStrokeTests
         byte[] moved = new byte[120 * 60 * 4];
         software.RenderToPixels(ui.Scene, new PixelSize(120, 60), Color.Black, moved);
         VectorPath fresh = new PathBuilder().MoveTo(0, 0).LineTo(10, 8).LineTo(20, 0).LineTo(30, 8).ToPath();
-        byte[] direct = Draw(120, 60, c => c.StrokePath(fresh, new Point(4, 4), 4, Red, 3, StrokeJoin.Round, StrokeCap.Round, nonScaling: true));
+        byte[] direct = Draw(120, 60, c => c.StrokePath(fresh, new Point(4, 4), 4, Red, 5, StrokeJoin.Round, StrokeCap.Round, nonScaling: true));
         for (int i = 0; i < moved.Length; i++)
             Assert.IsTrue(Math.Abs(moved[i] - direct[i]) <= 2, $"pixel {i / 4 % 120}, {i / 4 / 120} channel {i % 4}: {moved[i]}, stroked at that scale {direct[i]}");
 
@@ -136,6 +137,12 @@ public sealed class NonScalingStrokeTests
         canvas!.Repaint();
         ui.Settle();
         Assert.AreEqual(1, mesh.Made, "a smaller scale within the range moves it too");
+
+        // A width past twice the one it was outlined at would show the chords of its round joins: it is stroked again.
+        width = 7;
+        canvas!.Repaint();
+        ui.Settle();
+        Assert.AreEqual(2, mesh.Made);
     }
 
     [TestMethod]
