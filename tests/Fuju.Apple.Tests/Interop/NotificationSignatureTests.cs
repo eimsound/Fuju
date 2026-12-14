@@ -58,7 +58,7 @@ public sealed partial class SignatureTests
     {
         List<string> f = [];
         LibSystem.LoadFramework(MacPermissions.AVFoundation);
-        LibSystem.LoadFramework(MacPermissions.CoreLocation);
+        LibSystem.LoadFramework(AppleLocationPermission.CoreLocation);
         nint device = ObjC.Class("AVCaptureDevice"u8);
         nint manager = ObjC.Class("CLLocationManager"u8);
         Check(f, "NSBundle", ObjC.Class("NSBundle"u8), "objectForInfoDictionaryKey:", "@@:@");

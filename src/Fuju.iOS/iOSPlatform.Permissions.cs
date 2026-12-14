@@ -1,5 +1,6 @@
 extern alias ios;
 
+using Fuju.Apple;
 using Fuju.Platform;
 using ios::Foundation;
 using ios::UIKit;
@@ -23,7 +24,14 @@ public sealed partial class iOSPlatform : IPlatformPermissions, IPlatformPermiss
     PermissionSource? IPlatformPermissionSources.Microphone => _microphonePermission ??= new iOSCapturePermission(audio: true);
 
     /// <inheritdoc/>
-    PermissionSource? IPlatformPermissionSources.Location => _locationPermission ??= new iOSLocationPermission();
+    /// <remarks>
+    /// CoreLocation's authorisation while the application is in use, through the Objective-C runtime and not the
+    /// bindings: a class of the bindings' that the system calls back is kept in every application, and with it the
+    /// framework, whether or not the application reads the location (see <see cref="AppleLocationPermission"/>).
+    /// Without <c>NSLocationWhenInUseUsageDescription</c> the system does not ask, and the permission is denied.
+    /// </remarks>
+    PermissionSource? IPlatformPermissionSources.Location => _locationPermission ??= new AppleLocationPermission(
+        NSBundle.MainBundle.ObjectForInfoDictionary("NSLocationWhenInUseUsageDescription") is not null, settings: null);
 
     /// <inheritdoc/>
     PermissionSource? IPlatformPermissionSources.Notifications => _notificationPermission ??= new iOSNotificationPermission();

@@ -292,7 +292,10 @@ public sealed class ApplePlatform : IPlatform, IPlatformScrollBarWatch, IPlatfor
 
     /// <inheritdoc/>
     /// <remarks>CoreLocation's authorisation.</remarks>
-    PermissionSource? IPlatformPermissionSources.Location => _location ??= new MacOS.MacLocationPermission();
+    PermissionSource? IPlatformPermissionSources.Location => _location ??= new AppleLocationPermission(
+        // macOS shows NSLocationUsageDescription; the key iOS reads is accepted too, as Xcode's templates write it.
+        MacOS.MacPermissions.Declares("NSLocationUsageDescription") || MacOS.MacPermissions.Declares("NSLocationWhenInUseUsageDescription"),
+        MacOS.MacPermissions.PrivacyPage("Privacy_LocationServices"));
 
     /// <inheritdoc/>
     /// <remarks>The notification centre's authorisation; denied outside an application bundle.</remarks>

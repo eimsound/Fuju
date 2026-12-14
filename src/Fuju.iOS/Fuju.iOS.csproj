@@ -42,6 +42,7 @@
     <Compile Include="../Shared/Input/**/*.cs" Link="Shared/Input/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="../Fuju.Apple/Typography/**/*.cs" Link="Apple/Typography/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="../Fuju.Apple/Imaging/**/*.cs" Link="Apple/Imaging/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="../Fuju.Apple/Permissions/**/*.cs" Link="Apple/Permissions/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
   <PropertyGroup>
