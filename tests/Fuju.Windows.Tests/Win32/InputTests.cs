@@ -23,11 +23,13 @@ public sealed unsafe class InputTests
 {
     /// <summary>Opens a small inactive window, runs <paramref name="body"/> in the event loop, then <paramref name="after"/> once the posted messages have been handled, and closes the window.</summary>
     private static InputRecorder WithWindow(Action<Win32Window, InputRecorder, WindowsPlatform> body,
-        Action<Win32Window, InputRecorder>? after = null, InputMethodContext? inputMethod = null, bool usKeyboard = false)
+        Action<Win32Window, InputRecorder>? after = null, InputMethodContext? inputMethod = null, bool usKeyboard = false,
+        bool singleThreadedApartment = false)
     {
         InteractiveSession.Require();
         InputRecorder events = new();
-        UiThread.Run(() =>
+        Action<Action> run = singleThreadedApartment ? static body => StaThread.Run(body) : static body => UiThread.Run(body);
+        run(() =>
         {
             using UsKeyboardScope? layout = usKeyboard ? new UsKeyboardScope() : null;
             using WindowsPlatform platform = new();
@@ -576,7 +578,7 @@ public sealed unsafe class InputTests
             // A mouse's wheel goes on as it did.
             POINT screen = ToScreen(window.NativeWindow, 30, 20);
             Send(window, WM_MOUSEWHEEL, 120 << 16, Position(screen.X, screen.Y));
-        });
+        }, singleThreadedApartment: true); // As an application's UI thread is: DirectManipulation is COM's.
 
         Assert.IsTrue(attached, "DirectManipulation takes the window: " + TouchpadViewport.DiagFailure);
         (ScrollPhase Phase, bool Momentum, float X, float Y)[] expected =
