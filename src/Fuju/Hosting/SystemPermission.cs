@@ -139,8 +139,8 @@ public sealed class SystemPermission : Observable
     /// <summary>
     /// The permission to use a camera, answered by the system the application runs on: AVFoundation's authorisation on
     /// macOS and iOS, the runtime permission <c>android.permission.CAMERA</c>, the privacy setting of Windows (which
-    /// asks a desktop application nothing), the camera portal in a Linux sandbox (outside one the desktop asks
-    /// nothing), and the browser's question for <c>getUserMedia</c>. Named <c>"camera"</c>.
+    /// asks a desktop application nothing), the camera portal in a Flatpak sandbox on Linux (outside one the desktop
+    /// asks nothing), and the browser's question for <c>getUserMedia</c>. Named <c>"camera"</c>.
     /// </summary>
     /// <remarks>
     /// The application declares the use: <c>NSCameraUsageDescription</c> on macOS and iOS (a
@@ -176,8 +176,8 @@ public sealed class SystemPermission : Observable
     /// The permission to read the device's location while the application is in use, answered by the system the
     /// application runs on: CoreLocation's authorisation on macOS and iOS, the runtime permissions
     /// <c>ACCESS_FINE_LOCATION</c> and <c>ACCESS_COARSE_LOCATION</c> on Android (granted when the user gives either),
-    /// the privacy setting of Windows, the location portal on Linux, and the browser's question for the Geolocation
-    /// API. Named <c>"location"</c>.
+    /// the question Windows asks once for an application, the location portal in a Flatpak sandbox on Linux (outside
+    /// one the desktop asks nothing), and the browser's question for the Geolocation API. Named <c>"location"</c>.
     /// </summary>
     /// <remarks>
     /// The application declares the use: <c>NSLocationWhenInUseUsageDescription</c> on iOS and
@@ -194,7 +194,7 @@ public sealed class SystemPermission : Observable
     /// <summary>
     /// The permission to show the user notifications (<see cref="SystemNotification"/>), answered by the system the
     /// application runs on: the notification centre's authorisation on macOS and iOS, the runtime permission
-    /// <c>android.permission.POST_NOTIFICATIONS</c> on Android, the notification setting of Windows for the
+    /// <c>android.permission.POST_NOTIFICATIONS</c> on Android (before Android 13, whether notifications are on), the notification setting of Windows for the
     /// application (which asks nothing), and the browser's question for the Notifications API. A Linux desktop asks
     /// nothing. Named <c>"notifications"</c>.
     /// </summary>

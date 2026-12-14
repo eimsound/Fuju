@@ -144,6 +144,27 @@ Atlas packing and caching are implemented once, in the core, on top of `IRendere
 - **Mipmaps.** `IRenderer.SupportsMipmaps` (default false) and `CreateTexture(size, format, mipmapped)`: the renderer builds a full chain and regenerates the smaller levels from level 0 after each update, before the next draw; sprites then sample trilinearly. Metal, Direct3D 11 (`GenerateMips`), wgpu and WebGPU (one downsampling render pass per level, since neither has mipmap generation) and WebGL 2 support them; the software renderer does not.
 - **Update ordering.** `UpdateTexture` takes effect for the next `Render` or `RenderToPixels` and never for one called before it, even one still executing on the GPU, and must not allocate once warm (stated in `IRenderer.cs`). The atlases rely on it: evicted space is rewritten while the GPU may still be drawing an older frame.
 - **Renderer reset.** A renderer that moved to a new device keeps every `TextureId` with its size, format and mipmaps but not its contents, and its platform calls `IWindowEvents.OnRendererReset` (`WindowHost.Frame.cs`). Before the next frame the window (`WindowHost.Paint`) forgets every entry of the glyph atlas and of its colour glyph cache, which are rasterised again when next drawn, writes every bitmap of the image atlas again from its pixels, resets the external and video textures it holds (`ResetContents`), and paints the whole frame afresh: nothing replays, since the last scene's sprites name slots that are now empty. `TestWindow.SimulateRendererReset` drives it in tests. How each renderer loses and recovers its device is under "Renderers".
+- **What a renderer can do, asked by the application.** `AppWindow.SupportsExternalTexture(kind)`,
+  `SupportsVideoTexture` and `SupportsVideoHardwareBuffers` pass on the answers of the window's renderer
+  (`IRenderer.SupportsExternalTexture`, `SupportsVideoTextures`, `SupportsVideoHardwareBuffers`) as they are at the
+  moment of the call; they are false for a window that is not open. They are plain reads, not tracked: a component
+  that chooses between a surface shared with the renderer and a copy through the CPU decides once, and is not told
+  when the answer changes. It changes when the renderer moves to another device (a reset onto another adapter, or
+  onto another backend of wgpu) and when the window opens. Tracking them is planned ([the roadmap](../../ROADMAP.md),
+  "Drawing"), and needs this of every renderer:
+  1. *Answers that hold between resets.* The three members answer on the UI thread at any time after the renderer is
+     made, cost nothing to read, and do not change except as below.
+  2. *A change is a reset.* A renderer whose answers change, for whatever reason, reports
+     `IWindowEvents.OnRendererReset` through its platform, also where it could have kept its textures' contents; and
+     its members already give the new answers when the notice is delivered. The core then has one moment at which
+     the answers may differ: the frame that handles the reset, where it marks them changed before anything paints.
+  3. *What was made under the old answers fails in a defined way.* An external or video texture of a kind the new
+     device does not take keeps its `TextureId` and draws nothing, and `ReplaceExternalTexture`,
+     `UpdateVideoTexture` and the hardware-buffer update throw `NotSupportedException` for it, as creating one
+     would; nothing reads a surface the device cannot open. The component, told through the tracked answer, lets it
+     go and takes its other path.
+  4. *The same on every renderer*, the software and test renderers included (the test renderer with a way to change
+     its answers at a simulated reset, so that the core's side has a regression guard).
 
 **The image pipeline** (`src/Fuju/Imaging/`; usage in [the guide](../guide/images-and-icons.md)):
 

@@ -548,7 +548,9 @@ Members with default implementations let a platform be brought up without them. 
 | `IPlatformWindow.IsOccluded` | false: a shown, unminimised window is seen | X11 ([the lifecycle](system-resources.md#the-applications-lifecycle)) |
 | `ObserveSuspension` | nothing: the system gives no notice | iOS, Android (Linux where logind cannot be reached) |
 | `ObserveMemoryPressure` | nothing: no warning | the web |
+| `ObserveTermination` | nothing: the system ends the application without a word | Android ([the system ending the application](system-resources.md#the-system-ending-the-application)) |
 | `IPlatformPermissions` (a separate interface) | none: a permission's source answers ([permissions](system-resources.md#permissions)) | macOS, Linux |
+| `IPlatformPermissionSources` (a separate interface), each kind | null: the system asks nothing for the kind, and it is granted | Android and the web for every kind (they answer by name); the kinds a system does not ask for elsewhere |
 | `RunsWithoutWindows`, `HasDock`, `SetShowsInDock`, `ObserveReopenRequests` | false; nothing | all but macOS |
 | `HasWindows` | true | all six (a platform package's server sets false) |
 | `HasWindowButtons` | true | macOS, Windows, Linux, the web |

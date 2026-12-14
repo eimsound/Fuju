@@ -21,6 +21,13 @@ to come, each on every renderer (Metal, Direct3D 11, wgpu, WebGPU, WebGL 2, the 
 - **Video and external textures**:
   - **Imported surfaces.** DMA-BUF frames with a format modifier and up to four planes on wgpu's Vulkan on Linux, converted
     to RGB on the GPU when they are notified updated, as the other renderers' imported surfaces are.
+  - **What the renderer can do, tracked.** `AppWindow.SupportsExternalTexture`, `SupportsVideoTexture` and
+    `SupportsVideoHardwareBuffers` are read once today; they are to be tracked, so that a component that chose a
+    shared surface or a hardware buffer takes its other path when a renderer reset moves the window to a device that
+    answers differently, and when the window opens. What each renderer must provide first is listed in
+    [graphics.md](docs/architecture/graphics.md), "What a renderer can do, asked by the application": answers that
+    hold between resets, every change reported as a reset with the new answers already in place, and textures made
+    under the old answers that draw nothing and refuse updates.
 - **Geometry kept on the GPU**:
   - **Cache by scale.** Paths flattened once per octave of the scale they are drawn at, not per exact scale.
 

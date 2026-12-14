@@ -44,6 +44,11 @@ namespace Fuju;
 /// error.
 /// </para>
 /// <para>
+/// <see cref="SystemPermission.Notifications"/> is the permission those systems ask for: read its status to know
+/// whether notifications will appear, and ask with its <see cref="SystemPermission.RequestAsync"/> at a moment of the
+/// application's choosing instead of leaving the question to the first notification.
+/// </para>
+/// <para>
 /// <see cref="NotShown"/> learns that a notification was not shown, with the reason: where the system cannot show the
 /// application's notifications at all (<see cref="IsSupported"/> is <see langword="false"/>), and where it refuses
 /// this one. On macOS the system refuses when the user has not allowed the application's notifications, or does not
