@@ -19,4 +19,7 @@ public sealed class FujuAppDelegate : UIApplicationDelegate
         {
             DelegateType = typeof(FujuSceneDelegate),
         };
+
+    /// <summary>The system ends the application while it runs: the application ends inside the notice (<see cref="iOSPlatform.ObserveTermination"/>).</summary>
+    public override void WillTerminate(UIApplication application) => iOSPlatform.OnWillTerminate();
 }
