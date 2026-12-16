@@ -321,10 +321,7 @@ public sealed partial class Counter : Component
                 .OnDrop(async e =>
                 {
                     if (await e.Data.GetFilesAsync() is [FileItem file])
-                    {
-                        using var reader = new System.IO.StreamReader(await file.OpenReadAsync());
-                        Name = file.Name + " " + await reader.ReadToEndAsync();
-                    }
+                        Name = file.Name + " " + await file.ReadAllTextAsync(Unmounted);
                 }),
             ToggleButton("Bold", () => Bold, v => Bold = v).TestId("toggle"),
             CheckBox("Agree", () => Agree, v => Agree = v).TestId("agree"),
