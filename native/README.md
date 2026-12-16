@@ -17,8 +17,8 @@ sh native/tests/run.sh aarch64-apple-darwin  # link a C program against it, call
 | wgpu-native v29.0.1.1 (WGSL front end; Vulkan + GLES), with Fuju's Vulkan interop | `include/wgpu/webgpu.h`, `wgpu.h`, `fuju_vulkan.h` | | | | ✓ | ✓ | |
 | HarfRust 0.16.2 via `harfrust_capi`, with Skrifa outline export (`draw`) | `include/harfrust/hr.h`, `hr-draw.h` | ✓ | | ✓ | ✓ | ✓ | ✓ |
 | HarfRust's colour glyph painting (`paint`: COLRv0/v1 paint graphs, CBDT and sbix PNG strikes, SVG documents) | `include/harfrust/hr-paint.h` | ✓ | | ✓ | ✓ | ✓ | ✓ |
-| AccessKit via `accesskit-c` 0.23.2 (the target's adapter) | `include/accesskit/accesskit.h` | ✓ | ✓ | ✓ | ✓ (AT-SPI) | ✓ | |
-| resvg 0.50.0 C API, full feature set (SVGZ, embedded raster images, text, system fonts) | `include/resvg/resvg.h` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ (no memory-mapped fonts) |
+| AccessKit via `accesskit-c` 0.24.0 (the target's adapter) | `include/accesskit/accesskit.h` | ✓ | ✓ | ✓ | ✓ (AT-SPI) | ✓ | |
+| resvg 0.51.0 C API, full feature set (SVGZ, embedded raster images, text, system fonts) | `include/resvg/resvg.h` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ (no memory-mapped fonts) |
 | JPEG (zune-jpeg 0.5.15), WebP (image-webp 0.2.4), GIF (gif 0.14.2) | `include/image/fuju_image.h` | | | | ✓ | | |
 
 The sets are Cargo features of `fuju-native/Cargo.toml` (`macos`, `ios`, `windows`, `linux`, `android`, `web`);
@@ -53,19 +53,17 @@ wgpu-native, `harfrust_capi`, `accesskit-c` and resvg's `c-api` each declare `cr
 "staticlib"]` and no `rlib`, so Cargo cannot link them into another crate, and no Cargo setting overrides a
 dependency's crate type. `fetch.sh` therefore fetches each at a pinned identity into `third_party/`
 (git-ignored) and applies a one-line patch that sets `crate-type = ["rlib"]`; everything else (dependency
-lists, features, build scripts) is used as published. `patches/README.md` lists the patches, including one
-real backport: resvg's upstream commit `1938e970a6` (harfrust 0.15 → 0.16, skrifa 0.49 → 0.50, manifest
-only), without which SVG text would link a second HarfRust, Skrifa and read-fonts wherever HarfRust is also
-exported. wgpu-native and wgpu-hal also carry Fuju's Vulkan interop (above). Two AccessKit adapters, `accesskit_macos` and
-`accesskit_windows`, are fetched from crates.io at the versions `Cargo.lock` holds and put in place by
-`[patch.crates-io]`, each with one wrong role name corrected. The wrapper crate names each dependency with `extern crate` (an unreferenced dependency is not
-linked); their `#[no_mangle]` functions are then exported from the static library.
+lists, features, build scripts) is used as published. `patches/README.md` lists each change. The web library
+skips the search for system fonts in resvg. wgpu-native and wgpu-hal also carry Fuju's Vulkan interop (above).
+Two AccessKit adapters, `accesskit_macos` and `accesskit_windows`, are fetched from crates.io at the versions
+`Cargo.lock` holds and put in place by `[patch.crates-io]`, each with one wrong role name corrected. The wrapper
+crate names each dependency with `extern crate` so that the linker includes its `#[no_mangle]` functions.
 
 | Source | Pinned by |
 |---|---|
 | wgpu-native v29.0.1.1, webgpu-headers submodule | commits `6aed5095…`, `673658bc…` |
-| accesskit-c 0.23.2 | commit `99023c87…` |
-| resvg v0.50.0 | commit `5bdbae64…` |
+| accesskit-c 0.24.0 | commit `ce2ce6f4…` |
+| resvg v0.51.0 | commit `b923c756…` |
 | harfrust_capi 0.16.2 | crates.io file, sha256 `539e2386…` |
 | wgpu-hal 29.0.4 (the version `Cargo.lock` holds, replaced by `[patch.crates-io]`) | crates.io file, sha256 `97ace1c1…` |
 | all other crates | `Cargo.lock` (committed; `--locked`) |
@@ -73,7 +71,7 @@ linked); their `#[no_mangle]` functions are then exported from the static librar
 
 Maintenance cost: on a version bump, update the pin in `fetch.sh`, re-create the one-line patch, refresh
 `Cargo.lock`, copy the headers into `include/` (`build.sh` refuses headers that differ from the sources),
-rebuild every target and re-run the tests. The resvg backport goes away with resvg 0.51. `upstream.sh` (run every
+rebuild every target and re-run the tests. `upstream.sh` (run every
 week by `.github/workflows/upstream.yml`) reports the releases after each pin and, for each patch change, whether it
 applies to the newest and whether its drop condition holds there (`patches/README.md`).
 
@@ -157,7 +155,7 @@ refused. It also fails if the linker reports a duplicate symbol or a CRT conflic
 
 - `panic = "abort"`: a bug that panics inside any component (for example a decoder on malformed input) ends
   the process. Unwinding would not help: a panic cannot cross the C ABI either way.
-- resvg-capi 0.50.0 does not compile with `text` but without `system-fonts`; the web set enables
+- resvg-capi 0.51.0 does not compile with `text` but without `system-fonts`; the web set enables
   `system-fonts` too (fonts load from Emscripten's virtual file system; there are no system fonts, and
   `resvg_options_load_system_fonts` does nothing in that library: `patches/resvg.patch`).
 - Duplicates left in the graph by upstream version requirements: `miniz_oxide` 0.8 (flate2, SVGZ) and 0.9

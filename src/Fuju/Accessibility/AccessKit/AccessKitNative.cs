@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 namespace Fuju.Accessibility.AccessKit;
 
 /// <summary>
-/// AccessKit's C interface (<c>native/include/accesskit/accesskit.h</c>, accesskit-c 0.23.2 over accesskit 0.25) in
+/// AccessKit's C interface (<c>native/include/accesskit/accesskit.h</c>, accesskit-c 0.24.0 over accesskit 0.25) in
 /// Fuju's native library: the platform-independent part, which builds nodes and tree updates and reads action
 /// requests. The platform adapters' functions are bound in the platform assemblies. Only the functions the writer
 /// calls are declared; under Native AOT the linker keeps AccessKit only in applications that reach them.

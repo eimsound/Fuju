@@ -24,14 +24,14 @@ mkdir -p "$tp"
 # name | url | tag | commit
 WGPU_NATIVE="wgpu-native https://github.com/gfx-rs/wgpu-native.git v29.0.1.1 6aed50955d934ac36049ba8d002034841633ae02"
 WGPU_HEADERS_COMMIT=673658bc2bd70ec39fc55ebe6bb0173cf6d0a603
-ACCESSKIT_C="accesskit-c https://github.com/AccessKit/accesskit-c.git 0.23.2 99023c87eca49531a8e1efc4657e35779257a463"
-RESVG="resvg https://github.com/linebender/resvg.git v0.50.0 5bdbae64eefadc4bf0caa56dcf91702037929086"
+ACCESSKIT_C="accesskit-c https://github.com/AccessKit/accesskit-c.git 0.24.0 ce2ce6f463609c61b96f4b35bb7d85b609c15f1c"
+RESVG="resvg https://github.com/linebender/resvg.git v0.51.0 b923c756ac3fbbbac9d456a1485bdd8158438b7f"
 # name | version | sha256 of the .crate file
 HARFRUST_CAPI="harfrust_capi 0.16.2 539e2386261d977b85c8e11c2fb5b847964c3ed07ecdbcf600e851345ea4eee8"
 WGPU_HAL="wgpu-hal 29.0.4 97ace1c17727311c22a46e4e3faf56ea6de81af99dcc839bdfb54857b94d448d"
 # The versions Cargo.lock holds; each must move with accesskit-c (patches/README.md).
-ACCESSKIT_MACOS="accesskit_macos 0.27.2 123828ceeec755b05255e3976cb0852993202de98a0626c97dd8d34246991f84"
-ACCESSKIT_WINDOWS="accesskit_windows 0.35.2 498668b90da9995302a0055aaecad4756932333da2ddef6baee1c00844c430fc"
+ACCESSKIT_MACOS="accesskit_macos 0.27.3 1b39619ee890fc2143aea1eb3463c27a7bbf345c8d26d3e95ccb7493f1fa70e8"
+ACCESSKIT_WINDOWS="accesskit_windows 0.35.3 2cf48dbd04039df6029473f97881c7302010896ff48fa1d967422f312f44a12c"
 
 die() { echo "fetch.sh: $*" >&2; exit 1; }
 
@@ -97,7 +97,7 @@ set -- $WGPU_HAL; crate_source "$@"
 patch_source "$tp/wgpu-hal-29.0.4" "$here/patches/wgpu-hal.patch"
 
 set -- $ACCESSKIT_MACOS; crate_source "$@"
-patch_source "$tp/accesskit_macos-0.27.2" "$here/patches/accesskit_macos.patch"
+patch_source "$tp/accesskit_macos-0.27.3" "$here/patches/accesskit_macos.patch"
 
 set -- $ACCESSKIT_WINDOWS; crate_source "$@"
-patch_source "$tp/accesskit_windows-0.35.2" "$here/patches/accesskit_windows.patch"
+patch_source "$tp/accesskit_windows-0.35.3" "$here/patches/accesskit_windows.patch"

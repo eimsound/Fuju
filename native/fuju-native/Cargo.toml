@@ -30,7 +30,7 @@ accesskit = ["dep:accesskit_c"]
 
 # resvg's C API. The base set renders SVG and SVGZ including embedded raster images; text needs resvg-text.
 resvg = ["dep:resvg_capi", "resvg_capi/svgz", "resvg_capi/raster-images"]
-# SVG <text>: converts text to paths with usvg's own text stack (fontdb, HarfRust 0.15, Skrifa 0.49).
+# SVG <text>: converts text to paths with usvg's own text stack (fontdb, HarfRust 0.16, Skrifa 0.50).
 resvg-text = ["resvg", "resvg_capi/text"]
 # Lets resvg load the system's fonts for SVG text (resvg_options_load_system_fonts) and memory-map font files.
 resvg-system-fonts = ["resvg-text", "resvg_capi/system-fonts", "resvg_capi/memmap-fonts"]
@@ -46,7 +46,7 @@ ios = ["accesskit", "resvg-system-fonts"]
 windows = ["harfrust-paint", "accesskit", "resvg-system-fonts"]
 linux = ["wgpu", "harfrust-paint", "accesskit", "resvg-system-fonts", "image-jpeg", "image-webp", "image-gif"]
 android = ["wgpu", "harfrust-paint", "accesskit", "resvg-system-fonts"]
-# resvg-capi 0.50.0 does not compile with "text" but without "system-fonts" (its font-file functions call
+# resvg-capi 0.51.0 does not compile with "text" but without "system-fonts" (its font-file functions call
 # fontdb's `fs` methods under cfg(feature = "text") only), so the web set enables resvg's system-fonts too:
 # file loading works on Emscripten's virtual file system; there are no system fonts to find, and
 # patches/resvg.patch makes resvg_options_load_system_fonts do nothing there. No memmap.

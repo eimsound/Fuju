@@ -272,8 +272,8 @@ sha() { if command -v shasum >/dev/null; then shasum -a 256 "$1" | cut -d' ' -f1
     [ -n "${BINDGEN_EXTRA_CLANG_ARGS:-}" ] && echo "bindgen        $(echo "$BINDGEN_EXTRA_CLANG_ARGS" | sed "s#$HOME#~#g")"
     echo "link with      $(cat "$nsl_file")"
     echo "Cargo.lock     sha256 $(sha "$lock")"
-    echo "sources        wgpu-native v29.0.1.1 (6aed5095), webgpu-headers 673658bc; accesskit-c 0.23.2 (99023c87);"
-    echo "               resvg v0.50.0 (5bdbae64); harfrust_capi 0.16.2 (crates.io, sha256 539e2386)"
+    echo "sources        wgpu-native v29.0.1.1 (6aed5095), webgpu-headers 673658bc; accesskit-c 0.24.0 (ce2ce6f4);"
+    echo "               resvg v0.51.0 (b923c756); harfrust_capi 0.16.2 (crates.io, sha256 539e2386)"
     for p in "$here"/patches/*.patch; do echo "patch          $(basename "$p") sha256 $(sha "$p")"; done
     echo "versions (Cargo.lock; only those the features select are in the library):"
     for c in wgpu-core wgpu-hal naga wgpu-types harfrust read-fonts skrifa accesskit accesskit_consumer \

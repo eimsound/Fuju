@@ -1,9 +1,9 @@
 Name: accesskit_windows
-Version: 0.35.2
+Version: 0.35.3
 License: MIT OR Apache-2.0
-Source: https://crates.io/crates/accesskit_windows/0.35.2
+Source: https://crates.io/crates/accesskit_windows/0.35.3
 Section: native
-Crates: accesskit_windows 0.35.2
+Crates: accesskit_windows 0.35.3
 Notice: native/include/accesskit/LICENSE
 
 Patched by native/patches/accesskit_windows.patch, which gives a mark the ARIA role mark.

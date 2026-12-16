@@ -1,9 +1,9 @@
 Name: accesskit_macos
-Version: 0.27.2
+Version: 0.27.3
 License: MIT OR Apache-2.0
-Source: https://crates.io/crates/accesskit_macos/0.27.2
+Source: https://crates.io/crates/accesskit_macos/0.27.3
 Section: native
-Crates: accesskit_macos 0.27.2
+Crates: accesskit_macos 0.27.3
 Notice: native/include/accesskit/LICENSE
 
 Patched by native/patches/accesskit_macos.patch, which gives a heading the role AXHeading.

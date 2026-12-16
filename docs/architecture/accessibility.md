@@ -148,9 +148,9 @@ the lines, so a checker that finishes or a search that changes calls `Invalidate
 
 The role each system receives: the web mirror's ARIA role, the AccessKit role `AccessKitWriter.Role` writes, and what
 AccessKit's adapters make of it (accesskit 0.25.2: UI Automation's control type with the ARIA role it reports in
-`AriaRole`, from `accesskit_windows` 0.35.2; the NSAccessibility role and subrole, from `accesskit_macos` 0.27.2; the
-AT-SPI role, from `accesskit_atspi_common` 0.21.1; Android's class name, from `accesskit_android` 0.9.1; iOS's traits,
-from `accesskit_ios` 0.2.2). "or" is a choice the adapter makes from the element's state (a toggle button is a check
+`AriaRole`, from `accesskit_windows` 0.35.3; the NSAccessibility role and subrole, from `accesskit_macos` 0.27.3; the
+AT-SPI role, from `accesskit_atspi_common` 0.21.2; Android's class name, from `accesskit_android` 0.10.0; iOS's traits,
+from `accesskit_ios` 0.3.0). "or" is a choice the adapter makes from the element's state (a toggle button is a check
 box on macOS). `View` is Android's plain `android.view.View`; "—" is none. `GivesEveryRoleAnAriaRoleUnlessItIsGenericOnPurpose` checks the web column and `TheBindingsMatchTheHeader` the
 AccessKit numbering.
 
@@ -300,7 +300,7 @@ adapter reads no description, so none of it reaches Android.
 
 Fuju.Testing reads every row as the model has it, not as folded. Sources, at the pinned versions: Android sets its
 content description from the label alone and never reads `description()` or `role_description` (`accesskit_android`
-0.9.1, `src/node.rs`); iOS reads no `role_description`; AT-SPI's Value interface is numeric, and AccessKit's `main` adds
+0.10.0, `src/node.rs`); iOS reads no `role_description`; AT-SPI's Value interface is numeric, and AccessKit's `main` adds
 a text value only after 0.21.x (`f0a9cb9`, unreleased); Windows reads `row_index_text` and `column_index_text` into
 ARIA properties, but Fuju gives positions as numbers, which no adapter reads. The numbers are AccessKit's open issues
 for the gap (`github.com/AccessKit/accesskit/issues/<number>`): #846 custom actions on Android, #847 a run's spelling

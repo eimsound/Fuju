@@ -97,10 +97,10 @@ dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 
 ----------------------------------------------------------------------------------------------------
-accesskit-c 0.23.2 (commit 99023c87eca49531a8e1efc4657e35779257a463)
+accesskit-c 0.24.0 (commit ce2ce6f463609c61b96f4b35bb7d85b609c15f1c)
 Licence: MIT OR Apache-2.0 (used under MIT)
 Source: https://github.com/AccessKit/accesskit-c
-Crates: accesskit-c 0.23.2
+Crates: accesskit-c 0.24.0
 In: Fuju.Native
 
 Copyright 2023 The AccessKit Authors.
@@ -130,10 +130,10 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
-accesskit_macos 0.27.2
+accesskit_macos 0.27.3
 Licence: MIT OR Apache-2.0 (used under MIT)
-Source: https://crates.io/crates/accesskit_macos/0.27.2
-Crates: accesskit_macos 0.27.2
+Source: https://crates.io/crates/accesskit_macos/0.27.3
+Crates: accesskit_macos 0.27.3
 In: Fuju.Native
 
 Patched by native/patches/accesskit_macos.patch, which gives a heading the role AXHeading.
@@ -163,10 +163,10 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
-accesskit_windows 0.35.2
+accesskit_windows 0.35.3
 Licence: MIT OR Apache-2.0 (used under MIT)
-Source: https://crates.io/crates/accesskit_windows/0.35.2
-Crates: accesskit_windows 0.35.2
+Source: https://crates.io/crates/accesskit_windows/0.35.3
+Crates: accesskit_windows 0.35.3
 In: Fuju.Native
 
 Patched by native/patches/accesskit_windows.patch, which gives a mark the ARIA role mark.
@@ -553,10 +553,10 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
-resvg, usvg, svgtypes and resvg's C API v0.50.0 (commit 5bdbae64eefadc4bf0caa56dcf91702037929086)
+resvg, usvg, svgtypes and resvg's C API v0.51.0 (commit b923c756ac3fbbbac9d456a1485bdd8158438b7f)
 Licence: Apache-2.0 OR MIT (used under MIT)
 Source: https://github.com/linebender/resvg
-Crates: resvg 0.50.0, resvg-capi 0.50.0, usvg 0.50.0, svgtypes 0.16.2
+Crates: resvg 0.51.0, resvg-capi 0.51.0, usvg 0.51.0, svgtypes 0.16.2
 In: Fuju.Native
 
 Copyright 2017 the Resvg Authors
@@ -719,14 +719,14 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
-Crates from crates.io (291)
+Crates from crates.io (285)
 
 accesskit 0.25.2: MIT OR Apache-2.0 (used under MIT)
-accesskit_android 0.9.1: MIT OR Apache-2.0 (used under MIT)
-accesskit_atspi_common 0.21.1: MIT OR Apache-2.0 (used under MIT)
-accesskit_consumer 0.39.2: MIT OR Apache-2.0 (used under MIT)
-accesskit_ios 0.2.2: MIT OR Apache-2.0 (used under MIT)
-accesskit_unix 0.24.1: MIT OR Apache-2.0 (used under MIT)
+accesskit_android 0.10.0: MIT OR Apache-2.0 (used under MIT)
+accesskit_atspi_common 0.21.2: MIT OR Apache-2.0 (used under MIT)
+accesskit_consumer 0.39.3: MIT OR Apache-2.0 (used under MIT)
+accesskit_ios 0.3.0: MIT OR Apache-2.0 (used under MIT)
+accesskit_unix 0.24.2: MIT OR Apache-2.0 (used under MIT)
 adler2 2.0.1: 0BSD OR MIT OR Apache-2.0 (used under MIT)
 aho-corasick 1.1.5: Unlicense OR MIT (used under MIT)
 allocator-api2 0.2.22: MIT OR Apache-2.0 (used under MIT)
@@ -760,15 +760,12 @@ bumpalo 3.20.4: MIT OR Apache-2.0 (used under MIT)
 bytemuck 1.25.2: Zlib OR Apache-2.0 OR MIT (used under MIT)
 bytemuck_derive 1.12.1: Zlib OR Apache-2.0 OR MIT (used under MIT)
 byteorder-lite 0.1.0: Unlicense OR MIT (used under MIT)
-bytes 1.12.2: MIT
-cesu8 1.1.0: Apache-2.0/MIT (used under MIT)
 cexpr 0.6.0: Apache-2.0/MIT (used under MIT)
 cfg-if 1.0.5: MIT OR Apache-2.0 (used under MIT)
 cfg_aliases 0.2.2: MIT
 clang-sys 1.9.1: Apache-2.0
 codespan-reporting 0.13.1: Apache-2.0
 color_quant 1.1.0: MIT
-combine 4.6.9: MIT
 concurrent-queue 2.5.0: Apache-2.0 OR MIT (used under MIT)
 crc32fast 1.5.6: MIT OR Apache-2.0 (used under MIT)
 crossbeam-utils 0.8.23: MIT OR Apache-2.0 (used under MIT)
@@ -788,6 +785,11 @@ event-listener 5.4.2: Apache-2.0 OR MIT (used under MIT)
 event-listener-strategy 0.5.4: Apache-2.0 OR MIT (used under MIT)
 fastrand 2.5.0: Apache-2.0 OR MIT (used under MIT)
 fdeflate 0.3.7: MIT OR Apache-2.0 (used under MIT)
+fearless_simd 1.3.0: Apache-2.0 OR MIT (used under MIT)
+filtra 0.1.1: Apache-2.0 OR MIT (used under MIT)
+filtra_core 0.1.1: Apache-2.0 OR MIT (used under MIT)
+filtra_kernels 0.1.1: Apache-2.0 OR MIT (used under MIT)
+filtra_types 0.1.1: Apache-2.0 OR MIT (used under MIT)
 flate2 1.1.11: MIT OR Apache-2.0 (used under MIT)
 float-cmp 0.9.0: MIT
 foldhash 0.1.5: Zlib
@@ -822,7 +824,8 @@ image-webp 0.2.4: MIT OR Apache-2.0 (used under MIT)
 imagesize 0.15.0: MIT
 indexmap 2.14.2: Apache-2.0 OR MIT (used under MIT)
 itertools 0.13.0: MIT OR Apache-2.0 (used under MIT)
-jni 0.21.1: MIT/Apache-2.0 (used under MIT)
+jni 0.22.5: MIT OR Apache-2.0 (used under MIT)
+jni-macros 0.22.5: MIT OR Apache-2.0 (used under MIT)
 jni-sys 0.3.1: MIT OR Apache-2.0 (used under MIT)
 jni-sys 0.4.1: MIT OR Apache-2.0 (used under MIT)
 jni-sys-macros 0.4.1: MIT OR Apache-2.0 (used under MIT)
@@ -909,10 +912,11 @@ roxmltree 0.20.0: MIT OR Apache-2.0 (used under MIT)
 roxmltree 0.21.2: MIT OR Apache-2.0 (used under MIT)
 rustc-hash 1.1.0: Apache-2.0/MIT (used under MIT)
 rustc-hash 2.1.3: Apache-2.0 OR MIT (used under MIT)
+rustc_version 0.4.1: MIT OR Apache-2.0 (used under MIT)
 rustix 1.1.6: Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT (used under MIT)
 rustversion 1.0.23: MIT OR Apache-2.0 (used under MIT)
-same-file 1.0.6: Unlicense/MIT (used under MIT)
 scopeguard 1.2.0: MIT OR Apache-2.0 (used under MIT)
+semver 1.0.28: MIT OR Apache-2.0 (used under MIT)
 serde 1.0.229: MIT OR Apache-2.0 (used under MIT)
 serde_core 1.0.229: MIT OR Apache-2.0 (used under MIT)
 serde_derive 1.0.229: MIT OR Apache-2.0 (used under MIT)
@@ -920,6 +924,8 @@ serde_repr 0.1.21: MIT OR Apache-2.0 (used under MIT)
 shlex 1.3.0: MIT OR Apache-2.0 (used under MIT)
 signal-hook-registry 1.4.8: MIT OR Apache-2.0 (used under MIT)
 simd-adler32 0.3.10: MIT
+simd_cesu8 1.2.1: Apache-2.0 OR MIT (used under MIT)
+simdutf8 0.1.5: MIT OR Apache-2.0 (used under MIT)
 simplecss 0.2.2: Apache-2.0 OR MIT (used under MIT)
 siphasher 1.0.4: MIT OR Apache-2.0 (used under MIT)
 skrifa 0.50.0: MIT OR Apache-2.0 (used under MIT)
@@ -934,9 +940,7 @@ syn 2.0.119: MIT OR Apache-2.0 (used under MIT)
 syn 3.0.10: MIT OR Apache-2.0 (used under MIT)
 synstructure 0.14.0: MIT
 tempfile 3.27.0: MIT OR Apache-2.0 (used under MIT)
-thiserror 1.0.69: MIT OR Apache-2.0 (used under MIT)
 thiserror 2.0.21: MIT OR Apache-2.0 (used under MIT)
-thiserror-impl 1.0.69: MIT OR Apache-2.0 (used under MIT)
 thiserror-impl 2.0.21: MIT OR Apache-2.0 (used under MIT)
 tiny-skia 0.12.0: BSD-3-Clause
 tiny-skia-path 0.12.0: BSD-3-Clause
@@ -955,7 +959,6 @@ unicode-vo 0.1.0: MIT/Apache-2.0 (used under MIT)
 unicode-width 0.2.3: MIT OR Apache-2.0 (used under MIT)
 uuid 1.29.3: Apache-2.0 OR MIT (used under MIT)
 version_check 0.9.5: MIT/Apache-2.0 (used under MIT)
-walkdir 2.5.1: Unlicense/MIT (used under MIT)
 wasm-bindgen 0.2.130: MIT OR Apache-2.0 (used under MIT)
 wasm-bindgen-macro 0.2.130: MIT OR Apache-2.0 (used under MIT)
 wasm-bindgen-macro-support 0.2.130: MIT OR Apache-2.0 (used under MIT)
@@ -968,28 +971,19 @@ wgpu-core-deps-emscripten 29.0.4: MIT OR Apache-2.0 (used under MIT)
 wgpu-core-deps-windows-linux-android 29.0.4: MIT OR Apache-2.0 (used under MIT)
 wgpu-naga-bridge 29.0.4: MIT OR Apache-2.0 (used under MIT)
 wgpu-types 29.0.4: MIT OR Apache-2.0 (used under MIT)
-winapi-util 0.1.11: Unlicense OR MIT (used under MIT)
 windows 0.62.2: MIT OR Apache-2.0 (used under MIT)
 windows-collections 0.3.2: MIT OR Apache-2.0 (used under MIT)
 windows-core 0.62.2: MIT OR Apache-2.0 (used under MIT)
 windows-future 0.3.2: MIT OR Apache-2.0 (used under MIT)
 windows-implement 0.60.2: MIT OR Apache-2.0 (used under MIT)
 windows-interface 0.59.3: MIT OR Apache-2.0 (used under MIT)
+windows-link 0.100.0: MIT OR Apache-2.0 (used under MIT)
 windows-link 0.2.1: MIT OR Apache-2.0 (used under MIT)
 windows-numerics 0.3.1: MIT OR Apache-2.0 (used under MIT)
 windows-result 0.4.1: MIT OR Apache-2.0 (used under MIT)
 windows-strings 0.5.1: MIT OR Apache-2.0 (used under MIT)
-windows-sys 0.45.0: MIT OR Apache-2.0 (used under MIT)
 windows-sys 0.61.2: MIT OR Apache-2.0 (used under MIT)
-windows-targets 0.42.2: MIT OR Apache-2.0 (used under MIT)
 windows-threading 0.2.1: MIT OR Apache-2.0 (used under MIT)
-windows_aarch64_gnullvm 0.42.2: MIT OR Apache-2.0 (used under MIT)
-windows_aarch64_msvc 0.42.2: MIT OR Apache-2.0 (used under MIT)
-windows_i686_gnu 0.42.2: MIT OR Apache-2.0 (used under MIT)
-windows_i686_msvc 0.42.2: MIT OR Apache-2.0 (used under MIT)
-windows_x86_64_gnu 0.42.2: MIT OR Apache-2.0 (used under MIT)
-windows_x86_64_gnullvm 0.42.2: MIT OR Apache-2.0 (used under MIT)
-windows_x86_64_msvc 0.42.2: MIT OR Apache-2.0 (used under MIT)
 winnow 1.0.5: MIT
 xml-rs 0.8.29: MIT
 xmlwriter 0.1.0: MIT
@@ -1014,12 +1008,12 @@ zvariant_derive 5.15.1: MIT
 zvariant_utils 4.2.0: MIT
 
 ----------------------------------------------------------------------------------------------------
-accesskit 0.25.2, accesskit_android 0.9.1, accesskit_atspi_common 0.21.1, accesskit_consumer 0.39.2, accesskit_ios 0.2.2, accesskit_unix 0.24.1
+accesskit 0.25.2, accesskit_android 0.10.0, accesskit_atspi_common 0.21.2, accesskit_consumer 0.39.3, accesskit_ios 0.3.0, accesskit_unix 0.24.2
 
 The crate ships no MIT licence file. Authors: The AccessKit contributors. The text of MIT is in "Licence texts" below.
 
 ----------------------------------------------------------------------------------------------------
-adler2 2.0.1, allocator-api2 0.2.22, async-channel 2.5.0, async-executor 1.14.1, async-io 2.6.0, async-lock 3.5.0, async-process 2.5.0, async-recursion 1.2.0, async-signal 0.2.14, async-task 4.7.1, async-trait 0.1.92, atomic-waker 1.1.2, blocking 1.7.0, concurrent-queue 2.5.0, endi 1.1.1, event-listener 5.4.2, event-listener-strategy 0.5.4, fastrand 2.5.0, futures-lite 2.6.1, glow 0.17.0, hermit-abi 0.5.3, khronos-egl 6.0.0, minimal-lexical 0.2.1, once_cell 1.21.4, ordered-stream 0.2.0, parking 2.2.1, paste 1.0.15, pin-project-lite 0.2.18, piper 0.2.5, polling 3.11.0, prettyplease 0.2.37, proc-macro-crate 3.5.0, proc-macro2 1.0.107, quote 1.0.47, rustc-hash 1.1.0, rustc-hash 2.1.3, rustversion 1.0.23, serde 1.0.229, serde_core 1.0.229, serde_derive 1.0.229, serde_repr 0.1.21, syn 2.0.119, syn 3.0.10, thiserror 1.0.69, thiserror 2.0.21, thiserror-impl 1.0.69, thiserror-impl 2.0.21, zbus-lockstep 0.5.2, zbus-lockstep-macros 0.5.2, zvariant_utils 4.2.0
+adler2 2.0.1, allocator-api2 0.2.22, async-channel 2.5.0, async-executor 1.14.1, async-io 2.6.0, async-lock 3.5.0, async-process 2.5.0, async-recursion 1.2.0, async-signal 0.2.14, async-task 4.7.1, async-trait 0.1.92, atomic-waker 1.1.2, blocking 1.7.0, concurrent-queue 2.5.0, endi 1.1.1, event-listener 5.4.2, event-listener-strategy 0.5.4, fastrand 2.5.0, futures-lite 2.6.1, glow 0.17.0, hermit-abi 0.5.3, khronos-egl 6.0.0, minimal-lexical 0.2.1, once_cell 1.21.4, ordered-stream 0.2.0, parking 2.2.1, paste 1.0.15, pin-project-lite 0.2.18, piper 0.2.5, polling 3.11.0, prettyplease 0.2.37, proc-macro-crate 3.5.0, proc-macro2 1.0.107, quote 1.0.47, rustc-hash 1.1.0, rustc-hash 2.1.3, rustversion 1.0.23, semver 1.0.28, serde 1.0.229, serde_core 1.0.229, serde_derive 1.0.229, serde_repr 0.1.21, simd_cesu8 1.2.1, syn 2.0.119, syn 3.0.10, thiserror 2.0.21, thiserror-impl 2.0.21, zbus-lockstep 0.5.2, zbus-lockstep-macros 0.5.2, zvariant_utils 4.2.0
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -1046,7 +1040,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
-aho-corasick 1.1.5, byteorder-lite 0.1.0, memchr 2.8.3, walkdir 2.5.1
+aho-corasick 1.1.5, byteorder-lite 0.1.0, memchr 2.8.3
 
 The MIT License (MIT)
 
@@ -1452,463 +1446,6 @@ The above copyright notice and this permission notice (including the next paragr
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
-bytes 1.12.2
-
-Copyright (c) 2018 Carl Lerche
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-
-----------------------------------------------------------------------------------------------------
-cesu8 1.1.0
-
-The crate ships no MIT licence file. Authors: Eric Kidd <git@randomhacks.net>. The text of MIT is in "Licence texts" below.
-
-Short version for non-lawyers:
-
-The Rust Project is dual-licensed under Apache 2.0 and MIT
-terms.
-
-
-Longer version:
-
-The Rust Project is copyright 2014, The Rust Project
-Developers (given in the file AUTHORS.txt).
-
-Licensed under the Apache License, Version 2.0
-<LICENSE-APACHE or
-http://www.apache.org/licenses/LICENSE-2.0> or the MIT
-license <LICENSE-MIT or http://opensource.org/licenses/MIT>,
-at your option. All files in the project carrying such
-notice may not be copied, modified, or distributed except
-according to those terms.
-
-
-The Rust Project includes packages written by third parties.
-The following third party packages are included, and carry
-their own copyright notices and license terms:
-
-* Two header files that are part of the Valgrind
-  package. These files are found at src/rt/vg/valgrind.h and
-  src/rt/vg/memcheck.h, within this distribution. These files
-  are redistributed under the following terms, as noted in
-  them:
-
-  for src/rt/vg/valgrind.h:
-
-    This file is part of Valgrind, a dynamic binary
-    instrumentation framework.
-
-    Copyright (C) 2000-2010 Julian Seward.  All rights
-    reserved.
-
-    Redistribution and use in source and binary forms, with
-    or without modification, are permitted provided that the
-    following conditions are met:
-
-    1. Redistributions of source code must retain the above
-       copyright notice, this list of conditions and the
-       following disclaimer.
-
-    2. The origin of this software must not be
-       misrepresented; you must not claim that you wrote the
-       original software.  If you use this software in a
-       product, an acknowledgment in the product
-       documentation would be appreciated but is not
-       required.
-
-    3. Altered source versions must be plainly marked as
-       such, and must not be misrepresented as being the
-       original software.
-
-    4. The name of the author may not be used to endorse or
-       promote products derived from this software without
-       specific prior written permission.
-
-    THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND
-    ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
-    LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY
-    AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.  IN
-    NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT,
-    INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
-    CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
-    PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF
-    USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
-    CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
-    CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
-    NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE
-    USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY
-    OF SUCH DAMAGE.
-
-  for src/rt/vg/memcheck.h:
-
-    This file is part of MemCheck, a heavyweight Valgrind
-    tool for detecting memory errors.
-
-    Copyright (C) 2000-2010 Julian Seward.  All rights
-    reserved.
-
-    Redistribution and use in source and binary forms, with
-    or without modification, are permitted provided that the
-    following conditions are met:
-
-    1. Redistributions of source code must retain the above
-       copyright notice, this list of conditions and the
-       following disclaimer.
-
-    2. The origin of this software must not be
-       misrepresented; you must not claim that you wrote the
-       original software.  If you use this software in a
-       product, an acknowledgment in the product
-       documentation would be appreciated but is not
-       required.
-
-    3. Altered source versions must be plainly marked as
-       such, and must not be misrepresented as being the
-       original software.
-
-    4. The name of the author may not be used to endorse or
-       promote products derived from this software without
-       specific prior written permission.
-
-    THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND
-    ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
-    LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY
-    AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.  IN
-    NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT,
-    INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
-    CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
-    PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF
-    USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
-    CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
-    CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
-    NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE
-    USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY
-    OF SUCH DAMAGE.
-
-* The auxiliary file src/etc/pkg/modpath.iss contains a
-  library routine compiled, by Inno Setup, into the Windows
-  installer binary. This file is licensed under the LGPL,
-  version 3, but, in our legal interpretation, this does not
-  affect the aggregate "collected work" license of the Rust
-  distribution (MIT/ASL2) nor any other components of it. We
-  believe that the terms governing distribution of the
-  binary Windows installer built from modpath.iss are
-  therefore LGPL, but not the terms governing distribution
-  of any of the files installed by such an installer (such
-  as the Rust compiler or runtime libraries themselves).
-
-* The src/rt/miniz.c file, carrying an implementation of
-  RFC1950/RFC1951 DEFLATE, by Rich Geldreich
-  <richgel99@gmail.com>. All uses of this file are
-  permitted by the embedded "unlicense" notice
-  (effectively: public domain with warranty disclaimer).
-
-* LLVM. Code for this package is found in src/llvm.
-
-    Copyright (c) 2003-2013 University of Illinois at
-    Urbana-Champaign.  All rights reserved.
-
-    Developed by:
-
-        LLVM Team
-
-        University of Illinois at Urbana-Champaign
-
-        http://llvm.org
-
-    Permission is hereby granted, free of charge, to any
-    person obtaining a copy of this software and associated
-    documentation files (the "Software"), to deal with the
-    Software without restriction, including without
-    limitation the rights to use, copy, modify, merge,
-    publish, distribute, sublicense, and/or sell copies of
-    the Software, and to permit persons to whom the Software
-    is furnished to do so, subject to the following
-    conditions:
-
-        * Redistributions of source code must retain the
-          above copyright notice, this list of conditions
-          and the following disclaimers.
-
-        * Redistributions in binary form must reproduce the
-          above copyright notice, this list of conditions
-          and the following disclaimers in the documentation
-          and/or other materials provided with the
-          distribution.
-
-        * Neither the names of the LLVM Team, University of
-          Illinois at Urbana-Champaign, nor the names of its
-          contributors may be used to endorse or promote
-          products derived from this Software without
-          specific prior written permission.
-
-    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-    ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-    TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-    PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT
-    SHALL THE CONTRIBUTORS OR COPYRIGHT HOLDERS BE LIABLE
-    FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN
-    ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT
-    OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
-    OTHER DEALINGS WITH THE SOFTWARE.
-
-* Additional libraries included in LLVM carry separate
-  BSD-compatible licenses. See src/llvm/LICENSE.txt for
-  details.
-
-* compiler-rt, in src/compiler-rt is dual licensed under
-  LLVM's license and MIT:
-
-    Copyright (c) 2009-2014 by the contributors listed in
-    CREDITS.TXT
-
-    All rights reserved.
-
-    Developed by:
-
-        LLVM Team
-
-        University of Illinois at Urbana-Champaign
-
-        http://llvm.org
-
-    Permission is hereby granted, free of charge, to any
-    person obtaining a copy of this software and associated
-    documentation files (the "Software"), to deal with the
-    Software without restriction, including without
-    limitation the rights to use, copy, modify, merge,
-    publish, distribute, sublicense, and/or sell copies of
-    the Software, and to permit persons to whom the Software
-    is furnished to do so, subject to the following
-    conditions:
-
-        * Redistributions of source code must retain the
-          above copyright notice, this list of conditions
-          and the following disclaimers.
-
-        * Redistributions in binary form must reproduce the
-          above copyright notice, this list of conditions
-          and the following disclaimers in the documentation
-          and/or other materials provided with the
-          distribution.
-
-        * Neither the names of the LLVM Team, University of
-          Illinois at Urbana-Champaign, nor the names of its
-          contributors may be used to endorse or promote
-          products derived from this Software without
-          specific prior written permission.
-
-    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-    ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-    TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-    PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT
-    SHALL THE CONTRIBUTORS OR COPYRIGHT HOLDERS BE LIABLE
-    FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN
-    ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT
-    OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
-    OTHER DEALINGS WITH THE SOFTWARE.
-
-    ========================================================
-
-    Copyright (c) 2009-2014 by the contributors listed in
-    CREDITS.TXT
-
-    Permission is hereby granted, free of charge, to any
-    person obtaining a copy of this software and associated
-    documentation files (the "Software"), to deal in the
-    Software without restriction, including without
-    limitation the rights to use, copy, modify, merge,
-    publish, distribute, sublicense, and/or sell copies of
-    the Software, and to permit persons to whom the Software
-    is furnished to do so, subject to the following
-    conditions:
-
-    The above copyright notice and this permission notice
-    shall be included in all copies or substantial portions
-    of the Software.
-
-    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-    ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-    TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-    PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-    SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-    CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-    OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-    IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-    DEALINGS IN THE SOFTWARE.
-
-* Portions of the FFI code for interacting with the native ABI
-  is derived from the Clay programming language, which carries
-  the following license.
-
-    Copyright (C) 2008-2010 Tachyon Technologies.
-    All rights reserved.
-
-    Redistribution and use in source and binary forms, with
-    or without modification, are permitted provided that the
-    following conditions are met:
-
-    1. Redistributions of source code must retain the above
-       copyright notice, this list of conditions and the
-       following disclaimer.
-
-    2. Redistributions in binary form must reproduce the
-       above copyright notice, this list of conditions and
-       the following disclaimer in the documentation and/or
-       other materials provided with the distribution.
-
-    THIS SOFTWARE IS PROVIDED ``AS IS'' AND ANY EXPRESS OR
-    IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
-    IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
-    PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
-    DEVELOPERS AND CONTRIBUTORS BE LIABLE FOR ANY DIRECT,
-    INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
-    CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
-    PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF
-    USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
-    CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
-    CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
-    NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE
-    USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY
-    OF SUCH DAMAGE.
-
-* Hoedown, the markdown parser, under src/rt/hoedown, is
-  licensed as follows.
-
-    Copyright (c) 2008, Natacha Porté
-    Copyright (c) 2011, Vicent Martí
-    Copyright (c) 2013, Devin Torres and the Hoedown authors
-
-    Permission to use, copy, modify, and distribute this
-    software for any purpose with or without fee is hereby
-    granted, provided that the above copyright notice and
-    this permission notice appear in all copies.
-
-    THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR
-    DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE
-    INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
-    FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY
-    SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR
-    ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA
-    OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE
-    OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN
-    CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
-
-* libbacktrace, under src/libbacktrace:
-
-    Copyright (C) 2012-2014 Free Software Foundation, Inc.
-    Written by Ian Lance Taylor, Google.
-
-    Redistribution and use in source and binary forms, with
-    or without modification, are permitted provided that the
-    following conditions are met:
-
-        (1) Redistributions of source code must retain the
-        above copyright notice, this list of conditions and
-        the following disclaimer.
-
-        (2) Redistributions in binary form must reproduce
-        the above copyright notice, this list of conditions
-        and the following disclaimer in the documentation
-        and/or other materials provided with the
-        distribution.
-
-        (3) The name of the author may not be used to
-        endorse or promote products derived from this
-        software without specific prior written permission.
-
-    THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND
-    ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
-    LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY
-    AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN
-    NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT,
-    INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
-    CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
-    PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF
-    USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
-    CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
-    CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
-    NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE
-    USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY
-    OF SUCH DAMAGE.  */
-
-* jemalloc, under src/jemalloc:
-
-    Copyright (C) 2002-2014 Jason Evans
-    <jasone@canonware.com>. All rights reserved.
-    Copyright (C) 2007-2012 Mozilla Foundation.
-    All rights reserved.
-    Copyright (C) 2009-2014 Facebook, Inc.
-    All rights reserved.
-
-    Redistribution and use in source and binary forms, with or without
-    modification, are permitted provided that the following conditions are met:
-    1. Redistributions of source code must retain the above copyright notice(s),
-       this list of conditions and the following disclaimer.
-    2. Redistributions in binary form must reproduce the above copyright notice(s),
-       this list of conditions and the following disclaimer in the documentation
-       and/or other materials provided with the distribution.
-
-    THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDER(S)
-    ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES,
-    INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
-    MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-    DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT HOLDER(S)
-    BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
-    EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
-    LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
-    LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
-    HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER
-    IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
-    NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE
-    USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY
-    OF SUCH DAMAGE.
-
-* Additional copyright may be retained by contributors other
-  than Mozilla, the Rust Project Developers, or the parties
-  enumerated in this file. Such copyright can be determined
-  on a case-by-case basis by examining the author of each
-  portion of a file in the revision-control commit records
-  of the project, or by consulting representative comments
-  claiming copyright ownership for a file.
-
-  For example, the text:
-
-      "Copyright (c) 2011 Google Inc."
-
-  appears in some files, and these files thereby denote
-  that their author and copyright-holder is Google Inc.
-
-  In all such cases, the absence of explicit licensing text
-  indicates that the contributor chose to license their work
-  for distribution under identical terms to those Mozilla
-  has chosen for the collective work, enumerated at the top
-  of this file. The only difference is the retention of
-  copyright itself, held by the contributor.
-
-----------------------------------------------------------------------------------------------------
 cexpr 0.6.0
 
 (C) Copyright 2016 Jethro G. Beekman
@@ -2235,31 +1772,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
-----------------------------------------------------------------------------------------------------
-combine 4.6.9
-
-The MIT License (MIT)
-
-Copyright (c) 2015 Markus Westerlind
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 crc32fast 1.5.6
@@ -2606,6 +2118,64 @@ copied, modified, or distributed except according to those terms.
 fdeflate 0.3.7, image-webp 0.2.4
 
 MIT License
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+----------------------------------------------------------------------------------------------------
+fearless_simd 1.3.0, kurbo 0.13.1, polycool 0.4.0
+
+Copyright (c) 2018 Raph Levien
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+----------------------------------------------------------------------------------------------------
+filtra 0.1.1, filtra_core 0.1.1, filtra_kernels 0.1.1, filtra_types 0.1.1
+
+Copyright 2026 the filtra Authors
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -3097,7 +2667,7 @@ gpu-descriptor 0.3.2, gpu-descriptor-types 0.2.0
 The crate ships no MIT licence file. Authors: Zakarum <zakarumych@ya.ru>. The text of MIT is in "Licence texts" below.
 
 ----------------------------------------------------------------------------------------------------
-half 2.7.1
+half 2.7.1, simdutf8 0.1.5
 
 MIT License
 
@@ -3258,29 +2828,14 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
-jni 0.21.1
+jni 0.22.5
 
-The MIT License (MIT)
+The crate ships no MIT licence file. Authors: jni team. The text of MIT is in "Licence texts" below.
 
-Copyright (c) 2016 Prevoty, Inc. and jni-rs contributors
+----------------------------------------------------------------------------------------------------
+jni-macros 0.22.5, objc2-app-kit 0.2.2, objc2-cloud-kit 0.2.2, objc2-contacts 0.2.2, objc2-core-data 0.2.2, objc2-core-foundation 0.3.2, objc2-core-image 0.2.2, objc2-core-location 0.2.2, objc2-foundation 0.2.2, objc2-foundation 0.3.2, objc2-link-presentation 0.2.2, objc2-metal 0.2.2, objc2-metal 0.3.2, objc2-quartz-core 0.2.2, objc2-quartz-core 0.3.2, objc2-symbols 0.2.2, objc2-ui-kit 0.2.2, objc2-uniform-type-identifiers 0.2.2, objc2-user-notifications 0.2.2, r-efi 6.0.0
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+The crate ships no MIT licence file. Its Cargo.toml names no authors. The text of MIT is in "Licence texts" below.
 
 ----------------------------------------------------------------------------------------------------
 jni-sys 0.3.1, jni-sys 0.4.1
@@ -3314,35 +2869,6 @@ The crate ships no MIT licence file. Authors: Robert Bragg <robert@sixbynine.org
 khronos_api 3.1.0
 
 The crate ships no Apache-2.0 licence file. Authors: Brendan Zabarauskas <bjzaba@yahoo.com.au>, Corey Richardson, Arseny Kapoulkine, Pierre Krieger <pierre.krieger1708@gmail.com>. The text of Apache-2.0 is in "Licence texts" below.
-
-----------------------------------------------------------------------------------------------------
-kurbo 0.13.1, polycool 0.4.0
-
-Copyright (c) 2018 Raph Levien
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 libc 0.2.191
@@ -3481,7 +3007,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
-lock_api 0.4.14, parking_lot 0.12.5, parking_lot_core 0.9.12
+lock_api 0.4.14, parking_lot 0.12.5, parking_lot_core 0.9.12, rustc_version 0.4.1
 
 Copyright (c) 2016 The Rust Project Developers
 
@@ -3649,11 +3175,6 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 objc-sys 0.3.5, objc2 0.6.5, objc2-encode 4.1.0
 
 The crate ships no MIT licence file. Authors: Mads Marquart <mads@marquart.dk>. The text of MIT is in "Licence texts" below.
-
-----------------------------------------------------------------------------------------------------
-objc2-app-kit 0.2.2, objc2-cloud-kit 0.2.2, objc2-contacts 0.2.2, objc2-core-data 0.2.2, objc2-core-foundation 0.3.2, objc2-core-image 0.2.2, objc2-core-location 0.2.2, objc2-foundation 0.2.2, objc2-foundation 0.3.2, objc2-link-presentation 0.2.2, objc2-metal 0.2.2, objc2-metal 0.3.2, objc2-quartz-core 0.2.2, objc2-quartz-core 0.3.2, objc2-symbols 0.2.2, objc2-ui-kit 0.2.2, objc2-uniform-type-identifiers 0.2.2, objc2-user-notifications 0.2.2, r-efi 6.0.0
-
-The crate ships no MIT licence file. Its Cargo.toml names no authors. The text of MIT is in "Licence texts" below.
 
 ----------------------------------------------------------------------------------------------------
 ordered-float 5.5.1
@@ -4049,31 +3570,6 @@ is licensed under:
    <http://opensource.org/licenses/MIT>,
 
 at your option.
-
-----------------------------------------------------------------------------------------------------
-same-file 1.0.6, winapi-util 0.1.11
-
-The MIT License (MIT)
-
-Copyright (c) 2017 Andrew Gallant
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 scopeguard 1.2.0
@@ -4806,7 +4302,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
-windows 0.62.2, windows-collections 0.3.2, windows-core 0.62.2, windows-future 0.3.2, windows-implement 0.60.2, windows-interface 0.59.3, windows-link 0.2.1, windows-numerics 0.3.1, windows-result 0.4.1, windows-strings 0.5.1, windows-sys 0.45.0, windows-sys 0.61.2, windows-targets 0.42.2, windows-threading 0.2.1, windows_aarch64_gnullvm 0.42.2, windows_aarch64_msvc 0.42.2, windows_i686_gnu 0.42.2, windows_i686_msvc 0.42.2, windows_x86_64_gnu 0.42.2, windows_x86_64_gnullvm 0.42.2, windows_x86_64_msvc 0.42.2
+windows 0.62.2, windows-collections 0.3.2, windows-core 0.62.2, windows-future 0.3.2, windows-implement 0.60.2, windows-interface 0.59.3, windows-link 0.100.0, windows-link 0.2.1, windows-numerics 0.3.1, windows-result 0.4.1, windows-strings 0.5.1, windows-sys 0.61.2, windows-threading 0.2.1
 
     MIT License
 
@@ -5872,21 +5368,21 @@ authorization of the copyright holder.
 ====================================================================================================
 Inputs (sha256, line endings as LF)
 cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30  LICENSE
-67ace2e149de35e2f0d448062e2096f061ea0a3c459fc09fa6d308b15b7196dd  native/Cargo.lock
+53b4195792b892a21a51c2540cb1b309f7883f8f63176f1486d9b150d28c1e28  native/Cargo.lock
 23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3  native/include/accesskit/LICENSE
 3a7c3f0b887abb7c638faf022d29257418458614c6724b120ceeffb279f9c7d2  native/include/harfrust/LICENSE
 f5d934dc281b44e0003ee461ac740b18b6629a454decd872c774d34e4ee0b21d  native/include/resvg/LICENSE
 c7fea58d1cfe49634cd92e54fc10a9d871f4b275321a4cd8c09e449122caaeb4  native/include/wgpu/LICENSE
 71e1f5bf865131b5d9996e76a78372146283e5089e50f900ae927a6458b62101  tests/data/pngsuite/PngSuite.LICENSE
 2678c5c4484d96efc8275a837fbdaa5acfe5fdfe7efcbf108ff353df40dc5225  tools/licenses/ThirdPartyNotices.cs
-5441223442491aabd41e6d9d40d6d2297db990e6aa6058b931b765f6750b8003  tools/licenses/components/accesskit-c.txt
-c7e2ba5e29781d4835e77325e5bb37afd47a29f365c92b8c543225bb95f2b085  tools/licenses/components/accesskit-macos.txt
-275fab34ec3e947024b7e3bc63e7cd18091f083bce0e40fad3d8192234322ebe  tools/licenses/components/accesskit-windows.txt
+fa85427bfaa3896628bf900403144a02e3538cc0730a4aeb1a8ec1d6a5792995  tools/licenses/components/accesskit-c.txt
+f6e15b0231406b35be04436570dc5cf3271c049d2cc481c6767d8ed9ac99b0b9  tools/licenses/components/accesskit-macos.txt
+a7e9695853d9846bc913b61ff115426082c8aa635d3cfbbc3b213c350ad74d61  tools/licenses/components/accesskit-windows.txt
 90d86a49981aff4e5fa306bc15848aa5dc7d93b74fc7346b30e9f266b4cddefc  tools/licenses/components/fluent-system-icons.txt
 db1f2bfcc2e9b8be86cfc0d4f0c2d35727c75d26727baedb7217571b1f317bc5  tools/licenses/components/harfrust-capi.txt
 0f0eae9421b987a0507688e47838bc4ae86621eb97d475e10a822a72166e8e94  tools/licenses/components/harfrust-test-font.txt
 ef1e1449e6a286a6d7f9221e6cf10d5022b6d91cc0694c77d8e2cd69f390eef0  tools/licenses/components/pngsuite.txt
-6ce845ee98f5703636d3fe08f077a709cb86719f2fa69bd7b5e1719837904f94  tools/licenses/components/resvg.txt
+992d833bc9fc1b942ba8b61ac3c8b5585ab533de3efc63325ac59104d042cedb  tools/licenses/components/resvg.txt
 813fbc67df0c1408cad56ee1588378b61a9b3eee1547eadeb21a2d43b05503df  tools/licenses/components/roboto.txt
 084cd35bb8980844af187ece24d8c17bb2a34bd02c40599cccbf10b6d5526389  tools/licenses/components/rust-std-addr2line.txt
 1d8be5a4a8c8eae3235d82a2015e444e0bcd2b61f305fc84f43ed5a103532de0  tools/licenses/components/rust-std-adler2.txt
@@ -5937,4 +5433,4 @@ d8418be2d5738d50aff788bef1c7574f33f26659aa045447ff2ef9b78c58fe01  tools/linux/wa
 68753c4a85a28659e3aa1fe0f138329a8bf3dff0b4789f4663a2c7fedbfecf2f  tools/linux/wayland/protocols/xdg-decoration-unstable-v1.xml
 625d83fbb068f48e69e739eafde507f10cdfe7480146f3ac10af9a2ddf551c80  tools/linux/wayland/protocols/xdg-foreign-unstable-v2.xml
 8cd3980d0783e1f55d12901ac51533204af71487cc4dc69ee00bb7096647d9de  tools/linux/wayland/protocols/xdg-shell.xml
-3c44bb51652d23689074840ba2170ac55a81e2c6f381f7506a8a5bd1623a323f  (this file above the inputs)
+4b4274256042883f6aacd342170be0e5cf9e91ea986d3d75cf8c70a7cf9dcecd  (this file above the inputs)

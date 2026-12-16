@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 namespace Fuju.Imaging.Svg;
 
 /// <summary>
-/// resvg's C API (native/include/resvg/resvg.h, resvg 0.50.0) in Fuju's native library. Only the functions the
+/// resvg's C API (native/include/resvg/resvg.h, resvg 0.51.0) in Fuju's native library. Only the functions the
 /// rasteriser calls; under Native AOT the linker keeps resvg only in applications that reach them.
 /// </summary>
 internal static unsafe partial class Resvg
