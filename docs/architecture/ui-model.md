@@ -338,29 +338,30 @@ Asynchronous code is a first-class part of the model: an application author neve
 by hand. Implemented in `src/Fuju/Async/`; the guide page is [Asynchronous work](../guide/async.md) and the tests
 are in `tests/Fuju.Tests/Async/`.
 
-- **`await` always resumes on the UI thread, in the scope it started in.** `UIDispatcher` (`UIDispatcher.cs`) is a
+- **An ordinary UI `await` resumes on the UI thread in its original scope.** `UIDispatcher` (`UIDispatcher.cs`) is a
   first-in, first-out queue on top of `IPlatform.Post`: a burst of continuations costs one platform post, and a drain
   runs only what was queued when it started, so continuations cannot starve input and frames. While a scope is
   current on the UI thread, its own synchronization context (`ScopeContext`) is installed (`Scope.Current`), so a
   continuation runs with its scope current and tracking off. Switching the context costs nothing when the scope does
   not change.
-- **Asynchronous work belongs to a scope.** A work item whose scope has been disposed by the time it would run is
-  dropped: that is what makes "nothing after the cancellation point runs" structural. Disposing a scope also
-  cancels `Scope.CancellationToken`.
+- **Scope disposal requests cancellation.** A `ScopeContext` keeps its originating dispatcher. Disposing a
+  scope cancels its token and disposes its subscriptions. A continuation still runs with that scope current,
+  even if it was queued before disposal. `Inbox` deliveries and resource debounce callbacks require a live
+  scope. A stopped dispatcher drops its queue and rejects posts, including after another application starts.
 - **Asynchronous event handlers.** `.Clickable(async () => ...)` and `Button("Save", async () => ...)` start the
   handler in the scope the node was built in, pass it that scope's token, disable the node while the task runs (a
-  click that arrives anyway is ignored, so the handler is never re-entered) and enable it again afterwards
-  (`AsyncHandler.cs`, `AsyncHandlerTests`).
+  click that arrives anyway is ignored) and enable it again if the scope is still live. Failures are observed
+  even after the node has gone (`AsyncHandler.cs`, `AsyncHandlerTests`).
 - **Errors go to one place.** A failure of an asynchronous handler, of a consumed stream or of a cancellation
   callback is queued on the UI thread and handed to `App.OnUnhandledException`, whose default rethrows it from that
   work item, which ends the event loop and makes `App.Run` throw (`AsyncErrors.cs`). An
   `OperationCanceledException` from the work's own scope or command is not an error.
-- **Background work** is `await Background.Run(work)` (`Background.cs`): on the UI thread every overload ties the
-  work to the current scope (the work gets the scope's token; the task completes on the UI thread in that scope, or
-  never if the scope is disposed first). The work itself must not touch state.
-- **`Command`** (`Command.cs`) is an asynchronous action with tracked `IsRunning`, `CanExecute` and `Error`. Bound to
-  a button it enables and disables it. Each execution belongs to the scope that started it; its errors set `Error`
-  and are not reported to `App.OnUnhandledException`.
+- **Background work** runs on the thread pool. For a UI caller `Background.Run` hands the result, cancellation
+  or failure back to the UI thread, even after unmount. Overloads taking a token pass the scope's token to
+  the worker. The worker itself must not touch UI state.
+- **`Command`** (`Command.cs`) tracks `IsRunning`, `CanExecute` and `Error`. Each execution has a token linked
+  to the starting scope and counts as running through the end of its action. A superseded execution cannot
+  overwrite the latest error. Other failures set `Error` and stay out of `App.OnUnhandledException`.
 - **Loading, failure and content are UI structure.** `Resource<T>` (`Resource.cs`, created with `Resource.Create`)
   reloads when its tracked inputs change, with optional debounce, and cancels the superseded load; only the latest
   load can change it. `UI.Await` (`AwaitNode.cs`) shows one subtree while it loads, one when it failed and one for
@@ -371,10 +372,9 @@ are in `tests/Fuju.Tests/Async/`.
 - **Menu actions run in the scope of the code that attached the menu** (`MenuFlyoutItem` actions,
   `src/Fuju/Controls/Menu.cs`, `MenuBehaviour.OwnerScope`), so an action that awaits (a file picker from "Open…")
   resumes in that component after the menu has closed. **A file picker asked for from any other light-dismissed
-  popup belongs to the window's scope**, so it survives the popup going and its task completes, though the popup's
-  own awaiting code does not resume; a popup that is not light-dismissed still closes its dialog with its scope
-  (`src/Fuju/Desktop/FilePicker.cs`; `tests/Fuju.Tests/Desktop/PopupDialogTests.cs`). This is the one exception to
-  "asynchronous work is cancelled with its scope", decided for file pickers only.
+  popup belongs to the window's scope**. The handler resumes even after light dismissal. A popup without
+  light dismissal closes its picker with its scope (`src/Fuju/Desktop/FilePicker.cs`,
+  `tests/Fuju.Tests/Desktop/PopupDialogTests.cs`).
 - **The threading rule** is stated under "State tracking": state belongs to the UI thread, checked in Debug builds
   only.
 - **Test seam.** `Background.PendingCount` counts operations started with `Background.Run` whose results the UI
@@ -386,10 +386,10 @@ are in `tests/Fuju.Tests/Async/`.
 
 Consequences to keep in mind:
 
-- A continuation that belongs to a disposed scope is dropped, so `finally` and `using` blocks after the cancellation
-  point do not run. Cleanup that must happen is registered on the scope's cancellation token.
-- Awaiting a disposed scope's work from a longer-lived scope never completes, except `Command.ExecuteAsync`, which
-  becomes cancelled.
+- As long as the event loop runs, methods can finish, run `finally` and dispose `using` resources after
+  unmount. A callback registered on the scope's token runs at disposal itself.
+- The continuation can address the original top-level window until it closes. A disposed scope has no
+  node anchor, so it cannot discover the context of a new mount through the old node.
 - An asynchronous handler owns its node's enabled state while it runs; combine conditions through a `Command` rather
   than a separate `.Enabled(...)` binding on the same node.
 - The dispatcher is linked into every application, whether or not it awaits anything (`WindowHost.Open` acquires

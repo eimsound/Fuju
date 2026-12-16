@@ -5,7 +5,7 @@ namespace Async;
 
 public interface IPublishing
 {
-    Task PublishAsync(string title, CancellationToken cancellationToken);
+    Task PublishAsync(string title);
 }
 
 // snippet: command
@@ -14,7 +14,7 @@ public sealed partial class Publisher(IPublishing api) : Component
     [State] public partial string Title { get; set; } = "";
 
     public Command Publish => field ??= new(
-        ct => api.PublishAsync(Title, ct),
+        () => api.PublishAsync(Title),
         canExecute: () => Title.Length > 0);
 
     protected override Node Build() =>

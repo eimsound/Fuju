@@ -412,7 +412,7 @@ An open window as application code sees it: its title, size, position and state 
 - `bool SupportsVideoTexture { get; }`: Whether this window's renderer draws `Graphics.VideoTexture`s (on Linux and Android, wgpu's).
 - `bool SystemDrawsWindowButtons { get; }`: Whether the system draws the window's buttons (close, minimise, maximise): always with the system's title bar, and with a custom one where the system keeps its own (macOS). Where it is `false`, a custom title bar draws them itself with `.WindowButton(...)`. `true` also where windows have no such buttons (Android, iOS), so that a custom title bar draws none there. Tracked.
 - `nint NativeHandle { get; }`: The operating system's native handle for this window (`HWND` on Windows, `NSWindow` on macOS, the `wl_surface` under Wayland and the window's XID under X11), or `0` when unavailable or closed.
-- `static AppWindow Current { get; }`: The window whose code is running now: the window of the current component's scope (its `Build`, its bindings and effects, an `await` continuation in it), else the window whose event is being handled. Every handler the framework invokes (a click, a key, a shortcut, a menu item, an accessibility action, a context request, a scroll) runs with one. In a popup's content it is the window that opened the popup.
+- `static AppWindow Current { get; }`: The window whose code is running now: the window of the current component's scope (its `Build`, its bindings and effects, an `await` continuation in it), else the window whose event is being handled. Every handler the framework invokes (a click, a key, a shortcut, a menu item, an accessibility action, a context request, a scroll) runs with one. In a popup's content it is the window that opened the popup. An `await` continuation keeps the original window after unmount, until that window closes. Use `AppWindow.TryGetCurrent` when the window may have closed.
 - `string Title { get; set; }`: The title.
 
 **Methods**
@@ -433,7 +433,7 @@ An open window as application code sees it: its title, size, position and state 
 - `void Hide()`: Hides the window. It stays open: its content, state, size and position are kept, its code keeps running, and the application does not end because of it. It leaves the screen and the system's lists of windows (the taskbar, the window switcher, the Dock's window list), and its popups close. `AppWindow.Show` or `AppWindow.Activate` brings it back. Where the system cannot hide a window, it stays on the screen; see the guide's per-system table.
 - `void Maximize()`: Maximises the window.
 - `void Minimize()`: Minimises the window.
-- `void Post(Action action)`: Queues an action to run on the UI thread. May be called from any thread. For native code that reports on threads of its own (an engine's event loop, a decoder): unlike an `await` or an `Fuju.Inbox`, the action belongs to no component's scope, so it still runs after the component that posted it is gone, for as long as the application runs, including after this window has closed.
+- `void Post(Action action)`: Queues an action to run on the UI thread. May be called from any thread. For native code that reports on threads of its own (an engine's event loop, a decoder), the action runs outside any component's scope. It can run for as long as the application runs, including after this window has closed.
 - `void Restore()`: Restores the window to its normal state.
 - `void Show()`: Shows a hidden window again where it was, with its size and state, without taking the keyboard focus from the window that has it. To bring it to the front and type into it, use `AppWindow.Activate`.
 - `void ToggleFullScreen()`: Makes the window full screen, or restores it.
@@ -508,7 +508,7 @@ Runs work on the thread pool: `var result = await Background.Run(() => Compute(i
 
 **Properties**
 
-- `static int PendingCount { get; }`: The number of operations started with `Run` on the UI thread whose results have not been handed back to the UI thread yet and whose scope is still alive: work an `await` on the UI thread is still waiting for. Read it on the UI thread.
+- `static int PendingCount { get; }`: The number of operations started with `Run` on the UI thread whose results have not been handed back to the UI thread yet. This includes work finishing after its caller unmounted. Read it on the UI thread.
 
 **Methods**
 
@@ -711,7 +711,7 @@ What a `Fuju.Command` does when it is executed while it is already running.
 **Fields**
 
 - `Allow = 2`: Executions run side by side. `Command.IsRunning` is true while any of them runs.
-- `CancelPrevious = 1`: The running execution is cancelled and abandoned (its outcome is ignored) and the new one starts. For searches and refreshes, where only the latest request matters.
+- `CancelPrevious = 1`: Requests cancellation of the previous action and starts the next one immediately. The previous action still counts as running until it finishes, but its outcome is ignored. For searches and refreshes, where only the latest request matters.
 - `Disallow = 0`: The new execution is ignored, and `Command.CanExecute` is false while the command runs, so a button bound to it is disabled. The default.
 
 
@@ -3575,7 +3575,7 @@ An ownership scope for computations: a component, a `Show` branch and a `For` it
 - `CancellationToken CancellationToken { get; }`: A token that is cancelled when the scope is disposed: when its component unmounts, its `Show` branch goes or its `For` item is removed. Read it on the UI thread.
 - `bool IsDisposed { get; }`: Whether the scope has been disposed.
 - `static Scope? Current { get; }`: The scope of the code running now, which new computations and child scopes are created in; null outside any. Setting it on the UI thread while a UI dispatcher is installed also installs the scope's synchronization context.
-- `static Scope? CurrentScope { get; }`: The scope new computations are created in, or `null` outside any scope.
+- `static Scope? CurrentScope { get; }`: The scope of the running code, or `null` outside any scope. After an `await` it can be disposed, with its token cancelled.
 
 **Methods**
 
@@ -5627,7 +5627,7 @@ None that is public or protected.
 - `bool IsShowing { get; }`: Whether the window's tree has been built and mounted: nodes mounted from now on enter.
 - `bool ReducesTransparency { get; }`: Whether translucent surfaces in this window fall back to solid fills: the system's reduced-transparency setting, or `AppTheme.ReducesTransparency` when set.
 - `float Scale { get; }`: Device pixels per logical pixel.
-- `static WindowHost? Current { get; }`: The window of the code running now: the current scope's (a build, a binding, a handler, a continuation), else the window whose event is being handled; a popup's own window, not its top-level one (`WindowHost.TopLevel`). Null outside any window.
+- `static WindowHost? Current { get; }`: The current scope's window or the window whose event is being handled. Code in a popup sees the popup itself. After its scope ends, a continuation sees the original `WindowHost.TopLevel` window if still open. Returns `null` outside any window.
 
 **Events**
 

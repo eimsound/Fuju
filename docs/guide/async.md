@@ -1,15 +1,25 @@
 # Asynchronous work
 
-This page covers work that takes time: event handlers that `await`, computations moved off the UI thread,
-commands, data that loads, and data that arrives from other threads. In Fuju, code after an `await` comes back to
-the UI thread by itself, and asynchronous work started by a component stops when the component goes. Read
-[State and structure](state.md) first, in particular [components](state.md#components) and
-[threads](state.md#threads).
+When you click Save, the handler starts on the UI thread. If the save is still in progress at `await`, the
+handler gives the thread back to the event loop. The window can respond to input while the operation runs.
+When the operation finishes, the handler continues on the UI thread, even if the editor has closed.
+
+Choose the lifetime that fits the work.
+
+| Intent | What to use | When the UI goes away |
+| --- | --- | --- |
+| Finish a save or a deletion the user confirmed | `async () => ...` | The method continues and can update shared state. |
+| Stop a refresh or a timer | `async ct => ...` | Fuju requests cancellation. Pass the token on and check it before updating that page. |
+| Show data for the current selection | [`Await`](#loading-data-await) or [`Resource<T>`](#resourcet) | Fuju cancels the load and ignores late results and errors. |
+| Display events from a worker | [`Inbox`](#data-from-other-threads) | Pending and future deliveries stop. |
+
+These rules apply while the application's event loop is running. See also [components](state.md#components)
+and [threads](state.md#threads).
 
 ## Asynchronous handlers
 
 `Button` and the `.Clickable` modifier accept an asynchronous lambda. The framework starts it on a click, waits
-for its task and handles how it ends:
+for its task and handles how it ends. Here the user has asked for a save, so the button passes no cancellation token.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Async/Handlers.cs#handler -->
 ```csharp
@@ -21,10 +31,10 @@ public sealed partial class NoteEditor(INoteStore store) : Component
     protected override Node Build() =>
         Column(
             TextField(() => Draft, v => Draft = v),
-            Button("Save", async ct =>
+            Button("Save", async () =>
             {
-                await store.SaveAsync(Draft, ct);
-                Status = "Saved"; // on the UI thread, in this component
+                await store.SaveAsync(Draft);
+                Status = "Saved"; // back on the UI thread, even if the editor has gone
             }).TestId("save"),
             Text(() => Status).TestId("status")
         );
@@ -32,14 +42,14 @@ public sealed partial class NoteEditor(INoteStore store) : Component
 ```
 <!-- endsnippet -->
 
-- **The control is disabled while the task runs.** It shows its disabled style and ignores clicks, so the handler
-  never runs twice at once; when the task ends the control is enabled again. While it runs, the handler owns the
-  control's enabled state: a control that must also be disabled for other reasons is better bound to a
-  [`Command`](#command).
-- **The handler may take a `CancellationToken`** (`async ct => ...`, as above). It is the token of the scope the
-  button was built in, cancelled when that scope is disposed; see [Cancellation](#cancellation).
-- **A failure goes to `App.OnUnhandledException`**, on the UI thread. Cancellation through the handler's own token
-  is not a failure. An asynchronous lambda always picks these overloads, so a handler is never `async void`.
+- **The control is disabled while the task runs.** A second click cannot start another save. When the task
+  ends, Fuju enables the control again if it is still present. Use a [`Command`](#command) to combine this
+  with other conditions.
+- **The handler can take a `CancellationToken`** (`async ct => ...`). Its lifetime is the scope where the button
+  was built. See [Cancellation](#cancellation).
+- **An unhandled failure reaches `App.OnUnhandledException`** on the UI thread, even after the button goes.
+  Cancellation through the handler's own token is expected. An asynchronous lambda picks the overload that
+  returns a task, so the framework can observe how it ends.
 
 `OnUnhandledException` receives every exception that escapes asynchronous work and nothing else handles: a
 handler, a stream consumed with `Inbox.Consume`, a callback registered on a scope's token. Its default rethrows
@@ -64,10 +74,18 @@ Errors of a `Command` and of a `Resource<T>` do not go there; they are kept in t
 
 ## Where `await` resumes
 
-Code after an `await` in a handler, a `Build`, an effect or a binding resumes on the UI thread, in the scope it
-started in, so it can read and write state. This holds for any task you await, not only Fuju's. The exception is
-`ConfigureAwait(false)`, which resumes on the thread pool: do not use it in code that touches state (in
-development builds, state touched there throws; see [threads](state.md#threads)).
+Fuju installs a `SynchronizationContext` while it runs a handler, a build, an effect or a binding. An ordinary
+`await` captures that context when it has to wait. The rest of the method runs on the UI thread with the
+original scope current. This works for tasks from your own services too. `ConfigureAwait(false)` lets code
+continue on another thread, so avoid it where you read or write UI state.
+
+A continuation can update a shared list even if the confirmation dialog that started the deletion has closed.
+`Toast.Show` and `Dialog.Show` still target the original window. If it has also closed, the toast is skipped,
+the dialog returns `ContentDialogResult.None`, and `AppWindow.TryGetCurrent` returns `false`. For an action
+specific to the old page, such as navigating away after a save, check its token first.
+
+An application that must finish saving before it exits can await the save in `Window.CanCloseAsync`. Once
+the event loop stops, Fuju can no longer run UI continuations.
 
 ## Background work
 
@@ -82,10 +100,11 @@ public sealed partial class PrimeCounter : Component
 
     protected override Node Build() =>
         Column(
-            Button("Count primes", async () =>
+            Button("Count primes", async ct =>
             {
                 int limit = Limit; // read state here, on the UI thread
-                int count = await Background.Run(ct => CountPrimes(limit, ct));
+                int count = await Background.Run(token => CountPrimes(limit, token));
+                ct.ThrowIfCancellationRequested();
                 Result = $"{count} primes below {limit}";
             }),
             Text(() => Result).TestId("result")
@@ -110,19 +129,21 @@ public sealed partial class PrimeCounter : Component
 ```
 <!-- endsnippet -->
 
-The work itself must not touch state: it receives its inputs as captured values (`limit`, read before the call)
-and hands its output back as the result. Called on the UI thread, `Background.Run` ties the work to the current
-scope: the token it passes (`ct` above) is the scope's, and if the scope is disposed before the work ends, the
-returned task never completes, so nothing after the `await` runs. There are overloads for actions and functions,
-with and without the token, and for asynchronous work (`Background.Run(async ct => ...)`), whose own awaits stay on
-the thread pool.
+Read state on the UI thread before starting the worker and return its output as the result. The worker's own
+awaits stay on the thread pool. Use `Background.Run(() => ...)` for independent work. The overload
+`Background.Run(token => ...)` passes the current scope's token and can skip work cancelled before it starts.
+Either way the task finishes with the worker's result, cancellation or error. The last check above covers
+the case where the calculation finished just before the page disappeared.
 
 ## Cancellation
 
-Every component, `Show` branch, `For` item and `Dynamic` run has a scope, which owns what was created in it. When
-the scope is disposed, its `CancellationToken` is cancelled, and asynchronous work that belongs to it is
-abandoned: an `await` that has not resumed yet never resumes. Code after the cancellation point does not run,
-including `finally` blocks and the disposal at the end of a `using`:
+Each component mount, `Show` branch, `For` item and `Dynamic` run has a [scope](state.md#components).
+Removing just one row cancels the token of a button built in that row. Other rows and the surrounding
+component can stay active.
+
+Cancellation is cooperative. Passing `ct` to `Task.Delay` lets the delay stop early. If the operation
+ignores the token, it can still finish successfully. Call `ct.ThrowIfCancellationRequested()` after the
+`await` to skip any action that only makes sense while this UI is present.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Async/Handlers.cs#cancellation -->
 ```csharp
@@ -137,22 +158,24 @@ public sealed partial class Reminder(TimeProvider time, Action cleanUp) : Compon
             {
                 Status = "Waiting";
                 await Task.Delay(TimeSpan.FromMinutes(1), time, ct);
+                ct.ThrowIfCancellationRequested();
                 Status = "Time is up";
             }
             finally
             {
-                cleanUp(); // not called if the component unmounts during the delay
+                cleanUp(); // runs on success, cancellation or failure
             }
         });
 }
 ```
 <!-- endsnippet -->
 
-If the component unmounts during the delay, neither "Time is up" nor `cleanUp()` runs. This is deliberate: code
-that resumed there would write state of a component that no longer exists. The analyzer reports a `finally` block
-or a `using` that encloses an `await` in a component (FUJU0108), so the mistake does not pass silently. Cleanup
-that must happen when the component goes belongs in a callback registered on the component's token, `Unmounted`,
-which runs synchronously, on the UI thread, while the component's scope is disposed:
+Unmounting during the delay makes `await` throw `OperationCanceledException`. The assignment of "Time is up"
+is skipped and `finally` runs. Use ordinary `using`, `await using` or `finally` to release a file or a lock
+when the operation ends.
+
+For something that must stop **at unmount**, such as an event subscription, register the cleanup on
+`Unmounted`. The callback runs synchronously on the UI thread during disposal.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Async/Handlers.cs#scope-token -->
 ```csharp
@@ -170,19 +193,12 @@ public sealed class LiveIndicator(IFeed feed) : Component
 ```
 <!-- endsnippet -->
 
-The token reaches your code in several ways:
-
-- as the parameter of an asynchronous handler (`async ct => ...`), of `Background.Run(ct => ...)`, of a command's
-  action and of a resource's loader;
-- as the component's `Unmounted`, cancelled when its current mount ends (it is the token of the scope `Build` runs
-  in, the same one its asynchronous handlers receive), as above;
-- as `Scope.CurrentScope!.CancellationToken` anywhere else the framework runs your code: in a `Show` branch, a
-  `For` item, a `Dynamic` run, or any synchronous or asynchronous event handler Fuju invokes (a click, a key, a shortcut,
-  a menu item, an accessibility action), which runs in the scope of the code that built its node.
-  `Scope.CurrentScope` is `null` outside any scope, hence the `!`.
-
-Pass it on to what you call (`HttpClient`, `Task.Delay`, file reads), so that the work itself stops too: abandoning
-an `await` does not stop the operation it waits for.
+- A handler's `ct` and the token passed by `Background.Run` come from the scope that started the work.
+  A command or a resource can also request cancellation independently.
+- `Unmounted` belongs to the component's current mount. Capture it **before** awaiting if you need to
+  guard a particular mount. The same instance can mount again and then has a new token.
+- `Scope.CurrentScope` gives you the exact scope running your code, or `null` outside a scope. After
+  an `await` it may be disposed. Its token is then cancelled and creating a new effect in it does nothing.
 
 ## Command
 
@@ -197,7 +213,7 @@ public sealed partial class Publisher(IPublishing api) : Component
     [State] public partial string Title { get; set; } = "";
 
     public Command Publish => field ??= new(
-        ct => api.PublishAsync(Title, ct),
+        () => api.PublishAsync(Title),
         canExecute: () => Title.Length > 0);
 
     protected override Node Build() =>
@@ -210,18 +226,19 @@ public sealed partial class Publisher(IPublishing api) : Component
 ```
 <!-- endsnippet -->
 
-- The button is enabled exactly while `CanExecute` holds: the `canExecute` condition (tracked, like a binding)
-  holds and, by default, the command is not running.
-- What executing it while it runs does is the `reentrancy` argument: `CommandReentrancy.Disallow` (the default)
-  ignores the new execution; `CancelPrevious` cancels the running one, ignores its outcome and starts the new one,
-  for searches and refreshes; `Allow` runs them side by side.
-- Each execution belongs to the scope that started it (the clicked button's) and gets a token that is cancelled by
-  `Cancel()` and when that scope is disposed. The command itself is an ordinary state object that belongs to no
-  scope, so one command can be shared by several buttons or components.
-- A failure sets `Error` and is not reported to `App.OnUnhandledException`: showing `Error` is how a command's
-  failure is handled. Starting an execution clears it; so does `ClearError()`. Cancellation is not a failure.
-- `Execute()` starts an execution from code; `ExecuteAsync()` also returns a task that completes when it ends (and
-  never fails; the failure is in `Error`).
+- The button follows `CanExecute`, which combines the tracked condition with the reentrancy policy.
+  The default, `CommandReentrancy.Disallow`, ignores another execution while the command is running.
+- `CancelPrevious` requests cancellation of the previous action, ignores its outcome and starts the new
+  one immediately. `Allow` runs actions side by side. In all cases `IsRunning` stays true until every
+  started action has finished, including asynchronous cleanup.
+- Each execution has its own token. Calling `Cancel()` or disposing the starting scope cancels that token.
+  An action without a token, like Publish above, can finish even after the button goes. Several components
+  can share one command and see the same busy state.
+- A failure sets `Error`, even if the initiating button has gone. The next execution or `ClearError()` clears it.
+  Cancellation through the command's token leaves `Error` empty.
+- `Execute()` starts the action. `ExecuteAsync()` returns a task you can await until the action finishes.
+  It completes as cancelled if the action honoured cancellation or a later execution superseded it.
+  Other failures are available through `Error`.
 
 The `field ??= new(...)` form creates the command when it is first read, which is the usual declaration.
 
@@ -371,7 +388,7 @@ it.
 [Testing](testing.md#asynchronous-work)):
 
 - `ui.RunUntilIdle()` runs everything posted to the UI thread (continuations after `await`, inbox deliveries) and
-  waits for `Background.Run` work the component awaits. Every action (`Click`, `Type`) ends with it.
+  waits for `Background.Run` work started on the UI thread, even after unmount. Every action (`Click`, `Type`) ends with it.
 - `ui.Await(task)` runs the window until a task completes and returns its result.
 - `ui.RunUntil(() => condition)` runs it until a condition holds, for work that other threads post (an inbox fed
   from another thread, a stream).

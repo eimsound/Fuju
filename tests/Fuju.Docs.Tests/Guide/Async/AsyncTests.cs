@@ -39,13 +39,17 @@ public sealed class AsyncTests
 
         var reminderTime = new ManualTimeProvider();
         var shownReminder = new Signal<bool>(true);
-        using (var ui = UITest.Mount(() => Show(() => shownReminder.Value, () => new Reminder(reminderTime, () => { }))))
+        int cleanedUp = 0;
+        var reminder = new Reminder(reminderTime, () => cleanedUp++);
+        using (var ui = UITest.Mount(() => Show(() => shownReminder.Value, () => reminder)))
         {
             ui.Click(ui.FindByText("Remind me in a minute"));
             shownReminder.Value = false;
-            ui.RunUntilIdle();
+            ui.RunUntil(() => cleanedUp == 1);
             reminderTime.Advance(TimeSpan.FromMinutes(2));
             ui.RunUntilIdle();
+            Assert.AreEqual("Waiting", reminder.Status);
+            Assert.AreEqual(1, cleanedUp);
         }
 
         var feed = new CountingFeed();
@@ -132,7 +136,7 @@ public sealed class AsyncTests
 
         public TaskCompletionSource? Pending { get; private set; }
 
-        public Task SaveAsync(string text, CancellationToken cancellationToken)
+        public Task SaveAsync(string text)
         {
             Calls++;
             Pending = new TaskCompletionSource();
@@ -144,7 +148,7 @@ public sealed class AsyncTests
     {
         public TaskCompletionSource? Pending { get; private set; }
 
-        public Task PublishAsync(string title, CancellationToken cancellationToken)
+        public Task PublishAsync(string title)
         {
             Pending = new TaskCompletionSource();
             return Pending.Task;

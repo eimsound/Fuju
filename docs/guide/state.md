@@ -414,7 +414,8 @@ public sealed partial class Greeting(string name) : Component
 - **Unmounting** (its `Show` branch goes, its `For` item is removed, a `Dynamic` run replaces it, its window
   closes) disposes the component's scope and everything created in it while it built: bindings, `Show`, `For` and
   `Dynamic` nodes, effects, resources, inboxes. Their subscriptions are removed, the scope's cancellation token is
-  cancelled, and asynchronous work started in it never resumes (see [Asynchronous work](async.md#cancellation)).
+  cancelled, and ordinary asynchronous methods can still finish. Pass the token to work that should stop
+  with this mount (see [Cancellation](async.md#cancellation)).
 - **Mounted again**, the same instance keeps its properties, and so its state, and builds a new subtree. Most
   components are not mounted again, though: one created in a `Show` branch, a `For` template or a `Dynamic` run is
   a new instance each time, and its state starts over. Keeping an instance across unmounts means creating it
