@@ -63,6 +63,9 @@ internal sealed unsafe class MacClipboard : IClipboard, IDisposable
     /// <summary>The underlying <c>NSPasteboard</c>, for tests.</summary>
     internal nint Pasteboard => _pasteboard;
 
+    /// <inheritdoc/>
+    public bool? HasText => HasFormat("text/plain");
+
     /// <inheritdoc />
     public ValueTask<string?> GetTextAsync(CancellationToken cancellationToken = default)
     {
@@ -95,12 +98,17 @@ internal sealed unsafe class MacClipboard : IClipboard, IDisposable
         ArgumentException.ThrowIfNullOrEmpty(mimeType);
         if (cancellationToken.IsCancellationRequested)
             return ValueTask.FromCanceled<bool>(cancellationToken);
+        return ValueTask.FromResult(HasFormat(mimeType));
+    }
+
+    private bool HasFormat(string mimeType)
+    {
         using ObjC.AutoreleasePoolScope pool = ObjC.AutoreleasePool();
         nint type = IsPlainText(mimeType) ? ObjC.Retain(TypeString) : PasteboardType(mimeType);
         nint types = Msg.Id(_pasteboard, ReadSel.Types);
         bool available = types != 0 && Msg.Bool(types, ReadSel.ContainsObject, type) != 0;
         ObjC.Release(type);
-        return new ValueTask<bool>(available);
+        return available;
     }
 
     /// <summary>The selectors that check for a type, registered when one is first checked for.</summary>

@@ -95,6 +95,10 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
     /// <summary>The hidden window that owns and receives selections, for tests.</summary>
     internal uint Window => _window;
 
+    /// <inheritdoc/>
+    public bool? HasText => _ownedText is not null ? _ownedText.Length != 0
+        : _display.SelectionOwner(_display.Atoms.Clipboard) == 0 ? false : null;
+
     /// <inheritdoc />
     public ValueTask<string?> GetTextAsync(CancellationToken cancellationToken = default)
     {

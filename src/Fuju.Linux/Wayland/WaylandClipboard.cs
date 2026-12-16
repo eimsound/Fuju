@@ -79,6 +79,9 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
     /// <summary>Whether the platform's own data source is the selection.</summary>
     public bool OwnsSelection => _source != 0;
 
+    /// <inheritdoc/>
+    public bool? HasText => _source != 0 ? !string.IsNullOrEmpty(_sourceString) : _selection != 0 && _selectionTypes != 0;
+
     /// <inheritdoc />
     public ValueTask<string?> GetTextAsync(CancellationToken cancellationToken = default)
     {

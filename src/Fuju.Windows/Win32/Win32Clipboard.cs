@@ -60,6 +60,9 @@ internal sealed unsafe class Win32Clipboard : IClipboard
         _owner = owner;
     }
 
+    /// <inheritdoc/>
+    public bool? HasText => User32.IsClipboardFormatAvailable(User32.CF_UNICODETEXT) != 0;
+
     /// <inheritdoc />
     public ValueTask<string?> GetTextAsync(CancellationToken cancellationToken = default)
     {

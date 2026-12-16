@@ -19,6 +19,9 @@ internal sealed class AndroidClipboard : IClipboard
     }
 
     /// <inheritdoc/>
+    public bool? HasText => HasFormat("text/plain");
+
+    /// <inheritdoc/>
     public ValueTask<string?> GetTextAsync(CancellationToken cancellationToken = default)
     {
         if (cancellationToken.IsCancellationRequested)
@@ -93,8 +96,13 @@ internal sealed class AndroidClipboard : IClipboard
         ArgumentException.ThrowIfNullOrEmpty(mimeType);
         if (cancellationToken.IsCancellationRequested)
             return ValueTask.FromCanceled<bool>(cancellationToken);
+        return ValueTask.FromResult(HasFormat(mimeType));
+    }
+
+    private bool HasFormat(string mimeType)
+    {
         if (_manager is null)
-            return ValueTask.FromResult(false);
+            return false;
 
         try
         {
@@ -102,15 +110,15 @@ internal sealed class AndroidClipboard : IClipboard
             bool has = description is not null && (IsPlainText(mimeType)
                 ? description.HasMimeType(ClipDescription.MimetypeTextPlain) || description.HasMimeType(ClipDescription.MimetypeTextHtml)
                 : description.HasMimeType(mimeType.ToLowerInvariant()));
-            return ValueTask.FromResult(has);
+            return has;
         }
         catch (Java.Lang.SecurityException)
         {
-            return ValueTask.FromResult(false);
+            return false;
         }
         catch (Java.Lang.RuntimeException)
         {
-            return ValueTask.FromResult(false);
+            return false;
         }
     }
 

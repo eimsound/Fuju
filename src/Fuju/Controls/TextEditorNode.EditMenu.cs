@@ -105,7 +105,7 @@ public sealed partial class TextEditorNode
         [
             UI.MenuFlyoutItem(strings.Cut, () => PerformCommand(TextCommand.Cut, false), isEnabled: () => _editor.HasSelection && !secret && !readOnly).As(TextCommand.Cut),
             UI.MenuFlyoutItem(strings.Copy, () => PerformCommand(TextCommand.Copy, false), isEnabled: () => _editor.HasSelection && !secret).As(TextCommand.Copy),
-            UI.MenuFlyoutItem(strings.Paste, () => PerformCommand(TextCommand.Paste, false), isEnabled: () => !readOnly).As(TextCommand.Paste),
+            UI.MenuFlyoutItem(strings.Paste, () => PerformCommand(TextCommand.Paste, false), isEnabled: () => !readOnly && CanPaste).As(TextCommand.Paste),
             UI.MenuFlyoutItem(strings.SelectAll, SelectAllByFinger, isEnabled: () => _editor.Document.Length > 0 &&
                 (_editor.SelectionStart > 0 || _editor.SelectionEnd < _editor.Document.Length)).As(TextCommand.SelectAll),
         ];
@@ -158,6 +158,8 @@ public sealed partial class TextEditorNode
         }
     }
 
+    private bool CanPaste => Host?.Clipboard is { HasText: not false };
+
     private MenuEntry[] EditMenuItems()
     {
         ControlStrings strings = ControlStrings.CurrentUntracked;
@@ -167,7 +169,9 @@ public sealed partial class TextEditorNode
         [
             UI.MenuFlyoutItem(strings.Cut, () => PerformCommand(TextCommand.Cut, false), isEnabled: () => _editor.HasSelection && !secret && !readOnly),
             UI.MenuFlyoutItem(strings.Copy, () => PerformCommand(TextCommand.Copy, false), isEnabled: () => _editor.HasSelection && !secret),
-            UI.MenuFlyoutItem(strings.Paste, () => PerformCommand(TextCommand.Paste, false), isEnabled: () => !readOnly),
+            .. CanPaste
+                ? new[] { UI.MenuFlyoutItem(strings.Paste, () => PerformCommand(TextCommand.Paste, false), isEnabled: () => !readOnly) }
+                : Array.Empty<MenuEntry>(),
             UI.MenuFlyoutItem(strings.Undo, () => PerformCommand(TextCommand.Undo, false), isEnabled: () => _editor.CanUndo && !readOnly),
             UI.MenuFlyoutItem(strings.SelectAll, () => PerformCommand(TextCommand.SelectAll, false), isEnabled: () => _editor.Document.Length > 0),
         ];

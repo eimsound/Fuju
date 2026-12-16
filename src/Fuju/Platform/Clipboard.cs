@@ -17,6 +17,13 @@ namespace Fuju.Platform;
 /// </remarks>
 public interface IClipboard
 {
+    /// <summary>
+    /// Whether the clipboard offers text for pasting, or <see langword="null"/> if finding out would need a read,
+    /// a permission prompt or a wait for another application. An edit menu hides Paste only on a definite negative.
+    /// This checks available formats where possible. A text format can still yield an empty string.
+    /// </summary>
+    bool? HasText => null;
+
     /// <summary>Reads the clipboard as plain text.</summary>
     /// <param name="cancellationToken">Cancels a read that has not completed (one waiting on another application, say).</param>
     /// <returns>The text, or <see langword="null"/> when the clipboard holds no text or access was refused.</returns>

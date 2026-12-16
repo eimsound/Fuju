@@ -191,7 +191,9 @@ takes the handles away too. When an on-screen keyboard comes up, the box scrolls
 
 A secondary click (a `Control`-click on macOS), the menu key or `Shift`+`F10` opens the edit menu: Cut, Copy, Paste,
 Undo and Select All, each available when it can apply (a password box cuts and copies nothing). A secondary click
-outside the selection first moves the caret there.
+outside the selection first moves the caret there. Both the menu and the edit bar omit Paste when the clipboard
+reports that it has no text. On a system that cannot tell without reading it (such as a browser), Paste stays
+available. Opening a menu never reads your clipboard or asks for permission.
 
 A finger gets the edit bar instead: the same commands but Undo, short buttons in a row above the selection, only those
 that apply. It opens after a long press or a double tap once the finger lifts, and after a handle is let go; a tap on

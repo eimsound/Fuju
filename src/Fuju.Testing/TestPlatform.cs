@@ -300,6 +300,9 @@ public sealed class TestClipboard : IClipboard
     public string? GetFormat(string mimeType) => Content?.Get(mimeType);
 
     /// <inheritdoc/>
+    public bool? HasText => !string.IsNullOrEmpty(Text);
+
+    /// <inheritdoc/>
     public ValueTask<string?> GetTextAsync(CancellationToken cancellationToken = default) => new(Text);
 
     /// <summary>

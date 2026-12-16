@@ -16,6 +16,9 @@ internal sealed class iOSClipboard : IClipboard
     private const string HtmlType = "public.html";
 
     /// <inheritdoc/>
+    public bool? HasText => UIPasteboard.General.HasStrings;
+
+    /// <inheritdoc/>
     public ValueTask<string?> GetTextAsync(CancellationToken cancellationToken = default)
     {
         if (cancellationToken.IsCancellationRequested)

@@ -121,7 +121,7 @@ public sealed class TextTouchTests
         Assert.IsTrue(field.IsFocused, "the box keeps the focus");
         Assert.AreEqual(PopupSide.Above, ui.Window.Popups[0].Request.Side, "above the selection, clear of the handles");
         Assert.IsGreaterThanOrEqualTo(box.Y, ui.Window.Popups[0].Request.Anchor.Y, "its anchor is the selection, inside the box");
-        CollectionAssert.AreEqual(new[] { "Cut", "Copy", "Paste", "Select All" }, field.EditBar!.ShownCommands, "a finger's commands, without Undo");
+        CollectionAssert.AreEqual(new[] { "Cut", "Copy", "Select All" }, field.EditBar!.ShownCommands, "a finger's commands, without Undo");
 
         // A tap, on the selection or not, puts the caret there and lets the selection, its handles and the bar go.
         Tap(ui, at);
@@ -381,6 +381,15 @@ public sealed class TextTouchTests
         Assert.IsTrue(plain.IsFocused);
         Assert.HasCount(1, ui.Window.Popups);
         Assert.IsFalse(MenuBehaviour.Of(plain)!.Items[1].IsEnabled!(), "Copy, with no selection");
+        Assert.IsFalse(MenuBehaviour.Of(plain)!.Items.Any(i => i.Text == "Paste"), "an empty clipboard");
+        MenuBehaviour.Of(plain)!.Close();
+        ui.Settle();
+
+        ui.Platform.TestClipboard.Text = "ready";
+        ui.Window.Pointer(new PointerEvent(PointerEventKind.Down, centre, PointerButton.Secondary));
+        ui.Window.Pointer(new PointerEvent(PointerEventKind.Up, centre, PointerButton.Secondary));
+        ui.Settle();
+        Assert.IsTrue(MenuBehaviour.Of(plain)!.Items.Single(i => i.Text == "Paste").IsEnabled!(), "check again on each opening");
         MenuBehaviour.Of(plain)!.Close();
         ui.Settle();
 
