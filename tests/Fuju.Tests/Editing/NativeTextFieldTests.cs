@@ -20,6 +20,21 @@ public sealed class NativeTextFieldTests
     };
 
     [TestMethod]
+    public void ChangingThePurposeUpdatesTheNativeFieldInPlace()
+    {
+        TextEditorNode field = null!;
+        using var ui = Harness.Open(NativeOptions, () => Column(field = TextField("abc").InputPurpose(TextInputPurpose.Url)));
+        TestNativeTextField native = ui.Window.NativeTextFields.Single();
+        Assert.AreEqual(TextInputPurpose.Url, native.State.Purpose);
+        native.Focus();
+        native.Select(1, 2);
+        field.InputPurpose = TextInputPurpose.Search;
+        ui.Settle();
+        Assert.AreEqual(TextInputPurpose.Search, native.State.Purpose);
+        Assert.AreEqual((1, 2), field.Selection);
+    }
+
+    [TestMethod]
     public void UserTypingUpdatesDocumentAndBindingWithoutEchoingBack()
     {
         var draft = new Signal<string>("hi");

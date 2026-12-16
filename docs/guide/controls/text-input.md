@@ -95,10 +95,15 @@ public sealed partial class Options : Component
 | `.Header("...")` | A label above the box. It is also the box's name for screen readers. |
 | `.HelpText("...")` | A description below the box, also given to screen readers. |
 | `.MaxLength(n)` | At most `n` UTF-16 code units; typing and pasting stop there, at whole characters. |
+| `.InputPurpose(TextInputPurpose.Email)` | Ask for a keyboard suited to the field. The hint leaves the text unchanged. |
 | `.ReadOnly(true)` | The text can be selected and copied, not changed. |
 | `.Enabled(false)` | No focus, no input, the disabled look. |
 
-Like other changeable modifiers, `.Placeholder`, `.ReadOnly` and `.MaxLength` also take a tracked lambda, as
+A single-line field takes `Text`, `Number`, `Phone`, `Email`, `Url` or `Search` from `Fuju.Platform.TextInputPurpose`.
+A password box keeps `Password` and a text area keeps `MultilineText`. A number box requests `Number` unless it
+accepts expressions, which need the full keyboard. An auto-suggest box with a query icon requests `Search`.
+
+Like other changeable modifiers, `.InputPurpose`, `.Placeholder`, `.ReadOnly` and `.MaxLength` take a tracked lambda, as
 `.ReadOnly(() => Locked)` above does. `.Wrap(false)` turns wrapping off in a text area.
 
 ## Large texts: the document binding

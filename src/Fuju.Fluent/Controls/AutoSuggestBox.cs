@@ -99,6 +99,7 @@ public sealed partial class AutoSuggestBoxNode<T> : Layout, ISemanticBehaviour
             Field.PlaceholderText = placeholder;
         if (queryIcon is not null)
         {
+            Field.InputPurpose = TextInputPurpose.Search;
             Field.EndButton(queryIcon, Reactive.Untracked(static () => ControlStrings.Current).Search, SubmitQuery);
             Field.EndButtonAt(Field.EndButtonCount - 1).Semantics(static s => s.Name(ControlStrings.Current.Search));
         }

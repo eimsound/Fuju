@@ -213,6 +213,15 @@ public static partial class TextModifiers
         return node;
     }
 
+    /// <summary>Hints which keyboard to show for a single-line text field. See <see cref="TextEditorNode.InputPurpose"/>.</summary>
+    /// <example><c>TextField().InputPurpose(TextInputPurpose.Email)</c></example>
+    [Modifier]
+    public static TextEditorNode InputPurpose(this TextEditorNode node, TextInputPurpose purpose)
+    {
+        node.InputPurpose = purpose;
+        return node;
+    }
+
     /// <summary>Sets the text a field shows while it is empty.</summary>
     [Modifier]
     public static TextEditorNode Placeholder(this TextEditorNode node, string text)

@@ -33,6 +33,10 @@ public sealed class NumberBoxTests
             groupedBox = NumberBox(() => grouped.Value, v => grouped.Value = v, numberFormat: "N0"),
             expressionBox = NumberBox(() => expression.Value, v => expression.Value = v, acceptsExpression: true)), 400, 300);
 
+        plainBox.Field.Focus();
+        Assert.AreEqual(TextInputPurpose.Number, ui.Window.TextInput.Purpose);
+        expressionBox.Field.Focus();
+        Assert.AreEqual(TextInputPurpose.Text, ui.Window.TextInput.Purpose);
         Commit(ui, plainBox, "1.5");
         Assert.AreEqual(1.5, plain.Value);
         Commit(ui, plainBox, "1,5");

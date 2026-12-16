@@ -176,6 +176,28 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         }
     }
 
+    /// <summary>
+    /// The keyboard and input method hint. A single-line text field accepts text, numbers, phone numbers, email,
+    /// URLs and search queries. This does not validate or filter the text. A password box and a text area keep
+    /// their respective purposes.
+    /// </summary>
+    public TextInputPurpose InputPurpose
+    {
+        get => _purpose;
+        set
+        {
+            if (value == _purpose)
+                return;
+            if (IsPassword || IsMultiline || value is TextInputPurpose.Password or TextInputPurpose.MultilineText
+                || value > TextInputPurpose.Search)
+                throw new ArgumentOutOfRangeException(nameof(value), "The input purpose must match the kind of text field.");
+            _purpose = value;
+            // A native field gets its state in paint, and the focused drawn field reports its purpose after the frame.
+            if (_nativeField is not null || IsFocused)
+                InvalidatePaint();
+        }
+    }
+
     /// <summary>Whether the field takes several lines.</summary>
     public bool IsMultiline => _editor.IsMultiline;
 

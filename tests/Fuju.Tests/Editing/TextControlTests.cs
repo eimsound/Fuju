@@ -117,6 +117,23 @@ public sealed class TextControlTests
     }
 
     [TestMethod]
+    public void TheKeyboardFollowsTheFocusedFieldsPurposeWithoutFilteringItsText()
+    {
+        var email = new Signal<bool>(true);
+        TextEditorNode field = null!;
+        using Harness ui = Open(() => Column(field = TextField()
+            .InputPurpose(() => email.Value ? TextInputPurpose.Email : TextInputPurpose.Phone)));
+        Focus(ui, field);
+        Assert.AreEqual(TextInputPurpose.Email, ui.Window.TextInput.Purpose);
+        email.Value = false;
+        Frames(ui);
+        Assert.AreEqual(TextInputPurpose.Phone, ui.Window.TextInput.Purpose);
+        ui.Window.Type("+1 ext");
+        Assert.AreEqual("+1 ext", field.Text);
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => field.InputPurpose = TextInputPurpose.Password);
+    }
+
+    [TestMethod]
     public void APasswordIsNeverCopied()
     {
         TextEditorNode box = null!;
@@ -128,6 +145,7 @@ public sealed class TextControlTests
         ui.Window.KeyDown('x', KeyModifiers.Control);
         Assert.AreEqual("before", ui.Platform.TestClipboard.Text);
         Assert.AreEqual("secret", box.Text);
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => box.InputPurpose = TextInputPurpose.Text);
         Assert.AreEqual(TextInputPurpose.Password, ui.Window.TextInput.Purpose);
     }
 

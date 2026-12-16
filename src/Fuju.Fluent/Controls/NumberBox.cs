@@ -157,6 +157,9 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
         AcceptsExpression = acceptsExpression;
 
         Field = UI.TextField("").FontFeatures(FontFeatures.TabularFigures);
+        // A decimal pad lacks the operators and parentheses accepted by the expression editor.
+        if (!acceptsExpression)
+            Field.InputPurpose = TextInputPurpose.Number;
         if (placeholder is not null)
             Field.PlaceholderText = placeholder;
         Field.Role(SemanticRole.SpinButton);
