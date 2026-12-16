@@ -10,28 +10,47 @@ internal static unsafe partial class AppleLocale
     {
         void* current = CFLocaleCopyCurrent();
         void* preferred = CFLocaleCopyPreferredLanguages();
-        void* template = CF.CreateString("j");
-        void* hour = CFDateFormatterCreateDateFormatFromTemplate(null, template, 0, current);
         try
         {
             string[] languages = new string[preferred == null ? 0 : (int)CF.CFArrayGetCount(preferred)];
             for (int i = 0; i < languages.Length; i++)
                 languages[i] = CF.ToManagedString(CF.CFArrayGetValueAtIndex(preferred, i));
 
-            string? region = current == null ? null : CF.ToManagedString(CFLocaleGetIdentifier(current));
-            string pattern = CF.ToManagedString(hour);
-            bool? clock = pattern.AsSpan().IndexOfAny('H', 'k') >= 0 ? true : pattern.AsSpan().IndexOfAny('h', 'K') >= 0 ? false : null;
-            return UiLocale.FromPreferences(languages, region, clock);
+            return Read(current, languages);
         }
         finally
         {
-            if (hour != null)
-                CoreFoundation.CFRelease(hour);
-            CoreFoundation.CFRelease(template);
             if (preferred != null)
                 CoreFoundation.CFRelease(preferred);
             if (current != null)
                 CoreFoundation.CFRelease(current);
+        }
+    }
+
+    internal static UiLocale Read(void* current, string[] languages)
+    {
+        string? region = current == null ? null : CF.ToManagedString(CFLocaleGetIdentifier(current));
+        string hour = Pattern(current, "j");
+        bool? clock = hour.AsSpan().IndexOfAny('H', 'k') >= 0 ? true : hour.AsSpan().IndexOfAny('h', 'K') >= 0 ? false : null;
+
+        // A bundle's development language can change the identifier (zh_CN becomes en_CN). The user's
+        // numeric date order still comes from the region, even for combinations absent from CLDR.
+        return UiLocale.FromPreferences(languages, region, clock, Pattern(current, "yyyyMd"));
+    }
+
+    private static string Pattern(void* locale, ReadOnlySpan<char> fields)
+    {
+        void* template = CF.CreateString(fields);
+        void* pattern = CFDateFormatterCreateDateFormatFromTemplate(null, template, 0, locale);
+        try
+        {
+            return CF.ToManagedString(pattern);
+        }
+        finally
+        {
+            if (pattern != null)
+                CoreFoundation.CFRelease(pattern);
+            CoreFoundation.CFRelease(template);
         }
     }
 
