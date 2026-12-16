@@ -238,6 +238,57 @@ public sealed class AppWindowTests
     }
 
     [TestMethod]
+    public void ADialogAndToastStillBelongToTheWindowAfterTheAskingBranchGoes()
+    {
+        var show = new Signal<bool>(true);
+        var deleted = new Signal<bool>(false);
+        using var ui = UITest.Mount(() => Column(
+            Show(() => show.Value, () => Button("Remove", async () =>
+            {
+                show.Value = false;
+                if (await Dialog.Show("Remove item?", "This deletes the item.", primary: "Delete") == ContentDialogResult.Primary)
+                {
+                    deleted.Value = true;
+                    Toast.Show("Deleted", closable: true);
+                }
+            })),
+            Text(() => deleted.Value ? "Empty" : "One item")), new Size(500, 400));
+
+        ui.Click(ui.FindByText("Remove"));
+        ui.Click(ui.FindByText("Delete"));
+        ui.AdvanceTime(TimeSpan.FromSeconds(1));
+        Assert.IsNotNull(ui.FindByText("Empty"));
+        Assert.AreEqual(1f, ui.Find<ToastNode>().GroupOpacity, 0.001f);
+    }
+
+    [TestMethod]
+    public void AContinuationOfAClosedWindowCannotShowAnythingInAnotherWindow()
+    {
+        var app = new TwoWindowApp(() => true, () => true);
+        UITest.Run(app, ui =>
+        {
+            var other = (WindowHost)ui.Platform.Windows[1].Events;
+            var gate = new TaskCompletionSource();
+            Task work = other.RootScope.Run(async () =>
+            {
+                await gate.Task;
+                Assert.IsFalse(AppWindow.TryGetCurrent(out _));
+                Toast.Show("Saved");
+                Assert.AreEqual(ContentDialogResult.None, await Dialog.Show("Saved", "Done"));
+                Assert.IsNull(await FilePicker.PickFile());
+            });
+
+            app.OtherOpen.Value = false;
+            ui.RunUntilIdle();
+            Assert.IsTrue(other.IsClosed);
+            gate.SetResult();
+            ui.Await(work);
+            Assert.IsNull(ToastStack.Find(ui.Host));
+            Assert.IsEmpty(ui.Window.FilePickers);
+        });
+    }
+
+    [TestMethod]
     public void QuitAsksEveryWindowAndTheSystemsRequestComesThroughIt()
     {
         bool mainMay = true, otherMay = false;

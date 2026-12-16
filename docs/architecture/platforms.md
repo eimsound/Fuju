@@ -400,8 +400,8 @@ uses only when an application asks, so an application without them keeps none of
   write first. While the picker is up, frames, posted work and timers keep running. Cancelling the token closes the
   picker; the core cancels it when the asking scope goes or the window closes. Two cases differ (`FilePicker.cs`
   remarks; `PopupDialogTests`): a menu item's action runs in the scope of the component that attached the menu, so its
-  picker outlives the menu; a picker asked for from any other light-dismissed popup lives with that popup's window, and
-  the popup's own awaiting code does not resume once the popup has gone.
+  picker outlives the menu. A picker opened in any other light-dismissed popup lives with the window too.
+  The popup's handler resumes with the result even if taking focus dismissed the popup.
   macOS: `NSOpenPanel` and `NSSavePanel` as sheets, file types as `UTType`s. Windows: the common item dialogs
   (`IFileOpenDialog`, `IFileSaveDialog`), modal to the owner. Linux: the desktop portal's FileChooser
   (`src/Fuju.Linux/Portal/`), with the parent window given as `x11:<XID>` or, on Wayland, an xdg-foreign v2 export;

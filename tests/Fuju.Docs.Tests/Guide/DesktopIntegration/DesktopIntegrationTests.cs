@@ -74,6 +74,7 @@ public sealed class DesktopIntegrationTests
             ui.Click(ui.FindByText("Browse…"));
             ui.WindowFocused = false;
             ui.AnswerFilePicker("/Users/me/old.txt");
+            Assert.AreEqual("old.txt", ui.Find<RecentFiles>().Opened);
         }
 
         var syncOpener = new SyncOpener();

@@ -429,16 +429,18 @@ internal sealed class DropRouter : WindowExtension, IDropEvents
             if (behavior.DropAsync is { } handler)
             {
                 Scope? scope = behavior.BuildScope;
-                Task task = AsyncInvoke.Start(scope, _ => handler(args), scope?.CancellationToken ?? CancellationToken.None);
-                var completion = new DropCompletion(task, data, scope);
+                CancellationToken stopping = UIDispatcher.Current?.Stopping ?? default;
+                CancellationToken token = scope?.CancellationToken ?? default;
+                Task task = AsyncInvoke.Start(scope, _ => handler(args), token);
+                var completion = new DropCompletion(task, data, token);
                 if (task.IsCompleted)
                     completion.Finish();
                 else
                 {
-                    // Without a scope, so that it runs even if the target's scope is disposed meanwhile; and on the scope's
-                    // disposal too, because a handler whose scope is gone never finishes.
-                    UIDispatcher.WhenDone(task, null, s_dropFinished, completion);
-                    completion.ReleaseWith(scope);
+                    // A read can outlive the target and even the window. Only the end of the event
+                    // loop can prevent the handler from resuming and releasing the native data.
+                    completion.ReleaseOnShutdown(stopping);
+                    UIDispatcher.WhenDone(task, scope, s_dropFinished, completion);
                     pending = true;
                 }
             }
@@ -627,21 +629,17 @@ internal sealed class DropRouter : WindowExtension, IDropEvents
     }
 
     /// <summary>Releases a drop's data, and reports a failure, once an asynchronous drop handler has finished.</summary>
-    private sealed class DropCompletion(Task task, DragData data, Scope? scope)
+    private sealed class DropCompletion(Task task, DragData data, CancellationToken token)
     {
         private CancellationTokenRegistration _disposal;
 
-        public void ReleaseWith(Scope? owner)
-        {
-            if (owner is not null)
-                _disposal = owner.CancellationToken.Register(static d => ((DragData)d!).Release(), data);
-        }
+        public void ReleaseOnShutdown(CancellationToken stopping) =>
+            _disposal = stopping.UnsafeRegister(static d => ((DragData)d!).Release(), data);
 
         public void Finish()
         {
             _disposal.Dispose();
             data.Release();
-            CancellationToken token = scope?.CancellationToken ?? CancellationToken.None;
             if (AsyncErrors.FailureOf(task, token) is { } failure)
                 AsyncErrors.Report(failure);
         }

@@ -164,12 +164,24 @@ public static class ContentDialogStyles
 public static class Dialog
 {
     /// <summary>Shows a dialog in the window whose code is running (a click handler's), and completes when it closes.</summary>
+    /// <remarks>After an <c>await</c>, the dialog goes to the original window. If that window has
+    /// closed, the operation completes immediately with <see cref="ContentDialogResult.None"/>.</remarks>
     /// <exception cref="InvalidOperationException">No window's code is running, or the window shows a dialog already.</exception>
     public static ContentDialogOperation Show(ContentDialog dialog)
     {
         ArgumentNullException.ThrowIfNull(dialog);
-        WindowHost host = WindowHost.Current ??
+        if (WindowHost.Current is not { } host)
+        {
+            if (Scope.CurrentScope is { IsDisposed: true })
+            {
+                var closed = new ContentDialogOperation();
+                closed.Complete(ContentDialogResult.None);
+                return closed;
+            }
+
             throw new InvalidOperationException("A dialog is shown from code that runs in a window, such as a click handler; use Show(node, dialog) elsewhere.");
+        }
+
         return Show(host, dialog);
     }
 
@@ -275,8 +287,7 @@ public sealed class ContentDialogOperation
             if (_operation._continuation is not null)
                 throw new InvalidOperationException("A dialog's result can be awaited once.");
 
-            // Resumed through the awaiting code's context, as a task would be: the scope it runs in drops it if the
-            // scope has been disposed meanwhile.
+            // Resume through the original context even if the caller unmounted while the dialog was open.
             SynchronizationContext? context = SynchronizationContext.Current;
             _operation._continuation = context is null ? continuation : () => context.Post(static c => ((Action)c!)(), continuation);
         }

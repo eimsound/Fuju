@@ -116,7 +116,7 @@ public sealed class DropTargetTests
     }
 
     [TestMethod]
-    public void AnAsyncDropHandlerWhoseScopeIsDisposedStopsAndTheDataIsStillReleased()
+    public void AnAsyncDropKeepsItsDataUntilTheHandlerFinishesEvenWhenTheTargetGoes()
     {
         var shown = new Signal<bool>(true);
         int after = 0;
@@ -131,10 +131,46 @@ public sealed class DropTargetTests
         ui.Window.DropAt(10, 10);
         shown.Value = false;
         ui.Settle();
+        Assert.IsFalse(data.IsDisposed, "The pending read still owns the data.");
         data.Gate.SetResult();
         ui.Pump();
-        Assert.AreEqual(0, after, "Nothing after the await runs once the scope is gone.");
+        Assert.AreEqual(1, after);
         Assert.IsTrue(data.IsDisposed);
+    }
+
+    [TestMethod]
+    public void AReadOutlivesTheWindowButShutdownReleasesAnyRemainingData()
+    {
+        using var ui = Harness.Open(() => Stack());
+        int finished = 0;
+        WindowHost target = WindowHost.Open(ui.Platform, new Window("Drop", new Size(120, 120), () =>
+            Box(100, 100).OnDrop(async e =>
+            {
+                _ = await e.Data.GetTextAsync();
+                finished++;
+            })));
+        ui.Settle();
+        TestWindow window = ui.Platform.Windows[^1];
+        TestDragData StartDrop()
+        {
+            var data = new TestDragData().With(DataFormat.Text, "text");
+            data.Gate = new TaskCompletionSource();
+            window.DragEnter(data, 10, 10);
+            window.DropAt(10, 10);
+            return data;
+        }
+
+        TestDragData first = StartDrop();
+        TestDragData second = StartDrop();
+        target.Close();
+        Assert.IsFalse(first.IsDisposed);
+        first.Gate!.SetResult();
+        ui.Pump();
+        Assert.AreEqual(1, finished);
+        Assert.IsTrue(first.IsDisposed);
+        Assert.IsFalse(second.IsDisposed);
+        ui.Window.Close();
+        Assert.IsTrue(second.IsDisposed);
     }
 
     [TestMethod]

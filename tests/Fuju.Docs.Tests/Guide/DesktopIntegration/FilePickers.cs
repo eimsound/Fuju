@@ -111,7 +111,7 @@ public sealed partial class FileMenu : Component
 }
 // endsnippet: menu
 
-// snippet: popup-pitfall
+// snippet: popup-picker
 public sealed partial class RecentFiles : Component
 {
     [State] public partial bool Open { get; set; }
@@ -125,12 +125,12 @@ public sealed partial class RecentFiles : Component
                 Button("Browse…", async () =>
                 {
                     FileItem? file = await FilePicker.PickFile();
-                    Opened = file?.Name ?? "Cancelled"; // Never runs once the popup has gone.
+                    Opened = file?.Name ?? "Cancelled"; // The popup may have closed while we waited.
                 }),
                 new PopupOptions { Dismissed = () => Open = false })
         );
 }
-// endsnippet: popup-pitfall
+// endsnippet: popup-picker
 
 public sealed partial class SyncOpener : Component
 {

@@ -140,15 +140,21 @@ public sealed class FilePickerTests
     }
 
     [TestMethod]
-    public void DisposingTheScopeThatAskedClosesThePickerAndNothingAfterTheAwaitRuns()
+    public void DisposingTheAskingScopeCancelsThePickerAndRunsCleanup()
     {
         var shown = new Signal<bool>(true);
         StackLayout button = null!;
         int after = 0;
         using var ui = Harness.Open(() => Column(Show(() => shown.Value, () => button = Stack().Width(50).Height(50).Clickable(async () =>
         {
-            _ = await FilePicker.PickFile();
-            after++;
+            try
+            {
+                _ = await FilePicker.PickFile();
+            }
+            finally
+            {
+                after++;
+            }
         }))));
 
         ui.Window.Click(button);
@@ -160,7 +166,7 @@ public sealed class FilePickerTests
         Assert.IsFalse(picker.IsOpen);
         Assert.IsTrue(picker.Task.IsCanceled);
         ui.Pump();
-        Assert.AreEqual(0, after);
+        Assert.AreEqual(1, after);
     }
 
     [TestMethod]

@@ -7,7 +7,7 @@ namespace Fuju.Tests.Desktop;
 /// <summary>
 /// A file dialog asked for from a light-dismissed popup outlives the popup: the dialog taking the focus dismisses the
 /// popup, and the dialog stays until the user answers or the window closes. Menu actions run in the scope of the code
-/// that attached the menu, so "Open…" in a menu gets its answer; code still in a popup that has gone does not resume.
+/// that attached the menu. A handler in the popup itself can also receive the result in the original window.
 /// </summary>
 [TestClass]
 public sealed partial class PopupDialogTests
@@ -65,14 +65,14 @@ public sealed partial class PopupDialogTests
     {
         var open = new Signal<bool>(false);
         Node item = null!;
-        bool resumed = false;
+        AppWindow? resumedIn = null;
         Task<FileItem?>? task = null;
         using var ui = Harness.Open(() => Column(ShowPopup(() => open.Value,
             () => item = Column().Width(80).Height(30).Clickable(async () =>
             {
                 task = FilePicker.PickFile();
                 await task;
-                resumed = true;
+                resumedIn = AppWindow.Current;
             }),
             new PopupOptions { Dismissed = () => open.Value = false })));
         open.Value = true;
@@ -89,8 +89,8 @@ public sealed partial class PopupDialogTests
 
         dialog.Choose("/tmp/c.png");
         ui.Pump();
-        Assert.IsFalse(resumed, "nothing after the await runs in the popup's disposed scope");
-        Assert.IsTrue(task!.IsCompletedSuccessfully, "but the dialog's task completes, for code that outlives the popup");
+        Assert.AreSame(ui.Host.AppWindow, resumedIn);
+        Assert.IsTrue(task!.IsCompletedSuccessfully);
         Assert.AreEqual("/tmp/c.png", task.Result!.LocalPath);
     }
 }

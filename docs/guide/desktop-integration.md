@@ -174,9 +174,9 @@ token (`Remember()` is `null`).
 A picker needs a window to belong to. Fuju takes it from the code that asks: a picker asked for from a component's
 code belongs to that component's window, and to its scope.
 
-- When the component goes away or its window closes while the picker is up, the picker closes, the task is
-  cancelled, and nothing after the `await` runs, as for any asynchronous work of a scope that has gone. A
-  `CancellationToken` passed to the call closes the picker too.
+- When the component goes away or its window closes while the picker is up, the picker closes and
+  `await` throws `OperationCanceledException`. A `CancellationToken` passed to the call can also close it.
+  Cleanup in `finally` runs in both cases. When the user cancels, the result is `null` or an empty array.
 - A picker asked for from a secondary window belongs to that window; one asked for from a popup belongs to the
   window that opened the popup.
 - Code outside every window's code (where `AppWindow.Current` throws) sets the options' `Owner` to an `AppWindow`.
@@ -226,11 +226,10 @@ public sealed partial class FileMenu : Component
 ```
 <!-- endsnippet -->
 
-Code inside any other popup that goes away by itself (a light-dismissed popup, which the picker taking the focus
-dismisses) is different. The picker stays up and belongs to the window, but the code that awaits it was part of the
-popup's content, which has gone, so it does not resume:
+Opening a picker can take focus away from a popup and dismiss it. For a popup with light dismissal,
+the picker belongs to the window. The handler can use the selected file after the popup has closed.
 
-<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/FilePickers.cs#popup-pitfall -->
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/FilePickers.cs#popup-picker -->
 ```csharp
 public sealed partial class RecentFiles : Component
 {
@@ -245,7 +244,7 @@ public sealed partial class RecentFiles : Component
                 Button("Browse…", async () =>
                 {
                     FileItem? file = await FilePicker.PickFile();
-                    Opened = file?.Name ?? "Cancelled"; // Never runs once the popup has gone.
+                    Opened = file?.Name ?? "Cancelled"; // The popup may have closed while we waited.
                 }),
                 new PopupOptions { Dismissed = () => Open = false })
         );
@@ -253,9 +252,7 @@ public sealed partial class RecentFiles : Component
 ```
 <!-- endsnippet -->
 
-Put such a command in a menu, or start it from a method of the component outside the popup (as `OpenAsync` above),
-so that the code that receives the result outlives the popup. A picker asked for from a popup that is not
-light-dismissed closes with that popup, as for any other component.
+A picker opened from a popup without light dismissal closes with that popup, as for any other component.
 
 ### What pickers cost
 

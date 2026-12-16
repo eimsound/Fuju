@@ -22,8 +22,8 @@ namespace Fuju;
 /// code's window, and to its scope. Code in a secondary window gets a picker on that window; code in a popup gets one
 /// on the window that opened the popup. The <c>await</c> resumes on the UI thread. When the user cancels, the result is
 /// <see langword="null"/> (or empty). When the scope is disposed while the picker is up (the component went away, the
-/// window closed), the picker closes and the task is cancelled; as with all work of a disposed scope, nothing after
-/// the <c>await</c> runs. Passing <c>cancellationToken</c> closes it as well.
+/// window closed), the picker closes and awaiting it throws <see cref="OperationCanceledException"/>.
+/// Cancelling <c>cancellationToken</c> closes it as well.
 /// </para>
 /// <para>
 /// <b>Menus and other popups.</b> A menu item's action runs in the scope of the code that attached the menu (the
@@ -31,8 +31,7 @@ namespace Fuju;
 /// in a window's component shows a picker that outlives the menu, and <c>OpenAsync</c> resumes in that component when
 /// the user answers. Code in any other popup that goes away by itself (light dismissal, which the picker taking the
 /// focus causes) gets a picker whose lifetime is its window's: it stays when the popup goes, and closes with the
-/// window. The awaiting code itself belonged to the popup and does not resume once the popup has gone; the task
-/// still completes, so give the result to code that outlives the popup, or put the command in a menu. A picker asked
+/// window. The awaiting handler can use the result even after the popup has gone. A picker asked
 /// for from a popup that is not light-dismissed closes with that popup's scope, as for any other component.
 /// </para>
 /// <para>
@@ -142,14 +141,16 @@ public static class FilePicker
 
     /// <summary>
     /// Finds the owner window and its picker, decides whose lifetime the picker has, links the caller's token in, and
-    /// runs <paramref name="show"/>. Its continuations run in the window's scope when the asking scope may go first (a
-    /// light-dismissed popup's), so the returned task completes even then.
+    /// runs <paramref name="show"/>.
     /// </summary>
     private static Task<T> Run<T>(FilePickerRequest request, AppWindow? owner, CancellationToken cancellationToken,
         Func<IPlatformFilePicker, CancellationToken, Task<T>> show, T unsupported = default!)
     {
         Scope? scope = Scope.CurrentScope;
-        WindowHost host = TopLevel(owner?.OpenHost ?? WindowHost.Ambient ??
+        WindowHost? window = owner?.OpenHost ?? WindowHost.Ambient;
+        if (window is null && scope is { IsDisposed: true })
+            return Task.FromResult(unsupported);
+        WindowHost host = TopLevel(window ??
             throw new InvalidOperationException("A file picker needs a window: call it from a window's code (a Build, a binding, an event handler), or set the options' Owner."));
         if (host.IsClosed)
             return Task.FromCanceled<T>(new CancellationToken(canceled: true));
@@ -160,43 +161,11 @@ public static class FilePicker
 
         // The picker closes with the scope that asked, or with the window if the code runs outside any scope or in a
         // popup that goes away by itself (the picker taking the focus would dismiss it).
-        Scope? resumeIn = null;
-        CancellationToken scopeToken;
-        if (scope?.Host is { } scopeHost && TopLevel(scopeHost) == host)
-        {
-            if (InLightDismissedPopup(scopeHost))
-            {
-                resumeIn = host.RootScope;
-                scopeToken = host.RootScope.CancellationToken;
-            }
-            else
-            {
-                scopeToken = scope.CancellationToken;
-            }
-        }
-        else
-        {
-            scopeToken = host.RootScope.CancellationToken;
-            if (scope?.Host is { } other && InLightDismissedPopup(other))
-                resumeIn = host.RootScope; // An explicit owner, asked for from a popup that may go first.
-        }
-
-        if (resumeIn is null)
-            return Start(picker, show, scopeToken, cancellationToken);
-        Scope.Activation activation = resumeIn.Enter();
-        try
-        {
-            return Start(picker, show, scopeToken, cancellationToken);
-        }
-        finally
-        {
-            Scope.Exit(activation);
-        }
+        CancellationToken scopeToken = scope?.Host is { } scopeHost && TopLevel(scopeHost) == host && !InLightDismissedPopup(scopeHost)
+            ? scope.CancellationToken
+            : host.RootScope.CancellationToken;
+        return cancellationToken.CanBeCanceled ? Linked(picker, show, scopeToken, cancellationToken) : show(picker, scopeToken);
     }
-
-    private static Task<T> Start<T>(IPlatformFilePicker picker, Func<IPlatformFilePicker, CancellationToken, Task<T>> show,
-        CancellationToken scopeToken, CancellationToken cancellationToken) =>
-        cancellationToken.CanBeCanceled ? Linked(picker, show, scopeToken, cancellationToken) : show(picker, scopeToken);
 
     private static async Task<T> Linked<T>(IPlatformFilePicker picker, Func<IPlatformFilePicker, CancellationToken, Task<T>> show,
         CancellationToken scopeToken, CancellationToken cancellationToken)

@@ -43,6 +43,8 @@ public static class Toast
     public const int MaxShown = 4;
 
     /// <summary>Shows a toast in the window whose code is running (a click handler's).</summary>
+    /// <remarks>After an <c>await</c>, the toast goes to the original window if it is still open.
+    /// If that window has closed, nothing is shown.</remarks>
     /// <param name="message">The message.</param>
     /// <param name="severity">Its severity.</param>
     /// <param name="durationMilliseconds">How long it stays once shown.</param>
@@ -51,8 +53,13 @@ public static class Toast
     public static void Show(string message, InfoBarSeverity severity = InfoBarSeverity.Informational, int durationMilliseconds = DefaultDurationMilliseconds,
         bool closable = false)
     {
-        WindowHost host = WindowHost.Current ??
+        if (WindowHost.Current is not { } host)
+        {
+            if (Scope.CurrentScope is { IsDisposed: true })
+                return;
             throw new InvalidOperationException("A toast is shown from code that runs in a window, such as a click handler; use Show(node, ...) elsewhere.");
+        }
+
         Show(host, message, severity, durationMilliseconds, closable);
     }
 
@@ -275,6 +282,7 @@ internal sealed partial class ToastStack : Layout, IAnimator
         {
             Item item = _shown[i];
             item.UnwatchAll();
+            item.Scope?.Dispose();
             item.Hovered = false;
             item.FocusWithin = false;
             item.TimerPaused = false;
@@ -301,11 +309,11 @@ internal sealed partial class ToastStack : Layout, IAnimator
     private void Pump()
     {
         bool added = false;
-        while (_shown.Count < Toast.MaxShown && _waiting.TryDequeue(out Item? item))
+        while (_shown.Count < Toast.MaxShown && _waiting.TryDequeue(out Item? shown))
         {
-            Item shown = item;
-            ToastNode toast = new ToastNode(item.Severity, item.Message, item.Closable ? () => Dismiss(shown) : null)
-                .Opacity(() => shown.Opacity.Value);
+            // The toast can outlive the caller or be requested after the caller has unmounted.
+            shown.Scope = new Scope(_host.RootScope);
+            ToastNode toast = shown.Scope.Run(shown.Build);
             toast.StackItem = shown;
             var probe = new HoverProbe(shown);
             toast.AttachFragment(probe);
@@ -499,6 +507,7 @@ internal sealed partial class ToastStack : Layout, IAnimator
                     _shown.RemoveAt(i);
                     item.UnwatchAll();
                     RemoveChildAt(IndexOfChild(item.Node!));
+                    item.Scope!.Dispose();
                     removed = true;
                     continue;
                 }
@@ -601,6 +610,12 @@ internal sealed partial class ToastStack : Layout, IAnimator
         public bool Closable { get; } = closable;
 
         public Signal<float> Opacity { get; } = new(0);
+
+        public Scope? Scope { get; set; }
+
+        public ToastNode Build() =>
+            new ToastNode(Severity, Message, Closable ? () => Stack.Dismiss(this) : null)
+                .Opacity(() => Opacity.Value);
 
         public Node? Node { get; set; }
 
