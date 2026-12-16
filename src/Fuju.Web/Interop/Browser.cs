@@ -55,6 +55,10 @@ internal static unsafe class Browser
     public static extern void fuju_web_window_create(int id, char* canvasId, int canvasIdLength, char* title, int titleLength,
         double width, double height, int flags, double* metrics);
 
+    /// <summary>Registers a window or popup for file drops.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_enable_drop(int id);
+
     /// <summary>Replaces a window's canvas with a new element.</summary>
     [DllImport(Libraries.Browser)]
     public static extern void fuju_web_window_replace_canvas(int id, char* canvasId, int canvasIdLength);
@@ -357,6 +361,8 @@ internal static unsafe class Browser
 
         /// <summary>A permission's state from the Permissions API: (number, state), the state 0 prompt, 1 granted, 2 denied, 3 the browser cannot query the name.</summary>
         public const int Permission = 21;
-        public const int Count = 22;
+        /// <summary>A file drag (id, phase, x, y, allowed, modifiers, file list length). Returns the chosen effect.</summary>
+        public const int Drop = 22;
+        public const int Count = 23;
     }
 }

@@ -129,7 +129,7 @@ internal sealed class DragDropBehavior : NodeBehavior, IPointerTracker
     /// <summary>Tells the platform the formats this target accepts, for systems that deliver drags by registered type.</summary>
     public void RegisterFormats()
     {
-        if (Accepts.Length > 0 && _host is { IsClosed: false } host && host.WindowIfCreated is IPlatformDragDrop platform)
+        if (Accepts.Length > 0 && _host is { IsClosed: false } host && host.WindowIfCreated is IPlatformDropTarget platform)
             platform.AddDropFormats(Accepts);
     }
 
@@ -337,7 +337,7 @@ internal sealed class DropRouter : WindowExtension, IDropEvents
     {
         if (Find(host) is { } existing)
             return existing;
-        if (host.IsClosed || host.WindowIfCreated is not IPlatformDragDrop platform)
+        if (host.IsClosed || host.WindowIfCreated is not IPlatformDropTarget platform)
             return null;
         var router = new DropRouter(host);
         host.SetExtension(s_slot, router);

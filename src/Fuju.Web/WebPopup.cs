@@ -64,6 +64,8 @@ internal sealed unsafe class WebPopup : IPlatformPopup, IWebSurface, IWebPopupOw
 
     public int Id { get; }
 
+    public WebDropTarget? DropTarget { get; set; }
+
     public int RootWindowId => _owner.RootWindowId;
 
     public int ZIndex { get; }

@@ -1,4 +1,5 @@
 using Fuju.Platform;
+using Fuju.Web.Interop;
 
 namespace Fuju.Web;
 
@@ -6,8 +7,16 @@ namespace Fuju.Web;
 /// A web platform canvas surface (a <see cref="WebWindow"/> or a <see cref="WebPopup"/>) that receives frame,
 /// geometry, pointer, wheel, context and dismissal notifications from the page.
 /// </summary>
-internal interface IWebSurface
+internal interface IWebSurface : IPlatformDropTarget
 {
+    WebDropTarget? DropTarget { get; set; }
+
+    void IPlatformDropTarget.EnableDrop(IDropEvents events)
+    {
+        DropTarget = new WebDropTarget(events);
+        Browser.fuju_web_enable_drop(Id);
+    }
+
     /// <summary>The page's numeric identifier for this surface.</summary>
     int Id { get; }
 

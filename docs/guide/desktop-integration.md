@@ -350,8 +350,10 @@ on iOS and Android. There a drag starts as the system's own do: a long press of 
 does a press of a pointer or mouse that moves; a finger that moves at once scrolls. Text and URLs leave the application;
 custom formats and, on Android, files stay within it. On a touch screen on Windows and Linux, a finger on a drag source
 inside a scrolling container scrolls it, unless it was first held still for the long-press time, which lifts the source
-as in WinUI's lists; a finger held still half a second longer asks for the context menu instead. In a browser there is no drag and drop: `DropTarget` and
-`DragSource` do nothing there.
+as in WinUI's lists; a finger held still half a second longer asks for the context menu instead. In a browser a `DropTarget` that accepts
+`DataFormat.Files` with `DragEffects.Copy` receives files dragged onto the page. Read them with
+`GetFilesAsync()` in the drop handler and `FileItem.OpenReadAsync()`, as for files chosen in the browser's
+picker. A browser does not disclose their paths. `DragSource` does nothing there.
 
 ### Dropping onto the application
 

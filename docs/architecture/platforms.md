@@ -415,7 +415,7 @@ uses only when an application asks, so an application without them keeps none of
   resolve the pickers. The web: the File System Access API's pickers where the browser has them, else an
   `<input type="file">` and a download (`WebWindow.FilePicker.cs`, under "Constraints" below). The only API is asynchronous: an application without other async code pays for the first `Task` (see the
   constructs table in the architecture document).
-- **Drag and drop** (`IPlatformDragDrop`, `IDropEvents`, `IPlatformDragData`, `IPlatformDragSource`,
+- **Drag and drop** (`IPlatformDropTarget`, `IPlatformDragDrop`, `IDropEvents`, `IPlatformDragData`, `IPlatformDragSource`,
   `src/Fuju/Platform/DragDrop.cs`). Nothing happens before the first call: the platform registers the window with the
   system in `EnableDrop` and initialises what it needs (OLE on Windows) on first use. The core answers enter, over and
   drop synchronously with one `DragEffects`, because every system asks synchronously. Formats are visible while the
@@ -431,8 +431,8 @@ uses only when an application asks, so an application without them keeps none of
   calls back when the system recognises it during a press (UIKit's drag interaction; on Android a long press of a
   finger, or a mouse press past the touch slop), and the core starts the pressed source's drag; no move past the
   threshold starts one there. iOS uses `UIDropInteraction` and `UIDragInteraction`; Android an `OnDragListener` on the
-  view and `startDragAndDrop`, with `requestDragAndDropPermissions` for dropped `content://` URIs. The web does not
-  implement it. Effects: Windows applies the shell's modifier rule, macOS has the system mask them, Wayland has no link
+  view and `startDragAndDrop`, with `requestDragAndDropPermissions` for dropped `content://` URIs. The web receives
+  files through `IPlatformDropTarget`. Effects: Windows applies the shell's modifier rule, macOS has the system mask them, Wayland has no link
   and does not know the modifiers of another client's drag. Tests: `DragDropTests` (macOS, Windows),
   `WaylandDragDropTests`, `X11DragDropTests`, `DragDropApplicationTests` (Linux), `DragSourceTests`, `DropTargetTests`
   (core).
@@ -575,7 +575,7 @@ Members with default implementations let a platform be brought up without them. 
 | `HasWindowButtons` | true | macOS, Windows, Linux, the web |
 | `IPlatformScrollBarWatch` (optional interface) | not implemented | Linux (it needs none), iOS, Android, the web |
 | `IPlatformFilePicker` (optional interface) | not implemented | none |
-| `IPlatformDragDrop` (optional interface) | not implemented | the web |
+| `IPlatformDragDrop` (optional interface) | only `IPlatformDropTarget` for files | the web |
 | `IPlatformStorageAccess` (optional interface) | not implemented: only `file:` tokens are restored | Windows, Linux |
 | `IPlatformSettingsStore` (optional interface) | not implemented: settings are kept for the run only | none |
 | `IPlatformNotifications` (optional interface) | not implemented: `SystemNotification.IsSupported` is false | the web |
@@ -691,7 +691,8 @@ assumptions the web and the mobile systems cannot meet:
   `Fuju.Android`, which the Android build merges into the application's manifest.
 - **Drag and drop.** A browser decides when a drag starts and wants every format in `dragstart`, so the source
   contract lets a platform call `IPlatformDragSource.Provide` for every format when the drag starts, and drop data is
-  read only after the drop (see "File pickers and drag and drop"). `Fuju.Web` does not implement `IPlatformDragDrop`.
+  read only after the drop (see "File pickers and drag and drop"). `Fuju.Web` receives files as a copy.
+  It reports the Files type while hovering and passes the dropped File objects to the same reader as the file picker.
 - **Clipboard** is asynchronous and called from input handlers for the same reasons (see "Input"). `Fuju.Web` writes
   a content's `text/html` beside the text as one `ClipboardItem` (over plain HTTP, through the copy event); browsers
   refuse most other types, so the other formats are not written. A format is read from the first

@@ -8,6 +8,7 @@ using Fuju.Theming;
 using Fuju.Typography;
 using Fuju.Web.Graphics.WebGpu;
 using Fuju.Web.Imaging;
+using Fuju.Web.Input;
 using Fuju.Web.Interop;
 
 namespace Fuju.Web;
@@ -752,6 +753,7 @@ public sealed partial class WebPlatform : IPlatform, IPlatformUriLauncher, IPlat
         callbacks[Browser.Callbacks.Lifecycle] = (delegate* unmanaged<int, int, void>)&OnLifecycle;
         callbacks[Browser.Callbacks.Pinch] = (delegate* unmanaged<int, int, double, double, double, double, double, void>)&OnPinch;
         callbacks[Browser.Callbacks.Permission] = (delegate* unmanaged<int, int, void>)&OnPermission;
+        callbacks[Browser.Callbacks.Drop] = (delegate* unmanaged<int, int, double, double, int, int, int, int>)&OnDrop;
         _page = Browser.fuju_web_init(callbacks, Browser.Callbacks.Count, _scratch, _scratchChars);
         _pageHidden = (_page & Browser.PageFlags.Hidden) != 0;
         _clipboard = new WebClipboard(this);
@@ -1087,6 +1089,25 @@ public sealed partial class WebPlatform : IPlatform, IPlatformUriLauncher, IPlat
         {
             ReportCallbackError(e);
         }
+    }
+
+    [UnmanagedCallersOnly]
+    private static int OnDrop(int id, int phase, double x, double y, int allowed, int modifiers, int length)
+    {
+        try
+        {
+            if (Surface(id) is { IsClosed: false, DropTarget: { } target } && s_current is { } platform)
+            {
+                StorageItem[]? files = length > 0 ? platform._files.Items(new string(platform.Scratch(0, length))) : null;
+                return (int)target.Deliver(phase, new Point((float)x, (float)y), (DragEffects)allowed, KeyMap.Modifiers(modifiers), files);
+            }
+        }
+        catch (Exception e)
+        {
+            ReportCallbackError(e);
+        }
+
+        return 0;
     }
 
     [UnmanagedCallersOnly]

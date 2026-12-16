@@ -62,7 +62,7 @@ addToLibrary({
     // Callback slots; the order matches Browser.Callbacks in C#.
     FRAME: 0, RESIZE: 1, POINTER: 2, WHEEL: 3, KEY: 4, TEXT: 5, FOCUS: 6, CLIPBOARD: 7, POSTED: 8,
     CONTEXT: 9, SCRATCH: 10, APPEARANCE: 11, FETCH: 12, IMAGE: 13, CLOSE_REQUESTED: 14,
-    SAFE_AREA: 15, ACCESSIBILITY: 16, STATE: 17, FILE: 18, LIFECYCLE: 19, PINCH: 20, PERMISSION: 21,
+    SAFE_AREA: 15, ACCESSIBILITY: 16, STATE: 17, FILE: 18, LIFECYCLE: 19, PINCH: 20, PERMISSION: 21, DROP: 22,
 
     call(slot, ...args) {
       return FujuWeb.callbacks[slot](...args);
@@ -1263,10 +1263,13 @@ addToLibrary({
 
     // Items for C#, one per value, separated by NUL: a kind ('f' a file handle, 'd' a folder handle, 'b' a File
     // without a handle), the number C# holds it by, '/', and the name (which has no '/').
+    fileEntries(values) {
+      return values.map((v) => (v.kind === 'directory' ? 'd' : v.kind === 'file' ? 'f' : 'b') +
+        FujuWeb.keepFile(v) + '/' + v.name.replace(/\0/g, '')).join('\0');
+    },
+
     fileItems(request, values) {
-      FujuWeb.fileResult(request, 0, () => ({
-        text: values.map((v) => (v.kind === 'directory' ? 'd' : v.kind === 'file' ? 'f' : 'b') + FujuWeb.keepFile(v) + '/' + v.name).join('\0'),
-      }));
+      FujuWeb.fileResult(request, 0, () => ({ text: FujuWeb.fileEntries(values) }));
     },
 
     // Runs an asynchronous step for a request and answers with its error if it fails.
@@ -2089,6 +2092,50 @@ addToLibrary({
 
   // What the page offers for files: 1 showOpenFilePicker, 2 showSaveFilePicker, 4 showDirectoryPicker (the File
   // System Access API, in secure contexts of the browsers that have it).
+  // Listen on the surface so replacing its canvas keeps the target. A child gets dragenter before the
+  // previous child gets dragleave. Count the pair as one drag across the canvas and its input elements.
+  fuju_web_enable_drop__deps: ['$FujuWeb'],
+  fuju_web_enable_drop: (id) => {
+    const w = FujuWeb.windows.get(id) || FujuWeb.popups.get(id);
+    if (!w || w.closed) return;
+    let depth = 0;
+    const send = (e, phase) => {
+      const transfer = e.dataTransfer;
+      const [x, y] = FujuWeb.position(w, e);
+      const modifiers = FujuWeb.modifiers(e);
+      const copy = transfer && /^(all|uninitialized|copy|copyLink|copyMove)$/.test(transfer.effectAllowed);
+      // Only drop can access the files, and it must take them before the event returns.
+      const files = phase === 3 && copy ? Array.from(transfer.files) : [];
+      const effect = FujuWeb.deliver(() => {
+        if (w.closed) return 0;
+        const first = FujuWeb.nextFile;
+        const text = files.length ? FujuWeb.fileEntries(files) : '';
+        if (text && !FujuWeb.writeStrings(text)) {
+          for (let n = first; n < FujuWeb.nextFile; n++) FujuWeb.files.delete(n);
+          return FujuWeb.call(FujuWeb.DROP, id, 2, x, y, 0, modifiers, 0);
+        }
+        return FujuWeb.call(FujuWeb.DROP, id, phase, x, y, copy ? 1 : 0, modifiers, text.length);
+      });
+      if (transfer && phase !== 2) transfer.dropEffect = effect === 1 ? 'copy' : 'none';
+    };
+    const handle = (e) => {
+      if (e.type === 'dragleave') {
+        if (depth && --depth === 0) send(e, 2);
+        return;
+      }
+      if (!e.dataTransfer || !e.dataTransfer.types.includes('Files')) return;
+      e.preventDefault(); // A refused drop must not navigate away from the application.
+      if (e.type === 'dragenter') {
+        if (++depth === 1) send(e, 0);
+      } else {
+        if (!depth) { depth = 1; send(e, 0); }
+        if (e.type === 'drop') { depth = 0; send(e, 3); }
+        else send(e, 1);
+      }
+    };
+    for (const type of ['dragenter', 'dragover', 'dragleave', 'drop']) w.element.addEventListener(type, handle);
+  },
+
   fuju_web_file_features__deps: ['$FujuWeb'],
   fuju_web_file_features: () =>
     (typeof globalThis.showOpenFilePicker === 'function' ? 1 : 0) |

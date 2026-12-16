@@ -290,6 +290,8 @@ PY
     run dotnet new fuju-web -n Probe
     cat > "$work/Probe/Probe/Counter.cs" <<'CS'
 using Fuju;
+using Fuju.Input;
+using Fuju.Platform;
 using static Fuju.UI;
 using static Fuju.Fluent.FluentUI;
 
@@ -314,7 +316,16 @@ public sealed partial class Counter : Component
             Text("Probe").Heading(1),
             Image(Fuju.Imaging.SvgSource.FromText("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"120\" height=\"24\"><text x=\"0\" y=\"18\" font-size=\"16\" font-family=\"sans-serif\">SVG text</text></svg>")).Width(120).Height(24),
             TextField(() => Name ?? "", v => Name = v).AccessibleName("Name").TestId("field"),
-            Text(() => "Echo " + Name).TestId("echo"),
+            Text(() => "Echo " + Name).TestId("echo")
+                .DropTarget(DragEffects.Copy, DataFormat.Files)
+                .OnDrop(async e =>
+                {
+                    if (await e.Data.GetFilesAsync() is [FileItem file])
+                    {
+                        using var reader = new System.IO.StreamReader(await file.OpenReadAsync());
+                        Name = file.Name + " " + await reader.ReadToEndAsync();
+                    }
+                }),
             ToggleButton("Bold", () => Bold, v => Bold = v).TestId("toggle"),
             CheckBox("Agree", () => Agree, v => Agree = v).TestId("agree"),
             ListView(() => s_fruits, f => f, f => Text(f)).Selects(SelectionMode.Single).AccessibleName("Fruits")
@@ -507,6 +518,23 @@ with socketserver.TCPServer(("127.0.0.1", 0), handler) as httpd:
             wait(lambda: page.evaluate(controls), "the open date picker to name its popup, outside it, with aria-controls")
             page.keyboard.press("Escape")
             wait(lambda: page.evaluate("() => !document.querySelector('.fuju-a11y [data-testid=date]').hasAttribute('aria-controls')"), "aria-controls to go with the popup")
+
+            # File objects go through the same browser reader as picked files, after the drag has ended.
+            effect = page.evaluate("""() => {
+                const canvas = document.querySelector('canvas');
+                const box = document.querySelector('.fuju-a11y [data-testid=echo]').getBoundingClientRect();
+                const transfer = new DataTransfer();
+                transfer.effectAllowed = 'copy';
+                transfer.items.add(new File(['hello'], '名.txt'));
+                for (const type of ['dragenter', 'dragover', 'drop']) {
+                    const event = new DragEvent(type, {bubbles: true, cancelable: true, dataTransfer: transfer,
+                        clientX: box.left + box.width / 2, clientY: box.top + box.height / 2});
+                    if (canvas.dispatchEvent(event)) throw new Error(type + ' was not handled');
+                }
+                return transfer.dropEffect;
+            }""")
+            assert effect == "copy", f"file drop effect: {effect}"
+            wait(lambda: echo() == "Echo 名.txt hello", "the dropped file's name and contents")
 
             # Unloading the page ends the application: what App.Ending's handlers write is there after a reload.
             mirror_text = lambda test_id: page.evaluate("() => { const e = document.querySelector('.fuju-a11y [data-testid=" + test_id + "]'); return e ? e.textContent : null; }")

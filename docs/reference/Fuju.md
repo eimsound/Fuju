@@ -4666,6 +4666,7 @@ None that is public or protected.
 
 - `(int Anchor, int Caret) Selection { get; }`: The selection: where it started and where the caret is, in UTF-16 code units.
 - `ScrollBar? VerticalBar { get; }`: The text area's vertical scroll bar; none for a single-line field.
+- `TextInputPurpose InputPurpose { get; set; }`: The keyboard and input method hint. A single-line text field accepts text, numbers, phone numbers, email, URLs and search queries. This does not validate or filter the text. A password box and a text area keep their respective purposes.
 - `Validation ValidationStatus { get; set; }`: The box's validation, shown below it; `Validation.None` for none.
 - `bool IsComposing { get; }`: Whether an input method is composing text in the field: keys then belong to the input method.
 - `bool IsMultiline { get; }`: Whether the field takes several lines.
@@ -4921,6 +4922,10 @@ The modifiers of text nodes and text fields.
 - `static TextEditorNode HelpText(this TextEditorNode node, Func<string> text)`: Shows a description below the field, as WinUI's `TextBox.Description`: body text in the design's description style (`TextFieldPresenter.Description`), wrapping. It is also the field's accessible description.
 - `static TextEditorNode HelpText(this TextEditorNode node, Signal<string> text)`: Shows a description below the field, as WinUI's `TextBox.Description`: body text in the design's description style (`TextFieldPresenter.Description`), wrapping. It is also the field's accessible description.
 - `static TextEditorNode HelpText(this TextEditorNode node, string text)`: Shows a description below the field, as WinUI's `TextBox.Description`: body text in the design's description style (`TextFieldPresenter.Description`), wrapping. It is also the field's accessible description.
+- `static TextEditorNode InputPurpose(this TextEditorNode node, Func<TextInputPurpose> purpose)`: Hints which keyboard to show for a single-line text field. See `TextEditorNode.InputPurpose`.
+- `static TextEditorNode InputPurpose(this TextEditorNode node, Func<bool> when, TextInputPurpose purpose, TextInputPurpose otherwise)`: Hints which keyboard to show for a single-line text field. See `TextEditorNode.InputPurpose`.
+- `static TextEditorNode InputPurpose(this TextEditorNode node, Signal<TextInputPurpose> purpose)`: Hints which keyboard to show for a single-line text field. See `TextEditorNode.InputPurpose`.
+- `static TextEditorNode InputPurpose(this TextEditorNode node, TextInputPurpose purpose)`: Hints which keyboard to show for a single-line text field. See `TextEditorNode.InputPurpose`.
 - `static TextEditorNode MaxLength(this TextEditorNode node, Func<int> length)`: Limits a field's text to this many UTF-16 code units; typing and pasting stop there, at whole characters.
 - `static TextEditorNode MaxLength(this TextEditorNode node, Signal<int> length)`: Limits a field's text to this many UTF-16 code units; typing and pasting stop there, at whole characters.
 - `static TextEditorNode MaxLength(this TextEditorNode node, int length)`: Limits a field's text to this many UTF-16 code units; typing and pasting stop there, at whole characters.

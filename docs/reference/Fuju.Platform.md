@@ -18,7 +18,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`FlatpakPermissionAttribute`](#flatpakpermissionattribute) | Says that the component needs a permission of Flatpak's sandbox on Linux: `finishArgument` as `flatpak-builder` takes it in a manifest's `finish-args` (`--device=all` for cameras, `--system-talk-name=org.freedesktop.login1`). Added to the Flatpak manifest Fuju's packaging writes. |
 | [`FrameRateCategory`](#frameratecategory) | What a window's content needs from the display (`IPlatformWindow.SetFrameRateHint`), from least to most: the choice of a rate the system makes on a display that adapts its refresh rate (ProMotion on iOS, Android's adaptive refresh rate), which picks the lowest rate that fits what moves. |
 | [`IClipboard`](#iclipboard) | The system clipboard, as a platform provides it through `IPlatform.Clipboard`. |
-| [`IDropEvents`](#idropevents) | A window's drop targets as the platform sees them: the core implements it and passes it to `IPlatformDragDrop.EnableDrop`. All calls arrive on the UI thread. |
+| [`IDropEvents`](#idropevents) | A window's drop targets as the platform sees them: the core implements it and passes it to `IPlatformDropTarget.EnableDrop`. All calls arrive on the UI thread. |
 | [`IEditMenuSource`](#ieditmenusource) | What a system edit menu shows and where its commands go (see `Platform.IPlatformEditMenu`). |
 | [`INativeTextFieldClient`](#inativetextfieldclient) | Callbacks raised by an `Platform.IPlatformNativeTextField` to synchronize user changes back to Fuju. |
 | [`INotificationEvents`](#inotificationevents) | What a notification reports to the core. Called on the UI thread. |
@@ -28,6 +28,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`IPlatformDragData`](#iplatformdragdata) | The data of a drag that is over a window, as the platform gives it to the core. One object per drag over a window: it lives from `IDropEvents.DragEnter` until the core disposes it, after the drag has left or the drop handler has finished. |
 | [`IPlatformDragDrop`](#iplatformdragdrop) | The system's drag and drop for one window. A platform window implements it alongside `Platform.IPlatformWindow`; the core finds it by a type test and uses nothing of it unless the application has a drop target or a drag source in that window. |
 | [`IPlatformDragSource`](#iplatformdragsource) | A drag this process started, as the platform sees it: the core implements it and passes it to `IPlatformDragDrop.BeginDrag`. All calls arrive on the UI thread. |
+| [`IPlatformDropTarget`](#iplatformdroptarget) | A window that can receive drops, including a surface that cannot start a system drag, such as a web page. The core registers it only when the first drop target mounts. |
 | [`IPlatformEditMenu`](#iplatformeditmenu) | Implemented by a platform window whose system shows the edit menu over text itself (iOS's `UIEditMenuInteraction`). A text's edit bar, the commands a finger gets on a selection, is then that menu instead of a drawn one: it looks and behaves as the system's own text views' does, and its Paste reads the clipboard without the system's permission prompt, which a drawn Paste cannot. The core finds it by a type test; a platform without it keeps the drawn bar. |
 | [`IPlatformFilePicker`](#iplatformfilepicker) | The system's file pickers, shown on behalf of one window. A platform window implements it alongside `Platform.IPlatformWindow`; `Fuju.FilePicker` finds it by a type test. |
 | [`IPlatformMenuBar`](#iplatformmenubar) | The system's menu bar, set for the whole application (`Fuju.SystemMenuBar`). A platform implements it alongside `Platform.IPlatform` where the system has one; the core finds it by a type test, so an application that never sets a menu bar keeps none of it. |
@@ -332,6 +333,10 @@ What a window's content needs from the display (`IPlatformWindow.SetFrameRateHin
 
 The system clipboard, as a platform provides it through `IPlatform.Clipboard`.
 
+**Properties**
+
+- `bool? HasText { get; }`: Whether the clipboard offers text for pasting, or `null` if finding out would need a read, a permission prompt or a wait for another application. An edit menu hides Paste only on a definite negative. This checks available formats where possible. A text format can still yield an empty string.
+
 **Methods**
 
 - `ValueTask<bool> HasFormatAsync(string mimeType, CancellationToken cancellationToken = default)`: Whether the clipboard holds a format (`IClipboard.GetFormatAsync`), without reading it where the system allows: to enable a "Paste with formatting" command, or to choose what to read. The default answers for `text/plain` by reading the text.
@@ -345,7 +350,7 @@ The system clipboard, as a platform provides it through `IPlatform.Clipboard`.
 
 `interface IDropEvents`
 
-A window's drop targets as the platform sees them: the core implements it and passes it to `IPlatformDragDrop.EnableDrop`. All calls arrive on the UI thread.
+A window's drop targets as the platform sees them: the core implements it and passes it to `IPlatformDropTarget.EnableDrop`. All calls arrive on the UI thread.
 
 **Methods**
 
@@ -477,7 +482,7 @@ The data of a drag that is over a window, as the platform gives it to the core. 
 
 ## IPlatformDragDrop
 
-`interface IPlatformDragDrop`
+`interface IPlatformDragDrop : IPlatformDropTarget`
 
 The system's drag and drop for one window. A platform window implements it alongside `Platform.IPlatformWindow`; the core finds it by a type test and uses nothing of it unless the application has a drop target or a drag source in that window.
 
@@ -488,9 +493,7 @@ The system's drag and drop for one window. A platform window implements it along
 **Methods**
 
 - `bool EnableDragGesture(Action<Point> start)`: Readies the system's own gesture for starting a drag, on a system that has one instead of a distance: iOS's drag interaction lifts what is under a long press of a finger, or under a press that moves with a pointer. The core calls it when the first drag source mounts in the window. A platform that readies one returns true and, when the system recognises the gesture during a primary press, calls `start` with the press's position: the core then starts the drag of the drag source pressed, calling `IPlatformDragDrop.BeginDrag` before `start` returns, or does nothing when no drag source is pressed. In such a window a press that moves past `IPlatformDragDrop.DragThreshold` starts no drag. The default returns false.
-- `void AddDropFormats(ReadOnlySpan<DataFormat> formats)`: Tells the platform which formats the window's drop targets accept, as targets mount: called after `IPlatformDragDrop.EnableDrop` with each target's accepted formats (only when it names any). A system that delivers a drag only to windows registered for one of its types (macOS's `registerForDraggedTypes:`) registers the custom ones; the platform always registers text, URLs, files and its own drags itself. The default does nothing.
 - `void BeginDrag(IPlatformDragSource source, in DragImage image)`: Starts a system drag from the primary press in progress.
-- `void EnableDrop(IDropEvents events)`: Makes the window a drop target; drags over it are reported to `events`. Called at most once per window.
 
 
 ## IPlatformDragSource
@@ -509,6 +512,18 @@ A drag this process started, as the platform sees it: the core implements it and
 - `bool IsExportable(DataFormat format)`: Whether a custom format can leave the process: the source has a serialiser for it.
 - `object? Provide(DataFormat format)`: The data of one format, for a target in another process.
 - `void Ended(DragEffects effect)`: The drag ended: dropped with `effect`, or cancelled (or refused by the target) with `DragEffects.None`. Called once; after it the platform drops its references to this object.
+
+
+## IPlatformDropTarget
+
+`interface IPlatformDropTarget`
+
+A window that can receive drops, including a surface that cannot start a system drag, such as a web page. The core registers it only when the first drop target mounts.
+
+**Methods**
+
+- `void AddDropFormats(ReadOnlySpan<DataFormat> formats)`: Tells the platform which formats the window's drop targets accept, as targets mount: called after `IPlatformDropTarget.EnableDrop` with each target's accepted formats (only when it names any). A system that delivers a drag only to windows registered for one of its types (macOS's `registerForDraggedTypes:`) registers the custom ones; the platform always registers text, URLs, files and its own drags itself. The default does nothing.
+- `void EnableDrop(IDropEvents events)`: Makes the window a drop target; drags over it are reported to `events`. Called at most once per window.
 
 
 ## IPlatformEditMenu

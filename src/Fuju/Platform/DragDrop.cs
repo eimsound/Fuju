@@ -140,7 +140,7 @@ public interface IPlatformDragData : IDisposable
 
 /// <summary>
 /// A window's drop targets as the platform sees them: the core implements it and passes it to
-/// <see cref="IPlatformDragDrop.EnableDrop"/>. All calls arrive on the UI thread.
+/// <see cref="IPlatformDropTarget.EnableDrop"/>. All calls arrive on the UI thread.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -255,6 +255,26 @@ public readonly struct DragImage
 }
 
 /// <summary>
+/// A window that can receive drops, including a surface that cannot start a system drag, such as a web page.
+/// The core registers it only when the first drop target mounts.
+/// </summary>
+public interface IPlatformDropTarget
+{
+    /// <summary>Makes the window a drop target; drags over it are reported to <paramref name="events"/>. Called at most once per window.</summary>
+    void EnableDrop(IDropEvents events);
+
+    /// <summary>
+    /// Tells the platform which formats the window's drop targets accept, as targets mount: called after
+    /// <see cref="EnableDrop"/> with each target's accepted formats (only when it names any). A system that delivers a
+    /// drag only to windows registered for one of its types (macOS's <c>registerForDraggedTypes:</c>) registers the
+    /// custom ones; the platform always registers text, URLs, files and its own drags itself. The default does nothing.
+    /// </summary>
+    void AddDropFormats(ReadOnlySpan<DataFormat> formats)
+    {
+    }
+}
+
+/// <summary>
 /// The system's drag and drop for one window. A platform window implements it alongside
 /// <see cref="IPlatformWindow"/>; the core finds it by a type test and uses nothing of it unless the application has a
 /// drop target or a drag source in that window.
@@ -262,7 +282,7 @@ public readonly struct DragImage
 /// <remarks>
 /// <para>
 /// <b>Nothing happens before the first call.</b> A platform registers the window with the system
-/// (<c>RegisterDragDrop</c>, <c>registerForDraggedTypes:</c>) in <see cref="EnableDrop"/>, and initialises whatever the
+/// (<c>RegisterDragDrop</c>, <c>registerForDraggedTypes:</c>) in <see cref="IPlatformDropTarget.EnableDrop"/>, and initialises whatever the
 /// system needs (OLE) on first use, so an application without drag and drop pays for none of it.
 /// </para>
 /// <para>
@@ -277,26 +297,13 @@ public readonly struct DragImage
 /// <see cref="IDropEvents"/> like any other, with <see cref="IPlatformDragData.LocalSource"/> set.
 /// </para>
 /// </remarks>
-public interface IPlatformDragDrop
+public interface IPlatformDragDrop : IPlatformDropTarget
 {
     /// <summary>
     /// How far, in logical pixels, a primary press must move before it becomes a drag: the system's setting where it
     /// has one (<c>SM_CXDRAG</c> on Windows), otherwise the platform's choice.
     /// </summary>
     float DragThreshold { get; }
-
-    /// <summary>Makes the window a drop target; drags over it are reported to <paramref name="events"/>. Called at most once per window.</summary>
-    void EnableDrop(IDropEvents events);
-
-    /// <summary>
-    /// Tells the platform which formats the window's drop targets accept, as targets mount: called after
-    /// <see cref="EnableDrop"/> with each target's accepted formats (only when it names any). A system that delivers a
-    /// drag only to windows registered for one of its types (macOS's <c>registerForDraggedTypes:</c>) registers the
-    /// custom ones; the platform always registers text, URLs, files and its own drags itself. The default does nothing.
-    /// </summary>
-    void AddDropFormats(ReadOnlySpan<DataFormat> formats)
-    {
-    }
 
     /// <summary>
     /// Readies the system's own gesture for starting a drag, on a system that has one instead of a distance: iOS's drag
