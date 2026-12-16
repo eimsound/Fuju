@@ -163,65 +163,6 @@ public sealed class AnalyzerTests
             """));
     }
 
-    // ---- FUJU0108 ----
-
-    [TestMethod]
-    public void CleanupThatEnclosesAnAwaitInAComponentIsReported()
-    {
-        Expect(new[] { "FUJU0108", "FUJU0108", "FUJU0108" }, Ids("""
-            using System;
-            using System.IO;
-            using System.Threading.Tasks;
-            using Fuju;
-            using static Fuju.UI;
-            public sealed partial class Saver : Component
-            {
-                [State] public partial bool Busy { get; set; }
-
-                protected override Node Build() => Button("Save", async () =>
-                {
-                    Busy = true;
-                    try { await Task.Delay(100); }
-                    finally { Busy = false; }
-                });
-
-                private async Task Copy(Stream from)
-                {
-                    using (var to = new MemoryStream())
-                        await from.CopyToAsync(to);
-                    using var other = new MemoryStream();
-                    await from.CopyToAsync(other);
-                }
-            }
-            """));
-    }
-
-    [TestMethod]
-    public void CleanupWithoutAnAwaitOrOutsideComponentsIsNotReported()
-    {
-        Expect([], Ids("""
-            using System;
-            using System.IO;
-            using System.Threading.Tasks;
-            using Fuju;
-            using static Fuju.UI;
-            public sealed partial class Saver : Component
-            {
-                protected override Node Build() => Button("Save", async ct =>
-                {
-                    try { Console.WriteLine(); } finally { Console.WriteLine(); }
-                    await Background.Run(async c => { try { await Task.Delay(1, c); } finally { Console.WriteLine(); } });
-                    try { Func<Task> later = async () => await Task.Delay(1); } finally { Console.WriteLine(); }
-                });
-            }
-
-            public sealed class Service
-            {
-                public async Task Run() { try { await Task.Delay(1); } finally { Console.WriteLine(); } }
-            }
-            """));
-    }
-
     [TestMethod]
     public void BuildWritingStateIsReported()
     {

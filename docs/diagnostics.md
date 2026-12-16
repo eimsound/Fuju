@@ -30,7 +30,6 @@ Fuju's source generators and analyzers (`src/Fuju.Generators`) report these diag
 | [FUJU0105](#fuju0105) | Warning | `Build()` writes tracked state |
 | [FUJU0106](#fuju0106) | Warning | `Dynamic` block is a simple condition |
 | [FUJU0107](#fuju0107) | Warning | Transition of a property that cannot animate |
-| [FUJU0108](#fuju0108) | Warning | Cleanup that encloses an await in a component |
 | [FUJU0200](#fuju0200) | Warning | Record struct in a framework assembly |
 | [FUJU0201](#fuju0201) | Warning | Range slicing an array in a framework assembly |
 | [FUJU0202](#fuju0202) | Warning | Native import that binds lazily in a framework assembly |
@@ -258,21 +257,6 @@ Remaining false positives, both rare: a constructor of the application's own tha
 ### FUJU0107
 
 A `.Transition(...)` names a property that no transition can animate: `BackgroundSizing` (which switches between two ways of drawing the background) or a text property (`FontFamily`, `FontSize`, `FontWeight`, `Italic`, `LineHeight`, `TextStyle`, `Text`, which changes layout). Such a property changes at once whatever the transition says, so naming it is a mistake that would otherwise pass silently. `StyleProperties.Paint`, "every paint property", is not reported for the background sizing it includes (`src/Fuju.Generators/Analyzers/TransitionAnalyzer.cs`; `ATransitionOfAPropertyThatCannotAnimateIsReported` in `AnalyzerTests.cs`).
-
-### FUJU0108
-
-A `finally` block, a `using` statement or a `using` declaration in a component (a type deriving from `Fuju.Component`) encloses an `await`: in a handler, in `Build`'s lambdas or in a method of the component. An `await` in a component resumes in the scope it started in, and not at all once that scope is disposed (the component unmounted, its `Show` branch went), so if the component goes while it waits the `finally` block or the disposal never runs. Register cleanup that must happen on the component's token, `Unmounted.Register(...)`, or on the handler's `CancellationToken`; it runs synchronously, on the UI thread, while the scope is disposed. Not reported: an `await` inside a lambda or local function nested in the block (it belongs to another method), and code inside a lambda passed to `Background.Run`, whose continuations run on the thread pool and are not dropped (`CleanupThatEnclosesAnAwaitInAComponentIsReported`, `CleanupWithoutAnAwaitOrOutsideComponentsIsNotReported`; `src/Fuju.Generators/Analyzers/CleanupAfterAwaitAnalyzer.cs`).
-
-```csharp
-Button("Save", async ct =>
-{
-    Busy = true;
-    try { await api.SaveAsync(ct); }
-    finally { Busy = false; }        // FUJU0108: does not run if the component unmounts during the save
-})
-```
-
-Where the cleanup only resets the component's own state, as here, the warning can be suppressed: the state goes with the component. Where it releases something outside (a connection, a file), register it on the token instead.
 
 ## Native AOT size (framework assemblies only)
 

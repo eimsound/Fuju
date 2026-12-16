@@ -142,11 +142,6 @@ internal static class Descriptors
         "Build() writes tracked state",
         "Build() writes state property '{0}'; Build() also runs again under Hot Reload, where this write would reset the state. Give it its starting value where it is declared ('[State] public partial int Count { get; set; } = 3;') or in the constructor.");
 
-    public static readonly DiagnosticDescriptor CleanupAfterAwait = Warning(
-        "FUJU0108", Correctness,
-        "Cleanup that encloses an await in a component",
-        "This {0} encloses an await in component '{1}'; if the component unmounts while it waits, the continuation is dropped and the {0} never runs. Register the cleanup on the component's token (Unmounted.Register(...)) or on the handler's CancellationToken.");
-
     public static readonly DiagnosticDescriptor DynamicIsShow = Warning(
         "FUJU0106", Correctness,
         "Dynamic block is a simple condition",

@@ -94,7 +94,7 @@ internal static class Harness
         [
             new StateAttributeAnalyzer(), new MainAttributeAnalyzer(), new ModifierAttributeAnalyzer(), new NodePropertyNameAnalyzer(),
             new StateAccessorAnalyzer(), new SnapshotAnalyzer(), new BuildAnalyzer(), new NativeAotConstructAnalyzer(), new SizeTrapAnalyzer(),
-            new ImplicitUsingClashAnalyzer(), new DesignValueAnalyzer(), new TransitionAnalyzer(), new CleanupAfterAwaitAnalyzer(),
+            new ImplicitUsingClashAnalyzer(), new DesignValueAnalyzer(), new TransitionAnalyzer(),
             new AllocationCounterAnalyzer(),
         ];
         var options = new AnalyzerOptions(additionalFiles.IsDefault ? [] : additionalFiles, new Options(properties ?? new Dictionary<string, string>()));

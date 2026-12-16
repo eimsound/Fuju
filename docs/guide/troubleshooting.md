@@ -72,10 +72,10 @@ generator adds the `() => …` and `Signal<T>` forms beside it.
 | [FUJU0021](../diagnostics.md#fuju0021) | "Class containing a [Modifier] method must be partial" | The generated forms go beside it | `public static partial class MyModifiers` |
 | [FUJU0022](../diagnostics.md#fuju0022) | "Modifier form already written by hand" (a warning) | You wrote a `Func<T>` or `Signal<T>` form yourself, so that one is not generated | Delete yours to use the generated one |
 
-### Tracking mistakes: FUJU0100 to FUJU0108
+### Tracking mistakes from FUJU0100 to FUJU0107
 
-These compile, run, and silently stop the interface from following your state (FUJU0107 and FUJU0108: from doing
-what the code says). Where an example is given, the wrong form is next to the right one.
+These warnings cover state that the interface stops following and transitions that cannot animate.
+Where an example is given, the wrong form is next to the right one.
 
 #### FUJU0100: a delegate-typed member shares a name with a modifier
 
@@ -269,14 +269,6 @@ suppress it.
 [FUJU0107](../diagnostics.md#fuju0107). A `.Transition(...)` names `StyleProperties.BackgroundSizing` or a text
 property (`FontFamily`, `FontSize`, `FontWeight`, `Italic`, `LineHeight`, `TextStyle`, `Text`). Such a property
 changes at once whatever the transition says. Remove it from the transition.
-
-#### FUJU0108: cleanup that encloses an `await` in a component
-
-[FUJU0108](../diagnostics.md#fuju0108). A `finally` block or a `using` in a component encloses an `await`. An
-`await` in a component does not resume once the component has unmounted, so if it goes while it waits, the
-`finally` block or the disposal never runs. Register cleanup that must happen on the component's
-`Unmounted` token (`Unmounted.Register(...)`) or on the handler's `CancellationToken`. Where the cleanup only resets
-the component's own state, suppress the warning: that state goes with the component.
 
 ## Errors at run time
 
