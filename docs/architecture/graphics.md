@@ -150,21 +150,7 @@ Atlas packing and caching are implemented once, in the core, on top of `IRendere
   moment of the call; they are false for a window that is not open. They are plain reads, not tracked: a component
   that chooses between a surface shared with the renderer and a copy through the CPU decides once, and is not told
   when the answer changes. It changes when the renderer moves to another device (a reset onto another adapter, or
-  onto another backend of wgpu) and when the window opens. Tracking them is planned ([the roadmap](../../ROADMAP.md),
-  "Drawing"), and needs this of every renderer:
-  1. *Answers that hold between resets.* The three members answer on the UI thread at any time after the renderer is
-     made, cost nothing to read, and do not change except as below.
-  2. *A change is a reset.* A renderer whose answers change, for whatever reason, reports
-     `IWindowEvents.OnRendererReset` through its platform, also where it could have kept its textures' contents; and
-     its members already give the new answers when the notice is delivered. The core then has one moment at which
-     the answers may differ: the frame that handles the reset, where it marks them changed before anything paints.
-  3. *What was made under the old answers fails in a defined way.* An external or video texture of a kind the new
-     device does not take keeps its `TextureId` and draws nothing, and `ReplaceExternalTexture`,
-     `UpdateVideoTexture` and the hardware-buffer update throw `NotSupportedException` for it, as creating one
-     would; nothing reads a surface the device cannot open. The component, told through the tracked answer, lets it
-     go and takes its other path.
-  4. *The same on every renderer*, the software and test renderers included (the test renderer with a way to change
-     its answers at a simulated reset, so that the core's side has a regression guard).
+  onto another backend of wgpu) and when the window opens.
 
 **The image pipeline** (`src/Fuju/Imaging/`; usage in [the guide](../guide/images-and-icons.md)):
 
