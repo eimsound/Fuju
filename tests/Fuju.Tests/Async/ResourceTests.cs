@@ -110,6 +110,25 @@ public sealed class ResourceTests
     }
 
     [TestMethod]
+    public void ALoadCompletedInsideScopeCancellationCannotPublishOrRestart()
+    {
+        using var ui = Harness.Open(() => Stack());
+        var scope = new Scope(ui.Host.RootScope);
+        var gate = new TaskCompletionSource<string>();
+        Resource<string> resource = scope.Run(() => Resource.Create(_ => gate.Task));
+        using var registration = scope.CancellationToken.Register(() => gate.SetResult("late"));
+        scope.Run(scope.Dispose);
+        ui.Pump();
+
+        Assert.IsTrue(resource.IsDisposed);
+        Assert.IsFalse(resource.HasValue);
+        Assert.IsFalse(resource.IsLoading);
+        var late = scope.Run(() => Resource.Create(_ => Task.FromResult("late")));
+        Assert.IsTrue(late.IsDisposed);
+        Assert.IsFalse(late.HasValue);
+    }
+
+    [TestMethod]
     public void ALoaderThatReadsStateBeforeItsFirstAwaitIsTracked()
     {
         using var ui = Harness.Open(() => Stack());

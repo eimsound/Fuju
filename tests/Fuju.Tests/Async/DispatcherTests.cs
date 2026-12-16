@@ -111,7 +111,7 @@ public sealed class DispatcherTests
     }
 
     [TestMethod]
-    public void WorkThatCompletesAfterShutdownIsDropped()
+    public void WorkThatCompletesAfterShutdownCannotEnterAnotherApplication()
     {
         var platform = new TestPlatform();
         var scoped = new TaskCompletionSource();
@@ -140,10 +140,12 @@ public sealed class DispatcherTests
         };
         App.Run(new TestApp(() => Stack()), platform);
 
+        using var next = Harness.Open(() => Stack());
         long dropped = UIDispatcher.Dropped;
         scoped.SetResult();
         unscoped.SetResult();
         platform.DrainPosted();
+        next.Pump();
         Assert.IsEmpty(log);
         Assert.AreEqual(dropped + 2, UIDispatcher.Dropped);
         Assert.IsFalse(a!.IsCompleted);

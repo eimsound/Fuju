@@ -89,9 +89,9 @@ public sealed class Resource<T> : Observable, IDisposable
         _debounce = debounce;
         _time = timeProvider ?? TimeProvider.System;
         _scope = Scope.Current;
+        _watcher = new Watcher(this);
         if (_scope is not null)
             _scopeRegistration = _scope.CancellationToken.UnsafeRegister(s_scopeDisposed, this);
-        _watcher = new Watcher(this);
         _watcher.Run();
     }
 
@@ -216,9 +216,9 @@ public sealed class Resource<T> : Observable, IDisposable
     /// <summary>One load: its token, its debounce timer and its task.</summary>
     private sealed class Load(Resource<T> resource)
     {
-        private readonly CancellationTokenSource _source = resource._scope is { } scope
-            ? CancellationTokenSource.CreateLinkedTokenSource(scope.CancellationToken)
-            : new CancellationTokenSource();
+        // Stop detaches this load before cancelling it. A cancellation callback can finish the
+        // task inline and must already see that its result is stale.
+        private readonly CancellationTokenSource _source = new();
 
         private ITimer? _timer;
 
@@ -238,7 +238,7 @@ public sealed class Resource<T> : Observable, IDisposable
         public void TimerElapsed()
         {
             if (UIDispatcher.Current is { } dispatcher)
-                dispatcher.Post(s_debounced, this, resource._scope);
+                dispatcher.Post(s_debounced, this, resource._scope, requireLiveScope: true);
         }
 
         public void Debounced()
@@ -261,11 +261,14 @@ public sealed class Resource<T> : Observable, IDisposable
 
         public void Completed()
         {
+            // A later registration on the scope token can complete this task inline, before Stop runs.
+            if (resource._scope is { IsDisposed: true })
+                resource.Stop();
             if (IsCurrent)
                 resource.Apply(this);
+            else
+                _ = Task!.Exception; // Observe a late failure without publishing it.
 
-            // A linked source stays registered with the scope's token until it is disposed. The token
-            // keeps working for code that still holds it.
             _source.Dispose();
         }
 

@@ -14,8 +14,8 @@ namespace Fuju;
 /// Asynchronous work belongs to a scope too. While a scope is current on the UI thread of a running
 /// application, its own synchronization context is installed, so an <c>await</c> in code that runs in
 /// the scope (a build, a binding, an effect, an event handler, a continuation) resumes on the UI thread
-/// in the same scope, and does not resume at all once the scope has been disposed. Disposing a scope
-/// also cancels its <see cref="CancellationToken"/>.
+/// in the same scope. Disposing the scope cancels its <see cref="CancellationToken"/>. Pending methods
+/// can still finish, but this scope no longer accepts computations or child scopes.
 /// </para>
 /// </remarks>
 public sealed class Scope : IDisposable
@@ -79,7 +79,8 @@ public sealed class Scope : IDisposable
         parent._firstChild = this;
     }
 
-    /// <summary>The scope new computations are created in, or <see langword="null"/> outside any scope.</summary>
+    /// <summary>The scope of the running code, or <see langword="null"/> outside any scope. After an
+    /// <c>await</c> it can be disposed, with its token cancelled.</summary>
     public static Scope? CurrentScope => s_current;
 
     /// <summary>The scope this one is nested in, or <see langword="null"/> for a root scope or a disposed one.</summary>
@@ -121,7 +122,10 @@ public sealed class Scope : IDisposable
     }
 
     /// <summary>The synchronization context of code running in this scope; created on first use.</summary>
-    internal ScopeContext Context => _context ??= new ScopeContext(this);
+    internal ScopeContext Context => _context ??= new ScopeContext(this, UIDispatcher.Current!);
+
+    /// <summary>The original window of a continuation after its subtree has gone, while still open.</summary>
+    internal WindowHost? ContinuationWindow => _context?.WindowRoot?.Host is { IsClosed: false } window ? window : null;
 
     /// <summary>Called when a UI dispatcher is installed, on the UI thread.</summary>
     /// <param name="outer">The synchronization context of code outside any scope.</param>
@@ -266,7 +270,7 @@ public sealed class Scope : IDisposable
     {
         _disposed = true;
 
-        // First, so that continuations the cancellation completes are dropped rather than run.
+        // A cancellation callback can resume an await inline. It must see the scope as disposed.
         CancellationTokenSource? cancellation = _cancellation;
         _cancellation = null;
         if (cancellation is not null)
@@ -292,6 +296,7 @@ public sealed class Scope : IDisposable
         for (Computation? computation = _firstComputation; computation is not null; computation = _firstComputation)
             computation.Dispose(); // Releases itself from this scope.
 
+        Anchor = null;
         Host = null;
     }
 }

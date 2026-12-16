@@ -11,8 +11,8 @@ public static partial class FluentUI
     /// <param name="onClick">Started when the button is clicked; its awaits resume on the UI thread.</param>
     /// <remarks>
     /// While the task runs the button is disabled, so the handler is never re-entered; it is enabled
-    /// again when the task ends. A failure goes to <see cref="App.OnUnhandledException"/>. If the button's
-    /// scope is disposed while the task runs, nothing after the pending <c>await</c> runs.
+    /// again when the task ends if still present. The handler can finish after the button goes away.
+    /// A failure goes to <see cref="App.OnUnhandledException"/> in either case.
     /// </remarks>
     public static StackLayout Button(string label, Func<Task> onClick)
     {

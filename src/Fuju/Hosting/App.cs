@@ -282,8 +282,8 @@ public abstract partial class App
     /// <remarks>
     /// The calling thread is the UI thread while this runs: every <c>await</c> in application code
     /// resumes on it, state belongs to it, and exceptions from asynchronous work reach
-    /// <see cref="OnUnhandledException"/> on it. Asynchronous work still pending when the loop ends
-    /// never resumes.
+    /// <see cref="OnUnhandledException"/> on it. Unmounting a component cancels its token and lets
+    /// its methods finish. The event loop stops processing UI continuations when the application exits.
     /// </remarks>
     /// <param name="app">The application.</param>
     /// <param name="platform">The platform, supplied by a platform assembly.</param>
@@ -373,7 +373,7 @@ public abstract partial class App
             if (HotReload.IsSupported)
                 HotReload.Detach();
 
-            // Every scope is gone with the windows, so whatever is still queued could only be dropped.
+            // The event loop has ended. No later application should receive this session's continuations.
             _dispatcher?.Uninstall();
             _dispatcher = null;
             StopObservingQuit();

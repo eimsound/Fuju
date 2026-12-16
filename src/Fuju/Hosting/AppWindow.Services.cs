@@ -21,7 +21,9 @@ public sealed partial class AppWindow
     /// The window whose code is running now: the window of the current component's scope (its <c>Build</c>, its bindings
     /// and effects, an <c>await</c> continuation in it), else the window whose event is being handled. Every handler the
     /// framework invokes (a click, a key, a shortcut, a menu item, an accessibility action, a context request, a scroll)
-    /// runs with one. In a popup's content it is the window that opened the popup.
+    /// runs with one. In a popup's content it is the window that opened the popup. An <c>await</c>
+    /// continuation keeps the original window after unmount, until that window closes. Use
+    /// <see cref="TryGetCurrent"/> when the window may have closed.
     /// </summary>
     /// <exception cref="InvalidOperationException">No window's code is running: code outside every window, a thread pool thread, or an application that has not opened a window yet.</exception>
     public static AppWindow Current => WindowHost.Ambient?.AppWindow ??
@@ -308,9 +310,8 @@ public sealed partial class AppWindow
 
     /// <summary>
     /// Queues an action to run on the UI thread. May be called from any thread. For native code that reports on threads
-    /// of its own (an engine's event loop, a decoder): unlike an <c>await</c> or an <see cref="Inbox{T}"/>, the action
-    /// belongs to no component's scope, so it still runs after the component that posted it is gone, for as long as
-    /// the application runs, including after this window has closed.
+    /// of its own (an engine's event loop, a decoder), the action runs outside any component's scope.
+    /// It can run for as long as the application runs, including after this window has closed.
     /// </summary>
     /// <remarks>Actions run in the order they were posted, and never inline, even when posted from the UI thread.</remarks>
     /// <param name="action">The work. An exception it throws ends the event loop, as one from an event handler does.</param>

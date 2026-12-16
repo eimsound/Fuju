@@ -1194,7 +1194,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     private async Task PasteLater(ValueTask<string?> read)
     {
         string? text = await read;
-        if (text is { Length: > 0 } && IsMounted && !_editor.IsReadOnly)
+        if (text is { Length: > 0 } && Scope.Current is not { IsDisposed: true } && IsMounted && !_editor.IsReadOnly)
             _editor.Insert(text, EditKind.Other);
     }
 

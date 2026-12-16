@@ -22,9 +22,8 @@ namespace Fuju;
 /// </para>
 /// <para>
 /// <b>Scopes.</b> An item may belong to a <see cref="Scope"/>. It runs with that scope current, with
-/// its synchronization context installed and with no computation tracking reads. An item whose scope
-/// has been disposed by the time it would run is dropped: this is what makes "nothing after the
-/// cancellation point runs" structural.
+/// its synchronization context installed and with no computation tracking reads. A continuation must
+/// run even after disposal so that the method can unwind. Deliveries to a removed UI can opt out.
 /// </para>
 /// <para>
 /// <b>Shutdown.</b> <see cref="Uninstall"/> drops every queued item; a drain the platform delivers
@@ -52,6 +51,7 @@ internal sealed class UIDispatcher
     private int _count;
     private bool _scheduled;
     private bool _shutDown;
+    private CancellationTokenSource? _stopping;
     private int _windows;
     private bool _claimedThread;
     private int _previousThreadOwner;
@@ -95,8 +95,14 @@ internal sealed class UIDispatcher
     /// <summary>Whether the calling thread is the UI thread.</summary>
     internal bool IsUIThread => Environment.CurrentManagedThreadId == ThreadId;
 
-    /// <summary>Work items dropped because their scope was disposed or the dispatcher had shut down; for tests.</summary>
+    /// <summary>Discarded deliveries and work posted to a stopped dispatcher, for tests.</summary>
     internal static long Dropped;
+
+    /// <summary>Workers still handing results back to this event loop when background tracking is on.</summary>
+    internal int PendingBackground;
+
+    /// <summary>Releases native data held by work that can outlive a window but needs this loop to finish.</summary>
+    internal CancellationToken Stopping => (_stopping ??= new CancellationTokenSource()).Token;
 
     /// <summary>The number of items waiting; for tests.</summary>
     internal int Pending
@@ -198,8 +204,9 @@ internal sealed class UIDispatcher
     /// <summary>Queues work to run on the UI thread. May be called from any thread.</summary>
     /// <param name="callback">The work.</param>
     /// <param name="state">Its argument.</param>
-    /// <param name="scope">The scope it belongs to; it is dropped if the scope is disposed first.</param>
-    internal void Post(SendOrPostCallback callback, object? state, Scope? scope)
+    /// <param name="scope">The scope to make current, even if its token has since been cancelled.</param>
+    /// <param name="requireLiveScope">Skip a delivery whose recipient has gone. Never set for an await continuation.</param>
+    internal void Post(SendOrPostCallback callback, object? state, Scope? scope, bool requireLiveScope = false)
     {
         bool post = false;
         lock (_gate)
@@ -212,7 +219,7 @@ internal sealed class UIDispatcher
 
             if (_count == _items.Length)
                 Grow();
-            _items[(_head + _count) % _items.Length] = new WorkItem(callback, state, scope);
+            _items[(_head + _count) % _items.Length] = new WorkItem(callback, state, scope, requireLiveScope);
             _count++;
             if (!_scheduled)
                 _scheduled = post = true;
@@ -233,7 +240,9 @@ internal sealed class UIDispatcher
     {
         if (!IsUIThread)
             throw new NotSupportedException("Waiting for the UI thread is not supported. Post the work instead, or hand data to the UI thread through an Inbox<T>.");
-        Run(new WorkItem(callback, state, scope));
+        if (_shutDown)
+            throw new OperationCanceledException("The UI dispatcher has stopped.");
+        Run(new WorkItem(callback, state, scope, requireLiveScope: false));
     }
 
     /// <summary>Calls back on the UI thread, in a scope, once a task has completed. Call it on the UI thread.</summary>
@@ -241,8 +250,8 @@ internal sealed class UIDispatcher
     /// The callback is registered as an <c>await</c> continuation would be, through the scope's
     /// synchronization context: if the task completes on the UI thread in the same scope (a continuation
     /// of that scope finishing an asynchronous method, say) it runs right there; otherwise it is queued.
-    /// Either way it never runs on another thread, and never once the scope is disposed. The callback
-    /// must not throw. Without a dispatcher it runs on the completing thread.
+    /// Disposal cancels the scope's token but leaves this completion attached. The callback must not
+    /// throw. Without a dispatcher it runs on the completing thread.
     /// </remarks>
     internal static void WhenDone(Task task, Scope? scope, SendOrPostCallback callback, object? state)
     {
@@ -304,7 +313,7 @@ internal sealed class UIDispatcher
     private void Run(in WorkItem item)
     {
         Scope? scope = item.Scope;
-        if (scope is { IsDisposed: true })
+        if (item.RequireLiveScope && scope is { IsDisposed: true })
         {
             Interlocked.Increment(ref Dropped);
             return;
@@ -328,11 +337,16 @@ internal sealed class UIDispatcher
     {
         lock (_gate)
         {
+            if (_shutDown)
+                return;
             _shutDown = true;
             Interlocked.Add(ref Dropped, _count);
             Array.Clear(_items);
             _head = _count = 0;
         }
+
+        _stopping?.Cancel();
+        _stopping?.Dispose();
     }
 
     private void Grow()
@@ -344,11 +358,12 @@ internal sealed class UIDispatcher
         _head = 0;
     }
 
-    private readonly struct WorkItem(SendOrPostCallback callback, object? state, Scope? scope)
+    private readonly struct WorkItem(SendOrPostCallback callback, object? state, Scope? scope, bool requireLiveScope)
     {
         public readonly SendOrPostCallback Callback = callback;
         public readonly object? State = state;
         public readonly Scope? Scope = scope;
+        public readonly bool RequireLiveScope = requireLiveScope;
     }
 
 }
@@ -379,26 +394,22 @@ internal sealed class UIContext(UIDispatcher dispatcher) : SynchronizationContex
 
 /// <summary>
 /// The synchronization context of code running in a <see cref="Scope"/>. A continuation posted to it
-/// runs on the UI thread in that scope, or never if the scope is disposed before it would run.
+/// runs on the original UI thread with the original scope, including its cancellation state.
 /// </summary>
 /// <remarks>
 /// It is installed whenever its scope is current (see <see cref="Scope.Current"/>), so an <c>await</c>
 /// anywhere in a component's code, its bindings, effects and handlers captures it.
 /// </remarks>
-internal sealed class ScopeContext(Scope scope) : SynchronizationContext
+internal sealed class ScopeContext(Scope scope, UIDispatcher dispatcher) : SynchronizationContext
 {
-    internal Scope Scope => scope;
+    // The root loses its host on close. A continuation can still address the original window after
+    // a branch or popup has gone, without keeping the closed window alive or following a remount.
+    internal Scope? WindowRoot { get; } = scope.Host?.TopLevel.RootScope;
 
     /// <inheritdoc/>
     public override void Post(SendOrPostCallback d, object? state)
     {
         ArgumentNullException.ThrowIfNull(d);
-        if (scope.IsDisposed || UIDispatcher.Current is not { } dispatcher)
-        {
-            Interlocked.Increment(ref UIDispatcher.Dropped);
-            return;
-        }
-
         dispatcher.Post(d, state, scope);
     }
 
@@ -406,8 +417,6 @@ internal sealed class ScopeContext(Scope scope) : SynchronizationContext
     public override void Send(SendOrPostCallback d, object? state)
     {
         ArgumentNullException.ThrowIfNull(d);
-        if (scope.IsDisposed || UIDispatcher.Current is not { } dispatcher)
-            throw new OperationCanceledException("The scope this work belongs to has been disposed.");
         dispatcher.Send(d, state, scope);
     }
 

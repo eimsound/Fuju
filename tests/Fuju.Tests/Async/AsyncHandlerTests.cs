@@ -96,53 +96,62 @@ public sealed class AsyncHandlerTests
     }
 
     [TestMethod]
-    public void DisposingTheScopeCancelsTheHandlerAndNothingAfterTheAwaitRuns()
+    public void RemovingABranchCancelsItsTokenButLetsHandlersCleanUpAndReportFailures()
     {
         var shown = new Signal<bool>(true);
         var log = new List<string>();
-        var ignoresToken = new TaskCompletionSource();
-        StackLayout cooperative = null!, stubborn = null!;
+        var saved = new TaskCompletionSource();
+        var released = new TaskCompletionSource();
+        var error = new IOException("Save failed");
+        StackLayout wait = null!, save = null!;
         CancellationToken token = default;
         var app = new TestApp(() => Column(Show(() => shown.Value, () => Row(
-            cooperative = Button("A", async ct =>
+            wait = Button("Wait", async ct =>
             {
                 token = ct;
-                log.Add("a started");
-                await Task.Delay(Timeout.Infinite, ct);
-                log.Add("a after");
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, ct);
+                    log.Add("unexpected success");
+                }
+                finally
+                {
+                    log.Add("cleaning up");
+                    await released.Task;
+                    log.Add("released");
+                }
             }),
-            stubborn = Button("B", async () =>
+            save = Button("Save", async () =>
             {
-                log.Add("b started");
-                await ignoresToken.Task;
-                log.Add("b after");
+                shown.Value = false;
+                await saved.Task;
+                log.Add("saved");
+                throw error;
             })))));
 
         var platform = new TestPlatform();
-        long dropped = 0;
         platform.Script = p =>
         {
             TestWindow window = p.Windows[0];
             window.Settle();
-            window.Click(cooperative);
-            window.Click(stubborn);
+            window.Click(wait);
             Assert.IsFalse(token.IsCancellationRequested);
-
-            dropped = UIDispatcher.Dropped;
-            shown.Value = false;
+            window.Click(save);
             window.Settle();
             Assert.IsTrue(token.IsCancellationRequested, "Removing the branch cancelled its token.");
 
-            ignoresToken.SetResult();
+            p.DrainPosted();
+            CollectionAssert.AreEqual(new[] { "cleaning up" }, log);
+            released.SetResult();
+            saved.SetResult();
             p.DrainPosted();
             window.Settle();
             window.Events.OnCloseRequested();
         };
 
         App.Run(app, platform);
-        CollectionAssert.AreEqual(new[] { "a started", "b started" }, log);
-        Assert.IsEmpty(app.Errors, "Cancellation of the scope is not an error.");
-        Assert.IsGreaterThanOrEqualTo(dropped + 2, UIDispatcher.Dropped, "Both continuations were dropped.");
+        CollectionAssert.AreEqual(new[] { "cleaning up", "released", "saved" }, log);
+        CollectionAssert.AreEqual(new[] { error }, app.Errors, "Only the failed save is reported.");
     }
 
     [TestMethod]
@@ -170,16 +179,19 @@ public sealed class AsyncHandlerTests
     }
 
     [TestMethod]
-    public void WorkStartedByAnEffectRerunBelongsToTheEffectsScope()
+    public void AnEffectStopsWithItsBranchButQueuedContinuationsKeepTheirOriginalScope()
     {
         var trigger = new Signal<int>(0);
         var shown = new Signal<bool>(true);
         var gates = new List<TaskCompletionSource>();
         var log = new List<int>();
+        var resumed = new List<(Scope? Scope, bool Cancelled)>();
 
         async Task Load(int value, TaskCompletionSource gate)
         {
             await gate.Task;
+            Scope? scope = Scope.CurrentScope;
+            resumed.Add((scope, scope?.CancellationToken.IsCancellationRequested == true));
             log.Add(value);
         }
 
@@ -201,10 +213,15 @@ public sealed class AsyncHandlerTests
         ui.Pump();
         CollectionAssert.AreEqual(new[] { 0 }, log);
 
-        shown.Value = false;
-        ui.Settle();
         gates[1].SetResult();
+        shown.Value = false;
+        ui.Settle(); // Remove the branch before draining the already posted continuation.
+        trigger.Value = 2;
         ui.Pump();
-        CollectionAssert.AreEqual(new[] { 0 }, log, "The re-run's work died with the branch.");
+        Assert.HasCount(2, gates, "The removed effect no longer runs.");
+        CollectionAssert.AreEqual(new[] { 0, 1 }, log);
+        Assert.AreSame(resumed[0].Scope, resumed[1].Scope);
+        Assert.IsFalse(resumed[0].Cancelled);
+        Assert.IsTrue(resumed[1].Cancelled);
     }
 }

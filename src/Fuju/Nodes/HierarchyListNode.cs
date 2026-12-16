@@ -533,8 +533,10 @@ public sealed class HierarchyListNode<T, TKey> : ListNode
             {
                 return;
             }
-            catch (Exception error) when (state.Loading == cancel)
+            catch (Exception error)
             {
+                if (state.Loading != cancel || list._scope is { IsDisposed: true })
+                    return;
                 state.Loading = null;
                 if (list._isExpanded is null)
                     list._keptExpanded.Remove(list._key(item));
@@ -549,7 +551,7 @@ public sealed class HierarchyListNode<T, TKey> : ListNode
                 linked.Dispose();
             }
 
-            if (state.Loading != cancel || (list._scope?.IsDisposed ?? false))
+            if (state.Loading != cancel || list._scope is { IsDisposed: true })
                 return;
             state.Loading = null;
             state.Children = [.. loaded];

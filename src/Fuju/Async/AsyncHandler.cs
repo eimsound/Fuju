@@ -15,8 +15,7 @@ namespace Fuju;
 /// </para>
 /// <para>
 /// A failure goes to <see cref="App.OnUnhandledException"/>; cancellation through the scope's token is
-/// not a failure. If the scope is disposed while the task runs, nothing of it or of this handler runs
-/// afterwards.
+/// not a failure. A handler can finish and report failures after its node has gone.
 /// </para>
 /// </remarks>
 internal sealed class AsyncHandler
@@ -86,7 +85,8 @@ internal sealed class AsyncHandler
         if (_disabledNode)
         {
             _disabledNode = false;
-            _node.IsEnabled = true;
+            if (_scope is not { IsDisposed: true })
+                _node.IsEnabled = true;
         }
 
         if (AsyncErrors.FailureOf(task, _token) is { } failure)

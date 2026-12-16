@@ -811,15 +811,17 @@ public sealed partial class WindowHost : IWindowEvents
     internal static void ExitHandling(WindowHost? outer) => s_handling = outer;
 
     /// <summary>
-    /// The window of the code running now: the current scope's (a build, a binding, a handler, a continuation), else the
-    /// window whose event is being handled. A popup's own host, not normalised to its top-level window.
+    /// A continuation whose scope has ended still belongs to the original window. An unrelated
+    /// window pumping events while it resumes must never become its owner.
     /// </summary>
-    internal static WindowHost? Ambient => Scope.Current?.Host ?? s_handling;
+    internal static WindowHost? Ambient => Scope.Current is { IsDisposed: true } ended
+        ? ended.ContinuationWindow
+        : Scope.Current?.Host ?? s_handling;
 
     /// <summary>
-    /// The window of the code running now: the current scope's (a build, a binding, a handler, a continuation), else the
-    /// window whose event is being handled; a popup's own window, not its top-level one (<see cref="TopLevel"/>). Null
-    /// outside any window.
+    /// The current scope's window or the window whose event is being handled. Code in a popup sees the
+    /// popup itself. After its scope ends, a continuation sees the original <see cref="TopLevel"/>
+    /// window if still open. Returns <see langword="null"/> outside any window.
     /// </summary>
     public static WindowHost? Current => Ambient;
 

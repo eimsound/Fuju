@@ -89,7 +89,7 @@ public sealed class Inbox<T> : IDisposable
         // send that finds one delivers them all.
         if (UIDispatcher.Current is { } dispatcher)
         {
-            dispatcher.Post(s_deliver, this, _scope);
+            dispatcher.Post(s_deliver, this, _scope, requireLiveScope: true);
             return;
         }
 
@@ -190,7 +190,7 @@ public static class Inbox
         {
             // Behind the items already sent, and dropped with them if the scope goes first.
             if (UIDispatcher.Current is { } dispatcher)
-                dispatcher.Post(static e => AsyncErrors.Report((Exception)e!), e, scope);
+                dispatcher.Post(static e => AsyncErrors.Report((Exception)e!), e, scope, requireLiveScope: true);
             else
                 AsyncErrors.Report(e);
         }

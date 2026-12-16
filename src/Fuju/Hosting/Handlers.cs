@@ -8,10 +8,10 @@ namespace Fuju;
 /// </summary>
 /// <remarks>
 /// <para>
-/// So a click, a key press, a shortcut, an accessibility action and a menu item behave alike: an <c>await</c> resumes in
-/// that scope and stops when it is disposed, a <see cref="Resource{T}"/> or computation created in the handler belongs
-/// to it, and <see cref="AppWindow.Current"/>, <c>Dialog.Show</c>, <c>Toast.Show</c> and <c>FilePicker</c> find the window.
-/// A scope that has been disposed is not entered; the handler then runs with only the window set.
+/// A click, a key press, a shortcut, an accessibility action and a menu item behave alike. An <c>await</c>
+/// resumes in the originating scope even after disposal. A <see cref="Resource{T}"/> or computation stops
+/// with that scope. <see cref="AppWindow.Current"/>, <c>Dialog.Show</c>, <c>Toast.Show</c> and <c>FilePicker</c>
+/// find the original window while it is open. A new handler invocation uses only a live scope.
 /// </para>
 /// <para>
 /// The scope is the one current when the node's interaction state was created, which is when the first behaviour or

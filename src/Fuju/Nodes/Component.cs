@@ -43,10 +43,10 @@ public abstract class Component : Node
     /// <see cref="Build"/> also receive. While the component is not mounted it is already cancelled.
     /// </para>
     /// <para>
-    /// Code after an <c>await</c> does not run once the component has unmounted, and neither do the <c>finally</c>
-    /// blocks and <c>using</c> disposals around it: the continuation belongs to the disposed scope and is dropped
-    /// (FUJU0108 reports such a block). Cleanup that must happen goes here:
-    /// <c>Unmounted.Register(connection.Dispose)</c>.
+    /// An <c>await</c> can resume after the component has unmounted. Capture this token before
+    /// awaiting to check that the same mount is still active, even if the instance is mounted again.
+    /// Use <c>finally</c> or <c>using</c> for cleanup when the operation ends. Register cleanup that
+    /// must happen at unmount with <c>Unmounted.Register(connection.Dispose)</c>.
     /// </para>
     /// </remarks>
     protected CancellationToken Unmounted => _scope?.CancellationToken ?? new CancellationToken(canceled: true);
