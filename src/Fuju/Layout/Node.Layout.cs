@@ -529,7 +529,7 @@ public abstract partial class Node
         {
             LayoutDirection.LeftToRight => false,
             LayoutDirection.RightToLeft => true,
-            _ => inherited,
+            _ => extras?.Locale?.IsRightToLeft ?? inherited,
         };
 
     /// <summary>

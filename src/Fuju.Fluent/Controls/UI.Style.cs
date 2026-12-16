@@ -17,24 +17,33 @@ public static partial class FluentUI
     /// as native push buttons do on every desktop system. Its label inherits the button's foreground, so the
     /// label's colour follows the button's state.
     /// </remarks>
-    public static StackLayout Button(string label, Action onClick) => StyledButton(label, onClick, ButtonStyles.Standard);
+    public static StackLayout Button(string label, Action onClick) => StyledButton(Text(label), onClick, ButtonStyles.Standard);
+
+    /// <summary>A standard button with a label that follows the state it reads.</summary>
+    public static StackLayout Button(Func<string> label, Action onClick) => StyledButton(Text(label), onClick, ButtonStyles.Standard);
 
     /// <summary>A push button in Fluent's accent look: filled with the accent colour, for the primary action.</summary>
     /// <param name="label">The label.</param>
     /// <param name="onClick">Called when the button is clicked.</param>
     /// <remarks><inheritdoc cref="Button(string, Action)" path="/remarks"/></remarks>
-    public static StackLayout AccentButton(string label, Action onClick) => StyledButton(label, onClick, ButtonStyles.Accent);
+    public static StackLayout AccentButton(string label, Action onClick) => StyledButton(Text(label), onClick, ButtonStyles.Accent);
+
+    /// <summary>An accent button with a label that follows the state it reads.</summary>
+    public static StackLayout AccentButton(Func<string> label, Action onClick) => StyledButton(Text(label), onClick, ButtonStyles.Accent);
 
     /// <summary>A push button in Fluent's subtle look: transparent until the pointer is over it.</summary>
     /// <param name="label">The label.</param>
     /// <param name="onClick">Called when the button is clicked.</param>
     /// <remarks><inheritdoc cref="Button(string, Action)" path="/remarks"/></remarks>
-    public static StackLayout SubtleButton(string label, Action onClick) => StyledButton(label, onClick, ButtonStyles.Subtle);
+    public static StackLayout SubtleButton(string label, Action onClick) => StyledButton(Text(label), onClick, ButtonStyles.Subtle);
 
-    private static StackLayout StyledButton(string label, Action onClick, Style style)
+    /// <summary>A subtle button with a label that follows the state it reads.</summary>
+    public static StackLayout SubtleButton(Func<string> label, Action onClick) => StyledButton(Text(label), onClick, ButtonStyles.Subtle);
+
+    private static StackLayout StyledButton(TextNode label, Action onClick, Style style)
     {
         ArgumentNullException.ThrowIfNull(onClick);
-        return Stack(Text(label))
+        return Stack(label)
             .AlignItems(Align.Center)
             .Style(style)
             .Clickable(onClick);

@@ -98,6 +98,10 @@ own. Write the platform, windows, sink, text system and native fields as steps 2
   package starts) and keep the instances: reading them after the application has ended throws
   `InvalidOperationException`, so an `ImageDecoder` that reads `App.ImageDecoder` on every call would fail late. Neither needs the system's own types (`CoreTextSystem`,
   `DirectWriteTextSystem`).
+- **Per-page language and formats.** Implement `IPlatformLocale` on the page's platform or its window (the
+  window takes precedence). Pass preferred languages in order, the formatting locale and the optional clock choice
+  to `UiLocale.FromPreferences`. Include them in the page's initial message, then call `IWindowEvents.OnLocaleChanged`
+  on the UI thread when they change. Keep them per connection. The server's process culture belongs to the server.
 - **One UI thread.** The package's platform never runs a loop: the core does not call its `Run` or `Quit`. Its `Post`
   forwards to `AppWindow.Post` of the main window, captured when the package starts (`AppWindow.Current` in
   `OnStarted`), which runs the action on the UI thread for as long as the application runs, also after that window has

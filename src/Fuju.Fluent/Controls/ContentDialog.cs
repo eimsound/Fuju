@@ -79,6 +79,8 @@ public sealed partial class ContentDialog
     /// <summary>The close button's text; no close button if empty (<c>Escape</c> still closes the dialog).</summary>
     public string? CloseButtonText { get; init; }
 
+    internal bool LocalizeClose { get; init; }
+
     /// <summary>The default button. <see cref="ContentDialogButton.None"/> by default, as in WinUI.</summary>
     public ContentDialogButton DefaultButton { get; init; }
 
@@ -182,7 +184,7 @@ public static class Dialog
             throw new InvalidOperationException("A dialog is shown from code that runs in a window, such as a click handler; use Show(node, dialog) elsewhere.");
         }
 
-        return Show(host, dialog);
+        return Show(host, dialog, host.FocusedNode ?? host.LastFocused);
     }
 
     /// <summary>Shows a dialog in the window a node is in.</summary>
@@ -192,10 +194,10 @@ public static class Dialog
         ArgumentNullException.ThrowIfNull(node);
         ArgumentNullException.ThrowIfNull(dialog);
         WindowHost host = node.WindowHost ?? throw new InvalidOperationException("The node is in no window.");
-        return Show(host, dialog);
+        return Show(host, dialog, node);
     }
 
-    private const string DefaultCloseText = "Close";
+    private const string DefaultCloseText = "\0";
 
     /// <summary>Shows a dialog with a title, a text and buttons. An omitted <paramref name="close"/> uses <see cref="ControlStrings.Close"/>.</summary>
     public static ContentDialogOperation Show(string title, string text, string? primary = null, string? secondary = null, string? close = DefaultCloseText,
@@ -206,18 +208,19 @@ public static class Dialog
             Content = () => UI.Text(text).Wrap(),
             PrimaryButtonText = primary,
             SecondaryButtonText = secondary,
-            CloseButtonText = ReferenceEquals(close, DefaultCloseText) ? Reactive.Untracked(static () => ControlStrings.Current).Close : close,
+            CloseButtonText = close,
+            LocalizeClose = close == DefaultCloseText,
             DefaultButton = defaultButton,
         });
 
-    private static ContentDialogOperation Show(WindowHost host, ContentDialog dialog)
+    private static ContentDialogOperation Show(WindowHost host, ContentDialog dialog, Node? opener)
     {
         host = host.TopLevel;
         if (host.IsClosed)
             throw new InvalidOperationException("The window is closed.");
         if (host.GetExtension(ShownDialog.Slot) is not null)
             throw new InvalidOperationException("The window shows a dialog already; WinUI allows one at a time.");
-        var shown = new ShownDialog(host, dialog);
+        var shown = new ShownDialog(host, dialog, opener);
         return shown.Operation;
     }
 }
@@ -313,17 +316,31 @@ internal sealed class ShownDialog : IAnimator
     private long _removeAt;
     private readonly Node? _previousFocus;
 
-    public ShownDialog(WindowHost host, ContentDialog dialog)
+    public ShownDialog(WindowHost host, ContentDialog dialog, Node? opener)
     {
         _host = host;
         _dialog = dialog;
         _previousFocus = host.FocusedNode ?? host.LastFocused; // A button whose handler awaits is disabled and has lost focus.
         _scope = new Scope(host.RootScope);
-        _root = _scope.Run(Build);
+        // An overlay has no parent in the content tree. Follow the subtree that opened the dialog.
+        Node? source = opener ?? host.Root;
+        _root = _scope.Run(() =>
+        {
+            StackLayout root = Build();
+            if (source is not null)
+                root.Provide(UiLocale.Key, () => source.IsMounted ? UiLocale.At(source) : UiLocale.System);
+            return root;
+        });
 
         host.SetExtension(Slot, this);
-        if (host.Root is { } content)
-            _root.Direction(content.ResolvedDirection);
+        for (Node? node = source; node is not null; node = node.Parent)
+        {
+            if (node.FlowDirection != LayoutDirection.Inherit)
+            {
+                _root.Direction(node.FlowDirection);
+                break;
+            }
+        }
         host.ShowOverlay(_root, modal: true);
         FocusFirst();
     }
@@ -401,7 +418,9 @@ internal sealed class ShownDialog : IAnimator
 
     private StackLayout CommandButton(string text, ContentDialogButton which, ContentDialogResult result, Func<bool>? enabled)
     {
-        StackLayout button = UI.Stack(UI.Text(text))
+        TextNode label = which == ContentDialogButton.Close && _dialog.LocalizeClose
+            ? UI.Text(static () => ControlStrings.Current.Close) : UI.Text(text);
+        StackLayout button = UI.Stack(label)
             .AlignItems(Align.Center)
             .Style(_dialog.DefaultButton == which ? ButtonStyles.Accent : ButtonStyles.Standard)
             .Clickable(() => Close(result));

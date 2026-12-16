@@ -314,6 +314,8 @@ public sealed partial class WindowHost
         {
             if (host._closed || _closing || host._window is not IPlatformPopup popup)
                 return;
+            if (!host._explicitDirection)
+                host.SetDirection(Node.AnchorIsRightToLeft ? LayoutDirection.RightToLeft : LayoutDirection.LeftToRight);
             PopupRequest request = Owner.Popups.RequestFor(Node, _request.Size);
             if (request == _request)
                 return;

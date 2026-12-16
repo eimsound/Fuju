@@ -10,7 +10,7 @@ namespace Fuju.Tests.Localization;
 public sealed class ControlStringsTests
 {
     [TestCleanup]
-    public void Cleanup() => ControlStrings.Current = ControlStrings.English;
+    public void Cleanup() => ControlStrings.UseLocale();
 
     [TestMethod]
     public void SwappingControlStringsUpdatesControlsAndSemanticsLive()

@@ -40,6 +40,8 @@
     <AdditionalFiles Include="$(MSBuildProjectDirectory)/build/*.targets" />
   </ItemGroup>
 
+  <Import Project="$(_FujuRepositoryRoot)src/Fuju/build/Fuju.Strings.targets"
+          Condition="'$(_FujuUsesGenerators)' == 'true' and '$(_FujuStringsImported)' != 'true'" />
   <Import Project="$(_FujuRepositoryRoot)src/Fuju.Generators/build/Fuju.Generators.props" Condition="'$(_FujuUsesGenerators)' == 'true'" />
 
   <!--

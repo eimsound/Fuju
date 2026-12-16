@@ -331,7 +331,13 @@ public sealed partial class PopupNode : Node
     }
 
     /// <inheritdoc/>
-    protected internal override void OnInheritedTextChanged() => Opened?.OnAppearanceChanged();
+    protected internal override void OnInheritedTextChanged()
+    {
+        if (Opened is not { } host)
+            return;
+        host.OnAppearanceChanged();
+        host.Root?.InvalidateInheritedText();
+    }
 
     private void Update()
     {

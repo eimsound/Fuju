@@ -560,6 +560,11 @@ public interface IWindowEvents
     {
     }
 
+    /// <summary>The language preferences or regional settings reported by <see cref="IPlatformLocale"/> changed.</summary>
+    void OnLocaleChanged()
+    {
+    }
+
     /// <summary>The window's state changed (the user maximised or restored it, say). The value it starts with is <see cref="IPlatformWindow.State"/>.</summary>
     void OnStateChanged(WindowState state)
     {

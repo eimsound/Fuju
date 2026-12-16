@@ -1,0 +1,31 @@
+<Project>
+  <!-- Only declared string tables are inputs. The generator receives the same files in an SDK project and here. -->
+  <PropertyGroup>
+    <_FujuStringsImported>true</_FujuStringsImported>
+    <_FujuControlLanguages>$(FujuControlLanguages.Replace(';', ','))</_FujuControlLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <FujuControlLanguage Include="ar;bg;ca;cs;da;de;el;es;et;fa;fi;fr;he;hi;hr;hu;id;it;ja;ko;lt;lv;ms;nb;nl;pl;pt;pt-PT;ro;ru;sk;sl;sv;th;tr;uk;vi;zh-Hans;zh-Hant" />
+    <CompilerVisibleProperty Include="_FujuControlLanguages" />
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="FujuTable" />
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="ClassName" />
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="DefaultLanguage" />
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="Component" />
+    <AdditionalFiles Include="@(FujuStrings)" FujuTable="true" />
+  </ItemGroup>
+
+  <!-- Component packages list their translations as FujuControlLanguage. For a published app the flags become
+       constants, so a precompiled package loses the bodies of the unused translations too. -->
+  <Target Name="FujuSelectLanguages" BeforeTargets="PrepareForBuild" Condition="'$(FujuControlLanguages)' != ''">
+    <ItemGroup>
+      <_FujuRequested Include="$(FujuControlLanguages)" />
+      <_FujuKeep Include="@(_FujuRequested)" />
+      <_FujuKeep Include="$([System.Text.RegularExpressions.Regex]::Replace('%(_FujuRequested.Identity)', '-.*$', ''))" />
+      <_FujuKeep Include="$([System.Text.RegularExpressions.Regex]::Replace('%(_FujuRequested.Identity)', '^([a-zA-Z]+-[a-zA-Z]{4})-.*$', '$1'))" />
+      <_FujuKeep Include="zh-Hans" Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(_FujuRequested.Identity)', '(?i)^zh($|-(CN|SG)(-|$))'))" />
+      <_FujuKeep Include="zh-Hant" Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(_FujuRequested.Identity)', '(?i)^zh-(TW|HK|MO)(-|$)'))" />
+      <_FujuOmitted Include="@(FujuControlLanguage->Distinct())" Exclude="@(_FujuKeep)" />
+      <RuntimeHostConfigurationOption Include="@(_FujuOmitted->'Fuju.Language.%(Identity)')" Value="false" Trim="true" />
+    </ItemGroup>
+  </Target>
+</Project>

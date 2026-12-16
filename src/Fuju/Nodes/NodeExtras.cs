@@ -50,6 +50,9 @@ internal sealed class NodeExtras
     /// <summary>The values the node provides to its subtree, newest first; see <see cref="ContextKey{T}"/>.</summary>
     public Provision? Provisions;
 
+    // Only a node providing the locale sets this fallback for text and direction.
+    public UiLocale? Locale;
+
     /// <summary>What the node is to text selection (an area, an excluded subtree, a participant); see <see cref="SelectionMarker"/>.</summary>
     public SelectionMarker? Selection;
 

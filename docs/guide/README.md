@@ -22,7 +22,8 @@ example; a test fails when a page and its source differ.
    own containers.
 6. [Styling and themes](styling.md): modifiers, styles, interaction states, theme tokens, themes, and building
    your own control.
-7. [Text](text.md): labels, rich text, fonts, wrapping and selection.
+7. [Text](text.md) covers labels, rich text, fonts, wrapping and selection.
+   [Localisation](localisation.md) covers translations, dates and clocks.
 8. [Text editors of your own](text-editors.md): an editor the text boxes cannot be, on the layout, keys, input
    methods and caret they are built on.
 9. [Controls](controls/README.md): every control, one page per family.

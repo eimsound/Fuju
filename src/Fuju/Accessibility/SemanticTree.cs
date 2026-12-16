@@ -745,6 +745,10 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
             return;
         }
 
+        if ((properties.Flags & SemanticFlags.Invalid) != 0 || properties.Current != 0 ||
+            properties.SortDirection != 0 || node?.SemanticText is not null)
+            properties.Strings = ControlStrings.Current;
+
         bool folds = FoldsContent(properties.Role);
         if (folds != record.Folds)
         {
@@ -1457,5 +1461,7 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
 /// <summary>The tracked computation that describes one element: state its describers read marks it.</summary>
 internal sealed class SemanticComputation(SemanticTree tree, SemanticRecord record) : Computation
 {
+    internal override Node? TargetNode => record.Node ?? record.ItemOwner;
+
     private protected override void Execute() => tree.Compute(record);
 }

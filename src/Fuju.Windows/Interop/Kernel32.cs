@@ -101,6 +101,12 @@ internal static unsafe partial class Kernel32
     [LibraryImport(Libraries.Kernel32)]
     internal static partial int GetUserDefaultLocaleName(char* localeName, int length);
 
+    [LibraryImport(Libraries.Kernel32)]
+    internal static partial int GetUserPreferredUILanguages(uint flags, uint* count, char* languages, uint* length);
+
+    [LibraryImport(Libraries.Kernel32)]
+    internal static partial int GetLocaleInfoEx(char* localeName, uint type, char* value, int length);
+
     // Global memory, for the clipboard.
     internal const uint GMEM_MOVEABLE = 0x0002;
 

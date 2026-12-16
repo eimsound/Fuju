@@ -220,6 +220,10 @@ internal static unsafe class Browser
     [DllImport(Libraries.Browser)]
     public static extern void fuju_web_appearance(double* values);
 
+    /// <summary>Writes formatting locale, hour cycle and preferred UI languages to scratch, comma separated.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern int fuju_web_locale();
+
     /// <summary>The number of doubles <see cref="fuju_web_appearance"/> writes.</summary>
     public const int AppearanceValues = 1 + 9 * 4;
 

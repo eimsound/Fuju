@@ -49,10 +49,19 @@ public sealed class Window
     public Color? Background { get; init; }
 
     /// <summary>
-    /// The layout direction the window starts with (see <see cref="WindowHost.Direction"/>); left to
-    /// right by default.
+    /// The initial layout direction. When omitted it follows the interface language.
     /// </summary>
-    public LayoutDirection Direction { get; init; } = LayoutDirection.LeftToRight;
+    public LayoutDirection Direction
+    {
+        get => field;
+        init
+        {
+            field = value;
+            HasDirection = true;
+        }
+    } = LayoutDirection.LeftToRight;
+
+    internal bool HasDirection { get; private init; }
 
     /// <summary>
     /// The language of the window's text, as a BCP 47 tag such as <c>"ja"</c>, <c>"zh-Hans"</c> or <c>"en-GB"</c>;

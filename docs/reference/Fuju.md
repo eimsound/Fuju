@@ -222,6 +222,8 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`TreeViewReorderEventArgs<T>`](#treeviewreordereventargst) | Information about a proposed or completed tree drag-reorder operation. |
 | [`TreeViewSemantics`](#treeviewsemantics) | What a tree is: UI Automation's Tree control type with the Selection pattern (ARIA `tree`). |
 | [`UI`](#ui) | Factory functions for asynchronous work: `Await`. |
+| [`UiDateFormats`](#uidateformats) | Gregorian dates and times for a locale, independent of the process culture. Month and weekday names, long dates and day periods use the interface language. Numeric dates and week starts use the region. |
+| [`UiLocale`](#uilocale) | Language and formatting preferences for a window or a subtree. Provide a choice with `node.Provide(UiLocale.Key, choice)`. A signal lets the user change it while the window is open. |
 | [`UriLauncher`](#urilauncher) | Opens a URI in the program the system has for it: a web address in the user's default browser, a `mailto:` address in the mail program. |
 | [`Validation`](#validation) | A text box's validation: a state and the message shown below the box, as Fluent 2's `Field` shows its `validationMessage`. WinUI has no validation of its own; this is the Fluent 2 design. |
 | [`ValidationState`](#validationstate) | What a text box's validation message says about its value; see `Fuju.Validation`. |
@@ -826,7 +828,7 @@ Built-in strings displayed or reported to assistive technologies by Fuju's contr
 
 **Constructors**
 
-- `ControlStrings()`
+- `ControlStrings()`: Creates a custom table. Properties not set in its initializer use their English values.
 
 **Properties**
 
@@ -901,6 +903,13 @@ Built-in strings displayed or reported to assistive technologies by Fuju's contr
 - `string Undo { get; init; }`: The edit menu's item that undoes the last edit (`"Undo"`).
 - `string ZoomIn { get; init; }`: The accessible name of a semantic zoom toggle button when zooming in (`"Zoom in"`).
 - `string ZoomOut { get; init; }`: The accessible name of a semantic zoom toggle button when zooming out (`"Zoom out"`).
+
+**Methods**
+
+- `static ControlStrings At(Node node)`: The strings at a mounted node, for example in a synchronous context menu handler.
+- `static ControlStrings For(UiLocale locale)`: The control strings for these preferences, using the application's languages and overrides.
+- `static void UseLocale()`: Resumes following the language of each subtree after a custom table was set.
+- `string PageCount(int count)`: The label after the page selector, including the total number of pages.
 
 
 ## CornerRadii
@@ -4915,6 +4924,7 @@ The modifiers of text nodes and text fields.
 - `static TextEditorNode ClearButton(this TextEditorNode node, Func<bool> shown)`: Shows or hides a text field's clear button (WinUI's `DeleteButton`), which otherwise appears while the field has focus and text. Does nothing to a password box or a text area.
 - `static TextEditorNode ClearButton(this TextEditorNode node, Signal<bool> shown)`: Shows or hides a text field's clear button (WinUI's `DeleteButton`), which otherwise appears while the field has focus and text. Does nothing to a password box or a text area.
 - `static TextEditorNode ClearButton(this TextEditorNode node, bool shown)`: Shows or hides a text field's clear button (WinUI's `DeleteButton`), which otherwise appears while the field has focus and text. Does nothing to a password box or a text area.
+- `static TextEditorNode EndButton(this TextEditorNode node, VectorPath glyph, Func<string> accessibleName, Action onClick)`: Adds an end button whose name for assistive technologies tracks its inputs.
 - `static TextEditorNode EndButton(this TextEditorNode node, VectorPath glyph, string accessibleName, Action onClick)`: Adds a button inside a single-line field's end, after its clear or reveal button, as WinUI's `AutoSuggestBox` has its query button: a search, a picker, a copy button. It is always shown, has the look of the field's own buttons (30 px wide, a 12 px glyph in `TextFillColorSecondary`, the subtle fills under the pointer and when pressed), and never takes focus, so the field keeps it; give its action a keyboard path as well (`Enter` through `OnKeyDown`, or a shortcut). Each call adds one more, outward; in right-to-left layout they are on the left.
 - `static TextEditorNode Header(this TextEditorNode node, Func<string> text)`: Shows a header above the field, as WinUI's `TextBox.Header`: body text in the design's header style (`TextFieldPresenter.Header`), wrapping, 8 px above the frame. It is also the field's accessible name.
 - `static TextEditorNode Header(this TextEditorNode node, Signal<string> text)`: Shows a header above the field, as WinUI's `TextBox.Header`: body text in the design's header style (`TextFieldPresenter.Header`), wrapping, 8 px above the frame. It is also the field's accessible name.
@@ -5323,6 +5333,7 @@ Factory functions for asynchronous work: `Await`.
 - `static MenuBarItem MenuBarItem(string title, params MenuEntry[] items)`: A top-level item of `UI.MenuBar`.
 - `static MenuBarNode MenuBar(params MenuBarItem[] items)`: A horizontal bar of top-level menu items: WinUI's `MenuBar`.
 - `static MenuFlyoutHeaderEntry MenuFlyoutHeader(string text)`: A header that names the entries after it, up to the next header or separator. It is not clickable, takes no focus and traversal skips it.
+- `static MenuFlyoutItemEntry MenuFlyoutItem(Func<string> text, Action onClick, VectorPath? icon = null, string? accelerator = null, Func<bool>? isEnabled = null)`: A menu item whose label follows the state it reads, including language changes while open.
 - `static MenuFlyoutItemEntry MenuFlyoutItem(string text, Action onClick, VectorPath? icon = null, string? accelerator = null, Func<bool>? isEnabled = null)`: A menu item that runs an action when it is clicked or invoked from the keyboard; the menu then closes.
 - `static MenuFlyoutSeparatorEntry MenuFlyoutSeparator()`: A line between groups of menu entries.
 - `static MenuFlyoutSubItemEntry MenuFlyoutSubItem(string text, VectorPath? icon, Func<bool>? isEnabled, params MenuEntry[] items)`: An entry with an icon that opens a submenu, enabled while `isEnabled` says so.
@@ -5357,6 +5368,62 @@ Factory functions for asynchronous work: `Await`.
 - `static ViewboxNode Viewbox(Node child)`: A container that scales its single child uniformly to fit the space it is given, keeping its aspect ratio.
 - `static WindowNode ShowWindow(Func<bool> when, Window window, Action? closed = null)`: Shows a desktop window while a condition holds: it opens when the condition becomes true and closes, with its tree, when it becomes false, when this node leaves the tree, or when the window that declares it closes. See `Fuju.WindowNode`.
 - `static WrapLayout Wrap(params scoped ReadOnlySpan<Node> children)`: A container that places its children from the start edge and wraps them onto new lines when they no longer fit; `.Orientation(Orientation.Vertical)` flows top to bottom instead.
+
+
+## UiDateFormats
+
+`sealed class UiDateFormats`
+
+Gregorian dates and times for a locale, independent of the process culture. Month and weekday names, long dates and day periods use the interface language. Numeric dates and week starts use the region.
+
+**Constructors**
+
+None that is public or protected.
+
+**Properties**
+
+- `DateTimeFormatInfo Format { get; }`: Read-only Gregorian format data for use with DateOnly and TimeOnly.
+- `string AbbreviatedDatePattern { get; }`: A short, written date with the year, abbreviated month and day.
+
+**Methods**
+
+- `string LocalizeDigits(string text)`: Replaces ASCII digits in a formatted date, time or calendar label with the region's digits. The .NET formatters write ASCII digits even with a custom `Globalization.DateTimeFormatInfo`.
+- `string LongDate(DateOnly date, bool weekday = false)`: Writes a date with its month name, optionally including the weekday.
+- `string NarrowDayName(DayOfWeek day)`: The narrow calendar heading for a weekday.
+- `string ShortDate(DateOnly date)`: Writes a numeric Gregorian date in the region's order and digits.
+- `string TimePattern(bool use24HourClock)`: The hours and minutes pattern for a choice of clock, including the position of the day period.
+
+
+## UiLocale
+
+`sealed class UiLocale`
+
+Language and formatting preferences for a window or a subtree. Provide a choice with `node.Provide(UiLocale.Key, choice)`. A signal lets the user change it while the window is open.
+
+**Constructors**
+
+- `UiLocale(string language, string? region = null, bool? use24HourClock = null)`: Chooses an interface language, optionally also the locale for numeric dates and the hour cycle.
+
+**Properties**
+
+- `UiDateFormats Dates { get; }`: The Gregorian date and time formats. These work in invariant-globalization builds too.
+- `bool IsRightToLeft { get; }`: Whether the language's script runs from right to left.
+- `bool Use24HourClock { get; }`: Whether to show a 24-hour clock.
+- `static ContextKey<UiLocale> Key { get; }`: The key to provide for a subtree. Read `UiLocale.Current` for the resolved choice.
+- `static UiLocale Current { get; }`: The resolved choice where this code runs, tracked in a binding or semantic description. Capture it on the UI thread to format a message later. In a synchronous event use `UiLocale.At` with its node.
+- `static UiLocale System { get; }`: Follows the user's language preferences, region and choice of clock.
+- `string Language { get; }`: The effective interface language tag.
+- `string Region { get; }`: The locale whose numeric formats are used.
+
+**Methods**
+
+- `UiLocale With24HourClock(bool? use24HourClock)`: Changes only the clock. Null restores the user's choice.
+- `UiLocale WithLanguage(string? language)`: Changes only the requested language. Null restores the platform's language list.
+- `UiLocale WithRegion(string? region)`: Changes the formatting locale. Null restores the platform's region and numeric date pattern.
+- `static UiLocale At(Node node)`: The resolved choice at a mounted node, including a popup's declaring subtree.
+- `static UiLocale FromPreferences(string[] languages, string? region = null, bool? use24HourClock = null, string? shortDatePattern = null)`: Captures the preferences reported by a platform, in order. The first language supplies the region when the platform cannot report one separately. The optional short date is a Gregorian numeric pattern in .NET custom date format notation.
+- `static string PluralCategory(string language, int count)`: The CLDR cardinal plural category of an integer in a translation's language.
+- `string MatchLanguage(string[] supported, string fallback)`: Selects the first supported translation in the user's order of preference, trying the more specific tags first for each preference. Returns `fallback` if none matches.
 
 
 ## UriLauncher
@@ -5531,7 +5598,7 @@ Describes a window an application wants: its title, initial size and content.
 - `Func<Node> Content { get; }`: Creates the root node.
 - `Func<Task<bool>>? CanCloseAsync { get; init; }`: `Window.CanClose` as a conversation: asked in the window's scope, so it can show a dialog and await the answer (`CanCloseAsync = async () => await Dialog.Show(...) != ContentDialogResult.None`); the window closes if the task's result is `true`. A request that arrives while the question is being asked waits for the same answer instead of asking again. A failure goes to `App.OnUnhandledException` and keeps the window open.
 - `Func<bool>? CanClose { get; init; }`: Asked before the window closes at anyone's request but the application's own tree: the user's (its close button, Alt+F4, Cmd+W), the application's (`AppWindow.Close`, `App.Quit`) and the system's (Cmd+Q or the Dock's Quit on macOS, a log-off on Windows). Returning `false` keeps it open. `null` (the default) lets it close. For a question that waits for the user, such as a dialog asking to save, use `Window.CanCloseAsync` instead; a window has one or the other.
-- `LayoutDirection Direction { get; init; }`: The layout direction the window starts with (see `WindowHost.Direction`); left to right by default.
+- `LayoutDirection Direction { get; init; }`: The initial layout direction. When omitted it follows the interface language.
 - `Point WindowButtonsOffset { get; init; }`: With a custom title bar (`Window.TitleBar`), how far the system's own window buttons move from where the system puts them, in logical pixels: `Point.X` inward from the edge they sit at, `Point.Y` downward; see `WindowOptions.WindowButtonsOffset`. Zero (the default) leaves them where they are. On macOS it moves the traffic lights, and `AppWindow.TitleBarInsets` follows them; elsewhere it does nothing.
 - `Point? Position { get; init; }`: Where the content opens; see `WindowOptions.Position`. Centred by default.
 - `Size MaxSize { get; init; }`: The largest content size the user may resize to, in logical pixels; zero in a direction for no limit.
@@ -5663,6 +5730,7 @@ None that is public or protected.
 - `void OnEffectSupportChanged()`: (Inherited documentation.)
 - `void OnFocusChanged(bool focused)`: (Inherited documentation.)
 - `void OnFrame(TimeSpan timestamp)`: (Inherited documentation.)
+- `void OnLocaleChanged()`: (Inherited documentation.)
 - `void OnMaterialSupportChanged()`: (Inherited documentation.)
 - `void OnMoved()`: (Inherited documentation.)
 - `void OnOcclusionChanged(bool occluded)`: (Inherited documentation.)

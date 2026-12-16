@@ -13,7 +13,7 @@ namespace Fuju.Testing;
 /// contracts by hand. Everything happens on the thread the test runs on, except <see cref="Post"/>, which may be
 /// called from any thread, as the contract requires.
 /// </remarks>
-public sealed partial class TestPlatform : IPlatform, IPlatformUriLauncher, IDisposable
+public sealed partial class TestPlatform : IPlatform, IPlatformUriLauncher, IPlatformLocale, IDisposable
 {
     private readonly Queue<Action> _posted = new();
     private readonly TestOptions _options;
@@ -112,6 +112,19 @@ public sealed partial class TestPlatform : IPlatform, IPlatformUriLauncher, IDis
     /// <inheritdoc/>
     /// <remarks>None by default (<see cref="TestOptions.ImageDecoder"/>); set one for code that loads encoded images.</remarks>
     public Fuju.Imaging.IImageDecoder? ImageDecoder { get; set; }
+
+    /// <summary>The user's preferred languages and formats. Changing them notifies all open windows.</summary>
+    public UiLocale Locale
+    {
+        get => field;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            field = value;
+            foreach (TestWindow window in Windows)
+                window.Events.OnLocaleChanged();
+        }
+    } = UiLocale.System;
 
     /// <summary>The appearance reported to the core; setting it notifies the core, as a change of the system setting does.</summary>
     public SystemAppearance Appearance

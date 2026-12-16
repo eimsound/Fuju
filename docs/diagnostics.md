@@ -22,6 +22,9 @@ Fuju's source generators and analyzers (`src/Fuju.Generators`) report these diag
 | [FUJU0020](#fuju0020) | Error | `[Modifier]` method has an unsupported shape |
 | [FUJU0021](#fuju0021) | Error | Class containing a `[Modifier]` method must be partial |
 | [FUJU0022](#fuju0022) | Warning | Modifier form already written by hand |
+| [FUJU0030](#fuju0030) | Error | Invalid translation table |
+| [FUJU0031](#fuju0031) | Warning | Missing translation |
+| [FUJU0032](#fuju0032) | Warning | Application language omitted from the control translations |
 | [FUJU0100](#fuju0100) | Warning | Delegate-typed node member shares a name with a modifier |
 | [FUJU0101](#fuju0101) | Warning | State property accessors are not the canonical pair |
 | [FUJU0102](#fuju0102) | Warning | State accessor passes a field that is not its own |
@@ -186,6 +189,24 @@ The static class declaring the method, or a class it is nested in, is not `parti
 ### FUJU0022
 
 A form the generator would add is already written by hand in the same class (same name, same leading parameter types, a `Func<T>` or `Signal<T>` of the last parameter's type). The hand-written form is kept and that form is not generated; delete it to use the generated one. This is the diagnostic that guides migrating hand-written modifiers ("Migrating a hand-written modifier" in the architecture document).
+
+## Translation tables
+
+### FUJU0030
+
+The [string table](guide/localisation.md) cannot be compiled. Check the reported file and position. Supply the
+default language file, use a language tag for each file name and a unique C# member name for each message.
+Match the declared parameters, supply an `other` form for plurals and check the spelling and package of control keys.
+
+### FUJU0031
+
+An application or component translation omits a message. The diagnostic names the fallback used for this key.
+Translate it in the indicated file. Optional application overrides of control keys may be absent.
+
+### FUJU0032
+
+The application translates a language that its `FujuControlLanguages` setting drops. Include the indicated
+language or remove the setting to keep all available control translations.
 
 ## Tracking mistakes
 

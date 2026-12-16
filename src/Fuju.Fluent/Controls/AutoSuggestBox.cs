@@ -100,7 +100,7 @@ public sealed partial class AutoSuggestBoxNode<T> : Layout, ISemanticBehaviour
         if (queryIcon is not null)
         {
             Field.InputPurpose = TextInputPurpose.Search;
-            Field.EndButton(queryIcon, Reactive.Untracked(static () => ControlStrings.Current).Search, SubmitQuery);
+            Field.EndButton(queryIcon, static () => ControlStrings.Current.Search, SubmitQuery);
             Field.EndButtonAt(Field.EndButtonCount - 1).Semantics(static s => s.Name(ControlStrings.Current.Search));
         }
 

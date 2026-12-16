@@ -1,0 +1,10 @@
+{
+  "Save": "Save",
+  "Welcome": { "text": "Hello, {name}", "parameters": { "name": "string" } },
+  "FileCount": {
+    "plural": "count",
+    "parameters": { "count": "int" },
+    "one": "{count} file",
+    "other": "{count} files"
+  }
+}

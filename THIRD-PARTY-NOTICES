@@ -4600,6 +4600,58 @@ dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 
 ----------------------------------------------------------------------------------------------------
+Unicode Common Locale Data Repository 48.0.0
+Licence: Unicode-3.0
+Source: https://github.com/unicode-org/cldr-json/tree/48.0.0
+In: Fuju
+
+Fuju's Gregorian calendar data, language and regional defaults and integer plural rules
+(src/Fuju/Localization/LocaleData.g.cs) are generated from cldr-core, cldr-dates-full and cldr-numbers-full
+by tools/unicode/generate_locales.py.
+
+UNICODE LICENSE V3
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 2004-2025 Unicode, Inc.
+
+NOTICE TO USER: Carefully read the following legal agreement. BY
+DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of data files and any associated documentation (the "Data Files") or
+software and any associated documentation (the "Software") to deal in the
+Data Files or Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or sell
+copies of the Data Files or Software, and to permit persons to whom the
+Data Files or Software are furnished to do so, provided that either (a)
+this copyright and permission notice appear with all copies of the Data
+Files or Software, or (b) this copyright and permission notice appear in
+associated Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+THIRD PARTY RIGHTS.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder shall
+not be used in advertising or otherwise to promote the sale, use or other
+dealings in these Data Files or Software without prior written
+authorization of the copyright holder.
+
+SPDX-License-Identifier: Unicode-3.0
+
+----------------------------------------------------------------------------------------------------
 WinUI 3 theme resources (microsoft-ui-xaml) commit 104537a2afa95b43b5b1346036dcfed392e3c8f4
 Licence: MIT
 Source: https://github.com/microsoft/microsoft-ui-xaml
@@ -4607,7 +4659,8 @@ In: Fuju, Fuju.Fluent
 
 The colours, metrics, type ramp and motion values of Fuju's Fluent theme (src/Fuju/Theming/, src/Fuju/Styling/) are
 taken from WinUI's theme resources, as src/Fuju.Fluent/Theming/FluentTokens.md records; the Fluent controls and
-design (src/Fuju.Fluent/) use them too.
+design (src/Fuju.Fluent/) use them too. The control translations in src/Fuju/Localization/Strings/ also adapt
+resources from controls/dev/*/Strings/ in the same revision.
 
     MIT License
 
@@ -5378,6 +5431,7 @@ c7fea58d1cfe49634cd92e54fc10a9d871f4b275321a4cd8c09e449122caaeb4  native/include
 fa85427bfaa3896628bf900403144a02e3538cc0730a4aeb1a8ec1d6a5792995  tools/licenses/components/accesskit-c.txt
 f6e15b0231406b35be04436570dc5cf3271c049d2cc481c6767d8ed9ac99b0b9  tools/licenses/components/accesskit-macos.txt
 a7e9695853d9846bc913b61ff115426082c8aa635d3cfbbc3b213c350ad74d61  tools/licenses/components/accesskit-windows.txt
+93eebbc5ce25dbcd1ccdb572b5703c98bbc6dd911bd27a7194a4f9db37f327b1  tools/licenses/components/cldr.txt
 90d86a49981aff4e5fa306bc15848aa5dc7d93b74fc7346b30e9f266b4cddefc  tools/licenses/components/fluent-system-icons.txt
 db1f2bfcc2e9b8be86cfc0d4f0c2d35727c75d26727baedb7217571b1f317bc5  tools/licenses/components/harfrust-capi.txt
 0f0eae9421b987a0507688e47838bc4ae86621eb97d475e10a822a72166e8e94  tools/licenses/components/harfrust-test-font.txt
@@ -5401,13 +5455,14 @@ f6845a2a066a90cee5fb4d1ef8cd8aeba6e3aa084cfbb32aba2d0bdbfac15e12  tools/licenses
 f3b236df7e8f42bae453a084ed2b9f6d84b95e61423990e951b3acb3d0115bd8  tools/licenses/components/webgpu-headers.txt
 a52fc9bd5032758587e95eef39052b4366f2feb37e27f4904bfd8aac7752741c  tools/licenses/components/wgpu-hal.txt
 7042de695167c9c638de5ec2990a20c4a59e8343309214a4955f19e63461c987  tools/licenses/components/wgpu-native.txt
-85f988116a32c501091262f4cd3b5b4dc713145ced1c0463b7068d85e8afc4b3  tools/licenses/components/winui-theme-resources.txt
+d1a165855bda13fbaa14ca8886cb58188475aa71719fdfe39754674c563ec999  tools/licenses/components/winui-theme-resources.txt
 e0456cbab4f7b5e7203e678faff37eadbdfef02e822db3b7a52a1dd9d3dc514a  tools/licenses/texts/CC0-1.0.txt
 e34c58338bd89d43e709e226610d8f32b3e3c47f4ad9a99a8dc1d4ac7842488e  tools/licenses/texts/LLVM-exception.txt
 c3b1b78bc8bd3ea13aa4bc9778442d16560270afa235006d816e5e88cef24db4  tools/licenses/texts/MIT.txt
 e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96  tools/licenses/texts/Unicode-3.0.txt
 e99d88d232bf57d70f0fb87f6b496d44b6653f99f8a63d250a54c61ea4bcde40  tools/licenses/texts/addr2line.LICENSE-MIT
 23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3  tools/licenses/texts/adler2.LICENSE-MIT
+b4c0ae8ef04f7059f96ce5bbe0467f9fe6f6d81bbe13517701dfeb961fb4d0b6  tools/licenses/texts/cldr-LICENSE
 69bc45dc42b9acb96a69823adbc6ae538374e3c0bde169b855b32c48eaaef52f  tools/licenses/texts/fluentui-system-icons.LICENSE
 7b63ecd5f1902af1b63729947373683c32745c16a10e8e6292e2e2dcd7e90ae0  tools/licenses/texts/gimli.LICENSE-MIT
 ff8f68cb076caf8cefe7a6430d4ac086ce6af2ca8ce2c4e5a2004d4552ef52a2  tools/licenses/texts/hashbrown.LICENSE-MIT
@@ -5433,4 +5488,4 @@ d8418be2d5738d50aff788bef1c7574f33f26659aa045447ff2ef9b78c58fe01  tools/linux/wa
 68753c4a85a28659e3aa1fe0f138329a8bf3dff0b4789f4663a2c7fedbfecf2f  tools/linux/wayland/protocols/xdg-decoration-unstable-v1.xml
 625d83fbb068f48e69e739eafde507f10cdfe7480146f3ac10af9a2ddf551c80  tools/linux/wayland/protocols/xdg-foreign-unstable-v2.xml
 8cd3980d0783e1f55d12901ac51533204af71487cc4dc69ee00bb7096647d9de  tools/linux/wayland/protocols/xdg-shell.xml
-4b4274256042883f6aacd342170be0e5cf9e91ea986d3d75cf8c70a7cf9dcecd  (this file above the inputs)
+ca785d62b16652475fabfbb47372c2250f07de2b1571782ee258489a1885e5c3  (this file above the inputs)

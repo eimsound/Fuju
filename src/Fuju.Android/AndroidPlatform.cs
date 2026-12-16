@@ -35,7 +35,7 @@ namespace Fuju.Android;
 /// activity that starts later starts it again.
 /// </para>
 /// </remarks>
-public sealed partial class AndroidPlatform : IPlatform, IPlatformUriLauncher, IPlatformSettingsStore, IPlatformNotifications, IPlatformOpenRequests, IDisposable
+public sealed partial class AndroidPlatform : IPlatform, IPlatformLocale, IPlatformUriLauncher, IPlatformSettingsStore, IPlatformNotifications, IPlatformOpenRequests, IDisposable
 {
     /// <summary>The intent extra with the number of the window an activity was started for.</summary>
     internal const string WindowIdExtra = "fuju.window";
@@ -348,6 +348,18 @@ public sealed partial class AndroidPlatform : IPlatform, IPlatformUriLauncher, I
 
     /// <inheritdoc/>
     public SystemAppearance Appearance => ReadAppearance();
+
+    /// <inheritdoc/>
+    public UiLocale Locale
+    {
+        get
+        {
+            Context context = CurrentContext;
+            string? languages = context.Resources?.Configuration?.Locales?.ToLanguageTags();
+            return UiLocale.FromPreferences(languages?.Split(',') ?? [],
+                use24HourClock: global::Android.Text.Format.DateFormat.Is24HourFormat(context));
+        }
+    }
 
     /// <inheritdoc/>
     public void ObserveAppearance(Action? changed) => _appearanceChanged = changed;

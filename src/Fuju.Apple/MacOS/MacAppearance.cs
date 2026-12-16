@@ -165,7 +165,9 @@ internal static unsafe class MacAppearance
             Subscribe(Msg.Id(ObjC.Class("NSDistributedNotificationCenter"u8), Sel.DefaultCenter), ThemeChanged);
             nint workspace = Msg.Id(ObjC.Class("NSWorkspace"u8), Sel.SharedWorkspace);
             Subscribe(Msg.Id(workspace, Sel.NotificationCenter), DisplayOptionsChanged);
-            Subscribe(Msg.Id(ObjC.Class("NSNotificationCenter"u8), Sel.DefaultCenter), SystemColorsChanged);
+            nint center = Msg.Id(ObjC.Class("NSNotificationCenter"u8), Sel.DefaultCenter);
+            Subscribe(center, SystemColorsChanged);
+            Subscribe(center, "kCFLocaleCurrentLocaleDidChangeNotification");
         }
         s_subscribeScrollBars?.Invoke();
     }

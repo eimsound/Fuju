@@ -607,6 +607,8 @@ public abstract partial class Node : Observable
             return;
         _flags |= NodeFlags.Mounted;
         _host = host;
+        if (Slots is not null)
+            Changed(ref _host);
         if (_extras?.Style is { Enter: not null } style && host.IsShowing)
             style.PendingEnter = true;
         _extras?.ClipShape?.Attach(this);
@@ -1263,6 +1265,8 @@ public abstract partial class Node : Observable
         {
             if (node._extras?.Style is { } style && (style.Local.Set & StyleProperties.Language) != 0)
                 return style.Local.LanguageValue;
+            if (node._extras?.Locale is { } locale)
+                return locale.Language;
         }
 
         return _host?.Language;

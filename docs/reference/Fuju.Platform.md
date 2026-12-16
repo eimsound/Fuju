@@ -31,6 +31,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`IPlatformDropTarget`](#iplatformdroptarget) | A window that can receive drops, including a surface that cannot start a system drag, such as a web page. The core registers it only when the first drop target mounts. |
 | [`IPlatformEditMenu`](#iplatformeditmenu) | Implemented by a platform window whose system shows the edit menu over text itself (iOS's `UIEditMenuInteraction`). A text's edit bar, the commands a finger gets on a selection, is then that menu instead of a drawn one: it looks and behaves as the system's own text views' does, and its Paste reads the clipboard without the system's permission prompt, which a drawn Paste cannot. The core finds it by a type test; a platform without it keeps the drawn bar. |
 | [`IPlatformFilePicker`](#iplatformfilepicker) | The system's file pickers, shown on behalf of one window. A platform window implements it alongside `Platform.IPlatformWindow`; `Fuju.FilePicker` finds it by a type test. |
+| [`IPlatformLocale`](#iplatformlocale) | Language and regional preferences of a platform or one of its windows. A window's own choice takes precedence, so each remote page can report its own settings. Report changes through `IWindowEvents.OnLocaleChanged`. |
 | [`IPlatformMenuBar`](#iplatformmenubar) | The system's menu bar, set for the whole application (`Fuju.SystemMenuBar`). A platform implements it alongside `Platform.IPlatform` where the system has one; the core finds it by a type test, so an application that never sets a menu bar keeps none of it. |
 | [`IPlatformNativeTextField`](#iplatformnativetextfield) | One of the platform's own text fields, placed into the paint stream via `IPaintSink.PlaceTextField`. |
 | [`IPlatformNativeTextFields`](#iplatformnativetextfields) | Optional on a window (`Platform.IPlatformWindow`) that paints into a sink: provides platform-native text fields that take over editing inside `Fuju.TextEditorNode`. |
@@ -551,6 +552,17 @@ The system's file pickers, shown on behalf of one window. A platform window impl
 - `bool SupportsFilePicker(FilePickerKind kind)`: Whether the window can show this picker now. A platform whose picker depends on a service (the desktop portal on Linux) asks it; the answer may change while the application runs.
 
 
+## IPlatformLocale
+
+`interface IPlatformLocale`
+
+Language and regional preferences of a platform or one of its windows. A window's own choice takes precedence, so each remote page can report its own settings. Report changes through `IWindowEvents.OnLocaleChanged`.
+
+**Properties**
+
+- `UiLocale Locale { get; }`: The current preferences, captured with `UiLocale.FromPreferences`.
+
+
 ## IPlatformMenuBar
 
 `interface IPlatformMenuBar`
@@ -831,6 +843,7 @@ The callbacks through which a platform drives a window. The core implements this
 - `void OnEffectSupportChanged()`: `IRenderer.SupportsEffect` may have changed after asynchronous shader compilation or validation failed. The core repaints the window so nodes and fallbacks update cleanly.
 - `void OnFocusChanged(bool focused)`: The window gained or lost keyboard focus: it became, or stopped being, the window that receives key presses. The value a window starts with is `IPlatformWindow.IsFocused`. A composition in progress when the window loses focus is discarded by the platform without being reported; the core ends it on its side.
 - `void OnFrame(TimeSpan timestamp)`: A frame was requested and the display is ready for it.
+- `void OnLocaleChanged()`: The language preferences or regional settings reported by `Platform.IPlatformLocale` changed.
 - `void OnMaterialSupportChanged()`: `IPlatformWindow.GetMaterialSupport` may have changed: the user turned transparency effects off or on, or the compositor started or stopped offering a blur. The core asks again and repaints what the answer changes.
 - `void OnMoved()`: The window moved; `IPlatformWindow.Position` says where to, for a receiver that wants to know.
 - `void OnOcclusionChanged(bool occluded)`: Whether the system says that nothing of the window can be seen changed (`IPlatformWindow.IsOccluded`). Called on the UI thread; the core holds the window's frames while it is occluded and has done what the change asks of the application (`AppLifecycle.State`, `AppWindow.IsOnScreen`) before this returns, so a platform calls it from the system's own callback, which may be the application's last chance to run.

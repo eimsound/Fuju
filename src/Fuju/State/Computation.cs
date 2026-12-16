@@ -19,6 +19,8 @@ public abstract class Computation : IDisposable
     // There is one UI thread, so the computation being evaluated is a plain static.
     internal static Computation? Current;
 
+    internal virtual Node? TargetNode => null;
+
     private static ulong s_nextId;
     private static uint s_nextStamp;
 
@@ -165,6 +167,8 @@ public sealed class Binding<T> : Computation
         ArgumentNullException.ThrowIfNull(value);
         new Binding<T>(target, value, apply).Run();
     }
+
+    internal override Node? TargetNode => _target as Node;
 
     private protected override void Execute() => _apply(_target, _value());
 }

@@ -183,7 +183,7 @@ public class MenuPresenter
             row.Add(UI.Stack(icon).Padding(end: IconGap));
         }
 
-        row.Add(UI.Text(entry.Text).FontSize(TextSize).Grow());
+        row.Add(entry.Label().FontSize(TextSize).Grow());
         if (entry.Accelerator is { } accelerator)
         {
             TextNode accel = UI.Text(accelerator).FontSize(AcceleratorSize).Style(SecondaryStyle);
@@ -289,7 +289,7 @@ public class MenuPresenter
     {
         ArgumentNullException.ThrowIfNull(entry);
         var row = new RowLayout();
-        row.Add(UI.Text(entry.Text).FontSize(TextSize));
+        row.Add(entry.Label().FontSize(TextSize));
         return row.AlignItems(Align.Center).Padding(12, 0, 12, 0).MinHeight(40).Style(ItemStyle); // Ours: room for a fingertip; with the surface's padding the bar is 48 high, Material's touch target.
     }
 

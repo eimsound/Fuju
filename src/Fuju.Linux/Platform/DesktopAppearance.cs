@@ -42,6 +42,8 @@ internal sealed partial class DesktopAppearance
     private bool _dark;
     private bool _highContrast;
     private Color? _accent;
+    internal bool? Use24HourClock { get; private set; }
+
     private bool _gnomeNoAnimations;
     private bool _kdeNoAnimations;
     private bool _gnomeCursorBlink = true;  // org.gnome.desktop.interface cursor-blink, default true
@@ -179,6 +181,9 @@ internal sealed partial class DesktopAppearance
                 _accent = r is >= 0 and <= 1 && g is >= 0 and <= 1 && b is >= 0 and <= 1 ? new Color((float)r, (float)g, (float)b, 1) : null;
                 return true;
             }
+            case (GnomeNamespace, "clock-format", "s"):
+                Use24HourClock = reader.String() switch { "24h" => true, "12h" => false, _ => null };
+                return true;
             case (GnomeNamespace, "enable-animations", "b"):
                 _gnomeNoAnimations = !reader.Boolean();
                 return true;

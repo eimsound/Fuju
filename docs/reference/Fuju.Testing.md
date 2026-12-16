@@ -685,7 +685,7 @@ How a `Testing.UITest` or `Testing.TestPlatform` sets up its platform and window
 
 ## TestPlatform
 
-`sealed class TestPlatform : IPlatform, IPlatformUriLauncher, IDisposable, IPlatformOpenRequests, IPlatformPermissions, IPlatformSettingsStore`
+`sealed class TestPlatform : IPlatform, IPlatformUriLauncher, IPlatformLocale, IDisposable, IPlatformOpenRequests, IPlatformPermissions, IPlatformSettingsStore`
 
 A platform without an operating system: windows are `Testing.TestWindow`s that a test drives, posted work waits in a queue until the test runs it, and the clipboard and the system appearance are values the test sets.
 
@@ -711,6 +711,7 @@ A platform without an operating system: windows are `Testing.TestWindow`s that a
 - `SystemAppearance Appearance { get; set; }`: The appearance reported to the core; setting it notifies the core, as a change of the system setting does.
 - `TestClipboard TestClipboard { get; }`: The in-memory clipboard.
 - `TouchOverscroll TouchOverscroll { get; set; }`: (Inherited documentation.)
+- `UiLocale Locale { get; set; }`: The user's preferred languages and formats. Changing them notifies all open windows.
 - `bool BehavesAsMacOS { get; set; }`: Whether the platform behaves as macOS: the application runs on after its last window closes, and has a Dock (`IPlatform.RunsWithoutWindows`, `IPlatform.HasDock`). `false` by default, as on Windows and Linux.
 - `bool CanOpenUris { get; set; }`: (Inherited documentation.)
 - `bool FlingsScrollGestures { get; set; }`: (Inherited documentation.)

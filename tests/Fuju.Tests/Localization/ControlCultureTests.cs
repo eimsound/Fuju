@@ -11,9 +11,8 @@ namespace Fuju.Tests.Localization;
 [TestClass]
 public sealed class ControlCultureTests
 {
-    // The controls format without a culture (docs/guide/text.md, "Numbers, dates and currency"). CI also runs this test
-    // under a German locale with culture data on (TestCultureTests), where a control that read the current culture
-    // would write "1,5", "März 2025" or "Samstag, 15. März 2025", start the week on Monday or use a 24-hour clock.
+    // TestPlatform has no preferred languages by default. CI also runs this under a German process culture:
+    // without any platform preferences the controls must still show their English fallback.
     [TestMethod]
     public void TheNumberBoxCalendarAndTimePickerShowTheSameTextInEveryCulture()
     {

@@ -200,6 +200,18 @@ internal static class Descriptors
         "Design value without a stated source",
         "{0} writes a duration, easing or colour without saying where it comes from; use a theme token, or add a comment with 'Source:' and where it was read, or 'Ours:' and why no source applies");
 
+    // ---- Localisation ----
+
+    public static readonly DiagnosticDescriptor InvalidStrings = Error(
+        "FUJU0030", Usage, "Invalid translation table", "{0}");
+
+    public static readonly DiagnosticDescriptor MissingString = Warning(
+        "FUJU0031", Usage, "Translation is missing", "No translation for '{0}' in '{1}', using '{2}'");
+
+    public static readonly DiagnosticDescriptor TrimmedLanguage = Warning(
+        "FUJU0032", Usage, "Language omitted from the control translations",
+        "The application supports '{0}' but FujuControlLanguages excludes its control translations");
+
     // ---- Testing ----
 
     public static readonly DiagnosticDescriptor AllocationCounterInTest = Warning(

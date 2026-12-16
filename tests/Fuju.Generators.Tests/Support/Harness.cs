@@ -148,7 +148,8 @@ internal static class Harness
 
         public override AnalyzerConfigOptions GetOptions(SyntaxTree tree) => Values.Empty;
 
-        public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) => Values.Empty;
+        public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) =>
+            textFile is TextFile { Metadata: { } metadata } ? new Values(metadata) : Values.Empty;
 
         private sealed class Values(IReadOnlyDictionary<string, string> values) : AnalyzerConfigOptions
         {
@@ -173,6 +174,8 @@ internal static class Harness
 internal sealed class TextFile(string path, string text) : AdditionalText
 {
     public override string Path { get; } = path;
+
+    public IReadOnlyDictionary<string, string>? Metadata { get; init; }
 
     public override SourceText GetText(CancellationToken cancellationToken = default) => SourceText.From(text);
 }

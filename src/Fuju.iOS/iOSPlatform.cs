@@ -32,7 +32,7 @@ namespace Fuju.iOS;
 /// that connects later starts it again.
 /// </para>
 /// </remarks>
-public sealed partial class iOSPlatform : IPlatform, IPlatformUriLauncher, IPlatformSettingsStore, IPlatformNotifications, IPlatformOpenRequests, IPlatformStorageAccess, IDisposable
+public sealed partial class iOSPlatform : IPlatform, IPlatformLocale, IPlatformUriLauncher, IPlatformSettingsStore, IPlatformNotifications, IPlatformOpenRequests, IPlatformStorageAccess, IDisposable
 {
     private static Func<App>? s_pendingAppFactory;
     private static iOSPlatform? s_shared;
@@ -232,6 +232,9 @@ public sealed partial class iOSPlatform : IPlatform, IPlatformUriLauncher, IPlat
     /// <inheritdoc/>
     /// <remarks>A trackpad's scroll comes from a pan recognizer, which ends when the fingers lift: UIKit's own scroll views decelerate by themselves.</remarks>
     public bool FlingsScrollGestures => true;
+
+    /// <inheritdoc/>
+    public UiLocale Locale => AppleLocale.Read();
 
     /// <inheritdoc/>
     /// <remarks>

@@ -186,7 +186,7 @@ public sealed partial class TitleBarNode : Layout
         {
             StackLayout back = HeaderButton(Glyphs.Back, onBack, buttonHeight)
                 .Semantics(static s => s.Name(ControlStrings.Current.Back))
-                .ToolTip(() => UI.Text(ControlStrings.Current.Back));
+                .ToolTip(static () => UI.Text(static () => ControlStrings.Current.Back));
             if (isBackEnabled is not null)
                 back.Enabled(isBackEnabled);
             BackButton = back;
@@ -197,7 +197,7 @@ public sealed partial class TitleBarNode : Layout
         {
             StackLayout toggle = HeaderButton(Glyphs.Navigation, onPaneToggle, buttonHeight)
                 .Semantics(static s => s.Name(ControlStrings.Current.NavigationToggle))
-                .ToolTip(() => UI.Text(ControlStrings.Current.NavigationToggle));
+                .ToolTip(static () => UI.Text(static () => ControlStrings.Current.NavigationToggle));
             PaneToggleButton = toggle;
             dragStrip.Add(toggle);
         }

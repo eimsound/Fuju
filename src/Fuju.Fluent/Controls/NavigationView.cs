@@ -1129,7 +1129,7 @@ public sealed partial class NavigationViewNode : Layout
         row.Style(() => IsSelected() ? NavigationViewStyles.SelectedItem : NavigationViewStyles.Item)
             .Selectable(IsSelected, () => ActivateLeftItem(record), enterSelects: true)
             .Semantics(static s => s.Name(ControlStrings.Current.Settings))
-            .ToolTip(() => UI.Text(ControlStrings.Current.Settings));
+            .ToolTip(static () => UI.Text(static () => ControlStrings.Current.Settings));
         DescribeLeftItem(row, tree, depth: 0, position: size, size);
         RoveWithinGroup(row, record);
 
@@ -1284,7 +1284,7 @@ public sealed partial class NavigationViewNode : Layout
             .Selectable(IsSelected, () => _select(_settingsKey), enterSelects: true)
             .Role(SemanticRole.Tab)
             .Semantics(s => s.Name(ControlStrings.Current.Settings).PositionInSet(size, size))
-            .ToolTip(() => UI.Text(ControlStrings.Current.Settings));
+            .ToolTip(static () => UI.Text(static () => ControlStrings.Current.Settings));
         RoveWithinGroup(row, record);
 
         return row;
@@ -1316,7 +1316,7 @@ public sealed partial class NavigationViewNode : Layout
             .Style(NavigationViewStyles.PaneButton)
             .Clickable(onBack ?? NoOp)
             .Semantics(static s => s.Name(ControlStrings.Current.Back))
-            .ToolTip(() => UI.Text(ControlStrings.Current.Back));
+            .ToolTip(static () => UI.Text(static () => ControlStrings.Current.Back));
 
         if (isBackEnabled is not null)
             back.Enabled(isBackEnabled);
@@ -1333,7 +1333,7 @@ public sealed partial class NavigationViewNode : Layout
             .Style(NavigationViewStyles.PaneButton)
             .Clickable(TogglePane)
             .Semantics(s => s.Name(ControlStrings.Current.NavigationToggle).Expanded(IsPaneOpen))
-            .ToolTip(() => UI.Text(ControlStrings.Current.NavigationToggle))
+            .ToolTip(static () => UI.Text(static () => ControlStrings.Current.NavigationToggle))
             .Visible(() => IsPaneToggleButtonVisible);
 
     private string? ResolveVisualKey(string? selectedKey)

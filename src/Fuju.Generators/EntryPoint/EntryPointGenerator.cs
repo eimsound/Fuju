@@ -80,7 +80,7 @@ public sealed class EntryPointGenerator : IIncrementalGenerator
 
             case EntryKind.AndroidActivity:
                 List<string> mediaTypes = MediaTypes(plan.DocumentMediaTypes);
-                const string configChanges = "ConfigurationChanges = global::Android.Content.PM.ConfigChanges.Orientation | global::Android.Content.PM.ConfigChanges.ScreenSize | global::Android.Content.PM.ConfigChanges.ScreenLayout | global::Android.Content.PM.ConfigChanges.SmallestScreenSize | global::Android.Content.PM.ConfigChanges.UiMode | global::Android.Content.PM.ConfigChanges.Density | global::Android.Content.PM.ConfigChanges.Keyboard | global::Android.Content.PM.ConfigChanges.KeyboardHidden | global::Android.Content.PM.ConfigChanges.FontScale";
+                const string configChanges = "ConfigurationChanges = global::Android.Content.PM.ConfigChanges.Orientation | global::Android.Content.PM.ConfigChanges.ScreenSize | global::Android.Content.PM.ConfigChanges.ScreenLayout | global::Android.Content.PM.ConfigChanges.SmallestScreenSize | global::Android.Content.PM.ConfigChanges.UiMode | global::Android.Content.PM.ConfigChanges.Density | global::Android.Content.PM.ConfigChanges.Keyboard | global::Android.Content.PM.ConfigChanges.KeyboardHidden | global::Android.Content.PM.ConfigChanges.FontScale | global::Android.Content.PM.ConfigChanges.Locale | global::Android.Content.PM.ConfigChanges.LayoutDirection";
                 sb.Append("[global::Android.App.Activity(MainLauncher = true, Exported = true, ").Append(configChanges);
                 if (mediaTypes.Count > 0)
                 {

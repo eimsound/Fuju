@@ -1,0 +1,6 @@
+{
+  "Save": "保存",
+  "Welcome": "你好，{name}",
+  "FileCount": { "other": "{count} 个文件" },
+  "Controls.Paste": "粘贴到这里"
+}

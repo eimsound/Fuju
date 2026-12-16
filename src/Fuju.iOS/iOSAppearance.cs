@@ -44,6 +44,7 @@ internal static class iOSAppearance
     /// </summary>
     internal static IDisposable[] Observe(Action notify) =>
     [
+        NSLocale.Notifications.ObserveCurrentLocaleDidChange((_, _) => notify()),
         UIApplication.Notifications.ObserveContentSizeCategoryChanged((_, _) => notify()),
         UIApplication.Notifications.ObserveReduceMotionStatusDidChange((_, _) => notify()),
         UIApplication.Notifications.ObserveDarkerSystemColorsStatusDidChange((_, _) => notify()),

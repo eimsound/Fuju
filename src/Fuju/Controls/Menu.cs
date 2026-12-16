@@ -12,14 +12,20 @@ public abstract partial class MenuEntry
 {
     private protected MenuEntry(string text, VectorPath? icon, string? accelerator, Func<bool>? isEnabled)
     {
-        Text = text;
+        _text = text;
         Icon = icon;
         Accelerator = accelerator;
         IsEnabled = isEnabled;
     }
 
     /// <summary>The text; empty for a separator.</summary>
-    public string Text { get; }
+    public string Text => TextBinding?.Invoke() ?? _text;
+
+    private readonly string _text;
+
+    internal Func<string>? TextBinding { get; init; }
+
+    internal TextNode Label() => TextBinding is { } read ? UI.Text(read) : UI.Text(_text);
 
     /// <summary>The 16 px icon before the text, if any.</summary>
     public VectorPath? Icon { get; }
@@ -171,6 +177,15 @@ public static partial class UI
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(onClick);
         return new MenuFlyoutItemEntry(text, onClick, icon, accelerator, isEnabled);
+    }
+
+    /// <summary>A menu item whose label follows the state it reads, including language changes while open.</summary>
+    public static MenuFlyoutItemEntry MenuFlyoutItem(Func<string> text, Action onClick, VectorPath? icon = null,
+        string? accelerator = null, Func<bool>? isEnabled = null)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(onClick);
+        return new MenuFlyoutItemEntry("", onClick, icon, accelerator, isEnabled) { TextBinding = text };
     }
 
     /// <summary>A menu item with a check mark, bound as <c>CheckBox</c> is.</summary>

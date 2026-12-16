@@ -109,11 +109,10 @@ public sealed partial class SelectionArea : ISelectionHandleOwner
 
     private MenuEntry[] EditBarCommands()
     {
-        ControlStrings strings = ControlStrings.CurrentUntracked;
         return
         [
-            UI.MenuFlyoutItem(strings.Copy, () => Copy(), isEnabled: () => HasSelection).As(TextCommand.Copy),
-            UI.MenuFlyoutItem(strings.SelectAll, SelectAllByFinger).As(TextCommand.SelectAll),
+            UI.MenuFlyoutItem(() => ControlStrings.At(_node).Copy, () => Copy(), isEnabled: () => HasSelection).As(TextCommand.Copy),
+            UI.MenuFlyoutItem(() => ControlStrings.At(_node).SelectAll, SelectAllByFinger).As(TextCommand.SelectAll),
         ];
     }
 

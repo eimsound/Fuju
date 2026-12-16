@@ -85,6 +85,8 @@
       FujuIcon               the application icon: a 1024 x 1024 PNG, or a platform format (.icns, .ico, .svg on Linux)
   -->
 
+  <Import Project="$(MSBuildThisFileDirectory)Fuju.Strings.targets" Condition="'$(_FujuStringsImported)' != 'true'" />
+
   <PropertyGroup>
     <_FujuCoreTargetsImported>true</_FujuCoreTargetsImported>
     <FujuAccessibility Condition="'$(FujuAccessibility)' == ''">true</FujuAccessibility>

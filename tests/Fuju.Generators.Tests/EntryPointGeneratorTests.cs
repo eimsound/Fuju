@@ -115,6 +115,8 @@ public sealed class EntryPointGeneratorTests
                 [System.Flags]
                 public enum ConfigChanges
                 {
+                    Locale = 512,
+                    LayoutDirection = 1024,
                     Orientation = 1,
                     ScreenSize = 2,
                     ScreenLayout = 4,
@@ -152,7 +154,7 @@ public sealed class EntryPointGeneratorTests
             namespace Fuju.Generated;
 
             /// <summary>The entry point of <c>MyApp.TodoApp</c> on Android, generated from its <c>[Main]</c> attribute.</summary>
-            [global::Android.App.Activity(MainLauncher = true, Exported = true, ConfigurationChanges = global::Android.Content.PM.ConfigChanges.Orientation | global::Android.Content.PM.ConfigChanges.ScreenSize | global::Android.Content.PM.ConfigChanges.ScreenLayout | global::Android.Content.PM.ConfigChanges.SmallestScreenSize | global::Android.Content.PM.ConfigChanges.UiMode | global::Android.Content.PM.ConfigChanges.Density | global::Android.Content.PM.ConfigChanges.Keyboard | global::Android.Content.PM.ConfigChanges.KeyboardHidden | global::Android.Content.PM.ConfigChanges.FontScale)]
+            [global::Android.App.Activity(MainLauncher = true, Exported = true, ConfigurationChanges = global::Android.Content.PM.ConfigChanges.Orientation | global::Android.Content.PM.ConfigChanges.ScreenSize | global::Android.Content.PM.ConfigChanges.ScreenLayout | global::Android.Content.PM.ConfigChanges.SmallestScreenSize | global::Android.Content.PM.ConfigChanges.UiMode | global::Android.Content.PM.ConfigChanges.Density | global::Android.Content.PM.ConfigChanges.Keyboard | global::Android.Content.PM.ConfigChanges.KeyboardHidden | global::Android.Content.PM.ConfigChanges.FontScale | global::Android.Content.PM.ConfigChanges.Locale | global::Android.Content.PM.ConfigChanges.LayoutDirection)]
             public sealed class MainActivity : global::Fuju.Android.FujuActivity
             {
                 /// <inheritdoc/>
@@ -167,7 +169,7 @@ public sealed class EntryPointGeneratorTests
         documents["build_property._FujuDocumentMediaTypes"] = "text/markdown,text/plain,text/markdown";
         (output, sources) = Generate(documents, Fakes.App, platform, stubs);
         string source = sources[EntryPointGenerator.HintName];
-        StringAssert.Contains(source, "FontScale, LaunchMode = global::Android.Content.PM.LaunchMode.SingleTask)]\n");
+        StringAssert.Contains(source, "LayoutDirection, LaunchMode = global::Android.Content.PM.LaunchMode.SingleTask)]\n");
         foreach (string type in new[] { "text/markdown", "text/plain" })
         {
             StringAssert.Contains(source, "[global::Android.App.IntentFilter(new[] { \"android.intent.action.VIEW\" }, Categories = new[] { \"android.intent.category.DEFAULT\" }, DataMimeType = \"" + type + "\")]\n");

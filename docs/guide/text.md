@@ -1009,13 +1009,13 @@ public sealed class Mixed : Component
 | `Inherit` | the layout's direction, whatever the text |
 | `LeftToRight`, `RightToLeft` | as named |
 
-The layout's direction is set with `.Direction(LayoutDirection.RightToLeft)` on a node (it applies to its subtree) or as `AppWindow.Direction` for a whole window
+The layout's direction is set with `.Direction(LayoutDirection.RightToLeft)` on a node (it applies to its subtree) or as `Window.Direction` for a whole window
 (see [Layout](layout.md)). It mirrors the layout and decides what start and end mean for
 [alignment](#alignment); it does not reorder the characters of a paragraph whose direction comes from its text.
 
-Translating the application's own text is the application's work; Fuju has no mechanism for it. The words Fuju's
-controls show or report themselves (a close button's label, the edit menu's items) are in `ControlStrings`, which an
-application replaces with `ControlStrings.Current` to translate them.
+The [interface language](localisation.md) selects translations and the default direction and glyph language.
+Use `FujuStrings` for the application's messages and to override a particular control label such as
+`Controls.Paste`. A binding can also read the current control labels from `ControlStrings.Current`.
 
 ## Emoji and colour fonts
 
@@ -1089,7 +1089,7 @@ public sealed class Greetings : Component
   underscore, as in `zh_TW`, is read as a hyphen). It applies to the node's subtree, like the other text properties,
   and also takes a tracked function for a language the user can change. `null` inherits again.
 - `new Window(...) { Language = "ja" }` sets it for a whole window; a popup takes the language where it is declared.
-  Without either, the user's language as the system reports it decides.
+  Without either, the interface language supplies the default.
 - It decides the face for ideographs that come from fallback (under Segoe UI Variable, San Francisco or Noto Sans,
   say): Yu Gothic UI, Microsoft YaHei UI, Microsoft JhengHei UI and Malgun Gothic on Windows, Hiragino, PingFang SC
   and TC and Apple SD Gothic Neo on macOS and iOS, the matching Noto Sans CJK faces on Linux and Android (in a
@@ -1101,12 +1101,11 @@ public sealed class Greetings : Component
 
 ## Numbers, dates and currency
 
-Applications are published with `InvariantGlobalization` set to `true` (the template and `Fuju.Sdk` set it), which
-leaves the culture data out: every culture is the invariant one. Formatting then ignores the user's settings:
-`ToString("C")` shows the generic currency sign (`¤12.50`), dates are written in English, and there is one way of
-sorting. Fuju itself does not depend on it: its own code formats, parses and compares without a culture, and CI runs
-the core's tests (`tests/Fuju.Tests`, the controls' included) with culture data on under a German locale, whose
-decimal separator is a comma.
+[Fuju's date and time pickers](localisation.md#dates-and-clocks) use the platform's preferences and bundled
+Gregorian data. Application code can use the same numeric date with `UiLocale.Current.Dates.ShortDate(date)`.
+
+The template and `Fuju.Sdk` set `InvariantGlobalization` to `true` by default. This leaves out .NET culture data.
+Calling `ToString("C")` with no provider then shows the generic currency sign (`¤12.50`).
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/Labels.cs#culture -->
 ```csharp
@@ -1118,7 +1117,7 @@ public sealed class Price(decimal amount) : Component
 ```
 <!-- endsnippet -->
 
-An application that shows prices, dates or numbers the way its users expect turns culture data on in its project:
+For .NET culture-aware prices, numbers and sorting, enable culture data in the application project.
 
 ```xml
 <PropertyGroup>
@@ -1132,7 +1131,7 @@ Then `ToString("C")` and the other culture-aware formats use the user's culture 
 | System | Culture data | The user's culture |
 |---|---|---|
 | macOS | The system's ICU (`libicucore`), always present | The user's region and language (System Settings), also for an application started from the Finder, without `LANG` |
-| Windows | The ICU that Windows 10 (1903) and later ship | The user's locale (Settings > Time and language) |
+| Windows | The system ICU | The user's locale (Settings > Time and language) |
 | Linux | `libicu`, which the application loads when it starts; it fails to start without it (every desktop distribution installs it: `libicu74` on Ubuntu 24.04, `libicu` on Fedora) | `LC_ALL`, `LC_MESSAGES` or `LANG` |
 | Web | None: the web build sets `InvariantGlobalization` to `true` whatever the project says | The invariant culture |
 

@@ -195,8 +195,8 @@ public sealed partial class PipsPagerNode : Layout
         VectorPath prevGlyph = orientation == Orientation.Horizontal ? Glyphs.CaretStart : Glyphs.CaretUp;
         VectorPath nextGlyph = orientation == Orientation.Horizontal ? Glyphs.CaretEnd : Glyphs.CaretDown;
 
-        _prev = CreateNavigationButton(prevGlyph, ControlStrings.Current.Previous, MovePrevious);
-        _next = CreateNavigationButton(nextGlyph, ControlStrings.Current.Next, MoveNext);
+        _prev = CreateNavigationButton(prevGlyph, static () => ControlStrings.Current.Previous, MovePrevious);
+        _next = CreateNavigationButton(nextGlyph, static () => ControlStrings.Current.Next, MoveNext);
 
         _hoverProbe = new PagerHoverProbe(this);
         _hoverProbe.InteractionStateFrom(this);
@@ -254,7 +254,7 @@ public sealed partial class PipsPagerNode : Layout
     /// <inheritdoc/>
     protected override void DescribeSemantics(SemanticsBuilder semantics) => semantics.Orientation(_orientation);
 
-    private StackLayout CreateNavigationButton(VectorPath glyph, string accessibleName, Action onClick)
+    private StackLayout CreateNavigationButton(VectorPath glyph, Func<string> accessibleName, Action onClick)
     {
         return UI.Stack(
                 UI.Icon(glyph)

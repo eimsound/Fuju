@@ -29,6 +29,7 @@ and `ToggleTag`, `TeachingTip` and `TitleBar`.
 
 Elsewhere in the guide:
 
+- [Localisation](../localisation.md) covers calendar and picker defaults and translating a control's labels.
 - Labels, rich text, links and selectable text: [Text](../text.md).
 - `Image` and `Icon`: [Images and icons](../images-and-icons.md).
 - Layout containers (`Row`, `Column`, `Stack`, `Grid`, `Wrap`): [Layout](../layout.md).

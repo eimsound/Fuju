@@ -306,13 +306,16 @@ internal sealed class AppearanceMonitor
     private void OnChanged()
     {
         SystemAppearance appearance = _platform.Appearance;
-        if (appearance == Appearance)
-            return;
+        bool changed = appearance != Appearance;
         Appearance = appearance;
         for (int i = _hosts.Count - 1; i >= 0; i--)
         {
-            if (i < _hosts.Count)
+            if (i >= _hosts.Count)
+                continue;
+            if (changed)
                 _hosts[i].OnAppearanceChanged();
+            else
+                _hosts[i].OnLocaleChanged();
         }
     }
 }

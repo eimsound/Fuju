@@ -389,6 +389,8 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
             case User32.WM_SYSCOLORCHANGE:
             case User32.WM_THEMECHANGED:
             case User32.WM_DWMCOLORIZATIONCOLORCHANGED:
+                if (message == User32.WM_SETTINGCHANGE)
+                    _events.OnLocaleChanged();
                 _platform.OnSystemSettingsChanged();
                 break;
 

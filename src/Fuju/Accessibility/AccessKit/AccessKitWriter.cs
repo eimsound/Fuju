@@ -271,7 +271,7 @@ internal static unsafe class AccessKitWriter
     /// </summary>
     private static string? Description(SemanticProperties p)
     {
-        ControlStrings strings = ControlStrings.CurrentUntracked;
+        ControlStrings strings = p.Strings ?? ControlStrings.English;
         string? described = SemanticTree.ExposedDescription(p.Description ?? SemanticTree.RelationText(p, SemanticRelation.DescribedBy),
             p.Name ?? SemanticTree.RelationText(p, SemanticRelation.LabelledBy));
         string? error = (p.Flags & SemanticFlags.Invalid) == 0 ? null : SemanticTree.RelationText(p, SemanticRelation.ErrorMessage) ?? strings.InvalidEntry;

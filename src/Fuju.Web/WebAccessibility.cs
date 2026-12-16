@@ -445,7 +445,7 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
         IReadOnlyList<TextAnnotation> annotations = element.TextAnnotations;
         if (annotations.Count > 0 && element.Id <= uint.MaxValue)
         {
-            ControlStrings strings = ControlStrings.Current;
+            ControlStrings strings = StringsAt(element);
             var list = new Mirror(element) { Role = "list", Annotation = 0, Referenced = true };
             for (int i = 0; i < annotations.Count && i < MaxAnnotations; i++)
             {
@@ -465,6 +465,9 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
 
     // As many annotations as a list is worth reading: those of the lines in view of a document full of errors.
     private const int MaxAnnotations = 200;
+
+    private static ControlStrings StringsAt(AccessibleElement element) =>
+        (element.Node ?? element.ItemOwner) is { IsMounted: true } node ? ControlStrings.At(node) : ControlStrings.Current;
 
     private static string AnnotationLabel(ControlStrings strings, TextAnnotationKind kind) => kind switch
     {
@@ -1117,7 +1120,7 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
         if (mirror.Annotation == 0)
         {
             writer.WriteString("id", IdOf(mirror, windowId));
-            writer.WriteString("aria-label", ControlStrings.Current.TextAnnotations);
+            writer.WriteString("aria-label", StringsAt(mirror.Element).TextAnnotations);
         }
 
         writer.WriteEndObject();

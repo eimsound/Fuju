@@ -1,0 +1,11 @@
+Name: Unicode Common Locale Data Repository
+Version: 48.0.0
+License: Unicode-3.0
+Source: https://github.com/unicode-org/cldr-json/tree/48.0.0
+Section: core
+Packages: Fuju
+Notice: tools/licenses/texts/cldr-LICENSE
+
+Fuju's Gregorian calendar data, language and regional defaults and integer plural rules
+(src/Fuju/Localization/LocaleData.g.cs) are generated from cldr-core, cldr-dates-full and cldr-numbers-full
+by tools/unicode/generate_locales.py.

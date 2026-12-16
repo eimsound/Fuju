@@ -2013,6 +2013,14 @@ addToLibrary({
     }, () => report(3));
   },
 
+  fuju_web_locale__deps: ['$FujuWeb'],
+  fuju_web_locale: () => {
+    const settings = new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions();
+    const languages = navigator.languages?.length ? navigator.languages : [navigator.language];
+    const text = [settings.locale, settings.hour12 ? 12 : 24, ...languages].join(',');
+    return FujuWeb.writeStrings(text) ? text.length : 0;
+  },
+
   fuju_web_observe_appearance__deps: ['$FujuWeb'],
   fuju_web_observe_appearance: (observe) => {
     if (!FujuWeb.appearanceQueries) {
@@ -2020,6 +2028,8 @@ addToLibrary({
         '(prefers-reduced-motion: reduce)'].map((query) => matchMedia(query));
       FujuWeb.onAppearance = () => FujuWeb.deliver(() => FujuWeb.call(FujuWeb.APPEARANCE));
     }
+    window.removeEventListener('languagechange', FujuWeb.onAppearance);
+    if (observe) window.addEventListener('languagechange', FujuWeb.onAppearance);
     for (const query of FujuWeb.appearanceQueries) {
       query.removeEventListener('change', FujuWeb.onAppearance);
       if (observe) query.addEventListener('change', FujuWeb.onAppearance);

@@ -292,6 +292,17 @@ public static partial class TextModifiers
         ArgumentNullException.ThrowIfNull(glyph);
         ArgumentNullException.ThrowIfNull(accessibleName);
         ArgumentNullException.ThrowIfNull(onClick);
+        node.AddEndButton(new TextFieldButton(node.Look, glyph, onClick, null).AccessibleName(accessibleName));
+        return node;
+    }
+
+    /// <summary>Adds an end button whose name for assistive technologies tracks its inputs.</summary>
+    public static TextEditorNode EndButton(this TextEditorNode node, VectorPath glyph, Func<string> accessibleName, Action onClick)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        ArgumentNullException.ThrowIfNull(glyph);
+        ArgumentNullException.ThrowIfNull(accessibleName);
+        ArgumentNullException.ThrowIfNull(onClick);
         var button = new TextFieldButton(node.Look, glyph, onClick, null);
         button.AccessibleName(accessibleName);
         node.AddEndButton(button);

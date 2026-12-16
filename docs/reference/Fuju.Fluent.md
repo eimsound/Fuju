@@ -416,7 +416,7 @@ None that is public or protected.
 - `PopupNode Popup { get; }`: The calendar drop-down popup.
 - `bool IsOpen { get; }`: Whether the calendar popup is open; tracked.
 - `protected override SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
-- `string DateFormat { get; }`: The format string applied to the date with `CultureInfo.InvariantCulture`.
+- `string DateFormat { get; }`: The explicit date format or the region's short date pattern.
 - `string PlaceholderText { get; }`: The placeholder shown when no date is selected: the application's, or `ControlStrings.PickADate`; tracked.
 
 **Methods**
@@ -1039,7 +1039,7 @@ Modal dialogs inside a window: `var result = await Dialog.Show(new ContentDialog
 
 - `static ContentDialogOperation Show(ContentDialog dialog)`: Shows a dialog in the window whose code is running (a click handler's), and completes when it closes.
 - `static ContentDialogOperation Show(Node node, ContentDialog dialog)`: Shows a dialog in the window a node is in.
-- `static ContentDialogOperation Show(string title, string text, string? primary = null, string? secondary = null, string? close = "Close", ContentDialogButton defaultButton = ContentDialogButton.None)`: Shows a dialog with a title, a text and buttons. An omitted `close` uses `ControlStrings.Close`.
+- `static ContentDialogOperation Show(string title, string text, string? primary = null, string? secondary = null, string? close = "\0", ContentDialogButton defaultButton = ContentDialogButton.None)`: Shows a dialog with a title, a text and buttons. An omitted `close` uses `ControlStrings.Close`.
 
 
 ## ExpanderStyles
@@ -1583,11 +1583,21 @@ The buttons with asynchronous handlers.
 - `static SplitButtonNode ToggleSplitButton(string label, Func<bool> isChecked, Action<bool> setChecked, params MenuEntry[] items)`: A toggle split button whose primary half toggles a Boolean value and whose secondary chevron half opens a menu: WinUI's `ToggleSplitButton`.
 - `static SplitViewNode SplitView(Func<bool> isPaneOpen, Action<bool> setPaneOpen, Node pane, Node content, SplitViewDisplayMode displayMode = SplitViewDisplayMode.Overlay, SplitViewPanePlacement panePlacement = SplitViewPanePlacement.Start, float openPaneLength = 320f, float compactPaneLength = 48f, bool dimContentInOverlay = false)`: A split view bound to `isPaneOpen` and `setPaneOpen`: a pane beside or over main content in overlay, inline, compact overlay, or compact inline mode (WinUI's `SplitView`).
 - `static SplitViewNode SplitView(Node pane, Node content, bool initiallyOpen = false, SplitViewDisplayMode displayMode = SplitViewDisplayMode.Overlay, SplitViewPanePlacement panePlacement = SplitViewPanePlacement.Start, float openPaneLength = 320f, float compactPaneLength = 48f, bool dimContentInOverlay = false)`: An uncontrolled split view that keeps its own open state.
+- `static StackLayout AccentButton(Func<string> label)`: A button with a tracked label for a flyout or menu.
+- `static StackLayout AccentButton(Func<string> label, Action onClick)`: An accent button with a label that follows the state it reads.
+- `static StackLayout AccentButton(Func<string> label, Command command)`: A button with a tracked label and a command.
+- `static StackLayout AccentButton(Func<string> label, Func<CancellationToken, Task> onClick)`: A button with a tracked label and a cancellable asynchronous handler.
+- `static StackLayout AccentButton(Func<string> label, Func<Task> onClick)`: A button with a tracked label and an asynchronous handler.
 - `static StackLayout AccentButton(string label)`: An accent button with no action of its own, for one that opens a flyout or a menu.
 - `static StackLayout AccentButton(string label, Action onClick)`: A push button in Fluent's accent look: filled with the accent colour, for the primary action.
 - `static StackLayout AccentButton(string label, Command command)`: An accent push button that executes a command and is enabled exactly while the command can execute.
 - `static StackLayout AccentButton(string label, Func<CancellationToken, Task> onClick)`: An accent push button whose click handler is asynchronous and takes a cancellation token.
 - `static StackLayout AccentButton(string label, Func<Task> onClick)`: An accent push button whose click handler is asynchronous.
+- `static StackLayout Button(Func<string> label)`: A button with a tracked label for a flyout or menu.
+- `static StackLayout Button(Func<string> label, Action onClick)`: A standard button with a label that follows the state it reads.
+- `static StackLayout Button(Func<string> label, Command command)`: A button with a tracked label and a command.
+- `static StackLayout Button(Func<string> label, Func<CancellationToken, Task> onClick)`: A button with a tracked label and a cancellable asynchronous handler.
+- `static StackLayout Button(Func<string> label, Func<Task> onClick)`: A button with a tracked label and an asynchronous handler.
 - `static StackLayout Button(string label)`: A push button with no action of its own, for one that opens what is attached to it: `Button("Options").Flyout(...)`, `Button("File").MenuFlyout(...)`.
 - `static StackLayout Button(string label, Action onClick)`: A push button with a text label in Fluent's standard look.
 - `static StackLayout Button(string label, Command command)`: A push button that executes a command and is enabled exactly while the command can execute.
@@ -1599,6 +1609,11 @@ The buttons with asynchronous handlers.
 - `static StackLayout IconButton(VectorPath icon, string name)`: An icon button with no action of its own, for one that opens a flyout or a menu attached to it.
 - `static StackLayout IconButton(VectorPath icon, string name, Action onClick)`: A push button with an icon and no label, in Fluent's standard look.
 - `static StackLayout RepeatButton(string label, Action onClick)`: A button that clicks repeatedly while it is held: WinUI's `RepeatButton`, in the standard button's look. It clicks at once when pressed, again after 500 ms and then every 33 ms (WinUI's `Delay` and `Interval`) while the pointer stays over it, or while `Space` is held.
+- `static StackLayout SubtleButton(Func<string> label)`: A button with a tracked label for a flyout or menu.
+- `static StackLayout SubtleButton(Func<string> label, Action onClick)`: A subtle button with a label that follows the state it reads.
+- `static StackLayout SubtleButton(Func<string> label, Command command)`: A button with a tracked label and a command.
+- `static StackLayout SubtleButton(Func<string> label, Func<CancellationToken, Task> onClick)`: A button with a tracked label and a cancellable asynchronous handler.
+- `static StackLayout SubtleButton(Func<string> label, Func<Task> onClick)`: A button with a tracked label and an asynchronous handler.
 - `static StackLayout SubtleButton(string label)`: A subtle button with no action of its own, for one that opens a flyout or a menu.
 - `static StackLayout SubtleButton(string label, Action onClick)`: A push button in Fluent's subtle look: transparent until the pointer is over it.
 - `static StackLayout SubtleButton(string label, Command command)`: A subtle push button that executes a command and is enabled exactly while the command can execute.
@@ -1613,8 +1628,10 @@ The buttons with asynchronous handlers.
 - `static TabViewNode TabView(Func<int> selectedIndex, Action<int> select, params TabViewItem[] tabs)`: WinUI's `TabView` in its simple form: a strip of tab headers above the selected tab's content.
 - `static TabViewNode TabView(params TabViewItem[] tabs)`: Tabs that keep their own selection, the first selected at first.
 - `static TeachingTipNode TeachingTip(string? title = null, string? subtitle = null, Node? target = null, Node? heroContent = null, VectorPath? icon = null, string? actionButtonContent = null, Action? onActionClick = null, string? closeButtonContent = null, Action? onCloseClick = null, TeachingTipPlacement placement = TeachingTipPlacement.Auto, TeachingTipTailVisibility tailVisibility = TeachingTipTailVisibility.Auto, bool isLightDismissEnabled = false, Func<bool>? isOpen = null, Action? onClosed = null)`: A contextual teaching tip: WinUI's `TeachingTip`, shown in an overlay popup pointing at `target` (or anchored at the bottom centre of the host window when `target` is `null`).
-- `static TimePickerNode TimePicker(Func<TimeOnly> time, Action<TimeOnly> setTime, bool use24HourClock = false, int minuteIncrement = 1)`: A segmented Hour | Minute (| AM/PM) time picker button opening a scrollable column flyout: WinUI's `TimePicker`.
-- `static TimePickerNode TimePicker(TimeOnly initialTime, bool use24HourClock = false, int minuteIncrement = 1)`: An uncontrolled segmented time picker keeping its own time, starting at `initialTime`.
+- `static TimePickerNode TimePicker(Func<TimeOnly> time, Action<TimeOnly> setTime, bool use24HourClock, int minuteIncrement = 1)`: A controlled time picker with an explicit choice of clock.
+- `static TimePickerNode TimePicker(Func<TimeOnly> time, Action<TimeOnly> setTime, bool? use24HourClock = null, int minuteIncrement = 1)`: A segmented Hour | Minute (| AM/PM) time picker button opening a scrollable column flyout: WinUI's `TimePicker`.
+- `static TimePickerNode TimePicker(TimeOnly initialTime, bool use24HourClock, int minuteIncrement = 1)`: An uncontrolled time picker with an explicit choice of clock.
+- `static TimePickerNode TimePicker(TimeOnly initialTime, bool? use24HourClock = null, int minuteIncrement = 1)`: An uncontrolled segmented time picker keeping its own time, starting at `initialTime`.
 - `static TitleBarNode TitleBar(Func<string> title, string? subtitle = null, Node? icon = null, Node? content = null, Node? rightHeader = null, Action? onBack = null, Func<bool>? isBackEnabled = null, Action? onPaneToggle = null)`: A custom window title bar whose title follows a tracked function: WinUI's `TitleBar`.
 - `static TitleBarNode TitleBar(string? title = null, string? subtitle = null, Node? icon = null, Node? content = null, Node? rightHeader = null, Action? onBack = null, Func<bool>? isBackEnabled = null, Action? onPaneToggle = null)`: A custom window title bar: WinUI's `TitleBar`, with drag strip, optional navigation buttons, icon, title, subtitle, center content, right header, dynamic system button insets, and caption buttons where the system does not draw them.
 

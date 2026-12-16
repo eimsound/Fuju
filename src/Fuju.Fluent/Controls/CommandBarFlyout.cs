@@ -293,7 +293,7 @@ public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
                 .Style(CommandBarStyles.Button)
                 .Clickable(() => _expanded.Value = !_expanded.Peek())
                 .ClicksOnEnter()
-                .ToolTip(ControlStrings.Current.More)
+                .ToolTip(static () => UI.Text(static () => ControlStrings.Current.More))
                 .Role(SemanticRole.Button)
                 .Semantics(new MoreButtonSemantics(this));
             primaryButtons.Add(moreButton);

@@ -170,9 +170,16 @@ public sealed class AppearanceTests
         Assert.AreEqual(3, calls, "settings the platform does not follow are not reported");
         Assert.IsTrue(platform.Appearance.IsHighContrast);
 
+        portal.Change("org.gnome.desktop.interface", "clock-format", "12h");
+        Assert.IsTrue(platform.Pump(() => calls > 3, 5000));
+        Assert.IsFalse(platform.Locale.Use24HourClock);
+        portal.Change("org.gnome.desktop.interface", "clock-format", "24h");
+        Assert.IsTrue(platform.Pump(() => calls > 4, 5000));
+        Assert.IsTrue(platform.Locale.Use24HourClock);
+
         platform.ObserveAppearance(null);
         portal.Change("org.freedesktop.appearance", "color-scheme", 0u);
         platform.Pump(() => !platform.Appearance.IsDark, 5000);
-        Assert.AreEqual(3, calls, "no callback after ObserveAppearance(null)");
+        Assert.AreEqual(5, calls, "no callback after ObserveAppearance(null)");
     }
 }

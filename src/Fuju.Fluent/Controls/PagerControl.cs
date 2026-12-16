@@ -414,7 +414,7 @@ public sealed partial class PagerControlNode : Layout
 
     private string ResolvedPrefix => PrefixText ?? ControlStrings.Current.Page;
 
-    private string ResolvedSuffix => SuffixText ?? $"{ControlStrings.Current.Of} {NumberOfPages}";
+    private string ResolvedSuffix => SuffixText ?? ControlStrings.Current.PageCount(NumberOfPages);
 
     private static void ValidateDisplayMode(PagerControlDisplayMode mode)
     {

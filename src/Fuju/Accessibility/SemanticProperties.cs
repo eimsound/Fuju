@@ -75,6 +75,9 @@ internal sealed class SemanticProperties
     /// <summary>0 not set; otherwise 1 + <see cref="Accessibility.SortDirection"/>.</summary>
     public byte SortDirection;
 
+    // The labels an adapter supplies for states without their own accessible text.
+    public ControlStrings? Strings;
+
     /// <summary>The element's relations to other elements, in the order they were set; kept and cleared, never reallocated once grown.</summary>
     public readonly List<SemanticRelationTarget> Relations = [];
 
@@ -96,6 +99,7 @@ internal sealed class SemanticProperties
         ScrollX = ScrollXMax = ScrollY = ScrollYMax = double.NaN;
         SelectionAnchor = SelectionFocus = -1;
         Current = SortDirection = 0;
+        Strings = null;
         Relations.Clear();
         CustomActions.Clear();
     }
@@ -149,7 +153,7 @@ internal sealed class SemanticProperties
         RowSpan == other.RowSpan && ColumnSpan == other.ColumnSpan && SelectionAnchor == other.SelectionAnchor && SelectionFocus == other.SelectionFocus &&
         Number.Equals(other.Number) && Minimum.Equals(other.Minimum) && Maximum.Equals(other.Maximum) && Step.Equals(other.Step) && Jump.Equals(other.Jump) &&
         ScrollX.Equals(other.ScrollX) && ScrollXMax.Equals(other.ScrollXMax) && ScrollY.Equals(other.ScrollY) && ScrollYMax.Equals(other.ScrollYMax) &&
-        Current == other.Current && SortDirection == other.SortDirection && SameList(Relations, other.Relations) && SameList(CustomActions, other.CustomActions) &&
+        ReferenceEquals(Strings, other.Strings) && Current == other.Current && SortDirection == other.SortDirection && SameList(Relations, other.Relations) && SameList(CustomActions, other.CustomActions) &&
         Same(Name, other.Name) && Same(Description, other.Description) && Same(Value, other.Value) && Same(Placeholder, other.Placeholder) &&
         Same(RoleDescription, other.RoleDescription) && Same(StateDescription, other.StateDescription) &&
         Same(KeyboardShortcut, other.KeyboardShortcut) && Same(Url, other.Url) && Same(AuthorId, other.AuthorId);

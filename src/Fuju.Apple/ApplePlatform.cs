@@ -21,7 +21,7 @@ namespace Fuju.Apple;
 /// event loop and is rethrown, with its original stack trace, by <see cref="Run"/>.
 /// </para>
 /// </remarks>
-public sealed class ApplePlatform : IPlatform, IPlatformScrollBarWatch, IPlatformSettingsStore, IPlatformMenuBar, IPlatformTrayIcons, IPlatformNotifications, IPlatformUriLauncher, IPlatformStorageAccess, IPlatformOpenRequests, IDisposable
+public sealed class ApplePlatform : IPlatform, IPlatformLocale, IPlatformScrollBarWatch, IPlatformSettingsStore, IPlatformMenuBar, IPlatformTrayIcons, IPlatformNotifications, IPlatformUriLauncher, IPlatformStorageAccess, IPlatformOpenRequests, IDisposable
 {
     private readonly ITextSystem? _givenTextSystem;
     private CoreTextSystem? _ownTextSystem;
@@ -242,6 +242,9 @@ public sealed class ApplePlatform : IPlatform, IPlatformScrollBarWatch, IPlatfor
 
     /// <inheritdoc />
     public ScrollProfile WheelScrollProfile => ScrollProfile.MacOS;
+
+    /// <inheritdoc/>
+    public UiLocale Locale => Interop.AppleLocale.Read();
 
     /// <inheritdoc />
     /// <remarks>

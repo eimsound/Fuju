@@ -63,6 +63,8 @@ public sealed class ContextKey<T>
     /// <summary>The value read where no ancestor provides one.</summary>
     public T DefaultValue { get; }
 
+    internal Action<Node>? OnProvide { get; init; }
+
     /// <summary>
     /// The value provided nearest above the code that runs now: the component being built, or the component,
     /// <c>Show</c>, <c>For</c>, <c>Dynamic</c> or <c>List</c> whose binding, branch, item or continuation runs.
@@ -149,6 +151,7 @@ public sealed class ContextKey<T>
                 "for it. Provide values where the node is created, before it is shown.");
         var provision = new Provision<T>(this);
         node.AddProvision(provision);
+        OnProvide?.Invoke(node);
         return provision;
     }
 }

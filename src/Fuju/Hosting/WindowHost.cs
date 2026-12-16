@@ -122,6 +122,7 @@ public sealed partial class WindowHost : IWindowEvents
         _platform = platform;
         _description = description;
         _direction = description.Direction;
+        _explicitDirection = description.HasDirection;
         _rootScope = new Scope(parentScope) { Host = this };
         Input = new WindowInput(this);
     }
@@ -181,7 +182,7 @@ public sealed partial class WindowHost : IWindowEvents
     }
 
     /// <summary>The language of the window's text: <see cref="Window.Language"/>, or for a popup the language where it is declared.</summary>
-    internal string? Language => _extensions?.PopupLanguage ?? _description.Language;
+    internal string? Language => _extensions?.PopupLanguage ?? _description.Language ?? _interfaceLanguage;
 
     /// <summary>The clock that advances this window's animations and transitions.</summary>
     public AnimationClock Clock => _clock;
@@ -286,14 +287,20 @@ public sealed partial class WindowHost : IWindowEvents
         get => _direction;
         set
         {
-            if (value == _direction)
-                return;
-            _direction = value;
-            _rootNeedsLayout = true;
-            _needsPaint = true;
-            RequestFrame();
-            _extensions?.OnDirectionChanged();
+            _explicitDirection = true;
+            SetDirection(value);
         }
+    }
+
+    private void SetDirection(LayoutDirection value)
+    {
+        if (value == _direction)
+            return;
+        _direction = value;
+        _rootNeedsLayout = true;
+        _needsPaint = true;
+        RequestFrame();
+        _extensions?.OnDirectionChanged();
     }
 
     /// <summary>The scope of the window's tree: what is started in it lives as long as the window.</summary>
@@ -450,11 +457,21 @@ public sealed partial class WindowHost : IWindowEvents
         _appearance = AppearanceMonitor.Attach(_platform, this);
         AppTheme.Changed += OnAppearanceChanged;
         UpdateTheme();
+        OnLocaleChanged();
 
         Scope.Activation activation = _rootScope.Enter();
         Node root;
         try
         {
+            if (Opener is { } opener)
+            {
+                Binding<UiLocale>.Start(this, () => UiLocale.Key.Get(opener),
+                    static (target, choice) =>
+                    {
+                        var host = (WindowHost)target;
+                        host.ApplyWindowLocale(choice, host.LocalePreferences);
+                    });
+            }
             root = _description.Content() ?? throw new InvalidOperationException("The window content was null.");
         }
         finally
@@ -1186,6 +1203,8 @@ public sealed partial class WindowHost : IWindowEvents
         using HandlingScope handling = Handle();
         if (!_closed)
         {
+            if (focused)
+                OnLocaleChanged();
             Input.OnFocusChanged(focused);
             _extensions?.OnFocusChanged(focused);
             _lifecycle?.Update();
@@ -1413,7 +1432,10 @@ public sealed partial class WindowHost : IWindowEvents
     internal void OnAppearanceChanged()
     {
         if (!_closed)
+        {
+            OnLocaleChanged();
             UpdateTheme();
+        }
     }
 
     private void UpdateTheme()

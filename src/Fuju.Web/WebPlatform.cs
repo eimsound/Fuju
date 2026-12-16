@@ -57,7 +57,7 @@ namespace Fuju.Web;
 /// are uploaded again.
 /// </para>
 /// </remarks>
-public sealed partial class WebPlatform : IPlatform, IPlatformUriLauncher, IPlatformSettingsStore, IPlatformStorageAccess, IDisposable
+public sealed partial class WebPlatform : IPlatform, IPlatformLocale, IPlatformUriLauncher, IPlatformSettingsStore, IPlatformStorageAccess, IDisposable
 {
     private const int InitialScratchChars = 256;
 
@@ -223,6 +223,21 @@ public sealed partial class WebPlatform : IPlatform, IPlatformUriLauncher, IPlat
     public ScrollProfile WheelScrollProfile => PrimaryModifier == KeyModifiers.Meta ? ScrollProfile.MacOS : ScrollProfile.Windows;
 
     /// <inheritdoc />
+    public UiLocale Locale
+    {
+        get
+        {
+            if (IsDisconnected)
+                return UiLocale.System;
+            int length = Browser.fuju_web_locale();
+            if (length <= 0)
+                return UiLocale.System;
+            string[] fields = new string(Scratch(0, length)).Split(',');
+            return UiLocale.FromPreferences(fields.AsSpan(2).ToArray(), fields[0], fields[1] == "24");
+        }
+    }
+
+    /// <inheritdoc/>
     /// <remarks>
     /// From the page's media queries: dark for <c>prefers-color-scheme: dark</c>; high contrast for
     /// <c>prefers-contrast: more</c> or <c>forced-colors: active</c>; reduced motion for
