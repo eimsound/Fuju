@@ -276,4 +276,21 @@ public static partial class Modifiers
         node.OnSemanticsDataChanged();
         return node;
     }
+
+    /// <summary>
+    /// Adds an action whose name is read in the node's scope. A change of language or another tracked value
+    /// updates the name while keeping the action and its identifier.
+    /// </summary>
+    /// <remarks>Offer the action another way too, such as a keyboard shortcut or a context menu.</remarks>
+    public static T AccessibleAction<T>(this T node, Func<string> name, Action action)
+        where T : Node
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(action);
+        if (!SemanticTree.IsSupported)
+            return node;
+        node.SemanticsData.AddCustomAction(name, action);
+        node.OnSemanticsDataChanged();
+        return node;
+    }
 }

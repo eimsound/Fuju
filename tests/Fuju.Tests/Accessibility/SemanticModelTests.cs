@@ -297,13 +297,19 @@ public sealed class SemanticModelTests
     public void CustomActionsAreOfferedByNameAndEachRunsItsOwnHandler()
     {
         var done = new List<string>();
+        var locale = new Signal<UiLocale>(new UiLocale("en"));
         using var h = Harness.Open(() => Column(
-            Text("Message from Ana").TestId("row").AccessibleAction("Archive", () => done.Add("archive")).AccessibleAction("Delete", () => done.Add("delete"))),
+            Text("Message from Ana").TestId("row").AccessibleAction("Archive", () => done.Add("archive"))
+                .AccessibleAction(static () => ControlStrings.Current.Delete, () => done.Add("delete"))).Provide(UiLocale.Key, locale),
             300, 200);
         Activate(h);
         AccessibleElement row = Find(h, e => e.TestId == "row");
         CollectionAssert.AreEqual(new[] { "Archive", "Delete" }, row.CustomActions.Select(a => a.Name).ToArray());
         SemanticCustomAction delete = row.CustomActions.Single(a => a.Name == "Delete");
+        locale.Value = new UiLocale("fr");
+        Settle(h);
+        row = Find(h, e => e.TestId == "row");
+        Assert.AreEqual(delete.Id, row.CustomActions.Single(a => a.Name == "Supprimer").Id);
         Assert.IsTrue(h.Host.PerformAccessibilityAction(row, new SemanticActionRequest(SemanticAction.CustomAction) { CustomAction = delete.Id }));
         CollectionAssert.AreEqual(new[] { "delete" }, done);
         Assert.IsFalse(h.Host.PerformAccessibilityAction(row, new SemanticActionRequest(SemanticAction.CustomAction) { CustomAction = 1234 }),

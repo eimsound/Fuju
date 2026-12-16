@@ -34,7 +34,7 @@ public sealed partial class SelectionArea : IPointerTracker
         input.Cursor = CursorShape.Text;
         input.CursorCondition = TextCursor.Instance;
         _node.Interaction.Tracker = this;
-        _node.AccessibleAction("Copy", CopyFromAction); // Kept only where accessibility is (a trimmed switch).
+        _node.AccessibleAction(static () => ControlStrings.Current.Copy, CopyFromAction); // Kept only where accessibility is (a trimmed switch).
         input.ContextRequested += OnContextRequested;
         input.FocusChanged += focused =>
         {

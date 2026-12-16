@@ -32,7 +32,8 @@ internal sealed class NodeSemantics
     /// <summary>The application's own behaviour object (<c>.Semantics(ISemanticBehaviour)</c>), if any.</summary>
     public ISemanticBehaviour? Behaviour;
 
-    public string[]? CustomActionNames;
+    // A constant string or a Func<string> evaluated by the same computation as Describe.
+    public object[]? CustomActionNames;
     public Action[]? CustomActions;
 
     /// <summary>Applies what the application set, after the built-in node and the behaviour have described the node.</summary>
@@ -64,7 +65,7 @@ internal sealed class NodeSemantics
         {
             // The application's own are numbered below zero, apart from the ones behaviours number from zero.
             for (int i = 0; i < names.Length; i++)
-                builder.AddCustomAction(ApplicationActionId(i), names[i]);
+                builder.AddCustomAction(ApplicationActionId(i), names[i] is string text ? text : ((Func<string>)names[i])());
         }
 
         Describe?.Invoke(builder);
@@ -86,7 +87,7 @@ internal sealed class NodeSemantics
         Relations[(int)relation] = targets;
     }
 
-    public void AddCustomAction(string name, Action action)
+    public void AddCustomAction(object name, Action action)
     {
         int count = CustomActionNames?.Length ?? 0;
         Array.Resize(ref CustomActionNames, count + 1);
