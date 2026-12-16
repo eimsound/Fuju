@@ -6,11 +6,11 @@ namespace Fuju;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Called on the UI thread, every overload ties the work to the current scope: the token passed to
-/// the work is the scope's <see cref="Scope.CancellationToken"/>, and the returned task completes on
-/// the UI thread, in that scope. If the scope is disposed first, the task never completes and nothing
-/// that awaits it in that scope runs again. The work itself must not touch state; it receives its
-/// inputs as captured values and hands its output back as the result.
+/// Called on the UI thread, the returned task completes there, even if the caller's scope has since
+/// been disposed. Choose an overload that takes a token to pass the scope's
+/// <see cref="Scope.CancellationToken"/> to the work. Overloads without a token let the work finish
+/// independently of the scope. Capture inputs on the UI thread and return the result to it. The worker
+/// must not touch UI state.
 /// </para>
 /// <para>
 /// Called on any other thread, it simply runs the work on the thread pool.
@@ -22,82 +22,78 @@ public static partial class Background
     public static Task Run(Action work)
     {
         ArgumentNullException.ThrowIfNull(work);
-        return Run(_ => work());
+        return Return(Task.Run(work));
     }
 
     /// <summary>Runs an action on the thread pool, passing it the current scope's cancellation token.</summary>
     public static Task Run(Action<CancellationToken> work)
     {
         ArgumentNullException.ThrowIfNull(work);
-        CancellationToken token = TokenOf(out Scope? scope, out bool ui);
-        Task task = Task.Run(() => work(token), token);
-        return ui ? Return(task, scope) : task;
+        CancellationToken token = CurrentToken;
+        return Return(Task.Run(() => work(token), token));
     }
 
     /// <summary>Runs a function on the thread pool and returns its result.</summary>
     public static Task<T> Run<T>(Func<T> work)
     {
         ArgumentNullException.ThrowIfNull(work);
-        return Run(_ => work());
+        return Return(Task.Run(work));
     }
 
     /// <summary>Runs a function on the thread pool, passing it the current scope's cancellation token.</summary>
     public static Task<T> Run<T>(Func<CancellationToken, T> work)
     {
         ArgumentNullException.ThrowIfNull(work);
-        CancellationToken token = TokenOf(out Scope? scope, out bool ui);
-        Task<T> task = Task.Run(() => work(token), token);
-        return ui ? Return(task, scope) : task;
+        CancellationToken token = CurrentToken;
+        return Return(Task.Run(() => work(token), token));
     }
 
     /// <summary>Runs asynchronous work on the thread pool; its awaits stay on the thread pool.</summary>
     public static Task Run(Func<Task> work)
     {
         ArgumentNullException.ThrowIfNull(work);
-        return Run(_ => work());
+        return Return(Task.Run(work));
     }
 
     /// <summary>Runs asynchronous work on the thread pool, passing it the current scope's cancellation token.</summary>
     public static Task Run(Func<CancellationToken, Task> work)
     {
         ArgumentNullException.ThrowIfNull(work);
-        CancellationToken token = TokenOf(out Scope? scope, out bool ui);
-        Task task = Task.Run(() => work(token), token);
-        return ui ? Return(task, scope) : task;
+        CancellationToken token = CurrentToken;
+        return Return(Task.Run(() => work(token), token));
     }
 
     /// <summary>Runs asynchronous work on the thread pool and returns its result.</summary>
     public static Task<T> Run<T>(Func<Task<T>> work)
     {
         ArgumentNullException.ThrowIfNull(work);
-        return Run(_ => work());
+        return Return(Task.Run(work));
     }
 
     /// <summary>Runs asynchronous work on the thread pool, passing it the current scope's cancellation token.</summary>
     public static Task<T> Run<T>(Func<CancellationToken, Task<T>> work)
     {
         ArgumentNullException.ThrowIfNull(work);
-        CancellationToken token = TokenOf(out Scope? scope, out bool ui);
-        Task<T> task = Task.Run(() => work(token), token);
-        return ui ? Return(task, scope) : task;
+        CancellationToken token = CurrentToken;
+        return Return(Task.Run(() => work(token), token));
     }
 
-    private static CancellationToken TokenOf(out Scope? scope, out bool ui)
-    {
-        UIDispatcher? dispatcher = UIDispatcher.Current;
-        ui = dispatcher is not null && dispatcher.IsUIThread;
-        scope = ui ? Scope.Current : null;
-        return scope?.CancellationToken ?? CancellationToken.None;
-    }
+    private static CancellationToken CurrentToken =>
+        UIDispatcher.Current is { IsUIThread: true } && Scope.Current is { } scope
+            ? scope.CancellationToken
+            : CancellationToken.None;
 
-    // The returned task is completed on the UI thread, in the scope, so that a continuation awaiting it
-    // there runs inline in the same work item, and never once the scope is gone.
-    private static Task Return(Task work, Scope? scope)
+    // Complete on the UI thread so a caller awaiting in this scope can resume inline in the
+    // same work item. RunUntilIdle can then account for the handoff as well as the worker.
+    private static Task Return(Task work)
     {
-        var completion = new TaskCompletionSource();
-        UIDispatcher.WhenDone(work, scope, Completion.Callback, new Completion(completion, work));
+        if (UIDispatcher.Current is not { IsUIThread: true } dispatcher)
+            return work;
+
         if (IsTracked)
-            Track(completion.Task, scope);
+            dispatcher.PendingBackground++;
+        var completion = new TaskCompletionSource();
+        UIDispatcher.WhenDone(work, Scope.Current, Completion.Callback, new Completion(completion, work));
         return completion.Task;
     }
 
@@ -105,15 +101,23 @@ public static partial class Background
     {
         public static readonly SendOrPostCallback Callback = static s => ((Completion)s!).Complete();
 
-        private void Complete() => source.TrySetFromTask(task);
+        private void Complete()
+        {
+            if (IsTracked)
+                UIDispatcher.Current!.PendingBackground--;
+            source.TrySetFromTask(task);
+        }
     }
 
-    private static Task<T> Return<T>(Task<T> work, Scope? scope)
+    private static Task<T> Return<T>(Task<T> work)
     {
-        var completion = new TaskCompletionSource<T>();
-        UIDispatcher.WhenDone(work, scope, Completion<T>.Callback, new Completion<T>(completion, work));
+        if (UIDispatcher.Current is not { IsUIThread: true } dispatcher)
+            return work;
+
         if (IsTracked)
-            Track(completion.Task, scope);
+            dispatcher.PendingBackground++;
+        var completion = new TaskCompletionSource<T>();
+        UIDispatcher.WhenDone(work, Scope.Current, Completion<T>.Callback, new Completion<T>(completion, work));
         return completion.Task;
     }
 
@@ -121,6 +125,11 @@ public static partial class Background
     {
         public static readonly SendOrPostCallback Callback = static s => ((Completion<T>)s!).Complete();
 
-        private void Complete() => source.TrySetFromTask(task);
+        private void Complete()
+        {
+            if (IsTracked)
+                UIDispatcher.Current!.PendingBackground--;
+            source.TrySetFromTask(task);
+        }
     }
 }

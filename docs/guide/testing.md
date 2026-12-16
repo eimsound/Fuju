@@ -746,8 +746,9 @@ animations run first. A subtree with a theme of its own (`.Theme(...)`) is check
 Continuations after `await`, `Background.Run` results and inbox deliveries are posted to the UI thread, which in a
 test is the test's own thread. They run only when the test runs them, so a test sees the same order on every run:
 
-- `RunUntilIdle()` runs posted work and delivers frames until there is neither, and waits for `Background.Run`
-  work that the component awaits. Every action above ends with it. It does not move time, and it does not wait for
+- `RunUntilIdle()` runs posted work and delivers frames until there is neither. It waits for `Background.Run`
+  work started on the UI thread, including work finishing after unmount. Every action above ends with it.
+  It does not move time, and it does not wait for
   threads of your own, timers of a `ManualTimeProvider` you have not advanced, or a task that nothing completes.
 - `RunUntil(() => condition)` runs as `RunUntilIdle` does until a condition holds, waiting for work that other
   threads post:

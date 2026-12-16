@@ -438,14 +438,15 @@ documentation of `UITest` is its specification. The design rules:
     `fuju-reference-failures` in the temporary directory.
   - Only references made with `TestTextSystem` and the software renderer are the same on every machine
     (`ImageComparison`).
-- **The background-tracking switch.** `UITest.RunUntilIdle` waits for awaited background work, which
-  `Background.PendingCount` counts.
+- **The background-tracking switch.** `UITest.RunUntilIdle` waits for work started by `Background.Run` on
+  the UI thread, including work whose caller has unmounted.
   - Counting happens only while the feature switch `Fuju.Background.TrackPending` (`Background.TrackingSwitch`,
     `src/Fuju/Async/Background.Tracking.cs`) is on.
   - `Fuju.Testing.props`, which the package imports into test projects, sets `FujuTesting=true` and turns the switch on.
   - Every other executable gets the switch as the trimmed constant false (`Fuju.targets`), so a published application
     carries no counting code.
-  - Finished work is dropped as new work arrives, so the list does not keep scopes alive.
+  - `Background.PendingCount` reads the current dispatcher's counter. It increments at submission and
+    decrements when the UI thread receives the result. A new event loop starts with its own count.
   - Test: `PublishDefaultsAndTheTestingSwitchComeFromTheFrameworksBuildFiles`.
 
 The framework's own core tests use the same types: `tests/Fuju.Tests` drives `TestPlatform`, `TestWindow` and

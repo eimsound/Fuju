@@ -10,7 +10,8 @@ public enum CommandReentrancy : byte
     Disallow,
 
     /// <summary>
-    /// The running execution is cancelled and abandoned (its outcome is ignored) and the new one starts.
+    /// Requests cancellation of the previous action and starts the next one immediately. The previous
+    /// action still counts as running until it finishes, but its outcome is ignored.
     /// For searches and refreshes, where only the latest request matters.
     /// </summary>
     CancelPrevious,
@@ -31,8 +32,9 @@ public enum CommandReentrancy : byte
 /// A command is an ordinary state object and may be shared, so it belongs to no scope itself. Each
 /// execution belongs to the scope that started it (the scope of the button that was clicked, or the
 /// current scope when <see cref="Execute"/> is called), runs in it on the UI thread and receives a token
-/// that is cancelled by <see cref="Cancel"/> and when that scope is disposed. When the scope is disposed
-/// the execution is abandoned at once: the command stops running and nothing of the execution runs again.
+/// that is cancelled by <see cref="Cancel"/> and when that scope is disposed. The command stays busy
+/// until the action finishes, including any asynchronous cleanup. An action that takes no token can
+/// finish a save even after the button has gone.
 /// </para>
 /// <para>
 /// An execution that fails sets <see cref="Error"/>; one that is cancelled through its token does not.
@@ -43,7 +45,6 @@ public enum CommandReentrancy : byte
 public sealed class Command : Observable
 {
     private static readonly SendOrPostCallback s_completed = static e => ((Execution)e!).Completed();
-    private static readonly Action<object?> s_abandon = static e => ((Execution)e!).Abandon();
 
     private readonly Func<CancellationToken, Task> _execute;
     private readonly Func<bool>? _canExecute;
@@ -98,16 +99,21 @@ public sealed class Command : Observable
     /// that completes when it ends. The task does not fail: a failure is in <see cref="Error"/>.
     /// </summary>
     /// <returns>
-    /// A task that completes when the execution ends; already complete if none started; cancelled if
-    /// the execution is abandoned.
+    /// An already completed task if no execution started. Otherwise the task completes when the action
+    /// finishes and is cancelled if the action honoured cancellation or a later execution superseded it.
     /// </returns>
     public Task ExecuteAsync() => Start(Scope.Current);
 
     /// <summary>Cancels every running execution through its token. Each ends when its action observes that.</summary>
     public void Cancel()
     {
-        for (Execution? execution = _first; execution is not null; execution = execution.Next)
+        for (Execution? execution = _first; execution is not null;)
+        {
+            // Cancellation can complete the action inline and unlink it.
+            Execution? next = execution.Next;
             execution.Source.Cancel();
+            execution = next;
+        }
     }
 
     /// <summary>Clears <see cref="Error"/>.</summary>
@@ -115,9 +121,6 @@ public sealed class Command : Observable
 
     internal Task Start(Scope? scope)
     {
-        if (scope is { IsDisposed: true })
-            return Task.CompletedTask;
-
         // Nothing here is a dependency of a computation that happens to call it.
         Computation? tracking = Computation.Current;
         Computation.Current = null;
@@ -137,20 +140,15 @@ public sealed class Command : Observable
         if (!can)
             return Task.CompletedTask;
 
-        if (_reentrancy == CommandReentrancy.CancelPrevious)
+        if (_reentrancy == CommandReentrancy.CancelPrevious && _first is { } previous)
         {
-            while (_first is { } previous)
-            {
-                previous.Source.Cancel();
-                previous.End(error: null, abandoned: true);
-            }
+            previous.Superseded = true;
+            previous.Source.Cancel();
         }
 
         var execution = new Execution(this, scope);
         Error = null;
         Running(+1);
-        if (scope is not null)
-            execution.ScopeRegistration = scope.CancellationToken.UnsafeRegister(s_abandon, execution);
 
         Task task = AsyncInvoke.Start(scope, _execute, execution.Source.Token);
         execution.Task = task;
@@ -167,7 +165,6 @@ public sealed class Command : Observable
     private sealed class Execution
     {
         private readonly Command _command;
-        private bool _ended;
 
         public Execution(Command command, Scope? scope)
         {
@@ -185,7 +182,7 @@ public sealed class Command : Observable
 
         public Task? Task { get; set; }
 
-        public CancellationTokenRegistration ScopeRegistration { get; set; }
+        public bool Superseded { get; set; }
 
         public Execution? Next { get; private set; }
 
@@ -193,27 +190,9 @@ public sealed class Command : Observable
 
         public void Completed()
         {
-            if (_ended)
-                return;
-            End(AsyncErrors.FailureOf(Task!, Source.Token), abandoned: false);
-        }
-
-        /// <summary>The starting scope was disposed: nothing of the execution will run again.</summary>
-        /// <remarks>
-        /// Cancels first: registrations run in reverse order, so this can run before the scope's token
-        /// reaches the linked source, and disposing the source would unlink it uncancelled.
-        /// </remarks>
-        public void Abandon()
-        {
-            Source.Cancel();
-            End(error: null, abandoned: true);
-        }
-
-        public void End(Exception? error, bool abandoned)
-        {
-            if (_ended)
-                return;
-            _ended = true;
+            Task task = Task!;
+            CancellationToken token = Source.Token;
+            Exception? error = AsyncErrors.FailureOf(task, token);
 
             Command command = _command;
             if (Previous is not null)
@@ -224,15 +203,14 @@ public sealed class Command : Observable
                 Next.Previous = Previous;
             Next = Previous = null;
 
-            ScopeRegistration.Dispose();
             Source.Dispose();
             command.Running(-1);
-            if (error is not null)
+            if (!Superseded && error is not null)
                 command.Error = error;
 
             // Last, because continuations awaiting the execution may run inline.
-            if (abandoned)
-                Done.TrySetCanceled();
+            if (Superseded || (!task.IsCompletedSuccessfully && error is null))
+                Done.TrySetCanceled(token);
             else
                 Done.TrySetResult();
         }

@@ -49,7 +49,11 @@ public static class AsyncModifiers
         ArgumentNullException.ThrowIfNull(command);
         Scope? scope = Scope.Current;
         // A statement lambda, so that this is the synchronous overload: the command keeps its own state.
-        node.Clickable(() => { command.Start(scope); });
+        node.Clickable(() =>
+        {
+            if (scope is not { IsDisposed: true })
+                command.Start(scope);
+        });
         return node.Enabled(() => command.CanExecute);
     }
 }

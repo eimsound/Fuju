@@ -34,24 +34,30 @@ public sealed class BackgroundTests
     }
 
     [TestMethod]
-    public void DisposingTheScopeCancelsTheWorkAndTheAwaitNeverResumes()
+    public void LeavingABranchCanCancelTheWorkerButBothTasksStillFinish()
     {
         var shown = new Signal<bool>(true);
         var started = new ManualResetEventSlim();
-        var observedCancellation = new ManualResetEventSlim();
-        var log = new List<string>();
+        var log = new List<int>();
+        Task? worker = null;
         Task? task = null;
 
         async Task Work()
         {
-            await Background.Run(ct =>
+            worker = Background.Run(async ct =>
             {
                 started.Set();
-                ct.WaitHandle.WaitOne(TimeSpan.FromSeconds(10));
-                if (ct.IsCancellationRequested)
-                    observedCancellation.Set();
+                await Task.Delay(Timeout.Infinite, ct);
             });
-            log.Add("after");
+            try
+            {
+                await worker;
+            }
+            finally
+            {
+                // Cleanup requested after unmount does not take the cancelled scope token.
+                log.Add(await Background.Run(() => 42));
+            }
         }
 
         using var ui = Harness.Open(() => Column(Show(() => shown.Value, () =>
@@ -61,13 +67,11 @@ public sealed class BackgroundTests
         })));
         Wait.For(started);
 
-        long droppedBefore = Volatile.Read(ref UIDispatcher.Dropped);
         shown.Value = false;
         ui.Settle();
-        Wait.For(observedCancellation);
-        ui.PumpUntil(() => Volatile.Read(ref UIDispatcher.Dropped) > droppedBefore);
-        ui.Pump();
-        Assert.IsEmpty(log);
-        Assert.IsFalse(task!.IsCompleted, "The work of a disposed scope never completes.");
+        ui.PumpUntil(() => task!.IsCompleted);
+        Assert.IsTrue(worker!.IsCanceled);
+        Assert.IsTrue(task!.IsCanceled);
+        CollectionAssert.AreEqual(new[] { 42 }, log);
     }
 }

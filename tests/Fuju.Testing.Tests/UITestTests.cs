@@ -57,6 +57,23 @@ public sealed class UITestTests
         Assert.AreEqual(7, ui.Await(work));
     }
 
+    [TestMethod]
+    public void RunUntilIdleIncludesWorkFinishingAfterUnmount()
+    {
+        using var ui = UITest.Mount(() => Stack());
+        var gate = new TaskCompletionSource<int>();
+        int saved = 0;
+        var scope = new Scope(ui.Host.RootScope);
+        Task save = scope.Run(async () => saved = await Background.Run(() => gate.Task));
+        scope.Dispose();
+        Assert.AreEqual(1, Background.PendingCount);
+
+        gate.SetResult(42);
+        ui.RunUntilIdle();
+        Assert.IsTrue(save.IsCompletedSuccessfully);
+        Assert.AreEqual(42, saved);
+    }
+
     private sealed class Saver(Task gate) : Component
     {
         public int Result { get => Get(ref field); set => Set(ref field, value); }

@@ -115,7 +115,7 @@ public sealed class CommandTests
                 throw new FormatException("stale failure");
         }, reentrancy: CommandReentrancy.CancelPrevious);
 
-        ui.Host.RootScope.Run(command.Execute);
+        Task previous = ui.Host.RootScope.Run(command.ExecuteAsync);
         Assert.IsTrue(command.CanExecute, "CancelPrevious stays executable while running.");
         ui.Host.RootScope.Run(command.Execute);
         Assert.HasCount(2, runs);
@@ -124,17 +124,19 @@ public sealed class CommandTests
 
         runs[1].SetResult();
         ui.Pump();
-        Assert.IsFalse(command.IsRunning);
+        Assert.IsTrue(command.IsRunning, "The superseded action is still finishing.");
+        Assert.IsFalse(previous.IsCompleted);
 
         runs[0].SetResult();
         ui.Pump();
         CollectionAssert.AreEqual(new[] { 1, 0 }, finished);
         Assert.IsNull(command.Error, "The superseded execution's failure is ignored.");
+        Assert.IsTrue(previous.IsCanceled);
         Assert.IsFalse(command.IsRunning);
     }
 
     [TestMethod]
-    public void DisposingTheStartingScopeAbandonsTheExecutionAtOnce()
+    public void ASharedCommandRemainsBusyAndKeepsTheErrorWhenItsButtonGoes()
     {
         var shown = new Signal<bool>(true);
         var gate = new TaskCompletionSource();
@@ -145,6 +147,7 @@ public sealed class CommandTests
             token = ct;
             await gate.Task;
             log.Add("after");
+            throw new IOException("Save failed");
         });
         StackLayout button = null!;
         using var ui = Harness.Open(() => Column(Show(() => shown.Value, () => button = Button("Go", command))));
@@ -155,13 +158,45 @@ public sealed class CommandTests
         shown.Value = false;
         ui.Settle();
         Assert.IsTrue(token.IsCancellationRequested);
-        Assert.IsFalse(command.IsRunning, "Abandoned at once, not when the action notices.");
-        Assert.IsTrue(command.CanExecute, "The shared command is usable from elsewhere.");
+        Assert.IsTrue(command.IsRunning);
+        Assert.IsFalse(command.CanExecute, "Another button must not start a second save.");
 
         gate.SetResult();
         ui.Pump();
-        Assert.IsEmpty(log, "Nothing of the abandoned execution ran.");
-        Assert.IsNull(command.Error);
+        CollectionAssert.AreEqual(new[] { "after" }, log);
+        Assert.IsInstanceOfType<IOException>(command.Error);
+        Assert.IsFalse(command.IsRunning);
+        Assert.IsTrue(command.CanExecute);
         Assert.AreEqual(0, command.SubscriptionCount, "The removed button left no subscriptions on the command.");
+    }
+
+    [TestMethod]
+    public void ExecuteAsyncWaitsForCancellationCleanup()
+    {
+        using var ui = Harness.Open(() => Stack());
+        var scope = new Scope(ui.Host.RootScope);
+        var released = new TaskCompletionSource();
+        var command = new Command(async ct =>
+        {
+            try
+            {
+                await Task.Delay(Timeout.Infinite, ct);
+            }
+            finally
+            {
+                await released.Task;
+            }
+        });
+
+        Task execution = scope.Run(command.ExecuteAsync);
+        scope.Dispose();
+        ui.Pump();
+        Assert.IsFalse(execution.IsCompleted);
+        Assert.IsTrue(command.IsRunning);
+        released.SetResult();
+        ui.Pump();
+        Assert.IsTrue(execution.IsCanceled);
+        Assert.IsFalse(command.IsRunning);
+        Assert.IsNull(command.Error);
     }
 }

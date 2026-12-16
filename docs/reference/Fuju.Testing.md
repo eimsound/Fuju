@@ -1219,7 +1219,7 @@ None that is public or protected.
 - `void RightClick(Node node)`: Clicks a node with the secondary button.
 - `void RightClick(string testId)`: Clicks the node with a test identifier with the secondary button, as `UITest.RightClick` does.
 - `void RunUntil(Func<bool> condition, TimeSpan? timeout = null)`: Runs as `UITest.RunUntilIdle` does until a condition holds, waiting for work other threads post.
-- `void RunUntilIdle()`: Runs posted work and delivers frames, as the event loop would, until there is neither, waiting for background work that the application awaits (`Background.PendingCount`). Time does not move: frames are delivered at `UITest.Now`, and a running animation does not keep this going.
+- `void RunUntilIdle()`: Runs posted work and delivers frames until there is neither. Waits for work started with `Background.Run` on this UI thread, including work finishing after unmount (`Background.PendingCount`). Frames are delivered at `UITest.Now` without advancing time. A running animation does not keep this going.
 - `void Scroll(Node node, float deltaX, float deltaY)`: Scrolls over a node's centre by a delta in logical pixels (positive y moves content up, as a wheel turned towards the user does), then runs until idle.
 - `void Select(Node node, string option)`: Chooses the item named `option` in a control, as a user does: opens a combo box and clicks the item in its list; clicks the radio button of a group, the segment of a segmented control, the tab of a tab view or selector bar, the item of a list. Does nothing when that item is chosen already.
 - `void Select(string testId, string option)`: Chooses the item named `option` in the control with a test identifier, as `UITest.Select` does.

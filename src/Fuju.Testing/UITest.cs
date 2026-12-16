@@ -228,9 +228,10 @@ public sealed partial class UITest : IDisposable
     // ---- Running ----
 
     /// <summary>
-    /// Runs posted work and delivers frames, as the event loop would, until there is neither, waiting for background
-    /// work that the application awaits (<see cref="Background.PendingCount"/>). Time does not move: frames are
-    /// delivered at <see cref="Now"/>, and a running animation does not keep this going.
+    /// Runs posted work and delivers frames until there is neither. Waits for work started with
+    /// <c>Background.Run</c> on this UI thread, including work finishing after unmount
+    /// (<see cref="Background.PendingCount"/>). Frames are delivered at <see cref="Now"/> without
+    /// advancing time. A running animation does not keep this going.
     /// </summary>
     /// <exception cref="UITestException">Background work did not finish within <see cref="TestOptions.Timeout"/>, or the window kept asking for frames.</exception>
     public void RunUntilIdle() => Pump(null, null);
