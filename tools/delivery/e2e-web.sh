@@ -517,20 +517,29 @@ with socketserver.TCPServer(("127.0.0.1", 0), handler) as httpd:
             wait(lambda: page.evaluate("() => !document.querySelector('.fuju-a11y [data-testid=date]').hasAttribute('aria-controls')"), "aria-controls to go with the popup")
 
             # File objects go through the same browser reader as picked files, after the drag has ended.
-            effect = page.evaluate("""() => {
+            drag = """(allowed) => {
                 const canvas = document.querySelector('canvas');
                 const box = document.querySelector('.fuju-a11y [data-testid=echo]').getBoundingClientRect();
                 const transfer = new DataTransfer();
-                transfer.effectAllowed = 'copy';
+                // A synthetic DataTransfer has no browser drag session in which to set these properties.
+                Object.defineProperties(transfer, {
+                    effectAllowed: {value: allowed},
+                    dropEffect: {value: 'none', writable: true}
+                });
                 transfer.items.add(new File(['hello'], '名.txt'));
+                const effects = [];
                 for (const type of ['dragenter', 'dragover', 'drop']) {
                     const event = new DragEvent(type, {bubbles: true, cancelable: true, dataTransfer: transfer,
                         clientX: box.left + box.width / 2, clientY: box.top + box.height / 2});
                     if (canvas.dispatchEvent(event)) throw new Error(type + ' was not handled');
+                    effects.push(transfer.dropEffect);
                 }
-                return transfer.dropEffect;
-            }""")
-            assert effect == "copy", f"file drop effect: {effect}"
+                return effects;
+            }"""
+            refused = page.evaluate(drag, "move")
+            assert refused == ["none"] * 3, f"move-only file drop: {refused}"
+            copied = page.evaluate(drag, "copy")
+            assert copied == ["copy"] * 3, f"file drop: {copied}, errors: {errors}"
             wait(lambda: echo() == "Echo 名.txt hello", "the dropped file's name and contents")
 
             # Unloading the page ends the application: what App.Ending's handlers write is there after a reload.

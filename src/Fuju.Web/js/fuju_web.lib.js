@@ -2090,8 +2090,6 @@ addToLibrary({
     HEAPU8.set(ctx.getImageData(0, 0, width, height).data, pixels);
   },
 
-  // What the page offers for files: 1 showOpenFilePicker, 2 showSaveFilePicker, 4 showDirectoryPicker (the File
-  // System Access API, in secure contexts of the browsers that have it).
   // Listen on the surface so replacing its canvas keeps the target. A child gets dragenter before the
   // previous child gets dragleave. Count the pair as one drag across the canvas and its input elements.
   fuju_web_enable_drop__deps: ['$FujuWeb'],
@@ -2136,6 +2134,8 @@ addToLibrary({
     for (const type of ['dragenter', 'dragover', 'dragleave', 'drop']) w.element.addEventListener(type, handle);
   },
 
+  // What the page offers for files: 1 showOpenFilePicker, 2 showSaveFilePicker, 4 showDirectoryPicker (the File
+  // System Access API, in secure contexts of the browsers that have it).
   fuju_web_file_features__deps: ['$FujuWeb'],
   fuju_web_file_features: () =>
     (typeof globalThis.showOpenFilePicker === 'function' ? 1 : 0) |
