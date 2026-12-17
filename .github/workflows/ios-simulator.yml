@@ -16,6 +16,7 @@ on:
     paths:
       - native/**
       - .github/actions/native/**
+      - .github/actions/ios-xcode/**
       - src/Fuju.iOS/**
       - src/Fuju.Apple/**
       - src/Shared/Input/**
@@ -70,9 +71,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # The iOS workload builds an application only with the Xcode of its own version: the newest, not the default.
-      - name: Select the newest Xcode
-        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+      - uses: ./.github/actions/ios-xcode
 
       - name: Work out the native library's key
         id: key
