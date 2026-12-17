@@ -14,6 +14,8 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`ITextInputTarget`](#itextinputtarget) | Implemented by a node that takes typed text, such as a text field. While such a node has focus, the window enables the platform's text input, sends it committed text and input-method compositions, and tells the platform where its caret is. |
 | [`KeyChord`](#keychord) | A key combination that triggers a shortcut: modifiers and either a logical key (what the layout produces) or a physical key (where it is). |
 | [`KeyEventArgs`](#keyeventargs) | A key press or release on its way from the focused node up through its ancestors. Set `KeyEventArgs.Handled` to stop it. |
+| [`NestedScrollConnection`](#nestedscrollconnection) | Shares the movement of a finger or pen with a scrolling container. Attach with `InputModifiers.NestedScroll` to the scroller or an ancestor. |
+| [`NestedScrollSource`](#nestedscrollsource) | What is moving a nested scrolling container. |
 | [`PinchEventArgs`](#pincheventargs) | A pinch on its way to the node that takes it (`.OnPinch(...)`): two fingers on a touch screen, or a trackpad's pinch or rotation where the system reports one. The fingers spread or come together (`PinchEventArgs.Scale`), turn (`PinchEventArgs.Rotation`) and move (`PinchEventArgs.Centre`) at once; a handler uses what it needs. |
 | [`PinchPhase`](#pinchphase) | Where a pinch is. |
 | [`PointerEventArgs`](#pointereventargs) | A pointer press, release or move on its way from the deepest node under the pointer up through its ancestors. Set `PointerEventArgs.Handled` to stop it there. |
@@ -247,6 +249,37 @@ None that is public or protected.
 
 - `bool InterpretEditingKey()`: Has the platform decide what this press does as a text editing key, and has the focused node that takes text (an `Input.ITextInputTarget`) carry it out, here, at the calling handler's place in the press's route. A node that edits text calls it from its key handler, after its own keys, so that the application's handlers before it come first and an unhandled press goes on up the tree.
 - `bool Matches(KeyChord chord)`: Whether this press triggers a chord, with `KeyModifiers.Primary` resolved for this platform.
+
+
+## NestedScrollConnection
+
+`abstract class NestedScrollConnection`
+
+Shares the movement of a finger or pen with a scrolling container. Attach with `InputModifiers.NestedScroll` to the scroller or an ancestor.
+
+**Constructors**
+
+- `protected NestedScrollConnection()`
+
+**Methods**
+
+- `virtual Point OnPostFling(Point consumed, Point available)`: When coasting ends, or at once if it never started, from the inside out.
+- `virtual Point OnPostScroll(Point consumed, Point available, NestedScrollSource source)`: After the content moves, from the innermost connection outwards. A refresh indicator can use the movement remaining at the top of a list.
+- `virtual Point OnPreFling(Point available)`: On release, from the outside in, even when the velocity is zero. A pull can settle here.
+- `virtual Point OnPreScroll(Point available, NestedScrollSource source)`: Before the content moves, from the outermost connection inwards. A collapsing header can move first.
+- `virtual void OnCancel()`: A drag or fling was interrupted. Restore any transient state without committing a pull.
+
+
+## NestedScrollSource
+
+`enum NestedScrollSource : byte`
+
+What is moving a nested scrolling container.
+
+**Fields**
+
+- `Drag = 0`: A finger or pen is dragging the content.
+- `Fling = 1`: The content is coasting after the pointer lifted.
 
 
 ## PinchEventArgs
