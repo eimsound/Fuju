@@ -133,7 +133,19 @@ public static class ImageCache
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(within);
         WindowHost host = within.Host ?? throw new InvalidOperationException("Preload an image with a node that is in a window.");
-        await LoadAsync(source, host, size, cancellationToken);
+        // As with ImageHandle, the cache is the UI thread's even when the caller has no Fuju scope.
+        Task load;
+        Scope.Activation activation = host.RootScope.Enter();
+        try
+        {
+            load = LoadAsync(source, host, size, cancellationToken);
+        }
+        finally
+        {
+            Scope.Exit(activation);
+        }
+
+        await load.ConfigureAwait(false);
     }
 
     /// <summary>

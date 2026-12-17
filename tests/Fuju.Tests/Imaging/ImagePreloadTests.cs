@@ -54,6 +54,45 @@ public sealed class ImagePreloadTests
         Assert.IsTrue(again.IsCompletedSuccessfully, "a size the cache covers already costs a lookup");
     }
 
+    // A window outside App.Run leaves its caller's synchronization context installed. A load
+    // started between frames must still finish on the window, even with no component scope.
+    private sealed class CallerContext : SynchronizationContext
+    {
+        internal int Posts;
+        internal Harness? Window;
+
+        public override void Post(SendOrPostCallback callback, object? state)
+        {
+            Interlocked.Increment(ref Posts);
+            Window!.Platform.Post(() => callback(state));
+        }
+    }
+
+    [TestMethod]
+    public void LoadingBetweenFramesKeepsTheCacheAndRepaintOnTheWindow()
+    {
+        var caller = new CallerContext();
+        SynchronizationContext? previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(caller);
+        try
+        {
+            StackLayout anchor = null!;
+            using var ui = Harness.Open(() => anchor = Stack());
+            caller.Window = ui;
+            using var handle = ImageCache.Load(Fake("between-frames", 40, 20), anchor);
+            Task preload = ImageCache.PreloadAsync(Fake("between-preload", 20, 40), anchor);
+            Assert.AreSame(caller, SynchronizationContext.Current);
+            ui.PumpUntil(() => handle.IsLoaded && preload.IsCompleted);
+            Assert.IsTrue(preload.IsCompletedSuccessfully);
+            Assert.AreEqual(0, caller.Posts, "the caller need not pump its own context to show the image");
+            Assert.AreSame(caller, SynchronizationContext.Current);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
+
     [TestMethod]
     public void AHandleHoldsItsImageRepaintsItsNodeAndGivesItBack()
     {
@@ -68,7 +107,7 @@ public sealed class ImagePreloadTests
                 ctx.DrawImage(bitmap, new Rect(0, 0, 40, 20));
         }).Width(40).Height(20));
 
-        handle = ImageCache.Load(source, canvas);
+        using var held = handle = ImageCache.Load(source, canvas);
         Assert.IsNull(handle.Bitmap);
         int before = paints;
         ui.PumpUntil(() => handle.IsLoaded);

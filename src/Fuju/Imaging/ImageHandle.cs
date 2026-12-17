@@ -21,8 +21,9 @@ public sealed class ImageHandle : IDisposable
         Source = source;
         _within = within;
 
-        // Resumes on the UI thread whatever scope asked for it, and whether or not that scope lasts.
-        Scope.Activation activation = Scope.EnterNone();
+        // A window opened outside App.Run leaves the caller's context in place between frames.
+        // Use the window's scope so acquiring the image and invalidating paint run together on its UI thread.
+        Scope.Activation activation = host.RootScope.Enter();
         try
         {
             _ = Run(host, size);
