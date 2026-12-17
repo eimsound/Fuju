@@ -19,36 +19,6 @@ internal abstract class TouchScrollRouting
     public abstract void CancelTouch(WindowHost host);
 }
 
-/// <summary>What a finger's drag scrolls: a <see cref="Scroller"/>, or a text box's own text.</summary>
-internal interface ITouchScrollable
-{
-    /// <summary>The node that scrolls.</summary>
-    Node TouchScrollNode { get; }
-
-    /// <summary>Whether a drag by this much (in content terms: positive scrolls toward the end) moves anything; with <paramref name="requirePrimaryAxis"/>, only along the axis it scrolls on.</summary>
-    bool CanScrollTouch(float scrollDx, float scrollDy, bool requirePrimaryAxis);
-
-    /// <summary>Scrolls by a drag's step.</summary>
-    void ApplyTouchDrag(float scrollDx, float scrollDy);
-
-    /// <summary>Goes on scrolling, slowing down, after the finger lifted at a velocity.</summary>
-    void StartTouchFling(float velocityX, float velocityY);
-
-    /// <summary>Stops a fling: a finger landed.</summary>
-    void StopTouchAnimation();
-
-    /// <summary>
-    /// Whether a drag by this much (in content terms) pulls the content past an edge it is at, where the platform
-    /// bounces or stretches it (<see cref="IPlatform.TouchOverscroll"/>).
-    /// </summary>
-    bool CanOverscrollTouch(float scrollDx, float scrollDy) => false;
-
-    /// <summary>The finger that panned left without a fling (it was cancelled, or another gesture took it): what it pulled past an edge goes back.</summary>
-    void ReleaseTouch()
-    {
-    }
-}
-
 /// <summary>The one implementation of <see cref="TouchScrollRouting"/>.</summary>
 internal sealed class TouchScroll : TouchScrollRouting
 {
@@ -112,7 +82,7 @@ internal sealed class TouchScroll : TouchScrollRouting
     {
         for (Node? node = hit; node is not null; node = node.Parent)
         {
-            if (node is ITouchScrollable scrollable)
+            if (node is Scroller scrollable)
                 scrollable.StopTouchAnimation();
         }
     }
@@ -135,7 +105,7 @@ internal sealed class TouchScroll : TouchScrollRouting
                 tracked = true;
             }
 
-            if (node is ITouchScrollable && node.IsEffectivelyVisible && node.IsEffectivelyEnabled)
+            if (node is Scroller && node.IsEffectivelyVisible && node.IsEffectivelyEnabled)
                 return true;
         }
 
@@ -161,23 +131,35 @@ internal sealed class TouchScroll : TouchScrollRouting
     /// <summary>
     /// Who takes a finger's drag by this much (in content terms), asked from the node it pressed outwards: a tracker that
     /// claims it (one that claims every touch drag, or a drag along its own axis and direction), or the nearest scroller
-    /// that moves along its axis; failing both, the nearest scroller pulled past an edge along the drag, else the nearest
-    /// that moves at all. A tracker that is not the press's own takes the press from it (<see cref="WindowHost.HandPressTo"/>).
+    /// on the drag's axis that can move itself or pass movement to a connection or another viewport. Failing both,
+    /// the nearest scroller pulled past an edge along the drag, else the nearest that moves at all. A tracker that is not the press's own takes the press from it (<see cref="WindowHost.HandPressTo"/>).
     /// </summary>
-    private static (ITouchScrollable? Scroller, Node? Owner, IPointerTracker? Tracker) FindTaker(Node? target, PointerType pointer, float totalDx, float totalDy)
+    private static (Scroller? Scroller, Node? Owner, IPointerTracker? Tracker) FindTaker(Node? target, PointerType pointer, float totalDx, float totalDy)
     {
-        ITouchScrollable? fallback = null;
-        ITouchScrollable? overscroll = null;
+        Scroller? atEdge = null;
+        ScrollAxes axis = MathF.Abs(totalDy) >= MathF.Abs(totalDx) ? ScrollAxes.Vertical : ScrollAxes.Horizontal;
+        Scroller? fallback = null;
+        Scroller? overscroll = null;
         var moved = new Point(-totalDx, -totalDy);
         for (Node? node = target; node is not null; node = node.Parent)
         {
+            // A connection above a viewport can use the very first move at an edge. Keep the
+            // viewport as the source so that a reversal can scroll it in the same gesture.
+            if (atEdge is not null && node.InteractionState?.Input?.NestedScroll is not null)
+                return (atEdge, null, null);
             if (PressTrackerOf(node) is { } tracker && (IsBlockingTracker(node, pointer) || tracker.ClaimsPan(pointer, moved)))
                 return (null, node, tracker);
 
-            if (node is ITouchScrollable scroller && node.IsEffectivelyVisible && node.IsEffectivelyEnabled)
+            if (node is Scroller scroller && node.IsEffectivelyVisible && node.IsEffectivelyEnabled)
             {
                 if (scroller.CanScrollTouch(totalDx, totalDy, requirePrimaryAxis: true))
-                    return (scroller, null, null);
+                    return (atEdge ?? scroller, null, null);
+                if (atEdge is null && (scroller.Axes & axis) != 0)
+                {
+                    atEdge = scroller;
+                    if (node.InteractionState?.Input?.NestedScroll is not null)
+                        return (scroller, null, null);
+                }
                 if (fallback is null && scroller.CanScrollTouch(totalDx, totalDy, requirePrimaryAxis: false))
                     fallback = scroller;
                 if (overscroll is null && scroller.CanOverscrollTouch(totalDx, totalDy))
@@ -198,7 +180,7 @@ internal sealed class TouchScroll : TouchScrollRouting
         private Point _start;
         private Point _last;
         private Node? _target;
-        private ITouchScrollable? _scroller;
+        private Scroller? _scroller;
         private bool _dragging;
         private PointerType _pointerType;
 
@@ -214,7 +196,11 @@ internal sealed class TouchScroll : TouchScrollRouting
 
         public static HostState Of(WindowHost host) => host.GetOrCreateExtension(s_slot, static _ => new HostState());
 
-        public override void OnClosed() => Reset();
+        public override void OnClosed()
+        {
+            _scroller?.CancelPan();
+            Reset();
+        }
 
         public void Begin(uint pointerId, PointerType pointerType, Point position, long nowTicks, Node? hit)
         {
@@ -232,7 +218,8 @@ internal sealed class TouchScroll : TouchScrollRouting
         public bool Move(WindowHost host, Point position)
         {
             long nowTicks = host.InputNow;
-            if (!_dragging)
+            bool first = !_dragging;
+            if (first)
             {
                 float totalDx = _start.X - position.X;
                 float totalDy = _start.Y - position.Y;
@@ -242,7 +229,7 @@ internal sealed class TouchScroll : TouchScrollRouting
                     return false;
                 }
 
-                (ITouchScrollable? scroller, Node? owner, IPointerTracker? tracker) = FindTaker(_target, _pointerType, totalDx, totalDy);
+                (Scroller? scroller, Node? owner, IPointerTracker? tracker) = FindTaker(_target, _pointerType, totalDx, totalDy);
                 if (scroller is null)
                 {
                     // A tracker takes the drag: the press's own keeps it, one around it takes the press, and the
@@ -258,17 +245,16 @@ internal sealed class TouchScroll : TouchScrollRouting
                 host.CancelPress();
                 ContextRouting.Installed?.CancelHold(host);
             }
-            else if (_scroller is null || !_scroller.TouchScrollNode.IsMounted)
-            {
-                Reset();
-                return false;
-            }
+
+            if (_scroller is not { IsMounted: true, IsEffectivelyEnabled: true, IsEffectivelyVisible: true } ||
+                (!first && !_scroller.IsPanning))
+                return Cancel(host);
 
             _velocity.Add(nowTicks, position);
             float dx = _last.X - position.X;
             float dy = _last.Y - position.Y;
             _last = position;
-            _scroller.ApplyTouchDrag(dx, dy);
+            _scroller.Pan(dx, dy, first);
             return true;
         }
 
@@ -280,27 +266,25 @@ internal sealed class TouchScroll : TouchScrollRouting
                 return false;
             }
 
-            ITouchScrollable? scroller = _scroller;
+            Scroller? scroller = _scroller;
             long nowTicks = host.InputNow;
             _velocity.Add(nowTicks, position);
             Point velocity = _velocity.Velocity(nowTicks);
-            float vx = -velocity.X; // In content terms: a finger moving up scrolls toward the end.
-            float vy = -velocity.Y;
             Reset();
             host.EndHover();
-            if (scroller is { TouchScrollNode.IsMounted: true } && ((vx * vx) + (vy * vy)) >= MinFlingVelocity * MinFlingVelocity)
-                scroller.StartTouchFling(vx, vy);
+            if (scroller is { IsPanning: true, IsMounted: true, IsEffectivelyEnabled: true, IsEffectivelyVisible: true })
+                scroller.EndPan(velocity);
             else
-                scroller?.ReleaseTouch();
+                scroller?.CancelPan();
             return true;
         }
 
         public bool Cancel(WindowHost host)
         {
             bool wasDragging = _dragging;
-            if (wasDragging)
-                _scroller?.ReleaseTouch();
+            Scroller? scroller = _scroller;
             Reset();
+            scroller?.CancelPan();
             if (!wasDragging)
                 return false;
             host.EndHover();

@@ -115,7 +115,7 @@ public abstract partial class Scroller
     private bool OverscrollsOnTouch => OverscrollMode != TouchOverscroll.None;
 
     /// <summary>Whether a finger's drag by this much (in content terms) pulls the content past an edge it is at.</summary>
-    private bool CanOverscrollTouch(float scrollDx, float scrollDy)
+    internal bool CanOverscrollTouch(float scrollDx, float scrollDy)
     {
         if (!OverscrollsOnTouch)
             return false;
@@ -136,13 +136,16 @@ public abstract partial class Scroller
         _bouncing = false; // The finger catches a pull on its way back.
         float sx = PanAxis(ref _pull.X, dx);
         float sy = PanAxis(ref _pull.Y, dy);
-        Point before = _offset;
-        Apply(sx, sy);
+        Point left = PanContent(sx, sy);
+        if (!IsPanning)
+            return; // A connection detached the viewport.
         TouchOverscroll overscroll = OverscrollMode;
         if (overscroll != TouchOverscroll.None)
         {
-            _pull.X += Beyond(sx, _offset.X - before.X, vertical: false);
-            _pull.Y += Beyond(sy, _offset.Y - before.Y, vertical: true);
+            if (left.X != 0 && Overflows(vertical: false))
+                _pull.X += left.X;
+            if (left.Y != 0 && Overflows(vertical: true))
+                _pull.Y += left.Y;
             if (overscroll == TouchOverscroll.Stretch)
             {
                 // Source: EdgeEffect.java, onPull: a pull of the whole extent stretches the most ("Don't allow stretch
@@ -171,12 +174,6 @@ public abstract partial class Scroller
         pull = 0;
         return next; // Back past the edge: the rest scrolls.
     }
-
-    /// <summary>What of a step that scrolled this much went beyond the edge the content is now at.</summary>
-    private float Beyond(float step, float moved, bool vertical) =>
-        step == 0 || !Overflows(vertical) || CanScroll(vertical, step > 0) || MathF.Abs(step) <= MathF.Abs(moved)
-            ? 0
-            : step - moved;
 
     /// <summary>Lets a pull go, the spring starting at a speed (in content terms); without one, nothing happens.</summary>
     private void ReleasePull(Vector2 velocity)

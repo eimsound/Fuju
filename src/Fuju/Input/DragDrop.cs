@@ -167,7 +167,7 @@ internal sealed class DragDropBehavior : NodeBehavior, IPointerTracker
     {
         for (Node? node = _node.Parent; node is not null; node = node.Parent)
         {
-            if (node is ITouchScrollable)
+            if (node is Scroller)
                 return true;
         }
 

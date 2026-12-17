@@ -255,6 +255,19 @@ public static partial class InputModifiers
         return node;
     }
 
+    /// <summary>
+    /// Lets a connection share direct pans and their flings with a <see cref="Scroller"/> at or below this node.
+    /// Connections on the same node nest in registration order, the first outermost. Wheel and trackpad
+    /// input continues to use <see cref="OnScroll{T}"/>. Keys and programmatic moves do not enter this chain.
+    /// </summary>
+    public static T NestedScroll<T>(this T node, NestedScrollConnection connection)
+        where T : Node
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        (NodeInput.Of(node).NestedScroll ??= []).Add(connection);
+        return node;
+    }
+
     // ---- Cursor ----
 
     /// <summary>

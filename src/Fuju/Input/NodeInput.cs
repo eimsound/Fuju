@@ -66,6 +66,7 @@ internal sealed class NodeInput
     /// <summary>The node's own key-release behaviour, after <see cref="KeyUp"/>.</summary>
     public Action<KeyEventArgs>? BehaviorKeyUp;
     public Action<ScrollEventArgs>? Scroll;
+    public List<NestedScrollConnection>? NestedScroll;
     public Action<bool>? FocusChanged;
 
     /// <summary>Context requests that reach the node; see <c>.OnContextRequested(...)</c>.</summary>

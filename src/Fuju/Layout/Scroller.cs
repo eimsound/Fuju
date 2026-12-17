@@ -95,7 +95,7 @@ public enum ScrollAlignment : byte
 /// estimate where the content's size is (<see cref="KnowsExtents"/>), as a lazy list's is.
 /// </para>
 /// </remarks>
-public abstract partial class Scroller : Node, ISlottedAnimator, ITouchScrollable, IFrameRateHint
+public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
 {
     /// <summary>How far an arrow key scrolls, in logical pixels.</summary>
     public const float LineStep = 40;
@@ -276,7 +276,7 @@ public abstract partial class Scroller : Node, ISlottedAnimator, ITouchScrollabl
     public static Easing SmoothScrollEasing => Easing.CubicBezier(0.33f, 1f, 0.68f, 1f);
 
     /// <summary>Whether an animated scroll is in progress.</summary>
-    public bool IsScrollAnimating => _track.Active || _wheel.Active || _fling.Active;
+    public bool IsScrollAnimating => _track.Active || _wheel.Active || _fling.Active || _coastingChild is not null;
 
     /// <summary>
     /// Scrolls so that a descendant is visible, aligned as asked. If layout is pending, it happens after
@@ -386,7 +386,7 @@ public abstract partial class Scroller : Node, ISlottedAnimator, ITouchScrollabl
         }
 
         _wheel.Stop();
-        _fling.Stop();
+        StopFling();
         // Retarget from the current position: the distance left plus the new amount, from where the glide is now.
         Vector4 target = Remaining + new Vector4(dx, dy, 0, 0);
         _applied = Vector4.Zero;
@@ -409,7 +409,7 @@ public abstract partial class Scroller : Node, ISlottedAnimator, ITouchScrollabl
             return;
         }
 
-        _fling.Stop();
+        StopFling();
         if (_track.Active)
         {
             _track.Stop();
@@ -456,6 +456,8 @@ public abstract partial class Scroller : Node, ISlottedAnimator, ITouchScrollabl
         }
         else if (_fling.Active)
         {
+            if (_nested is { Coasting: true } pan)
+                return AdvancePan(pan, now, reduceMotion) || _bouncing;
             running = _fling.Advance(now, reduceMotion, out step);
         }
         else
@@ -519,11 +521,11 @@ public abstract partial class Scroller : Node, ISlottedAnimator, ITouchScrollabl
     private protected void StopAnimation()
     {
         _edges = 0;
-        if (!_track.Active && !_wheel.Active && !_fling.Active)
+        if (!IsScrollAnimating)
             return;
         _track.Stop();
         _wheel.Stop();
-        _fling.Stop();
+        StopFling();
         if (!_bouncing)
             _clock?.Remove(this);
     }
@@ -662,7 +664,9 @@ public abstract partial class Scroller : Node, ISlottedAnimator, ITouchScrollabl
     /// <inheritdoc/>
     protected override void OnUnmount()
     {
+        IsPanning = false;
         StopAnimation();
+        _nested?.Cancel(); // A release callback can detach the viewport before its fling starts.
         if (_bouncing || _pull != Vector2.Zero)
         {
             _clock?.Remove(this);
@@ -1026,29 +1030,10 @@ public abstract partial class Scroller : Node, ISlottedAnimator, ITouchScrollabl
             dx = -dx;
     }
 
-    Node ITouchScrollable.TouchScrollNode => this;
-
     // Its animations (a fling, a smooth wheel scroll, an animated reveal) move the content fast: the display's full rate.
     FrameRateCategory IFrameRateHint.FrameRateCategory => FrameRateCategory.High;
 
     float IFrameRateHint.FramesPerSecond => 0;
-
-    bool ITouchScrollable.CanScrollTouch(float scrollDx, float scrollDy, bool requirePrimaryAxis) => CanScrollTouch(scrollDx, scrollDy, requirePrimaryAxis);
-
-    bool ITouchScrollable.CanOverscrollTouch(float scrollDx, float scrollDy) => CanOverscrollTouch(scrollDx, scrollDy);
-
-    // A finger's pan, which may pull past an edge; a pinch's pan (ApplyTouchDrag) does not.
-    void ITouchScrollable.ApplyTouchDrag(float scrollDx, float scrollDy)
-    {
-        AdjustTouchDelta(ref scrollDx, ref scrollDy);
-        PanByFinger(scrollDx, scrollDy);
-    }
-
-    void ITouchScrollable.StartTouchFling(float velocityX, float velocityY) => StartTouchFling(velocityX, velocityY);
-
-    void ITouchScrollable.ReleaseTouch() => ReleasePull(Vector2.Zero);
-
-    void ITouchScrollable.StopTouchAnimation() => StopTouchAnimation();
 
     internal bool CanScrollTouch(float scrollDx, float scrollDy, bool requirePrimaryAxis)
     {
@@ -1172,6 +1157,21 @@ public abstract partial class Scroller : Node, ISlottedAnimator, ITouchScrollabl
             if (done)
                 Stop();
             return !done;
+        }
+
+        // A two-axis fling can reach one edge before the other. The remaining distance and
+        // speed have the same exponential decay, so each unused pixel represents Deceleration
+        // pixels per second at the instant the edge was reached.
+        public float StopAxis(bool vertical, float unused)
+        {
+            float speed = (vertical ? Velocity.Y : Velocity.X) + (unused * Deceleration);
+            if (vertical)
+                _velocity.Y = _total.Y = _applied.Y = 0;
+            else
+                _velocity.X = _total.X = _applied.X = 0;
+            if (_velocity == Vector2.Zero)
+                Stop();
+            return speed;
         }
 
         public void Stop()

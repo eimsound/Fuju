@@ -701,6 +701,34 @@ public abstract partial class ListNode : Scroller
         InvalidateScroll();
     }
 
+    // The list applies a move at layout, possibly after several more input events. Charge only
+    // the distance from the pending anchor to the edge, so a reversal never has to pay it back.
+    private protected sealed override Point ScrollStep(float dx, float dy)
+    {
+        float delta = _vertical ? dy : dx;
+        float across = _vertical ? dx : dy;
+        float before = _crossOffset;
+        float used = 0;
+        if (delta != 0 && Count > 0)
+        {
+            if (delta < 0)
+            {
+                float toStart = _atStart ? 0 : -EstimatedStart(0);
+                used = MathF.Max(delta, -MathF.Max(0, toStart + _pendingDelta));
+            }
+            else
+            {
+                float toEnd = _atEnd ? 0 : EstimatedStart(Count) - Gap - _viewport;
+                used = MathF.Min(delta, MathF.Max(0, toEnd - _pendingDelta));
+            }
+        }
+
+        ScrollByCore(_vertical ? across : used, _vertical ? used : across);
+        across -= _crossOffset - before;
+        float left = delta - used;
+        return _vertical ? new Point(across, left) : new Point(left, across);
+    }
+
     /// <inheritdoc/>
     protected sealed override bool KnowsExtents => false;
 

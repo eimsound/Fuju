@@ -45,6 +45,27 @@ The keyboard works while focus is in the container: the arrows scroll 40 px, `Pa
 the viewport, `Home` and `End` to the ends. A wheel notch glides; a trackpad scrolls at once, with the system's momentum.
 When a container reaches its edge, the next wheel notch scrolls the container around it.
 
+### Nested touch scrolling
+
+A finger or pen pans the innermost scrolling container on the drag's axis. If a list has 20 pixels left to
+scroll and the finger moves 50, the surrounding page can scroll the other 30 in the same move. Reversing
+direction gives the list first use of the movement again. A fling can cross the same boundary.
+
+To share that gesture with another control, derive from `Fuju.Input.NestedScrollConnection` and attach it with
+`.NestedScroll(connection)` to the scroller or a node around it. Return the part you used on each axis, in
+logical pixels, positive to the right and down even in right-to-left layout. Return `default` to observe.
+
+- `OnPreScroll` runs from the outside in. A header can collapse before the list moves.
+- `OnPostScroll` runs from the inside out. A pull-to-refresh control can take the distance left at the top
+  of a list. Check for `NestedScrollSource.Drag` to ignore a fling. On a reversal, give back the pull in
+  `OnPreScroll` before letting the list move.
+- `OnPreFling` gets the release velocity in logical pixels per second, including zero for a slow release.
+  `OnPostFling` gets any speed left at an edge or zero at rest. They follow the same order as the two scroll
+  passes. On interruption, `OnCancel` lets the control clear a pull without committing it.
+
+On the same node, the first connection attached is the outermost. The wheel, trackpad, keyboard, scroll bars
+and calls to `ScrollTo` or `ScrollBy` stay outside this gesture.
+
 ### Scroll bars
 
 Scroll bars follow the user's "always show scroll bars" setting, which each system reports
