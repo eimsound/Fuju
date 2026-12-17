@@ -295,7 +295,19 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     /// </summary>
     private void SetTextFromOutside(string value)
     {
-        _editor.SetText(value);
+        // Replacing the document still refreshes the viewport, selection and native field. Only a user edit
+        // belongs in the change handler. A setter may itself set Text, so preserve the outer edit's guard.
+        bool pushing = _pushing;
+        _pushing = true;
+        try
+        {
+            _editor.SetText(value);
+        }
+        finally
+        {
+            _pushing = pushing;
+        }
+
         _besideKept = false;
         _revealCaret = false;
         _view.StopGlide();

@@ -43,8 +43,13 @@ public sealed class TextControlTests
     public void ATextFieldBindsBothWays()
     {
         var draft = new Signal<string>("hi");
+        var edits = new List<string>();
         TextEditorNode field = null!;
-        using Harness ui = Open(() => Column(field = TextField(() => draft.Value, v => draft.Value = v)));
+        using Harness ui = Open(() => Column(field = TextField(() => draft.Value, v =>
+        {
+            edits.Add(v);
+            draft.Value = v;
+        })));
         Assert.AreEqual("hi", field.Text);
         Focus(ui, field);
         ui.Window.Type("!");
@@ -54,6 +59,12 @@ public sealed class TextControlTests
         Frames(ui);
         Assert.AreEqual("reset", field.Text, "the value writes the field");
         Assert.AreEqual(5, field.Selection.Caret);
+        field.Text = "choice";
+        Frames(ui);
+        Assert.AreEqual("reset", draft.Value, "setting Text does not write back through the binding");
+        ui.Window.Type("!");
+        Frames(ui);
+        CollectionAssert.AreEqual(new[] { "hi!", "choice!" }, edits, "only user edits reach the setter");
     }
 
     [TestMethod]
