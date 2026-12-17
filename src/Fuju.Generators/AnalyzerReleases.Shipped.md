@@ -62,3 +62,19 @@ FUJU0018 | Fuju.Usage | Error | The platform registration is invalid
 Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
 FUJU0500 | Fuju.Correctness | Warning | Allocations read from the thread's counter in a test
+
+## Release 0.1.0.20
+
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|-------
+FUJU0030 | Fuju.Usage | Error | Invalid translation table
+FUJU0031 | Fuju.Usage | Warning | Translation is missing
+FUJU0032 | Fuju.Usage | Warning | Language omitted from the control translations
+
+### Removed Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|-------
+FUJU0108 | Fuju.Correctness | Warning | Cleanup that encloses an await in a component
