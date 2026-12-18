@@ -32,6 +32,45 @@ public sealed class ThemeTests
     }
 
     [TestMethod]
+    public void AnOverlayShownFromASubtreeTakesWhatTheSubtreeInheritsAndFollowsIt()
+    {
+        Color brand = Color.Hex(0xCA182B);
+        var account = new ContextKey<string>("none");
+        var shown = new Signal<bool>(true);
+        StackLayout scope = null!, opener = null!;
+        using var ui = Harness.Open(() => Column(Show(() => shown.Value, () =>
+            scope = Stack(
+                Stack(opener = Stack().Width(10).Height(10))
+                    .Theme(t => t.With(b => b.Set(FluentColors.AccentFillColorDefault, brand)))
+            ).Theme(ThemeVariant.Dark).Provide(account, "ada"))));
+
+        StackLayout accent = Stack().Width(10).Height(10).Background(FluentColors.AccentFillColorDefault);
+        StackLayout fill = Stack().Width(10).Height(10).Background(FluentColors.ControlSolidFillColorDefault);
+        StackLayout own = Stack().Width(10).Height(10).Background(FluentColors.ControlSolidFillColorDefault).Theme(ThemeVariant.Light);
+        Node overlay = Column(accent, fill, own);
+        ui.Host.ShowOverlay(overlay, modal: true, origin: opener);
+        ui.Settle();
+        Assert.AreEqual(brand, QuadAt(ui, accent).Background, "the subtree's own tokens");
+        Assert.AreEqual(Dark(FluentColors.ControlSolidFillColorDefault), QuadAt(ui, fill).Background, "the subtree's variant");
+        Assert.AreEqual(Light(FluentColors.ControlSolidFillColorDefault), QuadAt(ui, own).Background, "the content's own theme stays");
+        Assert.AreEqual(ThemeVariant.Dark, fill.EffectiveTheme.Variant);
+        Assert.AreEqual("ada", account.Get(fill), "what the subtree provides");
+
+        scope.Theme(ThemeVariant.Light);
+        ui.Settle();
+        Assert.AreEqual(Light(FluentColors.ControlSolidFillColorDefault), QuadAt(ui, fill).Background, "a change above the origin reaches the overlay");
+        Assert.AreEqual(brand, QuadAt(ui, accent).Background);
+
+        // The opener goes: the overlay keeps the theme it last had rather than turning to the window's.
+        scope.Theme(ThemeVariant.Dark);
+        ui.Settle();
+        shown.Value = false;
+        ui.Settle();
+        Assert.AreEqual(Dark(FluentColors.ControlSolidFillColorDefault), QuadAt(ui, fill).Background);
+        Assert.AreEqual(ThemeVariant.Light, ui.Host.Theme.Variant);
+    }
+
+    [TestMethod]
     public void TheWindowFollowsTheSystemAppearanceAndItsChanges()
     {
         StackLayout box = null!;

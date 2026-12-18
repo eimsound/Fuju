@@ -69,8 +69,12 @@ internal sealed class SelectionHandleLayer : WindowExtension
         bool shown = _owner is not null;
         _owner = owner;
         _start.Owner = _end.Owner = owner;
+        // In the theme of the text they select.
+        Node? origin = owner.HandleOwnerNode is { IsMounted: true } node && node.Host == _host ? node : null;
         if (!shown)
-            _host.ShowOverlay(_root, modal: false);
+            _host.ShowOverlay(_root, modal: false, origin);
+        else
+            _host.Overlays.SetOrigin(_root, origin);
         Place(owner);
     }
 

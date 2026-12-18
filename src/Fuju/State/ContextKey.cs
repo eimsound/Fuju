@@ -126,7 +126,7 @@ public sealed class ContextKey<T>
                     throw new InvalidOperationException(
                         "ContextKey.Get(node) was given a node that is not in a window's tree yet, so nothing above it can be found. " +
                         "In Build, call key.Get() without a node: it reads from the component being built.");
-                parent = node.Host?.Opener;
+                parent = node.LiveOrigin ?? node.Host?.Opener;
             }
 
             node = parent;

@@ -1,4 +1,5 @@
 using Fuju.Graphics;
+using Fuju.Styling;
 
 namespace Fuju;
 
@@ -30,9 +31,18 @@ public sealed partial class WindowHost
     /// Shows a tree over the window's content, as a dialog or a toast is: mounts it in the window, lays it out over the
     /// whole content in the next frame and paints it above everything shown before.
     /// </summary>
-    /// <param name="root">The overlay's root. It must have no parent; it takes the window's layout direction unless it sets its own.</param>
+    /// <param name="root">The overlay's root. It must have no parent.</param>
     /// <param name="modal">Whether it blocks the input to everything below it and keeps focus inside it.</param>
-    public void ShowOverlay(Node root, bool modal) => Overlays.Show(root, modal);
+    /// <param name="origin">
+    /// The node the overlay is shown from (the button that opened a dialog), or <see langword="null"/> for the window. The
+    /// overlay inherits what that node has as if it were placed below it: its theme, with every <c>.Theme(...)</c> above
+    /// it, its language, its layout direction and the values provided above it (<see cref="ContextKey{T}"/>); what the
+    /// overlay's own nodes set still applies over them. A theme or language changed above the origin later reaches the
+    /// overlay too. If the origin leaves the tree first, the overlay keeps the theme it last had there and otherwise
+    /// inherits from the window. Without an origin the overlay inherits from the window.
+    /// </param>
+    /// <exception cref="InvalidOperationException">The root is in a tree, or the origin is not in this window or is inside the root.</exception>
+    public void ShowOverlay(Node root, bool modal, Node? origin = null) => Overlays.Show(root, modal, origin);
 
     /// <summary>Removes an overlay: unmounts its tree; focus inside it goes back to where it was before.</summary>
     public void RemoveOverlay(Node root) => Overlays.Remove(root);
@@ -42,6 +52,18 @@ public sealed partial class WindowHost
     /// focus, which goes back to where it was before it was shown.
     /// </summary>
     public void SetOverlayPassive(Node root) => Overlays.SetPassive(root);
+
+    /// <summary>
+    /// What <paramref name="subtree"/> passes on changed (its theme, or with <paramref name="text"/> its text settings or
+    /// language): the overlays shown from inside it and the popups anchored in the window inherit it again.
+    /// </summary>
+    internal void OnSubtreeInheritedChanged(Node subtree, bool text)
+    {
+        if (_extensions is not { } ext)
+            return;
+        ext.ActiveLayers?.OnOriginChanged(subtree, text);
+        ext.OnPopupsThemeChanged();
+    }
 
     /// <summary>The window's overlays, created on first use.</summary>
     internal OverlayLayers Overlays => (OverlayLayers)(EnsureExtensions().Layers ??= new OverlayLayers(this));
@@ -127,6 +149,14 @@ internal abstract class WindowLayers
 
     /// <summary>The window is closing: every overlay goes.</summary>
     public abstract void CloseAll();
+
+    /// <summary>
+    /// What <paramref name="subtree"/> passes on changed (its theme, or with <paramref name="text"/> its text settings or
+    /// language): an overlay shown from inside it inherits it again.
+    /// </summary>
+    public virtual void OnOriginChanged(Node subtree, bool text)
+    {
+    }
 }
 
 /// <summary>A window's overlays: see the remarks on <see cref="WindowHost"/>'s overlay part.</summary>
@@ -135,6 +165,7 @@ internal sealed class OverlayLayers(WindowHost host) : WindowLayers
     private readonly List<Node> _roots = [];
     private readonly List<bool> _modal = [];
     private readonly List<bool> _passive = [];
+    private int _origins; // How many overlays were shown from a node.
 
     public override int Count => _roots.Count;
 
@@ -161,13 +192,24 @@ internal sealed class OverlayLayers(WindowHost host) : WindowLayers
     /// Shows a tree over the window's content: mounts it in the window, lays it out over the whole content in the next
     /// frame and paints it above everything shown before.
     /// </summary>
-    /// <param name="root">The overlay's root. It must have no parent; it takes the window's layout direction unless it sets its own.</param>
+    /// <param name="root">The overlay's root. It must have no parent.</param>
     /// <param name="modal">Whether it blocks the input to everything below it.</param>
-    public void Show(Node root, bool modal)
+    /// <param name="origin">The node it inherits from, or null for the window.</param>
+    public void Show(Node root, bool modal, Node? origin = null)
     {
         ArgumentNullException.ThrowIfNull(root);
         if (root.Parent is not null || root.IsMounted)
             throw new InvalidOperationException("An overlay's root must not be in a tree.");
+        if (origin is not null)
+        {
+            if (!origin.IsMounted || origin.Host != host)
+                throw new InvalidOperationException("An overlay's origin must be in the window the overlay is shown in.");
+            if (root.IsAncestorOrSelf(origin))
+                throw new InvalidOperationException("An overlay cannot be shown from inside itself.");
+            root.SetOrigin(origin);
+            _origins++;
+        }
+
         _roots.Add(root);
         _modal.Add(modal);
         _passive.Add(false);
@@ -175,6 +217,20 @@ internal sealed class OverlayLayers(WindowHost host) : WindowLayers
         host.InvalidatePaint();
         host.ScheduleLayout(root);
         host.ActiveSemantics?.OnOverlaysChanged();
+    }
+
+    /// <summary>Makes an overlay shown already inherit from another node (selection handles that move to another field).</summary>
+    public void SetOrigin(Node root, Node? origin)
+    {
+        if (!_roots.Contains(root) || ReferenceEquals(root.LiveOrigin, origin))
+            return;
+        if (origin is not null && (!origin.IsMounted || origin.Host != host || root.IsAncestorOrSelf(origin)))
+            throw new InvalidOperationException("An overlay's origin must be in its window and outside it.");
+        bool had = root.SetOrigin(origin);
+        _origins += (origin is not null ? 1 : 0) - (had ? 1 : 0);
+        root.InvalidateInheritedText();
+        root.InvalidateLayoutFromOutside();
+        root.InvalidatePaint();
     }
 
     /// <summary>Removes an overlay: unmounts its tree; focus inside it goes back to where it was before.</summary>
@@ -188,6 +244,8 @@ internal sealed class OverlayLayers(WindowHost host) : WindowLayers
         _modal.RemoveAt(index);
         _passive.RemoveAt(index);
         root.Unmount();
+        if (root.SetOrigin(null))
+            _origins--;
         host.InvalidatePaint();
         host.ActiveSemantics?.OnOverlaysChanged();
     }
@@ -221,8 +279,42 @@ internal sealed class OverlayLayers(WindowHost host) : WindowLayers
 
     public override void Paint(PaintContext context)
     {
+        PaintEnvironment environment = host.PaintEnvironment;
         for (int i = 0; i < _roots.Count; i++)
-            _roots[i].PaintTree(context);
+        {
+            Node root = _roots[i];
+            Theming.Theme theme = _origins > 0 ? root.RootTheme() : environment.Theme;
+            if (ReferenceEquals(theme, environment.Theme))
+            {
+                root.PaintTree(context);
+                continue;
+            }
+
+            // Shown from a node: painted with the theme there.
+            PaintEnvironment.Saved saved = environment.Save();
+            environment.Theme = theme;
+            root.PaintTree(context);
+            environment.Restore(saved);
+        }
+    }
+
+    public override void OnOriginChanged(Node subtree, bool text)
+    {
+        if (_origins == 0)
+            return;
+        for (int i = 0; i < _roots.Count; i++)
+        {
+            Node root = _roots[i];
+            if (root.LiveOrigin is not { } origin || !subtree.IsAncestorOrSelf(origin))
+                continue;
+            if (text)
+            {
+                root.InvalidateInheritedText();
+                root.InvalidateLayoutFromOutside();
+            }
+
+            root.InvalidatePaint();
+        }
     }
 
     public override bool TryHitTest(Point point, out Node? hit)

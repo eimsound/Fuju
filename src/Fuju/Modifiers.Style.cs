@@ -795,6 +795,8 @@ public static partial class Modifiers
         Theming.Theme after = node.ThemeAt();
         if (!before.HasSameMetrics(after))
             node.InvalidateInheritedText();
+        else
+            node.Host!.OnSubtreeInheritedChanged(node, text: false);
         style.Touch();
         return node;
     }

@@ -1248,12 +1248,49 @@ public abstract partial class Node : Observable
 
     // ---- Styling ----
 
+    /// <summary>
+    /// The theme in effect at this node: the nearest <c>.Theme(...)</c> above it applied to the theme its tree inherits,
+    /// which is its window's, or for an overlay shown from a node, that node's (<see cref="WindowHost.ShowOverlay(Node, bool, Node?)"/>).
+    /// What the node and its subtree paint with; a node outside a window has the light theme. Read it where code needs a
+    /// token's value outside painting: <c>node.EffectiveTheme.Get(token)</c>.
+    /// </summary>
+    public Theme EffectiveTheme => ThemeAt();
+
     /// <summary>The theme in effect at this node: the nearest override above it applied to its window's theme.</summary>
     internal Theme ThemeAt()
     {
-        Theme inherited = _parent is { } parent ? parent.ThemeAt() : _host?.Theme ?? AppTheme.Light;
+        Theme inherited = _parent is { } parent ? parent.ThemeAt() : RootTheme();
         return _extras?.Style is { HasThemeOverride: true } style ? style.ThemeFor(inherited) : inherited;
     }
+
+    /// <summary>What a tree's root inherits: the theme at the node an overlay was shown from, else the window's.</summary>
+    internal Theme RootTheme()
+    {
+        if (_extras is { Origin: { } origin } extras)
+        {
+            if (origin.IsMounted && origin._host == _host)
+                return extras.OriginTheme = origin.ThemeAt();
+            if (extras.OriginTheme is { } last)
+                return last;
+        }
+
+        return _host?.Theme ?? AppTheme.Light;
+    }
+
+    /// <summary>Sets or clears the node an overlay's root was shown from; returns whether it had one.</summary>
+    internal bool SetOrigin(Node? origin)
+    {
+        bool had = _extras?.Origin is not null;
+        if (origin is null && !had)
+            return false;
+        NodeExtras extras = Extras;
+        extras.Origin = origin;
+        extras.OriginTheme = null;
+        return had;
+    }
+
+    /// <summary>The node an overlay's root was shown from, while it is in the same window; see <see cref="NodeExtras.Origin"/>.</summary>
+    internal Node? LiveOrigin => _extras?.Origin is { IsMounted: true } origin && origin._host == _host ? origin : null;
 
     /// <summary>
     /// The language of text at this node: the nearest <c>.Language(...)</c> of the node or an ancestor, else its window's
@@ -1261,7 +1298,7 @@ public abstract partial class Node : Observable
     /// </summary>
     internal string? LanguageAt()
     {
-        for (Node? node = this; node is not null; node = node._parent)
+        for (Node? node = this; node is not null; node = node._parent ?? node.LiveOrigin)
         {
             if (node._extras?.Style is { } style && (style.Local.Set & StyleProperties.Language) != 0)
                 return style.Local.LanguageValue;
@@ -1284,9 +1321,15 @@ public abstract partial class Node : Observable
     {
         if (!IsMounted)
             return;
+        InvalidateInheritedTextTree();
+        _host!.OnSubtreeInheritedChanged(this, text: true);
+    }
+
+    private void InvalidateInheritedTextTree()
+    {
         OnInheritedTextChanged();
         for (int i = 0; i < _childCount; i++)
-            _children![i].InvalidateInheritedText();
+            _children![i].InvalidateInheritedTextTree();
     }
 
     /// <summary>

@@ -521,6 +521,8 @@ public abstract partial class Node
                 return parent.IsRightToLeft;
         }
 
+        if (node.LiveOrigin is { } origin)
+            return origin.IsRightToLeft;
         return node._host?.Direction == LayoutDirection.RightToLeft;
     }
 

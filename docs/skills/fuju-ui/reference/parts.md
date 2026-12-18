@@ -93,7 +93,7 @@ Guide: [accessibility](https://github.com/eimsound/Fuju/blob/main/docs/guide/acc
 
 `.Flyout(content)`, `.MenuFlyout(entries)` or `.MenuFlyout(() => entries)`, `.ContextMenu(...)`, `.ToolTip(...)`,
 `MenuFlyoutItem`, `ToggleMenuFlyoutItem`, `RadioMenuFlyoutItem`, `MenuFlyoutSubItem`, `MenuFlyoutSeparator`,
-`MenuFlyoutHeader`, `UI.ShowPopup(...)`. In-window overlays (a dialog, a toast): `WindowHost.Current`, `host.TopLevel`, `host.ShowOverlay(root, modal)`, `host.SetOverlayPassive`,
+`MenuFlyoutHeader`, `UI.ShowPopup(...)`. In-window overlays (a dialog, a toast): `WindowHost.Current`, `host.TopLevel`, `host.ShowOverlay(root, modal, origin)` (the overlay inherits the origin node's theme, language, direction and provided values), `node.EffectiveTheme`, `host.SetOverlayPassive`,
 `host.RemoveOverlay`, `host.LastFocused`.
 Guide: [overlays](https://github.com/eimsound/Fuju/blob/main/docs/guide/controls/overlays.md).
 

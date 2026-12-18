@@ -59,6 +59,15 @@ internal sealed class NodeExtras
     /// <summary>The bitmaps the node drew the last time it was painted into a sink; see <see cref="Graphics.SinkImages"/>.</summary>
     public Graphics.SinkImages? SinkImages;
 
+    /// <summary>
+    /// For an overlay's root, the node it was shown from: the root inherits its theme, language, direction and provided
+    /// values there instead of from the window; see <see cref="WindowHost.ShowOverlay(Node, bool, Node?)"/>.
+    /// </summary>
+    public Node? Origin;
+
+    /// <summary>The theme <see cref="Origin"/> last gave, kept for when it leaves the tree before the overlay does.</summary>
+    public Theming.Theme? OriginTheme;
+
     /// <summary>Custom clip shape, reusable contour builder and dependency tracker for <see cref="Node.ClipShape"/>.</summary>
     public ClipShapeState? ClipShape;
 }

@@ -272,6 +272,13 @@ public static Node Player() =>
 
 The panel's own background is resolved in the dark theme too, so the panel, its text and its button are dark.
 
+`node.EffectiveTheme` is the theme a node paints with, every `.Theme(...)` above it applied: read a token there with
+`node.EffectiveTheme.Get(token)` where code needs its value outside painting. A dialog or another overlay is a tree of
+its own, not inside the subtree that opened it; `WindowHost.ShowOverlay(root, modal, origin)` with the node that opened it
+makes the overlay inherit that node's theme, language, direction and provided values, and follow later changes of them,
+while the overlay's own `.Theme(...)` still applies. A menu, a flyout and a tooltip take their anchor's theme in the same
+way, and so does Fluent's content dialog from the node it is shown from.
+
 ### Following the system's appearance
 
 With `ThemeMode.System`, each window uses the high-contrast theme while the system's high-contrast mode is on,

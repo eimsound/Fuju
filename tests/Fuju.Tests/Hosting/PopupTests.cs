@@ -356,7 +356,8 @@ public sealed class PopupTests
     public void APopupTakesTheThemeWhereItIsDeclaredAndFollowsChanges()
     {
         Signal<bool> open = new(true);
-        using var ui = Harness.Open(() => Column(Column(
+        ColumnLayout scope = null!;
+        using var ui = Harness.Open(() => Column(scope = Column(
             Column().Width(10).Height(10),
             ShowPopup(() => open.Value, () => Text("dark"))).Theme(ThemeVariant.Dark)));
         WindowHost popup = ui.Host.OpenPopupHosts[0];
@@ -368,6 +369,10 @@ public sealed class PopupTests
         ui.Pump();
         Assert.AreNotSame(Theme.Dark, popup.Theme, "the owner's accent reached the popup");
         Assert.AreEqual(ThemeVariant.Dark, popup.Theme.Variant);
+
+        scope.Theme(ThemeVariant.Light);
+        ui.Pump();
+        Assert.AreEqual(ThemeVariant.Light, popup.Theme.Variant, "a theme changed above the anchor reaches the open popup");
     }
 
     [TestMethod]
