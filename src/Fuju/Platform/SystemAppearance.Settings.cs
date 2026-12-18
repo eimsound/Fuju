@@ -46,9 +46,18 @@ public readonly partial struct SystemAppearance
     /// <summary><see cref="LongPressMilliseconds"/>, or 500 ms when unreported.</summary>
     internal int LongPressOrDefault => LongPressMilliseconds > 0 ? LongPressMilliseconds : 500;
 
+    /// <summary>
+    /// Whether the system shows each character typed into a password field for a moment before masking it, which a
+    /// password box with <see cref="PasswordMasking.System"/> follows. Android: the user's "Show passwords" setting
+    /// (<c>Settings.System.TEXT_SHOW_PASSWORD</c>). iOS: always, as its secure text fields do. Windows, macOS, Linux and
+    /// the web have no such behaviour and report <see langword="false"/>.
+    /// </summary>
+    public bool ShowsTypedPasswordCharacters { get; init; }
+
     private bool SettingsEqual(in SystemAppearance other) =>
         HoverTimeMilliseconds == other.HoverTimeMilliseconds && MenuShowDelayMilliseconds == other.MenuShowDelayMilliseconds &&
-        CaretBlinkMilliseconds == other.CaretBlinkMilliseconds && LongPressMilliseconds == other.LongPressMilliseconds;
+        CaretBlinkMilliseconds == other.CaretBlinkMilliseconds && LongPressMilliseconds == other.LongPressMilliseconds &&
+        ShowsTypedPasswordCharacters == other.ShowsTypedPasswordCharacters;
 
-    private int SettingsHash() => HashCode.Combine(HoverTimeMilliseconds, MenuShowDelayMilliseconds, CaretBlinkMilliseconds, LongPressMilliseconds);
+    private int SettingsHash() => HashCode.Combine(HoverTimeMilliseconds, MenuShowDelayMilliseconds, CaretBlinkMilliseconds, LongPressMilliseconds, ShowsTypedPasswordCharacters);
 }

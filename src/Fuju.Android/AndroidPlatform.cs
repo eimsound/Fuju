@@ -522,6 +522,7 @@ public sealed partial class AndroidPlatform : IPlatform, IPlatformLocale, IPlatf
         }
 
         bool reducesMotion = false;
+        bool showsPasswords = true;
         if (context.ContentResolver is { } resolver)
         {
             float durationScale = global::Android.Provider.Settings.Global.GetFloat(
@@ -529,6 +530,8 @@ public sealed partial class AndroidPlatform : IPlatform, IPlatformLocale, IPlatf
                 global::Android.Provider.Settings.Global.AnimatorDurationScale,
                 1f);
             reducesMotion = durationScale == 0f;
+            // "Show passwords", on unless the user turned it off (TextView reads it with a default of 1).
+            showsPasswords = global::Android.Provider.Settings.System.GetInt(resolver, global::Android.Provider.Settings.System.TextShowPassword, 1) != 0;
         }
 
         float fontScale = config?.FontScale ?? 1f;
@@ -540,6 +543,7 @@ public sealed partial class AndroidPlatform : IPlatform, IPlatformLocale, IPlatf
         {
             TextScale = textScale,
             LongPressMilliseconds = global::Android.Views.ViewConfiguration.LongPressTimeout, // The user's touch and hold delay.
+            ShowsTypedPasswordCharacters = showsPasswords,
         };
     }
 }

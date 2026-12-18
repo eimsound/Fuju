@@ -120,6 +120,36 @@ internal sealed partial class TextEditor
     /// <summary>Whether a password is shown as its text (the reveal button held) rather than as bullets.</summary>
     public bool RevealsPassword { get; private set; }
 
+    /// <summary>
+    /// Whether a password editor shows a character just typed (one grapheme typed over no selection) as it is, until
+    /// <see cref="HideTypedCharacter"/>; asked at each such edit.
+    /// </summary>
+    public Func<bool>? RevealsTypedCharacter { get; set; }
+
+    /// <summary>Whether a character just typed into a password is shown as it is.</summary>
+    public bool IsRevealingTypedCharacter => _mask is { IsRevealing: true };
+
+    /// <summary>Masks a character just typed again; returns whether one was shown (the layout then shapes again).</summary>
+    public bool HideTypedCharacter()
+    {
+        if (_mask is null || !_mask.Hide())
+            return false;
+        if (_layout.ParagraphCount > 0)
+            _layout.InvalidateParagraph(0);
+        return true;
+    }
+
+    /// <summary>After an edit inserted <paramref name="inserted"/> code units at <paramref name="start"/> over <paramref name="replaced"/>.</summary>
+    private void RevealIfTyped(EditKind kind, int start, int replaced, int inserted)
+    {
+        if (_mask is null || kind != EditKind.Typing || replaced != 0 || inserted == 0 || RevealsTypedCharacter?.Invoke() != true)
+            return;
+        Span<char> text = inserted <= 16 ? stackalloc char[inserted] : new char[inserted];
+        _document.CopyTo(start, text);
+        if (Breaker.NextGrapheme(text, 0) == inserted)
+            _mask.Reveal(start, start + inserted);
+    }
+
     /// <summary>Shows a password's text or its bullets; the layout shapes again.</summary>
     public void SetRevealsPassword(bool reveal)
     {
@@ -284,6 +314,7 @@ internal sealed partial class TextEditor
     internal void OnParagraphsReplaced(int first, int removed, int inserted)
     {
         _shown?.Invalidate();
+        _mask?.Hide(); // An edit shows what it typed again after this (RevealIfTyped).
         _layout.ReplaceParagraphs(first, removed, inserted);
         ParagraphsReplaced?.Invoke(first, removed, inserted);
     }
@@ -393,6 +424,7 @@ internal sealed partial class TextEditor
         string removed = _document.GetText(start, end);
         int beforeAnchor = _anchor, beforeCaret = _caret;
         int inserted = ReplaceRaw(start, end, filtered);
+        RevealIfTyped(kind, start, end - start, inserted);
         _anchor = _caret = start + inserted;
         _upstream = false;
         _goalX = float.NaN;
@@ -454,6 +486,7 @@ internal sealed partial class TextEditor
         string removed = _document.GetText(from, to);
         int beforeAnchor = _anchor, beforeCaret = _caret;
         int inserted = ReplaceRaw(from, to, insert);
+        RevealIfTyped(kind, from, to - from, inserted);
         int length = _document.Length;
         _anchor = Math.Min(anchor, length);
         _caret = Math.Min(caret, length);
@@ -939,13 +972,39 @@ internal sealed partial class TextEditor
 
 /// <summary>
 /// A password field's display text: one bullet (U+25CF, WinUI's <c>PasswordChar</c>) per character, with the second
-/// half of a surrogate pair shown as nothing (U+200B) so that indices match the document's.
+/// half of a surrogate pair shown as nothing (U+200B) so that indices match the document's; the character just typed may
+/// be shown as it is for a moment (<see cref="Reveal"/>).
 /// </summary>
 internal sealed class MaskedSource(ParagraphBuffer document) : TextSource
 {
     private const char Bullet = '\u25CF';
     private const char Nothing = '\u200B';
     private char[] _buffer = new char[32];
+    private int _revealStart = -1;
+    private int _revealEnd = -1;
+    private MaskedSource? _hidden;
+
+    /// <summary>The same text with nothing revealed, for assistive technology.</summary>
+    public MaskedSource Hidden => _hidden ??= new MaskedSource(document);
+
+    /// <summary>Whether a character is shown as it is.</summary>
+    public bool IsRevealing => _revealStart >= 0;
+
+    /// <summary>Shows a range of the document (one character just typed) as it is.</summary>
+    public void Reveal(int start, int end)
+    {
+        _revealStart = start;
+        _revealEnd = end;
+    }
+
+    /// <summary>Masks everything again; returns whether something was shown.</summary>
+    public bool Hide()
+    {
+        if (_revealStart < 0)
+            return false;
+        _revealStart = _revealEnd = -1;
+        return true;
+    }
 
     public override int ParagraphCount => document.ParagraphCount;
 
@@ -960,8 +1019,14 @@ internal sealed class MaskedSource(ParagraphBuffer document) : TextSource
         ReadOnlySpan<char> text = document.ParagraphText(paragraph);
         if (_buffer.Length < text.Length)
             _buffer = new char[Math.Max(text.Length, _buffer.Length * 2)];
+        int start = document.ParagraphStart(paragraph);
         for (int i = 0; i < text.Length; i++)
-            _buffer[i] = char.IsLowSurrogate(text[i]) && i > 0 && char.IsHighSurrogate(text[i - 1]) ? Nothing : Bullet;
+        {
+            int at = start + i;
+            _buffer[i] = at >= _revealStart && at < _revealEnd ? text[i]
+                : char.IsLowSurrogate(text[i]) && i > 0 && char.IsHighSurrogate(text[i - 1]) ? Nothing : Bullet;
+        }
+
         return new ReadOnlySpan<char>(_buffer, 0, text.Length);
     }
 }

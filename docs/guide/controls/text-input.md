@@ -92,6 +92,8 @@ public sealed partial class Options : Component
 | Modifier | Effect |
 |---|---|
 | `.Placeholder("...")` | Text shown, dimmed, while the box is empty. |
+| `.PlaceholderOpacity(0.5f)` | Fades the placeholder further, down to 0 (not drawn), as a floating label does while it makes room. Takes a tracked lambda for an animated value. |
+| `.CaretColor(color)` | The caret's colour, a `Color` or a `ColorToken` read from the theme; by default the text's colour. On a native field it is the system field's tint. |
 | `.Header("...")` | A label above the box. It is also the box's name for screen readers. |
 | `.HelpText("...")` | A description below the box, also given to screen readers. |
 | `.MaxLength(n)` | At most `n` UTF-16 code units; typing and pasting stop there, at whole characters. |
@@ -407,6 +409,20 @@ public sealed partial class Search : Component
 <!-- endsnippet -->
 
 A text area has no buttons at its end: place a button next to it.
+
+### How a password is masked
+
+`.PasswordMasking(...)` decides what a password box shows as it is typed. `PasswordMasking.All`, the default, masks
+every character at once, as Windows and macOS do. `RevealLastTyped` shows the character just typed for 1.5 seconds
+or until the next edit, as phones do; pasted text, text typed over a selection and an input method's text are masked
+at once, and a screen reader is never read the shown character. `System` follows the system's own password fields:
+it reveals on iOS, and on Android while the user's "Show passwords" setting is on
+(`SystemAppearance.ShowsTypedPasswordCharacters`), and masks everything elsewhere. A native password field keeps the
+system's own behaviour.
+
+`IsPasswordRevealed` on the box's node reads whether the whole password is shown, by the reveal button while it is
+held or by the application, and sets it: a design with a toggle button of its own sets it from that button
+and removes the built-in one with `.RevealButton(false)`. What the application reveals stays revealed until it sets the property back.
 
 ## Validation
 

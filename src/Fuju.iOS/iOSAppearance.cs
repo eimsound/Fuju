@@ -34,6 +34,7 @@ internal static class iOSAppearance
         {
             ReducesTransparency = reduceTransparency,
             TextScale = textScale,
+            ShowsTypedPasswordCharacters = true, // A secure text field shows each character typed for a moment; there is no setting.
         };
     }
 

@@ -218,7 +218,7 @@ public sealed partial class TextEditorNode
             LetterSpacing = _letterSpacing,
             Foreground = foreground,
             SelectionBackground = selectionBackground,
-            CaretColor = foreground,
+            CaretColor = CaretColorIn(theme, foreground),
             Alignment = TextAlignment.Start,
         };
         if (!_hasNativeState || state != _lastNativeState)

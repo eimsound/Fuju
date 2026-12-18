@@ -37,6 +37,13 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     private readonly List<ChunkNode> _chunks = [];
     private readonly CaretBlinker _blinker;
     private string _placeholder = "";
+    private float _placeholderOpacity = 1;
+    private Color _caretColor;
+    private int _caretToken; // A ColorToken's id; zero when the caret has a colour of its own or none.
+    private bool _hasCaretColor;
+    private byte _masking; // A PasswordMasking: FUJU0204.
+    private bool _revealHeld; // The password is revealed by the reveal button being held.
+    private RevealTimer? _revealTimer;
     private bool _wraps;
     private FontId _font;
     private string? _language;
@@ -80,6 +87,8 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         _wraps = multiline;
         _purpose = password ? TextInputPurpose.Password : multiline ? TextInputPurpose.MultilineText : TextInputPurpose.Text;
         _editor.TextChanged = OnEditorTextChanged;
+        if (password)
+            _editor.RevealsTypedCharacter = RevealsTypedCharacter;
         _editor.SelectionChanged = OnEditorSelectionChanged;
         _editor.ParagraphsReplaced = OnParagraphsReplaced;
         _viewport = new ViewportNode();
@@ -130,6 +139,136 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
                 return;
             _placeholder = value;
             InvalidatePaint();
+        }
+    }
+
+    /// <summary>
+    /// How opaque the placeholder is, from 0 to 1 (the default): a design fades it in as a floating label makes room
+    /// for it. Repaints only.
+    /// </summary>
+    public float PlaceholderOpacity
+    {
+        get => _placeholderOpacity;
+        set
+        {
+            value = float.IsNaN(value) ? 1 : Math.Clamp(value, 0, 1);
+            if (value == _placeholderOpacity)
+                return;
+            _placeholderOpacity = value;
+            InvalidatePaint();
+        }
+    }
+
+    /// <summary>Draws the caret in a colour of its own, instead of the text's.</summary>
+    public void SetCaretColor(Color color)
+    {
+        if (_hasCaretColor && _caretToken == 0 && color == _caretColor)
+            return;
+        _hasCaretColor = true;
+        _caretColor = color;
+        _caretToken = 0;
+        OnCaretColorChanged();
+    }
+
+    /// <summary>Draws the caret in a theme colour, resolved in the theme the field paints with.</summary>
+    public void SetCaretColor(ColorToken token)
+    {
+        if (!token.IsDefined)
+            throw new ArgumentException("The token is not defined.", nameof(token));
+        if (_hasCaretColor && _caretToken == token.Id)
+            return;
+        _hasCaretColor = true;
+        _caretToken = token.Id;
+        OnCaretColorChanged();
+    }
+
+    /// <summary>Draws the caret in the text's colour again, the default.</summary>
+    public void ClearCaretColor()
+    {
+        if (!_hasCaretColor)
+            return;
+        _hasCaretColor = false;
+        _caretToken = 0;
+        OnCaretColorChanged();
+    }
+
+    private void OnCaretColorChanged()
+    {
+        _caret.InvalidateOwnPaint();
+        if (_nativeField is not null)
+            InvalidatePaint();
+    }
+
+    /// <summary>The caret's colour in a theme, given the text's.</summary>
+    internal Color CaretColorIn(Theme theme, Color text) =>
+        !_hasCaretColor ? text : _caretToken != 0 ? theme.Get(new ColorToken(_caretToken)) : _caretColor;
+
+    /// <summary>
+    /// How a password box masks what is typed: every character at once (<see cref="Fuju.PasswordMasking.All"/>, the
+    /// default), the last character typed shown for a moment, or as the system does. Does nothing to another field.
+    /// </summary>
+    public PasswordMasking PasswordMasking
+    {
+        get => (PasswordMasking)_masking;
+        set
+        {
+            if ((byte)value == _masking)
+                return;
+            if (value > PasswordMasking.System)
+                throw new ArgumentOutOfRangeException(nameof(value));
+            _masking = (byte)value;
+            if (value == PasswordMasking.All)
+                HideTypedCharacter();
+        }
+    }
+
+    /// <summary>
+    /// Whether a password box shows its whole text instead of masking it. The reveal button sets it while it is held; a
+    /// design with a reveal toggle of its own sets and clears it. Setting it on another field does nothing.
+    /// </summary>
+    public bool IsPasswordRevealed
+    {
+        get => _editor.RevealsPassword;
+        set
+        {
+            _revealHeld = false;
+            Reveal(value);
+        }
+    }
+
+    private bool RevealsTypedCharacter() => _nativeField is null && (PasswordMasking == PasswordMasking.RevealLastTyped ||
+        (PasswordMasking == PasswordMasking.System && Host is { } host && host.SystemAppearance.ShowsTypedPasswordCharacters));
+
+    /// <summary>Masks the character just typed again, if one is shown.</summary>
+    private void HideTypedCharacter()
+    {
+        if (!_editor.HideTypedCharacter())
+            return;
+        InvalidateAllChunks();
+        InvalidateLayout();
+        InvalidateSemantics();
+    }
+
+    /// <summary>Masks a typed character again after a moment, on the window's delays.</summary>
+    private sealed class RevealTimer(TextEditorNode owner) : IAnimator
+    {
+        // Source: BasicSecureTextField.kt, LAST_TYPED_CHARACTER_REVEAL_DURATION_MILLIS (1500, adopted from Android's PasswordTransformationMethod).
+        private static readonly TimeSpan Duration = TimeSpan.FromMilliseconds(1500);
+        private long _due;
+
+        public void Start(WindowHost host)
+        {
+            _due = host.Delays.After(Duration);
+            host.Delays.WakeAt(this, _due);
+        }
+
+        bool IAnimator.Tick(TimeSpan now, bool reduceMotion)
+        {
+            if (now.Ticks >= _due)
+                owner.HideTypedCharacter();
+            else if (owner.Host is { } host)
+                host.Delays.WakeAt(this, _due);
+            return false;
         }
     }
 
@@ -478,7 +617,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         if (_button is null)
             return;
         bool visible = !_innerButtonHidden && IsFocused && _editor.Document.Length > 0 && IsEffectivelyEnabled && (_editor.IsPassword || !_editor.IsReadOnly);
-        if (!visible && _editor.RevealsPassword)
+        if (!visible && _revealHeld)
             RevealWhileHeld(false);
         _button.IsVisible = visible;
     }
@@ -491,7 +630,17 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
 
     private void RevealWhileHeld(bool held)
     {
-        _editor.SetRevealsPassword(held);
+        if (!held && !_revealHeld)
+            return;
+        _revealHeld = held;
+        Reveal(held);
+    }
+
+    private void Reveal(bool reveal)
+    {
+        if (!_editor.IsPassword || reveal == _editor.RevealsPassword)
+            return;
+        _editor.SetRevealsPassword(reveal);
         if (_nativeField is not null)
         {
             InvalidatePaint();
@@ -509,6 +658,8 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
 
     private void OnEditorTextChanged()
     {
+        if (_editor.IsRevealingTypedCharacter && Host is { } revealHost)
+            (_revealTimer ??= new RevealTimer(this)).Start(revealHost);
         HideHandles();
         InvalidateLayout();
         UpdateButton();
@@ -1051,13 +1202,13 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         if (_nativeField is { } field)
         {
             SyncNativeState(field);
-            if (_editor.Document.Length == 0 && !_editor.IsComposing && _placeholder.Length > 0)
+            if (_editor.Document.Length == 0 && !_editor.IsComposing && _placeholder.Length > 0 && _placeholderOpacity > 0)
                 PaintPlaceholder(context);
             context.PlaceTextField(field, _nativeViewportRect);
             return;
         }
 
-        if (_editor.Document.Length > 0 || _editor.IsComposing || _placeholder.Length == 0)
+        if (_editor.Document.Length > 0 || _editor.IsComposing || _placeholder.Length == 0 || _placeholderOpacity <= 0)
             return;
         PaintPlaceholder(context);
     }
@@ -1074,6 +1225,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         _placeholderLayout ??= new PlaceholderLayout();
         TextLayout layout = _placeholderLayout.Layout(textSystem, _placeholder, _font, _size, _features, _letterSpacing, _spacingTrim, _lineHeight, IsRightToLeft, _contentSize.Width, LayoutGrid.Scale);
         Color color = theme.Get(environment.DisabledDepth > 0 ? ThemeColors.ForegroundDisabled : ThemeColors.ForegroundSecondary);
+        color = color.WithAlpha(color.A * _placeholderOpacity);
         Edges padding = ResolvedPadding;
         TextPainter.Paint(context, layout, new Point(ViewportLeft(padding, IsRightToLeft), TextTop(padding)), color, default, -1, -1, default, -1, -1, -1, 0);
     }
@@ -1123,7 +1275,11 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     private void OnFocusChanged(bool focused)
     {
         if (!focused)
+        {
             HideHandles();
+            HideTypedCharacter();
+        }
+
         if (focused)
         {
             if (InteractionState is { IsFocusVisible: true })
@@ -1472,7 +1628,8 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
             PaintCount++;
             _owner.EnsureBlinking();
             PaintEnvironment environment = Host!.PaintEnvironment;
-            Color color = environment.HasForeground ? environment.Foreground : environment.Theme.Get(ThemeColors.Foreground);
+            Color text = environment.HasForeground ? environment.Foreground : environment.Theme.Get(ThemeColors.Foreground);
+            Color color = _owner.CaretColorIn(environment.Theme, text);
 
             // Hidden, it is drawn fully transparent rather than not at all: a blink then changes one colour, which a frame
             // writes over the last one in place (PaintContext.Patch.cs) instead of building the scene again.

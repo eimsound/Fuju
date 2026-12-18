@@ -34,7 +34,7 @@ public abstract class TextLayoutSemanticText : SemanticText
     public sealed override TextSource? Source =>
         Layout is { ParagraphCount: > 0 } layout &&
         (layout.ParagraphCount == layout.Source.ParagraphCount || (layout.IsTruncated && layout.ParagraphCount < layout.Source.ParagraphCount))
-            ? layout.Source
+            ? layout.Source is Editing.MaskedSource masked ? masked.Hidden : layout.Source // A character a password shows for a moment is not read out.
             : null;
 
     /// <inheritdoc/>

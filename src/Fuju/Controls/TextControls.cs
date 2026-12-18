@@ -230,6 +230,44 @@ public static partial class TextModifiers
         return node;
     }
 
+    /// <summary>
+    /// Sets how opaque a field's placeholder is, from 0 to 1 (the default); a tracked lambda fades it:
+    /// <c>.PlaceholderOpacity(() =&gt; fade.Value)</c>. See <see cref="TextEditorNode.PlaceholderOpacity"/>.
+    /// </summary>
+    [Modifier]
+    public static TextEditorNode PlaceholderOpacity(this TextEditorNode node, float opacity)
+    {
+        node.PlaceholderOpacity = opacity;
+        return node;
+    }
+
+    /// <summary>Draws a field's caret in a colour of its own instead of the text's.</summary>
+    [Modifier]
+    public static TextEditorNode CaretColor(this TextEditorNode node, Color color)
+    {
+        node.SetCaretColor(color);
+        return node;
+    }
+
+    /// <summary>Draws a field's caret in a theme colour (a design's primary colour), instead of the text's.</summary>
+    public static TextEditorNode CaretColor(this TextEditorNode node, ColorToken color)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        node.SetCaretColor(color);
+        return node;
+    }
+
+    /// <summary>
+    /// Sets how a password box masks what is typed: every character at once (the default), the last character typed
+    /// shown for a moment, or as the system does. See <see cref="Fuju.PasswordMasking"/>.
+    /// </summary>
+    public static TextEditorNode PasswordMasking(this TextEditorNode node, PasswordMasking masking)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        node.PasswordMasking = masking;
+        return node;
+    }
+
     /// <summary>Makes a field read-only: its text can be selected and copied but not changed.</summary>
     [Modifier]
     public static TextEditorNode ReadOnly(this TextEditorNode node, bool readOnly)
