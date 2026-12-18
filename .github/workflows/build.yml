@@ -929,7 +929,7 @@ jobs:
           global-json-file: global.json
 
       - name: Install the .NET iOS workload
-        run: dotnet workload install ios
+        run: dotnet workload install ios --version 11.0.101.1 # The workload set whose iOS SDK builds with the Xcode .github/actions/ios-xcode selects.
 
       - uses: ./.github/actions/native
         with:

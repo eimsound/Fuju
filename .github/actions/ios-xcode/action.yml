@@ -3,7 +3,8 @@ description: Use the Xcode required by the .NET iOS workload for both the native
 runs:
   using: composite
   steps:
-    # The runner can also carry a newer release candidate that the workload cannot build with.
+    # The runner can also carry a newer release candidate that the workload cannot build with. The iOS workload is installed
+    # at the set that requires this Xcode (dotnet workload install ios --version 11.0.101.1): change the two together.
     - name: Select Xcode 27.2
       shell: bash
       run: sudo xcode-select -s /Applications/Xcode_27.2.app
