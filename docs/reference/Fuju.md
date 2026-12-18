@@ -5871,7 +5871,8 @@ None that is public or protected.
 - `void RemoveOverlay(Node root)`: Removes an overlay: unmounts its tree; focus inside it goes back to where it was before.
 - `void SetExtension<T>(WindowExtensionSlot<T> slot, T? value) where T : class`: Keeps `value` in `slot` for this window, or clears the slot for `null`.
 - `void SetOverlayPassive(Node root)`: Makes an overlay that is going away (playing its exit) passive: still painted, but no longer hit, modal or holding focus, which goes back to where it was before it was shown.
-- `void ShowOverlay(Node root, bool modal, Node? origin = null)`: Shows a tree over the window's content, as a dialog or a toast is: mounts it in the window, lays it out over the whole content in the next frame and paints it above everything shown before.
+- `void ShowOverlay(Node root, bool modal)`: Shows a tree over the window's content that inherits from the window; see `WindowHost.ShowOverlay`.
+- `void ShowOverlay(Node root, bool modal, Node? origin)`: Shows a tree over the window's content, as a dialog or a toast is: mounts it in the window, lays it out over the whole content in the next frame and paints it above everything shown before.
 - `void WakeAt(IAnimator animator, TimeSpan moment)`: Wakes `animator` at a moment of the window's clock: it goes back on the clock in the first frame at or after it.
 
 
