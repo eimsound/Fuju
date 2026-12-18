@@ -19,6 +19,7 @@ public abstract partial class Node
                 return;
             LayoutData.Direction = value;
             InvalidateLayout();
+            _host?.OnSubtreeInheritedChanged(this, text: true); // An overlay shown from inside the subtree follows it.
         }
     }
 
@@ -522,8 +523,32 @@ public abstract partial class Node
         }
 
         if (node.LiveOrigin is { } origin)
-            return origin.IsRightToLeft;
+            return CurrentRightToLeft(origin);
         return node._host?.Direction == LayoutDirection.RightToLeft;
+    }
+
+    /// <summary>
+    /// The direction a node resolves to now, from what it and its ancestors set, rather than as of its last layout: an
+    /// overlay can be laid out before the page its origin is in, in the same frame.
+    /// </summary>
+    private static bool CurrentRightToLeft(Node node)
+    {
+        for (Node n = node; ; n = n._parent)
+        {
+            NodeExtras? extras = n._extras;
+            switch (extras?.Layout?.Direction ?? LayoutDirection.Inherit)
+            {
+                case LayoutDirection.LeftToRight:
+                    return false;
+                case LayoutDirection.RightToLeft:
+                    return true;
+            }
+
+            if (extras?.Locale is { } locale)
+                return locale.IsRightToLeft;
+            if (n._parent is null)
+                return n.LiveOrigin is { } origin ? CurrentRightToLeft(origin) : n._host?.Direction == LayoutDirection.RightToLeft;
+        }
     }
 
     private static bool ResolveRightToLeft(NodeExtras? extras, bool inherited) =>

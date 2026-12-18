@@ -104,6 +104,38 @@ public sealed class ThemeTests
     }
 
     [TestMethod]
+    public void AnOverlayFollowsADirectionSetOnItsOriginOrAboveItAfterItOpened()
+    {
+        var locale = new Signal<UiLocale>(new UiLocale("en"));
+        StackLayout middle = null!, trigger = null!;
+        using var ui = Harness.Open(() => Column(Stack(
+            middle = Stack(trigger = Stack().Width(10).Height(10))).Provide(UiLocale.Key, () => locale.Value)));
+        StackLayout content = Stack().Width(10).Height(10);
+        ui.Host.ShowOverlay(Column(content), modal: true, origin: trigger);
+        ui.Settle();
+        Assert.IsFalse(content.IsRightToLeft);
+
+        locale.Value = new UiLocale("ar");
+        ui.Settle();
+        Assert.IsTrue(content.IsRightToLeft, "the language's direction");
+
+        trigger.FlowDirection = LayoutDirection.LeftToRight;
+        ui.Settle();
+        Assert.IsFalse(content.IsRightToLeft, "a direction set on the origin");
+
+        trigger.FlowDirection = LayoutDirection.Inherit;
+        ui.Settle();
+        Assert.IsTrue(content.IsRightToLeft);
+
+        middle.FlowDirection = LayoutDirection.LeftToRight;
+        ui.Settle();
+        Assert.IsFalse(content.IsRightToLeft, "a direction set between the origin and the language");
+        middle.FlowDirection = LayoutDirection.Inherit;
+        ui.Settle();
+        Assert.IsTrue(content.IsRightToLeft);
+    }
+
+    [TestMethod]
     public void TheWindowFollowsTheSystemAppearanceAndItsChanges()
     {
         StackLayout box = null!;
