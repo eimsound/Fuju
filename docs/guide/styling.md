@@ -277,7 +277,8 @@ The panel's own background is resolved in the dark theme too, so the panel, its 
 its own, not inside the subtree that opened it; `WindowHost.ShowOverlay(root, modal, origin)` with the node that opened it
 makes the overlay inherit that node's theme, language, direction and provided values, and follow later changes of them,
 while the overlay's own `.Theme(...)` still applies. A menu, a flyout and a tooltip take their anchor's theme in the same
-way, and so does Fluent's content dialog from the node it is shown from.
+way. Fluent's content dialog is the window's: it has the window's theme, and takes only the language and the layout
+direction of the node it is shown from.
 
 ### Following the system's appearance
 

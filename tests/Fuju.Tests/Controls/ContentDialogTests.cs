@@ -57,6 +57,32 @@ public sealed class ContentDialogTests
     };
 
     [TestMethod]
+    public void ADialogTakesTheWindowsThemeAndTheDirectionAndLanguageOfItsOpener()
+    {
+        StackLayout ask = null!, box = null!;
+        var language = new Signal<UiLocale>(new UiLocale("de-DE"));
+        using var ui = Harness.Open(() => Column(
+            Stack(ask = Button("Ask", () => _ = Dialog.Show(new ContentDialog
+            {
+                Title = "Title",
+                CloseButtonText = "Close",
+                Content = () => box = Stack().Width(40).Height(20).Background(FluentColors.SolidBackgroundFillColorBase),
+            }))).Theme(Theme.Dark).Direction(LayoutDirection.RightToLeft).Provide(UiLocale.Key, () => language.Value)).Theme(Theme.Light), 600, 500);
+        AppTheme.ReducesMotion = true;
+        ui.Window.Click(ask);
+        ui.Settle();
+        Rect at = box.BoundsInWindow;
+        Color light = Theme.Light.Get(FluentColors.SolidBackgroundFillColorBase);
+        Assert.AreNotEqual(light, Theme.Dark.Get(FluentColors.SolidBackgroundFillColorBase));
+        Assert.IsTrue(ui.Scene.Quads.ToArray().Any(q => q.Bounds == at && q.Background == light), "light, as the window is");
+        Assert.IsTrue(box.IsRightToLeft);
+        Assert.AreEqual("de-DE", UiLocale.At(box).Language);
+        language.Value = new UiLocale("fr-FR");
+        ui.Settle();
+        Assert.AreEqual("fr-FR", UiLocale.At(box).Language, "followed while it is open");
+    }
+
+    [TestMethod]
     public void EnterPressesTheDefaultButtonAndFocusReturns()
     {
         using var ui = new Ui(Save());

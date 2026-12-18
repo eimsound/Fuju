@@ -333,8 +333,17 @@ internal sealed class ShownDialog : IAnimator
         });
 
         host.SetExtension(Slot, this);
-        // Inherits the theme, direction and provided values of the subtree that opened it.
-        host.ShowOverlay(_root, modal: true, origin: source is { IsMounted: true } && source.WindowHost == host ? source : null);
+        // The window's dialog, in the window's theme: of what opened it, it takes the language (above) and the direction.
+        for (Node? node = source; node is not null; node = node.Parent)
+        {
+            if (node.FlowDirection != LayoutDirection.Inherit)
+            {
+                _root.Direction(node.FlowDirection);
+                break;
+            }
+        }
+
+        host.ShowOverlay(_root, modal: true);
         FocusFirst();
     }
 
