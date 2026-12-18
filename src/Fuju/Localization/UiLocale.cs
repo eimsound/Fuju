@@ -162,6 +162,14 @@ public sealed class UiLocale
     public bool IsRightToLeft { get; }
 
     /// <summary>
+    /// The layout direction a resolved choice sets, or <see langword="null"/> where it sets none: the language is the
+    /// user's, and the application neither chose it nor has a string table that says it is translated into it. An
+    /// interface that stays in its own language is not mirrored for the user's, as WinUI's FlowDirection "is not set
+    /// automatically based on the user's selected display language" and Android's supportsRtl is off until declared.
+    /// </summary>
+    internal LayoutDirection? Direction { get; private init; }
+
+    /// <summary>
     /// The resolved choice where this code runs, tracked in a binding or semantic description. Capture it on
     /// the UI thread to format a message later. In a synchronous event use <see cref="At"/> with its node.
     /// </summary>
@@ -262,7 +270,11 @@ public sealed class UiLocale
             languages = ["en-US"];
 
         return new UiLocale(languages, _region ?? preferences.Region, _clock ?? preferences._clock,
-            _region is null ? preferences._shortDate : _shortDate, true);
+            _region is null ? preferences._shortDate : _shortDate, true)
+        {
+            Direction = _languages.Length == 0 && Generation.ApplicationLanguages.Supported is null ? null
+                : LocaleData.IsRightToLeft(languages[0]) ? LayoutDirection.RightToLeft : LayoutDirection.LeftToRight,
+        };
     }
 
     private static string Tag(string language) =>

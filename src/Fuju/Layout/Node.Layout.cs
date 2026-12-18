@@ -544,8 +544,8 @@ public abstract partial class Node
                     return true;
             }
 
-            if (extras?.Locale is { } locale)
-                return locale.IsRightToLeft;
+            if (extras?.Locale?.Direction is { } direction)
+                return direction == LayoutDirection.RightToLeft;
             if (n._parent is null)
                 return n.LiveOrigin is { } origin ? CurrentRightToLeft(origin) : n._host?.Direction == LayoutDirection.RightToLeft;
         }
@@ -556,7 +556,7 @@ public abstract partial class Node
         {
             LayoutDirection.LeftToRight => false,
             LayoutDirection.RightToLeft => true,
-            _ => extras?.Locale?.IsRightToLeft ?? inherited,
+            _ => extras?.Locale?.Direction is { } direction ? direction == LayoutDirection.RightToLeft : inherited,
         };
 
     /// <summary>

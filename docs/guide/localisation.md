@@ -103,8 +103,10 @@ public sealed class Editor(Node page) : Component
 <!-- endsnippet -->
 
 Each setting left open follows the platform. Pass `null` to a `With…` method to restore just that setting.
-A popup or a secondary window follows the subtree that opened it. A language change also supplies the default
-glyph language and layout direction. Use [`.Language(...)`](text.md) to choose glyph forms and
+A popup or a secondary window follows the subtree that opened it. The language also supplies the default glyph
+language, and the layout direction once the interface is in it: an application with a string table is mirrored when
+the translation it shows reads from right to left, and one without is not mirrored for the user's language, only for
+one it chooses itself (`new UiLocale("ar")`). Use [`.Language(...)`](text.md) to choose glyph forms and
 [`.Direction(...)`](layout.md) to choose layout direction independently.
 
 Read `UiLocale.Current` in a binding and `UiLocale.At(node)` in a synchronous handler for a mounted node.

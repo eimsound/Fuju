@@ -41,6 +41,6 @@ public sealed partial class WindowHost
             _root?.InvalidateInheritedText();
         }
         if (!_explicitDirection)
-            SetDirection(locale.IsRightToLeft ? LayoutDirection.RightToLeft : LayoutDirection.LeftToRight);
+            SetDirection(locale.Direction ?? LayoutDirection.LeftToRight);
     }
 }

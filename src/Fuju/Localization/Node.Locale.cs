@@ -6,7 +6,7 @@ public abstract partial class Node
 
     internal void ApplyLocale(UiLocale locale)
     {
-        if (Extras.Locale?.Language == locale.Language)
+        if (Extras.Locale is { } current && current.Language == locale.Language && current.Direction == locale.Direction)
             return;
         Typography.TextLanguage.Use();
         Extras.Locale = locale;

@@ -318,4 +318,22 @@ public sealed class UiLocaleTests
         Assert.AreEqual("ar", Find<TextNode>(popup.Root!).LanguageAt());
         Assert.AreEqual(LayoutDirection.LeftToRight, ui.Host.Direction);
     }
+
+    [TestMethod]
+    public void AnInterfaceWithoutTranslationsIsMirroredForALanguageItChoosesAndNotForTheUsers()
+    {
+        var choice = new Signal<UiLocale>(UiLocale.System);
+        TextNode inside = null!;
+        using var ui = Harness.Open(
+            () => Column(inside = Text(() => ControlStrings.Current.Close).Provide(UiLocale.Key, choice)),
+            configure: p => p.Locale = UiLocale.FromPreferences(["ar-EG"]));
+        Assert.AreEqual(LayoutDirection.LeftToRight, ui.Host.Direction);
+        Assert.AreEqual(ControlStrings.For(new UiLocale("ar")).Close, inside.Content, "the controls' own words follow the user");
+        choice.Value = UiLocale.System.With24HourClock(true);
+        ui.Pump();
+        Assert.AreEqual(LayoutDirection.LeftToRight, inside.ResolvedDirection, "a choice that names no language mirrors nothing");
+        choice.Value = new UiLocale("ar-EG");
+        ui.Pump();
+        Assert.AreEqual(LayoutDirection.RightToLeft, inside.ResolvedDirection);
+    }
 }
