@@ -98,6 +98,22 @@ public sealed class Animated<T> : Observable, ISlottedAnimator
         return Begin(target, cancellationToken);
     }
 
+    /// <summary>
+    /// Animates to a target on a spring that starts with <paramref name="initialVelocity"/> instead of the current
+    /// velocity: a gesture's velocity when the spring takes over from a drag or a fling. It runs even from the target
+    /// itself while the velocity is not zero.
+    /// </summary>
+    /// <param name="target">Where the spring settles.</param>
+    /// <param name="spring">The spring.</param>
+    /// <param name="initialVelocity">Units per second, in the vector layout of <see cref="Velocity"/>.</param>
+    /// <param name="cancellationToken">Stops the animation where it is.</param>
+    public Task<bool> AnimateTo(T target, Spring spring, Vector4 initialVelocity, CancellationToken cancellationToken = default)
+    {
+        Vector4 from = _converter.ToVector(_value);
+        _track.StartSpring(from, _converter.ToVector(target), spring, initialVelocity);
+        return Begin(target, cancellationToken);
+    }
+
     /// <summary>Plays keyframes from the current value; the target is the last keyframe's value.</summary>
     public Task<bool> Play(Keyframes<T> keyframes, CancellationToken cancellationToken = default)
     {

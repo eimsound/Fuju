@@ -1,3 +1,4 @@
+using System.Numerics;
 using Fuju;
 using Fuju.Animation;
 using Fuju.Styling;
@@ -81,7 +82,9 @@ public sealed partial class Sheet : Component
     /// <summary>Called as a drag moves, then when it ends.</summary>
     public void Follow(float y) => Offset.SnapTo(new Point(0, y));
 
-    public void Release() => Offset.AnimateTo(new Point(0, 0), Spring.Bouncy);
+    /// <summary>The spring starts at the speed the finger left with, in pixels per second.</summary>
+    public void Release(float velocity) =>
+        Offset.AnimateTo(new Point(0, 0), Spring.Bouncy, initialVelocity: new Vector4(0, velocity, 0, 0));
 }
 // endsnippet: spring
 

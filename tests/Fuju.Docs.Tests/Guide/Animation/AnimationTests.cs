@@ -64,7 +64,7 @@ public sealed class AnimationTests
         {
             Sheet sheet = ui.Find<Sheet>();
             sheet.Follow(100);
-            sheet.Release();
+            sheet.Release(-800);
             ui.RunAnimations();
             Assert.AreEqual(new Point(0, 0), sheet.Offset.Value);
         }

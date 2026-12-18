@@ -113,7 +113,10 @@ motion token like any other (`ThemeBuilder.Set(MotionToken, Motion)`), and `Moti
 A `Spring` has no fixed duration. It moves the value as a damped spring would, keeps its speed when it is given a
 new target, and ends when it has settled. `Spring.Default` settles without overshooting; `Spring.Bouncy` overshoots
 a little; `new Spring(stiffness, dampingRatio)` sets both (a damping ratio of 1 does not overshoot, less bounces).
-Springs suit motion that follows the user, which can be interrupted at any time:
+Springs suit motion that follows the user, which can be interrupted at any time. Where a spring takes over from a
+gesture, `AnimateTo(target, spring, initialVelocity)` starts it at the gesture's speed instead of its own, so a throw
+carries on without a jolt (`Velocity` and the velocity are in the vector layout of the value's converter: x and y for a
+`Point`). The overload without a velocity keeps the speed of the spring already running, for a new target mid-flight:
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Animation/Examples.cs#spring -->
 ```csharp
@@ -130,7 +133,9 @@ public sealed partial class Sheet : Component
     /// <summary>Called as a drag moves, then when it ends.</summary>
     public void Follow(float y) => Offset.SnapTo(new Point(0, y));
 
-    public void Release() => Offset.AnimateTo(new Point(0, 0), Spring.Bouncy);
+    /// <summary>The spring starts at the speed the finger left with, in pixels per second.</summary>
+    public void Release(float velocity) =>
+        Offset.AnimateTo(new Point(0, 0), Spring.Bouncy, initialVelocity: new Vector4(0, velocity, 0, 0));
 }
 ```
 <!-- endsnippet -->

@@ -1,3 +1,4 @@
+using System.Numerics;
 using Fuju.Animation;
 
 namespace Fuju.Tests.Animation;
@@ -29,6 +30,45 @@ public sealed class AnimatedTests
         clock.Advance(Ms(136));
         Assert.AreEqual(0f, value.Value);
         Assert.IsTrue(second.Result);
+    }
+
+    [TestMethod]
+    public void ASpringTakesAGesturesVelocityWhereItIsGivenAndKeepsItsOwnWhereItIsRetargeted()
+    {
+        var clock = new AnimationClock();
+        Animated<float> value = Animated.Create(0f, clock);
+        var spring = new Spring(400, 1);
+
+        // Released at rest on its target but moving: a fling's velocity carries it past and back.
+        Task<bool> fling = value.AnimateTo(0f, spring, initialVelocity: new Vector4(1000, 0, 0, 0));
+        Assert.IsFalse(fling.IsCompleted, "a spring at its target with a velocity still runs");
+        clock.Advance(Ms(0));
+        Assert.AreEqual(1000f, value.Velocity.X, 1e-3f);
+        clock.Advance(Ms(40));
+        Assert.IsGreaterThan(10f, value.Value, "the velocity carried it away from the target");
+        float carried = value.Velocity.X;
+
+        // Retargeted without a velocity, it keeps the one it has.
+        value.AnimateTo(50f, spring);
+        Assert.IsTrue(fling.IsCompleted && !fling.Result);
+        Assert.AreEqual(carried, value.Velocity.X, 1e-3f);
+
+        // Given a velocity, a running spring takes it instead of its own: a drag caught and thrown again.
+        Task<bool> thrown = value.AnimateTo(50f, spring, initialVelocity: new Vector4(-500, 0, 0, 0));
+        Assert.AreEqual(-500f, value.Velocity.X, 1e-3f);
+        for (int ms = 56; ms <= 3000 && !thrown.IsCompleted; ms += 16)
+            clock.Advance(Ms(ms));
+        Assert.IsTrue(thrown.Result);
+        Assert.AreEqual(50f, value.Value);
+
+        // The track takes it the same way.
+        var track = new Track();
+        track.StartSpring(Vector4.Zero, Vector4.Zero, spring, new Vector4(0, 300, 0, 0));
+        Assert.IsTrue(track.IsActive);
+        Assert.AreEqual(300f, track.Velocity.Y);
+        Assert.IsTrue(track.Advance(Ms(0), reduceMotion: false));
+        Assert.IsTrue(track.Advance(Ms(30), reduceMotion: false));
+        Assert.IsGreaterThan(1f, track.Value.Y);
     }
 
     [TestMethod]

@@ -148,6 +148,19 @@ public struct Track
     }
 
     /// <summary>
+    /// Starts a spring from <paramref name="from"/> to <paramref name="to"/> with <paramref name="velocity"/> (units per
+    /// second) in place of any velocity it has: a gesture's velocity when a spring takes over from a drag or a fling. It
+    /// runs even when <paramref name="from"/> is <paramref name="to"/>, until the velocity dies down.
+    /// </summary>
+    public void StartSpring(Vector4 from, Vector4 to, Spring spring, Vector4 velocity)
+    {
+        Begin(from, to);
+        Kind = TrackKind.Spring;
+        Spring = spring;
+        StartVelocity = _velocity = velocity;
+    }
+
+    /// <summary>
     /// Starts keyframes from the current value. Repeated, they play again and again, each cycle after the first from the
     /// last keyframe's value, until stopped; under reduced motion they end on the last keyframe like a single play.
     /// </summary>
