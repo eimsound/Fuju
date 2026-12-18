@@ -55,6 +55,23 @@ public sealed class ContextRequestedEventArgs
     /// </summary>
     internal bool KeepsPress { get; set; }
 
+    /// <summary>What <see cref="WhenReleased"/> registered.</summary>
+    internal Action? Released { get; private set; }
+
+    /// <summary>
+    /// For a long press (<see cref="ContextRequestSource.Hold"/>) this handler handles: calls <paramref name="released"/>
+    /// once when the finger or pen that held lifts, the system cancels it, or the window closes, so that what the long
+    /// press showed (a tooltip) can stay while it is held and go after. The press itself has ended: lifting clicks
+    /// nothing. For the other sources nothing is held and the action is not called.
+    /// </summary>
+    /// <param name="released">What to do when the hold ends; a later call replaces an earlier one.</param>
+    public void WhenReleased(Action released)
+    {
+        ArgumentNullException.ThrowIfNull(released);
+        if (Source == ContextRequestSource.Hold)
+            Released = released;
+    }
+
     internal void Reset(Node? target, ContextRequestSource source, Point? position)
     {
         Target = target;
@@ -62,6 +79,7 @@ public sealed class ContextRequestedEventArgs
         Position = position;
         Handled = false;
         KeepsPress = false;
+        Released = null;
     }
 }
 
@@ -137,6 +155,7 @@ internal sealed class ContextRequests : ContextRouting
                 return true;
 
             case PointerEventKind.Down when pointerEvent.Button == PointerButton.Primary && pointerEvent.PointerType != PointerType.Mouse:
+                existing?.EndHeld(); // A release the window never saw (a pinch took it) ends with the next press.
                 HostState.Of(host).StartHold(pointerEvent.Position, pointerEvent.PointerId);
                 return false;
 
@@ -146,6 +165,7 @@ internal sealed class ContextRequests : ContextRouting
 
             case PointerEventKind.Up or PointerEventKind.Cancel or PointerEventKind.Leave:
                 existing?.CancelHold();
+                existing?.EndHeld(pointerEvent.PointerId);
                 return false;
         }
 
@@ -166,11 +186,12 @@ internal sealed class ContextRequests : ContextRouting
 
     /// <summary>Sends a request from a node up to the root; returns whether a handler took it.</summary>
     internal static bool Raise(WindowHost host, Node? target, ContextRequestSource source, Point? position) =>
-        Raise(host, target, source, position, out _);
+        Raise(host, target, source, position, out _, out _);
 
-    internal static bool Raise(WindowHost host, Node? target, ContextRequestSource source, Point? position, out bool keepsPress)
+    internal static bool Raise(WindowHost host, Node? target, ContextRequestSource source, Point? position, out bool keepsPress, out Action? released)
     {
         keepsPress = false;
+        released = null;
         if (target is null)
             return false;
 
@@ -202,6 +223,7 @@ internal sealed class ContextRequests : ContextRouting
                     if (args.Handled)
                     {
                         keepsPress = args.KeepsPress;
+                        released = args.Released;
                         return true;
                     }
                 }
@@ -228,6 +250,8 @@ internal sealed class ContextRequests : ContextRouting
         private Point _holdStart;
         private int _slot = -1;
         private bool _deferred;
+        private Action? _released;
+        private uint _heldPointer;
 
         public bool SwallowRelease;
 
@@ -250,6 +274,18 @@ internal sealed class ContextRequests : ContextRouting
             Holding = false;
             _args = null;
             _argsInUse = false;
+            EndHeld();
+        }
+
+        public void EndHeld() => EndHeld(_heldPointer);
+
+        /// <summary>The finger whose long press was handled has lifted: tells whoever asked (<see cref="ContextRequestedEventArgs.WhenReleased"/>).</summary>
+        public void EndHeld(uint pointer)
+        {
+            if (_released is not { } released || pointer != _heldPointer)
+                return;
+            _released = null;
+            released();
         }
 
         public ContextRequestedEventArgs Rent(WindowHost window)
@@ -310,8 +346,10 @@ internal sealed class ContextRequests : ContextRouting
             Holding = false;
             Point at = _holdStart;
             Node? target = host.HitTest(at);
-            if (!Raise(host, target, ContextRequestSource.Hold, at, out bool keepsPress))
+            if (!Raise(host, target, ContextRequestSource.Hold, at, out bool keepsPress, out Action? released))
                 return false;
+            _released = released;
+            _heldPointer = HoldPointer;
             host.PerformLongPressFeedback();
             if (!keepsPress)
                 host.CancelPress(); // The touch that asked for the menu clicks nothing when it lifts.

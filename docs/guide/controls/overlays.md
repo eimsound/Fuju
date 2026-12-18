@@ -235,7 +235,10 @@ finds the menu; opening it through accessibility or `Open()` shows the drawn men
 system menu, so the drawn menu opens.
 
 `MenuBehaviour.Of(node)` returns the menu attached to a node, with `IsOpen`, `Open()`, `OpenAt(point)` and `Close()`.
-To react to a context request in your own way, use `.OnContextRequested(e => ...)` and set `e.Handled`.
+To react to a context request in your own way, use `.OnContextRequested(e => ...)` and set `e.Handled`. A long
+press (`e.Source == ContextRequestSource.Hold`) that it handles ends the press, so lifting the finger clicks nothing;
+`e.WhenReleased(action)` calls the action once when that finger lifts, the system cancels the touch or the window
+closes, so that a tooltip shown by a long press can stay while the finger is held and go after.
 
 ## CommandBarFlyout
 
