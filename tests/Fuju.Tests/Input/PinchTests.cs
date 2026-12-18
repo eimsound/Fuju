@@ -68,6 +68,29 @@ public sealed class PinchTests
     }
 
     [TestMethod]
+    public void TwoFingersMovingTogetherPanAScrollViewThatZooms()
+    {
+        ScrollViewNode scroll = null!;
+        using var ui = UITest.Mount(
+            () => scroll = ScrollView(Stack().Width(600).Height(800), ScrollAxes.Both)
+                .ZoomMode(ScrollZoomMode.Enabled)
+                .Width(300).Height(200),
+            new Size(300, 200));
+
+        ui.Window.TouchDown(new Point(100, 180), id: 1);
+        ui.Window.TouchDown(new Point(200, 180), id: 2);
+        for (int y = 170; y >= 20; y -= 10)
+        {
+            ui.Window.TouchMove(new Point(100, y), id: 1);
+            ui.Window.TouchMove(new Point(200, y), id: 2);
+        }
+
+        ui.RunUntilIdle();
+        Assert.AreEqual(150, scroll.ScrollOffset.Y, 2 * Fuju.TouchScroll.TouchSlop, "the content goes with the fingers, less the slop");
+        Assert.AreEqual(1f, scroll.ZoomFactor, 0.001f);
+    }
+
+    [TestMethod]
     public void TheNearestHandlerTakesThePinchAndACancelledOneSaysSo()
     {
         var phases = new List<PinchPhase>();

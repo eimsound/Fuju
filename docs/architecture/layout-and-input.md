@@ -274,8 +274,10 @@ finger's pull past an edge shows the content beyond it, where the platform shows
   (`.OnPinch`, a `ScrollViewNode` whose zoom is enabled, which zooms about the point between the fingers and pans as it
   moves): the first finger's press, long press and pan end, and no other node sees the fingers until they lift. The
   pinch starts, its scale and its rotation counting from there, once the distance between the fingers has changed by
-  more than twice the touch slop (Android's `ScaleGestureDetector`; UIKit gives no figure), or the fingers have turned
-  round each other by an arc as long (Fuju's own rule); Android's least span for a pinch, 27 mm, is not applied. The
+  more than twice the touch slop (Android's `ScaleGestureDetector`; UIKit gives no figure), the fingers have turned
+  round each other by an arc as long (Fuju's own rule), or the point between them has moved by more than the touch slop
+  (Compose's `detectTransformGestures`, Flutter's `ScaleGestureRecognizer`), so that two fingers moving together pan;
+  Android's least span for a pinch, 27 mm, is not applied. The
   rotation is the turn of the line between the fingers, in radians clockwise, added up move by move so that it goes on
   past half a turn. A trackpad's pinch and rotation, as the platform reports them as one (`IWindowEvents.OnPinch`:
   macOS' magnify and rotate, UIKit's pinch and rotation recognizers, Wayland's pinch, Safari's gesture events), go to

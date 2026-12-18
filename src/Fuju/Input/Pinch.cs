@@ -6,7 +6,7 @@ namespace Fuju.Input;
 public enum PinchPhase : byte
 {
     /// <summary>
-    /// Two fingers moved enough to be a pinch, or a trackpad's pinch began: <see cref="PinchEventArgs.Scale"/> is 1 and
+    /// Two fingers moved enough to be a pinch (apart, together, round each other, or both the same way), or a trackpad's pinch began: <see cref="PinchEventArgs.Scale"/> is 1 and
     /// <see cref="PinchEventArgs.Rotation"/> 0.
     /// </summary>
     Started,
@@ -252,6 +252,7 @@ internal sealed class PinchRecognizer : PinchRouting
         private uint _secondId;
         private Point _second;
         private float _startSpread;
+        private Point _startCentre;
         private float _scale;
         private float _angle; // The line from the first finger to the second, as of the last move.
         private float _rotation; // How far it has turned: since the fingers landed, then since the pinch started.
@@ -309,6 +310,7 @@ internal sealed class PinchRecognizer : PinchRouting
             _secondId = id;
             _second = position;
             _startSpread = Distance(_first, position);
+            _startCentre = Centre(_first, position);
             _scale = 1;
             _angle = Angle(_first, position);
             _rotation = 0;
@@ -360,16 +362,20 @@ internal sealed class PinchRecognizer : PinchRouting
 
             if (!_started)
             {
-                // Moved enough to be a pinch: apart or together by the slop, or round each other by as much (Ours: the
-                // turn's distance along the circle measured as the spread's is).
+                // Moved enough to be a pinch: apart or together by the slop, round each other by as much (Ours: the
+                // turn's distance along the circle measured as the spread's is), or the same way, the point between them
+                // by a pan's slop, as Compose's detectTransformGestures and Flutter's ScaleGestureRecognizer start on
+                // the centroid's movement too: two fingers pan what they zoom.
                 bool spreads = MathF.Abs(spread - _startSpread) > SpanSlop;
                 bool turns = _startSpread * MathF.Abs(_rotation) > SpanSlop;
-                if ((!spreads && !turns) || spread <= 0)
+                Point centre = Centre(_first, _second);
+                bool pans = Distance(_startCentre, centre) > TouchScroll.TouchSlop;
+                if ((!spreads && !turns && !pans) || spread <= 0)
                     return true;
                 _started = true; // The scale and the turn count from here, as UIKit's and Android's do.
                 _startSpread = spread;
                 _rotation = 0;
-                PinchTargets.Raise(_target, PinchPhase.Started, 1, 0, Centre(_first, _second));
+                PinchTargets.Raise(_target, PinchPhase.Started, 1, 0, centre);
                 return true;
             }
 
