@@ -45,6 +45,11 @@ The keyboard works while focus is in the container: the arrows scroll 40 px, `Pa
 the viewport, `Home` and `End` to the ends. A wheel notch glides; a trackpad scrolls at once, with the system's momentum.
 When a container reaches its edge, the next wheel notch scrolls the container around it.
 
+A container that scrolls along one axis takes each wheel or trackpad event along the axis its angle is nearer, vertical
+at exactly 45 degrees. A mostly vertical movement over a horizontal carousel scrolls the page around it, and the small
+sideways part moves nothing. A container of both axes takes both parts. A trackpad gesture stays with the container its
+first movement scrolled until its momentum ends; an event across that container's axis then moves nothing.
+
 ### Nested touch scrolling
 
 A finger or pen pans the innermost scrolling container on the drag's axis. If a list has 20 pixels left to
