@@ -38,6 +38,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     private readonly CaretBlinker _blinker;
     private string _placeholder = "";
     private float _placeholderOpacity = 1;
+    private TextAlignment _alignment;
     private Color _caretColor;
     private int _caretToken; // A ColorToken's id; zero when the caret has a colour of its own or none.
     private bool _hasCaretColor;
@@ -158,6 +159,30 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
             InvalidatePaint();
         }
     }
+
+    /// <summary>
+    /// How lines are placed across the field: at its start (the default), centred, or at its end, start and end being
+    /// those of the field's layout direction. The caret, the selection, where a click lands, the input method's
+    /// candidates and the placeholder follow the text. A line wider than the field scrolls as it does at the start.
+    /// <see cref="TextAlignment.Justify"/> places lines as <see cref="TextAlignment.Start"/> does. A native text field
+    /// is given the alignment and places the text itself.
+    /// </summary>
+    public TextAlignment TextAlignment
+    {
+        get => _alignment;
+        set
+        {
+            if (value == _alignment)
+                return;
+            _alignment = value;
+            InvalidateAllChunks();
+            InvalidateLayout();
+            InvalidatePaint(); // The placeholder, and a native field's state.
+        }
+    }
+
+    /// <summary>Where lines go: <see cref="TextAlignment.Justify"/> is placed as the start is, in an editor.</summary>
+    private TextAlignment LineAlignment => _alignment == TextAlignment.Justify ? TextAlignment.Start : _alignment;
 
     /// <summary>Draws the caret in a colour of its own, instead of the text's.</summary>
     public void SetCaretColor(Color color)
@@ -905,8 +930,12 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         // A single line is centred in a box taller than it (the least height is the design's, made for Segoe UI's taller
         // line; other faces' lines are shorter), as the button's label is, rather than left at the top.
         _lineOffset = _editor.IsMultiline ? 0 : Math.Max(0, grid.Round((view.Height - lineHeight) / 2));
-        layout.AlignWidth = _editor.IsMultiline ? view.Width - CaretWidth : Math.Max(view.Width - CaretWidth, layout.Width);
-        layout.Alignment = TextAlignment.Start;
+        float alignWidth = _editor.IsMultiline ? view.Width - CaretWidth : Math.Max(view.Width - CaretWidth, layout.Width);
+        TextAlignment alignment = LineAlignment;
+        if (alignment != TextAlignment.Start && alignWidth != layout.AlignWidth)
+            InvalidateAllChunks(); // The lines move across the new width, though the text is the same.
+        layout.AlignWidth = alignWidth;
+        layout.Alignment = alignment;
 
         bool revealing = _revealCaret;
         UpdateScroll(view);
@@ -1223,7 +1252,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         PaintEnvironment environment = Host!.PaintEnvironment;
         Theme theme = environment.Theme;
         _placeholderLayout ??= new PlaceholderLayout();
-        TextLayout layout = _placeholderLayout.Layout(textSystem, _placeholder, _font, _size, _features, _letterSpacing, _spacingTrim, _lineHeight, IsRightToLeft, _contentSize.Width, LayoutGrid.Scale);
+        TextLayout layout = _placeholderLayout.Layout(textSystem, _placeholder, _font, _size, _features, _letterSpacing, _spacingTrim, _lineHeight, IsRightToLeft, _contentSize.Width, LineAlignment, LayoutGrid.Scale);
         Color color = theme.Get(environment.DisabledDepth > 0 ? ThemeColors.ForegroundDisabled : ThemeColors.ForegroundSecondary);
         color = color.WithAlpha(color.A * _placeholderOpacity);
         Edges padding = ResolvedPadding;
@@ -1658,7 +1687,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         public PlaceholderLayout() => _layout = new TextLayout(_source);
 
         public TextLayout Layout(ITextSystem textSystem, string text, FontId font, float size, FontFeatures? features, float letterSpacing, TextSpacingTrim spacingTrim,
-            float lineHeight, bool rightToLeft, float width, float scale)
+            float lineHeight, bool rightToLeft, float width, TextAlignment alignment, float scale)
         {
             if (!ReferenceEquals(text, _text))
             {
@@ -1679,7 +1708,9 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
                 LineHeight = lineHeight,
                 PixelScale = scale,
             });
-            _layout.AlignWidth = width;
+            // Aligned as the text is, in the width the text's lines are aligned in (the caret's room kept at the end).
+            _layout.AlignWidth = alignment == TextAlignment.Start ? width : Math.Max(0, width - CaretWidth);
+            _layout.Alignment = alignment;
             return _layout;
         }
     }

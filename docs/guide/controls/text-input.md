@@ -93,6 +93,7 @@ public sealed partial class Options : Component
 |---|---|
 | `.Placeholder("...")` | Text shown, dimmed, while the box is empty. |
 | `.PlaceholderOpacity(0.5f)` | Fades the placeholder further, down to 0 (not drawn), as a floating label does while it makes room. Takes a tracked lambda for an animated value. |
+| `.TextAlign(TextAlignment.Center)` | Places the lines at the start (the default), centred or at the end, as the field's layout direction has them. The caret, the selection, clicks, the input method's candidates and the placeholder follow the text; a line wider than the field scrolls as usual. A text area aligns each line. `Justify` places lines as `Start` does. A native field aligns its own text. |
 | `.CaretColor(color)` | The caret's colour, a `Color` or a `ColorToken` read from the theme; by default the text's colour. On a native field it is the system field's tint. |
 | `.Header("...")` | A label above the box. It is also the box's name for screen readers. |
 | `.HelpText("...")` | A description below the box, also given to screen readers. |

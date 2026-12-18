@@ -1,5 +1,7 @@
 using Fuju.Graphics;
+using Fuju.Input;
 using Fuju.Platform;
+using Fuju.Testing;
 using Fuju.Tests.Fakes;
 using Fuju.Theming;
 using static Fuju.UI;
@@ -7,8 +9,9 @@ using static Fuju.UI;
 namespace Fuju.Tests.Editing;
 
 /// <summary>
-/// What a field shows besides its text: the caret's own colour, the placeholder's opacity, and how a password box masks
-/// what is typed (everything, the last character typed for a moment, or as the system does) and reveals it all.
+/// What a field shows besides its text: the caret's own colour, the placeholder's opacity, how a password box masks
+/// what is typed (everything, the last character typed for a moment, or as the system does) and reveals it all, and
+/// where the lines are placed across the field.
 /// </summary>
 [TestClass]
 public sealed class TextFieldPresentationTests
@@ -126,5 +129,49 @@ public sealed class TextFieldPresentationTests
         box.IsPasswordRevealed = false;
         ui.Window.Frame();
         Assert.AreEqual(new string(Bullet, 6), Shown(box));
+    }
+
+    private static float CaretX(Harness ui, TextEditorNode field, int index)
+    {
+        field.Editor.Select(index, index);
+        ui.Window.Frame();
+        return ((ITextInputTarget)field).CaretBounds.X;
+    }
+
+    [TestMethod]
+    public void AFieldAlignsItsTextAndPutsTheCaretClicksAndPlaceholderWhereTheTextIs()
+    {
+        TextEditorNode start = null!, center = null!, end = null!, mirrored = null!, area = null!, hint = null!, centredHint = null!;
+        using var ui = Harness.Open(() => Column(
+            start = TextField("12").Width(96),
+            center = TextField("12").Width(96).TextAlign(TextAlignment.Center),
+            end = TextField("12").Width(96).TextAlign(TextAlignment.End),
+            Stack(mirrored = TextField("12").Width(96).TextAlign(TextAlignment.End)).Direction(LayoutDirection.RightToLeft),
+            area = TextArea("12").Width(200).TextAlign(TextAlignment.Center),
+            hint = TextField("").Width(96).Placeholder("hh"),
+            centredHint = TextField("").Width(96).Placeholder("hh").TextAlign(TextAlignment.Center)), 400, 400);
+
+        float x0 = CaretX(ui, start, 0), width = CaretX(ui, start, 2) - x0;
+        float centerShift = CaretX(ui, center, 0) - x0, endShift = CaretX(ui, end, 0) - x0;
+        Assert.IsGreaterThan(width, endShift, "the end of the field holds the text");
+        Assert.AreEqual(endShift / 2, centerShift, 1, "the middle holds it centred");
+        Assert.IsLessThan(CaretX(ui, center, 0), CaretX(ui, mirrored, 2), "the end of a mirrored field is its left");
+        Assert.IsGreaterThan(50f, CaretX(ui, area, 0), "a text area centres its lines too");
+
+        Rect box = UITest.BoundsOf(center);
+        float left = CaretX(ui, center, 0);
+        ui.Window.Click(new Point(box.X + left - 4, box.Y + (box.Height / 2)));
+        Assert.AreEqual(0, center.Editor.Caret, "a click before the centred text");
+        ui.Window.Click(new Point(box.X + left + (width / 2) + 1, box.Y + (box.Height / 2)));
+        Assert.AreEqual(1, center.Editor.Caret, "a click between its digits");
+
+        float GlyphsLeft(Node field)
+        {
+            Rect at = UITest.BoundsOf(field);
+            return ui.Scene.MonoSprites.ToArray().Where(s => s.Bounds.Y >= at.Y && s.Bounds.Bottom <= at.Bottom).Min(s => s.Bounds.X) - at.X;
+        }
+
+        Assert.AreEqual(GlyphsLeft(start) + centerShift, GlyphsLeft(center), 1, "the digits are drawn where the caret says");
+        Assert.IsGreaterThan(GlyphsLeft(hint) + 10, GlyphsLeft(centredHint), "the placeholder is centred with the text");
     }
 }

@@ -35,6 +35,18 @@ public sealed class NativeTextFieldTests
     }
 
     [TestMethod]
+    public void TheNativeFieldTakesTheFieldsAlignment()
+    {
+        TextEditorNode field = null!;
+        using var ui = Harness.Open(NativeOptions, () => Column(field = TextField("12").TextAlign(TextAlignment.Center)));
+        TestNativeTextField native = ui.Window.NativeTextFields.Single();
+        Assert.AreEqual(TextAlignment.Center, native.State.Alignment);
+        field.TextAlignment = TextAlignment.End;
+        ui.Settle();
+        Assert.AreEqual(TextAlignment.End, native.State.Alignment);
+    }
+
+    [TestMethod]
     public void UserTypingUpdatesDocumentAndBindingWithoutEchoingBack()
     {
         var draft = new Signal<string>("hi");

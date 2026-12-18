@@ -241,6 +241,17 @@ public static partial class TextModifiers
         return node;
     }
 
+    /// <summary>
+    /// Places a field's lines at its start, centred or at its end, as the field's layout direction has them; the caret,
+    /// clicks and the placeholder follow. See <see cref="TextEditorNode.TextAlignment"/>.
+    /// </summary>
+    [Modifier]
+    public static TextEditorNode TextAlign(this TextEditorNode node, TextAlignment alignment)
+    {
+        node.TextAlignment = alignment;
+        return node;
+    }
+
     /// <summary>Draws a field's caret in a colour of its own instead of the text's.</summary>
     [Modifier]
     public static TextEditorNode CaretColor(this TextEditorNode node, Color color)

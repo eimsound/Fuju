@@ -219,7 +219,7 @@ public sealed partial class TextEditorNode
             Foreground = foreground,
             SelectionBackground = selectionBackground,
             CaretColor = CaretColorIn(theme, foreground),
-            Alignment = TextAlignment.Start,
+            Alignment = LineAlignment,
         };
         if (!_hasNativeState || state != _lastNativeState)
         {
