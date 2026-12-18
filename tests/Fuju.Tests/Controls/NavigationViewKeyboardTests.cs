@@ -30,7 +30,10 @@ public sealed class NavigationViewKeyboardTests
             ui.Press(Key.FromNamed(NamedKey.ArrowDown));
             Assert.AreEqual(Item("Video"), ui.FocusedNode);
             ui.Press(Key.FromNamed(NamedKey.ArrowDown));
-            Assert.AreEqual(Item("Home"), ui.FocusedNode, "the arrows wrap inside the items, not into the footer");
+            Assert.AreEqual(Item("About"), ui.FocusedNode, "the arrows go on from the last item into the footer");
+            Assert.IsTrue(Item("Music").IsTabStop, "the items are a Tab stop again once focus is in the footer");
+            ui.Press(Key.FromNamed(NamedKey.ArrowUp));
+            Assert.AreEqual(Item("Video"), ui.FocusedNode);
             ui.Tab();
             Assert.AreEqual(Item("About"), ui.FocusedNode, "one Tab leaves the items");
             ui.Press(Key.FromNamed(NamedKey.ArrowDown));
@@ -50,7 +53,9 @@ public sealed class NavigationViewKeyboardTests
             ui.Press(Key.FromNamed(NamedKey.End));
             Assert.AreEqual(Tab("Video"), ui.FocusedNode, "End stays in the row of tabs");
             ui.Press(Key.FromNamed(NamedKey.ArrowRight));
-            Assert.AreEqual(Tab("Home"), ui.FocusedNode);
+            Assert.AreEqual(Tab("About"), ui.FocusedNode, "right goes on into the footer");
+            ui.Press(Key.FromNamed(NamedKey.ArrowLeft));
+            Assert.AreEqual(Tab("Video"), ui.FocusedNode);
             ui.Tab();
             Assert.AreEqual(Tab("About"), ui.FocusedNode, "one Tab leaves the tabs");
         }

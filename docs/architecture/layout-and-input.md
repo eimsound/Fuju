@@ -552,8 +552,8 @@ in `tests/Fuju.Tests/Accessibility/`.
   selectable item, for which UI Automation's adapter drops Invoke: a pager's page buttons are radio buttons instead,
   checked for the current page (`APagersPagesAreRadioButtonsCheckedForTheCurrentPage`). A role brings its keyboard: a
   list box, tree, tab list or radio group is one `Tab` stop, on its selected item, with the arrow keys moving inside
-  it, as the navigation view's items and the pager's pages are (`TheItemsAndTheFooterAreEachOneTabStopOnTheSelectedItem`,
-  `ThePageButtonsAreOneTabStopOnTheCurrentPageWithArrowsBetweenPages`). A menu holds items, groups and separators only, as ARIA's does: a header's
+  it (in the pager's, focus alone; in the navigation view's, on into the footer's too), as the navigation view's items and the pager's pages are (`TheItemsAndTheFooterAreEachOneTabStopOnTheSelectedItem`,
+  `ThePageButtonsAreOneTabStopWhoseArrowsMoveFocusWithoutTurningThePage`). A menu holds items, groups and separators only, as ARIA's does: a header's
   section is a group named by the header, so the section is a layout node of its own around the header (left out of
   the tree) and its entries, laid out as the menu's column lays them out
   (`AMenuHeaderNamesAGroupOfTheItemsAfterItUpToTheNextSeparatorOrHeader`). A menu flyout makes its target a menu button

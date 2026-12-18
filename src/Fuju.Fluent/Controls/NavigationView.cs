@@ -290,8 +290,9 @@ public static partial class FluentUI
     /// Accessibility: the pane is a navigation landmark, named by <c>.PaneAccessibleName(...)</c>. Its items, and the footer's, are each a list box of options,
     /// the current page selected, or a tree of items with their level and expanded state when some have children; in top
     /// mode they are tabs, as WinUI's are. Each item has its position among its siblings. The keyboard is that of those
-    /// widgets: the items, and the footer's, are each one <c>Tab</c> stop, on the selected item, and the arrow keys and
-    /// <c>Home</c> and <c>End</c> move between them (right and left also expand and collapse an item with children).
+    /// widgets: the items, and the footer's, are each one <c>Tab</c> stop, on the selected item. The arrow keys go through
+    /// the items and on into the footer's, <c>Home</c> and <c>End</c> to the first and last of either (right and left also
+    /// expand and collapse an item with children).
     /// <para>
     /// The pane's own toggle button gives way to one elsewhere with <c>.PaneToggleButtonVisible(false)</c> and
     /// <see cref="NavigationViewNode.TogglePane"/>, which a <c>TitleBar</c> takes as its
@@ -394,7 +395,7 @@ public sealed partial class NavigationViewNode : Layout
     private readonly List<int> _topItemGroups = [];
 
     // Whether focus is on an item of the menu items (0) or of the footer items and settings (1): each is one Tab stop,
-    // on its selected item, with the arrow keys moving between its items.
+    // on its selected item; the arrow keys move through both.
     private readonly Signal<bool>[] _focusInGroup = [new(false), new(false)];
 
     private readonly Animated<float> _leadProgress = Animated.Create(1f);
@@ -929,7 +930,7 @@ public sealed partial class NavigationViewNode : Layout
 
     /// <summary>
     /// Makes an item one of its group's roving Tab stop: <c>Tab</c> reaches the group at its selected item (or its first
-    /// item when the selected one is elsewhere) and leaves it from any item; the arrow keys move inside it.
+    /// item when the selected one is elsewhere) and leaves it from any item; the arrow keys move through both groups.
     /// </summary>
     private void RoveWithinGroup(Node row, NavItemRecord record)
     {
@@ -1672,11 +1673,11 @@ public sealed partial class NavigationViewNode : Layout
         switch (key)
         {
             case NamedKey.ArrowDown:
-                FocusRelativeLeftItem(index, 1, group);
+                FocusRelativeLeftItem(index, 1);
                 e.Handled = true;
                 break;
             case NamedKey.ArrowUp:
-                FocusRelativeLeftItem(index, -1, group);
+                FocusRelativeLeftItem(index, -1);
                 e.Handled = true;
                 break;
             case NamedKey.Home:
@@ -1694,7 +1695,7 @@ public sealed partial class NavigationViewNode : Layout
                     if (!exp.Value)
                         exp.Value = true;
                     else
-                        FocusRelativeLeftItem(index, 1, group);
+                        FocusRelativeLeftItem(index, 1);
                     e.Handled = true;
                 }
                 else if (key == toStart)
@@ -1714,8 +1715,9 @@ public sealed partial class NavigationViewNode : Layout
         }
     }
 
-    // Moves focus among the items of one group (the menu items or the footer's), wrapping at its ends.
-    private void FocusRelativeLeftItem(int from, int step, int group)
+    // Moves focus through the items and then the footer's, wrapping at the ends; within a group, among its items only
+    // (Home and End).
+    private void FocusRelativeLeftItem(int from, int step, int? group = null)
     {
         int count = _navItems.Count;
         if (count == 0)
@@ -1724,7 +1726,7 @@ public sealed partial class NavigationViewNode : Layout
         for (int k = 1; k <= count; k++)
         {
             int i = ((start + (k * step)) % count + count) % count;
-            if (_navItems[i].Group != group)
+            if (group is { } only && _navItems[i].Group != only)
                 continue;
             Node? row = _navItems[i].Row;
             if (row is not null && row.IsMounted && !row.IsExiting && IsAncestorsVisible(row) && row.IsEffectivelyEnabled && row.Focus())
@@ -1743,8 +1745,8 @@ public sealed partial class NavigationViewNode : Layout
         return true;
     }
 
-    // The arrow keys and Home and End move focus among the tabs of the focused item's row (the menu items or the
-    // footer's), wrapping at its ends.
+    // The arrow keys move focus through the menu items and then the footer's, wrapping at the ends; Home and End among
+    // the tabs of the focused item's row.
     private void OnTopKey(KeyEventArgs e)
     {
         if ((e.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) != 0)
@@ -1771,7 +1773,7 @@ public sealed partial class NavigationViewNode : Layout
         var row = new List<int>();
         for (int i = 0; i < _topItems.Count; i++)
         {
-            if (_topItemGroups[i] == group)
+            if (step is 1 or -1 || _topItemGroups[i] == group)
                 row.Add(i);
         }
 

@@ -53,7 +53,8 @@ button "Save"; pressing the button through the screen reader runs the same click
   buttons are a radio group whose checked button is the current page, at its place among all the pages. A
   `CalendarView` is a grid: a header row of the days of the week, then a row per week of day cells, selected or not.
   A grid view's tiles, a navigation view's items (and its footer's), a pager's pages and a calendar's cells are each
-  one `Tab` stop, with the arrow keys moving between them, as their roles promise.
+  one `Tab` stop, with the arrow keys moving between them, as their roles promise (and from a navigation view's last
+  item on to its footer's).
 
 - **Names** of buttons, check boxes, radio buttons, links, tabs, menu items, list options, headings and table cells
   come from the text inside them, which is then not read a second time; a switch's comes from its header or
