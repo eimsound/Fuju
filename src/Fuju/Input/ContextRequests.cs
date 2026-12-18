@@ -186,12 +186,13 @@ internal sealed class ContextRequests : ContextRouting
 
     /// <summary>Sends a request from a node up to the root; returns whether a handler took it.</summary>
     internal static bool Raise(WindowHost host, Node? target, ContextRequestSource source, Point? position) =>
-        Raise(host, target, source, position, out _, out _);
+        Raise(host, target, source, position, out _, out _, out _);
 
-    internal static bool Raise(WindowHost host, Node? target, ContextRequestSource source, Point? position, out bool keepsPress, out Action? released)
+    internal static bool Raise(WindowHost host, Node? target, ContextRequestSource source, Point? position, out bool keepsPress, out Action? released, out Node? handledBy)
     {
         keepsPress = false;
         released = null;
+        handledBy = null;
         if (target is null)
             return false;
 
@@ -224,6 +225,7 @@ internal sealed class ContextRequests : ContextRouting
                     {
                         keepsPress = args.KeepsPress;
                         released = args.Released;
+                        handledBy = node;
                         return true;
                     }
                 }
@@ -251,6 +253,7 @@ internal sealed class ContextRequests : ContextRouting
         private int _slot = -1;
         private bool _deferred;
         private Action? _released;
+        private Node? _releasedFor; // The node whose handler asked: the callback runs as its handlers do.
         private uint _heldPointer;
 
         public bool SwallowRelease;
@@ -284,8 +287,10 @@ internal sealed class ContextRequests : ContextRouting
         {
             if (_released is not { } released || pointer != _heldPointer)
                 return;
+            Node node = _releasedFor!;
             _released = null;
-            released();
+            _releasedFor = null;
+            Handlers.Invoke(node, released);
         }
 
         public ContextRequestedEventArgs Rent(WindowHost window)
@@ -346,9 +351,10 @@ internal sealed class ContextRequests : ContextRouting
             Holding = false;
             Point at = _holdStart;
             Node? target = host.HitTest(at);
-            if (!Raise(host, target, ContextRequestSource.Hold, at, out bool keepsPress, out Action? released))
+            if (!Raise(host, target, ContextRequestSource.Hold, at, out bool keepsPress, out Action? released, out Node? handler))
                 return false;
             _released = released;
+            _releasedFor = handler;
             _heldPointer = HoldPointer;
             host.PerformLongPressFeedback();
             if (!keepsPress)
