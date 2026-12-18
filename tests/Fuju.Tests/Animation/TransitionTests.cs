@@ -183,4 +183,52 @@ public sealed class TransitionTests
         Assert.IsFalse(ui2.Host.Clock.IsRunning, "unmount removes active style transition from WindowHost.Clock");
         Assert.IsFalse(ui2.Window.FramePending);
     }
+
+    private static float SpringAt(Spring spring, float from, float to, double ms)
+    {
+        var track = new Track();
+        track.StartSpring(new System.Numerics.Vector4(from, 0, 0, 0), new System.Numerics.Vector4(to, 0, 0, 0), spring);
+        track.Advance(TimeSpan.Zero, reduceMotion: false);
+        track.Advance(TimeSpan.FromMilliseconds(ms), reduceMotion: false);
+        return track.Value.X;
+    }
+
+    [TestMethod]
+    public void ASpringFromTheThemeTimesTransitionsEntrancesAndExitsWhichEndWhenItSettles()
+    {
+        var token = new ThemeToken<Spring>(new Spring(1500, 1));
+        var slow = new Spring(60, 1);
+        var exitSpring = new Spring(300, 1);
+        var shown = new Signal<bool>(false);
+        var faded = new Signal<bool>(false);
+        StackLayout box = null!;
+        using var ui = Harness.Open(() => Stack(Show(() => shown.Value, () =>
+                box = Stack().Width(40).Height(40).Background(Black)
+                    .Opacity(() => faded.Value ? 0.5f : 1f)
+                    .Style(new Style().Transition(StyleProperties.Opacity, token))
+                    .Enter(s => s.Scale(0.5f), token)
+                    .Exit(s => s.Scale(0.5f), exitSpring)))
+            .Theme(t => t.With(b => b.Set(token, slow))));
+
+        shown.Value = true;
+        ui.Window.Frame(); // t = 0: the entrance starts.
+        ui.Window.Frame(); // t = 16 ms on the theme's spring.
+        Assert.AreEqual(SpringAt(slow, 0.5f, 1, 16), box.StyleDataOrNull!.Current.ScaleX, 1e-4f);
+        ui.Window.Settle(200);
+
+        faded.Value = true;
+        ui.Window.Frame();
+        ui.Window.Frame();
+        Assert.AreEqual(SpringAt(slow, 1, 0.5f, 16), box.StyleDataOrNull!.Current.Opacity, 1e-4f, "Style.Transition reads the spring from the theme");
+        ui.Window.Settle(200);
+
+        shown.Value = false;
+        ui.Window.Frame();
+        for (int i = 0; i < 6; i++)
+            ui.Window.Frame();
+        Assert.IsTrue(box.IsMounted, "an exit on a spring lasts until the spring settles");
+        Assert.AreEqual(SpringAt(exitSpring, 1, 0.5f, 96), box.StyleDataOrNull!.Current.ScaleX, 1e-4f);
+        ui.Window.Settle(200);
+        Assert.IsFalse(box.IsMounted);
+    }
 }

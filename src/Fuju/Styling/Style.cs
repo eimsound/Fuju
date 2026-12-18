@@ -511,6 +511,16 @@ public sealed class Style
     public Style Transition(StyleProperties properties, Spring spring) =>
         AddTransition(new TransitionSpec { Properties = properties, IsSpring = true, Spring = spring });
 
+    /// <summary>
+    /// Animates changes of some properties on a spring each theme defines: a design's spring tokens, set per theme
+    /// with <see cref="ThemeBuilder.Set{T}(ThemeToken{T}, T)"/>.
+    /// </summary>
+    public Style Transition(StyleProperties properties, ThemeToken<Spring> spring)
+    {
+        ArgumentNullException.ThrowIfNull(spring);
+        return AddTransition(new TransitionSpec { Properties = properties, IsSpring = true, SpringToken = spring });
+    }
+
     // ---- Internals ----
 
     /// <summary>

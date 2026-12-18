@@ -606,10 +606,10 @@ internal sealed class NodeStyle : ISlottedAnimator
             ref Track track = ref _tracks[i];
             Vector4 from = Read(in current, i);
             TimeSpan now = _node.Host!.Clock.Now;
-            if (timings is null || !timings.TryStart(ref track, property, from, to, now))
+            if (timings is null || !timings.TryStart(ref track, property, from, to, now, theme))
             {
                 if (spec.IsSpring)
-                    track.StartSpring(from, to, spec.Spring);
+                    track.StartSpring(from, to, spec.ResolveSpring(theme));
                 else
                     track.StartTween(from, to, spec.Resolve(theme));
 

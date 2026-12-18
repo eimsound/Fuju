@@ -11,16 +11,19 @@ namespace Fuju.Styling;
 internal abstract class PropertyTimings
 {
     /// <summary>Starts the track for <paramref name="property"/> if an entry names it.</summary>
-    public abstract bool TryStart(ref Track track, StyleProperties property, Vector4 from, Vector4 to, TimeSpan now);
+    public abstract bool TryStart(ref Track track, StyleProperties property, Vector4 from, Vector4 to, TimeSpan now, Theming.Theme theme);
 }
 
 /// <summary>The one implementation of <see cref="PropertyTimings"/>, instantiated only by <c>EnterTiming</c> and <c>ExitTiming</c>.</summary>
 internal sealed class PropertyTimingTable : PropertyTimings
 {
-    private readonly struct Entry(StyleProperties properties, Motion motion, long delayTicks)
+    private readonly struct Entry(StyleProperties properties, Motion motion, bool isSpring, Spring spring, Theming.ThemeToken<Spring>? springToken, long delayTicks)
     {
         public readonly StyleProperties Properties = properties;
         public readonly Motion Motion = motion;
+        public readonly bool IsSpring = isSpring;
+        public readonly Spring Spring = spring;
+        public readonly Theming.ThemeToken<Spring>? SpringToken = springToken;
         public readonly long DelayTicks = delayTicks;
     }
 
@@ -28,9 +31,14 @@ internal sealed class PropertyTimingTable : PropertyTimings
 
     private PropertyTimingTable(Entry entry) => _entries = [entry];
 
-    public static PropertyTimings Add(PropertyTimings? existing, StyleProperties properties, Motion motion, TimeSpan delay)
+    public static PropertyTimings Add(PropertyTimings? existing, StyleProperties properties, Motion motion, TimeSpan delay) =>
+        Add(existing, new Entry(properties, motion, false, default, null, delay.Ticks));
+
+    public static PropertyTimings Add(PropertyTimings? existing, StyleProperties properties, Spring spring, Theming.ThemeToken<Spring>? token, TimeSpan delay) =>
+        Add(existing, new Entry(properties, default, true, spring, token, delay.Ticks));
+
+    private static PropertyTimings Add(PropertyTimings? existing, Entry entry)
     {
-        var entry = new Entry(properties, motion, delay.Ticks);
         if (existing is PropertyTimingTable table)
         {
             int count = table._entries.Length;
@@ -44,7 +52,7 @@ internal sealed class PropertyTimingTable : PropertyTimings
         return new PropertyTimingTable(entry);
     }
 
-    public override bool TryStart(ref Track track, StyleProperties property, Vector4 from, Vector4 to, TimeSpan now)
+    public override bool TryStart(ref Track track, StyleProperties property, Vector4 from, Vector4 to, TimeSpan now, Theming.Theme theme)
     {
         Entry[] entries = _entries;
         // Later declarations win.
@@ -53,7 +61,10 @@ internal sealed class PropertyTimingTable : PropertyTimings
             if ((entries[i].Properties & property) != 0)
             {
                 ref readonly Entry entry = ref entries[i];
-                track.StartTween(from, to, entry.Motion);
+                if (entry.IsSpring)
+                    track.StartSpring(from, to, entry.SpringToken is { } token ? theme.Get(token) : entry.Spring);
+                else
+                    track.StartTween(from, to, entry.Motion);
                 long delay = entry.DelayTicks;
                 track.StartAt(delay != 0 ? now + TimeSpan.FromTicks(delay) : now);
                 return true;

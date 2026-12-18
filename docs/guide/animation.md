@@ -25,8 +25,9 @@ public static Node Item(string label) =>
 The background now fades over 83 milliseconds when the pointer comes and goes, as WinUI's controls do. The
 properties are flags of `StyleProperties` and combine with `|`: `Background`, `BorderColor`, `Foreground`,
 `Opacity`, `Translation`, `Scale`, `Rotation`, `Matrix`, `TransformOrigin`, `CornerRadii`, `BorderWidths`, `Ring` (the
-focus visual) and `Shadow` (both of an elevation's shadows), and the groups `Colors` and `Transform`. The motion is a theme token (`FluentMotion.ControlFaster`), a `Motion`, a `Spring`, or a `TimeSpan` for
-a linear change. A later transition for the same property replaces an earlier one.
+focus visual) and `Shadow` (both of an elevation's shadows), and the groups `Colors` and `Transform`. The motion is a theme token (`FluentMotion.ControlFaster`), a `Motion`, a `Spring`, a spring the theme defines
+(a `ThemeToken<Spring>`, below), or a `TimeSpan` for a linear change. A later transition for the same property
+replaces an earlier one.
 
 Transitions animate paint properties only: the frames repaint the node and lay nothing out. `BackgroundSizing` is a
 switch and the text properties change layout, so they change at once; naming one in a transition is reported
@@ -109,6 +110,9 @@ guidance:
 The curves are on `Easing`: `Linear`, `FastOutSlowIn` (`cubic-bezier(0, 0, 0, 1)`), `SlowOutFastIn`,
 `PointToPoint`, and `Easing.CubicBezier(x1, y1, x2, y2)` for any other, as CSS writes them. A theme can change a
 motion token like any other (`ThemeBuilder.Set(MotionToken, Motion)`), and `MotionToken.Define` makes your own.
+A design whose motion is springs keeps them as `ThemeToken<Spring>` (`new ThemeToken<Spring>(new Spring(1400, 0.9f))`),
+which `.Transition`, `Style.Transition`, `.Enter`, `.Exit` and their timings take and resolve in the node's theme, and
+which a theme changes with `ThemeBuilder.Set(token, spring)`: a calmer scheme for one part of the window.
 
 A `Spring` has no fixed duration. It moves the value as a damped spring would, keeps its speed when it is given a
 new target, and ends when it has settled. `Spring.Default` settles without overshooting; `Spring.Bouncy` overshoots
@@ -210,9 +214,13 @@ public sealed partial class Notice : Component
   fast out slow in, as `FluentMotion.DirectExit`).
   It is removed when the animation ends. Its scope is disposed at once, so its lambdas stop and it keeps its last
   values while it fades.
-- Both take a motion token as a second argument: `.Enter(s => s.Opacity(0), FluentMotion.ControlFast)`.
+- Both take a motion token as a second argument: `.Enter(s => s.Opacity(0), FluentMotion.ControlFast)`, or a
+  `Spring` or a spring token. On a spring the entrance or exit has no duration: an exit ends, and the node goes, when
+  every property it animates has settled (within the spring's `Threshold` of its target and moving at less than ten
+  times that per second). The node leaves focus and the semantic tree as its exit begins, whatever the motion.
   `.EnterTiming(properties, motion, delay)` and `.ExitTiming(...)` time some properties differently, as a
-  storyboard times each of its animations: a popup slides over 367 ms while it fades in over 83 ms after 83 ms.
+  storyboard times each of its animations: a popup slides over 367 ms while it fades in over 83 ms after 83 ms. They
+  take a spring too, which holds its starting value through the delay.
 - **Coming back.** If the condition flips back while the exit plays, nothing jumps. A `Dynamic` block that returns
   the very node that is exiting gets it back where it is, and the exit reverses from where it got to. `Show` and
   `For` build a new node, because the old one's scope is already gone, and the new node starts from the old one's

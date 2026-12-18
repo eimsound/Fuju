@@ -208,6 +208,13 @@ public struct Track
         switch (Kind)
         {
             case TrackKind.Spring:
+                if (elapsed < 0 && !reduceMotion)
+                {
+                    Value = From; // Before a delayed start (StartAt in the future) it holds its starting value.
+                    done = false;
+                    break;
+                }
+
                 done = reduceMotion || AdvanceSpring((float)elapsed);
                 break;
             case TrackKind.Keyframes when Repeats && !reduceMotion:

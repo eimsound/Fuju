@@ -90,4 +90,33 @@ public sealed class PropertyTimingTests
         Assert.AreEqual(0.5f, box.StyleDataOrNull!.Current.Opacity, 1e-4f);
         Assert.IsFalse(ui.Host.Clock.IsRunning);
     }
+
+    [TestMethod]
+    public void ADelayedSpringHoldsItsStartingValueUntilItStarts()
+    {
+        var spring = new Spring(400, 1);
+        var track = new Track();
+        track.StartSpring(System.Numerics.Vector4.Zero, System.Numerics.Vector4.One, spring);
+        track.StartAt(TimeSpan.FromMilliseconds(48));
+        Assert.IsTrue(track.Advance(TimeSpan.FromMilliseconds(16), reduceMotion: false));
+        Assert.AreEqual(System.Numerics.Vector4.Zero, track.Value, "before its start a spring does not move backwards in time");
+
+        var shown = new Signal<bool>(false);
+        StackLayout box = null!;
+        using var ui = Harness.Open(() => Column(Show(() => shown.Value, () =>
+            box = Stack().Width(40).Height(40).Background(Black)
+                .Enter(s => s.Opacity(0).Translate(0, 32))
+                .EnterTiming(StyleProperties.Opacity, spring, TimeSpan.FromMilliseconds(48)))));
+        shown.Value = true;
+        ui.Window.Frame(); // t = 0.
+        ui.Window.Frame(); // t = 16 ms.
+        Assert.AreEqual(0f, box.StyleDataOrNull!.Current.Opacity, "held during the delay");
+        ui.Window.Frame();
+        ui.Window.Frame(); // t = 48 ms: the spring starts.
+        ui.Window.Frame(); // t = 64 ms.
+        Assert.IsGreaterThan(0f, box.StyleDataOrNull!.Current.Opacity);
+        Assert.IsLessThan(1f, box.StyleDataOrNull!.Current.Opacity);
+        ui.Settle();
+        Assert.AreEqual(1f, box.StyleDataOrNull!.Current.Opacity);
+    }
 }

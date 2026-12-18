@@ -51,7 +51,9 @@ Guide: [mental model](https://github.com/eimsound/Fuju/blob/main/docs/guide/ment
 - Define, once, in a static field: `ColorToken.Define(light, dark, HighContrastRole)`,
   `ColorToken.DefineAlias(token, HighContrastRole)` (follows another token in light and dark),
   `ColorToken.DefineAccent(AccentShade, AccentShade, HighContrastRole, opacity)` (follows the accent colour),
-  `MetricToken.Define`, `TextStyleToken.Define`, `MotionToken.Define`, `StrokeToken.Define`, `ElevationToken.Define`.
+  `MetricToken.Define`, `TextStyleToken.Define`, `MotionToken.Define`, `StrokeToken.Define`, `ElevationToken.Define`;
+  a design's springs are `new ThemeToken<Spring>(spring)`, which `.Transition`, `Style.Transition`, `.Enter`, `.Exit`,
+  `.EnterTiming` and `.ExitTiming` take and resolve in the node's theme.
   A token may follow only one defined before it. `StateTokens` holds the four state colours of one part.
 - The core's own tokens, which a design gives its values: `ThemeColors` (`Foreground`, `ForegroundSecondary`,
   `ForegroundDisabled`, `WindowBackground`, `Surface`, `SurfaceBorder`, `HoverFill`, `PressedFill`, `HoverForeground`,
@@ -101,7 +103,8 @@ Guide: [overlays](https://github.com/eimsound/Fuju/blob/main/docs/guide/controls
 
 `Design`: `SetTokens(ThemeBuilder, ThemeVariant)` (skip high contrast to keep the user's system colours), `Popups`,
 `Menus`, `TextFields`, `LoadingIndicator(size)`; `Design.Plain` is the core's own. `PopupPresenter`: `Surface`,
-`Flyout(content)`, `ToolTip(content)`, `AnimateFlyout`, `AnimateMenu`, `AnimateToolTip`, the backdrops, `TargetGap`,
+`Flyout(content)`, `ToolTip(content)`, `AnimateFlyout`, `AnimateMenu`, `AnimateToolTip` (`.Enter`/`.Exit` on the surface, on a
+motion or a spring; a popup closes when the surface's exit settles), the backdrops, `TargetGap`,
 `ShadowMargin`. `MenuPresenter`: `Surface(scroll, entries)`, `Item(entry, checkColumn, iconColumn)` (returns the row
 the core makes clickable and the node placed in the menu), `Separator()`, `Header(entry)` (how a header's words look;
 the core makes its text the name of its group), the item styles and spacings, `SubMenuGap`, `SubMenuOffset`,

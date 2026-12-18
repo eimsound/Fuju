@@ -225,6 +225,9 @@ internal struct TransitionSpec
     public int MotionToken;
     public bool IsSpring;
     public Spring Spring;
+    public ThemeToken<Spring>? SpringToken;
 
     public readonly Motion Resolve(Theme theme) => MotionToken != 0 ? theme.Get(new MotionToken(MotionToken)) : Motion;
+
+    public readonly Spring ResolveSpring(Theme theme) => SpringToken is { } token ? theme.Get(token) : Spring;
 }

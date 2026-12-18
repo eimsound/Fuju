@@ -588,6 +588,14 @@ public static partial class Modifiers
     public static T Transition<T>(this T node, StyleProperties properties, Spring spring)
         where T : Node => AddTransition(node, new TransitionSpec { Properties = properties, IsSpring = true, Spring = spring });
 
+    /// <summary>Animates changes of paint properties on a spring the theme defines (<see cref="ThemeToken{T}"/>).</summary>
+    public static T Transition<T>(this T node, StyleProperties properties, ThemeToken<Spring> spring)
+        where T : Node
+    {
+        ArgumentNullException.ThrowIfNull(spring);
+        return AddTransition(node, new TransitionSpec { Properties = properties, IsSpring = true, SpringToken = spring });
+    }
+
     /// <summary>Animates changes of paint properties over a duration, linearly.</summary>
     public static T Transition<T>(this T node, StyleProperties properties, TimeSpan duration)
         where T : Node => node.Transition(properties, new Motion(duration));
@@ -634,6 +642,55 @@ public static partial class Modifiers
     }
 
     /// <summary>
+    /// Makes the node enter on a spring (<see cref="Enter{T}(T, Action{Style}, MotionToken)"/>): the entrance has no
+    /// duration and ends when the spring settles.
+    /// </summary>
+    public static T Enter<T>(this T node, Action<Style> from, Spring spring)
+        where T : Node => SetEnter(node, from, new TransitionSpec { IsSpring = true, Spring = spring });
+
+    /// <summary>Makes the node enter on a spring the theme defines.</summary>
+    public static T Enter<T>(this T node, Action<Style> from, ThemeToken<Spring> spring)
+        where T : Node
+    {
+        ArgumentNullException.ThrowIfNull(spring);
+        return SetEnter(node, from, new TransitionSpec { IsSpring = true, SpringToken = spring });
+    }
+
+    /// <summary>
+    /// Makes the node exit on a spring (<see cref="Exit{T}(T, Action{Style}, MotionToken)"/>). The exit ends, and the
+    /// node goes, when every property it animates has settled: within the spring's threshold of its target and moving
+    /// at less than ten times that per second. The node leaves focus and the semantic tree as the exit begins.
+    /// </summary>
+    public static T Exit<T>(this T node, Action<Style> to, Spring spring)
+        where T : Node => SetExit(node, to, new TransitionSpec { IsSpring = true, Spring = spring });
+
+    /// <summary>Makes the node exit on a spring the theme defines; see <see cref="Exit{T}(T, Action{Style}, Spring)"/>.</summary>
+    public static T Exit<T>(this T node, Action<Style> to, ThemeToken<Spring> spring)
+        where T : Node
+    {
+        ArgumentNullException.ThrowIfNull(spring);
+        return SetExit(node, to, new TransitionSpec { IsSpring = true, SpringToken = spring });
+    }
+
+    private static T SetEnter<T>(T node, Action<Style> from, TransitionSpec spec)
+        where T : Node
+    {
+        NodeStyle style = node.StyleData;
+        style.Enter = Layer(from);
+        style.EnterSpec = spec;
+        return node;
+    }
+
+    private static T SetExit<T>(T node, Action<Style> to, TransitionSpec spec)
+        where T : Node
+    {
+        NodeStyle style = node.StyleData;
+        style.Exit = Layer(to);
+        style.ExitSpec = spec;
+        return node;
+    }
+
+    /// <summary>
     /// Times some properties of the entrance (<see cref="Enter{T}(T, Action{Style}, MotionToken)"/>) differently from the
     /// rest, as a storyboard times each of its animations: a popup slides over 367 ms while it fades in over 83 ms after
     /// 83 ms (<paramref name="delay"/>, a storyboard key frame's begin time). Later calls win for the properties they name.
@@ -646,12 +703,50 @@ public static partial class Modifiers
         return node;
     }
 
+    /// <summary>Times some properties of the entrance on a spring that starts after <paramref name="delay"/>.</summary>
+    public static T EnterTiming<T>(this T node, StyleProperties properties, Spring spring, TimeSpan delay = default)
+        where T : Node
+    {
+        NodeStyle style = node.StyleData;
+        style.EnterTimings = PropertyTimingTable.Add(style.EnterTimings, properties, spring, null, delay);
+        return node;
+    }
+
+    /// <summary>Times some properties of the entrance on a spring the theme defines, starting after <paramref name="delay"/>.</summary>
+    public static T EnterTiming<T>(this T node, StyleProperties properties, ThemeToken<Spring> spring, TimeSpan delay = default)
+        where T : Node
+    {
+        ArgumentNullException.ThrowIfNull(spring);
+        NodeStyle style = node.StyleData;
+        style.EnterTimings = PropertyTimingTable.Add(style.EnterTimings, properties, default, spring, delay);
+        return node;
+    }
+
     /// <summary>Times some properties of the exit (<see cref="Exit{T}(T, Action{Style}, MotionToken)"/>) differently from the rest.</summary>
     public static T ExitTiming<T>(this T node, StyleProperties properties, Motion motion, TimeSpan delay = default)
         where T : Node
     {
         NodeStyle style = node.StyleData;
         style.ExitTimings = PropertyTimingTable.Add(style.ExitTimings, properties, motion, delay);
+        return node;
+    }
+
+    /// <summary>Times some properties of the exit on a spring that starts after <paramref name="delay"/>.</summary>
+    public static T ExitTiming<T>(this T node, StyleProperties properties, Spring spring, TimeSpan delay = default)
+        where T : Node
+    {
+        NodeStyle style = node.StyleData;
+        style.ExitTimings = PropertyTimingTable.Add(style.ExitTimings, properties, spring, null, delay);
+        return node;
+    }
+
+    /// <summary>Times some properties of the exit on a spring the theme defines, starting after <paramref name="delay"/>.</summary>
+    public static T ExitTiming<T>(this T node, StyleProperties properties, ThemeToken<Spring> spring, TimeSpan delay = default)
+        where T : Node
+    {
+        ArgumentNullException.ThrowIfNull(spring);
+        NodeStyle style = node.StyleData;
+        style.ExitTimings = PropertyTimingTable.Add(style.ExitTimings, properties, default, spring, delay);
         return node;
     }
 
