@@ -478,7 +478,7 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
                 // A fling carries on past the edge it reaches, where the platform bounces or stretches.
                 Vector2 velocity = _fling.Active && OverscrollsOnTouch ? _fling.Velocity : Vector2.Zero;
                 // A wheel's glide offers the distance it has still to go, once.
-                Vector2 rest = _wheel.Active ? step + _wheel.Remaining : Vector2.Zero;
+                Vector2 rest = _wheel.Active || wheelEnded ? step + _wheel.Remaining : Vector2.Zero;
                 _track.Stop();
                 _wheel.Stop();
                 _fling.Stop();
@@ -495,10 +495,9 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
 
             if (_wheel.Active || wheelEnded)
             {
-                // The step that reaches an edge offers what it could not move.
+                // Each step tells what it moved, and the one that reaches an edge what it could not move.
                 Point left = ScrollStep(step.X, step.Y);
-                if (left != default)
-                    OfferWheel(new Point(step.X, step.Y), left);
+                OfferWheel(new Point(step.X, step.Y), left);
             }
             else
             {

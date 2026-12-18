@@ -387,12 +387,14 @@ public sealed class NestedScrollTests
         // A wheel notch glides; the distance it has left when it reaches the edge is offered once.
         bar.Room = 1000;
         bar.Offered = default;
+        bar.Consumed = default;
         list.ScrollTo(0, 30);
         ui.RunUntilIdle();
         ui.Window.Scroll(new Point(80, 30), 0, -100, precise: false);
         ui.RunAnimations();
         Assert.AreEqual(0f, list.ScrollOffset.Y);
         Assert.AreEqual(70f, bar.Offered.Y, 0.01f);
+        Assert.AreEqual(30f, bar.Consumed.Y, 0.01f, "each frame of the glide tells what the list moved, as a trackpad's delta does");
         Assert.AreEqual(35f, page.ScrollOffset.Y);
 
         // A latched trackpad gesture keeps its container at the edge; the rest reaches the bar.
