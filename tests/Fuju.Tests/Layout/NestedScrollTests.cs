@@ -435,4 +435,30 @@ public sealed class NestedScrollTests
         Assert.AreEqual(new Point(0, 50), bar.Offered);
         Assert.AreEqual(35f, page.ScrollOffset.Y);
     }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void AConnectionIsNotOfferedWhatALazyListCanStillScroll(bool precise)
+    {
+        ListNode list = ScrollDefaultTests.ListWithMisleadingEstimates();
+        var bar = new Bar(1000);
+        using var ui = UITest.Mount(() => list.NestedScroll(bar), new Size(300, 300));
+        ScrollDefaultTests.ScrollToTheShortRows(ui, list);
+        foreach (float delta in precise ? new[] { 200f, 250f } : [800f])
+        {
+            ui.Window.Scroll(new Point(60, 60), 0, delta, precise);
+            ui.RunAnimations();
+        }
+
+        float moved = precise ? 450f : 800f;
+        Assert.AreEqual(700f + moved, list.ScrollOffset.Y, 0.01f);
+        Assert.AreEqual((0f, -moved), (bar.Offered.Y, MathF.Round(bar.Consumed.Y, 2)));
+
+        // Every row above is measured: what passes the top is offered in the same event.
+        ui.Window.Scroll(new Point(60, 60), 0, -(740f + moved), precise);
+        ui.RunAnimations();
+        Assert.AreEqual(0f, list.ScrollOffset.Y);
+        Assert.AreEqual(40f, bar.Offered.Y, 0.01f);
+    }
 }

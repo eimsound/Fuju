@@ -83,9 +83,11 @@ A mouse wheel and a trackpad reach the connections too, with `NestedScrollSource
 content moves first, and the connections on the container and its ancestors, up to the next container scrolling on the
 same axis, get what it moved and what it left, in the direction a finger would have moved it. A trackpad delta that
 passes the top of a list scrolls the list to the top and hands the rest to an app bar around it in the same event; a
-wheel notch's glide offers what it has left when it reaches the edge. At the edge itself the whole delta is offered,
-and an event a connection uses any of goes no further, as one the list moves by does; one they leave goes on to the
-container around. The keyboard, scroll bars and calls to `ScrollTo` or `ScrollBy` stay outside nested scrolling.
+wheel notch's glide offers what it has left when it reaches the edge. A lazy list hands on only what it knows it
+cannot scroll: while items before the edge have never been laid out, the step that reaches it is the list's whole. At
+the edge itself the whole delta is offered, and an event a connection uses any of goes no further, as one the list
+moves by does; one they leave goes on to the container around. The keyboard, scroll bars and calls to `ScrollTo` or
+`ScrollBy` stay outside nested scrolling.
 
 ### Scroll bars
 

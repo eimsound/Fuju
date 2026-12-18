@@ -551,15 +551,9 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
             }
 
             if (_wheel.Active || wheelEnded)
-            {
-                // Each step tells what it moved, and the one that reaches an edge what it could not move.
-                Point left = ScrollStep(step.X, step.Y);
-                OfferWheel(new Point(step.X, step.Y), left);
-            }
+                ScrollByWheel(step.X, step.Y);
             else
-            {
                 ScrollByCore(step.X, step.Y);
-            }
         }
 
         if (!running)

@@ -66,6 +66,42 @@ public sealed class ScrollDefaultTests
         Assert.AreEqual(48f, list.ScrollOffset.Y);
     }
 
+    // Three tall rows, a hundred short ones and a last one of 1000: past the tall rows the estimates say the end is 12 away.
+    internal static ListNode ListWithMisleadingEstimates()
+    {
+        int[] rows = [.. Enumerable.Range(0, 104)];
+        ListNode list = List(() => rows, static i => i, static i => Stack().Height(i < 3 ? 300 : i < 103 ? 3 : 1000));
+        list.OverscanExtent = 0;
+        return list;
+    }
+
+    /// <summary>Scrolls to 700 in steps that lay out every row on the way, so that offsets are exact.</summary>
+    internal static void ScrollToTheShortRows(UITest ui, ListNode list)
+    {
+        for (int i = 0; i < 7; i++)
+        {
+            list.ScrollBy(0, 100);
+            ui.RunUntilIdle();
+        }
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void AWheelMovesALazyListTheWholeWayWhereItsEstimatesFallShort(bool precise)
+    {
+        ListNode list = ListWithMisleadingEstimates();
+        using var ui = UITest.Mount(() => list, new Size(300, 300));
+        ScrollToTheShortRows(ui, list);
+        foreach (float delta in precise ? new[] { 200f, 250f } : [800f])
+        {
+            ui.Window.Scroll(new Point(60, 60), 0, delta, precise);
+            ui.RunAnimations();
+        }
+
+        Assert.AreEqual(precise ? 1150f : 1500f, list.ScrollOffset.Y, 0.01f);
+    }
+
     private static (Scroller List, ScrollViewNode Page) Nest(bool lazy)
     {
         Scroller list = lazy

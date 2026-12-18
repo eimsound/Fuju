@@ -86,6 +86,17 @@ internal sealed class ExtentIndex
         }
     }
 
+    /// <summary>Whether every item from <paramref name="first"/> up to <paramref name="end"/>, not included, has been measured.</summary>
+    public bool AreMeasured(int first, int end) => MeasuredBefore(end) - MeasuredBefore(first) == end - first;
+
+    private int MeasuredBefore(int index)
+    {
+        int measured = 0;
+        for (int i = index; i > 0; i -= i & -i)
+            measured += _measured[i];
+        return measured;
+    }
+
     /// <summary>Where item <paramref name="index"/> starts: the extents and gaps of the items before it.</summary>
     public double Prefix(int index, double estimate, float gap)
     {

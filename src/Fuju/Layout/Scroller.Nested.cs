@@ -140,8 +140,34 @@ public abstract partial class Scroller
         StopAnimation();
         if (dx == 0 && dy == 0)
             return;
-        Point left = ScrollStep(dx, dy);
-        OfferWheel(new Point(dx, dy), left);
+        ScrollByWheel(dx, dy);
+    }
+
+    // With no connection to offer the rest to, the content takes the whole step (PanContent). With one, each step tells
+    // what it moved, and the one that reaches an edge what it could not move.
+    private void ScrollByWheel(float dx, float dy)
+    {
+        if (OffersWheel)
+            OfferWheel(new Point(dx, dy), ScrollStep(dx, dy));
+        else
+            ScrollByCore(dx, dy);
+    }
+
+    /// <summary>Whether a connection is where <see cref="OfferWheel"/> looks for one.</summary>
+    private bool OffersWheel
+    {
+        get
+        {
+            for (Node? node = this; node is not null; node = node.Parent)
+            {
+                if (node != this && node is Scroller outer && (outer.Axes & Axes) != 0)
+                    return false;
+                if (node.InteractionState?.Input?.NestedScroll is not null)
+                    return true;
+            }
+
+            return false;
+        }
     }
 
     /// <summary>Offers a delta the container cannot move by at all; returns whether a connection used some of it.</summary>

@@ -702,7 +702,8 @@ public abstract partial class ListNode : Scroller
     }
 
     // The list applies a move at layout, possibly after several more input events. Charge only
-    // the distance from the pending anchor to the edge, so a reversal never has to pay it back.
+    // the distance from the pending anchor to the edge, so a reversal never has to pay it back. That distance is known
+    // once every item up to the edge has been measured; until then the list takes the whole step and layout finds the edge.
     private protected sealed override Point ScrollStep(float dx, float dy)
     {
         float delta = _vertical ? dy : dx;
@@ -711,7 +712,11 @@ public abstract partial class ListNode : Scroller
         float used = 0;
         if (delta != 0 && Count > 0)
         {
-            if (delta < 0)
+            if (float.IsNaN(_fixed) && !(delta < 0 ? _extents.AreMeasured(0, _anchor) : _extents.AreMeasured(_anchor, Count)))
+            {
+                used = delta;
+            }
+            else if (delta < 0)
             {
                 float toStart = _atStart ? 0 : -EstimatedStart(0);
                 used = MathF.Max(delta, -MathF.Max(0, toStart + _pendingDelta));
