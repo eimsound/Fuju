@@ -158,6 +158,12 @@ public class MenuPresenter
     /// The core keeps what the entries do inside the wrapper: the arrows and type-ahead walk the items of every group as
     /// one list, and a header still names its own entries. Runs with no entry (separators next to each other, or at an
     /// end) are no group. Only Fuju's drawn menus have groups; a system's own menu shows separators.
+    /// <para>
+    /// When a group is wrapped, its own shadow shows around it: the menu's scroll view lets its content paint into the
+    /// popup's margin (<see cref="PopupPresenter.ShadowMargin"/>) on each side the entries are not scrolled past, so a
+    /// design whose <see cref="Surface"/> draws nothing around the scroll view needs nothing more. What is scrolled out
+    /// of view is not drawn there, nor the shadow beyond an edge the entries continue past.
+    /// </para>
     /// </remarks>
     /// <param name="entries">The group's column of entries, laid out as the menu's column lays them out.</param>
     /// <param name="index">Which group, from 0 at the top.</param>

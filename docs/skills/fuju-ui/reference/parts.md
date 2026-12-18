@@ -107,7 +107,8 @@ Guide: [overlays](https://github.com/eimsound/Fuju/blob/main/docs/guide/controls
 motion or a spring; a popup closes when the surface's exit settles), the backdrops, `TargetGap`,
 `ShadowMargin`. `MenuPresenter`: `Surface(scroll, entries)`, `Item(entry, checkColumn, iconColumn)` (returns the row
 the core makes clickable and the node placed in the menu), `Group(entries, index, count)` (wraps the entries between
-separators, told which group of how many; returns the column by default; drawn menus only), `Separator()`, `Header(entry)` (how a header's words look;
+separators, told which group of how many; returns the column by default; drawn menus only; a wrapped group's own shadow
+shows in `ShadowMargin` beside every edge the entries are not scrolled past), `Separator()`, `Header(entry)` (how a header's words look;
 the core makes its text the name of its group), the item styles and spacings, `SubMenuGap`, `SubMenuOffset`,
 `BarItem(open)`. `TextFieldPresenter`: `Field`, `Header`, `Description`, `ValidationText`, the
 validation colours, `InnerButton` and its sizes. Each member that a presenter leaves alone keeps the core's plain look.

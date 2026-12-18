@@ -447,6 +447,7 @@ internal sealed partial class MenuLevel : ISlottedAnimator
         var column = new ColumnLayout();
         ColumnLayout? group = null; // The column of the group the next entries go in.
         int groupIndex = 0;
+        bool wrapped = false; // Whether the presenter made any group a node of its own.
         ColumnLayout section = column; // Where the next entries go: the group's column, or the header's section in it.
         for (int i = 0; i < _entries.Length; i++)
         {
@@ -461,7 +462,7 @@ internal sealed partial class MenuLevel : ISlottedAnimator
             if (entry.IsSeparator)
             {
                 if (group is not null)
-                    column.Add(look.Group(group, groupIndex++, groups)); // Its entries are all in it.
+                    wrapped |= AddGroup(column, look.Group(group, groupIndex++, groups), group); // Its entries are all in it.
                 group = null;
                 section = column;
                 Node line = look.Separator();
@@ -495,15 +496,23 @@ internal sealed partial class MenuLevel : ISlottedAnimator
         }
 
         if (group is not null)
-            column.Add(look.Group(group, groupIndex, groups));
+            wrapped |= AddGroup(column, look.Group(group, groupIndex, groups), group);
         _column = column;
         column.AlignItems(Align.Stretch);
         ScrollViewNode scroll = UI.ScrollView(column);
         scroll.Focusable(false);
+        if (wrapped)
+            scroll.PaintOutset = AppTheme.Design.Popups.ShadowMargin; // The groups' own shadows show in the popup's margin.
         NodeInput.AddBehaviorKeyDown(column, OnKey); // Inside the scroller, which would take Home, End and the arrows for scrolling.
         Node root = look.Surface(scroll, column);
         root.Interaction.Semantics = this;
         return root;
+    }
+
+    private static bool AddGroup(ColumnLayout column, Node wrapper, ColumnLayout group)
+    {
+        column.Add(wrapper);
+        return !ReferenceEquals(wrapper, group);
     }
 
     private Node Item(MenuPresenter look, MenuEntry entry, bool checks, bool icons)

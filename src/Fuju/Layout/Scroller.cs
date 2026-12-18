@@ -108,6 +108,7 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
     private Size _viewport;
     private Size _content;
     private ScrollAxes _barAxes = ScrollAxes.Both;
+    private float _paintOutset;
 
     // Smooth scrolling: a track for programmatic ScrollTo/ScrollBy(animate: true) and a monotonic cubic Hermite
     // glide for discrete wheel notches, both applied as deltas (a list's offsets are estimates).
@@ -138,6 +139,47 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
 
     /// <summary>The axes the container scrolls along.</summary>
     public ScrollAxes Axes => _axes;
+
+    /// <summary>
+    /// How far beyond its bounds the content may paint, in logical pixels, for the shadows of what fills the container
+    /// (a menu's groups that are surfaces of their own). The room is left on each side the content does not continue
+    /// past: above it while it is scrolled to the top, below it while it is scrolled to the end, and on both sides of an
+    /// axis it does not overflow along, so that what is scrolled out of view never shows beside the view. Zero by
+    /// default; only painting uses it.
+    /// </summary>
+    internal float PaintOutset
+    {
+        get => _paintOutset;
+        set
+        {
+            value = float.IsFinite(value) ? Math.Max(0, value) : 0;
+            if (value == _paintOutset)
+                return;
+            _paintOutset = value;
+            InvalidatePaint();
+        }
+    }
+
+    private protected override Rect ContentClip
+    {
+        get
+        {
+            Rect bounds = base.ContentClip;
+            float room = _paintOutset;
+            if (room <= 0)
+                return bounds;
+            const float Edge = 0.01f; // Ours: a glide lands on an edge exactly; this only absorbs rounding.
+            float maxX = MathF.Max(0, _content.Width - _viewport.Width);
+            float maxY = MathF.Max(0, _content.Height - _viewport.Height);
+            float top = _offset.Y <= Edge ? room : 0;
+            float bottom = _offset.Y >= maxY - Edge ? room : 0;
+            float start = _offset.X <= Edge ? room : 0;
+            float end = _offset.X >= maxX - Edge ? room : 0;
+            float left = IsRightToLeft ? end : start;
+            float right = IsRightToLeft ? start : end;
+            return new Rect(bounds.X - left, bounds.Y - top, bounds.Width + left + right, bounds.Height + top + bottom);
+        }
+    }
 
     /// <summary>
     /// How far the content is scrolled from its start, in logical pixels: x from the start edge, y from

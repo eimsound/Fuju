@@ -982,7 +982,7 @@ public abstract partial class Node : Observable
         bool clipped = false;
         if (extras is { ClipsContent: true })
         {
-            clipped = context.PushClip(new Rect(0, 0, _size.Width, _size.Height), default);
+            clipped = context.PushClip(ContentClip, default);
             if (!clipped)
             {
                 if (shapeClipped)
@@ -1172,9 +1172,11 @@ public abstract partial class Node : Observable
             bool visible = true;
             if (extras is { ClipsContent: true })
             {
-                Rect clipBounds = new(0, 0, _size.Width, _size.Height);
+                Rect clipBounds = ContentClip;
                 CornerRadii clipRadii = radii;
-                if (deferBorder && style!.Current.InsideBorder)
+                if (clipBounds != new Rect(0, 0, _size.Width, _size.Height))
+                    clipRadii = default; // Wider than the node: its corners do not round it.
+                else if (deferBorder && style!.Current.InsideBorder)
                     StylePainter.DeflateInsideBorder(clipBounds, deferredBorderWidths, radii, out clipBounds, out clipRadii);
                 visible = context.PushClip(clipBounds, clipRadii);
                 clipped = visible;
@@ -1216,6 +1218,12 @@ public abstract partial class Node : Observable
     /// control that puts something outside its frame, as a text box puts its header above it.
     /// </summary>
     protected internal virtual Rect FrameBounds => new(0, 0, _size.Width, _size.Height);
+
+    /// <summary>
+    /// The rectangle a node that clips its content (<see cref="ClipsContent"/>) confines its descendants' painting to:
+    /// its bounds, unless a scroller leaves room around them for its content's shadows. Hit testing keeps to the bounds.
+    /// </summary>
+    private protected virtual Rect ContentClip => new(0, 0, _size.Width, _size.Height);
 
     /// <summary>
     /// Marks every node inside this one as needing paint, without marking ancestors: for use while this node

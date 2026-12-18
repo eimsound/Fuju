@@ -1,3 +1,4 @@
+using Fuju.Graphics;
 using Fuju.Testing;
 using Fuju.Platform;
 using Fuju.Tests.Fakes;
@@ -279,5 +280,99 @@ public sealed class MenuTests
         Assert.AreEqual(level.Items[2], menu.FocusedNode, "the arrows cross from one group to the next");
         ui.Window.Press(Key.FromNamed(NamedKey.Enter));
         CollectionAssert.AreEqual(new[] { "text" }, m.Invoked);
+    }
+
+    private sealed class SurfacedDesign : Design
+    {
+        public override MenuPresenter Menus { get; } = new SurfacedGroups();
+    }
+
+    /// <summary>A presenter that draws no surface of its own and gives each group one, with its own shadow.</summary>
+    private sealed class SurfacedGroups : MenuPresenter
+    {
+        public static readonly Color Fill = Color.Hex(0x3366CC);
+
+        public override Node Surface(ScrollViewNode scroll, ColumnLayout entries) => Stack(scroll).AlignItems(Align.Stretch);
+
+        public override Node Group(ColumnLayout entries, int index, int count) =>
+            Stack(entries).Background(Fill).Elevation(ThemeElevation.Popup).TestId("group" + index);
+
+        public override Node Separator() => Stack().Height(2);
+    }
+
+    private static IEnumerable<Node> Descendants(Node node) => node.Children.ToArray().SelectMany(c => Descendants(c).Prepend(c));
+
+    private static Rect ClipOf(Scene scene, uint clip) =>
+        clip == 0 ? new Rect(-1e6f, -1e6f, 2e6f, 2e6f) : scene.Clips[(int)clip].Bounds;
+
+    [TestMethod]
+    public void EachGroupsOwnShadowShowsAroundItAndRowsScrolledAwayStayInTheView()
+    {
+        Design previous = AppTheme.Design;
+        AppTheme.Design = new SurfacedDesign();
+        try
+        {
+            var entries = new List<MenuEntry>();
+            for (int g = 0; g < 4; g++)
+            {
+                if (g > 0)
+                    entries.Add(MenuFlyoutSeparator());
+                for (int i = 0; i < 8; i++)
+                    entries.Add(MenuFlyoutItem($"Item {g}.{i}", () => { }));
+            }
+
+            StackLayout button = null!;
+            using var ui = Harness.Open(() => Column(button = Button("Open").MenuFlyout([.. entries])), 400, 400,
+                configure: p => p.Screens.Add(new TestScreen(new Rect(0, 0, 400, 400), new Rect(0, 0, 400, 400), 1)));
+            ui.Window.Click(button);
+            ui.Pump();
+            WindowHost menu = Level(ui, 0);
+            ScrollViewNode scroll = Descendants(menu.Root!).OfType<ScrollViewNode>().Single();
+            Rect view = UITest.BoundsOf(scroll);
+            Assert.IsGreaterThan(0f, scroll.MaxScrollOffset.Y, "the menu is taller than the screen and scrolls");
+
+            Rect first = UITest.BoundsOf(ById(menu.Root!, "group0")!);
+            Rect GroupClip()
+            {
+                Scene scene = menu.Scene;
+                foreach (ShadowPrimitive shadow in scene.Shadows)
+                {
+                    if (shadow.Inset == 0 && Math.Abs(shadow.ShapeBounds.X - first.X) < 2 && Math.Abs(shadow.ShapeBounds.Y - first.Y) < 8)
+                        return ClipOf(scene, shadow.Clip);
+                }
+
+                throw new AssertFailedException("the first group casts a shadow");
+            }
+
+            Rect clip = GroupClip();
+            Assert.IsLessThan(first.X - 8, clip.X, "the shadow shows at the group's start");
+            Assert.IsGreaterThan(first.Right + 8, clip.Right, "and at its end");
+            Assert.IsLessThan(first.Y - 8, clip.Y, "and above the first group");
+
+            scroll.ScrollTo(0, 40);
+            ui.Pump();
+            Scene scrolled = menu.Scene;
+            int rows = 0;
+            foreach (Quad quad in scrolled.Quads)
+            {
+                if (quad.Background != SurfacedGroups.Fill)
+                    continue;
+                rows++;
+                Rect at = ClipOf(scrolled, quad.Clip);
+                Assert.IsGreaterThanOrEqualTo(view.Y - 0.5f, at.Y, "what is scrolled away does not show above the view");
+                Assert.IsLessThanOrEqualTo(view.Bottom + 0.5f, at.Bottom, "nor what is still below it");
+                Assert.IsLessThan(view.X - 8, at.X, "the sides keep the room for the shadows");
+            }
+
+            Assert.IsGreaterThan(0, rows);
+
+            scroll.ScrollTo(0, 0);
+            ui.Pump();
+            Assert.IsLessThan(first.Y - 8, GroupClip().Y, "back at the top, the first group's shadow shows above it again");
+        }
+        finally
+        {
+            AppTheme.Design = previous;
+        }
     }
 }
