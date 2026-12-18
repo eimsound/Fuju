@@ -40,7 +40,7 @@ public sealed partial class TextEditorNode
 
     private double CaretCentre()
     {
-        Rect caret = _editor.Layout.CaretRect(_editor.Caret, _editor.IsUpstream, _scrollY);
+        Rect caret = _editor.CaretRect(_editor.Caret, _editor.IsUpstream, _scrollY);
         return _scrollY + caret.Y + (caret.Height / 2) - (_contentSize.Height / 2);
     }
 }

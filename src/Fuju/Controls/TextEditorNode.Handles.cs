@@ -58,7 +58,7 @@ public sealed partial class TextEditorNode : ISelectionHandleOwner
         tip = default;
         if (!_handlesShown || !IsFocused || !_editor.HasSelection || Host is null)
             return false;
-        Rect caret = _editor.Layout.CaretRect(start ? _editor.SelectionStart : _editor.SelectionEnd, upstream: !start, _scrollY);
+        Rect caret = _editor.CaretRect(start ? _editor.SelectionStart : _editor.SelectionEnd, upstream: !start, _scrollY, rangeEnd: !start);
         Size viewport = _viewport.Size;
         float x = (float)caret.X - _scrollX;
         if (x < -0.5f || x > viewport.Width + 0.5f || caret.Bottom <= 0 || caret.Y >= viewport.Height)
@@ -76,7 +76,7 @@ public sealed partial class TextEditorNode : ISelectionHandleOwner
         _editMenu?.Close();
 
         // The finger holds the handle below the line; the point it moves is the line's middle, as far above the finger.
-        Rect caret = _editor.Layout.CaretRect(handle.IsStart ? _editor.SelectionStart : _editor.SelectionEnd, !handle.IsStart, _scrollY);
+        Rect caret = _editor.CaretRect(handle.IsStart ? _editor.SelectionStart : _editor.SelectionEnd, !handle.IsStart, _scrollY, rangeEnd: !handle.IsStart);
         float lineMiddle = TextTop(ResolvedPadding) + (float)(caret.Y + (caret.Height / 2));
         _handleGrabY = PointerTracking.ToLocal(this, position).Y - lineMiddle;
     }

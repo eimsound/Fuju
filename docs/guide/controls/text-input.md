@@ -455,6 +455,65 @@ public sealed partial class Quantity : Component
 The getter must therefore return what the setter stored: a getter that returns something else undoes every edit.
 A rewritten value replaces the box's text as a binding does, which clears its undo history.
 
+## Input and output transformations
+
+A transformation does the same inside the field, as part of the edit. `.InputTransformation(...)` sees each edit the
+user makes (typed, pasted, deleted, or accepted from an input method) as a `TextFieldEdit`: the text before, the text
+the edit proposes and the selection after it. It may delete, insert or replace in the proposal, move the selection, or
+reject the edit. What it leaves is applied as one undo step, so undo goes back to before the edit. It does not see text
+set from code, undo and redo, or a composition while the input method is composing; the accepted text is transformed
+when the input method commits it.
+
+`.OutputTransformation(...)` changes only what a single-line field shows. Its `TextOutputBuffer` takes insertions and
+replacements at indices of the value. The value, the binding, the selection and what is copied stay untransformed. The
+caret steps over the inserted text, and a press on it lands where it was inserted. Screen readers read the displayed
+text:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsTextInput/Fields.cs#transformations -->
+```csharp
+public sealed partial class BirthDate : Component
+{
+    /// <summary>The date as its digits, MMDDYYYY: the value the application keeps.</summary>
+    [State] public partial string Digits { get; set; } = "";
+
+    /// <summary>Only digits, at most eight: a typed slash or letter is dropped, a paste keeps its digits.</summary>
+    private static readonly TextInputTransformation EightDigits = TextInputTransformation.Create(static edit =>
+    {
+        for (int i = edit.Text.Length - 1; i >= 0; i--)
+        {
+            if (!char.IsAsciiDigit(edit.Text[i]))
+                edit.Delete(i, i + 1);
+        }
+
+        if (edit.Text.Length > 8)
+            edit.Reject();
+    });
+
+    /// <summary>The digits shown as MM/DD/YYYY, without the slashes being part of the value.</summary>
+    private static readonly TextOutputTransformation Slashes = TextOutputTransformation.Create(static shown =>
+    {
+        if (shown.Text.Length > 2)
+            shown.Insert(2, "/");
+        if (shown.Text.Length > 4)
+            shown.Insert(4, "/");
+    });
+
+    protected override Node Build() =>
+        TextField(() => Digits, v => Digits = v)
+            .InputTransformation(EightDigits)
+            .OutputTransformation(Slashes)
+            .Placeholder("MM/DD/YYYY")
+            .TestId("date");
+}
+```
+<!-- endsnippet -->
+
+A caret where text is shown inserted sits before the inserted text; a selection that ends there takes it in. A text
+area or a password box takes no output transformation (a password box has its mask). A transformation whose result
+depends on other state (a date pattern that follows the language) runs again when `InvalidateOutput()` is called on
+the field. On a platform that edits through native text fields, the native field shows the value; the input
+transformation applies there too.
+
 ## What they do not do
 
 - No rich text editing or spell checking.

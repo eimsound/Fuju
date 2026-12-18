@@ -109,6 +109,21 @@ public sealed class NativeTextFieldTests
     }
 
     [TestMethod]
+    public void AnInputTransformationsRewriteIsPushedToTheNativeField()
+    {
+        TextEditorNode field = null!;
+        using var ui = Harness.Open(NativeOptions, () =>
+            Column(field = TextField("ab").InputTransformation(static edit => edit.Replace(0, edit.Text.Length, edit.Text.ToUpperInvariant())).Width(200)));
+        TestNativeTextField native = ui.Window.NativeTextFields.Single();
+        native.Focus();
+        native.Select(2, 2);
+        native.Type("c");
+        ui.Settle();
+        Assert.AreEqual("ABC", field.Text);
+        Assert.AreEqual("ABC", native.Text, "a rewrite of the same length is pushed back too");
+    }
+
+    [TestMethod]
     public void FocusSynchronizesBidirectionallyWithoutEchoing()
     {
         TextEditorNode first = null!;

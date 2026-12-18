@@ -94,6 +94,15 @@ public sealed class TextInputTests
             Assert.AreEqual("12", digits.Text);
         }
 
+        using (var ui = UITest.Mount(() => new BirthDate()))
+        {
+            var date = (TextEditorNode)ui.FindByTestId("date");
+            ui.Type(date, "12/05/2026");
+            Assert.AreEqual("12052026", ui.Find<BirthDate>().Digits, "the slashes typed are dropped");
+            ui.Type(date, "9");
+            Assert.AreEqual("12052026", date.Text, "a ninth digit is rejected");
+        }
+
         using (var ui = UITest.Mount(() => new Search()))
         {
             ui.Type(ui.FindByTestId("search"), "fuju");

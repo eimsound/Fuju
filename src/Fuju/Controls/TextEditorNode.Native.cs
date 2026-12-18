@@ -296,6 +296,7 @@ public sealed partial class TextEditorNode
         try
         {
             PrepareForInput();
+            _editor.Rewrote = false;
             bool changed = _editor.ReplaceFromInputMethod(clampedStart, clampedStart + clampedLength, text);
 
             // The selection the editor holds is the one the application's text came with, moved by the edit. The user's
@@ -310,6 +311,7 @@ public sealed partial class TextEditorNode
             if (replaced is not null ||
                 outside ||
                 _nativeCorrected ||
+                _editor.Rewrote ||
                 hasSingleLineBreak ||
                 _editor.Document.Length != expectedLength ||
                 (!changed && (clampedLength > 0 || !text.IsEmpty)))
@@ -460,7 +462,7 @@ public sealed partial class TextEditorNode
 
     /// <summary>
     /// Commits the editor's composition as one edit and one undo step; whether the field's text now differs from the
-    /// document, because the length limit or the binding changed what was committed.
+    /// document, because the length limit, the input transformation or the binding changed what was committed.
     /// </summary>
     private bool CommitNativeComposition()
     {
@@ -470,8 +472,9 @@ public sealed partial class TextEditorNode
             int compositionStart = _editor.CompositionStart;
             string composed = _editor.Document.GetText(compositionStart, compositionStart + _editor.CompositionLength);
             int lengthBefore = _editor.Document.Length;
+            _editor.Rewrote = false;
             _editor.Insert(composed, EditKind.Other);
-            return _nativeCorrected || _editor.Document.Length != lengthBefore;
+            return _nativeCorrected || _editor.Rewrote || _editor.Document.Length != lengthBefore;
         }
         finally
         {

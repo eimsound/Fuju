@@ -41,6 +41,7 @@ internal sealed partial class TextEditor
     private readonly TextDocument _owner;
     private readonly ParagraphBuffer _document;
     private readonly MaskedSource? _mask;
+    private TransformedSource? _shown;
     private readonly TextLayout _layout;
     private ITextSystem? _textSystem;
     private TextLayoutOptions _options;
@@ -90,6 +91,7 @@ internal sealed partial class TextEditor
         _owner.Attach(this);
         if (seenVersion == _owner.CurrentVersion)
             return;
+        _shown?.Invalidate();
         _layout.ReplaceParagraphs(0, _layout.ParagraphCount, _document.ParagraphCount);
         _layout.InvalidateAll();
         ParagraphsReplaced?.Invoke(0, int.MaxValue, _document.ParagraphCount);
@@ -129,6 +131,69 @@ internal sealed partial class TextEditor
 
     /// <summary>The most UTF-16 code units the text may hold; zero for no limit.</summary>
     public int MaxLength { get; set; }
+
+    /// <summary>What filters or rewrites the user's edits before they apply, if anything.</summary>
+    public TextInputTransformation? InputTransformation { get; set; }
+
+    /// <summary>Whether the input transformation changed the last edit it saw: a native field then shows the result.</summary>
+    public bool Rewrote { get; set; }
+
+    /// <summary>What changes the display of a single-line editor's text, if anything.</summary>
+    public TextOutputTransformation? OutputTransformation
+    {
+        get => _shown?.Transformation;
+        set
+        {
+            if (value is null)
+            {
+                if (_shown is null)
+                    return;
+                _shown = null;
+                _layout.SetSource(_document);
+                return;
+            }
+
+            if (IsMultiline || _mask is not null)
+                throw new InvalidOperationException("Only a single-line field that is not a password box shows its text transformed.");
+            if (_shown is null)
+            {
+                _shown = new TransformedSource(_document) { Transformation = value };
+                _layout.SetSource(_shown);
+                return;
+            }
+
+            _shown.Transformation = value;
+            InvalidateOutput();
+        }
+    }
+
+    /// <summary>Transforms the display again: what the output transformation makes of the text changed.</summary>
+    public void InvalidateOutput()
+    {
+        if (_shown is null)
+            return;
+        _shown.Invalidate();
+        _layout.ReplaceParagraphs(0, _layout.ParagraphCount, _document.ParagraphCount);
+    }
+
+    /// <summary>Where an index of the text is shown: itself, unless an output transformation changes the display.</summary>
+    /// <param name="index">The index in the text.</param>
+    /// <param name="end">Whether it ends a range, which then takes in text shown inserted at it.</param>
+    public int ToShown(int index, bool end = false) => _shown is null ? index : _shown.Map.ToShown(index, end);
+
+    /// <summary>The index of the text shown at an index of the display.</summary>
+    public int ToValue(int shown) => _shown is null ? shown : _shown.Map.ToValue(shown);
+
+    /// <summary>Whether an output transformation changes what is shown.</summary>
+    public bool TransformsOutput => _shown is not null;
+
+    /// <summary>The caret's rectangle at an index of the text, in layout coordinates.</summary>
+    /// <param name="index">The index in the text.</param>
+    /// <param name="upstream">Whether it is at the end of a wrapped line.</param>
+    /// <param name="originY">Where y is measured from.</param>
+    /// <param name="rangeEnd">Whether the index ends a range (a selection's end), which takes in text shown inserted at it.</param>
+    public Rect CaretRect(int index, bool upstream, double originY = 0, bool rangeEnd = false) =>
+        _layout.CaretRect(ToShown(index, rangeEnd), upstream, originY);
 
     public int Anchor => _anchor;
 
@@ -218,6 +283,7 @@ internal sealed partial class TextEditor
     /// <summary>The document's paragraphs changed (through any editor or code): lay out those that did.</summary>
     internal void OnParagraphsReplaced(int first, int removed, int inserted)
     {
+        _shown?.Invalidate();
         _layout.ReplaceParagraphs(first, removed, inserted);
         ParagraphsReplaced?.Invoke(first, removed, inserted);
     }
@@ -321,6 +387,8 @@ internal sealed partial class TextEditor
 
         if (filtered.IsEmpty && start == end)
             return false;
+        if (InputTransformation is { } transformation)
+            return ReplaceTransformed(start, end, filtered, kind, transformation);
 
         string removed = _document.GetText(start, end);
         int beforeAnchor = _anchor, beforeCaret = _caret;
@@ -331,6 +399,69 @@ internal sealed partial class TextEditor
         Span<char> insertedText = History.Scratch(inserted);
         _document.CopyTo(start, insertedText);
         History.Record(kind, start, removed, insertedText, beforeAnchor, beforeCaret, _anchor, _caret, this);
+        TextChanged?.Invoke();
+        SelectionChanged?.Invoke();
+        return true;
+    }
+
+    /// <summary>
+    /// An edit through the input transformation: the text it proposes is offered whole, and what the transformation
+    /// leaves is applied as the one range that differs, recorded as one undo step.
+    /// </summary>
+    private bool ReplaceTransformed(int start, int end, ReadOnlySpan<char> text, EditKind kind, TextInputTransformation transformation)
+    {
+        string original = _document.ToString();
+        string typed = text.ToString().Replace("\r\n", "\n", StringComparison.Ordinal); // As the document stores it.
+        string proposed = string.Concat(original.AsSpan(0, start), typed, original.AsSpan(end));
+        int after = start + typed.Length;
+        var edit = new TextFieldEdit(original, proposed, after, after);
+        transformation.Transform(edit);
+        if (edit.IsRejected)
+        {
+            Rewrote = true;
+            return false;
+        }
+
+        string result = edit.Text;
+        ReadOnlySpan<char> kept = Filter(result);
+        if (kept.Length != result.Length)
+            result = kept.ToString();
+        if (MaxLength > 0 && result.Length > MaxLength)
+            return false;
+        if (!string.Equals(result, proposed, StringComparison.Ordinal))
+        {
+            kind = EditKind.Other;
+            Rewrote = true;
+        }
+
+        // The one range that differs from the text before.
+        int prefix = original.AsSpan().CommonPrefixLength(result);
+        int suffix = 0;
+        while (suffix < original.Length - prefix && suffix < result.Length - prefix &&
+               original[original.Length - 1 - suffix] == result[result.Length - 1 - suffix])
+            suffix++;
+        int from = prefix, to = original.Length - suffix;
+        ReadOnlySpan<char> insert = result.AsSpan(prefix, result.Length - suffix - prefix);
+        int anchor = Math.Clamp(edit.Anchor, 0, result.Length), caret = Math.Clamp(edit.Caret, 0, result.Length);
+        if (from == to && insert.IsEmpty)
+        {
+            if (anchor == _anchor && caret == _caret)
+                return false;
+            Select(anchor, caret);
+            return true;
+        }
+
+        string removed = _document.GetText(from, to);
+        int beforeAnchor = _anchor, beforeCaret = _caret;
+        int inserted = ReplaceRaw(from, to, insert);
+        int length = _document.Length;
+        _anchor = Math.Min(anchor, length);
+        _caret = Math.Min(caret, length);
+        _upstream = false;
+        _goalX = float.NaN;
+        Span<char> insertedText = History.Scratch(inserted);
+        _document.CopyTo(from, insertedText);
+        History.Record(kind, from, removed, insertedText, beforeAnchor, beforeCaret, _anchor, _caret, this);
         TextChanged?.Invoke();
         SelectionChanged?.Invoke();
         return true;
@@ -526,7 +657,7 @@ internal sealed partial class TextEditor
         if (index >= _document.Length)
             return _document.Length;
         int p = TextBoundaries.ParagraphOf(_document, index);
-        return Display.ParagraphStart(p) + Display.ParagraphText(p).Length;
+        return _document.ParagraphStart(p) + _document.ParagraphText(p).Length;
     }
 
     private void Delete(TextCommand command)
@@ -600,6 +731,24 @@ internal sealed partial class TextEditor
             return;
         }
 
+        if (_shown is not null)
+        {
+            // Through what is shown, until the caret moves in the text: text shown inserted is stepped over.
+            TextPosition at = Position(ToShown(_caret), upstream: false);
+            int target = _caret;
+            while (target == _caret)
+            {
+                TextPosition next = _layout.MoveVisually(at, right);
+                if (next.Index == at.Index)
+                    break;
+                at = next;
+                target = ToValue(at.Index);
+            }
+
+            MoveTo(target, extend);
+            return;
+        }
+
         TextPosition to = _layout.MoveVisually(Position(_caret, _upstream), right);
         MoveTo(to.Index, extend, to.IsUpstream);
     }
@@ -625,17 +774,17 @@ internal sealed partial class TextEditor
         int caret = end ? SelectionEnd : SelectionStart;
         if (extend)
             caret = _caret;
-        TextPosition from = Position(caret, _upstream && caret == _caret);
+        TextPosition from = Position(ToShown(caret), _upstream && caret == _caret);
         TextPosition target = end ? _layout.LineEnd(from) : _layout.LineStart(from);
-        MoveTo(target.Index, extend, target.IsUpstream);
+        MoveTo(ToValue(target.Index), extend, target.IsUpstream && _shown is null);
     }
 
     /// <summary>The logical start or end of the visual line holding an index.</summary>
     private int LineEdge(int index, bool upstream, bool end)
     {
         EnsureLayout();
-        TextPosition from = Position(index, upstream);
-        return end ? _layout.LineEnd(from).Index : _layout.LineStart(from).Index;
+        TextPosition from = Position(ToShown(index), upstream);
+        return ToValue(end ? _layout.LineEnd(from).Index : _layout.LineStart(from).Index);
     }
 
     private static TextPosition Position(int index, bool upstream) =>
@@ -650,7 +799,7 @@ internal sealed partial class TextEditor
             Select(from, from);
         }
 
-        TextPosition caret = Position(_caret, _upstream);
+        TextPosition caret = Position(ToShown(_caret), _upstream);
         float goal = float.IsNaN(_goalX) ? _layout.CaretRect(caret).X : _goalX;
         bool moved = distance > 0
             ? _layout.TryMoveByDistance(caret, goal, down ? distance : -distance, out TextPosition to)
@@ -669,14 +818,14 @@ internal sealed partial class TextEditor
             return;
         }
 
-        int index = TextBoundaries.SnapToGrapheme(_document, Breaker, to.Index);
-        MoveTo(index, extend, to.IsUpstream);
+        int index = TextBoundaries.SnapToGrapheme(_document, Breaker, ToValue(to.Index));
+        MoveTo(index, extend, to.IsUpstream && _shown is null);
         _goalX = goal;
     }
 
     private bool ParagraphIsRightToLeft(int index)
     {
-        int p = _layout.ParagraphOf(index);
+        int p = _layout.ParagraphOf(ToShown(index));
         return p < _layout.ParagraphCount && _layout.Paragraph(p).IsRightToLeft;
     }
 
@@ -690,8 +839,8 @@ internal sealed partial class TextEditor
     {
         EnsureLayout();
         TextPosition position = _layout.HitTest(point, originY);
-        upstream = position.IsUpstream;
-        return TextBoundaries.SnapToGrapheme(_document, Breaker, position.Index);
+        upstream = position.IsUpstream && _shown is null;
+        return TextBoundaries.SnapToGrapheme(_document, Breaker, ToValue(position.Index));
     }
 
     /// <summary>The word around an index (the whole text in password mode).</summary>

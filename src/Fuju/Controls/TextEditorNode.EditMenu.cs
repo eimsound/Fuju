@@ -127,8 +127,8 @@ public sealed partial class TextEditorNode
         if (!IsFocused || Host is null)
             return null;
         int start = _editor.SelectionStart, end = _editor.SelectionEnd;
-        Rect first = _editor.Layout.CaretRect(start, upstream: false, _scrollY);
-        Rect last = start == end ? first : _editor.Layout.CaretRect(end, upstream: true, _scrollY);
+        Rect first = _editor.CaretRect(start, upstream: false, _scrollY);
+        Rect last = start == end ? first : _editor.CaretRect(end, upstream: true, _scrollY, rangeEnd: true);
         Edges padding = ResolvedPadding;
         float left = ViewportLeft(padding, IsRightToLeft) - _scrollX, top = TextTop(padding);
         Size viewport = _viewport.Size;

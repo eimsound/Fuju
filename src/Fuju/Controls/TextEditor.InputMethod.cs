@@ -61,9 +61,9 @@ internal sealed partial class TextEditor
         start = Math.Clamp(start, 0, _document.Length);
         end = Math.Clamp(end, start, _document.Length);
         Span<Rect> rects = stackalloc Rect[8];
-        int count = end > start ? _layout.GetRangeRects(start, end, rects, originY) : 0;
+        int count = end > start ? _layout.GetRangeRects(ToShown(start), ToShown(end, end: true), rects, originY) : 0;
         if (count == 0)
-            return _layout.CaretRect(new Typography.TextPosition(start), originY);
+            return _layout.CaretRect(new Typography.TextPosition(ToShown(start)), originY);
         float left = rects[0].X, right = rects[0].Right;
         for (int i = 1; i < count && rects[i].Y == rects[0].Y; i++)
         {
@@ -90,7 +90,7 @@ internal sealed partial class TextEditor
         bool Holds(int start, int end)
         {
             Span<Rect> rects = stackalloc Rect[4];
-            int count = _layout.GetRangeRects(start, end, rects, originY);
+            int count = _layout.GetRangeRects(ToShown(start), ToShown(end, end: true), rects, originY);
             for (int i = 0; i < count; i++)
             {
                 if (rects[i].Contains(point))

@@ -321,6 +321,48 @@ public static partial class TextModifiers
         return node;
     }
 
+    /// <summary>
+    /// Filters or rewrites the user's edits before they change the field's text: what is typed, pasted, deleted or
+    /// accepted from an input method. See <see cref="TextInputTransformation"/>.
+    /// </summary>
+    /// <example><c>TextField(() =&gt; Code, v =&gt; Code = v).InputTransformation(OnlyDigits)</c></example>
+    public static TextEditorNode InputTransformation(this TextEditorNode node, TextInputTransformation? transformation)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        node.InputTransformation = transformation;
+        return node;
+    }
+
+    /// <summary>Filters or rewrites the user's edits with a function; see <see cref="TextInputTransformation"/>.</summary>
+    /// <example><c>.InputTransformation(edit =&gt; { if (!edit.Text.All(char.IsAsciiDigit)) edit.Reject(); })</c></example>
+    public static TextEditorNode InputTransformation(this TextEditorNode node, Action<TextFieldEdit> transform)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        node.InputTransformation = Fuju.TextInputTransformation.Create(transform);
+        return node;
+    }
+
+    /// <summary>
+    /// Changes how a single-line field shows its text without changing the text: separators, grouping, a unit. See
+    /// <see cref="TextOutputTransformation"/>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The field is a text area or a password box.</exception>
+    public static TextEditorNode OutputTransformation(this TextEditorNode node, TextOutputTransformation? transformation)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        node.OutputTransformation = transformation;
+        return node;
+    }
+
+    /// <summary>Changes how a single-line field shows its text with a function; see <see cref="TextOutputTransformation"/>.</summary>
+    /// <example><c>.OutputTransformation(b =&gt; { if (b.Text.Length &gt; 2) b.Insert(2, "/"); })</c></example>
+    public static TextEditorNode OutputTransformation(this TextEditorNode node, Action<TextOutputBuffer> transform)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        node.OutputTransformation = Fuju.TextOutputTransformation.Create(transform);
+        return node;
+    }
+
     /// <summary>Limits a field's text to this many UTF-16 code units; typing and pasting stop there, at whole characters.</summary>
     [Modifier]
     public static TextEditorNode MaxLength(this TextEditorNode node, int length)

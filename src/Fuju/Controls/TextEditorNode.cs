@@ -162,6 +162,53 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         }
     }
 
+    /// <summary>
+    /// What filters or rewrites the user's edits before they change the text (<see cref="TextInputTransformation"/>);
+    /// <see langword="null"/>, the default, for none.
+    /// </summary>
+    public TextInputTransformation? InputTransformation
+    {
+        get => _editor.InputTransformation;
+        set => _editor.InputTransformation = value;
+    }
+
+    /// <summary>
+    /// What changes how a single-line field shows its text without changing it (<see cref="TextOutputTransformation"/>);
+    /// <see langword="null"/>, the default, for none.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The field is a text area or a password box.</exception>
+    public TextOutputTransformation? OutputTransformation
+    {
+        get => _editor.OutputTransformation;
+        set
+        {
+            if (ReferenceEquals(value, _editor.OutputTransformation))
+                return;
+            _editor.OutputTransformation = value;
+            OnShownTextChanged();
+        }
+    }
+
+    /// <summary>
+    /// Runs the <see cref="OutputTransformation"/> again: for one whose result depends on state other than the text (a
+    /// date pattern that follows the language), when that state changes.
+    /// </summary>
+    public void InvalidateOutput()
+    {
+        if (!_editor.TransformsOutput)
+            return;
+        _editor.InvalidateOutput();
+        OnShownTextChanged();
+    }
+
+    private void OnShownTextChanged()
+    {
+        InvalidateChunks(0, int.MaxValue);
+        InvalidateLayout();
+        InvalidatePaint();
+        InvalidateSemantics();
+    }
+
     /// <summary>Whether lines wrap at the field's width; only a multi-line field wraps. On by default for one.</summary>
     public bool WrapsLines
     {
@@ -991,7 +1038,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     private Rect CaretRectInView()
     {
         _editor.EnsureLayout();
-        Rect caret = _editor.Layout.CaretRect(_editor.Caret, _editor.IsUpstream, _scrollY);
+        Rect caret = _editor.CaretRect(_editor.Caret, _editor.IsUpstream, _scrollY);
         return new Rect(caret.X - _scrollX, caret.Y, caret.Width, caret.Height);
     }
 
@@ -1041,16 +1088,34 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         Theme theme = environment.Theme;
         Color text = environment.HasForeground ? environment.Foreground : theme.Get(ThemeColors.Foreground);
         bool focused = IsFocused;
-        int selectionStart = focused && _editor.HasSelection ? _editor.SelectionStart : -1;
-        int selectionEnd = focused && _editor.HasSelection ? _editor.SelectionEnd : -1;
+        int selectionStart = focused && _editor.HasSelection ? _editor.ToShown(_editor.SelectionStart) : -1;
+        int selectionEnd = focused && _editor.HasSelection ? _editor.ToShown(_editor.SelectionEnd, end: true) : -1;
         Color selectionBackground = theme.Get(ThemeColors.SelectionBackground);
         Color selectedText = theme.Get(ThemeColors.SelectionForeground);
         double top = layout.ParagraphTop(chunk.First);
         int compositionStart = _editor.IsComposing ? _editor.CompositionStart : -1;
         int compositionEnd = compositionStart + _editor.CompositionLength;
+        int targetStart = _editor.CompositionTargetLength > 0 ? _editor.CompositionTargetStart : -1;
+        int targetLength = _editor.CompositionTargetLength;
+        ReadOnlySpan<CompositionClause> clauses = _editor.CompositionClauses;
+        if (_editor.TransformsOutput && compositionStart >= 0)
+        {
+            // In what is shown: the composition's underline takes in text shown inserted in it, without its clauses.
+            int shownEnd = _editor.ToShown(compositionEnd, end: true);
+            compositionStart = _editor.ToShown(compositionStart);
+            compositionEnd = shownEnd;
+            if (targetStart >= 0)
+            {
+                int shownTargetEnd = _editor.ToShown(targetStart + targetLength, end: true);
+                targetStart = _editor.ToShown(targetStart);
+                targetLength = shownTargetEnd - targetStart;
+            }
+
+            clauses = default;
+        }
+
         TextPainter.Paint(context, layout, default, text, selectionBackground, selectionStart, selectionEnd, selectedText,
-            compositionStart, compositionEnd, _editor.CompositionTargetLength > 0 ? _editor.CompositionTargetStart : -1,
-            _editor.CompositionTargetLength, chunk.First, chunk.Last, -top, _editor.CompositionClauses);
+            compositionStart, compositionEnd, targetStart, targetLength, chunk.First, chunk.Last, -top, clauses);
     }
 
     // ---- Caret blink ----

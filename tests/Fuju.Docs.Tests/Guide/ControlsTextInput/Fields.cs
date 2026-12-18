@@ -84,6 +84,43 @@ public sealed partial class Quantity : Component
 }
 // endsnippet: filter
 
+// snippet: transformations
+public sealed partial class BirthDate : Component
+{
+    /// <summary>The date as its digits, MMDDYYYY: the value the application keeps.</summary>
+    [State] public partial string Digits { get; set; } = "";
+
+    /// <summary>Only digits, at most eight: a typed slash or letter is dropped, a paste keeps its digits.</summary>
+    private static readonly TextInputTransformation EightDigits = TextInputTransformation.Create(static edit =>
+    {
+        for (int i = edit.Text.Length - 1; i >= 0; i--)
+        {
+            if (!char.IsAsciiDigit(edit.Text[i]))
+                edit.Delete(i, i + 1);
+        }
+
+        if (edit.Text.Length > 8)
+            edit.Reject();
+    });
+
+    /// <summary>The digits shown as MM/DD/YYYY, without the slashes being part of the value.</summary>
+    private static readonly TextOutputTransformation Slashes = TextOutputTransformation.Create(static shown =>
+    {
+        if (shown.Text.Length > 2)
+            shown.Insert(2, "/");
+        if (shown.Text.Length > 4)
+            shown.Insert(4, "/");
+    });
+
+    protected override Node Build() =>
+        TextField(() => Digits, v => Digits = v)
+            .InputTransformation(EightDigits)
+            .OutputTransformation(Slashes)
+            .Placeholder("MM/DD/YYYY")
+            .TestId("date");
+}
+// endsnippet: transformations
+
 // snippet: end-button
 public sealed partial class Search : Component
 {

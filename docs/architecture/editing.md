@@ -154,6 +154,15 @@ queries in whole-text indices.
 - **Justification** stretches lines only after `UseJustification`, so that a program that never justifies carries
   none of its code.
 
+`TextEditorNode` lays out what it shows, which is not always its value: a password box's mask (one bullet per
+character, so indices match), or a single-line field's `TextOutputTransformation`, whose display may be longer or
+shorter. The editing core keeps the value's indices everywhere (selection, undo, the input method, the binding) and maps
+them through one offset map only where it asks the layout for geometry (caret and range rectangles, hit tests, the
+arrows' visual steps, line ends, the painted selection and composition); semantic text is the display's, with the
+selection mapped to it. A `TextInputTransformation` runs inside `TextEditor.Replace`, after the single-line and length
+rules: the whole proposed text is offered, and the one range that differs from the text before is applied and recorded
+as one undo step.
+
 `NoteEditor` in `tests/Fuju.Docs.Tests/Guide/TextEditors/`, written against the public API alone, is an editor of
 wrapped text of both directions, with movement by the platform's keys, a pointer, selection and an input method's
 composition (`AnEditorOnThePublicLayoutMovesEditsAndPaintsWrappedTextOfBothDirections`).

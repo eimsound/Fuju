@@ -5,7 +5,8 @@ using Fuju.Typography;
 namespace Fuju;
 
 // A text field: its text (not a password's), placeholder, selection and lines; setting its value or replacing its
-// selection edits as typing does, so the change reaches the application's handler and the undo history.
+// selection edits as typing does, so the change reaches the application's handler and the undo history. Under an output
+// transformation it is read as it is shown: the text, the selection and the lines are the display's.
 public sealed partial class TextEditorNode
 {
     private EditorTextSource? _semanticSource;
@@ -21,7 +22,7 @@ public sealed partial class TextEditorNode
     protected internal override void DescribeSemantics(SemanticsBuilder semantics)
     {
         if (!IsPassword)
-            semantics.Value(Text);
+            semantics.Value(_editor.TransformsOutput ? _editor.Display.ParagraphText(0).ToString() : Text);
         if (_placeholder.Length > 0)
             semantics.Placeholder(_placeholder);
         if (IsMultiline)
@@ -34,7 +35,9 @@ public sealed partial class TextEditorNode
             semantics.DescribedBy(description);
         if (_validation.State == ValidationState.Error)
             semantics.Invalid();
-        semantics.TextSelection(_editor.Anchor, _editor.Caret).Actions(SemanticActions.SetTextSelection);
+        int anchor = _editor.Anchor, caret = _editor.Caret;
+        semantics.TextSelection(_editor.ToShown(anchor, end: anchor > caret), _editor.ToShown(caret, end: caret > anchor))
+            .Actions(SemanticActions.SetTextSelection);
         if (IsReadOnly)
             semantics.ReadOnly();
         else
@@ -49,7 +52,7 @@ public sealed partial class TextEditorNode
             case SemanticAction.SetTextSelection:
             {
                 int length = _editor.Document.Length;
-                _editor.Select(Math.Clamp(request.SelectionAnchor, 0, length), Math.Clamp(request.SelectionFocus, 0, length));
+                _editor.Select(Math.Clamp(_editor.ToValue(request.SelectionAnchor), 0, length), Math.Clamp(_editor.ToValue(request.SelectionFocus), 0, length));
                 return true;
             }
 
