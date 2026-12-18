@@ -37,8 +37,8 @@ public sealed partial class WindowHost
     /// The node the overlay is shown from (the button that opened a dialog), or <see langword="null"/> for the window. The
     /// overlay inherits what that node has as if it were placed below it: its theme, with every <c>.Theme(...)</c> above
     /// it, its language, its layout direction and the values provided above it (<see cref="ContextKey{T}"/>); what the
-    /// overlay's own nodes set still applies over them. A theme or language changed above the origin later reaches the
-    /// overlay too. If the origin leaves the tree first, the overlay keeps the theme it last had there and otherwise
+    /// overlay's own nodes set still applies over them. A theme, language or direction changed at or above the origin later
+    /// reaches the overlay too, and every node of it paints again. If the origin leaves the tree first, the overlay keeps the theme it last had there and otherwise
     /// inherits from the window. Without an origin the overlay inherits from the window.
     /// </param>
     /// <exception cref="InvalidOperationException">The root is in a tree, or the origin is not in this window or is inside the root.</exception>
