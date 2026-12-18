@@ -46,10 +46,9 @@ internal static class PunctuationTrim
     internal static int TrimmedStartCount;
 
     /// <summary>Whether a piece of text has a character that could be trimmed: text without one runs none of this.</summary>
-    internal static bool MayApply(ReadOnlySpan<char> text) => text.IndexOfAnyInRange('‘', '｠') >= 0 && HasMark(text);
-
-    private static bool HasMark(ReadOnlySpan<char> text)
+    internal static bool MayApply(ReadOnlySpan<char> text)
     {
+        // A plain loop: MemoryExtensions.IndexOfAnyInRange boxes its bounds until the JIT has optimised it.
         foreach (char c in text)
         {
             if (c >= '‘' && Classify(c) is Mark.Opening or Mark.Closing)
