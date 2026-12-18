@@ -42,7 +42,12 @@ public sealed partial class WindowHost
     /// inherits from the window. Without an origin the overlay inherits from the window.
     /// </param>
     /// <exception cref="InvalidOperationException">The root is in a tree, or the origin is not in this window or is inside the root.</exception>
-    public void ShowOverlay(Node root, bool modal, Node? origin = null) => Overlays.Show(root, modal, origin);
+    public void ShowOverlay(Node root, bool modal, Node? origin) => Overlays.Show(root, modal, origin);
+
+    /// <summary>Shows a tree over the window's content that inherits from the window; see <see cref="ShowOverlay(Node, bool, Node?)"/>.</summary>
+    /// <param name="root">The overlay's root. It must have no parent.</param>
+    /// <param name="modal">Whether it blocks the input to everything below it and keeps focus inside it.</param>
+    public void ShowOverlay(Node root, bool modal) => Overlays.Show(root, modal, null);
 
     /// <summary>Removes an overlay: unmounts its tree; focus inside it goes back to where it was before.</summary>
     public void RemoveOverlay(Node root) => Overlays.Remove(root);
