@@ -22,6 +22,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`TextAnnotation`](#textannotation) | Something said about a range of the text a node exposes through `Accessibility.SemanticText`: a spelling or grammar error, a search match, a suggestion, or a diagnostic with its message. An editor gives the annotations of each exposed paragraph (`SemanticText.GetAnnotations`). |
 | [`TextAnnotationKind`](#textannotationkind) | What a `Accessibility.TextAnnotation` says about its range of text. |
 | [`TextLayoutSemanticText`](#textlayoutsemantictext) | The `Accessibility.SemanticText` of text laid out by a `Typography.TextLayout`: its lines, their bounds and the place of each character, read from the layout. An editor that lays its text out with a `Typography.TextLayout` derives from it and says which layout and where it is drawn; the core's text boxes and selectable text do. |
+| [`TimeoutContent`](#timeoutcontent) | What a message that goes away by itself shows, for `AppWindow.RecommendedTimeout`: a user who needs longer to read or to act asks the system for it, and a message with controls may need longer than one of text. |
 
 ## AccessibleElement
 
@@ -615,3 +616,17 @@ The `Accessibility.SemanticText` of text laid out by a `Typography.TextLayout`: 
 - `protected sealed override bool IsRightToLeft(int paragraph)`: (Inherited documentation.)
 - `protected sealed override int LineCount(int paragraph)`: (Inherited documentation.)
 - `protected sealed override int LineStart(int paragraph, int line)`: (Inherited documentation.)
+
+
+## TimeoutContent
+
+`[Flags] enum TimeoutContent : byte`
+
+What a message that goes away by itself shows, for `AppWindow.RecommendedTimeout`: a user who needs longer to read or to act asks the system for it, and a message with controls may need longer than one of text.
+
+**Fields**
+
+- `Controls = 4`: Controls to act on, such as a snack bar's action.
+- `Icons = 1`: Icons or images.
+- `None = 0`: Nothing in particular.
+- `Text = 2`: Text to read.

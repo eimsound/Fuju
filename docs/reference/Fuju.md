@@ -123,6 +123,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`NodeInteraction`](#nodeinteraction) | A node's interaction state at one moment: `Node.GetInteraction`. |
 | [`Observable`](#observable) | The base class of every object with tracked state. A state property is written as `public int Count { get => Get(ref field); set => Set(ref field, value); }`. |
 | [`Orientation`](#orientation) | The axis a wrapping container or a lazy list flows along. |
+| [`PasswordMasking`](#passwordmasking) | How a password box masks what is typed into it; see `TextEditorNode.PasswordMasking`. |
 | [`PathBuilder`](#pathbuilder) | Builds a `Fuju.VectorPath` command by command. Coordinates are absolute, in path units, x to the right and y down. |
 | [`PermissionSource`](#permissionsource) | A component's own code for a permission on the system it runs on, where the system's framework has its own question and answer (AVFoundation's and CoreLocation's authorisation on Apple's systems, a desktop portal on Linux, a browser API whose use asks): `SystemPermission.Source`. |
 | [`PermissionStatus`](#permissionstatus) | Where a `Fuju.SystemPermission` stands with the user and the system. |
@@ -205,10 +206,14 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`TextEffectState`](#texteffectstate) | How a `Fuju.TextEffect` draws one grapheme cluster: its opacity, translation, scale and colour. |
 | [`TextEffectUnit`](#texteffectunit) | What a `Fuju.TextEffect` staggers by: each cluster, each word or each line of a range. |
 | [`TextEffects`](#texteffects) | The built-in `Fuju.TextEffect`s, made from a motion and the distances you choose. |
+| [`TextFieldEdit`](#textfieldedit) | An edit the user is making to a text field, offered to its `Fuju.TextInputTransformation` before it is applied: the text before, the text the edit proposes and the selection after it. The transformation may change the proposed text and selection, or reject the edit. |
 | [`TextFieldPresenter`](#textfieldpresenter) | How the core's text fields look (`TextField`, `TextArea`, `PasswordBox`): the frame around the text, the header above it and the description below, a validation message, and the buttons inside the frame's end (clear, reveal, `EndButton`). The core keeps the editing: the caret and selection, input methods, the keyboard and the clipboard, undo, scrolling, what assistive technology is told. |
+| [`TextInputTransformation`](#textinputtransformation) | Filters or rewrites what the user types, pastes, deletes or accepts from an input method in a text field before it changes the field's value: digits only, upper case, a pattern. Set it with `TextModifiers.InputTransformation`. |
 | [`TextLine`](#textline) | Where a node's first line of text is, as distances down from the node's top edge, in logical pixels: what a container aligns by (`Align.Baseline`) and what an inline object sits on. `TextLine.None` for a node without text. |
 | [`TextModifiers`](#textmodifiers) | The modifiers of text nodes and text fields. |
 | [`TextNode`](#textnode) | Text: one or more paragraphs, plain or with styled spans and links. Created with `UI.Text`. |
+| [`TextOutputBuffer`](#textoutputbuffer) | The text a `Fuju.TextOutputTransformation` changes for display: the field's value, and the insertions and replacements to show in its place. |
+| [`TextOutputTransformation`](#textoutputtransformation) | Changes how a single-line text field shows its value without changing the value: separators in a date or a phone number, grouping in a card number, a unit after an amount. Set it with `TextModifiers.OutputTransformation`. |
 | [`TextSpan`](#textspan) | A stretch of a rich text paragraph with its own weight, slant, size, colour or decorations. Created with `UI.Span` and passed to `UI.Text(params TextSpan[])`; what it does not set it takes from the text node. |
 | [`TextWrapping`](#textwrapping) | How text that is wider than its space continues: see `.Wrap(...)`. |
 | [`TitleBarStyle`](#titlebarstyle) | Who draws a window's title bar. |
@@ -424,6 +429,7 @@ An open window as application code sees it: its title, size, position and state 
 - `IDisposable OnFrameTick(Func<long, bool> callback)`: Registers a frame-tick callback driven by the window's VSync animation loop.
 - `IDisposable OnFrameTick(Func<long, bool> callback, float framesPerSecond)`: Registers a frame-tick callback for content that changes at a rate of its own (a video): while it is all that moves, the window asks the display for that many frames a second and no more, and a display that adapts its refresh rate slows down to match (see `IPlatformWindow.SetFrameRateHint`). While anything else moves too, the rate is what that needs, if more.
 - `Task<bool> Close()`: Closes the window as its close button would: asks `Window.CanClose` or `Window.CanCloseAsync` first, and closes it if the answer is yes. The window's tree is torn down once the platform reports it closed.
+- `TimeSpan RecommendedTimeout(TimeSpan original, TimeoutContent content)`: How long a message that goes away by itself (a snack bar, a toast, a status that clears) should stay: the user's accessibility timeout where the system has one and it is longer than `original` (on Android, by what the message shows; on Windows, "Dismiss notifications after"), else `original`, as on the other systems and in a window that is not open.
 - `VideoTexture CreateVideoTexture(int width, int height, VideoPixelFormat format = VideoPixelFormat.Nv12)`: Creates a texture for video frames written as NV12 or YUY2 samples and turned into RGB on the GPU.
 - `bool MoveFocus(bool backward = false)`: Moves focus to the next (or previous) focusable node in traversal order, as `Tab` does.
 - `bool SupportsExternalTexture(ExternalTextureKind kind)`: Reports whether this window's renderer can import external GPU surfaces of the given kind.
@@ -2644,6 +2650,7 @@ How the core's drawn menus look: a menu's surface, its items, separators and hea
 - `virtual Node EditBarItem(MenuEntry entry)`: A command of a text's edit bar: its text as a button, the node the core makes clickable.
 - `virtual Node EditBarSeparator()`: The divider between two commands of a text's edit bar.
 - `virtual Node EditBarSurface(RowLayout commands)`: The surface of a text's edit bar: the menu a finger opens on text (a text box's or a selection area's), its commands short buttons in a row, as phones show it. `commands` is the row; the default pads it and puts it in `PopupPresenter.Surface`.
+- `virtual Node Group(ColumnLayout entries, int index, int count)`: A group of entries: the items and headers between two separators, or between a separator and the menu's start or end. The default returns the column as it is. A design whose groups are surfaces of their own (Material's grouped menus, whose corners round by the group's place) wraps it, and may make `MenuPresenter.Separator` a gap.
 - `virtual Node Header(MenuEntry entry)`: A menu's header: the text that names the entries after it. It is not a row (the core attaches no click, focus or traversal to it, and leaves it out of the semantic tree, where it names the group of its entries), so a presenter only decides how the words look. The default is the accelerator's size in the secondary colour, starting where an item's content starts.
 - `virtual Node Separator()`: A separator between groups of entries.
 - `virtual Node Surface(ScrollViewNode scroll, ColumnLayout entries)`: A menu's surface around its entries. `entries` is the column of entries, inside `scroll`, which takes no focus; the default pads the column and puts the scroll view in `PopupPresenter.Surface`.
@@ -2667,7 +2674,7 @@ Marks the fixed-value form of a modifier. The source generator adds the two othe
 
 Accessibility modifiers: what a node is to assistive technologies (screen readers, voice control, switch access). The built-in controls need none of them: their behaviours say what they are.
 
-450 members, not listed here; see the XML documentation.
+459 members, not listed here; see the XML documentation.
 
 ## NamedKey
 
@@ -2806,6 +2813,7 @@ An element of the interface tree. A node is created once and lives as long as it
 - `Rect BoundsInWindow { get; }`: The smallest upright rectangle holding the node as it is drawn, in logical pixels of its window's content, as of the last layout: through its own transform and its ancestors' (`.Translate`, `.Scale`, `.Rotate`, `.Transform`), as they are shown, part of the way through a transition. Where to show something beside it. Not tracked; a node in a popup's content is measured in the popup's own content, and a node in no window has its place in the tree it is in.
 - `Rect SettledBoundsInWindow { get; }`: The node's rectangle as in `Node.BoundsInWindow`, through the transforms its and its ancestors' transitions end at: where it settles. The same as `Node.BoundsInWindow` once nothing around it moves.
 - `TextLine FirstLine { get; }`: The node's first line of text as of its last layout, from its top edge; `TextLine.None` when it shows no text. A text reports its own first line; another node reports that of its first visible child that has one, where the child is placed, so a button or a stack around a text forwards the text's line. A scrolling container reports none.
+- `Theme EffectiveTheme { get; }`: The theme in effect at this node: the nearest `.Theme(...)` above it applied to the theme its tree inherits, which is its window's, or for an overlay shown from a node, that node's (`WindowHost.ShowOverlay`). What the node and its subtree paint with; a node outside a window has the light theme. Read it where code needs a token's value outside painting: `node.EffectiveTheme.Get(token)`.
 - `WindowHost? WindowHost { get; }`: The window the node is in while it is mounted, null otherwise: its clock (`WindowHost.Clock`), theme, focus and overlays, for a node of one's own.
 - `bool ClipsContent { get; set; }`: Whether descendants are confined to this node's bounds, for painting and for hit testing.
 - `bool IsEffectivelyEnabled { get; }`: Whether this node and all its ancestors are enabled.
@@ -2980,6 +2988,19 @@ The axis a wrapping container or a lazy list flows along.
 
 - `Horizontal = 0`: Along the horizontal axis, from the start edge.
 - `Vertical = 1`: Along the vertical axis, from the top.
+
+
+## PasswordMasking
+
+`enum PasswordMasking : byte`
+
+How a password box masks what is typed into it; see `TextEditorNode.PasswordMasking`.
+
+**Fields**
+
+- `All = 0`: Every character is masked at once: the default, as Windows and macOS password fields do.
+- `RevealLastTyped = 1`: A character typed is shown as it is for a moment (1.5 s, Android's) or until the next edit, then masked, as on a phone. Pasted text, text typed over a selection and an input method's text are masked at once.
+- `System = 2`: As the system's own password fields do (`SystemAppearance.ShowsTypedPasswordCharacters`): `PasswordMasking.RevealLastTyped` on iOS and on Android while "Show passwords" is on, `PasswordMasking.All` elsewhere.
 
 
 ## PathBuilder
@@ -4675,15 +4696,20 @@ None that is public or protected.
 **Properties**
 
 - `(int Anchor, int Caret) Selection { get; }`: The selection: where it started and where the caret is, in UTF-16 code units.
+- `PasswordMasking PasswordMasking { get; set; }`: How a password box masks what is typed: every character at once (`PasswordMasking.All`, the default), the last character typed shown for a moment, or as the system does. Does nothing to another field.
 - `ScrollBar? VerticalBar { get; }`: The text area's vertical scroll bar; none for a single-line field.
 - `TextInputPurpose InputPurpose { get; set; }`: The keyboard and input method hint. A single-line text field accepts text, numbers, phone numbers, email, URLs and search queries. This does not validate or filter the text. A password box and a text area keep their respective purposes.
+- `TextInputTransformation? InputTransformation { get; set; }`: What filters or rewrites the user's edits before they change the text (`Fuju.TextInputTransformation`); `null`, the default, for none.
+- `TextOutputTransformation? OutputTransformation { get; set; }`: What changes how a single-line field shows its text without changing it (`Fuju.TextOutputTransformation`); `null`, the default, for none.
 - `Validation ValidationStatus { get; set; }`: The box's validation, shown below it; `Validation.None` for none.
 - `bool IsComposing { get; }`: Whether an input method is composing text in the field: keys then belong to the input method.
 - `bool IsMultiline { get; }`: Whether the field takes several lines.
 - `bool IsPassword { get; }`: Whether the field masks its text.
+- `bool IsPasswordRevealed { get; set; }`: Whether a password box shows its whole text instead of masking it. The reveal button sets it while it is held; a design with a reveal toggle of its own sets and clears it. Setting it on another field does nothing.
 - `bool IsReadOnly { get; set; }`: Whether the text can be selected and copied but not changed.
 - `bool ShowsInnerButton { get; set; }`: Whether the field shows its built-in button: the clear button of a text field, the reveal button of a password box. On by default; a text area has none.
 - `bool WrapsLines { get; set; }`: Whether lines wrap at the field's width; only a multi-line field wraps. On by default for one.
+- `float PlaceholderOpacity { get; set; }`: How opaque the placeholder is, from 0 to 1 (the default): a design fades it in as a floating label makes room for it. Repaints only.
 - `int EndButtonCount { get; }`: The number of buttons added at the field's end with `.EndButton(...)`.
 - `int LengthLimit { get; set; }`: The most UTF-16 code units the text may hold; zero, the default, for no limit.
 - `protected override Rect FrameBounds { get; }`: (Inherited documentation.)
@@ -4705,8 +4731,12 @@ None that is public or protected.
 - `protected override void OnMount()`: (Inherited documentation.)
 - `protected override void OnUnmount()`: (Inherited documentation.)
 - `protected override void PaintContent(PaintContext context)`: (Inherited documentation.)
+- `void ClearCaretColor()`: Draws the caret in the text's colour again, the default.
+- `void InvalidateOutput()`: Runs the `TextEditorNode.OutputTransformation` again: for one whose result depends on state other than the text (a date pattern that follows the language), when that state changes.
 - `void Select(int anchor, int caret)`: Selects a range; the caret goes to `caret`.
 - `void SelectAll()`: Selects all the text.
+- `void SetCaretColor(Color color)`: Draws the caret in a colour of its own, instead of the text's.
+- `void SetCaretColor(ColorToken token)`: Draws the caret in a theme colour, resolved in the theme the field paints with.
 
 
 ## TextEffect
@@ -4850,6 +4880,33 @@ The built-in `Fuju.TextEffect`s, made from a motion and the distances you choose
 - `static TextEffect FadeAndRise(Motion motion, float distance, TimeSpan stagger = default, TextEffectUnit unit = TextEffectUnit.Cluster)`: Each cluster fades in from transparent and rises into place from `distance` below it over `motion`; each `unit` (a cluster, a word or a line) starts `stagger` after the one before it in reading order.
 
 
+## TextFieldEdit
+
+`sealed class TextFieldEdit`
+
+An edit the user is making to a text field, offered to its `Fuju.TextInputTransformation` before it is applied: the text before, the text the edit proposes and the selection after it. The transformation may change the proposed text and selection, or reject the edit.
+
+**Constructors**
+
+None that is public or protected.
+
+**Properties**
+
+- `bool IsRejected { get; }`: Whether `TextFieldEdit.Reject` was called: the field keeps its text and selection.
+- `int Anchor { get; }`: Where the selection after the edit starts (its fixed end).
+- `int Caret { get; }`: Where the caret is after the edit.
+- `string OriginalText { get; }`: The field's text before the edit.
+- `string Text { get; }`: The text the edit leaves, with every change made so far.
+
+**Methods**
+
+- `void Delete(int start, int end)`: Removes a range of `TextFieldEdit.Text`.
+- `void Insert(int index, string text)`: Inserts text at an index of `TextFieldEdit.Text`.
+- `void Reject()`: Rejects the edit: the field keeps the text and selection it had.
+- `void Replace(int start, int end, string text)`: Replaces a range of `TextFieldEdit.Text`, moving the selection with it.
+- `void Select(int anchor, int caret)`: Sets the selection after the edit; the indices are clamped to `TextFieldEdit.Text`.
+
+
 ## TextFieldPresenter
 
 `class TextFieldPresenter`
@@ -4881,6 +4938,22 @@ How the core's text fields look (`TextField`, `TextArea`, `PasswordBox`): the fr
 - `protected static Style Freeze(Style style)`: Freezes a style made once, so that it can be shared.
 - `virtual ColorToken ValidationIconColor(ValidationState state)`: The colour of a validation message's icon of a state.
 - `virtual ColorToken ValidationMessageColor(ValidationState state)`: The colour of a validation message of a state.
+
+
+## TextInputTransformation
+
+`abstract class TextInputTransformation`
+
+Filters or rewrites what the user types, pastes, deletes or accepts from an input method in a text field before it changes the field's value: digits only, upper case, a pattern. Set it with `TextModifiers.InputTransformation`.
+
+**Constructors**
+
+- `protected TextInputTransformation()`
+
+**Methods**
+
+- `abstract void Transform(TextFieldEdit edit)`: Changes or rejects an edit before it is applied.
+- `static TextInputTransformation Create(Action<TextFieldEdit> transform)`: A transformation that runs a function.
 
 
 ## TextLine
@@ -4922,6 +4995,10 @@ The modifiers of text nodes and text fields.
 
 **Methods**
 
+- `static TextEditorNode CaretColor(this TextEditorNode node, Color color)`: Draws a field's caret in a colour of its own instead of the text's.
+- `static TextEditorNode CaretColor(this TextEditorNode node, ColorToken color)`: Draws a field's caret in a theme colour (a design's primary colour), instead of the text's.
+- `static TextEditorNode CaretColor(this TextEditorNode node, Func<Color> color)`: Draws a field's caret in a colour of its own instead of the text's.
+- `static TextEditorNode CaretColor(this TextEditorNode node, Signal<Color> color)`: Draws a field's caret in a colour of its own instead of the text's.
 - `static TextEditorNode ClearButton(this TextEditorNode node, Func<bool> shown)`: Shows or hides a text field's clear button (WinUI's `DeleteButton`), which otherwise appears while the field has focus and text. Does nothing to a password box or a text area.
 - `static TextEditorNode ClearButton(this TextEditorNode node, Signal<bool> shown)`: Shows or hides a text field's clear button (WinUI's `DeleteButton`), which otherwise appears while the field has focus and text. Does nothing to a password box or a text area.
 - `static TextEditorNode ClearButton(this TextEditorNode node, bool shown)`: Shows or hides a text field's clear button (WinUI's `DeleteButton`), which otherwise appears while the field has focus and text. Does nothing to a password box or a text area.
@@ -4937,13 +5014,21 @@ The modifiers of text nodes and text fields.
 - `static TextEditorNode InputPurpose(this TextEditorNode node, Func<bool> when, TextInputPurpose purpose, TextInputPurpose otherwise)`: Hints which keyboard to show for a single-line text field. See `TextEditorNode.InputPurpose`.
 - `static TextEditorNode InputPurpose(this TextEditorNode node, Signal<TextInputPurpose> purpose)`: Hints which keyboard to show for a single-line text field. See `TextEditorNode.InputPurpose`.
 - `static TextEditorNode InputPurpose(this TextEditorNode node, TextInputPurpose purpose)`: Hints which keyboard to show for a single-line text field. See `TextEditorNode.InputPurpose`.
+- `static TextEditorNode InputTransformation(this TextEditorNode node, Action<TextFieldEdit> transform)`: Filters or rewrites the user's edits with a function; see `Fuju.TextInputTransformation`.
+- `static TextEditorNode InputTransformation(this TextEditorNode node, TextInputTransformation? transformation)`: Filters or rewrites the user's edits before they change the field's text: what is typed, pasted, deleted or accepted from an input method. See `Fuju.TextInputTransformation`.
 - `static TextEditorNode MaxLength(this TextEditorNode node, Func<int> length)`: Limits a field's text to this many UTF-16 code units; typing and pasting stop there, at whole characters.
 - `static TextEditorNode MaxLength(this TextEditorNode node, Signal<int> length)`: Limits a field's text to this many UTF-16 code units; typing and pasting stop there, at whole characters.
 - `static TextEditorNode MaxLength(this TextEditorNode node, int length)`: Limits a field's text to this many UTF-16 code units; typing and pasting stop there, at whole characters.
 - `static TextEditorNode OnTextChanged(this TextEditorNode node, Action<string> handler)`: Calls `handler` with the text after each change the user makes (not a change made by setting `TextEditorNode.Text`), replacing the one `TextField(text, onChanged)` was given.
+- `static TextEditorNode OutputTransformation(this TextEditorNode node, Action<TextOutputBuffer> transform)`: Changes how a single-line field shows its text with a function; see `Fuju.TextOutputTransformation`.
+- `static TextEditorNode OutputTransformation(this TextEditorNode node, TextOutputTransformation? transformation)`: Changes how a single-line field shows its text without changing the text: separators, grouping, a unit. See `Fuju.TextOutputTransformation`.
+- `static TextEditorNode PasswordMasking(this TextEditorNode node, PasswordMasking masking)`: Sets how a password box masks what is typed: every character at once (the default), the last character typed shown for a moment, or as the system does. See `Fuju.PasswordMasking`.
 - `static TextEditorNode Placeholder(this TextEditorNode node, Func<string> text)`: Sets the text a field shows while it is empty.
 - `static TextEditorNode Placeholder(this TextEditorNode node, Signal<string> text)`: Sets the text a field shows while it is empty.
 - `static TextEditorNode Placeholder(this TextEditorNode node, string text)`: Sets the text a field shows while it is empty.
+- `static TextEditorNode PlaceholderOpacity(this TextEditorNode node, Func<float> opacity)`: Sets how opaque a field's placeholder is, from 0 to 1 (the default); a tracked lambda fades it: `.PlaceholderOpacity(() => fade.Value)`. See `TextEditorNode.PlaceholderOpacity`.
+- `static TextEditorNode PlaceholderOpacity(this TextEditorNode node, Signal<float> opacity)`: Sets how opaque a field's placeholder is, from 0 to 1 (the default); a tracked lambda fades it: `.PlaceholderOpacity(() => fade.Value)`. See `TextEditorNode.PlaceholderOpacity`.
+- `static TextEditorNode PlaceholderOpacity(this TextEditorNode node, float opacity)`: Sets how opaque a field's placeholder is, from 0 to 1 (the default); a tracked lambda fades it: `.PlaceholderOpacity(() => fade.Value)`. See `TextEditorNode.PlaceholderOpacity`.
 - `static TextEditorNode ReadOnly(this TextEditorNode node, Func<bool> readOnly)`: Makes a field read-only: its text can be selected and copied but not changed.
 - `static TextEditorNode ReadOnly(this TextEditorNode node, Signal<bool> readOnly)`: Makes a field read-only: its text can be selected and copied but not changed.
 - `static TextEditorNode ReadOnly(this TextEditorNode node, bool readOnly)`: Makes a field read-only: its text can be selected and copied but not changed.
@@ -5029,6 +5114,42 @@ Text: one or more paragraphs, plain or with styled spans and links. Created with
 - `void ReplaceSpans(int index, int count, params scoped ReadOnlySpan<TextSpan> spans)`: Replaces `count` spans from `index` on with `spans`; the other ways of changing the spans are this one.
 - `void Reveal(int start, int end, TextEffect effect, TimeSpan delay = default)`: Reveals the text from `start` to `end` (indices into `TextNode.Content`) with an effect, which starts at the first frame after the call plus `delay`.
 - `void SetSpans(params scoped ReadOnlySpan<TextSpan> spans)`: Makes the node's content these spans. Spans that are already the node's (the same objects) stay, with their links' focus and hover; the others are added, and the node's spans not among them are removed. The node lays out only the text the change reaches, and a selection outside it stays. On a node made from plain text, the spans take the text's place.
+
+
+## TextOutputBuffer
+
+`sealed class TextOutputBuffer`
+
+The text a `Fuju.TextOutputTransformation` changes for display: the field's value, and the insertions and replacements to show in its place.
+
+**Constructors**
+
+None that is public or protected.
+
+**Properties**
+
+- `string Text { get; }`: The field's value.
+
+**Methods**
+
+- `void Insert(int index, string text)`: Shows text at an index of the value, inserted before the character there.
+- `void Replace(int start, int end, string text)`: Shows other text in place of a range of the value.
+
+
+## TextOutputTransformation
+
+`abstract class TextOutputTransformation`
+
+Changes how a single-line text field shows its value without changing the value: separators in a date or a phone number, grouping in a card number, a unit after an amount. Set it with `TextModifiers.OutputTransformation`.
+
+**Constructors**
+
+- `protected TextOutputTransformation()`
+
+**Methods**
+
+- `abstract void Transform(TextOutputBuffer buffer)`: Says what to show in place of the value.
+- `static TextOutputTransformation Create(Action<TextOutputBuffer> transform)`: A transformation that runs a function.
 
 
 ## TextSpan
@@ -5750,7 +5871,7 @@ None that is public or protected.
 - `void RemoveOverlay(Node root)`: Removes an overlay: unmounts its tree; focus inside it goes back to where it was before.
 - `void SetExtension<T>(WindowExtensionSlot<T> slot, T? value) where T : class`: Keeps `value` in `slot` for this window, or clears the slot for `null`.
 - `void SetOverlayPassive(Node root)`: Makes an overlay that is going away (playing its exit) passive: still painted, but no longer hit, modal or holding focus, which goes back to where it was before it was shown.
-- `void ShowOverlay(Node root, bool modal)`: Shows a tree over the window's content, as a dialog or a toast is: mounts it in the window, lays it out over the whole content in the next frame and paints it above everything shown before.
+- `void ShowOverlay(Node root, bool modal, Node? origin = null)`: Shows a tree over the window's content, as a dialog or a toast is: mounts it in the window, lays it out over the whole content in the next frame and paints it above everything shown before.
 - `void WakeAt(IAnimator animator, TimeSpan moment)`: Wakes `animator` at a moment of the window's clock: it goes back on the clock in the first frame at or after it.
 
 

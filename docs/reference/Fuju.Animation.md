@@ -56,6 +56,7 @@ A value driven by animations: the explicit counterpart of implicit transitions, 
 
 - `Task<bool> AnimateTo(T target, Motion motion, CancellationToken cancellationToken = default)`: Animates to a target along a duration and curve.
 - `Task<bool> AnimateTo(T target, Spring spring, CancellationToken cancellationToken = default)`: Animates to a target on a spring, keeping the current velocity.
+- `Task<bool> AnimateTo(T target, Spring spring, Vector4 initialVelocity, CancellationToken cancellationToken = default)`: Animates to a target on a spring that starts with `initialVelocity` instead of the current velocity: a gesture's velocity when the spring takes over from a drag or a fling. It runs even from the target itself while the velocity is not zero.
 - `Task<bool> Play(Keyframes<T> keyframes, CancellationToken cancellationToken = default)`: Plays keyframes from the current value; the target is the last keyframe's value.
 - `Task<bool> Repeat(Keyframes<T> keyframes, CancellationToken cancellationToken = default)`: Plays keyframes over and over until something stops, snaps, replaces or cancels it: the first cycle from the current value, every later one from the last keyframe's value, so a loop whose first keyframe is at 0 starts each cycle there. For motion with no end, such as an indeterminate progress indicator or a pulse.
 - `void SnapTo(T value)`: Stops any animation and sets the value.
@@ -261,5 +262,6 @@ One running animation of up to four floats: what `Animation.Animated` and a node
 - `void SnapTo(Vector4 value)`: Stops any animation and jumps to a value, which becomes the target too.
 - `void StartAt(TimeSpan now)`: Makes the animation start at a time rather than at the next frame: for animations started while a frame paints, which already shows the starting value.
 - `void StartSpring(Vector4 from, Vector4 to, Spring spring)`: Starts a spring from `from` to `to`, keeping the velocity of a spring still running.
+- `void StartSpring(Vector4 from, Vector4 to, Spring spring, Vector4 velocity)`: Starts a spring from `from` to `to` with `velocity` (units per second) in place of any velocity it has: a gesture's velocity when a spring takes over from a drag or a fling. It runs even when `from` is `to`, until the velocity dies down.
 - `void StartTween(Vector4 from, Vector4 to, Motion motion)`: Starts a tween from `from` (usually `Track.Value`) to `to`, at the next `Track.Advance`.
 - `void Stop()`: Stops where it is.

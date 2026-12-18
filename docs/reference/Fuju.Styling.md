@@ -124,6 +124,7 @@ A set of visual properties, each a value or a theme token, with optional state l
 - `Style Transition(StyleProperties properties, Motion motion)`: Animates changes of some properties over a duration and curve, including those caused by state changes.
 - `Style Transition(StyleProperties properties, MotionToken motion)`: Animates changes of some properties with a theme motion, such as `ThemeMotion.StateChange`.
 - `Style Transition(StyleProperties properties, Spring spring)`: Animates changes of some properties on a spring.
+- `Style Transition(StyleProperties properties, ThemeToken<Spring> spring)`: Animates changes of some properties on a spring each theme defines: a design's spring tokens, set per theme with `ThemeBuilder.Set`.
 - `Style Translate(float x, float y)`: Moves the node and its subtree, without layout: where it is drawn, hit and reported to accessibility. The offset is physical: a positive x moves right in right-to-left layout too.
 - `void Freeze()`: Freezes the style, as its first use by a node does: from then on it can be shared and not changed. A style built once in a static property is frozen there, so that a mistake shows at once.
 

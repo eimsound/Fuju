@@ -710,6 +710,7 @@ A platform without an operating system: windows are `Testing.TestWindow`s that a
 - `ScrollProfile WheelScrollProfile { get; set; }`: (Inherited documentation.)
 - `SystemAppearance Appearance { get; set; }`: The appearance reported to the core; setting it notifies the core, as a change of the system setting does.
 - `TestClipboard TestClipboard { get; }`: The in-memory clipboard.
+- `TimeSpan? AccessibilityTimeout { get; set; }`: The user's accessibility timeout, as Android reports one: `TestPlatform.RecommendedTimeout` gives it where it is longer than the application's time. None by default, as on a system without the setting.
 - `TouchOverscroll TouchOverscroll { get; set; }`: (Inherited documentation.)
 - `UiLocale Locale { get; set; }`: The user's preferred languages and formats. Changing them notifies all open windows.
 - `bool BehavesAsMacOS { get; set; }`: Whether the platform behaves as macOS: the application runs on after its last window closes, and has a Dock (`IPlatform.RunsWithoutWindows`, `IPlatform.HasDock`). `false` by default, as on Windows and Linux.
@@ -743,6 +744,7 @@ A platform without an operating system: windows are `Testing.TestWindow`s that a
 - `PermissionStatus GetPermission(string name)`: What the system has for a permission now.
 - `Task<bool> OpenUriAsync(Uri uri, IPlatformWindow? owner)`: (Inherited documentation.)
 - `TestScreen ScreenAt(Point point)`: The screen containing a point in screen units, else the nearest.
+- `TimeSpan RecommendedTimeout(TimeSpan original, TimeoutContent content)`: (Inherited documentation.)
 - `bool RequestReopenFromSystem()`: Asks for the application as the system does when none of its windows shows (a click on its Dock icon on macOS). Returns whether the application showed a window; `false` while the core does not observe these requests.
 - `bool RunOnePosted()`: Runs the oldest posted action, if any, as the event loop would. Returns whether one ran.
 - `bool WaitForPost(TimeSpan timeout)`: Blocks until something is posted or the timeout passes; returns whether anything is waiting.

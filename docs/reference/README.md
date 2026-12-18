@@ -15,8 +15,8 @@ It covers the assemblies an application uses directly: `Fuju` (the core), `Fuju.
 
 | Namespace | Assembly | Types |
 |---|---|---:|
-| [`Fuju`](Fuju.md) | Fuju, Fuju.Icons.Fluent | 235 |
-| [`Fuju.Accessibility`](Fuju.Accessibility.md) | Fuju | 18 |
+| [`Fuju`](Fuju.md) | Fuju, Fuju.Icons.Fluent | 240 |
+| [`Fuju.Accessibility`](Fuju.Accessibility.md) | Fuju | 19 |
 | [`Fuju.Animation`](Fuju.Animation.md) | Fuju | 11 |
 | [`Fuju.Editing`](Fuju.Editing.md) | Fuju | 6 |
 | [`Fuju.Fluent`](Fuju.Fluent.md) | Fuju.Fluent | 133 |

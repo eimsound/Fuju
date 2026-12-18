@@ -14,7 +14,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`ITextInputTarget`](#itextinputtarget) | Implemented by a node that takes typed text, such as a text field. While such a node has focus, the window enables the platform's text input, sends it committed text and input-method compositions, and tells the platform where its caret is. |
 | [`KeyChord`](#keychord) | A key combination that triggers a shortcut: modifiers and either a logical key (what the layout produces) or a physical key (where it is). |
 | [`KeyEventArgs`](#keyeventargs) | A key press or release on its way from the focused node up through its ancestors. Set `KeyEventArgs.Handled` to stop it. |
-| [`NestedScrollConnection`](#nestedscrollconnection) | Shares the movement of a finger or pen with a scrolling container. Attach with `InputModifiers.NestedScroll` to the scroller or an ancestor. |
+| [`NestedScrollConnection`](#nestedscrollconnection) | Shares the movement of a finger or pen, and what a wheel or a trackpad leaves, with a scrolling container. Attach with `InputModifiers.NestedScroll` to the scroller or an ancestor. |
 | [`NestedScrollSource`](#nestedscrollsource) | What is moving a nested scrolling container. |
 | [`PinchEventArgs`](#pincheventargs) | A pinch on its way to the node that takes it (`.OnPinch(...)`): two fingers on a touch screen, or a trackpad's pinch or rotation where the system reports one. The fingers spread or come together (`PinchEventArgs.Scale`), turn (`PinchEventArgs.Rotation`) and move (`PinchEventArgs.Centre`) at once; a handler uses what it needs. |
 | [`PinchPhase`](#pinchphase) | Where a pinch is. |
@@ -51,6 +51,10 @@ None that is public or protected.
 - `Node? Target { get; }`: The node the request concerns: the deepest node under the pointer, or the focused node.
 - `Point? Position { get; }`: Where the pointer was, in logical pixels relative to the window's content, for `ContextRequestSource.Pointer` and `ContextRequestSource.Hold`; for the keyboard there is no point, and a menu goes beside its node.
 - `bool Handled { get; set; }`: Set it to stop the request from reaching the ancestors.
+
+**Methods**
+
+- `void WhenReleased(Action released)`: For a long press (`ContextRequestSource.Hold`) this handler handles: calls `released` once when the finger or pen that held lifts, the system cancels it, or the window closes, so that what the long press showed (a tooltip) can stay while it is held and go after. The press itself has ended: lifting clicks nothing. For the other sources nothing is held and the action is not called.
 
 
 ## DragContent
@@ -255,7 +259,7 @@ None that is public or protected.
 
 `abstract class NestedScrollConnection`
 
-Shares the movement of a finger or pen with a scrolling container. Attach with `InputModifiers.NestedScroll` to the scroller or an ancestor.
+Shares the movement of a finger or pen, and what a wheel or a trackpad leaves, with a scrolling container. Attach with `InputModifiers.NestedScroll` to the scroller or an ancestor.
 
 **Constructors**
 
@@ -280,6 +284,7 @@ What is moving a nested scrolling container.
 
 - `Drag = 0`: A finger or pen is dragging the content.
 - `Fling = 1`: The content is coasting after the pointer lifted.
+- `Wheel = 2`: A mouse wheel or a trackpad moved the content: each delta, or each frame of a wheel notch's glide, once the content has moved. It is offered to `NestedScrollConnection.OnPostScroll` only, never to `NestedScrollConnection.OnPreScroll`, and is followed by no fling: a trackpad's momentum arrives as more deltas.
 
 
 ## PinchEventArgs
