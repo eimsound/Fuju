@@ -55,6 +55,45 @@ public abstract partial class Scroller
         return Flip(pan.Scroll(Flip(new Point(dx, dy)), NestedScrollSource.Drag));
     }
 
+    // A wheel's or a trackpad's delta has no pre-scroll pass and no fling: the container applies it as before, and what
+    // it moved and what it left are offered to the connections on it and its ancestors, up to the next container that
+    // scrolls along one of its axes (the event bubbles there, and that container offers its own). Returns what they left.
+    private Point OfferWheel(Point offered, Point available)
+    {
+        Point given = Flip(offered), left = Flip(available);
+        for (Node? node = this; node is not null; node = node.Parent)
+        {
+            if (node != this && node is Scroller outer && (outer.Axes & Axes) != 0)
+                break;
+            List<NestedScrollConnection>? links = node.InteractionState?.Input?.NestedScroll;
+            if (links is null)
+                continue;
+            for (int i = links.Count - 1; i >= 0 && i < links.Count; i--)
+            {
+                Point consumed = given.Offset(-left.X, -left.Y);
+                left = After(left, links[i].OnPostScroll(consumed, left, NestedScrollSource.Wheel));
+            }
+        }
+        return Flip(left);
+    }
+
+    /// <summary>Scrolls by a wheel's or a trackpad's delta at once and offers what the content left.</summary>
+    private void ApplyWheel(float dx, float dy)
+    {
+        StopAnimation();
+        if (dx == 0 && dy == 0)
+            return;
+        Point left = ScrollStep(dx, dy);
+        OfferWheel(new Point(dx, dy), left);
+    }
+
+    /// <summary>Offers a delta the container cannot move by at all; returns whether a connection used some of it.</summary>
+    private bool OfferWheelAtEdge(float dx, float dy)
+    {
+        var delta = new Point(dx, dy);
+        return (dx != 0 || dy != 0) && OfferWheel(delta, delta) != delta;
+    }
+
     internal void CancelPan()
     {
         if (!IsPanning)

@@ -57,14 +57,23 @@ logical pixels, positive to the right and down even in right-to-left layout. Ret
 
 - `OnPreScroll` runs from the outside in. A header can collapse before the list moves.
 - `OnPostScroll` runs from the inside out. A pull-to-refresh control can take the distance left at the top
-  of a list. Check for `NestedScrollSource.Drag` to ignore a fling. On a reversal, give back the pull in
+  of a list. Check for `NestedScrollSource.Drag` to ignore a fling and a wheel. On a reversal, give back the pull in
   `OnPreScroll` before letting the list move.
 - `OnPreFling` gets the release velocity in logical pixels per second, including zero for a slow release.
   `OnPostFling` gets any speed left at an edge or zero at rest. They follow the same order as the two scroll
-  passes. On interruption, `OnCancel` lets the control clear a pull without committing it.
+  passes. On interruption, `OnCancel` lets the control clear a pull without committing it. Both return at once: a
+  half-collapsed app bar settles in `OnPostFling` with the speed left at the list's edge, runs its own animation and
+  returns what it took.
 
-On the same node, the first connection attached is the outermost. The wheel, trackpad, keyboard, scroll bars
-and calls to `ScrollTo` or `ScrollBy` stay outside this gesture.
+On the same node, the first connection attached is the outermost.
+
+A mouse wheel and a trackpad reach the connections too, with `NestedScrollSource.Wheel`, in `OnPostScroll` only: the
+content moves first, and the connections on the container and its ancestors, up to the next container scrolling on the
+same axis, get what it moved and what it left, in the direction a finger would have moved it. A trackpad delta that
+passes the top of a list scrolls the list to the top and hands the rest to an app bar around it in the same event; a
+wheel notch's glide offers what it has left when it reaches the edge. At the edge itself the whole delta is offered,
+and an event a connection uses any of goes no further, as one the list moves by does; one they leave goes on to the
+container around. The keyboard, scroll bars and calls to `ScrollTo` or `ScrollBy` stay outside nested scrolling.
 
 ### Scroll bars
 

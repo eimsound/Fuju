@@ -8,10 +8,18 @@ public enum NestedScrollSource : byte
 
     /// <summary>The content is coasting after the pointer lifted.</summary>
     Fling,
+
+    /// <summary>
+    /// A mouse wheel or a trackpad moved the content: each delta, or each frame of a wheel notch's glide, once the
+    /// content has moved. It is offered to <see cref="NestedScrollConnection.OnPostScroll"/> only, never to
+    /// <see cref="NestedScrollConnection.OnPreScroll"/>, and is followed by no fling: a trackpad's momentum arrives as
+    /// more deltas.
+    /// </summary>
+    Wheel,
 }
 
 /// <summary>
-/// Shares the movement of a finger or pen with a scrolling container. Attach with
+/// Shares the movement of a finger or pen, and what a wheel or a trackpad leaves, with a scrolling container. Attach with
 /// <see cref="InputModifiers.NestedScroll{T}"/> to the scroller or an ancestor.
 /// </summary>
 /// <remarks>
@@ -31,7 +39,12 @@ public abstract class NestedScrollConnection
     /// </summary>
     /// <param name="consumed">What the content and connections below this one used after the pre-scroll pass.</param>
     /// <param name="available">What they left for this connection and its ancestors.</param>
-    /// <param name="source">Whether the pointer is still down.</param>
+    /// <param name="source">
+    /// Whether the pointer is still down, or the movement is a wheel's or a trackpad's. A wheel's delta reaches the
+    /// connections on its container and on the ancestors up to the next container that scrolls along the same axis.
+    /// Where the container is at its edge, the whole delta is offered; an event a connection uses any of is its own and
+    /// goes no further, as one the container moves by is.
+    /// </param>
     public virtual Point OnPostScroll(Point consumed, Point available, NestedScrollSource source) => default;
 
     /// <summary>On release, from the outside in, even when the velocity is zero. A pull can settle here.</summary>

@@ -333,4 +333,78 @@ public sealed class NestedScrollTests
         Assert.IsLessThan(0f, observer.Left.X);
         Assert.AreEqual(0f, observer.Left.Y);
     }
+
+    private sealed class Bar(float room) : NestedScrollConnection
+    {
+        internal float Room = room;
+        internal Point Consumed;
+        internal Point Offered;
+        internal int Wheels;
+
+        public override Point OnPostScroll(Point consumed, Point available, NestedScrollSource source)
+        {
+            if (source != NestedScrollSource.Wheel)
+                return default;
+            Wheels++;
+            Consumed = Consumed.Offset(consumed.X, consumed.Y);
+            Offered = Offered.Offset(available.X, available.Y);
+            float used = Math.Clamp(available.Y, 0, Room);
+            Room -= used;
+            return new Point(0, used);
+        }
+    }
+
+    [TestMethod]
+    public void AWheelsRemainderPassesOnAfterTheContentMovesAndIsUsedOnce()
+    {
+        var list = ScrollView(Stack().Height(380)).Height(180);
+        var bar = new Bar(25);
+        var header = Column(list).AlignItems(Align.Stretch).NestedScroll(bar);
+        var page = ScrollView(Column(header, Stack().Height(640)).AlignItems(Align.Stretch));
+        using var ui = UITest.Mount(() => page, new Size(320, 320));
+        page.ScrollTo(0, 50);
+        list.ScrollTo(0, 30);
+        ui.RunUntilIdle();
+
+        // A trackpad's delta passes the top of the list: the content takes 30 and the bar the 20 left, in the direction
+        // a finger would have moved them. The page around them moves not at all.
+        ui.Window.Scroll(new Point(80, 30), 0, -50);
+        ui.RunUntilIdle();
+        Assert.AreEqual(0f, list.ScrollOffset.Y);
+        Assert.AreEqual(new Point(0, 30), bar.Consumed);
+        Assert.AreEqual(new Point(0, 20), bar.Offered);
+        Assert.AreEqual(50f, page.ScrollOffset.Y, "what the bar used is not used again");
+
+        // At the edge the delta goes to the bar; an event it uses any of is its own, as one a container moves by is.
+        ui.Window.Scroll(new Point(80, 30), 0, -15);
+        ui.RunUntilIdle();
+        Assert.AreEqual(0f, bar.Room);
+        Assert.AreEqual(50f, page.ScrollOffset.Y);
+        ui.Window.Scroll(new Point(80, 30), 0, -15);
+        ui.RunUntilIdle();
+        Assert.AreEqual(35f, page.ScrollOffset.Y, "an event the bar does not use goes on to the page");
+
+        // A wheel notch glides; the distance it has left when it reaches the edge is offered once.
+        bar.Room = 1000;
+        bar.Offered = default;
+        list.ScrollTo(0, 30);
+        ui.RunUntilIdle();
+        ui.Window.Scroll(new Point(80, 30), 0, -100, precise: false);
+        ui.RunAnimations();
+        Assert.AreEqual(0f, list.ScrollOffset.Y);
+        Assert.AreEqual(70f, bar.Offered.Y, 0.01f);
+        Assert.AreEqual(35f, page.ScrollOffset.Y);
+
+        // A latched trackpad gesture keeps its container at the edge; the rest reaches the bar.
+        bar.Offered = default;
+        list.ScrollTo(0, 10);
+        ui.RunUntilIdle();
+        ui.Window.Scroll(new ScrollEvent(new Point(80, 30), 0, 0) { IsPrecise = true, Phase = ScrollPhase.Began });
+        ui.Window.Scroll(new ScrollEvent(new Point(80, 30), 0, -30) { IsPrecise = true, Phase = ScrollPhase.Changed });
+        ui.Window.Scroll(new ScrollEvent(new Point(80, 30), 0, -30) { IsPrecise = true, Phase = ScrollPhase.Changed });
+        ui.Window.Scroll(new ScrollEvent(new Point(80, 30), 0, 0) { IsPrecise = true, Phase = ScrollPhase.Ended });
+        ui.RunUntilIdle();
+        Assert.AreEqual(new Point(0, 50), bar.Offered);
+        Assert.AreEqual(35f, page.ScrollOffset.Y);
+    }
 }

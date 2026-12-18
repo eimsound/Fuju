@@ -404,8 +404,7 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
         AnimationClock? clock = Host is { IsShowing: true } host ? host.Clock : null;
         if (clock is null || clock.ReducesMotion)
         {
-            StopAnimation();
-            ScrollByCore(dx, dy);
+            ApplyWheel(dx, dy);
             return;
         }
 
@@ -450,9 +449,11 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
 
         bool running;
         Vector2 step;
+        bool wheelEnded = false;
         if (_wheel.Active)
         {
             running = _wheel.Advance(now, reduceMotion, out step);
+            wheelEnded = !running;
         }
         else if (_fling.Active)
         {
@@ -476,6 +477,8 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
             {
                 // A fling carries on past the edge it reaches, where the platform bounces or stretches.
                 Vector2 velocity = _fling.Active && OverscrollsOnTouch ? _fling.Velocity : Vector2.Zero;
+                // A wheel's glide offers the distance it has still to go, once.
+                Vector2 rest = _wheel.Active ? step + _wheel.Remaining : Vector2.Zero;
                 _track.Stop();
                 _wheel.Stop();
                 _fling.Stop();
@@ -485,10 +488,22 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
                 if (velocity.Y != 0 && (!Overflows(vertical: true) || CanScroll(vertical: true, velocity.Y > 0)))
                     velocity.Y = 0;
                 ReleasePull(velocity);
+                if (rest != Vector2.Zero)
+                    OfferWheel(new Point(rest.X, rest.Y), new Point(rest.X, rest.Y));
                 return _bouncing; // At the edge: nothing more to glide.
             }
 
-            ScrollByCore(step.X, step.Y);
+            if (_wheel.Active || wheelEnded)
+            {
+                // The step that reaches an edge offers what it could not move.
+                Point left = ScrollStep(step.X, step.Y);
+                if (left != default)
+                    OfferWheel(new Point(step.X, step.Y), left);
+            }
+            else
+            {
+                ScrollByCore(step.X, step.Y);
+            }
         }
 
         if (!running)
@@ -866,7 +881,7 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
             {
                 if (latched != this)
                     return; // Let it bubble to the latched container.
-                Apply(dx, dy);
+                ApplyWheel(dx, dy);
                 e.Handled = true;
                 if (e.Phase == ScrollPhase.Cancelled || (e.IsMomentum && e.Phase == ScrollPhase.Ended))
                 {
@@ -894,17 +909,26 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
             // Wheel notches glide; they add up with the distance still to go, so the edge test includes it.
             Vector4 remaining = Remaining;
             if (!CanMoveFrom(remaining, dx, dy))
+            {
+                // At the edge, with no glide still heading there, the connections around may use the notch.
+                if (remaining.X == 0 && remaining.Y == 0 && OfferWheelAtEdge(dx, dy))
+                    e.Handled = true;
                 return;
+            }
+
             AnimateWheel(dx, dy);
             e.Handled = true;
             return;
         }
 
-        if (!CanMove(dx, dy))
+        bool moves = CanMove(dx, dy);
+        // At the edge the connections around may use the delta; if they do, the event is theirs, and a gesture stays here.
+        if (!moves && !OfferWheelAtEdge(dx, dy))
             return;
         if (gesture && e.Phase != ScrollPhase.MayBegin && host is not null)
             host.LatchedScroller = this;
-        Apply(dx, dy);
+        if (moves)
+            ApplyWheel(dx, dy);
         e.Handled = true;
     }
 
