@@ -131,9 +131,10 @@ public static partial class Modifiers
     /// <param name="axis">
     /// The direction the drag moves things in, for one that shares the pointer with a scroll view (a flip view's items,
     /// a list item's swipe): the drag starts once the pointer has moved past the threshold (a finger, at least as far as
-    /// a scroll view needs to start panning) more along this axis than across it, and otherwise the press is no drag. A
-    /// finger's drag across the axis then pans the scroll view around the node, and one along it pans a scroll view
-    /// below the node that can move that way, as WinUI's rails do. <see langword="null"/>, the default, for a drag in any
+    /// a scroll view needs to start panning) more along this axis than across it. A finger's drag across the axis pans
+    /// the scroll view around the node, and one along it pans a scroll view below the node that can move that way, as
+    /// WinUI's rails do. A pointer that began across the axis and that nothing took still drags once it has gone 8
+    /// logical pixels along it; released before, it is a click. <see langword="null"/>, the default, for a drag in any
     /// direction that a finger takes from every scroll view around. With an axis and no threshold, a mouse or a pen still
     /// drags from the press (a slider's track), while a finger waits to see its direction, and one that lifts where it
     /// landed makes a drag that starts and ends there, as a click would.
@@ -146,8 +147,8 @@ public static partial class Modifiers
     /// </param>
     /// <param name="direction">
     /// With an axis, which way along it the drag starts (<see cref="DragDirection.Forward"/>: right or down); a pointer
-    /// that starts the other way is no drag, and a finger's then goes to the scroll views around, as one across the axis
-    /// does. A pull to refresh above a list takes only a pull down, and leaves a push up past the list's end to the scroll
+    /// that moves the other way starts no drag, and a finger's then goes to the scroll views around, as one across the
+    /// axis does. A pull to refresh above a list takes only a pull down, and leaves a push up past the list's end to the scroll
     /// views around. Once started, the drag follows the pointer either way.
     /// </param>
     public static T Draggable<T>(this T node, Action<DragEventArgs> onDrag, float threshold = 0, float systemMultiple = 0,

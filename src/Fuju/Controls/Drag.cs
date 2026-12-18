@@ -145,6 +145,7 @@ internal sealed class DragBehaviour(
     private bool _pressed;
     private bool _dragging;
     private bool _heldOnly;     // This finger drags only once held still.
+    private bool _strayed;      // The pointer moved as far as a drag needs without starting one: its release is no tap.
     private long _pressedTicks;
 
     /// <summary>Whether a drag is in progress.</summary>
@@ -198,12 +199,27 @@ internal sealed class DragBehaviour(
         };
         if (axis is null)
             return true;
-        return MathF.Abs(along) > MathF.Abs(across) && direction switch
-        {
-            DragDirection.Forward => along > 0,
-            DragDirection.Backward => along < 0,
-            _ => true,
-        };
+        return MathF.Abs(along) > MathF.Abs(across) && IsInDirection(along);
+    }
+
+    private bool IsInDirection(float along) => direction switch
+    {
+        DragDirection.Forward => along > 0,
+        DragDirection.Backward => along < 0,
+        _ => true,
+    };
+
+    /// <summary>
+    /// Whether a pointer that moved this far, and that nothing around took, drags: it goes along the axis, or it began
+    /// across and has since gone a finger's slop along it. Flutter's HorizontalDragGestureRecognizer and Compose's
+    /// horizontal drags count the movement along the axis alone, and never give up for movement across it.
+    /// </summary>
+    private bool Starts(Point moved)
+    {
+        if (IsAlongAxis(moved))
+            return true;
+        float along = axis == Orientation.Horizontal ? moved.X : moved.Y;
+        return MathF.Abs(along) >= MathF.Max(Threshold, TouchScroll.TouchSlop) && IsInDirection(along);
     }
 
     private long Now => node.Host?.InputNow ?? 0;
@@ -214,7 +230,7 @@ internal sealed class DragBehaviour(
 
     private void Press(Point position, Platform.PointerType pointerType)
     {
-        _dragging = false;
+        _dragging = _strayed = false;
         _pointerType = pointerType;
         DragPointers kind = KindOf(pointerType);
         _heldOnly = kind == DragPointers.Touch && (pointers & DragPointers.Touch) == 0 && (pointers & DragPointers.HeldTouch) != 0;
@@ -251,9 +267,9 @@ internal sealed class DragBehaviour(
                 return;
             }
 
-            if (!IsAlongAxis(new Point(dx, dy)))
+            if (!Starts(new Point(dx, dy)))
             {
-                _pressed = false; // Across the axis: this press is not a drag, and stays a click until it is released.
+                _strayed = true; // Not along the axis so far. A scroll view that takes a finger cancels the press itself.
                 return;
             }
 
@@ -267,7 +283,7 @@ internal sealed class DragBehaviour(
     bool IPointerTracker.PointerReleased(Point position)
     {
         bool dragged = _dragging;
-        if (!dragged && _pressed && TouchScroll.Pans(_pointerType) && Threshold <= 0 && axis is not null)
+        if (!dragged && _pressed && !_strayed && TouchScroll.Pans(_pointerType) && Threshold <= 0 && axis is not null)
         {
             // A finger that waited to see its direction and lifted where it landed: the drag a mouse would have made by
             // pressing there (a slider's value jumps to a tap), started and ended at once.

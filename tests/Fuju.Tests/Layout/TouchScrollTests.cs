@@ -413,6 +413,51 @@ public sealed class TouchScrollTests
     }
 
     [TestMethod]
+    public void AnAxisDragThatBeganAcrossAndThatNothingTookStartsOnceItGoesAlong()
+    {
+        List<string> log = [];
+        int clicks = 0;
+        StackLayout track = null!, knob = null!;
+        using var ui = Harness.Open(() => Column(
+                track = Stack().Width(200).Height(40)
+                    .Draggable(e => log.Add(e.Phase + " " + e.Position.X), axis: Orientation.Horizontal),
+                knob = Stack().Width(200).Height(40).Clickable(() => clicks++)
+                    .Draggable(e => log.Add(e.Phase + " " + e.Position.X), threshold: 1, axis: Orientation.Horizontal)),
+            width: 300, height: 200);
+
+        // A finger that first moves down, with no scroll view to take it, then along.
+        Point c = UITest.CenterOf(track);
+        TouchDown(ui.Window, c.X, c.Y);
+        TouchMove(ui.Window, c.X, c.Y + 30);
+        TouchMove(ui.Window, c.X + 20, c.Y + 30);
+        TouchMove(ui.Window, c.X + 50, c.Y + 30);
+        TouchUp(ui.Window, c.X + 50, c.Y + 30);
+        CollectionAssert.AreEqual(new[] { "Started 120", "Moved 150", "Ended 150" }, log);
+
+        // One that only goes down is no tap: a slider does not jump to it.
+        log.Clear();
+        TouchDown(ui.Window, c.X, c.Y);
+        TouchMove(ui.Window, c.X, c.Y + 30);
+        TouchUp(ui.Window, c.X, c.Y + 30);
+        Assert.IsEmpty(log);
+
+        // The mouse: a hand that shakes while it presses still clicks, and one that goes on along the axis drags.
+        Point k = UITest.CenterOf(knob);
+        ui.Window.Move(k);
+        ui.Window.Down(k);
+        ui.Window.Move(new Point(k.X + 1, k.Y + 2));
+        ui.Window.Up(new Point(k.X + 1, k.Y + 2));
+        Assert.IsEmpty(log);
+        Assert.AreEqual(1, clicks);
+        ui.Window.Down(k);
+        ui.Window.Move(new Point(k.X, k.Y + 2));
+        ui.Window.Move(new Point(k.X + 30, k.Y + 2));
+        ui.Window.Up(new Point(k.X + 30, k.Y + 2));
+        CollectionAssert.AreEqual(new[] { "Started 130", "Ended 130" }, log);
+        Assert.AreEqual(1, clicks);
+    }
+
+    [TestMethod]
     public void ADragForHeldFingersLeavesAFingerThatMovesAtOnceToTheScroller()
     {
         List<DragPhase> phases = [];
