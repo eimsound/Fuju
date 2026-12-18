@@ -160,8 +160,9 @@ public static class PagerControlStyles
 /// Accessibility: role <see cref="SemanticRole.Navigation"/>, a landmark: where a window has several, name each
 /// (<c>.AccessibleName("Results pages")</c>). Each navigation button uses its localized name from
 /// <see cref="ControlStrings"/>. The numbered buttons of <see cref="PagerControlDisplayMode.ButtonPanel"/> are a radio
-/// group, the current page's checked: one <c>Tab</c> stop, on the current page, and the arrow keys go to the previous
-/// or next page, as <c>Page Up</c> and <c>Page Down</c> do.
+/// group, the current page's checked: one <c>Tab</c> stop, on the current page. Left and right move focus among them
+/// without turning the page, which <c>Space</c> or <c>Enter</c> on one does, as in WinUI. <c>Page Up</c> and
+/// <c>Page Down</c> go to the previous or next page, <c>Home</c> and <c>End</c> to the first or last.
 /// </remarks>
 public sealed partial class PagerControlNode : Layout
 {
@@ -578,6 +579,17 @@ public sealed partial class PagerControlNode : Layout
             button.Focus();
     }
 
+    /// <summary>Focuses the next page button in a direction, past an ellipsis; at the end, focus stays.</summary>
+    private void FocusPageBeside(Node button, int step)
+    {
+        ReadOnlySpan<Node> pages = _buttonPanel.Children;
+        for (int i = pages.IndexOf(button) + step; (uint)i < (uint)pages.Length; i += step)
+        {
+            if (pages[i].Focus())
+                return;
+        }
+    }
+
     private sealed class PagerNumberSlot : Layout
     {
         public void SetContent(Node child)
@@ -651,7 +663,7 @@ public sealed partial class PagerControlNode : Layout
             // all the pages. (A selected state on a button makes AccessKit take it for a selectable item, and UI
             // Automation's adapter then drops its Invoke pattern.)
             .Selectable(() => SelectedPageIndex == pageIndex, () => GoToPage(pageIndex), enterSelects: true)
-            // One Tab stop, on the current page, as a radio group has; the arrow keys move between the pages (OnKey).
+            // One Tab stop, on the current page, as a radio group has; left and right move focus between the pages (OnKey).
             .TabStop(() => !_focusInPages.Value && SelectedPageIndex == pageIndex)
             .OnFocusChanged(focused => _focusInPages.Value = focused || IsFocusInPages())
             .Semantics(s => s.PositionInSet(oneBasedPage, NumberOfPages))
@@ -674,7 +686,8 @@ public sealed partial class PagerControlNode : Layout
         if (mods != 0)
             return;
 
-        // In the page buttons, the arrow keys move to the previous or next page and select it, as in a radio group.
+        // In the page buttons, left and right move focus alone: turning a page may load it, so only a press of one does.
+        // Source: WinUI, PagerControl::OnRootGridKeyDown (Left and Right call FocusManager.TryMoveFocus).
         if (e.Target is Node target && target != _buttonPanel && _buttonPanel.IsAncestorOrSelf(target))
         {
             bool rtl = IsRightToLeft;
@@ -682,15 +695,11 @@ public sealed partial class PagerControlNode : Layout
             {
                 NamedKey.ArrowRight => rtl ? -1 : 1,
                 NamedKey.ArrowLeft => rtl ? 1 : -1,
-                NamedKey.ArrowDown => 1,
-                NamedKey.ArrowUp => -1,
                 _ => 0,
             };
             if (step != 0)
             {
-                int page = Math.Clamp(SelectedPageIndex + step, 0, NumberOfPages - 1);
-                if (page != SelectedPageIndex)
-                    GoToPage(page);
+                FocusPageBeside(target, step);
                 e.Handled = true;
                 return;
             }

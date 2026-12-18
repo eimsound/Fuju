@@ -129,7 +129,7 @@ public sealed class PagerControlTests
     }
 
     [TestMethod]
-    public void ThePageButtonsAreOneTabStopOnTheCurrentPageWithArrowsBetweenPages()
+    public void ThePageButtonsAreOneTabStopWhoseArrowsMoveFocusWithoutTurningThePage()
     {
         var page = new Signal<int>(2);
         PagerControlNode pager = null!;
@@ -146,12 +146,20 @@ public sealed class PagerControlTests
         Assert.IsTrue(ContainsText(ui.Host.FocusedNode!, "3"));
 
         PressKey(ui, NamedKey.ArrowRight);
-        Assert.AreEqual(3, page.Value);
-        Assert.IsTrue(ContainsText(ui.Host.FocusedNode!, "4"), "focus follows the page the arrow selected");
+        PressKey(ui, NamedKey.ArrowRight);
+        Assert.IsTrue(ContainsText(ui.Host.FocusedNode!, "5"));
+        Assert.AreEqual(2, page.Value, "an arrow turns no page");
+        PressKey(ui, NamedKey.ArrowRight);
+        PressKey(ui, NamedKey.ArrowRight);
+        Assert.IsTrue(ContainsText(ui.Host.FocusedNode!, "12"), "past the ellipsis, and no further than the last");
+        PressKey(ui, NamedKey.Tab);
+        Assert.AreEqual(pager.NextButton, ui.Host.FocusedNode, "one Tab leaves the pages from any of them");
+
+        FindButtonWithText(pager.ButtonPanel, "3").Focus();
         PressKey(ui, NamedKey.ArrowLeft);
-        PressKey(ui, NamedKey.ArrowLeft);
+        PressKey(ui, NamedKey.Enter);
         Assert.AreEqual(1, page.Value);
-        Assert.IsTrue(ContainsText(ui.Host.FocusedNode!, "2"));
+        Assert.IsTrue(ContainsText(ui.Host.FocusedNode!, "2"), "focus stays on the page it turned to");
         PressKey(ui, NamedKey.PageDown);
         Assert.AreEqual(2, page.Value);
         Assert.IsTrue(ContainsText(ui.Host.FocusedNode!, "3"));

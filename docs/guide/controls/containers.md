@@ -345,7 +345,8 @@ public sealed partial class DrawerLayout : Component
 
 `PagerControl(numberOfPages, selectedPageIndex, selectPage)` displays first, previous, next and last navigation buttons
 around a page selector. `DisplayMode` defaults to `Auto` (`ComboBox` up to 10 pages, `NumberBox` above that) and also
-supports a sliding `ButtonPanel` of numbered buttons. Button visibilities can be set to `Visible`, `HiddenOnEdge` or
+supports a sliding `ButtonPanel` of numbered buttons, among which the left and right arrows move focus and `Space` or
+`Enter` goes to the page. `Page Up` and `Page Down` turn one page from anywhere in the control. Button visibilities can be set to `Visible`, `HiddenOnEdge` or
 `Hidden`.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Panels.cs#pager-control -->
