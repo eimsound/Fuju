@@ -307,6 +307,7 @@ internal sealed class OverlayLayers(WindowHost host) : WindowLayers
     {
         if (_origins == 0)
             return;
+        bool changed = false;
         for (int i = 0; i < _roots.Count; i++)
         {
             Node root = _roots[i];
@@ -318,8 +319,16 @@ internal sealed class OverlayLayers(WindowHost host) : WindowLayers
                 root.InvalidateLayoutFromOutside();
             }
 
+            // What the overlay inherits arrives from outside it, where no node of its own sees it change (in a page, the
+            // node whose theme changed compares what it passes down): every node of it paints again, nodes between styled
+            // ones too, and in a full frame, since a frame patched in place would enter the root with what it inherited before.
             root.InvalidatePaint();
+            root.MarkDescendantsPaintDirty();
+            changed = true;
         }
+
+        if (changed)
+            host.InvalidatePaint();
     }
 
     public override bool TryHitTest(Point point, out Node? hit)

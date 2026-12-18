@@ -71,6 +71,39 @@ public sealed class ThemeTests
     }
 
     [TestMethod]
+    public void AnOverlaysAnimatedSurfaceRepaintsInTheThemeItsOriginChangesTo()
+    {
+        AppTheme.ReducesMotion = true;
+        var theme = new Signal<Theme>(Theme.Dark);
+        StackLayout scope = null!, opener = null!;
+        using var ui = Harness.Open(() => Column(
+            Text("Page"),
+            scope = Stack(opener = Stack().Width(10).Height(10)).Theme(() => theme.Value)).Theme(Theme.Light));
+
+        // A dialog's surface that fades and grows in over a scrim, as Material's does.
+        var motion = new Signal<float>(1);
+        StackLayout fill = Stack().Width(10).Height(10).Background(FluentColors.ControlSolidFillColorDefault);
+        StackLayout surface = Stack(fill).Padding(4).Background(FluentColors.ControlSolidFillColorDefault).Foreground(ThemeColors.Foreground)
+            .Opacity(() => motion.Value).Scale(() => .96f + .04f * motion.Value).Translate(() => new Point(0, 0));
+        Node backdrop = Stack().Background(Color.Hex(0x000000)).Opacity(() => 0.3f * motion.Value);
+        ui.Host.ShowOverlay(Grid([Star], [Star], backdrop.Cell(0, 0).AlignSelf(Align.Stretch),
+            Stack(surface).Cell(0, 0).AlignSelf(Align.Center)), modal: true, origin: opener);
+        ui.Settle();
+        Assert.AreEqual(Dark(FluentColors.ControlSolidFillColorDefault), QuadAt(ui, surface).Background);
+
+        theme.Value = Theme.Light; // A signal behind the origin's .Theme(...).
+        ui.Settle();
+        Assert.AreEqual(ThemeVariant.Light, surface.EffectiveTheme.Variant);
+        Assert.AreEqual(Light(FluentColors.ControlSolidFillColorDefault), QuadAt(ui, surface).Background, "the surface");
+        Assert.AreEqual(Light(FluentColors.ControlSolidFillColorDefault), QuadAt(ui, fill).Background, "inside it");
+
+        scope.Theme(Theme.Dark); // A direct call.
+        ui.Settle();
+        Assert.AreEqual(Dark(FluentColors.ControlSolidFillColorDefault), QuadAt(ui, surface).Background);
+        Assert.AreEqual(Dark(FluentColors.ControlSolidFillColorDefault), QuadAt(ui, fill).Background);
+    }
+
+    [TestMethod]
     public void TheWindowFollowsTheSystemAppearanceAndItsChanges()
     {
         StackLayout box = null!;
