@@ -543,8 +543,8 @@ public interface IWindowEvents
     }
 
     /// <summary>
-    /// A trackpad pinched over the window, as the system recognised it. A platform whose system reports a trackpad's pinch
-    /// only as <c>Ctrl</c> with the wheel (Windows) sends that as a scroll instead.
+    /// A trackpad pinched over the window, as the system recognised it. Where the system reports a trackpad's
+    /// pinch only as <c>Ctrl</c> with the wheel, the platform sends that as a scroll instead.
     /// </summary>
     void OnPinch(in PinchEvent pinchEvent)
     {
