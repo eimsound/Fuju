@@ -149,6 +149,22 @@ public class MenuPresenter
         return UI.Stack(text).Padding(inset).AlignItems(Align.Stretch);
     }
 
+    /// <summary>
+    /// A group of entries: the items and headers between two separators, or between a separator and the menu's start or
+    /// end. The default returns the column as it is. A design whose groups are surfaces of their own (Material's
+    /// grouped menus, whose corners round by the group's place) wraps it, and may make <see cref="Separator"/> a gap.
+    /// </summary>
+    /// <remarks>
+    /// The core keeps what the entries do inside the wrapper: the arrows and type-ahead walk the items of every group as
+    /// one list, and a header still names its own entries. Runs with no entry (separators next to each other, or at an
+    /// end) are no group. Only Fuju's drawn menus have groups; a system's own menu shows separators.
+    /// </remarks>
+    /// <param name="entries">The group's column of entries, laid out as the menu's column lays them out.</param>
+    /// <param name="index">Which group, from 0 at the top.</param>
+    /// <param name="count">How many groups the menu has.</param>
+    /// <returns>The node placed in the menu's column.</returns>
+    public virtual Node Group(ColumnLayout entries, int index, int count) => entries;
+
     /// <summary>A separator between groups of entries.</summary>
     /// <returns>The separator, across the menu.</returns>
     public virtual Node Separator() =>

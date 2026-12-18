@@ -435,14 +435,34 @@ internal sealed partial class MenuLevel : ISlottedAnimator
             icons |= _entries[i].Icon is not null;
         }
 
+        // The groups are the runs of entries between separators; a run with no entry is none.
+        int groups = 0;
+        for (int i = 0; i < _entries.Length; i++)
+        {
+            if (!_entries[i].IsSeparator && (i == 0 || _entries[i - 1].IsSeparator))
+                groups++;
+        }
+
         MenuPresenter look = AppTheme.Design.Menus;
         var column = new ColumnLayout();
-        ColumnLayout section = column; // Where the next entries go: the menu's column, or the group of the header before them.
+        ColumnLayout? group = null; // The column of the group the next entries go in.
+        int groupIndex = 0;
+        ColumnLayout section = column; // Where the next entries go: the group's column, or the header's section in it.
         for (int i = 0; i < _entries.Length; i++)
         {
             MenuEntry entry = _entries[i];
+            if (!entry.IsSeparator && group is null)
+            {
+                group = new ColumnLayout();
+                group.AlignItems(Align.Stretch);
+                section = group;
+            }
+
             if (entry.IsSeparator)
             {
+                if (group is not null)
+                    column.Add(look.Group(group, groupIndex++, groups)); // Its entries are all in it.
+                group = null;
                 section = column;
                 Node line = look.Separator();
                 line.Interaction.Semantics = entry;
@@ -458,13 +478,13 @@ internal sealed partial class MenuLevel : ISlottedAnimator
                 // header's text is left out of the tree, so that it is read once, as the group's name. A header with no
                 // entry after it names nothing and starts no group.
                 Node header = look.Header(entry).AccessibilityHidden();
-                section = column;
+                section = group!;
                 if (i + 1 < _entries.Length && !_entries[i + 1].IsSeparator && !_entries[i + 1].IsHeader)
                 {
                     section = new ColumnLayout();
                     section.AlignItems(Align.Stretch);
                     section.Interaction.Semantics = entry;
-                    column.Add(section);
+                    group!.Add(section);
                 }
 
                 section.Add(header);
@@ -474,6 +494,8 @@ internal sealed partial class MenuLevel : ISlottedAnimator
             section.Add(Item(look, entry, checks, icons));
         }
 
+        if (group is not null)
+            column.Add(look.Group(group, groupIndex, groups));
         _column = column;
         column.AlignItems(Align.Stretch);
         ScrollViewNode scroll = UI.ScrollView(column);

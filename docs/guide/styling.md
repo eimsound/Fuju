@@ -612,7 +612,8 @@ placement, dismissal, editing, accessibility) and takes their look from the appl
   (`CornerRadius` and the focus visual), `ThemeTextStyles`, `ThemeMotion` and `ThemeElevation`. A design gives them
   its values, or makes them follow tokens of its own: `theme.Set(ThemeColors.HoverFill, MyColors.Hover)`.
 - **Presenters** for what differs in structure: `Popups` (a flyout's, a menu's and a tooltip's surface, the material
-  behind them, how they enter), `Menus` (a menu's items, separators, headers and surface, a menu bar's items), `TextFields`
+  behind them, how they enter), `Menus` (a menu's items, separators, headers, groups and surface, a menu bar's items; `Group(entries, index, count)` wraps
+the entries between two separators, told which group of how many, for menus whose groups are surfaces of their own), `TextFields`
   (a text field's frame, header, help text, validation message and inner buttons) and `LoadingIndicator`. Each is a
   class whose members a design overrides; what it leaves alone keeps the core's plain look.
 

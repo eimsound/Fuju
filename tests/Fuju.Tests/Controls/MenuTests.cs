@@ -39,6 +39,9 @@ public sealed class MenuTests
     private static IEnumerable<TextNode> Texts(Node node) =>
         node is TextNode text ? [text] : node.Children.ToArray().SelectMany(Texts);
 
+    private static Node? ById(Node node, string id) =>
+        node.TestIdentifier == id ? node : node.Children.ToArray().Select(c => ById(c, id)).FirstOrDefault(n => n is not null);
+
     private static MenuLevel LevelOf(WindowHost host) => (MenuLevel)host.Root!.InteractionState!.Semantics!;
 
     [TestMethod]
@@ -209,5 +212,72 @@ public sealed class MenuTests
         Assert.AreEqual(level.Items[0], menu.FocusedNode);
         ui.Window.Press(Key.FromNamed(NamedKey.ArrowUp));
         Assert.AreEqual(level.Items[1], menu.FocusedNode, "wrapping skips the header too");
+    }
+
+    private sealed class GroupedDesign : Design
+    {
+        public readonly GroupedMenus Grouped = new();
+
+        public override MenuPresenter Menus => Grouped;
+    }
+
+    private sealed class GroupedMenus : MenuPresenter
+    {
+        public readonly List<(int Index, int Count, int Entries)> Groups = [];
+
+        public override Node Group(ColumnLayout entries, int index, int count)
+        {
+            Groups.Add((index, count, entries.Children.ToArray().Length));
+            return Stack(entries).Padding(2).TestId("group" + index);
+        }
+    }
+
+    [TestMethod]
+    public void APresenterWrapsEachGroupBetweenSeparatorsKnowingWhichAndHowManyAndTheMenuStillWorksAsOne()
+    {
+        var design = new GroupedDesign();
+        Design previous = AppTheme.Design;
+        AppTheme.Design = design;
+        try
+        {
+            CheckGroups(design);
+        }
+        finally
+        {
+            AppTheme.Design = previous;
+        }
+    }
+
+    private static void CheckGroups(GroupedDesign design)
+    {
+        var m = new Model();
+        StackLayout button = null!;
+        using var ui = Harness.Open(() => Column(button = Button("Edit").MenuFlyout(
+        [
+            MenuFlyoutSeparator(),
+            MenuFlyoutItem("Cut", () => m.Invoked.Add("cut")),
+            MenuFlyoutItem("Copy", () => m.Invoked.Add("copy")),
+            MenuFlyoutSeparator(),
+            MenuFlyoutSeparator(),
+            MenuFlyoutHeader("Paste as"),
+            MenuFlyoutItem("Text", () => m.Invoked.Add("text")),
+            MenuFlyoutSeparator(),
+        ])), 400, 400);
+        ui.Window.Click(button);
+        ui.Pump();
+        WindowHost menu = Level(ui, 0);
+        MenuLevel level = LevelOf(menu);
+
+        // Empty runs between separators are no groups: two groups, counted before the first is made.
+        CollectionAssert.AreEqual(new[] { (0, 2, 2), (1, 2, 1) }, design.Grouped.Groups);
+        Assert.IsTrue(ById(menu.Root!, "group0")!.IsAncestorOrSelf(level.Items[0]));
+        Assert.IsTrue(ById(menu.Root!, "group1")!.IsAncestorOrSelf(level.Items[2]));
+
+        Assert.AreEqual(level.Items[0], menu.FocusedNode);
+        ui.Window.Press(Key.FromNamed(NamedKey.ArrowDown));
+        ui.Window.Press(Key.FromNamed(NamedKey.ArrowDown));
+        Assert.AreEqual(level.Items[2], menu.FocusedNode, "the arrows cross from one group to the next");
+        ui.Window.Press(Key.FromNamed(NamedKey.Enter));
+        CollectionAssert.AreEqual(new[] { "text" }, m.Invoked);
     }
 }
