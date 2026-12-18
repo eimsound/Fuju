@@ -4,7 +4,7 @@ using static Fuju.UI;
 
 namespace Fuju.Tests.Layout;
 
-/// <summary>Which axis a wheel's or a trackpad's event scrolls: the one its angle is nearer, for a scroller of one axis.</summary>
+/// <summary>Which of two nested scrollers of different axes a wheel's or a trackpad's event scrolls: that of the axis its angle is nearer.</summary>
 [TestClass]
 public sealed class ScrollGestureTests
 {
@@ -95,20 +95,34 @@ public sealed class ScrollGestureTests
     }
 
     [TestMethod]
-    public void AnEventAcrossALatchedScrollerMovesNothingAndStaysItsOwn()
+    public void AnEventAcrossALatchedScrollerStaysItsOwn()
     {
         var (ui, inner, outer) = Open(ScrollAxes.Horizontal, outerVertical: true);
         using (ui)
         {
             Send(ui, 2, 8, ScrollPhase.Began);
             Send(ui, 20, 4, ScrollPhase.Changed);
-            Assert.AreEqual((100f, 58f), (inner.ScrollOffset.X, outer.ScrollOffset.Y), "across the page that has the gesture");
-            Send(ui, 0, 5, ScrollPhase.Changed);
+            Assert.AreEqual((100f, 62f), (inner.ScrollOffset.X, outer.ScrollOffset.Y), "the page has nobody around it: it takes its own part");
+            Send(ui, 0, 1, ScrollPhase.Changed);
             Assert.AreEqual((100f, 63f), (inner.ScrollOffset.X, outer.ScrollOffset.Y));
 
             Send(ui, 8, 2, ScrollPhase.Began);
             Send(ui, 4, 20, ScrollPhase.Changed);
-            Assert.AreEqual((108f, 63f), (inner.ScrollOffset.X, outer.ScrollOffset.Y), "and across the inner one, when it has it");
+            Assert.AreEqual((108f, 63f), (inner.ScrollOffset.X, outer.ScrollOffset.Y), "across the inner one, when it has it, it is the page's axis and moves nothing");
+        }
+    }
+
+    [TestMethod]
+    public void AtItsEdgeAScrollerStillLeavesAGestureAlongItsAxisToTheOneAround()
+    {
+        var (ui, inner, outer) = Open(ScrollAxes.Horizontal, outerVertical: true);
+        using (ui)
+        {
+            inner.ScrollTo(inner.MaxScrollOffset.X, 0);
+            ui.Pump();
+            Send(ui, 10, 4, ScrollPhase.Began);
+            Send(ui, -3, 6, ScrollPhase.Changed);
+            Assert.AreEqual((inner.MaxScrollOffset.X, 60f), (inner.ScrollOffset.X, outer.ScrollOffset.Y));
         }
     }
 

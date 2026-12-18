@@ -226,10 +226,11 @@ finger's pull past an edge shows the content beyond it, where the platform shows
 - **Wheel and trackpad** events are taken only if the container can move in that direction, else they go to the outer
   container; a trackpad gesture and its momentum stay with the container that took it
   (`ScrollPolishTests.AGlideStopsAtTheEdgeAndTheNextNotchGoesToTheOuterContainer`,
-  `AGestureAndItsMomentumStayWithTheContainerThatTookIt`). A container of one axis reduces every event, with phases or
-  without, to the axis its angle is nearer (vertical from 45 degrees on, as Compose's `toSingleAxisDeltaFromAngle`),
-  after `Shift` has turned a wheel notch: an event nearer the other axis bubbles on, or moves nothing while the gesture
-  is the container's (`ScrollGestureTests`). A container of both axes keeps both components. Precise deltas apply at once; wheel notches glide to their
+  `AGestureAndItsMomentumStayWithTheContainerThatTookIt`). A container of one axis takes its own component
+  of an event (`ScrollDefaultTests`), except where a container around it scrolls along the other axis and overflows
+  there: an event, with phases or without, whose angle is nearer that axis (vertical from 45 degrees on, as Compose's
+  `toSingleAxisDeltaFromAngle`) then bubbles on whole, or moves nothing while the gesture is the inner container's
+  (`ScrollGestureTests`). Precise deltas apply at once; wheel notches glide to their
   target (`Scroller.SmoothScrollDuration`), and at an edge the glide stops and the next notch goes to the outer
   container. A vertical wheel delta with `Shift` scrolls horizontally (precise deltas are not converted); unshifted
   vertical wheel events pass through horizontal-only containers to enclosing vertical scrollers

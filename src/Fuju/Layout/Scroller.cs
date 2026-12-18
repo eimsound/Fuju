@@ -56,16 +56,15 @@ public enum ScrollAlignment : byte
 /// </para>
 /// <para>
 /// <b>Wheel and trackpad.</b> A scroll event over the container or its content scrolls it by the
-/// event's delta (horizontally mirrored in right-to-left layout). A container of one axis takes each event
-/// along the axis its angle is nearer, vertical at exactly 45 degrees: an event nearer its own axis moves it by
-/// that component alone, and one nearer the other axis is not its to take. A container of both axes takes both
-/// components. A vertical wheel delta with <c>Shift</c> scrolls horizontally.
+/// event's delta (horizontally mirrored in right-to-left layout). Deltas along an axis the container
+/// does not scroll are ignored, except that a vertical wheel delta with <c>Shift</c> scrolls horizontally.
+/// Inside a container that scrolls along the other axis and overflows there, an event whose angle is nearer that
+/// axis (vertical at exactly 45 degrees) is left to it whole, so that a page scrolls under a carousel.
 /// The container handles an event only if it
 /// can move in the event's direction, so at an edge the event goes on to the scrolling container
 /// around it. A trackpad gesture is <i>latched</i>: the container that moved on the gesture's first
 /// event receives all of it and its momentum, even at an edge, until the momentum ends or a new
-/// gesture starts, so an outer container never takes over in the middle of a flick; an event across its axis
-/// then moves nothing. Precise deltas
+/// gesture starts, so an outer container never takes over in the middle of a flick. Precise deltas
 /// (trackpads) apply immediately, the system providing momentum; wheel notches glide to their target
 /// (<see cref="SmoothScrollDuration"/>), successive notches adding to the distance still to go, and at an
 /// edge the glide stops and the next notch goes on to the container around. Keys scroll immediately.
@@ -906,17 +905,15 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
             dy = 0;
         }
 
-        if (_axes != ScrollAxes.Both)
-        {
-            // Source: Compose Foundation 1.12.0, Scrollable.kt, toSingleAxisDeltaFromAngle: an event belongs whole to the
-            // axis its angle is nearer, vertical from VerticalAxisThresholdAngle (45 degrees) on, and is nothing to a
-            // container of the other axis.
-            bool vertical = MathF.Abs(dy) >= MathF.Abs(dx);
-            if (!vertical || (_axes & ScrollAxes.Vertical) == 0)
-                dy = 0;
-            if (vertical || (_axes & ScrollAxes.Horizontal) == 0)
-                dx = 0;
-        }
+        // An event nearer the axis the container does not scroll is left whole to one around it that scrolls there; with
+        // none, the container takes its own part. Source: Compose Foundation 1.12.0, Scrollable.kt,
+        // toSingleAxisDeltaFromAngle, for the angle: vertical from VerticalAxisThresholdAngle (45 degrees) on.
+        bool vertical = MathF.Abs(dy) >= MathF.Abs(dx);
+        bool across = (_axes & (vertical ? ScrollAxes.Vertical : ScrollAxes.Horizontal)) == 0 && IsInsideOverflow(vertical);
+        if (across || (_axes & ScrollAxes.Horizontal) == 0)
+            dx = 0;
+        if (across || (_axes & ScrollAxes.Vertical) == 0)
+            dy = 0;
 
         if (IsRightToLeft)
             dx = -dx;
@@ -982,6 +979,18 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
         if (moves)
             ApplyWheel(dx, dy);
         e.Handled = true;
+    }
+
+    /// <summary>Whether a container around this one scrolls along an axis and its content overflows it there.</summary>
+    private bool IsInsideOverflow(bool vertical)
+    {
+        for (Node? node = Parent; node is not null; node = node.Parent)
+        {
+            if (node is Scroller outer && (outer._axes & (vertical ? ScrollAxes.Vertical : ScrollAxes.Horizontal)) != 0 && outer.Overflows(vertical))
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>Whether a wheel delta can move the container, counting what a glide in progress has still to move.</summary>
