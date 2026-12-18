@@ -62,7 +62,7 @@ Grapheme and word boundaries, as the core's text boxes step by them: where caret
 **Methods**
 
 - `static (int Start, int End) WordAt(ReadOnlySpan<char> text, int index)`: The word around an index in a paragraph's text, as `TextBoundaries.WordAt`.
-- `static (int Start, int End) WordAt(TextSource source, int index)`: The word around an index, for a double click: the run of one class it is in (a run of white space included), or the run before it at a paragraph's end; an empty range in an empty paragraph.
+- `static (int Start, int End) WordAt(TextSource source, int index)`: The word around an index, for a double click: the run of one class it is in (a run of white space included; a punctuation mark by itself), or the run before it at a paragraph's end; an empty range in an empty paragraph.
 - `static bool IsGraphemeBoundary(ReadOnlySpan<char> text, int index)`: Whether a grapheme boundary falls at an index of a paragraph's text (its start and end are boundaries).
 - `static int NextGrapheme(ReadOnlySpan<char> text, int index)`: The next grapheme boundary after an index in a paragraph's text, or its length.
 - `static int NextGrapheme(TextSource source, int index)`: The next grapheme boundary after an index; a paragraph separator (CR LF included) is one step.

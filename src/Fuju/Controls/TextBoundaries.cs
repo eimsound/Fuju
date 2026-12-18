@@ -18,8 +18,9 @@ namespace Fuju.Editing;
 /// <para>
 /// <b>Words</b> are runs of grapheme clusters of one class, a cluster taking the class of the code point it starts with:
 /// letters, digits, marks and connector punctuation (so <c>snake_case</c> is one word); Han ideographs; kana; Hangul;
-/// white space; and any other cluster on its own, in both directions (punctuation and symbols; an emoji with its
-/// modifiers, a flag or a ZWJ sequence whole). Every index the word functions return is a grapheme boundary, so no word
+/// white space; punctuation marks, with currency and mathematical signs; and any other cluster on its own (a pictograph,
+/// an emoji with its modifiers, a flag or a ZWJ sequence whole). A double click selects one punctuation mark of a run
+/// (<see cref="WordAt(TextSource, int)"/>), as the Mac's does. Every index the word functions return is a grapheme boundary, so no word
 /// movement, deletion or selection splits a cluster. This follows the word boundaries the desktop systems' text fields
 /// use closely for alphabetic text and for CJK without a dictionary (a run of ideographs is one word); Thai, Lao, Khmer
 /// and Myanmar runs are one word, as there is no dictionary.
@@ -43,6 +44,7 @@ public static class TextBoundaries
         Ideograph,
         Kana,
         Hangul,
+        Punctuation, // One word for movement and deletion; each mark its own for a double click.
         Other,
         Separator,
     }
@@ -86,8 +88,8 @@ public static class TextBoundaries
         PreviousWordStart(source, UnicodeTextBreaker.Instance, Clamp(source, index));
 
     /// <summary>
-    /// The word around an index, for a double click: the run of one class it is in (a run of white space included), or
-    /// the run before it at a paragraph's end; an empty range in an empty paragraph.
+    /// The word around an index, for a double click: the run of one class it is in (a run of white space included; a
+    /// punctuation mark by itself), or the run before it at a paragraph's end; an empty range in an empty paragraph.
     /// </summary>
     /// <param name="source">The text.</param>
     /// <param name="index">A whole-text index.</param>
@@ -289,7 +291,7 @@ public static class TextBoundaries
         return c != WordClass.Space && (c != before || c == WordClass.Other);
     }
 
-    /// <summary>The word around an index, for double-click selection: a run of one class (white space included).</summary>
+    /// <summary>The word around an index, for double-click selection: a run of one class (white space included), or one punctuation mark.</summary>
     internal static (int Start, int End) WordAt(TextSource source, TextBreaker breaker, int index)
     {
         int total = source.TotalLength;
@@ -308,6 +310,8 @@ public static class TextBoundaries
             }
         }
 
+        if (c == WordClass.Punctuation)
+            c = WordClass.Other;
         return (RunStart(source, breaker, at, c), SkipClass(source, breaker, at, c));
     }
 
@@ -361,7 +365,8 @@ public static class TextBoundaries
     /// The word class of the character at <paramref name="local"/> in a paragraph's text, as a byte: characters of one
     /// class next to each other are one word (<see cref="WordAt(TextSource, int)"/>), except <see cref="OtherClass"/>, which is one word each.
     /// </summary>
-    internal static byte WordClassAt(ReadOnlySpan<char> text, int local) => (byte)ClassOf(text, local);
+    internal static byte WordClassAt(ReadOnlySpan<char> text, int local) =>
+        ClassOf(text, local) is var c && c == WordClass.Punctuation ? OtherClass : (byte)c;
 
     private static WordClass ClassAt(TextSource source, int index)
     {
@@ -387,7 +392,7 @@ public static class TextBoundaries
                 return WordClass.Space;
             if ((uint)((cp | 0x20) - 'a') <= 'z' - 'a' || (uint)(cp - '0') <= 9 || cp == '_')
                 return WordClass.Letter;
-            return WordClass.Other;
+            return WordClass.Punctuation;
         }
 
         if (cp is >= 0x3040 and <= 0x30FF or >= 0x31F0 and <= 0x31FF or >= 0xFF66 and <= 0xFF9F)
@@ -405,6 +410,10 @@ public static class TextBoundaries
                 UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark or UnicodeCategory.DecimalDigitNumber or
                 UnicodeCategory.LetterNumber or UnicodeCategory.OtherNumber or UnicodeCategory.ConnectorPunctuation or UnicodeCategory.Format:
                 return WordClass.Letter;
+            case UnicodeCategory.DashPunctuation or UnicodeCategory.OpenPunctuation or UnicodeCategory.ClosePunctuation or
+                UnicodeCategory.InitialQuotePunctuation or UnicodeCategory.FinalQuotePunctuation or UnicodeCategory.OtherPunctuation or
+                UnicodeCategory.CurrencySymbol or UnicodeCategory.MathSymbol:
+                return WordClass.Punctuation;
             default:
                 return WordClass.Other;
         }

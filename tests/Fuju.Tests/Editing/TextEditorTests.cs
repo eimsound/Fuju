@@ -163,7 +163,7 @@ public sealed class TextEditorTests
         [
             "\U0001F44D b", family + " b", "\U0001F1EF\U0001F1F5\U0001F1EB\U0001F1F7 b", "\U0001F44D\U0001F3FD b",
             "\u2764\uFE0F b", "#\uFE0F\u20E3 b", "\U0001D400\U0001D401 c", "\U00020000\U00020001 a", "e\u0301x y",
-            "!\u0301 a", " \u0301a", "a" + family + "b", "\u8FBB\U000E0100 a",
+            "!\u0301 a", "a!!! b", "(\u201Ca\u201D)\U0001F44D!", " \u0301a", "a" + family + "b", "\u8FBB\U000E0100 a",
         ];
         foreach (string text in texts)
         {
@@ -195,6 +195,18 @@ public sealed class TextEditorTests
                         TextBoundaries.IsWordStart(source, editor.Breaker, i), $"a word start at {i} of \"{text}\"");
             }
         }
+
+        // Punctuation next to itself is one step and one deletion, and a double click still takes one mark.
+        TextEditor marks = Editor("hello!!! foo");
+        marks.Select(0, 0);
+        Run(marks, TextCommand.MoveWordRight);
+        Assert.AreEqual(5, marks.Caret);
+        Run(marks, TextCommand.MoveWordRight);
+        Assert.AreEqual(9, marks.Caret);
+        Assert.AreEqual((6, 7), marks.WordAt(6));
+        marks.Select(8, 8);
+        Run(marks, TextCommand.DeleteWordBackward);
+        Assert.AreEqual("hello foo", marks.Text);
 
         // A symbol or an emoji is a word of its own; the word after it starts past the space.
         TextEditor thumbs = Editor("\U0001F44D b");
