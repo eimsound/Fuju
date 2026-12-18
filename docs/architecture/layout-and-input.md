@@ -249,7 +249,9 @@ finger's pull past an edge shows the content beyond it, where the platform shows
   (`DragDirection`: a pull to refresh takes a pull down and leaves a push up to the scrollers around); one that lifts
   only held fingers (a drag source, `DragPointers.HeldTouch`) takes a finger held still for the long-press time first.
   A scroller takes it if it moves along the drag's main axis; past all of them, the nearest scroller pulled past an
-  edge, else the nearest that moves at all. A tracker around the press's own that takes the drag takes the press
+  edge, else the nearest that moves at all. The scroller that took the drag keeps it and its fling to the end
+  (`ScrollDefaultTests`); only one that chains its pan (`Scroller.ChainsPan`), or that has a `NestedScrollConnection` on
+  it or above it, shares it with the scrollers around (`Scroller.Nested.cs`, `NestedScrollTests`). A tracker around the press's own that takes the drag takes the press
   from it (`WindowHost.HandPressTo`): a pull to refresh around a list whose item swipes across still pulls. The
   finger's speed, for a fling, a drag's `DragEventArgs.Velocity` and a scroll gesture's `ScrollEventArgs.Velocity`
   (from its deltas, counted from its `Began`), is measured alike (`PointerVelocity`: over the last 150 ms, at most

@@ -131,7 +131,8 @@ internal sealed class TouchScroll : TouchScrollRouting
     /// <summary>
     /// Who takes a finger's drag by this much (in content terms), asked from the node it pressed outwards: a tracker that
     /// claims it (one that claims every touch drag, or a drag along its own axis and direction), or the nearest scroller
-    /// on the drag's axis that can move itself or pass movement to a connection or another viewport. Failing both,
+    /// on the drag's axis that can move itself or pass movement to a connection or, where it shares its pan with one
+    /// (<see cref="Scroller.SharesPanWith"/>), to another viewport. Failing both,
     /// the nearest scroller pulled past an edge along the drag, else the nearest that moves at all. A tracker that is not the press's own takes the press from it (<see cref="WindowHost.HandPressTo"/>).
     /// </summary>
     private static (Scroller? Scroller, Node? Owner, IPointerTracker? Tracker) FindTaker(Node? target, PointerType pointer, float totalDx, float totalDy)
@@ -153,8 +154,8 @@ internal sealed class TouchScroll : TouchScrollRouting
             if (node is Scroller scroller && node.IsEffectivelyVisible && node.IsEffectivelyEnabled)
             {
                 if (scroller.CanScrollTouch(totalDx, totalDy, requirePrimaryAxis: true))
-                    return (atEdge ?? scroller, null, null);
-                if (atEdge is null && (scroller.Axes & axis) != 0)
+                    return (atEdge is not null && atEdge.SharesPanWith(scroller) ? atEdge : scroller, null, null);
+                if ((scroller.Axes & axis) != 0 && (atEdge is null || !atEdge.SharesPanWith(scroller)))
                 {
                     atEdge = scroller;
                     if (node.InteractionState?.Input?.NestedScroll is not null)
@@ -182,6 +183,7 @@ internal sealed class TouchScroll : TouchScrollRouting
         private Node? _target;
         private Scroller? _scroller;
         private bool _dragging;
+        private bool _shared; // The pan is shared (Scroller.IsPanShared): what it is shared with is told when it is cut short.
         private PointerType _pointerType;
 
         public bool Active { get; private set; }
@@ -246,15 +248,23 @@ internal sealed class TouchScroll : TouchScrollRouting
                 ContextRouting.Installed?.CancelHold(host);
             }
 
-            if (_scroller is not { IsMounted: true, IsEffectivelyEnabled: true, IsEffectivelyVisible: true } ||
-                (!first && !_scroller.IsPanning))
+            if (!_shared && _scroller is not { IsMounted: true })
+            {
+                Reset();
+                return false;
+            }
+
+            if (_shared && _scroller is not { IsMounted: true, IsEffectivelyEnabled: true, IsEffectivelyVisible: true, IsPanning: true })
                 return Cancel(host);
 
             _velocity.Add(nowTicks, position);
             float dx = _last.X - position.X;
             float dy = _last.Y - position.Y;
             _last = position;
-            _scroller.Pan(dx, dy, first);
+            Scroller panned = _scroller!;
+            panned.Pan(dx, dy, first);
+            if (first && _scroller == panned)
+                _shared = panned.IsPanShared;
             return true;
         }
 
@@ -267,12 +277,13 @@ internal sealed class TouchScroll : TouchScrollRouting
             }
 
             Scroller? scroller = _scroller;
+            bool shared = _shared;
             long nowTicks = host.InputNow;
             _velocity.Add(nowTicks, position);
             Point velocity = _velocity.Velocity(nowTicks);
             Reset();
             host.EndHover();
-            if (scroller is { IsPanning: true, IsMounted: true, IsEffectivelyEnabled: true, IsEffectivelyVisible: true })
+            if (scroller is { IsMounted: true } && (!shared || scroller is { IsPanning: true, IsEffectivelyEnabled: true, IsEffectivelyVisible: true }))
                 scroller.EndPan(velocity);
             else
                 scroller?.CancelPan();
@@ -296,6 +307,7 @@ internal sealed class TouchScroll : TouchScrollRouting
             Active = false;
             PointerId = 0;
             _dragging = false;
+            _shared = false;
             _target = null;
             _scroller = null;
             _velocity.Clear();

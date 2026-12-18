@@ -2674,7 +2674,7 @@ Marks the fixed-value form of a modifier. The source generator adds the two othe
 
 Accessibility modifiers: what a node is to assistive technologies (screen readers, voice control, switch access). The built-in controls need none of them: their behaviours say what they are.
 
-459 members, not listed here; see the XML documentation.
+462 members, not listed here; see the XML documentation.
 
 ## NamedKey
 
@@ -3795,6 +3795,7 @@ The base of scrolling containers: `Fuju.ScrollViewNode`, the lazy list (`Fuju.Li
 - `ScrollBar? VerticalBar { get; }`: The vertical scroll bar, or `null` if the container does not scroll vertically.
 - `Size ContentSize { get; }`: The size of the content, as of the last layout. Tracked. For a lazy list it is an estimate that improves as items are measured.
 - `Size ViewportSize { get; }`: The size of the area the content is seen through, as of the last layout. Tracked.
+- `bool ChainsPan { get; set; }`: Whether a finger's or pen's pan that this container has taken goes on, past the container's edge, in the next one around it that scrolls along one of its axes, and a fling with it. Off by default: the container keeps the pan and its fling to their end, and at its edge bounces, stretches or stops, as the system has it. Set with `.ChainPan()`.
 - `bool IsScrollAnimating { get; }`: Whether an animated scroll is in progress.
 - `bool ShowsScrollBars { get; set; }`: Whether scroll bars are shown while the content overflows. On by default.
 - `protected bool IsOverscrolled { get; }`: Whether a pull past an edge shows now: the content is to be painted moved or stretched (`Scroller.PushOverscroll`) and hit where that puts it (`Scroller.FromOverscroll`).

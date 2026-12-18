@@ -346,6 +346,18 @@ public static partial class Modifiers
         return node;
     }
 
+    /// <summary>
+    /// Lets a finger's or pen's pan, and its fling, go on in the scrolling container around this one when it reaches
+    /// this one's edge, in the same move. Off by default. See <see cref="Scroller.ChainsPan"/>.
+    /// </summary>
+    [Modifier]
+    public static T ChainPan<T>(this T node, bool chain = true)
+        where T : Scroller
+    {
+        node.ChainsPan = chain;
+        return node;
+    }
+
     // ---- Lazy list ----
 
     /// <summary>Sets the space between a list's items.</summary>

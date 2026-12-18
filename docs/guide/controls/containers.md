@@ -53,11 +53,16 @@ its first movement scrolled until its momentum ends.
 
 ### Nested touch scrolling
 
-A finger or pen pans the innermost scrolling container on the drag's axis. If a list has 20 pixels left to
-scroll and the finger moves 50, the surrounding page can scroll the other 30 in the same move. Reversing
-direction gives the list first use of the movement again. A fling can cross the same boundary.
+A finger or pen pans the innermost scrolling container that can move along the drag's axis. Which one is settled as the
+drag starts, and that container keeps the drag and its fling to the end: at its edge it bounces, stretches or stops, as
+the system has it, and the page around it keeps still. A drag that starts at a list's edge is the page's.
 
-To share that gesture with another control, derive from `Fuju.Input.NestedScrollConnection` and attach it with
+`.ChainPan()` on a container passes the rest on to the one around it instead. If a list has 20 pixels left to
+scroll and the finger moves 50, the surrounding page scrolls the other 30 in the same move. Reversing
+direction gives the list first use of the movement again. A fling crosses the same boundary. The page passes it on
+further only with `.ChainPan()` of its own.
+
+To share the gesture with another control, derive from `Fuju.Input.NestedScrollConnection` and attach it with
 `.NestedScroll(connection)` to the scroller or a node around it. Return the part you used on each axis, in
 logical pixels, positive to the right and down even in right-to-left layout. Return `default` to observe.
 
@@ -71,7 +76,8 @@ logical pixels, positive to the right and down even in right-to-left layout. Ret
   half-collapsed app bar settles in `OnPostFling` with the speed left at the list's edge, runs its own animation and
   returns what it took.
 
-On the same node, the first connection attached is the outermost.
+On the same node, the first connection attached is the outermost. A connection also chains the containers below and
+around it that scroll along the pan's axis, without `.ChainPan()`: the part it is offered is what none of them could use.
 
 A mouse wheel and a trackpad reach the connections too, with `NestedScrollSource.Wheel`, in `OnPostScroll` only: the
 content moves first, and the connections on the container and its ancestors, up to the next container scrolling on the

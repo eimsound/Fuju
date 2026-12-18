@@ -5,7 +5,9 @@ using static Fuju.UI;
 namespace Fuju.Tests.Layout;
 
 /// <summary>
-/// What a slanting movement does to a scroller that has nobody around it to take the other part: it keeps its own.
+/// What scrolling does for an application that asks for nothing: a slanting movement over one scroller, and a finger
+/// that drags a scroller past its edge inside another. Nested scroll connections and a chained pan change it only where
+/// they are attached.
 /// </summary>
 [TestClass]
 public sealed class ScrollDefaultTests
@@ -62,5 +64,60 @@ public sealed class ScrollDefaultTests
         using var ui = UITest.Mount(() => ScrollView(Column(fits, Stack().Height(900)).AlignItems(Align.Stretch)), new Size(300, 300));
         Slant(ui, 10, 6, phased: true);
         Assert.AreEqual(48f, list.ScrollOffset.Y);
+    }
+
+    private static (Scroller List, ScrollViewNode Page) Nest(bool lazy)
+    {
+        Scroller list = lazy
+            ? List(() => s_rows, static i => i, static _ => Stack().Height(50)).Height(200)
+            : ScrollView(Stack().Height(1500)).Height(200);
+        return (list, ScrollView(Column(list, Stack().Height(900)).AlignItems(Align.Stretch)));
+    }
+
+    [TestMethod]
+    [DataRow(TouchOverscroll.None, false)]
+    [DataRow(TouchOverscroll.Bounce, false)]
+    [DataRow(TouchOverscroll.Stretch, false)]
+    [DataRow(TouchOverscroll.None, true)]
+    [DataRow(TouchOverscroll.Bounce, true)]
+    public void TheScrollerAFingerDragsKeepsTheDragAndItsFlingAtItsEdge(TouchOverscroll overscroll, bool lazy)
+    {
+        var (list, page) = Nest(lazy);
+        using var ui = UITest.Mount(() => page, new Size(300, 320));
+        ui.Platform.TouchOverscroll = overscroll;
+        list.ScrollTo(0, 30);
+        page.ScrollTo(0, 100);
+        ui.RunUntilIdle();
+
+        ui.Window.TouchDown(new Point(60, 20));
+        for (int y = 30; y <= 90; y += 10)
+        {
+            ui.AdvanceTime(TimeSpan.FromMilliseconds(16));
+            ui.Window.TouchMove(new Point(60, y));
+            ui.RunUntilIdle();
+        }
+
+        Assert.AreEqual((0f, 100f), (list.ScrollOffset.Y, page.ScrollOffset.Y), "the page keeps still at the list's edge");
+        Assert.AreEqual(overscroll != TouchOverscroll.None, list.Overscroll.Y < 0, "the list shows the pull where the platform does");
+        Assert.AreEqual(0f, page.Overscroll.Y);
+        ui.Window.TouchUp(new Point(60, 90));
+        ui.RunAnimations();
+        Assert.AreEqual((0f, 100f), (list.ScrollOffset.Y, page.ScrollOffset.Y), "and its fling stays in it");
+        Assert.AreEqual(0f, list.Overscroll.Y, "sprung back");
+    }
+
+    [TestMethod]
+    public void ADragThatStartsAtAScrollersEdgeIsTheOneAroundItsToItsEnd()
+    {
+        var (list, page) = Nest(lazy: false);
+        using var ui = UITest.Mount(() => page, new Size(300, 320));
+        page.ScrollTo(0, 100);
+        ui.RunUntilIdle();
+        ui.Window.TouchDown(new Point(60, 20));
+        ui.Window.TouchMove(new Point(60, 50));
+        Assert.AreEqual((0f, 70f), (list.ScrollOffset.Y, page.ScrollOffset.Y));
+        ui.Window.TouchMove(new Point(60, 10));
+        Assert.AreEqual((0f, 110f), (list.ScrollOffset.Y, page.ScrollOffset.Y), "turning back, the page still has it");
+        ui.Window.TouchUp(new Point(60, 10));
     }
 }

@@ -11,8 +11,8 @@ public sealed class NestedScrollTests
     [TestMethod]
     public void OneMoveCanReachTwoEdgesAndPassOnlyTheRemainderOn()
     {
-        var list = ScrollView(Stack().Height(380)).Height(180);
-        var panel = ScrollView(Column(list, Stack().Height(440)).AlignItems(Align.Stretch)).Height(240);
+        var list = ScrollView(Stack().Height(380)).Height(180).ChainPan();
+        var panel = ScrollView(Column(list, Stack().Height(440)).AlignItems(Align.Stretch)).Height(240).ChainPan();
         var page = ScrollView(Column(panel, Stack().Height(640)).AlignItems(Align.Stretch));
         using var ui = UITest.Mount(() => page, new Size(320, 320));
         list.ScrollTo(0, 30);
@@ -42,7 +42,7 @@ public sealed class NestedScrollTests
         ListNode list = null!;
         ScrollViewNode page = null!;
         using var ui = UITest.Mount(() => page = ScrollView(Column(
-            list = List(() => rows, static i => i, static _ => Stack().Height(50)).Height(200),
+            list = List(() => rows, static i => i, static _ => Stack().Height(50)).Height(200).ChainPan(),
             Stack().Height(700)).AlignItems(Align.Stretch)), new Size(300, 320));
         list.ScrollTo(0, 45);
         page.ScrollTo(0, 60);
@@ -56,6 +56,32 @@ public sealed class NestedScrollTests
         ui.RunUntilIdle();
         Assert.AreEqual(25f, page.ScrollOffset.Y, "35 pixels pass the top of the list");
         Assert.AreEqual(15f, list.ScrollOffset.Y, "reversing after the edge affects the list immediately");
+    }
+
+    [TestMethod]
+    public void AChainedPanStopsAtTheNextScrollerThatDoesNotChain()
+    {
+        var list = ScrollView(Stack().Height(380)).Height(180).ChainPan();
+        var panel = ScrollView(Column(list, Stack().Height(440)).AlignItems(Align.Stretch)).Height(240);
+        var page = ScrollView(Column(panel, Stack().Height(640)).AlignItems(Align.Stretch));
+        using var ui = UITest.Mount(() => page, new Size(320, 320));
+        list.ScrollTo(0, 30);
+        panel.ScrollTo(0, 40);
+        page.ScrollTo(0, 50);
+        ui.RunUntilIdle();
+        ui.Window.TouchDown(new Point(80, 30));
+        ui.Window.TouchMove(new Point(80, 130));
+        Assert.AreEqual((0f, 0f, 50f), (list.ScrollOffset.Y, panel.ScrollOffset.Y, page.ScrollOffset.Y));
+        ui.Window.TouchUp(new Point(80, 130));
+        ui.RunAnimations();
+        Assert.AreEqual(50f, page.ScrollOffset.Y);
+
+        // From both edges the page is the one that can move, and it has the drag alone.
+        ui.Window.TouchDown(new Point(80, 30));
+        ui.Window.TouchMove(new Point(80, 60));
+        ui.Window.TouchMove(new Point(80, 20));
+        Assert.AreEqual((0f, 0f, 60f), (list.ScrollOffset.Y, panel.ScrollOffset.Y, page.ScrollOffset.Y));
+        ui.Window.TouchUp(new Point(80, 20));
     }
 
     private sealed class Pull(float limit) : NestedScrollConnection

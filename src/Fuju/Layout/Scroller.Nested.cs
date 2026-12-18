@@ -16,44 +16,101 @@ public abstract partial class Scroller
     // decides its own reading direction, regardless of the one the drag started in.
     private Point Flip(Point delta) => new(IsRightToLeft ? delta.X : -delta.X, -delta.Y);
 
-    // A finger's pan can pass a boundary and pull past an edge. A pinch's pan stays in its own view.
+    /// <summary>Whether the pan is shared with a connection or a container around, rather than this container's alone.</summary>
+    internal bool IsPanShared => _nested is { Active: true };
+
+    // A finger's pan can pull past an edge, and pass it where it is shared. A pinch's pan stays in its own view.
     internal void Pan(float dx, float dy, bool first)
     {
+        IsPanning = true;
         if (first)
-        {
-            IsPanning = true;
-            for (Node? node = this; node is not null; node = node.Parent)
-            {
-                Scroller? parent = node as Scroller;
-                List<NestedScrollConnection>? links = node.InteractionState?.Input?.NestedScroll;
-                bool sharesAxis = parent is not null && (parent.Axes & Axes) != 0;
-                if (links is null && (!sharesAxis || node == this))
-                    continue;
-
-                NestedPan pan = _nested ??= new NestedPan();
-                if (!pan.Active)
-                    pan.Add(this);
-                if (sharesAxis && node != this)
-                    pan.Add(parent!);
-                if (links is not null)
-                {
-                    for (int i = links.Count - 1; i >= 0; i--)
-                        pan.Add(links[i]);
-                }
-            }
-        }
-
+            SharePan();
         StopAnimation();
         AdjustTouchDelta(ref dx, ref dy);
         PanByFinger(dx, dy);
     }
 
+    // A connection from here up shares the pan with itself and every container on the axis; without one, only a container
+    // that chains passes it on, to the next.
+    private void SharePan()
+    {
+        bool linked = IsLinked;
+        if (!linked && !ChainsPan)
+            return;
+        Scroller last = this;
+        for (Node? node = this; node is not null; node = node.Parent)
+        {
+            Scroller? parent = node != this && node is Scroller scroller && (scroller.Axes & Axes) != 0 ? scroller : null;
+            if (parent is not null && !linked && !last.ChainsPan)
+                return;
+            List<NestedScrollConnection>? links = node.InteractionState?.Input?.NestedScroll;
+            if (links is null && parent is null)
+                continue;
+
+            NestedPan pan = _nested ??= new NestedPan();
+            if (!pan.Active)
+                pan.Add(this);
+            if (parent is not null)
+                pan.Add(last = parent);
+            if (links is not null)
+            {
+                for (int i = links.Count - 1; i >= 0; i--)
+                    pan.Add(links[i]);
+            }
+        }
+    }
+
+    private bool IsLinked
+    {
+        get
+        {
+            for (Node? node = this; node is not null; node = node.Parent)
+            {
+                if (node.InteractionState?.Input?.NestedScroll is not null)
+                    return true;
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>Whether a pan this container takes reaches a container around it on the same axis (<see cref="SharePan"/>).</summary>
+    internal bool SharesPanWith(Scroller outer)
+    {
+        if (IsLinked)
+            return true;
+        Scroller last = this;
+        for (Node? node = Parent; node is not null && last.ChainsPan; node = node.Parent)
+        {
+            if (node == outer)
+                return true;
+            if (node is Scroller scroller && (scroller.Axes & Axes) != 0)
+                last = scroller;
+        }
+
+        return false;
+    }
+
+    // Alone, the content takes the whole step, and what went beyond the edge it is now at is left for a pull: a lazy
+    // list finds its edge when it lays out, not from an estimate.
     private Point PanContent(float dx, float dy)
     {
         if (_nested is not { Active: true } pan)
-            return ScrollStep(dx, dy);
+        {
+            Point before = _offset;
+            if (dx != 0 || dy != 0)
+                ScrollByCore(dx, dy);
+            return new Point(Beyond(dx, _offset.X - before.X, vertical: false), Beyond(dy, _offset.Y - before.Y, vertical: true));
+        }
+
         return Flip(pan.Scroll(Flip(new Point(dx, dy)), NestedScrollSource.Drag));
     }
+
+    /// <summary>What of a step that scrolled this much went beyond the edge the content is now at.</summary>
+    private float Beyond(float step, float moved, bool vertical) =>
+        step == 0 || !Overflows(vertical) || CanScroll(vertical, step > 0) || MathF.Abs(step) <= MathF.Abs(moved)
+            ? 0
+            : step - moved;
 
     // A wheel's or a trackpad's delta has no pre-scroll pass and no fling: the container applies it as before, and what
     // it moved and what it left are offered to the connections on it and its ancestors, up to the next container that
@@ -106,15 +163,19 @@ public abstract partial class Scroller
     internal void EndPan(Point velocity)
     {
         IsPanning = false;
-        velocity = new Point((_axes & ScrollAxes.Horizontal) != 0 ? velocity.X : 0,
-            (_axes & ScrollAxes.Vertical) != 0 ? velocity.Y : 0);
-        if ((velocity.X * velocity.X) + (velocity.Y * velocity.Y) < TouchScroll.MinFlingVelocity * TouchScroll.MinFlingVelocity)
-            velocity = default;
         if (_nested is not { Active: true } pan)
         {
-            StartTouchFling(-velocity.X, -velocity.Y);
+            if (Flings(velocity))
+                StartTouchFling(-velocity.X, -velocity.Y);
+            else
+                ReleasePull(Vector2.Zero);
             return;
         }
+
+        velocity = new Point((_axes & ScrollAxes.Horizontal) != 0 ? velocity.X : 0,
+            (_axes & ScrollAxes.Vertical) != 0 ? velocity.Y : 0);
+        if (!Flings(velocity))
+            velocity = default;
 
         Point available = pan.Pre(velocity, source: null);
         if (!pan.Active)
@@ -138,6 +199,9 @@ public abstract partial class Scroller
         if (_pull != Vector2.Zero)
             StartTouchFling(-left.X, -left.Y);
     }
+
+    private static bool Flings(Point velocity) =>
+        (velocity.X * velocity.X) + (velocity.Y * velocity.Y) >= TouchScroll.MinFlingVelocity * TouchScroll.MinFlingVelocity;
 
     private bool AdvancePan(NestedPan pan, TimeSpan now, bool reduceMotion)
     {

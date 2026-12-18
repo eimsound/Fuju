@@ -238,6 +238,19 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
         }
     }
 
+    /// <summary>
+    /// Whether a finger's or pen's pan that this container has taken goes on, past the container's edge, in the next
+    /// one around it that scrolls along one of its axes, and a fling with it. Off by default: the container keeps the
+    /// pan and its fling to their end, and at its edge bounces, stretches or stops, as the system has it. Set with
+    /// <c>.ChainPan()</c>.
+    /// </summary>
+    /// <remarks>
+    /// The container around passes the pan on in turn only if it chains too. Where a
+    /// <see cref="Input.NestedScrollConnection"/> is attached to the container or above it, the pan is shared with it and
+    /// with every container around on the same axis, whatever this says.
+    /// </remarks>
+    public bool ChainsPan { get; set; }
+
     /// <summary>The number of scroll bar children, which come after the content children.</summary>
     private protected int BarCount => (VerticalBar is null ? 0 : 1) + (HorizontalBar is null ? 0 : 1);
 
