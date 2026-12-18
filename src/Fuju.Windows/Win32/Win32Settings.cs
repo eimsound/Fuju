@@ -29,6 +29,13 @@ internal static unsafe class Win32Settings
         };
     }
 
+    /// <summary>How long the user asks notifications to stay (<c>SPI_GETMESSAGEDURATION</c>, in seconds); zero if the call fails.</summary>
+    internal static TimeSpan MessageDuration()
+    {
+        uint seconds = 0;
+        return User32.SystemParametersInfoW(User32.SPI_GETMESSAGEDURATION, 0, &seconds, 0) != 0 ? TimeSpan.FromSeconds((double)seconds) : TimeSpan.Zero;
+    }
+
     /// <summary>The caret's half period as WinUI's <c>CTextBoxHelpers::GetCaretBlinkingPeriod</c> computes it; 0 for no blinking.</summary>
     private static int CaretBlink()
     {

@@ -561,6 +561,7 @@ Members with default implementations let a platform be brought up without them. 
 | `WheelScrollProfile` | `ScrollProfile.Default` | none |
 | `TouchOverscroll` | `None`: content stops at the edge | all but iOS (`Bounce`) and Android 12 and later (`Stretch`) |
 | `FlingsScrollGestures` | false: the system sends a gesture's momentum, or there are no gestures | all but Linux and iOS |
+| `RecommendedTimeout` | the application's own time: no accessibility timeout | all but Android (10 and later) and Windows |
 | `IPlatformWindow.FrameClockNow` | null: the last frame's timestamp plus what a stopwatch measured since | Linux, the web |
 | `Appearance`, `ObserveAppearance` | light, no accent; never changes | none |
 | `ObserveQuitRequests` | nothing | Linux, iOS, Android, the web |

@@ -113,6 +113,16 @@ public sealed partial class TestPlatform : IPlatform, IPlatformUriLauncher, IPla
     /// <remarks>None by default (<see cref="TestOptions.ImageDecoder"/>); set one for code that loads encoded images.</remarks>
     public Fuju.Imaging.IImageDecoder? ImageDecoder { get; set; }
 
+    /// <summary>
+    /// The user's accessibility timeout, as Android reports one: <see cref="RecommendedTimeout"/> gives it where it is
+    /// longer than the application's time. None by default, as on a system without the setting.
+    /// </summary>
+    public TimeSpan? AccessibilityTimeout { get; set; }
+
+    /// <inheritdoc/>
+    public TimeSpan RecommendedTimeout(TimeSpan original, Fuju.Accessibility.TimeoutContent content) =>
+        AccessibilityTimeout is { } timeout && timeout > original ? timeout : original;
+
     /// <summary>The user's preferred languages and formats. Changing them notifies all open windows.</summary>
     public UiLocale Locale
     {

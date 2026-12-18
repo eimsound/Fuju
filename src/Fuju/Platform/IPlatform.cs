@@ -1080,6 +1080,16 @@ public interface IPlatform
     bool FlingsScrollGestures => false;
 
     /// <summary>
+    /// How long a message that goes away by itself should stay, given how long the application would show it: the
+    /// user's accessibility timeout where the system has one and it is longer (Android's
+    /// <c>AccessibilityManager.getRecommendedTimeoutMillis</c>, Windows' "Dismiss notifications after"),
+    /// <paramref name="original"/> elsewhere, the default.
+    /// </summary>
+    /// <param name="original">The application's own time.</param>
+    /// <param name="content">What the message shows.</param>
+    TimeSpan RecommendedTimeout(TimeSpan original, Accessibility.TimeoutContent content) => original;
+
+    /// <summary>
     /// The user's appearance settings now: light or dark, high contrast, accent colour, reduced motion. The default,
     /// for platforms that report nothing, is a light appearance with no accent colour.
     /// </summary>

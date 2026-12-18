@@ -210,6 +210,14 @@ public sealed unsafe partial class WindowsPlatform : IPlatform, IPlatformScrollB
     /// </remarks>
     public SystemAppearance Appearance => ReadCurrentAppearance();
 
+    /// <inheritdoc/>
+    /// <remarks>The longer of <paramref name="original"/> and "Dismiss notifications after" (<c>SPI_GETMESSAGEDURATION</c>).</remarks>
+    public TimeSpan RecommendedTimeout(TimeSpan original, Fuju.Accessibility.TimeoutContent content)
+    {
+        TimeSpan user = Win32Settings.MessageDuration();
+        return user > original ? user : original;
+    }
+
     /// <inheritdoc />
     /// <remarks>A string value in the registry; see <see cref="Win32AppSettings"/>.</remarks>
     public string? ReadSetting(string key) => Win32AppSettings.Read(key);

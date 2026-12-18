@@ -350,6 +350,22 @@ public sealed partial class AndroidPlatform : IPlatform, IPlatformLocale, IPlatf
     public SystemAppearance Appearance => ReadAppearance();
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// <c>AccessibilityManager.getRecommendedTimeoutMillis</c> on Android 10 and later, which gives the user's "Time to
+    /// take action" where it is longer; <paramref name="original"/> before.
+    /// </remarks>
+    public TimeSpan RecommendedTimeout(TimeSpan original, Fuju.Accessibility.TimeoutContent content)
+    {
+        if (!OperatingSystem.IsAndroidVersionAtLeast(29) ||
+            CurrentContext.GetSystemService(Context.AccessibilityService) is not global::Android.Views.Accessibility.AccessibilityManager manager)
+            return original;
+        int millis = (int)Math.Clamp(original.TotalMilliseconds, 0, int.MaxValue);
+        // The flags are Android's FLAG_CONTENT_ICONS, FLAG_CONTENT_TEXT and FLAG_CONTENT_CONTROLS, bit for bit.
+        int recommended = manager.GetRecommendedTimeoutMillis(millis, (global::Android.Views.Accessibility.ContentMode)(int)content);
+        return recommended > millis ? TimeSpan.FromMilliseconds(recommended) : original;
+    }
+
+    /// <inheritdoc/>
     public UiLocale Locale
     {
         get

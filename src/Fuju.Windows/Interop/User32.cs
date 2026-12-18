@@ -656,6 +656,7 @@ internal static unsafe partial class User32
     internal const uint SPI_GETCLIENTAREAANIMATION = 0x1042;
     internal const uint SPI_GETMOUSEHOVERTIME = 0x0066;
     internal const uint SPI_GETMENUSHOWDELAY = 0x006A;
+    internal const uint SPI_GETMESSAGEDURATION = 0x2016;
     internal const int SM_CARETBLINKINGENABLED = 0x2002;
 
     [LibraryImport(Libraries.User32)]

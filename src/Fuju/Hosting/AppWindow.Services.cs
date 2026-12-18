@@ -88,6 +88,17 @@ public sealed partial class AppWindow
             host.Announce(message, urgency);
     }
 
+    /// <summary>
+    /// How long a message that goes away by itself (a snack bar, a toast, a status that clears) should stay: the
+    /// user's accessibility timeout where the system has one and it is longer than <paramref name="original"/> (on
+    /// Android, by what the message shows; on Windows, "Dismiss notifications after"), else
+    /// <paramref name="original"/>, as on the other systems and in a window that is not open.
+    /// </summary>
+    /// <param name="original">How long the application would show it.</param>
+    /// <param name="content">What it shows: a message with controls may be given longer than one of text.</param>
+    public TimeSpan RecommendedTimeout(TimeSpan original, TimeoutContent content) =>
+        _host is { IsClosed: false } host ? host.Platform.RecommendedTimeout(original, content) : original;
+
     /// <summary>The window's semantic tree as assistive technologies see it; see <see cref="WindowHost.ReadAccessibility"/>.</summary>
     public AccessibleElement? ReadAccessibility() => _host is { IsClosed: false } host ? host.ReadAccessibility() : null;
 

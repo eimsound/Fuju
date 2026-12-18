@@ -294,6 +294,12 @@ the window of whatever code is running, a click handler's included (see
 [Reaching the window](windows.md#reaching-the-window-appwindow)). For text that is on screen anyway, a live region
 is the simpler way.
 
+A message that goes away by itself (a snack bar, a toast) should stay as long as the user asks the system for:
+`AppWindow.RecommendedTimeout(TimeSpan.FromSeconds(4), TimeoutContent.Text | TimeoutContent.Controls)` returns the
+user's accessibility timeout where it is longer than the time given. Android 10 and later answer by what the message
+shows ("Time to take action" for one with controls); Windows gives "Dismiss notifications after"; on the other systems
+it returns the time given.
+
 ### Values and states
 
 `.Semantics(s => ...)` describes what the other modifiers do not cover. It runs after the node's behaviour has

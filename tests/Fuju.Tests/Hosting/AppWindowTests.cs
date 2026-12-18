@@ -518,4 +518,19 @@ public sealed class AppWindowTests
             CanCloseAsync = mainClose,
         };
     }
+
+    [TestMethod]
+    public void ATimeoutIsTheSystemsRecommendationWhereItHasOneAndTheGivenOneElsewhere()
+    {
+        var box = Stack();
+        using var ui = UITest.Mount(() => box);
+        AppWindow window = AppWindow.Of(box);
+        TimeSpan four = TimeSpan.FromSeconds(4);
+        Assert.AreEqual(four, window.RecommendedTimeout(four, TimeoutContent.Text), "no recommendation: the given time");
+
+        ui.Platform.AccessibilityTimeout = TimeSpan.FromSeconds(30);
+        Assert.AreEqual(TimeSpan.FromSeconds(30), window.RecommendedTimeout(four, TimeoutContent.Text | TimeoutContent.Controls));
+        Assert.AreEqual(TimeSpan.FromMinutes(2), window.RecommendedTimeout(TimeSpan.FromMinutes(2), TimeoutContent.Text),
+            "a longer time than the user's stays");
+    }
 }
