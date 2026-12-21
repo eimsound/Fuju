@@ -38,8 +38,7 @@ public sealed partial class TextLayout
         int lineEnd = l == paragraph.LineCount - 1 ? paragraph.Length : line.EndsWithLineBreak ? line.End - 1 : line.End;
         int best = -1;
         float bestDistance = float.MaxValue;
-        ReadOnlySpan<char> text = _source.ParagraphText(p);
-        for (int i = line.Start; i <= lineEnd; i = i < text.Length ? breaker.NextGrapheme(text, i) : i + 1)
+        for (int i = line.Start; i <= lineEnd; i = i < paragraph.Length ? Step(breaker, start + i, forward: true) - start : i + 1)
         {
             if (i == local)
                 continue;

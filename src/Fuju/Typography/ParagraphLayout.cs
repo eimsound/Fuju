@@ -371,7 +371,7 @@ public sealed partial class ParagraphLayout
         bool rtl = BaseIsRightToLeft(text, direction, rightToLeft);
         _level = rtl ? (byte)1 : (byte)0;
         ResolveLevels(text, rtl, _levels.AsSpan(0, text.Length));
-        MarkGraphemes(text, breaker, 0);
+        MarkGraphemes(text, styles, breaker, 0);
         BuildItems(text, styles, 0, 0);
         ShapeItems(textSystem, text, 0, 0);
         ComputeItemAdvances(0, 0);
@@ -434,7 +434,7 @@ public sealed partial class ParagraphLayout
             levels.CopyTo(_levels);
         }
 
-        changed = Math.Min(changed, MarkGraphemes(text, breaker, changed));
+        changed = Math.Min(changed, MarkGraphemes(text, styles, breaker, changed));
 
         // Items: those whose boundaries and shaping context lie before the change keep their glyphs.
         int first = FirstItemReaching(changed);
@@ -455,7 +455,7 @@ public sealed partial class ParagraphLayout
         if (linesValid && old.Wrapping != TextWrapping.NoWrap && old.Breaker is not null && float.IsFinite(old.MaxWidth))
         {
             Span<byte> breaks = Scratch(ref s_breakScratch, length);
-            FindBreaks(old.Breaker, old.Wrapping, text, breaks);
+            FindBreaks(old.Breaker, old.Wrapping, text, _flags, breaks);
             stable = Math.Min(stable, breaks[..stable].CommonPrefixLength(_breaks.AsSpan(0, stable)));
             breaks.CopyTo(_breaks);
             _breaksValid = old.Wrapping == TextWrapping.Wrap;
@@ -565,9 +565,10 @@ public sealed partial class ParagraphLayout
     /// <summary>
     /// Marks the characters inside a grapheme (or, without a breaker, the low halves of surrogate pairs) from
     /// <paramref name="from"/> on, keeping the marks before it, which the text after cannot change: a grapheme boundary
-    /// depends only on the text before it and the character at it. Returns the first character whose mark changed.
+    /// depends only on the text before it and the character at it. An inline object always has a boundary on each side.
+    /// Returns the first character whose mark changed.
     /// </summary>
-    private int MarkGraphemes(ReadOnlySpan<char> text, TextBreaker? breaker, int from)
+    private int MarkGraphemes(ReadOnlySpan<char> text, ReadOnlySpan<StyleSpan> styles, TextBreaker? breaker, int from)
     {
         int length = text.Length;
         if (breaker is null)
@@ -588,6 +589,19 @@ public sealed partial class ParagraphLayout
         Span<byte> marks = Scratch(ref s_flagScratch, length - start);
         marks.Clear();
         breaker.MarkGraphemeInteriors(text[start..], marks, InsideGraphemeFlag);
+        if (text[start..].Contains(ObjectChar))
+        {
+            foreach (ref readonly StyleSpan style in styles)
+            {
+                int at = style.Start - start;
+                if (!style.IsObject || (uint)at >= (uint)marks.Length || text[style.Start] != ObjectChar)
+                    continue;
+                marks[at] = 0;
+                if (at + 1 < marks.Length)
+                    marks[at + 1] = 0;
+            }
+        }
+
         int changed = from;
         for (int i = start; i < length; i++)
         {
@@ -1223,7 +1237,7 @@ public sealed partial class ParagraphLayout
         bool wrap = options.Wrapping != TextWrapping.NoWrap && options.Breaker is not null && float.IsFinite(options.MaxWidth);
         if (wrap && !_breaksValid)
         {
-            FindBreaks(options.Breaker!, options.Wrapping, text, _breaks.AsSpan(0, _length));
+            FindBreaks(options.Breaker!, options.Wrapping, text, _flags, _breaks.AsSpan(0, _length));
             _breaksValid = options.Wrapping == TextWrapping.Wrap;
         }
 
@@ -1284,9 +1298,9 @@ public sealed partial class ParagraphLayout
 
     /// <summary>
     /// The break opportunities after each character: those of the line breaking rules, or for anywhere-wrapping every
-    /// grapheme boundary.
+    /// grapheme boundary (<see cref="MarkGraphemes"/>).
     /// </summary>
-    private static void FindBreaks(TextBreaker breaker, TextWrapping wrapping, ReadOnlySpan<char> text, Span<byte> breaks)
+    private static void FindBreaks(TextBreaker breaker, TextWrapping wrapping, ReadOnlySpan<char> text, ReadOnlySpan<byte> flags, Span<byte> breaks)
     {
         if (wrapping == TextWrapping.Wrap)
         {
@@ -1294,15 +1308,10 @@ public sealed partial class ParagraphLayout
             return;
         }
 
-        breaks.Clear();
-        int i = 0;
-        while (i < text.Length)
+        for (int i = 0; i < text.Length; i++)
         {
-            int next = breaker.NextGrapheme(text, i);
-            if (next <= i)
-                next = i + 1;
-            breaks[next - 1] = (byte)LineBreakOpportunity.Allowed;
-            i = next;
+            bool boundary = i + 1 == text.Length || (flags[i + 1] & InsideGraphemeFlag) == 0;
+            breaks[i] = (byte)(boundary ? LineBreakOpportunity.Allowed : LineBreakOpportunity.None);
         }
     }
 
@@ -1340,7 +1349,7 @@ public sealed partial class ParagraphLayout
                 reach = i + 2;
                 if (lastBreak > start)
                     return lastBreak;
-                int at = EmergencyBreak(options.Breaker!, text, start, i);
+                int at = EmergencyBreak(start, i);
                 reach = Math.Max(reach, at + 2);
                 return at;
             }
@@ -1361,14 +1370,21 @@ public sealed partial class ParagraphLayout
     }
 
     /// <summary>A break between grapheme clusters at or before <paramref name="overflow"/>, keeping at least one cluster on the line.</summary>
-    private int EmergencyBreak(TextBreaker breaker, ReadOnlySpan<char> text, int start, int overflow)
+    private int EmergencyBreak(int start, int overflow)
     {
         int at = overflow;
-        if (!breaker.IsGraphemeBoundary(text, at))
-            at = breaker.PreviousGrapheme(text, at);
-        if (at <= start)
-            at = breaker.NextGrapheme(text, start);
-        return Math.Clamp(at, start + 1, _length);
+        while (at > start && (_flags[at] & InsideGraphemeFlag) != 0)
+            at--;
+        return at > start ? at : NextGraphemeStart(start, _length);
+    }
+
+    /// <summary>The first character after <paramref name="index"/> that is not inside a grapheme (<see cref="MarkGraphemes"/>), or <paramref name="end"/>.</summary>
+    private int NextGraphemeStart(int index, int end)
+    {
+        int next = index + 1;
+        while (next < end && (_flags[next] & InsideGraphemeFlag) != 0)
+            next++;
+        return next;
     }
 
     /// <summary>Gives a tab the advance to its stop on the line being broken; breaking again starts from the shaped zero.</summary>
@@ -1438,7 +1454,7 @@ public sealed partial class ParagraphLayout
         int i = start;
         while (i < end)
         {
-            int next = NextClusterStart(options.Breaker, text, i, end);
+            int next = NextClusterStart(options.Breaker, i, end);
             float advance = 0;
             for (int j = i; j < next; j++)
                 advance += text[j] == Tab ? TabAdvance(x + advance, tabWidth) : _advances[j];
@@ -1502,10 +1518,10 @@ public sealed partial class ParagraphLayout
         UpdateLineMetrics(textSystem, ref line, styleItem.Font, styleItem.Size, options, ref top, refit: true);
     }
 
-    private int NextClusterStart(TextBreaker? breaker, ReadOnlySpan<char> text, int i, int end)
+    private int NextClusterStart(TextBreaker? breaker, int i, int end)
     {
         if (breaker is not null)
-            return Math.Min(end, Math.Max(i + 1, breaker.NextGrapheme(text, i)));
+            return NextGraphemeStart(i, end);
         int next = i + 1;
         while (next < end && (_flags[next] & ClusterStartFlag) == 0)
             next++;

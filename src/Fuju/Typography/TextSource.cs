@@ -90,6 +90,29 @@ public abstract class TextSource
     /// <param name="paragraph">The paragraph, from 0 to <see cref="ParagraphCount"/> - 1.</param>
     public virtual ParagraphOptions ParagraphOptions(int paragraph) => default;
 
+    /// <summary>
+    /// Whether an inline object occupies this position in the whole text. Its edges are grapheme and word
+    /// boundaries. The default uses the paragraph styles. Editors with a token index can answer before layout.
+    /// </summary>
+    /// <param name="index">The index, from 0 to <see cref="TotalLength"/>.</param>
+    internal virtual bool IsInlineObject(int index)
+    {
+        int paragraph = ParagraphOf(index);
+        int local = index - ParagraphStart(paragraph);
+        ReadOnlySpan<char> text = ParagraphText(paragraph);
+        if ((uint)local >= (uint)text.Length || text[local] != InlineObjectSpan.ObjectText[0])
+            return false;
+        foreach (ref readonly StyleSpan style in ParagraphStyles(paragraph))
+        {
+            if (style.Start > local)
+                break;
+            if (style.IsObject && local < style.End)
+                return true;
+        }
+
+        return false;
+    }
+
     /// <summary>The length of the whole text.</summary>
     public int TotalLength
     {

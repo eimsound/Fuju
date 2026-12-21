@@ -13,7 +13,9 @@ namespace Fuju.Editing;
 /// <remarks>
 /// <para>
 /// <b>Graphemes</b> are UAX #29's extended grapheme clusters (Unicode 18): an accented letter, an emoji with its
-/// modifiers, a flag, a ZWJ sequence or a CR LF is one step, and no step ends inside a surrogate pair.
+/// modifiers, a flag, a ZWJ sequence or a CR LF is one step, and no step ends inside a surrogate pair. In a
+/// <see cref="TextSource"/>, an inline object (<see cref="StyleSpan.InlineObject"/>) forms a separate word
+/// and grapheme even beside a combining mark, variation selector or joiner. A literal U+FFFC follows normal rules.
 /// </para>
 /// <para>
 /// <b>Words</b> are runs of grapheme clusters of one class, a cluster taking the class of the code point it starts with:
@@ -37,6 +39,8 @@ namespace Fuju.Editing;
 /// </remarks>
 public static class TextBoundaries
 {
+    private const char ObjectChar = '\uFFFC';
+
     private enum WordClass : byte
     {
         Space,
@@ -188,7 +192,11 @@ public static class TextBoundaries
         int local = index - start;
         if (local >= text.Length)
             return Math.Min(total, start + text.Length + source.SeparatorLength(p));
-        return start + breaker.NextGrapheme(text, local);
+        int next = breaker.NextGrapheme(text, local);
+        int found = text[local..next].IndexOf(ObjectChar); // A cluster holds one at most.
+        if (found >= 0 && source.IsInlineObject(start + local + found))
+            next = local + Math.Max(1, found);
+        return start + next;
     }
 
     /// <summary>The previous grapheme boundary before an index.</summary>
@@ -201,7 +209,16 @@ public static class TextBoundaries
         int local = index - start;
         if (local == 0)
             return Math.Max(0, start - source.SeparatorLength(p - 1));
-        return start + breaker.PreviousGrapheme(source.ParagraphText(p), local);
+        ReadOnlySpan<char> text = source.ParagraphText(p);
+        int previous = breaker.PreviousGrapheme(text, local);
+        int found = text[previous..local].IndexOf(ObjectChar);
+        if (found >= 0 && source.IsInlineObject(start + previous + found))
+        {
+            int after = previous + found + 1;
+            previous = after < local ? after : after - 1;
+        }
+
+        return start + previous;
     }
 
     /// <summary>Snaps an index to the grapheme boundary at or before it.</summary>
@@ -211,7 +228,12 @@ public static class TextBoundaries
         int start = source.ParagraphStart(p);
         ReadOnlySpan<char> text = source.ParagraphText(p);
         int local = Math.Clamp(index - start, 0, text.Length);
-        return breaker.IsGraphemeBoundary(text, local) ? start + local : start + breaker.PreviousGrapheme(text, local);
+        if (breaker.IsGraphemeBoundary(text, local) || IsObject(text, local) || IsObject(text, local - 1))
+            return start + local;
+        return PreviousGrapheme(source, breaker, start + local);
+
+        bool IsObject(ReadOnlySpan<char> text, int at) =>
+            (uint)at < (uint)text.Length && text[at] == ObjectChar && source.IsInlineObject(start + at);
     }
 
     /// <summary>The start of the next word after an index, past white space (Windows' <c>Control</c>+<c>Right</c>).</summary>
