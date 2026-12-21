@@ -115,6 +115,11 @@ public abstract class SemanticText
     /// <summary>Whether the text moves as one word, as a password box's does.</summary>
     internal virtual bool IsOneWord => false;
 
+    /// <summary>
+    /// The alternative text at a document position, or null for an ordinary character.
+    /// </summary>
+    internal virtual string? ObjectText(int index) => null;
+
     /// <summary>Binds the text to the node it belongs to.</summary>
     internal void Attach(Node owner) => _owner = owner;
 }

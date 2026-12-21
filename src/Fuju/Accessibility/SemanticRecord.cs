@@ -166,8 +166,13 @@ internal sealed class TextRunData
     public int Start;
     public string Text = "";
 
-    /// <summary>The UTF-16 length of each character (grapheme cluster).</summary>
+    /// <summary>
+    /// Lengths in document coordinates. Only the first part of a long alternative text occupies a position.
+    /// </summary>
     public byte[] Lengths = [];
+
+    /// <summary>Character lengths in the expanded text. Null when identical to <see cref="Lengths"/>.</summary>
+    public byte[]? TextLengths;
 
     /// <summary>Where each character starts along the line, and how wide it is, in the run's coordinates.</summary>
     public float[] Positions = [];
@@ -188,6 +193,7 @@ internal sealed class TextRunData
             !string.Equals(Text, other.Text, StringComparison.Ordinal))
             return false;
         return Lengths.AsSpan(0, CharacterCount).SequenceEqual(other.Lengths.AsSpan(0, CharacterCount)) &&
+               TextLengths.AsSpan().SequenceEqual(other.TextLengths) &&
                Positions.AsSpan(0, CharacterCount).SequenceEqual(other.Positions.AsSpan(0, CharacterCount)) &&
                Widths.AsSpan(0, CharacterCount).SequenceEqual(other.Widths.AsSpan(0, CharacterCount)) &&
                WordStarts.AsSpan(0, WordCount).SequenceEqual(other.WordStarts.AsSpan(0, WordCount)) &&

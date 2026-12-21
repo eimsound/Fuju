@@ -313,7 +313,7 @@ internal static unsafe class AccessKitWriter
         int offset = 0;
         for (int i = 0; i < count; i++)
         {
-            int length = run.Lengths[i];
+            int length = (run.TextLengths ?? run.Lengths)[i];
             lengths[i] = (byte)Math.Min(255, Encoding.UTF8.GetByteCount(run.Text.AsSpan(offset, length)));
             offset += length;
         }
@@ -371,6 +371,8 @@ internal static unsafe class AccessKitWriter
                 int at = start;
                 for (; index < run.CharacterCount && at < offset; index++)
                     at += run.Lengths[index];
+                while (index < run.CharacterCount && run.Lengths[index] == 0)
+                    index++; // After an object: past the whole of its alternative text.
                 int end = start;
                 for (int k = 0; k < run.CharacterCount; k++)
                     end += run.Lengths[k];

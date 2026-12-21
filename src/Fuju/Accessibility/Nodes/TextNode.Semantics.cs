@@ -12,8 +12,8 @@ public sealed partial class TextNode
     /// <inheritdoc/>
     protected internal override SemanticRole SemanticRoleHint => SemanticRole.Label;
 
-    // An inline object reads as its alternative text; the line-by-line text of a selectable text keeps its U+FFFC, one
-    // character in the layout's indices, and the object's node is an element of its own at its place among the children.
+    // An inline object reads as its alternative text, in the value and in the lines of a selectable text, where it is
+    // one character; the object's node is an element of its own at its place among the children.
     internal override string? SemanticLabelText => _objectCount > 0 ? TextIn(0, TextLength) : Content;
 
     /// <inheritdoc/>
@@ -51,6 +51,20 @@ public sealed partial class TextNode
         protected override TextLayout? Layout => node._layout;
 
         internal override TextBreaker Breaker => node._behavior!.Breaker!;
+
+        internal override string? ObjectText(int index)
+        {
+            if (!node.HasObjects)
+                return null;
+            ReadOnlySpan<TextSpan> spans = node.Spans;
+            for (int i = 0; i < spans.Length; i++)
+            {
+                if (spans[i] is InlineObjectSpan span && node.SpanStart(i) == index)
+                    return span.AlternativeText;
+            }
+
+            return null;
+        }
 
         protected override Point Origin
         {

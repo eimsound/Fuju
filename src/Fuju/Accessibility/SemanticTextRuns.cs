@@ -1,3 +1,4 @@
+using System.Text;
 using Fuju.Graphics;
 using Fuju.Editing;
 using Fuju.Typography;
@@ -21,6 +22,10 @@ internal static class SemanticTextRuns
     [ThreadStatic] private static float[]? t_positions;
     [ThreadStatic] private static float[]? t_widths;
     [ThreadStatic] private static byte[]? t_words;
+
+    // The same for a run with inline objects: its text with their alternative texts, and its characters' lengths there.
+    [ThreadStatic] private static char[]? t_text;
+    [ThreadStatic] private static byte[]? t_textLengths;
 
     // The annotations of the paragraph being read, and, first among them after Covering, those over the run being read.
     [ThreadStatic] private static TextAnnotation[]? t_annotations;
@@ -106,7 +111,7 @@ internal static class SemanticTextRuns
 
                 // A run ends where an annotation starts or ends, so that every annotation is over the whole of it.
                 int limit = annotations == 0 ? end : NextEdge(source, text.Breaker, annotations, at, end, contentEnd);
-                (int characters, int words, int stop) = Read(text, source, paragraph, l, at, limit, contentEnd, bounds.X);
+                (int characters, int words, int stop, int expanded) = Read(text, source, paragraph, l, at, limit, contentEnd, bounds.X);
                 int covering = annotations == 0 ? 0 : Covering(annotations, at, Math.Max(stop, at + 1));
 
                 // A whole line is placed where the line is; a part of a long one where its characters are.
@@ -114,11 +119,13 @@ internal static class SemanticTextRuns
                 if (at != start || stop != end)
                     (left, width) = Extent(characters);
 
-                ReadOnlySpan<char> shown = content.Slice(at - paragraphStart, Math.Max(0, Math.Min(stop, contentEnd) - at));
+                ReadOnlySpan<char> shown = expanded >= 0
+                    ? t_text.AsSpan(0, expanded)
+                    : content.Slice(at - paragraphStart, Math.Max(0, Math.Min(stop, contentEnd) - at));
                 int separatorHere = stop > contentEnd ? stop - contentEnd : 0;
-                bool changed = run.Run is not { } previous || !Same(previous, at, shown, separatorHere, characters, words, rightToLeft, covering);
+                bool changed = run.Run is not { } previous || !Same(previous, at, shown, separatorHere, characters, words, rightToLeft, covering, expanded >= 0);
                 if (changed)
-                    run.Run = Make(paragraph, l, segment, at, shown, separatorHere, characters, words, rightToLeft, covering);
+                    run.Run = Make(paragraph, l, segment, at, shown, separatorHere, characters, words, rightToLeft, covering, expanded >= 0);
 
                 var place = AffineTransform.CreateTranslation(bounds.X + left, bounds.Y);
                 if (changed || run.Transform != place || run.Width != width || run.Height != bounds.Height || run.PreviousOnLine != before)
@@ -269,9 +276,11 @@ internal static class SemanticTextRuns
     /// line and its word starts (where the editor's word movement stops, so that a screen reader's next word is the
     /// caret's) into the buffers: up to <paramref name="end"/>, or to the last word start before
     /// <see cref="MaxCharacters"/> characters (to <see cref="MaxCharacters"/> in a word that long), where the next run
-    /// of the line starts.
+    /// of the line starts. An inline object is one character, or several of which only the first has a length in the
+    /// text when its alternative text is longer than AccessKit counts (<see cref="MaxCharacterBytes"/>).
+    /// <c>Expanded</c> gives the length without the separator in <see cref="t_text"/>, or -1 for plain text.
     /// </summary>
-    private static (int Characters, int Words, int Stop) Read(SemanticText text, TextSource source, int paragraph, int line, int start, int end, int contentEnd, float left)
+    private static (int Characters, int Words, int Stop, int Expanded) Read(SemanticText text, TextSource source, int paragraph, int line, int start, int end, int contentEnd, float left)
     {
         int capacity = Math.Max(1, end - start);
         byte[] lengths = Rent(ref t_lengths, capacity);
@@ -282,10 +291,33 @@ internal static class SemanticTextRuns
         bool oneWord = text.IsOneWord;
         int count = 0, words = 0;
         float lastRight = 0;
+        bool objects = false;
         int i = start;
         // The last place is kept for the separator, which ends the run its line's last characters are in.
         while (i < end && (count < MaxCharacters - 1 || (i >= contentEnd && count < MaxCharacters)))
         {
+            if (i < contentEnd && ObjectText(text, source, paragraph, i) is { } alternative)
+            {
+                int parts = CountParts(alternative);
+                if (count > 0 && count + parts >= MaxCharacters)
+                    break; // Starts the next run, whole.
+                (float x, float width) = text.CharacterBounds(paragraph, line, i, i + 1);
+                bool rightToLeft = text.IsRightToLeft(paragraph);
+                wordStarts[words++] = (byte)count;
+                for (int part = 0; part < Math.Min(parts, MaxCharacters - 1); part++)
+                {
+                    lengths[count] = (byte)(part == 0 ? 1 : 0);
+                    positions[count] = x - left + (part == 0 || rightToLeft ? 0 : width);
+                    widths[count] = part == 0 ? width : 0;
+                    count++;
+                }
+
+                lastRight = x - left + width;
+                objects = true;
+                i++;
+                continue;
+            }
+
             int next = Math.Min(end, Math.Min(i + 255, Math.Max(i + 1, TextBoundaries.NextGrapheme(source, breaker, i))));
             if (i < contentEnd)
             {
@@ -318,7 +350,82 @@ internal static class SemanticTextRuns
             count = cut;
         }
 
-        return (count, words, i);
+        return (count, words, i, objects ? Expand(text, source, paragraph, start, Math.Min(i, contentEnd), count) : -1);
+    }
+
+    /// <summary>The most UTF-8 bytes AccessKit counts for one character.</summary>
+    private const int MaxCharacterBytes = byte.MaxValue;
+
+    /// <summary>The alternative text of the inline object at <paramref name="index"/>, or null for a character of the text and an object without one.</summary>
+    private static string? ObjectText(SemanticText text, TextSource source, int paragraph, int index) =>
+        source.ParagraphText(paragraph)[index - source.ParagraphStart(paragraph)] == InlineObjectSpan.ObjectText[0] &&
+        text.ObjectText(index) is { Length: > 0 } alternative ? alternative : null;
+
+    /// <summary>Expands the objects in a run, records character lengths and returns the new text length.</summary>
+    private static int Expand(SemanticText text, TextSource source, int paragraph, int start, int end, int characters)
+    {
+        byte[] lengths = t_lengths!;
+        byte[] textLengths = Rent(ref t_textLengths, characters);
+        int paragraphStart = source.ParagraphStart(paragraph);
+        int written = 0;
+        for (int i = start, c = 0; c < characters;)
+        {
+            if (i < end && ObjectText(text, source, paragraph, i) is { } alternative)
+            {
+                int from = 0;
+                do
+                {
+                    int part = PartLength(alternative.AsSpan(from));
+                    textLengths[c++] = (byte)part;
+                    from += part;
+                }
+                while (c < characters && lengths[c] == 0);
+                Append(alternative.AsSpan(0, from), ref written);
+                i++;
+                continue;
+            }
+
+            int length = lengths[c];
+            textLengths[c++] = (byte)length;
+            if (i < end)
+                Append(source.ParagraphText(paragraph).Slice(i - paragraphStart, length), ref written);
+            i += length;
+        }
+
+        return written;
+
+        static void Append(ReadOnlySpan<char> piece, ref int written)
+        {
+            if (t_text is null || t_text.Length < written + piece.Length)
+                Array.Resize(ref t_text, Math.Max(written + piece.Length, Math.Max(256, (t_text?.Length ?? 0) * 2)));
+            piece.CopyTo(t_text.AsSpan(written));
+            written += piece.Length;
+        }
+    }
+
+    /// <summary>How many characters an alternative text is exposed as.</summary>
+    private static int CountParts(ReadOnlySpan<char> text)
+    {
+        int parts = 0;
+        for (; !text.IsEmpty; parts++)
+            text = text[PartLength(text)..];
+        return parts;
+    }
+
+    /// <summary>The length of the longest start of a text that is at most <see cref="MaxCharacterBytes"/> in UTF-8 and splits no surrogate pair.</summary>
+    private static int PartLength(ReadOnlySpan<char> text)
+    {
+        int length = 0, bytes = 0;
+        while (length < text.Length)
+        {
+            Rune.DecodeFromUtf16(text[length..], out Rune rune, out int units);
+            bytes += rune.Utf8SequenceLength; // U+FFFD's for a lone surrogate, as it is encoded.
+            if (bytes > MaxCharacterBytes)
+                break;
+            length += units;
+        }
+
+        return length;
     }
 
     private static T[] Rent<T>(ref T[]? buffer, int capacity)
@@ -328,12 +435,14 @@ internal static class SemanticTextRuns
         return buffer;
     }
 
-    private static bool Same(TextRunData data, int start, ReadOnlySpan<char> shown, int separator, int characters, int words, bool rightToLeft, int annotations)
+    private static bool Same(TextRunData data, int start, ReadOnlySpan<char> shown, int separator, int characters, int words, bool rightToLeft, int annotations, bool expanded)
     {
         if (!data.Annotations.AsSpan().SequenceEqual(t_annotations.AsSpan(0, annotations)))
             return false;
         if (data.Start != start || data.CharacterCount != characters || data.WordCount != words || data.RightToLeft != rightToLeft ||
             data.Text.Length != shown.Length + separator || !data.Text.AsSpan(0, shown.Length).SequenceEqual(shown))
+            return false;
+        if (!data.TextLengths.AsSpan().SequenceEqual(expanded ? t_textLengths.AsSpan(0, characters) : default))
             return false;
         return data.Lengths.AsSpan(0, characters).SequenceEqual(t_lengths.AsSpan(0, characters)) &&
                data.Positions.AsSpan(0, characters).SequenceEqual(t_positions.AsSpan(0, characters)) &&
@@ -341,7 +450,7 @@ internal static class SemanticTextRuns
                data.WordStarts.AsSpan(0, words).SequenceEqual(t_words.AsSpan(0, words));
     }
 
-    private static TextRunData Make(int paragraph, int line, int segment, int start, ReadOnlySpan<char> shown, int separator, int characters, int words, bool rightToLeft, int annotations)
+    private static TextRunData Make(int paragraph, int line, int segment, int start, ReadOnlySpan<char> shown, int separator, int characters, int words, bool rightToLeft, int annotations, bool expanded)
     {
         // A separator is read as a line break: CR LF for two characters, LF for one.
         string text = separator switch
@@ -360,6 +469,7 @@ internal static class SemanticTextRuns
             Text = text,
             RightToLeft = rightToLeft,
             Lengths = t_lengths.AsSpan(0, Math.Max(1, characters)).ToArray(),
+            TextLengths = expanded ? t_textLengths.AsSpan(0, characters).ToArray() : null,
             Positions = t_positions.AsSpan(0, Math.Max(1, characters)).ToArray(),
             Widths = t_widths.AsSpan(0, Math.Max(1, characters)).ToArray(),
             WordStarts = t_words.AsSpan(0, Math.Max(1, words)).ToArray(),

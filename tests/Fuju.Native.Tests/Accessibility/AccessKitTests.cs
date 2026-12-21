@@ -309,6 +309,27 @@ public sealed unsafe class AccessKitTests
     }
 
     [TestMethod]
+    public void ASelectionSpansEveryPartOfALongInlineNameInAccessKit()
+    {
+        var draft = new InlineDocument();
+        var token = new InlineToken(42, new string('王', 200)); // UTF-8 needs three AccessKit characters.
+        draft.TryReset(new InlineFragment(InlineSegment.FromText("a"), InlineSegment.FromToken(token), InlineSegment.FromText("b")));
+        TextEditorNode box = null!;
+        SemanticTree tree = Open(() => Column(box = TextArea(draft, _ => Text("chip"))), out Harness h);
+        using (h)
+        {
+            box.Select(1, 2);
+            h.Settle();
+            nint update = AccessKitWriter.Write(tree, full: true);
+            string text = Debug(update);
+            AccessKitNative.TreeUpdateFree(update);
+            StringAssert.Contains(text, "character_index: 1 }");
+            StringAssert.Contains(text, "character_index: 4 }");
+            StringAssert.Contains(text, "character_lengths: [1, 255, 255, 90, 1]");
+        }
+    }
+
+    [TestMethod]
     public void AnEditorsSelectionFarOutOfViewIsWrittenInTheLinesOfItsEnds()
     {
         // The anchor on line 3 and the caret on line 900, both out of view: their lines are runs, so AccessKit gets a

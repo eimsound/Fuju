@@ -6,7 +6,8 @@ namespace Fuju;
 
 // A text field: its text (not a password's), placeholder, selection and lines; setting its value or replacing its
 // selection edits as typing does, so the change reaches the application's handler and the undo history. Under an output
-// transformation it is read as it is shown: the text, the selection and the lines are the display's.
+// transformation it is read as it is shown: the text, the selection and the lines are the display's. Inline objects read
+// as their alternative texts; words cannot say which object is meant, so a text that holds one takes no new value whole.
 public sealed partial class TextEditorNode
 {
     private EditorTextSource? _semanticSource;
@@ -22,7 +23,7 @@ public sealed partial class TextEditorNode
     protected internal override void DescribeSemantics(SemanticsBuilder semantics)
     {
         if (!IsPassword)
-            semantics.Value(_editor.TransformsOutput ? _editor.Display.ParagraphText(0).ToString() : Text);
+            semantics.Value(_editor.TransformsOutput ? _editor.Display.ParagraphText(0).ToString() : _editor.Document.Inlines?.ToPlainText() ?? Text);
         if (_placeholder.Length > 0)
             semantics.Placeholder(_placeholder);
         if (IsMultiline)
@@ -41,8 +42,11 @@ public sealed partial class TextEditorNode
         if (IsReadOnly)
             semantics.ReadOnly();
         else
-            semantics.Actions(SemanticActions.SetValue | SemanticActions.ReplaceSelectedText);
+            semantics.Actions(HoldsObjects ? SemanticActions.ReplaceSelectedText : SemanticActions.SetValue | SemanticActions.ReplaceSelectedText);
     }
+
+    // A composition can temporarily cover every token in the document.
+    private bool HoldsObjects => _editor.Document.Inlines is { Occurrences.Count: > 0 } or { IsComposing: true };
 
     /// <inheritdoc/>
     protected internal override bool PerformSemanticAction(in SemanticActionRequest request)
@@ -56,7 +60,7 @@ public sealed partial class TextEditorNode
                 return true;
             }
 
-            case SemanticAction.SetValue when request.Text is { } text && !IsReadOnly:
+            case SemanticAction.SetValue when request.Text is { } text && !IsReadOnly && !HoldsObjects:
                 _editor.Replace(0, _editor.Document.Length, text, EditKind.Other);
                 return true;
 
@@ -104,5 +108,15 @@ public sealed partial class TextEditorNode
         internal override TextBreaker Breaker => node._editor.Breaker;
 
         internal override bool IsOneWord => node.IsPassword;
+
+        internal override string? ObjectText(int index)
+        {
+            if (node._editor.Document.Inlines is not { } inlines)
+                return null;
+            int at = inlines.FirstOccurrence(index);
+            return at < inlines.Occurrences.Count && inlines.Occurrences[at] is { } occurrence && occurrence.Index == index
+                ? occurrence.Token.AlternativeText
+                : null;
+        }
     }
 }
