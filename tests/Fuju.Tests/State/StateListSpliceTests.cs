@@ -255,6 +255,40 @@ public sealed class StateListSpliceTests
     }
 
     [TestMethod]
+    public void ForReconcileAfterSingleInsertKeepsItsBuffersSized()
+    {
+        var items = new StateList<int>([0]);
+        var ids = new Dictionary<Node, int>();
+
+        using var ui = Harness.Open(() => Column(For(
+            () => items,
+            static i => i,
+            i =>
+            {
+                var box = Stack().Height(10);
+                ids[box] = i;
+                return box;
+            })));
+
+        ForNode forNode = ui.One<ForNode>();
+
+        // A single insert grows the current buffers past the next ones.
+        items.Add(1);
+        ui.Settle();
+        CollectionAssert.AreEqual(new[] { 0, 1 }, ForChildTags(forNode, ids));
+
+        // Reset to fewer items, swapping the larger current buffers into the next ones.
+        items.ReplaceAll([0]);
+        ui.Settle();
+        CollectionAssert.AreEqual(new[] { 0 }, ForChildTags(forNode, ids));
+
+        // A later reconcile of more items must still have room for its sources and tails.
+        items.ReplaceAll([0, 1]);
+        ui.Settle();
+        CollectionAssert.AreEqual(new[] { 0, 1 }, ForChildTags(forNode, ids));
+    }
+
+    [TestMethod]
     public void ForExitAnimationAndTakeOverWorkAcrossSingleAndBatchSplices()
     {
         var items = Range(4);

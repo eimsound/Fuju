@@ -156,11 +156,15 @@ public abstract class ForNode : Node
         (_nodes, _nextNodes) = (_nextNodes, _nodes);
         (_scopes, _nextScopes) = (_nextScopes, _scopes);
         _count = count;
-        if (_nextNodes.Length < _nodes.Length)
-        {
-            Array.Resize(ref _nextNodes, _nodes.Length);
-            Array.Resize(ref _nextScopes, _nodes.Length);
-        }
+        int capacity = Math.Max(_nodes.Length, _nextNodes.Length);
+        if (_nextNodes.Length < capacity)
+            Array.Resize(ref _nextNodes, capacity);
+        if (_nextScopes.Length < capacity)
+            Array.Resize(ref _nextScopes, capacity);
+        if (_sources.Length < capacity)
+            Array.Resize(ref _sources, capacity);
+        if (_tails.Length < capacity)
+            Array.Resize(ref _tails, capacity);
     }
 
     /// <summary>The new items with the exiting ones kept at their positions, as far as the new sequence allows.</summary>
