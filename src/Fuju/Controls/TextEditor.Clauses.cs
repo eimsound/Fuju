@@ -14,6 +14,8 @@ internal sealed partial class TextEditor
     /// <summary>A composition update with the clauses the input method marks.</summary>
     public void UpdateComposition(ReadOnlySpan<char> text, int selectionStart, int selectionLength, ReadOnlySpan<CompositionClause> clauses)
     {
+        using TextDocument.EditScope edit = _owner.BeginEdit();
+
         // The clauses first: the update reports the change, and painting reads them.
         int length = text.Length;
         if (_clauses.Length < clauses.Length)

@@ -43,17 +43,24 @@ namespace Fuju;
 /// </example>
 public sealed class TextDocument : Observable
 {
-    internal readonly ParagraphBuffer Buffer = new();
+    internal readonly ParagraphBuffer Buffer;
     internal readonly UndoHistory History = new();
     private readonly List<TextEditor> _editors = [];
     private int _version;
+    private int _editDepth;
+    private bool _changed;
+    private int _lastEditorId;
 
     /// <summary>Creates a document holding a text.</summary>
     public TextDocument(string text = "")
     {
         ArgumentNullException.ThrowIfNull(text);
+        Buffer = new ParagraphBuffer();
         Buffer.Load(text);
     }
+
+    /// <summary>Creates the empty text of a document with objects.</summary>
+    internal TextDocument(InlineDocument inlines) => Buffer = new ParagraphBuffer { Inlines = inlines };
 
     /// <summary>
     /// The whole text, with <c>\n</c> between lines. Reading it builds the string once after each change (for a large
@@ -65,24 +72,13 @@ public sealed class TextDocument : Observable
     {
         get
         {
-            Track(ref _version);
+            _ = Version;
             return Buffer.ToString();
         }
         set
         {
             ArgumentNullException.ThrowIfNull(value);
-            VerifyAccess();
-            for (int i = 0; i < _editors.Count; i++)
-                _editors[i].BeforeDocumentReset();
-            int oldLength = Buffer.Length;
-            int oldLines = Buffer.ParagraphCount;
-            Buffer.Load(value);
-            History.Clear();
-            for (int i = 0; i < _editors.Count; i++)
-                _editors[i].AfterDocumentReset(oldLines);
-            _version++;
-            Changed(ref _version);
-            TextChanged?.Invoke(new TextChange(0, oldLength, Buffer.Length, 0, oldLines, Buffer.ParagraphCount, false));
+            Reset(value, inlines: null);
         }
     }
 
@@ -195,11 +191,7 @@ public sealed class TextDocument : Observable
         VerifyAccess();
         start = Math.Clamp(start, 0, Buffer.Length);
         end = Math.Clamp(end, start, Buffer.Length);
-        if (start == end && text.Length == 0)
-            return;
-        string removed = Buffer.GetText(start, end);
-        int inserted = Apply(start, end, text, origin: null, composition: false);
-        History.Record(EditKind.Other, start, removed, Buffer.GetText(start, start + inserted), 0, 0, start + inserted, start + inserted, owner: null);
+        TryReplace(start, end, text, inlines: null);
     }
 
     /// <summary>Inserts text at an offset from code, as <see cref="Replace"/> does.</summary>
@@ -223,17 +215,139 @@ public sealed class TextDocument : Observable
 
     // ---- For the editors ----
 
-    internal bool IsComposing
+    /// <summary>The document with objects this is the text of, if it is.</summary>
+    internal InlineDocument? Inlines => Buffer.Inlines;
+
+    /// <summary>
+    /// Defers <see cref="TextEditor.EditCompleted"/> until the outermost edit scope closes. Inline editors also
+    /// defer their other notifications so observers see the final history, occurrences and selections.
+    /// </summary>
+    internal EditScope BeginEdit()
+    {
+        _editDepth++;
+        return new EditScope(this);
+    }
+
+    internal readonly ref struct EditScope(TextDocument document)
+    {
+        public void Dispose() => document.EndEdit();
+    }
+
+    private void EndEdit()
+    {
+        if (--_editDepth > 0)
+            return;
+        if (_changed)
+        {
+            _changed = false;
+            Report(default, notify: false);
+        }
+
+        // From the first again after each report: what hears it may edit, or attach and detach editors.
+        for (int i = 0; i < _editors.Count;)
+            i = _editors[i].ReportCompleted() ? 0 : i + 1;
+    }
+
+    /// <summary>Whether an edit is in progress, whose reports wait.</summary>
+    internal bool IsEditing => _editDepth > 0;
+
+    /// <summary>A number for an editor of the document, which its undo steps carry.</summary>
+    internal int NextEditorId() => ++_lastEditorId;
+
+    /// <summary>Starting or ending composition changes the inline document version.</summary>
+    internal void OnCompositionChanged()
+    {
+        if (Inlines is null)
+            return;
+        using EditScope edit = BeginEdit();
+        _changed = true;
+    }
+
+    /// <summary>
+    /// Checks whether another editor owns a composition overlapping the range or the point of insertion.
+    /// </summary>
+    internal bool IsComposedElsewhere(int start, int end, TextEditor? origin)
+    {
+        if (Inlines is null || ComposingEditor is not { } editor || editor == origin)
+            return false;
+        int from = editor.CompositionStart, to = from + editor.CompositionLength;
+        return (start < to && end > from) || (start == end && start == from);
+    }
+
+    /// <summary>
+    /// Determine the side before applying the edit. A deletion immediately before an empty composition
+    /// can leave the start of the edit and the composition at the same index.
+    /// </summary>
+    internal bool IsAfterComposition(int start) =>
+        Inlines is not null && ComposingEditor is { } editor && start >= editor.CompositionStart + editor.CompositionLength;
+
+    /// <summary>
+    /// Maps a position to the coordinates used by history, with the original text restored in place of
+    /// the provisional composition.
+    /// </summary>
+    /// <param name="index">The index, before the edit or after it.</param>
+    /// <param name="editStart">Where the edit it belongs to starts.</param>
+    /// <param name="after">Whether that edit is after the composition (<see cref="IsAfterComposition"/>).</param>
+    internal int ToHistory(int index, int editStart, bool after)
+    {
+        if (Inlines is null || ComposingEditor is not { } editor)
+            return index;
+        int start = editor.CompositionStart, end = start + editor.CompositionLength;
+        // At an empty composition, only the start of an edit after it is past the text given back.
+        if (index <= start && !(after && index == editStart))
+            return index;
+        return Math.Max(index, end) + editor.CompositionReplaced.Length - editor.CompositionLength;
+    }
+
+    /// <summary>Replaces the whole content, clears the history and puts every caret at the end.</summary>
+    internal void Reset(string text, InlineMark[]? inlines)
+    {
+        VerifyAccess();
+        using EditScope edit = BeginEdit();
+        for (int i = 0; i < _editors.Count; i++)
+            _editors[i].BeforeDocumentReset();
+        int oldLength = Buffer.Length;
+        int oldLines = Buffer.ParagraphCount;
+        Buffer.Load(text);
+        Inlines?.OnReplaced(0, oldLength, Buffer.Length, inlines);
+        History.Clear();
+        for (int i = 0; i < _editors.Count; i++)
+            _editors[i].AfterDocumentReset(oldLines);
+        ReportChange(new TextChange(0, oldLength, Buffer.Length, 0, oldLines, Buffer.ParagraphCount, false));
+    }
+
+    /// <summary>Replaces a range from code, as one undo step.</summary>
+    /// <returns>Whether the content changed.</returns>
+    internal bool TryReplace(int start, int end, string text, InlineMark[]? inlines)
+    {
+        VerifyAccess();
+        if ((start == end && text.Length == 0) || IsComposedElsewhere(start, end, origin: null))
+            return false;
+        using EditScope edit = BeginEdit();
+        string removed = Buffer.GetText(start, end);
+        InlineMark[]? removedInlines = Inlines?.Capture(start, end);
+        bool after = IsAfterComposition(start);
+        int inserted = Apply(start, end, text, origin: null, composition: false, inlines);
+        int from = ToHistory(start, start, after);
+        History.Record(EditKind.Other, from, removed, Buffer.GetText(start, start + inserted), 0, 0, from + inserted, from + inserted, owner: 0,
+            removedInlines, inlines);
+        return true;
+    }
+
+    internal bool IsComposing => ComposingEditor is not null;
+
+    /// <summary>The editor composing text. An inline document allows one at a time.</summary>
+    internal TextEditor? ComposingEditor
     {
         get
         {
             for (int i = 0; i < _editors.Count; i++)
             {
                 if (_editors[i].IsComposing)
-                    return true;
+                    return _editors[i];
             }
 
-            return false;
+            return null;
         }
     }
 
@@ -255,20 +369,32 @@ public sealed class TextDocument : Observable
     /// changed, and those that did not make the change move their selection with the text. Then reports the change.
     /// </summary>
     /// <returns>The length inserted, after line breaks are normalised.</returns>
-    internal int Apply(int start, int end, ReadOnlySpan<char> text, TextEditor? origin, bool composition)
+    internal int Apply(int start, int end, ReadOnlySpan<char> text, TextEditor? origin, bool composition, InlineMark[]? inlines = null)
     {
         VerifyAccess();
+        using EditScope edit = BeginEdit();
         int length = Buffer.Replace(start, end, text, out int first, out int removed, out int inserted);
+        Inlines?.OnReplaced(start, end - start, length, inlines);
         for (int i = 0; i < _editors.Count; i++)
             _editors[i].OnParagraphsReplaced(first, removed, inserted);
         for (int i = 0; i < _editors.Count; i++)
         {
             if (_editors[i] != origin)
                 _editors[i].OnReplacedElsewhere(start, end - start, length);
+            _editors[i].RangeReplaced?.Invoke(start, end - start, length);
         }
 
-        Report(new TextChange(start, end - start, length, first, removed, inserted, composition));
+        ReportChange(new TextChange(start, end - start, length, first, removed, inserted, composition));
         return length;
+    }
+
+    /// <summary>Reports changes to plain text immediately and defers inline changes until the edit ends.</summary>
+    private void ReportChange(in TextChange change)
+    {
+        if (Inlines is null)
+            Report(change);
+        else
+            _changed = true;
     }
 
     private void Report(in TextChange change, bool notify = true)
@@ -284,8 +410,9 @@ public sealed class TextDocument : Observable
         VerifyAccess();
         if (IsComposing || !History.TryTakeUndo(out UndoEntry? entry))
             return false;
-        Apply(entry.Start, entry.Start + entry.InsertedLength, entry.RemovedText, editor, composition: false);
-        if (editor is not null && entry.Owner == editor)
+        using EditScope edit = BeginEdit();
+        Apply(entry.Start, entry.Start + entry.InsertedLength, entry.RemovedText, editor, composition: false, entry.RemovedInlines);
+        if (editor is not null && entry.Owner == editor.HistoryId)
             editor.RestoreSelection(entry.BeforeAnchor, entry.BeforeCaret);
         else
             editor?.RestoreSelection(entry.Start + entry.Removed.Length, entry.Start + entry.Removed.Length);
@@ -297,8 +424,9 @@ public sealed class TextDocument : Observable
         VerifyAccess();
         if (IsComposing || !History.TryTakeRedo(out UndoEntry? entry))
             return false;
-        Apply(entry.Start, entry.Start + entry.Removed.Length, entry.InsertedText, editor, composition: false);
-        if (editor is not null && entry.Owner == editor)
+        using EditScope edit = BeginEdit();
+        Apply(entry.Start, entry.Start + entry.Removed.Length, entry.InsertedText, editor, composition: false, entry.InsertedInlines);
+        if (editor is not null && entry.Owner == editor.HistoryId)
             editor.RestoreSelection(entry.AfterAnchor, entry.AfterCaret);
         else
             editor?.RestoreSelection(entry.Start + entry.InsertedLength, entry.Start + entry.InsertedLength);

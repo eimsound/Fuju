@@ -495,6 +495,35 @@ public sealed unsafe partial class InputTests
     // ---- Clipboard ----
 
     [TestMethod]
+    public void AnInlineCopyRoundTripsThroughAPrivatePasteboardOnlyInItsSourceDraft()
+    {
+        MainThread.Invoke(() =>
+        {
+            using ObjC.AutoreleasePoolScope pool = ObjC.AutoreleasePool();
+            AppKit.EnsureLoaded();
+            nint pasteboard = Msg.Id(ObjC.Class("NSPasteboard"u8), ObjC.Sel("pasteboardWithUniqueName"u8));
+            try
+            {
+                using var clipboard = new MacClipboard(pasteboard);
+                var draft = new InlineDocument();
+                var person = new InlineToken(42, "@王");
+                draft.TryReset(new InlineFragment(InlineSegment.FromText("Hi\n"), InlineSegment.FromToken(person)));
+                draft.CopyAsync(clipboard, 0, draft.Length).GetAwaiter().GetResult();
+                var (text, fragment) = draft.ReadPasteAsync(clipboard).Result;
+                Assert.AreEqual("Hi\n@王", text);
+                Assert.AreSame(person, fragment!.Segments[1].Token);
+                Assert.IsNull(new InlineDocument().ReadPasteAsync(clipboard).Result.Fragment);
+                Assert.IsTrue(clipboard.SetTextAsync(text!).Result);
+                Assert.IsNull(draft.ReadPasteAsync(clipboard).Result.Fragment);
+            }
+            finally
+            {
+                Msg.Void(pasteboard, ObjC.Sel("releaseGlobally"u8));
+            }
+        }, TestTimeout);
+    }
+
+    [TestMethod]
     public void ContentWritesEachFormatUnderItsPasteboardType()
     {
         Dictionary<string, string?> formats = [];

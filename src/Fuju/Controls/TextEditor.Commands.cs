@@ -146,7 +146,8 @@ internal sealed partial class TextEditor
             return; // A password never reaches the kill buffer, as it never reaches the clipboard.
         }
 
-        string text = _document.GetText(start, end);
+        // An object leaves its alternative text: the buffer serves every document, and yanks plain text.
+        string text = _owner.Inlines?.GetFragment(start, end).ToPlainText() ?? _document.GetText(start, end);
         s_killBuffer = !s_lastWasKill ? text : prepend ? text + s_killBuffer : s_killBuffer + text;
         s_lastWasKill = true;
     }
@@ -174,7 +175,7 @@ internal sealed partial class TextEditor
         if (before >= caret || after <= caret || after > paragraphEnd)
             return;
         string swapped = _document.GetText(caret, after) + _document.GetText(before, caret);
-        Replace(before, after, swapped, EditKind.Other);
+        ReplaceWithInlines(before, after, swapped, _owner.Inlines?.CaptureSwapped(before, caret, after));
     }
 
     private void ChangeCase(TextCommand command)
@@ -195,7 +196,7 @@ internal sealed partial class TextEditor
         };
         if (string.Equals(text, changed, StringComparison.Ordinal))
             return;
-        Replace(start, end, changed, EditKind.Other);
+        ReplaceWithInlines(start, end, changed, _owner.Inlines?.Capture(start, end));
         if (selected)
             Select(anchor, caret); // The case changes in place: the selection stays.
     }

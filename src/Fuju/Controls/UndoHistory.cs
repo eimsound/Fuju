@@ -6,7 +6,7 @@ namespace Fuju.Editing;
 /// <summary>
 /// A document's undo and redo history, shared by every editor of it. Typing coalesces into one step until the caret
 /// moves, another kind of edit happens, another editor edits, or a space follows a word; consecutive backspaces
-/// coalesce, and so do consecutive forward deletions.
+/// coalesce, and so do consecutive forward deletions. An edit that takes out or brings in an object is a step of its own.
 /// </summary>
 internal sealed class UndoHistory
 {
@@ -40,9 +40,11 @@ internal sealed class UndoHistory
 
     /// <summary>Records an edit that replaced <paramref name="removed"/> at <paramref name="start"/> with <paramref name="inserted"/>.</summary>
     public void Record(EditKind kind, int start, ReadOnlySpan<char> removed, ReadOnlySpan<char> inserted, int beforeAnchor, int beforeCaret,
-        int afterAnchor, int afterCaret, TextEditor? owner)
+        int afterAnchor, int afterCaret, int owner, InlineMark[]? removedInlines = null, InlineMark[]? insertedInlines = null)
     {
         _redo.Clear();
+        if (removedInlines is not null || insertedInlines is not null)
+            kind = EditKind.Other;
         if (_coalesce && _undo.Count > 0 && kind != EditKind.Other)
         {
             UndoEntry last = _undo[^1];
@@ -79,6 +81,8 @@ internal sealed class UndoHistory
             AfterAnchor = afterAnchor,
             AfterCaret = afterCaret,
             Owner = owner,
+            RemovedInlines = removedInlines,
+            InsertedInlines = insertedInlines,
         };
         entry.Removed.Append(removed);
         entry.Inserted.Append(inserted);
@@ -135,8 +139,14 @@ internal sealed class UndoEntry
     public int AfterAnchor;
     public int AfterCaret;
 
-    /// <summary>The editor that made the edit, whose selection undo restores; null for an edit from code.</summary>
-    public TextEditor? Owner;
+    /// <summary>The occurrences removed and inserted by this edit, or null for plain text.</summary>
+    public InlineMark[]? RemovedInlines;
+    public InlineMark[]? InsertedInlines;
+
+    /// <summary>
+    /// The ID of the editor whose selection undo restores, or zero for a code edit. History holds no editor reference.
+    /// </summary>
+    public int Owner;
 
     public int InsertedLength => Inserted.Length;
 

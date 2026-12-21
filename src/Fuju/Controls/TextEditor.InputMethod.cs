@@ -21,6 +21,7 @@ internal sealed partial class TextEditor
     {
         if (IsReadOnly)
             return false;
+        using TextDocument.EditScope edit = _owner.BeginEdit();
         CommitCompositionAsItStands();
         int length = _document.Length;
         start = Math.Clamp(start, 0, length);
@@ -47,6 +48,7 @@ internal sealed partial class TextEditor
     /// <summary>An input method moves the selection; a composition in progress stays as it stands, committed.</summary>
     public void SelectFromInputMethod(int anchor, int caret)
     {
+        using TextDocument.EditScope edit = _owner.BeginEdit();
         CommitCompositionAsItStands();
         Select(anchor, caret);
     }

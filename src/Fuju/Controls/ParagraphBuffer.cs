@@ -32,6 +32,11 @@ internal sealed class ParagraphBuffer : TextSource
         _starts.EndRebuild();
     }
 
+    /// <summary>The objects in the text, if it is an <see cref="InlineDocument"/>'s.</summary>
+    internal InlineDocument? Inlines { get; init; }
+
+    internal override bool IsInlineObject(int index) => Inlines?.IsTokenAt(index) == true;
+
     /// <summary>The length of the text.</summary>
     public int Length => _length;
 
