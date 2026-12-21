@@ -112,6 +112,20 @@ internal sealed unsafe partial class WaylandWindow : IWindowFeatureTarget
     }
 
     /// <inheritdoc />
+    public bool BeginMove()
+    {
+        if (IsClosed || _toplevel == 0)
+            return false;
+        WaylandSeat? seat = _display.Seat;
+        if (seat is null || seat.PressSerial == 0 || !seat.IsPressing(this))
+            return false;
+        XdgToplevel.Move(_toplevel, seat.Proxy, seat.PressSerial);
+        _display.Flush();
+        seat.ConsumePress(this);
+        return true;
+    }
+
+    /// <inheritdoc />
     public void SetTitle(string title)
     {
         if (IsClosed)

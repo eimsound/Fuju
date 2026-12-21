@@ -83,6 +83,50 @@ public sealed class WaylandFeatureTests
     }
 
     [TestMethod]
+    public void ARequestedMoveUsesThePressAndMovesTheWindow()
+    {
+        using Sway sway = new();
+        using Injector input = new(sway);
+        input.Extent(Sway.Width, Sway.Height);
+        (LinuxPlatform platform, IPlatformWindow window, RecordingEvents events) = Open(sway,
+            new WindowOptions("Body", new Size(400, 300)) { TitleBar = TitleBarStyle.Custom });
+        using (platform)
+        {
+            WaylandWindowTests.DrawAndSettle(platform, window, events);
+            Assert.IsFalse(window.BeginMove(), "there is no press to move with");
+
+            (int X, int Y, int Width, int Height, string Border) before = sway.View("Body")!.Value;
+            bool pressed = false, requested = false;
+            events.PointerHandler = e =>
+            {
+                if (e.Kind == PointerEventKind.Down)
+                    pressed = true;
+                else if (e.Kind == PointerEventKind.Up)
+                    pressed = false;
+                else if (e.Kind == PointerEventKind.Move && pressed && !requested)
+                    requested = window.BeginMove();
+            };
+            input.Move(100, 100);
+            input.Button(Injector.BtnLeft, true);
+            Pump(platform, () => events.Pointer.Exists(p => p.Kind == PointerEventKind.Down), "the press did not arrive");
+            input.Move(105, 100);
+            Pump(platform, () => requested, "the move was not taken");
+            // Let sway take the move request before the pointer moves on: on sway 1.9 the first motion was otherwise
+            // handled before the interactive move began.
+            platform.Pump(static () => false, 60);
+            sway.Tree();
+            for (int i = 1; i <= 10; i++)
+                input.Move(105 + 20 * i, 100 + 15 * i);
+            input.Button(Injector.BtnLeft, false);
+            Pump(platform, () => sway.View("Body") is { } view && view.X != before.X, "sway did not move the window");
+            (int X, int Y, int Width, int Height, string Border) after = sway.View("Body")!.Value;
+            Assert.AreEqual(before.X + 200, after.X, "moved with the pointer");
+            Assert.AreEqual(before.Y + 150, after.Y);
+            window.Close();
+        }
+    }
+
+    [TestMethod]
     public void OnWestonACustomTitleBarHasOnlyThePlatformsResizeMargin()
     {
         using Weston weston = new();

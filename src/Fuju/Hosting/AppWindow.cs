@@ -146,6 +146,20 @@ public sealed partial class AppWindow : Observable
     /// <summary>Makes the window full screen, or restores it.</summary>
     public void ToggleFullScreen() => State = (WindowState)_state == WindowState.FullScreen ? WindowState.Normal : WindowState.FullScreen;
 
+    /// <summary>
+    /// Asks the window system to start moving the window with the pointer press in progress, as a press on the title
+    /// bar does. On Wayland this sends <c>xdg_toplevel.move</c> with the press's serial and the compositor moves the
+    /// window until the button is released; the application receives no release for that press. The press ends on the
+    /// core's side: no click follows, and nodes under the pointer receive a pointer cancel. On other systems this does
+    /// nothing: the application moves its own window through <see cref="Position"/>, or the system's title bar starts
+    /// the move. After a compositor move <see cref="Position"/> is still the origin on Wayland, which does not report
+    /// window positions.
+    /// </summary>
+    /// <returns>Whether the platform accepted the move request. <see langword="false"/> when the window is not open,
+    /// the platform does not move windows itself, or there is no pointer press in progress. A compositor may still
+    /// ignore the request, as it may for a full-screen window.</returns>
+    public bool BeginMove() => _host is { IsClosed: false } host && host.BeginMove();
+
     /// <summary>Creates a control, to give to a window with <see cref="Window.Control"/>.</summary>
     public AppWindow()
     {

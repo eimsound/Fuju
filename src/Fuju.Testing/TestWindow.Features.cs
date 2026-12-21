@@ -40,6 +40,19 @@ public partial class TestWindow
     /// <summary>The window's title: as it opened (<see cref="WindowOptions.Title"/>), then as the core last set it.</summary>
     public string? Title { get; private set; }
 
+    /// <summary>Whether the window accepts <see cref="BeginMove"/>; false by default, as on platforms that do not move windows themselves.</summary>
+    public bool CanBeginMove { get; set; }
+
+    /// <summary>How many times the core asked the system to start moving the window.</summary>
+    public int BeginMoveRequests { get; private set; }
+
+    /// <inheritdoc/>
+    public bool BeginMove()
+    {
+        BeginMoveRequests++;
+        return CanBeginMove;
+    }
+
     /// <summary>The backdrop: as the window opened (<see cref="WindowOptions.Backdrop"/>), then as the core last asked for it.</summary>
     public Backdrop Backdrop { get; private set; }
 

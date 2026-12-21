@@ -123,6 +123,34 @@ internal sealed unsafe partial class WaylandSeat : WaylandListener, IDisposable
     /// <summary>The serial of the last pointer enter, which cursor requests name.</summary>
     public uint PointerEnterSerial => _enterSerial;
 
+    /// <summary>Whether a pointer button or touch is down on <paramref name="window"/>.</summary>
+    internal bool IsPressing(WaylandWindow window)
+    {
+        if (_pointerWindow == window && _buttonsDown != 0)
+            return true;
+        for (int i = 0; i < _touches.Count; i++)
+        {
+            if (_touches[i].Window == window)
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Forgets the presses on <paramref name="window"/> after the compositor took one for an interactive move: the
+    /// compositor sends no release for a press it took.
+    /// </summary>
+    internal void ConsumePress(WaylandWindow window)
+    {
+        if (_pointerWindow == window)
+            _buttonsDown = 0;
+        for (int i = _touches.Count - 1; i >= 0; i--)
+        {
+            if (_touches[i].Window == window)
+                _touches.RemoveAt(i);
+        }
+    }
+
     /// <summary>The window under the pointer, or null.</summary>
     public WaylandWindow? PointerWindow => _pointerWindow;
 

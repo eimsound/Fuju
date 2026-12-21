@@ -900,6 +900,15 @@ public interface IPlatformWindow : IDisposable
     {
     }
 
+    /// <summary>
+    /// Asks the window system to start moving the window with the pointer press in progress, as a press on the title
+    /// bar does: the system takes the pointer until the move ends. On Wayland this sends <c>xdg_toplevel.move</c> with
+    /// the serial of the press. The default does nothing and returns <see langword="false"/>: on other systems the
+    /// application moves its own window through <see cref="SetPosition"/>, or the system's title bar starts the move.
+    /// </summary>
+    /// <returns>Whether the platform accepted the move request.</returns>
+    bool BeginMove() => false;
+
     /// <summary>Changes the title.</summary>
     void SetTitle(string title)
     {

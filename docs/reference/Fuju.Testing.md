@@ -981,6 +981,7 @@ None that is public or protected.
 - `WindowOptions Options { get; }`: What the core asked for when it created the window.
 - `WindowState State { get; }`: (Inherited documentation.)
 - `bool AlwaysOnTop { get; }`: Whether the window stays on top: as it opened (`WindowOptions.AlwaysOnTop`), then as the core last set it.
+- `bool CanBeginMove { get; set; }`: Whether the window accepts `TestWindow.BeginMove`; false by default, as on platforms that do not move windows themselves.
 - `bool FilePickersSupported { get; set; }`: Whether the window shows file pickers; a test sets it false to play a system without them.
 - `bool FramePending { get; }`: Whether a frame has been requested and not yet delivered.
 - `bool IsClosed { get; }`: Whether the window has closed.
@@ -995,6 +996,7 @@ None that is public or protected.
 - `int Activations { get; }`: How many times the core asked to bring the window to the front (`TestWindow.Activate`).
 - `int AppearanceRequests { get; }`: How many times the core told the window its appearance.
 - `int BeginDragCalls { get; }`: The number of drags the core started.
+- `int BeginMoveRequests { get; }`: How many times the core asked the system to start moving the window.
 - `int CursorChanges { get; }`: How many times the core set the cursor.
 - `int EnableDropCalls { get; }`: The number of `TestWindow.EnableDrop` calls; the core makes at most one per window.
 - `int FrameRequests { get; }`: How many times the core asked for a frame while none was pending.
@@ -1017,6 +1019,7 @@ None that is public or protected.
 - `MaterialSupport GetMaterialSupport(in Backdrop backdrop)`: (Inherited documentation.)
 - `Point ToScreen(Point logical)`: A point of the content in screen units.
 - `Task<StorageItem[]?> PickAsync(FilePickerRequest request, CancellationToken cancellationToken)`: (Inherited documentation.)
+- `bool BeginMove()`: (Inherited documentation.)
 - `bool EnableDragGesture(Action<Point> start)`: (Inherited documentation.)
 - `bool Frame()`: Delivers the pending frame, if there is one, as the next display refresh: `TestWindow.FrameInterval` after the last. Returns whether one was delivered (time does not move otherwise).
 - `bool Frame(TimeSpan advance)`: Moves `TestWindow.Now` forward and delivers the pending frame, if there is one.

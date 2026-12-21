@@ -191,4 +191,73 @@ public sealed class WindowFeatureTests
         Assert.AreEqual(FrameHit.Client, system.HitTestFrame(new Point(2, 2)), "without a custom title bar nothing is a frame");
         system.Close();
     }
+
+    [TestMethod]
+    public void ABeginMoveRequestEndsThePressAndCancelsItWhenThePlatformTakesTheMove()
+    {
+        int clicks = 0, cancels = 0;
+        Point? pressedAt = null;
+        bool? moveResult = null;
+        ColumnLayout body = null!;
+        using Harness ui = Harness.Open(() => Column(
+            body = Column().Width(100).Height(100)
+                .Clickable(() => clicks++)
+                .OnPointerPressed(e => pressedAt = e.WindowPosition)
+                .OnPointerMoved(e =>
+                {
+                    if (pressedAt is not { } start || moveResult is not null)
+                        return;
+                    float dx = e.WindowPosition.X - start.X;
+                    float dy = e.WindowPosition.Y - start.Y;
+                    if (dx * dx + dy * dy >= 25)
+                        moveResult = AppWindow.Current.BeginMove();
+                })
+                .OnPointerCanceled(_ => cancels++)));
+
+        Point centre = UITest.CenterOf(body);
+        Point moved = new(centre.X + 10, centre.Y);
+        ui.Window.Down(centre);
+        ui.Window.Move(moved);
+        Assert.AreEqual(false, moveResult, "the platform did not take the move");
+        Assert.AreEqual(1, ui.Window.BeginMoveRequests);
+        Assert.AreEqual(0, cancels, "a refused move leaves the press alone");
+        ui.Window.Up(moved);
+        Assert.AreEqual(1, clicks, "the press is still a click");
+
+        ui.Window.CanBeginMove = true;
+        pressedAt = null;
+        moveResult = null;
+        ui.Window.Down(centre);
+        ui.Window.Move(moved);
+        Assert.AreEqual(true, moveResult, "the platform took the move");
+        Assert.AreEqual(2, ui.Window.BeginMoveRequests);
+        Assert.AreEqual(1, cancels, "the handlers under the pointer see the press cancelled");
+        ui.Window.Up(moved);
+        Assert.AreEqual(1, clicks, "no click follows a move the platform took");
+
+        ui.Window.Down(centre);
+        ui.Window.Up(centre);
+        Assert.AreEqual(2, clicks, "the next press is a normal click");
+    }
+
+    [TestMethod]
+    public void ABeginMoveRequestDuringTouchEndsTheFingerPress()
+    {
+        int cancels = 0;
+        bool? moveResult = null;
+        ColumnLayout body = null!;
+        using Harness ui = Harness.Open(() => Column(
+            body = Column().Width(100).Height(100)
+                .OnPointerMoved(_ => moveResult ??= AppWindow.Current.BeginMove())
+                .OnPointerCanceled(_ => cancels++)));
+        ui.Window.CanBeginMove = true;
+
+        Point centre = UITest.CenterOf(body);
+        ui.Window.TouchDown(centre, id: 7);
+        Assert.IsTrue(ui.Host.IsTouchDown);
+        ui.Window.TouchMove(new Point(centre.X + 10, centre.Y), id: 7);
+        Assert.AreEqual(true, moveResult, "the platform took the move");
+        Assert.AreEqual(1, cancels, "the handlers under the pointer see the press cancelled");
+        Assert.IsFalse(ui.Host.IsTouchDown, "the core no longer thinks a finger is down");
+    }
 }

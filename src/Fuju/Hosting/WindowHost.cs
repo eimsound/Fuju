@@ -106,6 +106,8 @@ public sealed partial class WindowHost : IWindowEvents
     private ScrollBar? _pointerBar; // The scroll bar the pointer rests on, if any.
     private KeyModifiers _pressModifiers;
     private int _pressClickCount;
+    private int _pointerEventDepth;
+    private PointerEvent? _pendingPointerCancel; // A move the platform took during this pointer event; cancelled when it ends.
 
     internal KeyModifiers PressModifiers => _pressModifiers;
 
@@ -756,13 +758,23 @@ public sealed partial class WindowHost : IWindowEvents
         _extensions?.ClearPointerForwarded();
         using HandlingScope handling = Handle();
         long previous = BeginInput(pointerEvent.Time);
+        _pointerEventDepth++;
+        bool completed = false;
         try
         {
             HandlePointer(pointerEvent);
+            completed = true;
         }
         finally
         {
             EndInput(previous);
+            _pointerEventDepth--;
+            if (_pointerEventDepth == 0 && _pendingPointerCancel is { } cancel)
+            {
+                _pendingPointerCancel = null;
+                if (completed)
+                    OnPointer(cancel);
+            }
         }
     }
 

@@ -101,6 +101,11 @@ the contract leaves a choice. Every platform, mobile and web included, follows t
   layout without running application code. The system keeps moving, resizing, snapping, its window menu and the
   double-click behaviour. On macOS the traffic lights stay, and `IPlatformWindow.SystemTitleBarControls` is the
   rectangle the content must keep clear of. Applications mark the drag area with `.WindowDrag()`.
+- **Moving with a press.** `IPlatformWindow.BeginMove` starts an interactive move with the pointer press in progress
+  (Wayland's `xdg_toplevel.move` with the press's serial; other platforms return `false`). The core calls it from
+  `AppWindow.BeginMove`; when the platform takes the move the core cancels the press so no click follows and
+  `OnPointerCanceled` handlers run, since the system sends no release for a press it took. Tests: `WindowFeatureTests`,
+  `WaylandFeatureTests`.
 - **Remembered placement.** `PlacementKey` names a stored placement that wins over the size, position and state,
   except that a window remembered minimised opens normally. Each platform keeps it in its own place: AppKit's frame
   autosave plus a user-defaults entry for the state (macOS), a `WINDOWPLACEMENT` under

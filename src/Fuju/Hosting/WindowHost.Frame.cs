@@ -37,6 +37,29 @@ public sealed partial class WindowHost
     /// <summary>The platform window while the window is open.</summary>
     internal IPlatformWindow? PlatformWindow => _closed ? null : _window;
 
+    /// <summary>
+    /// Asks the platform to start moving the window with the pointer press in progress. When it takes the move the
+    /// press ends on the core's side: no click follows, and the handlers under the pointer receive a pointer cancel,
+    /// since the system sends no release for a press it took.
+    /// </summary>
+    internal bool BeginMove()
+    {
+        if (_closed || _window is null || !_window.BeginMove())
+            return false;
+        var cancel = new PointerEvent(PointerEventKind.Cancel, PointerPosition, PointerButton.None)
+        {
+            PointerType = (PointerType)_capturedPointerType,
+            PointerId = _capturedPointerId,
+            Modifiers = _pressModifiers,
+        };
+        CancelPress();
+        if (_pointerEventDepth > 0)
+            _pendingPointerCancel = cancel;
+        else
+            OnPointer(cancel);
+        return true;
+    }
+
     private bool _rendererReset;
 
     /// <summary>The number of renderer resets reported, for tests.</summary>

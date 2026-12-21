@@ -562,6 +562,16 @@ new Window("Browser", new Size(900, 600), () =>
 - `AppWindow.WindowButtonsOffset` is tracked; setting it moves the buttons while the window is open.
 - On macOS with the system's title bar, and on every other system, the setting does nothing.
 
+To move a window from content that is not marked with `.WindowDrag()` (a window whose body is the drag handle, say),
+call `AppWindow.BeginMove()` from a pointer handler while a press is in progress, once the pointer has moved past the
+distance that tells a drag from a click. On Wayland this sends `xdg_toplevel.move` with the press's serial and the
+compositor moves the window until the button is released; the application receives no release for that press, and
+`BeginMove()` ends the press on the core's side, so no click follows and `OnPointerCanceled` handlers run. It returns
+whether the platform accepted the request; a compositor may still ignore it (for a full-screen window, say). On other
+systems `BeginMove()` returns `false`: the application moves its own window through `AppWindow.Position`, or the
+system's title bar starts the move. Wayland does not report a window's position after the compositor moves it
+(`AppWindow.Position` stays the origin), so the application cannot remember where it was moved to.
+
 ## Popups
 
 A popup is content of its own beside an anchor: a menu, a drop-down list, a flyout, a tooltip. On the desktop each
