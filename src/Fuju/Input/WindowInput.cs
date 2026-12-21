@@ -128,6 +128,8 @@ internal sealed class WindowInput
         {
             if (CanFocus(node))
             {
+                if (InlineTokenNode.KeepsFocus(node))
+                    return;
                 SetFocus(node, FocusOrigin.Pointer, scroll: false);
                 RequestKeyboard();
                 return;

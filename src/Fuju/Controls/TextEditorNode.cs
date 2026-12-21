@@ -10,7 +10,7 @@ using Fuju.Typography;
 namespace Fuju;
 
 /// <summary>
-/// An editable plain-text area: the node behind <c>UI.TextField</c>, <c>UI.TextArea</c> and <c>UI.PasswordBox</c>.
+/// The editor behind <c>UI.TextField</c>, <c>UI.TextArea</c> and <c>UI.PasswordBox</c>.
 /// It takes focus, typed text and input-method compositions, draws its text, selection, composition and a blinking
 /// caret, scrolls to keep the caret in view, and handles the platform's editing keys, the pointer and the clipboard.
 /// </summary>
@@ -59,7 +59,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     private int _paintedSelectionEnd;
     private int _paintedCompositionStart = -1;
     private int _paintedCompositionEnd = -1;
-    private int _granularity; // 1 character, 2 word, 3 paragraph: what a drag extends by.
+    private int _granularity; // 1 character, 2 word, 3 paragraph, 4 token: what a drag extends by.
     private int _dragAnchorStart;
     private int _dragAnchorEnd;
     private bool _dragging;
@@ -121,12 +121,18 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     /// <summary>
     /// The text, with <c>\n</c> between lines. Setting it from code replaces the text, clears the undo history and
     /// puts the caret at the end, without calling the binding's change handler; a single-line field drops the line
-    /// breaks of text set this way.
+    /// breaks of text set this way. In an <see cref="InlineDocument"/> each token reads as U+FFFC.
+    /// Use <see cref="InlineDocument.ToPlainText"/> to expand the tokens.
     /// </summary>
+    /// <exception cref="InvalidOperationException">Setting text on an inline editor. Use <see cref="InlineDocument.TryReset"/>.</exception>
     public string Text
     {
         get => _editor.Text;
-        set => SetTextFromOutside(value ?? "");
+        set
+        {
+            RequirePlainText();
+            SetTextFromOutside(value ?? "");
+        }
     }
 
     /// <summary>Text shown while the field is empty.</summary>
@@ -306,6 +312,9 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
             if (value == _editor.IsReadOnly)
                 return;
             _editor.IsReadOnly = value;
+            if (_inlineView is { } view)
+                view.PasteGeneration++;
+            _inlineView?.UpdateCanEdit();
             if (_nativeField is not null)
                 InvalidatePaint();
         }
@@ -330,17 +339,23 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     /// What filters or rewrites the user's edits before they change the text (<see cref="TextInputTransformation"/>);
     /// <see langword="null"/>, the default, for none.
     /// </summary>
+    /// <exception cref="InvalidOperationException">Setting a transformation on an inline editor.</exception>
     public TextInputTransformation? InputTransformation
     {
         get => _editor.InputTransformation;
-        set => _editor.InputTransformation = value;
+        set
+        {
+            if (value is not null)
+                RequirePlainText();
+            _editor.InputTransformation = value;
+        }
     }
 
     /// <summary>
     /// What changes how a single-line field shows its text without changing it (<see cref="TextOutputTransformation"/>);
     /// <see langword="null"/>, the default, for none.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The field is a text area or a password box.</exception>
+    /// <exception cref="InvalidOperationException">The field is a text area, a password box or an inline editor.</exception>
     public TextOutputTransformation? OutputTransformation
     {
         get => _editor.OutputTransformation;
@@ -348,6 +363,8 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         {
             if (ReferenceEquals(value, _editor.OutputTransformation))
                 return;
+            if (value is not null)
+                RequirePlainText();
             _editor.OutputTransformation = value;
             OnShownTextChanged();
         }
@@ -683,6 +700,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
 
     private void OnEditorTextChanged()
     {
+        _inlineView?.Update();
         if (_editor.IsRevealingTypedCharacter && Host is { } revealHost)
             (_revealTimer ??= new RevealTimer(this)).Start(revealHost);
         HideHandles();
@@ -737,6 +755,9 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
 
     private void OnEditorSelectionChanged()
     {
+        if (_inlineView is { } view)
+            view.PasteGeneration++;
+        _inlineView?.UpdateCanEdit(); // A composition may have started or ended.
         if (!_editor.HasSelection)
             HideHandles();
         if (_draggedHandle is null)
@@ -775,6 +796,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         InvalidateRangeChange(_paintedSelectionStart, _paintedSelectionEnd, start, end);
         _paintedSelectionStart = start;
         _paintedSelectionEnd = end;
+        _inlineView?.ShowSelection(start, end);
         int cStart = _editor.IsComposing ? _editor.CompositionStart : -1;
         int cEnd = _editor.IsComposing ? _editor.CompositionStart + _editor.CompositionLength : -1;
         if (cStart != _paintedCompositionStart || cEnd != _paintedCompositionEnd)
@@ -863,6 +885,9 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         TextLayout layout = _editor.Layout;
         if (_editor.IsMultiline && float.IsFinite(constraints.MaxHeight) && !layout.IsLazy)
             layout.UseLazyShaping(); // A bounded text area shapes what it shows; one that grows with its text shapes it all.
+
+        // Measure tokens once, reserving space for a scroll bar that may appear.
+        _inlineView?.Measure(pass, wrap ? Math.Max(1, constraints.MaxWidth - grid.Round(buttonReserve + barSpace) - CaretWidth) : float.PositiveInfinity);
 
         // In AlwaysBeside, a vertical bar that overflows takes its space (bar thickness + both edge margins) from the
         // trailing side, narrowing wrapped lines so text never sits underneath it. Start from the previous pass's
@@ -1090,7 +1115,8 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         const float Border = 1;
         var box = new Size(Math.Max(0, field.Width + padding.Horizontal - (2 * Border)), Math.Max(0, field.Height + padding.Vertical - (2 * Border)));
         _view.SetPosition(new Point(Border, FrameTop + Border));
-        _viewport.Measure(pass, Constraints.Tight(viewport));
+        if (_inlineView is null)
+            _viewport.Measure(pass, Constraints.Tight(viewport));
         _viewport.SetPosition(new Point(ViewportLeft(padding, pass.RightToLeft) - Border, TextTop(padding) - FrameTop - Border));
         TextLayout layout = _editor.Layout;
         float width = Math.Max(viewport.Width, layout.AlignWidth + CaretWidth);
@@ -1124,9 +1150,15 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
             chunk.SetPosition(new Point(-_scrollX, y));
         }
 
+        _inlineView?.Arrange(pass, viewport);
         Rect caret = CaretRectInView();
         _caret.Measure(pass, Constraints.Tight(new Size(CaretWidth, caret.Height)));
         _caret.SetPosition(new Point(caret.X, caret.Y));
+
+        // Measure after adding chunks to clear the viewport's layout flag. Loose constraints
+        // let a later change in token size reach the editor and reflow the surrounding text.
+        if (_inlineView is not null)
+            _viewport.Measure(pass, new Constraints(0, viewport.Width, 0, viewport.Height));
 
         // Last, so that what the bars and the chunks asked for while they were placed is settled. Not tight: a later
         // change inside the scroller (its bars' setting) lays the field out again.
@@ -1295,6 +1327,12 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
             clauses = default;
         }
 
+        if (_inlineView is { } inline && selectionStart >= 0)
+        {
+            inline.PaintHighlight(context, selectionBackground, selectionStart, selectionEnd, chunk.First, chunk.Last, top);
+            selectionBackground = default;
+        }
+
         TextPainter.Paint(context, layout, default, text, selectionBackground, selectionStart, selectionEnd, selectedText,
             compositionStart, compositionEnd, targetStart, targetLength, chunk.First, chunk.Last, -top, clauses);
     }
@@ -1305,13 +1343,15 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     {
         if (!focused)
         {
+            if (_inlineView is { } view)
+                view.PasteGeneration++;
             HideHandles();
             HideTypedCharacter();
         }
 
         if (focused)
         {
-            if (InteractionState is { IsFocusVisible: true })
+            if (InteractionState is { IsFocusVisible: true } && !FocusCameFromInside)
                 _editor.SelectAll();
         }
 
@@ -1368,16 +1408,22 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     protected override void OnMount()
     {
         FollowDocument(true);
+        _inlineView?.Mount();
         EnsureNativeTextField();
+        _caretTracker?.Attach(Host);
         UpdateBlinking();
     }
 
     /// <inheritdoc/>
     protected override void OnUnmount()
     {
+        if (_inlineView is { } view)
+            view.PasteGeneration++;
+        _caretTracker?.Detach();
         StopEdgeScrolling();
         _blinker.Stop();
         DisposeNativeTextField();
+        _inlineView?.Unmount();
         FollowDocument(false);
     }
 
@@ -1385,8 +1431,8 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
 
     private void OnKeyDown(KeyEventArgs args)
     {
-        if (args.Kind != KeyEventKind.Down || _editor.IsComposing || args.Handled || _nativeField is not null)
-            return;
+        if (args.Kind != KeyEventKind.Down || _editor.IsComposing || args.Handled || _nativeField is not null || !IsFocused)
+            return; // Not focused: the press is of a node inside a token.
         HideHandles();
         _editor.Convention = args.EditingConvention;
         PrepareForInput();
@@ -1404,7 +1450,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
             case TextCommand.Cut:
                 return Cut();
             case TextCommand.Paste:
-                return Paste();
+                return Paste(Host?.Clipboard);
             case TextCommand.InsertLineBreak when !_editor.IsMultiline:
                 return false; // Enter in a single-line field is the form's.
             case TextCommand.Undo or TextCommand.Redo or TextCommand.InsertLineBreak when _editor.IsReadOnly:
@@ -1420,7 +1466,11 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     {
         if (_editor.IsPassword || !_editor.HasSelection || Host?.Clipboard is not { } clipboard)
             return _editor.IsPassword;
-        _ = clipboard.SetTextAsync(_editor.SelectedText);
+        ClipboardContent.ForgetLocalCopy?.Invoke(clipboard);
+        if (_inlineView is { } view)
+            view.Copy(clipboard);
+        else
+            _ = clipboard.SetTextAsync(_editor.SelectedText);
         return true;
     }
 
@@ -1428,17 +1478,22 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     {
         if (_editor.IsPassword || _editor.IsReadOnly)
             return true;
-        if (!_editor.HasSelection || Host?.Clipboard is not { } clipboard)
+        if (!Copy())
             return true;
-        _ = clipboard.SetTextAsync(_editor.SelectedText);
         _editor.Replace(_editor.SelectionStart, _editor.SelectionEnd, default, EditKind.Other);
         return true;
     }
 
-    private bool Paste()
+    /// <summary>Pastes from the given clipboard. A delayed read must still target the same edit.</summary>
+    internal bool Paste(IClipboard? clipboard)
     {
-        if (_editor.IsReadOnly || Host?.Clipboard is not { } clipboard)
+        if (_editor.IsReadOnly || clipboard is null)
             return true;
+        if (_inlineView is { } view)
+        {
+            view.Paste(clipboard);
+            return true;
+        }
         ValueTask<string?> read = clipboard.GetTextAsync();
         if (read.IsCompletedSuccessfully)
         {
@@ -1472,6 +1527,9 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     {
         if (_nativeField is not null || !IsEffectivelyEnabled || _editor.IsComposing)
             return;
+        int token = TokenAt(pointerEvent.Position, out bool acts);
+        if (acts)
+            return; // A button in a token: the press is its own, and leaves the selection as it is.
         PrepareForInput();
         _touchPress = pointerEvent.PointerType == PointerType.Touch;
         _focusedAtPress = IsFocused;
@@ -1481,9 +1539,9 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         Point local = ToView(pointerEvent.Position);
         int index = _editor.HitTest(local, out bool upstream, _scrollY);
         int clicks = Math.Max(1, pointerEvent.ClickCount);
-        _granularity = clicks >= 3 ? 3 : clicks;
-        _dragging = true;
         bool extend = (pointerEvent.Modifiers & KeyModifiers.Shift) != 0;
+        _granularity = clicks >= 3 ? 3 : token >= 0 && !extend ? TokenGranularity : clicks;
+        _dragging = true;
         if (_granularity == 1)
         {
             _editor.Select(extend ? _editor.Anchor : index, index, upstream);
@@ -1491,7 +1549,12 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
             return;
         }
 
-        (int start, int end) = _granularity == 2 ? _editor.WordAt(index) : ParagraphRange(index);
+        (int start, int end) = _granularity switch
+        {
+            TokenGranularity => (token, token + 1),
+            2 => _editor.WordAt(index),
+            _ => ParagraphRange(index),
+        };
         _dragAnchorStart = start;
         _dragAnchorEnd = end;
         _editor.Select(start, end);
@@ -1529,7 +1592,12 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         }
         else
         {
-            (int start, int end) = _granularity == 2 ? _editor.WordAt(index) : ParagraphRange(index);
+            (int start, int end) = _granularity switch
+            {
+                TokenGranularity => (index, index),
+                2 => _editor.WordAt(index),
+                _ => ParagraphRange(index),
+            };
             if (index < _dragAnchorStart)
                 _editor.Select(_dragAnchorEnd, start);
             else
@@ -1597,7 +1665,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         protected internal override bool HitsContent(float x, float y) => false;
 
         /// <inheritdoc/>
-        protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding) => constraints.Constrain(default);
+        protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding) => new(constraints.MaxWidth, constraints.MaxHeight);
     }
 
     /// <summary>A run of paragraphs, painted on its own; clipped, so that a chunk out of view is not painted.</summary>

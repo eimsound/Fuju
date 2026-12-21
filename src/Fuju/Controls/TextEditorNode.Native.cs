@@ -61,7 +61,9 @@ public sealed partial class TextEditorNode
         if (_nativeField is not null || _nativeFieldChecked || !IsMounted || Host is not { UsesPaintSink: true, PlatformWindow: { } window })
             return;
         _nativeFieldChecked = true;
-        if (window is not IPlatformNativeTextFields provider)
+        // Even an empty inline document needs the drawn editor. Changing editors at the
+        // first token would hand the composition and the selection to a different owner.
+        if (Document.Inlines is not null || window is not IPlatformNativeTextFields provider)
             return;
         // A client for each field, so that a report from a field that has gone is known.
         var client = new NativeClient(this);

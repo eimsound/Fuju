@@ -109,9 +109,9 @@ public static partial class UI
         return node;
     }
 
-    private static TextEditorNode CreateField(bool multiline, bool password)
+    private static TextEditorNode CreateField(bool multiline, bool password, TextDocument? document = null)
     {
-        var node = new TextEditorNode(multiline, password);
+        var node = new TextEditorNode(multiline, password, document);
         node.Style(node.Look.Field);
         node.MinimumHeight = node.Look.MinHeight;
         node.MinimumWidth = node.Look.MinWidth;

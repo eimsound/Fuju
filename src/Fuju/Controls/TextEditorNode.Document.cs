@@ -53,10 +53,6 @@ public static partial class UI
     public static TextEditorNode TextArea(TextDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
-        var node = new TextEditorNode(multiline: true, password: false, document);
-        node.Style(node.Look.Field);
-        node.MinimumHeight = node.Look.MinHeight;
-        node.MinimumWidth = node.Look.MinWidth;
-        return node;
+        return CreateField(multiline: true, password: false, document);
     }
 }

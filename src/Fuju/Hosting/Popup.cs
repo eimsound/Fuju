@@ -301,8 +301,8 @@ public sealed partial class PopupNode : Node
     /// <summary>The anchor in the declaring window's content coordinates.</summary>
     public Rect AnchorBounds()
     {
-        if (Options.AnchorRect is not null)
-            return _anchorRect;
+        if (Options.AnchorRect is { } read)
+            return read(); // Like Offset, this may depend on the placement just made by layout.
         return AnchorNode() is { } anchor ? anchor.SettledBoundsInWindow : default; // Where it settles, not part of the way.
     }
 

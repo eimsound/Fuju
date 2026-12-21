@@ -161,7 +161,9 @@ public sealed partial class TextEditorNode
         /// <inheritdoc/>
         protected override void RevealCore(Node descendant, ScrollAlignment alignment)
         {
-            // The box brings its caret into view itself, in its layout; the chunks are never asked for.
+            // The box brings its caret into view itself, in its layout; the chunks are never asked for. What is inside a
+            // token is, when it takes the focus.
+            _owner._inlineView?.Reveal(descendant);
         }
     }
 }

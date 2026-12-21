@@ -187,6 +187,11 @@ internal sealed class SelectableText : TextBehavior
         }
     }
 
+    /// <summary>
+    /// A translucent tint keeps selected objects visible, as with selected images in a browser.
+    /// </summary>
+    internal static Color ObjectTint(Color selectionBackground) => selectionBackground.WithAlpha(selectionBackground.A * 0.4f);
+
     /// <summary>Draws the owner's glyphs, so that the selection above them repaints alone.</summary>
     internal sealed class GlyphLayerNode(SelectableText owner) : Node
     {
@@ -278,10 +283,7 @@ internal sealed class SelectableText : TextBehavior
         {
             Edges padding = text.ResolvedPadding;
             int n = layout.GetRangeRects(index, index + 1, rects);
-
-            // Ours: the text's opaque highlight would hide the node, so its box is tinted at 40 % of the selection
-            // colour's opacity, as browsers tint a selected image.
-            Color tint = background.WithAlpha(background.A * 0.4f);
+            Color tint = ObjectTint(background);
             for (int i = 0; i < n; i++)
             {
                 PaintedBottom = MathF.Max(PaintedBottom, rects[i].Bottom);

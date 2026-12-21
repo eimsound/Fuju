@@ -156,21 +156,24 @@ internal abstract class InlineObjects
 /// <summary>
 /// The node that holds an inline object's node inside its text node, at its box on its line. It is never hit itself
 /// (a press on it, past what its node takes, is a press on the text), and draws nothing of its own; where a line limit
-/// left its character out it neither draws nor is hit (<see cref="IsCut"/>).
+/// left its character out it neither draws nor is hit (<see cref="InlineHolderNode.IsCut"/>).
 /// </summary>
-internal sealed class InlineObjectNode : Node
+internal sealed class InlineObjectNode(InlineObjectSpan span) : InlineHolderNode(span.ObjectNode)
+{
+    public InlineObjectSpan Span { get; } = span;
+
+    /// <inheritdoc/>
+    protected internal override bool HitsContent(float x, float y) => false;
+}
+
+/// <summary>Holds a node placed in a text, which neither draws nor is hit while its place is not in the text shown.</summary>
+internal abstract class InlineHolderNode : Node
 {
     private bool _cut;
 
-    public InlineObjectNode(InlineObjectSpan span)
-    {
-        Span = span;
-        AddChild(span.ObjectNode);
-    }
+    protected InlineHolderNode(Node content) => AddChild(content);
 
-    public InlineObjectSpan Span { get; }
-
-    /// <summary>Whether the object is left out of the text shown: not drawn, not hit.</summary>
+    /// <summary>Whether the object lies outside the displayed text and is excluded from painting and hit testing.</summary>
     public bool IsCut
     {
         get => _cut;
@@ -182,9 +185,6 @@ internal sealed class InlineObjectNode : Node
             InvalidateOwnPaint();
         }
     }
-
-    /// <inheritdoc/>
-    protected internal override bool HitsContent(float x, float y) => false;
 
     /// <inheritdoc/>
     protected internal override Node? HitTestChildren(float lx, float ly) => _cut ? null : base.HitTestChildren(lx, ly);

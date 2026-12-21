@@ -42,9 +42,12 @@ public sealed partial class TextEditorNode
             int index = _editor.HitTest(local, out bool upstream, _scrollY);
             bool inSelection = _editor.HasSelection &&
                 index >= Math.Min(_editor.Anchor, _editor.Caret) && index <= Math.Max(_editor.Anchor, _editor.Caret);
+            int token = TokenAt(at, out _);
+            if (token >= 0)
+                inSelection = token >= _editor.SelectionStart && token < _editor.SelectionEnd;
             if (e.Source == ContextRequestSource.Hold && !inSelection && _editor.Document.Length > 0)
             {
-                (int start, int end) = _editor.WordAt(index);
+                (int start, int end) = token >= 0 ? (token, token + 1) : _editor.WordAt(index);
                 _editor.Select(start, end);
             }
             if (e.Source == ContextRequestSource.Hold)
@@ -66,7 +69,9 @@ public sealed partial class TextEditorNode
                 return;
             }
 
-            if (!inSelection)
+            if (!inSelection && token >= 0)
+                _editor.Select(token, token + 1);
+            else if (!inSelection)
                 _editor.Select(index, index, upstream);
         }
 
@@ -177,10 +182,18 @@ public sealed partial class TextEditorNode
 
     /// <summary>
     /// A tap: the caret goes where the finger lifted, and a selection goes, as on Android. On the caret of a box that had
-    /// the focus already it shows or hides the edit bar instead (Paste, Select All).
+    /// the focus already it shows or hides the edit bar instead (Paste, Select All). On a token, it selects the token.
     /// </summary>
     private void TapAt(Point window)
     {
+        if (TokenAt(window, out _) is >= 0 and int token)
+        {
+            _editor.Select(token, token + 1);
+            ShowHandles();
+            OpenEditBar();
+            return;
+        }
+
         Point local = ToView(window);
         int index = _editor.HitTest(local, out bool upstream, _scrollY);
         if (_editor.HasSelection || !_focusedAtPress || index != _editor.Caret)
