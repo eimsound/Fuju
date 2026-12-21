@@ -23,6 +23,10 @@ use each part below.
 `Spacer`, `ScrollView`, `List`, `Text`, `Icon`, `Show`, `For`, `Dynamic`, `Await`. Modifiers set a node's properties and
 return it, as a fixed value or a tracked `Func`: `.Padding`, `.Gap`, `.Width`, `.MinHeight`, `.Grow`, `.AlignItems`,
 `.AlignSelf`, `.Background`, `.TestId`.
+For interactive mentions, use `TextArea(draft, render)` with an `InlineDocument`, or `TextField` with a single-line
+one. Render a fresh node per `InlineTokenContext`. `box.TryReplaceToken(start, end, token)` accepts a suggestion in
+one edit. Send `draft.GetFragment().Segments` and show a snapshot with `Text(fragment, render)`. Keep candidate
+keys with the input method while `draft.IsComposing` is true.
 Text properties are inherited by the text inside a node: `.TextStyle`, `.Font(FontFamily)`, `.FontSize`, `.FontWeight`,
 `.Italic`, `.LineHeight`, `.LetterSpacing(em)`, `.FontFeatures(...)`, `.FontVariations(...)`, `.OpticalSizing(...)`;
 features and axes add up per tag down the tree. A control that shows numbers which change in place or line up (a

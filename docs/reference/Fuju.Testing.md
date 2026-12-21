@@ -494,6 +494,7 @@ A clipboard that holds a string, and the other formats of the content last put o
 **Properties**
 
 - `ClipboardContent? Content { get; }`: The content last put on the clipboard with `TestClipboard.SetContentAsync`, or `null` after text alone was.
+- `bool SupportsCustomFormats { get; }`: (Inherited documentation.)
 - `bool? HasText { get; }`: (Inherited documentation.)
 - `string? Text { get; set; }`: The text on the clipboard, or `null`. Setting it drops the other formats.
 

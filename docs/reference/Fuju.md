@@ -76,7 +76,12 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`Inbox`](#inbox) | Consumes asynchronous streams on the UI thread. |
 | [`Inbox<T>`](#inboxt) | An entry point for data produced on other threads: `Inbox` may be called from any thread, and the handler runs on the UI thread, once per item, in the order the items were sent. |
 | [`InlineAlignment`](#inlinealignment) | Where an inline object (`Fuju.InlineObjectSpan`) is placed on its line, vertically. |
+| [`InlineDocument`](#inlinedocument) | A document of text and tokens, such as mentions, files or tags. Editors share its content and undo history. Each editor supplies its own nodes for the tokens. A computation that reads the document runs again when it changes. |
+| [`InlineFragment`](#inlinefragment) | An immutable sequence of text and tokens. A fragment keeps the values and alternative text independently of the document and its views. Each insertion creates new occurrences. |
 | [`InlineObjectSpan`](#inlineobjectspan) | A node placed in the middle of a text: an image in a sentence, a formula, a small control. Created with `UI.InlineObject`. In the text it is one character, U+FFFC (OBJECT REPLACEMENT CHARACTER). |
+| [`InlineSegment`](#inlinesegment) | A run of text or one token in an `Fuju.InlineFragment`. |
+| [`InlineToken`](#inlinetoken) | An application value with alternative text for copying and screen readers. The same token can occur any number of times in an `Fuju.InlineDocument`. |
+| [`InlineTokenContext`](#inlinetokencontext) | The token and removal action for one occurrence in one editor. The editor passes this context to the function that creates the node for that occurrence. |
 | [`InputModifiers`](#inputmodifiers) | Chained modifiers for focus, the keyboard, scrolling and the cursor: each changes the node it is called on and returns it. |
 | [`Insets`](#insets) | Four per-side amounts in direction-relative terms: start, top, end and bottom. Used for padding and border widths, which are resolved to physical `Fuju.Edges` from the node's `Fuju.LayoutDirection` when it is laid out and painted. |
 | [`Justify`](#justify) | How a container distributes the space its children leave free along its axis. |
@@ -199,7 +204,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`TextDecorations`](#textdecorations) | Lines drawn with text: see `TextSpan.Underline` and `TextSpan.Strikethrough`. |
 | [`TextDirection`](#textdirection) | How the base direction of each paragraph of a text is chosen: see `.TextDirection(...)`. |
 | [`TextDocument`](#textdocument) | A plain-text document that text areas edit in place, for documents too large to rebuild as a string on every keystroke: `TextArea(document)`. It is tracked state, like a `Fuju.StateList`: a computation that reads it (`TextDocument.Text`, `TextDocument.Length`, `TextDocument.LineCount`, `TextDocument.GetText`...) runs again after every change; and it reports each change precisely through `TextDocument.TextChanged`, with the range and the lines replaced. |
-| [`TextEditorNode`](#texteditornode) | An editable plain-text area: the node behind `UI.TextField`, `UI.TextArea` and `UI.PasswordBox`. It takes focus, typed text and input-method compositions, draws its text, selection, composition and a blinking caret, scrolls to keep the caret in view, and handles the platform's editing keys, the pointer and the clipboard. |
+| [`TextEditorNode`](#texteditornode) | The editor behind `UI.TextField`, `UI.TextArea` and `UI.PasswordBox`. It takes focus, typed text and input-method compositions, draws its text, selection, composition and a blinking caret, scrolls to keep the caret in view, and handles the platform's editing keys, the pointer and the clipboard. |
 | [`TextEffect`](#texteffect) | How each grapheme cluster of a range revealed with `TextNode.Reveal` looks, as a function of the time since the reveal: its opacity, translation, scale and colour. Built-in effects are in `Fuju.TextEffects`. |
 | [`TextEffectContext`](#texteffectcontext) | What a `Fuju.TextEffect` knows of one grapheme cluster at one moment. |
 | [`TextEffectCounts`](#texteffectcounts) | The numbers of clusters, words and lines in a range revealed with a `Fuju.TextEffect`. |
@@ -1874,6 +1879,58 @@ Where an inline object (`Fuju.InlineObjectSpan`) is placed on its line, vertical
 - `Top = 2`: The node's top at the line's top.
 
 
+## InlineDocument
+
+`sealed class InlineDocument`
+
+A document of text and tokens, such as mentions, files or tags. Editors share its content and undo history. Each editor supplies its own nodes for the tokens. A computation that reads the document runs again when it changes.
+
+**Constructors**
+
+- `InlineDocument(bool singleLine = false)`: Creates an empty document.
+
+**Properties**
+
+- `bool CanRedo { get; }`: Whether there is an undone edit to redo, and no composition in progress.
+- `bool CanUndo { get; }`: Whether there is an edit to undo, and no composition in progress.
+- `bool IsComposing { get; }`: Whether an input method is composing in a text box showing the document.
+- `bool IsSingleLine { get; }`: Whether the document holds one line. A single-line document drops line breaks inserted from code.
+- `int Length { get; }`: The length in UTF-16 code units, counting each token as one.
+- `int Version { get; }`: A number that increases with every change, and when an input method starts or ends composing.
+
+**Methods**
+
+- `InlineFragment GetFragment()`: A snapshot of the whole document.
+- `InlineFragment GetFragment(int start, int end)`: A snapshot from `start` up to, but excluding, `end`.
+- `bool Redo()`: Redoes the last undone edit.
+- `bool TryReplace(int start, int end, InlineFragment fragment)`: Replaces a range as one undo step. An empty fragment deletes the range. Selections move with the text. A document edit is independent of each editor's length limit and read-only state.
+- `bool TryReset(InlineFragment? fragment = null)`: Loads a fragment or empties the document. Clears undo history and expires the local clipboard copy.
+- `bool Undo()`: Undoes the last edit, made anywhere.
+- `string GetText(int start, int end)`: The text of a range with U+FFFC in each token's place.
+- `string ToPlainText()`: The whole text, with each object's alternative text in its place. It is built once after each change of the content.
+
+
+## InlineFragment
+
+`sealed class InlineFragment`
+
+An immutable sequence of text and tokens. A fragment keeps the values and alternative text independently of the document and its views. Each insertion creates new occurrences.
+
+**Constructors**
+
+- `InlineFragment(params InlineSegment[] segments)`: Creates a fragment from its parts.
+
+**Properties**
+
+- `IReadOnlyList<InlineSegment> Segments { get; }`: The parts, in order.
+- `int Length { get; }`: The length in UTF-16 code units, counting each token as one.
+- `static InlineFragment Empty { get; }`: A fragment with nothing in it.
+
+**Methods**
+
+- `string ToPlainText()`: The text, with each object's alternative text in its place.
+
+
 ## InlineObjectSpan
 
 `sealed class InlineObjectSpan : TextSpan`
@@ -1895,6 +1952,63 @@ A node placed in the middle of a text: an image in a sentence, a formula, a smal
 
 - `InlineObjectSpan Alignment(InlineAlignment alignment)`: Sets where the node is placed on its line, vertically.
 - `InlineObjectSpan BaselineOffset(float offset)`: Raises the node above where `InlineAlignment.Baseline` puts it, in logical pixels (negative lowers it): for a formula whose own baseline is not at its bottom. Other alignments ignore it.
+
+
+## InlineSegment
+
+`sealed class InlineSegment`
+
+A run of text or one token in an `Fuju.InlineFragment`.
+
+**Constructors**
+
+None that is public or protected.
+
+**Properties**
+
+- `InlineToken? Token { get; }`: The token, or null for a run of text.
+- `string Text { get; }`: The text, or the object's alternative text.
+
+**Methods**
+
+- `static InlineSegment FromText(string text)`: A run of text.
+- `static InlineSegment FromToken(InlineToken token)`: An object.
+
+
+## InlineToken
+
+`sealed class InlineToken`
+
+An application value with alternative text for copying and screen readers. The same token can occur any number of times in an `Fuju.InlineDocument`.
+
+**Constructors**
+
+- `InlineToken(object value, string alternativeText)`: Creates a token.
+
+**Properties**
+
+- `object Value { get; }`: The application's value.
+- `string AlternativeText { get; }`: The text that stands for the object in plain text and to assistive technology.
+
+
+## InlineTokenContext
+
+`sealed class InlineTokenContext : Observable`
+
+The token and removal action for one occurrence in one editor. The editor passes this context to the function that creates the node for that occurrence.
+
+**Constructors**
+
+None that is public or protected.
+
+**Properties**
+
+- `InlineToken Token { get; }`: The token.
+- `bool CanRemove { get; }`: Whether this context is still attached and its editor allows changes outside composition. Bind a remove button with `.Enabled(() => item.CanRemove)`. A disabled editor also disables its children independently of this property.
+
+**Methods**
+
+- `bool TryRemove()`: Removes only this occurrence in one undo step. The selection moves with the text.
 
 
 ## InputModifiers
@@ -4689,7 +4803,7 @@ A plain-text document that text areas edit in place, for documents too large to 
 
 `sealed class TextEditorNode : Node, ITextInputTarget`
 
-An editable plain-text area: the node behind `UI.TextField`, `UI.TextArea` and `UI.PasswordBox`. It takes focus, typed text and input-method compositions, draws its text, selection, composition and a blinking caret, scrolls to keep the caret in view, and handles the platform's editing keys, the pointer and the clipboard.
+The editor behind `UI.TextField`, `UI.TextArea` and `UI.PasswordBox`. It takes focus, typed text and input-method compositions, draws its text, selection, composition and a blinking caret, scrolls to keep the caret in view, and handles the platform's editing keys, the pointer and the clipboard.
 
 **Constructors**
 
@@ -4699,6 +4813,7 @@ None that is public or protected.
 
 - `(int Anchor, int Caret) Selection { get; }`: The selection: where it started and where the caret is, in UTF-16 code units.
 - `PasswordMasking PasswordMasking { get; set; }`: How a password box masks what is typed: every character at once (`PasswordMasking.All`, the default), the last character typed shown for a moment, or as the system does. Does nothing to another field.
+- `Rect CaretBoundsInWindow { get; }`: The caret after layout, in logical pixels of the window's content. Reading it is tracked, so a popup's `PopupOptions.AnchorRect` can follow the caret as the editor or its ancestors scroll.
 - `ScrollBar? VerticalBar { get; }`: The text area's vertical scroll bar; none for a single-line field.
 - `TextAlignment TextAlignment { get; set; }`: How lines are placed across the field: at its start (the default), centred, or at its end, start and end being those of the field's layout direction. The caret, the selection, where a click lands, the input method's candidates and the placeholder follow the text. A line wider than the field scrolls as it does at the start. `TextAlignment.Justify` places lines as `TextAlignment.Start` does. A native text field is given the alignment and places the text itself.
 - `TextInputPurpose InputPurpose { get; set; }`: The keyboard and input method hint. A single-line text field accepts text, numbers, phone numbers, email, URLs and search queries. This does not validate or filter the text. A password box and a text area keep their respective purposes.
@@ -4721,11 +4836,13 @@ None that is public or protected.
 - `string DescriptionText { get; set; }`: The text shown below the field, which also describes it for assistive technology; empty for none.
 - `string HeaderText { get; set; }`: The text shown above the field, which also names it for assistive technology; empty for none.
 - `string PlaceholderText { get; set; }`: Text shown while the field is empty.
-- `string Text { get; set; }`: The text, with `\n` between lines. Setting it from code replaces the text, clears the undo history and puts the caret at the end, without calling the binding's change handler; a single-line field drops the line breaks of text set this way.
+- `string Text { get; set; }`: The text, with `\n` between lines. Setting it from code replaces the text, clears the undo history and puts the caret at the end, without calling the binding's change handler; a single-line field drops the line breaks of text set this way. In an `Fuju.InlineDocument` each token reads as U+FFFC. Use `InlineDocument.ToPlainText` to expand the tokens.
 
 **Methods**
 
 - `Node EndButtonAt(int index)`: The button added at the field's end with `.EndButton(...)` at an index, from the first added.
+- `bool TryReplace(int start, int end, InlineFragment fragment)`: Replaces a range in an inline editor in one undo step. The caret goes just after the insertion.
+- `bool TryReplaceToken(int start, int end, InlineToken token)`: Replaces a range in an inline editor with one token. For example, replace a typed mention with the person the user chose. Undo restores the typed text and the original selection.
 - `protected override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)`: (Inherited documentation.)
 - `protected override TextLine GetFirstLine()`: The text's first line where it is when the text is not scrolled (below the header, centred in a single-line field), so that a label and a button beside a field align with its text, the placeholder's or the typed one's alike.
 - `protected override bool PerformSemanticAction(in SemanticActionRequest request)`: (Inherited documentation.)
@@ -5022,6 +5139,7 @@ The modifiers of text nodes and text fields.
 - `static TextEditorNode MaxLength(this TextEditorNode node, Func<int> length)`: Limits a field's text to this many UTF-16 code units; typing and pasting stop there, at whole characters.
 - `static TextEditorNode MaxLength(this TextEditorNode node, Signal<int> length)`: Limits a field's text to this many UTF-16 code units; typing and pasting stop there, at whole characters.
 - `static TextEditorNode MaxLength(this TextEditorNode node, int length)`: Limits a field's text to this many UTF-16 code units; typing and pasting stop there, at whole characters.
+- `static TextEditorNode OnEditStateChanged(this TextEditorNode node, Action<TextEditorNode> handler)`: Calls a handler after an edit, selection change or input method composition update. The editor's selection and the document's undo history are current. Placement follows layout, separately, through `TextEditorNode.CaretBoundsInWindow`.
 - `static TextEditorNode OnTextChanged(this TextEditorNode node, Action<string> handler)`: Calls `handler` with the text after each change the user makes (not a change made by setting `TextEditorNode.Text`), replacing the one `TextField(text, onChanged)` was given.
 - `static TextEditorNode OutputTransformation(this TextEditorNode node, Action<TextOutputBuffer> transform)`: Changes how a single-line field shows its text with a function; see `Fuju.TextOutputTransformation`.
 - `static TextEditorNode OutputTransformation(this TextEditorNode node, TextOutputTransformation? transformation)`: Changes how a single-line field shows its text without changing the text: separators, grouping, a unit. See `Fuju.TextOutputTransformation`.
@@ -5482,11 +5600,14 @@ Factory functions for asynchronous work: `Await`.
 - `static TextEditorNode PasswordBox(Func<string> password, Action<string> onChanged)`: A password box: the text is shown as bullets (U+25CF), cannot be copied or cut, is moved through as one word, and input methods are told it is a password.
 - `static TextEditorNode PasswordBox(string password = "")`: A password box holding its own text.
 - `static TextEditorNode TextArea(Func<string> text, Action<string> onChanged)`: A multi-line text box that wraps its lines, bound two ways to a value. `Enter` inserts a line break.
+- `static TextEditorNode TextArea(InlineDocument document, Func<InlineTokenContext, Node> render)`: A multi-line editor with interactive inline objects, such as mentions in a message.
 - `static TextEditorNode TextArea(TextDocument document)`: A multi-line text box that edits a `Fuju.TextDocument` in place, for large documents: a keystroke changes one line of the document and nothing is rebuilt as a string. The document reports each change (`TextDocument.TextChanged`) and is tracked state; its undo history is shared by every text area showing it. `TextArea(() => Notes, v => Notes = v)` remains the simple form for text of ordinary size.
 - `static TextEditorNode TextArea(string text = "")`: A multi-line text box holding its own text.
 - `static TextEditorNode TextField(Func<string> text, Action<string> onChanged)`: A single-line text box in Fluent's look, bound two ways to a value.
+- `static TextEditorNode TextField(InlineDocument document, Func<InlineTokenContext, Node> render)`: A single-line editor with interactive inline objects, such as the recipients of a message.
 - `static TextEditorNode TextField(string text = "")`: A single-line text box holding its own text, starting with `text`.
 - `static TextNode Text(Func<string> content)`: Text that follows a tracked function: it is set again whenever state the function read changes.
+- `static TextNode Text(InlineFragment fragment, Func<InlineToken, Node> render)`: Shows a snapshot of text and tokens. Each token is an inline object with its own node.
 - `static TextNode Text(params TextSpan[] spans)`: One paragraph (or several, at line breaks) of rich text: spans with their own weight, slant, size, colour and decorations, and links.
 - `static TextNode Text(string content)`: Text that does not change: one or more paragraphs, laid out as `Fuju.TextNode` describes.
 - `static TextSpan Span(Func<string> text)`: A span whose text follows a tracked function; the node lays out again when it changes.

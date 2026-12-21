@@ -5,8 +5,9 @@ This page covers the controls that edit text: the single-line `TextField`, the m
 in which order key presses reach your handlers and the text box. Read [State and structure](../state.md) for the
 binding form and [Text](../text.md) for how text is laid out and styled.
 
-All three edit plain text. There is no rich text editing in the core; a rich text editor, or any editor these
-cannot be, is written on the same public pieces they use ([Text editors of your own](../text-editors.md)).
+All three edit plain text. `TextField` and `TextArea` can also edit [text with tokens](#mentions-and-other-inline-tokens)
+such as people and file attachments. For a different document model or formatting commands see
+[Text editors of your own](../text-editors.md).
 
 They work on every system Fuju runs on: macOS, Windows, Linux, the web, Android and iOS.
 
@@ -170,7 +171,69 @@ public void TheAreaEditsTheDocumentInPlace()
 ```
 <!-- endsnippet -->
 
-The document form exists for `TextArea` only.
+Only `TextArea` takes a plain `TextDocument`.
+
+## Mentions and other inline tokens
+
+Use an `InlineDocument` when part of the text has a value of its own. In a message, two people named Sam can
+have different IDs. Give each mention an `InlineToken` with the person and the words to copy or read aloud.
+The editor creates a node for each occurrence. A remove button acts on that occurrence even if the same
+person appears twice or someone inserts text before it.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsTextInput/Mentions.cs#mentions -->
+```csharp
+public sealed record Person(long Id, string Name);
+
+public sealed class Composer(Action<long> openProfile) : Component
+{
+    public InlineDocument Draft { get; } = new();
+    public TextEditorNode Box { get; private set; } = null!;
+
+    protected override Node Build() => Box = TextArea(Draft, item => Row(
+        Name(item.Token),
+        Button("×", () => item.TryRemove())
+            .Enabled(() => item.CanRemove)
+            .AccessibleName($"Remove {item.Token.AlternativeText}")));
+
+    private Node Name(InlineToken token) =>
+        Button(token.AlternativeText, () => openProfile(((Person)token.Value).Id));
+
+    // The suggestion belongs to the query from '@' up to the caret.
+    public bool Accept(Person person, int start, int caret, int version) =>
+        Box.IsFocused && !Draft.IsComposing && Draft.Version == version &&
+        Box.Selection == (caret, caret) &&
+        Box.TryReplaceToken(start, caret, new InlineToken(person, "@" + person.Name));
+
+    public TextNode Message(InlineFragment sent) => Text(sent, Name).Wrap().Selectable();
+}
+```
+<!-- endsnippet -->
+
+**Offering completions.** The application chooses when to look up a name. Use `.OnEditStateChanged(box => ...)`
+to check the text before a collapsed selection after an edit, caret move or composition update. Read
+`Draft.GetText(start, caret)` in UTF-16 offsets. Hide suggestions while `Draft.IsComposing` is true so the
+input method keeps the arrow keys and Enter. For an asynchronous lookup also discard the request when the
+user dismisses it, leaves the box or starts a new one. The Gallery's *Inline code and objects* example uses
+`ShowPopup` with `TakesKeyboard = false` and `AnchorRect = () => box.CaretBoundsInWindow`. The anchor follows
+the caret after layout, including scrolling and movement of the box.
+
+**Accepting a name.** Replace the query directly. Undo then restores both the query and the original selection.
+Every token counts as one position for movement, deletion and `MaxLength`. To insert a space too, pass a
+fragment containing `InlineSegment.FromToken(token)` and `InlineSegment.FromText(" ")` to `box.TryReplace`.
+If the whole fragment cannot fit, the box leaves the draft alone. For a single line use
+`TextField(new InlineDocument(singleLine: true), render)`. The document fixes the line rule for every view.
+An inline field always uses Fuju's drawn editor, including when empty.
+
+**Sending and restoring.** When composition has ended, take `Draft.GetFragment()`. Walk its `Segments` in order,
+writing `part.Text` for text and the application's stable ID from `part.Token.Value` for each token. The snapshot
+keeps value references and the original alternative text. Use immutable values. A successful send can call
+`Draft.TryReset()` if the version is still the one sent. To load a draft, validate the IDs, construct a fragment
+and call `Draft.TryReset(fragment)`. Both forms clear undo history and expire the local clipboard copy.
+
+**Strings.** `Draft.ToPlainText()` expands each token into its alternative text. `box.Text` and `Draft.GetText`
+give the indexed text with a U+FFFC at each token. A U+FFFC typed or pasted as text has no associated value.
+Setting `box.Text` or installing an input or output transformation throws on an inline editor because a string
+cannot identify the tokens. For a code edit shared by every view use `Draft.TryReplace(start, end, fragment)`.
 
 ## Selection
 
@@ -240,6 +303,12 @@ public void PastingSeveralLinesIntoAFieldJoinsThemWithSpaces()
 }
 ```
 <!-- endsnippet -->
+
+Copying a token puts its alternative text on the system clipboard. On Windows, macOS and Linux the latest copy
+can also be pasted back into the same draft with its values intact. Only a random marker goes in the extra
+clipboard format. The values stay in the application. Another draft, a clipboard with only text, an expired
+marker or changed text gives ordinary text. On Android, iOS and the web even a paste into the same field takes
+the text. Use a fragment when the application needs to transfer the values explicitly.
 
 ## Undo and redo
 
@@ -379,8 +448,9 @@ text being converted). Losing focus cancels a composition.
 | Android | `InputConnection`, as an `EditText` offers it: the keyboard reads the text around the caret, so its suggestions, autocorrection and automatic capitals work, with the same exceptions as on iOS, and no corrections in a search box |
 | Linux | Wayland's `zwp_text_input_v3` (the compositor's input method sees a key before Fuju does). On X11, IBus through its D-Bus interface (`ibus-daemon`, or Fcitx 5 through its IBus frontend), and dead keys and `Compose` sequences from the compose table where no input method takes the key. IBus's clauses are passed on; Wayland's protocol has none. Both backends tell the input method the text around the caret and let it delete around the caret, which engines use for their corrections, predictions and reconversion; what an engine does with it is the engine's. |
 
-In a document-bound text area, composed text is in the document while it is composed, and `TextChanged` reports it
-with `IsComposition` set.
+Composed text is in the document while it is composed. A `TextDocument` reports it through `TextChanged` with
+`IsComposition` set. An `InlineDocument` restores any tokens the composition covered if the user cancels.
+Other views can edit outside the composition. Undo, redo and reset wait until composition ends.
 
 On every system a password box gives the input method no text.
 

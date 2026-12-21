@@ -527,6 +527,10 @@ the window colour in high contrast, where `FluentColors.InlineCodeForeground` is
 
 ### Inline objects
 
+For a message with data attached to its words, `Text(fragment, render)` takes an `InlineFragment` and a function
+that builds each token's node. It uses the token's alternative text for copying and screen readers. See
+[Mentions and other inline tokens](controls/text-input.md#mentions-and-other-inline-tokens) for editing and sending it.
+
 `InlineObject(node, alternativeText)` places a node in the text, such as an icon, a small image or a button:
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/RichText.cs#inline-object -->

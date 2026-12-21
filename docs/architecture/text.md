@@ -717,6 +717,30 @@ for texts too large to rebuild as a string on every keystroke.
   with none kept).
 - With a screen reader attached, the accessible text covers only the lines of the chunks in view.
 
+### Editable inline objects
+
+`InlineDocument` owns a `TextDocument` with the same paragraph buffer, editing commands and history as a plain
+text area. Its public editing surface takes fragments so replacing text never has to infer identity from a string.
+The application keeps an `InlineToken` (value reference and alternative text) and each insertion creates a distinct
+occurrence. Each mounted view builds its own node and `InlineTokenContext` for that occurrence. Removing the node
+permanently invalidates that context. Undo records keep the occurrence and an editor number, so a document with
+history can release an unmounted view.
+
+- Each object occupies one U+FFFC. An ordered list of occurrences distinguishes these positions from literal U+FFFC
+  characters. A range lookup starts with a binary search. An edit that changes length moves the following entries.
+  The layout and the editor force a grapheme boundary on either side of each object. Accessible text expands the
+  alternative and maps the displayed character back to one editing position.
+- `TextEditorNode.InlineView.cs` gives the layout a source with `StyleSpan.InlineObject` boxes from the nodes it
+  measured. It places them over the text chunks at `TryGetObjectRect`. Nodes outside the viewport remain available
+  to keyboard focus. The number of nodes grows with the number of occurrences, while paragraphs are shaped lazily.
+  The editor uses the drawn input path from the start, even on platforms with native text fields.
+- An edit scope defers the inline editors' notifications until all selections, objects and history agree.
+  Composition retains the covered occurrences for cancellation or undo. Other views can edit outside it. History
+  counts those edits in the coordinates of the document with the covered content restored.
+- The system clipboard gets the plain text. With `IClipboard.SupportsCustomFormats` it also gets a random marker
+  for the latest structured copy. The fragment stays with the source document. Paste checks the source, marker
+  and text and abandons a delayed read if the target changes.
+
 ### Keys
 
 - **Who handles a key first**. At each node from the focused one up: the application's `.OnKeyDown`

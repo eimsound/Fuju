@@ -6,8 +6,9 @@ the architecture document; the principles, the coding rules and the map of secti
 [`../architecture.md`](../architecture.md). How text is laid out and how the core's text boxes behave is in
 [`text.md`](text.md); the platform contract for text input is in [`platforms.md`](platforms.md).
 
-**Who it is for.** The core's `TextField`, `TextArea` and `PasswordBox` are one node, `TextEditorNode`, over a plain-text
-engine. An editor that needs another document (a rope with syntax colours, a rich text document), several carets or
+**Who it is for.** The core's `TextField`, `TextArea` and `PasswordBox` are one node, `TextEditorNode`, over one editing
+engine. The field and area can also host [inline tokens](text.md#editable-inline-objects).
+An editor that needs another document (a rope with syntax colours, a rich text document), several carets or
 another view is written outside the core, in a package of its own, against the public API alone. Every part described
 here is public, and `TextEditorNode` reaches each through the same public member an outside editor uses.
 

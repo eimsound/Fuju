@@ -303,6 +303,11 @@ the field's frame, placeholder, header, binding, validation, length limit and bu
 caret, selection, input method and clipboard
 ([text, "Text editing"](https://github.com/eimsound/Fuju/blob/main/docs/architecture/text.md#text-editing)).
 
+Fields over an `InlineDocument` always use the drawn editor. Keep the window's text input and composition
+callbacks working even on a sink with native fields. A token takes one UTF-16 position in the input method's text.
+Set `IClipboard.SupportsCustomFormats` only when an application-defined MIME type can round-trip separately from
+plain text and HTML. Otherwise the drawn editor copies and pastes the token's alternative text.
+
 - Route every key on the control through `IWindowEvents.OnKey` first and prevent the control's own action when the
   core handled it.
 - Report a composition's start and end (`OnCompositionChanged`), so composed text reaches the bound value as one edit

@@ -336,6 +336,7 @@ The system clipboard, as a platform provides it through `IPlatform.Clipboard`.
 
 **Properties**
 
+- `bool SupportsCustomFormats { get; }`: Whether `IClipboard.SetContentAsync` and `IClipboard.GetFormatAsync` can carry an application-defined MIME type independently of plain text and HTML. The default is false. A caller can then avoid a second clipboard read on systems that cannot return the format or would ask the user for it.
 - `bool? HasText { get; }`: Whether the clipboard offers text for pasting, or `null` if finding out would need a read, a permission prompt or a wait for another application. An edit menu hides Paste only on a definite negative. This checks available formats where possible. A text format can still yield an empty string.
 
 **Methods**
