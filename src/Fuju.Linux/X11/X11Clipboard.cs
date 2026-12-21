@@ -96,6 +96,9 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
     internal uint Window => _window;
 
     /// <inheritdoc/>
+    public bool SupportsCustomFormats => true;
+
+    /// <inheritdoc/>
     public bool? HasText => _ownedText is not null ? _ownedText.Length != 0
         : _display.SelectionOwner(_display.Atoms.Clipboard) == 0 ? false : null;
 

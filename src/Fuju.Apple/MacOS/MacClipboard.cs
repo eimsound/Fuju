@@ -64,6 +64,9 @@ internal sealed unsafe class MacClipboard : IClipboard, IDisposable
     internal nint Pasteboard => _pasteboard;
 
     /// <inheritdoc/>
+    public bool SupportsCustomFormats => true;
+
+    /// <inheritdoc/>
     public bool? HasText => HasFormat("text/plain");
 
     /// <inheritdoc />

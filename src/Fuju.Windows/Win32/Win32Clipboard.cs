@@ -61,6 +61,9 @@ internal sealed unsafe class Win32Clipboard : IClipboard
     }
 
     /// <inheritdoc/>
+    public bool SupportsCustomFormats => true;
+
+    /// <inheritdoc/>
     public bool? HasText => User32.IsClipboardFormatAvailable(User32.CF_UNICODETEXT) != 0;
 
     /// <inheritdoc />

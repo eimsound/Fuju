@@ -18,6 +18,13 @@ namespace Fuju.Platform;
 public interface IClipboard
 {
     /// <summary>
+    /// Whether <see cref="SetContentAsync"/> and <see cref="GetFormatAsync"/> can carry an application-defined
+    /// MIME type independently of plain text and HTML. The default is false. A caller can then avoid a second
+    /// clipboard read on systems that cannot return the format or would ask the user for it.
+    /// </summary>
+    bool SupportsCustomFormats => false;
+
+    /// <summary>
     /// Whether the clipboard offers text for pasting, or <see langword="null"/> if finding out would need a read,
     /// a permission prompt or a wait for another application. An edit menu hides Paste only on a definite negative.
     /// This checks available formats where possible. A text format can still yield an empty string.
@@ -117,6 +124,9 @@ public interface IClipboard
 /// <summary>What is put on the clipboard: plain text, which every clipboard takes, and other formats by MIME type.</summary>
 public sealed class ClipboardContent
 {
+    // A copy made through another control also expires any process-local companion to the last copy.
+    internal static Action<IClipboard>? ForgetLocalCopy { get; set; }
+
     private string[] _types = [];
     private string[] _data = [];
     private int _count;

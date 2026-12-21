@@ -80,6 +80,9 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
     public bool OwnsSelection => _source != 0;
 
     /// <inheritdoc/>
+    public bool SupportsCustomFormats => true;
+
+    /// <inheritdoc/>
     public bool? HasText => _source != 0 ? !string.IsNullOrEmpty(_sourceString) : _selection != 0 && _selectionTypes != 0;
 
     /// <inheritdoc />

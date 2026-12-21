@@ -323,6 +323,9 @@ public sealed class TestClipboard : IClipboard
     public string? GetFormat(string mimeType) => Content?.Get(mimeType);
 
     /// <inheritdoc/>
+    public bool SupportsCustomFormats => true;
+
+    /// <inheritdoc/>
     public bool? HasText => !string.IsNullOrEmpty(Text);
 
     /// <inheritdoc/>

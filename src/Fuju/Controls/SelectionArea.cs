@@ -119,6 +119,7 @@ public sealed partial class SelectionArea
             return false;
         var content = new SelectionContent();
         GetContent(content);
+        Platform.ClipboardContent.ForgetLocalCopy?.Invoke(clipboard);
         _ = clipboard.SetContentAsync(content.ToClipboard());
         return true;
     }
