@@ -94,8 +94,9 @@ public abstract class TextSource
     /// Whether an inline object occupies this position in the whole text. Its edges are grapheme and word
     /// boundaries. The default uses the paragraph styles. Editors with a token index can answer before layout.
     /// </summary>
-    /// <param name="index">The index, from 0 to <see cref="TotalLength"/>.</param>
-    internal virtual bool IsInlineObject(int index)
+    /// <param name="index">The UTF-16 index in the whole text, from 0 to <see cref="TotalLength"/>.</param>
+    /// <returns>True for a U+FFFC that represents an object. A literal U+FFFC returns false.</returns>
+    protected internal virtual bool IsInlineObject(int index)
     {
         int paragraph = ParagraphOf(index);
         int local = index - ParagraphStart(paragraph);

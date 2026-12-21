@@ -116,9 +116,12 @@ public abstract class SemanticText
     internal virtual bool IsOneWord => false;
 
     /// <summary>
-    /// The alternative text at a document position, or null for an ordinary character.
+    /// The alternative text a screen reader reads for an inline object. Its entire name occupies one position
+    /// in the document. The default leaves the original character in the line.
     /// </summary>
-    internal virtual string? ObjectText(int index) => null;
+    /// <param name="index">The UTF-16 index of a U+FFFC in the whole text.</param>
+    /// <returns>The object's name, or <see langword="null"/> for a literal U+FFFC or an unnamed object.</returns>
+    protected internal virtual string? ObjectText(int index) => null;
 
     /// <summary>Binds the text to the node it belongs to.</summary>
     internal void Attach(Node owner) => _owner = owner;

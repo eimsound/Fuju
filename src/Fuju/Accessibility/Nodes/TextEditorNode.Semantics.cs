@@ -109,7 +109,7 @@ public sealed partial class TextEditorNode
 
         internal override bool IsOneWord => node.IsPassword;
 
-        internal override string? ObjectText(int index)
+        protected internal override string? ObjectText(int index)
         {
             if (node._editor.Document.Inlines is not { } inlines)
                 return null;

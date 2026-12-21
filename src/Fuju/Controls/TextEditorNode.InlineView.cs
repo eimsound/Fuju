@@ -450,7 +450,7 @@ public sealed partial class TextEditorNode
 
             public override ReadOnlySpan<char> ParagraphText(int paragraph) => _text.ParagraphText(paragraph);
 
-            internal override bool IsInlineObject(int index) => view._document.IsTokenAt(index);
+            protected internal override bool IsInlineObject(int index) => view._document.IsTokenAt(index);
 
             public override ReadOnlySpan<StyleSpan> ParagraphStyles(int paragraph)
             {

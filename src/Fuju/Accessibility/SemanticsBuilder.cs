@@ -35,6 +35,9 @@ public sealed class SemanticsBuilder
     /// <summary>The name set so far, if any.</summary>
     public string? CurrentName => _properties.Name;
 
+    /// <summary>The text value set so far, if any. A field decorator can add units to the value the editor exposes.</summary>
+    public string? CurrentValue => _properties.Value;
+
     internal void Begin(Node node, SemanticProperties properties)
     {
         Node = node;

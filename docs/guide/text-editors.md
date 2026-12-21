@@ -94,7 +94,9 @@ public sealed class LineDocument : TextSource
 - **Inline objects**, an image or a formula in a line, are a U+FFFC in the text with a
   `StyleSpan.InlineObject(start, font, size, width, height, alignment)` over it. The layout breaks lines around the
   box and grows its line to fit; the object's `VisualRun` draws nothing, and `layout.TryGetObjectRect(index, out rect)`
-  is where you draw it.
+  is where you draw it. Navigation and deletion treat the object as one character, even beside a combining
+  mark. If your styles are available only after layout, override `TextSource.IsInlineObject(index)` to look up
+  the object in your document. A literal U+FFFC in ordinary text still follows the usual grapheme rules.
 
 ## The editor
 
@@ -453,7 +455,9 @@ public sealed partial class NoteEditor
   not its own corner (padding, its scroll). They are read again after each layout of the editor; one that scrolls or
   changes its lines without a layout calls `Invalidate()`. A long document exposes the lines near its view
   (`ExposedParagraphs`), never all of them. An editor laid out another way (a terminal's grid) derives from
-  `SemanticText` and gives the lines itself.
+  `SemanticText` and gives the lines itself. Override `ObjectText(index)` to give an inline object a name.
+  The name is read in full and the selection still counts the object as one. Both this method and
+  `TextSource.IsInlineObject` take a UTF-16 index in the whole document.
 - **What it is asked.** `PerformSemanticAction` takes the selection a screen reader sets and the text it puts in the
   selection's place (dictation, a correction), as whole-text indices whichever line it named.
 - **What was found in it.** `GetAnnotations` gives the spelling errors, search matches and diagnostics on a

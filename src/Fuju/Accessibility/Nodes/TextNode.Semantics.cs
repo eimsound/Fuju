@@ -52,7 +52,7 @@ public sealed partial class TextNode
 
         internal override TextBreaker Breaker => node._behavior!.Breaker!;
 
-        internal override string? ObjectText(int index)
+        protected internal override string? ObjectText(int index)
         {
             if (!node.HasObjects)
                 return null;

@@ -461,6 +461,7 @@ Text a node draws itself, exposed line by line: what a screen reader reads by ch
 - `protected virtual int GetAnnotations(int paragraph, Span<TextAnnotation> annotations)`: The annotations on a paragraph's text: spelling and grammar errors, search matches, suggestions, diagnostics. None by default.
 - `protected virtual int LineCount(int paragraph)`: The number of lines a paragraph is shown as: 1 unless it wraps.
 - `protected virtual int LineStart(int paragraph, int line)`: Where a line starts, as an index in its paragraph's text: 0 for the first line.
+- `protected virtual string? ObjectText(int index)`: The alternative text a screen reader reads for an inline object. Its entire name occupies one position in the document. The default leaves the original character in the line.
 - `void Invalidate()`: Tells the semantic tree that the lines changed in a way it cannot see: the text, the view, the annotations, or where lines are drawn, without a layout of the node. Does nothing while no assistive technology is attached.
 
 
@@ -479,6 +480,7 @@ None that is public or protected.
 - `Node Node { get; }`: The node being described.
 - `SemanticRole CurrentRole { get; }`: The role set so far.
 - `string? CurrentName { get; }`: The name set so far, if any.
+- `string? CurrentValue { get; }`: The text value set so far, if any. A field decorator can add units to the value the editor exposes.
 
 **Methods**
 

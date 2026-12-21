@@ -304,8 +304,10 @@ it returns the time given.
 ### Values and states
 
 `.Semantics(s => ...)` describes what the other modifiers do not cover. It runs after the node's behaviour has
-described it, overrides what it sets, and runs again when state it read changes. Here a row of star icons is, to a
-screen reader, a slider from 0 to 5 that says "3 of 5 stars":
+described it, overrides what it sets, and runs again when state it read changes. `CurrentRole`, `CurrentName`
+and `CurrentValue` give you what has been set so far. To add units to a field, use its `CurrentValue` when
+present. It already includes display formatting and the names of inline objects. A password has no value to read.
+Here a row of star icons is, to a screen reader, a slider from 0 to 5 that says "3 of 5 stars":
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Accessibility/Describing.cs#semantics -->
 ```csharp
