@@ -180,6 +180,28 @@ public sealed class ScrollBarModeTests
         Assert.AreEqual(300 - Space, shown.Parent == list ? shown.Size.Width : shown.Size.Width, 0.5f);
     }
 
+    [TestMethod]
+    [DataRow(false, 0f)]
+    [DataRow(true, 0f)]
+    [DataRow(true, 30f)]
+    public void APlaceInsideAnItemIsFoundAgainWhenABarNarrowsTheItem(bool inAPage, float scrolled)
+    {
+        AppTheme.ScrollBars = ScrollBarMode.AlwaysBeside;
+        int[] items = [0, 1, 2]; // By the estimate they fit, so they are measured first without the list's bar.
+        ListNode<int, int> list = null!;
+        using var ui = Harness.Open(() =>
+        {
+            list = List(() => items, static i => i, static i => Stack().AspectRatio(0.2f)).Height(200);
+            list.ScrollToItem(1, ScrollAlignment.Center, 0.3f);
+            list.ScrollBy(0, scrolled);
+            Node page = Column(list, Stack().Height(500)).AlignItems(Align.Stretch);
+            return inAPage ? ScrollView(page) : page;
+        }, 300, 400, 1, 8192, settle: false);
+        Rect item = list.FindMaterializedNode(1)!.Bounds;
+        Assert.AreEqual((300 - (inAPage ? 2 * Space : Space)) * 5, item.Height, 0.5f);
+        Assert.AreEqual(100 - scrolled, item.Y + (0.3f * item.Height), 1f, "in the first frame");
+    }
+
     private static TextNode FindText(Node root, string text) =>
         Find<TextNode>(root, t => t.Content == text) ?? throw new AssertFailedException("no text " + text);
 

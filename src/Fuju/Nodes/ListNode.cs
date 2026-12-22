@@ -51,7 +51,7 @@ namespace Fuju;
 /// those of <see cref="Scroller"/>; the cross axis scrolls only when <see cref="ContentCrossExtent"/> is set.
 /// </para>
 /// <para>
-/// <b>Invalidation.</b> Scrolling, <see cref="ScrollToIndex"/> and source changes lay out the list on
+/// <b>Invalidation.</b> Scrolling, <see cref="ScrollToIndex(int, ScrollAlignment)"/> and source changes lay out the list on
 /// its own with its last constraints when its size cannot change (its cross axis is bounded), and
 /// through its ancestors otherwise. Items already measured under unchanged constraints are only moved.
 /// </para>
@@ -85,6 +85,9 @@ public abstract partial class ListNode : Scroller
     private ScrollAlignment _revealAlignment;
     private float _revealStart;
     private float _revealLength = float.NaN;
+    private float _revealPosition = float.NaN; // A place inside the item, as a fraction of its extent; NaN: _revealStart.
+    private bool _placed; // The place was laid out and has not been painted: measured again, it is found again.
+    private float _placeDelta; // What was scrolled after the place was asked for and before it was laid out.
     private bool _crossBounded;
     private bool _atStart = true;
     private bool _atEnd = true;
@@ -292,6 +295,32 @@ public abstract partial class ListNode : Scroller
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, Count);
         StopAnimation();
         Reveal(index, alignment, 0, float.NaN);
+    }
+
+    /// <summary>
+    /// Scrolls so that a place inside an item is visible, aligned as asked, at the next layout: for an item longer than
+    /// the viewport, or a place that lists whose items have other sizes or another order must agree on.
+    /// </summary>
+    /// <param name="index">The item's index in the source.</param>
+    /// <param name="alignment">Where to put the place. <see cref="ScrollAlignment.Nearest"/> scrolls only if it is out of view.</param>
+    /// <param name="position">
+    /// The place, as a fraction of the item's extent along the axis: 0 is its start (the top, or the start edge, which is
+    /// the right one in right-to-left layout) and 1 its end.
+    /// </param>
+    /// <remarks>
+    /// The item need not have been created or measured: the layout that brings it in measures it and places it by its real
+    /// extent, so the first frame that shows it is right. As with <see cref="ScrollToIndex(int, ScrollAlignment)"/>, a place
+    /// near an end of the list stops where the content does, and the start of the viewport is below a pinned header.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">No item has the index, or the position is not from 0 to 1.</exception>
+    public void ScrollToIndex(int index, ScrollAlignment alignment, float position)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, Count);
+        if (!(position >= 0 && position <= 1)) // NaN too.
+            throw new ArgumentOutOfRangeException(nameof(position), "A position inside an item is from 0, its start, to 1, its end.");
+        StopAnimation();
+        Reveal(index, alignment, 0, 0, position);
     }
 
     // ---- For tests and diagnostics ----
@@ -605,8 +634,11 @@ public abstract partial class ListNode : Scroller
     /// </summary>
     internal void StartAtTopOnNextChange() => _startAtTop = true;
 
-    /// <summary>Records a reveal to perform at the next layout.</summary>
-    private void Reveal(int index, ScrollAlignment alignment, float start, float length)
+    /// <summary>
+    /// Records a reveal to perform at the next layout: of a span of an item, or, with a <paramref name="position"/>, of
+    /// the place at that fraction of the item's extent, which only that layout may know.
+    /// </summary>
+    private void Reveal(int index, ScrollAlignment alignment, float start, float length, float position = float.NaN)
     {
         if (alignment == ScrollAlignment.Nearest)
         {
@@ -615,10 +647,19 @@ public abstract partial class ListNode : Scroller
             if (item is not null && item.Stamp == _pass && !item.Node.NeedsLayout)
             {
                 float extent = float.IsNaN(length) ? MainOf(item.Node.Size) : length;
+                if (!float.IsNaN(position))
+                    start = position * item.Extent;
                 float top = item.Start + start - _pendingDelta;
                 float minTop = RevealMinStart(index);
                 if (top >= minTop && top + extent <= _viewport)
+                {
+                    // The list stays as it was last laid out, not where an earlier request that waits for the next layout
+                    // would take it, if either request is for a place inside an item.
+                    if (!_placed && !(float.IsNaN(position) && float.IsNaN(_revealPosition)))
+                        _revealIndex = -1;
                     return;
+                }
+
                 alignment = top < minTop || extent > _viewport - minTop ? ScrollAlignment.Start : ScrollAlignment.End;
             }
             else
@@ -631,8 +672,62 @@ public abstract partial class ListNode : Scroller
         _revealAlignment = alignment;
         _revealStart = start;
         _revealLength = length;
+        _revealPosition = position;
+        _placed = false;
+        _placeDelta = 0;
         _pendingDelta = 0;
         InvalidateScroll();
+    }
+
+    /// <summary>
+    /// A place inside an item is held where it was asked for until it is painted or something scrolls the list. Until
+    /// then the list may be measured again at another width (<see cref="LayoutPass.AllowRemeasure"/>, for its own scroll
+    /// bar or one around it), where the item has another extent.
+    /// </summary>
+    private void ReleasePlace()
+    {
+        if (!_placed)
+            return;
+        _placed = false;
+        _revealIndex = -1;
+    }
+
+    /// <summary>
+    /// Whether the next layout is to find a place inside an item. What is scrolled until then counts from that place, not
+    /// from where the list was last laid out.
+    /// </summary>
+    private bool AwaitsPlace => _revealIndex >= 0 && !_placed && !float.IsNaN(_revealPosition);
+
+    /// <inheritdoc/>
+    private protected sealed override bool OffsetIsPending(bool vertical) => vertical == _vertical && AwaitsPlace;
+
+    /// <inheritdoc/>
+    private protected sealed override void CancelPendingOffset()
+    {
+        if (!AwaitsPlace)
+            return;
+        _revealIndex = -1;
+        _placeDelta = 0;
+    }
+
+    /// <summary>
+    /// Whether the place that the next layout is to find, with what was scrolled since it was asked for, is away from the
+    /// edge the list was last laid out at. A place that is not leaves what is scrolled towards the edge to the containers
+    /// around.
+    /// </summary>
+    private bool PlaceLeavesEdge(bool forward)
+    {
+        if (FindItem(_revealIndex) is not { } item || item.Stamp != _pass)
+            return true;
+        float minStart = RevealMinStart(_revealIndex);
+        float target = _revealAlignment switch
+        {
+            ScrollAlignment.End => _viewport,
+            ScrollAlignment.Center => (minStart + _viewport) / 2,
+            _ => minStart,
+        };
+        float moved = item.Start + (_revealPosition * item.Extent) - target;
+        return forward ? MathF.Min(0, moved) + _placeDelta < -0.01f : MathF.Max(0, moved) + _placeDelta > 0.01f;
     }
 
     private float RevealMinStart(int index)
@@ -697,13 +792,18 @@ public abstract partial class ListNode : Scroller
         float delta = _vertical ? dy : dx;
         if (delta == 0)
             return;
-        _pendingDelta += delta;
+        ReleasePlace();
+        if (AwaitsPlace)
+            _placeDelta += delta;
+        else
+            _pendingDelta += delta;
         InvalidateScroll();
     }
 
     // The list applies a move at layout, possibly after several more input events. Charge only
     // the distance from the pending anchor to the edge, so a reversal never has to pay it back. That distance is known
-    // once every item up to the edge has been measured; until then the list takes the whole step and layout finds the edge.
+    // once every item up to the edge has been measured; until then, and from a place that the next layout is to find away
+    // from the edge, the list takes the whole step and layout finds the edge.
     private protected sealed override Point ScrollStep(float dx, float dy)
     {
         float delta = _vertical ? dy : dx;
@@ -712,7 +812,11 @@ public abstract partial class ListNode : Scroller
         float used = 0;
         if (delta != 0 && Count > 0)
         {
-            if (float.IsNaN(_fixed) && !(delta < 0 ? _extents.AreMeasured(0, _anchor) : _extents.AreMeasured(_anchor, Count)))
+            if (AwaitsPlace)
+            {
+                used = CanScroll(_vertical, delta > 0) ? delta : 0;
+            }
+            else if (float.IsNaN(_fixed) && !(delta < 0 ? _extents.AreMeasured(0, _anchor) : _extents.AreMeasured(_anchor, Count)))
             {
                 used = delta;
             }
@@ -759,6 +863,8 @@ public abstract partial class ListNode : Scroller
             return forward ? _crossOffset < _crossExtent - _crossViewport - 0.01f : _crossOffset > 0.01f;
         }
 
+        if (AwaitsPlace && _atStart != _atEnd && (forward ? _atEnd : _atStart))
+            return PlaceLeavesEdge(forward);
         return forward ? !_atEnd || _pendingDelta < 0 : !_atStart || _pendingDelta > 0;
     }
 
@@ -940,13 +1046,16 @@ public abstract partial class ListNode : Scroller
                 }
 
                 float length = float.IsNaN(_revealLength) ? anchorExtent : _revealLength;
+                float place = float.IsNaN(_revealPosition) ? _revealStart : _revealPosition * anchorExtent;
                 o = _revealAlignment switch
                 {
-                    ScrollAlignment.End => _revealStart + length - viewport,
-                    ScrollAlignment.Center => _revealStart + (length / 2) - ((minStart + viewport) / 2),
-                    _ => _revealStart - minStart,
+                    ScrollAlignment.End => place + length - viewport,
+                    ScrollAlignment.Center => place + (length / 2) - ((minStart + viewport) / 2),
+                    _ => place - minStart,
                 };
-                _revealIndex = -1;
+                _placed = !float.IsNaN(_revealPosition);
+                if (!_placed)
+                    _revealIndex = -1;
             }
 
             anchorItem.Start = -o;
@@ -1119,6 +1228,17 @@ public abstract partial class ListNode : Scroller
         Set(ref _pinnedIndex, pinnedIndex);
         LayoutBars(pass, new Size(viewportSize.Width + padding.Horizontal, viewportSize.Height + padding.Vertical), _vertical && beside, !_vertical && beside);
         _padding = padding;
+        if (!_placed || _revealIndex < 0 || _placeDelta == 0)
+            return viewportSize;
+
+        // Scrolled after the place was asked for: on from where the list came to, as if a frame had passed in between.
+        int held = _revealIndex;
+        _revealIndex = -1;
+        _pendingDelta = _placeDelta;
+        pass.AllowRemeasure();
+        viewportSize = MeasureList(pass, constraints, padding, beside);
+        if (_placed)
+            _revealIndex = held;
         return viewportSize;
     }
 
@@ -1165,6 +1285,7 @@ public abstract partial class ListNode : Scroller
     /// <inheritdoc/>
     protected internal override void PaintChildren(PaintContext context)
     {
+        ReleasePlace();
         bool shifted = IsOverscrolled;
         if (!_hasStickyHeaders)
         {
@@ -1715,6 +1836,23 @@ public sealed partial class ListNode<T, TKey> : ListNode
         if (index < 0)
             throw new ArgumentException("No item has the key " + key.ToString() + ".", nameof(key));
         ScrollToIndex(index, alignment);
+    }
+
+    /// <summary>
+    /// Scrolls so that a place inside the item with a key is visible, aligned as asked, at the next layout, whether or not
+    /// the item has been created (see <see cref="ListNode.ScrollToIndex(int, ScrollAlignment, float)"/>).
+    /// </summary>
+    /// <param name="key">The item's key.</param>
+    /// <param name="alignment">Where to put the place. <see cref="ScrollAlignment.Nearest"/> scrolls only if it is out of view.</param>
+    /// <param name="position">The place, as a fraction of the item's extent along the axis: 0 is its start and 1 its end.</param>
+    /// <exception cref="ArgumentException">No item has the key.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The position is not from 0 to 1.</exception>
+    public void ScrollToItem(TKey key, ScrollAlignment alignment, float position)
+    {
+        int index = IndexOf(key);
+        if (index < 0)
+            throw new ArgumentException("No item has the key " + key.ToString() + ".", nameof(key));
+        ScrollToIndex(index, alignment, position);
     }
 
     private protected override Node CreateItemNode(int index) => _template(_values[index]);

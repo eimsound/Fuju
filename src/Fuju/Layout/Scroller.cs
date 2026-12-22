@@ -293,6 +293,7 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
             return;
         }
 
+        CancelPendingOffset();
         Point offset = _offset;
         Point max = new(MathF.Max(0, _content.Width - _viewport.Width), MathF.Max(0, _content.Height - _viewport.Height));
         float tx = (_axes & ScrollAxes.Horizontal) != 0 ? Math.Clamp(x, 0, max.X) : offset.X;
@@ -486,8 +487,28 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
         clock.Add(this);
     }
 
+    /// <summary>
+    /// Whether the next layout is to put the content somewhere along an axis that the recorded offset does not tell, so
+    /// that a glide starting now, a wheel's or an animated scroll's, ends where its distance takes it, not on an edge
+    /// near the recorded offset.
+    /// </summary>
+    private protected virtual bool OffsetIsPending(bool vertical) => false;
+
+    /// <summary>
+    /// Gives up an offset that the next layout is to find (<see cref="OffsetIsPending"/>), for an animated scroll to
+    /// another one, which glides there from the recorded offset: what was last shown.
+    /// </summary>
+    private protected virtual void CancelPendingOffset()
+    {
+    }
+
     private void UpdateEdges(float remainingX, float remainingY)
     {
+        if (OffsetIsPending(vertical: false))
+            remainingX = 0;
+        if (OffsetIsPending(vertical: true))
+            remainingY = 0;
+
         // A glide that reaches an edge ends on it, not a rounding error off it (deltas add up inexactly, and a move
         // within 0.01 of an edge is not made).
         Point offset = _offset;

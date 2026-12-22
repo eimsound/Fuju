@@ -498,7 +498,8 @@ What to know about it:
   bar's thumb can move a little as you scroll. `.ItemExtent(height)` gives every row the same height and makes
   every position exact: use it for long lists of uniform rows.
 - `.Gap(...)` and `.AlignItems(...)` work as on a column; `ScrollToIndex` and `ScrollToItem` (by key) bring an item into
-  view; `FirstVisibleIndex` and `LastVisibleIndex` are tracked.
+  view, or [a place inside a long one](controls/containers.md#the-lazy-list); `FirstVisibleIndex` and
+  `LastVisibleIndex` are tracked.
 
 This row keeps its state in itself, and loses it:
 

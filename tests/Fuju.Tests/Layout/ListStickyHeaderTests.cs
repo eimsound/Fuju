@@ -328,6 +328,25 @@ public sealed class ListStickyHeaderTests
     }
 
     [TestMethod]
+    [DataRow(ScrollAlignment.Start, 30f)]
+    [DataRow(ScrollAlignment.Center, 115f)]
+    [DataRow(ScrollAlignment.End, 200f)]
+    public void APlaceInsideAnItemIsAlignedInTheViewportBelowThePinnedHeader(ScrollAlignment alignment, float expected)
+    {
+        var entries = BuildSections(sections: 4, itemsPerSection: 10);
+        ListNode<Entry, int> list = null!;
+        using var ui = Harness.Open(
+            () => Column((list = List(() => entries, e => e.Id, e => Stack().Height(e.IsHeader ? 30 : e.Id == 27 ? 1000 : 20))
+                .StickyHeaders(e => e.IsHeader)).Grow()).AlignItems(Align.Stretch),
+            width: 200, height: 200);
+
+        list.ScrollToItem(27, alignment, 0.3f);
+        ui.Window.Frame();
+        Assert.AreEqual(22, list.PinnedHeaderIndex);
+        Assert.AreEqual(expected, NodeAt(list, 27).Position.Y + 300);
+    }
+
+    [TestMethod]
     public void PinnedHeaderIndexIsTrackedAndReconcilesAcrossSourceChanges()
     {
         var source = new Signal<Entry[]>(BuildSections(sections: 3, itemsPerSection: 6).ToArray());

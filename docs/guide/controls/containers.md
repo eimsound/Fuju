@@ -124,6 +124,14 @@ public sealed class Contacts(List<string> names) : Component
 ```
 <!-- endsnippet -->
 
+`ScrollToIndex` and `ScrollToItem` put the item at the start of the viewport, or where a `ScrollAlignment` says. A
+position after the alignment, from 0 (the item's start) to 1 (its end), brings a place inside the item into view
+instead, which an item longer than the viewport needs: `list.ScrollToItem(key, ScrollAlignment.Center, 0.3f)` puts the
+point 30% into the item at the centre. The position runs along the list from the item's start edge, which is the right
+one for a horizontal list in right-to-left layout. The item need not have been created: the first frame that shows it
+has the place where it was asked for, or as near as the ends of the list allow. If the item changes size after that,
+its start stays where it is, not the place.
+
 How it sizes, creates and destroys items is explained in [Layout](../layout.md#the-lazy-list). Inside a selection
 area, a selection runs through its items and copies the ones out of view too; see
 [Selecting through a lazy list](../text.md#selecting-through-a-lazy-list).

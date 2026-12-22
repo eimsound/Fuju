@@ -232,6 +232,207 @@ public sealed class ListTests
     }
 
     [TestMethod]
+    [DataRow(ScrollAlignment.Start, 0f)]
+    [DataRow(ScrollAlignment.Center, 100f)]
+    [DataRow(ScrollAlignment.End, 200f)]
+    public void APlaceInsideAnItemNotCreatedYetIsWhereAskedInTheFirstFrame(ScrollAlignment alignment, float expected)
+    {
+        // Item 500 is five viewports long, which nothing measured before it tells.
+        var (ui, list) = Open(Range(1000), i => i == 500 ? 1000 : i % 3 == 0 ? 60 : 15);
+        using (ui)
+        {
+            Assert.IsFalse(Indices(list).Contains(500));
+            list.ScrollToItem(500, alignment, 0.3f);
+            Assert.IsTrue(ui.Window.Frame());
+            Assert.AreEqual(expected, Y(list, 500) + 300);
+            ui.Settle();
+            Assert.AreEqual(expected, Y(list, 500) + 300, "Nothing is corrected afterwards.");
+
+            ui.Window.Scroll(50, 50, 0, 30);
+            ui.Settle();
+            Assert.AreEqual(expected - 30, Y(list, 500) + 300, "The place does not hold the list.");
+            list.ScrollToItem(500, ScrollAlignment.End);
+            ui.Settle();
+            Assert.AreEqual(-800, Y(list, 500), "A whole item is aligned as before.");
+        }
+    }
+
+    [TestMethod]
+    public void APlaceInsideAnItemIsMeasuredFromTheItemsStartEdge()
+    {
+        ListNode<int, int> list = null!;
+        using var ui = Harness.Open(() => Row(list = List(() => Range(1000), i => i, i => Stack().Width(i == 500 ? 1000 : 30), Orientation.Horizontal).Grow()).AlignItems(Align.Stretch), width: 200, height: 50);
+        list.ScrollToItem(500, ScrollAlignment.Start, 0.3f);
+        ui.Window.Frame();
+        Assert.AreEqual(0, NodeAt(list, 500).Bounds.X + 300);
+
+        list.ScrollToItem(0);
+        ui.Host.Direction = LayoutDirection.RightToLeft;
+        ui.Settle();
+        list.ScrollToItem(500, ScrollAlignment.Start, 0.3f);
+        ui.Window.Frame();
+        Assert.AreEqual(200, NodeAt(list, 500).Bounds.Right - 300, "Mirrored, both edges are the right ones.");
+    }
+
+    [TestMethod]
+    public void APlaceNearAnEndOfTheListStopsWhereTheContentDoes()
+    {
+        var (ui, list) = Open(Range(1000), i => i is 0 or 999 ? 500 : 20);
+        using (ui)
+        {
+            list.ScrollToItem(999, ScrollAlignment.Start, 0.9f);
+            ui.Window.Frame();
+            Assert.AreEqual(-300, Y(list, 999), "The last item's end stays at the viewport's.");
+            list.ScrollToItem(0, ScrollAlignment.End, 0.1f);
+            ui.Window.Frame();
+            Assert.AreEqual(0, Y(list, 0), "The first item's start stays at the viewport's.");
+        }
+    }
+
+    [TestMethod]
+    public void TheNearestPlaceInsideAnItemScrollsOnlyWhenItIsOutOfView()
+    {
+        var (ui, list) = Open(Range(1000), i => i % 100 == 0 ? 1000 : 20);
+        using (ui)
+        {
+            float Place(int index, float position)
+            {
+                list.ScrollToItem(index, ScrollAlignment.Nearest, position);
+                ui.Settle();
+                return Y(list, index) + (position * 1000);
+            }
+
+            list.ScrollToItem(500, ScrollAlignment.Center, 0.5f);
+            ui.Settle();
+            Assert.AreEqual(150, Place(500, 0.55f), 0.001f, "In view, though the item is longer than the viewport: nothing moves.");
+            Assert.AreEqual(200, Place(500, 0.8f), 0.001f, "Below: brought to the end.");
+            Assert.AreEqual(0, Place(500, 0.2f), 0.001f, "Above: brought to the start.");
+            Assert.AreEqual(200, Place(700, 0.6f), 0.001f, "Not created, below.");
+            Assert.AreEqual(0, Place(300, 0.4f), 0.001f, "Not created, above.");
+
+            Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => list.ScrollToItem(500, ScrollAlignment.Start, 1.1f));
+            Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => list.ScrollToItem(500, ScrollAlignment.Start, float.NaN));
+            Assert.ThrowsExactly<ArgumentException>(() => list.ScrollToItem(5000, ScrollAlignment.Start, 0.5f));
+        }
+    }
+
+    [TestMethod]
+    [DataRow(0.3f, 0.5f, 0)]
+    [DataRow(0.3f, float.NaN, 0)]
+    [DataRow(float.NaN, 0.5f, 0)]
+    [DataRow(float.NaN, float.NaN, 500)] // Whole items only: the earlier one stands.
+    public void WhatIsInViewReplacesAPlaceAskedForInTheSameFrame(float earlier, float later, int first)
+    {
+        var (ui, list) = Open(Range(1000), i => i == 500 ? 1000 : 20);
+        using (ui)
+        {
+            Ask(500, ScrollAlignment.Start, earlier);
+            Ask(2, ScrollAlignment.Nearest, later);
+            ui.Window.Frame();
+            Assert.AreEqual(first, list.FirstVisibleIndex);
+        }
+
+        void Ask(int index, ScrollAlignment alignment, float position)
+        {
+            if (float.IsNaN(position))
+                list.ScrollToItem(index, alignment);
+            else
+                list.ScrollToItem(index, alignment, position);
+        }
+    }
+
+    [TestMethod]
+    [DataRow(30f)]
+    [DataRow(-30f)]
+    public void WhatIsScrolledInTheFrameAPlaceIsAskedForCountsFromThePlace(float delta)
+    {
+        var (ui, list) = Open(Range(1000), i => i == 500 ? 1000 : 20);
+        using (ui)
+        {
+            list.ScrollToItem(300);
+            ui.Settle();
+            list.ScrollToItem(500, ScrollAlignment.Start, 0.3f);
+            ui.Window.Scroll(50, 50, 0, delta);
+            ui.Window.Frame();
+            Assert.AreEqual(-300 - delta, Y(list, 500));
+
+            list.ScrollToItem(999, ScrollAlignment.Start, 0.9f);
+            list.ScrollBy(0, -30);
+            ui.Window.Frame();
+            Assert.AreEqual(210, Y(list, 999), "Back from the end, where the list stopped short of the place.");
+
+            list.ScrollToItem(500);
+            ui.Window.Scroll(50, 50, 0, delta);
+            ui.Window.Frame();
+            Assert.AreEqual(0, Y(list, 500), "A whole item is where it was asked for, whatever is scrolled in that frame.");
+        }
+    }
+
+    [TestMethod]
+    [DataRow(0f, -30f, true)]
+    [DataRow(0f, -30f, false)]
+    [DataRow(20f, -30f, false)]
+    [DataRow(1e6f, 30f, true)]
+    [DataRow(1e6f, 30f, false)]
+    public void TheEdgeAPlaceLeavesNeitherStopsNorDrawsWhatIsScrolledInTheSameFrame(float offset, float delta, bool precise)
+    {
+        var (ui, list) = Open(Range(1000), i => i == 500 ? 1000 : 20);
+        using (ui)
+        {
+            list.ScrollTo(0, offset);
+            ui.Settle();
+            list.ScrollToItem(500, ScrollAlignment.Start, 0.3f);
+            ui.Window.Scroll(new Point(50, 50), 0, delta, precise: precise);
+            ui.Settle();
+            Assert.AreEqual(-300 - delta, Y(list, 500), 0.01f);
+
+            list.ScrollTo(0, offset);
+            ui.Settle();
+            list.ScrollToItem(500, ScrollAlignment.Start, 0.3f);
+            list.ScrollBy(0, delta, animate: true);
+            ui.Settle();
+            Assert.AreEqual(-300 - delta, Y(list, 500), 0.01f, "Animated, by a call.");
+        }
+    }
+
+    [TestMethod]
+    [DataRow(0f)]
+    [DataRow(20f)]
+    public void AnAnimatedScrollToAnOffsetReplacesAPlaceAskedForInTheSameFrame(float offset)
+    {
+        var (ui, list) = Open(Range(1000), i => i == 500 ? 1000 : 20);
+        using (ui)
+        {
+            list.ScrollTo(0, offset);
+            ui.Settle();
+            list.ScrollToItem(500, ScrollAlignment.Start, 0.3f);
+            list.ScrollTo(0, 0, animate: true);
+            ui.Window.Frame();
+            Assert.AreEqual(-offset, Y(list, 0), "It glides from where the list was last shown.");
+            ui.Settle();
+            Assert.AreEqual(0, Y(list, 0));
+        }
+    }
+
+    [TestMethod]
+    public void APlaceAtTheEdgeTheListIsAtLeavesTheWheelToThePageAround()
+    {
+        ListNode<int, int> list = null!;
+        ScrollViewNode page = null!;
+        using var ui = Harness.Open(() =>
+        {
+            list = List(() => Range(100), i => i, i => Stack().Height(20)).Height(100);
+            return page = ScrollView(Column(list, Stack().Height(500)).AlignItems(Align.Stretch));
+        }, width: 200, height: 200);
+        list.ScrollTo(0, 1e6f);
+        ui.Settle();
+        list.ScrollToItem(99, ScrollAlignment.Center, 0.5f);
+        ui.Window.Scroll(50, 50, 0, 30);
+        ui.Settle();
+        Assert.AreEqual(30, page.ScrollOffset.Y);
+    }
+
+    [TestMethod]
     public void AHorizontalListFlowsFromTheStartEdge()
     {
         ListNode<int, int> list = null!;
