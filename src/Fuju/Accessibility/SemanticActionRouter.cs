@@ -13,6 +13,7 @@ internal static class SemanticActionRouter
             return PerformItem(record, request);
         if (record.Node is not { } node)
             return record.Parent is { } owner && record.Kind == SemanticRecordKind.TextRun && Perform(owner, request);
+        node.Host?.ObserveAccessibilityAction(node, request.Action);
         if (!node.IsMounted)
             return false;
 
@@ -35,6 +36,9 @@ internal static class SemanticActionRouter
             return false;
         bool enabled = owner.IsEffectivelyEnabled;
         if (!enabled && request.Action is not (SemanticAction.Focus or SemanticAction.ScrollIntoView or SemanticAction.ScrollToPoint))
+            return false;
+        owner.Host?.ObserveAccessibilityAction(owner, request.Action);
+        if (!owner.IsMounted)
             return false;
         Handlers.Entered entered = Handlers.Enter(owner);
         try

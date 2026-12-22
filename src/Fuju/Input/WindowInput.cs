@@ -681,6 +681,8 @@ internal sealed class WindowInput
 
     public void OnTextInput(ReadOnlySpan<char> text)
     {
+        if (TextTarget is not null)
+            _host.ObserveText();
         if (TextTarget is not { } target)
             return;
         Handlers.Entered entered = Handlers.Enter((Node)target); // The text field's setter runs as any handler does.
@@ -703,7 +705,15 @@ internal sealed class WindowInput
             return;
         EndComposition();
         _composing = target;
-        target.OnCompositionStart();
+        try
+        {
+            target.OnCompositionStart();
+        }
+        finally
+        {
+            _host.ObserveComposition(started: true);
+        }
+
         TextActions++;
         UpdateTextInput();
     }
@@ -735,6 +745,8 @@ internal sealed class WindowInput
     /// <summary>An editing command from the system (macOS's key bindings or a menu's standard action), for the focused text target.</summary>
     public bool OnTextCommand(TextCommand command, bool extendSelection)
     {
+        if (TextTarget is not null)
+            _host.ObserveCommand(command);
         if (TextTarget is not { } target)
             return false;
         bool performed;
@@ -770,6 +782,8 @@ internal sealed class WindowInput
     /// <summary>The input method replaces a range of the focused text target's text.</summary>
     public void OnTextReplace(int start, int length, ReadOnlySpan<char> text)
     {
+        if (TextTarget is not null)
+            _host.ObserveText();
         if (TextTarget is not { } target)
             return;
         Handlers.Entered entered = Handlers.Enter((Node)target);
@@ -819,7 +833,14 @@ internal sealed class WindowInput
         if (_composing is not { } target)
             return;
         _composing = null;
-        target.OnCompositionEnd();
+        try
+        {
+            target.OnCompositionEnd();
+        }
+        finally
+        {
+            _host.ObserveComposition(started: false);
+        }
     }
 
     /// <summary>After each frame: the caret may have moved with the layout or the text.</summary>

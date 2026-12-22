@@ -1,3 +1,4 @@
+using Fuju.Accessibility;
 using Fuju.Platform;
 using Fuju.Theming;
 
@@ -201,6 +202,191 @@ public sealed partial class WindowHost
 
     private WindowExtensions EnsureExtensions() => _extensions ??= new HostExtensions(this);
 
+    // What WindowInputObserver hears that the window's input, drop and accessibility routing find out: nothing is
+    // looked up or made for it, and without an observer nothing happens.
+
+    /// <summary>Text is about to reach the window's focused text field.</summary>
+    internal void ObserveText() => _extensions?.Observers?.Text();
+
+    /// <summary>A command is about to reach the window's focused text field: text input too, if it edits the text.</summary>
+    internal void ObserveCommand(TextCommand command) => _extensions?.Observers?.Command(command);
+
+    /// <summary>A composition started, or is over, in one of the window's text fields.</summary>
+    internal void ObserveComposition(bool started) => _extensions?.Observers?.Composition(started);
+
+    /// <summary>A drop is about to reach the node that takes it.</summary>
+    internal void ObserveDrop(Node target, Point position) => _extensions?.Observers?.Drop(target, position);
+
+    /// <summary>An assistive technology's request is about to reach an element of the window.</summary>
+    internal void ObserveAccessibilityAction(Node target, SemanticAction action) => _extensions?.Observers?.AccessibilityAction(target, action);
+
+    /// <summary>
+    /// Tells a window's <see cref="WindowInputObserver"/>s of its input. Abstract, as <see cref="WindowExtensions"/> is:
+    /// only an observer makes the <see cref="ObserverList"/>, so Native AOT trims it from an application without one.
+    /// </summary>
+    internal abstract class InputObservers
+    {
+        public abstract void Pointer(in PointerEvent pointerEvent);
+
+        public abstract void Scroll(in ScrollEvent scrollEvent);
+
+        public abstract void Pinch(in PinchEvent pinchEvent);
+
+        public abstract void Key(in KeyEvent keyEvent);
+
+        public abstract void Text();
+
+        public abstract void Command(TextCommand command);
+
+        public abstract void Composition(bool started);
+
+        public abstract void Drop(Node target, Point position);
+
+        public abstract void AccessibilityAction(Node target, SemanticAction action);
+
+        public abstract void Remove(WindowExtension extension);
+
+        public abstract void Clear();
+    }
+
+    /// <summary>
+    /// The observers, told from the last, as the extensions' hooks are. The array is replaced, never changed, so an
+    /// observer that adds or removes one while they are told moves none of the others.
+    /// </summary>
+    internal sealed class ObserverList(WindowHost host) : InputObservers
+    {
+        private WindowInputObserver[] _observers = [];
+
+        public void Add(WindowInputObserver observer) => _observers = [.. _observers, observer];
+
+        public override void Remove(WindowExtension extension)
+        {
+            int index = IndexOf(extension);
+            if (index >= 0)
+                _observers = [.. _observers.AsSpan(0, index), .. _observers.AsSpan(index + 1)];
+        }
+
+        /// <summary>The window has closed: whoever is not told yet of the input that closed it is not.</summary>
+        public override void Clear() => _observers = [];
+
+        private int IndexOf(WindowExtension extension)
+        {
+            for (int i = 0; i < _observers.Length; i++)
+            {
+                if (ReferenceEquals(_observers[i], extension))
+                    return i;
+            }
+
+            return -1;
+        }
+
+        public Round GetEnumerator() => new(this);
+
+        /// <summary>
+        /// The observers there were when an input came, without those removed since. One added since hears the next input.
+        /// </summary>
+        public struct Round
+        {
+            private readonly ObserverList _list;
+            private readonly WindowInputObserver[] _observers;
+            private int _index;
+
+            public Round(ObserverList list)
+            {
+                _list = list;
+                _observers = list._observers;
+                _index = _observers.Length;
+            }
+
+            public readonly WindowInputObserver Current => _observers[_index];
+
+            public bool MoveNext()
+            {
+                while (--_index >= 0)
+                {
+                    if (ReferenceEquals(_observers, _list._observers) || _list.IndexOf(_observers[_index]) >= 0)
+                        return true;
+                }
+
+                return false;
+            }
+        }
+
+        public override void Pointer(in PointerEvent pointerEvent)
+        {
+            foreach (WindowInputObserver observer in this)
+                observer.OnPointer(pointerEvent);
+        }
+
+        public override void Scroll(in ScrollEvent scrollEvent)
+        {
+            foreach (WindowInputObserver observer in this)
+                observer.OnScroll(scrollEvent);
+        }
+
+        public override void Pinch(in PinchEvent pinchEvent)
+        {
+            foreach (WindowInputObserver observer in this)
+                observer.OnPinch(pinchEvent);
+        }
+
+        public override void Key(in KeyEvent keyEvent)
+        {
+            foreach (WindowInputObserver observer in this)
+                observer.OnKey(keyEvent);
+        }
+
+        public override void Text() => TellOfText(static observer => observer.OnTextInput());
+
+        public override void Command(TextCommand command)
+        {
+            if (EditsText(command))
+                Text();
+        }
+
+        public override void Composition(bool started) =>
+            TellOfText(started ? static observer => observer.OnCompositionStarted() : static observer => observer.OnCompositionEnded());
+
+        /// <summary>
+        /// Outside every scope, as an event of the window reaches the observers: the program may end a composition from
+        /// an effect (it sets the bound text, moves the focus or removes the field), which must not track what they read.
+        /// </summary>
+        private void TellOfText(Action<WindowInputObserver> call)
+        {
+            using var handling = new HandlingScope(host);
+            Scope.Activation activation = Scope.EnterNone();
+            try
+            {
+                foreach (WindowInputObserver observer in this)
+                    call(observer);
+            }
+            finally
+            {
+                Scope.Exit(activation);
+            }
+        }
+
+        public override void Drop(Node target, Point position)
+        {
+            foreach (WindowInputObserver observer in this)
+                observer.OnDrop(target, position);
+        }
+
+        public override void AccessibilityAction(Node target, SemanticAction action)
+        {
+            foreach (WindowInputObserver observer in this)
+                observer.OnAccessibilityAction(target, action);
+        }
+
+        /// <summary>Whether a command changes the text; the others move the caret, select, copy or scroll.</summary>
+        private static bool EditsText(TextCommand command) => command is
+            TextCommand.DeleteBackward or TextCommand.DeleteForward or TextCommand.DeleteWordBackward or TextCommand.DeleteWordForward or
+            TextCommand.DeleteToLineStart or TextCommand.DeleteToLineEnd or TextCommand.DeleteToParagraphStart or TextCommand.DeleteToParagraphEnd or
+            TextCommand.DeleteSelection or TextCommand.DeleteToMark or TextCommand.InsertLineBreak or TextCommand.Transpose or TextCommand.Yank or
+            TextCommand.UppercaseWord or TextCommand.LowercaseWord or TextCommand.CapitalizeWord or
+            TextCommand.Cut or TextCommand.Paste or TextCommand.Undo or TextCommand.Redo;
+    }
+
     /// <summary>
     /// Lazy extension container behind a single field on <see cref="WindowHost"/>.
     /// Abstract so that applications without optional features never construct <see cref="HostExtensions"/>,
@@ -208,6 +394,9 @@ public sealed partial class WindowHost
     /// </summary>
     private abstract class WindowExtensions
     {
+        /// <summary>The window's input observers, once it has had one.</summary>
+        public InputObservers? Observers { get; protected set; }
+
         public abstract int ExtensionCount { get; }
 
         public abstract WindowDelaysHook? Delays { get; set; }
@@ -490,6 +679,13 @@ public sealed partial class WindowHost
         {
             if (PopupRole is { } role && role.ForwardsPointer(pointerEvent))
                 return true;
+            if (Observers is { } observers)
+            {
+                observers.Pointer(pointerEvent); // Once, in the window that takes it, and before a press that closes a popup is swallowed.
+                if (host._closed)
+                    return true;
+            }
+
             if ((Popups is not null || PopupRole is not null || _swallowingPress) && PressDismisses(pointerEvent))
                 return true;
             return false;
@@ -626,6 +822,7 @@ public sealed partial class WindowHost
             int hookedCount = _hookedCount;
             _hooked = null;
             _hookedCount = 0;
+            Observers?.Clear();
             if (hooked is not null)
             {
                 for (int i = 0; i < hookedCount; i++)
@@ -734,10 +931,13 @@ public sealed partial class WindowHost
                 Array.Resize(ref _hooked, _hookedCount * 2);
 
             _hooked[_hookedCount++] = extension;
+            if (extension is WindowInputObserver observer)
+                Observers = observer.AddTo(Observers, host);
         }
 
         private void RemoveHook(WindowExtension extension)
         {
+            Observers?.Remove(extension);
             if (_hooked is null)
                 return;
             for (int i = 0; i < _hookedCount; i++)

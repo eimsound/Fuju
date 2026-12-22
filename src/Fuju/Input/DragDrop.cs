@@ -426,6 +426,7 @@ internal sealed class DropRouter : WindowExtension, IDropEvents
         bool pending = false;
         try
         {
+            _host.ObserveDrop(target, position);
             if (behavior.DropAsync is { } handler)
             {
                 Scope? scope = behavior.BuildScope;

@@ -84,6 +84,7 @@ public sealed partial class TextEditorNode
     {
         if (_nativeField is { } field)
         {
+            bool composing = _nativeComposing;
             _nativeField = null;
             _nativeClient = null;
             _hasNativeState = false;
@@ -94,6 +95,8 @@ public sealed partial class TextEditorNode
             _editor.EndComposition(); // A composition the field had not finished is given up.
             _view.IsVisible = true;
             field.Dispose();
+            if (composing && Host is { IsClosed: false } host)
+                host.ObserveComposition(started: false);
         }
 
         _nativeFieldChecked = false;
@@ -114,6 +117,7 @@ public sealed partial class TextEditorNode
     {
         if (_nativeField is not { } field)
             return;
+        bool composing = _nativeComposing;
         _nativeComposing = false;
         _nativePushPending = false;
         _nativeShift = 0;
@@ -128,6 +132,8 @@ public sealed partial class TextEditorNode
         finally
         {
             _nativeCalls--;
+            if (composing)
+                Host?.ObserveComposition(started: false);
         }
     }
 
@@ -237,6 +243,21 @@ public sealed partial class TextEditorNode
                 _nativeCalls--;
             }
         }
+    }
+
+    /// <summary>
+    /// Whether an edit the field reports is text input, which the window's observers hear of. An answer to one of the
+    /// core's calls is not, nor is a change of what the input method composes, which is entered once committed. Nor is a
+    /// replacement by the same text: a field may report so, later, the commit the core made when it took the focus
+    /// (<see cref="IPlatformNativeTextField.SetFocused"/>).
+    /// </summary>
+    private bool IsNativeTextInput(int start, int length, ReadOnlySpan<char> text, string? replaced, bool wasComposing)
+    {
+        if (_nativeCalls > 0 || _nativeComposing)
+            return false;
+        if (replaced is not null)
+            return !wasComposing;
+        return length != text.Length || !text.SequenceEqual(_editor.Document.GetText(start, start + length));
     }
 
     /// <summary>
@@ -426,13 +447,24 @@ public sealed partial class TextEditorNode
             : Math.Min(position, start + _editor.CompositionLength);
     }
 
-    /// <summary>The core ends the field's composition (it took the field's focus): what was composed is committed.</summary>
+    /// <summary>
+    /// The field's composition is over, ended by its input method or by the core, which took the field's focus: what was
+    /// composed is committed, and the window's observers hear of the end.
+    /// </summary>
     private void EndNativeCompositionHere()
     {
         if (!_nativeComposing)
             return;
         _nativeComposing = false;
-        EndNativeComposition();
+        WindowHost? host = Host;
+        try
+        {
+            EndNativeComposition();
+        }
+        finally
+        {
+            host?.ObserveComposition(started: false);
+        }
     }
 
     /// <summary>
@@ -468,6 +500,15 @@ public sealed partial class TextEditorNode
     /// </summary>
     private bool CommitNativeComposition()
     {
+        // What was composed is text input now that it is entered, and so is nothing in the place of a selection. A
+        // composition given up edits nothing.
+        if (_editor.CompositionLength > 0 || _editor.Document.ReplacedLength > 0)
+        {
+            Host?.ObserveText();
+            if (!_editor.IsComposing)
+                return false; // An observer closed the window: the composition went with the field.
+        }
+
         _nativeCorrected = false;
         try
         {
@@ -506,9 +547,14 @@ public sealed partial class TextEditorNode
     {
         if (!IsMounted || _nativeField is null || composing == _nativeComposing)
             return;
-        _nativeComposing = composing;
         if (!composing)
-            EndNativeComposition();
+        {
+            EndNativeCompositionHere();
+            return;
+        }
+
+        _nativeComposing = true;
+        Host?.ObserveComposition(started: true);
     }
 
     private void OnNativeSelectionChanged(int anchor, int caret)
@@ -571,6 +617,8 @@ public sealed partial class TextEditorNode
             if (!IsCurrent || owner.Host is not { } host)
                 return;
             using WindowHost.HandlingScope handling = owner.EnterNativeReport(host, out string? replaced, out bool wasComposing);
+            if (IsCurrent && owner.IsNativeTextInput(start, length, text, replaced, wasComposing))
+                host.ObserveText();
             if (IsCurrent)
                 owner.OnNativeTextReplaced(start, length, text, replaced, wasComposing);
         }

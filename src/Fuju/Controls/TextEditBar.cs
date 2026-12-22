@@ -199,8 +199,11 @@ internal sealed class TextEditBar : IAnimator, ISemanticBehaviour, IEditMenuSour
     void IEditMenuSource.Perform(TextCommand command)
     {
         _systemShown = false;
-        if (Find(command) is { } entry)
-            Invoke(entry);
+        if (Find(command) is not { } entry)
+            return;
+        // The system's menu takes the finger itself, so the pick is heard here; a drawn item's is heard as the press it is.
+        _owner.Host?.ObserveCommand(command);
+        Invoke(entry);
     }
 
     void IEditMenuSource.OnDismissed()

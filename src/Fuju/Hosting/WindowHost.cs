@@ -1082,9 +1082,12 @@ public sealed partial class WindowHost : IWindowEvents
         WindowHost target = KeyboardTarget();
         if (target != this)
             return target._extensions!.OnPopupKey(keyEvent);
-        if (keyEvent.Kind == KeyEventKind.Down && _extensions is { } observers)
+        if (_extensions is { } observers)
         {
-            observers.OnKeyDown(keyEvent); // Before anything can handle it.
+            // Before anything can handle it.
+            if (keyEvent.Kind == KeyEventKind.Down)
+                observers.OnKeyDown(keyEvent);
+            observers.Observers?.Key(keyEvent);
             if (_closed)
                 return false;
         }
@@ -1183,7 +1186,9 @@ public sealed partial class WindowHost : IWindowEvents
         long previous = BeginInput(scrollEvent.Time);
         try
         {
-            Input.OnScroll(scrollEvent);
+            _extensions?.Observers?.Scroll(scrollEvent);
+            if (!_closed)
+                Input.OnScroll(scrollEvent);
         }
         finally
         {
@@ -1201,7 +1206,9 @@ public sealed partial class WindowHost : IWindowEvents
         long previous = BeginInput(pinchEvent.Time);
         try
         {
-            PinchRouting.Installed?.OnTrackpadPinch(this, pinchEvent);
+            _extensions?.Observers?.Pinch(pinchEvent);
+            if (!_closed)
+                PinchRouting.Installed?.OnTrackpadPinch(this, pinchEvent);
         }
         finally
         {

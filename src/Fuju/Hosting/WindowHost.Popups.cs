@@ -390,6 +390,9 @@ public sealed partial class WindowHost
         {
             if (host._closed || _closing)
                 return false;
+            host._extensions?.Observers?.Key(keyEvent); // Here, not in the owner the platform gave it to.
+            if (host._closed || _closing)
+                return false;
             if (host.Input.OnKey(keyEvent))
                 return true;
             if (keyEvent.Kind == KeyEventKind.Down && keyEvent.Key.Named == NamedKey.Escape && Node.Options.LightDismiss)
