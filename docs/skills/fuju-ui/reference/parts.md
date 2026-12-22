@@ -87,6 +87,8 @@ Guide: [styling](https://github.com/eimsound/Fuju/blob/main/docs/guide/styling.m
 
 `.Clickable(action)`, `.ClicksOnEnter()`, `.Checkable(isChecked, setChecked, keypad)` (and three-state),
 `.Selectable(isSelected, select)`, `RadioGroup.Add(node, isSelected, select)`, `.Adjustable(value, setValue, ...)`,
+`.OnStep(handler)` (an application takes a control's steps from its setter; a control with stepping of its own calls
+`node.InvokeStep(amount)` before it works out a value, and sets nothing if that returns true),
 `.Repeating(...)`, `.Draggable(onDrag, threshold, systemMultiple)`, `.DragSource`/`.DropTarget`, `.Focusable()`,
 `.TabStop(...)`, `.OnControlKeyDown(handler, first)` (a control's own keys, after the application's `.OnKeyDown`),
 `.OnScroll(handler, first)`, `.OnFocusChanged`/`.RemoveFocusChanged`, `.InteractionStateFrom(control)`,
@@ -148,7 +150,10 @@ honour `reduceMotion`); a wait: `host.WakeAt(animator, moment)`. Guide:
 
 `static readonly WindowExtensionSlot<T> s_slot = new();` and `host.GetOrCreateExtension(s_slot, h => ...)`; a
 `WindowExtension` also hears the window's frames and life, and every press and key down in it before any node, handled
-or not (`OnPointerPressed`, `OnKeyDown`): what a control that closes on a press outside it or a key listens to.
+or not (`OnPointerPressed`, `OnKeyDown`): what a control that closes on a press outside it or a key listens to. A
+`WindowInputObserver` is one that hears everything the user does in the window, each input once and nothing the program
+does: the pointer, scrolling, a pinch, keys, that text was entered (not which), a composition's start and end, a drop,
+and an assistive technology's action. A popup is a window of its own (`host.OpenPopupHosts`).
 
 ## Testing
 

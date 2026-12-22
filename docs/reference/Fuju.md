@@ -200,6 +200,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`TableViewSort`](#tableviewsort) | A table's sort order: the columns it sorts by, the first deciding first. Immutable: clicking a header produces a new one (`TableViewSort.Toggle`), which the table reports through its sort binding. |
 | [`TableViewSortColumn`](#tableviewsortcolumn) | One column of a table's sort: which column, and in which direction. |
 | [`TextAlignment`](#textalignment) | How lines are placed across the width of their text: see `.TextAlign(...)`. |
+| [`TextBinding`](#textbinding) | How a text box bound to a string (`TextField(() => Title, v => Title = v)`, and `TextArea` and `PasswordBox` alike) takes a value that something else changed: other code, another window, another person. |
 | [`TextChange`](#textchange) | One change of a `Fuju.TextDocument`: the characters from `TextChange.Start`, `TextChange.RemovedLength` of them, were replaced by `TextChange.InsertedLength` new ones; in lines, the `TextChange.RemovedLines` lines from `TextChange.FirstLine` are now `TextChange.InsertedLines` lines. |
 | [`TextDecorations`](#textdecorations) | Lines drawn with text: see `TextSpan.Underline` and `TextSpan.Strikethrough`. |
 | [`TextDirection`](#textdirection) | How the base direction of each paragraph of a text is chosen: see `.TextDirection(...)`. |
@@ -244,6 +245,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`WindowExtension`](#windowextension) | What a feature keeps per window, attached through a `Fuju.WindowExtensionSlot`, when it needs to hear about the window's frames and life: it overrides only the calls it uses. |
 | [`WindowExtensionSlot<T>`](#windowextensionslott) | The key of something a feature keeps per window, such as the stack of a window's toasts: one static instance per feature (`static readonly WindowExtensionSlot<MyState> s_slot = new();`), read with `WindowHost.GetOrCreateExtension`. There is no global registry: a feature an application never uses leaves no slot and no type behind in a Native AOT binary. |
 | [`WindowHost`](#windowhost) | The window's semantic tree: connecting it to the platform, flushing it after frames, popups' share in it. |
+| [`WindowInputObserver`](#windowinputobserver) | A `Fuju.WindowExtension` that also hears of everything the user does in the window: the pointer, scrolling, a pinch, the keyboard, text and an input method, a drop, and an assistive technology's actions. It only listens: it cannot handle or stop an input, and what the application does by itself (scrolling, moving focus, setting a value) is not reported. It overrides only the calls it uses, and is attached as any extension is (`WindowHost.GetOrCreateExtension`). |
 | [`WindowNode`](#windownode) | A desktop window that exists while a condition holds. Created with `UI.ShowWindow`. |
 | [`WindowState`](#windowstate) | How a window is shown: normally, maximised, minimised or full screen. |
 | [`WindowsBackdrop`](#windowsbackdrop) | A material on Windows, in Microsoft's vocabulary: which material and, for acrylic, its tint. |
@@ -2308,6 +2310,7 @@ None that is public or protected.
 - `protected sealed override void ScrollByCore(float dx, float dy)`: (Inherited documentation.)
 - `protected sealed override void ScrollToCore(Point offset)`: (Inherited documentation.)
 - `void ScrollToIndex(int index, ScrollAlignment alignment = ScrollAlignment.Start)`: Scrolls so that an item is visible, aligned as asked, at the next layout.
+- `void ScrollToIndex(int index, ScrollAlignment alignment, float position)`: Scrolls so that a place inside an item is visible, aligned as asked, at the next layout: for an item longer than the viewport, or a place that lists whose items have other sizes or another order must agree on.
 
 
 ## ListNode<T, TKey>
@@ -2328,6 +2331,7 @@ None that is public or protected.
 
 - `int IndexOf(TKey key)`: The index of the item with a key, or -1 if there is none.
 - `void ScrollToItem(TKey key, ScrollAlignment alignment = ScrollAlignment.Start)`: Scrolls so that the item with a key is visible, aligned as asked, at the next layout.
+- `void ScrollToItem(TKey key, ScrollAlignment alignment, float position)`: Scrolls so that a place inside the item with a key is visible, aligned as asked, at the next layout, whether or not the item has been created (see `ListNode.ScrollToIndex`).
 
 
 ## ListViewDropPosition
@@ -2789,7 +2793,7 @@ Marks the fixed-value form of a modifier. The source generator adds the two othe
 
 Accessibility modifiers: what a node is to assistive technologies (screen readers, voice control, switch access). The built-in controls need none of them: their behaviours say what they are.
 
-462 members, not listed here; see the XML documentation.
+463 members, not listed here; see the XML documentation.
 
 ## NamedKey
 
@@ -2951,6 +2955,7 @@ An element of the interface tree. A node is created once and lives as long as it
 - `bool RelativeAlignStartWithPanel { get; set; }`: Aligns this node's start edge with the panel's content start edge in a `Fuju.RelativePanelLayout`.
 - `bool RelativeAlignTopWithPanel { get; set; }`: Aligns this node's top edge with the panel's content top edge in a `Fuju.RelativePanelLayout`.
 - `bool RelativeAlignVerticalCenterWithPanel { get; set; }`: Centres this node vertically inside the panel's content box in a `Fuju.RelativePanelLayout`.
+- `bool TakesSteps { get; }`: Whether the node has an `Modifiers.OnStep` handler to take its steps: what `Node.InvokeStep` would return, without stepping. For a control that offers a step only where it does something: at the maximum, a step up has nothing to set, but a handler takes it all the same.
 - `float AbsoluteBottom { get; set; }`: Distance from the bottom edge of an `Fuju.AbsoluteLayout`, or `Single.NaN` if unset.
 - `float AbsoluteEnd { get; set; }`: Distance from the end edge of an `Fuju.AbsoluteLayout` (right in LTR, left in RTL), or `Single.NaN` if unset.
 - `float AbsoluteStart { get; set; }`: Distance from the start edge of an `Fuju.AbsoluteLayout` (left in LTR, right in RTL), or `Single.NaN` if unset.
@@ -2986,6 +2991,7 @@ An element of the interface tree. A node is created once and lives as long as it
 - `bool Focus()`: Gives the node focus, if it can take it: it must be mounted, focusable (see `.Focusable()`; clickable nodes are), visible and enabled. The program gives it (`FocusOrigin.Program`): it is shown as keyboard focus if the keyboard was used last, and scrolled into view.
 - `bool Focus(FocusOrigin origin, bool preventScroll = false)`: Gives the node focus, if it can take it, from where the user's action came, which decides whether it is shown as keyboard focus and whether it is scrolled into view, as the core's own focus is: a node that takes focus as it is pressed gives `FocusOrigin.Pointer`, so that nothing scrolls under the pointer and no focus visual shows; a control moving focus among its parts with the arrow keys gives `FocusOrigin.Keyboard`.
 - `bool InvokeClick()`: Runs what a click on the node does (`.Clickable(...)`, or a behaviour's), as a click would: in the scope its handler was attached in. Nothing happens if the node has no click.
+- `bool InvokeStep(double amount)`: Hands a step to the node's `Modifiers.OnStep` handlers, in the scope they were attached in. A control that adjusts a number calls it for each step it is asked for, before it works out a value, and sets nothing if this returns `true`.
 - `bool IsAncestorOrSelf(Node? node)`: Whether this node is `node` or one of its ancestors.
 - `int IndexOfChild(Node child)`: The index of a child, or -1.
 - `protected virtual Node? HitTestChildren(float lx, float ly)`: Finds the deepest child under a point in the node's own coordinates, in reverse paint order.
@@ -3501,7 +3507,7 @@ None that is public or protected.
 
 - `double ClosestStep(double step, double value)`: The multiple of `step` nearest to `value`, counted from zero and within the range, ties going down: WinUI's `Slider.GetClosestStep`.
 - `void SetValue(double value)`: Sets the value, clamped to the range and not snapped, as accessibility's `SetValue` does.
-- `void Step(bool forward)`: Moves by one small step forward (towards `RangeBehaviour.Maximum`) or back, snapped to the step, as an arrow key does.
+- `void Step(bool forward)`: Moves by one small step forward (towards `RangeBehaviour.Maximum`) or back, snapped to the step, as an arrow key does. On a node with `Modifiers.OnStep` the handler receives the step instead, and nothing is set.
 - `void Write(double value)`: Sets the value, clamped to the range, as the keyboard and assistive technology do.
 
 
@@ -4714,6 +4720,17 @@ How lines are placed across the width of their text: see `.TextAlign(...)`.
 - `Start = 0`: At the start edge of the node: the left in a left-to-right layout.
 
 
+## TextBinding
+
+`static class TextBinding`
+
+How a text box bound to a string (`TextField(() => Title, v => Title = v)`, and `TextArea` and `PasswordBox` alike) takes a value that something else changed: other code, another window, another person.
+
+**Properties**
+
+- `static ContextKey<Func<bool>?> KeepsSelection { get; }`: Whether a bound text box keeps its caret and selection in the text when its value changes from outside: a function the box calls at each such change. Where there is none, the default, or it returns `false`, the whole text is replaced and the caret goes to its end. Where it returns `true`, only the part that differs is replaced, and the caret and the selection move with the text that stays.
+
+
 ## TextChange
 
 `readonly struct TextChange`
@@ -4726,7 +4743,7 @@ One change of a `Fuju.TextDocument`: the characters from `TextChange.Start`, `Te
 
 **Properties**
 
-- `bool IsComposition { get; }`: Whether this is an input method's provisional text, which a later change replaces when it ends.
+- `bool IsComposition { get; }`: Whether this is an input method's provisional text, which a later change replaces when it ends. Never in what a `Fuju.TextDocument` reports: it holds accepted text only.
 - `int FirstLine { get; }`: The first line touched.
 - `int InsertedLength { get; }`: How many code units took their place.
 - `int InsertedLines { get; }`: How many lines are there now in their place (at least one).
@@ -6002,6 +6019,29 @@ None that is public or protected.
 - `void ShowOverlay(Node root, bool modal)`: Shows a tree over the window's content that inherits from the window; see `WindowHost.ShowOverlay`.
 - `void ShowOverlay(Node root, bool modal, Node? origin)`: Shows a tree over the window's content, as a dialog or a toast is: mounts it in the window, lays it out over the whole content in the next frame and paints it above everything shown before.
 - `void WakeAt(IAnimator animator, TimeSpan moment)`: Wakes `animator` at a moment of the window's clock: it goes back on the clock in the first frame at or after it.
+
+
+## WindowInputObserver
+
+`abstract class WindowInputObserver : WindowExtension`
+
+A `Fuju.WindowExtension` that also hears of everything the user does in the window: the pointer, scrolling, a pinch, the keyboard, text and an input method, a drop, and an assistive technology's actions. It only listens: it cannot handle or stop an input, and what the application does by itself (scrolling, moving focus, setting a value) is not reported. It overrides only the calls it uses, and is attached as any extension is (`WindowHost.GetOrCreateExtension`).
+
+**Constructors**
+
+- `protected WindowInputObserver()`: Creates an observer.
+
+**Methods**
+
+- `virtual void OnAccessibilityAction(Node target, SemanticAction action)`: Called when an assistive technology asks an element to do something (a screen reader's click, a new value, a scroll), before the element does it.
+- `virtual void OnCompositionEnded()`: Called once the composition is over, however it ended: accepted, given up, or ended because the field or the window lost focus. Every `WindowInputObserver.OnCompositionStarted` is followed by one while the window is open.
+- `virtual void OnCompositionStarted()`: Called when an input method has started to compose text in the focused text field.
+- `virtual void OnDrop(Node target, Point position)`: Called when the user drops something on a node that takes it, before the node's drop handler runs. A drop nothing takes is not reported, nor is a drag on its way.
+- `virtual void OnKey(in KeyEvent keyEvent)`: Called for every key pressed, repeated or released, a modifier key alone included. A key that types gives its text as well (`WindowInputObserver.OnTextInput`).
+- `virtual void OnPinch(in PinchEvent pinchEvent)`: Called for every step of a trackpad's pinch or rotation, whether or not anything under the pointer takes it.
+- `virtual void OnPointer(in PointerEvent pointerEvent)`: Called for every event of a mouse, a pen or a finger: a press, a release, a move, leaving the window, and a press the system or a drag took over (`PointerEventKind.Cancel`). Fingers that pan or pinch are reported as the pointers they are; the glide after a pan is not an input.
+- `virtual void OnScroll(in ScrollEvent scrollEvent)`: Called for every scroll of a wheel or a trackpad, with the momentum the system adds once the fingers have left (`ScrollEvent.IsMomentum`), whether or not anything under the pointer scrolls.
+- `virtual void OnTextInput()`: Called when the system's text input edits the focused text field: text typed, accepted by an input method or put in place of other text by it (an autocorrection, a suggestion), or an editing command (an on-screen keyboard's delete key, `Paste` in the system's menu bar or edit menu). The text itself is not given.
 
 
 ## WindowNode

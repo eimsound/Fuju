@@ -2764,6 +2764,7 @@ None that is public or protected.
 
 **Methods**
 
+- `SliderNode OnDrag(Action<DragEventArgs> handler)`: Calls a handler through each drag of the value by the pointer, a press on the track included, so that an application can take the values of one drag as one change (one step to undo, one edit). The values themselves go to the setter: `DragPhase.Started` comes before the first of them, and every other phase after the value it set. Each drag that started ends once, with `DragPhase.Ended` or `DragPhase.Cancelled`.
 - `protected override Size Arrange(LayoutChildren children, Constraints constraints)`: (Inherited documentation.)
 
 
