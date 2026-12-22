@@ -177,6 +177,49 @@ Slider(() => Volume, v => Volume = v, minimum: 0, maximum: 100, step: 5).Width(2
 - Other parameters: `orientation` (a vertical slider needs a height), `tickFrequency` and `ticks` for tick
   marks, `reversed`, and `largeChange`, which is only reported to screen readers.
 
+### Steps and values
+
+An arrow key, a number box's spin button and a screen reader's increment ask for one more or one less. The control works
+out a value from the one it shows, limits it to the range, and sets it if it is different. Where others change the value
+too, that loses steps: two people who both see 0 and press the arrow once both set 1. `.OnStep(...)` receives the step
+itself instead:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsBasic/Controls.cs#steps -->
+```csharp
+/// <summary>A count that others change as well, so it adds a step to what it holds by then.</summary>
+public sealed partial class Tally : Observable
+{
+    [State] public partial double Count { get; set; }
+    public int Edits { get; private set; }
+
+    public void Add(double amount) => Count = Math.Clamp(Count + amount, 0, 10);
+    public void EndEdit() => Edits++;
+}
+
+public sealed class TallySlider(Tally tally) : Component
+{
+    protected override Node Build() =>
+        Slider(() => tally.Count, v => tally.Count = v, minimum: 0, maximum: 10)
+            .OnStep(tally.Add) // an arrow key: 1 or -1, and nothing is set
+            .OnDrag(e =>       // the values of one drag are one edit
+            {
+                if (e.Phase is DragPhase.Ended or DragPhase.Cancelled)
+                    tally.EndEdit();
+            });
+}
+```
+<!-- endsnippet -->
+
+- `.OnStep(amount => ...)` works on a slider, a number box (its arrow and page keys, spin buttons and wheel) and anything
+  `.Adjustable`. The control sets nothing for a step it hands over, and hands over every one, at the end of the range
+  too. The amount is negative for less, whichever way the control runs: in a right-to-left layout, that is a slider's
+  right arrow.
+- The setter still receives what names a value: a drag, `Home` and `End`, a typed number (and a step from one not yet
+  committed), a value a screen reader sets.
+- `.OnDrag(e => ...)` on a slider reports where a drag starts and ends around the values it sets, to take them as one
+  change. A drag that started ends once, with `DragPhase.Ended` or `DragPhase.Cancelled`; a cancelled one keeps the last
+  value it set.
+
 ## ProgressBar and ProgressRing
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsBasic/Controls.cs#progress -->
@@ -244,6 +287,7 @@ your own gets the same mouse, keyboard, focus and accessibility handling:
 | `.Checkable(() => On, v => On = v)` | a checkbox or toggle, two or three states (`bool?`) |
 | `.Selectable(isSelected, select)` | one item of a group that a click selects, as a radio button or a tab |
 | `.Adjustable(() => V, v => V = v, minimum, maximum, ...)` | a value in a range the arrow keys adjust, as a slider |
+| `.OnStep(amount => ...)` | takes the [steps](#steps-and-values) of a control that adjusts a number from its setter; a control with stepping of its own hands each over with `node.InvokeStep(amount)` |
 | `.Repeating(onClick)` | clicks repeatedly while held |
 | `.NestedScroll(connection)` | [shares a touch or pen pan and its fling](containers.md#nested-touch-scrolling) with scrolling containers at or below this node |
 | `.Draggable(e => ..., threshold)` | reports a pointer drag, with its phase and distance; with `axis:`, only a drag along that axis, leaving a finger moving across it to the scroll view around (a flip view, a list item's swipe, a slider), with `direction:` too, only that way along it (a pull to refresh: `DragDirection.Forward`, a pull down), and with `pointers:`, only from those kinds of pointer (`DragPointers.HeldTouch`: a finger only once held still, as tabs are lifted); each step has its `Timestamp` and the pointer's `Velocity` for telling a flick from a slow release |

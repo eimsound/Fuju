@@ -27,7 +27,7 @@ public static partial class FluentUI
     /// A slider: WinUI's <c>Slider</c>, bound to a value: <c>Slider(() =&gt; Volume, v =&gt; Volume = v)</c>.
     /// </summary>
     /// <param name="value">Reads the value; tracked.</param>
-    /// <param name="setValue">Writes the new value, snapped to <paramref name="step"/>.</param>
+    /// <param name="setValue">Writes the new value, snapped to <paramref name="step"/>; <see cref="Modifiers.OnStep{T}"/> takes the arrow keys' steps from it.</param>
     /// <param name="minimum">The smallest value.</param>
     /// <param name="maximum">The largest value.</param>
     /// <param name="step">What dragging and pressing snap to (WinUI's <c>StepFrequency</c>), counted from zero.</param>
@@ -49,8 +49,8 @@ public static partial class FluentUI
     /// </para>
     /// <para>
     /// Pressing the track moves the thumb to the pointer and follows it; dragging the thumb moves it with the pointer.
-    /// Either way the thumb follows the pointer continuously and lands on the step at the release. Keyboard:
-    /// <see cref="Modifiers.Adjustable{T}"/>.
+    /// Either way the thumb follows the pointer continuously and lands on the step at the release
+    /// (<see cref="SliderNode.OnDrag"/> reports it). Keyboard: <see cref="Modifiers.Adjustable{T}"/>.
     /// </para>
     /// <para>Accessibility: role slider; RangeValue pattern; orientation.</para>
     /// </remarks>
@@ -89,6 +89,7 @@ public sealed class SliderNode : Layout
     private bool _dragThumb;
     private double _dragStart;
     private float _travel;
+    private Action<DragEventArgs>? _dragHandler;
 
     internal SliderNode(Func<double> value, Action<double> setValue, double minimum, double maximum, double step, Orientation orientation,
         double tickFrequency, TickPlacement ticks, double smallChange, double largeChange, bool reversed)
@@ -122,12 +123,32 @@ public sealed class SliderNode : Layout
         }
 
         AddChild(_thumb);
-        this.Style(SliderStyles.Root).Draggable(OnDrag, axis: orientation);
+        this.Style(SliderStyles.Root).Draggable(FollowDrag, axis: orientation);
         Binding<double>.Start(this, value, static (n, _) => ((SliderNode)n).OnValueChanged());
     }
 
     /// <summary>The value, range and keyboard behaviour.</summary>
     public RangeBehaviour Range { get; }
+
+    /// <summary>
+    /// Calls a handler through each drag of the value by the pointer, a press on the track included, so that an
+    /// application can take the values of one drag as one change (one step to undo, one edit). The values themselves go to
+    /// the setter: <see cref="DragPhase.Started"/> comes before the first of them, and every other phase after the value
+    /// it set. Each drag that started ends once, with <see cref="DragPhase.Ended"/> or <see cref="DragPhase.Cancelled"/>.
+    /// </summary>
+    /// <remarks>
+    /// A press that changes nothing starts and ends a drag too, with no value between. A cancelled drag keeps the last
+    /// value it set; an application that wants the one before puts it back here. The keys and assistive technology drag
+    /// nothing. <c>.Draggable(...)</c> would replace the slider's own drag. Several handlers run in the order they were
+    /// added.
+    /// </remarks>
+    /// <param name="handler">Receives every step of the drag; the argument is reused between calls.</param>
+    public SliderNode OnDrag(Action<DragEventArgs> handler)
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        _dragHandler += handler;
+        return this;
+    }
 
     /// <summary>The thumb, for tests and styling.</summary>
     public Node Thumb => _thumb;
@@ -230,9 +251,17 @@ public sealed class SliderNode : Layout
 
     // ---- Pointer ----
 
-    private void OnDrag(DragEventArgs e)
+    private void FollowDrag(DragEventArgs e)
     {
-        switch (e.Phase)
+        DragPhase phase = e.Phase;
+        if (phase == DragPhase.Started)
+        {
+            _dragHandler?.Invoke(e);
+            if (e.Phase != phase)
+                return; // The handler took the slider away, which cancelled the drag.
+        }
+
+        switch (phase)
         {
             case DragPhase.Started:
             {
@@ -263,6 +292,10 @@ public sealed class SliderNode : Layout
                 InvalidateOwnLayout();
                 break;
         }
+
+        // A setter that took the slider away cancelled the drag, and the handler has heard that already.
+        if (phase != DragPhase.Started && e.Phase == phase)
+            _dragHandler?.Invoke(e);
     }
 
     /// <summary>The fraction under a point relative to the slider: the thumb's centre goes there.</summary>

@@ -15,15 +15,17 @@ namespace Fuju;
 /// </remarks>
 public sealed partial class RangeBehaviour
 {
+    private readonly Node _node;
     private readonly Func<double> _value;
     private readonly Action<double> _set;
 
-    internal RangeBehaviour(Func<double> value, Action<double> set, double minimum, double maximum, double smallChange, double largeChange, Orientation orientation, bool reversed)
+    internal RangeBehaviour(Node node, Func<double> value, Action<double> set, double minimum, double maximum, double smallChange, double largeChange, Orientation orientation, bool reversed)
     {
         if (!(maximum >= minimum))
             throw new ArgumentException("The maximum must not be below the minimum.", nameof(maximum));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(smallChange);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(largeChange);
+        _node = node;
         _value = value;
         _set = set;
         Minimum = minimum;
@@ -72,9 +74,14 @@ public sealed partial class RangeBehaviour
         return next - value < value - previous ? next : previous;
     }
 
-    /// <summary>Moves by one small step forward (towards <see cref="Maximum"/>) or back, snapped to the step, as an arrow key does.</summary>
+    /// <summary>
+    /// Moves by one small step forward (towards <see cref="Maximum"/>) or back, snapped to the step, as an arrow key does.
+    /// On a node with <see cref="Modifiers.OnStep{T}"/> the handler receives the step instead, and nothing is set.
+    /// </summary>
     public void Step(bool forward)
     {
+        if (_node.InvokeStep(forward ? SmallChange : -SmallChange))
+            return;
         double value = CheckableBehaviour.Untracked(_value);
         double delta = SmallChange;
         double next;
@@ -151,11 +158,82 @@ public static partial class Modifiers
     {
         ArgumentNullException.ThrowIfNull(value);
         ArgumentNullException.ThrowIfNull(setValue);
-        var behaviour = new RangeBehaviour(value, setValue, minimum, maximum, smallChange, largeChange, orientation, reversed);
+        var behaviour = new RangeBehaviour(node, value, setValue, minimum, maximum, smallChange, largeChange, orientation, reversed);
         node.Interaction.Semantics = behaviour;
         NodeInput input = NodeInput.Of(node);
         input.Focusability = Focusability.Focusable;
         NodeInput.AddBehaviorKeyDown(node, e => behaviour.OnKeyDown(node, e));
         return node;
+    }
+
+    /// <summary>
+    /// Has a handler take the steps of a control that adjusts a number, which then sets nothing for them: a slider, a
+    /// number box, anything <see cref="Adjustable{T}"/>. Without it, a step sets the value the control works out from the
+    /// one it shows; with it, the application learns that the user asked for one more or one less, and applies that to the
+    /// value it holds. For a value that others change too, or that the control shows late:
+    /// <c>NumberBox(() =&gt; counter.Value, counter.Set).OnStep(counter.Add)</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A step is an arrow key, a number box's <c>Page Up</c>, <c>Page Down</c>, spin buttons and wheel, an assistive
+    /// technology's increment or decrement, and <see cref="RangeBehaviour.Step"/>. Each is reported once, as it was asked
+    /// for: before the control reads its value, snaps, limits to the range or leaves out what changes nothing, so a step up
+    /// is reported at the maximum too. The direction is the value's: in right-to-left layout, the right arrow of a
+    /// horizontal slider steps by a negative amount.
+    /// </para>
+    /// <para>
+    /// What names a value still goes to the setter: a drag or a press on a slider's track, <c>Home</c> and <c>End</c>, a
+    /// number typed into a number box (stepped from before it is committed, it is set as well: the step starts from the
+    /// typed number, not from the value), and an assistive technology's set value. Several handlers each receive the step,
+    /// in the order they were added. On a node that is no such control the handler is never called.
+    /// </para>
+    /// </remarks>
+    /// <param name="node">The control.</param>
+    /// <param name="handler">Receives how far to step: the control's small or large change, negative towards the minimum.</param>
+    public static T OnStep<T>(this T node, Action<double> handler)
+        where T : Node
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        NodeInput.Of(node).Step += handler;
+        return node;
+    }
+}
+
+public abstract partial class Node
+{
+    /// <summary>
+    /// Whether the node has an <see cref="Modifiers.OnStep{T}"/> handler to take its steps: what <see cref="InvokeStep"/>
+    /// would return, without stepping. For a control that offers a step only where it does something: at the maximum, a
+    /// step up has nothing to set, but a handler takes it all the same.
+    /// </summary>
+    /// <remarks>
+    /// <see langword="false"/> does not mean that the control has no steps: without a handler, it sets a value for them.
+    /// Reading this is not tracked. A control that describes itself to assistive technologies by it is described again
+    /// after <see cref="InvalidateSemantics"/>, should a handler be added once the node is shown.
+    /// </remarks>
+    public bool TakesSteps => InteractionState?.Input?.Step is not null;
+
+    /// <summary>
+    /// Hands a step to the node's <see cref="Modifiers.OnStep{T}"/> handlers, in the scope they were attached in. A control
+    /// that adjusts a number calls it for each step it is asked for, before it works out a value, and sets nothing if this
+    /// returns <see langword="true"/>.
+    /// </summary>
+    /// <param name="amount">How far to step: negative towards the minimum, whatever the layout direction.</param>
+    /// <returns>Whether the node had a handler, which took the step.</returns>
+    public bool InvokeStep(double amount)
+    {
+        if (InteractionState?.Input?.Step is not { } step)
+            return false;
+        Handlers.Entered entered = Handlers.Enter(this);
+        try
+        {
+            step(amount);
+        }
+        finally
+        {
+            Handlers.Exit(entered);
+        }
+
+        return true;
     }
 }

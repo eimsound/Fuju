@@ -117,3 +117,27 @@ public sealed partial class Values : Component
             // endsnippet: tooltip
         );
 }
+
+// snippet: steps
+/// <summary>A count that others change as well, so it adds a step to what it holds by then.</summary>
+public sealed partial class Tally : Observable
+{
+    [State] public partial double Count { get; set; }
+    public int Edits { get; private set; }
+
+    public void Add(double amount) => Count = Math.Clamp(Count + amount, 0, 10);
+    public void EndEdit() => Edits++;
+}
+
+public sealed class TallySlider(Tally tally) : Component
+{
+    protected override Node Build() =>
+        Slider(() => tally.Count, v => tally.Count = v, minimum: 0, maximum: 10)
+            .OnStep(tally.Add) // an arrow key: 1 or -1, and nothing is set
+            .OnDrag(e =>       // the values of one drag are one edit
+            {
+                if (e.Phase is DragPhase.Ended or DragPhase.Cancelled)
+                    tally.EndEdit();
+            });
+}
+// endsnippet: steps

@@ -424,18 +424,20 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
         if (!IsEffectivelyEnabled || Field.IsReadOnly)
             return;
 
-        double baseValue;
-        if (_isEditing && TryParseText(Field.Text, out double edited))
-            baseValue = Math.Clamp(edited, Minimum, Maximum);
-        else
-            baseValue = Reactive.Untracked(_value);
-
+        double edited = 0;
+        bool typed = _isEditing && TryParseText(Field.Text, out edited);
         _isEditing = false;
-        if (!double.IsFinite(baseValue))
-            baseValue = Math.Clamp(0d, Minimum, Maximum);
 
-        double next = Math.Clamp(AddStepping(baseValue, delta), Minimum, Maximum);
-        WriteValue(next);
+        // A step from a number typed and not committed names a value, the user's own, and is set. Any other goes to the
+        // .OnStep handler, if there is one, before the value is read.
+        if (typed || !InvokeStep(delta))
+        {
+            double baseValue = typed ? Math.Clamp(edited, Minimum, Maximum) : Reactive.Untracked(_value);
+            if (!double.IsFinite(baseValue))
+                baseValue = Math.Clamp(0d, Minimum, Maximum);
+            WriteValue(Math.Clamp(AddStepping(baseValue, delta), Minimum, Maximum));
+        }
+
         SetFieldText(FormatValue(Reactive.Untracked(_value)));
     }
 
@@ -774,7 +776,7 @@ public static partial class FluentUI
     /// A numeric input box: WinUI's <c>NumberBox</c>, bound two ways to a <see cref="double"/> value.
     /// </summary>
     /// <param name="value">Reads the current value; tracked.</param>
-    /// <param name="onChanged">Called when a valid value is committed or stepped.</param>
+    /// <param name="onChanged">Called when a valid value is committed or stepped; <see cref="Modifiers.OnStep{T}"/> takes the steps from it.</param>
     /// <param name="minimum">The smallest allowed value; <see cref="double.NegativeInfinity"/> by default.</param>
     /// <param name="maximum">The largest allowed value; <see cref="double.PositiveInfinity"/> by default.</param>
     /// <param name="smallChange">The step for spin buttons, arrow keys and the scroll wheel; 1 by default.</param>

@@ -45,6 +45,17 @@ public sealed class ControlsTests
             Assert.AreEqual(55, ui.Find<Values>().Volume);
         }
 
+        var tally = new Tally();
+        using (var ui = UITest.Mount(() => new TallySlider(tally)))
+        {
+            ui.Focus(ui.Find<SliderNode>());
+            ui.Press(NamedKey.ArrowRight);
+            Assert.AreEqual(1, tally.Count);
+            ui.Click(ui.Find<SliderNode>());
+            Assert.AreEqual(5, tally.Count);
+            Assert.AreEqual(1, tally.Edits);
+        }
+
         var row = new FileRow("Report.txt");
         using (var ui = UITest.Mount(() => Column(row)))
         {
