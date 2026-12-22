@@ -473,6 +473,38 @@ public sealed class NativeTextFieldTests
     }
 
     [TestMethod]
+    public void AnEditElsewhereDuringACompositionReachesTheNativeFieldWhenItEnds()
+    {
+        var document = new TextDocument("0123");
+        TextEditorNode area = null!;
+        using var ui = Harness.Open(NativeOptions, () => Column(area = TextArea(document)));
+        TestNativeTextField native = ui.Window.NativeTextFields.Single();
+        native.Focus();
+        native.Select(2, 2);
+        native.CompositionStart();
+        native.CompositionUpdate("k");
+        int setTexts = native.SetTextCount;
+
+        document.Insert(0, "AB");
+        document.Insert(document.Length, "C");
+        ui.Settle();
+        Assert.AreEqual(setTexts, native.SetTextCount, "setting the text would end what the field composes");
+        native.CompositionUpdate("ka");
+        Assert.AreEqual(("AB0123C", "AB01ka23C"), (document.Text, area.Text), "the field's positions follow the edit");
+
+        native.CompositionEnd();
+        ui.Settle();
+        Assert.AreEqual(("AB01ka23C", "AB01ka23C", 6), (document.Text, native.Text, native.Caret));
+
+        // An edit over the text the composition replaces ends it, and the field takes the document's text at once.
+        native.Select(2, 4);
+        native.CompositionStart();
+        native.CompositionUpdate("k");
+        document.Replace(0, 3, "");
+        Assert.AreEqual(("1ka23C", "1ka23C", false), (document.Text, native.Text, area.IsComposing));
+    }
+
+    [TestMethod]
     public void ACommitTheBindingRewritesDuringAnotherCompositionReachesTheNativeFieldWhenItEnds()
     {
         var letters = new Signal<string>("ABCD");

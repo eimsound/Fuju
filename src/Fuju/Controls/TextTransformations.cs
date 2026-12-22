@@ -309,7 +309,7 @@ internal sealed class TextOffsetMap
 }
 
 /// <summary>A single-line field's display text under an output transformation, transformed again after each change.</summary>
-internal sealed class TransformedSource(ParagraphBuffer document) : TextSource
+internal sealed class TransformedSource(EditorText document) : TextSource
 {
     private readonly TextOffsetMap _map = new();
     private TextOutputTransformation? _transformation;

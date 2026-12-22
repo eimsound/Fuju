@@ -29,16 +29,21 @@ internal enum EditKind : byte
 /// step. Setting the whole text from outside clears the history.
 /// </para>
 /// <para>
-/// <b>Composition.</b> While an input method composes, its text sits in the document at the caret, replacing the
-/// selection, outside the undo history; it is removed again if the composition is cancelled, and replaced by the
-/// accepted text (one undo step, which also restores the selection it replaced) if it is committed. The maximum
-/// length applies to the accepted text.
+/// <b>Composition.</b> While an input method composes, its text shows in this editor at the caret, in the place of the
+/// selection (<see cref="EditorText"/>). It is not in the document, so no other editor or reader sees it, and it holds
+/// no history up: an edit made elsewhere, an undo included, moves it with the text, and ends it if it changes the text
+/// the composition is to replace. Committed, the accepted text is one edit of the document, one undo step, which also
+/// restores the selection it replaced; cancelled, it is gone. The maximum length applies to the accepted text.
+/// </para>
+/// <para>
+/// In a document with objects the composition is in the document, outside its undo history, until it ends: one editor
+/// composes at a time, and meanwhile edits overlapping it are refused and undo waits.
 /// </para>
 /// </remarks>
 internal sealed partial class TextEditor
 {
     private readonly TextDocument _owner;
-    private readonly ParagraphBuffer _document;
+    private readonly EditorText _document;
     private readonly MaskedSource? _mask;
     private TransformedSource? _shown;
     private readonly TextLayout _layout;
@@ -63,7 +68,7 @@ internal sealed partial class TextEditor
     public TextEditor(bool password = false, TextDocument? document = null)
     {
         _owner = document ?? new TextDocument();
-        _document = _owner.Buffer;
+        _document = new EditorText(_owner.Buffer, keepsBuffer: !password);
         if (password && _owner.Inlines is not null)
             throw new ArgumentException("A password box does not edit a document with objects.", nameof(document));
         HistoryId = _owner.NextEditorId();
@@ -73,8 +78,14 @@ internal sealed partial class TextEditor
         _owner.Attach(this);
     }
 
-    /// <summary>The characters edited.</summary>
-    public ParagraphBuffer Document => _document;
+    /// <summary>The characters edited: the document's, with what the editor's input method composes among them.</summary>
+    public EditorText Document => _document;
+
+    /// <summary>The document's text, without what the editor's input method composes in a plain one.</summary>
+    public string CommittedText => _owner.Buffer.ToString();
+
+    /// <summary>A number that increases when the text changes, what the input method composes included.</summary>
+    public int Version => _owner.CurrentVersion + _document.Version;
 
     /// <summary>The document edited: the application's, or the editor's own.</summary>
     public TextDocument Owner => _owner;
@@ -244,22 +255,24 @@ internal sealed partial class TextEditor
 
     public bool IsComposing => _compositionStart >= 0;
 
-    /// <summary>The composition's range in the document, while composing.</summary>
+    /// <summary>The composition's range in the text, while composing.</summary>
     public int CompositionStart => _compositionStart;
 
     public int CompositionLength => _compositionLength;
 
-    /// <summary>The text the composition replaced (the selection it started over), while composing.</summary>
-    public string CompositionReplaced => _compositionReplaced;
+    /// <summary>The text the composition replaces (the selection it started over), while composing.</summary>
+    public string CompositionReplaced => _document.IsComposing
+        ? _owner.Buffer.GetText(_document.CompositionStart, _document.CompositionStart + _document.ReplacedLength)
+        : _compositionReplaced;
 
     /// <summary>The input method's selection inside the composition (its target clause), relative to the document.</summary>
     public int CompositionTargetStart => _compositionStart + _compositionSelectionStart;
 
     public int CompositionTargetLength => _compositionSelectionLength;
 
-    public bool CanUndo => History.CanUndo && !_owner.IsComposing;
+    public bool CanUndo => History.CanUndo && !IsComposing && !_owner.IsComposing;
 
-    public bool CanRedo => History.CanRedo && !_owner.IsComposing;
+    public bool CanRedo => History.CanRedo && !IsComposing && !_owner.IsComposing;
 
     /// <summary>The text, built on demand.</summary>
     public string Text => _document.ToString();
@@ -267,8 +280,11 @@ internal sealed partial class TextEditor
     /// <summary>Called when paragraphs from the first argument, as many as the second, were replaced by as many as the third.</summary>
     public Action<int, int, int>? ParagraphsReplaced { get; set; }
 
-    /// <summary>Called after the text changed.</summary>
-    public Action? TextChanged { get; set; }
+    /// <summary>
+    /// Called after the text changed. The argument says whether the document did, or only what the input method composes:
+    /// a composition that enters nothing changes no document.
+    /// </summary>
+    public Action<bool>? TextChanged { get; set; }
 
     /// <summary>Called after the selection, the caret or the composition changed (and after the text changed).</summary>
     public Action? SelectionChanged { get; set; }
@@ -284,7 +300,9 @@ internal sealed partial class TextEditor
     private bool _textPending;
 
     /// <summary>The text (unless told otherwise), the selection or the composition changed.</summary>
-    private void NotifyChanged(bool text = true)
+    /// <param name="text">Whether the text shown changed.</param>
+    /// <param name="document">Whether the document did, in a plain one, and not only what the input method composes.</param>
+    private void NotifyChanged(bool text = true, bool document = true)
     {
         _completionPending = true;
         if (_owner.Inlines is not null)
@@ -294,7 +312,7 @@ internal sealed partial class TextEditor
         else
         {
             if (text)
-                TextChanged?.Invoke();
+                TextChanged?.Invoke(document);
             SelectionChanged?.Invoke();
         }
 
@@ -312,7 +330,7 @@ internal sealed partial class TextEditor
         if (_owner.Inlines is not null)
         {
             if (text)
-                TextChanged?.Invoke();
+                TextChanged?.Invoke(!IsComposing); // The composition is in the document.
             SelectionChanged?.Invoke();
         }
 
@@ -344,7 +362,7 @@ internal sealed partial class TextEditor
     {
         if (_owner.Inlines is not null)
             throw new InvalidOperationException("A string cannot say which objects it holds: replace the content through the InlineDocument.");
-        if (string.Equals(text, _document.ToString(), StringComparison.Ordinal))
+        if (string.Equals(text, CommittedText, StringComparison.Ordinal))
             return;
         ReadOnlySpan<char> filtered = Filter(text, fromCode: true);
         _owner.Text = filtered.Length == text.Length ? text : filtered.ToString(); // Resets every editor of it, this one too.
@@ -356,48 +374,90 @@ internal sealed partial class TextEditor
     /// <summary>The document's whole content was replaced: lay it out afresh and put the caret at the end.</summary>
     internal void AfterDocumentReset(int oldParagraphs)
     {
-        OnParagraphsReplaced(0, oldParagraphs, _document.ParagraphCount);
+        OnParagraphsReplaced(new ParagraphChange(0, oldParagraphs, _document.ParagraphCount));
         _anchor = _caret = _document.Length;
         _upstream = false;
         _goalX = float.NaN;
         NotifyChanged();
     }
 
-    /// <summary>The document's paragraphs changed (through any editor or code): lay out those that did.</summary>
-    internal void OnParagraphsReplaced(int first, int removed, int inserted)
+    /// <summary>The document changed, through any editor or code: lay out the paragraphs that did.</summary>
+    internal void OnReplaced(in TextChange change) => OnParagraphsReplaced(_document.OnReplaced(change));
+
+    private void OnParagraphsReplaced(ParagraphChange change)
     {
         _shown?.Invalidate();
         _mask?.Hide(); // An edit shows what it typed again after this (RevealIfTyped).
-        _layout.ReplaceParagraphs(first, removed, inserted);
-        ParagraphsReplaced?.Invoke(first, removed, inserted);
+        _layout.ReplaceParagraphs(change.First, change.Removed, change.Inserted);
+        ParagraphsReplaced?.Invoke(change.First, change.Removed, change.Inserted);
     }
 
     /// <summary>
-    /// Moves the selection and composition with a replacement in another editor or from code. A conflicting
-    /// change ends composition in a plain document. Inline documents reject conflicting edits.
+    /// Moves the selection and the composition with a change made in another editor or from code. In a plain document
+    /// one that took text the composition replaces has ended it: the selection it was started over comes back, as the
+    /// change left it.
     /// </summary>
-    internal void OnReplacedElsewhere(int start, int removedLength, int insertedLength)
+    internal void OnReplacedElsewhere(in TextChange change)
     {
-        int Map(int index) => index <= start ? index : index >= start + removedLength ? index + insertedLength - removedLength : start + insertedLength;
-        if (IsComposing)
+        if (!IsComposing)
         {
-            int end = _compositionStart + _compositionLength;
-            if (start + removedLength <= _compositionStart && !(removedLength == 0 && start == _compositionStart))
+            _anchor = change.Map(_anchor);
+            _caret = change.Map(_caret);
+        }
+        else if (_owner.Inlines is not null)
+        {
+            // A change that touches the composition was refused.
+            if (change.Start + change.RemovedLength <= _compositionStart)
             {
-                int delta = insertedLength - removedLength;
+                int delta = change.InsertedLength - change.RemovedLength;
                 _compositionStart += delta;
                 _compositionAnchor += delta;
                 _compositionCaret += delta;
             }
-            else if (start < end || (removedLength == 0 && start == _compositionStart))
-                ClearComposition();
+
+            _anchor = change.Map(_anchor);
+            _caret = change.Map(_caret);
+        }
+        else if (_document.IsComposing)
+        {
+            MoveComposition(change);
+        }
+        else
+        {
+            _anchor = change.Map(_compositionAnchor);
+            _caret = change.Map(_compositionCaret);
+            ClearComposition();
         }
 
-        _anchor = Map(_anchor);
-        _caret = Map(_caret);
         _upstream = false;
         _goalX = float.NaN;
         NotifyChanged();
+    }
+
+    /// <summary>The composition's text has moved with a change of a plain document: so do its start and the selections.</summary>
+    private void MoveComposition(in TextChange change)
+    {
+        int from = _compositionStart, end = from + _compositionLength, added = _compositionLength - _document.ReplacedLength;
+        int to = _document.CompositionStart;
+        if (_document.ReplacedLength > 0)
+        {
+            // The ends of the text it replaces, which the change left whole.
+            _compositionAnchor += to - from;
+            _compositionCaret += to - from;
+        }
+        else
+        {
+            _compositionAnchor = change.Map(_compositionAnchor);
+            _compositionCaret = change.Map(_compositionCaret);
+        }
+
+        _anchor = Move(change, _anchor);
+        _caret = Move(change, _caret);
+        _compositionStart = to;
+
+        // Inside the composition a position moves with it; after it, it is the document's plus what the composition adds.
+        int Move(in TextChange change, int index) =>
+            index < from ? change.Map(index) : index <= end ? index - from + to : change.Map(index - added) + added;
     }
 
     /// <summary>After an undo or redo through this editor: the selection the step recorded.</summary>
@@ -455,6 +515,18 @@ internal sealed partial class TextEditor
     {
         if (IsReadOnly || (IsComposing && _owner.Inlines is not null) || _owner.IsComposedElsewhere(start, end, this))
             return false;
+        if (IsComposing)
+        {
+            // Code replaces a range of the text shown (a clear button): what is composed is given up, and with it goes
+            // what it replaces where the range takes it in.
+            using TextDocument.EditScope edit = _owner.BeginEdit();
+            int compositionEnd = _compositionStart + _compositionLength, added = _compositionLength - _document.ReplacedLength;
+            start = start <= _compositionStart ? start : Math.Max(start, compositionEnd) - added;
+            end = end >= compositionEnd ? end - added : Math.Min(end, _compositionStart);
+            CancelComposition();
+            return Replace(start, Math.Max(start, end), text, kind);
+        }
+
         ReadOnlySpan<char> filtered = Filter(text);
         if (MaxLength > 0)
         {
@@ -611,8 +683,8 @@ internal sealed partial class TextEditor
     }
 
     /// <summary>Replaces text in the document and tells the layout which paragraphs changed; returns the length inserted.</summary>
-    private int ReplaceRaw(int start, int end, ReadOnlySpan<char> text, bool composition = false, InlineMark[]? inlines = null) =>
-        _owner.Apply(start, end, text, this, composition, inlines);
+    private int ReplaceRaw(int start, int end, ReadOnlySpan<char> text, InlineMark[]? inlines = null) =>
+        _owner.Apply(start, end, text, this, inlines);
 
     // ---- Undo ----
 
@@ -941,17 +1013,23 @@ internal sealed partial class TextEditor
 
     public void StartComposition()
     {
-        if (IsComposing || (_owner.Inlines is not null && _owner.IsComposing))
+        if (IsComposing || _owner.IsComposing)
             return; // A document with objects takes one composition at a time.
         using TextDocument.EditScope edit = _owner.BeginEdit();
         _compositionAnchor = _anchor;
         _compositionCaret = _caret;
-        int start = SelectionStart;
-        _compositionReplaced = IsReadOnly ? "" : _document.GetText(start, SelectionEnd);
-        if (_compositionReplaced.Length > 0)
+        int start = SelectionStart, end = IsReadOnly ? start : SelectionEnd;
+        if (_owner.Inlines is null)
         {
-            _compositionInlines = _owner.Inlines?.Capture(start, SelectionEnd);
-            ReplaceRaw(start, SelectionEnd, default, composition: true);
+            ParagraphChange change = _document.StartComposition(start, end);
+            if (end > start)
+                OnParagraphsReplaced(change);
+        }
+        else if (end > start)
+        {
+            _compositionReplaced = _document.GetText(start, end);
+            _compositionInlines = _owner.Inlines.Capture(start, end);
+            ReplaceRaw(start, end, default);
         }
 
         _compositionStart = start;
@@ -960,7 +1038,7 @@ internal sealed partial class TextEditor
         _anchor = _caret = start;
         History.EndCoalescing();
         _owner.OnCompositionChanged();
-        NotifyChanged(text: _compositionReplaced.Length > 0);
+        NotifyChanged(text: end > start, document: false);
     }
 
     public void UpdateComposition(ReadOnlySpan<char> text, int selectionStart, int selectionLength)
@@ -974,13 +1052,23 @@ internal sealed partial class TextEditor
         if (!IsComposing)
             return; // Another editor of the document composes.
         ReadOnlySpan<char> filtered = Filter(text);
-        int length = ReplaceRaw(_compositionStart, _compositionStart + _compositionLength, filtered, composition: true);
+        int length;
+        if (_owner.Inlines is null)
+        {
+            OnParagraphsReplaced(_document.Compose(filtered));
+            length = _document.CompositionLength;
+        }
+        else
+        {
+            length = ReplaceRaw(_compositionStart, _compositionStart + _compositionLength, filtered);
+        }
+
         _compositionLength = length;
         _compositionSelectionStart = Math.Clamp(selectionStart, 0, length);
         _compositionSelectionLength = Math.Clamp(selectionLength, 0, length - _compositionSelectionStart);
         _anchor = _caret = _compositionStart + _compositionSelectionStart + _compositionSelectionLength;
         _upstream = false;
-        NotifyChanged();
+        NotifyChanged(document: false);
     }
 
     /// <summary>
@@ -990,26 +1078,24 @@ internal sealed partial class TextEditor
     private bool CommitComposition(ReadOnlySpan<char> text)
     {
         using TextDocument.EditScope edit = _owner.BeginEdit();
-        int start = _compositionStart;
-        string replaced = _compositionReplaced;
+        int start = _compositionStart, end = start + (_owner.Inlines is null ? _document.ReplacedLength : _compositionReplaced.Length);
         int anchor = _compositionAnchor, caret = _compositionCaret;
-        bool unchanged = !IsReadOnly && _compositionInlines is not null && text.SequenceEqual(replaced);
+        bool unchanged = !IsReadOnly && _compositionInlines is not null && text.SequenceEqual(_compositionReplaced);
 
         // Back to the text before the composition, then one recorded edit.
-        ReplaceRaw(start, start + _compositionLength, replaced, composition: true, _compositionInlines);
-        ClearComposition();
+        TakeCompositionBack();
         if (unchanged)
         {
-            SetSelectionRaw(start + replaced.Length, start + replaced.Length); // Where accepted text leaves the caret.
+            SetSelectionRaw(end, end); // Where accepted text leaves the caret.
             NotifyChanged();
             return true;
         }
 
         _anchor = anchor;
         _caret = caret;
-        bool changed = !IsReadOnly && Replace(start, start + replaced.Length, text, EditKind.Other);
+        bool changed = !IsReadOnly && Replace(start, end, text, EditKind.Other);
         if (!changed)
-            NotifyChanged();
+            NotifyChanged(document: false);
 
         return changed;
     }
@@ -1022,12 +1108,20 @@ internal sealed partial class TextEditor
         if (!IsComposing)
             return;
         using TextDocument.EditScope edit = _owner.BeginEdit();
-        int start = _compositionStart;
-        ReplaceRaw(start, start + _compositionLength, _compositionReplaced, composition: true, _compositionInlines);
         int anchor = _compositionAnchor, caret = _compositionCaret;
-        ClearComposition();
+        TakeCompositionBack();
         SetSelectionRaw(anchor, caret);
-        NotifyChanged();
+        NotifyChanged(document: false);
+    }
+
+    /// <summary>Ends the composition with the text as it was before it, leaving the selection to the caller.</summary>
+    private void TakeCompositionBack()
+    {
+        if (_owner.Inlines is null)
+            OnParagraphsReplaced(_document.EndComposition());
+        else
+            ReplaceRaw(_compositionStart, _compositionStart + _compositionLength, _compositionReplaced, _compositionInlines);
+        ClearComposition();
     }
 
     private void ClearComposition()
@@ -1048,7 +1142,7 @@ internal sealed partial class TextEditor
 /// half of a surrogate pair shown as nothing (U+200B) so that indices match the document's; the character just typed may
 /// be shown as it is for a moment (<see cref="Reveal"/>).
 /// </summary>
-internal sealed class MaskedSource(ParagraphBuffer document) : TextSource
+internal sealed class MaskedSource(TextSource document) : TextSource
 {
     private const char Bullet = '\u25CF';
     private const char Nothing = '\u200B';

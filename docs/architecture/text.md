@@ -643,6 +643,10 @@ translation, scale and colour. It is a transition into the text's own look, so n
 (`src/Fuju/Controls/TextEditorNode*.cs`) over a platform-neutral editing core (`TextEditor*.cs`,
 `TextBoundaries.cs`, `TextKeyBindings.cs`, `UndoHistory.cs`, in namespace `Fuju.Editing`).
 
+- **Changes to a bound string.** `TextEditorNode.BoundText.cs` asks the function in `TextBinding.KeepsSelection`
+  when the new value arrives. This also works when the option and the text change in the same frame, in either
+  binding order. When enabled, it finds the common prefix and suffix at grapheme boundaries and moves the selection
+  and any drag anchors with the unchanged text. A native field receives the new text and selection together.
 - **Structure of the node.** The node is the frame (padding, background, border, state styles from
   `TextFieldStyles`). Inside, a `Scroller` of the node's own fills the frame within its border
   ([editing.md](editing.md#scrolling-a-long-document)); in it, a clipping viewport holds the text in chunk nodes of 64 paragraphs
@@ -699,8 +703,12 @@ for texts too large to rebuild as a string on every keystroke.
   history; setting `Text` clears it. Several areas on one document keep their own caret, selection, scroll and
   layout, and an edit through one moves the others' selections with the text. An area out of the tree catches up
   when it returns (`TextDocumentTests`).
-- **Composition text is in the document** while an input method composes, reported with `TextChange.IsComposition`,
-  and is not in the undo history.
+- **A composition belongs to its editor**; the document holds accepted text only. The editor reads its text through
+  `EditorText`: the document's paragraphs, with those the composition is in replaced by its own, so a composition
+  costs its own paragraph however long the document is. Edits made elsewhere, undo included, go on meanwhile and move
+  the composition with the text; one that changes the text it is to replace ends it
+  (`AnEditElsewhereDuringACompositionLeavesNoneOfItInTheDocument`). A native field that composes is given such an
+  edit when its composition ends, as setting its text would end it.
 - **Lazy shaping** (`TextLayout.UseLazyShaping`, `TextLayout.Lazy.cs`): a text area with a bounded height shapes only
   the paragraphs in view and their chunks, plus any paragraph a caret, selection or movement reaches; the rest count
   at an estimated height. Tops are doubles, so a million-line document places lines to the pixel. Revealing the caret
@@ -765,9 +773,11 @@ history can release an unmounted view.
 The platform contract for compositions is in `IWindowEvents` and `IPlatformWindow.SetTextInput`
 (`src/Fuju/Platform/IPlatform.cs`, `TextInput.cs`); see [platforms.md](platforms.md). On the editor's side:
 
-- Marked text replaces the selection, sits in the document outside the undo history, and is committed as one undo
-  step; cancelling restores the selection; losing focus cancels it. A binding runs at the next frame or before the window's next
-  event, so it can read back a commit while the composition that followed it is under way: a value equal to what the field last pushed and
+- Marked text shows in the place of the selection, in its own editor, and is committed as one undo step; cancelling
+  restores the selection; losing focus cancels it. In an `InlineDocument` it sits in the document meanwhile, outside
+  the undo history. The change handler hears of the document's changes, so a composition that enters nothing is not
+  written (`TheBindingIsWrittenWhenTheDocumentChangesAndNotByACompositionThatEntersNothing`). A binding runs at the
+  next frame or before the window's next event, so it can read back a commit while the composition that followed it is under way: a value equal to what the field last pushed and
   to its text without the composition is not an application change and leaves the composition in place
   (`TheBindingReadingBackACommitKeepsTheCompositionThatFollowedIt`). The candidate window is anchored at the caret
   through the reported caret bounds, or, where the platform asks for it (macOS), at the range the input method works
@@ -778,7 +788,7 @@ The platform contract for compositions is in `IWindowEvents` and `IPlatformWindo
   IBus on X11 from where its preedit attributes begin and end (`IBusText.cs`). Without clauses (Wayland's
   text-input-v3, iOS, Android and the web) the underline is derived from the composition's selection.
 - **The text around the caret** (`TextEditor.InputMethod.cs`, `TextEditorNode.InputMethod.cs`). The text box
-  reports its length, selection, composition and the document's version as `ITextInputTarget.Content`, reads ranges
+  reports its length, selection, composition and its text's version as `ITextInputTarget.Content`, reads ranges
   for the input method and applies its replacements and selection moves: a replacement commits the composition as it
   stands, is one undo step, puts the caret after the new text when the selection was inside the range and otherwise
   moves each end of the selection with the text. It also gives where a range is shown (the part on its first line,

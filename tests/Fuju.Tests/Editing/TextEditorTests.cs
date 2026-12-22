@@ -168,7 +168,7 @@ public sealed class TextEditorTests
         foreach (string text in texts)
         {
             TextEditor editor = Editor(text);
-            ParagraphBuffer source = editor.Document;
+            TextSource source = editor.Document;
             for (int i = 0; i <= text.Length; i++)
             {
                 AssertBoundary(text, TextBoundaries.NextWordStart(source, editor.Breaker, i), "next word start", i);

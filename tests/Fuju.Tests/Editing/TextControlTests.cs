@@ -323,6 +323,49 @@ public sealed class TextControlTests
     }
 
     [TestMethod]
+    public void TheBindingIsWrittenWhenTheDocumentChangesAndNotByACompositionThatEntersNothing()
+    {
+        var draft = new Signal<string>("ab");
+        var written = new List<string>();
+        TextEditorNode field = null!;
+        using Harness ui = Open(() => Column(field = TextField(() => draft.Value, v =>
+        {
+            written.Add(v);
+            draft.Value = v;
+        })));
+        Focus(ui, field);
+
+        void Compose(string text)
+        {
+            ui.Window.Events.OnCompositionStart();
+            ui.Window.Events.OnCompositionUpdate("n", 1, 0);
+            ui.Window.Events.OnCompositionUpdate(text, text.Length, 0);
+        }
+
+        foreach (string text in new[] { "ni", "" })
+        {
+            Compose(text);
+            ui.Window.Events.OnCompositionEnd();
+            Frames(ui);
+        }
+
+        Compose("");
+        ui.Window.Type("");
+        ui.Window.Events.OnCompositionEnd();
+        Assert.IsEmpty(written);
+
+        // Code edits the document meanwhile: the value is the document's, and reading it back keeps the composition.
+        Compose("ni");
+        field.Document.Insert(0, "x");
+        Frames(ui);
+        Assert.AreEqual(("xab", "xabni"), (draft.Value, field.Text));
+        ui.Window.Events.OnCompositionEnd();
+        Frames(ui);
+        Assert.AreEqual("xab", field.Text);
+        CollectionAssert.AreEqual(new[] { "xab" }, written);
+    }
+
+    [TestMethod]
     public void TheInputMethodSeesTheTextAroundTheCaretAsEachEditLeavesIt()
     {
         TextEditorNode area = null!, password = null!;

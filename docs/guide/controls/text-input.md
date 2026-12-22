@@ -46,8 +46,15 @@ Each also has a form without a binding, `TextField("initial")`, which keeps its 
 ## Binding
 
 The first argument is a tracked lambda that reads your state; the second is called with the whole new text after
-each change the user makes. When your state changes for another reason, the box shows the new value and puts the
+each change the user makes. By default, when the value changes elsewhere, the box shows the new value and puts the
 caret at the end.
+
+To keep the caret and selection with the surrounding text, put
+`root.Provide(TextBinding.KeepsSelection, () => true)` on the box or an ancestor. The box asks the function each
+time the bound string changes. It replaces just the part between the unchanged beginning and end, keeping whole
+characters together. For example, adding a word before the selection moves both ends past the new word.
+An external edit clears undo history and ends any uncommitted composition. Assigning `Text` directly still
+replaces the entire value. For large texts use the [document binding](#large-texts-the-document-binding).
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsTextInput/TextInputTests.cs#typing-test -->
 ```csharp
@@ -437,7 +444,8 @@ reach an editor you write yourself (see [Text editors of your own](../text-edito
 Text from an input method (Chinese, Japanese, Korean, and dead keys) arrives as a composition: the text being
 composed sits in the box, underlined (each clause thin, the clause being converted thick), and is replaced by the
 accepted text when the composition ends. The system's candidate window is placed at the caret (on macOS, at the
-text being converted). Losing focus cancels a composition.
+text being converted). Losing focus cancels a composition in a drawn field. When Fuju takes focus from a native
+field, it commits the text the field is still composing.
 
 | System | Through |
 |---|---|
@@ -448,9 +456,13 @@ text being converted). Losing focus cancels a composition.
 | Android | `InputConnection`, as an `EditText` offers it: the keyboard reads the text around the caret, so its suggestions, autocorrection and automatic capitals work, with the same exceptions as on iOS, and no corrections in a search box |
 | Linux | Wayland's `zwp_text_input_v3` (the compositor's input method sees a key before Fuju does). On X11, IBus through its D-Bus interface (`ibus-daemon`, or Fcitx 5 through its IBus frontend), and dead keys and `Compose` sequences from the compose table where no input method takes the key. IBus's clauses are passed on; Wayland's protocol has none. Both backends tell the input method the text around the caret and let it delete around the caret, which engines use for their corrections, predictions and reconversion; what an engine does with it is the engine's. |
 
-Composed text is in the document while it is composed. A `TextDocument` reports it through `TextChanged` with
-`IsComposition` set. An `InlineDocument` restores any tokens the composition covered if the user cancels.
-Other views can edit outside the composition. Undo, redo and reset wait until composition ends.
+What is being composed shows in its own text box only. A `TextDocument` holds accepted text: its `Text`, its
+`TextChanged` and the other text areas showing it do not see the composition, and the accepted text reaches it as one
+change and one undo step. Meanwhile edits made elsewhere, undo included, go on and move the composition with the text
+around it. An edit that changes the text the composition is to replace ends it.
+
+An `InlineDocument` holds the text while it is composed, and restores any tokens the composition covered if the user
+cancels. Other views can edit outside the composition. Undo, redo and reset wait until composition ends.
 
 On every system a password box gives the input method no text.
 

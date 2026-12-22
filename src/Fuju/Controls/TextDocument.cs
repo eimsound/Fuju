@@ -26,10 +26,11 @@ namespace Fuju;
 /// an edit made through one moves the others' carets and selections with the text, as a change from code does.
 /// </para>
 /// <para>
-/// <b>Input methods.</b> While an input method composes in a text area, the text being composed is in the document,
-/// as it is in a browser's text area: reads see it and <see cref="TextChanged"/> reports it with
-/// <see cref="TextChange.IsComposition"/> set; the accepted text replaces it as one ordinary change when the
-/// composition ends. It is not in the undo history.
+/// <b>Input methods.</b> The document holds accepted text only. What an input method composes in a text area shows in
+/// that text area alone, in the place of the selection it was started over: no read sees it, <see cref="TextChanged"/>
+/// does not report it, and other edits, undo and redo go on meanwhile and move it with the text. The accepted text is
+/// then one change and one undo step; a composition given up leaves nothing. An edit made elsewhere that changes the
+/// text a composition is to replace ends the composition.
 /// </para>
 /// <para>Like every state, a document belongs to the UI thread.</para>
 /// </remarks>
@@ -313,7 +314,7 @@ public sealed class TextDocument : Observable
         History.Clear();
         for (int i = 0; i < _editors.Count; i++)
             _editors[i].AfterDocumentReset(oldLines);
-        ReportChange(new TextChange(0, oldLength, Buffer.Length, 0, oldLines, Buffer.ParagraphCount, false));
+        ReportChange(new TextChange(0, oldLength, Buffer.Length, 0, oldLines, Buffer.ParagraphCount, isComposition: false));
     }
 
     /// <summary>Replaces a range from code, as one undo step.</summary>
@@ -327,16 +328,20 @@ public sealed class TextDocument : Observable
         string removed = Buffer.GetText(start, end);
         InlineMark[]? removedInlines = Inlines?.Capture(start, end);
         bool after = IsAfterComposition(start);
-        int inserted = Apply(start, end, text, origin: null, composition: false, inlines);
+        int inserted = Apply(start, end, text, origin: null, inlines);
         int from = ToHistory(start, start, after);
         History.Record(EditKind.Other, from, removed, Buffer.GetText(start, start + inserted), 0, 0, from + inserted, from + inserted, owner: 0,
             removedInlines, inlines);
         return true;
     }
 
-    internal bool IsComposing => ComposingEditor is not null;
+    /// <summary>
+    /// Whether the text holds a composition, as an inline document's does while an editor composes in it: its steps are
+    /// not undone or redone meanwhile. A plain document's never does.
+    /// </summary>
+    internal bool IsComposing => Inlines is not null && ComposingEditor is not null;
 
-    /// <summary>The editor composing text. An inline document allows one at a time.</summary>
+    /// <summary>An editor composing text. An inline document allows one at a time.</summary>
     internal TextEditor? ComposingEditor
     {
         get
@@ -369,22 +374,23 @@ public sealed class TextDocument : Observable
     /// changed, and those that did not make the change move their selection with the text. Then reports the change.
     /// </summary>
     /// <returns>The length inserted, after line breaks are normalised.</returns>
-    internal int Apply(int start, int end, ReadOnlySpan<char> text, TextEditor? origin, bool composition, InlineMark[]? inlines = null)
+    internal int Apply(int start, int end, ReadOnlySpan<char> text, TextEditor? origin, InlineMark[]? inlines = null)
     {
         VerifyAccess();
         using EditScope edit = BeginEdit();
         int length = Buffer.Replace(start, end, text, out int first, out int removed, out int inserted);
         Inlines?.OnReplaced(start, end - start, length, inlines);
+        var change = new TextChange(start, end - start, length, first, removed, inserted, isComposition: false);
         for (int i = 0; i < _editors.Count; i++)
-            _editors[i].OnParagraphsReplaced(first, removed, inserted);
+            _editors[i].OnReplaced(change);
         for (int i = 0; i < _editors.Count; i++)
         {
             if (_editors[i] != origin)
-                _editors[i].OnReplacedElsewhere(start, end - start, length);
+                _editors[i].OnReplacedElsewhere(change);
             _editors[i].RangeReplaced?.Invoke(start, end - start, length);
         }
 
-        ReportChange(new TextChange(start, end - start, length, first, removed, inserted, composition));
+        ReportChange(change);
         return length;
     }
 
@@ -411,7 +417,7 @@ public sealed class TextDocument : Observable
         if (IsComposing || !History.TryTakeUndo(out UndoEntry? entry))
             return false;
         using EditScope edit = BeginEdit();
-        Apply(entry.Start, entry.Start + entry.InsertedLength, entry.RemovedText, editor, composition: false, entry.RemovedInlines);
+        Apply(entry.Start, entry.Start + entry.InsertedLength, entry.RemovedText, editor, entry.RemovedInlines);
         if (editor is not null && entry.Owner == editor.HistoryId)
             editor.RestoreSelection(entry.BeforeAnchor, entry.BeforeCaret);
         else
@@ -425,7 +431,7 @@ public sealed class TextDocument : Observable
         if (IsComposing || !History.TryTakeRedo(out UndoEntry? entry))
             return false;
         using EditScope edit = BeginEdit();
-        Apply(entry.Start, entry.Start + entry.Removed.Length, entry.InsertedText, editor, composition: false, entry.InsertedInlines);
+        Apply(entry.Start, entry.Start + entry.Removed.Length, entry.InsertedText, editor, entry.InsertedInlines);
         if (editor is not null && entry.Owner == editor.HistoryId)
             editor.RestoreSelection(entry.AfterAnchor, entry.AfterCaret);
         else
@@ -471,6 +477,16 @@ public readonly struct TextChange
     /// <summary>How many lines are there now in their place (at least one).</summary>
     public int InsertedLines { get; }
 
-    /// <summary>Whether this is an input method's provisional text, which a later change replaces when it ends.</summary>
+    /// <summary>
+    /// Whether this is an input method's provisional text, which a later change replaces when it ends. Never in what a
+    /// <see cref="TextDocument"/> reports: it holds accepted text only.
+    /// </summary>
     public bool IsComposition { get; }
+
+    /// <summary>
+    /// Where a position in the text before the change is after it. One inside what was removed goes to the end of what
+    /// took its place; one where text was only inserted stays before that text.
+    /// </summary>
+    internal int Map(int index) =>
+        index <= Start ? index : index >= Start + RemovedLength ? index + InsertedLength - RemovedLength : Start + InsertedLength;
 }

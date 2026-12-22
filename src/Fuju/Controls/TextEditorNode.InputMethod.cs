@@ -9,7 +9,7 @@ public sealed partial class TextEditorNode
     // A password keeps its text to itself: the input method sees only its composition, and its suggestions stay off.
     TextInputContent ITextInputTarget.Content => _editor.IsPassword
         ? default
-        : new TextInputContent(_editor.Document.Length, _editor.Anchor, _editor.Caret, _editor.CompositionStart, _editor.CompositionLength, _editor.Owner.CurrentVersion);
+        : new TextInputContent(_editor.Document.Length, _editor.Anchor, _editor.Caret, _editor.CompositionStart, _editor.CompositionLength, _editor.Version);
 
     string ITextInputTarget.ReadText(int start, int length)
     {

@@ -488,7 +488,8 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
 
     /// <summary>
     /// The text from a binding: applied unless it is what the user just typed, alone or with what the input method has
-    /// composed since (the binding runs at the next frame, after a commit and the composition that followed it).
+    /// composed since (the binding runs at the next frame, after a commit and the composition that followed it). It
+    /// replaces the whole text, or the part that differs where <see cref="TextBinding.KeepsSelection"/> says so.
     /// </summary>
     internal void SetBoundText(string value)
     {
@@ -497,25 +498,13 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
             (string.Equals(value, _editor.Text, StringComparison.Ordinal) || IsTextAroundComposition(value)))
             return;
         _lastPushed = null;
-        SetTextFromOutside(value);
+        if (s_replaceChangedPart?.Invoke(this, value) != true)
+            SetTextFromOutside(value);
     }
 
-    /// <summary>
-    /// Whether <paramref name="value"/> is the text without what the input method composes now: with what the composition
-    /// replaced (the selection it started over) in its place.
-    /// </summary>
-    private bool IsTextAroundComposition(string value)
-    {
-        if (!_editor.IsComposing)
-            return false;
-        int start = _editor.CompositionStart, length = _editor.CompositionLength;
-        string replaced = _editor.CompositionReplaced;
-        string text = _editor.Text;
-        return value.Length == text.Length - length + replaced.Length &&
-            value.AsSpan(0, start).SequenceEqual(text.AsSpan(0, start)) &&
-            value.AsSpan(start, replaced.Length).SequenceEqual(replaced) &&
-            value.AsSpan(start + replaced.Length).SequenceEqual(text.AsSpan(start + length));
-    }
+    /// <summary>Whether <paramref name="value"/> is the text without what the input method composes now, which is in the box alone.</summary>
+    private bool IsTextAroundComposition(string value) =>
+        _editor.IsComposing && string.Equals(value, _editor.CommittedText, StringComparison.Ordinal);
 
     /// <summary>
     /// Replaces the text from code: the caret goes to the end (where typing continues), but the view stays at the top,
@@ -698,7 +687,8 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
 
     // ---- Editor callbacks ----
 
-    private void OnEditorTextChanged()
+    /// <summary>The text shown changed; the change handler hears of it if the document did.</summary>
+    private void OnEditorTextChanged(bool document)
     {
         _inlineView?.Update();
         if (_editor.IsRevealingTypedCharacter && Host is { } revealHost)
@@ -707,11 +697,11 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         InvalidateLayout();
         UpdateButton();
         _revealCaret = true;
-        if (_nativeField is not null && !_fromNativeEdit)
+        if (_nativeField is not null && !_fromNativeEdit && !KeepsNativeComposition())
             PushNativeTextAndSelection();
-        if (!_editor.IsComposing && !_pushing && _onChanged is { } changed)
+        if (document && !_pushing && _onChanged is { } changed)
         {
-            string text = _editor.Text;
+            string text = _editor.CommittedText;
             _lastPushed = text;
             _pushing = true;
             try
@@ -728,6 +718,20 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
                 _pushing = false;
             }
         }
+    }
+
+    /// <summary>
+    /// Whether the native field keeps its own text for now: the document was edited elsewhere while the field composes,
+    /// and giving it the text would end its composition. It is given the text when that ends; until then its positions
+    /// are read where the edit moved the composition to.
+    /// </summary>
+    private bool KeepsNativeComposition()
+    {
+        if (!_nativeComposing || !_editor.IsComposing)
+            return false;
+        _nativePushPending = true;
+        _nativeShift -= _editor.CompositionStart - _paintedCompositionStart; // Painted: where it was before the edit.
+        return true;
     }
 
     /// <summary>
@@ -768,7 +772,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         InvalidateSelectionChunks();
         InvalidateOwnLayout(); // Places the caret node; nothing is shaped again and the size cannot change.
         UpdateBlinking();
-        if (_nativeField is { } nativeField && !_fromNativeSelection && !_fromNativeEdit)
+        if (_nativeField is { } nativeField && !_fromNativeSelection && !_fromNativeEdit && !_nativePushPending)
             PushNativeSelection(nativeField);
 
         // Scrolling containers around the field follow the caret too (a text area taller than the page it is on),
@@ -834,7 +838,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     {
         if (end < start || _chunks.Count == 0)
             return;
-        ParagraphBuffer document = _editor.Document;
+        EditorText document = _editor.Document;
         int first = document.ParagraphOf(Math.Clamp(start, 0, document.Length)) / ChunkSize;
         int last = document.ParagraphOf(Math.Clamp(end, 0, document.Length)) / ChunkSize;
         InvalidateChunks(first, last);

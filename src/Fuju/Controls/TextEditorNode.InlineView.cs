@@ -437,7 +437,7 @@ public sealed partial class TextEditorNode
         /// <summary>The document's characters, each token laid out as a box of its node's size.</summary>
         private sealed class Source(InlineTokens view) : TextSource
         {
-            private readonly ParagraphBuffer _text = view._owner._editor.Document;
+            private readonly ParagraphBuffer _text = view._owner._editor.Owner.Buffer;
             private StyleSpan[] _styles = new StyleSpan[4];
 
             public override int ParagraphCount => _text.ParagraphCount;

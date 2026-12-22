@@ -1,3 +1,4 @@
+using Fuju.Editing;
 using Fuju.Platform;
 using Fuju.Tests.Fakes;
 using Fuju.Typography;
@@ -66,6 +67,91 @@ public sealed class TextDocumentTests
         ui.Window.KeyDown('z', KeyModifiers.Control);
         Assert.AreEqual("abc\ndef", document.Text, "undo in either area undoes the last edit wherever it was made");
         Assert.AreEqual("abc\ndef", first.Text);
+    }
+
+    [TestMethod]
+    public void ACompositionShowsInItsTextAreaOnlyAndReachesTheDocumentAsOneEdit()
+    {
+        var document = new TextDocument("abc\ndef");
+        var changes = new List<TextChange>();
+        document.TextChanged += changes.Add;
+        TextEditorNode first = null!, second = null!;
+        TextNode length = null!;
+        using Harness ui = Harness.Open(() => Column(
+            first = TextArea(document).Height(100), second = TextArea(document).Height(100), length = Text(() => $"{document.Length}")));
+        ui.Window.Click(first);
+        Frames(ui);
+        first.Select(1, 2); // "b"
+        second.Select(6, 6);
+        int version = document.Version;
+        ui.Window.Events.OnCompositionStart();
+        ui.Window.Events.OnCompositionUpdate("x\ny", 3, 0);
+        Frames(ui);
+        Assert.AreEqual("ax\nyc\ndef", first.Text);
+        Assert.AreEqual(("abc\ndef", "abc\ndef", "7"), (document.Text, second.Text, length.Content));
+        Assert.AreEqual((version, 0, (6, 6)), (document.Version, changes.Count, second.Selection));
+
+        ui.Window.Type("X");
+        ui.Window.Events.OnCompositionEnd();
+        Frames(ui);
+        Assert.AreEqual(("aXc\ndef", "aXc\ndef", "aXc\ndef"), (document.Text, first.Text, second.Text));
+        Assert.AreEqual(1, changes.Count, "the accepted text is one change");
+        Assert.AreEqual((1, 1, 1), (changes[0].Start, changes[0].RemovedLength, changes[0].InsertedLength));
+        Assert.IsTrue(document.Undo());
+        Assert.AreEqual(("abc\ndef", false), (document.Text, document.CanUndo), "and one undo step");
+    }
+
+    // A composition "k\nl" over a range of "01\n345\n789", and an edit made elsewhere meanwhile. Shown: what the composing
+    // editor then shows, or null where the edit took text the composition replaces, which ends it.
+    [TestMethod]
+    [DataRow(4, 4, 0, 1, "A\nB", "A\nB1\n3k\nl45\n789", DisplayName = "before it, in another line")]
+    [DataRow(4, 4, 3, 4, "", "01\nk\nl45\n789", DisplayName = "right before it")]
+    [DataRow(4, 4, 4, 4, "A", "01\n3k\nlA45\n789", DisplayName = "where it is")]
+    [DataRow(4, 4, 1, 8, "A", "0Ak\nl89", DisplayName = "across it")]
+    [DataRow(4, 4, 8, 9, "", "01\n3k\nl45\n79", DisplayName = "after it, in another line")]
+    [DataRow(4, 7, 4, 4, "A", "01\n3Ak\nl789", DisplayName = "where the text it replaces starts")]
+    [DataRow(4, 7, 7, 7, "A", "01\n3k\nlA789", DisplayName = "where the text it replaces ends")]
+    [DataRow(4, 7, 5, 5, "A", null, DisplayName = "in the text it replaces")]
+    [DataRow(4, 7, 1, 5, "A", null, DisplayName = "over some of the text it replaces")]
+    [DataRow(4, 7, 0, 10, "", null, DisplayName = "over all of the text")]
+    public void AnEditElsewhereDuringACompositionLeavesNoneOfItInTheDocument(int start, int end, int from, int to, string inserted, string? shown)
+    {
+        const string original = "01\n345\n789";
+        string edited = original.Remove(from, to - from).Insert(from, inserted);
+        foreach (string? accepted in new[] { "Z", null })
+        {
+            var document = new TextDocument(original);
+            var editor = new TextEditor(document: document) { IsMultiline = true };
+            var other = new TextEditor(document: document) { IsMultiline = true };
+            editor.Select(start, end);
+            editor.StartComposition();
+            editor.UpdateComposition("k\nl", 3, 0);
+            document.Replace(from, to, inserted);
+            Assert.AreEqual((edited, edited, shown ?? edited), (document.Text, other.Text, editor.Text));
+            Assert.AreEqual(shown is not null, editor.IsComposing);
+
+            // The history stays open to the other editor, whose steps move the composition too.
+            Assert.IsTrue(other.Undo());
+            Assert.AreEqual(original, document.Text);
+            Assert.IsTrue(other.Redo());
+            Assert.AreEqual((edited, shown ?? edited), (document.Text, editor.Text));
+
+            if (accepted is null || shown is null)
+            {
+                editor.EndComposition();
+                Assert.AreEqual((edited, edited), (document.Text, editor.Text));
+            }
+            else
+            {
+                editor.Insert(accepted);
+                Assert.AreEqual(shown.Replace("k\nl", accepted, StringComparison.Ordinal), document.Text);
+                Assert.IsTrue(document.Undo());
+                Assert.AreEqual(edited, document.Text, "the accepted text is one step");
+            }
+
+            Assert.IsTrue(document.Undo());
+            Assert.AreEqual((original, false), (document.Text, document.CanUndo));
+        }
     }
 
     [TestMethod]
@@ -167,6 +253,15 @@ public sealed class TextDocumentTests
         });
 
         Assert.IsLessThan(2048, typing.Bytes / typing.Steps, $"bytes a keystroke ({typing}), against the whole document as a string for the string binding");
+
+        ui.Window.Events.OnCompositionStart();
+        AllocationMeasurement composing = Allocations.Measure(20, step =>
+        {
+            ui.Window.Events.OnCompositionUpdate(step % 2 == 0 ? "ni" : "nih", 2, 0);
+            Frames(ui, 1);
+        });
+
+        Assert.IsLessThan(2048, composing.Bytes / composing.Steps, $"bytes a change of the composition ({composing})");
     }
 
     private static int ShapedCount(TextLayout layout)
