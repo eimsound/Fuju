@@ -132,6 +132,16 @@ for candidate in AndroidE2E/bin/Debug/net11.0-android/android-arm64/*-Signed.apk
 done
 [ -n "$debug_apk" ] || fail "no Debug Signed.apk found"
 zip_list "$debug_apk" | grep -qx 'lib/arm64-v8a/libfuju_native.so' || fail "Debug APK lacks lib/arm64-v8a/libfuju_native.so"
+manifest=""
+for candidate in AndroidE2E/obj/Debug/net11.0-android/AndroidManifest.xml AndroidE2E/obj/Debug/net11.0-android/android/AndroidManifest.xml; do
+    if [ -f "$candidate" ]; then manifest=$candidate; break; fi
+done
+[ -n "$manifest" ] || fail "no merged AndroidManifest.xml"
+provider=$(grep 'ClipboardImageProvider' "$manifest" || true)
+[ -n "$provider" ] || fail "AndroidManifest.xml lacks ClipboardImageProvider"
+echo "$provider" | grep -q 'fuju\.clipboard' || fail "ClipboardImageProvider lacks its authority"
+echo "$provider" | grep -q 'grantUriPermissions="true"' || fail "ClipboardImageProvider lacks grantUriPermissions"
+echo "$provider" | grep -q 'exported="false"' || fail "ClipboardImageProvider is exported"
 ok "$(( $(date +%s) - start )) s"
 
 step "Release Native AOT APK (android-arm64)"

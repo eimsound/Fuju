@@ -20,6 +20,7 @@ on:
       - src/Fuju.iOS/**
       - src/Fuju.Apple/**
       - src/Shared/Input/**
+      - src/Shared/Imaging/**
       - src/Fuju.Templates/content/fuju-mobile/**
       - tools/delivery/e2e-ios.sh
       - .github/workflows/ios-simulator.yml

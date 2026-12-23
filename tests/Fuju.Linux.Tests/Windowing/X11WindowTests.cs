@@ -311,6 +311,62 @@ public sealed class X11WindowTests
         }
     }
 
+    [TestMethod]
+    public void TheClipboardRoundTripsPngImagesAndImageFilesWithXclip()
+    {
+        using Xvfb x = new();
+        (LinuxPlatform platform, X11Window window, RecordingEvents events) = Open(x);
+        using (platform)
+        {
+            DrawAndSettle(platform, window, events);
+            X11Clipboard clipboard = (X11Clipboard)platform.Clipboard!;
+            byte[] png = Convert.FromBase64String(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==");
+            Assert.IsTrue(clipboard.SetImageAsync(png).Result, "took the selection for the image");
+            Assert.AreEqual(true, clipboard.HasImage);
+            Assert.AreEqual(false, clipboard.HasText);
+            Assert.IsTrue(clipboard.HasFormatAsync("image/png").Result);
+
+            string pasted = Path.Combine(x.RuntimeDirectory, "pasted.png");
+            Task read = Task.Run(() => x.Run("sh", "-c \"xclip -selection clipboard -t image/png -o > '" + pasted + "'\""));
+            _ = read.ContinueWith(_ => platform.Loop.Wake(), TaskContinuationOptions.ExecuteSynchronously);
+            Assert.IsTrue(platform.Pump(() => read.IsCompleted, 15_000), "xclip -o finished");
+            read.GetAwaiter().GetResult();
+            CollectionAssert.AreEqual(png, File.ReadAllBytes(pasted));
+
+            string imageFile = Path.Combine(x.RuntimeDirectory, "copy me.png");
+            File.WriteAllBytes(imageFile, png);
+            Assert.IsTrue(clipboard.SetTextAsync("ours").IsCompleted);
+            x.Run("sh", "-c \"xclip -i -selection clipboard -t image/png < '" + imageFile + "' > /dev/null 2>&1\"");
+            Assert.IsTrue(platform.Pump(() => !clipboard.OwnsSelection, 5000), "xclip took the selection for the image");
+            CollectionAssert.AreEqual(png, ReadImage(clipboard, platform, "image/png"));
+
+            string uriFile = Path.Combine(x.RuntimeDirectory, "uris.txt");
+            File.WriteAllText(uriFile, new Uri(imageFile).AbsoluteUri + "\r\n");
+            Assert.IsTrue(clipboard.SetTextAsync("ours").IsCompleted);
+            x.Run("sh", "-c \"xclip -i -selection clipboard -t text/uri-list < '" + uriFile + "' > /dev/null 2>&1\"");
+            Assert.IsTrue(platform.Pump(() => !clipboard.OwnsSelection, 5000), "xclip took the selection for the file list");
+            CollectionAssert.AreEqual(png, ReadImage(clipboard, platform, "text/uri-list"));
+            window.Close();
+        }
+    }
+
+    private static byte[] ReadImage(X11Clipboard clipboard, LinuxPlatform platform, string what)
+    {
+        byte[]? data = null;
+        for (int tries = 0; tries < 50 && data is null; tries++)
+        {
+            ValueTask<byte[]?> read = clipboard.GetImageAsync();
+            Assert.IsTrue(platform.Pump(() => read.IsCompleted, 15_000), "GetImageAsync completed (" + what + ")");
+            data = read.Result;
+            if (data is null)
+                Thread.Sleep(100);
+        }
+
+        Assert.IsNotNull(data, "read the image (" + what + ")");
+        return data;
+    }
+
     private static string WriteFile(DisplayServer server, string text)
     {
         string file = Path.Combine(server.RuntimeDirectory, "clip.txt");

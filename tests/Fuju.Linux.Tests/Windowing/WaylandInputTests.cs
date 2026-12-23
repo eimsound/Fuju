@@ -277,6 +277,49 @@ public sealed class WaylandInputTests
     }
 
     [TestMethod]
+    public void TheClipboardRoundTripsPngImagesAndImageFilesWithOtherClients()
+    {
+        using Session s = new();
+        IClipboard clipboard = s.Platform.Clipboard ?? throw new AssertFailedException("no clipboard");
+        s.Input.Tap(KeyA);
+        s.Pump(() => s.Events.Keys.Count >= 2, "keys");
+        byte[] png = Convert.FromBase64String(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==");
+
+        ValueTask<bool> set = clipboard.SetImageAsync(png);
+        s.Pump(() => set.IsCompleted, "SetImageAsync completes");
+        Assert.IsTrue(set.Result);
+        Assert.AreEqual(true, clipboard.HasImage);
+        Assert.AreEqual(false, clipboard.HasText);
+        Assert.IsTrue(clipboard.HasFormatAsync("image/png").Result);
+
+        string pasted = Path.Combine(s.Sway.RuntimeDirectory, "pasted.png");
+        Task paste = Task.Run(() => s.Sway.Run("sh", "-c \"wl-paste --no-newline --type image/png > '" + pasted + "'\""));
+        _ = paste.ContinueWith(_ => s.Platform.Loop.Wake(), TaskContinuationOptions.ExecuteSynchronously);
+        s.Pump(() => paste.IsCompleted, "wl-paste finished");
+        paste.GetAwaiter().GetResult();
+        CollectionAssert.AreEqual(png, File.ReadAllBytes(pasted));
+
+        string imageFile = Path.Combine(s.Sway.RuntimeDirectory, "copy me.png");
+        File.WriteAllBytes(imageFile, png);
+        s.Sway.Run("sh", "-c \"wl-copy --no-newline --type image/png < '" + imageFile + "'\"");
+        s.Pump(() => !((WaylandClipboard)clipboard).OwnsSelection, "the selection moved to wl-copy");
+        Assert.AreEqual(true, clipboard.HasImage);
+        ValueTask<byte[]?> get = clipboard.GetImageAsync();
+        s.Pump(() => get.IsCompleted, "GetImageAsync completes");
+        CollectionAssert.AreEqual(png, get.Result);
+
+        string uriFile = Path.Combine(s.Sway.RuntimeDirectory, "uris.txt");
+        File.WriteAllText(uriFile, new Uri(imageFile).AbsoluteUri + "\r\n");
+        s.Sway.Run("sh", "-c \"wl-copy --no-newline --type text/uri-list < '" + uriFile + "'\"");
+        s.Pump(() => !((WaylandClipboard)clipboard).OwnsSelection, "the selection moved to wl-copy for the file list");
+        Assert.IsNull(clipboard.HasImage, "a file list's kinds are known only by reading");
+        ValueTask<byte[]?> fromFile = clipboard.GetImageAsync();
+        s.Pump(() => fromFile.IsCompleted, "GetImageAsync from the file list completes");
+        CollectionAssert.AreEqual(png, fromFile.Result);
+    }
+
+    [TestMethod]
     public void CursorShapesAreSetByNameWhenThePointerIsOverTheContent()
     {
         using Session s = new();

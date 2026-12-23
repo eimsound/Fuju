@@ -610,9 +610,79 @@ public sealed unsafe partial class InputTests
         Assert.IsFalse(hasMissing);
     }
 
-    private static void WriteUtf8(nint pasteboard, string type, string text)
+    [TestMethod]
+    public void ImagesRoundTripThroughAPrivatePasteboard()
     {
-        byte[] bytes = System.Text.Encoding.UTF8.GetBytes(text);
+        MainThread.Invoke(() =>
+        {
+            using ObjC.AutoreleasePoolScope pool = ObjC.AutoreleasePool();
+            AppKit.EnsureLoaded();
+            nint pasteboard = Msg.Id(ObjC.Class("NSPasteboard"u8), ObjC.Sel("pasteboardWithUniqueName"u8));
+            try
+            {
+                using var clipboard = new MacClipboard(pasteboard);
+                byte[] png = Convert.FromBase64String(
+                    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==");
+                Assert.IsTrue(clipboard.SetImageAsync(png).Result);
+                Assert.IsTrue(clipboard.HasImage == true);
+                CollectionAssert.Contains(PasteboardTypes(pasteboard), "public.png");
+                CollectionAssert.AreEqual(png, clipboard.GetImageAsync().Result);
+                Assert.IsTrue(clipboard.SetTextAsync("text").Result);
+                Assert.IsFalse(clipboard.HasImage == true, "text written afterwards replaces the image");
+                Assert.IsNull(clipboard.GetImageAsync().Result);
+            }
+            finally
+            {
+                Msg.Void(pasteboard, ObjC.Sel("releaseGlobally"u8));
+            }
+        }, TestTimeout);
+    }
+
+    [TestMethod]
+    public void AFileUrlAndATiffImageOnThePasteboardArePastedAsPng()
+    {
+        MainThread.Invoke(() =>
+        {
+            using ObjC.AutoreleasePoolScope pool = ObjC.AutoreleasePool();
+            AppKit.EnsureLoaded();
+            nint pasteboard = Msg.Id(ObjC.Class("NSPasteboard"u8), ObjC.Sel("pasteboardWithUniqueName"u8));
+            string file = Path.Combine(Path.GetTempPath(), "fuju-clip-" + Guid.NewGuid().ToString("N") + ".png");
+            byte[] png = Convert.FromBase64String(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==");
+            byte[] tiff = Convert.FromBase64String(
+                "SUkqAAgAAAAKAAABBAABAAAAAgAAAAEBBAABAAAAAgAAAAIBAwADAAAAhgAAAAMBAwABAAAAAQAAAAYBAwABAAAAAgAAABEBBAABAAAAjAAAABUBAwABAAAAAwAAABYBBAABAAAAAgAAABcBBAABAAAADAAAABwBAwABAAAAAQAAAAAAAAAIAAgACAD/AAD/AAD/AAD/AAA=");
+            try
+            {
+                File.WriteAllBytes(file, png);
+                using var clipboard = new MacClipboard(pasteboard);
+                Msg.Int(pasteboard, ObjC.Sel("clearContents"u8));
+                WriteUtf8(pasteboard, "public.file-url", new Uri(file).AbsoluteUri);
+                Assert.IsNull(clipboard.HasImage, "a file URL's kind is known only by reading it");
+                CollectionAssert.AreEqual(png, clipboard.GetImageAsync().Result);
+
+                Msg.Int(pasteboard, ObjC.Sel("clearContents"u8));
+                WriteData(pasteboard, "public.tiff", tiff);
+                Assert.IsTrue(clipboard.HasImage == true);
+                byte[]? pasted = clipboard.GetImageAsync().Result;
+                Assert.IsNotNull(pasted);
+                Assert.IsTrue(Fuju.Imaging.PngDecoder.IsPng(pasted));
+                Fuju.Imaging.DecodedImage image = new Fuju.Imaging.PngDecoder().Decode(pasted, default, CancellationToken.None);
+                Assert.AreEqual(2, image.Width);
+                Assert.AreEqual(2, image.Height);
+            }
+            finally
+            {
+                File.Delete(file);
+                Msg.Void(pasteboard, ObjC.Sel("releaseGlobally"u8));
+            }
+        }, TestTimeout);
+    }
+
+    private static void WriteUtf8(nint pasteboard, string type, string text) =>
+        WriteData(pasteboard, type, System.Text.Encoding.UTF8.GetBytes(text));
+
+    private static void WriteData(nint pasteboard, string type, byte[] bytes)
+    {
         nint name = Foundation.NewString(type);
         fixed (byte* p = bytes)
         {

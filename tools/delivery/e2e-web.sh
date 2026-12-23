@@ -8,8 +8,9 @@
 #   sh tools/delivery/e2e-web.sh [--keep]
 #   FUJU_E2E_WEB_PART=app|probe sh tools/delivery/e2e-web.sh   one part after the pack (CI runs them in jobs of their
 #                                                             own): app tests, publishes and boots the application;
-#                                                             probe publishes the second one and reads its
-#                                                             accessibility tree back
+#                                                             probe publishes the second one, reads its
+#                                                             accessibility tree back and round-trips a clipboard
+#                                                             image through the browser's Clipboard API
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 keep=${1:-}
@@ -305,6 +306,7 @@ public sealed partial class Counter : Component
     [State] public partial string? Name { get; set; }
     [State] public partial bool Bold { get; set; }
     [State] public partial bool Agree { get; set; }
+    [State] public partial string ClipboardStatus { get; set; } = "none";
 
     // Written as the page is unloaded (pagehide raises App.Ending, which tears the window down), read after a reload.
     private static readonly Setting<string> s_ended = AppSettings.String("ended");
@@ -327,7 +329,21 @@ public sealed partial class Counter : Component
             CheckBox("Agree", () => Agree, v => Agree = v).TestId("agree"),
             ListView(() => s_fruits, f => f, f => Text(f)).Selects(SelectionMode.Single).AccessibleName("Fruits")
                 .TestId("fruits").Height(130),
-            Button("Save", () => AppWindow.Current.Announce("Saved")).TestId("save")
+            Button("Save", () => AppWindow.Current.Announce("Saved")).TestId("save"),
+            Button("Copy image", async () =>
+            {
+                AppWindow window = AppWindow.Current;
+                ClipboardStatus = window.Clipboard is { } clipboard && await clipboard.SetImageAsync(Convert.FromBase64String(
+                    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg=="))
+                    ? "copied" : "copy failed";
+            }).TestId("clipboard-copy"),
+            Button("Paste image", async () =>
+            {
+                AppWindow window = AppWindow.Current;
+                ClipboardStatus = window.Clipboard is { } clipboard && await clipboard.GetImageAsync() is { } png
+                    ? "pasted " + png.Length : "no image";
+            }).TestId("clipboard-paste"),
+            Text(() => ClipboardStatus).TestId("clipboard")
         ).Gap(8).Width(300), Column(
             ListView(() => s_baskets, b => b, b => Text(b)).Selects(SelectionMode.Multiple).AccessibleName("Baskets")
                 .TestId("baskets").Height(110),
@@ -391,7 +407,9 @@ with socketserver.TCPServer(("127.0.0.1", 0), handler) as httpd:
         with sync_playwright() as p:
             browser = p.chromium.launch(executable_path=chrome_bin, headless=True,
                 args=["--enable-unsafe-swiftshader", "--use-gl=angle", "--no-sandbox", "--force-renderer-accessibility"])
-            page = browser.new_page(viewport={"width": 800, "height": 600})
+            context = browser.new_context(viewport={"width": 800, "height": 600},
+                permissions=["clipboard-read", "clipboard-write"])
+            page = context.new_page()
             errors = []
             page.on("pageerror", lambda err: errors.append(str(err)))
             page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
@@ -516,6 +534,15 @@ with socketserver.TCPServer(("127.0.0.1", 0), handler) as httpd:
             page.keyboard.press("Escape")
             wait(lambda: page.evaluate("() => !document.querySelector('.fuju-a11y [data-testid=date]').hasAttribute('aria-controls')"), "aria-controls to go with the popup")
 
+            # Clipboard images: a PNG copied in the page round-trips through the browser's asynchronous Clipboard API.
+            mirror_text = lambda test_id: page.evaluate("() => { const e = document.querySelector('.fuju-a11y [data-testid=" + test_id + "]'); return e ? e.textContent : null; }")
+            tab_to("clipboard-copy")
+            page.keyboard.press("Enter")
+            wait(lambda: mirror_text("clipboard") == "copied", "the image copied to the clipboard")
+            tab_to("clipboard-paste")
+            page.keyboard.press("Enter")
+            wait(lambda: mirror_text("clipboard") == "pasted 70", "the copied image pasted back")
+
             # File objects go through the same browser reader as picked files, after the drag has ended.
             drag = """(allowed) => {
                 const canvas = document.querySelector('canvas');
@@ -543,7 +570,6 @@ with socketserver.TCPServer(("127.0.0.1", 0), handler) as httpd:
             wait(lambda: echo() == "Echo 名.txt hello", "the dropped file's name and contents")
 
             # Unloading the page ends the application: what App.Ending's handlers write is there after a reload.
-            mirror_text = lambda test_id: page.evaluate("() => { const e = document.querySelector('.fuju-a11y [data-testid=" + test_id + "]'); return e ? e.textContent : null; }")
             assert mirror_text("ended") == "Ended no", f"ended before unloading: {mirror_text('ended')}"
             page.reload(wait_until="domcontentloaded", timeout=60000)
             wait(lambda: mirror_text("ended") == "Ended yes", "the setting written as the page was unloaded")
@@ -551,7 +577,7 @@ with socketserver.TCPServer(("127.0.0.1", 0), handler) as httpd:
             unlabelled = [n for n in ax_nodes() if text(n, "role") in ("textbox", "searchbox", "combobox", "spinbutton") and not text(n, "name")]
             assert not unlabelled, f"unlabelled text fields: {unlabelled}"
             assert not errors, f"page errors: {errors}"
-            print("focus, typing, composition, toggle, check box, list boxes, calendar grid, aria-controls, announcement and unload checked")
+            print("focus, typing, composition, toggle, check box, list boxes, calendar grid, aria-controls, clipboard image, announcement and unload checked")
             browser.close()
     finally:
         httpd.shutdown()

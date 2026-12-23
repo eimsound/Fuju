@@ -1,5 +1,7 @@
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
+using Fuju.Imaging;
 using Fuju.Platform;
 using Fuju.Windows.Interop;
 using Fuju.Windows.Tests.Support;
@@ -104,6 +106,86 @@ public sealed unsafe class ClipboardTests
         Assert.AreEqual(89, header.Length);
         Assert.AreEqual("<s>s</s>", Win32Clipboard.HtmlFragment(Encoding.UTF8.GetBytes(header + "<s>s</s>")));
         Assert.AreEqual("<p>no header</p>", Win32Clipboard.HtmlFragment("<p>no header</p>"u8));
+    }
+
+    [TestMethod]
+    public void ImagesRoundTripAsPngAndConvertFromDibAndACopiedFile()
+    {
+        UiThread.Run(() =>
+        {
+            using WindowsPlatform platform = new();
+            IClipboard clipboard = platform.Clipboard!;
+            byte[] png = Convert.FromBase64String(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==");
+
+            Assert.IsTrue(clipboard.SetImageAsync(png).Result);
+            Assert.IsTrue(clipboard.HasImage == true);
+            Assert.IsTrue(clipboard.HasFormatAsync("image/png").Result);
+            Assert.IsFalse(clipboard.HasText ?? true, "only the image is on the clipboard");
+            Assert.IsTrue(User32.IsClipboardFormatAvailable(User32.CF_DIBV5) != 0, "CF_DIBV5 is offered");
+            Assert.IsTrue(User32.IsClipboardFormatAvailable(User32.CF_DIB) != 0, "CF_DIB is offered");
+            CollectionAssert.AreEqual(png, Read("PNG"), "PNG is offered beside the DIB formats");
+            byte[]? pasted = clipboard.GetImageAsync().Result;
+            Assert.IsNotNull(pasted);
+            Assert.IsTrue(PngDecoder.IsPng(pasted));
+            Assert.AreEqual(1, new PngDecoder().Decode(pasted, default, CancellationToken.None).Width);
+
+            // Another program's DIBV5 is converted to PNG.
+            byte[] straight = [255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255];
+            WriteRaw((Win32Clipboard)clipboard, User32.CF_DIBV5, Win32Clipboard.BuildDibV5(2, 2, straight));
+            byte[]? fromDib = clipboard.GetImageAsync().Result;
+            Assert.IsNotNull(fromDib);
+            DecodedImage image = new PngDecoder().Decode(fromDib, default, CancellationToken.None);
+            Assert.AreEqual(2, image.Width);
+            Assert.AreEqual(2, image.Height);
+            CollectionAssert.AreEqual(straight, image.Frames[0].Pixels, "the DIB pixels survive the conversion");
+
+            // A file copied in Explorer (CF_HDROP) is pasted as its image.
+            string file = Path.Combine(Path.GetTempPath(), "fuju-clip-" + Guid.NewGuid().ToString("N") + ".png");
+            File.WriteAllBytes(file, png);
+            try
+            {
+                WriteRaw((Win32Clipboard)clipboard, Ole.CF_HDROP, BuildDrop(file));
+                Assert.IsNull(clipboard.HasImage, "a file list's kinds are known only by reading");
+                CollectionAssert.AreEqual(png, clipboard.GetImageAsync().Result);
+            }
+            finally
+            {
+                File.Delete(file);
+            }
+        });
+    }
+
+    private static byte[] BuildDrop(params string[] paths)
+    {
+        var text = new StringBuilder();
+        foreach (string path in paths)
+            text.Append(path).Append('\0');
+        text.Append('\0');
+        byte[] chars = Encoding.Unicode.GetBytes(text.ToString());
+        var drop = new byte[20 + chars.Length];
+        BinaryPrimitives.WriteInt32LittleEndian(drop, 20);
+        BinaryPrimitives.WriteInt32LittleEndian(drop.AsSpan(16), 1); // fWide
+        chars.CopyTo(drop, 20);
+        return drop;
+    }
+
+    private static void WriteRaw(Win32Clipboard clipboard, uint format, byte[] data)
+    {
+        Assert.IsTrue(clipboard.Open(CancellationToken.None), "OpenClipboard");
+        try
+        {
+            Assert.AreNotEqual(0, User32.EmptyClipboard());
+            nint memory = Kernel32.GlobalAlloc(Kernel32.GMEM_MOVEABLE, (nuint)data.Length);
+            byte* bytes = (byte*)Kernel32.GlobalLock(memory);
+            data.CopyTo(new Span<byte>(bytes, data.Length));
+            Kernel32.GlobalUnlock(memory);
+            Assert.AreNotEqual(0, User32.SetClipboardData(format, memory), "SetClipboardData(" + format + ")");
+        }
+        finally
+        {
+            User32.CloseClipboard();
+        }
     }
 
     /// <summary>
