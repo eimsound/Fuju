@@ -22,6 +22,7 @@
     <Compile Include="../Shared/Input/TapCounter.cs" Link="Input/Shared/TapCounter.cs" />
     <Compile Include="../Shared/Lifecycle/TerminationSignals.cs" Link="Lifecycle/Shared/TerminationSignals.cs" />
     <Compile Include="../Shared/Input/EventClock.cs" Link="Input/Shared/EventClock.cs" />
+    <Compile Include="../Shared/Imaging/ClipboardImage.cs" Link="Imaging/Shared/ClipboardImage.cs" />
   </ItemGroup>
 
   <!-- The WGSL shaders, embedded as UTF-8 constants (Wgpu/Shaders.targets). -->

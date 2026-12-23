@@ -132,7 +132,7 @@ application area; further windows and popups are drawn inside the page.
 | Text | The fonts the application ships (Roboto unless it says otherwise), HarfRust, Fuju's rasteriser; the browser draws what none of them covers in the user's own fonts |
 | Input methods | The browser's |
 | Images | The browser's decoder |
-| Clipboard | Text, and HTML beside it |
+| Clipboard | Text, HTML beside it, and PNG images |
 | Accessibility | A mirror of the interface in the page, with ARIA roles |
 | Follows dark mode, contrast, reduced motion | Yes |
 | File pickers | The File System Access API's pickers where the browser has them; otherwise a file input to open and a download to save |

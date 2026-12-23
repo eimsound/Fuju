@@ -1,6 +1,9 @@
+using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Globalization;
+using System.Numerics;
 using System.Text;
+using Fuju.Imaging;
 using Fuju.Platform;
 using Fuju.Windows.Interop;
 
@@ -47,6 +50,9 @@ internal sealed unsafe class Win32Clipboard : IClipboard
     /// <summary>The registered name of CF_HTML.</summary>
     internal const string HtmlFormatName = "HTML Format";
 
+    /// <summary>The registered name of PNG images on the Windows clipboard.</summary>
+    internal const string PngFormatName = "PNG";
+
     private const string HtmlStart = "<html>\r\n<body>\r\n<!--StartFragment-->";
     private const string HtmlEnd = "<!--EndFragment-->\r\n</body>\r\n</html>";
 
@@ -64,7 +70,24 @@ internal sealed unsafe class Win32Clipboard : IClipboard
     public bool SupportsCustomFormats => true;
 
     /// <inheritdoc/>
+    public bool SupportsImages => true;
+
+    /// <inheritdoc/>
     public bool? HasText => User32.IsClipboardFormatAvailable(User32.CF_UNICODETEXT) != 0;
+
+    /// <inheritdoc/>
+    public bool? HasImage
+    {
+        get
+        {
+            if (User32.IsClipboardFormatAvailable(User32.CF_DIBV5) != 0 ||
+                User32.IsClipboardFormatAvailable(User32.CF_DIB) != 0 ||
+                User32.IsClipboardFormatAvailable(User32.CF_BITMAP) != 0)
+                return true;
+            uint png = RegisterFormat(PngFormatName);
+            return png != 0 && User32.IsClipboardFormatAvailable(png) != 0;
+        }
+    }
 
     /// <inheritdoc />
     public ValueTask<string?> GetTextAsync(CancellationToken cancellationToken = default)
@@ -107,11 +130,48 @@ internal sealed unsafe class Win32Clipboard : IClipboard
     }
 
     /// <inheritdoc />
+    public ValueTask<byte[]?> GetImageAsync(CancellationToken cancellationToken = default)
+    {
+        if (cancellationToken.IsCancellationRequested)
+            return ValueTask.FromCanceled<byte[]?>(cancellationToken);
+        uint png = RegisterFormat(PngFormatName);
+        if (png != 0 && User32.IsClipboardFormatAvailable(png) != 0)
+        {
+            byte[]? data = ReadBytes(png, cancellationToken);
+            if (data is not null && ClipboardImage.IsPng(data))
+                return new ValueTask<byte[]?>(data);
+            if (cancellationToken.IsCancellationRequested)
+                return ValueTask.FromCanceled<byte[]?>(cancellationToken);
+        }
+
+        foreach (uint format in (ReadOnlySpan<uint>)[User32.CF_DIBV5, User32.CF_DIB])
+        {
+            if (User32.IsClipboardFormatAvailable(format) == 0)
+                continue;
+            byte[]? data = ReadBytes(format, cancellationToken);
+            if (data is null)
+            {
+                if (cancellationToken.IsCancellationRequested)
+                    return ValueTask.FromCanceled<byte[]?>(cancellationToken);
+                continue;
+            }
+
+            byte[]? converted = DibToPng(data);
+            if (converted is not null)
+                return new ValueTask<byte[]?>(converted);
+        }
+
+        return new ValueTask<byte[]?>((byte[]?)null);
+    }
+
+    /// <inheritdoc />
     public ValueTask<string?> GetFormatAsync(string mimeType, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(mimeType);
         if (IsPlainText(mimeType))
             return GetTextAsync(cancellationToken);
+        if (IsImageMime(mimeType))
+            return ValueTask.FromResult<string?>(null);
         if (cancellationToken.IsCancellationRequested)
             return ValueTask.FromCanceled<string?>(cancellationToken);
         bool html = IsHtml(mimeType);
@@ -158,6 +218,8 @@ internal sealed unsafe class Win32Clipboard : IClipboard
         ArgumentException.ThrowIfNullOrEmpty(mimeType);
         if (cancellationToken.IsCancellationRequested)
             return ValueTask.FromCanceled<bool>(cancellationToken);
+        if (IsImageMime(mimeType))
+            return new ValueTask<bool>(IsPngMime(mimeType) && HasImage == true);
         uint format = IsPlainText(mimeType) ? User32.CF_UNICODETEXT : RegisterFormat(IsHtml(mimeType) ? HtmlFormatName : mimeType);
         return new ValueTask<bool>(format != 0 && User32.IsClipboardFormatAvailable(format) != 0);
     }
@@ -234,6 +296,279 @@ internal sealed unsafe class Win32Clipboard : IClipboard
         uint format = User32.CF_UNICODETEXT;
         return new ValueTask<bool>(Write(new ReadOnlySpan<uint>(in format), new Span<nint>(ref memory)));
     }
+
+    /// <inheritdoc />
+    public ValueTask<bool> SetImageAsync(ReadOnlyMemory<byte> png)
+    {
+        if (!ClipboardImage.IsPng(png.Span))
+            return new ValueTask<bool>(false);
+        byte[] straight;
+        int width, height;
+        try
+        {
+            DecodedImage image = new PngDecoder().Decode(png.Span, default, CancellationToken.None);
+            width = image.Width;
+            height = image.Height;
+            straight = ClipboardImage.Unpremultiply(image.Frames[0].Pixels);
+        }
+        catch (ImageDecodeException)
+        {
+            return new ValueTask<bool>(false);
+        }
+
+        byte[] dibV5 = BuildDibV5(width, height, straight);
+        byte[] dib = BuildDib(width, height, straight);
+        uint pngFormat = RegisterFormat(PngFormatName);
+        int count = pngFormat != 0 ? 3 : 2;
+        var formats = new uint[count];
+        var memories = new nint[count];
+        formats[0] = User32.CF_DIBV5;
+        memories[0] = BytesMemory(dibV5);
+        formats[1] = User32.CF_DIB;
+        memories[1] = BytesMemory(dib);
+        if (pngFormat != 0)
+        {
+            formats[2] = pngFormat;
+            memories[2] = BytesMemory(png.Span);
+        }
+
+        foreach (nint memory in memories)
+        {
+            if (memory == 0)
+            {
+                Free(memories);
+                return new ValueTask<bool>(false);
+            }
+        }
+
+        return new ValueTask<bool>(Write(formats, memories));
+    }
+
+    /// <summary>Reads a format's bytes as they are, without trimming at a null; null when absent or the clipboard was refused.</summary>
+    private byte[]? ReadBytes(uint format, CancellationToken cancellationToken)
+    {
+        if (!Open(cancellationToken))
+            return null;
+        try
+        {
+            nint memory = User32.GetClipboardData(format);
+            if (memory == 0)
+                return null;
+            byte* bytes = (byte*)Kernel32.GlobalLock(memory);
+            if (bytes == null)
+                return null;
+            try
+            {
+                int size = (int)Math.Min(Kernel32.GlobalSize(memory), int.MaxValue);
+                return new ReadOnlySpan<byte>(bytes, size).ToArray();
+            }
+            finally
+            {
+                Kernel32.GlobalUnlock(memory);
+            }
+        }
+        finally
+        {
+            User32.CloseClipboard();
+        }
+    }
+
+    /// <summary>A BITMAPV5HEADER and bottom-up BGRA pixels with straight alpha (CF_DIBV5).</summary>
+    internal static byte[] BuildDibV5(int width, int height, ReadOnlySpan<byte> straightRgba)
+    {
+        const int Header = 124;
+        var bytes = new byte[Header + width * height * 4];
+        Span<byte> h = bytes.AsSpan(0, Header);
+        BinaryPrimitives.WriteUInt32LittleEndian(h, Header);
+        BinaryPrimitives.WriteInt32LittleEndian(h[4..], width);
+        BinaryPrimitives.WriteInt32LittleEndian(h[8..], height);
+        BinaryPrimitives.WriteUInt16LittleEndian(h[12..], 1);
+        BinaryPrimitives.WriteUInt16LittleEndian(h[14..], 32);
+        BinaryPrimitives.WriteUInt32LittleEndian(h[16..], 3); // BI_BITFIELDS
+        BinaryPrimitives.WriteUInt32LittleEndian(h[20..], (uint)(width * height * 4));
+        BinaryPrimitives.WriteUInt32LittleEndian(h[40..], 0x00FF0000); // red
+        BinaryPrimitives.WriteUInt32LittleEndian(h[44..], 0x0000FF00); // green
+        BinaryPrimitives.WriteUInt32LittleEndian(h[48..], 0x000000FF); // blue
+        BinaryPrimitives.WriteUInt32LittleEndian(h[52..], 0xFF000000); // alpha
+        BinaryPrimitives.WriteUInt32LittleEndian(h[56..], 0x73524742); // LCS_sRGB
+        WriteBgra(bytes.AsSpan(Header), width, height, straightRgba, keepAlpha: true);
+        return bytes;
+    }
+
+    /// <summary>A BITMAPINFOHEADER and bottom-up BGRA pixels (CF_DIB), opaque.</summary>
+    internal static byte[] BuildDib(int width, int height, ReadOnlySpan<byte> straightRgba)
+    {
+        const int Header = 40;
+        var bytes = new byte[Header + width * height * 4];
+        Span<byte> h = bytes.AsSpan(0, Header);
+        BinaryPrimitives.WriteUInt32LittleEndian(h, Header);
+        BinaryPrimitives.WriteInt32LittleEndian(h[4..], width);
+        BinaryPrimitives.WriteInt32LittleEndian(h[8..], height);
+        BinaryPrimitives.WriteUInt16LittleEndian(h[12..], 1);
+        BinaryPrimitives.WriteUInt16LittleEndian(h[14..], 32);
+        BinaryPrimitives.WriteUInt32LittleEndian(h[16..], 0); // BI_RGB
+        BinaryPrimitives.WriteUInt32LittleEndian(h[20..], (uint)(width * height * 4));
+        WriteBgra(bytes.AsSpan(Header), width, height, straightRgba, keepAlpha: false);
+        return bytes;
+    }
+
+    private static void WriteBgra(Span<byte> destination, int width, int height, ReadOnlySpan<byte> straightRgba, bool keepAlpha)
+    {
+        int stride = width * 4;
+        for (int y = 0; y < height; y++)
+        {
+            ReadOnlySpan<byte> source = straightRgba.Slice((height - 1 - y) * stride, stride);
+            Span<byte> target = destination.Slice(y * stride, stride);
+            for (int x = 0; x < width; x++)
+            {
+                int s = x * 4, d = x * 4;
+                target[d] = source[s + 2];
+                target[d + 1] = source[s + 1];
+                target[d + 2] = source[s];
+                target[d + 3] = keepAlpha ? source[s + 3] : (byte)255;
+            }
+        }
+    }
+
+    /// <summary>Converts a CF_DIB or CF_DIBV5 block (24 or 32 bits, BI_RGB or BI_BITFIELDS) to a PNG; null if it is not one.</summary>
+    internal static byte[]? DibToPng(ReadOnlySpan<byte> data)
+    {
+        if (data.Length < 40)
+            return null;
+        uint headerSize = BinaryPrimitives.ReadUInt32LittleEndian(data);
+        if (headerSize < 40 || headerSize > (uint)data.Length)
+            return null;
+        int width = BinaryPrimitives.ReadInt32LittleEndian(data[4..]);
+        int height = BinaryPrimitives.ReadInt32LittleEndian(data[8..]);
+        ushort bitCount = BinaryPrimitives.ReadUInt16LittleEndian(data[14..]);
+        uint compression = BinaryPrimitives.ReadUInt32LittleEndian(data[16..]);
+        if (width <= 0 || height == 0 || width > 1 << 16 || Math.Abs((long)height) > 1 << 16 || (long)width * Math.Abs((long)height) > 1L << 28)
+            return null;
+        bool topDown = height < 0;
+        int rows = Math.Abs(height);
+        uint redMask = 0, greenMask = 0, blueMask = 0, alphaMask = 0;
+        int paletteOffset = (int)headerSize;
+        int pixelOffset;
+        if (compression == 0)
+        {
+            if (bitCount is not (8 or 24 or 32))
+                return null;
+            if (bitCount == 8)
+            {
+                uint colors = data.Length >= 36 ? BinaryPrimitives.ReadUInt32LittleEndian(data[32..]) : 0;
+                int count = colors == 0 ? 256 : (int)Math.Min(colors, 256);
+                pixelOffset = paletteOffset + count * 4;
+            }
+            else
+            {
+                pixelOffset = paletteOffset;
+            }
+        }
+        else if (compression == 3)
+        {
+            if (bitCount is not (16 or 32) || data.Length < 52)
+                return null;
+            redMask = BinaryPrimitives.ReadUInt32LittleEndian(data[40..]);
+            greenMask = BinaryPrimitives.ReadUInt32LittleEndian(data[44..]);
+            blueMask = BinaryPrimitives.ReadUInt32LittleEndian(data[48..]);
+            if (headerSize >= 56 && data.Length >= 56)
+                alphaMask = BinaryPrimitives.ReadUInt32LittleEndian(data[52..]);
+            pixelOffset = headerSize >= 52 ? (int)headerSize : (int)headerSize + 12;
+        }
+        else
+        {
+            return null;
+        }
+
+        int stride = bitCount switch
+        {
+            8 => (width + 3) & ~3,
+            16 => (width * 2 + 3) & ~3,
+            24 => (width * 3 + 3) & ~3,
+            _ => width * 4,
+        };
+        if (pixelOffset < 0 || (long)pixelOffset + (long)stride * rows > data.Length)
+            return null;
+        var rgba = new byte[width * rows * 4];
+        for (int y = 0; y < rows; y++)
+        {
+            int sourceRow = topDown ? y : rows - 1 - y;
+            ReadOnlySpan<byte> row = data.Slice(pixelOffset + sourceRow * stride, stride);
+            int d = y * width * 4;
+            for (int x = 0; x < width; x++)
+            {
+                byte r, g, b, a = 255;
+                if (bitCount == 8)
+                {
+                    int p = paletteOffset + row[x] * 4;
+                    if (p + 2 >= data.Length)
+                        return null;
+                    b = data[p];
+                    g = data[p + 1];
+                    r = data[p + 2];
+                }
+                else if (bitCount == 24)
+                {
+                    int s = x * 3;
+                    b = row[s];
+                    g = row[s + 1];
+                    r = row[s + 2];
+                }
+                else if (bitCount == 32)
+                {
+                    uint pixel = BinaryPrimitives.ReadUInt32LittleEndian(row.Slice(x * 4));
+                    if (compression == 0)
+                    {
+                        b = (byte)pixel;
+                        g = (byte)(pixel >> 8);
+                        r = (byte)(pixel >> 16);
+                    }
+                    else
+                    {
+                        r = Channel(pixel, redMask);
+                        g = Channel(pixel, greenMask);
+                        b = Channel(pixel, blueMask);
+                        a = alphaMask != 0 ? Channel(pixel, alphaMask) : (byte)255;
+                    }
+                }
+                else
+                {
+                    uint pixel = BinaryPrimitives.ReadUInt16LittleEndian(row.Slice(x * 2));
+                    r = Channel(pixel, redMask);
+                    g = Channel(pixel, greenMask);
+                    b = Channel(pixel, blueMask);
+                    a = alphaMask != 0 ? Channel(pixel, alphaMask) : (byte)255;
+                }
+
+                rgba[d++] = r;
+                rgba[d++] = g;
+                rgba[d++] = b;
+                rgba[d++] = a;
+            }
+        }
+
+        return ClipboardImage.EncodePng(width, rows, rgba);
+    }
+
+    private static byte Channel(uint pixel, uint mask)
+    {
+        if (mask == 0)
+            return 0;
+        int shift = BitOperations.TrailingZeroCount(mask);
+        int bits = BitOperations.PopCount(mask);
+        if (bits >= 32)
+            return (byte)(pixel >> shift);
+        ulong value = (pixel & mask) >> shift;
+        ulong max = (1UL << bits) - 1;
+        return (byte)((value * 255 + max / 2) / max);
+    }
+
+    private static bool IsImageMime(string mimeType) =>
+        mimeType.StartsWith("image/", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsPngMime(string mimeType) =>
+        string.Equals(mimeType, "image/png", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(mimeType, "image/x-png", StringComparison.OrdinalIgnoreCase);
 
     /// <inheritdoc />
     public ValueTask<bool> SetContentAsync(ClipboardContent content)

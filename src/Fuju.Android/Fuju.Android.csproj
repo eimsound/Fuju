@@ -19,6 +19,7 @@
     <Compile Include="../Shared/Wgpu/**/*.cs" Link="Wgpu/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="../Shared/Typography/**/*.cs" Link="Typography/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="../Shared/Input/**/*.cs" Link="Input/Shared/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="../Shared/Imaging/ClipboardImage.cs" Link="Imaging/Shared/ClipboardImage.cs" />
   </ItemGroup>
 
   <Import Project="../Shared/Wgpu/Shaders.targets" />

@@ -25,11 +25,27 @@ public interface IClipboard
     bool SupportsCustomFormats => false;
 
     /// <summary>
+    /// Whether <see cref="SetImageAsync"/> and <see cref="GetImageAsync"/> copy and paste images. The default is
+    /// false: on a platform that does not implement them, setting an image returns false and reading one returns
+    /// <see langword="null"/>.
+    /// </summary>
+    bool SupportsImages => false;
+
+    /// <summary>
     /// Whether the clipboard offers text for pasting, or <see langword="null"/> if finding out would need a read,
     /// a permission prompt or a wait for another application. An edit menu hides Paste only on a definite negative.
     /// This checks available formats where possible. A text format can still yield an empty string.
     /// </summary>
     bool? HasText => null;
+
+    /// <summary>
+    /// Whether the clipboard offers an image for pasting, or <see langword="null"/> if finding out would need a read,
+    /// a permission prompt or a wait for another application. This checks available formats where possible on
+    /// Windows, macOS, iOS, Android and Wayland; X11 answers <see langword="null"/> while another application owns
+    /// the selection, and a browser answers <see langword="null"/> because it knows its clipboard's types only by
+    /// reading them.
+    /// </summary>
+    bool? HasImage => null;
 
     /// <summary>Reads the clipboard as plain text.</summary>
     /// <param name="cancellationToken">Cancels a read that has not completed (one waiting on another application, say).</param>
@@ -89,6 +105,34 @@ public interface IClipboard
         return ClipboardContent.IsPlainText(mimeType) && await GetTextAsync(cancellationToken).ConfigureAwait(true) is not null;
     }
 
+    /// <summary>
+    /// Reads the clipboard's image as PNG-encoded bytes: a PNG that another application copied as it is, or another
+    /// image format (a DIB on Windows, TIFF or JPEG on macOS, for example) converted to PNG. The result can be shown
+    /// with <see cref="Imaging.ImageSource.FromBytes"/>.
+    /// </summary>
+    /// <remarks>
+    /// Reading another application's image may tell the user, as reading a format does: read when the user pastes,
+    /// not to look. <see cref="HasImage"/> asks whether there is one where the system allows it without reading.
+    /// </remarks>
+    /// <param name="cancellationToken">Cancels a read that has not completed (one waiting on another application, say).</param>
+    /// <returns>The PNG file's bytes, or <see langword="null"/> when the clipboard holds no image or access was refused.</returns>
+    ValueTask<byte[]?> GetImageAsync(CancellationToken cancellationToken = default) =>
+        cancellationToken.IsCancellationRequested ? ValueTask.FromCanceled<byte[]?>(cancellationToken) : ValueTask.FromResult<byte[]?>(null);
+
+    /// <summary>Replaces the clipboard's contents with a PNG image.</summary>
+    /// <remarks>
+    /// The image is given to the system in the formats its applications read: on Windows as CF_DIBV5 and CF_DIB
+    /// beside the registered <c>PNG</c> format, on macOS as <c>public.png</c>, on Linux as <c>image/png</c>, on iOS
+    /// and Android as an image clip, and in a browser as an <c>image/png</c> clipboard item (which needs the
+    /// asynchronous Clipboard API and user input).
+    /// </remarks>
+    /// <param name="png">The encoded PNG file.</param>
+    /// <returns>
+    /// Whether the clipboard now holds the image; <see langword="false"/> when access was refused or the data is not
+    /// a PNG image.
+    /// </returns>
+    ValueTask<bool> SetImageAsync(ReadOnlyMemory<byte> png) => ValueTask.FromResult(false);
+
     /// <summary>Replaces the clipboard's contents with plain text.</summary>
     /// <param name="text">The text.</param>
     /// <returns>Whether the clipboard now holds the text; <see langword="false"/> when access was refused.</returns>
@@ -121,7 +165,10 @@ public interface IClipboard
     }
 }
 
-/// <summary>What is put on the clipboard: plain text, which every clipboard takes, and other formats by MIME type.</summary>
+/// <summary>
+/// What is put on the clipboard as text: plain text, which every clipboard takes, and other text formats by MIME
+/// type. Images are copied with <see cref="IClipboard.SetImageAsync"/>.
+/// </summary>
 public sealed class ClipboardContent
 {
     // A copy made through another control also expires any process-local companion to the last copy.

@@ -127,8 +127,9 @@ public sealed partial class LinuxPlatform : IPlatform, IDisposable
 
     /// <inheritdoc />
     /// <remarks>
-    /// Wayland: the <c>wl_data_device</c> selection; X11: the <c>CLIPBOARD</c> selection. Text only. Both need the
-    /// serial or time of a recent input event, which the platform keeps; call them from an input handler.
+    /// Wayland: the <c>wl_data_device</c> selection; X11: the <c>CLIPBOARD</c> selection. Text, other formats and
+    /// PNG images. Both need the serial or time of a recent input event, which the platform keeps; call them from an
+    /// input handler.
     /// </remarks>
     public IClipboard? Clipboard => _backend.Clipboard;
 

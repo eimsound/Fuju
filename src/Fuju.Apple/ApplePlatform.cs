@@ -223,7 +223,7 @@ public sealed class ApplePlatform : IPlatform, IPlatformLocale, IPlatformScrollB
         Task.FromResult(MacBookmarks.Resolve(token) is { } path && Path.Exists(path) ? StorageItem.FromPath(path) : null);
 
     /// <inheritdoc />
-    /// <remarks>The general <c>NSPasteboard</c>. Both operations complete synchronously.</remarks>
+    /// <remarks>The general <c>NSPasteboard</c>. Every operation completes synchronously.</remarks>
     public IClipboard? Clipboard => _clipboard ??= MacClipboard.General();
 
     /// <inheritdoc />

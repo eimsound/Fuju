@@ -1,10 +1,73 @@
 using System.Text;
+using Fuju.Imaging;
+using Fuju.Platform;
 
 namespace Fuju.Linux.Platform;
 
 /// <summary>How the clipboard's formats other than plain text are read on Linux, where Wayland and X11 name them by MIME type.</summary>
 internal static class ClipboardFormats
 {
+    /// <summary>
+    /// The image types searched for on another application's clipboard, in preference order: PNG as it is, then
+    /// the formats the platform decoder turns into PNG.
+    /// </summary>
+    public static readonly string[] ImageTypes =
+        ["image/png", "image/x-png", "image/webp", "image/jpeg", "image/jpg", "image/gif"];
+
+    /// <summary>Whether a MIME type names an image that <see cref="ImageTypes"/> reads.</summary>
+    public static bool IsImage(string mimeType)
+    {
+        foreach (string type in ImageTypes)
+        {
+            if (string.Equals(type, mimeType, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether a MIME type is PNG.</summary>
+    public static bool IsPng(string mimeType) =>
+        string.Equals(mimeType, "image/png", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(mimeType, "image/x-png", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The image data as PNG: returned as it is when it is already PNG, else decoded and encoded as PNG.</summary>
+    public static byte[]? ImageToPng(byte[] data, string mimeType, CancellationToken cancellationToken)
+    {
+        if (IsPng(mimeType))
+            return ClipboardImage.IsPng(data) ? data : null;
+        try
+        {
+            DecodedImage image = new NativeImageDecoder().Decode(data, default, cancellationToken);
+            return ClipboardImage.EncodePng(image);
+        }
+        catch (ImageDecodeException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Decodes a format's bytes as text, when the read completes; null when it gave none.</summary>
+    public static async Task<string?> ReadText(Task<byte[]?> bytes)
+    {
+        byte[]? data = await bytes.ConfigureAwait(true);
+        return data is null ? null : Decode(data);
+    }
+
+    /// <summary>Decodes a format's bytes as text, waiting with a cancellation token; null when it gave none.</summary>
+    public static async Task<string?> ReadText(Task<byte[]?> bytes, CancellationToken cancellationToken)
+    {
+        byte[]? data = await (cancellationToken.CanBeCanceled ? bytes.WaitAsync(cancellationToken) : bytes).ConfigureAwait(true);
+        return data is null ? null : Decode(data);
+    }
+
+    /// <summary>Reads the first offered image type (Wayland): null when none is offered or its read gave nothing.</summary>
+    public static async Task<byte[]?> ReadImage(Task<byte[]?> bytes, string mimeType, CancellationToken cancellationToken)
+    {
+        byte[]? data = await bytes.ConfigureAwait(true);
+        return data is null ? null : ImageToPng(data, mimeType, cancellationToken);
+    }
+
     /// <summary>
     /// The text of a format as another client wrote it: UTF-16 where a byte order mark begins it (Firefox writes
     /// <c>text/html</c> so, and Chromium reads it so), else UTF-8 without its own mark; a terminating null is dropped.

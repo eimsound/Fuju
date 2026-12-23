@@ -1,22 +1,34 @@
 extern alias ios;
 
 using ios::Foundation;
+using Fuju.Apple.Imaging;
+using Fuju.Imaging;
 using Fuju.Platform;
 using ios::UIKit;
 
 namespace Fuju.iOS;
 
 /// <summary>
-/// The iOS clipboard over <see cref="UIPasteboard.General"/>: plain text and <c>text/html</c> written, those and other
-/// formats read.
+/// The iOS clipboard over <see cref="UIPasteboard.General"/>: plain text, <c>text/html</c> and PNG images written,
+/// those and other formats read.
 /// </summary>
 internal sealed class iOSClipboard : IClipboard
 {
     private const string PlainTextType = "public.utf8-plain-text";
     private const string HtmlType = "public.html";
+    private const string PngType = "public.png";
+
+    private static readonly string[] ImageTypes =
+        [PngType, "public.tiff", "public.jpeg", "public.heic", "public.heif", "public.webp", "public.gif", "public.bmp", "public.avif"];
+
+    /// <inheritdoc/>
+    public bool SupportsImages => true;
 
     /// <inheritdoc/>
     public bool? HasText => UIPasteboard.General.HasStrings;
+
+    /// <inheritdoc/>
+    public bool? HasImage => UIPasteboard.General.Contains(ImageTypes);
 
     /// <inheritdoc/>
     public ValueTask<string?> GetTextAsync(CancellationToken cancellationToken = default)
@@ -26,6 +38,44 @@ internal sealed class iOSClipboard : IClipboard
 
         string? text = UIPasteboard.General.String;
         return ValueTask.FromResult<string?>(string.IsNullOrEmpty(text) ? null : text);
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<byte[]?> GetImageAsync(CancellationToken cancellationToken = default)
+    {
+        if (cancellationToken.IsCancellationRequested)
+            return ValueTask.FromCanceled<byte[]?>(cancellationToken);
+        using (NSData? png = UIPasteboard.General.DataForPasteboardType(PngType))
+        {
+            if (png is not null)
+            {
+                byte[] bytes = png.ToArray();
+                if (ClipboardImage.IsPng(bytes))
+                    return ValueTask.FromResult<byte[]?>(bytes);
+            }
+        }
+
+        foreach (string type in ImageTypes)
+        {
+            if (type == PngType)
+                continue;
+            if (cancellationToken.IsCancellationRequested)
+                return ValueTask.FromCanceled<byte[]?>(cancellationToken);
+            using NSData? data = UIPasteboard.General.DataForPasteboardType(type);
+            if (data is null)
+                continue;
+            try
+            {
+                DecodedImage image = new ImageIODecoder().Decode(data.ToArray(), default, cancellationToken);
+                return ValueTask.FromResult<byte[]?>(ClipboardImage.EncodePng(image));
+            }
+            catch (ImageDecodeException)
+            {
+                // Not an image this system reads under that type; try the next one.
+            }
+        }
+
+        return ValueTask.FromResult<byte[]?>(null);
     }
 
     /// <summary>
@@ -39,6 +89,8 @@ internal sealed class iOSClipboard : IClipboard
         ArgumentException.ThrowIfNullOrEmpty(mimeType);
         if (IsPlainText(mimeType))
             return GetTextAsync(cancellationToken);
+        if (IsImageMime(mimeType))
+            return ValueTask.FromResult<string?>(null);
         if (cancellationToken.IsCancellationRequested)
             return ValueTask.FromCanceled<string?>(cancellationToken);
         using NSData? data = UIPasteboard.General.DataForPasteboardType(PasteboardType(mimeType));
@@ -60,16 +112,41 @@ internal sealed class iOSClipboard : IClipboard
     private static string PasteboardType(string mimeType) =>
         string.Equals(mimeType, "text/html", StringComparison.OrdinalIgnoreCase) ? HtmlType
         : string.Equals(mimeType, "text/markdown", StringComparison.OrdinalIgnoreCase) ? "net.daringfireball.markdown"
+        : string.Equals(mimeType, "image/png", StringComparison.OrdinalIgnoreCase) ? PngType
+        : string.Equals(mimeType, "image/tiff", StringComparison.OrdinalIgnoreCase) ? "public.tiff"
+        : string.Equals(mimeType, "image/jpeg", StringComparison.OrdinalIgnoreCase) ? "public.jpeg"
+        : string.Equals(mimeType, "image/heic", StringComparison.OrdinalIgnoreCase) ? "public.heic"
+        : string.Equals(mimeType, "image/heif", StringComparison.OrdinalIgnoreCase) ? "public.heif"
+        : string.Equals(mimeType, "image/webp", StringComparison.OrdinalIgnoreCase) ? "public.webp"
+        : string.Equals(mimeType, "image/gif", StringComparison.OrdinalIgnoreCase) ? "public.gif"
+        : string.Equals(mimeType, "image/bmp", StringComparison.OrdinalIgnoreCase) ? "public.bmp"
+        : string.Equals(mimeType, "image/avif", StringComparison.OrdinalIgnoreCase) ? "public.avif"
         : mimeType.ToLowerInvariant(); // MIME types are case-insensitive, pasteboard types are not.
 
     private static bool IsPlainText(string mimeType) =>
         mimeType.StartsWith("text/plain", StringComparison.OrdinalIgnoreCase) && (mimeType.Length == 10 || mimeType[10] is ';' or ' ');
+
+    private static bool IsImageMime(string mimeType) =>
+        mimeType.StartsWith("image/", StringComparison.OrdinalIgnoreCase);
 
     /// <inheritdoc/>
     public ValueTask<bool> SetTextAsync(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
         UIPasteboard.General.String = text;
+        return ValueTask.FromResult(true);
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<bool> SetImageAsync(ReadOnlyMemory<byte> png)
+    {
+        if (!ClipboardImage.IsPng(png.Span))
+            return ValueTask.FromResult(false);
+        using NSData? data = NSData.FromArray(png.ToArray());
+        if (data is null)
+            return ValueTask.FromResult(false);
+        using var item = NSDictionary<NSString, NSObject>.FromObjectsAndKeys([data], [new NSString(PngType)]);
+        UIPasteboard.General.SetItems([item], new UIPasteboardOptions());
         return ValueTask.FromResult(true);
     }
 

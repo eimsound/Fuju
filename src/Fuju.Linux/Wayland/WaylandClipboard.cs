@@ -50,6 +50,7 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
     private nint _source;
     private byte[]? _sourceText;
     private string? _sourceString;
+    private byte[]? _sourceImage; // PNG.
     private byte[][]? _sourceTypes; // The other formats' MIME types, null-terminated.
     private byte[][]? _sourceData; // Their data, as UTF-8.
     private ClipboardContent? _sourceContent;
@@ -83,7 +84,13 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
     public bool SupportsCustomFormats => true;
 
     /// <inheritdoc/>
+    public bool SupportsImages => true;
+
+    /// <inheritdoc/>
     public bool? HasText => _source != 0 ? !string.IsNullOrEmpty(_sourceString) : _selection != 0 && _selectionTypes != 0;
+
+    /// <inheritdoc/>
+    public bool? HasImage => _source != 0 ? _sourceImage is not null : _selection != 0 && OfferedImageType() is not null;
 
     /// <inheritdoc />
     public ValueTask<string?> GetTextAsync(CancellationToken cancellationToken = default)
@@ -97,7 +104,21 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
             return ValueTask.FromCanceled<string?>(cancellationToken);
 
         int type = System.Numerics.BitOperations.TrailingZeroCount(_selectionTypes);
-        return new ValueTask<string?>(Receive(TextTypes[type], cancellationToken));
+        return new ValueTask<string?>(ClipboardFormats.ReadText(ReceiveBytes(TextTypes[type], cancellationToken)));
+    }
+
+    /// <inheritdoc />
+    public ValueTask<byte[]?> GetImageAsync(CancellationToken cancellationToken = default)
+    {
+        _display.Platform.RequireUiThread();
+        if (_source != 0)
+            return ValueTask.FromResult<byte[]?>(_sourceImage is { } own ? [.. own] : null);
+        if (cancellationToken.IsCancellationRequested)
+            return ValueTask.FromCanceled<byte[]?>(cancellationToken);
+        if (OfferedImageType() is not { } offered)
+            return ValueTask.FromResult<byte[]?>(null);
+        string mime = ClipboardFormats.ImageTypes.First(type => string.Equals(type, offered, StringComparison.OrdinalIgnoreCase));
+        return new ValueTask<byte[]?>(ClipboardFormats.ReadImage(ReceiveBytes(Encoding.UTF8.GetBytes(offered + "\0"), cancellationToken), mime, cancellationToken));
     }
 
     /// <inheritdoc />
@@ -106,6 +127,8 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
         ArgumentException.ThrowIfNullOrEmpty(mimeType);
         if (ClipboardFormats.IsPlainText(mimeType))
             return GetTextAsync(cancellationToken);
+        if (ClipboardFormats.IsImage(mimeType))
+            return ValueTask.FromResult<string?>(null);
         _display.Platform.RequireUiThread();
         if (_source != 0)
             return ValueTask.FromResult(_sourceContent?.Get(mimeType));
@@ -113,7 +136,7 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
             return ValueTask.FromResult<string?>(null);
         if (cancellationToken.IsCancellationRequested)
             return ValueTask.FromCanceled<string?>(cancellationToken);
-        return new ValueTask<string?>(Receive(Encoding.UTF8.GetBytes(offered + "\0"), cancellationToken));
+        return new ValueTask<string?>(ClipboardFormats.ReadText(ReceiveBytes(Encoding.UTF8.GetBytes(offered + "\0"), cancellationToken)));
     }
 
     /// <inheritdoc />
@@ -124,9 +147,9 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
         if (cancellationToken.IsCancellationRequested)
             return ValueTask.FromCanceled<bool>(cancellationToken);
         if (ClipboardFormats.IsPlainText(mimeType))
-            return ValueTask.FromResult(_source != 0 || (_selection != 0 && _selectionTypes != 0));
+            return ValueTask.FromResult(_source != 0 ? _sourceString is not null : _selection != 0 && _selectionTypes != 0);
         if (_source != 0)
-            return ValueTask.FromResult(_sourceContent?.Get(mimeType) is not null);
+            return ValueTask.FromResult(_sourceContent?.Get(mimeType) is not null || (_sourceImage is not null && ClipboardFormats.IsPng(mimeType)));
         return ValueTask.FromResult(OfferedType(mimeType) is not null);
     }
 
@@ -144,12 +167,29 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
         return null;
     }
 
+    /// <summary>The selection's image type in preference order, as the offer spells it; null if it offers no image.</summary>
+    private string? OfferedImageType()
+    {
+        if (_selection == 0 || !_offers.TryGetValue(_selection, out Offer? offer))
+            return null;
+        foreach (string preferred in ClipboardFormats.ImageTypes)
+        {
+            foreach (string type in offer.Types)
+            {
+                if (string.Equals(type, preferred, StringComparison.OrdinalIgnoreCase))
+                    return type;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Asks the selection for a type (null-terminated) into a pipe, read from the event loop.</summary>
-    private Task<string?> Receive(byte[] mime, CancellationToken cancellationToken)
+    private Task<byte[]?> ReceiveBytes(byte[] mime, CancellationToken cancellationToken)
     {
         int* fds = stackalloc int[2];
         if (Libc.pipe2(fds, Libc.O_CLOEXEC) != 0)
-            return System.Threading.Tasks.Task.FromResult<string?>(null);
+            return System.Threading.Tasks.Task.FromResult<byte[]?>(null);
         fixed (byte* p = mime)
             WlDataOffer.Receive(_selection, p, fds[1]);
         _display.Flush();
@@ -166,10 +206,20 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
     }
 
     /// <inheritdoc />
+    public ValueTask<bool> SetImageAsync(ReadOnlyMemory<byte> png)
+    {
+        if (!ClipboardImage.IsPng(png.Span))
+            return ValueTask.FromResult(false);
+        return ValueTask.FromResult(OwnImage(png.ToArray()));
+    }
+
+    /// <inheritdoc />
     public ValueTask<bool> SetContentAsync(ClipboardContent content)
     {
         ArgumentNullException.ThrowIfNull(content);
-        return content.FormatCount == 0 ? SetTextAsync(content.Text) : ValueTask.FromResult(Own(content.Text, content));
+        if (content.FormatCount == 0)
+            return SetTextAsync(content.Text);
+        return ValueTask.FromResult(Own(content.Text, content));
     }
 
     /// <summary>Makes a new data source of the text and the content's other formats the selection.</summary>
@@ -211,12 +261,30 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
         return true;
     }
 
-    /// <summary>What the source serves for a requested MIME type: one of the other formats, else the text.</summary>
+    /// <summary>Makes a new data source offering the PNG image the selection.</summary>
+    private bool OwnImage(byte[] png)
+    {
+        _display.Platform.RequireUiThread();
+        if (_display.DataDeviceManager == 0 || _device == 0)
+            return false;
+        DestroySource();
+        _source = WlDataDeviceManager.CreateDataSource(_display.DataDeviceManager);
+        Listen(_source);
+        byte[] mime = "image/png\0"u8.ToArray();
+        fixed (byte* p = mime)
+            WlDataSource.Offer(_source, p);
+        _sourceImage = png;
+        WlDataDevice.SetSelection(_device, _source, _seat.LastInputSerial);
+        _display.Flush();
+        return true;
+    }
+
+    /// <summary>What the source serves for a requested MIME type: a format, the image, or the text.</summary>
     private byte[]? SourceDataFor(byte* requested)
     {
+        ReadOnlySpan<byte> mime = new(requested, (int)Libc.strlen(requested) + 1);
         if (_sourceTypes is { } types)
         {
-            ReadOnlySpan<byte> mime = new(requested, (int)Libc.strlen(requested) + 1);
             for (int i = 0; i < types.Length; i++)
             {
                 if (mime.SequenceEqual(types[i]))
@@ -224,6 +292,8 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
             }
         }
 
+        if (_sourceImage is not null)
+            return mime.SequenceEqual("image/png\0"u8) ? _sourceImage : null;
         return _sourceText;
     }
 
@@ -337,16 +407,17 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
         _source = 0;
         _sourceText = null;
         _sourceString = null;
+        _sourceImage = null;
         _sourceTypes = null;
         _sourceData = null;
         _sourceContent = null;
     }
 
-    /// <summary>Reads a pipe to its end from the event loop, then completes with the text.</summary>
+    /// <summary>Reads a pipe to its end from the event loop, then completes with the bytes.</summary>
     private sealed class PipeReader : IEventSource
     {
         private readonly LinuxPlatform _platform;
-        private readonly TaskCompletionSource<string?> _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource<byte[]?> _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly CancellationTokenRegistration _cancellation;
         private int _fd;
         private byte[] _buffer = new byte[4096];
@@ -361,7 +432,7 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
                 _cancellation = cancellationToken.Register(static state => ((PipeReader)state!).Cancel(), this);
         }
 
-        public Task<string?> Task => _completion.Task;
+        public Task<byte[]?> Task => _completion.Task;
 
         public int Fd => _fd;
 
@@ -383,7 +454,7 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
                 }
                 if (read < 0 && Marshal.GetLastPInvokeError() == Libc.EAGAIN && (revents & (Libc.POLLHUP | Libc.POLLERR)) == 0)
                     return; // More later.
-                Finish(read < 0 && Marshal.GetLastPInvokeError() != Libc.EAGAIN ? null : ClipboardFormats.Decode(_buffer.AsSpan(0, _length)));
+                Finish(read < 0 && Marshal.GetLastPInvokeError() != Libc.EAGAIN ? null : _buffer.AsSpan(0, _length).ToArray());
                 return;
             }
         }
@@ -394,7 +465,7 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
             _platform.Post(() => Finish(null, canceled: true));
         }
 
-        private void Finish(string? text, bool canceled = false)
+        private void Finish(byte[]? data, bool canceled = false)
         {
             if (_fd < 0)
                 return;
@@ -405,7 +476,7 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
             if (canceled)
                 _completion.TrySetCanceled();
             else
-                _completion.TrySetResult(text);
+                _completion.TrySetResult(data);
         }
     }
 

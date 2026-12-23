@@ -4,7 +4,7 @@ using Fuju.Web.Interop;
 namespace Fuju.Web;
 
 /// <summary>
-/// The page's clipboard for text, and HTML beside it.
+/// The page's clipboard for text, HTML beside it, and PNG images.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -30,6 +30,11 @@ namespace Fuju.Web;
 /// way, as the browser tells a page the types only with the items, so it may ask the user too. Over plain HTTP both work
 /// only from the handler of a key press, from its <c>paste</c> event.
 /// </para>
+/// <para>
+/// An image is written as one <c>image/png</c> clipboard item and read from the first item with an <c>image/*</c>
+/// type, converted to PNG through a canvas when it is not PNG; both need the asynchronous Clipboard API (a secure
+/// context) and user input. Bytes travel base64-encoded through the page's scratch buffer.
+/// </para>
 /// </remarks>
 internal sealed unsafe class WebClipboard : IClipboard
 {
@@ -37,11 +42,17 @@ internal sealed unsafe class WebClipboard : IClipboard
     private readonly Dictionary<int, TaskCompletionSource<bool>> _writes = [];
     private readonly Dictionary<int, TaskCompletionSource<string?>> _formats = [];
     private readonly Dictionary<int, TaskCompletionSource<bool>> _checks = [];
+    private readonly Dictionary<int, TaskCompletionSource<byte[]?>> _images = [];
+    private readonly WebPlatform _platform;
     private int _nextRequest;
+
+    /// <inheritdoc/>
+    public bool SupportsImages => _platform.IsSecureContext;
 
     public WebClipboard(WebPlatform platform)
     {
         ArgumentNullException.ThrowIfNull(platform);
+        _platform = platform;
     }
 
     /// <inheritdoc />
@@ -67,11 +78,27 @@ internal sealed unsafe class WebClipboard : IClipboard
     }
 
     /// <inheritdoc />
+    public ValueTask<byte[]?> GetImageAsync(CancellationToken cancellationToken = default)
+    {
+        if (cancellationToken.IsCancellationRequested)
+            return ValueTask.FromCanceled<byte[]?>(cancellationToken);
+        int request = ++_nextRequest;
+        if (Browser.fuju_web_clipboard_read_image(request) < 0)
+            return ValueTask.FromResult<byte[]?>(null);
+        var completion = new TaskCompletionSource<byte[]?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _images.Add(request, completion);
+        CancelWith(cancellationToken, _images, request);
+        return new ValueTask<byte[]?>(completion.Task);
+    }
+
+    /// <inheritdoc />
     public ValueTask<string?> GetFormatAsync(string mimeType, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(mimeType);
         if (IsPlainText(mimeType))
             return GetTextAsync(cancellationToken);
+        if (mimeType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+            return ValueTask.FromResult<string?>(null);
         if (cancellationToken.IsCancellationRequested)
             return ValueTask.FromCanceled<string?>(cancellationToken);
         int request = ++_nextRequest;
@@ -154,7 +181,28 @@ internal sealed unsafe class WebClipboard : IClipboard
         return new ValueTask<bool>(completion.Task);
     }
 
-    /// <summary>A clipboard request finished. Status 0: refused or empty; 1: text read; 2: text written.</summary>
+    /// <inheritdoc />
+    public ValueTask<bool> SetImageAsync(ReadOnlyMemory<byte> png)
+    {
+        if (!IsPng(png.Span))
+            return ValueTask.FromResult(false);
+        string data = Convert.ToBase64String(png.Span);
+        int request = ++_nextRequest;
+        int result;
+        fixed (char* chars = data)
+            result = Browser.fuju_web_clipboard_write_image(request, chars, data.Length);
+        if (result != 0)
+            return ValueTask.FromResult(result > 0);
+        var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _writes.Add(request, completion);
+        return new ValueTask<bool>(completion.Task);
+    }
+
+    private static bool IsPng(ReadOnlySpan<byte> data) =>
+        data.Length >= 8 && data[0] == 0x89 && data[1] == (byte)'P' && data[2] == (byte)'N' && data[3] == (byte)'G' &&
+        data[4] == 0x0D && data[5] == 0x0A && data[6] == 0x1A && data[7] == 0x0A;
+
+    /// <summary>A clipboard request finished. Status 0: refused or empty; 1: text or image read; 2: text or image written.</summary>
     internal void Complete(int request, int status, ReadOnlySpan<char> text)
     {
         if (_reads.Remove(request, out TaskCompletionSource<string?>? read))
@@ -165,5 +213,22 @@ internal sealed unsafe class WebClipboard : IClipboard
             check.TrySetResult(status == 1 && text.SequenceEqual("1"));
         else if (_writes.Remove(request, out TaskCompletionSource<bool>? write))
             write.TrySetResult(status == 2);
+        else if (_images.Remove(request, out TaskCompletionSource<byte[]?>? image))
+        {
+            byte[]? bytes = null;
+            if (status == 1 && !text.IsEmpty)
+            {
+                try
+                {
+                    bytes = Convert.FromBase64String(new string(text));
+                }
+                catch (FormatException)
+                {
+                    bytes = null;
+                }
+            }
+
+            image.TrySetResult(bytes);
+        }
     }
 }

@@ -180,9 +180,17 @@ internal static unsafe class Browser
     [DllImport(Libraries.Browser)]
     public static extern int fuju_web_clipboard_write_html(int request, char* text, int length, char* html, int htmlLength);
 
+    /// <summary>Writes a PNG image (its bytes base64-encoded) to the clipboard; returns as <see cref="fuju_web_clipboard_write"/> does.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern int fuju_web_clipboard_write_image(int request, char* data, int length);
+
     /// <summary>Reads the clipboard: 0 the result arrives through the clipboard callback, -1 not possible now.</summary>
     [DllImport(Libraries.Browser)]
     public static extern int fuju_web_clipboard_read(int request);
+
+    /// <summary>Reads the clipboard's image as base64-encoded PNG; 0 the result arrives through the clipboard callback, -1 not possible now.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern int fuju_web_clipboard_read_image(int request);
 
     /// <summary>
     /// Reads a format of the clipboard by MIME type, or with <paramref name="check"/> 1 only whether it is there (the

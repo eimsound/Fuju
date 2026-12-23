@@ -1,4 +1,6 @@
+using Fuju.Apple.Imaging;
 using Fuju.Apple.Interop;
+using Fuju.Imaging;
 using Fuju.Platform;
 
 namespace Fuju.Apple.MacOS;
@@ -67,7 +69,28 @@ internal sealed unsafe class MacClipboard : IClipboard, IDisposable
     public bool SupportsCustomFormats => true;
 
     /// <inheritdoc/>
+    public bool SupportsImages => true;
+
+    /// <inheritdoc/>
     public bool? HasText => HasFormat("text/plain");
+
+    /// <inheritdoc/>
+    public bool? HasImage
+    {
+        get
+        {
+            foreach (string mime in ImageMimeTypes)
+            {
+                if (HasFormat(mime))
+                    return true;
+            }
+
+            return false;
+        }
+    }
+
+    private static readonly string[] ImageMimeTypes =
+        ["image/png", "image/tiff", "image/jpeg", "image/heic", "image/heif", "image/webp", "image/gif", "image/bmp", "image/avif"];
 
     /// <inheritdoc />
     public ValueTask<string?> GetTextAsync(CancellationToken cancellationToken = default)
@@ -80,11 +103,49 @@ internal sealed unsafe class MacClipboard : IClipboard, IDisposable
     }
 
     /// <inheritdoc />
+    public ValueTask<byte[]?> GetImageAsync(CancellationToken cancellationToken = default)
+    {
+        if (cancellationToken.IsCancellationRequested)
+            return ValueTask.FromCanceled<byte[]?>(cancellationToken);
+        using ObjC.AutoreleasePoolScope pool = ObjC.AutoreleasePool();
+        nint pngType = PasteboardType("image/png");
+        byte[]? png = ReadData(pngType);
+        ObjC.Release(pngType);
+        if (png is not null && ClipboardImage.IsPng(png))
+            return new ValueTask<byte[]?>(png);
+        foreach (string mime in ImageMimeTypes)
+        {
+            if (string.Equals(mime, "image/png", StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (cancellationToken.IsCancellationRequested)
+                return ValueTask.FromCanceled<byte[]?>(cancellationToken);
+            nint type = PasteboardType(mime);
+            byte[]? data = ReadData(type);
+            ObjC.Release(type);
+            if (data is null)
+                continue;
+            try
+            {
+                DecodedImage image = new ImageIODecoder().Decode(data, default, cancellationToken);
+                return new ValueTask<byte[]?>(ClipboardImage.EncodePng(image));
+            }
+            catch (ImageDecodeException)
+            {
+                // Not an image this system reads under that type; try the next one.
+            }
+        }
+
+        return new ValueTask<byte[]?>((byte[]?)null);
+    }
+
+    /// <inheritdoc />
     public ValueTask<string?> GetFormatAsync(string mimeType, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(mimeType);
         if (IsPlainText(mimeType))
             return GetTextAsync(cancellationToken);
+        if (IsImageMime(mimeType))
+            return ValueTask.FromResult<string?>(null);
         if (cancellationToken.IsCancellationRequested)
             return ValueTask.FromCanceled<string?>(cancellationToken);
         using ObjC.AutoreleasePoolScope pool = ObjC.AutoreleasePool();
@@ -119,7 +180,10 @@ internal sealed unsafe class MacClipboard : IClipboard, IDisposable
     {
         internal static readonly nint Types = ObjC.Sel("types"u8);
         internal static readonly nint ContainsObject = ObjC.Sel("containsObject:"u8);
+        internal static readonly nint Bytes = ObjC.Sel("bytes"u8);
     }
+
+    private static readonly nint DataWithBytesLength = ObjC.Sel("dataWithBytes:length:"u8);
 
     /// <inheritdoc />
     public ValueTask<bool> SetTextAsync(string text)
@@ -132,6 +196,42 @@ internal sealed unsafe class MacClipboard : IClipboard, IDisposable
         ObjC.Release(value);
         return new ValueTask<bool>(written);
     }
+
+    /// <inheritdoc />
+    public ValueTask<bool> SetImageAsync(ReadOnlyMemory<byte> png)
+    {
+        if (!ClipboardImage.IsPng(png.Span))
+            return new ValueTask<bool>(false);
+        using ObjC.AutoreleasePoolScope pool = ObjC.AutoreleasePool();
+        Msg.Int(_pasteboard, AppKit.Sel.ClearContents);
+        nint type = PasteboardType("image/png");
+        bool written;
+        fixed (byte* bytes = png.Span)
+        {
+            nint data = Msg.Id(ObjC.Class("NSData"u8), DataWithBytesLength, bytes, (nuint)png.Length);
+            written = data != 0 && Msg.Bool(_pasteboard, AppKit.Sel.SetDataForType, data, type) != 0;
+        }
+
+        ObjC.Release(type);
+        return new ValueTask<bool>(written);
+    }
+
+    private byte[]? ReadData(nint type)
+    {
+        nint data = Msg.Id(_pasteboard, AppKit.Sel.DataForType, type);
+        if (data == 0)
+            return null;
+        int length = (int)Msg.UInt(data, Foundation.Sel.Length);
+        if (length <= 0)
+            return [];
+        var bytes = new byte[length];
+        fixed (byte* destination = bytes)
+            Buffer.MemoryCopy((byte*)Msg.Id(data, ReadSel.Bytes), destination, length, length);
+        return bytes;
+    }
+
+    private static bool IsImageMime(string mimeType) =>
+        mimeType.StartsWith("image/", StringComparison.OrdinalIgnoreCase);
 
     /// <inheritdoc />
     public ValueTask<bool> SetContentAsync(ClipboardContent content)

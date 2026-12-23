@@ -29,6 +29,7 @@ public sealed unsafe partial class SignatureTests
         Check(f, "NSPasteboard", pasteboard, "types", "@@:");
         Check(f, "NSPasteboard", pasteboard, "pasteboardItems", "@@:");
         Check(f, "NSPasteboard", pasteboard, "dataForType:", "@@:@");
+        Check(f, "NSPasteboard", pasteboard, "setData:forType:", "B@:@@");
         Check(f, "NSPasteboard", pasteboard, "pasteboardWithUniqueName", "@@:", classMethod: true);
         Check(f, "NSPasteboard", pasteboard, "releaseGlobally", "v@:");
         Check(f, "NSPasteboard", pasteboard, "writeObjects:", "B@:@");

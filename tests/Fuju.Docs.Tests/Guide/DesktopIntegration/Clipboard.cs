@@ -67,3 +67,30 @@ public sealed partial class NotePad : Component
     }
 }
 // endsnippet: paste-formatted
+
+// snippet: clipboard-image
+public sealed partial class PicturePad : Component
+{
+    private static readonly KeyChord Paste = new('v', KeyModifiers.Primary);
+
+    [State] public partial byte[]? Png { get; set; }
+
+    protected override Node Build() =>
+        Text(() => Png is null ? "Paste an image" : $"{Png.Length} bytes").Padding(8).Focusable().TestId("picture-pad")
+            .OnKeyDown(e =>
+            {
+                if (e.Window.Clipboard is { } clipboard && e.Matches(Paste))
+                {
+                    _ = PasteAsync(clipboard);
+                    e.Handled = true;
+                }
+            });
+
+    private async Task PasteAsync(IClipboard clipboard)
+    {
+        Png = await clipboard.GetImageAsync(); // PNG bytes: ImageSource.FromBytes(Png) shows them.
+        if (Png is not null)
+            _ = clipboard.SetImageAsync(Png); // And copying them puts the image back.
+    }
+}
+// endsnippet: clipboard-image

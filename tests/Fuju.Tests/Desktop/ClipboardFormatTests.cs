@@ -19,6 +19,7 @@ public sealed class ClipboardFormatTests
     public void AClipboardThatReadsOnlyTextAnswersPlainTextAndNothingElse()
     {
         IClipboard clipboard = new TextOnly("hello");
+        Assert.AreEqual("hello", clipboard.GetTextAsync().Result);
         Assert.AreEqual("hello", clipboard.GetFormatAsync("text/plain").Result);
         Assert.AreEqual("hello", clipboard.GetFormatAsync("text/plain;charset=utf-8").Result);
         Assert.IsNull(clipboard.GetFormatAsync("text/html").Result);
@@ -26,6 +27,42 @@ public sealed class ClipboardFormatTests
         Assert.IsFalse(clipboard.HasFormatAsync("text/html").Result);
         Assert.IsFalse(((IClipboard)new TextOnly(null)).HasFormatAsync("text/plain").Result);
         Assert.ThrowsExactly<ArgumentException>(() => clipboard.GetFormatAsync(""));
+        Assert.IsFalse(clipboard.SupportsImages);
+        Assert.IsNull(clipboard.HasImage);
+        Assert.IsNull(clipboard.GetImageAsync().Result);
+        Assert.IsFalse(clipboard.SetImageAsync(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "data", "images", "quadrants.png"))).Result);
+    }
+
+    [TestMethod]
+    public void TheTestClipboardCopiesAndPastesPngImagesBesideItsText()
+    {
+        byte[] png = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "data", "images", "quadrants.png"));
+        var clipboard = new TestClipboard();
+        Assert.IsTrue(clipboard.SupportsImages);
+        Assert.IsFalse(clipboard.HasImage);
+        Assert.IsNull(clipboard.GetImageAsync().Result);
+        Assert.IsTrue(clipboard.SetImageAsync(png).Result);
+        Assert.IsTrue(clipboard.HasImage);
+        Assert.IsNull(clipboard.Text);
+        CollectionAssert.AreEqual(png, clipboard.GetImageAsync().Result);
+
+        clipboard.Text = "plain";
+        Assert.IsFalse(clipboard.HasImage);
+        Assert.IsNull(clipboard.GetImageAsync().Result);
+        clipboard.Image = png;
+        Assert.IsTrue(clipboard.HasImage);
+        Assert.IsNull(clipboard.Text);
+        CollectionAssert.AreEqual(png, clipboard.GetImageAsync().Result);
+
+        var content = new ClipboardContent("rich");
+        content.Set("text/html", "<b>rich</b>");
+        _ = clipboard.SetContentAsync(content);
+        Assert.IsFalse(clipboard.HasImage);
+        Assert.IsNull(clipboard.GetImageAsync().Result);
+
+        _ = clipboard.SetImageAsync(png);
+        Assert.IsFalse(clipboard.HasText);
+        Assert.IsNull(clipboard.GetFormatAsync("text/html").Result);
     }
 
     [TestMethod]

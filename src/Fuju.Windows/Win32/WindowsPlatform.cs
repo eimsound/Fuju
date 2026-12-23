@@ -163,8 +163,8 @@ public sealed unsafe partial class WindowsPlatform : IPlatform, IPlatformScrollB
 
     /// <inheritdoc />
     /// <remarks>
-    /// Plain text on the Win32 clipboard (<c>CF_UNICODETEXT</c>), owned by the platform's message window. Both
-    /// operations complete before they return; opening the clipboard is retried for a short while when another
+    /// Text, HTML and other formats, and images on the Win32 clipboard, owned by the platform's message window. Every
+    /// operation completes before it returns; opening the clipboard is retried for a short while when another
     /// process holds it (see <see cref="Win32Clipboard"/>).
     /// </remarks>
     public IClipboard? Clipboard

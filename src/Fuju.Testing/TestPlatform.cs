@@ -299,12 +299,13 @@ public sealed partial class TestPlatform : IPlatform, IPlatformUriLauncher, IPla
     }
 }
 
-/// <summary>A clipboard that holds a string, and the other formats of the content last put on it, in memory.</summary>
+/// <summary>A clipboard that holds a string, a PNG image, and the other formats of the content last put on it, in memory.</summary>
 public sealed class TestClipboard : IClipboard
 {
     private string? _text;
+    private byte[]? _image;
 
-    /// <summary>The text on the clipboard, or <see langword="null"/>. Setting it drops the other formats.</summary>
+    /// <summary>The text on the clipboard, or <see langword="null"/>. Setting it drops the other formats and any image.</summary>
     public string? Text
     {
         get => _text;
@@ -312,10 +313,26 @@ public sealed class TestClipboard : IClipboard
         {
             _text = value;
             Content = null;
+            _image = null;
         }
     }
 
-    /// <summary>The content last put on the clipboard with <see cref="SetContentAsync"/>, or <see langword="null"/> after text alone was.</summary>
+    /// <summary>
+    /// The PNG image on the clipboard, or <see langword="null"/>. Setting it drops the text and the other formats;
+    /// as another application's copy puts it on the clipboard in a test.
+    /// </summary>
+    public byte[]? Image
+    {
+        get => _image;
+        set
+        {
+            _image = value;
+            _text = null;
+            Content = null;
+        }
+    }
+
+    /// <summary>The content last put on the clipboard with <see cref="SetContentAsync"/>, or <see langword="null"/> after text or an image alone was.</summary>
     public ClipboardContent? Content { get; private set; }
 
     /// <summary>The clipboard's data in a format other than plain text, or <see langword="null"/> if it has none in it.</summary>
@@ -326,10 +343,33 @@ public sealed class TestClipboard : IClipboard
     public bool SupportsCustomFormats => true;
 
     /// <inheritdoc/>
+    public bool SupportsImages => true;
+
+    /// <inheritdoc/>
     public bool? HasText => !string.IsNullOrEmpty(Text);
 
     /// <inheritdoc/>
+    public bool? HasImage => Image is { Length: > 0 };
+
+    /// <inheritdoc/>
     public ValueTask<string?> GetTextAsync(CancellationToken cancellationToken = default) => new(Text);
+
+    /// <inheritdoc/>
+    public ValueTask<byte[]?> GetImageAsync(CancellationToken cancellationToken = default)
+    {
+        if (cancellationToken.IsCancellationRequested)
+            return ValueTask.FromCanceled<byte[]?>(cancellationToken);
+        return new(Image is { } image ? image.ToArray() : null);
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<bool> SetImageAsync(ReadOnlyMemory<byte> png)
+    {
+        _image = png.ToArray();
+        _text = null;
+        Content = null;
+        return new ValueTask<bool>(true);
+    }
 
     /// <summary>
     /// The clipboard's data in a format: the text for <c>text/plain</c>, else the format of the content last put on it
@@ -346,6 +386,9 @@ public sealed class TestClipboard : IClipboard
     public ValueTask<bool> HasFormatAsync(string mimeType, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(mimeType);
+        if (string.Equals(mimeType, "image/png", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(mimeType, "image/x-png", StringComparison.OrdinalIgnoreCase))
+            return new(Image is { Length: > 0 });
         return new((IsPlainText(mimeType) ? Text : GetFormat(mimeType)) is not null);
     }
 
@@ -364,6 +407,7 @@ public sealed class TestClipboard : IClipboard
     {
         ArgumentNullException.ThrowIfNull(content);
         _text = content.Text;
+        _image = null;
         Content = content;
         return new ValueTask<bool>(true);
     }

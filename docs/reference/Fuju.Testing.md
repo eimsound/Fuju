@@ -20,7 +20,7 @@ Generated from Fuju.Testing by `tools/docs/ApiReference.cs`; do not edit. [All n
 | [`SoftwareRenderer`](#softwarerenderer) | A renderer that draws on the CPU: the reference port of the Metal renderer's shaders (`shaders/metal/Fuju.metal`) and pass structure, for tests that must run anywhere, without a GPU. |
 | [`SoftwareSurface`](#softwaresurface) | Pixels in native memory that a test window imports as an external texture (`ExternalTextureKind.SoftwarePixels`), as a camera or a decoder shares a GPU surface with a window: written in place, and read where they are when the window is captured. What a component that draws external textures tests its pixels and its steady frames with. |
 | [`TestAccessibility`](#testaccessibility) | The test platform's accessibility: what a platform adapter would be, without a system behind it. It remembers the window's semantic tree and counts the changes the core reports, so that tests can see that changes are sent. |
-| [`TestClipboard`](#testclipboard) | A clipboard that holds a string, and the other formats of the content last put on it, in memory. |
+| [`TestClipboard`](#testclipboard) | A clipboard that holds a string, a PNG image, and the other formats of the content last put on it, in memory. |
 | [`TestDragData`](#testdragdata) | Drag data for `TestWindow.DragEnter`: formats and values a test sets, as another application offers them, or a drag this process started (`TestDragData.LocalSource`), which the core reads directly. |
 | [`TestFile`](#testfile) | A file held in memory, for tests: what a picker or a drop gives without touching the disk. Its content is what was last written to it. |
 | [`TestFilePicker`](#testfilepicker) | A file picker of a `Testing.TestWindow`: "up" until the test chooses for the user, or its token closes it. |
@@ -485,7 +485,7 @@ None that is public or protected.
 
 `sealed class TestClipboard : IClipboard`
 
-A clipboard that holds a string, and the other formats of the content last put on it, in memory.
+A clipboard that holds a string, a PNG image, and the other formats of the content last put on it, in memory.
 
 **Constructors**
 
@@ -493,16 +493,21 @@ A clipboard that holds a string, and the other formats of the content last put o
 
 **Properties**
 
-- `ClipboardContent? Content { get; }`: The content last put on the clipboard with `TestClipboard.SetContentAsync`, or `null` after text alone was.
+- `ClipboardContent? Content { get; }`: The content last put on the clipboard with `TestClipboard.SetContentAsync`, or `null` after text or an image alone was.
 - `bool SupportsCustomFormats { get; }`: (Inherited documentation.)
+- `bool SupportsImages { get; }`: (Inherited documentation.)
+- `bool? HasImage { get; }`: (Inherited documentation.)
 - `bool? HasText { get; }`: (Inherited documentation.)
-- `string? Text { get; set; }`: The text on the clipboard, or `null`. Setting it drops the other formats.
+- `byte[]? Image { get; set; }`: The PNG image on the clipboard, or `null`. Setting it drops the text and the other formats; as another application's copy puts it on the clipboard in a test.
+- `string? Text { get; set; }`: The text on the clipboard, or `null`. Setting it drops the other formats and any image.
 
 **Methods**
 
 - `ValueTask<bool> HasFormatAsync(string mimeType, CancellationToken cancellationToken = default)`: (Inherited documentation.)
 - `ValueTask<bool> SetContentAsync(ClipboardContent content)`: (Inherited documentation.)
+- `ValueTask<bool> SetImageAsync(ReadOnlyMemory<byte> png)`: (Inherited documentation.)
 - `ValueTask<bool> SetTextAsync(string text)`: (Inherited documentation.)
+- `ValueTask<byte[]?> GetImageAsync(CancellationToken cancellationToken = default)`: (Inherited documentation.)
 - `ValueTask<string?> GetFormatAsync(string mimeType, CancellationToken cancellationToken = default)`: The clipboard's data in a format: the text for `text/plain`, else the format of the content last put on it (`TestClipboard.SetContentAsync`, as another application's copy puts it in a test).
 - `ValueTask<string?> GetTextAsync(CancellationToken cancellationToken = default)`: (Inherited documentation.)
 - `string? GetFormat(string mimeType)`: The clipboard's data in a format other than plain text, or `null` if it has none in it.

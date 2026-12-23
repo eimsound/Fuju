@@ -518,7 +518,10 @@ internal static unsafe partial class User32
 
     // ---- Clipboard ----
 
+    internal const uint CF_BITMAP = 2;
+    internal const uint CF_DIB = 8;
     internal const uint CF_UNICODETEXT = 13;
+    internal const uint CF_DIBV5 = 17;
 
     [LibraryImport(Libraries.User32)]
     internal static partial int OpenClipboard(nint owner);

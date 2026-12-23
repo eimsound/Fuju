@@ -646,6 +646,52 @@ user input (Wayland and X11 need a recent input event; a browser needs a user ge
 `null` when the clipboard holds no text or access was refused; `SetTextAsync` returns whether the clipboard now holds
 the text. On Linux the clipboard works on Wayland and on X11.
 
+### Images
+
+`SetImageAsync(png)` copies a PNG image, and `GetImageAsync()` pastes one as PNG bytes, which `ImageSource.FromBytes`
+shows. `HasImage` says whether the clipboard offers an image where the system allows checking without reading, and
+`SupportsImages` says whether the platform copies images at all (it is false by default, so a platform that does not
+implement them answers `false` and `null`). The image methods replace the clipboard's contents as the text methods do.
+
+Other applications' images are converted to PNG when pasted: a Windows CF_DIBV5 or CF_DIB, a macOS or iOS pasteboard
+image type (`public.tiff` and the other image types), a Linux image type the platform decodes, an Android `content://`
+image clip, and a browser's `image/*` clipboard item (through a canvas when it is not PNG). Copying gives the system
+its own image formats beside PNG where it has them (CF_DIBV5, CF_DIB and the registered `PNG` format on Windows,
+`public.png` on macOS and iOS, `image/png` on Linux, an image clip on Android, an `image/png` clipboard item in a
+browser). In a browser images need the asynchronous Clipboard API — a secure context — and user input, as text does;
+over plain HTTP `SupportsImages` is false, `SetImageAsync` returns false and `GetImageAsync` returns null. Reading
+another application's image may show the system's paste notice, as reading another format does, so read when the
+user pastes.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/Clipboard.cs#clipboard-image -->
+```csharp
+public sealed partial class PicturePad : Component
+{
+    private static readonly KeyChord Paste = new('v', KeyModifiers.Primary);
+
+    [State] public partial byte[]? Png { get; set; }
+
+    protected override Node Build() =>
+        Text(() => Png is null ? "Paste an image" : $"{Png.Length} bytes").Padding(8).Focusable().TestId("picture-pad")
+            .OnKeyDown(e =>
+            {
+                if (e.Window.Clipboard is { } clipboard && e.Matches(Paste))
+                {
+                    _ = PasteAsync(clipboard);
+                    e.Handled = true;
+                }
+            });
+
+    private async Task PasteAsync(IClipboard clipboard)
+    {
+        Png = await clipboard.GetImageAsync(); // PNG bytes: ImageSource.FromBytes(Png) shows them.
+        if (Png is not null)
+            _ = clipboard.SetImageAsync(Png); // And copying them puts the image back.
+    }
+}
+```
+<!-- endsnippet -->
+
 ## Opening links
 
 `UriLauncher.Open` hands a URI to the program the system has for it: a web address to the user's default browser, a

@@ -148,6 +148,8 @@ internal static class AppKit
         internal static readonly nint ClearContents = ObjC.Sel("clearContents"u8);
         internal static readonly nint SetStringForType = ObjC.Sel("setString:forType:"u8);
         internal static readonly nint StringForType = ObjC.Sel("stringForType:"u8);
+        internal static readonly nint DataForType = ObjC.Sel("dataForType:"u8);
+        internal static readonly nint SetDataForType = ObjC.Sel("setData:forType:"u8);
     }
 
     // NSEventPhase

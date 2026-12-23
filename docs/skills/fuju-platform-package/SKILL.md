@@ -306,7 +306,10 @@ caret, selection, input method and clipboard
 Fields over an `InlineDocument` always use the drawn editor. Keep the window's text input and composition
 callbacks working even on a sink with native fields. A token takes one UTF-16 position in the input method's text.
 Set `IClipboard.SupportsCustomFormats` only when an application-defined MIME type can round-trip separately from
-plain text and HTML. Otherwise the drawn editor copies and pastes the token's alternative text.
+plain text and HTML. Otherwise the drawn editor copies and pastes the token's alternative text. Set
+`IClipboard.SupportsImages` and implement `SetImageAsync`/`GetImageAsync` (and `HasImage` where the system knows)
+only when the system's clipboard carries images: PNG bytes in and out, other formats converted where the platform
+has an image decoder.
 
 - Route every key on the control through `IWindowEvents.OnKey` first and prevent the control's own action when the
   core handled it.

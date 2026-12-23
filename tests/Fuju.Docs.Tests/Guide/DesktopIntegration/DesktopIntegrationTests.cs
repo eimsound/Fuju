@@ -144,6 +144,17 @@ public sealed class DesktopIntegrationTests
             Assert.AreEqual("plain", ui.FindByTestId<TextNode>("pad").Content);
         }
 
+        using (var ui = UITest.Mount(() => new PicturePad()))
+        {
+            ui.Focus(ui.FindByTestId("picture-pad"));
+            byte[] png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+            _ = ui.Platform.TestClipboard.SetImageAsync(png);
+            ui.PressShortcut('v');
+            ui.RunUntilIdle();
+            Assert.AreEqual("8 bytes", ui.FindByTestId<TextNode>("picture-pad").Content);
+            CollectionAssert.AreEqual(png, ui.Find<PicturePad>().Png);
+        }
+
         using (var ui = UITest.Mount(() => new Snippet("var x = 1;")))
         {
             ui.Click(ui.FindByText("Copy"));

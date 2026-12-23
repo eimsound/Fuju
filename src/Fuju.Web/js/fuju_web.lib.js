@@ -134,6 +134,39 @@ addToLibrary({
       return true;
     },
 
+    bytesToBase64(bytes) {
+      let binary = '';
+      const chunk = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunk)
+        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+      return btoa(binary);
+    },
+
+    base64ToBytes(text) {
+      const binary = atob(text);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      return bytes;
+    },
+
+    async blobToPng(blob, type) {
+      if (type === 'image/png') return new Uint8Array(await blob.arrayBuffer());
+      const bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('Canvas 2D context is unavailable.');
+        ctx.drawImage(bitmap, 0, 0);
+        const png = await new Promise((resolve, reject) => canvas.toBlob(
+          (result) => result ? resolve(result) : reject(new Error('Could not encode PNG.')), 'image/png'));
+        return new Uint8Array(await png.arrayBuffer());
+      } finally {
+        bitmap.close();
+      }
+    },
+
     sniffImageMime(bytes) {
       if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
       if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return 'image/png';
@@ -1817,6 +1850,46 @@ addToLibrary({
       return 0;
     }
     return FujuWeb.copyCommand(value, markup);
+  },
+
+  // Writes a PNG image, base64-encoded, as one image/png ClipboardItem. Returns as fuju_web_clipboard_write does.
+  fuju_web_clipboard_write_image__deps: ['$FujuWeb'],
+  fuju_web_clipboard_write_image: (request, data, length) => {
+    if (!(navigator.clipboard && navigator.clipboard.write && globalThis.ClipboardItem)) return -1;
+    const bytes = FujuWeb.base64ToBytes(FujuWeb.text(data, length));
+    const item = new ClipboardItem({ 'image/png': new Blob([bytes], { type: 'image/png' }) });
+    navigator.clipboard.write([item]).then(() => FujuWeb.clipboardResult(request, 2, ''), () => FujuWeb.clipboardResult(request, 0, ''));
+    return 0;
+  },
+
+  // Reads the first image of the clipboard as PNG, base64-encoded through the clipboard callback. Returns as
+  // fuju_web_clipboard_read does.
+  fuju_web_clipboard_read_image__deps: ['$FujuWeb'],
+  fuju_web_clipboard_read_image: (request) => {
+    if (!(navigator.clipboard && navigator.clipboard.read)) return -1;
+    navigator.clipboard.read().then(async (items) => {
+      let chosen = null;
+      for (const item of items) {
+        if (item.types.includes('image/png')) {
+          chosen = [item, 'image/png'];
+          break;
+        }
+      }
+      if (!chosen) {
+        for (const item of items) {
+          const type = item.types.find((t) => t.startsWith('image/'));
+          if (type) {
+            chosen = [item, type];
+            break;
+          }
+        }
+      }
+      if (!chosen) return '';
+      const blob = await chosen[0].getType(chosen[1]);
+      const png = await FujuWeb.blobToPng(blob, chosen[1]);
+      return FujuWeb.bytesToBase64(png);
+    }).then((data) => FujuWeb.clipboardResult(request, 1, data), () => FujuWeb.clipboardResult(request, 0, ''));
+    return 0;
   },
 
   // Returns 0 when the result will arrive through the clipboard callback, -1 when the clipboard cannot be

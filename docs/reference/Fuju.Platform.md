@@ -7,7 +7,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`AccessibilityTree`](#accessibilitytree) | A window's semantic tree as a platform sees it: what the core gives `IPlatformWindow.ConnectAccessibility`. The core implements it; the platform connects it to the system's accessibility interface and forwards what assistive technologies ask. |
 | [`AppleFrameworkAttribute`](#appleframeworkattribute) | Says that the component's native imports call into the Apple system framework `name` (`CoreMedia`, `AVFoundation`): a Native AOT executable for macOS or iOS binds them directly (`DirectPInvoke` of `/System/Library/Frameworks/<name>.framework/<name>`) and links the framework (`-framework <name>`). |
 | [`AppleUsageDescriptionAttribute`](#appleusagedescriptionattribute) | Says that the component uses something Apple's systems ask the user about, and that the application's Info.plist must therefore say why under `key` (`NSCameraUsageDescription`, `NSMicrophoneUsageDescription`, `NSLocationWhenInUseUsageDescription`): without it, macOS and iOS end the process when the component asks. The application gives the sentence, which the system shows in its question, with a `FujuUsageDescription` item; a macOS bundle or an iOS application that references the component and gives none stops its build with an error naming the key and the component. |
-| [`ClipboardContent`](#clipboardcontent) | What is put on the clipboard: plain text, which every clipboard takes, and other formats by MIME type. |
+| [`ClipboardContent`](#clipboardcontent) | What is put on the clipboard as text: plain text, which every clipboard takes, and other text formats by MIME type. Images are copied with `IClipboard.SetImageAsync`. |
 | [`CompositionClause`](#compositionclause) | One clause of an input method's composition, as the input method marks it: the parts it converts separately (the words of a Japanese phrase), one of which is the target the candidate window applies to. Text boxes underline each clause thinly and the target thickly, with a gap between clauses, as the system's own text views do. |
 | [`DataFormat`](#dataformat) | A kind of data that a drag can carry: text, a URL, files, or a format the application defines. |
 | [`DataFormatKind`](#dataformatkind) | Which kind of data a `Platform.DataFormat` names. |
@@ -151,7 +151,7 @@ Says that the component uses something Apple's systems ask the user about, and t
 
 `sealed class ClipboardContent`
 
-What is put on the clipboard: plain text, which every clipboard takes, and other formats by MIME type.
+What is put on the clipboard as text: plain text, which every clipboard takes, and other text formats by MIME type. Images are copied with `IClipboard.SetImageAsync`.
 
 **Constructors**
 
@@ -337,13 +337,17 @@ The system clipboard, as a platform provides it through `IPlatform.Clipboard`.
 **Properties**
 
 - `bool SupportsCustomFormats { get; }`: Whether `IClipboard.SetContentAsync` and `IClipboard.GetFormatAsync` can carry an application-defined MIME type independently of plain text and HTML. The default is false. A caller can then avoid a second clipboard read on systems that cannot return the format or would ask the user for it.
+- `bool SupportsImages { get; }`: Whether `IClipboard.SetImageAsync` and `IClipboard.GetImageAsync` copy and paste images. The default is false: on a platform that does not implement them, setting an image returns false and reading one returns `null`.
+- `bool? HasImage { get; }`: Whether the clipboard offers an image for pasting, or `null` if finding out would need a read, a permission prompt or a wait for another application. This checks available formats where possible on Windows, macOS, iOS, Android and Wayland; X11 answers `null` while another application owns the selection, and a browser answers `null` because it knows its clipboard's types only by reading them.
 - `bool? HasText { get; }`: Whether the clipboard offers text for pasting, or `null` if finding out would need a read, a permission prompt or a wait for another application. An edit menu hides Paste only on a definite negative. This checks available formats where possible. A text format can still yield an empty string.
 
 **Methods**
 
 - `ValueTask<bool> HasFormatAsync(string mimeType, CancellationToken cancellationToken = default)`: Whether the clipboard holds a format (`IClipboard.GetFormatAsync`), without reading it where the system allows: to enable a "Paste with formatting" command, or to choose what to read. The default answers for `text/plain` by reading the text.
 - `ValueTask<bool> SetContentAsync(ClipboardContent content)`: Replaces the clipboard's contents with plain text and the content's other formats (HTML, Markdown), each under the name the system's applications look for. The default writes only the plain text, through `IClipboard.SetTextAsync`, as does a content without other formats.
+- `ValueTask<bool> SetImageAsync(ReadOnlyMemory<byte> png)`: Replaces the clipboard's contents with a PNG image.
 - `ValueTask<bool> SetTextAsync(string text)`: Replaces the clipboard's contents with plain text.
+- `ValueTask<byte[]?> GetImageAsync(CancellationToken cancellationToken = default)`: Reads the clipboard's image as PNG-encoded bytes: a PNG that another application copied as it is, or another image format (a DIB on Windows, TIFF or JPEG on macOS, for example) converted to PNG. The result can be shown with `ImageSource.FromBytes`.
 - `ValueTask<string?> GetFormatAsync(string mimeType, CancellationToken cancellationToken = default)`: Reads the clipboard in a format by MIME type: `text/html` to paste another application's rich text with its formatting, `text/markdown`, or another format an application wrote under its MIME type. The default reads `text/plain` through `IClipboard.GetTextAsync` and nothing else, as on a platform that reads no other format.
 - `ValueTask<string?> GetTextAsync(CancellationToken cancellationToken = default)`: Reads the clipboard as plain text.
 
