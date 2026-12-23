@@ -1,0 +1,90 @@
+using Fuju.Imaging;
+using Fuju.Platform;
+using Fuju.Theming;
+using static Fuju.UI;
+using static Gallery.Examples;
+
+namespace Gallery.Pages;
+
+[GalleryPage("clipboard", "Clipboard", PageGroup.Desktop, Icon = nameof(FluentIcons.Clipboard20Regular),
+    Description = "Copy and paste through the system clipboard: text, HTML beside it, and PNG images. Copying an image writes PNG beside the formats the system's applications read; an image copied elsewhere is pasted as PNG bytes.",
+    Keywords = "clipboard copy paste cut image png screenshot")]
+public sealed partial class ClipboardPage : Component
+{
+    protected override Node Build() => Column(
+            Example<ClipboardImage>("clipboard-image", "Images", "Copy the picture, then paste it back, or paste an image copied from another application such as an image editor, a browser or a screenshot tool, or an image file copied in a file manager."),
+            Note("In a browser, copying and pasting images needs a secure context (HTTPS or localhost) and a click or key press; the system may ask permission to read the clipboard."))
+        .Gap(24)
+        .AlignItems(Align.Stretch);
+
+    [Example]
+    public sealed partial class ClipboardImage : Component
+    {
+        private static readonly byte[] Picture = LoadPicture();
+
+        [State] public partial ImageSource? Pasted { get; set; }
+        [State] public partial string Status { get; set; } = "Copy the picture, or paste one copied elsewhere.";
+
+        protected override Node Build() => Column(
+                Row(
+                    Column(
+                        Image(ImageSource.FromBytes(Picture)).Width(200).Height(120).CornerRadius(8).Background(FluentColors.SubtleFillColorSecondary),
+                        Text("A PNG embedded in the gallery").TextStyle(FluentTextStyles.Caption).Color(FluentColors.TextFillColorSecondary))
+                        .Gap(4),
+                    Column(
+                        Button("Copy image", async () =>
+                        {
+                            AppWindow window = AppWindow.Current;
+                            if (window.Clipboard is not { } clipboard)
+                            {
+                                Status = "This window has no clipboard";
+                                return;
+                            }
+
+                            bool copied = await clipboard.SetImageAsync(Picture);
+                            Status = copied ? $"Copied {Picture.Length} bytes of PNG" : "Could not copy the image";
+                        }).TestId("clipboard-image-copy"),
+                        Button("Paste image", async () =>
+                        {
+                            AppWindow window = AppWindow.Current;
+                            if (window.Clipboard is not { } clipboard)
+                            {
+                                Status = "This window has no clipboard";
+                                return;
+                            }
+
+                            if (await clipboard.GetImageAsync() is { } png)
+                            {
+                                Pasted = ImageSource.FromBytes(png);
+                                Status = $"Pasted {png.Length} bytes of PNG";
+                            }
+                            else
+                            {
+                                Pasted = null;
+                                Status = "No image or image file is on the clipboard";
+                            }
+                        }).TestId("clipboard-image-paste"),
+                        Text(() => Status).Wrap().Color(FluentColors.TextFillColorSecondary).TestId("clipboard-image-status"))
+                        .Gap(8)
+                        .AlignItems(Align.Start))
+                .Gap(16)
+                .AlignItems(Align.Start),
+                Show(() => Pasted is not null, () => Column(
+                        Text("Pasted image").TextStyle(FluentTextStyles.BodyStrong),
+                        Image(() => Pasted!).Width(200).Height(120).CornerRadius(8).TestId("clipboard-image-pasted"))
+                    .Gap(4)
+                    .AlignItems(Align.Start))
+                    .TestId("clipboard-image-pasted-area"))
+            .Gap(12)
+            .AlignItems(Align.Stretch);
+
+        private static byte[] LoadPicture()
+        {
+            using Stream stream = typeof(ClipboardImage).Assembly.GetManifestResourceStream("Gallery.Images.landscape.png")
+                ?? throw new InvalidOperationException("The gallery's landscape image is not embedded.");
+            using var memory = new MemoryStream();
+            stream.CopyTo(memory);
+            return memory.ToArray();
+        }
+    }
+}
