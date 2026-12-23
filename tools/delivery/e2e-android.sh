@@ -133,7 +133,7 @@ done
 [ -n "$debug_apk" ] || fail "no Debug Signed.apk found"
 zip_list "$debug_apk" | grep -qx 'lib/arm64-v8a/libfuju_native.so' || fail "Debug APK lacks lib/arm64-v8a/libfuju_native.so"
 manifest=""
-for candidate in AndroidE2E/obj/Debug/net11.0-android/AndroidManifest.xml AndroidE2E/obj/Debug/net11.0-android/android/AndroidManifest.xml; do
+for candidate in AndroidE2E/obj/Debug/net11.0-android/android-arm64/AndroidManifest.xml AndroidE2E/obj/Debug/net11.0-android/android-arm64/android/AndroidManifest.xml AndroidE2E/obj/Debug/net11.0-android/AndroidManifest.xml AndroidE2E/obj/Debug/net11.0-android/android/AndroidManifest.xml; do
     if [ -f "$candidate" ]; then manifest=$candidate; break; fi
 done
 [ -n "$manifest" ] || fail "no merged AndroidManifest.xml"

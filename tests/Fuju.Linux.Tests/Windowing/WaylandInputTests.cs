@@ -302,8 +302,9 @@ public sealed class WaylandInputTests
 
         string imageFile = Path.Combine(s.Sway.RuntimeDirectory, "copy me.png");
         File.WriteAllBytes(imageFile, png);
-        s.Sway.Run("sh", "-c \"wl-copy --no-newline --type image/png < '" + imageFile + "'\"");
+        s.Sway.Run("sh", "-c \"wl-copy --type image/png < '" + imageFile + "'\"");
         s.Pump(() => !((WaylandClipboard)clipboard).OwnsSelection, "the selection moved to wl-copy");
+        s.Pump(() => clipboard.HasImage == true, "the image offer arrived");
         Assert.AreEqual(true, clipboard.HasImage);
         ValueTask<byte[]?> get = clipboard.GetImageAsync();
         s.Pump(() => get.IsCompleted, "GetImageAsync completes");
@@ -311,8 +312,9 @@ public sealed class WaylandInputTests
 
         string uriFile = Path.Combine(s.Sway.RuntimeDirectory, "uris.txt");
         File.WriteAllText(uriFile, new Uri(imageFile).AbsoluteUri + "\r\n");
-        s.Sway.Run("sh", "-c \"wl-copy --no-newline --type text/uri-list < '" + uriFile + "'\"");
+        s.Sway.Run("sh", "-c \"wl-copy --type text/uri-list < '" + uriFile + "'\"");
         s.Pump(() => !((WaylandClipboard)clipboard).OwnsSelection, "the selection moved to wl-copy for the file list");
+        s.Pump(() => clipboard.HasFormatAsync("text/uri-list").Result, "the file list offer arrived");
         Assert.IsNull(clipboard.HasImage, "a file list's kinds are known only by reading");
         ValueTask<byte[]?> fromFile = clipboard.GetImageAsync();
         s.Pump(() => fromFile.IsCompleted, "GetImageAsync from the file list completes");

@@ -291,6 +291,7 @@ PY
     run dotnet new fuju-web -n Probe
     cat > "$work/Probe/Probe/Counter.cs" <<'CS'
 using Fuju;
+using Fuju.Imaging;
 using Fuju.Input;
 using Fuju.Platform;
 using static Fuju.UI;
@@ -340,8 +341,16 @@ public sealed partial class Counter : Component
             Button("Paste image", async () =>
             {
                 AppWindow window = AppWindow.Current;
-                ClipboardStatus = window.Clipboard is { } clipboard && await clipboard.GetImageAsync() is { } png
-                    ? "pasted " + png.Length : "no image";
+                byte[]? png = window.Clipboard is { } clipboard ? await clipboard.GetImageAsync() : null;
+                if (png is not null && PngDecoder.IsPng(png))
+                {
+                    DecodedImage image = new PngDecoder().Decode(png, default, CancellationToken.None);
+                    ClipboardStatus = $"pasted {image.Width}x{image.Height}";
+                }
+                else
+                {
+                    ClipboardStatus = "no image";
+                }
             }).TestId("clipboard-paste"),
             Text(() => ClipboardStatus).TestId("clipboard")
         ).Gap(8).Width(300), Column(
@@ -507,6 +516,15 @@ with socketserver.TCPServer(("127.0.0.1", 0), handler) as httpd:
             page.keyboard.press("Enter")
             wait(lambda: "Saved" in page.evaluate(regions), "the announcement")
 
+            # Clipboard images: a PNG copied in the page round-trips through the browser's asynchronous Clipboard API.
+            mirror_text = lambda test_id: page.evaluate("() => { const e = document.querySelector('.fuju-a11y [data-testid=" + test_id + "]'); return e ? e.textContent : null; }")
+            tab_to("clipboard-copy")
+            page.keyboard.press("Enter")
+            wait(lambda: mirror_text("clipboard") == "copied", "the image copied to the clipboard")
+            tab_to("clipboard-paste")
+            page.keyboard.press("Enter")
+            wait(lambda: mirror_text("clipboard") == "pasted 1x1", "the copied image pasted back")
+
             # A list box that takes several options says so.
             baskets = [n for n in ax_nodes() if text(n, "role") == "listbox" and text(n, "name") == "Baskets"]
             assert len(baskets) == 1 and prop(baskets[0], "multiselectable") in ("true", True), f"baskets: {baskets}"
@@ -533,15 +551,6 @@ with socketserver.TCPServer(("127.0.0.1", 0), handler) as httpd:
             wait(lambda: page.evaluate(controls), "the open date picker to name its popup, outside it, with aria-controls")
             page.keyboard.press("Escape")
             wait(lambda: page.evaluate("() => !document.querySelector('.fuju-a11y [data-testid=date]').hasAttribute('aria-controls')"), "aria-controls to go with the popup")
-
-            # Clipboard images: a PNG copied in the page round-trips through the browser's asynchronous Clipboard API.
-            mirror_text = lambda test_id: page.evaluate("() => { const e = document.querySelector('.fuju-a11y [data-testid=" + test_id + "]'); return e ? e.textContent : null; }")
-            tab_to("clipboard-copy")
-            page.keyboard.press("Enter")
-            wait(lambda: mirror_text("clipboard") == "copied", "the image copied to the clipboard")
-            tab_to("clipboard-paste")
-            page.keyboard.press("Enter")
-            wait(lambda: mirror_text("clipboard") == "pasted 70", "the copied image pasted back")
 
             # File objects go through the same browser reader as picked files, after the drag has ended.
             drag = """(allowed) => {
