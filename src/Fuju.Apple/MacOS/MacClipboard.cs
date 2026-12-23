@@ -85,12 +85,24 @@ internal sealed unsafe class MacClipboard : IClipboard, IDisposable
                     return true;
             }
 
-            return false;
+            return HasType(FileUrlType) ? null : false;
         }
+    }
+
+    private bool HasType(string type)
+    {
+        using ObjC.AutoreleasePoolScope pool = ObjC.AutoreleasePool();
+        nint name = Foundation.NewString(type);
+        nint types = Msg.Id(_pasteboard, ReadSel.Types);
+        bool available = types != 0 && Msg.Bool(types, ReadSel.ContainsObject, name) != 0;
+        ObjC.Release(name);
+        return available;
     }
 
     private static readonly string[] ImageMimeTypes =
         ["image/png", "image/tiff", "image/jpeg", "image/heic", "image/heif", "image/webp", "image/gif", "image/bmp", "image/avif"];
+
+    private const string FileUrlType = "public.file-url";
 
     /// <inheritdoc />
     public ValueTask<string?> GetTextAsync(CancellationToken cancellationToken = default)
@@ -111,7 +123,7 @@ internal sealed unsafe class MacClipboard : IClipboard, IDisposable
         nint pngType = PasteboardType("image/png");
         byte[]? png = ReadData(pngType);
         ObjC.Release(pngType);
-        if (png is not null && ClipboardImage.IsPng(png))
+        if (png is not null)
             return new ValueTask<byte[]?>(png);
         foreach (string mime in ImageMimeTypes)
         {
@@ -135,7 +147,47 @@ internal sealed unsafe class MacClipboard : IClipboard, IDisposable
             }
         }
 
+        // A file copied in Finder: public.file-url holds its URL.
+        nint fileType = Foundation.NewString(FileUrlType);
+        byte[]? url = ReadData(fileType);
+        ObjC.Release(fileType);
+        if (url is not null)
+        {
+            string text = System.Text.Encoding.UTF8.GetString(url).Trim();
+            if (Uri.TryCreate(text, UriKind.Absolute, out Uri? uri) && uri.IsFile && ImageFileToPng(uri.LocalPath, cancellationToken) is { } fileImage)
+                return new ValueTask<byte[]?>(fileImage);
+        }
+
         return new ValueTask<byte[]?>((byte[]?)null);
+    }
+
+    private static byte[]? ImageFileToPng(string path, CancellationToken cancellationToken)
+    {
+        if (ClipboardImage.MimeTypeOfFile(path) is not { } mime || !File.Exists(path))
+            return null;
+        try
+        {
+            byte[] data = File.ReadAllBytes(path);
+            if (mime == "image/png")
+                return data;
+            return ClipboardImage.EncodePng(new ImageIODecoder().Decode(data, default, cancellationToken));
+        }
+        catch (ImageDecodeException)
+        {
+            return null;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return null;
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
     }
 
     /// <inheritdoc />

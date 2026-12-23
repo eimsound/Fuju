@@ -48,11 +48,7 @@ internal sealed class iOSClipboard : IClipboard
         using (NSData? png = UIPasteboard.General.DataForPasteboardType(PngType))
         {
             if (png is not null)
-            {
-                byte[] bytes = png.ToArray();
-                if (ClipboardImage.IsPng(bytes))
-                    return ValueTask.FromResult<byte[]?>(bytes);
-            }
+                return ValueTask.FromResult<byte[]?>(png.ToArray());
         }
 
         foreach (string type in ImageTypes)

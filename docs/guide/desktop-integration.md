@@ -655,7 +655,9 @@ implement them answers `false` and `null`). The image methods replace the clipbo
 
 Other applications' images are converted to PNG when pasted: a Windows CF_DIBV5 or CF_DIB, a macOS or iOS pasteboard
 image type (`public.tiff` and the other image types), a Linux image type the platform decodes, an Android `content://`
-image clip, and a browser's `image/*` clipboard item (through a canvas when it is not PNG). Copying gives the system
+image clip, and a browser's `image/*` clipboard item (through a canvas when it is not PNG). An image file copied in a
+file manager is pasted as that image too: from the file list on Windows (CF_HDROP), macOS (`public.file-url`) and
+Linux (`text/uri-list` or a file path), through the content URI on Android. Copying gives the system
 its own image formats beside PNG where it has them (CF_DIBV5, CF_DIB and the registered `PNG` format on Windows,
 `public.png` on macOS and iOS, `image/png` on Linux, an image clip on Android, an `image/png` clipboard item in a
 browser). In a browser images need the asynchronous Clipboard API — a secure context — and user input, as text does;

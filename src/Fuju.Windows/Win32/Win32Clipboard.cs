@@ -5,6 +5,7 @@ using System.Numerics;
 using System.Text;
 using Fuju.Imaging;
 using Fuju.Platform;
+using Fuju.Windows.Imaging;
 using Fuju.Windows.Interop;
 
 namespace Fuju.Windows.Win32;
@@ -85,7 +86,9 @@ internal sealed unsafe class Win32Clipboard : IClipboard
                 User32.IsClipboardFormatAvailable(User32.CF_BITMAP) != 0)
                 return true;
             uint png = RegisterFormat(PngFormatName);
-            return png != 0 && User32.IsClipboardFormatAvailable(png) != 0;
+            if (png != 0 && User32.IsClipboardFormatAvailable(png) != 0)
+                return true;
+            return User32.IsClipboardFormatAvailable((uint)Ole.CF_HDROP) != 0 ? null : false;
         }
     }
 
@@ -138,7 +141,7 @@ internal sealed unsafe class Win32Clipboard : IClipboard
         if (png != 0 && User32.IsClipboardFormatAvailable(png) != 0)
         {
             byte[]? data = ReadBytes(png, cancellationToken);
-            if (data is not null && ClipboardImage.IsPng(data))
+            if (data is not null)
                 return new ValueTask<byte[]?>(data);
             if (cancellationToken.IsCancellationRequested)
                 return ValueTask.FromCanceled<byte[]?>(cancellationToken);
@@ -161,7 +164,86 @@ internal sealed unsafe class Win32Clipboard : IClipboard
                 return new ValueTask<byte[]?>(converted);
         }
 
+        if (User32.IsClipboardFormatAvailable((uint)Ole.CF_HDROP) != 0)
+        {
+            byte[]? drop = ReadBytes((uint)Ole.CF_HDROP, cancellationToken);
+            if (drop is not null && DroppedFileToPng(drop, cancellationToken) is { } fileImage)
+                return new ValueTask<byte[]?>(fileImage);
+            if (cancellationToken.IsCancellationRequested)
+                return ValueTask.FromCanceled<byte[]?>(cancellationToken);
+        }
+
         return new ValueTask<byte[]?>((byte[]?)null);
+    }
+
+    /// <summary>
+    /// The first image file in a <c>CF_HDROP</c> block (a file copied in Explorer) as PNG; null when it holds none
+    /// that can be read.
+    /// </summary>
+    internal static byte[]? DroppedFileToPng(ReadOnlySpan<byte> drop, CancellationToken cancellationToken)
+    {
+        if (drop.Length < 20)
+            return null;
+        int offset = BinaryPrimitives.ReadInt32LittleEndian(drop);
+        if (offset < 20 || offset >= drop.Length)
+            return null;
+        bool wide = BinaryPrimitives.ReadInt32LittleEndian(drop[16..]) != 0;
+        ReadOnlySpan<byte> data = drop[offset..];
+        string? path;
+        if (wide)
+        {
+            int end = -1;
+            for (int i = 0; i + 1 < data.Length; i += 2)
+            {
+                if (data[i] == 0 && data[i + 1] == 0)
+                {
+                    end = i;
+                    break;
+                }
+            }
+
+            if (end <= 0)
+                return null;
+            path = Encoding.Unicode.GetString(data[..end]);
+        }
+        else
+        {
+            int end = data.IndexOf((byte)0);
+            if (end <= 0)
+                return null;
+            path = Encoding.Latin1.GetString(data[..end]);
+        }
+
+        return ImageFileToPng(path, cancellationToken);
+    }
+
+    private static byte[]? ImageFileToPng(string path, CancellationToken cancellationToken)
+    {
+        if (ClipboardImage.MimeTypeOfFile(path) is not { } mime || !File.Exists(path))
+            return null;
+        try
+        {
+            byte[] data = File.ReadAllBytes(path);
+            if (mime == "image/png")
+                return data;
+            return ClipboardImage.EncodePng(new WicDecoder().Decode(data, default, cancellationToken));
+        }
+        catch (ImageDecodeException)
+        {
+            return null;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return null;
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
     }
 
     /// <inheritdoc />

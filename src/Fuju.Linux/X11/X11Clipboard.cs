@@ -66,7 +66,8 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
         public readonly ReadKind Kind = kind;
         public uint Target = target;
         public bool Listed; // A format or image read: TARGETS listed the target, which is being read.
-        public uint[]? ImageAtoms; // An image read: the atoms of ClipboardFormats.ImageTypes, in its order.
+        public uint[]? ImageAtoms; // An image read: the atoms searched, in preference order.
+        public string[]? ImageTypes; // Their MIME types.
         public string? ImageMime;
         public readonly TaskCompletionSource<string?> Text = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public readonly TaskCompletionSource<byte[]?> Bytes = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -149,14 +150,15 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
             return ValueTask.FromCanceled<byte[]?>(cancellationToken);
         if (_display.SelectionOwner(_display.Atoms.Clipboard) == 0)
             return ValueTask.FromResult<byte[]?>(null);
-        uint[] atoms = InternAll([.. ClipboardFormats.ImageTypes]);
-        return new ValueTask<byte[]?>(Wait(EnqueueImage(atoms).Bytes.Task, cancellationToken));
+        string[] types = [.. ClipboardFormats.ImageTypes, .. ClipboardFormats.FileListTypes];
+        uint[] atoms = InternAll([.. types]);
+        return new ValueTask<byte[]?>(Wait(EnqueueImage(atoms, types).Bytes.Task, cancellationToken));
     }
 
     /// <summary>Adds an image read: it asks for TARGETS, chooses the first offered image atom, then reads it.</summary>
-    private Read EnqueueImage(uint[] atoms)
+    private Read EnqueueImage(uint[] atoms, string[] types)
     {
-        var read = new Read(ReadKind.Image, 0) { ImageAtoms = atoms };
+        var read = new Read(ReadKind.Image, 0) { ImageAtoms = atoms, ImageTypes = types };
         _reads.Add(read);
         if (_reads.Count == 1)
             Start();
@@ -363,14 +365,14 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
                     return;
                 }
             }
-            else if (read.ImageAtoms is { } atoms)
+            else if (read.ImageAtoms is { } atoms && read.ImageTypes is { } types)
             {
                 for (int i = 0; i < atoms.Length; i++)
                 {
                     if (atoms[i] != 0 && offered.Contains(atoms[i]))
                     {
                         read.Target = atoms[i];
-                        read.ImageMime = ClipboardFormats.ImageTypes[i];
+                        read.ImageMime = types[i];
                         read.Listed = true;
                         Start();
                         return;
@@ -393,7 +395,7 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
                 break;
             case ReadKind.Image:
                 read.Bytes.TrySetResult(data is null || !read.Listed || read.ImageMime is null
-                    ? null : ClipboardFormats.ImageToPng(data, read.ImageMime, CancellationToken.None));
+                    ? null : ClipboardFormats.ContentToPng(data, read.ImageMime, CancellationToken.None));
                 break;
             default:
                 read.Bytes.TrySetResult(data);

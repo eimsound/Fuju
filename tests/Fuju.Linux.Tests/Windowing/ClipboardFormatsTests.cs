@@ -32,6 +32,47 @@ public sealed class ClipboardFormatsTests
         Assert.IsFalse(ClipboardFormats.IsPng("image/jpeg"));
         CollectionAssert.AreEqual(png, ClipboardFormats.ImageToPng(png, "image/png", CancellationToken.None));
         CollectionAssert.AreEqual(png, ClipboardFormats.ImageToPng(png, "image/x-png", CancellationToken.None));
-        Assert.IsNull(ClipboardFormats.ImageToPng([1, 2, 3], "image/png", CancellationToken.None));
+        CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, ClipboardFormats.ImageToPng([1, 2, 3], "image/png", CancellationToken.None), "PNG data is read as offered");
+        Assert.IsNull(ClipboardFormats.ImageToPng([1, 2, 3], "image/jpeg", CancellationToken.None), "other image types are decoded");
+    }
+
+    [TestMethod]
+    public void ImageDataIsReadByTheOfferedMimeType()
+    {
+        byte[] jpeg = Convert.FromBase64String(
+            "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/wAALCAAQABABAREA/8QAFAABAAAAAAAAAAAAAAAAAAAAAP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AAP/Z");
+        CollectionAssert.AreEqual(jpeg, ClipboardFormats.ImageToPng(jpeg, "image/png", CancellationToken.None), "PNG data is returned as it is");
+        byte[]? png = ClipboardFormats.ImageToPng(jpeg, "image/jpeg", CancellationToken.None);
+        Assert.IsNotNull(png, "JPEG data offered as image/jpeg is decoded");
+        Assert.IsTrue(Fuju.Imaging.PngDecoder.IsPng(png));
+        Fuju.Imaging.DecodedImage image = new Fuju.Imaging.PngDecoder().Decode(png, default, CancellationToken.None);
+        Assert.AreEqual(16, image.Width);
+        Assert.AreEqual(16, image.Height);
+    }
+
+    [TestMethod]
+    public void AnImageFileCopiedInAFileManagerIsPastedAsItsImage()
+    {
+        byte[] png = Convert.FromBase64String(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==");
+        string directory = Path.Combine(Path.GetTempPath(), "fuju-clipboard-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        string file = Path.Combine(directory, "屏幕 截图.png");
+        try
+        {
+            File.WriteAllBytes(file, png);
+            string uri = new Uri(file).AbsoluteUri;
+            Assert.AreEqual(true, ClipboardFormats.IsFileList("text/uri-list"));
+            CollectionAssert.AreEqual(png, ClipboardFormats.FileListToPng(uri + "\r\n", CancellationToken.None), "text/uri-list");
+            CollectionAssert.AreEqual(png, ClipboardFormats.FileListToPng("copy\n" + uri + "\n", CancellationToken.None), "x-special/gnome-copied-files");
+            CollectionAssert.AreEqual(png, ClipboardFormats.FileListToPng(file, CancellationToken.None), "text/plain path");
+            CollectionAssert.AreEqual(png, ClipboardFormats.ContentToPng(System.Text.Encoding.UTF8.GetBytes(uri + "\r\n"), "text/uri-list", CancellationToken.None));
+            Assert.IsNull(ClipboardFormats.FileListToPng(Path.Combine(directory, "missing.png"), CancellationToken.None));
+            Assert.IsNull(ClipboardFormats.FileListToPng("not a file", CancellationToken.None));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
     }
 }

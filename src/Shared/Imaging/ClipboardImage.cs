@@ -12,6 +12,19 @@ internal static class ClipboardImage
 {
     private static readonly uint[] s_crcTable = BuildCrcTable();
 
+    /// <summary>The image MIME type a path's extension names (PNG, JPEG, WebP or GIF), or null for another file.</summary>
+    public static string? MimeTypeOfFile(string path) => Path.GetExtension(path).ToLowerInvariant() switch
+    {
+        ".png" => "image/png",
+        ".jpg" or ".jpeg" => "image/jpeg",
+        ".webp" => "image/webp",
+        ".gif" => "image/gif",
+        _ => null,
+    };
+
+    /// <summary>Whether a path names an image file the platform decoders read (PNG, JPEG, WebP or GIF).</summary>
+    public static bool IsImageFile(string path) => MimeTypeOfFile(path) is not null;
+
     /// <summary>Whether the bytes are a complete PNG whose chunks and header a decoder accepts.</summary>
     public static bool IsPng(ReadOnlySpan<byte> data)
     {
