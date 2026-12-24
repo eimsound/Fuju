@@ -2298,7 +2298,7 @@ addToLibrary({
   fuju_web_file_release: (id) => {
     const value = FujuWeb.files.get(id);
     FujuWeb.files.delete(id);
-    if (value && value.stream) value.chain.then(() => value.stream.close()).catch(() => value.stream.abort().catch(() => {}));
+    if (value && value.stream && value.chain) value.chain.then(() => value.stream.close()).catch(() => value.stream.abort().catch(() => {}));
   },
 
   // Reads a file (a handle, after asking for read access if needed, or a File) into memory; answers with the bytes'
