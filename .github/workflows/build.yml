@@ -220,11 +220,10 @@ jobs:
           mode: build
           save: ${{ github.event_name == 'push' }}
 
-  # Temporarily disabled while the xcode-27 hosted runners are unavailable.
   native-macos:
     name: Native library, macOS arm64
     needs: plan
-    if: ${{ false }}
+    if: needs.plan.outputs.missing-aarch64-apple-darwin == 'true'
     runs-on: xcode-27
     timeout-minutes: 20
     steps:
@@ -238,11 +237,10 @@ jobs:
           save: ${{ github.event_name == 'push' }}
 
   # The device's library is linked, not run (there is no device).
-  # Temporarily disabled while the xcode-27 hosted runners are unavailable.
   native-ios:
     name: Native library, iOS
     needs: plan
-    if: ${{ false }}
+    if: needs.plan.outputs.missing-aarch64-apple-ios == 'true'
     runs-on: xcode-27
     timeout-minutes: 20
     steps:
@@ -258,11 +256,10 @@ jobs:
           save: ${{ github.event_name == 'push' }}
 
   # Linked, not run, like the device's: the iOS Simulator workflow (ios-simulator.yml) runs it in a simulator.
-  # Temporarily disabled while the xcode-27 hosted runners are unavailable.
   native-ios-sim:
     name: Native library, iOS Simulator
     needs: plan
-    if: ${{ false }}
+    if: needs.plan.outputs.missing-aarch64-apple-ios-sim == 'true'
     runs-on: xcode-27
     timeout-minutes: 20
     steps:
@@ -715,11 +712,10 @@ jobs:
   # beside the solution's build, in a checkout of its own (../aot, a worktree of the job's) with its own build output.
   # A part started in the background writes its output to $RUNNER_TEMP/<part>.log and its exit code to <part>.exit,
   # and the step named after it waits for it and prints that output.
-  # Temporarily disabled while the xcode-27 hosted runners are unavailable.
   macos:
     name: macOS arm64
     needs: [plan, native-macos]
-    if: ${{ false }}
+    if: ${{ !failure() && !cancelled() }}
     runs-on: xcode-27
     timeout-minutes: 20
     steps:
@@ -838,11 +834,10 @@ jobs:
           save: true
           save-packages: true
 
-  # Temporarily disabled while the xcode-27 hosted runners are unavailable.
   macos-delivery:
     name: macOS arm64, delivery check
     needs: [plan, native-macos]
-    if: ${{ false }}
+    if: ${{ !failure() && !cancelled() }}
     runs-on: xcode-27
     timeout-minutes: 20
     steps:
@@ -911,11 +906,10 @@ jobs:
   # built for the Simulator as a Debug and a Native AOT app and linked for a device: one app per job, each packing what
   # it uses, so that the three builds run at once. Nothing here boots a simulator: the iOS Simulator workflow
   # (ios-simulator.yml) launches the Native AOT app in one, after this run.
-  # Temporarily disabled while the xcode-27 hosted runners are unavailable.
   ios:
     name: iOS arm64, ${{ matrix.app }} app
     needs: [plan, native-ios, native-ios-sim]
-    if: ${{ false }}
+    if: ${{ !failure() && !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
