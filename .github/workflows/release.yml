@@ -101,18 +101,11 @@ jobs:
             runner: windows-2025
             target: x86_64-pc-windows-msvc
             projects: src/Fuju.Windows src/Fuju.Native
-          - system: macOS
-            runner: xcode-27
-            target: aarch64-apple-darwin
-            projects: src/Fuju.Apple src/Fuju.Native
+          # macOS and iOS are temporarily left out while the xcode-27 hosted runners are unavailable.
           - system: Android
             runner: ubuntu-24.04
             target: aarch64-linux-android
             projects: src/Fuju.Android
-          - system: iOS
-            runner: xcode-27
-            target: aarch64-apple-ios
-            projects: src/Fuju.iOS
           - system: Web
             runner: ubuntu-24.04
             target: wasm32-unknown-emscripten
@@ -234,10 +227,10 @@ jobs:
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
-          expected="Fuju Fuju.Fluent Fuju.Apple Fuju.Windows Fuju.Linux Fuju.Android Fuju.iOS Fuju.Web Fuju.Testing Fuju.Icons.Fluent
-            Fuju.Sdk Fuju.Templates Fuju.Native.osx-arm64 Fuju.Native.win-x64 Fuju.Native.linux-x64 Fuju.Native.linux-arm64
-            Fuju.Native.android-arm64 Fuju.Native.android-x64 Fuju.Native.ios-arm64 Fuju.Native.iossimulator-arm64
-            Fuju.Native.browser-wasm"
+          # Fuju.Apple, Fuju.iOS and their native packages are temporarily left out while the xcode-27 hosted runners are unavailable.
+          expected="Fuju Fuju.Fluent Fuju.Windows Fuju.Linux Fuju.Android Fuju.Web Fuju.Testing Fuju.Icons.Fluent
+            Fuju.Sdk Fuju.Templates Fuju.Native.win-x64 Fuju.Native.linux-x64 Fuju.Native.linux-arm64
+            Fuju.Native.android-arm64 Fuju.Native.android-x64 Fuju.Native.browser-wasm"
           cd packages
           ls -l
           for id in $expected; do echo "$id.$VERSION.nupkg"; done | sort > expected.txt
