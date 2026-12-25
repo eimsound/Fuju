@@ -61,6 +61,19 @@ dotnet run --project Hello/Hello
 
 [Getting started](docs/guide/getting-started.md) goes from there to a tested and published application.
 
+## Awesome Fuju
+
+Projects around Fuju, each in its own repository and built on Fuju's public API.
+
+| Project | What it adds |
+|---|---|
+| [Fuju.Toolkit](https://github.com/eimsound/Fuju.Toolkit) | Extension components, a package each: a code editor, rich text, charts, Markdown, glass surfaces and more |
+| [Fuju.Material](https://github.com/eimsound/Fuju.Material) | A Material 3 Expressive design system and controls, in place of the Fluent ones |
+| [Fuju.WebView](https://github.com/eimsound/Fuju.WebView) | Web content in Fuju windows, on each system's own browser engine |
+| [Fuju.WebView.WPE](https://github.com/eimsound/Fuju.WebView.WPE) | WPE WebKit carried with the application, for Fuju.WebView on Linux |
+| [Fuju.Collaboration](https://github.com/eimsound/Fuju.Collaboration) | Shared application state for several participants, each with an independent view |
+| [Tryanks.Fuju.Web](https://github.com/Tryanks/Fuju.Web) | A third-party browser platform that draws with the DOM rather than a canvas, and serves a desktop application to browsers |
+
 ## Read more
 
 - [The guide](docs/guide/README.md): [what Fuju is](docs/guide/what-is-fuju.md), [the mental
