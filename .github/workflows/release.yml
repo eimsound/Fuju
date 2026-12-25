@@ -2,8 +2,9 @@
 #
 # A release pushes a version tag of a commit on main whose "Build and test" run (build.yml) passed; CI packs every
 # package this workflow packs, so a pack that fails shows there first (docs/contributing.md, "Releasing"). A run started
-# by hand (Actions > Release > Run workflow) packs and checks without publishing, unless "publish" is ticked; it is not
-# part of a release. The version is the repository's FujuVersionPrefix (Directory.Build.props) with a suffix: by hand,
+# by hand (Actions > Release > Run workflow) packs and checks without publishing unless "publish" is ticked. To complete
+# a release, source_tag selects the original tagged commit for packing, verification and the CI gate.
+# The version is the repository's FujuVersionPrefix (Directory.Build.props) with a suffix: by hand,
 # the suffix given ("preview.1"), none with "release", or the repository's "dev" with neither; from a tag, v<prefix> is
 # the release and v<prefix>-<suffix> a preview, and the tag must match the prefix. A run that does not publish stops
 # after the packages are made and checked, and keeps them as the run's "packages" artifact. A run that publishes (a
@@ -17,6 +18,10 @@ name: Release
 on:
   workflow_dispatch:
     inputs:
+      source_tag:
+        description: Existing version tag to pack with this workflow (leave suffix and release unset)
+        type: string
+        default: ''
       suffix:
         description: Version suffix for a preview, such as preview.1 (empty for a release or a dev build)
         type: string
@@ -44,24 +49,34 @@ jobs:
     name: Version
     runs-on: ubuntu-24.04
     outputs:
+      commit: ${{ steps.version.outputs.commit }}
       properties: ${{ steps.version.outputs.properties }}
       version: ${{ steps.version.outputs.version }}
       native: ${{ steps.native.outputs.native }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.source_tag && format('refs/tags/{0}', inputs.source_tag) || github.sha }}
       - name: Work out the version
         id: version
         env:
+          SOURCE_TAG: ${{ inputs.source_tag }}
           SUFFIX: ${{ inputs.suffix }}
           RELEASE: ${{ inputs.release }}
         run: |
           prefix=$(sed -n 's:.*<FujuVersionPrefix>\(.*\)</FujuVersionPrefix>.*:\1:p' Directory.Build.props)
-          if [ "$GITHUB_REF_TYPE" = tag ]; then
-            tag=${GITHUB_REF_NAME#v}
+          if [ -n "$SOURCE_TAG" ] && { [ "$GITHUB_REF_TYPE" = tag ] || [ -n "$SUFFIX" ] || [ "$RELEASE" = true ]; }; then
+            echo "::error::Select a branch and give only the source tag for the version"
+            exit 1
+          fi
+          if [ "$GITHUB_REF_TYPE" = tag ]; then SOURCE_TAG=$GITHUB_REF_NAME; fi
+          if [ -n "$SOURCE_TAG" ]; then
+            [[ "$SOURCE_TAG" =~ ^v[0-9]+(\.[0-9]+)*(-[a-zA-Z0-9.-]+)?$ ]] || { echo "::error::Invalid version tag"; exit 1; }
+            tag=${SOURCE_TAG#v}
             case "$tag" in
               "$prefix") SUFFIX="" RELEASE=true ;;
               "$prefix"-*) SUFFIX=${tag#"$prefix"-} RELEASE=false ;;
-              *) echo "::error::Tag $GITHUB_REF_NAME does not match FujuVersionPrefix $prefix"; exit 1 ;;
+              *) echo "::error::Tag $SOURCE_TAG does not match FujuVersionPrefix $prefix"; exit 1 ;;
             esac
           fi
           if [ -n "$SUFFIX" ] && [ "$RELEASE" = true ]; then echo "::error::Give a suffix or release, not both"; exit 1; fi
@@ -70,10 +85,14 @@ jobs:
           else properties="" version=$prefix-dev
           fi
           # The package pages link to the repository's files at the tag they were packed from (src/Fuju.Pack.targets).
-          if [ "$GITHUB_REF_TYPE" = tag ]; then properties="$properties -p:FujuSourceTag=$GITHUB_REF_NAME"; fi
-          echo "properties=$properties" >> "$GITHUB_OUTPUT"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "Version $version" >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$SOURCE_TAG" ]; then properties="$properties -p:FujuSourceTag=$SOURCE_TAG"; fi
+          commit=$(git rev-parse HEAD)
+          {
+            echo "commit=$commit"
+            echo "properties=$properties"
+            echo "version=$version"
+          } >> "$GITHUB_OUTPUT"
+          echo "Version $version from $commit" >> "$GITHUB_STEP_SUMMARY"
 
       # The key under which CI keeps the native library of this commit (.github/actions/native).
       - name: Work out the native library's key
@@ -121,6 +140,8 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.commit }}
 
       - name: Install the native library's build tools
         if: runner.os == 'Linux'
@@ -184,21 +205,23 @@ jobs:
 
       - name: Pack
         shell: bash
+        env:
+          SOURCE_SHA: ${{ needs.version.outputs.commit }}
         run: |
           if [ "${{ matrix.system }}" = "Android" ]; then
-            dotnet pack src/Fuju.Android -c Release ${{ needs.version.outputs.properties }} "-p:FujuSourceRevisionId=$GITHUB_SHA" "-p:AndroidSdkDirectory=$ANDROID_HOME"
-            dotnet pack src/Fuju.Native -c Release ${{ needs.version.outputs.properties }} "-p:FujuSourceRevisionId=$GITHUB_SHA" -p:FujuNativeRid=android-arm64
-            dotnet pack src/Fuju.Native -c Release ${{ needs.version.outputs.properties }} "-p:FujuSourceRevisionId=$GITHUB_SHA" -p:FujuNativeRid=android-x64
+            dotnet pack src/Fuju.Android -c Release ${{ needs.version.outputs.properties }} "-p:FujuSourceRevisionId=$SOURCE_SHA" "-p:AndroidSdkDirectory=$ANDROID_HOME"
+            dotnet pack src/Fuju.Native -c Release ${{ needs.version.outputs.properties }} "-p:FujuSourceRevisionId=$SOURCE_SHA" -p:FujuNativeRid=android-arm64
+            dotnet pack src/Fuju.Native -c Release ${{ needs.version.outputs.properties }} "-p:FujuSourceRevisionId=$SOURCE_SHA" -p:FujuNativeRid=android-x64
           elif [ "${{ matrix.system }}" = "iOS" ]; then
-            dotnet pack src/Fuju.iOS -c Release ${{ needs.version.outputs.properties }} "-p:FujuSourceRevisionId=$GITHUB_SHA"
-            dotnet pack src/Fuju.Native -c Release ${{ needs.version.outputs.properties }} "-p:FujuSourceRevisionId=$GITHUB_SHA" -p:FujuNativeRid=ios-arm64
-            dotnet pack src/Fuju.Native -c Release ${{ needs.version.outputs.properties }} "-p:FujuSourceRevisionId=$GITHUB_SHA" -p:FujuNativeRid=iossimulator-arm64
+            dotnet pack src/Fuju.iOS -c Release ${{ needs.version.outputs.properties }} "-p:FujuSourceRevisionId=$SOURCE_SHA"
+            dotnet pack src/Fuju.Native -c Release ${{ needs.version.outputs.properties }} "-p:FujuSourceRevisionId=$SOURCE_SHA" -p:FujuNativeRid=ios-arm64
+            dotnet pack src/Fuju.Native -c Release ${{ needs.version.outputs.properties }} "-p:FujuSourceRevisionId=$SOURCE_SHA" -p:FujuNativeRid=iossimulator-arm64
           elif [ "${{ matrix.system }}" = "Web" ]; then
-            dotnet pack src/Fuju.Web -c Release ${{ needs.version.outputs.properties }} "-p:FujuSourceRevisionId=$GITHUB_SHA"
-            dotnet pack src/Fuju.Native -c Release ${{ needs.version.outputs.properties }} "-p:FujuSourceRevisionId=$GITHUB_SHA" -p:FujuNativeRid=browser-wasm
+            dotnet pack src/Fuju.Web -c Release ${{ needs.version.outputs.properties }} "-p:FujuSourceRevisionId=$SOURCE_SHA"
+            dotnet pack src/Fuju.Native -c Release ${{ needs.version.outputs.properties }} "-p:FujuSourceRevisionId=$SOURCE_SHA" -p:FujuNativeRid=browser-wasm
           else
             for project in ${{ matrix.projects }}; do
-              dotnet pack "$project" -c Release ${{ needs.version.outputs.properties }} "-p:FujuSourceRevisionId=$GITHUB_SHA"
+              dotnet pack "$project" -c Release ${{ needs.version.outputs.properties }} "-p:FujuSourceRevisionId=$SOURCE_SHA"
             done
           fi
 
@@ -215,6 +238,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.version.outputs.commit }}
           sparse-checkout: |
             LICENSE
             NOTICE
@@ -233,6 +257,7 @@ jobs:
       - name: Check the set, the version, the commit, the licence and the symbols
         env:
           VERSION: ${{ needs.version.outputs.version }}
+          SOURCE_SHA: ${{ needs.version.outputs.commit }}
         run: |
           expected="Fuju Fuju.Fluent Fuju.Apple Fuju.Windows Fuju.Linux Fuju.Android Fuju.iOS Fuju.Web Fuju.Testing Fuju.Icons.Fluent
             Fuju.Sdk Fuju.Templates Fuju.Native.osx-arm64 Fuju.Native.win-x64 Fuju.Native.linux-x64 Fuju.Native.linux-arm64
@@ -246,7 +271,7 @@ jobs:
           for package in *.nupkg; do
             nuspec=$(unzip -p "$package" '*.nuspec')
             grep -q "<version>$VERSION</version>" <<< "$nuspec" || { echo "::error::$package: not version $VERSION"; exit 1; }
-            grep -q "commit=\"$GITHUB_SHA\"" <<< "$nuspec" || { echo "::error::$package: not from commit $GITHUB_SHA"; exit 1; }
+            grep -q "commit=\"$SOURCE_SHA\"" <<< "$nuspec" || { echo "::error::$package: not from commit $SOURCE_SHA"; exit 1; }
             grep -q '<license type="expression">Apache-2.0</license>' <<< "$nuspec" || { echo "::error::$package: not Apache-2.0"; exit 1; }
             for file in LICENSE NOTICE THIRD-PARTY-NOTICES; do
               unzip -p "$package" "$file" | cmp -s - "../source/$file" || { echo "::error::$package: $file differs from the commit's"; exit 1; }
@@ -256,7 +281,7 @@ jobs:
             mkdir pdb
             unzip -q "$symbols" '*.pdb' -d pdb
             for pdb in $(find pdb -name '*.pdb'); do
-              grep -aq "raw.githubusercontent.com/eimsound/Fuju/$GITHUB_SHA/\*" "$pdb" || { echo "::error::$symbols: $pdb has no source link to the commit"; exit 1; }
+              grep -aq "raw.githubusercontent.com/eimsound/Fuju/$SOURCE_SHA/\*" "$pdb" || { echo "::error::$symbols: $pdb has no source link to the commit"; exit 1; }
               ! grep -aqE '/home/runner/|/Users/runner/|[A-Z]:\\a\\' "$pdb" || { echo "::error::$symbols: $pdb holds a build machine's path"; exit 1; }
             done
             rm -r pdb
@@ -273,6 +298,7 @@ jobs:
   # this commit. A newer push to a branch cancels the older run, so a commit superseded before its run finished has
   # none; tag the commit whose run passed.
   gate:
+    needs: version
     name: Check the commit is on main and passed CI
     if: github.ref_type == 'tag' || inputs.publish
     runs-on: ubuntu-24.04
@@ -283,18 +309,19 @@ jobs:
       - name: Check the commit
         env:
           GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ needs.version.outputs.commit }}
         run: |
           # The commit is main or an ancestor of it when main is "identical" to it or "ahead" of it.
-          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...main" --jq .status)
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$SOURCE_SHA...main" --jq .status)
           case "$status" in
             identical|ahead) ;;
-            *) echo "::error::$GITHUB_SHA is not on main (main is $status of it)"; exit 1 ;;
+            *) echo "::error::$SOURCE_SHA is not on main (main is $status of it)"; exit 1 ;;
           esac
           # The runs are read by commit and their conclusions counted here: the list filtered by status=success has
           # left a run out for more than twenty minutes after it succeeded.
-          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?head_sha=$GITHUB_SHA&per_page=100" --jq '[.workflow_runs[] | select(.conclusion == "success")] | length')
-          [ "$runs" -gt 0 ] || { echo "::error::Build and test (build.yml) has no successful run for $GITHUB_SHA"; exit 1; }
-          echo "$GITHUB_SHA is on main and passed Build and test" >> "$GITHUB_STEP_SUMMARY"
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?head_sha=$SOURCE_SHA&per_page=100" --jq '[.workflow_runs[] | select(.conclusion == "success")] | length')
+          [ "$runs" -gt 0 ] || { echo "::error::Build and test (build.yml) has no successful run for $SOURCE_SHA"; exit 1; }
+          echo "$SOURCE_SHA is on main and passed Build and test" >> "$GITHUB_STEP_SUMMARY"
 
   publish:
     name: Publish to nuget.org

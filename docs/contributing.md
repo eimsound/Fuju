@@ -366,7 +366,9 @@ origin :v0.1.0-preview.12`), fix the cause on `main`, and tag the commit whose C
 
 A run started by hand (Actions > Release > Run workflow) packs and checks any commit without publishing, and keeps
 the packages as the run's artifact; it is not part of releasing. With `publish` ticked it publishes as a tag does,
-through the same gate.
+through the same gate. To complete a release with missing packages, run the current workflow on `main` with
+`source_tag` set to the existing version tag, `publish` ticked, `suffix` empty and `release` unticked. The tagged
+commit supplies the version and sources and must pass the same gate. NuGet skips packages already published.
 
 ## Commit style
 
