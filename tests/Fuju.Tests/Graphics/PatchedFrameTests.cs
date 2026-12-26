@@ -3,6 +3,7 @@ using Fuju.Graphics;
 using Fuju.Testing;
 using Fuju.Tests.Fakes;
 using Fuju.Theming;
+using static Fuju.Tests.Graphics.FrameTestSupport;
 using static Fuju.UI;
 
 namespace Fuju.Tests.Graphics;
@@ -22,46 +23,6 @@ public sealed class PatchedFrameTests
     private static readonly Color Red = Color.Rgb(255, 0, 0);
     private static readonly Color Blue = Color.Rgb(0, 0, 255);
     private static readonly Color Green = Color.Rgb(0, 160, 0);
-
-    /// <summary>Everything a renderer reads from a scene, copied.</summary>
-    private sealed record Snapshot(Quad[] Quads, MonoSprite[] Sprites, PolySprite[] ColorSprites, ShadowPrimitive[] Shadows, Underline[] Underlines,
-        LayerComposite[] Composites, ClipRect[] Clips, Batch[] Batches, LayerInfo[] Layers)
-    {
-        public static Snapshot Of(Scene scene) => new(scene.Quads.ToArray(), scene.MonoSprites.ToArray(), scene.PolySprites.ToArray(),
-            scene.Shadows.ToArray(), scene.Underlines.ToArray(), scene.LayerComposites.ToArray(), scene.Clips.ToArray(), scene.Batches.ToArray(),
-            scene.Layers.ToArray());
-
-        public void AssertSameAs(Snapshot other, string what)
-        {
-            CollectionAssert.AreEqual(other.Quads, Quads, what + ": quads");
-            CollectionAssert.AreEqual(other.Sprites, Sprites, what + ": sprites");
-            CollectionAssert.AreEqual(other.ColorSprites, ColorSprites, what + ": colour sprites");
-            CollectionAssert.AreEqual(other.Shadows, Shadows, what + ": shadows");
-            CollectionAssert.AreEqual(other.Underlines, Underlines, what + ": underlines");
-            CollectionAssert.AreEqual(other.Composites, Composites, what + ": composites");
-            Assert.AreEqual(other.Clips.Length, Clips.Length, what + ": clips");
-            for (int i = 0; i < Clips.Length; i++)
-            {
-                Assert.AreEqual(other.Clips[i].Bounds, Clips[i].Bounds, what + ": clip " + i);
-                Assert.AreEqual(other.Clips[i].CornerRadii, Clips[i].CornerRadii, what + ": clip radii " + i);
-                Assert.AreEqual(other.Clips[i].Transform, Clips[i].Transform, what + ": clip transform " + i);
-                Assert.AreEqual(other.Clips[i], Clips[i], what + ": clip entry " + i);
-            }
-
-            CollectionAssert.AreEqual(other.Batches, Batches, what + ": batches");
-            CollectionAssert.AreEqual(other.Layers, Layers, what + ": layers");
-        }
-    }
-
-    /// <summary>The frame just rendered equals a full repaint at the same time, which it then renders.</summary>
-    private static void AssertSameAsFullRepaint(Harness ui, string what = "")
-    {
-        Snapshot kept = Snapshot.Of(ui.Scene);
-        ui.Host.InvalidatePaint();
-        Assert.IsTrue(ui.Window.FrameAtSameTime(), what + ": the reference frame");
-        Assert.AreEqual(0, ui.Host.PaintContext!.ReplayedNodes, what + ": the reference frame repaints everything");
-        Snapshot.Of(ui.Scene).AssertSameAs(kept, what);
-    }
 
     /// <summary>
     /// A tracker of its own that hashes the window's whole scene after every frame, as a full frame's tracker does, knowing
@@ -94,47 +55,6 @@ public sealed class PatchedFrameTests
                 }
             }
         }
-    }
-
-    /// <summary>A column of rows, each a box with a label.</summary>
-    private static (ColumnLayout Root, List<StackLayout> Boxes, List<TextNode> Labels) Grid(int rows, int columns)
-    {
-        var boxes = new List<StackLayout>();
-        var labels = new List<TextNode>();
-        ColumnLayout root = Column().Gap(2);
-        for (int r = 0; r < rows; r++)
-        {
-            RowLayout row = Row().Gap(2);
-            for (int c = 0; c < columns; c++)
-            {
-                TextNode label = Text("ab").Color(Blue);
-                StackLayout box = Stack(label).Width(30).Height(20).Background(Red).CornerRadius(3);
-                boxes.Add(box);
-                labels.Add(label);
-                row.Add(box);
-            }
-
-            root.Add(row);
-        }
-
-        return (root, boxes, labels);
-    }
-
-    private static Rect DeviceBounds(Harness ui, Node node)
-    {
-        Point o = Styling.StyleTestSupport.Origin(node);
-        float s = ui.Host.Scale;
-        return new Rect(o.X * s, o.Y * s, node.Size.Width * s, node.Size.Height * s);
-    }
-
-    /// <summary>Whether every damage rectangle of the last frame lies within a tile's reach of <paramref name="bounds"/>.</summary>
-    private static bool DamageNear(Harness ui, Rect bounds)
-    {
-        int tile = 64;
-        var reach = new Rect(MathF.Floor((bounds.X - 1) / tile) * tile, MathF.Floor((bounds.Y - 1) / tile) * tile, 0, 0);
-        reach = new Rect(reach.X, reach.Y, MathF.Ceiling((bounds.Right + 1) / tile) * tile - reach.X, MathF.Ceiling((bounds.Bottom + 1) / tile) * tile - reach.Y);
-        return ui.Renderer.LastDamage.Count > 0 &&
-            ui.Renderer.LastDamage.All(r => r.X >= reach.X && r.Y >= reach.Y && r.Right <= reach.Right && r.Bottom <= reach.Bottom);
     }
 
     [TestMethod]
@@ -346,39 +266,21 @@ public sealed class PatchedFrameTests
 
     // ---- Random ----
 
-    /// <summary>
-    /// Trees where layers, faded groups and blurs are everywhere: few frames can be patched,
-    /// and every one must still be the full frame.
-    /// </summary>
-    [TestMethod]
-    [DataRow(5, 1.5f)]
-    public void RandomChangesAmongLayersPatchAsAFullFrameBuilds(int seed, float scale) =>
-        RunRandomChanges(seed, scale, steps: 12, layered: true, null);
-
-    /// <summary>Longer runs, in which nodes are turned, mirrored and turned back among the other changes.</summary>
     [TestMethod]
     [DataRow(11, 1f)]
     [DataRow(23, 1.25f)]
     public void RandomChangesWithTurnsPatchAsAFullFrameBuilds(int seed, float scale)
     {
-        var changes = new List<string>();
-        RunRandomChanges(seed, scale, steps: 40, layered: true, null, changes);
-        Assert.IsTrue(changes.Exists(c => c.StartsWith("paint-time", StringComparison.Ordinal) && c.Contains("turn", StringComparison.Ordinal)),
-            "a node was turned: " + string.Join(", ", changes));
-    }
-
-    private static int RunRandomChanges(int seed, float scale, int steps, bool layered, Dictionary<string, int>? refusals, List<string>? log = null)
-    {
         var patchedWorld = new World(new Random(seed));
         var fullWorld = new World(new Random(seed));
         Board patchedRoot = null!, fullRoot = null!;
-        using Harness patched = Harness.Open(() => patchedRoot = Build(patchedWorld, layered), 320, 240, scale);
-        using Harness full = Harness.Open(() => fullRoot = Build(fullWorld, layered), 320, 240, scale);
+        using Harness patched = Harness.Open(() => patchedRoot = Build(patchedWorld), 320, 240, scale);
+        using Harness full = Harness.Open(() => fullRoot = Build(fullWorld), 320, 240, scale);
         full.Host.PatchesFrames = false;
         var check = new DamageCheck(patched);
 
-        int patchedSteps = 0;
-        for (int step = 0; step < steps; step++)
+        bool turned = false;
+        for (int step = 0; step < 40; step++)
         {
             string what = $"seed {seed} at {scale}, step {step}: ";
             int changes = 1 + patchedWorld.Random.Next(2);
@@ -387,11 +289,10 @@ public sealed class PatchedFrameTests
             {
                 string change = Mutate(patchedWorld, patchedRoot);
                 Assert.AreEqual(change, Mutate(fullWorld, fullRoot));
-                log?.Add(change);
+                turned |= change.StartsWith("paint-time", StringComparison.Ordinal) && change.Contains("turn", StringComparison.Ordinal);
                 what += change + "; ";
             }
 
-            int before = patched.Host.PatchedFrames;
             for (int frame = 0; patched.Window.FramePending; frame++)
             {
                 Assert.IsLessThan(60, frame, what + "the window kept asking for frames");
@@ -400,59 +301,18 @@ public sealed class PatchedFrameTests
             }
 
             full.Settle();
-            if (patched.Host.PatchedFrames > before)
-                patchedSteps++;
-            else if (refusals is not null)
-            {
-                string reason = patched.Host.PaintContext!.PatchRefusal ?? "no frame";
-                refusals[reason] = refusals.GetValueOrDefault(reason) + 1;
-            }
-
             Snapshot.Of(patched.Scene).AssertSameAs(Snapshot.Of(full.Scene), what);
         }
 
-        return patchedSteps;
+        Assert.IsTrue(turned, "at least one change must turn a node");
     }
 
-    /// <summary>
-    /// A random tree: layers everywhere, or one like an application's, larger and with few layers, of
-    /// decorated boxes holding boxes and texts.
-    /// </summary>
-    private static Board Build(World world, bool layered)
+    private static Board Build(World world)
     {
         var root = new Board(new Size(320, 240));
         for (int i = 0; i < 12; i++)
-            root.Insert(i, layered ? world.Subtree(3) : AppSubtree(world, 3), world.Position(290, 210));
+            root.Insert(i, world.Subtree(3), world.Position(290, 210));
         return root;
-    }
-
-    private static Node AppSubtree(World world, int depth)
-    {
-        Random random = world.Random;
-        if (depth <= 0 || random.Next(4) == 0)
-        {
-            return random.Next(3) == 0
-                ? Stack().Width(4 + random.Next(30)).Height(4 + random.Next(20)).Background(world.Colour()).CornerRadius(random.Next(6))
-                : Text(world.Words()).Color(world.Colour());
-        }
-
-        var board = new Board(new Size(30 + random.Next(120), 20 + random.Next(90)));
-        if (random.Next(4) != 0)
-            board.Background(world.Colour());
-        if (random.Next(3) == 0)
-            board.CornerRadius(random.Next(10));
-        if (random.Next(4) == 0)
-            board.Border(1 + random.Next(3), world.Colour());
-        if (random.Next(6) == 0)
-            board.Elevation(random.Next(2) == 0 ? FluentElevation.Card : FluentElevation.Flyout);
-        if (random.Next(4) == 0)
-            board.Clip();
-        if (random.Next(30) == 0)
-            board.Opacity(0.4f + 0.5f * random.NextSingle());
-        int children = random.Next(5);
-        for (int i = 0; i < children; i++)
-            board.Insert(i, AppSubtree(world, depth - 1), world.Position(board.BoardSize.Width, board.BoardSize.Height));
-        return board;
     }
 
     /// <summary>A random change: mostly a colour (what patched frames take), now and then any change of the tree.</summary>

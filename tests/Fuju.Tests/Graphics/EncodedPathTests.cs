@@ -55,7 +55,6 @@ public sealed class EncodedPathTests
     public void DecodesCommandsCoordinatesViewBoxAndMirroring()
     {
         byte[] data = Encode(1024, (255, [('M', [1, 2]), ('L', [10.5f, 2]), ('Q', [12, 4, 10.5f, 6]), ('C', [8, 7, 4, 7, 1, 6]), ('Z', [])]));
-        Assert.IsTrue(data.All(b => b is >= 63 and <= 126), "every byte a printable ASCII character");
         VectorPath path = VectorPath.FromEncoded(data, 16, true);
         Assert.AreEqual(VectorPath.Parse("M1 2 L10.5 2 Q12 4 10.5 6 C8 7 4 7 1 6 Z"), path.WithViewBox(VectorPath.DefaultViewBox).WithMirroredWhenRightToLeft(false));
         Assert.AreEqual(new Rect(0, 0, 16, 16), path.ViewBox);

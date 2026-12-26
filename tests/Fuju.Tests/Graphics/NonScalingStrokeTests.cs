@@ -41,26 +41,24 @@ public sealed class NonScalingStrokeTests
     public void TheWidthIsInLogicalPixelsWhateverScalesThePath()
     {
         VectorPath line = Line(10);
-        // The path's scale, a painted transform's scale and both: 4 logical pixels wide each time.
-        byte[] a = Draw(80, 40, c => c.StrokePath(line, new Point(10, 20), 2, Red, 4, nonScaling: true));
-        byte[] b = Draw(80, 40, c => c.StrokePath(line, new Point(10, 20), 6, Red, 4, nonScaling: true));
-        byte[] d = Draw(80, 40, c =>
+        // The stroke stays four logical pixels wide under the path scale alone and with another transform.
+        byte[] scaled = Draw(80, 40, c => c.StrokePath(line, new Point(10, 20), 2, Red, 4, nonScaling: true));
+        byte[] transformed = Draw(80, 40, c =>
         {
             var saved = c.PushTransform(0, 0, 3, 0, 0);
             c.StrokePath(line, new Point(4, 7), 2, Red, 4, nonScaling: true);
             c.PopTransform(saved);
         });
-        Assert.AreEqual(4, CoveredRows(a, 80, 40, 20));
-        Assert.AreEqual(4, CoveredRows(b, 80, 40, 20));
-        Assert.AreEqual(4, CoveredRows(d, 80, 40, 20));
+        Assert.AreEqual(4, CoveredRows(scaled, 80, 40, 20));
+        Assert.AreEqual(4, CoveredRows(transformed, 80, 40, 20));
 
         // At a window scale of 2 the 4 logical pixels are 8 device pixels.
-        byte[] e = Draw(80, 40, c => c.StrokePath(line, new Point(10, 20), 6, Red, 4, nonScaling: true), windowScale: 2);
-        Assert.AreEqual(8, CoveredRows(e, 160, 80, 40));
+        byte[] highDpi = Draw(80, 40, c => c.StrokePath(line, new Point(10, 20), 6, Red, 4, nonScaling: true), windowScale: 2);
+        Assert.AreEqual(8, CoveredRows(highDpi, 160, 80, 40));
 
         // A stroke in path units scales with the path, for contrast.
-        byte[] f = Draw(80, 40, c => c.StrokePath(line, new Point(10, 20), 2, Red, 4));
-        Assert.AreEqual(8, CoveredRows(f, 80, 40, 20));
+        byte[] normal = Draw(80, 40, c => c.StrokePath(line, new Point(10, 20), 2, Red, 4));
+        Assert.AreEqual(8, CoveredRows(normal, 80, 40, 20));
     }
 
     [TestMethod]

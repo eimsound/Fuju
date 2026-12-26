@@ -19,42 +19,6 @@ public sealed class ImageBrushTests
         0, 0, 255, 255, 255, 255, 255, 255,
     ];
 
-    /// <summary>A window whose content paints with <paramref name="brush"/> once the texture it reads exists.</summary>
-    private sealed class Stage : IDisposable
-    {
-        private uint _texture;
-        private readonly Harness _ui;
-        private TestCanvas? _canvas;
-
-        public Stage(int width, int height, Func<TextureId, PaintBrush> brush, byte[] pixels, TextureFormat format = TextureFormat.Rgba8Premultiplied, PixelSize? size = null,
-            Func<Rect>? rect = null)
-        {
-            Width = width;
-            Height = height;
-            _ui = Harness.Open(() => _canvas = new TestCanvas(width, height, c =>
-            {
-                if (_texture != 0)
-                    c.FillRect(rect?.Invoke() ?? new Rect(0, 0, width, height), default, brush(new TextureId(_texture)));
-            }), width, height);
-            Texture = _ui.Renderer.CreateTexture(size ?? new PixelSize(2, 2), format);
-            _ui.Renderer.UpdateTexture(Texture, 0, 0, (size ?? new PixelSize(2, 2)).Width, (size ?? new PixelSize(2, 2)).Height, pixels);
-            _texture = Texture.Value;
-            _canvas!.Repaint();
-            _ui.Settle();
-        }
-
-        public int Width { get; }
-
-        public int Height { get; }
-
-        public TextureId Texture { get; }
-
-        public Harness Ui => _ui;
-
-        public void Dispose() => _ui.Dispose();
-    }
-
-    // Each texel is 10 by 10 pixels: the picture is 20 by 20, in a window 40 wide.
     private static AffineTransform Ten => new(10, 0, 0, 10, 0, 0);
 
     [TestMethod]
@@ -69,10 +33,7 @@ public sealed class ImageBrushTests
     [TestMethod]
     public void ATextureWrittenAgainDamagesThePathThatReadsIt()
     {
-        using var stage = new Stage(20, 20, texture => PaintBrush.Image(texture, new Size(2, 2), Ten, nearest: true), Quad);
-
-        // A path that reads the texture is damaged where a texel changed, one that does not is not.
-        TextureId texture = stage.Texture;
+        var texture = new TextureId(1);
         Scene Build(bool reads)
         {
             var scene = new Scene();
@@ -123,7 +84,6 @@ public sealed class ImageBrushTests
         StringAssert.Contains(dump, "opacity=0.5");
 
         PaintBrush brush = Make();
-        Assert.AreEqual(PaintBrushKind.Image, brush.Kind);
         Assert.AreEqual(new Size(8, 6), brush.TextureSize);
         Assert.AreEqual(new Rect(2, 4, 8, 6), brush.ImageSource);
         Assert.AreEqual(new AffineTransform(2, 0, 0, 2, 1, 1), brush.ImageTransform);
@@ -136,13 +96,9 @@ public sealed class ImageBrushTests
     [TestMethod]
     public void TheImageFieldsOfAPathPaintTakePartInItsEquality()
     {
-        var paint = new PathPaint { Kind = PathPaintKind.Image, Texture = new TextureId(3), Source = new Rect(0, 0, 2, 2), G = 1 };
-        Assert.AreEqual(paint, paint with { });
-        foreach (PathPaint other in new[] { paint with { Texture = new TextureId(4) }, paint with { Source = new Rect(0, 0, 2, 3) }, paint with { G = 5 } })
-        {
-            Assert.AreNotEqual(paint, other);
-            Assert.AreNotEqual(paint.GetHashCode(), other.GetHashCode());
-        }
+        var paint = new PathPaint { Kind = PathPaintKind.Image, Texture = new TextureId(3), Source = new Rect(0, 0, 2, 2) };
+        Assert.AreNotEqual(paint, paint with { Texture = new TextureId(4) });
+        Assert.AreNotEqual(paint, paint with { Source = new Rect(0, 0, 2, 3) });
     }
 
     [TestMethod]

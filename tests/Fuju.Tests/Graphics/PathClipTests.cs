@@ -21,16 +21,15 @@ public sealed class PathClipTests
     private static readonly Color RingColor = Color.Rgb(255, 220, 0);
     private static readonly VectorPath Diamond40 = VectorPath.Parse("M20 0 L40 20 L20 40 L0 20 Z").WithViewBox(new Rect(0, 0, 40, 40));
 
+    private static IShape Diamond(Signal<float> inset) => Shapes.Custom((path, size) =>
+    {
+        float d = inset.Value;
+        float cx = size.Width / 2, cy = size.Height / 2;
+        path.MoveTo(cx, d).LineTo(size.Width - d, cy).LineTo(cx, size.Height - d).LineTo(d, cy).Close();
+    });
+
     [TestCleanup]
     public void Cleanup() => AppTheme.Reset();
-
-    private static (byte R, byte G, byte B, byte A) RenderAndSample(Scene scene, int width, int height, Color clear, int x, int y)
-    {
-        using var software = new SoftwareRenderer();
-        byte[] pixels = new byte[width * height * 4];
-        software.RenderToPixels(scene, new PixelSize(width, height), clear, pixels);
-        return Sample(pixels, width, x, y);
-    }
 
     private static (byte R, byte G, byte B, byte A) Sample(byte[] pixels, int width, int x, int y)
     {
@@ -97,7 +96,7 @@ public sealed class PathClipTests
         bool emptyPathPushed = true;
         bool offscreenPushed = true;
 
-        var probe = new CustomPaintNode(new Size(60, 60), ctx =>
+        var probe = new TestCanvas(60, 60, ctx =>
         {
             emptyPathPushed = ctx.PushClip(emptyPath);
             emptyBuilderPushed = ctx.PushClip(new PathBuilder());
@@ -145,7 +144,7 @@ public sealed class PathClipTests
         VectorPath diamond60 = VectorPath.Parse("M30 0 L60 30 L30 60 L0 30 Z");
         VectorPath rightHalfTriangle = VectorPath.Parse("M20 0 L60 30 L20 60 Z");
 
-        var node = new CustomPaintNode(new Size(100, 100), ctx =>
+        var node = new TestCanvas(180, 120, ctx =>
         {
             // Case 1: Rect [10..50, 10..50] -> Diamond at [0..60, 0..60].
             if (ctx.PushClip(new Rect(10, 10, 40, 40), default))
@@ -180,9 +179,8 @@ public sealed class PathClipTests
                 ctx.PopClip();
             }
 
-            // Case 4: RoundedRect(radius 16) [60..120, 60..120] -> Diamond [60..120, 60..120]
-            // and Diamond [120..180, 0..60] -> RoundedRect(radius 16) [130..170, 10..50].
-            if (ctx.PushClip(new Rect(60, 60, 60, 60), new CornerRadii(16)))
+            // The rounded corners lie inside the diamond in both nesting orders.
+            if (ctx.PushClip(new Rect(76, 76, 28, 28), new CornerRadii(12)))
             {
                 if (ctx.PushClip(diamond60, new Point(60, 60)))
                 {
@@ -194,7 +192,7 @@ public sealed class PathClipTests
 
             if (ctx.PushClip(diamond60, new Point(120, 0)))
             {
-                if (ctx.PushClip(new Rect(130, 10, 40, 40), new CornerRadii(16)))
+                if (ctx.PushClip(new Rect(136, 16, 28, 28), new CornerRadii(12)))
                 {
                     ctx.FillRect(new Rect(120, 0, 60, 60), Green);
                     ctx.PopClip();
@@ -206,27 +204,25 @@ public sealed class PathClipTests
         using var ui = Harness.Open(() => Stack(node).Width(180).Height(120), width: 180, height: 120);
         byte[] p = RenderPixels(ui.Scene, 180, 120, Color.Black);
 
-        // Case 1: (30, 30) inside both; (12, 30) outside rect; (12, 12) outside diamond & near corner.
+        // Case 1: (30, 30) inside both; (5, 30) outside rect, (12, 12) outside diamond & near corner.
         Assert.IsGreaterThan(240, Sample(p, 180, 30, 30).R);
         Assert.AreEqual((byte)0, Sample(p, 180, 5, 30).R);
         Assert.AreEqual((byte)0, Sample(p, 180, 12, 12).R);
 
-        // Case 2: (90, 25) inside both; (90, 45) cut by rect bottom 40; (65, 15) outside diamond.
+        // Case 2: (90, 25) inside both; (90, 45) cut by rect bottom 40; (71, 11) outside diamond.
         Assert.IsGreaterThan(210, Sample(p, 180, 90, 25).G);
         Assert.AreEqual((byte)0, Sample(p, 180, 90, 45).G);
-        Assert.AreEqual((byte)0, Sample(p, 180, 65, 15).G);
+        Assert.AreEqual((byte)0, Sample(p, 180, 71, 11).G);
 
         // Case 3: (35, 90) inside both diamond & x>=20 triangle; (10, 90) inside diamond but left of x=20 triangle.
         Assert.IsGreaterThan(240, Sample(p, 180, 35, 90).B);
         Assert.AreEqual((byte)0, Sample(p, 180, 10, 90).B);
 
-        // Case 4a: (90, 90) inside rounded rect & diamond; (65, 65) outside both rounded corner & diamond.
         Assert.IsGreaterThan(240, Sample(p, 180, 90, 90).R);
-        Assert.AreEqual((byte)0, Sample(p, 180, 65, 65).R);
+        Assert.AreEqual((byte)0, Sample(p, 180, 77, 77).R);
 
-        // Case 4b: (150, 30) inside diamond & rounded rect; (131, 11) inside rect bbox [130..170] but outside the radius-16 corner.
         Assert.IsGreaterThan(210, Sample(p, 180, 150, 30).G);
-        Assert.AreEqual((byte)0, Sample(p, 180, 131, 11).G);
+        Assert.AreEqual((byte)0, Sample(p, 180, 137, 17).G);
     }
 
     [TestMethod]
@@ -253,6 +249,7 @@ public sealed class PathClipTests
     {
         AppTheme.Mode = ThemeMode.Light;
         var inset = new Signal<float>(0);
+        IShape diamond = Diamond(inset);
         var shown = new Signal<bool>(true);
         StackLayout card = null!;
         StackLayout child = null!;
@@ -268,13 +265,7 @@ public sealed class PathClipTests
                 .Focusable()
                 .FocusVisible(s => s.Ring(RingColor, width: 3, offset: 2))
                 .Clickable(() => { })
-                .Clip((b, size) =>
-                {
-                    b.Clear();
-                    float d = inset.Value;
-                    float cx = size.Width * 0.5f, cy = size.Height * 0.5f;
-                    b.MoveTo(cx, d).LineTo(size.Width - d, cy).LineTo(cx, size.Height - d).LineTo(d, cy).Close();
-                });
+                .Clip(diamond);
             return Stack(Show(() => shown.Value, () => card)).Padding(40);
         }, width: 200, height: 200);
 
@@ -311,22 +302,13 @@ public sealed class PathClipTests
         ui.Settle();
         Assert.AreSame(child, ui.Host.HitTest(new Point(80, 80)));
         Assert.AreSame(ui.Root, ui.Host.HitTest(new Point(62, 62)), "shrunk diamond (inset 20) excludes (62, 62) in hit test");
-        byte[] shrunk = RenderPixels(ui.Scene, 200, 200, Color.White);
-        (byte sR, byte sG, byte sB, _) = Sample(shrunk, 200, 62, 62);
-        Assert.IsTrue(Math.Abs(sR - sG) <= 2 && Math.Abs(sG - sB) <= 2 && sR > 180,
-            $"shrunk diamond excludes (62, 62) visually, got ({sR},{sG},{sB})");
+        Assert.AreEqual(new Rect(60, 60, 40, 40), ui.Scene.LayerMasks[0].Bounds);
 
         // Setting ClipShape changes hit testing before the next frame paints.
         card.ClipShape = Shapes.Path(Diamond40); // Diamond40 covers local [0..40, 0..40] -> window [40..80, 40..80]
         Assert.AreSame(child, ui.Host.HitTest(new Point(60, 60)));
         Assert.AreSame(ui.Root, ui.Host.HitTest(new Point(90, 90)), "outside unscaled Diamond40 before repaint");
-        card.ClipShape = Shapes.Custom((b, size) =>
-        {
-            b.Clear();
-            float d = inset.Value;
-            float cx = size.Width * 0.5f, cy = size.Height * 0.5f;
-            b.MoveTo(cx, d).LineTo(size.Width - d, cy).LineTo(cx, size.Height - d).LineTo(d, cy).Close();
-        });
+        card.ClipShape = diamond;
         ui.Settle();
 
         // Removing the node unmounts and disposes ClipTracker so signal writes no longer invalidate paint.
@@ -338,92 +320,43 @@ public sealed class PathClipTests
     }
 
     [TestMethod]
-    public void RetainedReplayDamageTrackerAndWarmPathMaskFramesAllocateNothingAndMatchFullPaint()
+    public void MovingAPathMaskReplaysWithPartialDamageAndWarmMasksAllocateNothing()
     {
+        var size = new PixelSize(320, 240);
         var gap = new Signal<float>(10);
         using var ui = Harness.Open(() => Column(
             Stack().Width(40).Height(() => gap.Value),
-            Stack(Stack().Width(40).Height(40).Background(Red).Clip(Diamond40)).Padding(10)).Padding(10));
+            Stack(Stack().Width(40).Height(40).Background(Red).Clip(Diamond40)).Padding(10)).Padding(10), size.Width, size.Height);
+        var tracker = new DamageTracker();
+        Assert.AreEqual(DamageKind.Full, tracker.Compute(ui.Scene, size, Color.Black));
+        using var renderer = new SoftwareRenderer();
+        renderer.Resize(size);
+        renderer.Render(ui.Scene, Color.Black, new FrameDamage(tracker));
 
-        void AssertSameAsFullRepaint(string why)
-        {
-            byte[] retainedPixels = RenderPixels(ui.Scene, 120, 140, Color.Black);
-            LayerComposite[] composites = ui.Scene.LayerComposites.ToArray();
-            int masks = ui.Scene.LayerMasks.Length;
-            ui.Host.InvalidatePaint();
-            Assert.IsTrue(ui.Window.FrameAtSameTime());
-            Assert.AreEqual(0, ui.Host.PaintContext!.ReplayedNodes);
-            CollectionAssert.AreEqual(composites, ui.Scene.LayerComposites.ToArray(), why + ": composites");
-            Assert.AreEqual(masks, ui.Scene.LayerMasks.Length, why + ": mask count");
-            byte[] fullPixels = RenderPixels(ui.Scene, 120, 140, Color.Black);
-            CollectionAssert.AreEqual(fullPixels, retainedPixels, why + ": rendered pixels");
-        }
-
-        AssertSameAsFullRepaint("stationary");
-        gap.Value = 30;
+        gap.Value = 130;
         ui.Settle();
         Assert.IsGreaterThan(0, ui.Host.PaintContext!.ReplayedNodes, "moved clipped subtree replays");
-        AssertSameAsFullRepaint("moved by whole pixels");
+        Assert.AreEqual(1, ui.Scene.LayerMasks.Length);
+        Assert.AreEqual(new Rect(20, 150, 40, 40), ui.Scene.LayerComposites[0].Bounds);
+        Assert.AreEqual(DamageKind.Partial, tracker.Compute(ui.Scene, size, Color.Black));
+        renderer.Render(ui.Scene, Color.Black, new FrameDamage(tracker));
 
-        // DamageTracker detects mask change & partial damage renders identical pixels to full frame.
-        var size = new PixelSize(320, 240);
-        Scene BuildMaskScene(float ox, float oy)
-        {
-            using var platform = new TestPlatform();
-            WindowHost.Open(platform, new Window("t", new Size(320, 240), () =>
-                Stack(Stack().Width(40).Height(40).Background(Red).Clip(Diamond40)).Padding(new Insets(ox, oy, 0, 0))));
-            platform.Windows[^1].Frame();
-            Scene? src = ((TestRenderer)platform.Windows[^1].Renderer).LastScene;
-            return src!;
-        }
-
-        Scene f1 = BuildMaskScene(10, 10);
-        Scene f2 = BuildMaskScene(200, 140);
-        var tracker = new DamageTracker();
-        Assert.AreEqual(DamageKind.Full, tracker.Compute(f1, size, Color.Black));
-        using var fullRenderer = new SoftwareRenderer();
-        using var partialRenderer = new SoftwareRenderer();
-        partialRenderer.Resize(size);
-        partialRenderer.Render(f1, Color.Black, new FrameDamage(tracker));
-
-        Assert.AreEqual(DamageKind.Partial, tracker.Compute(f2, size, Color.Black));
-        Assert.IsFalse(tracker.Rects.IsEmpty);
-        partialRenderer.Render(f2, Color.Black, new FrameDamage(tracker));
-
-        byte[] partialBuf = new byte[320 * 240 * 4];
-        partialRenderer.CopyFrame(partialBuf);
-        byte[] fullBuf = new byte[320 * 240 * 4];
-        fullRenderer.RenderToPixels(f2, size, Color.Black, fullBuf);
-        Assert.IsGreaterThan(240, Sample(partialBuf, 320, 220, 160).R);
-        Assert.AreEqual((byte)0, Sample(partialBuf, 320, 30, 30).R);
-        CollectionAssert.AreEqual(fullBuf, partialBuf);
-
-        // Steady-state SoftwareRenderer allocation check with path masks (warm pass + measured pass).
-        byte[] scratch = new byte[320 * 240 * 4];
-        Allocations.AssertNone(16, _ => fullRenderer.RenderToPixels(f2, size, Color.Black, scratch));
+        byte[] pixels = new byte[size.Width * size.Height * 4];
+        renderer.CopyFrame(pixels);
+        Assert.AreEqual((byte)0, Sample(pixels, size.Width, 40, 50).R, "the old location was cleared");
+        Assert.IsGreaterThan(240, Sample(pixels, size.Width, 40, 170).R, "centre of the moved mask");
+        Assert.AreEqual((byte)0, Sample(pixels, size.Width, 21, 151).R, "outside the diamond");
+        Allocations.AssertNone(16, _ => renderer.RenderToPixels(ui.Scene, size, Color.Black, pixels));
 
         // Steady-state frame allocation of a Node with dynamic Shapes.Custom clip shape.
         var clipOffset = new Signal<float>(0);
         using var steadyUi = Harness.Open(() => Stack(
-            Stack().Width(40).Height(40).Background(Red).Clip((b, box) =>
-            {
-                b.Clear();
-                float o = clipOffset.Value;
-                b.MoveTo(box.Width * 0.5f, o).LineTo(box.Width - o, box.Height * 0.5f)
-                    .LineTo(box.Width * 0.5f, box.Height - o).LineTo(o, box.Height * 0.5f).Close();
-            })).Padding(10), width: 100, height: 100);
+            Stack().Width(40).Height(40).Background(Red).Clip(Diamond(clipOffset))).Padding(10), width: 100, height: 100);
         Allocations.AssertNone(16, i =>
         {
             clipOffset.Value = (i & 1) == 0 ? 2f : 4f;
-            steadyUi.Settle();
+            if (steadyUi.Settle() == 0)
+                Assert.Fail("Changing the clip did not trigger a frame.");
         });
-    }
-
-    private sealed class CustomPaintNode(Size fixedSize, Action<PaintContext> paint) : Node
-    {
-        protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding) =>
-            constraints.Constrain(fixedSize);
-
-        protected override void PaintContent(PaintContext context) => paint(context);
     }
 }

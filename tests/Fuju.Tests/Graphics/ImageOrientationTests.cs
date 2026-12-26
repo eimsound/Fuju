@@ -62,30 +62,22 @@ public sealed class ImageOrientationTests
         var box = new Rect(10, 20, 300, 300);
         TextureFit fill = ImageOrientations.Fit(stored, ImageOrientation.Rotate90, box, Stretch.UniformToFill);
         Assert.AreEqual(box, fill.Bounds);
-        Near(new Rect(80, 0, 480, 480), fill.Source);
+        GraphicsAssert.Bounds(new Rect(80, 0, 480, 480), fill.Source);
 
         // Aligned to the start: the top of what is shown, which a clockwise quarter turn takes from the stored left.
         TextureFit top = ImageOrientations.Fit(stored, ImageOrientation.Rotate90, box, Stretch.UniformToFill, vertical: Align.Start);
-        Near(new Rect(0, 0, 480, 480), top.Source);
+        GraphicsAssert.Bounds(new Rect(0, 0, 480, 480), top.Source);
 
         // Mirrored across, the stored left shows on the right: aligned to the end it is what shows.
         TextureFit right = ImageOrientations.Fit(stored, ImageOrientation.FlipHorizontal, new Rect(0, 0, 100, 100), Stretch.UniformToFill, horizontal: Align.End);
-        Near(new Rect(0, 0, 480, 480), right.Source);
+        GraphicsAssert.Bounds(new Rect(0, 0, 480, 480), right.Source);
 
         // Uniform shows the whole frame, letterboxed in the box.
         TextureFit whole = ImageOrientations.Fit(stored, ImageOrientation.Rotate270, box, Stretch.Uniform);
-        Near(new Rect(0, 0, 640, 480), whole.Source);
-        Near(new Rect(47.5f, 20, 225, 300), whole.Bounds);
+        GraphicsAssert.Bounds(new Rect(0, 0, 640, 480), whole.Source);
+        GraphicsAssert.Bounds(new Rect(47.5f, 20, 225, 300), whole.Bounds);
 
         Assert.IsTrue(ImageOrientations.Fit(default, ImageOrientation.Normal, box, Stretch.Fill).IsEmpty);
         Assert.IsTrue(ImageOrientations.Fit(stored, ImageOrientation.Normal, default, Stretch.Fill).IsEmpty);
-    }
-
-    private static void Near(Rect expected, Rect actual)
-    {
-        const float tolerance = 0.01f;
-        if (Math.Abs(expected.X - actual.X) > tolerance || Math.Abs(expected.Y - actual.Y) > tolerance
-            || Math.Abs(expected.Width - actual.Width) > tolerance || Math.Abs(expected.Height - actual.Height) > tolerance)
-            Assert.Fail($"expected {expected}, got {actual}");
     }
 }

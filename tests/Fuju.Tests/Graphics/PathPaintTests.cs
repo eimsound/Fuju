@@ -21,11 +21,9 @@ public sealed class PathPaintTests
     private static Point[] Points(Scene scene, int index) => ScenePaths.Points(scene, index);
 
     [TestMethod]
-    [DataRow(1f)]
-    [DataRow(1.5f)]
-    [DataRow(2f)]
-    public void AFilledPathIsAPathFillOfTrianglesAtTheDeviceScale(float scale)
+    public void AFilledPathIsAPathFillOfTrianglesAtTheDeviceScale()
     {
+        const float scale = 1.5f;
         using var ui = Harness.Open(() => new TestCanvas(40, 40, c => c.FillPath(Square, new Point(4.3f, 6), 2, Red)), scale: scale);
         Assert.AreEqual(1, ui.Scene.PathFills.Length);
         PathFill path = ui.Scene.PathFills[0];

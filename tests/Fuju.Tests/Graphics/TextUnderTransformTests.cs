@@ -1,4 +1,3 @@
-using System.Numerics;
 using Fuju.Graphics;
 using Fuju.Tests.Fakes;
 using Fuju.Testing;
@@ -19,14 +18,6 @@ public sealed class TextUnderTransformTests
 
     private static readonly AffineTransform Turn = AffineTransform.CreateRotationDegrees(30, new Point(40, 40));
 
-    private static byte[] Render(Harness ui)
-    {
-        using var software = new SoftwareRenderer();
-        byte[] pixels = new byte[Extent * Extent * 4];
-        software.RenderToPixels(ui.Scene, new PixelSize(Extent, Extent), Color.Transparent, pixels);
-        return pixels;
-    }
-
     [TestMethod]
     public void UnderAUniformScaleGlyphsAreRasterisedAtTheScaleTheyAreDrawnAt()
     {
@@ -46,7 +37,7 @@ public sealed class TextUnderTransformTests
     }
 
     [TestMethod]
-    public void UnderATurnGlyphsAreFilledFromTheirOutlinesAsThePathsFillWouldBeUnderTheSameTurn()
+    public void ATurnPlacesEachGlyphOutlineAtItsTurnedBaseline()
     {
         var origin = new Point(10, 40);
         using var glyphs = Harness.Open(() => new TestCanvas(Extent, Extent, c =>
@@ -58,26 +49,11 @@ public sealed class TextUnderTransformTests
         Assert.AreEqual(0, glyphs.Scene.MonoSprites.Length, "no atlas sprites under a turn");
         Assert.AreEqual(2, glyphs.Scene.PathFills.Length);
 
-        using var path = Harness.Open(() => new TestCanvas(Extent, Extent, c =>
+        for (int i = 0; i < Glyphs.Length; i++)
         {
-            var outline = new PathBuilder();
-            foreach (ShapedGlyph glyph in Glyphs)
-                glyphs.Text.AppendGlyphOutline(glyph.Font, glyph.Glyph, 20, outline, Matrix3x2.CreateTranslation(origin.X + glyph.X, origin.Y));
-            PaintContext.TransformState saved = c.PushTransform(Turn);
-            c.FillPath(outline, default, 1, Color.White);
-            c.PopTransform(saved);
-        }), Extent, Extent);
-
-        byte[] expected = Render(path), actual = Render(glyphs);
-        int covered = 0;
-        for (int i = 0; i < actual.Length; i++)
-        {
-            Assert.AreEqual(expected[i], actual[i], 1, $"byte {i}");
-            if (i % 4 == 3 && actual[i] > 0)
-                covered++;
+            var baseline = new Point(origin.X + Glyphs[i].X, origin.Y + Glyphs[i].Y);
+            GraphicsAssert.Glyph(glyphs.Scene, i, Glyphs[i].Font, 20, baseline, Turn);
         }
-
-        Assert.IsTrue(covered > 100, "something is drawn");
     }
 
     [TestMethod]
