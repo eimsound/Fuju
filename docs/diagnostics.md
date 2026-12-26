@@ -293,7 +293,13 @@ An array indexed with a range (`values[a..b]`, or an index argument of type `Sys
 
 ### FUJU0202
 
-A `[LibraryImport]` or `[DllImport]` written in source whose library is not listed as a `<DirectPInvoke Include="…" />` item in one of the assembly's `build/*.targets` files (the files applications import; the root `Directory.Build.targets` passes them to the analyzer as additional files), so it binds lazily and pulls the runtime's library loading and reflection into the binary (about 50 KB). List the library there with exactly the name the import uses (a Windows name matches with or without `.dll`; an item `library!Function` counts for the library), or resolve the function once and call it through a function pointer. An assembly without any `build/*.targets` file has every import reported.
+A `[LibraryImport]` or `[DllImport]` written in source binds lazily, pulling the runtime's library loading and reflection
+into the binary (about 50 KB). List the module in the assembly's `build/*.targets` as a `DirectPInvoke` item or, for an
+archive the package supplies, a [`FujuNativeArchive`](architecture/delivery.md#native-archives-in-a-component-package).
+Fuju passes those files to the analyzer when `FujuFrameworkAssembly=true`. Use the literal module name in `Include`.
+A Windows name matches with or without `.dll`, and a `DirectPInvoke` item `library!Function` counts for the library.
+An Apple framework declared by the assembly and the system libraries both Apple platforms bind also count.
+For a library loaded at runtime, resolve the function once and call it through a function pointer.
 
 ### FUJU0203
 

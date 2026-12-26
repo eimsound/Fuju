@@ -140,8 +140,8 @@ the session is disposed.
   for `Fuju.Sdk`, read from there so the two cannot differ (Tryanks.Fuju.Web's `Directory.Build.props` reads it with a
   regular expression). No project reference into Fuju's sources: everything a package needs from Fuju must be public.
 - **Fuju's rules.** `IsAotCompatible`, `TreatWarningsAsErrors`, `GenerateDocumentationFile` and
-  `FujuFrameworkAssembly=true` (`src/Directory.Build.props` there); list the package's `build/*.targets` as
-  `AdditionalFiles` so FUJU0202 sees its `DirectPInvoke` items.
+  `FujuFrameworkAssembly=true` (`src/Directory.Build.props` there). Fuju passes the package's `build/*.targets` to
+  FUJU0202 for its `DirectPInvoke` and [`FujuNativeArchive`](https://github.com/eimsound/Fuju/blob/main/docs/architecture/delivery.md#native-archives-in-a-component-package) items.
 - **Build files** the application imports go in the package as `buildTransitive/<PackageId>.props` and `.targets`
   (`src/Tryanks.Fuju.Web/Tryanks.Fuju.Web.csproj`), with what the system needs (assets, native archives, defaults),
   each applied only when the build is for the package's platform (step 9).

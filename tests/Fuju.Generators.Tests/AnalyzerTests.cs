@@ -269,8 +269,11 @@ public sealed class AnalyzerTests
             public static int[] Tail(int[] values) => values[1..];
             public static System.Span<int> TailSpan(int[] values) => values.AsSpan()[1..];
 
-            [LibraryImport("/usr/lib/libSystem.B.dylib")]
+            [LibraryImport("system_api")]
             public static partial int getpid();
+
+            [LibraryImport("codec")]
+            public static partial int codec_version();
 
             [LibraryImport("libz")]
             public static partial int zlibVersion();
@@ -284,7 +287,13 @@ public sealed class AnalyzerTests
     public void NativeAotBloatIsReportedInFrameworkAssemblies()
     {
         var targets = new TextFile("/src/Fuju.Native/build/Fuju.Native.targets", """
-            <Project><ItemGroup><DirectPInvoke Include="/usr/lib/libSystem.B.dylib" /></ItemGroup></Project>
+            <Project>
+              <ItemGroup>
+                <DirectPInvoke Include="system_api!getpid" />
+                <FujuNativeArchive Root="$(MSBuildThisFileDirectory)../out" Include="codec" />
+                <!-- <FujuNativeArchive Include="libz" Root="out" /> -->
+              </ItemGroup>
+            </Project>
             """);
         Expect(
             new[] { "FUJU0200", "FUJU0201", "FUJU0202", "FUJU0202" },
