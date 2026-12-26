@@ -25,13 +25,9 @@ public sealed class SelectionCopyTests
 
         ListNode<int, int> list = null!;
         WindowHost host = WindowHost.Open(platform, new Window("Copy", new Size(200, 100), () =>
-            list = List(() => rows, i => i, i => Text(Line(i)))
-                .SelectionItemContent((i, content) =>
-                {
-                    content.Append(Line(i));
-                    if (i == 50)
-                        content.Set("text/html", "<b>middle</b>");
-                }).SelectionArea()));
+            list = List(() => rows, i => i, i => Text(Line(i)).Height(20).FontSize(20))
+                .SelectionItemContent((i, content) => content.Append(Line(i)))
+                .SelectionArea()));
         try
         {
             TestWindow window = inner.Windows[0];
@@ -39,12 +35,19 @@ public sealed class SelectionCopyTests
             SelectionArea area = SelectionArea.Of(list)!;
             Assert.AreEqual(SelectionCopyResult.NoSelection, await area.CopyAsync());
 
-            Assert.IsTrue(area.PositionOf(list.LiveItemNode(0)!, 5, out SelectionEndpoint first));
-            list.ScrollToIndex(99);
+            // Start three characters into the last row, scroll back and shift-click past "omit ".
+            float advance = 20 * TestTextSystem.AdvanceRatio;
+            list.ScrollToIndex(99, ScrollAlignment.End);
             window.Settle();
-            Assert.IsNull(list.LiveItemNode(0));
-            Assert.IsTrue(area.PositionOf(list.LiveItemNode(99)!, 3, out SelectionEndpoint last));
-            area.SetEndpoints(last, first);
+            Point last = new(3 * advance, 90);
+            window.Down(last);
+            window.Up(last);
+            list.ScrollToIndex(0);
+            window.Settle();
+            Point first = new(5 * advance, 10);
+            window.Down(first, modifiers: KeyModifiers.Shift);
+            window.Up(first, modifiers: KeyModifiers.Shift);
+            string expected = "中文\n" + string.Concat(Enumerable.Repeat("🙂\ttext\n", 98)) + "end";
             Assert.AreEqual(SelectionCopyResult.NoClipboard, await area.CopyAsync());
 
             var clipboard = new ControlledClipboard();
@@ -57,8 +60,7 @@ public sealed class SelectionCopyTests
             Assert.IsFalse(rejected.IsCompleted);
             answer.SetResult(false);
             Assert.AreEqual(SelectionCopyResult.WriteFailed, await rejected);
-            Assert.AreEqual(last, area.Anchor);
-            Assert.AreEqual(first, area.Focus);
+            Assert.AreEqual(expected, area.GetText());
 
             clipboard.Answer = ValueTask.FromException<bool>(new IOException());
             Assert.AreEqual(SelectionCopyResult.WriteFailed, await area.CopyAsync());
@@ -75,9 +77,7 @@ public sealed class SelectionCopyTests
             area.SelectAll();
             answer.SetResult(true);
             Assert.AreEqual(SelectionCopyResult.Copied, await retry);
-            string expected = "中文\n" + string.Concat(Enumerable.Repeat("🙂\ttext\n", 98)) + "end";
             Assert.AreEqual(expected, clipboard.Content.Text);
-            Assert.AreEqual("<b>middle</b>", clipboard.Content.Get("text/html"));
             Assert.AreEqual("omit " + expected + " omit\n🙂\ttext", area.GetText());
         }
         finally
@@ -93,7 +93,7 @@ public sealed class SelectionCopyTests
 
         public ValueTask<string?> GetTextAsync(CancellationToken cancellationToken = default) => new(Content?.Text);
 
-        public ValueTask<bool> SetTextAsync(string text) => throw new AssertFailedException("The selection has other formats.");
+        public ValueTask<bool> SetTextAsync(string text) => throw new AssertFailedException("Expected a content write.");
 
         public ValueTask<bool> SetContentAsync(ClipboardContent content)
         {

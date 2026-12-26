@@ -3,19 +3,38 @@ using Fuju.Platform;
 namespace Fuju;
 
 /// <summary>The outcome of <see cref="SelectionArea.CopyAsync"/>.</summary>
-public enum SelectionCopyResult : byte
+public readonly struct SelectionCopyResult : IEquatable<SelectionCopyResult>
 {
+    private readonly byte _value;
+
+    private SelectionCopyResult(byte value) => _value = value;
+
     /// <summary>Nothing was selected.</summary>
-    NoSelection,
+    public static SelectionCopyResult NoSelection => default;
 
     /// <summary>The area has no window or the platform provides no clipboard.</summary>
-    NoClipboard,
+    public static SelectionCopyResult NoClipboard => new(1);
 
     /// <summary>The clipboard refused the write or the write failed.</summary>
-    WriteFailed,
+    public static SelectionCopyResult WriteFailed => new(2);
 
-    /// <summary>The platform reported that it accepted the content.</summary>
-    Copied,
+    /// <summary>The platform reported a successful write.</summary>
+    public static SelectionCopyResult Copied => new(3);
+
+    /// <inheritdoc/>
+    public bool Equals(SelectionCopyResult other) => _value == other._value;
+
+    /// <inheritdoc/>
+    public override bool Equals(object? obj) => obj is SelectionCopyResult other && Equals(other);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => _value;
+
+    /// <summary>Whether two results are the same.</summary>
+    public static bool operator ==(SelectionCopyResult left, SelectionCopyResult right) => left.Equals(right);
+
+    /// <summary>Whether two results differ.</summary>
+    public static bool operator !=(SelectionCopyResult left, SelectionCopyResult right) => !left.Equals(right);
 }
 
 public sealed partial class SelectionArea
@@ -58,11 +77,11 @@ public sealed partial class SelectionArea
     {
         try
         {
-            return await clipboard.SetContentAsync(content).ConfigureAwait(false)
+            return await clipboard.SetContentAsync(content)
                 ? SelectionCopyResult.Copied
                 : SelectionCopyResult.WriteFailed;
         }
-        catch (Exception)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or OperationCanceledException)
         {
             return SelectionCopyResult.WriteFailed;
         }

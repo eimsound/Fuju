@@ -3,10 +3,24 @@ using Gallery;
 
 namespace Gallery.Tests;
 
-/// <summary>The clipboard page's image example: copying puts a PNG on the clipboard and pasting shows it.</summary>
+/// <summary>Copying a selection and pasting a copied image on the clipboard page.</summary>
 [TestClass]
 public sealed class ClipboardPageTests
 {
+    [TestMethod]
+    public void MovingFocusToTheCopyButtonKeepsTheSelection()
+    {
+        (UITest ui, AppState state) = GalleryHarness.Mount();
+        using (ui)
+        {
+            GalleryHarness.Show(ui, state, "clipboard");
+            ui.Click("clipboard-select-all");
+            ui.Click("clipboard-selection-copy");
+            ui.Expect("clipboard-selection-status").HasText("Copied");
+            Assert.AreEqual("Build 42 — 编译完成 ✅\nReady for review.", ui.Platform.TestClipboard.Text);
+        }
+    }
+
     [TestMethod]
     public void TheImageExampleCopiesAPngAndPastesItBack()
     {

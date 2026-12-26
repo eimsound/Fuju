@@ -4035,16 +4035,27 @@ The content of a selection as it is copied: plain text, built by appending, and 
 
 ## SelectionCopyResult
 
-`enum SelectionCopyResult : byte`
+`readonly struct SelectionCopyResult : IEquatable<SelectionCopyResult>`
 
 The outcome of `SelectionArea.CopyAsync`.
 
-**Fields**
+**Properties**
 
-- `Copied = 3`: The platform reported that it accepted the content.
-- `NoClipboard = 1`: The area has no window or the platform provides no clipboard.
-- `NoSelection = 0`: Nothing was selected.
-- `WriteFailed = 2`: The clipboard refused the write or the write failed.
+- `static SelectionCopyResult Copied { get; }`: The platform reported a successful write.
+- `static SelectionCopyResult NoClipboard { get; }`: The area has no window or the platform provides no clipboard.
+- `static SelectionCopyResult NoSelection { get; }`: Nothing was selected.
+- `static SelectionCopyResult WriteFailed { get; }`: The clipboard refused the write or the write failed.
+
+**Methods**
+
+- `bool Equals(SelectionCopyResult other)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(SelectionCopyResult left, SelectionCopyResult right)`: Whether two results differ.
+- `static bool operator ==(SelectionCopyResult left, SelectionCopyResult right)`: Whether two results are the same.
 
 
 ## SelectionMode

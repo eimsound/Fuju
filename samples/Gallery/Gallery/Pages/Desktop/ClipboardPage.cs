@@ -33,19 +33,17 @@ public sealed partial class ClipboardPage : Component
             return Column(
                     notes,
                     Row(
-                        Button("Select all", () => SelectionArea.Of(notes)!.SelectAll()),
+                        Button("Select all", () => SelectionArea.Of(notes)!.SelectAll()).TestId("clipboard-select-all"),
                         Button("Copy selection", async () =>
                         {
-                            Status = await SelectionArea.Of(notes)!.CopyAsync() switch
-                            {
-                                SelectionCopyResult.Copied => "Copied",
-                                SelectionCopyResult.NoSelection => "Select some text first",
-                                SelectionCopyResult.NoClipboard => "This window has no clipboard",
-                                _ => "Copy failed. Try again.",
-                            };
-                        }))
+                            SelectionCopyResult result = await SelectionArea.Of(notes)!.CopyAsync();
+                            Status = result == SelectionCopyResult.Copied ? "Copied"
+                                : result == SelectionCopyResult.NoSelection ? "Select some text first"
+                                : result == SelectionCopyResult.NoClipboard ? "This window has no clipboard"
+                                : "Copy failed. Try again.";
+                        }).TestId("clipboard-selection-copy"))
                     .Gap(8),
-                    Text(() => Status).Wrap().LiveRegion())
+                    Text(() => Status).Wrap().LiveRegion().TestId("clipboard-selection-status"))
                 .AlignItems(Align.Stretch)
                 .Gap(8);
         }
