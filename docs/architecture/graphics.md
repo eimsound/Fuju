@@ -17,17 +17,17 @@ This file covers how a frame becomes pixels: the scene of primitives a window bu
 - **Layers.** `PushLayer`/`PopLayer` bracket content drawn into an offscreen target and composited back as one `LayerComposite`, with an opacity, an optional rounded shape and an optional 2D effect chain (`LayerOptions.Effect`, `Scene.AddLayerEffect`, built from `EffectPass` steps: `EffectPass.Blur`, `EffectPass.Shader`, `EffectPass.Composite`). Each layer has its own draw-order space (its own `BoundsTree`); the composite is ordered in its parent like any primitive, its bounds grown by the chain's `BackdropReach` (computed backwards across dependent passes) when any pass reads the backdrop. A layer with zero opacity, or empty without reading the backdrop or running a custom shader, produces no composite; a pop without a push, or `Finish` with a layer open, throws. Nested layers have higher indices than their parents, so drawing layers from the last to the first draws every layer before it is composited (`LayerInfo`); a scene without layers has exactly one entry in `Scene.Layers` holding every batch. Backdrop reads see only what was painted earlier in the same layer. A layer that only fades (no shape, no effect), opens no layer inside it and holds nothing that overlaps anything else in it is dissolved instead: it gets no composite and no offscreen pass, and its primitives are drawn into the layer around it with their alpha multiplied by its opacity (`Scene.CanDissolve`, `OpDissolve`, which a replay repeats). Every other layer costs an offscreen pass and should be rare. `Node.GroupOpacity` and layer-effect paints through `PaintContext.PushLayer`/`CanvasContext.PushLayer` are the users (`Node.Graphics.cs`, `Effects.cs`); see [Styling](styling.md). Tests: `tests/Fuju.Tests/Graphics/SceneOrderingTests.cs` and `tests/Fuju.Tests/Graphics/LayerEffectTests.cs`.
 - **Struct layouts are fixed and shared by every shading language.** Every four-float member starts at a multiple of 16 bytes, and the C# structs carry explicit sizes. The `Layer` field that the scene assigns occupies a word that shaders ignore.
 
-  | Struct | Size (bytes) | Where the layout is checked |
-  |---|---:|---|
-  | `Quad` | 96 | `SceneTests.PrimitiveLayoutsMatchTheShaderContract` |
-  | `MonoSprite` | 64 | same |
-  | `ClipRect` | 128 | same |
-  | `ShadowPrimitive` | 112 | `SceneOrderingTests.NewPrimitiveLayoutsMatchTheShaderContract` |
-  | `Underline` | 64 | same |
-  | `PolySprite` | 96 | same |
-  | `LayerComposite` | 80 | same |
-  | `PathFill` | 64 | same |
-  | `PathPiece` | 16 | same |
+  | Struct | Size (bytes) |
+  |---|---:|
+  | `Quad` | 96 |
+  | `MonoSprite` | 64 |
+  | `ClipRect` | 128 |
+  | `ShadowPrimitive` | 112 |
+  | `Underline` | 64 |
+  | `PolySprite` | 96 |
+  | `LayerComposite` | 80 |
+  | `PathFill` | 64 |
+  | `PathPiece` | 16 |
 
   The member offsets of the last six, and the uniform blocks of the layer passes, are tabled in `shaders/metal/PORTING.md`; those of the first three are listed only in their XML remarks. Each renderer's `LayoutTests` checks the C# structs against its shaders (see "Renderers").
 - **Colour.** `Color` values are straight-alpha sRGB. Shaders output premultiplied colour and blend with (One, OneMinusSourceAlpha) on a non-sRGB 8-bit target, so blending happens in gamma space. Colour textures (`TextureFormat.Rgba8Premultiplied`, `Bitmap`) are premultiplied.
@@ -217,7 +217,7 @@ The contract is `src/Fuju/Graphics/IRenderer.cs`: a renderer uploads the scene's
 A new primitive kind touches the core, four sets of shaders (Metal, HLSL, wgpu's WGSL and the web's WGSL), six renderers (Metal, Direct3D 11, wgpu, WebGPU, WebGL 2 and the software renderer) and their tests. Every place below must change:
 
 1. **The struct** in `src/Fuju/Graphics/Primitives.cs`: an explicit `[StructLayout(Size = …)]`, every four-float member at a multiple of 16 bytes, `Order` and `Clip` first, the internal `Layer` word that shaders ignore, `IScenePrimitive`, and a `PaintBounds` if it draws outside its `Bounds`. Add the kind to `PrimitiveKind` with a new value, documented in the draw-rank order of the enum's remarks.
-2. **The scene** (`Scene.cs`): the instance, sorted and culled arrays and counts; `Add`; `Clear`; the public span; `Finish` (sorting, and the condition of the quads-and-sprites fast path); `RankOfKind`, `KindOfRank`, `RankCount` and `LayerRank`, `count[]` in `BatchAllKinds`, `MergeKey`; the `IScenePrimitive` members (`SampledTexture` and `SampledSource` if it samples a texture); its content id in `PrimitiveIds`; `Recorded…`, `CulledCount`. Two encodings are tight: a record operation keeps its kind in four bits, the primitive kinds take 0 to 6 and the operations `OpClipPush` to `OpTransformPop` take 7 to 14, so an eighth kind means moving the operations up (`Scene.IsPrimitive` tells the two apart); and the bounds tree and the merge key keep the rank in three bits, so one rank is left. Test ordering, batching and replay in `SceneOrderingTests`, the layout in `SceneOrderingTests.NewPrimitiveLayoutsMatchTheShaderContract`, and allocation in `AFrameWithEveryKindAndLayersAllocatesNothingOnceWarm`.
+2. **The scene** (`Scene.cs`): the instance, sorted and culled arrays and counts; `Add`; `Clear`; the public span; `Finish` (sorting, and the condition of the quads-and-sprites fast path); `RankOfKind`, `KindOfRank`, `RankCount` and `LayerRank`, `count[]` in `BatchAllKinds`, `MergeKey`; the `IScenePrimitive` members (`SampledTexture` and `SampledSource` if it samples a texture); its content id in `PrimitiveIds`; `Recorded…`, `CulledCount`. Two encodings are tight: a record operation keeps its kind in four bits, the primitive kinds take 0 to 6 and the operations `OpClipPush` to `OpTransformPop` take 7 to 14, so an eighth kind means moving the operations up (`Scene.IsPrimitive` tells the two apart); and the bounds tree and the merge key keep the rank in three bits, so one rank is left. Test ordering, batching and replay in `SceneOrderingTests`, the layout against each renderer's shaders, and allocation in `AFrameWithEveryKindAndLayersAllocatesNothingOnceWarm`.
 3. **Painting and replay** (`PaintContext.cs`): a public drawing method that snaps to device pixels and applies `_k` and the clip, and the case in `Replay` that moves and re-clips the recorded primitive, with its `Scene.AddReplayed` overload. Map its geometry through its clip entry's transform wherever the scene or the damage tracker uses its position, and in every renderer as it is loaded (see "Transforms" under "Scene"). If it samples an atlas texture, the previous-scene scan in `AtlasAllocator` and `ImageAtlas.Draws` must see it, or eviction can free a texture a replay still draws. Tests in `PrimitivePaintTests` and a replay-equals-full-repaint test.
 4. **Metal**: the struct with `static_assert`s and the entry points in `shaders/metal/Fuju.metal`, the pipeline state in `MetalContext.cs`, the array's offset and the batch case in `MetalRenderer.cs`, and `tests/Fuju.Apple.Tests/Metal/LayoutTests.cs`.
 5. **Direct3D 11**: the struct and entry points in `shaders/hlsl/Fuju.hlsl`, a `FujuHlslStage` per entry point in `Direct3D/Shaders.targets`, the stride and register constants and the batch case in `D3D11Renderer.cs`, the shaders and pipeline in `D3D11Context.cs`, any new COM slot in `Slots.cs`, recreation after device loss (`DeviceLossTests`), and `tests/Fuju.Windows.Tests/Direct3D/LayoutTests.cs` (structs, registers, embedded code).
