@@ -61,6 +61,23 @@ public sealed class ListTests
     }
 
     [TestMethod]
+    public void ScrollingWithinMaterialisedRowsAllocatesNothing()
+    {
+        var (ui, list) = Open(Range(100));
+        using (ui)
+        {
+            ui.Window.Scroll(50, 50, 0, 5);
+            ui.Settle();
+            Allocations.AssertNone(2, i =>
+            {
+                ui.Window.Scroll(50, 50, 0, i == 0 ? 10 : -10);
+                ui.Settle();
+            }, "scrolling within materialised rows");
+            Assert.AreEqual(5, list.ScrollOffset.Y);
+        }
+    }
+
+    [TestMethod]
     public void MeasuringNewItemsNeverMovesVisibleContentInEitherDirection()
     {
         // Heights vary, so every estimate is wrong for some item.

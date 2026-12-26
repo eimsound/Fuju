@@ -74,14 +74,9 @@ public sealed class ImageCacheTests
         gate.Set();
 
         // The decode's result reaches the UI thread (posted work), but no frame has let the node take it yet.
-        SpinWait.SpinUntil(() => ImageCache.Count == 1 || ui.Platform.PendingPosts > 0, TimeSpan.FromSeconds(10));
-        for (int i = 0; i < 100 && ImageCache.Count == 0; i++)
-        {
+        while (ImageCache.Count == 0 && ui.Platform.WaitForPost(TimeSpan.FromSeconds(10)))
             ui.Platform.DrainPosted();
-            ui.Platform.WaitForPost(TimeSpan.FromMilliseconds(20));
-        }
 
-        ui.Platform.DrainPosted();
         Assert.AreEqual(1, ImageCache.Count, "decoded and added");
         Assert.AreEqual(ImageLoadState.Loading, node!.LoadState, "not yet taken by the node");
         ImageCache.Clear();
