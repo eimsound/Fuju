@@ -106,6 +106,9 @@ internal static class MSBuild
     private static string CreateScratch()
     {
         string directory = Path.Combine(Path.GetTempPath(), "fuju-packaging-tests-" + Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        // macOS links /var to /private/var. MSBuild and NuGet resolve the link, so start from the path they report.
+        if (directory.StartsWith("/var/", StringComparison.Ordinal) && Directory.Exists("/private/var"))
+            directory = "/private" + directory;
         Directory.CreateDirectory(directory);
         AppDomain.CurrentDomain.ProcessExit += (_, _) =>
         {
