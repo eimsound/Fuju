@@ -40,10 +40,8 @@ public sealed class DocumentTypeTests
     private static List<string> Strings(XElement array) => [.. array.Elements("string").Select(e => e.Value)];
 
     [TestMethod]
-    public void DeclaringADocumentTypeTurnsOnOpeningFilesAndWithoutOneTheSwitchTrimsItAway()
+    public void WithoutADocumentTypeTheSwitchTrimsOpeningFilesAway()
     {
-        Evaluation declares = MSBuild.Evaluate(App("Declares", Markdown), null, ["MSBuildProjectName"], ["RuntimeHostConfigurationOption"]);
-        CollectionAssert.Contains(declares.Items("RuntimeHostConfigurationOption", "Value"), "Fuju.OpenFiles.IsSupported|true");
         Evaluation none = MSBuild.Evaluate(App("None", ""), null, ["MSBuildProjectName"], ["RuntimeHostConfigurationOption"]);
         CollectionAssert.Contains(none.Items("RuntimeHostConfigurationOption", "Value"), "Fuju.OpenFiles.IsSupported|false");
         CollectionAssert.Contains(none.Items("RuntimeHostConfigurationOption", "Trim"), "Fuju.OpenFiles.IsSupported|true");
@@ -79,7 +77,8 @@ public sealed class DocumentTypeTests
     public void TheIosManifestDeclaresATypeOfItsOwnForAnExtensionAndOpensInPlace()
     {
         string project = App("Ios", Markdown + Sketch, "Fuju.iOS/build/Fuju.iOS.targets");
-        MSBuild.Evaluate(project, null, ["MSBuildProjectName"], target: "FujuIosDocumentTypes");
+        Evaluation app = MSBuild.Evaluate(project, null, [], ["RuntimeHostConfigurationOption"], target: "FujuIosDocumentTypes");
+        CollectionAssert.Contains(app.Items("RuntimeHostConfigurationOption", "Value"), "Fuju.OpenFiles.IsSupported|true");
         string written = Directory.GetFiles(Path.GetDirectoryName(project)!, "fuju-document-types.plist", SearchOption.AllDirectories).Single();
         var document = XDocument.Load(written, LoadOptions.None);
         Dictionary<string, XElement> root = Dictionary(document.Root!.Element("dict")!);

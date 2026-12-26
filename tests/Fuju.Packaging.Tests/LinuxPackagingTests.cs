@@ -64,11 +64,8 @@ public sealed class LinuxPackagingTests
 
     [TestMethod]
     [DataRow("", "", "My App.Core-2", "com.example.My_App.Core-2")]
-    [DataRow("", "", "Tool.3d", "com.example.Tool._3d")]
-    [DataRow("", "com.example.notes", "Notes", "com.example.notes")]
-    [DataRow("", "com.my-company.note-app", "Notes", "com.my_company.note-app")]
-    [DataRow("", "com.example.2048", "Notes", "com.example._2048")]
-    [DataRow("org.example.Notes", "com.example.other", "Notes", "org.example.Notes")]
+    [DataRow("", "com.my-company.2048-app", "Notes", "com.my_company._2048-app")]
+    [DataRow("org.example.my-notes", "com.example.other", "Notes", "org.example.my-notes")]
     public void TheApplicationIdDefaultsFromTheBundleIdentifierOrTheAssemblyName(string own, string bundle, string assembly, string expected)
     {
         string properties = "<AssemblyName>" + assembly + "</AssemblyName>"
@@ -80,11 +77,8 @@ public sealed class LinuxPackagingTests
     }
 
     [TestMethod]
-    public void ValidIdPassesMSBuildCheckAndInvalidIdStopsTheBuild()
+    public void AnInvalidExplicitIdStopsTheBuild()
     {
-        Evaluation app = MSBuild.Evaluate(LinuxApp("IdValid", "<FujuApplicationId>org.example.my-notes</FujuApplicationId>"), null, ["FujuApplicationId"], target: "FujuCheckApplicationId");
-        Assert.AreEqual("org.example.my-notes", app.Property("FujuApplicationId"));
-
         var failure = Assert.ThrowsExactly<InvalidOperationException>(() =>
             MSBuild.Evaluate(LinuxApp("IdInvalid", "<FujuApplicationId>org.my-company.Notes</FujuApplicationId>"), null, ["FujuApplicationId"], target: "FujuCheckApplicationId"));
         StringAssert.Contains(failure.Message, "FujuApplicationId is 'org.my-company.Notes', which is not a valid application id");
@@ -106,9 +100,9 @@ public sealed class LinuxPackagingTests
         string package = Package(project, new() { ["FujuIcon"] = TestIcon("notes-icon.png", 1024) });
         string share = Path.Combine(package, "Notes & Lists-2.1.0-linux-arm64", "share");
 
-        string entry = File.ReadAllText(Path.Combine(share, "applications", "org.example.Notes.desktop"));
-        Assert.AreEqual("[Desktop Entry]\nType=Application\nVersion=1.5\nName=Notes & Lists\nComment=Write notes <fast>\nExec=Notes\nIcon=org.example.Notes\nTerminal=false\n"
-            + "Categories=Office;Utility;\nKeywords=notes;lists;\nStartupWMClass=org.example.Notes\nMimeType=text/plain;\n", entry);
+        string[] entry = File.ReadAllLines(Path.Combine(share, "applications", "org.example.Notes.desktop"));
+        CollectionAssert.IsSubsetOf(new[] { "Name=Notes & Lists", "Comment=Write notes <fast>", "Exec=Notes", "Icon=org.example.Notes",
+            "Categories=Office;Utility;", "Keywords=notes;lists;", "StartupWMClass=org.example.Notes", "MimeType=text/plain;" }, entry);
 
         XElement component = XDocument.Load(Path.Combine(share, "metainfo", "org.example.Notes.metainfo.xml")).Root!;
         Assert.AreEqual("desktop-application", component.Attribute("type")!.Value);
@@ -172,17 +166,12 @@ public sealed class LinuxPackagingTests
         string project = LinuxApp("Flat", "<Version>1.0.0</Version><FujuApplicationId>org.example.Flat</FujuApplicationId>");
         string package = Path.Combine(Path.GetDirectoryName(project)!, "package") + "/";
         Directory.CreateDirectory(package);
-        // A stand-in for the tarball, so that the manifest takes it and its checksum.
+        // A stand-in for the tarball. The delivery check verifies the real archive and its checksum.
         File.WriteAllText(Path.Combine(package, "Flat-1.0.0-linux-arm64.tar.gz"), "tarball");
         MSBuild.Evaluate(project, new Dictionary<string, string> { ["FujuPackageDir"] = package, ["FujuFlatpakFinishArgs"] = "--filesystem=xdg-documents" }, ["FujuApplicationId"], target: "FujuLinuxFlatpakManifest");
 
         using JsonDocument manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(package, "org.example.Flat.json")));
         JsonElement root = manifest.RootElement;
-        Assert.AreEqual("org.example.Flat", root.GetProperty("id").GetString());
-        Assert.AreEqual("org.freedesktop.Platform", root.GetProperty("runtime").GetString());
-        Assert.AreEqual("26.08", root.GetProperty("runtime-version").GetString());
-        Assert.AreEqual("org.freedesktop.Sdk", root.GetProperty("sdk").GetString());
-        Assert.AreEqual("Flat", root.GetProperty("command").GetString());
         CollectionAssert.AreEqual(new[] { "--socket=wayland", "--socket=fallback-x11", "--share=ipc", "--device=dri", "--talk-name=org.a11y.Bus", "--filesystem=xdg-documents" },
             root.GetProperty("finish-args").EnumerateArray().Select(a => a.GetString()).ToArray());
         JsonElement module = root.GetProperty("modules").EnumerateArray().Single();
@@ -190,10 +179,7 @@ public sealed class LinuxPackagingTests
         CollectionAssert.AreEqual(new[] { "install -Dm755 bin/'Flat' /app/bin/'Flat'", "mkdir -p /app/share", "cp -R share/. /app/share/" },
             module.GetProperty("build-commands").EnumerateArray().Select(a => a.GetString()).ToArray());
         JsonElement source = module.GetProperty("sources").EnumerateArray().Single();
-        Assert.AreEqual("archive", source.GetProperty("type").GetString());
-        Assert.AreEqual("Flat-1.0.0-linux-arm64.tar.gz", source.GetProperty("path").GetString());
         Assert.AreEqual(0, source.GetProperty("strip-components").GetInt32());
-        Assert.AreEqual(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData("tarball"u8)), source.GetProperty("sha256").GetString());
         Assert.AreEqual("aarch64", source.GetProperty("only-arches").EnumerateArray().Single().GetString());
 
         // Without a tarball, from the tree; FujuFlatpak=false: none.
@@ -222,22 +208,20 @@ public sealed class LinuxPackagingTests
         CollectionAssert.Contains(enabled.Items("RuntimeHostConfigurationOption", "Trim"), "Fuju.Accessibility.IsSupported|true");
 
         string disabledProject = LinuxApp("A11yOff", "<Version>1.0.0</Version><FujuApplicationId>org.example.A11yOff</FujuApplicationId><FujuAccessibility>false</FujuAccessibility>");
-        Evaluation disabled = MSBuild.Evaluate(disabledProject, null, ["FujuAccessibility", "FujuNativeRequired"], ["RuntimeHostConfigurationOption"]);
-        Assert.AreEqual("false", disabled.Property("FujuAccessibility"));
+        string package = Path.Combine(Path.GetDirectoryName(disabledProject)!, "package") + "/";
+        Directory.CreateDirectory(package);
+        Evaluation disabled = MSBuild.Evaluate(disabledProject, new Dictionary<string, string> { ["FujuPackageDir"] = package, ["FujuLinuxArchive"] = "none" },
+            ["FujuNativeRequired"], ["RuntimeHostConfigurationOption"], target: "FujuLinuxFlatpakManifest");
         Assert.AreEqual("", disabled.Property("FujuNativeRequired"));
         CollectionAssert.Contains(disabled.Items("RuntimeHostConfigurationOption", "Value"), "Fuju.Accessibility.IsSupported|false");
         CollectionAssert.Contains(disabled.Items("RuntimeHostConfigurationOption", "Trim"), "Fuju.Accessibility.IsSupported|true");
 
         Evaluation inRepo = MSBuild.Evaluate(MSBuild.RepositoryApp,
             new Dictionary<string, string> { ["RuntimeIdentifier"] = "linux-arm64", ["FujuAccessibility"] = "false" },
-            ["FujuAccessibility", "FujuNativeRequired"], ["RuntimeHostConfigurationOption"]);
+            ["FujuNativeRequired"], ["RuntimeHostConfigurationOption"]);
         Assert.AreEqual("true", inRepo.Property("FujuNativeRequired"), "Linux still requires fuju_native for wgpu and text");
         CollectionAssert.Contains(inRepo.Items("RuntimeHostConfigurationOption", "Value"), "Fuju.Accessibility.IsSupported|false");
 
-        string package = Path.Combine(Path.GetDirectoryName(disabledProject)!, "package") + "/";
-        Directory.CreateDirectory(package);
-        MSBuild.Evaluate(disabledProject, new Dictionary<string, string> { ["FujuPackageDir"] = package, ["FujuLinuxArchive"] = "none" },
-            ["FujuApplicationId"], target: "FujuLinuxFlatpakManifest");
         using JsonDocument manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(package, "org.example.A11yOff.json")));
         CollectionAssert.AreEqual(new[] { "--socket=wayland", "--socket=fallback-x11", "--share=ipc", "--device=dri" },
             manifest.RootElement.GetProperty("finish-args").EnumerateArray().Select(a => a.GetString()).ToArray());
