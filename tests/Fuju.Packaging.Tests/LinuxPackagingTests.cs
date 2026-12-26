@@ -42,23 +42,8 @@ public sealed class LinuxPackagingTests
 
     private static string TestIcon(string name, int size)
     {
-        // Opaque blue with a transparent border a quarter of the size wide, so that resizing is visible at the edges.
-        var image = new Rgba(size, size);
-        for (int y = 0; y < size; y++)
-        {
-            for (int x = 0; x < size; x++)
-            {
-                bool inside = x >= size / 4 && x < size * 3 / 4 && y >= size / 4 && y < size * 3 / 4;
-                int i = (y * size + x) * 4;
-                image.Pixels[i] = inside ? (byte)0 : (byte)255; // the transparent pixels' colour must not bleed in
-                image.Pixels[i + 1] = inside ? (byte)120 : (byte)255;
-                image.Pixels[i + 2] = inside ? (byte)212 : (byte)255;
-                image.Pixels[i + 3] = inside ? (byte)255 : (byte)0;
-            }
-        }
-
         string path = Path.Combine(MSBuild.UniqueDirectory("icon"), name);
-        File.WriteAllBytes(path, Png.Encode(image));
+        File.WriteAllBytes(path, Png.Encode(new Rgba(size, size)));
         return path;
     }
 

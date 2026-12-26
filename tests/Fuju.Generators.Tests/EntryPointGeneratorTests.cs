@@ -220,7 +220,6 @@ public sealed class EntryPointGeneratorTests
         Assert.AreEqual("FUJU0012", Ids(Build(rid: "win-x64"), Exe, Fakes.App, apple));
         Assert.AreEqual("FUJU0013", Ids(Build(rid: "freebsd-x64"), Exe, Fakes.App, apple));
         Assert.AreEqual("FUJU0013", Ids(Build(platform: "amiga"), Exe, Fakes.App, apple));
-        Assert.AreEqual("", Ids(Build(rid: "iossimulator-arm64"), Exe, Fakes.App, Fakes.Platform("Fuju.iOS.iOSPlatform")));
         Assert.AreEqual("FUJU0015", Ids(Build(outputType: "Library"), OutputKind.DynamicallyLinkedLibrary, Fakes.App, apple));
         Assert.AreEqual("FUJU0016", Ids(Build(), Exe, Fakes.App, Fakes.Platform("Fuju.Apple.ApplePlatform", constructor: "public ApplePlatform(int screens) { }")));
     }

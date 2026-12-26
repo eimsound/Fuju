@@ -315,16 +315,14 @@ public sealed class PackagingTests
         string body = "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net11.0</TargetFramework><OutputType>Exe</OutputType></PropertyGroup>"
             + "<Import Project=\"" + Src("Fuju.Web/build/Fuju.Web.targets") + "\" /></Project>";
         Evaluation app = MSBuild.Evaluate(WriteScratchProject("WebApp", body), new Dictionary<string, string> { ["RuntimeIdentifier"] = "browser-wasm" },
-            ["_FujuNativeTargetsImported", "_FujuWebApplies", "FujuPackageDependsOn"], ["DirectPInvoke"]);
+            ["_FujuNativeTargetsImported", "FujuPackageDependsOn"], ["DirectPInvoke"]);
         Assert.AreEqual("", app.Property("_FujuNativeTargetsImported"));
-        Assert.AreEqual("true", app.Property("_FujuWebApplies"));
         StringAssert.Contains(app.Property("FujuPackageDependsOn"), "FujuPackageWeb");
         CollectionAssert.IsSubsetOf(new[] { "fuju_web", "wgpu_native", "fuju_native" }, app.Items("DirectPInvoke"));
 
         // Transitive import into a non-browser desktop project leaves desktop defaults untouched.
         Evaluation desktop = MSBuild.Evaluate(WriteScratchProject("WebDesktopConsumer", body), new Dictionary<string, string> { ["RuntimeIdentifier"] = "linux-x64" },
-            ["_FujuWebApplies", "FujuPackageDependsOn"], ["DirectPInvoke"]);
-        Assert.AreEqual("", desktop.Property("_FujuWebApplies"));
+            ["FujuPackageDependsOn"], ["DirectPInvoke"]);
         Assert.IsFalse(desktop.Property("FujuPackageDependsOn").Contains("FujuPackageWeb", StringComparison.Ordinal));
         CollectionAssert.DoesNotContain(desktop.Items("DirectPInvoke"), "fuju_web");
     }

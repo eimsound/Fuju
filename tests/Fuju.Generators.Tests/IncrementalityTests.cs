@@ -34,11 +34,10 @@ public sealed class IncrementalityTests
 
     private static readonly string Platform = Fakes.Platform("Fuju.Apple.ApplePlatform");
 
-    private static GeneratorDriver RunOnce(Compilation compilation, out GeneratorDriver driver)
+    private static GeneratorDriver RunOnce(Compilation compilation)
     {
-        driver = Harness.Driver(Harness.MacApp, new StateGenerator(), new EntryPointGenerator(), new ModifierGenerator());
-        driver = driver.RunGenerators(compilation);
-        return driver;
+        GeneratorDriver driver = Harness.Driver(Harness.MacApp, new StateGenerator(), new EntryPointGenerator(), new ModifierGenerator());
+        return driver.RunGenerators(compilation);
     }
 
     private static Compilation Replace(Compilation compilation, int index, string text)
@@ -81,7 +80,7 @@ public sealed class IncrementalityTests
     public void EditingABuildBodyRunsNoPipelineAgain()
     {
         Compilation compilation = Harness.Compile([Component, Look, Fakes.App, Platform], OutputKind.ConsoleApplication);
-        RunOnce(compilation, out GeneratorDriver driver);
+        GeneratorDriver driver = RunOnce(compilation);
 
         // The edits Hot Reload sessions consist of: a component's Build, a modifier's body, the app's window.
         Compilation edited = Replace(compilation, 0, Component.Replace("Clicked {Count} times", "Pressed {Count} times", StringComparison.Ordinal));
@@ -103,7 +102,7 @@ public sealed class IncrementalityTests
     public void AddingAStatePropertyRegeneratesOnlyThatProperty()
     {
         Compilation compilation = Harness.Compile([Component, Look, Fakes.App, Platform], OutputKind.ConsoleApplication);
-        RunOnce(compilation, out GeneratorDriver driver);
+        GeneratorDriver driver = RunOnce(compilation);
 
         Compilation edited = Replace(compilation, 0, Component.Replace(
             "[State] public partial int Count { get; set; }",

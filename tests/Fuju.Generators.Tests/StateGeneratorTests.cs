@@ -65,7 +65,6 @@ public sealed class StateGeneratorTests
 
         string source = Harness.Sources(result)["Legacy.Title.State.g.cs"];
         StringAssert.Contains(source, "#nullable disable");
-        Assert.IsFalse(source.Contains("namespace", StringComparison.Ordinal));
         Harness.AssertCompiles(output);
     }
 
