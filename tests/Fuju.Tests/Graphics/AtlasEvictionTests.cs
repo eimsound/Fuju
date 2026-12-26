@@ -16,15 +16,6 @@ public sealed class AtlasEvictionTests
     /// <summary>One glyph of the test text system's font, drawn by a canvas at a size that changes: a new mask each time.</summary>
     private static readonly ShapedGlyph[] Glyph = [new ShapedGlyph { Font = new FontId(1), Glyph = 'A' }];
 
-    private sealed class Canvas(float width, float height, Action<PaintContext> paint) : Fuju.Layout
-    {
-        public void Repaint() => InvalidatePaint();
-
-        protected override Size Arrange(LayoutChildren children, Constraints constraints) => new(width, height);
-
-        protected override void PaintContent(PaintContext context) => paint(context);
-    }
-
     private static void AssertEverySpriteIsHeld(Harness ui, string what)
     {
         GlyphAtlas atlas = ui.Host.Atlas!;
@@ -39,7 +30,7 @@ public sealed class AtlasEvictionTests
         // is only replayed; the default age of 120 frames means aged eviction alone could never keep up, so whole pages
         // are recycled.
         int frame = 0;
-        var animated = new Canvas(64, 64, c => c.DrawGlyphs(Glyph, new Point(0, 20), 10 + frame % 50, Color.Black));
+        var animated = new TestCanvas(64, 64, c => c.DrawGlyphs(Glyph, new Point(0, 20), 10 + frame % 50, Color.Black));
         using var ui = Harness.Open(() => Column(Row(Text("Still")), animated), maxTextureSize: 64);
         ui.Text.GlyphSizeOverride = (20, 20); // Nine to a page: 36 within the budget, of 50 sizes.
         GlyphAtlas atlas = ui.Host.Atlas!;
@@ -65,7 +56,7 @@ public sealed class AtlasEvictionTests
     public void FramesReplayedAcrossEvictionsEqualFullRepaints()
     {
         int frame = 0;
-        var churn = new Canvas(200, 40, c =>
+        var churn = new TestCanvas(200, 40, c =>
         {
             for (int i = 0; i < 4; i++)
                 c.DrawGlyphs(Glyph, new Point(i * 40, 20), 10 + (frame * 4 + i) % 97, Color.Black);
@@ -98,7 +89,7 @@ public sealed class AtlasEvictionTests
     {
         int size = 0;
         // Pages are 1024 texels; the glyph's mask is 1040 wide.
-        var big = new Canvas(1200, 1200, c => c.DrawGlyphs(Glyph, new Point(0, 1100), 130 + size, Color.Black));
+        var big = new TestCanvas(1200, 1200, c => c.DrawGlyphs(Glyph, new Point(0, 1100), 130 + size, Color.Black));
         using var ui = Harness.Open(() => big, width: 1200, height: 1200);
         ui.Text.GlyphSizeOverride = (1040, 1040);
         size = 100; // A size not drawn yet.

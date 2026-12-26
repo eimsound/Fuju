@@ -10,13 +10,6 @@ public sealed class StrokeDashTests
 {
     private static readonly Color Red = Color.Rgb(255, 0, 0);
 
-    private sealed class Canvas(float width, float height, Action<PaintContext> paint) : Fuju.Layout
-    {
-        protected override Size Arrange(LayoutChildren children, Constraints constraints) => new(width, height);
-
-        protected override void PaintContent(PaintContext context) => paint(context);
-    }
-
     private static byte[] Render(Scene scene, int width, int height)
     {
         using var software = new SoftwareRenderer();
@@ -29,7 +22,7 @@ public sealed class StrokeDashTests
 
     private static byte[] Draw(int width, int height, Action<PaintContext> paint, float scale = 1)
     {
-        using var ui = Harness.Open(() => new Canvas(width, height, paint), width: width, height: height, scale: scale);
+        using var ui = Harness.Open(() => new TestCanvas(width, height, paint), width: width, height: height, scale: scale);
         return Render(ui.Scene, (int)(width * scale), (int)(height * scale));
     }
 
@@ -132,17 +125,8 @@ public sealed class StrokeDashTests
     {
         var rect = new PathBuilder().MoveTo(0, 0).LineTo(30, 0).CubicTo(40, 10, 40, 20, 30, 30).LineTo(0, 20).Close();
         var dash = new DashPattern([6f, 3f, 0f, 3f]);
-        var t = new Signal<float>(0);
-        using var ui = Harness.Open(() => new Canvas(60, 50, c =>
-        {
-            c.StrokePath(rect, new Point(5 + t.Value, 5), 1, Red, 3, StrokeJoin.Round, StrokeCap.Round, dash: dash);
-        }), width: 60, height: 50);
-
-        Allocations.AssertNone(16, i =>
-        {
-            t.Value = (i & 1) == 0 ? 1 : 2;
-            ui.Settle();
-        });
+        TestCanvas.AssertRepaintsAllocateNothing(60, 50, (c, i) =>
+            c.StrokePath(rect, new Point(6 + (i & 1), 5), 1, Red, 3, StrokeJoin.Round, StrokeCap.Round, dash: dash));
     }
 
     [TestMethod]
@@ -150,7 +134,7 @@ public sealed class StrokeDashTests
     {
         PathBuilder line = Line(40);
         var dash = new DashPattern([4f, 2f], 1);
-        using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true }, () => new Canvas(60, 20, c =>
+        using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true }, () => new TestCanvas(60, 20, c =>
         {
             c.StrokePath(line, new Point(5, 10), 1, Red, 2, dash: dash);
             c.DrawPath(line, new Point(5, 10), 1, PaintBrush.Solid(Red).Stroked(2).Dashed(dash));

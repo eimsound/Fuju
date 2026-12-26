@@ -13,8 +13,7 @@ namespace Fuju.Tests.Graphics;
 /// <summary>
 /// Semantic paint sink (<see cref="IPaintSink"/>): sink-backed windows never touch <see cref="IRenderer"/>,
 /// retained frames equal full repaints, dirty propagation paints only changed paths, dropped children repaint
-/// when restored, glyphs carry source text, popups own separate sinks, new bitmap pixels reach the sink without repainting, and steady
-/// frames allocate nothing.
+/// when restored, glyphs carry source text, popups own separate sinks and new bitmap pixels reach the sink without repainting.
 /// </summary>
 [TestClass]
 public sealed class PaintSinkTests
@@ -320,34 +319,6 @@ public sealed class PaintSinkTests
         Assert.IsGreaterThan(0, popupSink.FrameCount);
         StringAssert.Contains(popupSink.Describe(), "Open");
         Assert.IsFalse(windowSink.Describe().Contains("Open", StringComparison.Ordinal));
-    }
-
-    [TestMethod]
-    public void ChangingOneNodeEveryFrameAllocatesNothingInSinkMode()
-    {
-        var boxes = new List<StackLayout>();
-        ColumnLayout root = Column().Gap(2);
-        for (int r = 0; r < 6; r++)
-        {
-            RowLayout row = Row().Gap(2);
-            for (int c = 0; c < 6; c++)
-            {
-                var box = Stack(Text("ab").Color(Blue)).Width(30).Height(20).Background(Red);
-                boxes.Add(box);
-                row.Add(box);
-            }
-
-            root.Add(row);
-        }
-
-        using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true }, () => root);
-        void Frame(int i)
-        {
-            boxes[i % boxes.Count].BackgroundColor = (i & 1) == 0 ? Green : Red;
-            ui.Settle();
-        }
-
-        Allocations.AssertNone(40, Frame);
     }
 
     [TestMethod]

@@ -8,25 +8,13 @@ namespace Fuju.Tests.Graphics;
 [TestClass]
 public sealed class PrimitivePaintTests
 {
-    /// <summary>A node of a fixed size that paints with a callback.</summary>
-    internal sealed class Canvas(float width, float height, Action<PaintContext> paint) : Fuju.Layout
-    {
-        public Action<PaintContext> Painter { get; set; } = paint;
-
-        public void Repaint() => InvalidatePaint();
-
-        protected override Size Arrange(LayoutChildren children, Constraints constraints) => new(width, height);
-
-        protected override void PaintContent(PaintContext context) => Painter(context);
-    }
-
     [TestMethod]
     public void SmallBitmapsShareAPageAndLargeOnesHaveTheirOwnTexture()
     {
         using var small = new Bitmap(4, 4, new byte[64]);
         using var other = new Bitmap(8, 2, new byte[64]);
         using var large = new Bitmap(300, 10, new byte[300 * 10 * 4]);
-        using var ui = Harness.Open(() => Stack(new Canvas(400, 100, c =>
+        using var ui = Harness.Open(() => Stack(new TestCanvas(400, 100, c =>
         {
             c.DrawImage(small, new Rect(0, 0, 8, 8));
             c.DrawImage(other, new Rect(10, 0, 8, 2), new CornerRadii(1), opacity: 0.5f, nearest: true);
@@ -54,8 +42,8 @@ public sealed class PrimitivePaintTests
         for (int i = 0; i < 12; i++)
             bitmaps.Add(new Bitmap(30, 30, new byte[30 * 30 * 4]));
         int shown = 0;
-        var still = new Canvas(10, 10, c => c.DrawImage(bitmaps[0], new Rect(0, 0, 10, 10)));
-        var moving = new Canvas(10, 10, c => c.DrawImage(bitmaps[shown], new Rect(0, 0, 10, 10)));
+        var still = new TestCanvas(10, 10, c => c.DrawImage(bitmaps[0], new Rect(0, 0, 10, 10)));
+        var moving = new TestCanvas(10, 10, c => c.DrawImage(bitmaps[shown], new Rect(0, 0, 10, 10)));
         using var ui = Harness.Open(() => Column(still, moving), maxTextureSize: 64);
         ImageAtlas images = ui.Host.Images!;
         images.EvictionAge = 2;

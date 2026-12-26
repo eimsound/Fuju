@@ -14,13 +14,6 @@ public sealed class PathPaintTests
     private static readonly Color Red = Color.Rgb(255, 0, 0);
     private static readonly Color Blue = Color.Rgb(0, 0, 255);
 
-    private sealed class Canvas(float width, float height, Action<PaintContext> paint) : Fuju.Layout
-    {
-        protected override Size Arrange(LayoutChildren children, Constraints constraints) => new(width, height);
-
-        protected override void PaintContent(PaintContext context) => paint(context);
-    }
-
     private static readonly VectorPath Square = VectorPath.Parse("M0 0 H10 V10 H0 Z");
 
     private static PathPiece[] Pieces(Scene scene, int index) => ScenePaths.Pieces(scene, index);
@@ -33,7 +26,7 @@ public sealed class PathPaintTests
     [DataRow(2f)]
     public void AFilledPathIsAPathFillOfTrianglesAtTheDeviceScale(float scale)
     {
-        using var ui = Harness.Open(() => new Canvas(40, 40, c => c.FillPath(Square, new Point(4.3f, 6), 2, Red)), scale: scale);
+        using var ui = Harness.Open(() => new TestCanvas(40, 40, c => c.FillPath(Square, new Point(4.3f, 6), 2, Red)), scale: scale);
         Assert.AreEqual(1, ui.Scene.PathFills.Length);
         PathFill path = ui.Scene.PathFills[0];
         Assert.AreEqual(Red, path.Color);
@@ -97,7 +90,7 @@ public sealed class PathPaintTests
     public void ABuilderPaintedTwiceInAFrameDrawsTwoShapesAndEmptyShapesNone()
     {
         var builder = new PathBuilder();
-        var canvas = new Canvas(80, 40, c =>
+        var canvas = new TestCanvas(80, 40, c =>
         {
             builder.Clear().AddCircle(new Point(8, 8), 6);
             c.FillPath(builder, default, 1, Red);

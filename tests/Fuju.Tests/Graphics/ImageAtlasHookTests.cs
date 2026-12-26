@@ -24,11 +24,11 @@ public sealed class ImageAtlasHookTests
     }
 
     /// <summary>A canvas that draws a bitmap while <c>Shown</c>, and is otherwise empty.</summary>
-    private static (PrimitivePaintTests.Canvas Canvas, Signal<bool> Shown) Drawing(Func<Bitmap> bitmap)
+    private static (TestCanvas Canvas, Signal<bool> Shown) Drawing(Func<Bitmap> bitmap)
     {
         var shown = new Signal<bool>(true);
-        PrimitivePaintTests.Canvas canvas = null!;
-        canvas = new PrimitivePaintTests.Canvas(300, 300, c =>
+        TestCanvas canvas = null!;
+        canvas = new TestCanvas(300, 300, c =>
         {
             if (shown.Value)
                 c.DrawImage(bitmap(), new Rect(0, 0, 40, 40));
@@ -43,7 +43,7 @@ public sealed class ImageAtlasHookTests
     {
         Bitmap drawn = Solid(size, size, 200), notDrawn = Solid(size, size, 100);
         Bitmap current = drawn;
-        (PrimitivePaintTests.Canvas canvas, Signal<bool> _) = Drawing(() => current);
+        (TestCanvas canvas, Signal<bool> _) = Drawing(() => current);
         using var ui = Harness.Open(() => Column(canvas, Text("label")));
         PaintContext paint = ui.Host.PaintContext!;
 
@@ -80,7 +80,7 @@ public sealed class ImageAtlasHookTests
     public void UpdatingABitmapDrawnOnlyInAPopupRendersThePopupAgain()
     {
         Bitmap bitmap = Solid(40, 40, 10);
-        (PrimitivePaintTests.Canvas canvas, Signal<bool> _) = Drawing(() => bitmap);
+        (TestCanvas canvas, Signal<bool> _) = Drawing(() => bitmap);
         StackLayout button = null!;
         using var ui = Harness.Open(() => Column(button = Button("Open", () => { }).Flyout(() => canvas)), 600, 500);
         ui.Window.Click(button);
@@ -114,7 +114,7 @@ public sealed class ImageAtlasHookTests
         for (int i = 0; i < small.Length; i++)
             small[i] = Solid(200, 200, (byte)i);
         int from = 0;
-        var canvas = new PrimitivePaintTests.Canvas(300, 300, c =>
+        var canvas = new TestCanvas(300, 300, c =>
         {
             c.DrawImage(large, new Rect(0, 0, 60, 40));
             for (int i = from; i < from + 8; i++)

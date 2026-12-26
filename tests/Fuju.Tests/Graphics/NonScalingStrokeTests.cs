@@ -13,18 +13,9 @@ public sealed class NonScalingStrokeTests
 {
     private static readonly Color Red = Color.Rgb(255, 0, 0);
 
-    private sealed class Canvas(float width, float height, Action<PaintContext> paint) : Fuju.Layout
-    {
-        public void Repaint() => InvalidatePaint();
-
-        protected override Size Arrange(LayoutChildren children, Constraints constraints) => new(width, height);
-
-        protected override void PaintContent(PaintContext context) => paint(context);
-    }
-
     private static byte[] Draw(int width, int height, Action<PaintContext> paint, float windowScale = 1)
     {
-        using var ui = Harness.Open(() => new Canvas(width, height, paint), width: width, height: height, scale: windowScale);
+        using var ui = Harness.Open(() => new TestCanvas(width, height, paint), width: width, height: height, scale: windowScale);
         using var software = new SoftwareRenderer();
         int w = (int)(width * windowScale), h = (int)(height * windowScale);
         byte[] pixels = new byte[w * h * 4];
@@ -105,8 +96,8 @@ public sealed class NonScalingStrokeTests
     {
         VectorPath zigzag = new PathBuilder().MoveTo(0, 0).LineTo(10, 8).LineTo(20, 0).LineTo(30, 8).ToPath();
         float scale = 2, width = 3;
-        Canvas? canvas = null;
-        using var ui = Harness.Open(() => canvas = new Canvas(120, 60, c =>
+        TestCanvas? canvas = null;
+        using var ui = Harness.Open(() => canvas = new TestCanvas(120, 60, c =>
             c.StrokePath(zigzag, new Point(4, 4), scale, Red, width, StrokeJoin.Round, StrokeCap.Round, nonScaling: true)), width: 120, height: 60);
         PathMesh mesh = zigzag.Mesh!;
         Assert.AreEqual(1, mesh.Made);
@@ -126,7 +117,7 @@ public sealed class NonScalingStrokeTests
         // What it moved to covers what the stroke at that scale covers, within a tenth of a pixel.
         Rect moved = ui.Scene.PathFills[0].Bounds;
         VectorPath fresh = new PathBuilder().MoveTo(0, 0).LineTo(10, 8).LineTo(20, 0).LineTo(30, 8).ToPath();
-        using (var direct = Harness.Open(() => new Canvas(120, 60, c =>
+        using (var direct = Harness.Open(() => new TestCanvas(120, 60, c =>
             c.StrokePath(fresh, new Point(4, 4), 4, Red, 5, StrokeJoin.Round, StrokeCap.Round, nonScaling: true)), width: 120, height: 60))
         {
             Rect expected = direct.Scene.PathFills[0].Bounds;
@@ -153,7 +144,7 @@ public sealed class NonScalingStrokeTests
     {
         VectorPath line = Line(10);
         using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true },
-            () => new Canvas(40, 20, c => c.StrokePath(line, new Point(2, 10), 3, Red, 2, nonScaling: true)));
+            () => new TestCanvas(40, 20, c => c.StrokePath(line, new Point(2, 10), 3, Red, 2, nonScaling: true)));
         StringAssert.Contains(ui.Window.RecordingSink!.Describe(), "stroke=2 nonScaling=1");
     }
 }

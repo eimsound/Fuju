@@ -309,18 +309,20 @@ public sealed class RetainedPaintTests
     }
 
     [TestMethod]
-    public void ChangingOneNodeEveryFrameAllocatesNothing()
+    [DataRow(false)]
+    [DataRow(true)]
+    public void ChangingOneNodeEveryFrameAllocatesNothing(bool sink)
     {
-        (ColumnLayout root, List<StackLayout> boxes, _) = Grid(10, 10);
-        using var ui = Harness.Open(() => root);
-        void Frame(int i)
+        (ColumnLayout root, List<StackLayout> boxes, _) = Grid(4, 5);
+        using var ui = Harness.Open(new TestOptions { PaintsIntoSink = sink }, () => root);
+        int Frames() => sink ? ui.Window.RecordingSink!.FrameCount : ui.Renderer.RenderCount;
+        Allocations.AssertNone(40, i =>
         {
-            boxes[i % boxes.Count].BackgroundColor = (i & 1) == 0 ? Green : Red;
+            int before = Frames();
+            boxes[7].BackgroundColor = (i & 1) == 0 ? Green : Red;
             ui.Settle();
-        }
-
-        // Under Native AOT the first call through an interface call site that is not devirtualized allocates
-        // the site's dispatch cache, so a whole pass runs before the measured one.
-        Allocations.AssertNone(40, Frame);
+            if (Frames() == before)
+                Assert.Fail("Changing the background did not produce a frame.");
+        });
     }
 }

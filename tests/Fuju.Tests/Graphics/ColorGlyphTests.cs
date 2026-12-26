@@ -21,15 +21,6 @@ public sealed class ColorGlyphTests
 
     public TestContext TestContext { get; set; } = null!;
 
-    private sealed class Canvas(float width, float height, Action<PaintContext> paint) : Fuju.Layout
-    {
-        public void Repaint() => InvalidatePaint();
-
-        protected override Size Arrange(LayoutChildren children, Constraints constraints) => new(width, height);
-
-        protected override void PaintContent(PaintContext context) => paint(context);
-    }
-
     private static Harness Open(Func<Node> content, float scale = 1, int maxTextureSize = 8192, float width = 400, float height = 200) =>
         Harness.Open(content, width, height, scale, maxTextureSize, configure: p => ((TestTextSystem)p.TextSystem).ColorGlyphs = true);
 
@@ -93,7 +84,7 @@ public sealed class ColorGlyphTests
         // pixels, next to emoji in another node that are only replayed. The previous frame's 30 cannot be evicted while
         // the new ones are drawn, so three pages are always in use.
         int frame = 0;
-        var churn = new Canvas(400, 40, c =>
+        var churn = new TestCanvas(400, 40, c =>
         {
             Span<ShapedGlyph> glyphs = stackalloc ShapedGlyph[30];
             for (int i = 0; i < glyphs.Length; i++)
