@@ -849,8 +849,10 @@ public sealed partial class Conversation(StateList<ChatMessage> messages) : Comp
   slot 0 is the author and slot 1 the body. A nested list occupies one slot. For each level from zero
   through `Depth - 1`, `ItemKeyAt(level)` and `SlotAt(level)` give the path from the outermost list to the
   participant. When `IsItemEnd` is true the position follows the entire innermost item. Reading a snapshot
-  builds no rows. Use distinct keys that stay with the data as it moves. A nested list can report source
-  changes only while its parent item is built. Keep its item order stable while the parent is absent.
+  builds no rows. Use distinct keys that stay with the data as it moves. While a nested list's parent item is
+  not built, an end in it keeps that list's keys: a copy reads its rows by key, and when the parent item is built
+  again the end follows what the nested source did meanwhile as it follows any source change, raising `Evicted`
+  then if selected rows went.
 - **Rolling lists.** Appending after the selection or trimming rows before it leaves the selection unchanged
   and raises no event. A visible row that survives a prefix trim keeps its position as far as the scroll
   limits allow. When the entire viewport is removed the list resumes at the next surviving row. Removing

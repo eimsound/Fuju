@@ -38,6 +38,9 @@ internal abstract class ListSelection
     /// </summary>
     public abstract void SourceChanged(ListNode list, ReadOnlySpan<int> newOf, int count);
 
-    /// <summary>The list is leaving its window's tree.</summary>
+    /// <summary>The list entered a window's tree, before its items are built.</summary>
+    public abstract void Mounted(ListNode list);
+
+    /// <summary>The list is leaving its window's tree; an item of another list it is in is still that list's item.</summary>
     public abstract void Unmounted(ListNode list);
 }

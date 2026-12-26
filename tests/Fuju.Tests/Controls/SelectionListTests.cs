@@ -469,6 +469,68 @@ public sealed class SelectionListTests
         Assert.AreEqual("tem 0\ng1 item 11\ng1 item 1\ng1 i", area.GetText());
     }
 
+    [TestMethod]
+    public void ANestedListChangedWhileItsItemIsOutOfViewIsFollowedByKey()
+    {
+        var groups = new StateList<int>(Enumerable.Range(0, 40));
+        var rows = new StateList<int>(Enumerable.Range(0, 6));
+        ListNode<int, int> outer = null!;
+        using Harness ui = Harness.Open(() => Column((outer = List(() => groups, g => g, g => Column(
+                Text("group " + g.ToString(CultureInfo.InvariantCulture)),
+                List(() => g == 1 ? rows : Enumerable.Range(0, 6), j => j,
+                    j => Text("g" + g.ToString(CultureInfo.InvariantCulture) + " item " + j.ToString(CultureInfo.InvariantCulture))).Height(60)))).Grow())
+            .AlignItems(Align.Stretch).SelectionArea(), 200, 200);
+        SelectionArea area = SelectionArea.Of(outer)!;
+        var changes = new List<SelectionChange>();
+        area.SelectionChanged += changes.Add;
+        ListNode Inner() => (ListNode)outer.LiveItemNode(1)!.Children[1];
+        TextNode Row(int index) => (TextNode)Inner().LiveItemNode(index)!;
+        void Away()
+        {
+            outer.ScrollToIndex(30);
+            ui.Settle();
+            Assert.IsNull(outer.LiveItemNode(1));
+        }
+
+        void Back()
+        {
+            outer.ScrollToIndex(0);
+            ui.Settle();
+        }
+
+        Drag(ui, At((TextNode)outer.LiveItemNode(0)!.Children[0], 2), At(Row(2), 4));
+        changes.Clear();
+        Away();
+        rows.RemoveAt(0);
+        rows.Add(99); // As many rows as before: the end's key now sits one row earlier.
+        string group0 = "oup 0\ng0 item 0\ng0 item 1\ng0 item 2\ng0 item 3\ng0 item 4\ng0 item 5\ngroup 1\n";
+        Assert.AreEqual(group0 + "g1 item 1\ng1 i", area.GetText(), "a copy out of view reads the end's row by its key");
+        Back();
+        Assert.AreEqual(SelectionChangeReason.Evicted, changes.Single().Reason, "a selected row left while away");
+        SelectionRange range = area.Selection!.Value;
+        Assert.IsTrue(range.IsIncomplete);
+        Assert.AreEqual(2, range.Focus.ItemKeyAt(1));
+        Assert.AreEqual((0, 9), Part(Row(0)));
+        Assert.AreEqual((0, 4), Part(Row(1)), "the highlight is on the end's row, not on the row now at its old index");
+        Assert.AreEqual((0, 0), Part(Row(2)));
+        Assert.AreEqual(group0 + "g1 item 1\ng1 i", area.GetText());
+
+        Away();
+        rows.Remove(2);
+        Back();
+        Assert.AreEqual(SelectionChangeReason.Evicted, changes[^1].Reason);
+        Assert.AreEqual(1, area.Selection!.Value.Focus.ItemKeyAt(1), "the end moves back to the nearest row left inside");
+        Assert.AreEqual(group0 + "g1 item 1", area.GetText());
+
+        Drag(ui, At(Row(1), 2), At(Row(2), 4));
+        changes.Clear();
+        Away();
+        rows.RemoveRange(0, 3);
+        Back();
+        Assert.AreEqual(SelectionChangeReason.Evicted, changes.Single().Reason);
+        Assert.IsFalse(area.HasSelection, "nothing left between the ends");
+    }
+
     private static int LiveInner(ListNode outer)
     {
         int live = 0;

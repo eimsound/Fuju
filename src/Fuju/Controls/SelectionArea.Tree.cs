@@ -248,15 +248,15 @@ public sealed partial class SelectionArea
         int n = _frames.Count;
         if (n == 0)
             return new SelectionEndpoint(top, offset);
-        (int Index, int Slot, object Key)[]? nested = null;
+        (int Index, int Slot, object Key, object[]? Away)[]? nested = null;
         if (n > 1)
         {
             // Unlike the outer list, these lists can disappear when their parent item scrolls away.
-            nested = new (int, int, object)[n - 1];
+            nested = new (int, int, object, object[]?)[n - 1];
             for (int i = 1; i < n; i++)
             {
                 (ListNode list, int index, int slot) = _frames[i];
-                nested[i - 1] = (index, slot, list.SelectionKeyAt(index));
+                nested[i - 1] = (index, slot, list.SelectionKeyAt(index), null);
             }
         }
 

@@ -166,6 +166,8 @@ public sealed class HierarchyListNode<T, TKey> : ListNode
 
     internal override object SelectionKeyAt(int index) => KeyAt(index);
 
+    internal override int SelectionIndexOf(object key) => key is TKey k ? IndexOf(k) : -1;
+
     /// <summary>Whether an item is expanded. Tracked through <see cref="ExpansionVersion"/> (or the bound getter).</summary>
     public bool IsExpanded(T item)
     {

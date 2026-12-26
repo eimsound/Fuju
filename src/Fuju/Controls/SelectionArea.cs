@@ -302,33 +302,14 @@ public sealed partial class SelectionArea
         if (!startsHere && !endsHere && (Compare(_start, position) > 0 || Compare(_end, position) < 0))
             return;
 
-        // Only old items inside the range can replace a lost end. In particular, a reorder in the
-        // same batch must never make the neighbours of a wholly removed selection its new ends.
         int first = startsHere ? _start.IndexAt(level) : 0;
         int last = endsHere ? _end.IndexAt(level) : newOf.Length - 1;
-        if ((startsHere && first >= newOf.Length) || (endsHere && last >= newOf.Length))
-        {
-            // A nested list may have been rebuilt with fewer rows while its parent was out of view.
-            Clear(SelectionChangeReason.Evicted);
-            return;
-        }
-
         ReadOnlySpan<int> selected = newOf.Slice(first, last - first + 1);
         bool had = HasSelection;
         bool evicted = selected.Contains(-1);
         bool reordered = !InOrder(newOf);
-        bool relocated = false;
         SelectionEndpoint start = _start, end = _end;
-        if (startsHere)
-            Follow(ref start, list, level, newOf, last, 1, ref relocated);
-        if (endsHere)
-            Follow(ref end, list, level, newOf, first, -1, ref relocated);
-
-        // The last participant's end and the synthetic item end have different slots but no text
-        // between them. Losing the next row also loses the line break leading into it.
-        bool lost = start.Node is null || end.Node is null || (relocated && Compare(start, end) >= 0);
-        if (!lost && relocated && startsHere && endsHere && start.Depth == level + 1 && start.AtLastOffset)
-            lost = start.IndexAt(level) == end.IndexAt(level) && end.SlotAt(level) == SelectionEndpoint.ItemEnd;
+        bool lost = !FollowEnds(list, level, newOf, startsHere, endsHere, ref start, ref end, out bool relocated);
         if (lost)
         {
             CancelDrag();
@@ -368,6 +349,32 @@ public sealed partial class SelectionArea
             if (to - from != selected.Length || (reordered && !InOrder(selected)))
                 SelectionChanged?.Invoke(new SelectionChange(SelectionChangeReason.ContentChanged));
         }
+    }
+
+    /// <summary>
+    /// Moves the ends that are in a list (at <paramref name="level"/>) to their items' new indices: an end whose item
+    /// went moves to the nearest surviving item in the direction that shrinks the selection. Only old items inside the
+    /// range can replace a lost end; in particular, a reorder in the same change must never make the neighbours of a
+    /// wholly removed selection its new ends.
+    /// </summary>
+    /// <returns>False if nothing is left between the ends.</returns>
+    private bool FollowEnds(ListNode list, int level, ReadOnlySpan<int> newOf, bool startsHere, bool endsHere,
+        ref SelectionEndpoint start, ref SelectionEndpoint end, out bool relocated)
+    {
+        int first = startsHere ? start.IndexAt(level) : 0;
+        int last = endsHere ? end.IndexAt(level) : newOf.Length - 1;
+        relocated = false;
+        if (startsHere)
+            Follow(ref start, list, level, newOf, last, 1, ref relocated);
+        if (endsHere)
+            Follow(ref end, list, level, newOf, first, -1, ref relocated);
+        if (start.Node is null || end.Node is null || (relocated && Compare(start, end) >= 0))
+            return false;
+
+        // The last participant's end and the synthetic item end have different slots but no text
+        // between them. Losing the next row also loses the line break leading into it.
+        return !(relocated && startsHere && endsHere && start.Depth == level + 1 && start.AtLastOffset &&
+            start.IndexAt(level) == end.IndexAt(level) && end.SlotAt(level) == SelectionEndpoint.ItemEnd);
     }
 
     private static bool InOrder(ReadOnlySpan<int> newOf)
@@ -436,11 +443,83 @@ public sealed partial class SelectionArea
         at = default;
     }
 
-    /// <summary>A list holding an end of the selection is leaving the tree: the selection goes with it.</summary>
+    /// <summary>
+    /// A list is leaving the tree. The outermost list holding an end of the selection takes the selection with it. A
+    /// nested list goes with its item (scrolled out of view, say) and an end in it keeps the list's keys, so that it can
+    /// follow, by key, what its source does while the list is away.
+    /// </summary>
     private void OnListUnmounted(ListNode list)
     {
         if (_anchor.Node == list || _focus.Node == list || _dragStart.Node == list || _dragEnd.Node == list)
+        {
             Clear(SelectionChangeReason.ContentChanged);
+            return;
+        }
+
+        if (_focus.Node is null || !FramesOf(list, out _, out _))
+            return;
+        int level = _frames.Count;
+        bool anchor = PassesThrough(_anchor), focus = PassesThrough(_focus);
+        _frames.Clear();
+        if (!anchor && !focus)
+            return;
+        var keys = new object[list.Count];
+        for (int i = 0; i < keys.Length; i++)
+            keys[i] = list.SelectionKeyAt(i);
+        KeepAway(anchor, focus, level, keys);
+    }
+
+    /// <summary>
+    /// A list entered the tree. A nested list that an end of the selection is in comes back with its item: the end follows
+    /// the changes its source made while it was away, from the keys it kept, as it follows a change of a list in the tree.
+    /// </summary>
+    private void OnListMounted(ListNode list)
+    {
+        if ((!_anchor.IsAway && !_focus.IsAway) || !FramesOf(list, out _, out _))
+            return;
+        int level = _frames.Count;
+        bool anchor = PassesThrough(_anchor), focus = PassesThrough(_focus);
+        _frames.Clear();
+        object[]? keys = (anchor ? _anchor.AwayAt(level) : null) ?? (focus ? _focus.AwayAt(level) : null);
+        if (keys is null)
+            return;
+        KeepAway(anchor, focus, level, null);
+        OnListChanged(list, NewIndices(list, keys));
+    }
+
+    /// <summary>Whether a position is in an item of the list whose path <see cref="FramesOf"/> left in <see cref="_frames"/>.</summary>
+    private bool PassesThrough(in SelectionEndpoint at)
+    {
+        int level = _frames.Count;
+        if (level == 0 || at.Node != _frames[0].List || at.Depth <= level)
+            return false;
+        for (int k = 0; k < level; k++)
+        {
+            if (at.IndexAt(k) != _frames[k].Index || at.SlotAt(k) != _frames[k].Slot)
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>Gives the ends that are in the list at a level the keys it had when it left the tree, or takes them back (null).</summary>
+    private void KeepAway(bool anchor, bool focus, int level, object[]? keys)
+    {
+        if (anchor)
+            _anchor = _anchor.WithAway(level, keys);
+        if (focus)
+            _focus = _focus.WithAway(level, keys);
+        _start = _forward ? _anchor : _focus;
+        _end = _forward ? _focus : _anchor;
+    }
+
+    /// <summary>Where the items a list had (by their keys) are in it now: as for a change of its source, -1 for those gone.</summary>
+    private static int[] NewIndices(ListNode list, object[] keys)
+    {
+        var newOf = new int[keys.Length];
+        for (int i = 0; i < keys.Length; i++)
+            newOf[i] = list.SelectionIndexOf(keys[i]);
+        return newOf;
     }
 
     // ---- Telling participants their part ----
@@ -587,6 +666,8 @@ public sealed partial class SelectionArea
 
         public override void SourceChanged(ListNode list, ReadOnlySpan<int> newOf, int count) => FindArea(list)?.OnListChanged(list, newOf);
 
+        public override void Mounted(ListNode list) => FindArea(list)?.OnListMounted(list);
+
         public override void Unmounted(ListNode list) => FindArea(list)?.OnListUnmounted(list);
     }
 }
@@ -601,7 +682,7 @@ internal readonly struct SelectionEndpoint : IEquatable<SelectionEndpoint>
     /// <summary>A slot after every participant of an item: the end of the item.</summary>
     public const int ItemEnd = int.MaxValue;
 
-    internal (int Index, int Slot, object Key)[]? Nested { get; }
+    internal (int Index, int Slot, object Key, object[]? Away)[]? Nested { get; }
     private readonly int _lastLength; // Length of the final participant if this position is in it, otherwise -1.
     private readonly int _indexAfter; // The index plus one, so that the default is outside lists.
 
@@ -611,7 +692,7 @@ internal readonly struct SelectionEndpoint : IEquatable<SelectionEndpoint>
         Offset = offset;
     }
 
-    public SelectionEndpoint(ListNode list, int index, int slot, (int Index, int Slot, object Key)[]? nested, int offset, int lastLength = -1)
+    public SelectionEndpoint(ListNode list, int index, int slot, (int Index, int Slot, object Key, object[]? Away)[]? nested, int offset, int lastLength = -1)
     {
         Node = list;
         _indexAfter = index + 1;
@@ -645,6 +726,34 @@ internal readonly struct SelectionEndpoint : IEquatable<SelectionEndpoint>
 
     public bool AtLastOffset => InList && Offset == _lastLength;
 
+    /// <summary>Whether a nested list the position is in is out of the tree, its keys kept (<see cref="AwayAt"/>).</summary>
+    public bool IsAway
+    {
+        get
+        {
+            if (Nested is not { } nested)
+                return false;
+            foreach (var level in nested)
+            {
+                if (level.Away is not null)
+                    return true;
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>The keys the nested list at a level had when it left the tree, while it is out of it; null otherwise.</summary>
+    public object[]? AwayAt(int level) => level > 0 && level < Depth ? Nested![level - 1].Away : null;
+
+    /// <summary>The same position with the keys of the nested list at a level kept, or dropped (null).</summary>
+    public SelectionEndpoint WithAway(int level, object[]? keys)
+    {
+        var nested = ((int Index, int Slot, object Key, object[]? Away)[])Nested!.Clone();
+        nested[level - 1].Away = keys;
+        return new SelectionEndpoint((ListNode)Node!, Index, Slot, nested, Offset, _lastLength);
+    }
+
     public SelectionEndpoint WithOffset(int offset) =>
         Index < 0 ? new SelectionEndpoint(Node, offset) : new SelectionEndpoint((ListNode)Node!, Index, Slot, Nested, offset, _lastLength);
 
@@ -653,7 +762,7 @@ internal readonly struct SelectionEndpoint : IEquatable<SelectionEndpoint>
     {
         if (level == 0)
             return new SelectionEndpoint((ListNode)Node!, index, Slot, Nested, Offset, _lastLength);
-        var nested = ((int Index, int Slot, object Key)[])Nested!.Clone();
+        var nested = ((int Index, int Slot, object Key, object[]? Away)[])Nested!.Clone();
         nested[level - 1].Index = index;
         return new SelectionEndpoint((ListNode)Node!, Index, Slot, nested, Offset, _lastLength);
     }
@@ -663,9 +772,9 @@ internal readonly struct SelectionEndpoint : IEquatable<SelectionEndpoint>
     {
         if (level == 0)
             return new SelectionEndpoint(list, index, slot, null, 0);
-        var nested = new (int, int, object)[level];
+        var nested = new (int, int, object, object[]?)[level];
         Array.Copy(Nested!, nested, level - 1);
-        nested[level - 1] = (index, slot, list.SelectionKeyAt(index));
+        nested[level - 1] = (index, slot, list.SelectionKeyAt(index), null);
         return new SelectionEndpoint((ListNode)Node!, Index, Slot, nested, 0);
     }
 

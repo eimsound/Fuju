@@ -46,9 +46,9 @@ public readonly struct SelectionChange : IEquatable<SelectionChange>
 /// <summary>A position in selectable content, independent of the lifetime of a list item's nodes.</summary>
 public readonly struct SelectionPosition : IEquatable<SelectionPosition>
 {
-    private readonly (int Index, int Slot, object Key)[]? _nested;
+    private readonly (int Index, int Slot, object Key, object[]? Away)[]? _nested;
 
-    internal SelectionPosition(int unitIndex, object? itemKey, int slot, (int Index, int Slot, object Key)[]? nested, int offset)
+    internal SelectionPosition(int unitIndex, object? itemKey, int slot, (int Index, int Slot, object Key, object[]? Away)[]? nested, int offset)
     {
         UnitIndex = unitIndex;
         ItemKey = itemKey;

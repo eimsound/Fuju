@@ -87,6 +87,30 @@ public sealed partial class SelectionArea
     /// </summary>
     private void EmitList(ListNode list, int level, bool fromStart, bool toEnd, SelectionContent content)
     {
+        object[]? away = (fromStart ? _start.AwayAt(level) : null) ?? (toEnd ? _end.AwayAt(level) : null);
+        if (away is null || list.IsMounted)
+        {
+            EmitItems(list, level, fromStart, toEnd, content);
+            return;
+        }
+
+        // A nested list built for the copy while it is out of the tree: the ends follow what its source did meanwhile,
+        // as they will when it is built again, for this copy only.
+        SelectionEndpoint start = _start, end = _end;
+        try
+        {
+            if (FollowEnds(list, level, NewIndices(list, away), fromStart, toEnd, ref _start, ref _end, out _))
+                EmitItems(list, level, fromStart, toEnd, content);
+        }
+        finally
+        {
+            _start = start;
+            _end = end;
+        }
+    }
+
+    private void EmitItems(ListNode list, int level, bool fromStart, bool toEnd, SelectionContent content)
+    {
         int count = list.Count;
         if (count == 0)
             return;

@@ -40,6 +40,9 @@ public abstract partial class ListNode
     /// <summary>The source key at a selection endpoint, even if its item has never been built.</summary>
     internal abstract object SelectionKeyAt(int index);
 
+    /// <summary>The index of the item with a key given by <see cref="SelectionKeyAt"/>, or -1 if there is none.</summary>
+    internal abstract int SelectionIndexOf(object key);
+
     /// <summary>The number of materialised items, including one kept outside the range because it holds focus.</summary>
     internal int LiveItemCount => _items.Count;
 
@@ -90,6 +93,9 @@ public abstract partial class ListNode
     internal virtual bool AppendSelectionOf(int index, SelectionContent content) => false;
 
     /// <inheritdoc/>
+    protected override void OnMount() => ListSelection.Installed?.Mounted(this);
+
+    /// <inheritdoc/>
     protected override void OnUnmount()
     {
         ListSelection.Installed?.Unmounted(this);
@@ -124,6 +130,8 @@ public sealed partial class ListNode<T, TKey>
     }
 
     internal override object SelectionKeyAt(int index) => _keys[index];
+
+    internal override int SelectionIndexOf(object key) => key is TKey k ? IndexOf(k) : -1;
 
     internal override bool AppendSelectionOf(int index, SelectionContent content)
     {

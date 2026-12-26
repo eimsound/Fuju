@@ -1695,9 +1695,9 @@ public abstract partial class ListNode : Scroller
             _pinnedFlowStart = float.NaN;
             InvalidatePaint();
         }
-        _items.RemoveAt(position);
         item.Scope.Dispose();
-        RemoveChildAt(position);
+        RemoveChildAt(position); // Unmounted while still an item, so that what leaves can tell where it was.
+        _items.RemoveAt(position);
         item.Node = null!;
         item.Scope = null!;
         _pool.Push(item);

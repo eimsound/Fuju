@@ -529,13 +529,18 @@ select-all and copy, in `ThemeColors.SelectionBackground` behind `SelectionForeg
   participant against the ends, so a rebuilt item's texts find their part when they mount and those of items not
   built are never visited. Applying a change walks only the live items between the ends.
   - **Source changes** reach the area through the `ListSelection` hook (`Node.Selection.cs`), called from
-    `ListNode.ApplySourceChange` with the old-to-new index map and from `ListNode.OnUnmount`. Each end follows its
-    item's new index; an end whose item was removed moves to the next surviving item's start (the start end) or the
-    previous one's end (the end end). The search is bounded by the old selection so a reorder cannot bring
+    `ListNode.ApplySourceChange` with the old-to-new index map and from `ListNode.OnMount` and `ListNode.OnUnmount`.
+    Each end follows its item's new index; an end whose item was removed moves to the next surviving item's start
+    (the start end) or the previous one's end (the end end). The search is bounded by the old selection so a reorder cannot bring
     unrelated neighbours into an empty range. A missing index in that range marks the surviving selection
     incomplete and raises `SelectionChanged` with `Evicted`, including when neither end was lost. If no item
-    remains the selection clears. A nested list's indices are followed while that list is built. An area recolours
-    its participants only when an end was lost or items changed order. `SelectionArea.Selection` reads each
+    remains the selection clears (`FollowEnds`). A nested list's indices are followed this way while that list is
+    built. When it leaves the tree with its item (`ListNode.Destroy` unmounts an item while it is still one of the
+    list's items, so `FramesOf` finds its place), an end in it keeps the list's keys (`SelectionEndpoint.AwayAt`);
+    when the list is mounted again, those keys looked up in its source (`ListNode.SelectionIndexOf`) make the
+    old-to-new map of what changed while it was away, followed as above, so an end never lands on the row that now
+    has its old index. A copy that builds the item off-screen meanwhile follows that map for the copy only. An area
+    recolours its participants only when an end was lost or items changed order. `SelectionArea.Selection` reads each
     outermost key from the list's source keys on demand. The endpoint keeps the inner keys alongside their
     indices and slots because the inner lists can disappear with the parent row. Snapshot equality uses the
     keys and slots at every level and ignores the indices. Neither operation needs the template.
