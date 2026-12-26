@@ -1,0 +1,153 @@
+<Project>
+
+  <!-- FujuNativeArchive is declared in projects and buildTransitive imports in any order. Resolve it
+       at target execution, after all items and the SDK's output directories and runtime are known. -->
+  <PropertyGroup>
+    <_FujuNativeArchivesImported>true</_FujuNativeArchivesImported>
+    <!-- A desktop build without a RID runs on the SDK's own. A mobile outer build has no RID.
+         In a project import the SDK may still have to infer the platform from the target framework. -->
+    <_FujuNativePlatform>$(TargetPlatformIdentifier)</_FujuNativePlatform>
+    <_FujuNativePlatform Condition="'$(_FujuNativePlatform)' == '' and '$(TargetFramework)' != ''">$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)'))</_FujuNativePlatform>
+    <_FujuNativeRid>$(RuntimeIdentifier)</_FujuNativeRid>
+    <_FujuNativeRid Condition="'$(_FujuNativeRid)' == '' and '$(_FujuNativePlatform)' != 'android' and '$(_FujuNativePlatform)' != 'ios'">$(NETCoreSdkRuntimeIdentifier)</_FujuNativeRid>
+    <_FujuNativeTarget Condition="'$(_FujuNativeRid)' == 'osx-arm64'">aarch64-apple-darwin</_FujuNativeTarget>
+    <_FujuNativeTarget Condition="'$(_FujuNativeRid)' == 'ios-arm64'">aarch64-apple-ios</_FujuNativeTarget>
+    <_FujuNativeTarget Condition="'$(_FujuNativeRid)' == 'iossimulator-arm64'">aarch64-apple-ios-sim</_FujuNativeTarget>
+    <_FujuNativeTarget Condition="'$(_FujuNativeRid)' == 'linux-arm64'">aarch64-unknown-linux-gnu</_FujuNativeTarget>
+    <_FujuNativeTarget Condition="'$(_FujuNativeRid)' == 'linux-x64'">x86_64-unknown-linux-gnu</_FujuNativeTarget>
+    <_FujuNativeTarget Condition="'$(_FujuNativeRid)' == 'linux-bionic-arm64'">aarch64-linux-android</_FujuNativeTarget>
+    <_FujuNativeTarget Condition="'$(_FujuNativeRid)' == 'android-arm64'">aarch64-linux-android</_FujuNativeTarget>
+    <_FujuNativeTarget Condition="'$(_FujuNativeRid)' == 'android-x64'">x86_64-linux-android</_FujuNativeTarget>
+    <_FujuNativeTarget Condition="'$(_FujuNativeRid)' == 'win-x64'">x86_64-pc-windows-msvc</_FujuNativeTarget>
+    <_FujuNativeTarget Condition="'$(_FujuNativeRid)' == 'browser-wasm'">wasm32-unknown-emscripten</_FujuNativeTarget>
+
+    <_FujuAndroidAbi Condition="'$(_FujuNativeRid)' == 'android-arm64'">arm64-v8a</_FujuAndroidAbi>
+    <_FujuAndroidAbi Condition="'$(_FujuNativeRid)' == 'android-x64'">x86_64</_FujuAndroidAbi>
+
+    <AppleMinOSVersion Condition="'$(AppleMinOSVersion)' == '' and ($(_FujuNativeRid.StartsWith('osx')) or $(_FujuNativeRid.StartsWith('ios')))">27.0</AppleMinOSVersion>
+  </PropertyGroup>
+
+  <!-- The SDK can publish without running Build. Supply the same inputs before its native targets too. -->
+  <Target Name="FujuNativeCheck" BeforeTargets="PrepareForBuild;SetupOSSpecificProps;WriteIlcRspFileForCompilation;_SetWasmBuildNativeDefaults"
+          Condition="'$(_FujuNativeTarget)' != '' and '@(FujuNativeArchive)' != ''">
+    <Error Condition="'%(FujuNativeArchive.Root)' == ''" Text="FujuNativeArchive '%(FujuNativeArchive.Identity)' needs a Root directory." />
+    <Error Condition="'@(FujuNativeArchive->Distinct()->Count())' != '@(FujuNativeArchive->Count())'"
+           Text="Declare each FujuNativeArchive module only once. Modules: @(FujuNativeArchive, ', ')." />
+    <ItemGroup>
+      <_FujuArchive Include="@(FujuNativeArchive)">
+        <ArchiveDir>$([MSBuild]::NormalizeDirectory('%(Root)', '$(_FujuNativeTarget)'))</ArchiveDir>
+        <ArchiveDir Condition="'%(FujuNativeArchive.Variant)' != ''">$([MSBuild]::NormalizeDirectory('%(Root)', 'variants', '$(_FujuNativeTarget)-%(FujuNativeArchive.Variant)'))</ArchiveDir>
+        <Name>lib%(Identity).a</Name>
+        <Name Condition="'$(_FujuAndroidAbi)' != ''">lib%(Identity).so</Name>
+        <Name Condition="'$(_FujuNativeRid)' == 'win-x64'">%(Identity).lib</Name>
+        <Name Condition="'$(_FujuNativeRid)' == 'browser-wasm'">%(Identity).a</Name>
+      </_FujuArchive>
+      <_FujuArchive>
+        <Archive>%(ArchiveDir)%(Name)</Archive>
+        <ArgsFile>%(ArchiveDir)linker-args.txt</ArgsFile>
+      </_FujuArchive>
+      <_FujuArchive Remove="@(_FujuArchive)" Condition="'%(_FujuArchive.Required)' == 'false' and !Exists('%(Archive)')" />
+    </ItemGroup>
+    <Error Condition="'@(_FujuArchive)' != '' and !Exists('%(_FujuArchive.Archive)')"
+           Text="Native library '%(_FujuArchive.Identity)' for $(_FujuNativeRid) is missing: %(_FujuArchive.Archive). %(_FujuArchive.BuildHint)" />
+
+    <!-- Android packages a prelinked shared object for each ABI, including under Native AOT. -->
+    <ItemGroup Condition="'$(_FujuAndroidAbi)' != '' and '$(AndroidApplication)' == 'true'">
+      <AndroidNativeLibrary Include="@(_FujuArchive->'%(Archive)')" Abi="$(_FujuAndroidAbi)" />
+    </ItemGroup>
+    <ItemGroup Condition="'$(_FujuNativeRid)' == 'browser-wasm'">
+      <NativeFileReference Include="@(_FujuArchive->'%(Archive)')" />
+    </ItemGroup>
+    <ItemGroup Condition="'$(PublishAot)' == 'true' and '$(_FujuNativeRid)' != 'browser-wasm' and ('$(_FujuAndroidAbi)' == '' or '$(_AndroidRuntime)' == 'NativeAOT')">
+      <DirectPInvoke Include="@(_FujuArchive)" Exclude="@(DirectPInvoke)" />
+      <NativeLibrary Include="@(_FujuArchive->'%(Archive)')" />
+    </ItemGroup>
+    <ReadLinesFromFile File="%(_FujuArchive.ArgsFile)"
+                       Condition="'$(_FujuAndroidAbi)' == '' and ('$(PublishAot)' == 'true' or '$(_FujuNativeRid)' == 'browser-wasm') and Exists('%(_FujuArchive.ArgsFile)')">
+      <Output TaskParameter="Lines" ItemName="_FujuNativeLinkerArg" />
+    </ReadLinesFromFile>
+    <ItemGroup Condition="'$(_FujuNativeRid)' != 'browser-wasm'">
+      <!-- Native AOT's Apple link line already has -lobjc. -->
+      <_FujuNativeLinkerArg Remove="-lobjc" Condition="$(_FujuNativeRid.StartsWith('osx')) or $(_FujuNativeRid.StartsWith('ios'))" />
+    </ItemGroup>
+    <PropertyGroup Condition="'$(_FujuNativeRid)' == 'browser-wasm'">
+      <EmccExtraLDFlags>$(EmccExtraLDFlags) @(_FujuNativeLinkerArg, ' ')</EmccExtraLDFlags>
+    </PropertyGroup>
+  </Target>
+
+  <!-- On Unix the SDK puts NativeLibrary paths on the command line verbatim. Keep the paths as
+       files for its incremental check and quote those containing spaces on the link line. The
+       libraries named in linker-args.txt must follow the archives that reference them. -->
+  <Target Name="_FujuNativeLinkerArgs" AfterTargets="SetupOSSpecificProps" Condition="'@(_FujuArchive)' != ''">
+    <ItemGroup>
+      <_FujuQuote Include="@(_FujuArchive->'%(Archive)')" Condition="'$(_FujuNativeRid)' != 'win-x64' and $([System.String]::Copy('%(_FujuArchive.Archive)').Contains(' '))" />
+      <LinkerArg Remove="@(_FujuQuote)" />
+      <LinkerArg Include="@(_FujuQuote->'&quot;%(Identity)&quot;')" />
+      <LinkerArg Include="@(_FujuNativeLinkerArg)" />
+    </ItemGroup>
+  </Target>
+
+  <!-- For desktop JIT runs and iOS without Native AOT the runtime loads a shared library by module name. -->
+  <PropertyGroup>
+    <_FujuNativeDesktop Condition="'$(_FujuNativeRid)' == '$(NETCoreSdkRuntimeIdentifier)' and ('$(_FujuNativeRid)' == 'osx-arm64' or '$(_FujuNativeRid)' == 'win-x64' or '$(_FujuNativeRid)' == 'linux-x64' or '$(_FujuNativeRid)' == 'linux-arm64')">true</_FujuNativeDesktop>
+    <_FujuNativeDarwin Condition="'$(_FujuNativeRid)' == 'osx-arm64'">clang -dynamiclib -arch arm64 -mmacosx-version-min=27.0</_FujuNativeDarwin>
+    <_FujuNativeDarwin Condition="'$(_FujuNativeRid)' == 'ios-arm64'">xcrun -sdk iphoneos clang -dynamiclib -arch arm64 -miphoneos-version-min=27.0</_FujuNativeDarwin>
+    <_FujuNativeDarwin Condition="'$(_FujuNativeRid)' == 'iossimulator-arm64'">xcrun -sdk iphonesimulator clang -dynamiclib -arch arm64 -mios-simulator-version-min=27.0</_FujuNativeDarwin>
+    <_FujuNativeWindowsScript Condition="'$(_FujuNativeRid)' == 'win-x64'">$(MSBuildThisFileDirectory)link-shared.ps1</_FujuNativeWindowsScript>
+  </PropertyGroup>
+
+  <Target Name="_FujuNativeDefineShared">
+    <ItemGroup>
+      <_FujuShared Include="@(_FujuArchive)">
+        <SharedName>lib%(Identity).so</SharedName>
+        <SharedName Condition="'$(_FujuNativeDarwin)' != ''">lib%(Identity).dylib</SharedName>
+        <SharedName Condition="'$(_FujuNativeRid)' == 'win-x64'">%(Identity).dll</SharedName>
+        <WindowsExportPrefixes Condition="'%(_FujuArchive.WindowsExportPrefixes)' == ''">%(Identity)_</WindowsExportPrefixes>
+        <ArgsInput Condition="Exists('%(ArgsFile)')">%(ArgsFile)</ArgsInput>
+        <Intermediate>$([MSBuild]::NormalizeDirectory('$(IntermediateOutputPath)', 'fuju-native', '%(Identity)', '%(_FujuArchive.Variant)'))</Intermediate>
+      </_FujuShared>
+      <_FujuShared>
+        <Stamp>%(Intermediate)archive.txt</Stamp>
+        <SharedPath>%(Intermediate)%(SharedName)</SharedPath>
+      </_FujuShared>
+    </ItemGroup>
+    <!-- A different archive can be older than the last output. Track its path and the presence of the
+         optional argument file as well as their timestamps. -->
+    <WriteLinesToFile File="%(_FujuShared.Stamp)" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="%(_FujuShared.Archive);%(_FujuShared.ArgsInput);%(_FujuShared.WindowsExportPrefixes)" />
+    <ItemGroup>
+      <FileWrites Include="@(_FujuShared->'%(Stamp)');@(_FujuShared->'%(SharedPath)')" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Target batching gives each module its own timestamp check and its own argument list. -->
+  <Target Name="_FujuNativeLink" DependsOnTargets="_FujuNativeDefineShared" Condition="'@(_FujuArchive)' != ''"
+          Inputs="%(_FujuShared.Archive);%(_FujuShared.ArgsInput);%(_FujuShared.Stamp);$(MSBuildThisFileFullPath);$(_FujuNativeWindowsScript)"
+          Outputs="%(_FujuShared.SharedPath)">
+    <ReadLinesFromFile File="%(_FujuShared.ArgsInput)" Condition="'%(_FujuShared.ArgsInput)' != '' and '$(_FujuNativeWindowsScript)' == ''">
+      <Output TaskParameter="Lines" ItemName="_FujuSharedArg" />
+    </ReadLinesFromFile>
+    <Exec Condition="'$(_FujuNativeDarwin)' != ''"
+          Command="$(_FujuNativeDarwin) -install_name @rpath/%(_FujuShared.SharedName) -o &quot;%(_FujuShared.SharedPath)&quot; -Wl,-all_load &quot;%(_FujuShared.Archive)&quot; @(_FujuSharedArg, ' ')" />
+    <Exec Condition="$(_FujuNativeRid.StartsWith('linux-'))"
+          Command="cc -shared -o &quot;%(_FujuShared.SharedPath)&quot; -Wl,--whole-archive &quot;%(_FujuShared.Archive)&quot; -Wl,--no-whole-archive @(_FujuSharedArg, ' ')" />
+    <Exec Condition="'$(_FujuNativeWindowsScript)' != ''"
+          Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(_FujuNativeWindowsScript)&quot; &quot;%(_FujuShared.Archive)&quot; &quot;%(_FujuShared.SharedPath)&quot; &quot;%(_FujuShared.ArgsFile)&quot; &quot;%(_FujuShared.WindowsExportPrefixes)&quot;" />
+  </Target>
+
+  <Target Name="FujuNativeLinkShared" AfterTargets="CopyFilesToOutputDirectory" DependsOnTargets="FujuNativeCheck;_FujuNativeLink"
+          Condition="'$(_FujuNativeDesktop)' == 'true' and '$(_IsPublishing)' != 'true' and '$(FujuNativeShared)' != 'false' and '@(FujuNativeArchive)' != ''">
+    <Copy SourceFiles="@(_FujuShared->'%(SharedPath)')" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true">
+      <Output TaskParameter="CopiedFiles" ItemName="FileWrites" />
+    </Copy>
+  </Target>
+
+  <Target Name="FujuNativeLinkIosDylib" BeforeTargets="_ExpandNativeReferences" DependsOnTargets="FujuNativeCheck;_FujuNativeLink"
+          Condition="$(_FujuNativeRid.StartsWith('ios')) and '$(PublishAot)' != 'true' and '@(FujuNativeArchive)' != ''">
+    <ItemGroup>
+      <!-- RelativePath keeps the signed library at the bundle root, out of Contents/MonoBundle. -->
+      <NativeReference Include="%(_FujuShared.SharedPath)" Condition="'@(_FujuShared)' != ''" Kind="Dynamic" RelativePath="%(_FujuShared.SharedName)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

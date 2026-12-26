@@ -13,7 +13,7 @@ The package is held to Fuju's own rules
 trim-safe, no reflection; warnings are errors; XML documentation on public API; steady frames allocate nothing;
 `FujuFrameworkAssembly=true` turns on the analyzers for framework assemblies
 ([diagnostics](https://github.com/eimsound/Fuju/blob/main/docs/diagnostics.md): FUJU02xx, FUJU03xx, FUJU0400). Every
-`[LibraryImport]` names a library listed as a `DirectPInvoke` item in the package's `build/*.targets`, which the
+`[LibraryImport]` names a library listed as a `DirectPInvoke` or `FujuNativeArchive` item in the package's `build/*.targets`, which the
 analyzer reads as additional files (FUJU0202).
 
 ## Platform and windows

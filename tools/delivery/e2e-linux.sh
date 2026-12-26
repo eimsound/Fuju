@@ -124,8 +124,8 @@ start=$(date +%s)
 run dotnet build Hello.slnx
 so=Hello/bin/Debug/net11.0/libfuju_native.so
 [ -f "$so" ] || fail "no $so"
-# Linked from the package's archive: Fuju.Native.targets and the library are the package's.
-native=$(dotnet msbuild Hello -getProperty:_FujuNativeLib 2>>"$log")
+# Check the archive the JIT library was linked from.
+native=$(head -n 1 Hello/obj/Debug/net11.0/fuju-native/fuju_native/archive.txt)
 echo "$native" >>"$log"
 case "$native" in "$NUGET_PACKAGES/fuju.native.$rid/$version/native/"*) ;; *) fail "the native library is not the package's: $native" ;; esac
 ok "$(( $(date +%s) - start )) s"

@@ -11,6 +11,7 @@
   <!-- build/ holds the package's build files; Fuju.DocumentTypes.cs is the source of an MSBuild task, not of this assembly. -->
   <ItemGroup>
     <Compile Remove="build/**" />
+    <None Include="../../native/build/Fuju.Native.Archives.targets;../../native/build/link-shared.ps1" Pack="true" PackagePath="buildTransitive/" />
     <FujuStrings Include="Localization/Strings/*.json" ClassName="Fuju.ControlText" DefaultLanguage="en" Component="Controls" />
   </ItemGroup>
 

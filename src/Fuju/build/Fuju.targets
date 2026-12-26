@@ -109,6 +109,9 @@
   <!-- Fuju.Linux.targets imports it the same way. Outside the repository the Fuju.Native.<rid> package imports it. -->
   <Import Project="$(MSBuildThisFileDirectory)../../../native/build/Fuju.Native.targets" Condition="'$(_FujuRepositoryBuild)' == 'true' and '$(_FujuNativeTargetsImported)' != 'true'" />
 
+  <!-- Components can supply archives even without Fuju.Native.<rid>. The two packages share one import. -->
+  <Import Project="Fuju.Native.Archives.targets" Condition="'$(_FujuNativeArchivesImported)' != 'true' and Exists('$(MSBuildThisFileDirectory)Fuju.Native.Archives.targets')" />
+
   <!-- How a published executable is optimised: the one place for it (in the repository, Directory.Build.targets imports it). -->
   <Import Project="$(MSBuildThisFileDirectory)Fuju.Publish.targets" Condition="'$(_FujuRepositoryBuild)' != 'true'" />
 

@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
-using System.Text.RegularExpressions;
+using System.Xml;
+using System.Xml.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -13,7 +14,7 @@ namespace Fuju.Generators;
 /// property <c>FujuFrameworkAssembly=true</c>.
 /// </summary>
 /// <remarks>
-/// A native import binds directly when its library is listed as a <c>DirectPInvoke</c> item in a
+/// A native import binds directly when its library is listed as a <c>DirectPInvoke</c> or <c>FujuNativeArchive</c> item in a
 /// <c>build/*.targets</c> file of the assembly, which applications import; the build passes those files to
 /// the analyzer as additional files. A library also binds directly when the assembly declares its Apple framework
 /// (<c>[assembly: Fuju.Platform.AppleFramework("CoreMedia")]</c>, which Fuju's build file turns into the item), and
@@ -40,9 +41,6 @@ public sealed class NativeAotConstructAnalyzer : DiagnosticAnalyzer
         "/System/Library/Frameworks/QuartzCore.framework/QuartzCore",
         "/System/Library/Frameworks/ImageIO.framework/ImageIO",
     ];
-
-    private static readonly Regex DirectPInvokeItem = new(
-        "<DirectPInvoke\\s+Include\\s*=\\s*\"([^\"]+)\"", RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
@@ -119,7 +117,7 @@ public sealed class NativeAotConstructAnalyzer : DiagnosticAnalyzer
             return;
 
         string advice = binding.HasTargets
-            ? "list it as <DirectPInvoke Include=\"" + library + "\" /> in the assembly's build/*.targets, or resolve the function once and call it through a function pointer"
+            ? "list it as <DirectPInvoke Include=\"" + library + "\" /> or declare its FujuNativeArchive in the assembly's build/*.targets, or resolve the function once and call it through a function pointer"
             : "the assembly has no build/*.targets file listing libraries for direct binding; add one that applications import, or resolve the function once and call it through a function pointer";
         context.ReportDiagnostic(Diagnostic.Create(Descriptors.LazyNativeImport, method.Locations[0], method.Name, library, advice));
     }
@@ -149,11 +147,26 @@ public sealed class NativeAotConstructAnalyzer : DiagnosticAnalyzer
                 if (!file.Path.EndsWith(".targets", StringComparison.OrdinalIgnoreCase))
                     continue;
                 any = true;
-                string text = file.GetText(token)?.ToString() ?? "";
-                foreach (Match match in DirectPInvokeItem.Matches(text))
+                XDocument project;
+                try
                 {
-                    // An item may name one entry point of a library: "library!Function".
-                    string value = match.Groups[1].Value;
+                    project = XDocument.Parse(file.GetText(token)?.ToString() ?? "");
+                }
+                catch (XmlException)
+                {
+                    // The file can be incomplete while it is being edited.
+                    continue;
+                }
+
+                foreach (XElement item in project.Descendants())
+                {
+                    if (item.Name.LocalName is not ("DirectPInvoke" or "FujuNativeArchive")
+                        || item.Attribute("Include")?.Value is not string value)
+                    {
+                        continue;
+                    }
+
+                    // DirectPInvoke may name one entry point of a library: "library!Function".
                     int bang = value.IndexOf('!');
                     libraries.Add(bang >= 0 ? value.Substring(0, bang) : value);
                 }
