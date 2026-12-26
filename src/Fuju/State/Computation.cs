@@ -16,8 +16,8 @@ public abstract class Computation : IDisposable
     private const byte DisposedFlag = 2;
     private const byte RunningFlag = 4;
 
-    // Ambient computation belongs to the UI thread; keep it invisible to worker threads.
-    [ThreadStatic]
+    // Every state read checks this, and state is read on the UI thread only, so it stays a plain
+    // static. The ambient scope and window, which other threads may query, are thread-static.
     internal static Computation? Current;
 
     internal virtual Node? TargetNode => null;
