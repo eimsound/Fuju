@@ -12,11 +12,35 @@ public enum SelectionChangeReason
     /// <summary>The program called <see cref="SelectionArea.Clear()"/>.</summary>
     Cleared,
 
-    /// <summary>Selected content changed, for example when text was edited or items were reordered.</summary>
+    /// <summary>An edit moved an end, an endpoint left the tree, or items were inserted or reordered within the range.</summary>
     ContentChanged,
 
     /// <summary>Selected items left the source. The selection now covers the remainder, or is empty.</summary>
     Evicted,
+}
+
+/// <summary>A change to a selection area. Read <see cref="SelectionArea.Selection"/> for the current range.</summary>
+public readonly struct SelectionChange : IEquatable<SelectionChange>
+{
+    internal SelectionChange(SelectionChangeReason reason) => Reason = reason;
+
+    /// <summary>What caused the selection to change.</summary>
+    public SelectionChangeReason Reason { get; }
+
+    /// <inheritdoc/>
+    public bool Equals(SelectionChange other) => Reason == other.Reason;
+
+    /// <inheritdoc/>
+    public override bool Equals(object? obj) => obj is SelectionChange other && Equals(other);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => (int)Reason;
+
+    /// <summary>Whether two changes have the same reason.</summary>
+    public static bool operator ==(SelectionChange left, SelectionChange right) => left.Equals(right);
+
+    /// <summary>Whether two changes have different reasons.</summary>
+    public static bool operator !=(SelectionChange left, SelectionChange right) => !left.Equals(right);
 }
 
 /// <summary>A position in selectable content, independent of the lifetime of a list item's nodes.</summary>

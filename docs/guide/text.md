@@ -722,10 +722,12 @@ selection began and the `Focus` is the moving end. When `IsReversed` is true, th
 document. Each end gives a `UnitIndex` counting participants and lists from zero in tree order, and an
 `Offset` within the participant. Text offsets count UTF-16 code units, so a tab takes one and 🙂 takes two.
 
-Subscribe to `area.SelectionChanged` to read the new selection. The reason is `User` for input,
+Subscribe to `area.SelectionChanged` to read the new selection. The event gives a `SelectionChange` whose
+`Reason` is `User` for input,
 `Programmatic` for a call to `SelectAll()`, `Cleared` for a call to `Clear()`, `ContentChanged` when an edit
-moves an end or the selected items change order, and `Evicted` when selected items leave a list.
-Moving a caret without selecting anything raises no event.
+moves an end, an endpoint leaves the tree or items are inserted or reordered within the range, and
+`Evicted` when selected items leave a list. Moving a caret without selecting anything raises no event.
+An edit that leaves both ends in place can change the selected text without raising an event.
 
 A node that is not text takes part with `.SelectionParticipant(...)`: it says how many positions it has, which
 one a point is nearest, where its selected part is drawn and what it copies as. A custom participant draws its
@@ -813,12 +815,12 @@ public sealed partial class Conversation(StateList<ChatMessage> messages) : Comp
             .Grow()
             .SelectionArea();
         SelectionArea area = SelectionArea.Of(list)!;
-        area.SelectionChanged += reason =>
+        area.SelectionChanged += change =>
         {
             Notice = area.Selection switch
             {
                 { IsIncomplete: true } => "Some selected messages were removed.",
-                null when reason == SelectionChangeReason.Evicted => "All selected messages were removed.",
+                null when change.Reason == SelectionChangeReason.Evicted => "All selected messages were removed.",
                 { } range => $"From message {range.Anchor.ItemKey} to message {range.Focus.ItemKey}",
                 null => ""
             };

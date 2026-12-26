@@ -167,6 +167,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`SelectableBehaviour`](#selectablebehaviour) | What a selectable node is, for accessibility and tests: whether it is selected and how to select it. Attached by `.Selectable(...)`, kept in the node's interaction data (`Interaction.Semantics`). |
 | [`SelectionArea`](#selectionarea) | A part of the tree with one text selection across all the text in it (`.SelectionArea()`), or a text node that is a selection of its own (`.Selectable()`): what code and tests use to read, change and copy the selection. |
 | [`SelectionAreaMode`](#selectionareamode) | How a selection area (`.SelectionArea(mode)`) stands to an area around it. |
+| [`SelectionChange`](#selectionchange) | A change to a selection area. Read `SelectionArea.Selection` for the current range. |
 | [`SelectionChangeReason`](#selectionchangereason) | Why a selection area changed its selection. |
 | [`SelectionContent`](#selectioncontent) | The content of a selection as it is copied: plain text, built by appending, and other formats by MIME type (`text/html`, `text/markdown`). `SelectionArea.GetContent` fills one; a participant (`ISelectionParticipant.GetContent`) and a container that supplies its own content (`.SelectionContent(...)`) write into it. It can be cleared and filled again. |
 | [`SelectionMode`](#selectionmode) | How many items of a table or a tree can be selected. |
@@ -3992,7 +3993,7 @@ None that is public or protected.
 
 **Events**
 
-- `event Action<SelectionChangeReason>? SelectionChanged`: Raised after the selection changes. Read `SelectionArea.Selection` for the remaining range, if any.
+- `event Action<SelectionChange>? SelectionChanged`: Raised after the selection changes. Read `SelectionArea.Selection` for the remaining range, if any.
 
 **Methods**
 
@@ -4016,6 +4017,28 @@ How a selection area (`.SelectionArea(mode)`) stands to an area around it.
 - `Joined = 1`: An area of its own where none is around it; inside another area, part of that area.
 
 
+## SelectionChange
+
+`readonly struct SelectionChange : IEquatable<SelectionChange>`
+
+A change to a selection area. Read `SelectionArea.Selection` for the current range.
+
+**Properties**
+
+- `SelectionChangeReason Reason { get; }`: What caused the selection to change.
+
+**Methods**
+
+- `bool Equals(SelectionChange other)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(SelectionChange left, SelectionChange right)`: Whether two changes have different reasons.
+- `static bool operator ==(SelectionChange left, SelectionChange right)`: Whether two changes have the same reason.
+
+
 ## SelectionChangeReason
 
 `enum SelectionChangeReason`
@@ -4025,7 +4048,7 @@ Why a selection area changed its selection.
 **Fields**
 
 - `Cleared = 2`: The program called `SelectionArea.Clear`.
-- `ContentChanged = 3`: Selected content changed, for example when text was edited or items were reordered.
+- `ContentChanged = 3`: An edit moved an end, an endpoint left the tree, or items were inserted or reordered within the range.
 - `Evicted = 4`: Selected items left the source. The selection now covers the remainder, or is empty.
 - `Programmatic = 1`: The program called `SelectionArea.SelectAll`.
 - `User = 0`: The user changed the selection with the pointer, keyboard or assistive technology.

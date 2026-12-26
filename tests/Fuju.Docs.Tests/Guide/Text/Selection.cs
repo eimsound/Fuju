@@ -104,12 +104,12 @@ public sealed partial class Conversation(StateList<ChatMessage> messages) : Comp
             .Grow()
             .SelectionArea();
         SelectionArea area = SelectionArea.Of(list)!;
-        area.SelectionChanged += reason =>
+        area.SelectionChanged += change =>
         {
             Notice = area.Selection switch
             {
                 { IsIncomplete: true } => "Some selected messages were removed.",
-                null when reason == SelectionChangeReason.Evicted => "All selected messages were removed.",
+                null when change.Reason == SelectionChangeReason.Evicted => "All selected messages were removed.",
                 { } range => $"From message {range.Anchor.ItemKey} to message {range.Focus.ItemKey}",
                 null => ""
             };

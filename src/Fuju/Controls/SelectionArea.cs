@@ -73,8 +73,8 @@ public sealed partial class SelectionArea
         : null;
 
     /// <summary>Raised after the selection changes. Read <see cref="Selection"/> for the remaining range, if any.</summary>
-    /// <remarks>Scrolling and shifts of item indices alone leave the logical selection unchanged.</remarks>
-    public event Action<SelectionChangeReason>? SelectionChanged;
+    /// <remarks>Scrolling, shifts of item indices alone and text edits that leave both ends in place raise no event.</remarks>
+    public event Action<SelectionChange>? SelectionChanged;
 
     private SelectionPosition Snapshot(in SelectionEndpoint at)
     {
@@ -143,7 +143,7 @@ public sealed partial class SelectionArea
         _forward = true;
         ApplyBetween(start, end);
         if (selected)
-            SelectionChanged?.Invoke(reason);
+            SelectionChanged?.Invoke(new SelectionChange(reason));
     }
 
     /// <summary>Puts the selection on the clipboard, with the formats participants and containers supplied.</summary>
@@ -169,14 +169,14 @@ public sealed partial class SelectionArea
             return;
         }
 
-        SetEndpoints(from, to);
+        SetEndpoints(from, to, SelectionChangeReason.User);
     }
 
     /// <summary>
     /// Moves the selection to new ends and tells the participants whose part changed: those between the old and the
     /// new start, and between the old and the new end. Everything else keeps its part.
     /// </summary>
-    internal void SetEndpoints(SelectionEndpoint anchor, SelectionEndpoint focus, SelectionChangeReason reason = SelectionChangeReason.User)
+    private void SetEndpoints(SelectionEndpoint anchor, SelectionEndpoint focus, SelectionChangeReason reason)
     {
         if (anchor.Node is null || focus.Node is null)
         {
@@ -210,7 +210,7 @@ public sealed partial class SelectionArea
         }
 
         if (selected || HasSelection)
-            SelectionChanged?.Invoke(reason);
+            SelectionChanged?.Invoke(new SelectionChange(reason));
     }
 
     /// <summary>Tells the participants between where an end was and where it is now their part.</summary>
@@ -259,7 +259,7 @@ public sealed partial class SelectionArea
         if (!HasSelection)
             _incomplete = false;
         if ((selected || HasSelection) && (oldAnchor != _anchor || oldFocus != _focus))
-            SelectionChanged?.Invoke(SelectionChangeReason.ContentChanged);
+            SelectionChanged?.Invoke(new SelectionChange(SelectionChangeReason.ContentChanged));
     }
 
     /// <summary>
@@ -372,13 +372,13 @@ public sealed partial class SelectionArea
         if (!had)
             return;
         if (evicted)
-            SelectionChanged?.Invoke(SelectionChangeReason.Evicted);
+            SelectionChanged?.Invoke(new SelectionChange(SelectionChangeReason.Evicted));
         else
         {
             int from = startsHere ? start.IndexAt(level) : 0;
             int to = endsHere ? end.IndexAt(level) + 1 : list.Count;
             if (to - from != selected.Length || (reordered && !InOrder(selected)))
-                SelectionChanged?.Invoke(SelectionChangeReason.ContentChanged);
+                SelectionChanged?.Invoke(new SelectionChange(SelectionChangeReason.ContentChanged));
         }
     }
 

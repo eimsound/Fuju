@@ -217,7 +217,7 @@ public sealed class SelectionListTests
         using var f = new Fixture(template: i => Column(Text(Line(i))));
         f.List.SelectionText(Line);
         var changes = new List<(SelectionChangeReason Reason, SelectionRange? Selection)>();
-        f.Area.SelectionChanged += reason => changes.Add((reason, f.Area.Selection));
+        f.Area.SelectionChanged += change => changes.Add((change.Reason, f.Area.Selection));
 
         f.Show(90);
         int anchor = Line(90).Length - 5;

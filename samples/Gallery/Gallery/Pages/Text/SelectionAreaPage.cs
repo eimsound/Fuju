@@ -249,7 +249,7 @@ public sealed partial class SelectionAreaPage : Component
                 .AccessibleName("Rolling messages")
                 .TestId("rolling-list");
             SelectionArea area = SelectionArea.Of(list)!;
-            area.SelectionChanged += reason =>
+            area.SelectionChanged += change =>
             {
                 if (area.Selection is { } range)
                 {
@@ -258,7 +258,7 @@ public sealed partial class SelectionAreaPage : Component
                 }
                 else
                 {
-                    Status = reason == SelectionChangeReason.Evicted ? "All selected rows were removed." : "No selection";
+                    Status = change.Reason == SelectionChangeReason.Evicted ? "All selected rows were removed." : "No selection";
                 }
             };
             return Column(
