@@ -8,6 +8,11 @@
 param([string]$Lib, [string]$Out, [string]$LinkerArgs, [string]$Prefixes)
 $ErrorActionPreference = 'Stop'
 
+$patterns = $Prefixes -split ';' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+    ForEach-Object { [regex]::Escape($_) }
+if (-not $patterns) { throw "WindowsExportPrefixes for $Lib needs at least one non-empty prefix." }
+$pattern = '^(' + ($patterns -join '|') + ')'
+
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
 $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 if (-not $vs) { throw "The MSVC build tools are needed to link $Out (Visual Studio C++ build tools)." }
@@ -19,7 +24,6 @@ $sdk = (Get-ChildItem $kits | Where-Object Name -like '10.*' | Sort-Object Name 
 
 $symbols = & (Join-Path $bin 'dumpbin.exe') /nologo /linkermember:2 $Lib
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
-$pattern = '^(' + (($Prefixes -split ';' | Where-Object { $_ } | ForEach-Object { [regex]::Escape($_) }) -join '|') + ')'
 $names = $symbols | ForEach-Object { if ($_ -match '^\s+\d+\s+(\S+)$') { $Matches[1] } } |
     Where-Object { $_ -cmatch $pattern } | Sort-Object -Unique
 if (-not $names) { throw "No exports in $Lib match WindowsExportPrefixes '$Prefixes'." }
