@@ -14,8 +14,8 @@ are the specification; their header comments say more than this summary.
 
 `dotnet pack` of a solution writes the framework's packages to `artifacts/package/release/`. Nothing is packable
 unless its project says so (`IsPackable` is false in `Directory.Build.props`), so samples, tests and tools never pack.
-`PackagingTests.OnlyTheFrameworksPackagesArePackable` evaluates every project under `src/` of the solutions and pins
-the list of those that are packable.
+`LicenceTests.TheFrameworkPackagesShareOneVersionAndCarryTheLicenceNoticesAndReadme` evaluates the solutions'
+projects under `src/` and checks which ones pack.
 
 | Package | Project | What it holds |
 |---|---|---|
@@ -57,7 +57,9 @@ The framework has one version, which applies only to projects under `src/` (`Dir
 for a local pack, `-p:VersionSuffix=preview.1` for a preview, `-p:FujuRelease=true` for a release (`0.1.0`).
 Samples and tests keep the SDK's default version. `Fuju.Sdk` records the version it was packed with in
 `Fuju.Sdk.Version.props`, so an application that names `Fuju.Sdk/<version>` references framework packages of the
-same version; `FujuVersion` overrides it. Test: `TheFrameworkHasOneVersionAndApplicationsKeepTheirOwn`.
+same version. An application can override it with `FujuVersion`. See
+`TheFrameworkPackagesShareOneVersionAndCarryTheLicenceNoticesAndReadme` and
+`PublishDefaultsAndTheTestingSwitchComeFromTheFrameworksBuildFiles`.
 
 ### Symbols, source link and determinism
 
@@ -112,7 +114,7 @@ runtime identifier if none is set) plus two things:
 the web) or the target framework's platform (`-android`, `-ios`); else the system the build runs on. The same file is
 imported by `src/Fuju.Platform.targets`, which applications inside the repository import and which adds a project
 reference instead of a package reference. Either way an unsupported platform is a build error. Tests:
-`ThePlatformFollowsTheEntryPointGeneratorsRule`, `WithoutARuntimeIdentifierThePlatformIsTheBuildMachines`,
+`ThePlatformFollowsTheEntryPointGeneratorsRule`, `PublishDefaultsAndTheTestingSwitchComeFromTheFrameworksBuildFiles`,
 `TheSdkReferencesTheCoreFluentAndExactlyOnePlatformPackage`, `TheSdkConfiguresMobileTargets`,
 `TheSdkConfiguresWebTarget`, `TheSdkAcceptsAThirdPartyPlatformPackageAndRequiresItsVersion`.
 
@@ -245,8 +247,7 @@ application), `fuju-mobile` (`content/fuju-mobile`, one project for the desktop,
 replaced by the package's version (target `FujuWriteTemplateJson`). The template writes that version into the new
 application's `global.json` (as the `Fuju.Sdk` version) and into its test project (as the `Fuju.Testing` version).
 An application therefore starts on the framework version of the template that created it
-(`TheTemplateCarriesTheFrameworkVersionIntoTheApplication`, `TheMobileTemplateCarriesTheFrameworkVersionAndNoMachinePaths`,
-`TheWebTemplateCarriesTheFrameworkVersionAndNoMachinePaths`).
+(`TheTemplatesUseThePackedVersionAndLeavePackageSourcesToTheApplication`).
 
 `dotnet new fuju -n Hello` creates:
 
@@ -266,9 +267,9 @@ with Native AOT in Release on the phones, and gives the phones `ApplicationId` f
 has no icon; its project sets `RuntimeIdentifier` `browser-wasm` before importing `Fuju.Sdk`'s `Sdk.props`, so that a
 plain `dotnet build` builds for the browser.
 
-The application gets nothing of Fuju's licence: the template's content is `content/` only, and no property of
-`Fuju.Sdk` sets a licence, copyright or readme (`LicenceTests.AnApplicationGetsNoLicenceFromTheFramework`;
-`e2e-macos.sh` checks the generated `Hello/`).
+The templates include only `content/` (`LicenceTests.TheTemplatesGiveTheApplicationNoLicenceFromTheFramework`).
+`Fuju.Sdk` leaves the application's licence, copyright and readme to its author
+(`TheSdkReferencesTheCoreFluentAndExactlyOnePlatformPackage`). `e2e-macos.sh` checks the generated `Hello/` application.
 
 ## The packaging command
 
@@ -325,12 +326,12 @@ Each platform that packages appends its own target to `FujuPackageDependsOn` in 
   `AssemblyTitle` and `Product` at the SDK's default (the assembly name), both are `FujuAppName`, so that Windows shows
   that name for the running program (Task Manager, toasts). **The icon** is `FujuIcon`, unless the project sets
   `ApplicationIcon`; a PNG is converted to an `.ico` of 16 to 256 pixels by `Fuju.Windows.Icon.ps1`, through Windows
-  PowerShell's System.Drawing. That conversion works only on Windows; elsewhere, give an `.ico`. Test:
-  `TheWindowsBuildFilesEmbedAManifestInExecutablesOnly`.
+  PowerShell's System.Drawing. That conversion works only on Windows. Elsewhere, give an `.ico`. The manifest
+  checks are in `WindowsGetsTheApplicationsDeclaredNameAndIdentifier` and `AWindowsLibraryGetsNoApplicationManifest`.
 - **The identifier.** `Fuju.Windows.targets` compiles the identifier the application declares for the other systems
   (`FujuApplicationId`, else `FujuBundleIdentifier`) into the executable as the runtime configuration option
   `Fuju.Windows.ApplicationId`, which names its notifications, its registry key and its data folder; without either
-  the program uses its own name (`WindowsGetsTheIdentifierTheApplicationDeclaresForTheOtherSystems`).
+  the program uses its own name (`WindowsGetsTheApplicationsDeclaredNameAndIdentifier`).
 - **Packaging** (`FujuPackageWindowsExe`): the executable is copied to `FujuPackageDir` and signed with
   `FujuSignCommand` if one is given (`{0}` is replaced by its path). It is then zipped, unless `FujuWindowsArchive` is
   `none`.
@@ -542,8 +543,8 @@ The framework's own core tests use the same types: `tests/Fuju.Tests` drives `Te
   and on every system:
   - `LicenceTests.TheThirdPartyNoticesAreCurrent` catches stale inputs, hand edits and component files not yet
     included;
-  - `EveryPackageCarriesTheLicenceTheNoticesAndAReadme` checks, by evaluating each packable project, its licence
-    expression, readme, copyright and root files.
+  - `TheFrameworkPackagesShareOneVersionAndCarryTheLicenceNoticesAndReadme` checks the licence expression,
+    readme, copyright and root files of each packable project.
   - `e2e-macos.sh` runs `--check` and unzips every package to check its licence files and nuspec; `e2e-windows.ps1`
     checks every package's licence files and nuspec the same way. The release workflow checks that every package it
     publishes carries the commit's `LICENSE`, `NOTICE` and `THIRD-PARTY-NOTICES`.

@@ -46,7 +46,7 @@ beyond the role, name, value and the common states.
   only where the structure cannot say it, which in a Fuju tree is nowhere; so the model has neither owns nor popup for. A relation is written only to an element already sent, and an element that
   relates to others is sent again when an element appears or goes, so that AccessKit, which aborts on a relation to an
   unknown node, never holds a dangling one and gets each relation once its target exists
-  (`RelationsCustomActionsTheCurrentItemSortingAndItemsAreWritten`).
+  (`RelationsCustomActionsAndVirtualItemsFollowTheTree`).
 - **Actions** (`SemanticActions`): click, focus, blur, expand, collapse, increment, decrement, set value, replace the
   selected text, set the selection, scroll in four directions, scroll into view, show the context menu; and **custom
   actions**, each a name and an identifier (`SemanticCustomAction`): what a swipe, a context menu or a button that shows

@@ -168,11 +168,9 @@ traversal in the focus tests. A control with its own arrow-key navigation needs 
 Before adding a test, name a change elsewhere in Fuju that would break the behaviour and check whether an existing
 test would catch it. When a feature goes away, remove its tests. CI fails if any test is skipped.
 
-Tests are MSTest. Every test project except the generators' runs both under the JIT (`dotnet test`) and inside a
-Native AOT executable, which is the form that ships. A change is not tested until both pass on every system it
-touches. CI runs the core's tests (`tests/Fuju.Tests`) as a Native AOT executable on macOS, Windows and Linux and
-under the JIT on Linux and Windows (on Linux x64 also under a German locale), and the other test projects under the
-JIT only.
+The tests use MSTest. CI runs the core's tests (`tests/Fuju.Tests`) as a Native AOT executable on macOS, Windows
+and Linux and under the JIT on Linux and Windows. Linux x64 also runs them under a German locale. The other test
+projects run under the JIT.
 
 ### On macOS
 
@@ -318,9 +316,8 @@ primitive kind, or a change to an existing one, touches every renderer at once:
 - **Port it to `SoftwareRenderer`** in `src/Fuju.Testing/Rendering/` (`Shading.cs`). Fuju.Testing's captures depend on
   it.
 - **Test it.**
-  - The layout tests: `SceneTests.PrimitiveLayoutsMatchTheShaderContract`,
-    `SceneOrderingTests.NewPrimitiveLayoutsMatchTheShaderContract`, each renderer's `LayoutTests` (Metal, Direct3D,
-    wgpu), and `WebGraphicsSupportTests`.
+  - Check the C# layout against the shaders in each renderer's `LayoutTests` (Metal, Direct3D, wgpu) and in
+    `WebGraphicsSupportTests`.
   - A steady-state allocation check in `RendererBehaviourTests` (see "Allocation tests").
 - **Verify visually on every system**: macOS, Windows and Linux (Vulkan and GL, each
   with storage buffers and data textures), rather than adding pixel comparison tests to CI.

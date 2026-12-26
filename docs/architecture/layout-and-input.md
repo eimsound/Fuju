@@ -349,8 +349,8 @@ Nodes are not recycled: state belongs in the data, not in the item nodes.
   and other formats, from its data instead. `ItemsTakePresses` marks
   a list whose rows are controls (a table's, a tree's), which an area passes over. See "Selection" in
   [`text.md`](text.md).
-- **Allocation and layout cost.** Scrolling within the created range allocates nothing, along or across the axis
-  (along it, a hierarchy list's: `HierarchyListTests.AsyncFailureRecoveryReloadCancellationExpandAllRtlReplayAndScrollZeroAlloc`),
+- **Allocation and layout cost.** Scrolling within the created range allocates nothing
+  (`ListTests.ScrollingWithinMaterialisedRowsAllocatesNothing`)
   and does not lay out the list's ancestors when the cross axis is bounded (`ScrollingDoesNotLayOutTheListsAncestors`).
 - Tests: `tests/Fuju.Tests/Layout/ListTests.cs`, `ListCapabilityTests.cs`, `ListStickyHeaderTests.cs`,
   `tests/Fuju.Tests/State/StateListSpliceTests.cs`, `tests/Fuju.Tests/Controls/ListAnimationTests.cs`.
@@ -370,7 +370,7 @@ expanded item, its children; the tree control is built on it.
   Expansion is kept by the list or bound to the application (`ExpansionCanBeBoundToTheApplication`).
 - With a loader, children load the first time an item is expanded, in the list's scope with its token, under a
   placeholder row, and the loaded children are kept until `Reload`; a failed load collapses the item and goes to the
-  application's error handler (`AsyncFailureRecoveryReloadCancellationExpandAllRtlReplayAndScrollZeroAlloc`). The
+  application's error handler (`AFailedLoadCollapsesTheBranchAndReloadDiscardsTheCancelledResult`). The
   loader overloads create a separate object, so a
   synchronous tree does not link `Task`.
 - Keys must be unique in the whole hierarchy.
@@ -571,7 +571,8 @@ in `tests/Fuju.Tests/Accessibility/`.
   describes the marked elements once and, if any differ, calls `IPlatformAccessibility.TreeChanged`; only elements
   that differ are sent (`AChangeSendsOnlyTheElementsThatChanged`). A focus change outside a frame is sent at once when
   its element already exists (`FocusIsSentAtOnceOutsideAFrame`). A frame in which nothing was marked costs one check
-  and allocates nothing, idle or repainting (`IdleAndRepeatedFramesAllocateNothingWhileActive`).
+  and allocates nothing, idle or repainting (`AnIdleFrameAllocatesNothing` and
+  `ChurnWithItemsKeepsTheTreeConsistentAndSteadyFramesAllocateNothing`).
 - **What an adapter receives.** `AccessibilityTree` gives a platform two ways to read the tree. Through AccessKit, the
   route of macOS, Windows, Linux, iOS and Android: function pointers for AccessKit's activation, action and
   deactivation handlers and its update factory, which turn the tree into AccessKit tree updates
