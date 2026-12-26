@@ -6,13 +6,45 @@ namespace Fuju.Tests.Graphics;
 
 internal static class FrameTestSupport
 {
-    /// <summary>Draw commands, clips and layers of a frame of boxes and text.</summary>
+    /// <summary>A path with what it refers to in the scene, wherever in the scene's arrays that lies.</summary>
+    internal sealed record PathContent(PathFill Fill, PathPiece[] Pieces, Point[] Points, PathPaint[] Paints, GradientStop[] Stops)
+    {
+        public static PathContent[] Of(Scene scene)
+        {
+            var paths = new PathContent[scene.PathFills.Length];
+            for (int i = 0; i < paths.Length; i++)
+            {
+                PathFill fill = scene.PathFills[i];
+                PathPaint[] paints = scene.PaintsOf(fill).ToArray();
+                GradientStop[] stops = scene.StopsOf(paints, out uint first).ToArray();
+                foreach (ref PathPaint paint in paints.AsSpan())
+                    paint.StopStart = PathPaint.IsGradient(paint.Kind) ? paint.StopStart - first : 0;
+                PathPiece[] pieces = scene.PiecesOf(fill).ToArray();
+                Point[] points = scene.VerticesOf(fill).ToArray();
+                fill.PieceStart = fill.VertexStart = fill.PaintStart = 0;
+                paths[i] = new PathContent(fill, pieces, points, paints, stops);
+            }
+
+            return paths;
+        }
+
+        public void AssertSameAs(PathContent other, string what)
+        {
+            Assert.AreEqual(other.Fill, Fill, what);
+            CollectionAssert.AreEqual(other.Pieces, Pieces, what + ": pieces");
+            CollectionAssert.AreEqual(other.Points, Points, what + ": points");
+            CollectionAssert.AreEqual(other.Paints, Paints, what + ": paints");
+            CollectionAssert.AreEqual(other.Stops, Stops, what + ": stops");
+        }
+    }
+
+    /// <summary>Draw commands, clips and layers of a frame of boxes, text and paths.</summary>
     internal sealed record Snapshot(Quad[] Quads, MonoSprite[] Sprites, PolySprite[] ColorSprites, ShadowPrimitive[] Shadows, Underline[] Underlines,
-        LayerComposite[] Composites, ClipRect[] Clips, Batch[] Batches, LayerInfo[] Layers)
+        LayerComposite[] Composites, ClipRect[] Clips, Batch[] Batches, LayerInfo[] Layers, PathContent[] Paths)
     {
         public static Snapshot Of(Scene scene) => new(scene.Quads.ToArray(), scene.MonoSprites.ToArray(), scene.PolySprites.ToArray(),
             scene.Shadows.ToArray(), scene.Underlines.ToArray(), scene.LayerComposites.ToArray(), scene.Clips.ToArray(), scene.Batches.ToArray(),
-            scene.Layers.ToArray());
+            scene.Layers.ToArray(), PathContent.Of(scene));
 
         public void AssertSameAs(Snapshot other, string what)
         {
@@ -25,6 +57,9 @@ internal static class FrameTestSupport
             CollectionAssert.AreEqual(other.Clips, Clips, what + ": clips");
             CollectionAssert.AreEqual(other.Batches, Batches, what + ": batches");
             CollectionAssert.AreEqual(other.Layers, Layers, what + ": layers");
+            Assert.HasCount(other.Paths.Length, Paths, what + ": paths");
+            for (int i = 0; i < Paths.Length; i++)
+                Paths[i].AssertSameAs(other.Paths[i], $"{what}: path {i}");
         }
     }
 
