@@ -21,7 +21,7 @@ public sealed class BidiConformanceTests
         int[] expectedOrder = [];
         var levels = new byte[256];
         var lineLevels = new byte[256];
-        var order = new int[256];
+        var runs = new BidiRun[256];
         var classes = new List<BidiClass>();
         int cases = 0, failed = 0;
         var failures = new StringBuilder();
@@ -78,19 +78,7 @@ public sealed class BidiConformanceTests
 
                 if (ok)
                 {
-                    BidiResolver.GetVisualOrder(lineLevels.AsSpan(0, input.Length), order);
-                    int next = 0;
-                    for (int i = 0; i < input.Length && ok; i++)
-                    {
-                        if (expectedLevels[order[i]] < 0)
-                        {
-                            continue;
-                        }
-
-                        ok = next < expectedOrder.Length && expectedOrder[next++] == order[i];
-                    }
-
-                    ok &= next == expectedOrder.Length;
+                    ok = SameOrder(lineLevels.AsSpan(0, input.Length), runs, expectedLevels, expectedOrder);
                 }
 
                 if (!ok)
@@ -121,8 +109,6 @@ public sealed class BidiConformanceTests
         var resolver = new BidiResolver();
         var levels = new byte[512];
         var lineLevels = new byte[512];
-        var perCodePoint = new byte[512];
-        var order = new int[512];
         var runs = new BidiRun[512];
         var starts = new List<int>();
         int cases = 0, failed = 0;
@@ -154,8 +140,7 @@ public sealed class BidiConformanceTests
             bool ok = paragraph.Level == expectedParagraph && paragraph.Length == text.Length;
             for (int i = 0; i < starts.Count; i++)
             {
-                perCodePoint[i] = lineLevels[starts[i]];
-                if (expectedLevels[i] >= 0 && expectedLevels[i] != perCodePoint[i])
+                if (expectedLevels[i] >= 0 && expectedLevels[i] != lineLevels[starts[i]])
                 {
                     ok = false;
                 }
@@ -166,30 +151,7 @@ public sealed class BidiConformanceTests
                 }
             }
 
-            // Per-position order (L2).
-            BidiResolver.GetVisualOrder(perCodePoint.AsSpan(0, starts.Count), order);
-            ok &= SameOrder(order.AsSpan(0, starts.Count), expectedLevels, expectedOrder);
-
-            // The same order from the visual runs of the UTF-16 levels.
-            int runCount = BidiResolver.GetVisualRuns(lineLevels.AsSpan(0, text.Length), runs);
-            int written = 0;
-            for (int r = 0; r < runCount; r++)
-            {
-                BidiRun run = runs[r];
-                int first = starts.BinarySearch(run.Start);
-                int last = starts.BinarySearch(run.Start + run.Length - 1);
-                if (last < 0)
-                {
-                    last = ~last - 1;
-                }
-
-                for (int k = 0; k <= last - first; k++)
-                {
-                    order[written++] = run.IsRightToLeft ? last - k : first + k;
-                }
-            }
-
-            ok &= written == starts.Count && SameOrder(order.AsSpan(0, written), expectedLevels, expectedOrder);
+            ok &= SameOrder(lineLevels.AsSpan(0, text.Length), runs, expectedLevels, expectedOrder, starts);
 
             if (!ok)
             {
@@ -199,7 +161,7 @@ public sealed class BidiConformanceTests
                     failures.Append(line).Append(" | got paragraph ").Append(paragraph.Level).Append(", levels");
                     for (int i = 0; i < starts.Count; i++)
                     {
-                        failures.Append(' ').Append(perCodePoint[i]);
+                        failures.Append(' ').Append(lineLevels[starts[i]]);
                     }
 
                     failures.AppendLine();
@@ -212,23 +174,36 @@ public sealed class BidiConformanceTests
         Assert.AreEqual(0, failed, "failing cases:\n" + failures);
     }
 
-    private static bool SameOrder(ReadOnlySpan<int> order, int[] expectedLevels, int[] expectedOrder)
+    // BidiTest gives one level per class. BidiCharacterTest uses UTF-16, but its expected order counts code points.
+    private static bool SameOrder(ReadOnlySpan<byte> levels, BidiRun[] runs, int[] expectedLevels, int[] expectedOrder,
+        List<int>? starts = null)
     {
-        int next = 0;
-        foreach (int index in order)
+        int count = BidiResolver.GetVisualRuns(levels, runs);
+        int next = 0, covered = 0;
+        for (int r = 0; r < count; r++)
         {
-            if (expectedLevels[index] < 0)
+            BidiRun run = runs[r];
+            int first = run.Start, end = run.Start + run.Length;
+            if (starts is not null)
             {
-                continue;
+                first = starts.BinarySearch(first);
+                end = end == levels.Length ? starts.Count : starts.BinarySearch(end);
+                if (first < 0 || end < 0)
+                    return false; // A run splits a surrogate pair.
             }
 
-            if (next >= expectedOrder.Length || expectedOrder[next++] != index)
+            covered += end - first;
+            for (int i = 0; i < end - first; i++)
             {
-                return false;
+                int index = run.IsRightToLeft ? end - 1 - i : first + i;
+                if (expectedLevels[index] < 0)
+                    continue;
+                if (next >= expectedOrder.Length || expectedOrder[next++] != index)
+                    return false;
             }
         }
 
-        return next == expectedOrder.Length;
+        return covered == expectedLevels.Length && next == expectedOrder.Length;
     }
 
     private static int[] ParseLevels(string text)

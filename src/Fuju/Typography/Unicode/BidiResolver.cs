@@ -266,42 +266,6 @@ public sealed class BidiResolver
         return count;
     }
 
-    /// <summary>Rule L2 per position: writes, left to right, the logical index of each position of a line.</summary>
-    internal static void GetVisualOrder(ReadOnlySpan<byte> lineLevels, Span<int> order)
-    {
-        byte highest = 0, lowestOdd = byte.MaxValue;
-        for (int i = 0; i < lineLevels.Length; i++)
-        {
-            order[i] = i;
-            highest = Math.Max(highest, lineLevels[i]);
-            if ((lineLevels[i] & 1) != 0)
-            {
-                lowestOdd = Math.Min(lowestOdd, lineLevels[i]);
-            }
-        }
-
-        for (int level = highest; level >= lowestOdd; level--)
-        {
-            for (int i = 0; i < lineLevels.Length;)
-            {
-                if (lineLevels[order[i]] < level)
-                {
-                    i++;
-                    continue;
-                }
-
-                int end = i + 1;
-                while (end < lineLevels.Length && lineLevels[order[end]] >= level)
-                {
-                    end++;
-                }
-
-                order[i..end].Reverse();
-                i = end;
-            }
-        }
-    }
-
     private static int ApplyLineRule(byte cls, int index, int size, int trailing, byte paragraphLevel, Span<byte> lineLevels)
     {
         switch (cls)
