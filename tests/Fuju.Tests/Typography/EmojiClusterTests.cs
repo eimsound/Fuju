@@ -58,7 +58,7 @@ public sealed class EmojiClusterTests
         {
             string text = "a" + Family + "b";
             var source = new StringTextSource();
-            source.SetText(lazy ? string.Join('\n', Enumerable.Repeat(text, 400)) : text);
+            source.SetText(text);
             var layout = new TextLayout(source);
             TextLayoutParams Parameters(TextBreaker? breaker) => new()
             {
@@ -67,7 +67,10 @@ public sealed class EmojiClusterTests
                 Lines = new LineOptions { MaxWidth = float.PositiveInfinity, Breaker = breaker, LineHeight = float.NaN, TabWidth = float.NaN },
             };
             if (lazy)
+            {
+                layout.UseLazyShaping();
                 layout.SetViewRange(0, 100);
+            }
             layout.Layout(Text, Parameters(null));
             layout.Layout(Text, Parameters(UnicodeTextBreaker.Instance));
             layout.AlignWidth = layout.Width;
@@ -83,18 +86,24 @@ public sealed class EmojiClusterTests
     [TestMethod]
     public void WrappingAndTheEllipsisNeverCutASequence()
     {
-        string text = string.Concat(Enumerable.Repeat(Grin + Family + Flag + Keycap + Astronaut, 6));
-        for (float width = 20; width <= 200; width += 3)
+        string block = Grin + Family + Flag + Keycap + Astronaut;
+        string text = block + block;
+        // Just below and at each cluster boundary, with and without space for the ellipsis.
+        for (int glyphs = 1; glyphs <= 5; glyphs++)
         {
-            TextLayout wrapped = Lay(text, width);
-            ParagraphLayout p = wrapped.Paragraph(0);
-            for (int l = 0; l < p.LineCount; l++)
-                Assert.IsTrue(UnicodeTextBreaker.Instance.IsGraphemeBoundary(text, p.LineAt(l).Start), $"width {width}: line {l} starts inside a sequence");
+            float edge = glyphs * Size;
+            foreach (float width in new[] { edge - 1, edge, edge + Advance - 1, edge + Advance })
+            {
+                TextLayout wrapped = Lay(text, width);
+                ParagraphLayout p = wrapped.Paragraph(0);
+                for (int l = 0; l < p.LineCount; l++)
+                    Assert.IsTrue(UnicodeTextBreaker.Instance.IsGraphemeBoundary(text, p.LineAt(l).Start), $"width {width}: line {l} starts inside a sequence");
 
-            TextLayout cut = Lay(text, width, maxLines: 1);
-            LayoutLine line = cut.Paragraph(0).LineAt(0);
-            Assert.IsTrue(UnicodeTextBreaker.Instance.IsGraphemeBoundary(text, line.ContentEnd), $"width {width}: the ellipsis cuts at {line.ContentEnd}");
-            Assert.IsLessThanOrEqualTo(width, cut.Paragraph(0).LineAt(0).FullWidth, $"width {width}");
+                TextLayout cut = Lay(text, width, maxLines: 1);
+                LayoutLine line = cut.Paragraph(0).LineAt(0);
+                Assert.IsTrue(UnicodeTextBreaker.Instance.IsGraphemeBoundary(text, line.ContentEnd), $"width {width}: the ellipsis cuts at {line.ContentEnd}");
+                Assert.IsLessThanOrEqualTo(width, line.FullWidth, $"width {width}");
+            }
         }
     }
 
