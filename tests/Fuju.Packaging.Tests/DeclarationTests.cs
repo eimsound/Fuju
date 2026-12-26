@@ -33,16 +33,9 @@ public sealed class DeclarationTests
 
     private static readonly Lazy<(string Project, string Feed)> s_component = new(WriteComponent);
 
-    /// <summary>The scratch directory without the symbolic link macOS puts above it, so that NuGet restores each project under one path.</summary>
-    private static string RealDirectory(string name)
-    {
-        string directory = MSBuild.UniqueDirectory(name);
-        return directory.StartsWith("/var/", StringComparison.Ordinal) && Directory.Exists("/private/var") ? "/private" + directory : directory;
-    }
-
     private static (string, string) WriteComponent()
     {
-        string directory = RealDirectory("Camera");
+        string directory = MSBuild.UniqueDirectory("Camera");
         string project = Path.Combine(directory, "Camera.csproj");
         File.WriteAllText(project, "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net11.0</TargetFramework>"
             + "<PackageId>Stand.In.Camera</PackageId><Version>1.1.0</Version><FujuNativeEnabled>false</FujuNativeEnabled></PropertyGroup>"
@@ -72,7 +65,7 @@ public sealed class DeclarationTests
     /// <summary>An application outside the repository that references the component and imports the core's build file and others.</summary>
     private static string App(string name, string reference, string items, params string[] imports)
     {
-        string directory = RealDirectory(name);
+        string directory = MSBuild.UniqueDirectory(name);
         string path = Path.Combine(directory, name + ".csproj");
         string text = "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net11.0</TargetFramework><OutputType>Exe</OutputType>"
             + "<FujuNativeEnabled>false</FujuNativeEnabled><UseAppHost>false</UseAppHost>"
@@ -131,7 +124,7 @@ public sealed class DeclarationTests
         StringAssert.Contains(failure.Message, "Camera uses what the system asks the user about");
         StringAssert.Contains(failure.Message, "<FujuUsageDescription Include=\"NSCameraUsageDescription\"");
 
-        string own = Path.Combine(RealDirectory("Entitlements"), "own.entitlements");
+        string own = Path.Combine(MSBuild.UniqueDirectory("Entitlements"), "own.entitlements");
         File.WriteAllText(own, UsageDescriptions.Plist("\n\t<key>com.apple.security.device.camera</key>\n\t<false/>\n\t<key>com.apple.security.network.client</key>\n\t<true/>"));
         string told = App("Told", ByPackage, "<FujuUsageDescription Include=\"NSCameraUsageDescription\" Text=\"Scans notes &amp; receipts.\" />"
             + "<FujuUsageDescription Include=\"NSMicrophoneUsageDescription\" Text=\"Records notes.\" />", Packaging);
