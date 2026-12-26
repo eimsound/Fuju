@@ -634,17 +634,29 @@ public sealed partial class WindowHost : IWindowEvents
         try
         {
             _extensions?.OnFrameStart(timestamp);
+            if (_closed || _root is null)
+                return;
             _clock.Advance(timestamp);
             if (HotReload.IsSupported)
                 HotReload.ApplyPending();
+            if (_closed || _root is null)
+                return;
 
             Reactive.Flush();
+            // A rebuild during the flush can remove this window (a popup whose anchor was rebuilt closes now):
+            // nothing of this frame remains to lay out or paint.
+            if (_closed || _root is null)
+                return;
             Layout();
             _extensions?.OnAfterLayout();
+            if (_closed || _root is null)
+                return;
             if (_contentMoved)
                 RehoverAfterLayout();
             if (_needsPaint)
                 Paint();
+            if (_closed || _root is null)
+                return;
             Input.AfterFrame();
             ActiveSemantics?.AfterFrame();
         }
