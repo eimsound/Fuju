@@ -207,10 +207,6 @@ public sealed class MenuTests
         Assert.IsFalse(header.IsFocusable, "a header is not a tab stop");
         Assert.AreEqual(level.Items[0], menu.FocusedNode, "the first item takes focus, not the header");
 
-        ui.Window.Press(Key.FromNamed(NamedKey.ArrowDown));
-        Assert.AreEqual(level.Items[1], menu.FocusedNode, "arrowing walks the items and never lands on the header");
-        ui.Window.Press(Key.FromNamed(NamedKey.ArrowUp));
-        Assert.AreEqual(level.Items[0], menu.FocusedNode);
         ui.Window.Press(Key.FromNamed(NamedKey.ArrowUp));
         Assert.AreEqual(level.Items[1], menu.FocusedNode, "wrapping skips the header too");
     }

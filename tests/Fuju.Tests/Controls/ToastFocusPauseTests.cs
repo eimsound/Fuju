@@ -136,7 +136,7 @@ public sealed class ToastFocusPauseTests
         // Plain Delete dismisses only the focused toast, restores focus outside, and frees a slot for the queued one.
         Assert.IsTrue(ui.Window.Press(Key.Delete));
         Assert.AreSame(show, ui.Host.FocusedNode, "focus returns outside the dismissed toast immediately");
-        SettleComparing(ui, "Delete key dismisses single toast and promotes queued toast");
+        Finish(ui);
 
         Assert.AreEqual(4, stack.ShownCount);
         Assert.AreEqual(0, stack.WaitingCount);

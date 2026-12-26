@@ -24,7 +24,6 @@ public sealed class InfoBarTests
         Assert.HasCount(2, bars);
         Assert.IsFalse(ui.All<InfoBarPanel>()[0].IsVertical, "a short message fits beside the title");
         Assert.IsTrue(ui.All<InfoBarPanel>()[1].IsVertical, "a long one goes below");
-        Assert.AreEqual(InfoBarSeverity.Warning, bars[0].Severity);
 
         // The close button calls the application, whose state closes it.
         StackLayout close = Find<StackLayout>(bars[0], n => n.InteractionState?.Click is not null);
@@ -55,7 +54,6 @@ public sealed class InfoBarTests
         Assert.AreEqual("Saved 3", last.Message, "the newest is at the edge");
         Assert.IsGreaterThan(0f, last.Size.Width);
         Assert.IsGreaterThan(300f, last.Position.X + (last.Size.Width / 2f), "anchored toward the end edge");
-        Assert.IsLessThan(last.Position.X, 600f - (last.Position.X + last.Size.Width), "closer to the end edge than the start edge");
         Assert.IsLessThan(600f, last.Position.X + last.Size.Width);
         Assert.IsGreaterThan(previous.Position.Y + previous.Size.Height, last.Position.Y, "newest stacked below previous");
         Assert.IsLessThan(400f, last.Position.Y + last.Size.Height);

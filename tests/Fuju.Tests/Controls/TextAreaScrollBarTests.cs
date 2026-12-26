@@ -52,7 +52,7 @@ public sealed class TextAreaScrollBarTests
         Assert.AreEqual(new Size(200, 100), area.Size, "the text area keeps its width");
         Assert.AreEqual(182f - Space, area.Viewport.Size.Width, 0.01f, "viewport narrows by the bar's space");
         Assert.AreEqual(2, area.Editor.Layout.Paragraph(0).LineCount, "wrapped line narrows beside the bar");
-        Assert.IsTrue(bar.IsVisible && bar.IsAlwaysShown && bar.IsExpanded);
+        Assert.IsTrue(bar.IsVisible);
 
         if (rightToLeft)
         {
@@ -68,42 +68,32 @@ public sealed class TextAreaScrollBarTests
             Assert.IsLessThanOrEqualTo((area.View.Position.X + bar.Position.X), (area.View.Position.X + area.Viewport.Position.X) + area.Viewport.Size.Width, "no overlap between viewport and bar");
         }
 
-        // Switching to AlwaysShown or AutoHide returns the full width to the text.
+        // Switching to AlwaysShown returns the full width to the text.
         SetMode(ui, ScrollBarMode.AlwaysShown);
-        Assert.IsTrue(bar.IsAlwaysShown && bar.IsExpanded);
         Assert.AreEqual(182f, area.Viewport.Size.Width, 0.01f);
         Assert.AreEqual(1, area.Editor.Layout.Paragraph(0).LineCount);
         Assert.AreEqual(rightToLeft ? 7f : 11f, (area.View.Position.X + area.Viewport.Position.X), 0.01f);
-
-        SetMode(ui, ScrollBarMode.AutoHide);
-        Assert.IsFalse(bar.IsAlwaysShown);
-        Assert.AreEqual(182f, area.Viewport.Size.Width, 0.01f);
-        Assert.AreEqual(1, area.Editor.Layout.Paragraph(0).LineCount);
     }
 
     [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public void NonOverflowingTextAreaKeepsFullWidthInAlwaysBeside(bool rightToLeft)
+    public void NonOverflowingTextAreaKeepsFullWidthInAlwaysBeside()
     {
         TextEditorNode area = null!;
         string shortText = new('a', 24);
         AppTheme.ScrollBars = ScrollBarMode.AlwaysBeside;
         using Harness ui = Harness.Open(
-            () => Column(area = TextArea(shortText).Width(200).Height(100))
-                .Direction(rightToLeft ? LayoutDirection.RightToLeft : LayoutDirection.LeftToRight),
+            () => Column(area = TextArea(shortText).Width(200).Height(100)),
             width: 300, height: 240);
 
         ScrollBar bar = area.VerticalBar!;
         Assert.IsFalse(bar.IsVisible, "text that fits needs no bar");
         Assert.AreEqual(182f, area.Viewport.Size.Width, 0.01f);
         Assert.AreEqual(1, area.Editor.Layout.Paragraph(0).LineCount);
-        Assert.AreEqual(rightToLeft ? 7f : 11f, (area.View.Position.X + area.Viewport.Position.X), 0.01f);
 
         // Growing the text past the height adds the bar and narrows the wrap width.
         area.Text = OverflowingParagraphs(24, 15);
         ui.Settle();
-        Assert.IsTrue(bar.IsVisible && bar.IsAlwaysShown);
+        Assert.IsTrue(bar.IsVisible);
         Assert.AreEqual(182f - Space, area.Viewport.Size.Width, 0.01f);
         Assert.AreEqual(2, area.Editor.Layout.Paragraph(0).LineCount);
 

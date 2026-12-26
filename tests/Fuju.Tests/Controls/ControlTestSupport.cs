@@ -71,22 +71,15 @@ internal static class ControlTestSupport
     /// Asserts that the frame just rendered equals a full repaint at the same timestamp (animations do not move),
     /// which it then renders. Returns the counts of the retained frame.
     /// </summary>
-    public static (int Painted, int Replayed) AssertSameAsFullRepaint(Harness ui, string what) =>
-        AssertSameAsFullRepaint(ui.Window, ui.Host, what);
-
-    /// <summary>
-    /// Asserts that the frame just rendered on <paramref name="window"/> equals a full repaint at the same
-    /// timestamp, which it then renders. Returns the counts of the retained frame.
-    /// </summary>
-    public static (int Painted, int Replayed) AssertSameAsFullRepaint(TestWindow window, WindowHost host, string what)
+    public static (int Painted, int Replayed) AssertSameAsFullRepaint(Harness ui, string what)
     {
-        PaintContext paint = host.PaintContext!;
+        PaintContext paint = ui.Host.PaintContext!;
         (int, int) counts = (paint.PaintedNodes, paint.ReplayedNodes);
-        Snapshot retained = Snapshot.Of(window.TestRenderer.LastScene!);
-        host.InvalidatePaint();
-        Assert.IsTrue(window.FrameAtSameTime(), what + ": the reference frame");
+        Snapshot retained = Snapshot.Of(ui.Scene);
+        ui.Host.InvalidatePaint();
+        Assert.IsTrue(ui.Window.FrameAtSameTime(), what + ": the reference frame");
         Assert.AreEqual(0, paint.ReplayedNodes, what + ": the reference frame repaints everything");
-        Snapshot.Of(window.TestRenderer.LastScene!).AssertSameAs(retained, what);
+        Snapshot.Of(ui.Scene).AssertSameAs(retained, what);
         return counts;
     }
 

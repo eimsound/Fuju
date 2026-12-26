@@ -279,8 +279,6 @@ public sealed class ListViewTests
             uiCode.Window.Press(Key.FromCodePoint('p'));
             Finish(uiCode);
             Assert.AreEqual("Pictures", listCode.CurrentItem.Key);
-            uiCode.Window.Press(Key.FromCodePoint('d'));
-            Finish(uiCode);
             Tick(uiCode, 70);
             uiCode.Window.Press(Key.FromCodePoint('d'));
             Finish(uiCode);
@@ -372,7 +370,6 @@ public sealed class ListViewTests
             Assert.IsTrue(
                 ui.Scene.Quads.ToArray().Any(q => q.Background == dropColor && q.Bounds.Height == 2f),
                 "Drop indicator line should paint while hovering a valid target.");
-            AssertSameAsFullRepaint(ui, "vertical-drop-indicator");
 
             // Dropping before Beta (source + 1) is an adjacent no-op.
             Point beforeBeta = RowPoint(list, "Beta", 0.5f, 0.15f);

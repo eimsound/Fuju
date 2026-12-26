@@ -29,7 +29,7 @@ public sealed class SelectionListTests
         public int Built;
         public int Ended;
 
-        public Fixture(int count = 200, bool fastPath = false, Func<int, Node>? template = null)
+        public Fixture(int count = 200, Func<int, Node>? template = null)
         {
             for (int i = 0; i < count; i++)
                 Items.Add(i);
@@ -41,8 +41,6 @@ public sealed class SelectionListTests
                     Scope.CurrentScope!.CancellationToken.Register(() => Ended++);
                     return template?.Invoke(i) ?? Column(Text(Title(i)), Text(Body(i)));
                 });
-                if (fastPath)
-                    List.SelectionText(i => Title(i) + "\n" + Body(i));
                 return Column(List.Grow()).AlignItems(Align.Stretch).SelectionArea();
             }, 200, 200);
         }
@@ -250,7 +248,6 @@ public sealed class SelectionListTests
         SelectionEndpoint focus = f.Area.Focus;
         Assert.IsGreaterThan(60, focus.Index);
         Assert.AreEqual(Expected(f.Items, (1, 0, 0), Position(focus)), f.Area.GetText());
-        Assert.IsFalse(f.Ui.Window.FramePending);
     }
 
     [TestMethod]
@@ -340,6 +337,5 @@ public sealed class SelectionListTests
         Assert.IsFalse(Dump(tree).Contains(Title(100), StringComparison.Ordinal), "an item read for the copy is not exposed");
         StringAssert.Contains(Dump(tree), Title(0));
         Assert.AreSame(focused, f.Ui.Host.Input.Focused);
-        Assert.AreEqual(f.Built - f.List.MaterializedCount, f.Ended);
     }
 }

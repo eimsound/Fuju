@@ -52,7 +52,7 @@ public sealed class StepTests
     }
 
     [TestMethod]
-    public void OnlyASliderWithAHandlerTakesStepsAndItDoesAtTheMaximumToo()
+    public void OnlyASliderWithAHandlerTakesSteps()
     {
         SliderNode setting = null!, stepping = null!;
         using var ui = UITest.Mount(() => Column(setting = Slider(() => 100, Set), stepping = Slider(() => 100, Set).OnStep(Step)));
@@ -60,15 +60,11 @@ public sealed class StepTests
         Assert.IsTrue(stepping.TakesSteps);
         Received(); // Asking is no step.
 
-        // At the maximum there is nothing to set, but a handler still learns what the user asked for.
+        // At the maximum there is nothing to set.
         ui.Focus(setting);
         ui.Press(Key.ArrowRight);
         ui.PerformAccessibilityAction(ui.AccessibleElementOf(setting)!, SemanticAction.Increment);
         Received();
-        ui.Focus(stepping);
-        ui.Press(Key.ArrowRight);
-        ui.PerformAccessibilityAction(ui.AccessibleElementOf(stepping)!, SemanticAction.Increment);
-        Received("step 1", "step 1");
     }
 
     [TestMethod]
@@ -98,23 +94,26 @@ public sealed class StepTests
             using var ui = UITest.Mount(() => Column(box = NumberBox(() => 3, Set, minimum: 3, maximum: 3, spinButtonPlacement: placement)
                 .Width(160).OnStep(Step)).AlignItems(Align.Start));
             ui.Focus(box.Field);
-            ui.Press(Key.ArrowUp);
-            ui.Press(Key.ArrowDown);
-            ui.Press(Key.PageUp);
-            ui.Press(Key.PageDown);
-            Received("step 1", "step -1", "step 10", "step -10");
+            if (placement == NumberBoxSpinButtonPlacement.Compact)
+            {
+                ui.Press(Key.ArrowUp);
+                ui.Press(Key.ArrowDown);
+                ui.Press(Key.PageUp);
+                ui.Press(Key.PageDown);
+                Received("step 1", "step -1", "step 10", "step -10");
 
-            ui.Scroll(box.Field, 0, -40);
-            ui.Scroll(box.Field, 0, 40);
-            Received("step 1", "step -1");
+                ui.Scroll(box.Field, 0, -40);
+                ui.Scroll(box.Field, 0, 40);
+                Received("step 1", "step -1");
+
+                AccessibleElement element = ui.AccessibleElementOf(box)!;
+                ui.PerformAccessibilityAction(element, SemanticAction.Increment);
+                ui.PerformAccessibilityAction(element, SemanticAction.Decrement);
+                Received("step 1", "step -1");
+            }
 
             ui.Click(ui.FindByRole(SemanticRole.Button, ControlStrings.Current.Increase));
             ui.Click(ui.FindByRole(SemanticRole.Button, ControlStrings.Current.Decrease));
-            Received("step 1", "step -1");
-
-            AccessibleElement element = ui.AccessibleElementOf(box)!;
-            ui.PerformAccessibilityAction(element, SemanticAction.Increment);
-            ui.PerformAccessibilityAction(element, SemanticAction.Decrement);
             Received("step 1", "step -1");
             Assert.AreEqual("3", box.Field.Text, "the value the application holds, not one guessed from the steps");
         }

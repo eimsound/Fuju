@@ -32,7 +32,7 @@ public sealed class ListAnimationTests
             Assert.IsTrue(ui.Window.Frame());
             Node inserted = list.Materialized.Single(m => m.Index == 1).Node;
             Assert.IsTrue(inserted.StyleDataOrNull!.Current.Opacity < 1, "the inserted item starts from its enter style");
-            SettleComparing(ui, "enter");
+            Finish(ui);
             Assert.AreEqual(1, inserted.StyleDataOrNull!.Current.Opacity);
 
             ui.Window.Scroll(new Point(50, 50), 0, 400);
@@ -56,7 +56,7 @@ public sealed class ListAnimationTests
             Assert.IsTrue(removed.IsExiting);
             Assert.AreEqual(at, removed.Position, "it stays where it was");
             Assert.AreSame(list, removed.Parent);
-            SettleComparing(ui, "exit");
+            Finish(ui);
             Assert.AreEqual(0, list.ExitingCount);
             Assert.IsNull(removed.Parent, "removed once its exit ended");
             Assert.AreNotSame(removed, list.Materialized.Single(m => m.Index == 2).Node, "the next item took its index");

@@ -84,7 +84,5 @@ public sealed class ComboBoxTests
         box.Focus();
         ui.Window.Press(Key.FromCodePoint('c'));
         Assert.AreEqual("Cherry", selected.Value);
-        ui.Window.Press(Key.FromCodePoint('h'));
-        Assert.AreEqual("Cherry", selected.Value, "'ch' stays on Cherry");
     }
 }

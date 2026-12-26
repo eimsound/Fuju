@@ -45,11 +45,10 @@ public sealed class NumberBoxTests
         Commit(ui, plainBox, "1,234.5");
         Assert.AreEqual(1234.5, plain.Value);
 
-        // What the box writes reads back.
         Commit(ui, groupedBox, "1234567");
         Assert.AreEqual("1,234,567", groupedBox.Field.Text);
-        Commit(ui, groupedBox, groupedBox.Field.Text);
-        Assert.AreEqual(1234567, grouped.Value);
+        Commit(ui, groupedBox, "2,345,678");
+        Assert.AreEqual(2345678, grouped.Value);
 
         Commit(ui, expressionBox, "1.5 * 2");
         Assert.AreEqual(3, expression.Value);

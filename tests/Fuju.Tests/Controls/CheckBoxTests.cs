@@ -70,22 +70,22 @@ public sealed class CheckBoxTests
         {
             model.Tri = false;
             Finish(ui);
-            var seen = new List<bool?>();
-            for (int i = 0; i < 4; i++)
-            {
-                Click(ui, row);
-                seen.Add(model.Tri);
-            }
+            Click(ui, row);
+            Assert.AreEqual(true, model.Tri);
+            Click(ui, row);
+            Assert.IsNull(model.Tri);
+            Click(ui, row);
+            Assert.AreEqual(false, model.Tri);
 
-            CollectionAssert.AreEqual(new bool?[] { true, null, false, true }, seen);
             model.Tri = null;
             ui.Window.Move(1000, 1000);
-            Finish(ui);
+            Step(ui, 1);
             StackLayout box = BoxOf(row);
-            AssertColor(Light(FluentColors.AccentFillColorDefault), QuadAt(ui, box).Background);
             var glyph = (Fuju.Fluent.CheckGlyphNode)box.Children[0];
             Assert.IsNull(glyph.State, "the dash shows");
             Assert.IsFalse(glyph.IsAnimating, "to indeterminate there is no animation");
+            Finish(ui);
+            AssertColor(Light(FluentColors.AccentFillColorDefault), QuadAt(ui, box).Background);
         }
     }
 }

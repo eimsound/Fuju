@@ -13,7 +13,7 @@ namespace Fuju.Tests.Controls;
 public sealed class DateTimePickersTests
 {
     [TestMethod]
-    public void CalendarViewMonthYearDecadeNavigationBoundsClampingRtlAndReplayWork()
+    public void CalendarViewHonoursTheMinimumDateAndNavigatesFromMonthToYearToDecade()
     {
         var selected = new Signal<DateOnly?>(new DateOnly(2025, 3, 15));
         CalendarViewNode calendar = null!;

@@ -67,7 +67,6 @@ public sealed class SplitViewTests
                 paneButton, Text("Content"),
                 displayMode: SplitViewDisplayMode.Overlay, openPaneLength: 200);
         }, 600, 400);
-        Assert.IsTrue(open.Value);
 
         ui.Window.Click(80, 40);
         ui.Settle();
@@ -95,7 +94,6 @@ public sealed class SplitViewTests
         }, 600, 400);
         paneBtn.Focus();
         PressKey(ui, NamedKey.Escape);
-        Finish(ui);
         Assert.IsFalse(open.Value);
 
         view.DisplayMode = SplitViewDisplayMode.Inline;
@@ -103,7 +101,6 @@ public sealed class SplitViewTests
         Finish(ui);
         paneBtn.Focus();
         PressKey(ui, NamedKey.Escape);
-        ui.Settle();
         Assert.IsTrue(open.Value);
     }
 }

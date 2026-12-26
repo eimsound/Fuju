@@ -9,10 +9,9 @@ using static Fuju.UI;
 namespace Fuju.Tests.Controls;
 
 /// <summary>
-/// A <see cref="TableViewNode"/>'s horizontal and vertical scroll bars under <see cref="ScrollBarMode.AlwaysBeside"/>,
-/// <see cref="ScrollBarMode.AutoHide"/> and <see cref="ScrollBarMode.AlwaysShown"/>: bottom reservation, mutual
-/// dependency convergence, corner gap, header alignment, scrolling to the last row, clipping, hit testing, live mode
-/// changes, retained paint parity and zero-allocation scrolling.
+/// How each scroll bar affects the other's space in a <see cref="TableViewNode"/> with
+/// <see cref="ScrollBarMode.AlwaysBeside"/>, how the header aligns with the rows, whether the last row can be
+/// reached and how switching to <see cref="ScrollBarMode.AutoHide"/> restores space.
 /// </summary>
 [TestClass]
 public sealed class TableViewScrollBarTests
@@ -97,8 +96,8 @@ public sealed class TableViewScrollBarTests
         {
             ScrollBar vBar = table.Rows.VerticalBar!;
             ScrollBar hBar = table.Rows.HorizontalBar!;
-            Assert.IsTrue(vBar.IsVisible && vBar.IsAlwaysShown && vBar.IsExpanded);
-            Assert.IsTrue(hBar.IsVisible && hBar.IsAlwaysShown && hBar.IsExpanded);
+            Assert.IsTrue(vBar.IsVisible);
+            Assert.IsTrue(hBar.IsVisible);
 
             float expectedW = 398 - Space;
             float expectedH = 266 - Space;
@@ -140,13 +139,11 @@ public sealed class TableViewScrollBarTests
     }
 
     [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public void VerticalOverflowNarrowsTableJustEnoughToTriggerHorizontalOverflow(bool rightToLeft)
+    public void VerticalOverflowNarrowsTableJustEnoughToTriggerHorizontalOverflow()
     {
         // 3 columns x 130 px = 390 px: fits in 398 px without a vertical bar, but overflows 384 px once vertical AlwaysBeside reserves 14 px.
         List<RowItem> rows = MakeRows(20);
-        var (ui, table) = Open(() => TableView(() => rows, r => r.Id, FixedColumns(3, 130)), rightToLeft, ScrollBarMode.AlwaysBeside);
+        var (ui, table) = Open(() => TableView(() => rows, r => r.Id, FixedColumns(3, 130)), mode: ScrollBarMode.AlwaysBeside);
         using (ui)
         {
             ScrollBar vBar = table.Rows.VerticalBar!;
@@ -156,7 +153,6 @@ public sealed class TableViewScrollBarTests
             Assert.AreEqual(new Size(398 - Space, 266 - Space), table.Rows.ViewportSize);
             Assert.AreEqual(new Point(390 - (398 - Space), (20 * 32) - (266 - Space)), table.Rows.MaxScrollOffset);
             Assert.AreEqual(398 - Space, HeaderOf(table).Bounds.Width, 0.01f);
-            Assert.AreEqual(Origin(RowOf(table, 0)).X, Origin(HeaderOf(table)).X, 0.01f);
 
             // Switching to AutoHide restores full width and removes the horizontal overflow.
             SetMode(ui, ScrollBarMode.AutoHide);

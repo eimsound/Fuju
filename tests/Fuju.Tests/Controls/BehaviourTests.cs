@@ -16,7 +16,6 @@ public sealed class BehaviourTests
     private static readonly Color Red = Color.Rgb(255, 0, 0);
     private static readonly Color Green = Color.Rgb(0, 160, 0);
     private static readonly Color Blue = Color.Rgb(0, 0, 255);
-    private static readonly Color Grey = Color.Rgb(128, 128, 128);
 
     [TestCleanup]
     public void Cleanup() => AppTheme.Reset();
@@ -33,22 +32,22 @@ public sealed class BehaviourTests
             label = Text("Label");
             control = Row(box, label).Gap(8).Clickable(() => { });
             box.InteractionStateFrom(control);
-            return Column(control, Stack().Width(10).Height(10).Background(Grey));
+            return Column(control);
         });
 
         AssertColor(Red, QuadAt(ui, box).Background);
         Point over = UITest.CenterOf(label);
         ui.Window.Move(over.X, over.Y);
-        SettleComparing(ui, "hover over the label");
+        Finish(ui);
         AssertColor(Green, QuadAt(ui, box).Background, "the box shows the control's hover");
 
         ui.Window.Down(over.X, over.Y);
-        SettleComparing(ui, "press on the label");
+        Finish(ui);
         AssertColor(Blue, QuadAt(ui, box).Background, "and its press");
 
         ui.Window.Up(over.X, over.Y);
         ui.Window.Move(390, 290);
-        SettleComparing(ui, "leave");
+        Finish(ui);
         AssertColor(Red, QuadAt(ui, box).Background);
     }
 

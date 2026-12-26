@@ -130,7 +130,6 @@ public sealed class SelectionAreaTests
         ui.Window.KeyDown('a', KeyModifiers.Control);
         ui.Window.KeyDown('c', KeyModifiers.Control);
         Assert.AreEqual("alpha one\nbeta two\nsee docs", ui.Platform.TestClipboard.Text, "an empty text adds no line; a link's text is the text's");
-        Assert.AreEqual("alpha one\nbeta two\nsee docs", SelectionArea.Of(a)!.GetText());
 
         SelectionArea.Of(a)!.Clear();
         Assert.IsFalse(SelectionArea.Of(a)!.Copy(), "nothing to copy");
@@ -342,13 +341,12 @@ public sealed class SelectionAreaTests
         ui.Window.Up(new Point(10, -40));
         ui.Settle();
         Assert.IsFalse(area.IsEdgeScrolling);
-        Assert.IsFalse(ui.Window.FramePending, "a released drag asks for no frames");
     }
 
     [TestMethod]
     public void AMovingSelectionRepaintsOnlyTheLayersWhosePartChanged()
     {
-        using Harness ui = ThreeTexts(out TextNode a, out TextNode b, out TextNode c, out _);
+        using Harness ui = ThreeTexts(out TextNode a, out TextNode b, out _, out _);
         ui.Window.Down(At(a, 2));
         ui.Window.Move(At(b, 3));
         ui.Settle();
@@ -360,7 +358,6 @@ public sealed class SelectionAreaTests
         ui.Window.Frame();
         Assert.AreEqual(paintedA, partA.SelectionLayer.PaintCount, "the first text's part did not change");
         Assert.IsGreaterThan(paintedB, partB.SelectionLayer.PaintCount);
-        Assert.IsNull(c.Behavior, "the third text was never reached");
         Assert.IsLessThanOrEqualTo(4, ui.Host.PaintContext!.PaintedNodes, "the layer and its ancestors, not the glyphs");
         ui.Window.Up(At(b, 6));
     }

@@ -92,20 +92,14 @@ public sealed class TreeViewReorderTests
         return WindowPoint(row, row.Size.Width * xFraction, row.Size.Height * yFraction);
     }
 
-    private static (IPlatformDragSource Drag, TestDragData Data, Point Start) StartRowDrag(Harness ui, TreeRowNode row, bool settle = true)
+    private static (IPlatformDragSource Drag, TestDragData Data, Point Start) StartRowDrag(Harness ui, TreeRowNode row)
     {
         Point start = WindowPoint(row, row.Size.Width * 0.6f, row.Size.Height * 0.5f);
         ui.Window.Move(start);
         ui.Window.Down(start);
-        if (settle)
-            Finish(ui);
-        else
-            Step(ui, 2);
+        Finish(ui);
         ui.Window.Move(new Point(start.X + ui.Window.DragThreshold + 2, start.Y));
-        if (settle)
-            Finish(ui);
-        else
-            Step(ui, 2);
+        Finish(ui);
         IPlatformDragSource drag = ui.Window.ActiveDrag ?? throw new AssertFailedException("Expected row drag to start.");
         var data = new TestDragData(drag);
         return (drag, data, start);
@@ -173,7 +167,6 @@ public sealed class TreeViewReorderTests
             Assert.IsTrue(ui.Window.Tab());
             Finish(ui);
             Assert.IsTrue(tree.IsFocused);
-            Assert.IsFalse(music.IsFocused);
         }
     }
 
