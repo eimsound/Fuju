@@ -289,7 +289,7 @@ public sealed class ExternalAndVideoTextureTests
             using var first = new SoftwareSurface(width, height, format) { Colorimetry = new VideoColorimetry(VideoColorMatrix.Bt601, VideoColorRange.Limited) };
             using var second = new SoftwareSurface(width, height, format) { Colorimetry = first.Colorimetry };
             using var third = new SoftwareSurface(width, height, format) { Colorimetry = first.Colorimetry };
-            Write(first, 1);
+            FillRed(first);
             Write(second, 2);
             Write(third, 3);
 
@@ -312,6 +312,7 @@ public sealed class ExternalAndVideoTextureTests
 
             drawn.Value = texture;
             Pixel imported = Sample();
+            Assert.IsTrue(imported is { R: >= 253, G: <= 2, B: <= 2 }, $"{format} red: {imported}");
             Write(first, 4);
             texture.NotifyUpdated();
             Pixel updated = Sample();
@@ -332,6 +333,29 @@ public sealed class ExternalAndVideoTextureTests
                 texture.Replace(pool[i % 3].Descriptor);
                 ui.Window.Frame();
             });
+        }
+
+        // Red in BT.601 limited range: Y' 81, Cb 90, Cr 240.
+        static void FillRed(SoftwareSurface surface)
+        {
+            ReadOnlySpan<byte> chroma = [90, 240], packed = [81, 90, 81, 240];
+            bool nv12 = surface.PixelFormat == ExternalTexturePixelFormat.Nv12;
+            for (int y = 0; y < surface.Height; y++)
+            {
+                if (nv12)
+                    surface.LumaRow(y).Fill(81);
+                else
+                    Repeat(packed, surface.Row(y));
+            }
+
+            for (int y = 0; nv12 && y < (surface.Height + 1) / 2; y++)
+                Repeat(chroma, surface.ChromaRow(y));
+
+            static void Repeat(ReadOnlySpan<byte> pattern, Span<byte> row)
+            {
+                for (int x = 0; x < row.Length; x++)
+                    row[x] = pattern[x % pattern.Length];
+            }
         }
 
         static void Write(SoftwareSurface surface, int seed)
