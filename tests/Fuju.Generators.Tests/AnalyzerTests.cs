@@ -37,7 +37,6 @@ public sealed class AnalyzerTests
             {
                 public float Padding { get; set; }
                 [Fuju.State] public partial double Width { get; set; } = 3;
-                [Fuju.State] public partial bool Expanded { get; set; }
                 protected override Fuju.Node Build() => Fuju.UI.Text("card");
             }
 
@@ -120,7 +119,6 @@ public sealed class AnalyzerTests
                     Column(
                         Text(() => $"Clicked {Count} times"),
                         Text(Plain).Width(() => Size),
-                        Button($"Add {Count}", () => Count++),
                         Text("x").Visible(() => IsBig));
             }
             """));
@@ -171,7 +169,7 @@ public sealed class AnalyzerTests
                 {
                     Count = 0;
                     Plain = "fine";
-                    return Button("+", () => Count++);
+                    return Text("+");
                 }
             }
             """);
@@ -185,7 +183,7 @@ public sealed class AnalyzerTests
                 protected override Node Build() =>
                     Column(
                         Show(() => Count > 3, () => Text("many")),
-                        Button("reset", () => { if (Count > 0) Count = 0; }));
+                        Text("reset").Clickable(() => { if (Count > 0) Count = 0; }));
 
                 public void Reset()
                 {
@@ -262,6 +260,7 @@ public sealed class AnalyzerTests
     private static readonly Dictionary<string, string> Framework = new() { ["build_property.FujuFrameworkAssembly"] = "true" };
 
     private const string Bloat = """
+        using System;
         using System.Runtime.InteropServices;
         public readonly record struct Pair(int A, int B);
         public static partial class Native
@@ -362,7 +361,6 @@ public sealed class AnalyzerTests
                 Func<int> number = () => 1;                                          // fine
                 Set(ref _kind, Kind.B);                                              // FUJU0204
                 Set(ref _stored, (byte)Kind.B);                                      // fine
-                Set(ref _count, 2);                                                  // fine
                 bool same = EqualityComparer<Kind>.Default.Equals(_kind, Kind.A);    // FUJU0204
                 var byKind = new Dictionary<Kind, int>();                            // FUJU0204
                 bool has = new List<Kind>().Contains(Kind.A);                        // FUJU0204

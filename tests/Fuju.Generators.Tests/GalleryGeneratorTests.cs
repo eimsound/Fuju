@@ -38,8 +38,7 @@ public sealed class GalleryGeneratorTests
     {
         Compilation compilation = Harness.Compile(GalleryStubs, source);
         var (output, result) = Harness.Generate(compilation, properties: null, new GalleryGenerator());
-        Diagnostic[] problems = Harness.CompilerProblems(output);
-        Assert.AreEqual(0, problems.Length, string.Join("\n", problems));
+        Harness.AssertCompiles(output);
         return (output, Harness.Sources(result), Harness.Load(output));
     }
 

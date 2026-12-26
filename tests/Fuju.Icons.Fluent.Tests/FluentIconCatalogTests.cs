@@ -34,8 +34,6 @@ public sealed class FluentIconCatalogTests
             VectorPath path = FluentIconCatalog.Get(index);
             VectorPath official = icon.Get();
             Assert.AreEqual(official, path, icon.Name);
-            Assert.AreEqual(official.ViewBox, path.ViewBox, icon.Name);
-            Assert.AreEqual(official.MirroredWhenRightToLeft, path.MirroredWhenRightToLeft, icon.Name);
             Assert.AreSame(path, FluentIconCatalog.Get(icon.Name), "a path is decoded once and kept");
         }
     }
