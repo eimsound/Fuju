@@ -555,25 +555,50 @@ public sealed class PackagingTests
     }
 
     [TestMethod]
-    public void NativeTargetsRespectSvgTextVariantAndOptOut()
+    public void NativeArchivesOnBothSidesOfTheImportKeepTheirOwnRootsWhenFujuChangesVariantOrOptsOut()
     {
-        string body = "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net11.0</TargetFramework><OutputType>Exe</OutputType></PropertyGroup>"
-            + "<Import Project=\"" + Path.Combine(MSBuild.Root, "native/build/Fuju.Native.targets") + "\" /></Project>";
-        string proj = WriteScratchProject("NativeOpts", body);
+        string directory = MSBuild.UniqueDirectory("Archives");
+        string project = Path.Combine(directory, "Archives.csproj");
+        string targets = Path.Combine(MSBuild.Root, "native/build/Fuju.Native.targets");
+        File.WriteAllText(project, $"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net11.0</TargetFramework>
+                <OutputType>Exe</OutputType>
+                <PublishAot>true</PublishAot>
+                <FujuNativeDir>core</FujuNativeDir>
+                <FujuSvgText>false</FujuSvgText>
+              </PropertyGroup>
+              <ItemGroup><FujuNativeArchive Include="early" Root="first/" /></ItemGroup>
+              <Import Project="{targets}" />
+              <ItemGroup><FujuNativeArchive Include="late" Root="second" /></ItemGroup>
+            </Project>
+            """);
 
-        Evaluation notext = MSBuild.Evaluate(proj,
-            new Dictionary<string, string> { ["RuntimeIdentifier"] = "linux-x64", ["FujuSvgText"] = "false" },
-            ["FujuNativeVariant", "_FujuNativeOut", "_FujuNativeBuildCommand"]);
-        Assert.AreEqual("notext", notext.Property("FujuNativeVariant"));
-        StringAssert.EndsWith(notext.Property("_FujuNativeOut").Replace('\\', '/'), "variants/x86_64-unknown-linux-gnu-notext/");
-        StringAssert.Contains(notext.Property("_FujuNativeBuildCommand"), "notext");
+        const string target = "x86_64-unknown-linux-gnu";
+        string Archive(string root, string subdirectory, string module)
+        {
+            string path = Directory.CreateDirectory(Path.Combine(directory, root, subdirectory)).FullName;
+            string archive = Path.Combine(path, "lib" + module + ".a");
+            File.WriteAllText(archive, "");
+            return archive;
+        }
 
-        Evaluation disabled = MSBuild.Evaluate(proj,
-            new Dictionary<string, string> { ["RuntimeIdentifier"] = "linux-x64", ["FujuNativeEnabled"] = "false", ["PublishAot"] = "true" },
-            ["_FujuNativeActive"], ["DirectPInvoke", "NativeLibrary"]);
-        Assert.AreEqual("", disabled.Property("_FujuNativeActive"));
-        CollectionAssert.DoesNotContain(disabled.Items("DirectPInvoke"), "fuju_native");
-        Assert.IsEmpty(disabled.Items("NativeLibrary"));
+        string early = Archive("first", target, "early");
+        string late = Archive("second", target, "late");
+        var properties = new Dictionary<string, string> { ["RuntimeIdentifier"] = "linux-x64" };
+        Evaluation Read() => MSBuild.Evaluate(project, properties, [], ["DirectPInvoke", "NativeLibrary"], target: "FujuNativeCheck");
+
+        StringAssert.Contains(Assert.ThrowsExactly<InvalidOperationException>(() => Read()).Message, "sh native/build.sh " + target + " notext");
+        string core = Archive("core", Path.Combine("variants", target + "-notext"), "fuju_native");
+        Evaluation all = Read();
+        CollectionAssert.AreEquivalent(new[] { "early", "fuju_native", "late" }, all.Items("DirectPInvoke"));
+        CollectionAssert.AreEquivalent(new[] { early, core, late }, all.Items("NativeLibrary"));
+
+        properties["FujuNativeEnabled"] = "false";
+        Evaluation components = Read();
+        CollectionAssert.AreEquivalent(new[] { "early", "late" }, components.Items("DirectPInvoke"));
+        CollectionAssert.AreEquivalent(new[] { early, late }, components.Items("NativeLibrary"));
     }
 
     [TestMethod]

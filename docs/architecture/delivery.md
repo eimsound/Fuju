@@ -150,7 +150,8 @@ before it compiles (target `_FujuCheckNativeLibrary`), rather than failing only 
 
 `src/Fuju.Native/Fuju.Native.csproj` packs `native/out/<target>/` (made by `native/build.sh`; see "The native library"
 in the platforms document) as `Fuju.Native.<rid>`, together with `native/out/variants/<target>-notext/`, the build
-file `native/build/Fuju.Native.targets`, `link-shared.ps1`, and `Fuju.Native.Package.targets` renamed to the
+files `native/build/Fuju.Native.targets`, `Fuju.Native.Archives.targets`, `link-shared.ps1`, and
+`Fuju.Native.Package.targets` renamed to the
 package's id.
 
 - `dotnet pack src/Fuju.Native` packs the build machine's identifier; `-p:FujuNativeRid=linux-x64` packs another, if
@@ -176,6 +177,64 @@ package's id.
   Android and web platforms call it for HarfRust (and Linux and Android for wgpu). The macOS and Windows libraries
   carry HarfRust too, with its colour glyph painting, for a platform package's HarfRust text system in a sink window
   beside the application's own; iOS's does not.
+
+### Native archives in a component package
+
+For a native function declared with `[LibraryImport("acme_codec")]`, put this in the component's
+`build/<PackageId>.targets` and pack it as `buildTransitive/<PackageId>.targets` alongside an `out/` tree
+at the root of the package.
+
+```xml
+<Project>
+  <ItemGroup>
+    <FujuNativeArchive Include="acme_codec" Root="$(MSBuildThisFileDirectory)../out" />
+  </ItemGroup>
+</Project>
+```
+
+`Include` is the module name used by managed imports on every system. Give each module a unique name and its
+own root. `Root` names the directory **above** the target directories, with or without a trailing slash.
+A relative path starts at the consuming project, so use `$(MSBuildThisFileDirectory)` for package files.
+For example, the Linux x64 archive above goes in `out/x86_64-unknown-linux-gnu/libacme_codec.a`.
+
+| Runtime identifier | Directory under `Root` | File for `acme_codec` |
+|---|---|---|
+| `linux-x64` | `x86_64-unknown-linux-gnu` | `libacme_codec.a` |
+| `linux-arm64` | `aarch64-unknown-linux-gnu` | `libacme_codec.a` |
+| `osx-arm64` | `aarch64-apple-darwin` | `libacme_codec.a` |
+| `win-x64` | `x86_64-pc-windows-msvc` | `acme_codec.lib` |
+| `ios-arm64` | `aarch64-apple-ios` | `libacme_codec.a` |
+| `iossimulator-arm64` | `aarch64-apple-ios-sim` | `libacme_codec.a` |
+| `android-arm64` | `aarch64-linux-android` | `libacme_codec.so` |
+| `android-x64` | `x86_64-linux-android` | `libacme_codec.so` |
+| `linux-bionic-arm64` | `aarch64-linux-android` | `libacme_codec.a` |
+| `browser-wasm` | `wasm32-unknown-emscripten` | `acme_codec.a` |
+
+Optional item metadata applies to that module alone.
+
+- `Variant="small"` selects `Root/variants/<target>-small/` in place of `Root/<target>/`.
+- `Required="false"` omits a missing library. By default a missing file for a supported target stops the build.
+  `BuildHint` adds instructions to that error. Condition the item on the systems where the component uses it.
+- `WindowsExportPrefixes="acme_;codec_"` selects public symbols by literal, case-sensitive prefix for the JIT
+  DLL. The default is the module name followed by an underscore, here `acme_codec_`.
+
+Build archives with a C ABI, position-independent code where needed for a shared library, and separate functions
+or sections so the Native AOT linker can discard unused code. Keep symbols unique across modules. Beside each
+archive an optional `linker-args.txt` supplies one linker argument per line (for example `-lz` or
+`-framework CoreMedia`). The arguments go to the module's shared link or to the final Native AOT or Emscripten
+link. Android takes a prelinked shared object with its dependencies already resolved.
+
+The `Fuju` and `Fuju.Native.<rid>` packages both carry `Fuju.Native.Archives.targets`. It runs once, after all
+imports, so the component can come before or after either package. A project reference to the component requires
+an explicit import of its targets in the consuming project. A desktop run or test without `-r` uses the SDK's
+identifier. Each shared library has its own incremental link. The iOS workload embeds and signs each non-AOT
+dylib. Native AOT gets `DirectPInvoke` and `NativeLibrary` for each module. The browser SDK takes the module
+name from the `NativeFileReference` filename.
+
+Fuju declares `fuju_native` through the same item. `FujuNativeDir`, `FujuNativeVariant`, `FujuSvgText`,
+`FujuNativeEnabled` and `FujuNativeRequired` affect only that declaration. Where the platform permits omitting
+Fuju's native package, the core still processes component archives. `FujuNativeShared=false` turns off desktop
+JIT linking for all modules.
 
 ## The template
 

@@ -162,6 +162,10 @@ microphone, the location, the contacts, the calendars, the photos, Apple events)
 the text. A macOS run that is not packaged has no Info.plist of its own: the system asks on behalf of the terminal or
 the IDE that started it.
 
+A component that ships native code declares a [`FujuNativeArchive`](../architecture/delivery.md#native-archives-in-a-component-package)
+in its package's `buildTransitive` targets. The item names the module used by `[LibraryImport]` and the root of
+its per-target libraries. Fuju handles linking for both development builds and published applications.
+
 A component that implements its native imports in JavaScript for the web names the library in its project, and it
 reaches the application whether the component is referenced by package or by project:
 
