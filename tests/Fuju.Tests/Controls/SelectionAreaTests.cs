@@ -64,6 +64,7 @@ public sealed class SelectionAreaTests
 
         Drag(ui, At(c, 5), At(a, 2));
         Assert.AreEqual("pha one\nbeta two\ngamma", area.GetText(), "backward");
+        Assert.IsTrue(area.Selection is { IsReversed: true, Anchor: { UnitIndex: 2, ItemKey: null, Offset: 5 }, Focus: { UnitIndex: 0, Offset: 2 } });
         Assert.AreEqual((2, 9), Part(a));
         Assert.AreEqual((0, 8), Part(b));
         Assert.AreEqual((0, 5), Part(c));

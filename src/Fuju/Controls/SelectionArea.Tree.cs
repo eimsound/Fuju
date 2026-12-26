@@ -12,10 +12,8 @@ public sealed partial class SelectionArea
     private readonly List<Node> _from = [];
     private readonly List<Node> _to = [];
 
-    // The (item index, slot) pairs of the lists above a unit, outermost first, as FramesOf leaves them; and a copy kept
-    // while a list's change is followed.
-    private readonly List<int> _frames = [];
-    private readonly List<int> _listFrames = [];
+    // Scratch space only. MakePosition drops the list references once it has the nested keys.
+    private readonly List<(ListNode List, int Index, int Slot)> _frames = [];
 
     /// <summary>Whether a node holds selectable content: text, or a node with a participant attached.</summary>
     internal static bool IsParticipant(Node node) => node is TextNode || node.SelectionMarker is NodeSelection { Participant: not null };
@@ -207,8 +205,9 @@ public sealed partial class SelectionArea
     /// unit, outermost first, and gives the top of the position: the outermost list, or the unit itself outside lists.
     /// </summary>
     /// <returns>Whether the unit is in the area.</returns>
-    private bool FramesOf(Node unit, out Node top)
+    private bool FramesOf(Node unit, out Node top, out int lastLength)
     {
+        lastLength = -1;
         _frames.Clear();
         top = unit;
         if (unit == _node)
@@ -221,8 +220,11 @@ public sealed partial class SelectionArea
                 int slot = SlotOf(child, current);
                 if (slot < 0)
                     break;
-                _frames.Add(slot);
-                _frames.Add(index);
+                // If a trim removes the next row, its preceding line break goes too. Remember
+                // where this item's last participant ends even if the item scrolls out of view.
+                if (current == unit && IsParticipant(unit) && LastUnit(child) == unit)
+                    lastLength = LengthOf(unit);
+                _frames.Add((list, index, slot));
                 current = list;
             }
 
@@ -241,46 +243,51 @@ public sealed partial class SelectionArea
     }
 
     /// <summary>A position from <see cref="_frames"/> and its top, with an index in the last unit.</summary>
-    private SelectionEndpoint MakePosition(Node top, int offset)
+    private SelectionEndpoint MakePosition(Node top, int offset, int lastLength = -1)
     {
         int n = _frames.Count;
         if (n == 0)
             return new SelectionEndpoint(top, offset);
-        int[]? deep = null;
-        if (n > 2)
+        (int Index, int Slot, object Key)[]? nested = null;
+        if (n > 1)
         {
-            deep = new int[n - 2]; // Only for lists nested in list items.
-            for (int i = 2; i < n; i++)
-                deep[i - 2] = _frames[i];
+            // Unlike the outer list, these lists can disappear when their parent item scrolls away.
+            nested = new (int, int, object)[n - 1];
+            for (int i = 1; i < n; i++)
+            {
+                (ListNode list, int index, int slot) = _frames[i];
+                nested[i - 1] = (index, slot, list.SelectionKeyAt(index));
+            }
         }
 
-        return new SelectionEndpoint((ListNode)top, _frames[0], _frames[1], deep, offset);
+        var outer = _frames[0];
+        _frames.Clear();
+        return new SelectionEndpoint(outer.List, outer.Index, outer.Slot, nested, offset, lastLength);
     }
 
     /// <summary>The position of an index in a participant of the area that exists.</summary>
     internal bool PositionOf(Node participant, int offset, out SelectionEndpoint at)
     {
-        if (!FramesOf(participant, out Node top))
+        if (!FramesOf(participant, out Node top, out int lastLength))
         {
             at = default;
             return false;
         }
 
-        at = MakePosition(top, offset);
+        at = MakePosition(top, offset, lastLength);
         return true;
     }
 
     /// <summary>A position at a slot of an item of a list of the area, whether or not the item is built.</summary>
     private bool PositionInItem(ListNode list, int index, int slot, out SelectionEndpoint at)
     {
-        if (!FramesOf(list, out Node top))
+        if (!FramesOf(list, out Node top, out _))
         {
             at = default;
             return false;
         }
 
-        _frames.Add(index);
-        _frames.Add(slot);
+        _frames.Add((list, index, slot));
         at = MakePosition(top, 0);
         return true;
     }

@@ -73,7 +73,7 @@ public sealed partial class SelectionArea : IPointerTracker
         _dragStart = at.WithOffset(start);
         _dragEnd = at.WithOffset(end);
         _byFinger = true;
-        SetEndpoints(_dragStart, _dragEnd);
+        SetEndpoints(_dragStart, _dragEnd, SelectionChangeReason.User);
         _byFinger = false;
         _dragging = false;
         _touchTap = false; // The finger that held lifts without clearing what it selected.
@@ -102,6 +102,7 @@ public sealed partial class SelectionArea : IPointerTracker
         // Text made selectable inside an area is part of that area, which takes the press.
         SelectionArea area = Effective;
         _pressedFor = area;
+        area._dragMoved = false;
         area.Press(pointerEvent);
     }
 
@@ -121,7 +122,7 @@ public sealed partial class SelectionArea : IPointerTracker
                 area.PositionOf(participant, offset, out SelectionEndpoint at))
             {
                 area._node.Focus(FocusOrigin.Pointer);
-                area.SetEndpoints(at, at);
+                area.SetEndpoints(at, at, SelectionChangeReason.User);
             }
 
             return false;
@@ -167,13 +168,12 @@ public sealed partial class SelectionArea : IPointerTracker
         _node.Focus(FocusOrigin.Pointer);
         _granularity = Math.Clamp(pointerEvent.ClickCount, 1, 3);
         _dragging = true;
-        _dragMoved = false;
         if (_granularity == 1)
         {
             // Shift extends from the anchor, which holds its place in a list's item however far the list has scrolled.
             bool extend = (pointerEvent.Modifiers & KeyModifiers.Shift) != 0;
             SelectionEndpoint anchor = !extend ? at : _focus.Node is not null ? _anchor : AreaStart();
-            SetEndpoints(anchor, at);
+            SetEndpoints(anchor, at, SelectionChangeReason.User);
             _dragStart = _dragEnd = _anchor;
             return;
         }
@@ -181,7 +181,7 @@ public sealed partial class SelectionArea : IPointerTracker
         (int start, int end) = GranuleAt(participant, offset);
         _dragStart = at.WithOffset(start);
         _dragEnd = at.WithOffset(end);
-        SetEndpoints(_dragStart, _dragEnd);
+        SetEndpoints(_dragStart, _dragEnd, SelectionChangeReason.User);
     }
 
     private void Drag(Point position)
@@ -193,10 +193,9 @@ public sealed partial class SelectionArea : IPointerTracker
 
     private bool Release()
     {
-        bool moved = _dragging && _dragMoved;
-        _dragging = false;
-        StopEdgeScrolling();
-        return moved; // A drag that selected clicks nothing around the area.
+        // Clearing or evicting the selection stops tracking, but the press still became a drag.
+        CancelDrag();
+        return _dragMoved;
     }
 
     /// <summary>Extends the selection to the position under a point, by the unit the press chose.</summary>
@@ -213,19 +212,19 @@ public sealed partial class SelectionArea : IPointerTracker
         {
             if (_draggedHandle is not null && at.Equals(_dragStart))
                 return; // A handle keeps the selection from closing up: it stops at the other end.
-            SetEndpoints(_dragStart, at);
+            SetEndpoints(_dragStart, at, SelectionChangeReason.User);
         }
         else
         {
             (int start, int end) = GranuleAt(participant, offset);
             if (Compare(at, _dragStart) < 0)
             {
-                SetEndpoints(_dragEnd, at.WithOffset(start));
+                SetEndpoints(_dragEnd, at.WithOffset(start), SelectionChangeReason.User);
             }
             else
             {
                 SelectionEndpoint to = at.WithOffset(end);
-                SetEndpoints(_dragStart, Compare(to, _dragEnd) >= 0 ? to : _dragEnd);
+                SetEndpoints(_dragStart, Compare(to, _dragEnd) >= 0 ? to : _dragEnd, SelectionChangeReason.User);
             }
         }
 
@@ -365,7 +364,7 @@ public sealed partial class SelectionArea : IPointerTracker
         switch (binding.Command)
         {
             case TextCommand.SelectAll:
-                SelectAll();
+                SelectAll(SelectionChangeReason.User);
                 break;
             case TextCommand.Copy:
                 Copy();
@@ -429,7 +428,7 @@ public sealed partial class SelectionArea : IPointerTracker
                 return;
         }
 
-        SetEndpoints(anchor, next);
+        SetEndpoints(anchor, next, SelectionChangeReason.User);
         Reveal(next);
     }
 
@@ -473,7 +472,7 @@ public sealed partial class SelectionArea : IPointerTracker
             return;
         }
 
-        SetEndpoints(anchor, next);
+        SetEndpoints(anchor, next, SelectionChangeReason.User);
         Reveal(next);
     }
 
@@ -494,7 +493,7 @@ public sealed partial class SelectionArea : IPointerTracker
 
         if (!PositionOf(node, MoveIn(node, offset, SelectionMovement.Paragraph, forward), out SelectionEndpoint next))
             return;
-        SetEndpoints(anchor, next);
+        SetEndpoints(anchor, next, SelectionChangeReason.User);
         Reveal(next);
     }
 
@@ -504,7 +503,7 @@ public sealed partial class SelectionArea : IPointerTracker
             return;
         SelectionEndpoint anchor = _focus.Node is not null ? _anchor : AreaStart();
         SelectionEndpoint next = EdgeOf(edge, forward: !forward);
-        SetEndpoints(anchor, next);
+        SetEndpoints(anchor, next, SelectionChangeReason.User);
         Reveal(next);
     }
 

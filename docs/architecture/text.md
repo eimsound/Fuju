@@ -531,9 +531,14 @@ select-all and copy, in `ThemeColors.SelectionBackground` behind `SelectionForeg
   - **Source changes** reach the area through the `ListSelection` hook (`Node.Selection.cs`), called from
     `ListNode.ApplySourceChange` with the old-to-new index map and from `ListNode.OnUnmount`. Each end follows its
     item's new index; an end whose item was removed moves to the next surviving item's start (the start end) or the
-    previous one's end (the end end), and the selection collapses when no item is left between them. A nested list's
-    indices are followed while that list is built. An area recolours its participants only when an end moved or the
-    order of items changed; an append changes nothing.
+    previous one's end (the end end). The search is bounded by the old selection so a reorder cannot bring
+    unrelated neighbours into an empty range. A missing index in that range marks the surviving selection
+    incomplete and raises `SelectionChanged` with `Evicted`, including when neither end was lost. If no item
+    remains the selection clears. A nested list's indices are followed while that list is built. An area recolours
+    its participants only when an end was lost or items changed order. `SelectionArea.Selection` reads each
+    outermost key from the list's source keys on demand. The endpoint keeps the inner keys alongside their
+    indices and slots because the inner lists can disappear with the parent row. Snapshot equality uses the
+    keys and slots at every level and ignores the indices. Neither operation needs the template.
   - **Copy** walks items by index (`EmitList`). A wholly selected item is copied through the list's
     `.SelectionText(...)` or `.SelectionItemContent(...)` (`ListNode.AppendSelectionOf`) when there is one, on screen or not, so the result does not depend on the scroll position.
     Otherwise a live item is read in place, and an item that is not built is built off-screen: `ListNode.BuildDetached`

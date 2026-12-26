@@ -92,14 +92,29 @@ public sealed class Recipe : Component
 // snippet: list
 public sealed record ChatMessage(int Id, string Author, string Body);
 
-public sealed class Conversation(StateList<ChatMessage> messages) : Component
+public sealed partial class Conversation(StateList<ChatMessage> messages) : Component
 {
-    protected override Node Build() =>
-        Column(
-            List(() => messages, m => m.Id, m => Column(Text(m.Author).FontSize(12), Text(m.Body).Wrap()).Gap(4))
-                .SelectionText(m => m.Author + "\n" + m.Body)   // optional: a whole message copies from its data
-                .Gap(12)
-                .Grow()
-        ).SelectionArea();
+    [State] public partial string Notice { get; set; } = "";
+
+    protected override Node Build()
+    {
+        Node list = List(() => messages, m => m.Id, m => Column(Text(m.Author).FontSize(12), Text(m.Body).Wrap()).Gap(4))
+            .SelectionText(m => m.Author + "\n" + m.Body)
+            .Gap(12)
+            .Grow()
+            .SelectionArea();
+        SelectionArea area = SelectionArea.Of(list)!;
+        area.SelectionChanged += change =>
+        {
+            Notice = area.Selection switch
+            {
+                { IsIncomplete: true } => "Some selected messages were removed.",
+                null when change.Reason == SelectionChangeReason.Evicted => "All selected messages were removed.",
+                { } range => $"From message {range.Anchor.ItemKey} to message {range.Focus.ItemKey}",
+                null => ""
+            };
+        };
+        return Column(list, Text(() => Notice).LiveRegion());
+    }
 }
 // endsnippet: list

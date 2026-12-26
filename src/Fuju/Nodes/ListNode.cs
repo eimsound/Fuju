@@ -33,7 +33,8 @@ namespace Fuju;
 /// played, out of reach of input), moves reorder nodes without recreating them, and measured
 /// extents follow their keys. The anchor follows its key, so inserting or removing items above the
 /// viewport leaves the visible content where it was; if the anchor itself is removed, the first
-/// surviving item that was materialised keeps its place on screen. A list scrolled to its very top stays there, and
+/// surviving item that was materialised keeps its place on screen. If a removal takes the whole viewport,
+/// the list shows the nearest surviving item after it, or the last survivor before it. A list scrolled to its very top stays there, and
 /// items inserted before the first show (a pull to refresh's new items), unless <see cref="KeepsItemsInViewAtStart"/>
 /// asks for the items in view to stay there too (a conversation that loads its older messages).
 /// </para>
@@ -552,7 +553,12 @@ public abstract partial class ListNode : Scroller
                 }
                 else
                 {
-                    _anchor = Math.Min(anchor, Math.Max(0, count - 1));
+                    // A large trim can take the entire materialised range. The old index then points
+                    // far beyond the rows the reader was looking at, possibly into newly appended data.
+                    ReadOnlySpan<int> map = _newOf.AsSpan(0, oldCount);
+                    int next = map[anchor..].IndexOfAnyExcept(-1);
+                    int survivor = next >= 0 ? anchor + next : map[..anchor].LastIndexOfAnyExcept(-1);
+                    _anchor = survivor >= 0 ? map[survivor] : 0;
                     _anchorOffset = 0;
                 }
             }

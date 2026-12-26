@@ -37,6 +37,9 @@ public abstract partial class ListNode
     /// <summary>Whether the items are controls that take presses (a table's or a tree's rows), whose text no selection includes.</summary>
     internal bool ItemsTakePresses { get; set; }
 
+    /// <summary>The source key at a selection endpoint, even if its item has never been built.</summary>
+    internal abstract object SelectionKeyAt(int index);
+
     /// <summary>The number of materialised items, including one kept outside the range because it holds focus.</summary>
     internal int LiveItemCount => _items.Count;
 
@@ -119,6 +122,8 @@ public sealed partial class ListNode<T, TKey>
         _selectionContent = content;
         _selectionText = null;
     }
+
+    internal override object SelectionKeyAt(int index) => _keys[index];
 
     internal override bool AppendSelectionOf(int index, SelectionContent content)
     {

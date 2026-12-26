@@ -176,6 +176,12 @@ public sealed class ListTests
             ui.Settle();
             Assert.AreEqual(20, item101.Position.Y, "The first surviving item after the anchor keeps its place.");
             Assert.AreSame(item101, NodeAt(list, 100));
+
+            items.RemoveRange(0, 200);
+            items.Add(1000);
+            ui.Settle();
+            Assert.AreEqual(0, list.FirstVisibleIndex, "After losing the entire viewport, resume at the first surviving row.");
+            Assert.AreEqual(0, list.IndexOf(201));
         }
     }
 

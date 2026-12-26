@@ -6,7 +6,7 @@ namespace Gallery.Pages;
 
 [GalleryPage("selection-area", "Selection area", PageGroup.Text, Icon = nameof(FluentIcons.SelectAllOn20Regular), Order = 4,
     Description = "One selection across many texts, as on a web page: drag from one paragraph to another, double- or triple-click and drag on, Shift with the arrow keys, select all and copy; links and buttons inside keep their clicks, text boxes and excluded blocks stay out, a nested area selects on its own, a picture takes part, and a list copies as Markdown.",
-    Keywords = "selection area select text copy clipboard drag paragraph word shift click select all selectable participant markdown scroll nested exclude")]
+    Keywords = "selection area select text copy clipboard drag paragraph word shift click select all selectable participant markdown scroll nested exclude eviction rolling trim key")]
 public sealed partial class SelectionAreaPage : Component
 {
     protected override Node Build() => Column(
@@ -16,7 +16,8 @@ public sealed partial class SelectionAreaPage : Component
             Example<Joined>("selection-joined", "An area that joins the one around it", "The card is selectable wherever it is put: on the left it is an area of its own, on the right it is part of the page's area, so a drag runs from the text above it through it to the text below."),
             Example<Swatches>("selection-participant", "Something other than text", "Each colour chip takes part with .SelectionParticipant(...) and copies as its colour's code."),
             Example<Steps>("selection-content", "A container's own content", "Select the whole list and copy: it is copied as a Markdown list (with text/markdown for applications that take it); part of it copies as plain text."),
-            Example<Conversation>("selection-list", "Through a long list", "Five hundred messages in a lazy list, which builds only those in view. Drag below the list to select while it scrolls, or select all: the copy has every message selected, including those not built."))
+            Example<Conversation>("selection-list", "Through a long list", "Five hundred messages in a lazy list, which builds only those in view. Drag below the list to select while it scrolls, or select all: the copy has every message selected, including those not built."),
+            Example<RollingRows>("selection-rolling", "A rolling list", "Drag up from a later row, then advance the list. Each step replaces the oldest five rows with five new ones. The status shows which part of your selection survives."))
         .Gap(24)
         .AlignItems(Align.Stretch);
 
@@ -213,6 +214,61 @@ public sealed partial class SelectionAreaPage : Component
                         Button("Select all", () => SelectionArea.Of(area)?.SelectAll()),
                         Button("Copy", () => SelectionArea.Of(area)?.Copy()))
                     .Gap(8))
+                .Gap(12)
+                .AlignItems(Align.Stretch);
+        }
+    }
+
+    [Example]
+    public sealed partial class RollingRows : Component
+    {
+        private readonly StateList<int> _rows = new(Enumerable.Range(1, 50));
+        private int _next = 51;
+
+        [State] public partial string Status { get; set; } = "No selection";
+
+        private static string Line(int id) => $"Row {id}\t收到 🙂  Message received";
+
+        private void Advance()
+        {
+            _rows.RemoveRange(0, 5);
+            for (int i = 0; i < 5; i++)
+                _rows.Add(_next++);
+        }
+
+        private static string Describe(SelectionPosition at) =>
+            at.IsItemEnd ? $"row {at.ItemKey}, end" : $"row {at.ItemKey}, offset {at.Offset}";
+
+        protected override Node Build()
+        {
+            Node list = List(() => _rows, id => id, id => Text(Line(id)).Padding(8, 4))
+                .Height(200)
+                .SelectionText(Line)
+                .SelectionArea()
+                .TabStop(true)
+                .AccessibleName("Rolling messages")
+                .TestId("rolling-list");
+            SelectionArea area = SelectionArea.Of(list)!;
+            area.SelectionChanged += change =>
+            {
+                if (area.Selection is { } range)
+                {
+                    string warning = range.IsIncomplete ? "Some selected rows were removed. " : "";
+                    Status = $"{warning}From {Describe(range.Anchor)} to {Describe(range.Focus)}";
+                }
+                else
+                {
+                    Status = change.Reason == SelectionChangeReason.Evicted ? "All selected rows were removed." : "No selection";
+                }
+            };
+            return Column(
+                    list,
+                    Wrap(
+                        Button("Advance five rows", Advance).TestId("rolling-advance"),
+                        Button("Select all", area.SelectAll).TestId("rolling-select"),
+                        Button("Clear", area.Clear).TestId("rolling-clear"))
+                    .Gap(8),
+                    Text(() => Status).Wrap().LiveRegion().TestId("rolling-status"))
                 .Gap(12)
                 .AlignItems(Align.Stretch);
         }

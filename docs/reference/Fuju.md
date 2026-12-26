@@ -167,11 +167,15 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`SelectableBehaviour`](#selectablebehaviour) | What a selectable node is, for accessibility and tests: whether it is selected and how to select it. Attached by `.Selectable(...)`, kept in the node's interaction data (`Interaction.Semantics`). |
 | [`SelectionArea`](#selectionarea) | A part of the tree with one text selection across all the text in it (`.SelectionArea()`), or a text node that is a selection of its own (`.Selectable()`): what code and tests use to read, change and copy the selection. |
 | [`SelectionAreaMode`](#selectionareamode) | How a selection area (`.SelectionArea(mode)`) stands to an area around it. |
+| [`SelectionChange`](#selectionchange) | A change to a selection area. Read `SelectionArea.Selection` for the current range. |
+| [`SelectionChangeReason`](#selectionchangereason) | Why a selection area changed its selection. |
 | [`SelectionContent`](#selectioncontent) | The content of a selection as it is copied: plain text, built by appending, and other formats by MIME type (`text/html`, `text/markdown`). `SelectionArea.GetContent` fills one; a participant (`ISelectionParticipant.GetContent`) and a container that supplies its own content (`.SelectionContent(...)`) write into it. It can be cleared and filled again. |
 | [`SelectionCopyResult`](#selectioncopyresult) | The outcome of `SelectionArea.CopyAsync`. |
 | [`SelectionMode`](#selectionmode) | How many items of a table or a tree can be selected. |
 | [`SelectionMovement`](#selectionmovement) | How far a keyboard movement goes inside a `Fuju.ISelectionParticipant`. |
 | [`SelectionPart`](#selectionpart) | The part of a selection that lies inside a container that supplies its own content (`.SelectionContent(...)`): whether its whole subtree is selected, and otherwise the first and the last selected participants with their positions. |
+| [`SelectionPosition`](#selectionposition) | A position in selectable content, independent of the lifetime of a list item's nodes. |
+| [`SelectionRange`](#selectionrange) | A snapshot of a selection in its original direction, without reading the selected text. |
 | [`Setting<T>`](#settingt) | One of the application's settings (see `Fuju.AppSettings`): a typed value kept across runs, tracked. |
 | [`ShapeOutline`](#shapeoutline) | The resolved geometry produced by an `Fuju.IShape` for a layout box: either an analytic rounded rectangle, an immutable `Fuju.VectorPath`, or contours written into a caller-supplied `Fuju.PathBuilder`. |
 | [`ShapeOutlineKind`](#shapeoutlinekind) | The kind of geometry held by a resolved `Fuju.ShapeOutline`. |
@@ -3985,7 +3989,12 @@ None that is public or protected.
 **Properties**
 
 - `Node Container { get; }`: The node the area is on.
+- `SelectionRange? Selection { get; }`: The logical selection, or `null` for a caret or no selection. Reading it builds no list items.
 - `bool HasSelection { get; }`: Whether something is selected (not merely a caret).
+
+**Events**
+
+- `event Action<SelectionChange>? SelectionChanged`: Raised after the selection changes. Read `SelectionArea.Selection` for the remaining range, if any.
 
 **Methods**
 
@@ -4008,6 +4017,43 @@ How a selection area (`.SelectionArea(mode)`) stands to an area around it.
 
 - `Independent = 0`: An area of its own wherever it is: the selection of an area around it passes over it.
 - `Joined = 1`: An area of its own where none is around it; inside another area, part of that area.
+
+
+## SelectionChange
+
+`readonly struct SelectionChange : IEquatable<SelectionChange>`
+
+A change to a selection area. Read `SelectionArea.Selection` for the current range.
+
+**Properties**
+
+- `SelectionChangeReason Reason { get; }`: What caused the selection to change.
+
+**Methods**
+
+- `bool Equals(SelectionChange other)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(SelectionChange left, SelectionChange right)`: Whether two changes have different reasons.
+- `static bool operator ==(SelectionChange left, SelectionChange right)`: Whether two changes have the same reason.
+
+
+## SelectionChangeReason
+
+`enum SelectionChangeReason`
+
+Why a selection area changed its selection.
+
+**Fields**
+
+- `Cleared = 2`: The program called `SelectionArea.Clear`.
+- `ContentChanged = 3`: An edit moved an end, an endpoint left the tree, or items were inserted or reordered within the range.
+- `Evicted = 4`: Selected items left the source. The selection now covers the remainder, or is empty.
+- `Programmatic = 1`: The program called `SelectionArea.SelectAll`.
+- `User = 0`: The user changed the selection with the pointer, keyboard or assistive technology.
 
 
 ## SelectionContent
@@ -4114,6 +4160,60 @@ The part of a selection that lies inside a container that supplies its own conte
 
 - `static bool operator !=(SelectionPart left, SelectionPart right)`: Whether two parts differ.
 - `static bool operator ==(SelectionPart left, SelectionPart right)`: Whether two parts are the same.
+
+
+## SelectionPosition
+
+`readonly struct SelectionPosition : IEquatable<SelectionPosition>`
+
+A position in selectable content, independent of the lifetime of a list item's nodes.
+
+**Properties**
+
+- `bool IsItemEnd { get; }`: Whether this is the boundary after the whole innermost item, as for the last item of a select-all.
+- `int Depth { get; }`: How many lists contain the position, zero outside lists.
+- `int Offset { get; }`: The position in the participant (a UTF-16 offset for text), zero at a whole item's end.
+- `int Slot { get; }`: The zero-based place of the participant or nested list inside the item, zero outside lists, or `Int32.MaxValue` at the item's end.
+- `int UnitIndex { get; }`: The zero-based place of the participant or outermost list among the area's participants and lists in tree order.
+- `object? ItemKey { get; }`: The key of the item in the outermost list, or `null` outside a list.
+
+**Methods**
+
+- `bool Equals(SelectionPosition other)`: (Inherited documentation.)
+- `int SlotAt(int level)`: The slot within the item at a list level, counting from zero at the outermost list.
+- `object ItemKeyAt(int level)`: The item key at a list level, counting from zero at the outermost list.
+- `override bool Equals(object? obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(SelectionPosition left, SelectionPosition right)`: Whether two positions differ.
+- `static bool operator ==(SelectionPosition left, SelectionPosition right)`: Whether two positions are the same.
+
+
+## SelectionRange
+
+`readonly struct SelectionRange : IEquatable<SelectionRange>`
+
+A snapshot of a selection in its original direction, without reading the selected text.
+
+**Properties**
+
+- `SelectionPosition Anchor { get; }`: Where the selection began.
+- `SelectionPosition Focus { get; }`: The moving end of the selection.
+- `bool IsIncomplete { get; }`: Whether selected items have been removed since this selection was made.
+- `bool IsReversed { get; }`: Whether the focus comes before the anchor in document order.
+
+**Methods**
+
+- `bool Equals(SelectionRange other)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(SelectionRange left, SelectionRange right)`: Whether two selections differ.
+- `static bool operator ==(SelectionRange left, SelectionRange right)`: Whether two selections are the same.
 
 
 ## Setting<T>
