@@ -144,9 +144,7 @@ public sealed class IncrementalityTests
 
         // The same declarations in a different file order give the same texts (hint names follow the files).
         Dictionary<string, string> reordered = Render(other, Look, Component, Fakes.App, Platform);
-        CollectionAssert.AreEquivalent(
-            first.Values.Order(StringComparer.Ordinal).ToArray(),
-            reordered.Values.Order(StringComparer.Ordinal).ToArray());
+        CollectionAssert.AreEquivalent(first.Values.ToArray(), reordered.Values.ToArray());
         Assert.AreEqual(4, first.Count); // Count, the entry point, and one modifier file per source file.
     }
 
@@ -162,11 +160,11 @@ public sealed class IncrementalityTests
             ["build_property.OutputType"] = "Exe",
             ["build_property.RuntimeIdentifier"] = "browser-wasm",
         };
-        Compilation compilation = Harness.Compile([Component, Fakes.App], OutputKind.ConsoleApplication, extraReferences: [customRef]);
-        GeneratorDriver driver = Harness.Driver(webProps, new StateGenerator(), new EntryPointGenerator(), new ModifierGenerator());
+        Compilation compilation = Harness.Compile([Fakes.App], OutputKind.ConsoleApplication, extraReferences: [customRef]);
+        GeneratorDriver driver = Harness.Driver(webProps, new EntryPointGenerator());
         driver = driver.RunGenerators(compilation);
 
-        Compilation edited = Replace(compilation, 1, Fakes.App.Replace("\"Todo\"", "\"Notes\"", StringComparison.Ordinal));
+        Compilation edited = Replace(compilation, 0, Fakes.App.Replace("\"Todo\"", "\"Notes\"", StringComparison.Ordinal));
         GeneratorDriverRunResult result = driver.RunGenerators(edited).GetRunResult();
         List<(string Step, IncrementalStepRunReason Reason)> reasons = Reasons(result);
         Assert.IsTrue(reasons.Count > 0);

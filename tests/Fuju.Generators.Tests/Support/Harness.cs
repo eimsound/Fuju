@@ -77,9 +77,11 @@ internal static class Harness
     public static Dictionary<string, string> Sources(GeneratorDriverRunResult result) =>
         result.Results.SelectMany(static r => r.GeneratedSources).ToDictionary(static s => s.HintName, static s => s.SourceText.ToString());
 
-    /// <summary>Errors and warnings the compiler reports for a compilation.</summary>
-    public static Diagnostic[] CompilerProblems(Compilation compilation) =>
-        compilation.GetDiagnostics().Where(static d => d.Severity >= DiagnosticSeverity.Warning).ToArray();
+    public static void AssertCompiles(Compilation compilation)
+    {
+        Diagnostic[] problems = compilation.GetDiagnostics().Where(static d => d.Severity >= DiagnosticSeverity.Warning).ToArray();
+        Assert.IsEmpty(problems, string.Join("\n", problems));
+    }
 
     /// <summary>Runs the generators, then the analyzers on the result; returns the analyzers' diagnostics sorted by position.</summary>
     public static Diagnostic[] Analyze(
