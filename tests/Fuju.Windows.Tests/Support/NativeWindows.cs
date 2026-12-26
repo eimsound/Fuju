@@ -128,7 +128,6 @@ internal static unsafe partial class NativeWindows
     public const uint WM_KEYDOWN = 0x0100;
     public const uint WM_KEYUP = 0x0101;
     public const uint WM_CHAR = 0x0102;
-    public const uint WM_DEADCHAR = 0x0103;
     public const uint WM_SYSKEYDOWN = 0x0104;
     public const uint WM_SYSKEYUP = 0x0105;
     public const uint WM_SYSCHAR = 0x0106;

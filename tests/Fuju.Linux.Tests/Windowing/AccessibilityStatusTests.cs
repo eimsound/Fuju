@@ -1,4 +1,3 @@
-using CounterFixture;
 using Fuju.Linux.Platform;
 
 namespace Fuju.Linux.Tests.Windowing;
@@ -6,7 +5,7 @@ namespace Fuju.Linux.Tests.Windowing;
 /// <summary>
 /// When windows create AccessKit's adapter: only once AT-SPI's <c>org.a11y.Status.IsEnabled</c> is true, read and
 /// followed by the platform's own D-Bus client (<see cref="AccessibilityStatus"/>), against a stand-in launcher on a
-/// private session bus and the shared test counter on headless sway. AccessKit itself stays off here
+/// private session bus and a window on headless sway. AccessKit itself stays off here
 /// (<see cref="LinuxPlatform.CreatesAccessKitAdapters"/>): its thread belongs to the process and binds once to the
 /// session bus of the environment.
 /// </summary>
@@ -36,7 +35,7 @@ public sealed class AccessibilityStatusTests
 
         public (WindowHost Host, LinuxAccessibility Accessibility) Open()
         {
-            WindowHost host = WindowHost.Open(Platform, new Window("Counter", new Size(300, 160), () => new Counter()));
+            WindowHost host = WindowHost.Open(Platform, new Window("Status", new Size(300, 160), () => UI.Text("Status")));
             Settle(40);
             var window = (LinuxWindow)Platform.Windows[^1];
             Assert.IsNotNull(window.Accessibility, "the window connects accessibility by default");

@@ -3,7 +3,7 @@ using Fuju.Apple.MacOS;
 
 namespace Fuju.Apple.Tests.Interop;
 
-/// <summary>The selectors system notifications send, the delegate's methods, and those the notification tests read with.</summary>
+/// <summary>The selectors system notifications send and the delegate's methods.</summary>
 public sealed partial class SignatureTests
 {
     [TestMethod]
@@ -44,8 +44,6 @@ public sealed partial class SignatureTests
         nint handler = MacNotifications.DelegateClass;
         CheckProtocol(f, handler, "UNUserNotificationCenterDelegate"u8, "userNotificationCenter:willPresentNotification:withCompletionHandler:");
         CheckProtocol(f, handler, "UNUserNotificationCenterDelegate"u8, "userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:");
-
-        // Used only by the tests, to read the content back.
 
         Report(f);
     }

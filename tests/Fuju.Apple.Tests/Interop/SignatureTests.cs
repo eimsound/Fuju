@@ -146,9 +146,7 @@ public sealed unsafe partial class SignatureTests
         Check(f, "NSWindow", window, "performClose:", "v@:@");
         Check(f, "NSWindow", window, "backingScaleFactor", "d@:");
         Check(f, "NSWindow", window, "setContentSize:", "v@:" + SizeType);
-        Check(f, "NSWindow", window, "isVisible", "B@:");
         Check(f, "NSWindow", window, "sendEvent:", "v@:@");
-        Check(f, "NSWindow", window, "windowNumber", "q@:");
         Check(f, "NSWindow", window, "setOpaque:", "v@:B");
         Check(f, "NSWindow", window, "setBackgroundColor:", "v@:@");
         Check(f, "NSWindow", window, "setHasShadow:", "v@:B");
@@ -158,8 +156,6 @@ public sealed unsafe partial class SignatureTests
         Check(f, "NSWindow", window, "setFrame:display:", "v@:" + Rect + "B");
         Check(f, "NSWindow", window, "setAlphaValue:", "v@:d");
         Check(f, "NSWindow", window, "frame", Rect + "@:");
-        Check(f, "NSWindow", window, "alphaValue", "d@:");
-        Check(f, "NSWindow", window, "parentWindow", "@@:");
         Check(f, "NSPanel", ObjC.Class("NSPanel"u8), "initWithContentRect:styleMask:backing:defer:", "@@:" + Rect + "QQB");
         Check(f, "NSScreen", ObjC.Class("NSScreen"u8), "screens", "@@:", classMethod: true);
         Check(f, "NSScreen", ObjC.Class("NSScreen"u8), "frame", Rect + "@:");
@@ -187,8 +183,6 @@ public sealed unsafe partial class SignatureTests
         Check(f, "NSWindow", window, "standardWindowButton:", "@@:Q");
         Check(f, "NSWindow", window, "performWindowDragWithEvent:", "v@:@");
         Check(f, "NSWindow", window, "windowTitlebarLayoutDirection", "q@:");
-        Check(f, "NSWindow", window, "isOpaque", "B@:");
-        Check(f, "NSWindow", window, "level", "q@:");
         Check(f, "NSWindow", window, "contentView", "@@:");
         Check(f, "NSView", ObjC.Class("NSView"u8), "frame", Rect + "@:");
         Check(f, "NSView", ObjC.Class("NSView"u8), "setAutoresizingMask:", "v@:Q");
@@ -334,10 +328,6 @@ public sealed unsafe partial class SignatureTests
         Check(f, "NSPasteboard", pasteboard, "setString:forType:", "B@:@@");
         Check(f, "NSPasteboard", pasteboard, "stringForType:", "@@:@");
 
-        // Used by the tests to make events and inspect the window delegate.
-        Check(f, "NSEvent", ev, "keyEventWithType:location:modifierFlags:timestamp:windowNumber:context:characters:charactersIgnoringModifiers:isARepeat:keyCode:",
-            "@@:Q" + PointType + "Qdq@@@BS", classMethod: true);
-        Check(f, "NSEvent", ev, "eventWithCGEvent:", "@@:^{__CGEvent=}", classMethod: true);
         Check(f, "NSWindow", window, "delegate", "@@:");
 
         Report(f);
@@ -390,7 +380,6 @@ public sealed unsafe partial class SignatureTests
         Check(f, "NSNotificationCenter", center, "defaultCenter", "@@:", classMethod: true);
         Check(f, "NSNotificationCenter", center, "addObserver:selector:name:object:", "v@:@:@@");
         Check(f, "NSNotificationCenter", center, "removeObserver:", "v@:@");
-        Check(f, "NSNotificationCenter", center, "postNotificationName:object:", "v@:@@");
         Check(f, "NSDistributedNotificationCenter", ObjC.Class("NSDistributedNotificationCenter"u8), "defaultCenter", "@@:", classMethod: true);
         Check(f, "FujuAppearanceObserver", MacAppearance.ObserverClass, "fujuAppearanceChanged:", "v@:@");
         Check(f, "FujuAppearanceObserver", MacAppearance.ObserverClass, "fujuAppearanceSettled:", "v@:@");

@@ -18,10 +18,7 @@ internal static class TestFontBuilder
     /// <param name="italic">Whether the face is italic.</param>
     /// <param name="advance">The advance of every glyph, in units of the 1000-unit em.</param>
     public static byte[] Face(string family, int weight = 400, bool italic = false, int advance = 500) =>
-        Collection([new FaceSpec(family, weight, italic, advance)], single: true);
-
-    /// <summary>A collection (<c>.ttc</c>) of several faces.</summary>
-    public static byte[] Collection(params FaceSpec[] faces) => Collection(faces, single: false);
+        BuildFace(new FaceSpec(family, weight, italic, advance), typography: false);
 
     /// <summary>
     /// A regular face (advance 500) with OpenType layout and variations whose effects show in a run's width:
@@ -64,45 +61,7 @@ internal static class TestFontBuilder
     public const float MaxOpticalSize = 72;
 
     /// <summary>One face of a test font.</summary>
-    public readonly record struct FaceSpec(string Family, int Weight, bool Italic, int Advance);
-
-    private static byte[] Collection(FaceSpec[] faces, bool single)
-    {
-        var fonts = new List<byte[]>();
-        foreach (FaceSpec face in faces)
-            fonts.Add(BuildFace(face, typography: false));
-        if (single)
-            return fonts[0];
-
-        // A collection header, then each face's own font with its table offsets moved by where it lands.
-        int header = 12 + (4 * fonts.Count);
-        var output = new MemoryStream();
-        var head = new byte[header];
-        "ttcf"u8.CopyTo(head);
-        BinaryPrimitives.WriteUInt16BigEndian(head.AsSpan(4), 1);
-        BinaryPrimitives.WriteUInt32BigEndian(head.AsSpan(8), (uint)fonts.Count);
-        int at = header;
-        var placed = new List<byte[]>();
-        for (int i = 0; i < fonts.Count; i++)
-        {
-            BinaryPrimitives.WriteUInt32BigEndian(head.AsSpan(12 + (4 * i)), (uint)at);
-            byte[] font = (byte[])fonts[i].Clone();
-            int tables = BinaryPrimitives.ReadUInt16BigEndian(font.AsSpan(4));
-            for (int t = 0; t < tables; t++)
-            {
-                Span<byte> record = font.AsSpan(12 + (16 * t) + 8, 4);
-                BinaryPrimitives.WriteUInt32BigEndian(record, BinaryPrimitives.ReadUInt32BigEndian(record) + (uint)at);
-            }
-
-            placed.Add(font);
-            at += font.Length;
-        }
-
-        output.Write(head);
-        foreach (byte[] font in placed)
-            output.Write(font);
-        return output.ToArray();
-    }
+    private readonly record struct FaceSpec(string Family, int Weight, bool Italic, int Advance);
 
     private const string Characters = " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 

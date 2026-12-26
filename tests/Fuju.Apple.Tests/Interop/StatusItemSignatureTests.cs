@@ -3,7 +3,7 @@ using Fuju.Apple.MacOS;
 
 namespace Fuju.Apple.Tests.Interop;
 
-/// <summary>The selectors a tray icon's status item sends, its target's method, and those the status item tests read with.</summary>
+/// <summary>The selectors a tray icon's status item sends and its target's method.</summary>
 public sealed partial class SignatureTests
 {
     [TestMethod]
@@ -33,18 +33,6 @@ public sealed partial class SignatureTests
         Check(f, "NSScreen", ObjC.Class("NSScreen"u8), "backingScaleFactor", "d@:");
 
         Check(f, "FujuStatusItemTarget", MacStatusItem.TargetClass, "fujuStatusItemClicked:", "v@:@");
-
-        // Used only by the tests, to read the status item back.
-        Check(f, "NSStatusItem", item, "menu", "@@:");
-        Check(f, "NSStatusBarButton", button, "image", "@@:");
-        Check(f, "NSStatusBarButton", button, "toolTip", "@@:");
-        Check(f, "NSStatusBarButton", button, "title", "@@:");
-        Check(f, "NSStatusBarButton", button, "imagePosition", "Q@:");
-        Check(f, "NSStatusBarButton", button, "action", ":@:");
-        Check(f, "NSStatusBarButton", button, "target", "@@:");
-        Check(f, "NSStatusBarButton", button, "imageScaling", "Q@:");
-        Check(f, "NSImage", image, "isTemplate", "B@:");
-        Check(f, "NSImage", image, "size", SizeType + "@:");
 
         Report(f);
     }

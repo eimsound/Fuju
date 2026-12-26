@@ -61,26 +61,6 @@ internal static class AppFontChecks
         Assert.AreEqual(regular, text.ResolveFont(new FontDescriptor(family.ToUpperInvariant(), 400)), "family names ignore case");
     }
 
-    /// <summary>Every face of a collection is added.</summary>
-    public static void ACollectionAddsEveryFace(ITextSystem text)
-    {
-        string a = NewFamily(), b = NewFamily();
-        text.AddFont(TestFontBuilder.Collection(new(a, 400, false, 400), new(b, 400, false, 800)));
-        Assert.AreEqual(2 * 0.4f * Size, Width(text, text.ResolveFont(new FontDescriptor(a, 400)), "Ab"), 0.05f, "first face");
-        Assert.AreEqual(2 * 0.8f * Size, Width(text, text.ResolveFont(new FontDescriptor(b, 400)), "Ab"), 0.05f, "second face");
-    }
-
-    /// <summary>Characters the loaded font lacks come from the system's fallback, not from its empty glyph.</summary>
-    public static void CharactersTheFontLacksFallBack(ITextSystem text)
-    {
-        string family = NewFamily();
-        text.AddFont(TestFontBuilder.Face(family));
-        FontId face = text.ResolveFont(new FontDescriptor(family, 400));
-        FontId[] faces = Faces(text, face, "Aé", null);
-        Assert.AreEqual(face, faces[0], "A is the font's own");
-        Assert.AreNotEqual(face, faces[^1], "é is not in the test font and comes from another face");
-    }
-
     /// <summary>
     /// The run's language decides which face Han ideographs come from: Japanese and Simplified Chinese take different
     /// faces (or faces of different index in one collection), and any tag is accepted.

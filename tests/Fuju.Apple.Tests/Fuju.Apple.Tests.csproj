@@ -12,9 +12,6 @@
     -->
     <GenerateTestingPlatformEntryPoint>false</GenerateTestingPlatformEntryPoint>
     <GenerateTestingPlatformApplicationHelper>true</GenerateTestingPlatformApplicationHelper>
-
-    <!-- The shared test counter's [Main] would generate a second entry point. -->
-    <FujuGenerateEntryPoint>false</FujuGenerateEntryPoint>
   </PropertyGroup>
 
   <ItemGroup>
