@@ -64,11 +64,9 @@ jobs:
           done
           echo "::error::Build and test is still running for $GITHUB_SHA"; exit 1
 
-  # Temporarily disabled while the xcode-27 hosted runners are unavailable.
   simulator:
     name: iOS Simulator
     needs: wait
-    if: ${{ false }}
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
