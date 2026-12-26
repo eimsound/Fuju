@@ -797,6 +797,7 @@ public sealed partial class WindowHost : IWindowEvents
     /// </summary>
     internal static WindowHost? Handling => s_handling;
 
+    [ThreadStatic]
     private static WindowHost? s_handling; // Windows live on the UI thread.
 
     /// <summary>

@@ -16,7 +16,8 @@ public abstract class Computation : IDisposable
     private const byte DisposedFlag = 2;
     private const byte RunningFlag = 4;
 
-    // There is one UI thread, so the computation being evaluated is a plain static.
+    // Ambient computation belongs to the UI thread; keep it invisible to worker threads.
+    [ThreadStatic]
     internal static Computation? Current;
 
     internal virtual Node? TargetNode => null;

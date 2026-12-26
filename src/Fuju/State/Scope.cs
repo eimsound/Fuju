@@ -20,7 +20,8 @@ namespace Fuju;
 /// </remarks>
 public sealed class Scope : IDisposable
 {
-    // There is one UI thread, so the scope new computations go into is a plain static.
+    // Ambient scope belongs to the UI thread; keep it invisible to worker threads.
+    [ThreadStatic]
     private static Scope? s_current;
 
     // Set while a UI dispatcher is installed: changing the current scope then also changes the

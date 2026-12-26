@@ -488,6 +488,30 @@ public sealed class AppWindowTests
     }
 
     [TestMethod]
+    public void WorkerThreadDoesNotSeeTheUIThreadScopeOrWindow()
+    {
+        Scope? workerScope = null;
+        bool workerHasWindow = true;
+        AppWindow? workerWindow = null;
+
+        using var ui = UITest.Mount(() =>
+        {
+            Assert.IsNotNull(Scope.CurrentScope);
+            Assert.IsTrue(AppWindow.TryGetCurrent(out _));
+            Task.Run(() =>
+            {
+                workerScope = Scope.CurrentScope;
+                workerHasWindow = AppWindow.TryGetCurrent(out workerWindow);
+            }).GetAwaiter().GetResult();
+            return Stack();
+        });
+
+        Assert.IsNull(workerScope);
+        Assert.IsFalse(workerHasWindow);
+        Assert.IsNull(workerWindow);
+    }
+
+    [TestMethod]
     public void TheRecommendedTimeoutKeepsTheLongerOfTheGivenAndSystemTimes()
     {
         var box = Stack();
