@@ -3,7 +3,7 @@ using Fuju.Apple.MacOS;
 
 namespace Fuju.Apple.Tests.Interop;
 
-/// <summary>The selectors the system menus send, the target's methods, and those the menu tests read with.</summary>
+/// <summary>The selectors the system menus send and the target's methods.</summary>
 public sealed partial class SignatureTests
 {
     [TestMethod]
@@ -32,20 +32,6 @@ public sealed partial class SignatureTests
         nint target = MacMenu.TargetClass;
         Check(f, "FujuMenuTarget", target, "fujuMenuItemChosen:", "v@:@");
         CheckProtocol(f, target, "NSMenuItemValidation"u8, "validateMenuItem:", required: true);
-
-        // Used only by the tests, to read the menus back and act on them.
-        Check(f, "NSMenu", menu, "itemAtIndex:", "@@:q");
-        Check(f, "NSMenu", menu, "title", "@@:");
-        Check(f, "NSMenu", menu, "update", "v@:");
-        Check(f, "NSMenu", menu, "performActionForItemAtIndex:", "v@:q");
-        Check(f, "NSMenuItem", item, "title", "@@:");
-        Check(f, "NSMenuItem", item, "isSeparatorItem", "B@:");
-        Check(f, "NSMenuItem", item, "isSectionHeader", "B@:");
-        Check(f, "NSMenuItem", item, "submenu", "@@:");
-        Check(f, "NSMenuItem", item, "keyEquivalent", "@@:");
-        Check(f, "NSMenuItem", item, "keyEquivalentModifierMask", "Q@:");
-        Check(f, "NSMenuItem", item, "state", "q@:");
-        Check(f, "NSMenuItem", item, "isEnabled", "B@:");
 
         Report(f);
     }

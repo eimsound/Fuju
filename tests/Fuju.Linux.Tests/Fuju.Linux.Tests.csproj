@@ -4,8 +4,6 @@
     <!-- Tests must be able to run inside a Native AOT executable, the form that actually ships. -->
     <PublishAot>true</PublishAot>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
-    <!-- The samples' [Main] would generate a second entry point. -->
-    <FujuGenerateEntryPoint>false</FujuGenerateEntryPoint>
     <!-- A declared name, so that the tests see it reach the tray's title. -->
     <FujuAppName>Fuju Linux Tests</FujuAppName>
   </PropertyGroup>
@@ -15,8 +13,6 @@
     <ProjectReference Include="../../src/Fuju.Fluent/Fuju.Fluent.csproj" />
     <!-- Allocations, which the allocation tests measure with. -->
     <ProjectReference Include="../../src/Fuju.Testing/Fuju.Testing.csproj" />
-    <!-- The end-to-end tests run the counter shared with the other platforms' suites. -->
-    <Compile Include="../Shared/Counter/Counter.cs" Link="EndToEnd/Counter.cs" />
     <Compile Include="../Shared/TestFonts/*.cs" Link="TestFonts/%(Filename)%(Extension)" />
     <Compile Include="../Shared/Rendering/*.cs" Link="Rendering/%(Filename)%(Extension)" />
   </ItemGroup>
