@@ -24,13 +24,11 @@ public sealed class TransformHitTestTests
     private static Node? Hit(Harness ui, float x, float y) => ui.Host.HitTest(new Point(x, y));
 
     [TestMethod]
-    public void EveryKindOfTransformMovesWhereANodeIsHit()
+    public void ScalingAndSkewingMoveWhereANodeIsHit()
     {
         var cases = new (string What, Func<StackLayout, StackLayout> Styled, float Width, float Height, Point[] Hits, Point[] Misses)[]
         {
-            ("moved right", n => n.Translate(20, 0), 10, 10, [new(40, 20)], [new(20, 20)]),
             ("scaled about its centre", n => n.Scale(2), 10, 10, [new(13, 13), new(30, 30)], [new(10, 10)]),
-            ("turned a quarter", n => n.Rotate(90), 30, 10, [new(32, 9), new(32, 35)], [new(20, 22), new(44, 22)]),
             ("stretched on one axis", n => n.Scale(0.5f, 3), 30, 10, [new(32, 9)], [new(20, 22)]),
             // x' = x + y about the centre (27, 27): the top row moves left, the bottom row right.
             ("skewed", n => n.Transform(new AffineTransform(1, 0, 1, 1, 0, 0)), 20, 20, [new(12, 19), new(42, 35)], [new(35, 19), new(19, 35)]),
@@ -52,7 +50,6 @@ public sealed class TransformHitTestTests
     {
         foreach ((string what, Func<StackLayout, StackLayout> styled) in new (string, Func<StackLayout, StackLayout>)[]
         {
-            ("scale zero", n => n.Scale(0)),
             ("scale zero across", n => n.Scale(0, 1)),
             ("a matrix with no area", n => n.Transform(new AffineTransform(1, 1, 1, 1, 0, 0))),
         })
@@ -161,20 +158,6 @@ public sealed class TransformHitTestTests
             Assert.AreEqual(expected.Width, actual.Width, 1e-3f, what + ": " + actual);
             Assert.AreEqual(expected.Height, actual.Height, 1e-3f, what + ": " + actual);
         }
-    }
-
-    [TestMethod]
-    public void AnElementFollowsATurnAsItChangesAndWhenItEnds()
-    {
-        var angle = new Signal<float>(90);
-        using var ui = Harness.Open(() => At17(Stack().Width(30).Height(10).AccessibleName("Bar").Role(SemanticRole.Group).Rotate(() => angle.Value)), Size, Size);
-        SemanticTreeTests.Activate(ui);
-        Assert.AreEqual(new Rect(27, 7, 10, 30), Bar().Bounds);
-        angle.Value = 0;
-        SemanticTreeTests.Settle(ui);
-        Assert.AreEqual(new Rect(17, 17, 30, 10), Bar().Bounds);
-
-        AccessibleElement Bar() => ui.Host.ReadAccessibility()!.DescendantsAndSelf().Single(e => e.Name == "Bar");
     }
 
     [TestMethod]

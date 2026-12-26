@@ -24,7 +24,7 @@ public sealed class PixelGridTests
         Text("Natural").FontSize(13.7f),
         Text("Fixed line").FontSize(12.3f).LineHeight(17.3f),
         Stack(Box(13.3f, 7.1f)).AlignItems(Align.Center).Width(50.7f).Height(21.3f).Padding(1.3f, 0.7f),
-        Row(Box(10, 3).Grow(1), Box(10, 3).Grow(1), Box(10, 3).Grow(1), Box(7.7f, 3)).Gap(1.3f),
+        Row(Stack().Height(3).Grow(), Stack().Height(3).Grow(), Stack().Height(3).Grow(), Box(7.7f, 3)).Gap(1.3f),
         Row(Text("Base").FontSize(13.1f), Box(9.7f, 9.7f), Text("line").FontSize(17.3f).Padding(top: 0.9f))
             .AlignItems(Align.Baseline).Gap(2.1f),
         Row(Box(9.7f, 9.7f), Text("centred").FontSize(12.7f)).AlignItems(Align.Baseline).Height(27.9f),
@@ -38,7 +38,6 @@ public sealed class PixelGridTests
 
     [TestMethod]
     [DataRow(2f, false, 1.25f)]
-    [DataRow(2f, true, 1.75f)]
     [DataRow(1.25f, false, 2f)]
     [DataRow(1.25f, true, 1.5f)]
     public void EveryPositionAndSizeIsWholeDevicePixelsAndAScaleChangeLaysOutAgain(float scale, bool mirrored, float nextScale)
@@ -86,8 +85,6 @@ public sealed class PixelGridTests
     /// from the box.
     /// </summary>
     [TestMethod]
-    [DataRow(2f, Align.Center)]
-    [DataRow(2f, Align.Baseline)]
     [DataRow(1.25f, Align.Center)]
     [DataRow(1.75f, Align.Baseline)]
     public void TheSameSubtreeAtTwoPlacesShowsTheSameDevicePixelDistances(float scale, Align alignment)

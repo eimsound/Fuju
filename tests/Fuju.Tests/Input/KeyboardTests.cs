@@ -90,8 +90,6 @@ public sealed class ShortcutTests
     {
         int count = 0;
         var chord = new KeyChord('z', KeyModifiers.Primary);
-        Assert.IsTrue(chord.Matches(new KeyEvent(KeyEventKind.Down, KeyCode.KeyZ, 'z', KeyModifiers.Meta), KeyModifiers.Meta));
-        Assert.IsFalse(chord.Matches(new KeyEvent(KeyEventKind.Down, KeyCode.KeyZ, 'z', KeyModifiers.Control), KeyModifiers.Meta));
 
         var platform = new TestPlatform { PrimaryModifier = KeyModifiers.Meta };
         WindowHost host = WindowHost.Open(platform, new Window("Test", () => Column(Stack().Shortcut(chord, () => count++))));

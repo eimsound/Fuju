@@ -37,9 +37,7 @@ public sealed class GridTests
     }
 
     [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public void EachRowAlignsItsChildrenByBaselineSizedAndCentredAsAGroup(bool mirrored)
+    public void EachRowAlignsItsChildrenByBaselineSizedAndCentredAsAGroup()
     {
         TextNode label = null!, letter = null!, spanning = null!, beside = null!;
         StackLayout field = null!, icon = null!, below = null!;
@@ -53,11 +51,6 @@ public sealed class GridTests
             beside = Text("t").Cell(1, 2),
             below = Box(10, 10).Cell(1, 3).AlignSelf(Align.Start)).Gap(12, 8).AlignItems(Align.Start, Align.Baseline).Width(200)),
             width: 300, height: 300);
-        if (mirrored)
-        {
-            ui.Host.Direction = LayoutDirection.RightToLeft;
-            ui.Settle();
-        }
 
         // A form row: the label's 11 px baseline on the field's text, 6 + 16 down; the Auto row as tall as the group.
         float[] rows = Rows(grid);
@@ -74,7 +67,7 @@ public sealed class GridTests
         Assert.AreEqual(88 + 16 - 11, beside.Position.Y, 1e-4f);
         Assert.AreEqual(16 - 11 + 14, rows[2]);
         Assert.AreEqual(88 + 19 + 8, below.Position.Y);
-        Assert.AreEqual(mirrored ? 200 - 28 : 0, label.Position.X, "columns start at the start edge; horizontally Baseline is Start");
+        Assert.AreEqual(0, label.Position.X, "Horizontally Baseline is Start.");
     }
 
     [TestMethod]

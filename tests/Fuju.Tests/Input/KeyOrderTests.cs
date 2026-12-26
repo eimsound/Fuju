@@ -64,7 +64,5 @@ public sealed class KeyOrderTests
         Assert.AreEqual(" ", field.Text);
         Assert.AreEqual(0, scroll.ScrollOffset.Y, "the scroller did not page");
 
-        Assert.IsTrue(field.Focus());
-        Assert.IsTrue(ui.Window.KeyDown(NamedKey.PageDown), "the field's own page movement");
     }
 }

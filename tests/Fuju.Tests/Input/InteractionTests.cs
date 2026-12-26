@@ -17,15 +17,16 @@ public sealed class InteractionTests
     public void HiddenNodesAndContentOutsideClipsAreNotHit()
     {
         StackLayout overflow = Box(100, 20);
-        StackLayout hidden = Box(100, 100).Visible(false);
-        RowLayout clip = null!;
-        using var ui = Harness.Open(() => Stack(clip = Row(overflow).Clip().Width(50).Height(20), hidden));
+        StackLayout hidden = Box(100, 100);
+        using var ui = Harness.Open(() => Stack(Row(overflow).Clip().Width(50).Height(20), hidden));
+        Assert.AreSame(hidden, ui.Host.HitTest(new Point(80, 80)));
+        hidden.IsVisible = false;
+        ui.Settle();
 
         Assert.AreSame(overflow, ui.Host.HitTest(new Point(10, 10)));
         Assert.AreSame(ui.Root, ui.Host.HitTest(new Point(80, 10)), "The overflowing part is clipped away.");
         Assert.AreSame(ui.Root, ui.Host.HitTest(new Point(80, 80)), "The hidden node is not hit.");
         Assert.AreEqual(100, overflow.Size.Width);
-        _ = clip;
     }
 
     [TestMethod]

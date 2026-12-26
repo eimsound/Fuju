@@ -96,9 +96,8 @@ public sealed class PinchTests
         var phases = new List<PinchPhase>();
         var scales = new List<float>();
         int outer = 0;
-        Node pad = null!;
         using var ui = UITest.Mount(
-            () => Column(pad = Stack().Width(300).Height(200)
+            () => Column(Stack().Width(300).Height(200)
                     .OnPinch(e =>
                     {
                         phases.Add(e.Phase);
@@ -121,7 +120,6 @@ public sealed class PinchTests
         CollectionAssert.AreEqual(new[] { PinchPhase.Started, PinchPhase.Changed, PinchPhase.Cancelled }, phases);
         CollectionAssert.AreEqual(new[] { 1f, 1.5f, 1.5f }, scales);
         Assert.AreEqual(0, outer, "only the nearest node takes the pinch");
-        Assert.IsNotNull(pad);
     }
 
     [TestMethod]

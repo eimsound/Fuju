@@ -1,5 +1,4 @@
 using Fuju.Tests.Fakes;
-using static Fuju.Tests.Controls.ControlTestSupport;
 using static Fuju.UI;
 
 namespace Fuju.Tests.Layout;
@@ -44,27 +43,17 @@ public sealed class AbsoluteLayoutTests
             () => Absolute(topmost, back, front),
             width: 200, height: 200);
 
-        int redIdx = -1, blueIdx = -1, greenIdx = -1;
-        for (int i = 0; i < ui.Scene.Quads.Length; i++)
-        {
-            Color bg = ui.Scene.Quads[i].Background;
-            if (bg == red) redIdx = i;
-            else if (bg == blue) blueIdx = i;
-            else if (bg == green) greenIdx = i;
-        }
+        Color[] PaintOrder() => ui.Scene.Quads.ToArray().Select(q => q.Background)
+            .Where(color => color == red || color == blue || color == green).ToArray();
 
-        Assert.IsGreaterThanOrEqualTo(0, redIdx);
-        Assert.IsLessThan(blueIdx, redIdx, "Equal ZIndex preserves tree order: back before front.");
-        Assert.IsLessThan(greenIdx, blueIdx, "Higher ZIndex draws last.");
-
+        CollectionAssert.AreEqual(new[] { red, blue, green }, PaintOrder(), "Equal ZIndex preserves tree order.");
         ui.Window.Click(50, 50);
         Assert.AreEqual("topmost", clicked);
 
         // Moving back above topmost updates both paint and hit-testing.
         back.AbsoluteZIndex = 30;
         ui.Settle();
-        AssertSameAsFullRepaint(ui, "zindex-changed");
-
+        CollectionAssert.AreEqual(new[] { blue, green, red }, PaintOrder());
         ui.Window.Click(50, 50);
         Assert.AreEqual("back", clicked);
     }

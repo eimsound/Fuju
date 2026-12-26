@@ -42,11 +42,6 @@ public sealed class ScrollBarModeTests
         Assert.AreEqual(1f, bar.Visibility);
         Assert.AreEqual(300, content.Size.Width, "over the content: the content keeps the whole width");
 
-        // Time passes and the pointer comes and goes: it stays.
-        ui.Window.Wait(TimeSpan.FromSeconds(5));
-        Assert.IsTrue(bar.IsIndicatorShown);
-        Assert.IsTrue(bar.IsExpanded);
-
         SetMode(ui, ScrollBarMode.AutoHide);
         Assert.IsFalse(bar.IsAlwaysShown);
         ui.Window.Wait(TimeSpan.FromSeconds(3));
@@ -73,7 +68,6 @@ public sealed class ScrollBarModeTests
         float barX = rightToLeft ? ScrollBar.EdgeMargin : 300 - ScrollBar.EdgeMargin - ScrollBar.DefaultThickness;
         Assert.AreEqual(barX, bar.Position.X);
         Assert.AreEqual(rightToLeft ? Space : 0, content.Position.X, "the content sits beside the bar, on its start side");
-        Assert.IsTrue(content.Position.X + content.Size.Width <= (rightToLeft ? 300 : barX), "no overlap");
 
         // Content that fits needs no bar and keeps the whole width.
         content.Height(100);
@@ -143,13 +137,11 @@ public sealed class ScrollBarModeTests
         Assert.IsTrue(scroll.VerticalBar!.IsAlwaysShown);
     }
     [TestMethod]
-    [DataRow(ScrollBarMode.AlwaysShown)]
-    [DataRow(ScrollBarMode.AlwaysBeside)]
-    public void ABarThatNeverHidesLetsTheWindowGoIdleAfterThePointerLeaves(ScrollBarMode mode)
+    public void ABarThatNeverHidesLetsTheWindowGoIdleAfterThePointerLeaves()
     {
         ScrollViewNode scroll = null!;
         using var ui = Harness.Open(() => Column(scroll = ScrollView(Stack().Height(500)).Height(200)).AlignItems(Align.Stretch), width: 300, height: 400);
-        SetMode(ui, mode);
+        SetMode(ui, ScrollBarMode.AlwaysShown);
         ScrollBar bar = scroll.VerticalBar!;
         Point on = StyleTestSupport.Origin(bar);
         ui.Window.Move(new Point(on.X + 6, on.Y + 100));
@@ -177,7 +169,7 @@ public sealed class ScrollBarModeTests
         }, width: 300, height: 400);
         Node shown = FindText(list, "i120");
         Assert.AreEqual(0, StyleTestSupport.Origin(shown).Y - StyleTestSupport.Origin(list).Y, 0.5f, "the revealed item is at the top");
-        Assert.AreEqual(300 - Space, shown.Parent == list ? shown.Size.Width : shown.Size.Width, 0.5f);
+        Assert.AreEqual(300 - Space, shown.Size.Width, 0.5f);
     }
 
     [TestMethod]

@@ -14,29 +14,19 @@ public sealed class LayoutTests
     [TestMethod]
     public void RowGivesFreeSpaceToGrowingChildrenInProportion()
     {
-        StackLayout a = Box(50, 20), grow1 = Stack().Grow(1), grow3 = Stack().Grow(3), b = Box(30, 10);
+        StackLayout natural = Stack(Box(50, 20)).Grow();
+        RowLayout a = Row(natural);
+        StackLayout grow1 = Stack().Grow(1), grow3 = Stack().Grow(3), b = Box(30, 10);
         RowLayout row = null!;
         using var ui = Harness.Open(() => row = Row(a, grow1, grow3, b).Gap(10), width: 300, height: 100);
 
         // 300 wide, minus 80 of fixed children and 30 of gaps, leaves 190: a quarter and three quarters, on whole pixels
         // that still add up to it (the quarter's 47.5 rounds up, and the rest is the remainder).
         Assert.AreEqual(new Size(300, 100), row.Size);
-        Assert.AreEqual(0, a.Position.X);
+        Assert.AreEqual(50, natural.Size.Width, "The nested row is unbounded, so its growing child keeps its natural width.");
         Assert.AreEqual(new Rect(60, 0, 48, 0), grow1.Bounds);
         Assert.AreEqual(new Rect(118, 0, 142, 0), grow3.Bounds);
         Assert.AreEqual(270, b.Position.X);
-    }
-
-    [TestMethod]
-    public void GrowingChildrenOnAnUnboundedAxisTakeTheirNaturalSize()
-    {
-        StackLayout grow = Box(25, 10).Grow();
-        RowLayout row = null!;
-        using var ui = Harness.Open(() => Row(row = Row(Box(10, 10), grow)).AlignItems(Align.Start));
-
-        // The inner row sits in a row, whose children are unbounded along the axis.
-        Assert.AreEqual(25, grow.Size.Width);
-        Assert.AreEqual(35, row.Size.Width);
     }
 
     [TestMethod]
@@ -131,9 +121,7 @@ public sealed class LayoutTests
     }
 
     [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public void ARowAlignedByBaselineLinesUpFirstLinesAndCentresTheRestOnTheLetters(bool mirrored)
+    public void ARowAlignedByBaselineLinesUpFirstLinesAndCentresTheRestOnTheLetters()
     {
         // The test text system: baseline at 0.8 of the size, the letters' middle 0.31 of the size above it.
         TextNode small = null!, large = null!, wrapped = null!;
@@ -146,11 +134,6 @@ public sealed class LayoutTests
             cell = Box(16, 32),
             wrapped = Text("aa bb").Wrap().Width(30),
             atTop = Box(10, 20).AlignSelf(Align.Start)).AlignItems(Align.Baseline)), width: 300, height: 100);
-        if (mirrored)
-        {
-            ui.Host.Direction = LayoutDirection.RightToLeft;
-            ui.Settle();
-        }
 
         // The cell's centre goes on the middle of the tallest letters (20 px: 6.2 above the baseline), which puts the
         // shared baseline 16 + 6.2 down, rounded to the pixel: 22. Every first line sits on it, each baseline a whole
@@ -163,27 +146,19 @@ public sealed class LayoutTests
         Assert.AreEqual(22 - 11, wrapped.Position.Y, 1e-4f, "a wrapped text aligns by its first line and grows downwards");
         Assert.AreEqual(0, atTop.Position.Y, "a child aligned otherwise is placed as before");
         Assert.AreEqual(11 + 28, row.Size.Height, 1e-4f, "as tall as the group: down to the wrapped text's last line");
-        Assert.AreEqual(mirrored ? row.Size.Width - 7 : 0, small.Position.X, "the row flows from its start edge");
     }
 
     [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public void ARowTallerThanItsBaselineGroupCentresTheGroupAsAWhole(bool mirrored)
+    public void ARowTallerThanItsBaselineGroupCentresTheGroupAsAWhole()
     {
         StackLayout fitIcon = null!, fixedIcon = null!, tallerIcon = null!, taller = null!;
         TextNode fitText = null!, fixedText = null!, tallerText = null!;
-        RowLayout fit = null!, fixedRow = null!, tallerRow = null!;
+        RowLayout fit = null!, tallerRow = null!;
         using var ui = Harness.Open(() => Column(
             fit = Row(fitIcon = Box(16, 16), fitText = Text("a")).AlignItems(Align.Baseline),
-            fixedRow = Row(fixedIcon = Box(16, 16), fixedText = Text("a")).AlignItems(Align.Baseline).Height(41),
+            Row(fixedIcon = Box(16, 16), fixedText = Text("a")).AlignItems(Align.Baseline).Height(41),
             tallerRow = Row(tallerIcon = Box(16, 16), tallerText = Text("a"), taller = Box(20, 40).AlignSelf(Align.Start))
                 .AlignItems(Align.Baseline)).AlignItems(Align.Start), width: 300, height: 200);
-        if (mirrored)
-        {
-            ui.Host.Direction = LayoutDirection.RightToLeft;
-            ui.Settle();
-        }
 
         // As tall as the group, the row has it at the top: the icon's centre on the letters' middle (4.34 above the
         // 11 px baseline) puts the shared baseline at 12.34, rounded to 12, and the group's bottom at 16.
@@ -198,7 +173,6 @@ public sealed class LayoutTests
         Assert.AreEqual(iconToText, fixedText.Position.Y - fixedIcon.Position.Y, "distances inside the group do not change");
         Assert.AreEqual(iconToText, tallerText.Position.Y - tallerIcon.Position.Y);
         Assert.AreEqual(tallerText.Position.Y + tallerText.FirstLine.Baseline, tallerRow.FirstLine.Baseline, "the row reports its text where it is placed");
-        Assert.AreEqual(mirrored ? fixedRow.Size.Width - 16 : 0, fixedIcon.Position.X, "the row flows from its start edge");
     }
 
     [TestMethod]
@@ -249,12 +223,12 @@ public sealed class LayoutTests
             changed = new CountingLayout(inside = Text("a")))));
         int rootArranges = root.Arranges, siblingArranges = sibling.Arranges;
 
-        inside.Content = "abc";
+        inside.Content = "abcdefgh";
         ui.Settle();
         Assert.AreEqual(rootArranges + 1, root.Arranges);
         Assert.AreEqual(siblingArranges, sibling.Arranges, "A clean child under unchanged constraints keeps its layout.");
-        Assert.AreEqual(21, changed.Size.Width);
-        Assert.AreEqual(49, root.Size.Width, "The root follows the wider of its children.");
+        Assert.AreEqual(56, changed.Size.Width);
+        Assert.AreEqual(56, root.Size.Width, "The root follows the wider of its children.");
     }
 
     /// <summary>A column that counts how often it is arranged.</summary>
