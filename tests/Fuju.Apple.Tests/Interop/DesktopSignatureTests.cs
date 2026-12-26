@@ -57,19 +57,12 @@ public sealed unsafe partial class SignatureTests
         Check(f, "NSOpenPanel", open, "setCanChooseFiles:", "v@:B");
         Check(f, "NSOpenPanel", open, "setCanChooseDirectories:", "v@:B");
         Check(f, "NSOpenPanel", open, "setAllowsMultipleSelection:", "v@:B");
-        Check(f, "NSOpenPanel", open, "canChooseFiles", "B@:");
-        Check(f, "NSOpenPanel", open, "canChooseDirectories", "B@:");
-        Check(f, "NSOpenPanel", open, "allowsMultipleSelection", "B@:");
         Check(f, "NSOpenPanel", open, "URLs", "@@:");
         Check(f, "NSSavePanel", save, "setCanCreateDirectories:", "v@:B");
         Check(f, "NSSavePanel", save, "setMessage:", "v@:@");
-        Check(f, "NSSavePanel", save, "message", "@@:");
         Check(f, "NSSavePanel", save, "setDirectoryURL:", "v@:@");
-        Check(f, "NSSavePanel", save, "directoryURL", "@@:");
         Check(f, "NSSavePanel", save, "setNameFieldStringValue:", "v@:@");
-        Check(f, "NSSavePanel", save, "nameFieldStringValue", "@@:");
         Check(f, "NSSavePanel", save, "setAllowedContentTypes:", "v@:@");
-        Check(f, "NSSavePanel", save, "allowedContentTypes", "@@:");
         Check(f, "NSSavePanel", save, "beginSheetModalForWindow:completionHandler:", "v@:@@?");
         Check(f, "NSSavePanel", save, "cancel:", "v@:@");
         Check(f, "NSSavePanel", save, "URL", "@@:");
@@ -77,7 +70,6 @@ public sealed unsafe partial class SignatureTests
         MacDesktop.ContentType("png"); // Loads UniformTypeIdentifiers.
         nint type = ObjC.Class("UTType"u8);
         Check(f, "UTType", type, "typeWithFilenameExtension:", "@@:@", classMethod: true);
-        Check(f, "UTType", type, "preferredFilenameExtension", "@@:");
         Check(f, "UTType", type, "typeWithMIMEType:", "@@:@", classMethod: true); // The clipboard's types.
         Check(f, "UTType", type, "typeWithIdentifier:", "@@:@", classMethod: true);
         Check(f, "UTType", type, "identifier", "@@:");

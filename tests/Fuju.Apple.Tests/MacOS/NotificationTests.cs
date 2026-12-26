@@ -92,8 +92,7 @@ public sealed unsafe partial class NotificationTests
 
                 willPresent(handler, MacNotifications.Sel.WillPresent, 0, 0, (nint)block);
                 Assert.AreEqual(6, completions.Calls);
-                Assert.AreEqual((nint)MacNotifications.PresentationOptions, completions.Last, "banner, list and sound in front");
-                Assert.AreEqual((nint)0b11010, completions.Last);
+                Assert.AreEqual((nint)0b11010, completions.Last, "banner, list and sound in front");
             }
             finally
             {

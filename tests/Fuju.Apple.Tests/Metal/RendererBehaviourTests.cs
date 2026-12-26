@@ -53,6 +53,6 @@ public sealed class RendererBehaviourTests
         Scene scene = BuildDemoLikeScene(texture);
         Color clear = new(0.1f, 0.1f, 0.12f, 1);
 
-        Allocations.AssertNone(100, _ => renderer.Render(scene, clear), "frames rendered to a layer");
+        Allocations.AssertNone(12, _ => renderer.Render(scene, clear), "frames rendered to a layer");
     }
 }

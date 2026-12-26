@@ -198,14 +198,15 @@ public sealed unsafe class LayoutTests
         Assert.AreEqual(MetalRenderer.UnderlineStride, Unsafe.SizeOf<Underline>(), "underlines");
         Assert.AreEqual(MetalRenderer.PolySpriteStride, Unsafe.SizeOf<PolySprite>(), "colour sprites");
         Assert.AreEqual(MetalRenderer.CompositeStride, Unsafe.SizeOf<LayerComposite>(), "composites");
-        Assert.AreEqual(MetalRenderer.ClipStride, Unsafe.SizeOf<ClipRect>(), "clips");
         Assert.AreEqual(MetalRenderer.PathStride, Unsafe.SizeOf<PathFill>(), "paths");
     }
 
     [TestMethod]
-    public void CompiledShadersOfTheNewPrimitivesUseTheCSharpLayouts()
+    public void CompiledShadersUseTheCSharpLayouts()
     {
         Dictionary<string, (int Size, Dictionary<string, int> Members)> structs = [];
+        CollectBufferStructs("quad_vertex\0"u8, "quad_fragment\0"u8, structs);
+        CollectBufferStructs("mono_sprite_vertex\0"u8, "mono_sprite_fragment\0"u8, structs);
         CollectBufferStructs("shadow_vertex\0"u8, "shadow_fragment\0"u8, structs);
         CollectBufferStructs("underline_vertex\0"u8, "underline_fragment\0"u8, structs);
         CollectBufferStructs("poly_sprite_vertex\0"u8, "poly_sprite_fragment\0"u8, structs);
@@ -213,6 +214,8 @@ public sealed unsafe class LayoutTests
         CollectBufferStructs("composite_vertex\0"u8, "composite_fragment\0"u8, structs);
         CollectBufferStructs("fullscreen_vertex\0"u8, "blur_fragment\0"u8, structs);
 
+        AssertStruct(structs, "quads", sizeof(Quad), QuadOffsets());
+        AssertStruct(structs, "sprites", sizeof(MonoSprite), MonoSpriteOffsets());
         AssertStruct(structs, "shadows", sizeof(ShadowPrimitive), ShadowOffsets());
         AssertStruct(structs, "underlines", sizeof(Underline), UnderlineOffsets());
         AssertStruct(structs, "poly_sprites", sizeof(PolySprite), PolySpriteOffsets());
@@ -222,19 +225,6 @@ public sealed unsafe class LayoutTests
         AssertStruct(structs, "uniforms", sizeof(MetalRenderer.Uniforms), UniformOffsets());
         AssertStruct(structs, "layer", sizeof(MetalRenderer.CompositeUniforms), CompositeUniformOffsets());
         AssertStruct(structs, "blur", sizeof(MetalRenderer.BlurUniforms), BlurUniformOffsets());
-    }
-
-    [TestMethod]
-    public void CompiledShadersUseTheCSharpLayouts()
-    {
-        Dictionary<string, (int Size, Dictionary<string, int> Members)> structs = [];
-        CollectBufferStructs("quad_vertex\0"u8, "quad_fragment\0"u8, structs);
-        CollectBufferStructs("mono_sprite_vertex\0"u8, "mono_sprite_fragment\0"u8, structs);
-
-        AssertStruct(structs, "quads", sizeof(Quad), QuadOffsets());
-        AssertStruct(structs, "sprites", sizeof(MonoSprite), MonoSpriteOffsets());
-        AssertStruct(structs, "clips", sizeof(ClipRect), ClipOffsets());
-        AssertStruct(structs, "uniforms", sizeof(MetalRenderer.Uniforms), UniformOffsets());
     }
 
     private static void AssertStruct(Dictionary<string, (int Size, Dictionary<string, int> Members)> structs, string binding, int size, Dictionary<string, int> expected)

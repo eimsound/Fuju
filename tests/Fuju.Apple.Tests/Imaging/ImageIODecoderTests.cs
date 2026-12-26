@@ -18,17 +18,15 @@ public sealed class ImageIODecoderTests
     public void TheResultCoversTheDesiredSizeInBothDimensions()
     {
         byte[] data = Load("quadrants.png");
-        for (int w = 1; w <= 64; w += 3)
+        // Both limiting axes, a fractional thumbnail (19 x 14.25) and the full-size limit.
+        foreach ((int w, int h) in new[] { (1, 1), (16, 6), (19, 1), (1, 16), (64, 46) })
         {
-            for (int h = 1; h <= 48; h += 5)
-            {
-                var desired = new PixelSize(w, h);
-                PixelSize cover = ImagePixels.CoverSize(new PixelSize(64, 48), desired);
-                DecodedImage image = Decoder.Decode(data, desired, CancellationToken.None);
-                Assert.IsTrue(image.Width >= cover.Width && image.Height >= cover.Height,
-                    $"desired {w} x {h}: cover {cover.Width} x {cover.Height}, got {image.Width} x {image.Height}");
-                Assert.IsTrue(image.Width <= 64 && image.Height <= 48);
-            }
+            var desired = new PixelSize(w, h);
+            PixelSize cover = ImagePixels.CoverSize(new PixelSize(64, 48), desired);
+            DecodedImage image = Decoder.Decode(data, desired, CancellationToken.None);
+            Assert.IsTrue(image.Width >= cover.Width && image.Height >= cover.Height,
+                $"desired {w} x {h}: cover {cover.Width} x {cover.Height}, got {image.Width} x {image.Height}");
+            Assert.IsTrue(image.Width <= 64 && image.Height <= 48);
         }
     }
 

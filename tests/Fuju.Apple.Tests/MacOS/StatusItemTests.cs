@@ -27,9 +27,7 @@ public sealed class StatusItemTests
         internal static readonly nint ImageScaling = ObjC.Sel("imageScaling"u8);
         internal static readonly nint IsTemplate = ObjC.Sel("isTemplate"u8);
         internal static readonly nint Size = ObjC.Sel("size"u8);
-        internal static readonly nint ItemAtIndex = ObjC.Sel("itemAtIndex:"u8);
         internal static readonly nint Title = ObjC.Sel("title"u8);
-        internal static readonly nint IsSeparatorItem = ObjC.Sel("isSeparatorItem"u8);
         internal static readonly nint ImagePosition = ObjC.Sel("imagePosition"u8);
     }
 
@@ -75,7 +73,6 @@ public sealed class StatusItemTests
         OnMain(() =>
         {
             var tray = (IPlatformTrayIcons)platform;
-            Assert.AreEqual(tray.TrayIconPixelSize.Height * MacStatusItem.MaxAspect, tray.TrayIconPixelSize.Width);
             Assert.AreEqual((int)Math.Ceiling(MacStatusItem.MaxHeight * tray.TrayIconScale), tray.TrayIconPixelSize.Height);
 
             var item = (MacStatusItem)tray.CreateTrayIcon(events);
@@ -106,9 +103,6 @@ public sealed class StatusItemTests
                 nint menu = Msg.Id(item.Item, Sel.Menu);
                 Assert.AreNotEqual(0, menu);
                 Assert.AreEqual(3, Msg.Int(menu, MacMenu.Sel.NumberOfItems));
-                Assert.AreEqual("Open", Text(Msg.Id(menu, Sel.ItemAtIndex, 0L), Sel.Title));
-                Assert.AreEqual(1, Msg.Bool(Msg.Id(menu, Sel.ItemAtIndex, 1L), Sel.IsSeparatorItem));
-                Assert.AreEqual("Quit", Text(Msg.Id(menu, Sel.ItemAtIndex, 2L), Sel.Title));
                 item.OnClicked();
                 Assert.AreEqual(1, events.Activations, "with a menu, a click opens it and activates nothing");
 

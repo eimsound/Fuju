@@ -28,7 +28,6 @@ public sealed partial class SignatureTests
         Check(f, "NSApplication", ObjC.Class("NSApplication"u8), "mainMenu", "@@:");
         Check(f, "NSEvent", ObjC.Class("NSEvent"u8), "addLocalMonitorForEventsMatchingMask:handler:", "@@:Q@?", classMethod: true);
         Check(f, "NSEvent", ObjC.Class("NSEvent"u8), "removeMonitor:", "v@:@", classMethod: true);
-        Check(f, "NSWindow", ObjC.Class("NSWindow"u8), "convertRectFromScreen:", Rect + "@:" + Rect);
 
         nint target = MacMenu.TargetClass;
         Check(f, "FujuMenuTarget", target, "fujuMenuItemChosen:", "v@:@");
