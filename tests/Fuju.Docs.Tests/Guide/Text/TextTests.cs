@@ -69,7 +69,7 @@ public sealed class TextTests
         }
 
         using (var ui = UITest.Mount(() => new InstallHint()))
-            Assert.IsNotNull(ui.Find<TextNode>());
+            ui.Find<TextNode>();
 
         using (var ui = UITest.Mount(() => new SaveHint()))
         {

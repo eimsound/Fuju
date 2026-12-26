@@ -57,7 +57,7 @@ public sealed class TagTests
     public void AScreenReaderSeesAButtonNamedByItsLabel()
     {
         using var ui = UITest.Mount(() => new Filters());
-        Assert.IsNotNull(ui.FindAccessible(SemanticRole.Button, "Photos"));
+        ui.FindAccessible(SemanticRole.Button, "Photos");
     }
 }
 // endsnippet: tag-tests

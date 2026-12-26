@@ -44,7 +44,7 @@ public sealed class AccessibilityTests
         }
 
         using (var ui = UITest.Mount(Describing.Header))
-            Assert.HasCount(2, ui.FindAll<ImageNode>());
+            Assert.AreEqual("Contoso", ui.FindAccessible(SemanticRole.Image).Name);
 
         var dial = new Dial();
         using (var ui = UITest.Mount(() => Column(dial)))

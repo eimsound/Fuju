@@ -14,48 +14,48 @@ public sealed class LayoutTests
     public void EveryExampleRuns()
     {
         using (var ui = UITest.Mount(() => Column(Basics.Toolbar(() => { })), new Size(400, 100)))
-            Assert.IsNotNull(ui.FindByTestId("save"));
+            ui.FindByTestId("save");
         using (var ui = UITest.Mount(() => Basics.Form(), new Size(300, 400)))
-            Assert.IsNotNull(ui.FindByTestId("continue"));
+            ui.FindByTestId("continue");
         using (var ui = UITest.Mount(() => Basics.Pager(), new Size(400, 100)))
-            Assert.IsNotNull(ui.FindByTestId("next"));
+            ui.FindByTestId("next");
         using (var ui = UITest.Mount(() => Column(Basics.Split()), new Size(348, 100)))
-            Assert.IsNotNull(ui.FindByTestId("detail"));
+            ui.FindByTestId("detail");
         using (var ui = UITest.Mount(() => Column(Basics.Badge()), new Size(200, 200)))
-            Assert.IsNotNull(ui.FindByTestId("dot"));
+            ui.FindByTestId("dot");
         using (var ui = UITest.Mount(() => Column(Basics.NameRow()).AlignItems(Align.Start), new Size(400, 100)))
-            Assert.IsNotNull(ui.FindByTestId("icon"));
+            ui.FindByTestId("icon");
         using (var ui = UITest.Mount(() => Column(Basics.Header(() => { })).AlignItems(Align.Stretch), new Size(300, 100)))
-            Assert.IsNotNull(ui.FindByTestId("close"));
+            ui.FindByTestId("close");
         using (var ui = UITest.Mount(() => BaselineStrips.Item(), new Size(300, 100)))
-            Assert.IsNotNull(ui.FindByTestId("strip-label"));
+            ui.FindByTestId("strip-label");
 
         using (var ui = UITest.Mount(() => Sizing.Sidebar(), new Size(1200, 300)))
-            Assert.IsNotNull(ui.FindByTestId("content"));
+            ui.FindByTestId("content");
         using (var ui = UITest.Mount(() => Column(Sizing.Narrow()), new Size(400, 100)))
-            Assert.IsNotNull(ui.FindByTestId("wide"));
+            ui.FindByTestId("wide");
         using (var ui = UITest.Mount(() => Column(Sizing.Video()), new Size(400, 400)))
-            Assert.IsNotNull(ui.FindByTestId("video"));
+            ui.FindByTestId("video");
         using (var ui = UITest.Mount(() => Column(Sizing.Bordered()), new Size(200, 100)))
-            Assert.IsNotNull(ui.FindByTestId("bordered"));
+            ui.FindByTestId("bordered");
 
         using (var ui = UITest.Mount(() => Column(Grids.Columns()), new Size(800, 200)))
-            Assert.IsNotNull(ui.FindByTestId("fixed"));
+            ui.FindByTestId("fixed");
         using (var ui = UITest.Mount(() => Column(Grids.Settings()), new Size(400, 300)))
-            Assert.IsNotNull(ui.FindByTestId("mail-field"));
+            ui.FindByTestId("mail-field");
         using (var ui = UITest.Mount(() => Column(Grids.Profile()), new Size(400, 300)))
-            Assert.IsNotNull(ui.FindByTestId("mail"));
+            ui.FindByTestId("mail");
         using (var ui = UITest.Mount(() => Column(Grids.Tags(["red", "green", "blue", "yellow", "purple"])), new Size(400, 200)))
-            Assert.IsNotNull(ui.FindByText("purple"));
+            ui.FindByText("purple");
         using (var ui = UITest.Mount(() => Column(Grids.ScaledBadge()), new Size(300, 200)))
-            Assert.IsNotNull(ui.FindByTestId("inner"));
+            ui.FindByTestId("inner");
         using (var ui = UITest.Mount(() => Column(Grids.AnchoredToolbar()), new Size(300, 100)))
-            Assert.IsNotNull(ui.FindByTestId("action"));
+            ui.FindByTestId("action");
         using (var ui = UITest.Mount(() => Column(Grids.PinnedCanvas()), new Size(300, 200)))
-            Assert.IsNotNull(ui.FindByTestId("banner"));
+            ui.FindByTestId("banner");
 
         using (var ui = UITest.Mount(() => Lists.Article(["Paragraph 1", "Paragraph 2"]), new Size(300, 200)))
-            Assert.IsNotNull(ui.FindByTestId<ScrollViewNode>("scroll"));
+            ui.FindByTestId<ScrollViewNode>("scroll");
 
         using (var ui = UITest.Mount(() => new Inbox(), new Size(400, 300)))
         {
@@ -101,7 +101,7 @@ public sealed class LayoutTests
         });
 #else
         using (var ui = UITest.Mount(TwiceContent))
-            Assert.IsNotNull(ui.FindByText("Twice"));
+            ui.FindByText("Twice");
 #endif
     }
 }

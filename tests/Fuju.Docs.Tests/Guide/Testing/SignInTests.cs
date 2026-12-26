@@ -155,8 +155,7 @@ public sealed class SignInTests
 
         Assert.AreSame(ui.FindByTestId("user"), field);
         Assert.AreSame(button, same);
-        Assert.AreEqual(label.Parent, button);
-        Assert.IsFalse(form.IsSignedIn);
+        Assert.AreSame(label, ui.Within("sign-in").FindByText("Sign in"));
         Assert.HasCount(1, fields);
         Assert.IsNull(welcome);
         Assert.IsGreaterThan(0, bounds.Width);

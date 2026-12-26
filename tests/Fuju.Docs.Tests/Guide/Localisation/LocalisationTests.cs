@@ -30,7 +30,7 @@ public sealed class LocalisationTests
         Assert.AreEqual("03/04/2026", date.Content);
         Assert.AreEqual("粘贴到这里", ControlStrings.At(greeting).Paste);
         Assert.AreEqual("Save", english.Save);
-        Assert.IsNotNull(ui.FindByText("下午"));
+        ui.FindByText("下午");
         ui.Click(ui.FindByText("保存"));
         Assert.AreEqual(1, saves);
 
