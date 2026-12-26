@@ -306,12 +306,14 @@ public sealed class X11InputMethodTests
         (LinuxPlatform platform, X11Window window, RecordingEvents events) = Open(x, bus.Address);
         using (platform)
         {
-            x.XDoTool("key a");
-            Pump(platform, () => events.Text.ToString() == "a", "a declined key is typed after the time-out");
-            x.XDoTool("key b c");
-            Pump(platform, () => events.Text.ToString() == "abc", "got " + events.Text, 10_000);
-            Assert.IsFalse(Display(platform).InputMethod!.IsReady);
-            Assert.HasCount(X11InputMethod.TimeoutsBeforeGivingUp, Array.FindAll(ibus.Log, e => e.StartsWith("ProcessKeyEvent:", StringComparison.Ordinal)));
+            // Releases also reach IBus, but only presses wait for a reply.
+            x.XDoTool("key a b");
+            Pump(platform, () => events.Text.ToString() == "ab", "timed-out presses fall back to direct typing");
+            Assert.IsTrue(Display(platform).InputMethod!.IsReady, "two time-outs leave the input method connected");
+
+            x.XDoTool("key c");
+            Pump(platform, () => events.Text.ToString() == "abc", "the third press is typed too");
+            Assert.IsFalse(Display(platform).InputMethod!.IsReady, "the third consecutive time-out drops the input method");
             window.Close();
         }
     }
