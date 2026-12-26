@@ -7,8 +7,7 @@
 # native/out/aarch64-apple-ios it also packs Fuju.Native.ios-arm64 and links the Native AOT app for a device, unsigned.
 #
 #   sh tools/delivery/e2e-ios.sh [--keep]
-#   FUJU_E2E_IOS_APP=debug|simulator|device sh tools/delivery/e2e-ios.sh   one of the three apps (CI builds them in
-#                                                                         jobs of their own); device needs the device's library
+#   FUJU_E2E_IOS_APP=debug|simulator|device sh tools/delivery/e2e-ios.sh   one app only (device needs its native library)
 #   FUJU_E2E_IOS_LAUNCH=1 sh tools/delivery/e2e-ios.sh                      launch the Native AOT app in a simulator
 #                                                                         (the iOS Simulator workflow)
 #
