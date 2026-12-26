@@ -95,19 +95,9 @@ public sealed class PermissionTests
     {
         public PermissionStatus Status { get; set; } = status;
 
-        public PermissionStatus Answer { get; set; } = PermissionStatus.Granted;
-
-        public int Requests { get; private set; }
-
         public Uri? Settings { get; set; }
 
         public override PermissionStatus Query() => Status;
-
-        public override Task<PermissionStatus> RequestAsync()
-        {
-            Requests++;
-            return Task.FromResult(Status = Answer);
-        }
 
         public override Uri? SettingsUri => Settings;
 

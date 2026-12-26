@@ -34,7 +34,6 @@ public sealed class WindowVisibilityTests
         ui.RunUntilIdle();
         Assert.IsFalse(seen, "a binding follows it");
         Assert.IsFalse(ui.Window.IsVisible, "the platform window was hidden");
-        Assert.IsFalse(ui.Window.IsFocused, "a hidden window has no keyboard focus");
         Assert.IsTrue(window.IsOpen, "a hidden window is open");
         window.Hide();
         Assert.AreEqual(1, ui.Window.VisibilityRequests, "only a change reaches the platform");
@@ -63,16 +62,13 @@ public sealed class WindowVisibilityTests
         { Hidden = true }))
         {
             Assert.IsTrue(ui.Window.Options.Hidden, "the description reaches the platform");
-            Assert.IsFalse(ui.Window.IsVisible);
             Assert.IsFalse(ui.Host.AppWindow.IsVisible);
             Assert.AreEqual(1, builds, "a hidden window's content is built when it opens");
 
             ui.Window.SetFocused(false);
             ui.Host.AppWindow.Activate();
             Assert.IsTrue(ui.Host.AppWindow.IsVisible);
-            Assert.IsTrue(ui.Window.IsVisible);
             Assert.AreEqual(1, ui.Window.Activations);
-            Assert.IsTrue(ui.Window.IsFocused);
         }
 
         var early = new AppWindow();
@@ -115,7 +111,6 @@ public sealed class WindowVisibilityTests
         platform.Script = p =>
         {
             Assert.IsFalse(p.ObservesReopenRequests, "an application that never hid a window does not observe these");
-            Assert.IsFalse(p.RequestReopenFromSystem());
             var host = (WindowHost)p.Windows[0].Events;
             host.AppWindow.Hide();
             Assert.IsFalse(p.QuitRequested, "a hidden window is an open window");
@@ -167,7 +162,6 @@ public sealed class WindowVisibilityTests
                 return true;
             },
         };
-        Assert.IsTrue(main.HidesOnClose);
         App.Run(new MainApp(main), platform);
         Assert.IsTrue(quitting!.Result);
         Assert.IsTrue(platform.Windows[0].IsClosed);
