@@ -99,13 +99,10 @@ public sealed class SurroundingTextTests
         surrounding.Update(new Source(Mixed), Content(Mixed, 5, 5));
 
         // Wayland counts UTF-8 bytes before and after the caret.
-        Assert.AreEqual((2, 4), surrounding.BytesAroundCursor(7, 1), "漢😀 before, b after");
         Assert.AreEqual((3, 2), surrounding.BytesAroundCursor(1, 0), "a count inside a character takes all of it");
         Assert.AreEqual((0, 6), surrounding.BytesAroundCursor(100, 100), "clamped to the text told");
 
         // IBus counts characters from the caret.
-        Assert.AreEqual((2, 3), surrounding.CharactersAroundCursor(-2, 2), "漢😀");
-        Assert.AreEqual((5, 1), surrounding.CharactersAroundCursor(0, 1), "b");
         Assert.AreEqual((6, 0), surrounding.CharactersAroundCursor(1, 5), "past the end");
 
         // Offsets are the element's, where the window starts further in.

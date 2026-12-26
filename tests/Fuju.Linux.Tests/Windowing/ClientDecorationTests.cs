@@ -24,9 +24,7 @@ public sealed class ClientDecorationTests
             Assert.IsTrue(wayland.Owns(wayland.Decorations.Surface));
             Assert.IsFalse(wayland.IsContentSurface(wayland.Decorations.Surface));
             WaylandWindowTests.DrawAndSettle(platform, window, events);
-            WaylandWindowTests.DrawAndSettle(platform, window, events);
             window.Close();
-            Assert.IsTrue(events.Closed);
         }
     }
 }

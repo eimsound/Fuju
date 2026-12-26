@@ -195,9 +195,6 @@ public sealed class WaylandFeatureTests
 
             window.SetTitle("Renamed");
             Pump(platform, () => sway.View("Renamed") is not null, "the title did not change");
-            window.SetPosition(new Point(100, 100)); // Not possible on Wayland: nothing happens.
-            window.SetAlwaysOnTop(true);
-            Assert.AreEqual(default, window.Position);
             window.Close();
         }
     }

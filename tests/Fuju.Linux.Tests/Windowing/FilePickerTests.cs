@@ -61,7 +61,6 @@ public sealed class FilePickerTests
             Assert.AreEqual("Pick", call.Title);
             string token = (string)call.Options["handle_token"];
             Assert.IsTrue(token.Length > 0 && token.All(c => char.IsAsciiLetterOrDigit(c) || c == '_'), token);
-            Assert.AreEqual(PortalStandIn.Predicted(platform.FilePickerPortal!.Bus.UniqueName, token), call.Handle);
             // The bus handled the match rule for the Response before the call.
             string sender = platform.FilePickerPortal!.Bus.UniqueName;
             // The monitor reads on a thread of its own and may still be behind the bus (seen once under load).

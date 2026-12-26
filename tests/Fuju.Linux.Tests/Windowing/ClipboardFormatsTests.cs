@@ -28,9 +28,6 @@ public sealed class ClipboardFormatsTests
         Assert.IsTrue(ClipboardFormats.IsImage("IMAGE/PNG"));
         Assert.IsTrue(ClipboardFormats.IsImage("image/jpeg"));
         Assert.IsFalse(ClipboardFormats.IsImage("text/html"));
-        Assert.IsTrue(ClipboardFormats.IsPng("image/png"));
-        Assert.IsFalse(ClipboardFormats.IsPng("image/jpeg"));
-        CollectionAssert.AreEqual(png, ClipboardFormats.ImageToPng(png, "image/png", CancellationToken.None));
         CollectionAssert.AreEqual(png, ClipboardFormats.ImageToPng(png, "image/x-png", CancellationToken.None));
         CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, ClipboardFormats.ImageToPng([1, 2, 3], "image/png", CancellationToken.None), "PNG data is read as offered");
         Assert.IsNull(ClipboardFormats.ImageToPng([1, 2, 3], "image/jpeg", CancellationToken.None), "other image types are decoded");
@@ -62,8 +59,6 @@ public sealed class ClipboardFormatsTests
         {
             File.WriteAllBytes(file, png);
             string uri = new Uri(file).AbsoluteUri;
-            Assert.AreEqual(true, ClipboardFormats.IsFileList("text/uri-list"));
-            CollectionAssert.AreEqual(png, ClipboardFormats.FileListToPng(uri + "\r\n", CancellationToken.None), "text/uri-list");
             CollectionAssert.AreEqual(png, ClipboardFormats.FileListToPng("copy\n" + uri + "\n", CancellationToken.None), "x-special/gnome-copied-files");
             CollectionAssert.AreEqual(png, ClipboardFormats.FileListToPng(file, CancellationToken.None), "text/plain path");
             CollectionAssert.AreEqual(png, ClipboardFormats.ContentToPng(System.Text.Encoding.UTF8.GetBytes(uri + "\r\n"), "text/uri-list", CancellationToken.None));

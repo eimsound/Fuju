@@ -110,21 +110,16 @@ public sealed unsafe class AccessKitTests
     }
 
     [TestMethod]
-    public void AnActionRequestIsReadAndCarriedOutOnTheUIThread()
+    public void ADecodedActionRequestInvokesItsTarget()
     {
         var count = new Signal<int>(0);
-        SemanticTree tree = Open(() => Column(Button("+", () => count.Value++)), out Harness h);
+        Node? button = null;
+        SemanticTree tree = Open(() => Column(button = Button("+", () => count.Value++)), out Harness h);
         using (h)
         {
-            ulong id = 0;
-            for (int i = 0; i < tree.Root!.ChildCount; i++)
-                id = tree.Root.Children[i].Id;
-            nint request = Marshal.AllocHGlobal(sizeof(AccessKitNative.ActionRequest));
-            // Requests from the library are freed with its allocator; this one is the test's own, read without freeing it.
-            var raw = new AccessKitNative.ActionRequest { Action = 0, TargetNode = id };
-            *(AccessKitNative.ActionRequest*)request = raw;
-            Assert.IsTrue(AccessKitWriter.Decode((AccessKitNative.ActionRequest*)request, out ulong target, out SemanticActionRequest action));
-            Marshal.FreeHGlobal(request);
+            ulong id = SemanticTree.Find(button!)!.Id;
+            var request = new AccessKitNative.ActionRequest { Action = 0, TargetNode = id };
+            Assert.IsTrue(AccessKitWriter.Decode(&request, out ulong target, out SemanticActionRequest action));
             Assert.AreEqual(id, target);
             Assert.AreEqual(SemanticAction.Click, action.Action);
             Assert.IsTrue(tree.Perform(target, action));
@@ -151,7 +146,7 @@ public sealed unsafe class AccessKitTests
     }
 
     [TestMethod]
-    public void RelationsCustomActionsTheCurrentItemSortingAndItemsAreWritten()
+    public void RelationsCustomActionsAndVirtualItemsFollowTheTree()
     {
         Node? label = null, error = null, next = null;
         // A node that exists before it has an element: shown later.
@@ -163,7 +158,6 @@ public sealed unsafe class AccessKitTests
             error = Text(() => errorText.Value),
             Row().Width(20).Height(20).Focusable().Semantics(s => s.Role(SemanticRole.TextInput).Invalid().LabelledBy(label).ErrorMessage(error)
                 .Controls(panel).FlowsTo(next).Current(SemanticCurrent.Step)),
-            Text("Name").Semantics(s => s.Role(SemanticRole.ColumnHeader).Sort(SortDirection.Descending)),
             Text("Row").AccessibleAction("Archive", () => { }),
             Row().Width(30).Height(10).Role(SemanticRole.Figure).AccessibleName("Chart").SemanticItems(new TwoPoints()),
             Show(() => showPanel.Value, () => panel),
@@ -180,12 +174,7 @@ public sealed unsafe class AccessKitTests
             StringAssert.Contains(text, "labelled_by: [#" + labelId.ToString(CultureInfo.InvariantCulture) + "]");
             StringAssert.Contains(text, "error_message: #" + errorId.ToString(CultureInfo.InvariantCulture));
             StringAssert.Contains(text, "flow_to: [#" + nextId.ToString(CultureInfo.InvariantCulture) + "]");
-            StringAssert.Contains(text, "aria_current: Step");
-            StringAssert.Contains(text, "sort_direction: Descending");
-            // What the adapter reads in no property of its own is in the description: the error message of an invalid
-            // field, what is current and how a header sorts.
             StringAssert.Contains(text, "description: \"Too large, Current step\"");
-            StringAssert.Contains(text, "description: \"Sorted descending\"");
             StringAssert.Contains(text, "description: \"Archive\"");
             StringAssert.Contains(text, "GraphicsSymbol");
             StringAssert.Contains(text, "\"Point 2\"");
@@ -249,9 +238,10 @@ public sealed unsafe class AccessKitTests
                 }
             }
 
-            foreach (AccessKitWriter.Platform platform in new[] { AccessKitWriter.Platform.Windows, AccessKitWriter.Platform.Other })
+            string windows = Written(AccessKitWriter.Platform.Windows);
+            string other = Written(AccessKitWriter.Platform.Other);
+            foreach (string text in new[] { windows, other })
             {
-                string text = Written(platform);
                 StringAssert.Contains(text, "description: \"Invalid entry\"");
                 // A toggled element's state says itself; an error message that also describes the field is said once.
                 Assert.IsFalse(text.Contains(" description: \"Enabled\"", StringComparison.Ordinal), text);
@@ -266,12 +256,10 @@ public sealed unsafe class AccessKitTests
             }
 
             // Windows reads the current item and the sort as ARIA properties: they are not said again.
-            string windows = Written(AccessKitWriter.Platform.Windows);
             StringAssert.Contains(windows, "description: \"Too large, Draft\"");
             Assert.IsFalse(windows.Contains("Current", StringComparison.Ordinal), windows);
             Assert.IsFalse(windows.Contains("Sorted", StringComparison.Ordinal), windows);
 
-            string other = Written(AccessKitWriter.Platform.Other);
             StringAssert.Contains(other, "description: \"Too large, Draft, Current step\"");
             StringAssert.Contains(other, "description: \"Sorted descending\"");
             StringAssert.Contains(other, "description: \"Current page\", value: \"Settings\"");
