@@ -298,11 +298,14 @@ public sealed class X11InputMethodTests
     }
 
     [TestMethod]
-    public void KeysAreNotHeldUpByADaemonThatDoesNotAnswer()
+    [DataRow(false)]
+    [DataRow(true)]
+    public void KeysAreNotHeldUpByADaemonThatDoesNotAnswerInTime(bool answersLate)
     {
         using Xvfb x = new();
         using PrivateBus bus = new();
-        using IBusStandIn ibus = new(bus.Address) { AnswerDelay = null };
+        // A late answer arrives while the next press waits for its own, and must not be taken for it.
+        using IBusStandIn ibus = new(bus.Address) { AnswerDelay = answersLate ? X11InputMethod.KeyTimeout + 400 : null };
         (LinuxPlatform platform, X11Window window, RecordingEvents events) = Open(x, bus.Address);
         using (platform)
         {
