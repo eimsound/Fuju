@@ -33,7 +33,6 @@ public sealed class ImageLoadingTests
 
         // Materially larger: decoded again; the old rendition shows until the new one is ready.
         width.Value = first * 1.5f;
-        ui.Pump();
         ui.PumpUntil(() => node.ShownRendition!.Width >= first * 1.5f);
         Assert.AreEqual(2, decoder.DecodeCalls);
 
