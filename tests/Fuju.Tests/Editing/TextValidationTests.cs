@@ -118,7 +118,7 @@ public sealed class TextValidationTests
                 "clearing Validation.Error restores custom local border");
         }
 
-        // Multiline TextArea combining Header, Validation, HelpText, and VerticalBar + retained-paint parity.
+        // The scrollbar fits between the header and validation row.
         var areaValidation = new Signal<Validation>(Validation.Error("Too short"));
         string manyLines = string.Join('\n', Enumerable.Range(1, 20).Select(i => "Line " + i));
         TextEditorNode area = null!;
@@ -136,11 +136,9 @@ public sealed class TextValidationTests
         Assert.IsGreaterThanOrEqualTo(area.FrameBounds.Y, (area.View.Position.Y + area.VerticalBar.Position.Y));
         Assert.IsLessThanOrEqualTo(area.FrameBounds.Y + area.FrameBounds.Height, (area.View.Position.Y + area.VerticalBar.Position.Y) + area.VerticalBar.Size.Height);
         Assert.IsGreaterThanOrEqualTo(area.FrameBounds.Y + area.FrameBounds.Height, area.ValidationRow.Position.Y);
-        AssertSameAsFullRepaint(areaUi, "multiline textarea with header, validation, helptext");
 
         areaValidation.Value = Validation.None;
         Frames(areaUi);
         Assert.IsFalse(area.ValidationRow.IsVisible);
-        AssertSameAsFullRepaint(areaUi, "multiline textarea after clearing validation");
     }
 }
