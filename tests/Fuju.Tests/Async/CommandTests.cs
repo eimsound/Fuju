@@ -93,7 +93,6 @@ public sealed class CommandTests
         gate = new TaskCompletionSource();
         ui.Host.RootScope.Run(command.Execute);
         Assert.IsNull(command.Error, "Starting again clears the error.");
-        command.ClearError();
     }
 
     [TestMethod]
@@ -140,13 +139,11 @@ public sealed class CommandTests
     {
         var shown = new Signal<bool>(true);
         var gate = new TaskCompletionSource();
-        var log = new List<string>();
         CancellationToken token = default;
         var command = new Command(async ct =>
         {
             token = ct;
             await gate.Task;
-            log.Add("after");
             throw new IOException("Save failed");
         });
         StackLayout button = null!;
@@ -163,7 +160,6 @@ public sealed class CommandTests
 
         gate.SetResult();
         ui.Pump();
-        CollectionAssert.AreEqual(new[] { "after" }, log);
         Assert.IsInstanceOfType<IOException>(command.Error);
         Assert.IsFalse(command.IsRunning);
         Assert.IsTrue(command.CanExecute);

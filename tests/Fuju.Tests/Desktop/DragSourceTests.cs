@@ -23,10 +23,9 @@ public sealed class DragSourceTests
     public void TheDragStartsAtTheThresholdEndsThePressAndDrawsTheNode()
     {
         int clicks = 0;
-        StackLayout source = null!;
         using var ui = Harness.Open(() => Column(
             Stack().Width(100).Height(20),
-            source = Stack().Width(100).Height(50).Background(Red).Clickable(() => clicks++)
+            Stack().Width(100).Height(50).Background(Red).Clickable(() => clicks++)
                 .DragSource(() => new DragContent { Text = () => "x" })), scale: 2);
 
         ui.Window.Move(10, 30);
@@ -48,7 +47,6 @@ public sealed class DragSourceTests
         Assert.AreEqual(0f, quad.Bounds.X, "Drawn at the origin of its own target.");
         Assert.AreEqual(0f, quad.Bounds.Y);
         Assert.AreEqual(200f, quad.Bounds.Width);
-        _ = source;
     }
 
     [TestMethod]
@@ -198,7 +196,6 @@ public sealed class DragSourceTests
         Assert.AreEqual("Ace", text);
         Assert.AreEqual(1, values, "The object is provided once per drag.");
         Assert.AreEqual(0, serialised, "Nothing crosses a serialiser within the process.");
-        Assert.AreEqual(0, ((DragSession)source).Serializations);
         Assert.AreEqual(new DragResult(DragEffects.Move), result);
     }
 

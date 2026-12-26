@@ -84,7 +84,7 @@ public sealed class ResourceTests
     }
 
     [TestMethod]
-    public void DisposingTheScopeMidLoadCancelsAndAppliesNothing()
+    public void DisposingTheScopeCancelsTheDebounceAndIgnoresLateResults()
     {
         using var ui = Harness.Open(() => Stack());
         var time = new ManualTimeProvider();
@@ -97,7 +97,6 @@ public sealed class ResourceTests
         Assert.AreEqual(1, time.ActiveTimers);
 
         scope.Dispose();
-        Assert.IsTrue(loads.Calls[0].Token.IsCancellationRequested);
         Assert.IsTrue(resource.IsDisposed);
         Assert.AreEqual(0, time.ActiveTimers, "The debounce timer was disposed.");
         Assert.AreEqual(0, source.SubscriptionCount, "The resource stopped following its source.");

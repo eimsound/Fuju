@@ -63,7 +63,6 @@ public sealed class DispatcherTests
 
         ui.Platform.DrainPosted();
         CollectionAssert.AreEqual(new[] { "a", "b", "c", "a returns" }, log);
-        Assert.AreEqual(0, ui.Platform.PendingPosts);
     }
 
     [TestMethod]

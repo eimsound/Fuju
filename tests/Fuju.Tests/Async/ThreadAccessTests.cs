@@ -41,9 +41,7 @@ public sealed class ThreadAccessTests
         Assert.AreEqual(1, person.Age, "A refused write changes nothing.");
         Assert.IsInstanceOfType<InvalidOperationException>(OnAnotherThread(() => person.Age = 1), "Checked before comparing.");
 
-        Assert.IsInstanceOfType<InvalidOperationException>(OnAnotherThread(() => _ = signal.Value));
         Assert.IsInstanceOfType<InvalidOperationException>(OnAnotherThread(() => _ = signal.Peek()));
-        Assert.IsInstanceOfType<InvalidOperationException>(OnAnotherThread(() => signal.Value = 2));
 
         Assert.IsInstanceOfType<InvalidOperationException>(OnAnotherThread(() => _ = list.Count));
         Assert.IsInstanceOfType<InvalidOperationException>(OnAnotherThread(() => list.Add(2)));

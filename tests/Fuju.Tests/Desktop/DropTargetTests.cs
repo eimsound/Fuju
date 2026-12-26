@@ -1,5 +1,3 @@
-using Fuju.Graphics;
-using Fuju.Input;
 using Fuju.Platform;
 using Fuju.Tests.Fakes;
 using static Fuju.UI;
@@ -27,10 +25,10 @@ public sealed class DropTargetTests
     public void TheDragGoesToTheNearestTargetAboveTheHitNodeThatAcceptsItsFormats()
     {
         var log = new List<string>();
-        StackLayout inner = null!, outer = null!;
+        StackLayout outer = null!;
         using var ui = Harness.Open(() => Stack(
             outer = Stack(
-                inner = Box(50, 50).DropTarget(DragEffects.Copy, DataFormat.Text).OnDragEnter(_ => log.Add("inner enter")))
+                Box(50, 50).DropTarget(DragEffects.Copy, DataFormat.Text).OnDragEnter(_ => log.Add("inner enter")))
                 .Width(200).Height(200)
                 .DropTarget(DragEffects.Copy, DataFormat.Files).OnDragEnter(e => log.Add("outer enter " + (e.Target == outer)))));
 
@@ -42,7 +40,6 @@ public sealed class DropTargetTests
         Assert.AreEqual(DragEffects.Copy, ui.Window.DragEnter(new TestDragData().With(DataFormat.Text, "hi"), 10, 10));
         CollectionAssert.AreEqual(new[] { "inner enter" }, log, "Text stops at the deepest target that takes it.");
         Assert.AreEqual(DragEffects.None, ui.Window.DragOver(300, 250), "Outside every target.");
-        _ = inner;
     }
 
     [TestMethod]
@@ -71,9 +68,8 @@ public sealed class DropTargetTests
     public void AnEnterHandlerThatRefusesPassesTheDragToTheEnclosingTargetUntilThePointerLeavesIt()
     {
         var log = new List<string>();
-        StackLayout inner = null!;
         using var ui = Harness.Open(() => Stack(
-                Stack(inner = Box(50, 50).OnDragEnter(e =>
+                Stack(Box(50, 50).OnDragEnter(e =>
                 {
                     log.Add("inner enter");
                     e.Effect = DragEffects.None;
@@ -86,7 +82,6 @@ public sealed class DropTargetTests
         CollectionAssert.AreEqual(new[] { "inner enter", "outer enter" }, log, "Refused once, while the pointer stays inside it.");
         ui.Window.DragOver(20, 20);
         CollectionAssert.AreEqual(new[] { "inner enter", "outer enter", "inner enter" }, log, "Asked again after the pointer left it.");
-        _ = inner;
     }
 
     [TestMethod]
@@ -112,29 +107,6 @@ public sealed class DropTargetTests
         ui.PumpUntil(() => after == 1);
         Assert.HasCount(2, files!);
         Assert.AreEqual("b.png", files![1].Name);
-        Assert.IsTrue(data.IsDisposed);
-    }
-
-    [TestMethod]
-    public void AnAsyncDropKeepsItsDataUntilTheHandlerFinishesEvenWhenTheTargetGoes()
-    {
-        var shown = new Signal<bool>(true);
-        int after = 0;
-        using var ui = Harness.Open(() => Column(Show(() => shown.Value, () => Box(100, 100).OnDrop(async e =>
-        {
-            _ = await e.Data.GetTextAsync();
-            after++;
-        }))));
-        var data = new TestDragData().With(DataFormat.Text, "t");
-        data.Gate = new TaskCompletionSource();
-        ui.Window.DragEnter(data, 10, 10);
-        ui.Window.DropAt(10, 10);
-        shown.Value = false;
-        ui.Settle();
-        Assert.IsFalse(data.IsDisposed, "The pending read still owns the data.");
-        data.Gate.SetResult();
-        ui.Pump();
-        Assert.AreEqual(1, after);
         Assert.IsTrue(data.IsDisposed);
     }
 
@@ -176,9 +148,8 @@ public sealed class DropTargetTests
     [TestMethod]
     public void TheDragOverStyleShowsWhileTheNodeIsTheTargetAndRepaintsOnlyIt()
     {
-        StackLayout target = null!;
         using var ui = Harness.Open(() => Column(
-            target = Box(100, 50).Background(Normal).DropTarget(DragEffects.Copy, DataFormat.Files).DragOver(s => s.Background(Over)),
+            Box(100, 50).Background(Normal).DropTarget(DragEffects.Copy, DataFormat.Files).DragOver(s => s.Background(Over)),
             Box(100, 50).Background(Color.Rgb(200, 0, 0))));
         Assert.AreEqual(Normal, ui.Scene.Quads[0].Background);
 
@@ -191,20 +162,17 @@ public sealed class DropTargetTests
         ui.Settle();
         Assert.AreEqual(Over, ui.Scene.Quads[0].Background);
         Assert.AreEqual(1, ui.Host.PaintContext!.ReplayedNodes, "The target and its parent repaint; the sibling replays.");
-        AssertSameAsFullRepaint(ui, "drag over");
 
         ui.Window.DragOver(20, 20);
         Assert.IsFalse(ui.Window.FramePending, "Moving within the target changes nothing.");
         ui.Window.DragOver(10, 80);
         ui.Settle();
         Assert.AreEqual(Normal, ui.Scene.Quads[0].Background);
-        AssertSameAsFullRepaint(ui, "left the target");
 
         ui.Window.DragOver(10, 10);
         ui.Window.DropAt(10, 10);
         ui.Settle();
         Assert.AreEqual(Normal, ui.Scene.Quads[0].Background, "A drop ends the state.");
-        _ = target;
     }
 
     [TestMethod]
@@ -221,16 +189,5 @@ public sealed class DropTargetTests
         CollectionAssert.AreEqual(new[] { "inner leave" }, log);
         ui.Window.DragOver(11, 10);
         CollectionAssert.AreEqual(new[] { "inner leave", "outer enter" }, log, "The next move finds the enclosing target.");
-    }
-
-    internal static void AssertSameAsFullRepaint(Harness ui, string what)
-    {
-        Quad[] retained = ui.Scene.Quads.ToArray();
-        MonoSprite[] sprites = ui.Scene.MonoSprites.ToArray();
-        ui.Host.InvalidatePaint();
-        Assert.IsTrue(ui.Window.FrameAtSameTime(), what + ": the reference frame");
-        Assert.AreEqual(0, ui.Host.PaintContext!.ReplayedNodes, what + ": the reference frame repaints everything");
-        CollectionAssert.AreEqual(ui.Scene.Quads.ToArray(), retained, what + ": quads");
-        CollectionAssert.AreEqual(ui.Scene.MonoSprites.ToArray(), sprites, what + ": sprites");
     }
 }

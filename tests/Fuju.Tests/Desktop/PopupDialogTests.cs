@@ -31,13 +31,6 @@ public sealed partial class PopupDialogTests
         }
     }
 
-    private static Node MenuItemNamed(WindowHost menu, string text)
-    {
-        var level = (MenuLevel)menu.Root!.InteractionState!.Semantics!;
-        Assert.AreEqual("Open…", text, "the tests use the first item");
-        return level.Items[0];
-    }
-
     [TestMethod]
     public void OpenInAMenuShowsADialogOnTheWindowThatOutlivesTheMenuAndDeliversTheFile()
     {
@@ -46,7 +39,8 @@ public sealed partial class PopupDialogTests
         ui.Window.Click(editor.FileButton);
         ui.Pump();
         TestPopup popup = ui.Window.Popups.Single();
-        popup.Click(MenuItemNamed(ui.Host.OpenPopupHosts[0], "Open…"));
+        var menu = (MenuLevel)ui.Host.OpenPopupHosts[0].Root!.InteractionState!.Semantics!;
+        popup.Click(menu.Items[0]);
         ui.Pump();
 
         TestFilePicker dialog = ui.Window.FilePickers.Single();
@@ -66,12 +60,11 @@ public sealed partial class PopupDialogTests
         var open = new Signal<bool>(false);
         Node item = null!;
         AppWindow? resumedIn = null;
-        Task<FileItem?>? task = null;
+        FileItem? file = null;
         using var ui = Harness.Open(() => Column(ShowPopup(() => open.Value,
             () => item = Column().Width(80).Height(30).Clickable(async () =>
             {
-                task = FilePicker.PickFile();
-                await task;
+                file = await FilePicker.PickFile();
                 resumedIn = AppWindow.Current;
             }),
             new PopupOptions { Dismissed = () => open.Value = false })));
@@ -90,7 +83,6 @@ public sealed partial class PopupDialogTests
         dialog.Choose("/tmp/c.png");
         ui.Pump();
         Assert.AreSame(ui.Host.AppWindow, resumedIn);
-        Assert.IsTrue(task!.IsCompletedSuccessfully);
-        Assert.AreEqual("/tmp/c.png", task.Result!.LocalPath);
+        Assert.AreEqual("/tmp/c.png", file!.LocalPath);
     }
 }

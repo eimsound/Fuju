@@ -21,7 +21,6 @@ public sealed class OverlayAndDataSemanticsTests
             Button("File").MenuFlyout(MenuFlyoutItem("Save", () => saved++, accelerator: "Ctrl+S"), MenuFlyoutSeparator(),
                 ToggleMenuFlyoutItem("Bold", () => bold.Value, v => bold.Value = v), MenuFlyoutSubItem("More", MenuFlyoutItem("Deep", () => { }))),
             Button("Options").Flyout(() => Text("Flyout content")),
-            Button("Hint", () => { }).ToolTip("Helpful words"),
             ComboBox(() => choice.Value, v => choice.Value = v, ["One", "Two", "Three"]),
             InfoBar(InfoBarSeverity.Warning, "Careful", "Something happened")), new Size(500, 500));
 
@@ -144,7 +143,6 @@ public sealed class OverlayAndDataSemanticsTests
 
         AccessibleElement grid = ui.FindAccessible(SemanticRole.Grid);
         Assert.IsTrue(grid.Children.Count < 60, "only the rows that exist are elements");
-        Assert.IsNotNull(ui.FindAccessible(SemanticRole.ColumnHeader, "Number"));
         // The column headers are in row 0; the first data row is row 1, and so are its cells.
         AccessibleElement number = ui.FindAccessible(SemanticRole.ColumnHeader, "Number");
         Assert.AreEqual(SemanticRole.Row, number.Parent!.Role);

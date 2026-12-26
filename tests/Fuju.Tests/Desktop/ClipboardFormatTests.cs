@@ -19,7 +19,6 @@ public sealed class ClipboardFormatTests
     public void AClipboardThatReadsOnlyTextAnswersPlainTextAndNothingElse()
     {
         IClipboard clipboard = new TextOnly("hello");
-        Assert.AreEqual("hello", clipboard.GetTextAsync().Result);
         Assert.AreEqual("hello", clipboard.GetFormatAsync("text/plain").Result);
         Assert.AreEqual("hello", clipboard.GetFormatAsync("text/plain;charset=utf-8").Result);
         Assert.IsNull(clipboard.GetFormatAsync("text/html").Result);

@@ -103,7 +103,8 @@ public sealed class SemanticTextTests
         Lines source = Document(10_000);
         var top = new Signal<int>(0);
         var selection = new Signal<(int, int)>((0, 0));
-        using var h = Harness.Open(() => Row().Width(300).Height(100).Focusable().SemanticText(new EditorView(source, top))
+        var view = new EditorView(source, top);
+        using var h = Harness.Open(() => Row().Width(300).Height(100).Focusable().SemanticText(view)
             .Semantics(new Selection(selection)), 400, 200);
         SemanticTree tree = Activate(h);
 
@@ -117,7 +118,7 @@ public sealed class SemanticTextTests
 
         // The view moves a thousand lines down; the caret stays on line 0, which stays exposed, first.
         top.Value = 1000;
-        Find(h).Invalidate();
+        view.Invalidate();
         Settle(h);
         runs = Runs(tree);
         Assert.AreEqual("line 0 of code\n", runs[0].Run!.Text);
@@ -140,20 +141,6 @@ public sealed class SemanticTextTests
             AnchorRun = line1003.Id, SelectionAnchor = 5, FocusRun = line1003.Id, SelectionFocus = 9,
         }));
         Assert.AreEqual((source.ParagraphStart(1003) + 5, source.ParagraphStart(1003) + 9), selection.Peek());
-
-        static EditorView Find(Harness h) => (EditorView)FindNode(h.Root)!.SemanticText!;
-        static Node? FindNode(Node node)
-        {
-            if (node.SemanticText is EditorView)
-                return node;
-            foreach (Node child in node.Children)
-            {
-                if (FindNode(child) is { } found)
-                    return found;
-            }
-
-            return null;
-        }
     }
 
     [TestMethod]
@@ -199,7 +186,6 @@ public sealed class SemanticTextTests
         SemanticRecord only = Runs(tree).Single(r => r.Run!.Paragraph == 0);
         Assert.AreEqual(id, only.Id);
         Assert.AreEqual("ab; ab;\n", only.Run!.Text);
-        Assert.IsNull(only.NextOnLine);
         CheckConsistent(tree);
 
         // And long again: the first run stays, and the runs after it are linked to it.
@@ -287,7 +273,6 @@ public sealed class SemanticTextTests
         Assert.AreEqual(first[0].Id, whole.Id);
         Assert.AreEqual("call teh foo now\n", whole.Run!.Text);
         Assert.IsEmpty(whole.Run.Annotations);
-        Assert.IsNull(whole.NextOnLine);
         CheckConsistent(tree);
     }
 

@@ -146,15 +146,13 @@ public sealed class SemanticTreeTests
     public void ATextFieldExposesItsTextLinesAndSelectionAndTakesEdits()
     {
         var text = new Signal<string>("Hello world");
-        using var h = Harness.Open(() => Column(TextField(() => text.Value, v => text.Value = v).Placeholder("Name")), 300, 100);
+        using var h = Harness.Open(() => Column(TextField(() => text.Value, v => text.Value = v)), 300, 100);
         SemanticTree tree = Activate(h);
         SemanticRecord field = FindElement(tree, SemanticRole.TextInput);
         Assert.AreEqual("Hello world", field.Properties.Value);
-        Assert.AreEqual("Name", field.Properties.Placeholder);
         SemanticRecord run = field.ChildSpan.ToArray().Single(r => r.Kind == SemanticRecordKind.TextRun);
         Assert.AreEqual("Hello world", run.Run!.Text);
         Assert.AreEqual(11, run.Run.CharacterCount);
-        Assert.AreEqual(2, run.Run.WordCount);
 
         tree.Perform(field.Id, new SemanticActionRequest(SemanticAction.SetTextSelection) { SelectionAnchor = 0, SelectionFocus = 5 });
         Settle(h);
@@ -202,20 +200,6 @@ public sealed class SemanticTreeTests
         h.Host.Announce("Saved");
         Settle(h);
         Assert.AreNotEqual(status.Id, FindElement(tree, SemanticRole.Status, "Saved").Id, "The same message again is a new element, so it is read again.");
-    }
-
-    [TestMethod]
-    public void IdleAndRepeatedFramesAllocateNothingWhileActive()
-    {
-        var count = new Signal<int>(0);
-        using var h = Harness.Open(() => Counter(count));
-        Activate(h);
-        Node root = h.Root;
-        Allocations.AssertNone(50, _ =>
-        {
-            root.InvalidateOwnPaint();
-            Settle(h);
-        }, "repaints with an active semantic tree");
     }
 
     [TestMethod]

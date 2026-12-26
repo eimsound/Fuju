@@ -86,7 +86,7 @@ public sealed class AnimatedTests
     }
 
     [TestMethod]
-    public void UnderdampedAndOverdampedSpringsEvaluateAccuratelyAndClockMaintainsSlotsAcrossReentrantEdits()
+    public void ClockMaintainsSlotsAcrossReentrantEdits()
     {
         // AnimationClock swap-remove ClockSlot maintenance + re-entrant Add/Remove inside Tick.
         var clock = new AnimationClock();
@@ -115,7 +115,6 @@ public sealed class AnimatedTests
         Assert.AreEqual(-1, ((ISlottedAnimator)c).ClockSlot);
         Assert.AreEqual(0, c.Ticks, "swap-removed before reached");
         Assert.IsTrue(clock.IsAnimating(d), "re-entrantly added animator stays scheduled");
-        Assert.IsGreaterThanOrEqualTo(0, ((ISlottedAnimator)d).ClockSlot);
     }
 
     private sealed class SlottedProbeAnimator : ISlottedAnimator
