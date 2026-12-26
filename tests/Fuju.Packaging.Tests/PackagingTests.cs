@@ -448,15 +448,18 @@ public sealed class PackagingTests
     }
 
     [TestMethod]
-    public void AndroidWithoutASingleRidCollectsEachPackageAndComponentForBothAbis()
+    public void AndroidWithoutASingleRidCollectsEachRequestedAbiVariantAndPresentOptionalComponent()
     {
         string directory = MSBuild.UniqueDirectory("AndroidArchives");
         string project = Path.Combine(directory, "Archives.proj");
         string targets = Path.Combine(MSBuild.Root, "native/build/Fuju.Native.Archives.targets");
         string package = Path.Combine(MSBuild.Root, "src/Fuju.Native/Fuju.Native.Package.targets");
-        var expected = new List<string>();
-        Add("android-arm64", "aarch64-linux-android", "arm64-v8a");
-        Add("android-x64", "x86_64-linux-android", "x86_64");
+        foreach (string rid in new[] { "android-arm64", "android-x64" })
+        {
+            string build = Directory.CreateDirectory(Path.Combine(directory, rid, "build")).FullName;
+            File.Copy(package, Path.Combine(build, $"Fuju.Native.{rid}.targets"));
+        }
+
         File.WriteAllText(project, $"""
             <Project>
               <PropertyGroup>
@@ -467,27 +470,49 @@ public sealed class PackagingTests
               <Import Project="{targets}" />
               <Import Project="android-arm64/build/Fuju.Native.android-arm64.targets" />
               <Import Project="android-x64/build/Fuju.Native.android-x64.targets" />
-              <ItemGroup><FujuNativeArchive Include="codec" Root="{directory}" /></ItemGroup>
+              <ItemGroup>
+                <FujuNativeArchive Include="codec" Root="{directory}" />
+                <FujuNativeArchive Include="optional" Root="{directory}" Required="false" />
+              </ItemGroup>
             </Project>
             """);
-        Evaluation result = MSBuild.Evaluate(project, null, [], ["AndroidNativeLibrary"], target: "FujuNativeCheck");
-        CollectionAssert.AreEquivalent(expected, result.Items("AndroidNativeLibrary", "Abi"));
 
-        void Add(string rid, string triple, string abi)
+        const string arm = "aarch64-linux-android";
+        const string x64 = "x86_64-linux-android";
+        string Library(string root, string subdirectory, string module, string abi)
         {
-            string build = Directory.CreateDirectory(Path.Combine(directory, rid, "build")).FullName;
-            File.Copy(package, Path.Combine(build, $"Fuju.Native.{rid}.targets"));
-            foreach (string library in new[]
-            {
-                Path.Combine(directory, rid, "native", triple, "libfuju_native.so"),
-                Path.Combine(directory, triple, "libcodec.so")
-            })
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(library)!);
-                File.WriteAllText(library, "");
-                expected.Add(library + "|" + abi);
-            }
+            string path = Path.Combine(Directory.CreateDirectory(Path.Combine(directory, root, subdirectory)).FullName, "lib" + module + ".so");
+            File.WriteAllText(path, "");
+            return path + "|" + abi;
         }
+
+        string armCore = Library("android-arm64/native", arm, "fuju_native", "arm64-v8a");
+        string x64Core = Library("android-x64/native", x64, "fuju_native", "x86_64");
+        string armCodec = Library("", arm, "codec", "arm64-v8a");
+        string x64Codec = Library("", x64, "codec", "x86_64");
+        // The optional component is built for one ABI only: the other leaves it out without an error.
+        string armOptional = Library("", arm, "optional", "arm64-v8a");
+        var properties = new Dictionary<string, string>();
+        List<string> Read() =>
+            MSBuild.Evaluate(project, properties, [], ["AndroidNativeLibrary"], target: "FujuNativeCheck").Items("AndroidNativeLibrary", "Abi");
+
+        CollectionAssert.AreEquivalent(new[] { armCore, armCodec, armOptional, x64Core, x64Codec }, Read());
+
+        properties["RuntimeIdentifiers"] = "android-x64";
+        CollectionAssert.AreEquivalent(new[] { x64Core, x64Codec }, Read());
+
+        // Without SVG text each package's library comes from its variant, which is required.
+        properties.Remove("RuntimeIdentifiers");
+        properties["FujuSvgText"] = "false";
+        string missing = Path.Combine(directory, "android-arm64", "native", "variants", arm + "-notext", "libfuju_native.so");
+        StringAssert.Contains(Assert.ThrowsExactly<InvalidOperationException>(() => Read()).Message, "Missing Android native library " + missing);
+        string armText = Library(Path.Combine("android-arm64", "native", "variants"), arm + "-notext", "fuju_native", "arm64-v8a");
+        string x64Text = Library(Path.Combine("android-x64", "native", "variants"), x64 + "-notext", "fuju_native", "x86_64");
+        CollectionAssert.AreEquivalent(new[] { armText, armCodec, armOptional, x64Text, x64Codec }, Read());
+
+        properties.Remove("FujuSvgText");
+        properties["FujuNativeEnabled"] = "false";
+        CollectionAssert.AreEquivalent(new[] { armCodec, armOptional, x64Codec }, Read());
     }
 
     [TestMethod]
