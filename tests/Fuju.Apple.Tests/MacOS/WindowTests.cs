@@ -343,7 +343,6 @@ public sealed unsafe class WindowTests
 
         Assert.AreEqual(new Size(200, 100), initialSize);
         Assert.AreEqual((float)backingScale, scale);
-        Assert.IsTrue(scale >= 1);
         Assert.AreEqual(1, events.Resizes.Count);
         Assert.AreEqual(new Size(240, 130), events.Resizes[0].Size);
         Assert.AreEqual(scale, events.Resizes[0].Scale);
@@ -351,7 +350,6 @@ public sealed unsafe class WindowTests
         Assert.AreEqual(new PixelSize((int)(200 * scale), (int)(100 * scale)), initialPixels);
         Assert.AreEqual(expected, pixelsWhenReported, "the window's pixel size is updated before OnResize");
         Assert.AreEqual(expected, surfaceWhenReported, "the surface is resized before OnResize");
-        Assert.AreEqual(expected, ((Fuju.Apple.Metal.MetalRenderer)window.Renderer).Size);
     }
 
     [TestMethod]

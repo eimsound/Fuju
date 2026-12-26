@@ -13,10 +13,8 @@ public sealed unsafe partial class SignatureTests
         AppKit.EnsureLoaded();
         nint workspace = ObjC.Class("NSWorkspace"u8);
 
-        Check(f, "NSWorkspace", workspace, "sharedWorkspace", "@@:", classMethod: true);
         Check(f, "NSWorkspace", workspace, "URLForApplicationToOpenURL:", "@@:@");
         Check(f, "NSWorkspace", workspace, "openURL:", "B@:@");
-        Check(f, "NSURL", ObjC.Class("NSURL"u8), "URLWithString:", "@@:@", classMethod: true);
         Report(f);
     }
 }

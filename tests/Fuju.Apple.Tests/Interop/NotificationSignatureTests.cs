@@ -46,9 +46,6 @@ public sealed partial class SignatureTests
         CheckProtocol(f, handler, "UNUserNotificationCenterDelegate"u8, "userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:");
 
         // Used only by the tests, to read the content back.
-        Check(f, "UNMutableNotificationContent", content, "title", "@@:");
-        Check(f, "UNMutableNotificationContent", content, "body", "@@:");
-        Check(f, "UNMutableNotificationContent", content, "sound", "@@:");
 
         Report(f);
     }

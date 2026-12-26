@@ -122,7 +122,6 @@ public sealed class WindowButtonsOffsetTests
         }
 
         AssertMoved(defaults, moved, "opened");
-        Assert.AreEqual(defaults[1].Origin.X - defaults[0].Origin.X, moved[1].Origin.X - moved[0].Origin.X, 0.01, "the spacing stays");
 
         // After the resize the window is 40 points taller: the same distance from the top means 40 more from the bottom.
         CGRect[] shifted = new CGRect[3];

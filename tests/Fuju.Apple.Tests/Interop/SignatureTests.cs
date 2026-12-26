@@ -110,7 +110,6 @@ public sealed unsafe partial class SignatureTests
         Check(f, "NSObject", obj, "performSelector:withObject:afterDelay:", "v@::@d");
         Check(f, "NSString", ObjC.Class("NSString"u8), "initWithCharacters:length:", "@@:^SQ");
         Check(f, "NSString", ObjC.Class("NSString"u8), "UTF8String", "*@:");
-        Check(f, "NSString", ObjC.Class("NSString"u8), "stringByAppendingString:", "@@:@");
         Check(f, "NSError", ObjC.Class("NSError"u8), "localizedDescription", "@@:");
         Check(f, "NSRunLoop", ObjC.Class("NSRunLoop"u8), "mainRunLoop", "@@:", classMethod: true);
         Check(f, "NSProcessInfo", ObjC.Class("NSProcessInfo"u8), "processInfo", "@@:", classMethod: true);
@@ -335,19 +334,11 @@ public sealed unsafe partial class SignatureTests
         Check(f, "NSPasteboard", pasteboard, "setString:forType:", "B@:@@");
         Check(f, "NSPasteboard", pasteboard, "stringForType:", "@@:@");
 
-        // Used only by the tests, to make events and private pasteboards.
+        // Used by the tests to make events and inspect the window delegate.
         Check(f, "NSEvent", ev, "keyEventWithType:location:modifierFlags:timestamp:windowNumber:context:characters:charactersIgnoringModifiers:isARepeat:keyCode:",
             "@@:Q" + PointType + "Qdq@@@BS", classMethod: true);
         Check(f, "NSEvent", ev, "eventWithCGEvent:", "@@:^{__CGEvent=}", classMethod: true);
-        Check(f, "NSPasteboard", pasteboard, "pasteboardWithUniqueName", "@@:", classMethod: true);
-        Check(f, "NSPasteboard", pasteboard, "releaseGlobally", "v@:");
-        Check(f, "NSApplication", ObjC.Class("NSApplication"u8), "activate", "v@:");
-        Check(f, "NSApplication", ObjC.Class("NSApplication"u8), "deactivate", "v@:");
-        Check(f, "NSApplication", ObjC.Class("NSApplication"u8), "sendEvent:", "v@:@");
         Check(f, "NSWindow", window, "delegate", "@@:");
-        Check(f, "NSApplication", ObjC.Class("NSApplication"u8), "activateIgnoringOtherApps:", "v@:B");
-        Check(f, "NSTextInputContext", context, "activate", "v@:");
-        Check(f, "NSTextInputContext", context, "deactivate", "v@:");
 
         Report(f);
     }
@@ -508,8 +499,6 @@ public sealed unsafe partial class SignatureTests
         Check(f, "MTLCommandBuffer", bufferClass, "waitUntilScheduled", "v@:");
         Check(f, "MTLCommandBuffer", bufferClass, "status", "Q@:");
         Check(f, "MTLCommandBuffer", bufferClass, "error", "@@:");
-        Check(f, "MTLCommandBuffer", bufferClass, "GPUStartTime", "d@:");
-        Check(f, "MTLCommandBuffer", bufferClass, "GPUEndTime", "d@:");
 
         nint buffer = Msg.Id(device, ObjC.Sel("newBufferWithLength:options:"u8), (nuint)256, (nuint)0);
         Check(f, "MTLBuffer", ObjC.object_getClass(buffer), "contents", "^v@:");

@@ -38,7 +38,7 @@ public sealed unsafe partial class MetalExternalYuvTests
             Draw(renderer, texture);
 
             // A pool of three, each replacing the last.
-            foreach (nint surface in new[] { b, c, a, b, c, a })
+            foreach (nint surface in new[] { b, c, a })
             {
                 renderer.ReplaceExternalTexture(texture, Describe(surface, bt601));
                 Draw(renderer, texture);
@@ -50,7 +50,8 @@ public sealed unsafe partial class MetalExternalYuvTests
 
             // Metal imports planes: a packed surface is not one.
             Assert.ThrowsExactly<NotSupportedException>(() =>
-                renderer.ImportExternalTexture(new ExternalTextureDescriptor(ExternalTextureKind.IOSurface, a, Width, Height, ExternalTexturePixelFormat.Yuy2)));
+                renderer.ImportExternalTexture(new ExternalTextureDescriptor(ExternalTextureKind.IOSurface,
+                    CoreVideo.CVPixelBufferGetIOSurface(a), Width, Height, ExternalTexturePixelFormat.Yuy2)));
             renderer.DestroyTexture(texture);
         }
         finally

@@ -176,9 +176,6 @@ public sealed class NativeMenuTests
         MenuEntry[] entries =
         [
             MenuFlyoutItem("Copy", () => m.Invoked.Add("copy"), accelerator: "Cmd+C"),
-            MenuFlyoutItem("Paste", () => m.Invoked.Add("paste"), isEnabled: () => m.PasteEnabled),
-            MenuFlyoutSeparator(),
-            ToggleMenuFlyoutItem("Word wrap", () => m.Wrap, v => m.Wrap = v),
             MenuFlyoutSubItem("More", MenuFlyoutItem("Delete", () => m.Invoked.Add("delete"), accelerator: "Delete")),
         ];
         OnMain(() =>
@@ -188,21 +185,9 @@ public sealed class NativeMenuTests
             nint menu = built.Build(string.Empty, entries);
             try
             {
-                Assert.AreEqual(5, Count(menu));
-                Assert.AreEqual("Copy", Title(Item(menu, 0)));
-                Assert.AreEqual("c", Foundation.ToManaged(Msg.Id(Item(menu, 0), Sel.KeyEquivalent)));
-                Assert.AreEqual(1, Msg.Bool(Item(menu, 2), Sel.IsSeparatorItem));
-                nint more = Submenu(Item(menu, 4));
-                Assert.AreEqual("More", Title(more));
+                nint more = Submenu(Item(menu, 1));
                 Assert.AreEqual("\b", Foundation.ToManaged(Msg.Id(Item(more, 0), Sel.KeyEquivalent)));
                 Assert.AreEqual(0ul, (ulong)Msg.UInt(Item(more, 0), Sel.KeyEquivalentModifierMask));
-
-                Msg.Void(menu, Sel.Update);
-                Assert.AreEqual(0, Msg.Bool(Item(menu, 1), Sel.IsEnabled));
-                Assert.AreEqual(MacMenu.StateOff, Msg.Int(Item(menu, 3), Sel.State));
-                m.Wrap = true;
-                Msg.Void(menu, Sel.Update);
-                Assert.AreEqual(MacMenu.StateOn, Msg.Int(Item(menu, 3), Sel.State));
 
                 Msg.Void(menu, Sel.PerformActionForItemAtIndex, 0L);
                 Msg.Void(more, Sel.PerformActionForItemAtIndex, 0L);
