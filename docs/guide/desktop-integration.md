@@ -542,6 +542,12 @@ the richest one it understands: a `ClipboardContent` holds the text, and `conten
 format by MIME type. Each system gets the formats under its own names (HTML is `public.html` on macOS and CF_HTML on
 Windows; Linux offers the MIME types themselves). A browser takes HTML beside the text and nothing else.
 
+A successful write means the pasteboard accepted the data on macOS, the clipboard accepted it on Windows, or
+the application took ownership of the selection on X11. On Wayland it means the offer was sent or queued.
+The compositor gives no acknowledgement. In a browser the write waits for the clipboard promise, or, without
+that API, checks that the copy command succeeded and its event received the data. Call from an input handler
+so the browser can use the current gesture.
+
 `GetFormatAsync(mimeType)` reads a format under the same names: `text/html` for another application's formatting
 (on Windows the fragment that was copied, elsewhere the markup as written, often a whole document), `text/markdown`,
 or a type of your own. It returns `null` when the clipboard has no such format. Browsers, Android and iOS read

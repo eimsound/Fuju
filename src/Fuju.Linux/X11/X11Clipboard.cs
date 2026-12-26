@@ -259,7 +259,10 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
             data.Add(Encoding.UTF8.GetBytes(content.GetData(i)));
         }
 
-        bool owned = Own(content.Text, InternAll(names), [.. data]);
+        uint[] targets = InternAll(names);
+        if (targets.AsSpan().Contains(0u))
+            return ValueTask.FromResult(false);
+        bool owned = Own(content.Text, targets, [.. data]);
         if (owned)
             _ownedContent = content;
         return ValueTask.FromResult(owned);

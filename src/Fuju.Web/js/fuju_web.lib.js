@@ -956,21 +956,41 @@ addToLibrary({
       FujuWeb.deliver(() => FujuWeb.call(FujuWeb.CLIPBOARD, request, status, status === 1 ? text.length : 0));
     },
 
+    // Start the write in the input handler. A synchronous exception and a rejected promise both mean refusal.
+    writeClipboard(request, value, html) {
+      try {
+        const clipboard = navigator.clipboard;
+        let write;
+        if (html !== null && clipboard && clipboard.write && globalThis.ClipboardItem) {
+          const item = new ClipboardItem({
+            'text/plain': new Blob([value], { type: 'text/plain' }),
+            'text/html': new Blob([html], { type: 'text/html' }),
+          });
+          write = clipboard.write([item]);
+        } else if (clipboard && clipboard.writeText) {
+          write = clipboard.writeText(value);
+        } else {
+          return FujuWeb.copyCommand(value, html);
+        }
+        write.then(() => FujuWeb.clipboardResult(request, 2, ''), () => FujuWeb.clipboardResult(request, 0, ''));
+        return 0;
+      } catch (_) {
+        return -1;
+      }
+    },
+
     // Without the asynchronous clipboard (plain HTTP): a copy command, allowed while handling user input, raises a
     // copy event whose handler puts the text, and the HTML if there is any, on the clipboard.
     copyCommand(value, html) {
       FujuWeb.pendingCopy = value;
       FujuWeb.pendingCopyHtml = html;
-      let ok = false;
       try {
-        ok = document.execCommand('copy');
-      } catch (_) {
-        ok = false;
+        // The command may succeed without our handler receiving the event.
+        return document.execCommand('copy') && FujuWeb.pendingCopy === null ? 1 : -1;
       } finally {
         FujuWeb.pendingCopy = null;
         FujuWeb.pendingCopyHtml = null;
       }
-      return ok ? 1 : -1;
     },
 
     measureInsets() {
@@ -1413,10 +1433,11 @@ addToLibrary({
       }
     });
     FujuWeb.onCopy = (e) => {
-      if (FujuWeb.pendingCopy === null) return;
+      if (FujuWeb.pendingCopy === null || !e.clipboardData) return;
       e.clipboardData.setData('text/plain', FujuWeb.pendingCopy);
       if (FujuWeb.pendingCopyHtml !== null) e.clipboardData.setData('text/html', FujuWeb.pendingCopyHtml);
       e.preventDefault();
+      FujuWeb.pendingCopy = null;
     };
     let flags = 0;
     if (globalThis.isSecureContext) flags |= 1;
@@ -1823,34 +1844,13 @@ addToLibrary({
   // Returns 1 when the text is on the clipboard already, 0 when the result arrives through the clipboard
   // callback, -1 on failure.
   fuju_web_clipboard_write__deps: ['$FujuWeb'],
-  fuju_web_clipboard_write: (request, text, length) => {
-    const value = FujuWeb.text(text, length);
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(value).then(() => FujuWeb.clipboardResult(request, 2, ''), () => FujuWeb.clipboardResult(request, 0, ''));
-      return 0;
-    }
-    return FujuWeb.copyCommand(value, null);
-  },
+  fuju_web_clipboard_write: (request, text, length) =>
+    FujuWeb.writeClipboard(request, FujuWeb.text(text, length), null),
 
   // As fuju_web_clipboard_write, with HTML beside the text: one clipboard item of text/plain and text/html.
   fuju_web_clipboard_write_html__deps: ['$FujuWeb'],
-  fuju_web_clipboard_write_html: (request, text, length, html, htmlLength) => {
-    const value = FujuWeb.text(text, length);
-    const markup = FujuWeb.text(html, htmlLength);
-    if (navigator.clipboard && navigator.clipboard.write && globalThis.ClipboardItem) {
-      const item = new ClipboardItem({
-        'text/plain': new Blob([value], { type: 'text/plain' }),
-        'text/html': new Blob([markup], { type: 'text/html' }),
-      });
-      navigator.clipboard.write([item]).then(() => FujuWeb.clipboardResult(request, 2, ''), () => FujuWeb.clipboardResult(request, 0, ''));
-      return 0;
-    }
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(value).then(() => FujuWeb.clipboardResult(request, 2, ''), () => FujuWeb.clipboardResult(request, 0, ''));
-      return 0;
-    }
-    return FujuWeb.copyCommand(value, markup);
-  },
+  fuju_web_clipboard_write_html: (request, text, length, html, htmlLength) =>
+    FujuWeb.writeClipboard(request, FujuWeb.text(text, length), FujuWeb.text(html, htmlLength)),
 
   // Writes a PNG image, base64-encoded, as one image/png ClipboardItem. Returns as fuju_web_clipboard_write does.
   fuju_web_clipboard_write_image__deps: ['$FujuWeb'],

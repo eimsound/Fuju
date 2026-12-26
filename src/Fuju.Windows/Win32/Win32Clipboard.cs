@@ -672,7 +672,10 @@ internal sealed unsafe class Win32Clipboard : IClipboard
             bool html = string.Equals(mimeType, "text/html", StringComparison.OrdinalIgnoreCase);
             uint format = RegisterFormat(html ? HtmlFormatName : mimeType);
             if (format == 0)
-                continue;
+            {
+                Free(memories.AsSpan(0, count));
+                return new ValueTask<bool>(false);
+            }
             formats[count] = format;
             memories[count++] = BytesMemory(html ? HtmlClipboardFormat(content.GetData(i)) : Utf8WithNull(content.GetData(i)));
         }

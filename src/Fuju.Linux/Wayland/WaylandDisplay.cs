@@ -195,7 +195,8 @@ internal sealed unsafe partial class WaylandDisplay : DisplayBackend
     internal void AddWindow(WaylandWindow window) => _windows.Add(window);
 
     /// <summary>Sends what is queued; called by request sites that need the compositor to act before the next poll.</summary>
-    internal void Flush() => WaylandClient.DisplayFlush(_display);
+    /// <returns>True when sent or queued for the next poll to send.</returns>
+    internal bool Flush() => WaylandClient.DisplayFlush(_display) >= 0 || Marshal.GetLastSystemError() == Libc.EAGAIN;
 
     /// <summary>Dispatches events until the compositor has handled every request sent so far.</summary>
     internal void Roundtrip()

@@ -252,12 +252,8 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
     /// <summary>Makes a new data source of the text and the content's other formats the selection.</summary>
     private bool Own(string text, ClipboardContent? content)
     {
-        _display.Platform.RequireUiThread();
-        if (_display.DataDeviceManager == 0 || _device == 0)
+        if (!CreateSource())
             return false;
-        DestroySource();
-        _source = WlDataDeviceManager.CreateDataSource(_display.DataDeviceManager);
-        Listen(_source);
         foreach (byte[] mime in TextTypes)
         {
             fixed (byte* p = mime)
@@ -283,27 +279,43 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
         }
         _sourceString = text;
         _sourceText = Encoding.UTF8.GetBytes(text);
-        WlDataDevice.SetSelection(_device, _source, _seat.LastInputSerial);
-        _display.Flush();
-        return true;
+        return SetSelection();
     }
 
     /// <summary>Makes a new data source offering the PNG image the selection.</summary>
     private bool OwnImage(byte[] png)
     {
-        _display.Platform.RequireUiThread();
-        if (_display.DataDeviceManager == 0 || _device == 0)
+        if (!CreateSource())
             return false;
-        DestroySource();
-        _source = WlDataDeviceManager.CreateDataSource(_display.DataDeviceManager);
-        Listen(_source);
         byte[] mime = "image/png\0"u8.ToArray();
         fixed (byte* p = mime)
             WlDataSource.Offer(_source, p);
         _sourceImage = png;
-        WlDataDevice.SetSelection(_device, _source, _seat.LastInputSerial);
-        _display.Flush();
+        return SetSelection();
+    }
+
+    private bool CreateSource()
+    {
+        _display.Platform.RequireUiThread();
+        if (_display.DataDeviceManager == 0 || _device == 0 || _seat.LastInputSerial == 0)
+            return false;
+        nint source = WlDataDeviceManager.CreateDataSource(_display.DataDeviceManager);
+        if (source == 0)
+            return false;
+        DestroySource();
+        _source = source;
+        Listen(source);
         return true;
+    }
+
+    private bool SetSelection()
+    {
+        // Wayland has no acknowledgement for set_selection. We know only whether we could send the offer.
+        WlDataDevice.SetSelection(_device, _source, _seat.LastInputSerial);
+        if (_display.Flush())
+            return true;
+        DestroySource();
+        return false;
     }
 
     /// <summary>What the source serves for a requested MIME type: a format, the image, or the text.</summary>
