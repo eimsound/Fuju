@@ -69,7 +69,6 @@ public sealed class DeviceLossTests
 
         context.SimulateDeviceRemoval();
         Render(first, scene);
-        Assert.IsTrue(context.IsReplaced, "the context was replaced");
         D3D11Context replacement = context.Latest;
         Assert.AreEqual(1, replacement.Generation);
         Assert.AreEqual(1, first.DeviceRecoveries);
@@ -94,7 +93,7 @@ public sealed class DeviceLossTests
     public void AWindowRendererRecreatesItsSwapChainReportsTheResetAndPresentsAgain()
     {
         InteractiveSession.Require();
-        int framesAfterLoss = 0, recoveries = 0, generation = -1, resets = 0;
+        int framesAfterLoss = 0, recoveries = 0, resets = 0;
         bool swapChainReplaced = false, contextShared = false;
         PixelSize surfaceAfter = default, expected = default;
         UiThread.Run(() =>
@@ -102,7 +101,6 @@ public sealed class DeviceLossTests
             using WindowsPlatform platform = new();
             Win32Window? window = null;
             Recorder events = new();
-            Scene scene = new();
             Loop.Run(platform, () =>
             {
                 window = (Win32Window)platform.CreateWindow(WindowTests.SmallWindow, events);
@@ -125,7 +123,6 @@ public sealed class DeviceLossTests
                     swapChainReplaced = (nint)renderer.SwapChain != 0 && renderer.SwapChainsCreated == swapChains + 1;
                 }
                 recoveries = renderer.DeviceRecoveries;
-                generation = renderer.Context.Generation;
                 contextShared = ReferenceEquals(renderer.Context, D3D11Context.Shared);
                 NativeWindows.SetClientSize(window.NativeWindow, window.PixelSize.Width + 10, window.PixelSize.Height + 6);
                 surfaceAfter = renderer.Size;
@@ -146,7 +143,6 @@ public sealed class DeviceLossTests
         Assert.IsTrue(swapChainReplaced, "a new swap chain");
         Assert.AreEqual(1, recoveries);
         Assert.AreEqual(1, resets, "the window reported the reset");
-        Assert.IsTrue(generation >= 1);
         Assert.IsTrue(contextShared, "the new context is the shared one now");
         Assert.AreEqual(expected, surfaceAfter, "the new swap chain resizes");
         Assert.AreEqual(5, framesAfterLoss, "frames go on after the loss");

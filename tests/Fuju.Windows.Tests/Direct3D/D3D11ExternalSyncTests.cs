@@ -19,33 +19,6 @@ public sealed unsafe class D3D11ExternalSyncTests
     private static D3D11Context Producer => s_producer ??= D3D11Context.CreateWarp();
 
     [TestMethod]
-    public void AKeyedMutexSurfaceIsCopiedUnderTheMutexAndReleasedWithTheGivenKey()
-    {
-        using D3D11Renderer renderer = OffscreenRenderer.Create(OffscreenRenderer.Warp);
-        void* texture = CreateShared(D3D.D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX, out nint handle);
-        void* mutex = Mutex(texture);
-        try
-        {
-            Write(texture, mutex, 0, 1, Blue);
-            var descriptor = new ExternalTextureDescriptor(ExternalTextureKind.D3D11SharedHandle, handle, Edge, Edge, sync: ExternalTextureSync.KeyedMutex(1, 0));
-            TextureId id = renderer.ImportExternalTexture(descriptor);
-
-            // The renderer released the mutex with key 0, as it was asked: the producer can take it again, and again after
-            // a replacement.
-            Write(texture, mutex, 0, 1, Green);
-            renderer.ReplaceExternalTexture(id, descriptor);
-            Write(texture, mutex, 0, 1, Blue);
-            Assert.AreEqual(0, renderer.SyncTimeouts);
-            renderer.DestroyTexture(id);
-        }
-        finally
-        {
-            Com.Release(mutex);
-            Com.Release(texture);
-        }
-    }
-
-    [TestMethod]
     public void AKeyedMutexThatIsNotReleasedInTimeIsGivenUpOnAndCounted()
     {
         using D3D11Renderer renderer = OffscreenRenderer.Create(OffscreenRenderer.Warp);

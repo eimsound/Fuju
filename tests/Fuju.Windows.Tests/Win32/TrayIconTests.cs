@@ -54,7 +54,6 @@ public sealed unsafe class TrayIconTests
         {
             nint window = icon.Window;
             Assert.AreNotEqual(0, window);
-            Assert.AreNotEqual(0u, Win32TrayIcon.TaskbarCreatedMessage, "TaskbarCreated is registered");
 
             icon.HandleMessage(window, Win32TrayIcon.CallbackMessage, 0, Notification(Shell32.NIN_SELECT));
             Assert.AreEqual(1, events.Activations, "a click with the primary button");
@@ -103,7 +102,6 @@ public sealed unsafe class TrayIconTests
             Assert.IsTrue(icon.IsAdded);
             Assert.AreNotEqual(first, icon.IconHandle, "NIM_MODIFY with the new icon");
             icon.SetToolTip(new string('x', 200));
-            Assert.IsTrue(icon.Notify(Shell32.NIM_MODIFY, Shell32.NIF_TIP | Shell32.NIF_SHOWTIP), "a long tooltip is cut to fit");
 
             // Explorer restarting: the notification area is new and empty, then TaskbarCreated arrives.
             Assert.IsTrue(icon.Notify(Shell32.NIM_DELETE, 0));

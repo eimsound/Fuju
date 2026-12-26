@@ -69,7 +69,7 @@ public sealed unsafe partial class PopupTests
     public void APopupIsAnOwnedNonActivatingWindowShownAfterItsFirstFrame()
     {
         bool hiddenBeforeFrame = false, visible = false, noActivate = false, transparent = false, focused = true;
-        nint ownerOf = 0, ownerHandle = 0, foregroundBefore = 0, foregroundAfter = 1;
+        nint ownerOf = 0, ownerHandle = 0, popupHandle = 0, foregroundAfter = 0;
         nint mouseActivate = 0;
         InteractiveSession.Require();
         UiThread.Run(() =>
@@ -79,7 +79,6 @@ public sealed unsafe partial class PopupTests
             Scene scene = new();
             Loop.Run(platform, () =>
             {
-                foregroundBefore = GetForegroundWindow();
                 Win32Window owner = (Win32Window)platform.CreateWindow(new WindowOptions("Owner", new Size(240, 160)) { ShowInactive = true }, ownerEvents);
                 Win32Window popup = (Win32Window)owner.CreatePopup(Request, popupEvents)!;
                 hiddenBeforeFrame = IsWindowVisible(popup.NativeWindow) == 0;
@@ -93,6 +92,7 @@ public sealed unsafe partial class PopupTests
                         visible = IsWindowVisible(popup.NativeWindow) != 0;
                         ownerOf = GetWindow(popup.NativeWindow, GW_OWNER);
                         ownerHandle = owner.NativeWindow;
+                        popupHandle = popup.NativeWindow;
                         noActivate = (GetWindowLongPtrW(popup.NativeWindow, User32.GWL_EXSTYLE) & (nint)User32.WS_EX_NOACTIVATE) != 0;
                         transparent = ((D3D11Renderer)popup.Renderer).IsTransparent;
                         mouseActivate = SendMessageW(popup.NativeWindow, User32.WM_MOUSEACTIVATE, owner.NativeWindow, 1);
@@ -113,7 +113,8 @@ public sealed unsafe partial class PopupTests
         Assert.IsTrue(transparent, "a transparent surface unless the request is opaque");
         Assert.AreEqual(User32.MA_NOACTIVATE, mouseActivate);
         Assert.IsFalse(focused);
-        Assert.AreEqual(foregroundBefore, foregroundAfter, "nothing was activated");
+        Assert.AreNotEqual(ownerHandle, foregroundAfter, "the inactive owner stayed inactive");
+        Assert.AreNotEqual(popupHandle, foregroundAfter, "the popup took no focus");
     }
 
     [TestMethod]

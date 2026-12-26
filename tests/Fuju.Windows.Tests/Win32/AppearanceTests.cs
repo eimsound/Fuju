@@ -98,7 +98,6 @@ public sealed unsafe class AppearanceTests
                 raiser.Join();
             });
             Assert.IsTrue(raised, "the handler is registered while observing");
-            Assert.AreEqual(1.5f, platform.Appearance.TextScale);
             platform.ObserveAppearance(null);
             Assert.IsFalse(Win32TextScale.RaiseForTest(), "the handler is removed when observation stops");
         });

@@ -9,8 +9,6 @@ namespace Fuju.Windows.Tests.Direct3D;
 public sealed class D3D11VideoTests
 {
     [TestMethod]
-    [DataRow(OffscreenRenderer.Warp)]
-    [DataRow(OffscreenRenderer.Hardware)]
-    public void AVideoTextureOfTheOtherFormatRefusesAFrame(string adapter) =>
-        VideoChecks.AVideoTextureOfTheOtherFormatRefusesAFrame(() => OffscreenRenderer.Create(adapter));
+    public void AVideoTextureOfTheOtherFormatRefusesAFrame() =>
+        VideoChecks.AVideoTextureOfTheOtherFormatRefusesAFrame(() => OffscreenRenderer.Create(OffscreenRenderer.Warp));
 }

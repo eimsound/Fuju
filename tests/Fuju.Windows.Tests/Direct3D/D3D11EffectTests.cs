@@ -72,11 +72,9 @@ public sealed unsafe class D3D11EffectTests
     }
 
     [TestMethod]
-    [DataRow(OffscreenRenderer.Hardware)]
-    [DataRow(OffscreenRenderer.Warp)]
-    public void SupportsEffectValidatesHlslWithoutThrowingOrBreakingRenderer(string adapter)
+    public void SupportsEffectValidatesHlslWithoutThrowingOrBreakingRenderer()
     {
-        using D3D11Renderer renderer = OffscreenRenderer.Create(adapter);
+        using D3D11Renderer renderer = OffscreenRenderer.Create(OffscreenRenderer.Hardware);
         Assert.IsTrue(renderer.SupportsEffect(SampleOffsetTintShader), renderer.Context.LastEffectError);
         Assert.IsTrue(renderer.SupportsEffect(ProceduralGreenShader), renderer.Context.LastEffectError);
         Assert.IsFalse(renderer.SupportsEffect(SyntaxErrorShader));

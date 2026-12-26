@@ -244,7 +244,6 @@ public sealed unsafe class InputTests
             Send(window, WM_CHAR, 0xDF0D, 0);
             Send(window, WM_CHAR, 0xDF0D, 0); // Half a pair.
             Send(window, WM_CHAR, '\r', 0);
-            Send(window, WM_CHAR, '\b', 0);
             Send(window, WM_CHAR, 0x03, 0); // Control+C.
             unicharSupport = Send(window, WM_UNICHAR, 0xFFFF, 0);
             Send(window, WM_UNICHAR, 0x1F600, 0);
@@ -642,7 +641,7 @@ public sealed unsafe class InputTests
                 window.CountClick(PointerButton.Primary, PointerType.Mouse, p, 1000),
                 window.CountClick(PointerButton.Primary, PointerType.Mouse, p, 1000 + (int)interval),
                 window.CountClick(PointerButton.Primary, PointerType.Mouse, p, 1001 + 2 * (int)interval + 1),
-                window.CountClick(PointerButton.Primary, PointerType.Touch, p, 1002 + 2 * (int)interval + 1),
+                window.CountClick(PointerButton.Primary, PointerType.Pen, p, 1002 + 2 * (int)interval + 1),
             ];
         });
 

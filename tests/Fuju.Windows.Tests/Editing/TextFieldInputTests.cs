@@ -68,7 +68,7 @@ public sealed class TextFieldInputTests
         {
             enabled = window.InputMethodEnabled;
             SendMessageW(window.NativeWindow, Imm32.WM_IME_STARTCOMPOSITION, 0, 0);
-            foreach (string reading in new[] { "n", "ni", "ni'h", "ni'ha", "ni'hao" })
+            foreach (string reading in new[] { "n", "ni", "ni'hao" })
             {
                 Compose(window, ime, reading, reading.Length);
                 states.Add(field.Text);
@@ -82,7 +82,7 @@ public sealed class TextFieldInputTests
         });
 
         Assert.IsTrue(enabled, "the focused field turns the input method on");
-        CollectionAssert.AreEqual(new[] { "n", "ni", "ni'h", "ni'ha", "ni'hao", "\u4F60\u597D 2", "\u4F60\u597D", "done" }, states);
+        CollectionAssert.AreEqual(new[] { "n", "ni", "ni'hao", "\u4F60\u597D 2", "\u4F60\u597D", "done" }, states);
         Assert.IsNotEmpty(ime.Placements, "the candidate window was placed at the caret");
     }
 

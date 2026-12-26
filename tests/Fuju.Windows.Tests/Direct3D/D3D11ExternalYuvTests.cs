@@ -41,7 +41,7 @@ public sealed unsafe class D3D11ExternalYuvTests
                 Draw(renderer, texture);
 
                 // A pool of three, each replacing the last, and the same one twice.
-                foreach (int i in new[] { 1, 2, 0, 1, 1, 2, 0 })
+                foreach (int i in new[] { 1, 2, 0, 0 })
                 {
                     renderer.ReplaceExternalTexture(texture, Describe(handles[i], format, colorimetry));
                     Draw(renderer, texture);

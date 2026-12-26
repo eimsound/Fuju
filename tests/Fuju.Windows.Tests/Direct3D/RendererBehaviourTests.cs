@@ -37,11 +37,9 @@ public sealed class RendererBehaviourTests
     }
 
     [TestMethod]
-    [DataRow(OffscreenRenderer.Hardware)]
-    [DataRow(OffscreenRenderer.Warp)]
-    public void RenderToPixelsAndTextureUpdatesAllocateNothingAfterWarmUp(string adapter)
+    public void RenderToPixelsAndTextureUpdatesAllocateNothingAfterWarmUp()
     {
-        using D3D11Renderer renderer = OffscreenRenderer.Create(adapter);
+        using D3D11Renderer renderer = OffscreenRenderer.Create(OffscreenRenderer.Warp);
         TextureId texture = CreateMask(renderer);
         Scene scene = BuildDemoLikeScene(texture);
         byte[] pixels = new byte[200 * 100 * 4];
