@@ -25,10 +25,11 @@ public sealed class RadioButtonTests
     public void RadioButtonsBoundToOneValueSelectOnClickAndSpaceButNotEnterAndNeverDeselect()
     {
         var model = new Model { Choice = 0 };
+        int selections = 0;
         RowLayout a = null!, b = null!;
         using var ui = Harness.Open(() => Column(
             a = RadioButton("A", () => model.Choice == 0, () => model.Choice = 0),
-            b = RadioButton("B", () => model.Choice == 1, () => model.Choice = 1)).Padding(10));
+            b = RadioButton("B", () => model.Choice == 1, () => { selections++; model.Choice = 1; })).Padding(10));
         Color aSelected = QuadAt(ui, CircleOf(a)).Background;
         Color bUnselected = QuadAt(ui, CircleOf(b)).Background;
         Assert.AreNotEqual(aSelected, bUnselected);
@@ -40,7 +41,7 @@ public sealed class RadioButtonTests
         Assert.AreEqual(bUnselected, QuadAt(ui, CircleOf(a)).Background);
         Assert.AreEqual(aSelected, QuadAt(ui, CircleOf(b)).Background);
         Click(ui, b);
-        Assert.AreEqual(1, model.Choice, "a click on the selected one keeps it");
+        Assert.AreEqual(1, selections, "clicking the selected button does not select it again");
 
         a.Focus();
         ui.Window.Press(Key.Enter);

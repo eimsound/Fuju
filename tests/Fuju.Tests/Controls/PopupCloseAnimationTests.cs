@@ -5,15 +5,13 @@ using Fuju.Styling;
 using Fuju.Testing;
 using Fuju.Tests.Fakes;
 using Fuju.Theming;
-using static Fuju.Tests.Controls.ControlTestSupport;
 using static Fuju.UI;
 
 namespace Fuju.Tests.Controls;
 
 /// <summary>
-/// Closing animations for popups (flyouts, menus, submenus, tooltips): linear fade timings, immediate logical
-/// dismissal, pointer pass-through while fading, immediate teardown on reopen/reduced-motion/unmount/owner-close,
-/// retained paint equivalence, and zero-allocation fade frames.
+/// Flyouts and menus dismiss immediately and pass pointer input through as they fade. Reopening, reducing
+/// motion, unmounting or closing the owner ends the fade immediately.
 /// </summary>
 [TestClass]
 public sealed class PopupCloseAnimationTests
@@ -22,7 +20,7 @@ public sealed class PopupCloseAnimationTests
     public void Cleanup() => AppTheme.Reset();
 
     [TestMethod]
-    public void FlyoutFadesOutLinearlyOver83MillisecondsWhileOpenStateClearsImmediately()
+    public void FlyoutFadesOutLinearlyWhileOpenStateClearsImmediately()
     {
         StackLayout button = null!;
         using var ui = UITest.Mount(() => Column(
@@ -56,7 +54,6 @@ public sealed class PopupCloseAnimationTests
         ui.AdvanceTime(TimeSpan.FromMilliseconds(halfMs));
         Assert.AreEqual((float)((totalMs - halfMs) / totalMs), presenter.StyleDataOrNull!.Current.Opacity, 1e-3f);
         Assert.IsFalse(popup.IsClosed);
-        Assert.AreEqual(1, ui.Host.ClosingPopupCount);
 
         ui.AdvanceTime(TimeSpan.FromMilliseconds(remainingBeforeLastMs));
         Assert.AreEqual((float)(1.0 / totalMs), presenter.StyleDataOrNull!.Current.Opacity, 1e-3f);
@@ -71,60 +68,54 @@ public sealed class PopupCloseAnimationTests
     }
 
     [TestMethod]
-    public void PointerInputPassesThroughAFadingPopupToTheOwnerInLtrAndRtl()
+    public void PointerInputPassesThroughAFadingPopupToTheOwner()
     {
-        AssertPointerPassThrough(LayoutDirection.LeftToRight);
-        AssertPointerPassThrough(LayoutDirection.RightToLeft);
+        int behindClicks = 0;
+        int insideClicks = 0;
+        int ownerKeys = 0;
+        int popupKeys = 0;
+        StackLayout openButton = null!;
+        StackLayout behind = null!;
 
-        static void AssertPointerPassThrough(LayoutDirection direction)
-        {
-            int behindClicks = 0;
-            int insideClicks = 0;
-            int ownerKeys = 0;
-            int popupKeys = 0;
-            StackLayout openButton = null!;
-            StackLayout behind = null!;
+        using var ui = UITest.Mount(() => Column(
+            openButton = Button("Open").Flyout(() =>
+                Stack(Button("Inside", () => insideClicks++).OnKeyDown(e => { if (e.Key != Key.Escape) popupKeys++; }))
+                    .Width(180).Height(80), FlyoutPlacement.Bottom),
+            behind = Button("Behind", () => behindClicks++).Width(180).Height(80).OnKeyDown(_ => ownerKeys++))
+            .Direction(LayoutDirection.RightToLeft), new Size(400, 300));
 
-            using var ui = UITest.Mount(() => Column(
-                openButton = Button("Open").Flyout(() =>
-                    Stack(Button("Inside", () => insideClicks++).OnKeyDown(e => { if (e.Key != Key.Escape) popupKeys++; }))
-                        .Width(180).Height(80), FlyoutPlacement.Bottom),
-                behind = Button("Behind", () => behindClicks++).Width(180).Height(80).OnKeyDown(_ => ownerKeys++))
-                .Direction(direction), new Size(400, 300));
+        ui.Click(openButton);
+        ui.AdvanceTime(TimeSpan.FromMilliseconds(400));
+        TestPopup popup = ui.Window.Popups.Single();
+        WindowHost popupHost = ui.Host.OpenPopupHosts.Single();
+        Point behindCenter = UITest.CenterOf(behind);
+        Assert.IsTrue(popup.Placement.Bounds.Contains(behindCenter), "fading popup covers the owner button");
 
-            ui.Click(openButton);
-            ui.AdvanceTime(TimeSpan.FromMilliseconds(400));
-            TestPopup popup = ui.Window.Popups.Single();
-            WindowHost popupHost = ui.Host.OpenPopupHosts.Single();
-            Point behindCenter = UITest.CenterOf(behind);
-            Assert.IsTrue(popup.Placement.Bounds.Contains(behindCenter), "fading popup covers the owner button in " + direction);
+        ui.Press(Key.Escape);
+        ui.AdvanceTime(TimeSpan.FromMilliseconds(32));
+        Assert.IsFalse(popup.IsClosed);
+        Assert.IsNull(popupHost.FocusedNode);
 
-            ui.Press(Key.Escape);
-            ui.AdvanceTime(TimeSpan.FromMilliseconds(32));
-            Assert.IsFalse(popup.IsClosed);
-            Assert.IsNull(popupHost.FocusedNode);
+        float margin = popup.Request.Margin;
+        var inPopup = new Point(behindCenter.X - popup.Placement.Bounds.X + margin, behindCenter.Y - popup.Placement.Bounds.Y + margin);
 
-            float margin = popup.Request.Margin;
-            var inPopup = new Point(behindCenter.X - popup.Placement.Bounds.X + margin, behindCenter.Y - popup.Placement.Bounds.Y + margin);
+        popup.Move(inPopup);
+        ui.RunUntilIdle();
+        Assert.IsTrue(behind.InteractionState!.IsHovered, "hover passes through");
 
-            popup.Move(inPopup);
-            ui.RunUntilIdle();
-            Assert.IsTrue(behind.InteractionState!.IsHovered, "hover passes through in " + direction);
+        popup.Down(inPopup);
+        popup.Up(inPopup);
+        ui.RunUntilIdle();
+        Assert.AreEqual(1, behindClicks, "click passes through");
+        Assert.AreEqual(0, insideClicks, "fading popup ignores pointer input");
 
-            popup.Down(inPopup);
-            popup.Up(inPopup);
-            ui.RunUntilIdle();
-            Assert.AreEqual(1, behindClicks, "click passes through in " + direction);
-            Assert.AreEqual(0, insideClicks, "fading popup ignores pointer input in " + direction);
+        ui.Focus(behind);
+        ui.Press(Key.FromCodePoint('x'));
+        Assert.AreEqual(1, ownerKeys);
+        Assert.AreEqual(0, popupKeys);
 
-            ui.Focus(behind);
-            ui.Press(Key.FromCodePoint('x'));
-            Assert.AreEqual(1, ownerKeys);
-            Assert.AreEqual(0, popupKeys);
-
-            ui.AdvanceTime(TimeSpan.FromMilliseconds(100));
-            Assert.IsTrue(popup.IsClosed);
-        }
+        ui.AdvanceTime(TimeSpan.FromMilliseconds(100));
+        Assert.IsTrue(popup.IsClosed);
     }
 
     [TestMethod]

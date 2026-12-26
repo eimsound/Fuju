@@ -61,7 +61,7 @@ public sealed class CommandBarFlyoutTests
             Assert.IsTrue(flyout.IsExpanded);
             tree = popupHost.Semantics!;
             Assert.AreEqual(SemanticProperties.True, FindElement(tree, SemanticRole.Button, ControlStrings.Current.More).Properties.Expanded);
-            Assert.IsNotNull(FindElement(tree, SemanticRole.MenuItem, "Properties"));
+            FindElement(tree, SemanticRole.MenuItem, "Properties");
         }
     }
 

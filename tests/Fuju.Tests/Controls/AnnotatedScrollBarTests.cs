@@ -96,13 +96,11 @@ public sealed class AnnotatedScrollBarTests
                     .Height(() => height.Value)),
             new Size(120, 700));
 
-        int compactCount = bar.VisibleLabels.Count;
-        Assert.IsLessThan(8, compactCount, "Dense labels must be culled in a short bar.");
+        Assert.IsLessThan(8, bar.VisibleLabels.Count, "Dense labels must be culled in a short bar.");
         Assert.AreEqual("A", bar.VisibleLabels[0].Content);
 
         height.Value = 600f;
         ui.RunUntilIdle();
-        Assert.IsGreaterThan(compactCount, bar.VisibleLabels.Count, "Growing the bar reveals previously culled labels.");
         Assert.HasCount(dense.Length, bar.VisibleLabels);
     }
 

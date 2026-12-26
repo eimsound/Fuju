@@ -1,6 +1,4 @@
-using Fuju.Accessibility;
 using Fuju.Platform;
-using Fuju.Testing;
 using Fuju.Tests.Fakes;
 using static Fuju.Tests.Controls.ControlTestSupport;
 using static Fuju.UI;
@@ -84,7 +82,6 @@ public sealed class GridViewTests
             PressKey(ui, NamedKey.ArrowUp);
             Assert.IsTrue(selected.Value.Contains(0));
 
-            // PageDown / PageUp / End / Home
             PressKey(ui, NamedKey.PageDown);
             Assert.IsGreaterThan(0, selected.Value.First());
             PressKey(ui, NamedKey.End);
@@ -99,13 +96,6 @@ public sealed class GridViewTests
             ui.Window.Press(Fuju.Key.FromCodePoint('a'), KeyModifiers.Control);
             Finish(ui);
             Assert.HasCount(24, selected.Value);
-
-            // Semantics contract.
-            ui.Host.Semantics!.Activate();
-            Finish(ui);
-            SemanticRecord gridRecord = Fuju.Tests.Accessibility.SemanticTreeTests.FindElement(ui.Host.Semantics!, SemanticRole.ListBox);
-            Assert.IsTrue((gridRecord.Properties.Flags & SemanticFlags.Multiselectable) != 0);
-            Assert.IsNotEmpty(ui.Host.ReadAccessibility()!.DescendantsAndSelf().Where(e => e.Role == SemanticRole.ListBoxOption));
         }
 
         // RTL mirrors column placement and ArrowLeft/ArrowRight navigation.

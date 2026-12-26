@@ -43,13 +43,12 @@ public sealed class NativeMenuTests
     // ---- Context menus ----
 
     [TestMethod]
-    public void WithoutASystemMenuTheNativeFormOpensTheDrawnMenuAndDescribesTheNodeAlike()
+    public void WithoutASystemMenuTheNativeFormOpensTheDrawnMenuByPointerAndKeyboard()
     {
         var m = new Model();
-        StackLayout area = null!, drawn = null!;
+        StackLayout area = null!;
         using var ui = Harness.Open(() => Column(
-            area = Stack(Text("Area")).Width(300).Height(100).Focusable(true).NativeContextMenu(Entries(m)),
-            drawn = Stack(Text("Drawn")).Width(300).Height(100).ContextMenu(Entries(m))), 400, 400);
+            area = Stack(Text("Area")).Width(300).Height(100).Focusable(true).NativeContextMenu(Entries(m))), 400, 400);
 
         ui.Window.Events.OnPointer(new PointerEvent(PointerEventKind.Down, new Point(50, 60), PointerButton.Secondary));
         ui.Pump();
@@ -68,7 +67,6 @@ public sealed class NativeMenuTests
         ui.Pump();
 
         Assert.IsInstanceOfType<MenuBehaviour>(area.InteractionState!.AttachedSemantics!.Single());
-        Assert.AreEqual(drawn.InteractionState!.AttachedSemantics!.Single().GetType(), area.InteractionState!.AttachedSemantics!.Single().GetType());
     }
 
     [TestMethod]

@@ -22,14 +22,11 @@ public sealed class SemanticZoomTests
         new("D", ["Diana", "Daniel", "Derek", "Daisy"]),
     ];
 
-    private static (UITest Ui, SemanticZoomNode Zoom, ScrollViewNode Scroller, Dictionary<string, Node> GroupAnchors) MountGroupedDirectory(
-        LayoutDirection direction = LayoutDirection.LeftToRight)
+    private static (UITest Ui, SemanticZoomNode Zoom, ScrollViewNode Scroller) MountGroupedDirectory()
     {
         SemanticZoomNode zoom = null!;
         ScrollViewNode scroller = null!;
         var anchors = new Dictionary<string, Node>();
-        var started = new List<SemanticZoomViewChangedEventArgs>();
-        var completed = new List<SemanticZoomViewChangedEventArgs>();
 
         UITest ui = UITest.Mount(() =>
             zoom = SemanticZoom(
@@ -68,25 +65,22 @@ public sealed class SemanticZoomTests
 
                         return wrap;
                     })
-                .OnViewChangeStarted(e => started.Add(e))
                 .OnViewChanged(e =>
                 {
-                    completed.Add(e);
                     if (!e.IsSourceZoomedInView && e.Group is string key && anchors.TryGetValue(key, out Node? target))
                         scroller.ScrollIntoView(target, ScrollAlignment.Start);
                 })
-                .Direction(direction)
                 .Width(400)
                 .Height(240),
             new Size(400, 240));
 
-        return (ui, zoom, scroller, anchors);
+        return (ui, zoom, scroller);
     }
 
     [TestMethod]
     public void GroupHeaderZoomsOutAndGroupTileZoomsInAndScrollsToGroup()
     {
-        var (ui, zoom, scroller, _) = MountGroupedDirectory();
+        var (ui, zoom, scroller) = MountGroupedDirectory();
         using (ui)
         {
             Assert.IsTrue(zoom.IsZoomedInView);
@@ -117,7 +111,7 @@ public sealed class SemanticZoomTests
     [TestMethod]
     public void ControlWheelZoomsBetweenViewsWithoutScrollingInnerScrollView()
     {
-        var (ui, zoom, scroller, _) = MountGroupedDirectory();
+        var (ui, zoom, scroller) = MountGroupedDirectory();
         using (ui)
         {
             // Plain wheel scrolls the inner ScrollView.
@@ -151,7 +145,7 @@ public sealed class SemanticZoomTests
     [TestMethod]
     public void TwoFingerTouchPinchSwitchesViewsWhileSingleTouchMoveDoesNot()
     {
-        var (ui, zoom, _, _) = MountGroupedDirectory();
+        var (ui, zoom, _) = MountGroupedDirectory();
         using (ui)
         {
             ui.Swipe(zoom, 100, 0);

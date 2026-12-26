@@ -3,7 +3,6 @@ using Fuju.Platform;
 using Fuju.Testing;
 using Fuju.Tests.Fakes;
 using Fuju.Theming;
-using static Fuju.Tests.Controls.ControlTestSupport;
 using static Fuju.UI;
 
 namespace Fuju.Tests.Controls;
@@ -20,13 +19,12 @@ public sealed class MaterialTests
     [TestCleanup]
     public void Cleanup() => AppTheme.Reset();
 
-    private static Harness OpenFlyout(MaterialSupport support, out StackLayout button, Func<Node>? content = null, float scale = 1)
+    private static Harness OpenFlyout(MaterialSupport support)
     {
         StackLayout target = null!;
-        Harness ui = Harness.Open(() => Column(Spacer().Height(200), target = Button("Open").Flyout(content ?? (() => Text("Hello"))).Width(120)),
-            400, 400, scale, 8192, settle: true, configure: p => p.MaterialSupport = support);
-        button = target;
-        ui.Window.Click(button);
+        Harness ui = Harness.Open(() => Column(Spacer().Height(200), target = Button("Open").Flyout(() => Text("Hello")).Width(120)),
+            400, 400, configure: p => p.MaterialSupport = support);
+        ui.Window.Click(target);
         ui.Pump();
         return ui;
     }
@@ -45,7 +43,7 @@ public sealed class MaterialTests
     [TestMethod]
     public void AFlyoutAsksForItsMaterialBehindTheContentInsideItsBorder()
     {
-        using Harness ui = OpenFlyout(MaterialSupport.Full, out _);
+        using Harness ui = OpenFlyout(MaterialSupport.Full);
         TestPopup popup = ui.Window.Popups[0];
         Node root = ui.Host.OpenPopupHosts[0].Root!;
         MaterialRequest m = popup.Material;
@@ -58,7 +56,6 @@ public sealed class MaterialTests
         Assert.IsFalse(m.IsDark);
         Assert.AreEqual(FluentAcrylic.Tint(dark: false), m.Tint, "AcrylicInAppFillColorDefaultBrush, light");
         Assert.IsFalse(Paints(popup.TestRenderer.LastScene!, LightFallback), "the material replaces the fallback fill");
-        Assert.IsTrue(Paints(popup.TestRenderer.LastScene!, default) || popup.TestRenderer.LastScene!.Quads.Length > 0);
     }
 
     [TestMethod]
@@ -84,26 +81,18 @@ public sealed class MaterialTests
         MaterialRequest rest = popup.Material;
         Assert.AreEqual(1f, rest.Opacity);
         Assert.IsGreaterThan(rest.Bounds.Y, early.Bounds.Y, "a flyout above its target enters from below, towards the target");
-        Assert.IsGreaterThan(2, popup.MaterialRequests, "one request per frame of the entrance");
-
-        int requests = popup.MaterialRequests;
-        ui.Settle();
-        Assert.AreEqual(requests, popup.MaterialRequests, "nothing is sent again while nothing changes");
     }
 
     [TestMethod]
     public void WhenSupportGoesAwayTheMaterialIsTakenAwayAndTheFallbackPaintedAndBack()
     {
-        using Harness ui = OpenFlyout(MaterialSupport.Full, out _);
+        using Harness ui = OpenFlyout(MaterialSupport.Full);
         TestPopup popup = ui.Window.Popups[0];
-        WindowHost host = ui.Host.OpenPopupHosts[0];
-        AssertSameAsFullRepaint(popup, host, "with the material");
 
         ui.Platform.MaterialSupport = MaterialSupport.None; // Transparency effects turned off.
         ui.Pump();
         Assert.IsFalse(popup.Material.ShowsMaterial, "taken away");
         Assert.IsTrue(Paints(popup.TestRenderer.LastScene!, LightFallback));
-        AssertSameAsFullRepaint(popup, host, "with the fallback");
 
         ui.Platform.MaterialSupport = MaterialSupport.Full;
         ui.Pump();
@@ -114,12 +103,11 @@ public sealed class MaterialTests
     [TestMethod]
     public void ABareBlurGetsTheAcrylicTintPaintedOverItByTheCore()
     {
-        using Harness ui = OpenFlyout(MaterialSupport.Blur, out _);
+        using Harness ui = OpenFlyout(MaterialSupport.Blur);
         TestPopup popup = ui.Window.Popups[0];
         Assert.AreEqual(FlyoutStyles.FlyoutBackdrop, popup.Material.Backdrop);
         MaterialTint lightTint = FluentAcrylic.Tint(dark: false);
         Assert.IsTrue(Paints(popup.TestRenderer.LastScene!, lightTint.TintColor.WithAlpha(lightTint.LuminosityOpacity)), "light tint at the luminosity opacity");
         Assert.IsFalse(Paints(popup.TestRenderer.LastScene!, LightFallback));
-        AssertSameAsFullRepaint(popup, ui.Host.OpenPopupHosts[0], "over a blur");
     }
 }

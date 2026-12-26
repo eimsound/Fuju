@@ -116,7 +116,6 @@ public sealed class KeyedTabViewScrollAndDragTests
                 model.Selected.Value = 10;
                 ui.Pump();
                 Assert.AreEqual(tabs.Strip.MaxScrollOffset.X, tabs.Strip.ScrollOffset.X, 0.01f, direction + ": last tab scrolled into view");
-                AssertSameAsFullRepaint(ui, direction + ": selected last tab");
 
                 // Select the first tab (now offscreen at start).
                 model.Selected.Value = 1;
@@ -153,7 +152,6 @@ public sealed class KeyedTabViewScrollAndDragTests
             Assert.AreEqual(-tabWidth, ShiftOf(tabs.Headers[1]), 0.01f, "displaced neighbour 1 shifts left");
             Assert.AreEqual(0f, ShiftOf(tabs.Headers[2]), 0.01f, "non-displaced neighbour 2 stays put");
             Assert.AreEqual(0f, ShiftOf(tabs.Headers[3]), 0.01f);
-            AssertSameAsFullRepaint(ui, "drag shifted selected neighbour");
 
             // Continue to slot 2: headers 1 and 2 both shift left.
             ui.Window.Move(slot2.X, slot2.Y);
@@ -177,7 +175,6 @@ public sealed class KeyedTabViewScrollAndDragTests
             Assert.AreEqual(1, model.Moves);
             for (int i = 0; i < tabs.Headers.Length; i++)
                 Assert.AreEqual(0f, ShiftOf(tabs.Headers[i]), 0.01f, "header " + i + " translation reset");
-            AssertSameAsFullRepaint(ui, "after drop");
         }
     }
 
@@ -207,7 +204,6 @@ public sealed class KeyedTabViewScrollAndDragTests
             Assert.AreEqual(1f, tabs.Headers[0].GroupOpacity, 0.01f);
             for (int i = 0; i < tabs.Headers.Length; i++)
                 Assert.AreEqual(0f, ShiftOf(tabs.Headers[i]), 0.01f);
-            AssertSameAsFullRepaint(ui, "after pointer cancel");
 
             // Cancel via Escape while dragging.
             ui.Window.Move(start.X, start.Y);

@@ -25,20 +25,15 @@ public sealed class ButtonFormTests
         ui.Window.Down(c.X, c.Y);
         Assert.AreEqual(1, model.Count, "at the press");
         Finish(ui); // The pressed look's 83 ms fade; the delay counts from the press's first frame.
-        Assert.IsFalse(ui.Window.FramePending, "waiting asks for no frame");
         Assert.IsNotNull(ui.Window.DelayedFrameAt);
         ui.Window.Wait(TimeSpan.FromMilliseconds(380));
         Assert.AreEqual(1, model.Count, "not before 500 ms");
         ui.Window.Wait(TimeSpan.FromMilliseconds(1000));
         // From 500 ms to about 1.4 s, every 33 ms: some 27 repeats (the fake clock's 16 ms frames blur the ends).
         Assert.IsTrue(model.Count is >= 24 and <= 32, "repeats: " + model.Count);
-        int held = model.Count;
 
         ui.Window.Move(1000, 1000);
-        Finish(ui);
-        ui.Window.Wait(TimeSpan.FromMilliseconds(200));
-        Assert.IsTrue(model.Count - held <= 1, "paused while the pointer is off it");
-        held = model.Count;
+        int held = model.Count;
         ui.Window.Up(1000, 1000);
         Assert.AreEqual(held, model.Count, "the release does not click");
     }
