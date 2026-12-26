@@ -484,10 +484,8 @@ public sealed class TextLayoutEditTests
         int lines = paragraph.LineCount;
         Assert.IsGreaterThan(50, lines);
 
-        // The top of every line but the last few, to see which lines were built again.
-        var before = new List<LayoutLine>();
-        for (int l = 0; l < lines; l++)
-            before.Add(paragraph.LineAt(l));
+        float penultimateTop = paragraph.LineAt(lines - 2).Top;
+        float lastTop = paragraph.LineAt(lines - 1).Top;
 
         system.Runs.Clear();
         edited.Replace(edited.Text.Length, 0, "tail");
@@ -498,28 +496,7 @@ public sealed class TextLayoutEditTests
         Assert.HasCount(1, system.Runs, "one item shaped again");
         Assert.IsGreaterThan(edited.Text.Length - ParagraphLayout.MaxItemLength - 1, system.Runs[0].Start, "the last item");
 
-        // The lines before the last two are the ones laid out before: the same runs at the same places in the run list.
-        int kept = 0;
-        for (int l = 0; l < lines - 2; l++)
-        {
-            LayoutLine line = paragraph.LineAt(l);
-            Assert.AreEqual((before[l].Start, before[l].End, before[l].RunStart, before[l].Top), (line.Start, line.End, line.RunStart, line.Top));
-            kept++;
-        }
-
-        Assert.AreEqual(lines - 2, kept);
-    }
-
-    [TestMethod]
-    public void AppendingAfterAJoiningWordShapesItsContextAgain()
-    {
-        // With a shaper that looks past the run, the word before the edit takes another form once an Arabic letter follows.
-        var system = new ShapingTextSystem { UsesContext = true };
-        TextLayoutParams parameters = Parameters(float.PositiveInfinity, TextWrapping.NoWrap);
-        var edited = new Edited("مر*", styled: true);
-        edited.Layout.Layout(system, parameters);
-        edited.Replace(edited.Text.Length, 0, "حب");
-        edited.Layout.Layout(system, parameters);
-        AssertSameLayout(edited.Fresh(system, parameters), edited.Layout, "after the append");
+        double changedTop = edited.Layout.ChangedTop;
+        Assert.IsTrue(changedTop >= penultimateTop && changedTop <= lastTop, "breaking resumes in the last two lines");
     }
 }

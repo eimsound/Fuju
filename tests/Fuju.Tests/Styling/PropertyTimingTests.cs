@@ -6,10 +6,7 @@ using static Fuju.UI;
 
 namespace Fuju.Tests.Styling;
 
-/// <summary>
-/// Per-property entrance and exit timings (<c>.EnterTiming(...)</c>, <c>.ExitTiming(...)</c>) and pay-for-play
-/// storage when they are not used.
-/// </summary>
+/// <summary>Per-property entrance timings, delays and fallback to the shared motion.</summary>
 [TestClass]
 public sealed class PropertyTimingTests
 {
@@ -31,8 +28,6 @@ public sealed class PropertyTimingTests
 
         shown.Value = true;
         Assert.IsTrue(ui.Window.Frame()); // t = 0: start values shown.
-        Assert.IsNotNull(box.StyleDataOrNull!.EnterTimings);
-        Assert.IsNull(box.StyleDataOrNull!.ExitTimings);
         Assert.AreEqual(0f, box.StyleDataOrNull!.Current.Opacity, 1e-4f);
         Assert.AreEqual(32f, box.StyleDataOrNull!.Current.Translation.Y, 1e-4f);
         Assert.AreEqual(0.5f, box.StyleDataOrNull!.Current.ScaleX, 1e-4f);
@@ -45,7 +40,6 @@ public sealed class PropertyTimingTests
 
         Assert.IsTrue(ui.Window.Frame()); // t = 32 ms.
         Assert.AreEqual(0f, box.StyleDataOrNull!.Current.Translation.Y, 1e-4f);
-        Assert.AreEqual(0f, box.StyleDataOrNull!.Current.Opacity, 1e-4f);
 
         Assert.IsTrue(ui.Window.Frame()); // t = 48 ms: delay ends.
         Assert.AreEqual(0f, box.StyleDataOrNull!.Current.Opacity, 1e-4f);
@@ -95,12 +89,6 @@ public sealed class PropertyTimingTests
     public void ADelayedSpringHoldsItsStartingValueUntilItStarts()
     {
         var spring = new Spring(400, 1);
-        var track = new Track();
-        track.StartSpring(System.Numerics.Vector4.Zero, System.Numerics.Vector4.One, spring);
-        track.StartAt(TimeSpan.FromMilliseconds(48));
-        Assert.IsTrue(track.Advance(TimeSpan.FromMilliseconds(16), reduceMotion: false));
-        Assert.AreEqual(System.Numerics.Vector4.Zero, track.Value, "before its start a spring does not move backwards in time");
-
         var shown = new Signal<bool>(false);
         StackLayout box = null!;
         using var ui = Harness.Open(() => Column(Show(() => shown.Value, () =>

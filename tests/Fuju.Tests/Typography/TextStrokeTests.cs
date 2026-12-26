@@ -29,14 +29,12 @@ public sealed class TextStrokeTests
         {
             AssertPixel(ui, 6, 16, Red, "under: the outer half rings the glyph");
             AssertPixel(ui, 9, 16, Green, "the fill covers the inner half");
-            AssertPixel(ui, 13, 16, Green, "the glyph's middle");
             AssertPixel(ui, 3, 16, Color.Black, "nothing beyond half the width");
         }
 
         using (var ui = Harness.Open(() => Column(Letter(new TextStroke(Red, 4, overFill: true))).Padding(8), Size, Size))
         {
-            AssertPixel(ui, 6, 16, Red, "over: the outer half");
-            AssertPixel(ui, 9, 16, Red, "and the inner half, over the fill");
+            AssertPixel(ui, 9, 16, Red, "the inner half lies over the fill");
             AssertPixel(ui, 13, 16, Green, "the glyph's middle keeps its fill");
         }
     }

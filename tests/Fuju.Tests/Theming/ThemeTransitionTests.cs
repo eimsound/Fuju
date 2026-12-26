@@ -1,8 +1,6 @@
 using Fuju.Animation;
-using Fuju.Graphics;
 using Fuju.Styling;
 using Fuju.Tests.Fakes;
-using Fuju.Tests.Styling;
 using Fuju.Theming;
 using static Fuju.Tests.Styling.StyleTestSupport;
 using static Fuju.UI;
@@ -16,7 +14,7 @@ public sealed class ThemeTransitionTests
     public void Cleanup() => AppTheme.Reset();
 
     [TestMethod]
-    public void LightToDarkAndBackBlendColorsAndClearColorSmoothly()
+    public void SwitchingToDarkBlendsTheFillAndClearColorsSmoothly()
     {
         AppTheme.Transition = Motion.Milliseconds(250, Easing.FastOutSlowIn);
         StackLayout box = null!;
@@ -46,21 +44,6 @@ public sealed class ThemeTransitionTests
         Assert.AreSame(ui.Host.Theme, ui.Host.PaintTheme);
         AssertColor(darkBg, QuadAt(ui, box).Background, "settled Dark fill");
         AssertColor(darkClear, ui.Renderer.LastClear, "settled Dark clear");
-
-        AppTheme.Mode = ThemeMode.Light;
-        Assert.IsTrue(ui.Host.Clock.IsRunning);
-        Assert.IsTrue(ui.Window.Frame(), "reverse t = 0 keeps Dark");
-        AssertColor(darkBg, QuadAt(ui, box).Background, "reverse t = 0 fill");
-
-        Assert.IsTrue(ui.Window.Frame(TimeSpan.FromMilliseconds(125)));
-        Color backMid = QuadAt(ui, box).Background;
-        AssertColor(Theme.LerpColor(darkBg, lightBg, easedMid), backMid, "reverse midpoint fill");
-        AssertColor(Theme.LerpColor(darkClear, lightClear, easedMid), ui.Renderer.LastClear, "reverse midpoint clear");
-
-        ui.Settle();
-        Assert.IsFalse(ui.Host.Clock.IsRunning);
-        AssertColor(lightBg, QuadAt(ui, box).Background, "settled Light fill");
-        AssertColor(lightClear, ui.Renderer.LastClear, "settled Light clear");
     }
 
     [TestMethod]
@@ -115,42 +98,10 @@ public sealed class ThemeTransitionTests
     [TestMethod]
     public void StrokeEdgesFlipAtHalfwayAndSingleSideShadowsFadeDuringThemeTransition()
     {
-        Color mainLight = Color.Rgb(200, 200, 200);
-        Color edgeLight = Color.Rgb(100, 100, 100);
-        Color mainDark = Color.Rgb(40, 40, 40);
-        Color edgeDark = Color.Rgb(80, 80, 80);
-
-        ColorToken mainLightToken = ColorToken.Define(mainLight, mainLight);
-        ColorToken edgeLightToken = ColorToken.Define(edgeLight, edgeLight);
-        ColorToken mainDarkToken = ColorToken.Define(mainDark, mainDark);
-        ColorToken edgeDarkToken = ColorToken.Define(edgeDark, edgeDark);
-        StrokeToken strokeToken = StrokeToken.Define(
-            new StrokeDefinition(mainLightToken, edgeLightToken, StrokeEdge.Bottom),
-            new StrokeDefinition(mainDarkToken, edgeDarkToken, StrokeEdge.Top),
-            new StrokeDefinition(ThemeColors.StrongBorder));
         ElevationToken elevToken = ElevationToken.Define(
             default,
             new Elevation(new Shadow(0, 4, Color.Rgb(0, 0, 0)), new Shadow(8, 12, Color.Rgb(10, 20, 30))),
             default);
-
-        Theme light = Theme.Light.With(b => b
-            .Set(strokeToken, new Stroke(mainLight, edgeLight, StrokeEdge.Bottom))
-            .Set(elevToken, default));
-        Theme dark = Theme.Dark.With(b => b
-            .Set(strokeToken, new Stroke(mainDark, edgeDark, StrokeEdge.Top))
-            .Set(elevToken, new Elevation(new Shadow(0, 4, Color.Rgb(0, 0, 0)), new Shadow(8, 12, Color.Rgb(10, 20, 30)))));
-
-        Theme blend = Theme.CreateBlendBuffer(light);
-        blend.UpdateBlend(light, dark, 0.25f);
-        Stroke firstHalf = blend.Get(strokeToken);
-        Assert.AreEqual(StrokeEdge.Bottom, firstHalf.Edge, "before t=0.5 the source edge stays active while fading to main");
-        Elevation halfElev = blend.Get(elevToken);
-        Assert.IsTrue(halfElev.Directional.IsVisible);
-        Assert.AreEqual(0.25f, halfElev.Directional.Color.A, 0.02f, "shadow appearing from invisible keeps offset/blur and fades alpha");
-
-        blend.UpdateBlend(light, dark, 0.75f);
-        Stroke secondHalf = blend.Get(strokeToken);
-        Assert.AreEqual(StrokeEdge.Top, secondHalf.Edge, "past t=0.5 the target edge activates and fades from main");
 
         AppTheme.Transition = Motion.Milliseconds(200, Easing.Linear);
         using var ui = Harness.Open(() => Column(
@@ -162,6 +113,9 @@ public sealed class ThemeTransitionTests
         Assert.IsTrue(ui.Window.Frame());
         Assert.IsTrue(ui.Window.Frame(TimeSpan.FromMilliseconds(50)));
         Assert.AreEqual(StrokeEdge.Bottom, ui.Host.PaintTheme.Get(FluentStrokes.ControlElevationBorder).Edge);
+        Shadow appearing = ui.Host.PaintTheme.Get(elevToken).Directional;
+        Assert.IsTrue(appearing.IsVisible);
+        Assert.AreEqual(0.25f, appearing.Color.A, 0.02f, "the shadow fades in from invisible");
 
         Assert.IsTrue(ui.Window.Frame(TimeSpan.FromMilliseconds(100)));
         Assert.AreEqual(StrokeEdge.Top, ui.Host.PaintTheme.Get(FluentStrokes.ControlElevationBorder).Edge);

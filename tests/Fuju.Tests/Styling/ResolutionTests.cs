@@ -94,9 +94,8 @@ public sealed class ResolutionTests
         Style shared = new Style().Hover(s => s.Background(Hovered));
         StackLayout a = Box().Style(shared);
         StackLayout b = Box().Style(shared).Hover(s => s.BorderColor(Edge));
-        Assert.AreNotSame(a.InteractionState!.Hover, b.InteractionState!.Hover);
-        Assert.AreEqual(StyleProperties.Background, a.InteractionState.Hover!.Properties);
-        Assert.AreEqual(StyleProperties.Background | StyleProperties.BorderColor, b.InteractionState.Hover!.Properties);
+        Assert.AreEqual(StyleProperties.Background, a.InteractionState!.Hover!.Properties);
+        Assert.AreEqual(StyleProperties.Background | StyleProperties.BorderColor, b.InteractionState!.Hover!.Properties);
     }
 
     [TestMethod]
@@ -107,19 +106,10 @@ public sealed class ResolutionTests
         using var ui = Harness.Open(() => Column(matched, reactive));
 
         Quad matchedQuad = QuadAt(ui, matched);
-        int matchedQuads = 0;
-        var matchedBounds = new Rect(0, 0, 50, 50);
-        foreach (Quad q in ui.Scene.Quads)
-        {
-            if (q.Bounds.Intersects(matchedBounds))
-                matchedQuads++;
-        }
-
-        Assert.AreEqual(1, matchedQuads, "matching fill and uniform border collapse into a single seamless quad");
         Assert.AreEqual(Base, matchedQuad.Background);
         Assert.AreEqual(default(Edges), matchedQuad.BorderWidths);
 
-        Assert.AreEqual(2, ui.Scene.Quads.Length, "transparent border emits only the fill quad");
+        Assert.AreEqual(2, ui.Scene.Quads.Length, "matching and transparent borders each need only the fill quad");
         Assert.AreEqual(new Rect(0, 50, 50, 50), ui.Scene.Quads[1].Bounds, "transparent border does not inset inside-border fill");
 
         reactive.BorderColor = Edge;

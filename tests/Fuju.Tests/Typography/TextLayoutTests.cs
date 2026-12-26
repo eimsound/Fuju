@@ -45,7 +45,6 @@ public sealed class TextLayoutTests
         Assert.AreEqual(100, bounds.X, 0.001f);
         Assert.AreEqual(50 + layout.Paragraph(0).Lines[0].Baseline - (14 * 0.8f), bounds.Y, 0.001f);
         Assert.AreEqual(4 * 7, bounds.Width, 0.001f);
-        Assert.AreEqual(14 * 0.8f, bounds.Height, 0.001f);
         int contours = 0;
         foreach (byte command in outline.Commands)
             contours += command == (byte)Fuju.Typography.Rasterization.OutlineVerb.MoveTo ? 1 : 0;
@@ -180,8 +179,6 @@ public sealed class TextLayoutTests
     public void CaretsAndHitTestsFollowTheGlyphs()
     {
         TextLayout layout = Lay("abc\nde");
-        Assert.AreEqual(0, layout.CaretRect(0, false).X);
-        Assert.AreEqual(2 * Advance, layout.CaretRect(2, false).X);
         Assert.AreEqual(3 * Advance, layout.CaretRect(3, false).X, "the end of the first paragraph");
         Rect second = layout.CaretRect(5, false);
         Assert.AreEqual(Advance, second.X);

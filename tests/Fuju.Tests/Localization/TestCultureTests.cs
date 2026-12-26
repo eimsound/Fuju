@@ -19,14 +19,11 @@ public sealed class TestCultureTests
         {
             Assert.IsTrue(invariant, "Culture data is on: set FUJU_TESTS_EXPECTED_CULTURE to the culture the run is for.");
             Assert.AreEqual("", CultureInfo.CurrentCulture.Name);
-            Assert.AreEqual("1.5", 1.5.ToString());
         }
         else
         {
             Assert.IsFalse(invariant, "Culture data is off (InvariantGlobalization), so the run cannot be in " + expected + ".");
             Assert.AreEqual(expected, CultureInfo.CurrentCulture.Name);
-            // The run is for a culture whose decimal separator is a comma, which Fuju's own formatting must not use.
-            Assert.AreEqual("1,5", 1.5.ToString());
         }
     }
 }

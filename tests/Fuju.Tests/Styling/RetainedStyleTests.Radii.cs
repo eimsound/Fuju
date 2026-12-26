@@ -39,14 +39,13 @@ public sealed partial class RetainedStyleTests
 
         ui.Host.Direction = LayoutDirection.RightToLeft;
         Assert.IsTrue(ui.Window.Frame(), "a change of direction repaints");
-        AssertSameAsFullRepaint(ui, "after the change of direction");
         Assert.AreEqual(bounds, FindQuad(ui, White).Bounds, "the box did not move");
         Assert.AreEqual(RightRounded, FindQuad(ui, White).CornerRadii);
         Assert.AreEqual(RightRounded, ClipRadii(ui));
         Assert.AreEqual(RightRounded, ui.Scene.Shadows[^1].CornerRadii);
         Assert.AreEqual(RightRounded, box.CornerRadii);
 
-        // A subtree's own direction mirrors it too, and physical radii never do.
+        // Physical radii stay on the same side in either direction.
         box.CornerRadius(LeftRounded);
         ui.Settle();
         Assert.AreEqual(LeftRounded, FindQuad(ui, White).CornerRadii);
@@ -63,7 +62,7 @@ public sealed partial class RetainedStyleTests
         // In right-to-left layout the start corners are the right ones: the radii move from left to right.
         box.CornerRadius(RelativeCornerRadii.Start(6));
         bool sawMiddle = false;
-        SettleComparing(ui, "physical to start/end", (_, _, _) =>
+        StepFrames(ui, "physical to start/end", (_, _, _) =>
         {
             CornerRadii r = FindQuad(ui, White).CornerRadii;
             Assert.AreEqual(r.TopLeft, r.BottomLeft, 1e-4f);

@@ -46,12 +46,13 @@ public sealed class DynamicTests
         Assert.AreEqual(1, outer.Runs);
         label.Value = "b";
         flag.Value = false;
-        inner.Value = 1;
+        inner.Value = 5;
         items.Add(3);
         counter.Count = 4;
         ui.Settle();
         Assert.AreEqual(1, outer.Runs, "Reads of the nodes it created, including a component's Build, are theirs.");
-        Assert.IsTrue(Texts(ui).Contains("b") && Texts(ui).Contains("1") && Texts(ui).Contains("3") && Texts(ui).Contains("c: 4"));
+        List<string> texts = Texts(ui);
+        Assert.IsTrue(texts.Contains("b") && texts.Contains("5") && texts.Contains("3") && texts.Contains("c: 4"));
 
         NamedCounter old = counter;
         page.Value = 1;
@@ -350,23 +351,15 @@ public sealed class DynamicTests
             Assert.IsNotNull(firstNull);
             Assert.AreSame(firstNull, secondNull, "The second null run reuses the first run's spare scope.");
             Assert.IsFalse(firstNull.IsDisposed);
+
+            Allocations.AssertNone(100, _ =>
+            {
+                count.Value++;
+                ui.Settle();
+            }, "re-running a Dynamic that returns null");
         }
 
         Assert.IsTrue(firstNull!.IsDisposed, "Closing the window disposes its root scope and the spare scope.");
-
-        var steadyCount = new Signal<int>(0);
-        using (var steadyUi = Harness.Open(() => Column(Dynamic(() =>
-        {
-            _ = steadyCount.Value;
-            return null;
-        }))))
-        {
-            Allocations.AssertNone(100, _ =>
-            {
-                steadyCount.Value++;
-                steadyUi.Settle();
-            }, "re-running a Dynamic that returns null");
-        }
 
         var phase = new Signal<int>(0);
         Scope? afterNodeFirst = null;

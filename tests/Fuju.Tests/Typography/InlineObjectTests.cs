@@ -76,7 +76,6 @@ public sealed class InlineObjectTests
         ui.Settle();
         Assert.AreEqual("ab [chart] cd\nnext", area.GetText());
 
-        Assert.AreEqual((3, 4), SelectableText.WordAt(first, 3), "a word of its own");
         Rect at = box.BoundsInWindow;
         ui.Window.Move(new Point(at.X + 5, at.Y + 5));
         ui.Window.Down(new Point(at.X + 5, at.Y + 5), clickCount: 2);

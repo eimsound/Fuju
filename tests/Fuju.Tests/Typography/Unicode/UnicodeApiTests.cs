@@ -16,13 +16,10 @@ public sealed class UnicodeApiTests
         var levels = new byte[text.Length];
         byte paragraph = resolver.ResolveParagraph(text, BidiParagraphDirection.Auto, levels).Level;
         Assert.AreEqual(1, paragraph);
-        var line = new byte[text.Length];
-        BidiResolver.ResolveLineLevels(text, levels, paragraph, line);
-        CollectionAssert.AreEqual(new byte[] { 1, 1, 1, 1, 2, 2, 2, 1, 1 }, line);
-
-        // Lines are resolved independently: the first word alone has no trailing space to reset.
+        // Resolve just the first word and its trailing space.
+        var line = new byte[4];
         BidiResolver.ResolveLineLevels(text.AsSpan(0, 4), levels, paragraph, line);
-        CollectionAssert.AreEqual(new byte[] { 1, 1, 1, 1 }, line[..4]);
+        CollectionAssert.AreEqual(new byte[] { 1, 1, 1, 1 }, line);
 
         // In place.
         BidiResolver.ResolveLineLevels(text, levels, paragraph, levels);

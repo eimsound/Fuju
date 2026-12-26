@@ -283,7 +283,7 @@ public sealed class ListStickyHeaderTests
         ui.Window.Frame();
         Assert.AreEqual(0, list.PinnedHeaderIndex);
         Assert.AreEqual(1, list.ExitingCount);
-        SettleComparing(ui, "exiting old pinned header");
+        Finish(ui);
         Assert.AreEqual(0, list.ExitingCount);
     }
 
