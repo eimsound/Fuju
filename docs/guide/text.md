@@ -836,9 +836,11 @@ public sealed partial class Conversation(StateList<ChatMessage> messages) : Comp
   tree order, and the position in it. When the list destroys the item's nodes because it scrolled away, the
   selection stays; when the item is built again, its texts show their part again.
   Each end gives the outermost item's stable `ItemKey` and a zero-based `Slot` inside it. In the example,
-  slot 0 is the author and slot 1 the body. A nested list occupies one slot. When `IsItemEnd` is true the
-  position follows the entire item, including any participants that have never been built. Reading a snapshot
-  builds no rows. Use distinct keys that stay with the data as it moves.
+  slot 0 is the author and slot 1 the body. A nested list occupies one slot. For each level from zero
+  through `Depth - 1`, `ItemKeyAt(level)` and `SlotAt(level)` give the path from the outermost list to the
+  participant. When `IsItemEnd` is true the position follows the entire innermost item. Reading a snapshot
+  builds no rows. Use distinct keys that stay with the data as it moves. A nested list can report source
+  changes only while its parent item is built. Keep its item order stable while the parent is absent.
 - **Rolling lists.** Appending after the selection or trimming rows before it leaves the selection unchanged
   and raises no event. A visible row that survives a prefix trim keeps its position as far as the scroll
   limits allow. When the entire viewport is removed the list resumes at the next surviving row. Removing

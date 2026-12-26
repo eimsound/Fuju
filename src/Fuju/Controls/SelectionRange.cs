@@ -46,11 +46,14 @@ public readonly struct SelectionChange : IEquatable<SelectionChange>
 /// <summary>A position in selectable content, independent of the lifetime of a list item's nodes.</summary>
 public readonly struct SelectionPosition : IEquatable<SelectionPosition>
 {
-    internal SelectionPosition(int unitIndex, object? itemKey, int slot, int offset)
+    private readonly (int Index, int Slot, object Key)[]? _nested;
+
+    internal SelectionPosition(int unitIndex, object? itemKey, int slot, (int Index, int Slot, object Key)[]? nested, int offset)
     {
         UnitIndex = unitIndex;
         ItemKey = itemKey;
         Slot = slot;
+        _nested = nested;
         Offset = offset;
     }
 
@@ -63,21 +66,54 @@ public readonly struct SelectionPosition : IEquatable<SelectionPosition>
     /// <summary>The zero-based place of the participant or nested list inside the item, zero outside lists, or <see cref="int.MaxValue"/> at the item's end.</summary>
     public int Slot { get; }
 
-    /// <summary>Whether this is the boundary after the whole item, as for the last item of a select-all.</summary>
-    public bool IsItemEnd => Slot == SelectionEndpoint.ItemEnd;
+    /// <summary>How many lists contain the position, zero outside lists.</summary>
+    public int Depth => ItemKey is null ? 0 : 1 + (_nested?.Length ?? 0);
+
+    /// <summary>The item key at a list level, counting from zero at the outermost list.</summary>
+    public object ItemKeyAt(int level)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)level, (uint)Depth, nameof(level));
+        return level == 0 ? ItemKey! : _nested![level - 1].Key;
+    }
+
+    /// <summary>The slot within the item at a list level, counting from zero at the outermost list.</summary>
+    public int SlotAt(int level)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)level, (uint)Depth, nameof(level));
+        return level == 0 ? Slot : _nested![level - 1].Slot;
+    }
+
+    /// <summary>Whether this is the boundary after the whole innermost item, as for the last item of a select-all.</summary>
+    public bool IsItemEnd => Depth > 0 && SlotAt(Depth - 1) == SelectionEndpoint.ItemEnd;
 
     /// <summary>The position in the participant (a UTF-16 offset for text), zero at a whole item's end.</summary>
     public int Offset { get; }
 
     /// <inheritdoc/>
-    public bool Equals(SelectionPosition other) =>
-        UnitIndex == other.UnitIndex && Equals(ItemKey, other.ItemKey) && Slot == other.Slot && Offset == other.Offset;
+    public bool Equals(SelectionPosition other)
+    {
+        if (UnitIndex != other.UnitIndex || Offset != other.Offset || Depth != other.Depth)
+            return false;
+        for (int i = 0; i < Depth; i++)
+        {
+            if (SlotAt(i) != other.SlotAt(i) || !Equals(ItemKeyAt(i), other.ItemKeyAt(i)))
+                return false;
+        }
+
+        return true;
+    }
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is SelectionPosition other && Equals(other);
 
     /// <inheritdoc/>
-    public override int GetHashCode() => HashCode.Combine(UnitIndex, ItemKey, Slot, Offset);
+    public override int GetHashCode()
+    {
+        int hash = HashCode.Combine(UnitIndex, ItemKey, Slot, Offset);
+        for (int i = 1; i < Depth; i++)
+            hash = HashCode.Combine(hash, ItemKeyAt(i), SlotAt(i));
+        return hash;
+    }
 
     /// <summary>Whether two positions are the same.</summary>
     public static bool operator ==(SelectionPosition left, SelectionPosition right) => left.Equals(right);

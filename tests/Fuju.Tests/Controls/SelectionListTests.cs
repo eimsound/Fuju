@@ -388,9 +388,10 @@ public sealed class SelectionListTests
             groups.Add(i);
         ListNode<int, int> outer = null!;
         int innerBuilt = 0, innerEnded = 0;
+        var rows = new StateList<int>(Enumerable.Range(0, 6));
         using Harness ui = Harness.Open(() => Column((outer = List(() => groups, g => g, g => Column(
                 Text("group " + g.ToString(CultureInfo.InvariantCulture)),
-                List(() => Enumerable.Range(0, 6), j => j, j =>
+                List(() => g == 1 ? rows : Enumerable.Range(0, 6), j => j, j =>
                 {
                     innerBuilt++;
                     Scope.CurrentScope!.CancellationToken.Register(() => innerEnded++);
@@ -421,6 +422,32 @@ public sealed class SelectionListTests
         Assert.AreEqual((0, 9), Part((TextNode)group1.LiveItemNode(1)!), "a nested item built again takes its part");
         Assert.AreEqual((0, 4), Part((TextNode)group1.LiveItemNode(2)!));
         Assert.AreEqual((0, 0), Part((TextNode)group1.LiveItemNode(3)!));
+
+        Drag(ui, At((TextNode)group1.LiveItemNode(2)!, 4), At((TextNode)group1.LiveItemNode(0)!, 4));
+        SelectionRange range = area.Selection!.Value;
+        Assert.AreNotEqual(range.Anchor, range.Focus, "same outer slot and offset, different inner keys");
+        Assert.AreEqual(2, range.Anchor.Depth);
+        Assert.AreEqual(1, range.Anchor.ItemKey);
+        Assert.AreEqual(1, range.Anchor.Slot);
+        Assert.AreEqual(2, range.Anchor.ItemKeyAt(1));
+        Assert.AreEqual(0, range.Anchor.SlotAt(1));
+        Assert.AreEqual(0, range.Focus.ItemKeyAt(1));
+
+        var changes = new List<SelectionChange>();
+        area.SelectionChanged += changes.Add;
+        rows.Insert(0, 10);
+        ui.Settle();
+        Assert.IsEmpty(changes);
+        rows.Insert(2, 11);
+        ui.Settle();
+        Assert.AreEqual(SelectionChangeReason.ContentChanged, changes.Single().Reason);
+        outer.ScrollToIndex(30);
+        ui.Settle();
+        int built = innerBuilt;
+        Assert.IsNull(outer.LiveItemNode(1));
+        Assert.AreEqual(range, area.Selection);
+        Assert.AreEqual(built, innerBuilt);
+        Assert.AreEqual("tem 0\ng1 item 11\ng1 item 1\ng1 i", area.GetText());
     }
 
     private static int LiveInner(ListNode outer)

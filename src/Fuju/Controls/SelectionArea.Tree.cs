@@ -12,8 +12,8 @@ public sealed partial class SelectionArea
     private readonly List<Node> _from = [];
     private readonly List<Node> _to = [];
 
-    // The (item index, slot) pairs of the lists above a unit, outermost first, as FramesOf leaves them.
-    private readonly List<int> _frames = [];
+    // Scratch space only. MakePosition drops the list references once it has the nested keys.
+    private readonly List<(ListNode List, int Index, int Slot)> _frames = [];
 
     /// <summary>Whether a node holds selectable content: text, or a node with a participant attached.</summary>
     internal static bool IsParticipant(Node node) => node is TextNode || node.SelectionMarker is NodeSelection { Participant: not null };
@@ -219,8 +219,7 @@ public sealed partial class SelectionArea
                 int slot = SlotOf(child, current);
                 if (slot < 0)
                     break;
-                _frames.Add(slot);
-                _frames.Add(index);
+                _frames.Add((list, index, slot));
                 current = list;
             }
 
@@ -244,15 +243,21 @@ public sealed partial class SelectionArea
         int n = _frames.Count;
         if (n == 0)
             return new SelectionEndpoint(top, offset);
-        int[]? deep = null;
-        if (n > 2)
+        (int Index, int Slot, object Key)[]? nested = null;
+        if (n > 1)
         {
-            deep = new int[n - 2]; // Only for lists nested in list items.
-            for (int i = 2; i < n; i++)
-                deep[i - 2] = _frames[i];
+            // Unlike the outer list, these lists can disappear when their parent item scrolls away.
+            nested = new (int, int, object)[n - 1];
+            for (int i = 1; i < n; i++)
+            {
+                (ListNode list, int index, int slot) = _frames[i];
+                nested[i - 1] = (index, slot, list.SelectionKeyAt(index));
+            }
         }
 
-        return new SelectionEndpoint((ListNode)top, _frames[0], _frames[1], deep, offset);
+        var outer = _frames[0];
+        _frames.Clear();
+        return new SelectionEndpoint(outer.List, outer.Index, outer.Slot, nested, offset);
     }
 
     /// <summary>The position of an index in a participant of the area that exists.</summary>
@@ -277,8 +282,7 @@ public sealed partial class SelectionArea
             return false;
         }
 
-        _frames.Add(index);
-        _frames.Add(slot);
+        _frames.Add((list, index, slot));
         at = MakePosition(top, 0);
         return true;
     }

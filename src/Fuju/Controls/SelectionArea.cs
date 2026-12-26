@@ -89,7 +89,7 @@ public sealed partial class SelectionArea
         }
 
         object? key = at.InList ? ((ListNode)at.Node!).SelectionKeyAt(at.Index) : null;
-        return new SelectionPosition(unit, key, at.Slot, at.Offset);
+        return new SelectionPosition(unit, key, at.Slot, at.Nested, at.Offset);
     }
 
     /// <summary>
@@ -308,15 +308,12 @@ public sealed partial class SelectionArea
     {
         if (_focus.Node is null || !FramesOf(list, out Node top))
             return;
-        int level = _frames.Count / 2;
-        bool startsHere = InChangedList(_start, top, level);
-        bool endsHere = InChangedList(_end, top, level);
-        if (!startsHere && !endsHere)
-        {
-            SelectionEndpoint position = MakePosition(top, 0);
-            if (Compare(_start, position) > 0 || Compare(_end, position) < 0)
-                return;
-        }
+        SelectionEndpoint position = MakePosition(top, 0);
+        int level = position.Depth;
+        bool startsHere = InChangedList(_start, position);
+        bool endsHere = InChangedList(_end, position);
+        if (!startsHere && !endsHere && (Compare(_start, position) > 0 || Compare(_end, position) < 0))
+            return;
 
         // Only old items inside the range can replace a lost end. In particular, a reorder in the
         // same batch must never make the neighbours of a wholly removed selection its new ends.
@@ -336,9 +333,9 @@ public sealed partial class SelectionArea
         bool relocated = false;
         SelectionEndpoint start = _start, end = _end;
         if (startsHere)
-            Follow(ref start, level, newOf, last, 1, ref relocated);
+            Follow(ref start, list, level, newOf, last, 1, ref relocated);
         if (endsHere)
-            Follow(ref end, level, newOf, first, -1, ref relocated);
+            Follow(ref end, list, level, newOf, first, -1, ref relocated);
 
         bool lost = start.Node is null || end.Node is null || (relocated && Compare(start, end) >= 0);
         if (lost)
@@ -361,7 +358,7 @@ public sealed partial class SelectionArea
             if (_dragging)
             {
                 // A drag cannot continue from a row that no longer exists.
-                if (!FollowDrag(ref _dragStart, top, level, newOf) || !FollowDrag(ref _dragEnd, top, level, newOf))
+                if (!FollowDrag(ref _dragStart, position, newOf) || !FollowDrag(ref _dragEnd, position, newOf))
                     CancelDrag();
             }
         }
@@ -397,23 +394,25 @@ public sealed partial class SelectionArea
         return true;
     }
 
-    private bool InChangedList(in SelectionEndpoint at, Node top, int level)
+    private static bool InChangedList(in SelectionEndpoint at, in SelectionEndpoint position)
     {
-        if (at.Node != top || at.Depth <= level)
+        int level = position.Depth;
+        if (at.Node != position.Node || at.Depth <= level)
             return false;
         for (int k = 0; k < level; k++)
         {
-            if (at.IndexAt(k) != _frames[2 * k] || at.SlotAt(k) != _frames[(2 * k) + 1])
+            if (at.IndexAt(k) != position.IndexAt(k) || at.SlotAt(k) != position.SlotAt(k))
                 return false;
         }
 
         return true;
     }
 
-    private bool FollowDrag(ref SelectionEndpoint at, Node top, int level, ReadOnlySpan<int> newOf)
+    private static bool FollowDrag(ref SelectionEndpoint at, in SelectionEndpoint position, ReadOnlySpan<int> newOf)
     {
-        if (!InChangedList(at, top, level))
+        if (!InChangedList(at, position))
             return true;
+        int level = position.Depth;
         int old = at.IndexAt(level);
         if (old >= newOf.Length || newOf[old] < 0)
             return false;
@@ -422,7 +421,7 @@ public sealed partial class SelectionArea
         return true;
     }
 
-    private static void Follow(ref SelectionEndpoint at, int level, ReadOnlySpan<int> newOf, int limit, int step, ref bool relocated)
+    private static void Follow(ref SelectionEndpoint at, ListNode list, int level, ReadOnlySpan<int> newOf, int limit, int step, ref bool relocated)
     {
         int old = at.IndexAt(level);
         if (newOf[old] >= 0)
@@ -439,7 +438,7 @@ public sealed partial class SelectionArea
             i += step;
             if (newOf[i] < 0)
                 continue;
-            at = at.Truncated(level, newOf[i], step > 0 ? 0 : SelectionEndpoint.ItemEnd);
+            at = at.Truncated(list, level, newOf[i], step > 0 ? 0 : SelectionEndpoint.ItemEnd);
             return;
         }
 
@@ -611,7 +610,7 @@ internal readonly struct SelectionEndpoint : IEquatable<SelectionEndpoint>
     /// <summary>A slot after every participant of an item: the end of the item.</summary>
     public const int ItemEnd = int.MaxValue;
 
-    private readonly int[]? _deep;
+    internal (int Index, int Slot, object Key)[]? Nested { get; }
     private readonly int _indexAfter; // The index plus one, so that the default is outside lists.
 
     public SelectionEndpoint(Node? node, int offset)
@@ -620,12 +619,12 @@ internal readonly struct SelectionEndpoint : IEquatable<SelectionEndpoint>
         Offset = offset;
     }
 
-    public SelectionEndpoint(ListNode list, int index, int slot, int[]? deep, int offset)
+    public SelectionEndpoint(ListNode list, int index, int slot, (int Index, int Slot, object Key)[]? nested, int offset)
     {
         Node = list;
         _indexAfter = index + 1;
         Slot = slot;
-        _deep = deep;
+        Nested = nested;
         Offset = offset;
     }
 
@@ -645,47 +644,45 @@ internal readonly struct SelectionEndpoint : IEquatable<SelectionEndpoint>
     public bool InList => Index >= 0;
 
     /// <summary>How many lists the position is in.</summary>
-    public int Depth => Index < 0 ? 0 : 1 + ((_deep?.Length ?? 0) / 2);
+    public int Depth => Index < 0 ? 0 : 1 + (Nested?.Length ?? 0);
 
-    public int IndexAt(int level) => level == 0 ? Index : _deep![(2 * level) - 2];
+    public int IndexAt(int level) => level == 0 ? Index : Nested![level - 1].Index;
 
-    public int SlotAt(int level) => level == 0 ? Slot : _deep![(2 * level) - 1];
+    public int SlotAt(int level) => level == 0 ? Slot : Nested![level - 1].Slot;
 
     public SelectionEndpoint WithOffset(int offset) =>
-        Index < 0 ? new SelectionEndpoint(Node, offset) : new SelectionEndpoint((ListNode)Node!, Index, Slot, _deep, offset);
+        Index < 0 ? new SelectionEndpoint(Node, offset) : new SelectionEndpoint((ListNode)Node!, Index, Slot, Nested, offset);
 
     /// <summary>The same position with the item's index in the list at <paramref name="level"/> replaced.</summary>
     public SelectionEndpoint WithIndex(int level, int index)
     {
         if (level == 0)
-            return new SelectionEndpoint((ListNode)Node!, index, Slot, _deep, Offset);
-        int[] deep = (int[])_deep!.Clone();
-        deep[(2 * level) - 2] = index;
-        return new SelectionEndpoint((ListNode)Node!, Index, Slot, deep, Offset);
+            return new SelectionEndpoint((ListNode)Node!, index, Slot, Nested, Offset);
+        var nested = ((int Index, int Slot, object Key)[])Nested!.Clone();
+        nested[level - 1].Index = index;
+        return new SelectionEndpoint((ListNode)Node!, Index, Slot, nested, Offset);
     }
 
-    /// <summary>A slot of an item in the list at <paramref name="level"/>, at its start: the lists above as they are.</summary>
-    public SelectionEndpoint Truncated(int level, int index, int slot)
+    /// <summary>The boundary of a surviving item, keeping the path through its parents.</summary>
+    public SelectionEndpoint Truncated(ListNode list, int level, int index, int slot)
     {
         if (level == 0)
-            return new SelectionEndpoint((ListNode)Node!, index, slot, null, 0);
-        int[] deep = new int[2 * level];
-        Array.Copy(_deep!, deep, (2 * level) - 2);
-        deep[(2 * level) - 2] = index;
-        deep[(2 * level) - 1] = slot;
-        return new SelectionEndpoint((ListNode)Node!, Index, Slot, deep, 0);
+            return new SelectionEndpoint(list, index, slot, null, 0);
+        var nested = new (int, int, object)[level];
+        Array.Copy(Nested!, nested, level - 1);
+        nested[level - 1] = (index, slot, list.SelectionKeyAt(index));
+        return new SelectionEndpoint((ListNode)Node!, Index, Slot, nested, 0);
     }
 
     public bool Equals(SelectionEndpoint other)
     {
         if (!ReferenceEquals(Node, other.Node) || Index != other.Index || Slot != other.Slot || Offset != other.Offset)
             return false;
-        int length = _deep?.Length ?? 0;
-        if (length != (other._deep?.Length ?? 0))
+        if (Depth != other.Depth)
             return false;
-        for (int i = 0; i < length; i++)
+        for (int i = 1; i < Depth; i++)
         {
-            if (_deep![i] != other._deep![i])
+            if (IndexAt(i) != other.IndexAt(i) || SlotAt(i) != other.SlotAt(i))
                 return false;
         }
 
