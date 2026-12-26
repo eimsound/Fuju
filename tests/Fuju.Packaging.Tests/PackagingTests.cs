@@ -438,10 +438,56 @@ public sealed class PackagingTests
         CollectionAssert.AreEquivalent(new[] { "early", "fuju_native", "late" }, all.Items("DirectPInvoke"));
         CollectionAssert.AreEquivalent(new[] { early, core, late }, all.Items("NativeLibrary"));
 
+        properties.Remove("RuntimeIdentifier");
+        properties["NETCoreSdkRuntimeIdentifier"] = "ubuntu.24.04-x64";
+        properties["NETCoreSdkPortableRuntimeIdentifier"] = "linux-x64";
         properties["FujuNativeEnabled"] = "false";
         Evaluation components = Read();
         CollectionAssert.AreEquivalent(new[] { "early", "late" }, components.Items("DirectPInvoke"));
         CollectionAssert.AreEquivalent(new[] { early, late }, components.Items("NativeLibrary"));
+    }
+
+    [TestMethod]
+    public void AndroidWithoutASingleRidCollectsEachPackageAndComponentForBothAbis()
+    {
+        string directory = MSBuild.UniqueDirectory("AndroidArchives");
+        string project = Path.Combine(directory, "Archives.proj");
+        string targets = Path.Combine(MSBuild.Root, "native/build/Fuju.Native.Archives.targets");
+        string package = Path.Combine(MSBuild.Root, "src/Fuju.Native/Fuju.Native.Package.targets");
+        var expected = new List<string>();
+        Add("android-arm64", "aarch64-linux-android", "arm64-v8a");
+        Add("android-x64", "x86_64-linux-android", "x86_64");
+        File.WriteAllText(project, $"""
+            <Project>
+              <PropertyGroup>
+                <TargetPlatformIdentifier>android</TargetPlatformIdentifier>
+                <AndroidApplication>true</AndroidApplication>
+                <RuntimeIdentifiers>android-arm64;android-x64</RuntimeIdentifiers>
+              </PropertyGroup>
+              <Import Project="{targets}" />
+              <Import Project="android-arm64/build/Fuju.Native.android-arm64.targets" />
+              <Import Project="android-x64/build/Fuju.Native.android-x64.targets" />
+              <ItemGroup><FujuNativeArchive Include="codec" Root="{directory}" /></ItemGroup>
+            </Project>
+            """);
+        Evaluation result = MSBuild.Evaluate(project, null, [], ["AndroidNativeLibrary"], target: "FujuNativeCheck");
+        CollectionAssert.AreEquivalent(expected, result.Items("AndroidNativeLibrary", "Abi"));
+
+        void Add(string rid, string triple, string abi)
+        {
+            string build = Directory.CreateDirectory(Path.Combine(directory, rid, "build")).FullName;
+            File.Copy(package, Path.Combine(build, $"Fuju.Native.{rid}.targets"));
+            foreach (string library in new[]
+            {
+                Path.Combine(directory, rid, "native", triple, "libfuju_native.so"),
+                Path.Combine(directory, triple, "libcodec.so")
+            })
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(library)!);
+                File.WriteAllText(library, "");
+                expected.Add(library + "|" + abi);
+            }
+        }
     }
 
     [TestMethod]

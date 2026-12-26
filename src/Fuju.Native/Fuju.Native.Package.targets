@@ -14,12 +14,21 @@
   <PropertyGroup>
     <_FujuNativePackageRid>$(MSBuildThisFileName.Substring(12))</_FujuNativePackageRid>
     <_FujuNativeBuildRid>$(RuntimeIdentifier)</_FujuNativeBuildRid>
-    <_FujuNativeBuildRid Condition="'$(_FujuNativeBuildRid)' == '' and '$(TargetPlatformIdentifier)' != 'android' and '$(TargetPlatformIdentifier)' != 'ios'">$(NETCoreSdkRuntimeIdentifier)</_FujuNativeBuildRid>
+    <_FujuNativeBuildRid Condition="'$(_FujuNativeBuildRid)' == '' and '$(TargetPlatformIdentifier)' != 'android' and '$(TargetPlatformIdentifier)' != 'ios'">$(NETCoreSdkPortableRuntimeIdentifier)</_FujuNativeBuildRid>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(_FujuNativeBuildRid)' == '$(_FujuNativePackageRid)'">
     <FujuNativeDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', 'native'))</FujuNativeDir>
   </PropertyGroup>
+
+  <!-- A multi-ABI Android application has no single FujuNativeDir. Keep
+       each package root with its RID until the APK inputs are collected. -->
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == '' and $(MSBuildThisFileName.StartsWith('Fuju.Native.android-')) and '$(FujuNativeEnabled)' != 'false'">
+    <_FujuAndroidPackage Include="fuju_native" Rid="$(MSBuildThisFileName.Substring(12))"
+                         Root="$(MSBuildThisFileDirectory)../native" Variant="$(FujuNativeVariant)">
+      <Variant Condition="'$(FujuNativeVariant)' == '' and '$(FujuSvgText)' == 'false'">notext</Variant>
+    </_FujuAndroidPackage>
+  </ItemGroup>
 
   <Import Project="Fuju.Native.targets" Condition="'$(_FujuNativeBuildRid)' == '$(_FujuNativePackageRid)' and '$(_FujuNativeTargetsImported)' != 'true'" />
 

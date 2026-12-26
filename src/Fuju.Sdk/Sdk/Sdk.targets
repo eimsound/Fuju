@@ -42,7 +42,7 @@
     <!-- Fuju's native library for the target: the build's runtime identifier, or the SDK's own for desktop dotnet run. -->
     <_FujuNativeRid>$(RuntimeIdentifier)</_FujuNativeRid>
     <_FujuNativeRid Condition="'$(_FujuNativeRid)' == '' and '$(_FujuAppPlatform)' == 'browser'">browser-wasm</_FujuNativeRid>
-    <_FujuNativeRid Condition="'$(_FujuNativeRid)' == '' and '$(_FujuAppPlatform)' != 'android' and '$(_FujuAppPlatform)' != 'ios'">$(NETCoreSdkRuntimeIdentifier)</_FujuNativeRid>
+    <_FujuNativeRid Condition="'$(_FujuNativeRid)' == '' and '$(_FujuAppPlatform)' != 'android' and '$(_FujuAppPlatform)' != 'ios'">$(NETCoreSdkPortableRuntimeIdentifier)</_FujuNativeRid>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(FujuReferencePackages)' != 'false'">

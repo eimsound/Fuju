@@ -142,7 +142,7 @@
           Condition="'$(_FujuRepositoryBuild)' != 'true' and '$(FujuNativeRequired)' == 'true' and '$(FujuNativeEnabled)' != 'false' and '$(_FujuNativeTargetsImported)' != 'true' and ('$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe' or '$(AndroidApplication)' == 'true') and ('$(RuntimeIdentifier)' != '' or ('$(TargetPlatformIdentifier)' != 'android' and '$(TargetPlatformIdentifier)' != 'ios'))">
     <PropertyGroup>
       <_FujuCheckNativeRid>$(RuntimeIdentifier)</_FujuCheckNativeRid>
-      <_FujuCheckNativeRid Condition="'$(_FujuCheckNativeRid)' == ''">$(NETCoreSdkRuntimeIdentifier)</_FujuCheckNativeRid>
+      <_FujuCheckNativeRid Condition="'$(_FujuCheckNativeRid)' == ''">$(NETCoreSdkPortableRuntimeIdentifier)</_FujuCheckNativeRid>
     </PropertyGroup>
     <Error Text="Fuju's native library did not reach $(MSBuildProjectName): no Fuju.Native.$(_FujuCheckNativeRid) package is referenced for its runtime identifier, and Fuju links it (accessibility, and on Linux the platform itself), so the Native AOT link would fail with undefined accesskit_ symbols. An application gets it from Fuju.Sdk; a test project through its ProjectReference to the application, whose restore must have recorded it (look for Fuju.Native in obj/project.assets.json). If the project lies under a symbolic link (/tmp on macOS), NuGet may have restored the application under two paths: build from the real path (cd &quot;%24(pwd -P)&quot;). Otherwise add &lt;PackageReference Include=&quot;Fuju.Native.$(_FujuCheckNativeRid)&quot; Version=&quot;...&quot; /&gt;, or set FujuAccessibility=false where the platform does not need the library." />
   </Target>

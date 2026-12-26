@@ -9,7 +9,7 @@
     <_FujuNativePlatform>$(TargetPlatformIdentifier)</_FujuNativePlatform>
     <_FujuNativePlatform Condition="'$(_FujuNativePlatform)' == '' and '$(TargetFramework)' != ''">$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)'))</_FujuNativePlatform>
     <_FujuNativeRid>$(RuntimeIdentifier)</_FujuNativeRid>
-    <_FujuNativeRid Condition="'$(_FujuNativeRid)' == '' and '$(_FujuNativePlatform)' != 'android' and '$(_FujuNativePlatform)' != 'ios'">$(NETCoreSdkRuntimeIdentifier)</_FujuNativeRid>
+    <_FujuNativeRid Condition="'$(_FujuNativeRid)' == '' and '$(_FujuNativePlatform)' != 'android' and '$(_FujuNativePlatform)' != 'ios'">$(NETCoreSdkPortableRuntimeIdentifier)</_FujuNativeRid>
     <_FujuNativeTarget Condition="'$(_FujuNativeRid)' == 'osx-arm64'">aarch64-apple-darwin</_FujuNativeTarget>
     <_FujuNativeTarget Condition="'$(_FujuNativeRid)' == 'ios-arm64'">aarch64-apple-ios</_FujuNativeTarget>
     <_FujuNativeTarget Condition="'$(_FujuNativeRid)' == 'iossimulator-arm64'">aarch64-apple-ios-sim</_FujuNativeTarget>
@@ -26,6 +26,32 @@
 
     <AppleMinOSVersion Condition="'$(AppleMinOSVersion)' == '' and ($(_FujuNativeRid.StartsWith('osx')) or $(_FujuNativeRid.StartsWith('ios')))">27.0</AppleMinOSVersion>
   </PropertyGroup>
+
+  <!-- The Android workload packages shared libraries in the outer build.
+       Each component contains both architectures, while each Fuju.Native
+       package contains one. AOT inner builds still use the single RID path. -->
+  <Target Name="_FujuAndroidLibraries" BeforeTargets="FujuNativeCheck"
+          Condition="'$(AndroidApplication)' == 'true' and '$(RuntimeIdentifier)' == ''">
+    <ItemGroup>
+      <_FujuAndroidModule Include="@(FujuNativeArchive);@(_FujuAndroidPackage->WithMetadataValue('Rid','android-arm64'))"
+                          Condition="'$(RuntimeIdentifiers)' == '' or $(RuntimeIdentifiers.Contains('android-arm64'))"
+                          Triple="aarch64-linux-android" Abi="arm64-v8a" />
+      <_FujuAndroidModule Include="@(FujuNativeArchive);@(_FujuAndroidPackage->WithMetadataValue('Rid','android-x64'))"
+                          Condition="'$(RuntimeIdentifiers)' == '' or $(RuntimeIdentifiers.Contains('android-x64'))"
+                          Triple="x86_64-linux-android" Abi="x86_64" />
+      <_FujuAndroidModule>
+        <DirectoryName>%(Triple)</DirectoryName>
+        <DirectoryName Condition="'%(_FujuAndroidModule.Variant)' != ''">variants/%(Triple)-%(_FujuAndroidModule.Variant)</DirectoryName>
+      </_FujuAndroidModule>
+      <_FujuAndroidModule>
+        <Library>$([MSBuild]::NormalizePath('%(Root)', '%(DirectoryName)', 'lib%(Identity).so'))</Library>
+      </_FujuAndroidModule>
+      <_FujuAndroidModule Remove="@(_FujuAndroidModule)" Condition="'%(_FujuAndroidModule.Required)' == 'false' and !Exists('%(Library)')" />
+      <AndroidNativeLibrary Include="@(_FujuAndroidModule->'%(Library)')" />
+    </ItemGroup>
+    <Error Condition="'@(_FujuAndroidModule)' != '' and !Exists('%(_FujuAndroidModule.Library)')"
+           Text="Missing Android native library %(_FujuAndroidModule.Library). %(_FujuAndroidModule.BuildHint)" />
+  </Target>
 
   <!-- The SDK can publish without running Build. Supply the same inputs before its native targets too. -->
   <Target Name="FujuNativeCheck" BeforeTargets="PrepareForBuild;SetupOSSpecificProps;WriteIlcRspFileForCompilation;_SetWasmBuildNativeDefaults"
@@ -89,7 +115,7 @@
 
   <!-- For desktop JIT runs and iOS without Native AOT the runtime loads a shared library by module name. -->
   <PropertyGroup>
-    <_FujuNativeDesktop Condition="'$(_FujuNativeRid)' == '$(NETCoreSdkRuntimeIdentifier)' and ('$(_FujuNativeRid)' == 'osx-arm64' or '$(_FujuNativeRid)' == 'win-x64' or '$(_FujuNativeRid)' == 'linux-x64' or '$(_FujuNativeRid)' == 'linux-arm64')">true</_FujuNativeDesktop>
+    <_FujuNativeDesktop Condition="'$(_FujuNativeRid)' == '$(NETCoreSdkPortableRuntimeIdentifier)' and ('$(_FujuNativeRid)' == 'osx-arm64' or '$(_FujuNativeRid)' == 'win-x64' or '$(_FujuNativeRid)' == 'linux-x64' or '$(_FujuNativeRid)' == 'linux-arm64')">true</_FujuNativeDesktop>
     <_FujuNativeDarwin Condition="'$(_FujuNativeRid)' == 'osx-arm64'">clang -dynamiclib -arch arm64 -mmacosx-version-min=27.0</_FujuNativeDarwin>
     <_FujuNativeDarwin Condition="'$(_FujuNativeRid)' == 'ios-arm64'">xcrun -sdk iphoneos clang -dynamiclib -arch arm64 -miphoneos-version-min=27.0</_FujuNativeDarwin>
     <_FujuNativeDarwin Condition="'$(_FujuNativeRid)' == 'iossimulator-arm64'">xcrun -sdk iphonesimulator clang -dynamiclib -arch arm64 -mios-simulator-version-min=27.0</_FujuNativeDarwin>

@@ -212,6 +212,11 @@ For example, the Linux x64 archive above goes in `out/x86_64-unknown-linux-gnu/l
 | `linux-bionic-arm64` | `aarch64-linux-android` | `libacme_codec.a` |
 | `browser-wasm` | `wasm32-unknown-emscripten` | `acme_codec.a` |
 
+An Android application built without a single runtime identifier collects the shared libraries for
+each supported ABI in `RuntimeIdentifiers`. Each native package supplies its own root. Each component
+supplies a common root with one directory per architecture. A desktop build with no runtime identifier
+uses the portable SDK identifier, including when the SDK reports a distribution-specific host.
+
 Optional item metadata applies to that module alone.
 
 - `Variant="small"` selects `Root/variants/<target>-small/` in place of `Root/<target>/`.
