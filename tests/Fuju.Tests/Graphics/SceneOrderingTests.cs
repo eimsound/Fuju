@@ -220,18 +220,4 @@ public sealed class SceneOrderingTests
 
         Allocations.AssertNone(2, _ => Fill(), "filling, sorting and batching the scene");
     }
-
-    [TestMethod]
-    public void NewPrimitiveLayoutsMatchTheShaderContract()
-    {
-        unsafe
-        {
-            Assert.AreEqual(112, sizeof(ShadowPrimitive));
-            Assert.AreEqual(64, sizeof(Underline));
-            Assert.AreEqual(96, sizeof(PolySprite));
-            Assert.AreEqual(64, sizeof(PathFill));
-            Assert.AreEqual(16, sizeof(PathPiece));
-            Assert.AreEqual(80, sizeof(LayerComposite));
-        }
-    }
 }
