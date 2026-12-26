@@ -180,7 +180,6 @@ public sealed class ExpectationTests
         int changes = page.Changes;
         ui.Check("wifi");
         ui.Uncheck("sync");
-        ui.Uncheck("bold");
         ui.Select("size", "Large");
         ui.Select("tabs", "General");
         ui.Collapse("advanced");

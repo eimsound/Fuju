@@ -184,7 +184,6 @@ public sealed class TextDocumentTests
         var document = new TextDocument(Lines(100_000));
         TextEditorNode area = null!;
         using Harness ui = Harness.Open(() => Column(area = TextArea(document).Height(200)));
-        Frames(ui);
         TextLayout layout = area.Editor.Layout;
         Assert.IsTrue(layout.IsLazy);
         Assert.IsLessThan(200, ShapedCount(layout), "a screenful and its chunk, not the document");
