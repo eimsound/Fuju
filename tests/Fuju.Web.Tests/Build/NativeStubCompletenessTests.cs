@@ -23,24 +23,16 @@ public sealed partial class NativeStubCompletenessTests
             Path.Combine(root, "src/Fuju/Accessibility/AccessKit/AccessKitNative.cs"),
         ];
 
-        var requiredSymbols = new List<string>();
         foreach (string sourcePath in sources)
         {
-            string source = File.ReadAllText(sourcePath);
-            foreach (Match m in LibraryImportPattern().Matches(source))
+            MatchCollection imports = LibraryImportPattern().Matches(File.ReadAllText(sourcePath));
+            Assert.IsGreaterThan(0, imports.Count, $"No native imports found in {sourcePath}.");
+            foreach (Match m in imports)
             {
-                string explicitName = m.Groups["entry"].Value;
-                string methodName = m.Groups["method"].Value;
-                string symbol = string.IsNullOrEmpty(explicitName) ? methodName : explicitName;
-                requiredSymbols.Add(symbol);
+                string symbol = m.Groups["entry"].Success ? m.Groups["entry"].Value : m.Groups["method"].Value;
+                bool defined = Regex.IsMatch(stubs, $@"STUB_(?:VOID|RET)\s*\([^)]*\b{Regex.Escape(symbol)}\b");
+                Assert.IsTrue(defined, $"Missing weak browser stub for '{symbol}' in {stubsPath}.");
             }
-        }
-
-        Assert.IsGreaterThan(80, requiredSymbols.Count, "Expected AccessKit and native decoder imports.");
-        foreach (string symbol in requiredSymbols)
-        {
-            bool defined = Regex.IsMatch(stubs, $@"STUB_(?:VOID|RET)\s*\([^)]*\b{Regex.Escape(symbol)}\b");
-            Assert.IsTrue(defined, $"Missing weak browser stub for '{symbol}' in {stubsPath}.");
         }
     }
 

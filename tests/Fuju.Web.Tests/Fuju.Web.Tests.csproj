@@ -3,7 +3,7 @@
   <!--
     Tests of Fuju.Web that need no browser: they run in this process against Fuju.Web.dll, whose native imports bind
     only in a browser and are never called here. Input/ covers the translation of browser input events to the
-    platform contract; Build/ the entry point the [Main] generator calls.
+    platform contract. Build/ checks the native stubs used by the browser build.
   -->
 
   <PropertyGroup>

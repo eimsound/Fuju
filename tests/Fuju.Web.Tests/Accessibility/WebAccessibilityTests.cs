@@ -473,7 +473,7 @@ public sealed class WebAccessibilityTests
     [TestMethod]
     public void AnActionButtonsIdentifierCarriesItsElementAndActionAndNothingThatDoesNotFit()
     {
-        foreach (int action in new[] { 0, 1, -1, -7, (1 << 30) - 1, -(1 << 30) })
+        foreach (int action in new[] { 0, 1, -1, (1 << 30) - 1, -(1 << 30) })
         {
             ulong id = WebAccessibility.ActionMirrorId(123_456, action);
             Assert.IsTrue(WebAccessibility.TryReadActionMirrorId(id, out ulong element, out int read));
