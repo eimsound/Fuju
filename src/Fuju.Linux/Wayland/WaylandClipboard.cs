@@ -350,7 +350,7 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
         return true;
     }
 
-    internal void FinishWrite(bool accepted)
+    private void FinishWrite(bool accepted)
     {
         if (_beforeWrite != 0)
             WaylandClient.ProxyDestroy(_beforeWrite);
@@ -385,8 +385,7 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
     {
         DragHook?.Dispose();
         DragHook = null;
-        DestroySource();
-        _writeTimeout?.Dispose();
+        ReleaseSource();
         foreach (nint offer in _offers.Keys)
             WlDataOffer.Destroy(offer);
         _offers.Clear();
@@ -498,6 +497,14 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
     {
         if (_offers.Remove(offer))
             WlDataOffer.Destroy(offer);
+    }
+
+    /// <summary>Releases the write and its timer when the seat or its connection goes away.</summary>
+    internal void ReleaseSource()
+    {
+        DestroySource();
+        _writeTimeout?.Dispose();
+        _writeTimeout = null;
     }
 
     private void DestroySource()
