@@ -339,6 +339,25 @@ public sealed class SelectionListTests
     }
 
     [TestMethod]
+    [DataRow(1)]
+    [DataRow(2)]
+    public void RemovingEitherSideOfASelectedLineBreakLeavesNoSelection(int remove)
+    {
+        using var f = new Fixture();
+        Drag(f.Ui, At(f.TextOf(1, 1), Body(1).Length), At(f.TextOf(2, 0), 0));
+        Assert.AreEqual("\n", f.Area.GetText());
+        var changes = new List<SelectionChange>();
+        f.Area.SelectionChanged += changes.Add;
+        f.Show(100);
+        int built = f.Built;
+        f.Items.Remove(remove);
+        f.Ui.Settle();
+        Assert.AreEqual(built, f.Built);
+        Assert.AreEqual(SelectionChangeReason.Evicted, changes.Single().Reason);
+        Assert.IsNull(f.Area.Selection);
+    }
+
+    [TestMethod]
     public void DraggingHeldBelowTheListSelectsAcrossItemsThatComeAndGo()
     {
         using var f = new Fixture();

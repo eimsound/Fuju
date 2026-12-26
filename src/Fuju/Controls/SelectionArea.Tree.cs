@@ -205,8 +205,9 @@ public sealed partial class SelectionArea
     /// unit, outermost first, and gives the top of the position: the outermost list, or the unit itself outside lists.
     /// </summary>
     /// <returns>Whether the unit is in the area.</returns>
-    private bool FramesOf(Node unit, out Node top)
+    private bool FramesOf(Node unit, out Node top, out int lastLength)
     {
+        lastLength = -1;
         _frames.Clear();
         top = unit;
         if (unit == _node)
@@ -219,6 +220,10 @@ public sealed partial class SelectionArea
                 int slot = SlotOf(child, current);
                 if (slot < 0)
                     break;
+                // If a trim removes the next row, its preceding line break goes too. Remember
+                // where this item's last participant ends even if the item scrolls out of view.
+                if (current == unit && IsParticipant(unit) && LastUnit(child) == unit)
+                    lastLength = LengthOf(unit);
                 _frames.Add((list, index, slot));
                 current = list;
             }
@@ -238,7 +243,7 @@ public sealed partial class SelectionArea
     }
 
     /// <summary>A position from <see cref="_frames"/> and its top, with an index in the last unit.</summary>
-    private SelectionEndpoint MakePosition(Node top, int offset)
+    private SelectionEndpoint MakePosition(Node top, int offset, int lastLength = -1)
     {
         int n = _frames.Count;
         if (n == 0)
@@ -257,26 +262,26 @@ public sealed partial class SelectionArea
 
         var outer = _frames[0];
         _frames.Clear();
-        return new SelectionEndpoint(outer.List, outer.Index, outer.Slot, nested, offset);
+        return new SelectionEndpoint(outer.List, outer.Index, outer.Slot, nested, offset, lastLength);
     }
 
     /// <summary>The position of an index in a participant of the area that exists.</summary>
     internal bool PositionOf(Node participant, int offset, out SelectionEndpoint at)
     {
-        if (!FramesOf(participant, out Node top))
+        if (!FramesOf(participant, out Node top, out int lastLength))
         {
             at = default;
             return false;
         }
 
-        at = MakePosition(top, offset);
+        at = MakePosition(top, offset, lastLength);
         return true;
     }
 
     /// <summary>A position at a slot of an item of a list of the area, whether or not the item is built.</summary>
     private bool PositionInItem(ListNode list, int index, int slot, out SelectionEndpoint at)
     {
-        if (!FramesOf(list, out Node top))
+        if (!FramesOf(list, out Node top, out _))
         {
             at = default;
             return false;

@@ -242,9 +242,9 @@ public sealed partial class SelectionArea
         else
         {
             if (holdsAnchor)
-                _anchor = _anchor.WithOffset(SelectableText.Follow(_anchor.Offset, start, removed, inserted));
+                _anchor = at.WithOffset(SelectableText.Follow(_anchor.Offset, start, removed, inserted));
             if (holdsFocus)
-                _focus = _focus.WithOffset(SelectableText.Follow(_focus.Offset, start, removed, inserted));
+                _focus = at.WithOffset(SelectableText.Follow(_focus.Offset, start, removed, inserted));
         }
 
         if (holdsAnchor || holdsFocus)
@@ -306,7 +306,7 @@ public sealed partial class SelectionArea
     /// </summary>
     private void OnListChanged(ListNode list, ReadOnlySpan<int> newOf)
     {
-        if (_focus.Node is null || !FramesOf(list, out Node top))
+        if (_focus.Node is null || !FramesOf(list, out Node top, out _))
             return;
         SelectionEndpoint position = MakePosition(top, 0);
         int level = position.Depth;
@@ -337,7 +337,11 @@ public sealed partial class SelectionArea
         if (endsHere)
             Follow(ref end, list, level, newOf, first, -1, ref relocated);
 
+        // The last participant's end and the synthetic item end have different slots but no text
+        // between them. Losing the next row also loses the line break leading into it.
         bool lost = start.Node is null || end.Node is null || (relocated && Compare(start, end) >= 0);
+        if (!lost && relocated && startsHere && endsHere && start.Depth == level + 1 && start.AtLastOffset)
+            lost = start.IndexAt(level) == end.IndexAt(level) && end.SlotAt(level) == SelectionEndpoint.ItemEnd;
         if (lost)
         {
             CancelDrag();
@@ -611,6 +615,7 @@ internal readonly struct SelectionEndpoint : IEquatable<SelectionEndpoint>
     public const int ItemEnd = int.MaxValue;
 
     internal (int Index, int Slot, object Key)[]? Nested { get; }
+    private readonly int _lastLength; // Length of the final participant if this position is in it, otherwise -1.
     private readonly int _indexAfter; // The index plus one, so that the default is outside lists.
 
     public SelectionEndpoint(Node? node, int offset)
@@ -619,12 +624,13 @@ internal readonly struct SelectionEndpoint : IEquatable<SelectionEndpoint>
         Offset = offset;
     }
 
-    public SelectionEndpoint(ListNode list, int index, int slot, (int Index, int Slot, object Key)[]? nested, int offset)
+    public SelectionEndpoint(ListNode list, int index, int slot, (int Index, int Slot, object Key)[]? nested, int offset, int lastLength = -1)
     {
         Node = list;
         _indexAfter = index + 1;
         Slot = slot;
         Nested = nested;
+        _lastLength = lastLength;
         Offset = offset;
     }
 
@@ -650,17 +656,19 @@ internal readonly struct SelectionEndpoint : IEquatable<SelectionEndpoint>
 
     public int SlotAt(int level) => level == 0 ? Slot : Nested![level - 1].Slot;
 
+    public bool AtLastOffset => InList && Offset == _lastLength;
+
     public SelectionEndpoint WithOffset(int offset) =>
-        Index < 0 ? new SelectionEndpoint(Node, offset) : new SelectionEndpoint((ListNode)Node!, Index, Slot, Nested, offset);
+        Index < 0 ? new SelectionEndpoint(Node, offset) : new SelectionEndpoint((ListNode)Node!, Index, Slot, Nested, offset, _lastLength);
 
     /// <summary>The same position with the item's index in the list at <paramref name="level"/> replaced.</summary>
     public SelectionEndpoint WithIndex(int level, int index)
     {
         if (level == 0)
-            return new SelectionEndpoint((ListNode)Node!, index, Slot, Nested, Offset);
+            return new SelectionEndpoint((ListNode)Node!, index, Slot, Nested, Offset, _lastLength);
         var nested = ((int Index, int Slot, object Key)[])Nested!.Clone();
         nested[level - 1].Index = index;
-        return new SelectionEndpoint((ListNode)Node!, Index, Slot, nested, Offset);
+        return new SelectionEndpoint((ListNode)Node!, Index, Slot, nested, Offset, _lastLength);
     }
 
     /// <summary>The boundary of a surviving item, keeping the path through its parents.</summary>
