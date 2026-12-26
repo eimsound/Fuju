@@ -95,6 +95,46 @@ public sealed class RetainedPaintTests
     }
 
     [TestMethod]
+    public void PathsReplayWithTheirOwnGeometryAndPaintsWhenEarlierPathsChange()
+    {
+        VectorPath triangle = VectorPath.Parse("M0 0 L20 0 L10 20 Z");
+        VectorPath square = VectorPath.Parse("M0 0 H20 V20 H0 Z M5 5 H15 V15 H5 Z", FillRule.EvenOdd);
+        var gradientShape = new PathBuilder().MoveTo(0, 0).LineTo(20, 4).LineTo(12, 20).Close();
+        GradientStop[] three = [new(0, Red), new(0.5f, Green), new(1, Blue)];
+        GradientStop[] two = [new(0, Blue), new(1, Red)];
+        bool changed = false;
+
+        // The first node's path and gradient grow, so the replayed ones move within the scene's arrays.
+        var first = new TestCanvas(20, 20, c =>
+        {
+            c.FillPath(changed ? square : triangle, default, 1, Red);
+            c.DrawPath(gradientShape, default, 1, PaintBrush.LinearGradient(default, new Point(20, 0), changed ? three : two));
+        });
+        var second = new TestCanvas(20, 20, c =>
+        {
+            c.FillPath(triangle, default, 1, Green);
+            c.DrawPath(gradientShape, default, 1, PaintBrush.RadialGradient(new Point(10, 10), 10, three));
+        });
+        var scroll = new ScrollBox();
+        using var ui = Harness.Open(() =>
+        {
+            scroll.Add(Column(first, second).Gap(10));
+            return Stack(scroll).Width(60).Height(100);
+        });
+        ui.Host.PatchesFrames = false;
+        Assert.HasCount(4, ui.Scene.PathFills.ToArray());
+
+        changed = true;
+        first.Repaint();
+        ui.Settle();
+        Assert.IsGreaterThan(0, AssertSameAsFullRepaint(ui, "an earlier path changed").Replayed);
+
+        scroll.Offset = 6;
+        ui.Settle();
+        Assert.IsGreaterThan(0, AssertSameAsFullRepaint(ui, "scrolled").Replayed);
+    }
+
+    [TestMethod]
     [DataRow(1f)]
     [DataRow(2f)]
     public void ScrollingByWholePixelsReplaysTurnedAndScaledContentMoved(float scale)
