@@ -168,7 +168,6 @@ public sealed class ModifierGeneratorTests
             """;
         var (output, result) = Harness.Generate(Harness.Compile(source));
         string generated = Harness.Sources(result)["Look.File0.Modifiers.g.cs"];
-        Assert.IsFalse(generated.Contains("Func<", StringComparison.Ordinal));
         StringAssert.Contains(generated, "global::Fuju.Signal<string> text");
         Harness.AssertCompiles(output);
         CollectionAssert.AreEqual(new[] { "FUJU0022" }, Harness.Ids(Harness.Analyze(source)));

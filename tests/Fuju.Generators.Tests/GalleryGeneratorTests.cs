@@ -34,12 +34,12 @@ public sealed class GalleryGeneratorTests
         }
         """;
 
-    private static (Compilation Output, Dictionary<string, string> Sources, Assembly Assembly) GenerateAndLoad(string source)
+    private static Assembly GenerateAndLoad(string source)
     {
         Compilation compilation = Harness.Compile(GalleryStubs, source);
-        var (output, result) = Harness.Generate(compilation, properties: null, new GalleryGenerator());
+        var (output, _) = Harness.Generate(compilation, properties: null, new GalleryGenerator());
         Harness.AssertCompiles(output);
-        return (output, Harness.Sources(result), Harness.Load(output));
+        return Harness.Load(output);
     }
 
     private static string ReadSourceCode(Assembly assembly, string fullTypeName)
@@ -88,7 +88,7 @@ public sealed class GalleryGeneratorTests
             }
             """;
 
-        (_, _, Assembly assembly) = GenerateAndLoad(source);
+        Assembly assembly = GenerateAndLoad(source);
 
         Assert.AreEqual("""
             [Tag("first")]
@@ -135,7 +135,7 @@ public sealed class GalleryGeneratorTests
             }
             """;
 
-        (_, _, Assembly assembly) = GenerateAndLoad(source);
+        Assembly assembly = GenerateAndLoad(source);
 
         string expected = """
             public sealed partial class SharedExample
