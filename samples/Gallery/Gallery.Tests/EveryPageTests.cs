@@ -13,6 +13,9 @@ namespace Gallery.Tests;
 [TestClass]
 public sealed class EveryPageTests
 {
+    // Page sweeps inspect the settled controls. Step across animations in 50 ms frames.
+    private static readonly TimeSpan FrameInterval = TimeSpan.FromMilliseconds(50);
+
     public TestContext TestContext { get; set; } = null!;
 
     [TestMethod]
@@ -22,7 +25,7 @@ public sealed class EveryPageTests
     [DataRow(Environment.RightToLeft)]
     public void EveryPageMountsAndLaysOutCleanly(Environment environment)
     {
-        (UITest ui, AppState state) = GalleryHarness.Mount(environment);
+        (UITest ui, AppState state) = GalleryHarness.Mount(environment, frameInterval: FrameInterval);
         using (ui)
         {
             var failures = new List<string>();
@@ -53,12 +56,12 @@ public sealed class EveryPageTests
     {
         var failures = new List<string>();
         int clicked = 0;
-        (UITest ui, AppState state)? session = GalleryHarness.Mount();
+        (UITest ui, AppState state)? session = GalleryHarness.Mount(frameInterval: FrameInterval);
         try
         {
             foreach (PageInfo page in PageRegistry.All)
             {
-                session ??= GalleryHarness.Mount();
+                session ??= GalleryHarness.Mount(frameInterval: FrameInterval);
                 (UITest ui, AppState state) = session.Value;
                 bool resetAfter = page.Id is "settings" or "navigation" or "themes" or "direction";
                 try
