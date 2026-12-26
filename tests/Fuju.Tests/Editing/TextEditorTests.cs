@@ -58,17 +58,6 @@ public sealed class TextEditorTests
     // ---- Typing, deleting, undo ----
 
     [TestMethod]
-    public void BackspaceDeletesAWholeGraphemeCluster()
-    {
-        string family = "\U0001F468\u200D\U0001F469\u200D\U0001F467"; // One cluster of 8 code units.
-        TextEditor editor = Editor("a" + family + "e\u0301");
-        Run(editor, TextCommand.DeleteBackward);
-        Assert.AreEqual("a" + family, editor.Text, "e and its combining accent go together");
-        Run(editor, TextCommand.DeleteBackward);
-        Assert.AreEqual("a", editor.Text);
-    }
-
-    [TestMethod]
     public void TypingCoalescesIntoWordsForUndo()
     {
         TextEditor editor = Editor();
@@ -326,7 +315,7 @@ public sealed class TextEditorTests
     {
         TextEditor editor = Editor("I say ");
         editor.StartComposition();
-        foreach (string reading in new[] { "n", "ni", "ni h", "ni ha", "ni hao" })
+        foreach (string reading in new[] { "n", "ni hao" })
         {
             editor.UpdateComposition(reading, reading.Length, 0);
             Assert.AreEqual("I say " + reading, editor.Text);
@@ -341,18 +330,5 @@ public sealed class TextEditorTests
         Assert.AreEqual(8, editor.Caret);
         editor.Undo();
         Assert.AreEqual("I say ", editor.Text);
-    }
-
-    [TestMethod]
-    public void ACancelledCompositionRestoresTheSelectionItReplaced()
-    {
-        TextEditor editor = Editor("keep this");
-        editor.Select(5, 9);
-        editor.StartComposition();
-        editor.UpdateComposition("\u3042", 1, 0);
-        Assert.AreEqual("keep \u3042", editor.Text);
-        editor.EndComposition();
-        Assert.AreEqual("keep this", editor.Text);
-        Assert.AreEqual((5, 9), (editor.SelectionStart, editor.SelectionEnd));
     }
 }

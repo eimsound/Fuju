@@ -1,5 +1,3 @@
-using Fuju.Theming;
-using Fuju.Graphics;
 using Fuju.Tests.Fakes;
 using static Fuju.UI;
 
@@ -9,13 +7,6 @@ namespace Fuju.Tests.Editing;
 [TestClass]
 public sealed class TextFrameTests
 {
-    private static void Frames(Harness ui, int count = 3)
-    {
-        for (int i = 0; i < count && ui.Window.Frame(); i++)
-        {
-        }
-    }
-
     [TestMethod]
     public void ALabelAlignedByBaselineBesideAFieldSitsOnTheFieldsText()
     {
@@ -23,7 +14,6 @@ public sealed class TextFrameTests
         TextEditorNode field = null!;
         using Harness ui = Harness.Open(() => Column(Row(label = Text("Name"), field = TextField("x").Header("Header").Height(80))
             .AlignItems(Align.Baseline)).AlignItems(Align.Start));
-        Frames(ui);
 
         // Below the header, in the middle of the frame: wherever the field draws its text's first line.
         float fieldBaseline = field.Viewport.BoundsInWindow.Y + field.Editor.Layout.Paragraph(0).LineAt(0).Baseline;

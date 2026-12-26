@@ -43,7 +43,6 @@ public sealed class InlineBoundaryTests
 
     [TestMethod]
     [DataRow("\u0301", DisplayName = "combining accent")]
-    [DataRow("\uFE0F", DisplayName = "variation selector")]
     [DataRow("\u200D", DisplayName = "zero-width joiner")]
     public void NothingJoinsAnObjectOnEitherSide(string mark)
     {

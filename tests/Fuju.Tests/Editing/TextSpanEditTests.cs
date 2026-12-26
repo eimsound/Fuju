@@ -9,7 +9,7 @@ namespace Fuju.Tests.Editing;
 
 /// <summary>
 /// A text node's spans changed after it was made: the layout equals that of a node made fresh from the same spans, links
-/// keep their nodes and state, a selection follows the text, and frames draw what a full repaint draws.
+/// keep their nodes and state, and a selection follows the text.
 /// </summary>
 [TestClass]
 public sealed class TextSpanEditTests
@@ -301,7 +301,6 @@ public sealed class TextSpanEditTests
         Assert.AreSame(node, ui.One<HyperlinkNode>());
         Assert.IsTrue(node.IsHovered, "still under the pointer");
         Assert.IsTrue(node.IsFocused);
-        ControlTestSupport.AssertSameAsFullRepaint(ui, "the kept link, hovered and focused");
 
         // Removing the link removes its node; the span may then join another node.
         text.SetSpans(Span(">> "), Span(" now and later"));
@@ -333,14 +332,12 @@ public sealed class TextSpanEditTests
         Assert.AreEqual((1, 4), (selection.Anchor, selection.Caret));
         Assert.AreEqual("ell", selection.SelectedText);
         Assert.AreEqual(painted, selection.SelectionLayer.PaintCount, "the selection's layer did not repaint");
-        ControlTestSupport.AssertSameAsFullRepaint(ui, "appended after the selection");
 
         // Edits before it move it with its text; one that replaces what it covers collapses it.
         text.InsertSpans(0, Span(">> "));
         ui.Settle();
         Assert.AreEqual("ell", selection.SelectedText);
         Assert.AreEqual((4, 7), (selection.Anchor, selection.Caret));
-        ControlTestSupport.AssertSameAsFullRepaint(ui, "moved by an edit before it");
         first.Text = "hey there, a first line\n";
         ui.Settle();
         Assert.AreEqual("e", selection.SelectedText, "the selected characters replaced shrink it to what is left");

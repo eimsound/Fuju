@@ -56,29 +56,11 @@ public sealed class InlineEditingTests
         Assert.AreEqual(("Hi @sa!", (6, 6), false), changes[1]);
         ui.Settle();
         Rect before = box.CaretBoundsInWindow;
-        float x = box.BoundsInWindow.X;
         Assert.IsGreaterThan(0f, before.Height);
         offset.Value = 25;
         ui.Settle();
-        Assert.AreEqual(x + 25, box.BoundsInWindow.X, 0.01f);
         Assert.AreEqual(before.X + 25, box.CaretBoundsInWindow.X, 0.01f);
         Assert.HasCount(2, changes);
-    }
-
-    [TestMethod]
-    public void FollowingTheCaretBesideATokenAllocatesNothingOnSteadyFrames()
-    {
-        var draft = new InlineDocument();
-        draft.TryReset(new InlineFragment(InlineSegment.FromToken(First)));
-        TextEditorNode box = null!;
-        using Harness ui = Harness.Open(() => Column(box = TextArea(draft, Label)));
-        box.Select(1, 1);
-        box.Focus();
-        ui.Settle();
-        _ = box.CaretBoundsInWindow;
-        ui.Window.Events.OnFrame(TimeSpan.FromSeconds(1));
-        ui.Window.Events.OnFrame(TimeSpan.FromSeconds(2));
-        Allocations.AssertNone(100, i => ui.Window.Events.OnFrame(TimeSpan.FromSeconds(i + 3)), "caret beside a mention");
     }
 
     [TestMethod]

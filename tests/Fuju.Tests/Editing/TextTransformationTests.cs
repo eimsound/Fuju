@@ -95,7 +95,7 @@ public sealed class TextTransformationTests
 
         editor.SetText("lower");
         Assert.AreEqual("lower", editor.Text, "text set from code is not the user's edit");
-        Assert.IsTrue(editor.Undo() || editor.Text == "lower");
+        Assert.IsFalse(editor.CanUndo, "replacing the text from code clears the edit history");
     }
 
     [TestMethod]

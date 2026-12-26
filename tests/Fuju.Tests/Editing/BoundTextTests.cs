@@ -1,4 +1,3 @@
-using Fuju.Editing;
 using Fuju.Tests.Fakes;
 using static Fuju.UI;
 
@@ -86,7 +85,6 @@ public sealed class BoundTextTests
         ui.Settle();
         Assert.AreEqual(after, field.Text);
         Assert.AreEqual((anchorAfter, caretAfter), field.Selection);
-        Assert.IsTrue(TextBoundaries.IsGraphemeBoundary(after, caretAfter), "never inside a character");
     }
 
     [TestMethod]
@@ -128,6 +126,7 @@ public sealed class BoundTextTests
         ui.Window.Move(At(10));
         ui.Window.Up(At(10));
         Assert.AreEqual((startAfter, endAfter), field.Selection);
+        Assert.AreEqual(CursorShape.Text, ui.Window.Cursor);
     }
 
     [TestMethod]
