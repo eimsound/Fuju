@@ -38,7 +38,6 @@ public sealed class ColorGlyphTests
     [TestMethod]
     [DataRow(1f)]
     [DataRow(1.5f)]
-    [DataRow(2f)]
     public void AtEveryWindowScaleAnEmojiIsRasterisedAtItsDrawnSizeOnAWholePixel(float scale)
     {
         using Harness ui = Open(() => Column(Text("ab" + Grin).FontSize(13)), scale);

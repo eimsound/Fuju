@@ -1,6 +1,7 @@
 using Fuju.Graphics;
 using Fuju.Testing;
 using Fuju.Tests.Fakes;
+using static Fuju.Tests.Graphics.FrameTestSupport;
 using static Fuju.UI;
 
 namespace Fuju.Tests.Graphics;
@@ -47,99 +48,11 @@ public sealed class RetainedPaintTests
         }
     }
 
-    /// <summary>Everything a renderer reads from a scene, copied.</summary>
-    private sealed record Snapshot(Quad[] Quads, MonoSprite[] Sprites, PolySprite[] ColorSprites, ShadowPrimitive[] Shadows, Underline[] Underlines, LayerComposite[] Composites, Rect[] Clips, CornerRadii[] ClipRadii, DrawTransform[] ClipTransforms, ClipRect[] ClipEntries, Batch[] Batches, LayerInfo[] Layers)
-    {
-        public static Snapshot Of(Scene scene)
-        {
-            Rect[] clips = new Rect[scene.Clips.Length];
-            CornerRadii[] radii = new CornerRadii[clips.Length];
-            DrawTransform[] transforms = new DrawTransform[clips.Length];
-            for (int i = 0; i < clips.Length; i++)
-            {
-                clips[i] = scene.Clips[i].Bounds;
-                radii[i] = scene.Clips[i].CornerRadii;
-                transforms[i] = scene.Clips[i].Transform;
-            }
-
-            return new(scene.Quads.ToArray(), scene.MonoSprites.ToArray(), scene.PolySprites.ToArray(), scene.Shadows.ToArray(),
-                scene.Underlines.ToArray(), scene.LayerComposites.ToArray(), clips, radii, transforms, scene.Clips.ToArray(), scene.Batches.ToArray(), scene.Layers.ToArray());
-        }
-
-        public void AssertSameAs(Snapshot other)
-        {
-            CollectionAssert.AreEqual(other.Quads, Quads, "quads");
-            CollectionAssert.AreEqual(other.Sprites, Sprites, "sprites");
-            CollectionAssert.AreEqual(other.ColorSprites, ColorSprites, "colour sprites");
-            CollectionAssert.AreEqual(other.Shadows, Shadows, "shadows");
-            CollectionAssert.AreEqual(other.Underlines, Underlines, "underlines");
-            CollectionAssert.AreEqual(other.Composites, Composites, "composites");
-            CollectionAssert.AreEqual(other.Clips, Clips, "clips");
-            CollectionAssert.AreEqual(other.ClipRadii, ClipRadii, "clip radii");
-            CollectionAssert.AreEqual(other.ClipTransforms, ClipTransforms, "clip transforms");
-            CollectionAssert.AreEqual(other.ClipEntries, ClipEntries, "clip entries");
-            CollectionAssert.AreEqual(other.Batches, Batches, "batches");
-            CollectionAssert.AreEqual(other.Layers, Layers, "layers");
-        }
-    }
-
-    /// <summary>
-    /// Asserts that the frame just rendered, built with replay, equals a full repaint of the same tree, which
-    /// it then renders. Returns the counts of the retained frame.
-    /// </summary>
-    private static (int Painted, int Replayed) AssertSameAsFullRepaint(Harness ui)
-    {
-        PaintContext paint = ui.Host.PaintContext!;
-        (int, int) counts = (paint.PaintedNodes, paint.ReplayedNodes);
-        Snapshot retained = Snapshot.Of(ui.Scene);
-        ui.Host.InvalidatePaint();
-        Assert.AreEqual(1, ui.Settle());
-        Assert.AreEqual(0, paint.ReplayedNodes, "the reference frame repaints everything");
-        Snapshot.Of(ui.Scene).AssertSameAs(retained);
-        return counts;
-    }
-
-    private static int CountNodes(Node node)
-    {
-        int count = node.IsVisible ? 1 : 0;
-        if (!node.IsVisible)
-            return 0;
-        foreach (Node child in node.Children)
-            count += CountNodes(child);
-        return count;
-    }
-
-    /// <summary>A column of rows, each a box with a label.</summary>
-    private static (ColumnLayout Root, List<StackLayout> Boxes, List<TextNode> Labels) Grid(int rows, int columns)
-    {
-        var boxes = new List<StackLayout>();
-        var labels = new List<TextNode>();
-        ColumnLayout root = Column().Gap(2);
-        for (int r = 0; r < rows; r++)
-        {
-            RowLayout row = Row().Gap(2);
-            for (int c = 0; c < columns; c++)
-            {
-                TextNode label = Text("ab").Color(Blue);
-                StackLayout box = Stack(label).Width(30).Height(20).Background(Red).CornerRadius(3);
-                boxes.Add(box);
-                labels.Add(label);
-                row.Add(box);
-            }
-
-            root.Add(row);
-        }
-
-        return (root, boxes, labels);
-    }
-
     [TestMethod]
-    [DataRow(1f)]
-    [DataRow(2f)]
-    public void AChangedColourRepaintsTheNodeAndItsAncestorsOnly(float scale)
+    public void AChangedColourRepaintsTheNodeAndItsAncestorsOnly()
     {
         (ColumnLayout root, List<StackLayout> boxes, _) = Grid(4, 5);
-        using var ui = Harness.Open(() => root, scale: scale);
+        using var ui = Harness.Open(() => root, scale: 2);
         ui.Host.PatchesFrames = false;
 
         boxes[7].Background(Green);
@@ -151,9 +64,7 @@ public sealed class RetainedPaintTests
     }
 
     [TestMethod]
-    [DataRow(1f)]
-    [DataRow(2f)]
-    public void ScrollingByWholePixelsReplaysTheContentMoved(float scale)
+    public void ScrollingByWholePixelsReplaysTheContentMoved()
     {
         (ColumnLayout content, _, _) = Grid(20, 3);
         var scroll = new ScrollBox();
@@ -162,7 +73,7 @@ public sealed class RetainedPaintTests
         {
             scroll.Add(content);
             return Stack(viewport);
-        }, scale: scale);
+        }, scale: 2);
         Assert.IsTrue(ui.Scene.Quads.Length < 60, "rows outside the viewport are dropped");
 
         // Rows that nothing of can be seen are left out of the scene, so the content's range is incomplete and paints

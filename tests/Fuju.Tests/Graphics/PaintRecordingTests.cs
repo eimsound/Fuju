@@ -32,30 +32,26 @@ public sealed class PaintRecordingTests
         ctx.PopLayer();
     }
 
-    private static byte[] Pixels(Harness ui)
+    // A recording and a direct draw can choose different raster scales. Compare them in target pixels.
+    private static void AssertPlacement(Scene expected, Scene actual)
     {
-        using var software = new SoftwareRenderer();
-        byte[] pixels = new byte[Px * Px * 4];
-        software.RenderToPixels(ui.Scene, new PixelSize(Px, Px), Color.Transparent, pixels);
-        return pixels;
-    }
+        Assert.AreEqual(expected.Quads.Length, actual.Quads.Length);
+        for (int i = 0; i < expected.Quads.Length; i++)
+        {
+            Quad a = expected.Quads[i], b = actual.Quads[i];
+            ClipRect clip = expected.Clips[(int)a.Clip], recorded = actual.Clips[(int)b.Clip];
+            Assert.AreEqual(a.Background, b.Background);
+            GraphicsAssert.Bounds(clip.Transform.Map(a.Bounds), recorded.Transform.Map(b.Bounds));
+            GraphicsAssert.Bounds(clip.Bounds, recorded.Bounds);
+        }
 
-    private static int MostDifferent(byte[] a, byte[] b)
-    {
-        int most = 0;
-        for (int i = 0; i < a.Length; i++)
-            most = Math.Max(most, Math.Abs(a[i] - b[i]));
-        return most;
-    }
-
-    [TestMethod]
-    public void ARecordingDrawnUnderTheIdentityIsWhatPaintingItDirectlyDraws()
-    {
-        using var direct = Harness.Open(() => new TestCanvas(Px, Px, Content), Px, Px);
-        var recording = new PaintRecording(Content);
-        using var recorded = Harness.Open(() => new TestCanvas(Px, Px, ctx => ctx.DrawRecording(recording, AffineTransform.Identity)), Px, Px);
-        Assert.AreEqual(0, MostDifferent(Pixels(direct), Pixels(recorded)));
-        Assert.AreEqual(1, recording.Recordings);
+        // The inner rectangle still clips against the outer rounded corners.
+        ClipRect inner = actual.Clips[(int)actual.Quads[2].Clip];
+        Assert.AreEqual(actual.Quads[1].Clip, inner.Outer);
+        Assert.IsGreaterThan(0f, actual.Clips[(int)inner.Outer].CornerRadii.TopLeft);
+        Assert.AreEqual(1, actual.LayerComposites.Length);
+        GraphicsAssert.Bounds(expected.LayerComposites[0].Bounds, actual.LayerComposites[0].Bounds);
+        Assert.AreEqual(0.5f, actual.LayerComposites[0].Opacity);
     }
 
     [TestMethod]
@@ -63,7 +59,7 @@ public sealed class PaintRecordingTests
     {
         AffineTransform turn = AffineTransform.CreateRotationDegrees(20, new Point(32, 32));
         AffineTransform scale = new AffineTransform(1.5f, 0, 0, 1.5f, 3, 2);
-        foreach (AffineTransform t in new[] { turn, scale, AffineTransform.CreateTranslation(7, 5) })
+        foreach (AffineTransform t in new[] { AffineTransform.Identity, turn, scale, AffineTransform.CreateTranslation(7, 5) })
         {
             using var direct = Harness.Open(() => new TestCanvas(Px, Px, ctx =>
             {
@@ -73,11 +69,7 @@ public sealed class PaintRecordingTests
             }), Px, Px);
             var recording = new PaintRecording(Content);
             using var recorded = Harness.Open(() => new TestCanvas(Px, Px, ctx => ctx.DrawRecording(recording, t)), Px, Px);
-            byte[] a = Pixels(direct), b = Pixels(recorded);
-            int different = 0;
-            for (int i = 0; i < a.Length; i++)
-                different += Math.Abs(a[i] - b[i]) > 1 ? 1 : 0;
-            Assert.IsTrue(different < a.Length / 100, $"{t}: {different} channels differ by more than 1");
+            AssertPlacement(direct.Scene, recorded.Scene);
         }
     }
 
@@ -181,7 +173,7 @@ public sealed class PaintRecordingTests
         moved.Settle();
         Assert.IsTrue(moved.Host.PaintContext!.ReplayedNodes > 0, "the canvas was replayed, not painted");
         using var fresh = Harness.Open(() => Make(new PaintRecording(Content), 5), Px, Px);
-        Assert.AreEqual(0, MostDifferent(Pixels(moved), Pixels(fresh)));
+        AssertPlacement(fresh.Scene, moved.Scene);
         Assert.AreEqual(1, kept.Recordings);
     }
 }

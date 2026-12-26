@@ -207,7 +207,6 @@ public sealed class DamageTests
         Assert.AreEqual(DamageKind.None, damage.Compute(Build(swapped: false), Surface, Color.White));
 
         DamageKind swappedKind = damage.Compute(Build(swapped: true), Surface, Color.White);
-        Assert.AreNotEqual(DamageKind.None, swappedKind);
         Assert.AreEqual(DamageKind.Partial, swappedKind);
         AssertDisjointWithin(damage.Rects, Surface);
         Assert.IsTrue(Bounds(damage.Rects).Contains(new PixelRect(170, 170, 200, 120)));
@@ -226,9 +225,14 @@ public sealed class DamageTests
 
         Assert.IsTrue(damage.TryGetSince(first, out ReadOnlySpan<PixelRect> rects));
         AssertDisjointWithin(rects, Surface);
-        PixelRect all = Bounds(rects);
-        foreach (float x in (ReadOnlySpan<float>)[10, 200, 400])
-            Assert.IsTrue(all.Contains(new PixelRect((int)x, 300, 10, 10)), "where the box was at " + x);
+        foreach (int x in (ReadOnlySpan<int>)[10, 200, 400])
+        {
+            bool covered = false;
+            foreach (PixelRect rect in rects)
+                covered |= rect.Contains(new PixelRect(x, 300, 10, 10));
+            Assert.IsTrue(covered, "where the box was at " + x);
+        }
+
         Assert.IsTrue(damage.TryGetSince(damage.Frame, out rects) && rects.IsEmpty, "nothing since this frame");
 
         Assert.AreEqual(DamageKind.None, damage.Compute(With(400), Surface, Color.White));

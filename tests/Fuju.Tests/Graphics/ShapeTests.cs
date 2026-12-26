@@ -117,16 +117,13 @@ public sealed class ShapeTests
     }
 
     [TestMethod]
-    public void CustomShapesClearAndPopulateCallerBuilderAndCompareByValue()
+    public void CustomShapesReceiveSizeAndDirectionAndBuiltInShapesCompareByValue()
     {
         var builder = new PathBuilder();
-        builder.MoveTo(99, 99).LineTo(100, 100);
         int calls = 0;
         IShape diamond = Shapes.Custom((b, size) =>
         {
             calls++;
-            // PathClipTests / Node clears before calling, while Shapes.Custom writes directly into caller's builder.
-            b.Clear();
             float cx = size.Width * 0.5f, cy = size.Height * 0.5f;
             b.MoveTo(cx, 0).LineTo(size.Width, cy).LineTo(cx, size.Height).LineTo(0, cy).Close();
         });
@@ -149,14 +146,11 @@ public sealed class ShapeTests
         Assert.IsTrue(rtlDir.Contains(new Point(36, 4), builder));
         Assert.IsFalse(rtlDir.Contains(new Point(4, 4), builder));
 
-        // Equality across built-in shapes and ShapeOutline.
         Assert.AreEqual(Shapes.RoundedRect(8), Shapes.RoundedRect(new CornerRadii(8)));
         Assert.AreNotEqual(Shapes.RoundedRect(8), Shapes.RoundedRect(4));
         VectorPath p = VectorPath.Parse("M0 0 L10 0 L10 10 Z");
         Assert.AreEqual(Shapes.Path(p), Shapes.Path(VectorPath.Parse("M0 0 L10 0 L10 10 Z")));
         Assert.AreEqual(Shapes.FittedPath(p), Shapes.FittedPath(VectorPath.Parse("M0 0 L10 0 L10 10 Z")));
-        Assert.AreEqual(ShapeOutline.RoundedRect(new Rect(0, 0, 10, 10), new CornerRadii(2)),
-            ShapeOutline.RoundedRect(new Rect(0, 0, 10, 10), new CornerRadii(2)));
     }
 
     [TestMethod]

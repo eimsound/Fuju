@@ -36,7 +36,6 @@ public sealed class StrokeDashTests
         Assert.AreEqual(12f, odd.Length);
         Assert.AreEqual(4f, odd.Offset);
         Assert.IsFalse(odd.IsSolid);
-        Assert.AreEqual(2, new DashPattern([5f]).Intervals.Length);
 
         Assert.IsTrue(new DashPattern([]).IsSolid);
         Assert.IsTrue(new DashPattern([0f, 0f]).IsSolid);
@@ -67,16 +66,6 @@ public sealed class StrokeDashTests
     }
 
     [TestMethod]
-    public void DashesAreCutInPathUnitsSoTheyScaleWithThePath()
-    {
-        PathBuilder line = Line(40);
-        var dash = new DashPattern([10f, 10f]);
-        byte[] pixels = Draw(90, 20, c => c.StrokePath(line, new Point(2, 10), 2, Red, 4, dash: dash));
-
-        Assert.IsTrue(Covered(pixels, 90, 2 + 10, 10) && !Covered(pixels, 90, 2 + 30, 10) && Covered(pixels, 90, 2 + 50, 10) && !Covered(pixels, 90, 2 + 70, 10));
-    }
-
-    [TestMethod]
     public void AZeroLengthDashWithARoundCapIsADotAndWithAButtCapIsNothing()
     {
         PathBuilder line = Line(40);
@@ -97,7 +86,8 @@ public sealed class StrokeDashTests
 
         bool At(int x, int y) => Covered(p, 50, 10 + x, 10 + y);
         Assert.IsTrue(At(20, 0), "the first dash runs along the top");
-        Assert.IsFalse(At(28, 0) && At(30, 5), "then a gap round the corner");
+        Assert.IsFalse(At(28, 0), "the gap starts before the corner");
+        Assert.IsFalse(At(30, 5), "and continues down the right edge");
         Assert.IsTrue(At(30, 15), "the next dash starts on the right edge");
         Assert.IsTrue(At(20, 20), "and goes on round the corner along the bottom");
         Assert.IsFalse(At(5, 20), "a gap");

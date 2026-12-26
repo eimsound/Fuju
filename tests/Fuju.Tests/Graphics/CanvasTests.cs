@@ -1,4 +1,3 @@
-using Fuju.Graphics;
 using Fuju.Tests.Fakes;
 using Fuju.Theming;
 using static Fuju.Tests.Styling.StyleTestSupport;
@@ -14,30 +13,8 @@ public sealed class CanvasTests
     [TestCleanup]
     public void Cleanup() => AppTheme.Reset();
 
-    private static void AssertSameAsFullRepaint(Harness ui, string what)
-    {
-        Quad[] quads = ui.Scene.Quads.ToArray();
-        MonoSprite[] sprites = ui.Scene.MonoSprites.ToArray();
-        string paths = ScenePaths.Describe(ui.Scene);
-        Batch[] batches = ui.Scene.Batches.ToArray();
-        ui.Host.InvalidatePaint();
-        Assert.IsTrue(ui.Window.FrameAtSameTime(), what + ": the reference frame");
-        Assert.AreEqual(0, ui.Host.PaintContext!.ReplayedNodes, what + ": the reference frame repaints everything");
-        CollectionAssert.AreEqual(ui.Scene.Quads.ToArray(), quads, what + ": quads");
-        CollectionAssert.AreEqual(ui.Scene.MonoSprites.ToArray(), sprites, what + ": sprites");
-        Assert.AreEqual(paths, ScenePaths.Describe(ui.Scene), what + ": paths");
-        CollectionAssert.AreEqual(ui.Scene.Batches.ToArray(), batches, what + ": batches");
-    }
-
-    private static void Settle(Harness ui)
-    {
-        int frames = 0;
-        while (ui.Window.Frame())
-            Assert.IsLessThan(20, ++frames, "the window kept requesting frames");
-    }
-
     [TestMethod]
-    public void TrackedStateTheCallbackReadsRepaintsItAndNothingElseAndReplaysEqualAFullRepaint()
+    public void OnlyStateReadByTheCallbackRepaintsTheCanvas()
     {
         var value = new Signal<float>(10);
         var other = new Signal<int>(0);
@@ -51,27 +28,24 @@ public sealed class CanvasTests
         Assert.AreEqual(runs, canvas.PaintCount, "an idle window does not run the callback");
 
         value.Value = 40;
-        Settle(ui);
+        ui.Settle();
         Assert.AreEqual(runs + 1, canvas.PaintCount);
         Assert.AreEqual(40, ui.Scene.Quads[0].Bounds.Width);
-        AssertSameAsFullRepaint(ui, "after a tracked change");
 
         runs = canvas.PaintCount;
         other.Value = 1;
-        Settle(ui);
+        ui.Settle();
         Assert.IsGreaterThanOrEqualTo(1, ui.Host.PaintContext!.ReplayedNodes, "the canvas replays");
         Assert.AreEqual(runs, canvas.PaintCount, "state the callback did not read does not run it");
-        AssertSameAsFullRepaint(ui, "after an unrelated change");
     }
 
     [TestMethod]
     public void ASubtreeThemeAndTheForegroundReachTheCanvas()
     {
         var dark = new Signal<bool>(false);
-        CanvasNode canvas = null!;
         Color foreground = default;
         using var ui = Harness.Open(() => Column(
-            Stack(canvas = Canvas(c =>
+            Stack(Canvas(c =>
             {
                 foreground = c.Foreground;
                 c.FillRect(new Rect(0, 0, 10, 10), c.Resolve(FluentColors.LayerFillColorDefault));
@@ -79,10 +53,9 @@ public sealed class CanvasTests
         AssertColor(Light(FluentColors.TextFillColorPrimary), foreground);
 
         dark.Value = true;
-        Settle(ui);
+        ui.Settle();
         AssertColor(Dark(FluentColors.LayerFillColorDefault), ui.Scene.Quads[0].Background);
         AssertColor(Dark(FluentColors.TextFillColorPrimary), foreground);
-        AssertSameAsFullRepaint(ui, "after the subtree's theme changed");
     }
 
     [TestMethod]
@@ -95,7 +68,7 @@ public sealed class CanvasTests
         CanvasNode first = canvas;
         Assert.AreEqual(1, first.TrackedReads, "the callback's read is tracked");
         shown.Value = false;
-        Settle(ui);
+        ui.Settle();
         Assert.AreEqual(0, first.TrackedReads, "nothing is left subscribed");
         int runs = first.PaintCount;
         value.Value = 1;

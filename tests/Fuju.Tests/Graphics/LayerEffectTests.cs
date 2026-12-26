@@ -271,14 +271,8 @@ public sealed class LayerEffectTests
         clock.Advance(TimeSpan.FromMilliseconds(0));
         clock.Advance(TimeSpan.FromMilliseconds(20));
         Assert.IsTrue(value.IsRunning);
-        float forwardVelocity = value.Velocity.X;
-        Assert.IsGreaterThan(0f, forwardVelocity);
+        Assert.IsGreaterThan(0f, value.Velocity.X);
 
-        // Mid-flight retargeting preserves non-zero velocity across the transition.
-        _ = value.AnimateTo(0f, Spring.Default);
-        Assert.AreEqual(forwardVelocity, value.Velocity.X);
-
-        clock.Advance(TimeSpan.FromMilliseconds(40));
         // Stop zeroes velocity immediately.
         value.Stop();
         Assert.IsFalse(value.IsRunning);

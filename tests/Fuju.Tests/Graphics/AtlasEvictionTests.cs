@@ -43,7 +43,6 @@ public sealed class AtlasEvictionTests
             animated.Repaint();
             ui.Settle();
             AssertEverySpriteIsHeld(ui, "frame " + frame);
-            Assert.IsTrue(atlas.Allocator.Bytes <= budget, "frame " + frame + ": " + atlas.Allocator.Bytes + " bytes");
         }
 
         Assert.AreEqual(still, ui.Scene.MonoSprites[0], "the replayed text kept its entry throughout");

@@ -26,7 +26,7 @@ public sealed class PaintSinkTests
     [TestCleanup]
     public void Cleanup() => AppTheme.Reset();
 
-    private static RecordingPaintSink AssertSameAsFullRepaint(Harness ui)
+    private static void AssertSameAsFullRepaint(Harness ui)
     {
         RecordingPaintSink sink = ui.Window.RecordingSink!;
         string retained = sink.Describe();
@@ -34,7 +34,6 @@ public sealed class PaintSinkTests
         Assert.IsTrue(ui.Window.FrameAtSameTime());
         Assert.AreEqual(0, sink.RetainedNodeCount, "the reference frame repaints everything");
         Assert.AreEqual(retained, sink.Describe());
-        return sink;
     }
 
     [TestMethod]
@@ -66,7 +65,7 @@ public sealed class PaintSinkTests
         Node root = null!;
 
         using var ui = Harness.Open(
-            new TestOptions { PaintsIntoSink = true, ImageDecoder = new FakeImageDecoder() },
+            new TestOptions { PaintsIntoSink = true },
             () =>
             {
                 box = Stack(label = Text("Initial")).Width(80).Height(30).Background(() => color);
@@ -92,7 +91,7 @@ public sealed class PaintSinkTests
                 return root;
             });
 
-        RecordingPaintSink sink = AssertSameAsFullRepaint(ui);
+        RecordingPaintSink sink = ui.Window.RecordingSink!;
 
         // Colour change.
         color = Green;
@@ -273,15 +272,7 @@ public sealed class PaintSinkTests
     [TestMethod]
     public void FluentControlsEmitPathsShadowsLayersAndImagesToSink()
     {
-        byte[] pixels =
-        [
-            255, 0, 0, 255,
-            0, 255, 0, 255,
-            0, 0, 255, 255,
-            255, 255, 255, 255,
-        ];
-        using var bitmap = new Bitmap(2, 2, pixels);
-
+        ImageNode image = null!;
         using var ui = Harness.Open(
             new TestOptions { PaintsIntoSink = true, ImageDecoder = new FakeImageDecoder() },
             () => Column(
@@ -289,16 +280,16 @@ public sealed class PaintSinkTests
                 ProgressRing(() => 0.5f),
                 Stack().Width(40).Height(20).Background(White).Style(new Style().Shadow(Elevation.ForDepth(16, false))),
                 Stack(Stack().Width(20).Height(20).Background(Red)).Opacity(0.5f),
-                Image(ImageSource.FromBytes(FakeImageDecoder.Encode(4, 4, Blue)))
-                    .Width(20).Height(20),
-                new CustomBitmapNode(bitmap))
+                image = Image(ImageSource.FromBytes(FakeImageDecoder.Encode(4, 4, Blue)))
+                    .Width(20).Height(20))
                 .Padding(12).Gap(8));
 
+        ui.PumpUntil(() => image.LoadState == ImageLoadState.Loaded);
         string dump = ui.Window.RecordingSink!.Describe();
         StringAssert.Contains(dump, "DrawPath");
         StringAssert.Contains(dump, "DrawShadow");
         StringAssert.Contains(dump, "PushLayer");
-        StringAssert.Contains(dump, "DrawImage");
+        StringAssert.Contains(ui.Window.RecordingSink.Describe(image), "DrawImage");
     }
 
     [TestMethod]

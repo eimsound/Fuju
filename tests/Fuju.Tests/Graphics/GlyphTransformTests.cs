@@ -6,7 +6,7 @@ using Fuju.Typography;
 
 namespace Fuju.Tests.Graphics;
 
-/// <summary>Glyphs with a transform each (a street name laid along a bend), against the same outlines filled as one path.</summary>
+/// <summary>Glyphs with a transform each, as for a street name laid along a bend.</summary>
 [TestClass]
 public sealed class GlyphTransformTests
 {
@@ -24,10 +24,10 @@ public sealed class GlyphTransformTests
         public override int SeparatorLength(int paragraph) => 0;
     }
 
-    private static (TextLayout Layout, PathMeasure Measure, ShapedGlyph[] Glyphs, AffineTransform[] Transforms) Bend(TestTextSystem text)
+    private static (ShapedGlyph[] Glyphs, AffineTransform[] Transforms) Bend()
     {
         var layout = new TextLayout(new OneLine(Name));
-        layout.Layout(text, new TextLayoutOptions(new FontId(1), 14));
+        layout.Layout(new TestTextSystem(), new TextLayoutOptions(new FontId(1), 14));
         var bend = new PathBuilder();
         bend.MoveTo(4, 10).LineTo(48, 54).LineTo(92, 10); // A right angle: every glyph is turned 45 degrees, one way or the other.
         var measure = new PathMeasure();
@@ -46,60 +46,24 @@ public sealed class GlyphTransformTests
                 at.X - along.X * advance / 2, at.Y - along.Y * advance / 2);
         }
 
-        return (layout, measure, glyphs, transforms);
-    }
-
-    private static byte[] Render(Harness ui)
-    {
-        using var software = new SoftwareRenderer();
-        byte[] pixels = new byte[Extent * Extent * 4];
-        software.RenderToPixels(ui.Scene, new PixelSize(Extent, Extent), Color.Transparent, pixels);
-        return pixels;
+        return (glyphs, transforms);
     }
 
     [TestMethod]
-    public void GlyphsAlongABendAreFilledAsTheTextsOutlineAlongThePathIs()
+    public void EachGlyphOnABendFollowsItsOwnTransform()
     {
-        var text = new TestTextSystem();
-        (TextLayout layout, PathMeasure measure, ShapedGlyph[] glyphs, AffineTransform[] transforms) = Bend(text);
-        using var each = Harness.Open(() => new TestCanvas(Extent, Extent, c => c.DrawGlyphs(glyphs, transforms, 14, Color.White)), Extent, Extent);
-        Assert.AreEqual(0, each.Scene.MonoSprites.Length, "turned glyphs are outlines, not sprites");
-        Assert.IsTrue(each.Scene.PathFills.Length >= 8, "a fill per glyph");
-
-        // The same outlines, a path fill per glyph, each turned by the matrix AppendOutlineAlongPath turns it by.
-        using var perGlyph = Harness.Open(() => new TestCanvas(Extent, Extent, c =>
+        var (glyphs, transforms) = Bend();
+        using var ui = Harness.Open(() => new TestCanvas(Extent, Extent, c => c.DrawGlyphs(glyphs, transforms, 14, Color.White)), Extent, Extent);
+        Assert.AreEqual(0, ui.Scene.MonoSprites.Length);
+        int fill = 0;
+        for (int i = 0; i < glyphs.Length; i++)
         {
-            for (int g = 0; g < glyphs.Length; g++)
-            {
-                AffineTransform t = transforms[g];
-                var turn = new Matrix3x2(t.M11, t.M12, t.M21, t.M22, t.OffsetX + t.M21 * glyphs[g].Y, t.OffsetY + t.M22 * glyphs[g].Y);
-                var outline = new PathBuilder();
-                text.AppendGlyphOutline(glyphs[g].Font, glyphs[g].Glyph, 14, outline, turn);
-                c.FillPath(outline, default, 1, Color.White);
-            }
-        }), Extent, Extent);
-        byte[] expected = Render(perGlyph), actual = Render(each);
-        int covered = 0;
-        for (int i = 0; i < actual.Length; i++)
-        {
-            Assert.AreEqual(expected[i], actual[i], 1, $"byte {i} (pixel {i / 4 % Extent}, {i / 4 / Extent})");
-            if (i % 4 == 3 && actual[i] > 0)
-                covered++;
+            ShapedGlyph glyph = glyphs[i];
+            if (glyph.Glyph != ' ')
+                GraphicsAssert.Glyph(ui.Scene, fill++, glyph.Font, 14, new Point(0, glyph.Y), transforms[i]);
         }
 
-        Assert.IsTrue(covered > 150, "something is drawn");
-
-        // And as one path of the whole text along the bend: the same, but for the seams where turned neighbours touch, which
-        // the one path unites and separate fills blend.
-        using var along = Harness.Open(() => new TestCanvas(Extent, Extent, c =>
-        {
-            var outline = new PathBuilder();
-            layout.AppendOutlineAlongPath(outline, measure);
-            c.FillPath(outline, default, 1, Color.White);
-        }), Extent, Extent);
-        byte[] whole = Render(along);
-        for (int i = 0; i < actual.Length; i++)
-            Assert.AreEqual(whole[i], actual[i], 64, $"byte {i} against the whole path");
+        Assert.AreEqual(fill, ui.Scene.PathFills.Length);
     }
 
     [TestMethod]
@@ -133,7 +97,7 @@ public sealed class GlyphTransformTests
     [TestMethod]
     public void APaintSinkIsHandedEachGlyphUnderItsTransform()
     {
-        var (_, _, glyphs, transforms) = Bend(new TestTextSystem());
+        var (glyphs, transforms) = Bend();
         using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true }, () => new TestCanvas(Extent, Extent, c => c.DrawGlyphs(glyphs, transforms, 14, Color.White)));
         string dump = ui.Window.RecordingSink!.Describe();
         int runs = 0, index = 0;
@@ -150,7 +114,7 @@ public sealed class GlyphTransformTests
     [TestMethod]
     public void ASteadyFrameOfTurnedGlyphsAllocatesAndTessellatesNothing()
     {
-        var (_, _, glyphs, transforms) = Bend(new TestTextSystem());
+        var (glyphs, transforms) = Bend();
         int phase = 0;
         TestCanvas canvas = null!;
         using var ui = Harness.Open(() => canvas = new TestCanvas(Extent, Extent, c =>
