@@ -715,7 +715,17 @@ pressed but is not a `Tab` stop unless it has `.TabStop(true)`, and it shows the
 Screen readers see each text's own part of the selection, and the area has an accessible "Copy" action.
 
 `SelectionArea.Of(node)` returns the area a node is in, for a program to read or change the selection:
-`HasSelection`, `GetText()`, `SelectAll()`, `Clear()` and `Copy()`.
+`HasSelection`, `GetText()`, `SelectAll()`, `Clear()`, `Copy()` and `CopyAsync()`.
+
+`area.Copy()` returns true when it finds a selection and a clipboard. To tell the user how the write turned out,
+call `SelectionCopyResult result = await area.CopyAsync();` directly in the click or key handler, before any other
+wait. Both calls collect the text and other formats and start the write during the gesture. Appending rows or
+changing the selection while the clipboard responds leaves that copy unchanged.
+
+- `NoSelection` means the area has no selection, or only a caret.
+- `NoClipboard` means the area has no window or the platform provides no clipboard.
+- `WriteFailed` means the write failed or was refused. The selection stays available for another try.
+- `Copied` means the [platform accepted the write](desktop-integration.md#the-clipboard).
 
 A node that is not text takes part with `.SelectionParticipant(...)`: it says how many positions it has, which
 one a point is nearest, where its selected part is drawn and what it copies as. A custom participant draws its

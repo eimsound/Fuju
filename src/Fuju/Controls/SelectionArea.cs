@@ -111,19 +111,6 @@ public sealed partial class SelectionArea
         ApplyBetween(start, end);
     }
 
-    /// <summary>Puts the selection on the clipboard, with the formats participants and containers supplied.</summary>
-    /// <returns>Whether there was a selection to copy and a clipboard to put it on.</returns>
-    public bool Copy()
-    {
-        if (!HasSelection || _node.Host?.Clipboard is not { } clipboard)
-            return false;
-        var content = new SelectionContent();
-        GetContent(content);
-        Platform.ClipboardContent.ForgetLocalCopy?.Invoke(clipboard);
-        _ = clipboard.SetContentAsync(content.ToClipboard());
-        return true;
-    }
-
     /// <summary>Selects from <paramref name="anchor"/> to <paramref name="focus"/> inside one participant of the area.</summary>
     internal void SelectIn(Node participant, int anchor, int focus)
     {

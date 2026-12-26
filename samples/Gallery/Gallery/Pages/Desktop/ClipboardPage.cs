@@ -12,10 +12,44 @@ namespace Gallery.Pages;
 public sealed partial class ClipboardPage : Component
 {
     protected override Node Build() => Column(
+            Example<CopySelection>("clipboard-selection", "Copy a selection", "Drag across the text or select all. Copy reports the clipboard's answer. If the browser refuses, try again with the same selection."),
             Example<ClipboardImage>("clipboard-image", "Images", "Copy the picture, then paste it back, or paste an image copied from another application such as an image editor, a browser or a screenshot tool, or an image file copied in a file manager."),
             Note("In a browser, copying and pasting images needs a secure context (HTTPS or localhost) and a click or key press; the system may ask permission to read the clipboard."))
         .Gap(24)
         .AlignItems(Align.Stretch);
+
+    [Example]
+    public sealed partial class CopySelection : Component
+    {
+        [State] public partial string Status { get; set; } = "";
+
+        protected override Node Build()
+        {
+            Node notes = Column(
+                    Text("Build 42 — 编译完成 ✅").Wrap(),
+                    Text("Ready for review.").Wrap())
+                .Gap(4)
+                .SelectionArea();
+            return Column(
+                    notes,
+                    Row(
+                        Button("Select all", () => SelectionArea.Of(notes)!.SelectAll()),
+                        Button("Copy selection", async () =>
+                        {
+                            Status = await SelectionArea.Of(notes)!.CopyAsync() switch
+                            {
+                                SelectionCopyResult.Copied => "Copied",
+                                SelectionCopyResult.NoSelection => "Select some text first",
+                                SelectionCopyResult.NoClipboard => "This window has no clipboard",
+                                _ => "Copy failed. Try again.",
+                            };
+                        }))
+                    .Gap(8),
+                    Text(() => Status).Wrap().LiveRegion())
+                .AlignItems(Align.Stretch)
+                .Gap(8);
+        }
+    }
 
     [Example]
     public sealed partial class ClipboardImage : Component

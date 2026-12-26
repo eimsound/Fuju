@@ -168,6 +168,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`SelectionArea`](#selectionarea) | A part of the tree with one text selection across all the text in it (`.SelectionArea()`), or a text node that is a selection of its own (`.Selectable()`): what code and tests use to read, change and copy the selection. |
 | [`SelectionAreaMode`](#selectionareamode) | How a selection area (`.SelectionArea(mode)`) stands to an area around it. |
 | [`SelectionContent`](#selectioncontent) | The content of a selection as it is copied: plain text, built by appending, and other formats by MIME type (`text/html`, `text/markdown`). `SelectionArea.GetContent` fills one; a participant (`ISelectionParticipant.GetContent`) and a container that supplies its own content (`.SelectionContent(...)`) write into it. It can be cleared and filled again. |
+| [`SelectionCopyResult`](#selectioncopyresult) | The outcome of `SelectionArea.CopyAsync`. |
 | [`SelectionMode`](#selectionmode) | How many items of a table or a tree can be selected. |
 | [`SelectionMovement`](#selectionmovement) | How far a keyboard movement goes inside a `Fuju.ISelectionParticipant`. |
 | [`SelectionPart`](#selectionpart) | The part of a selection that lies inside a container that supplies its own content (`.SelectionContent(...)`): whether its whole subtree is selected, and otherwise the first and the last selected participants with their positions. |
@@ -3988,6 +3989,7 @@ None that is public or protected.
 
 **Methods**
 
+- `ValueTask<SelectionCopyResult> CopyAsync()`: Copies the current selection and waits for the platform's answer.
 - `bool Copy()`: Puts the selection on the clipboard, with the formats participants and containers supplied.
 - `static SelectionArea? Of(Node node)`: The selection area a node is in (the one on the node itself, if it has one), or `null`.
 - `string GetText()`: The selected text as it is copied, with a line break between participants; empty when nothing is selected.
@@ -4029,6 +4031,20 @@ The content of a selection as it is copied: plain text, built by appending, and 
 - `void Append(ReadOnlySpan<char> text)`: Appends plain text.
 - `void Clear()`: Empties it, plain text and formats.
 - `void Set(string mimeType, string data)`: Sets a format besides the plain text, replacing what it held.
+
+
+## SelectionCopyResult
+
+`enum SelectionCopyResult : byte`
+
+The outcome of `SelectionArea.CopyAsync`.
+
+**Fields**
+
+- `Copied = 3`: The platform reported that it accepted the content.
+- `NoClipboard = 1`: The area has no window or the platform provides no clipboard.
+- `NoSelection = 0`: Nothing was selected.
+- `WriteFailed = 2`: The clipboard refused the write or the write failed.
 
 
 ## SelectionMode
