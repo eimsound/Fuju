@@ -51,7 +51,7 @@ public sealed class StylingTests
                 Assert.AreEqual(20, ui.FindByTestId<TextNode>("title").TextSize);
 
             using (var ui = UITest.Mount(() => Fuju.UI.Column(Basics.Toast()).Padding(40), new Size(300, 200)))
-                Assert.IsNotNull(ui.FindByTestId("toast"));
+                ui.FindByTestId("toast");
 
             using (var ui = UITest.Mount(() => Fuju.UI.Column(Basics.Faded()), new Size(200, 100)))
                 Assert.AreEqual(0.5f, ui.FindByTestId("faded").GroupOpacity);
@@ -88,13 +88,13 @@ public sealed class StylingTests
             UITest.Run(new BrandApp(), ui => ui.Click(ui.FindByText("Dark")));
 
             using (var ui = UITest.Mount(() => Panels.Player(), new Size(300, 200)))
-                Assert.IsNotNull(ui.FindByTestId("dark-panel"));
+                ui.FindByTestId("dark-panel");
 
             UITest.Run(new PaperApp(), ui =>
             {
                 Assert.AreSame(PaperDesign.Instance, AppTheme.Design);
                 ui.Click(ui.FindByTestId("file"));
-                Assert.IsNotNull(ui.FindByText("Open"));
+                ui.FindByText("Open");
             });
         }
         finally

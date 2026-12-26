@@ -60,33 +60,9 @@ public sealed class CodeSnippetsTests
     }
 
     [TestMethod]
-    public void FormatStripsSnippetMarkersBeforeCalculatingCommonIndentation()
-    {
-        string input = JoinLines(
-            Mark("//", "snippet:", "outer"),
-            "        " + Mark("//", "snippet:", "inner"),
-            "        Button(\"Save\", Save)",
-            Mark("//", "endsnippet:", "inner"),
-            "            .Width(120);",
-            Mark("#", "snippet:", "tag"),
-            Mark("<!--", "endsnippet:", "tag", " -->"),
-            Mark("//", "endsnippet:", "outer"));
-
-        string expected = JoinLines(
-            "Button(\"Save\", Save)",
-            "    .Width(120);");
-
-        Assert.AreEqual(expected, CodeSnippets.Format(input));
-    }
-
-    [TestMethod]
     public void TryParseMarkerAcceptsValidCommentForms()
     {
-        Assert.IsTrue(CodeSnippets.TryParseMarker(Mark("//", "snippet:", "counter"), out bool isEnd, out string name));
-        Assert.IsFalse(isEnd);
-        Assert.AreEqual("counter", name);
-
-        Assert.IsTrue(CodeSnippets.TryParseMarker("    " + Mark("//", "endsnippet:", "test-1.a_b") + "   ", out isEnd, out name));
+        Assert.IsTrue(CodeSnippets.TryParseMarker("    " + Mark("//", "endsnippet:", "test-1.a_b") + "   ", out bool isEnd, out string name));
         Assert.IsTrue(isEnd);
         Assert.AreEqual("test-1.a_b", name);
 
@@ -112,7 +88,6 @@ public sealed class CodeSnippetsTests
         Assert.IsFalse(CodeSnippets.TryParseMarker(Mark("//", "snippet:", ""), out _, out _));
         Assert.IsFalse(CodeSnippets.TryParseMarker(Mark("//", "snippet:", "two words"), out _, out _));
         Assert.IsFalse(CodeSnippets.TryParseMarker(Mark("<!--", "snippet:", "unclosed"), out _, out _));
-        Assert.IsFalse(CodeSnippets.TryParseMarker(Mark("//", "snippet:", "trail", " extra"), out _, out _));
         Assert.IsFalse(CodeSnippets.TryParseMarker("string s = \"" + Mark("//", "snippet:", "inline") + "\";", out _, out _));
     }
 

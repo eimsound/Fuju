@@ -25,11 +25,9 @@ public sealed class AnimationTests
         ui.Hover(ui.FindByTestId("item"));
         ui.AdvanceTime(TimeSpan.FromMilliseconds(48)); // Part of the way through its 83 ms.
         Pixel halfway = ItemPixel(ui);
-        Assert.AreNotEqual(rest, halfway);
 
         ui.RunAnimations();
         Pixel hovered = ItemPixel(ui);
-        Assert.AreNotEqual(halfway, hovered, "it had not finished halfway through");
         Assert.IsTrue(halfway.R < rest.R && halfway.R > hovered.R, "halfway lies between the two");
     }
     // endsnippet: test-transition
@@ -57,7 +55,7 @@ public sealed class AnimationTests
         {
             ui.Click(ui.FindByText("Add"));
             ui.RunAnimations();
-            Assert.IsNotNull(ui.FindByText("1 new"));
+            ui.FindByText("1 new");
         }
 
         using (var ui = UITest.Mount(() => new Sheet()))

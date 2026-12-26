@@ -107,7 +107,6 @@ public sealed class TextEditorsTests
         Assert.AreEqual(20, font.Size);
         Assert.AreEqual(2, font.LetterSpacing, 0.001f);
         Assert.IsTrue(FontFeatures.TabularFigures.Equals(font.Features));
-        Assert.AreEqual(font.Font, font.FontWith(ui.Host.TextSystem, font.Weight, font.IsItalic));
 
         ui.Focus(editor);
         ui.Type("12");

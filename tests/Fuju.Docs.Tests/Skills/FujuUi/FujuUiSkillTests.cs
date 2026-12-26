@@ -20,7 +20,7 @@ public sealed class FujuUiSkillTests
             {
                 Assert.AreSame(M3Design.Instance, AppTheme.Design);
                 ui.Click(ui.FindByTestId("more"));
-                Assert.IsNotNull(ui.FindAccessible(SemanticRole.Button, "Save"));
+                ui.FindAccessible(SemanticRole.Button, "Save");
             });
 
             UITest.Run(new RestyledApp(), ui =>

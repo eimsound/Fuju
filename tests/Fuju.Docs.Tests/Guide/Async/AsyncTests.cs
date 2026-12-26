@@ -132,13 +132,10 @@ public sealed class AsyncTests
 
     private sealed class ControlledStore : INoteStore
     {
-        public int Calls { get; private set; }
-
         public TaskCompletionSource? Pending { get; private set; }
 
         public Task SaveAsync(string text)
         {
-            Calls++;
             Pending = new TaskCompletionSource();
             return Pending.Task;
         }
@@ -159,8 +156,6 @@ public sealed class AsyncTests
     {
         public List<TaskCompletionSource<string>> Names { get; } = [];
         public List<TaskCompletionSource<string[]>> Searches { get; } = [];
-        public List<string> Queries { get; } = [];
-        public List<CancellationToken> Tokens { get; } = [];
 
         public Task<string> GetNameAsync(int id, CancellationToken cancellationToken)
         {
@@ -173,8 +168,6 @@ public sealed class AsyncTests
         {
             var source = new TaskCompletionSource<string[]>();
             Searches.Add(source);
-            Queries.Add(query);
-            Tokens.Add(cancellationToken);
             return source.Task;
         }
     }
