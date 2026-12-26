@@ -195,6 +195,7 @@ public sealed partial class SelectionArea : IPointerTracker
     {
         bool moved = _dragging && _dragMoved;
         _dragging = false;
+        _dragStart = _dragEnd = default;
         StopEdgeScrolling();
         return moved; // A drag that selected clicks nothing around the area.
     }
@@ -365,7 +366,7 @@ public sealed partial class SelectionArea : IPointerTracker
         switch (binding.Command)
         {
             case TextCommand.SelectAll:
-                SelectAll();
+                SelectAll(SelectionChangeReason.User);
                 break;
             case TextCommand.Copy:
                 Copy();

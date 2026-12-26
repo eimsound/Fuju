@@ -210,6 +210,85 @@ public sealed class SelectionListTests
     }
 
     [TestMethod]
+    public void AReverseSelectionFollowsRollingRowsAndReportsOnlyLossInsideIt()
+    {
+        static string Line(int i) => Title(i) + "\t中🙂文 done";
+
+        using var f = new Fixture(template: i => Column(Text(Line(i))));
+        f.List.SelectionText(Line);
+        var changes = new List<(SelectionChangeReason Reason, SelectionRange? Selection)>();
+        f.Area.SelectionChanged += reason => changes.Add((reason, f.Area.Selection));
+
+        f.Show(90);
+        int anchor = Line(90).Length - 5;
+        Point from = At(f.TextOf(90, 0), anchor);
+        Drag(f.Ui, from, from);
+        f.Show(20);
+        Point to = At(f.TextOf(22, 0), 6);
+        Drag(f.Ui, to, to, KeyModifiers.Shift);
+        Assert.IsNull(f.List.LiveItemNode(90));
+        int built = f.Built;
+        SelectionRange range = f.Area.Selection!.Value;
+        Assert.AreEqual(built, f.Built, "reading the endpoints does not build the anchor");
+        Assert.AreEqual(SelectionChangeReason.User, changes.Single().Reason);
+        Assert.IsTrue(range.IsReversed);
+        Assert.IsFalse(range.IsIncomplete);
+        Assert.AreEqual(90, range.Anchor.ItemKey);
+        Assert.AreEqual(anchor, range.Anchor.Offset);
+        Assert.AreEqual(22, range.Focus.ItemKey);
+        Assert.AreEqual(6, range.Focus.Offset);
+        string expected = Line(22)[6..] + "\n" + string.Join("\n", Enumerable.Range(23, 67).Select(Line)) + "\n" + Line(90)[..anchor];
+        Assert.AreEqual(expected, f.Area.GetText());
+
+        f.Ui.Window.Scroll(50, 50, 0, 5);
+        f.Ui.Settle();
+        float y = f.TextOf(22, 0).BoundsInWindow.Y;
+        for (int i = 0; i < 4; i++)
+        {
+            f.Items.Add(200 + i);
+            f.Items.RemoveRange(0, 3);
+            f.Ui.Settle();
+        }
+        Assert.AreEqual(y, f.TextOf(f.List.IndexOf(22), 0).BoundsInWindow.Y);
+        Assert.AreEqual(range, f.Area.Selection);
+        Assert.HasCount(1, changes);
+        Assert.AreEqual(expected, f.Area.GetText());
+
+        f.Items.Add(204);
+        f.Items.RemoveRange(0, 12);
+        f.Ui.Settle();
+        Assert.AreEqual(SelectionChangeReason.Evicted, changes[1].Reason);
+        SelectionRange rest = changes[1].Selection!.Value;
+        Assert.IsTrue(rest.IsIncomplete);
+        Assert.IsTrue(rest.IsReversed);
+        Assert.AreEqual(range.Anchor, rest.Anchor);
+        Assert.AreEqual(24, rest.Focus.ItemKey);
+        Assert.AreEqual(0, rest.Focus.Offset);
+        Assert.AreEqual(string.Join("\n", Enumerable.Range(24, 66).Select(Line)) + "\n" + Line(90)[..anchor], f.Area.GetText());
+
+        f.Items.Remove(50);
+        f.Ui.Settle();
+        Assert.AreEqual((SelectionChangeReason.Evicted, (SelectionRange?)rest), changes[2], "even an interior loss is reported");
+        f.Items.RemoveRange(0, f.List.IndexOf(90) + 1);
+        f.Items.Add(205);
+        f.Ui.Settle();
+        Assert.AreEqual(SelectionChangeReason.Evicted, changes[3].Reason);
+        Assert.IsNull(changes[3].Selection);
+        Assert.IsFalse(f.Area.HasSelection);
+        Assert.AreEqual("", f.Area.GetText());
+        Assert.AreEqual((0, 0), Part(f.TextOf(0, 0)));
+
+        built = f.Built;
+        f.Area.SelectAll();
+        Assert.AreEqual(SelectionChangeReason.Programmatic, changes[4].Reason);
+        Assert.IsTrue(changes[4].Selection is { IsIncomplete: false, Focus: { ItemKey: 205, IsItemEnd: true } });
+        Assert.AreEqual(built, f.Built);
+        f.Area.Clear();
+        Assert.AreEqual(SelectionChangeReason.Cleared, changes[5].Reason);
+        Assert.IsNull(changes[5].Selection);
+    }
+
+    [TestMethod]
     public void AnEndWhoseItemIsRemovedMovesToTheNearestItemInside()
     {
         using (Fixture f = Selected())
@@ -226,10 +305,27 @@ public sealed class SelectionListTests
         using (Fixture f = Selected())
         {
             f.Items.RemoveRange(2, 4);
+            f.Items.Move(2, 0); // The two neighbours now appear in the opposite order.
             f.Ui.Settle();
             Assert.IsFalse(f.Area.HasSelection, "nothing left between the ends");
             Assert.AreEqual((0, 0), Part(f.TextOf(2, 0)));
         }
+    }
+
+    [TestMethod]
+    public void EvictingThePressedRowStopsTheDragBeforeItCanSelectAnotherRow()
+    {
+        using var f = new Fixture();
+        f.Ui.Window.Down(At(f.TextOf(1, 0), 2));
+        f.Ui.Window.Move(At(f.TextOf(4, 1), 4));
+        f.Items.RemoveRange(0, 3);
+        f.Ui.Settle();
+        Assert.IsTrue(f.Area.Selection is { IsIncomplete: true, Anchor.ItemKey: 3, Focus.ItemKey: 4 });
+        Point next = At(f.TextOf(5, 1), 2);
+        f.Ui.Window.Move(next);
+        f.Ui.Window.Up(next);
+        f.Ui.Settle();
+        Assert.AreEqual(Expected(f.Items, (0, 0, 0), (1, 1, 4)), f.Area.GetText());
     }
 
     [TestMethod]

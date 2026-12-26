@@ -45,7 +45,7 @@ public sealed partial class SelectionArea : ISelectionHandleOwner
 
     void ISelectionHandleOwner.HideHandles() => HideHandles();
 
-    void ISelectionHandleOwner.TappedElsewhere() => Clear();
+    void ISelectionHandleOwner.TappedElsewhere() => Clear(SelectionChangeReason.User);
 
     bool ISelectionHandleOwner.TryGetHandleTip(bool start, out Point tip)
     {
@@ -71,7 +71,7 @@ public sealed partial class SelectionArea : ISelectionHandleOwner
 
         // A drag by characters from the other end. The finger holds the handle below the line; the point it moves is
         // the line's middle, as far above the finger.
-        _dragStart = handle.IsStart ? _end : _start;
+        _dragStart = _dragEnd = handle.IsStart ? _end : _start;
         _granularity = 1;
         _dragging = true;
         _dragMoved = false;
@@ -120,7 +120,7 @@ public sealed partial class SelectionArea : ISelectionHandleOwner
     private void SelectAllByFinger()
     {
         _byFinger = true;
-        SelectAll();
+        SelectAll(SelectionChangeReason.User);
         _byFinger = false;
         ShowHandles();
         OpenEditBar();

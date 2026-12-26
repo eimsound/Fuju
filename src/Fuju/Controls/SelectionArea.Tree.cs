@@ -12,10 +12,8 @@ public sealed partial class SelectionArea
     private readonly List<Node> _from = [];
     private readonly List<Node> _to = [];
 
-    // The (item index, slot) pairs of the lists above a unit, outermost first, as FramesOf leaves them; and a copy kept
-    // while a list's change is followed.
+    // The (item index, slot) pairs of the lists above a unit, outermost first, as FramesOf leaves them.
     private readonly List<int> _frames = [];
-    private readonly List<int> _listFrames = [];
 
     /// <summary>Whether a node holds selectable content: text, or a node with a participant attached.</summary>
     internal static bool IsParticipant(Node node) => node is TextNode || node.SelectionMarker is NodeSelection { Participant: not null };

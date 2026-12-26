@@ -38,6 +38,7 @@ public sealed partial class SelectionArea
     private SelectionEndpoint _start;
     private SelectionEndpoint _end;
     private bool _forward = true;
+    private bool _incomplete;
 
     internal SelectionArea(Node node, bool joins)
     {
@@ -66,6 +67,31 @@ public sealed partial class SelectionArea
     /// <summary>Whether something is selected (not merely a caret).</summary>
     public bool HasSelection => _focus.Node is not null && !_anchor.Equals(_focus);
 
+    /// <summary>The logical selection, or <see langword="null"/> for a caret or no selection. Reading it builds no list items.</summary>
+    public SelectionRange? Selection => HasSelection
+        ? new SelectionRange(Snapshot(_anchor), Snapshot(_focus), !_forward, _incomplete)
+        : null;
+
+    /// <summary>Raised after the selection changes. Read <see cref="Selection"/> for the remaining range, if any.</summary>
+    /// <remarks>Scrolling and shifts of item indices alone leave the logical selection unchanged.</remarks>
+    public event Action<SelectionChangeReason>? SelectionChanged;
+
+    private SelectionPosition Snapshot(in SelectionEndpoint at)
+    {
+        int unit = 0;
+        if (at.Node != _node)
+        {
+            foreach (Node child in _node.Children)
+            {
+                if (CountTo(child, at.Node!, ref unit))
+                    break;
+            }
+        }
+
+        object? key = at.InList ? ((ListNode)at.Node!).SelectionKeyAt(at.Index) : null;
+        return new SelectionPosition(unit, key, at.Slot, at.Offset);
+    }
+
     /// <summary>
     /// Whether the area makes way for an area around it, of which its content is then part: one made by
     /// <c>.Selectable()</c> on a text or by <c>.SelectionArea(SelectionAreaMode.Joined)</c>.
@@ -92,23 +118,32 @@ public sealed partial class SelectionArea
 
     /// <summary>Selects everything in the area.</summary>
     /// <remarks>A lazy list in the area is selected from its first item to its last without building any of them.</remarks>
-    public void SelectAll()
+    public void SelectAll() => SelectAll(SelectionChangeReason.Programmatic);
+
+    private void SelectAll(SelectionChangeReason reason)
     {
         if (FirstUnit(_node, forward: true) is not { } first || FirstUnit(_node, forward: false) is not { } last)
             return;
-        SetEndpoints(EdgeOf(first, forward: true), EdgeOf(last, forward: false));
+        SetEndpoints(EdgeOf(first, forward: true), EdgeOf(last, forward: false), reason);
     }
 
     /// <summary>Selects nothing.</summary>
-    public void Clear()
+    public void Clear() => Clear(SelectionChangeReason.Cleared);
+
+    private void Clear(SelectionChangeReason reason)
     {
         if (_focus.Node is null)
             return;
+        bool selected = HasSelection;
+        CancelDrag();
         HideHandles();
+        _incomplete = false;
         SelectionEndpoint start = _start, end = _end;
         _anchor = _focus = _start = _end = default;
         _forward = true;
         ApplyBetween(start, end);
+        if (selected)
+            SelectionChanged?.Invoke(reason);
     }
 
     /// <summary>Puts the selection on the clipboard, with the formats participants and containers supplied.</summary>
@@ -141,16 +176,18 @@ public sealed partial class SelectionArea
     /// Moves the selection to new ends and tells the participants whose part changed: those between the old and the
     /// new start, and between the old and the new end. Everything else keeps its part.
     /// </summary>
-    internal void SetEndpoints(SelectionEndpoint anchor, SelectionEndpoint focus)
+    internal void SetEndpoints(SelectionEndpoint anchor, SelectionEndpoint focus, SelectionChangeReason reason = SelectionChangeReason.User)
     {
         if (anchor.Node is null || focus.Node is null)
         {
-            Clear();
+            Clear(reason);
             return;
         }
 
-        if (anchor.Equals(_anchor) && focus.Equals(_focus))
+        if (anchor.Equals(_anchor) && focus.Equals(_focus) && !_incomplete)
             return;
+        bool selected = HasSelection;
+        _incomplete = false;
         if (!_byFinger)
             HideHandles(); // A mouse, a key or the program changed it; a finger's command shows them again.
         bool had = _focus.Node is not null;
@@ -162,20 +199,18 @@ public sealed partial class SelectionArea
         _start = _forward ? anchor : focus;
         _end = _forward ? focus : anchor;
         if (!had)
-        {
             ApplyBetween(_start, _end);
-            return;
-        }
-
-        if (!oldValid)
-        {
+        else if (!oldValid)
             ApplyAll();
-            return;
+        else
+        {
+            // An end that did not move is told again all the same: which end is the caret may have changed.
+            ApplyRegion(oldStart, _start);
+            ApplyRegion(oldEnd, _end);
         }
 
-        // An end that did not move is told again all the same: which end is the caret may have changed.
-        ApplyRegion(oldStart, _start);
-        ApplyRegion(oldEnd, _end);
+        if (selected || HasSelection)
+            SelectionChanged?.Invoke(reason);
     }
 
     /// <summary>Tells the participants between where an end was and where it is now their part.</summary>
@@ -196,6 +231,8 @@ public sealed partial class SelectionArea
     {
         if (!PositionOf(text, 0, out SelectionEndpoint at))
             return;
+        SelectionEndpoint oldAnchor = _anchor, oldFocus = _focus;
+        bool selected = HasSelection;
         bool holdsAnchor = _anchor.Node is not null && CompareUnits(at, _anchor) == 0;
         bool holdsFocus = _focus.Node is not null && CompareUnits(at, _focus) == 0;
         if (holdsAnchor && holdsFocus && start == 0 && removed > 0 && Math.Max(_anchor.Offset, _focus.Offset) <= removed)
@@ -219,6 +256,10 @@ public sealed partial class SelectionArea
         }
 
         ApplyTo(text, at);
+        if (!HasSelection)
+            _incomplete = false;
+        if ((selected || HasSelection) && (oldAnchor != _anchor || oldFocus != _focus))
+            SelectionChanged?.Invoke(SelectionChangeReason.ContentChanged);
     }
 
     /// <summary>
@@ -228,24 +269,24 @@ public sealed partial class SelectionArea
     internal void OnParticipantUnmounted(Node participant)
     {
         if (_anchor.Node == participant || _focus.Node == participant || _dragStart.Node == participant || _dragEnd.Node == participant)
-            DropSelection();
+            Clear(SelectionChangeReason.ContentChanged);
     }
 
-    private void DropSelection()
+    private void CancelDrag()
     {
         _dragging = false;
         _dragStart = _dragEnd = default;
         StopEdgeScrolling();
-        Clear();
+        _byFinger = false;
     }
 
     /// <summary>The area's own node is leaving the tree: everything it points into is leaving with it.</summary>
     internal void OnUnmounted()
     {
-        _anchor = _focus = _start = _end = _dragStart = _dragEnd = default;
+        _anchor = _focus = _start = _end = default;
         _forward = true;
-        _dragging = false;
-        StopEdgeScrolling();
+        _incomplete = false;
+        CancelDrag();
     }
 
     /// <summary>A participant entered the tree inside the area (a list item built again, say): it takes its part of the selection.</summary>
@@ -265,57 +306,80 @@ public sealed partial class SelectionArea
     /// </summary>
     private void OnListChanged(ListNode list, ReadOnlySpan<int> newOf)
     {
-        if (_focus.Node is null && _dragStart.Node is null)
+        if (_focus.Node is null || !FramesOf(list, out Node top))
             return;
-        if (!FramesOf(list, out Node top))
-            return;
-        _listFrames.Clear();
-        _listFrames.AddRange(_frames);
-        int level = _listFrames.Count / 2;
-
-        bool relocated = false, lost = false;
-        if (_focus.Node is not null)
+        int level = _frames.Count / 2;
+        bool startsHere = InChangedList(_start, top, level);
+        bool endsHere = InChangedList(_end, top, level);
+        if (!startsHere && !endsHere)
         {
-            SelectionEndpoint start = _start, end = _end;
-            bool moved = Follow(ref start, top, level, newOf, towardsEnd: true, ref relocated);
-            moved |= Follow(ref end, top, level, newOf, towardsEnd: false, ref relocated);
-            lost = start.Node is null || end.Node is null || (relocated && Compare(start, end) > 0);
-            if (lost)
+            SelectionEndpoint position = MakePosition(top, 0);
+            if (Compare(_start, position) > 0 || Compare(_end, position) < 0)
+                return;
+        }
+
+        // Only old items inside the range can replace a lost end. In particular, a reorder in the
+        // same batch must never make the neighbours of a wholly removed selection its new ends.
+        int first = startsHere ? _start.IndexAt(level) : 0;
+        int last = endsHere ? _end.IndexAt(level) : newOf.Length - 1;
+        if ((startsHere && first >= newOf.Length) || (endsHere && last >= newOf.Length))
+        {
+            // A nested list may have been rebuilt with fewer rows while its parent was out of view.
+            Clear(SelectionChangeReason.Evicted);
+            return;
+        }
+
+        ReadOnlySpan<int> selected = newOf.Slice(first, last - first + 1);
+        bool had = HasSelection;
+        bool evicted = selected.Contains(-1);
+        bool reordered = !InOrder(newOf);
+        bool relocated = false;
+        SelectionEndpoint start = _start, end = _end;
+        if (startsHere)
+            Follow(ref start, level, newOf, last, 1, ref relocated);
+        if (endsHere)
+            Follow(ref end, level, newOf, first, -1, ref relocated);
+
+        bool lost = start.Node is null || end.Node is null || (relocated && Compare(start, end) >= 0);
+        if (lost)
+        {
+            CancelDrag();
+            HideHandles();
+            _anchor = _focus = _start = _end = default;
+            _forward = true;
+            _incomplete = false;
+        }
+        else
+        {
+            _anchor = _forward ? start : end;
+            _focus = _forward ? end : start;
+            _forward = Compare(_anchor, _focus) <= 0;
+            _start = _forward ? _anchor : _focus;
+            _end = _forward ? _focus : _anchor;
+            _incomplete |= evicted;
+
+            if (_dragging)
             {
-                _anchor = _focus = _start = _end = default;
-                _forward = true;
-            }
-            else if (moved)
-            {
-                _anchor = _forward ? start : end;
-                _focus = _forward ? end : start;
-                _forward = Compare(_anchor, _focus) <= 0; // A move may have put the ends the other way round.
-                _start = _forward ? _anchor : _focus;
-                _end = _forward ? _focus : _anchor;
+                // A drag cannot continue from a row that no longer exists.
+                if (!FollowDrag(ref _dragStart, top, level, newOf) || !FollowDrag(ref _dragEnd, top, level, newOf))
+                    CancelDrag();
             }
         }
 
-        if (_dragStart.Node is not null)
-        {
-            bool dragForward = Compare(_dragStart, _dragEnd) <= 0;
-            bool ignored = false;
-            SelectionEndpoint dragStart = _dragStart, dragEnd = _dragEnd;
-            Follow(ref dragStart, top, level, newOf, towardsEnd: dragForward, ref ignored);
-            Follow(ref dragEnd, top, level, newOf, towardsEnd: !dragForward, ref ignored);
-            if (dragStart.Node is null || dragEnd.Node is null)
-            {
-                _dragging = false;
-                StopEdgeScrolling();
-                dragStart = dragEnd = default;
-            }
-
-            _dragStart = dragStart;
-            _dragEnd = dragEnd;
-        }
-
-        // Items that stayed in order keep their parts; added ones take theirs when they are built.
-        if (lost || relocated || !InOrder(newOf))
+        // Items that stayed in order keep their parts. Added ones take theirs when they are built.
+        if (lost || relocated || reordered)
             ApplyAll();
+        if (!had)
+            return;
+        if (evicted)
+            SelectionChanged?.Invoke(SelectionChangeReason.Evicted);
+        else
+        {
+            int from = startsHere ? start.IndexAt(level) : 0;
+            int to = endsHere ? end.IndexAt(level) + 1 : list.Count;
+            if (to - from != selected.Length || (reordered && !InOrder(selected)))
+                SelectionChanged?.Invoke(SelectionChangeReason.ContentChanged);
+        }
     }
 
     private static bool InOrder(ReadOnlySpan<int> newOf)
@@ -333,50 +397,60 @@ public sealed partial class SelectionArea
         return true;
     }
 
-    /// <summary>
-    /// Moves a position in the changed list to its item's new index; if the item went, to the start of the next
-    /// surviving item (<paramref name="towardsEnd"/>) or the end of the previous one. Leaves positions elsewhere alone.
-    /// </summary>
-    /// <returns>Whether the position changed. It has no node afterwards if no item survived that way.</returns>
-    private bool Follow(ref SelectionEndpoint at, Node top, int level, ReadOnlySpan<int> newOf, bool towardsEnd, ref bool relocated)
+    private bool InChangedList(in SelectionEndpoint at, Node top, int level)
     {
         if (at.Node != top || at.Depth <= level)
             return false;
         for (int k = 0; k < level; k++)
         {
-            if (at.IndexAt(k) != _listFrames[2 * k] || at.SlotAt(k) != _listFrames[(2 * k) + 1])
+            if (at.IndexAt(k) != _frames[2 * k] || at.SlotAt(k) != _frames[(2 * k) + 1])
                 return false;
         }
 
-        int old = at.IndexAt(level);
-        int now = old >= 0 && old < newOf.Length ? newOf[old] : -1;
-        if (now >= 0)
-        {
-            if (now == old)
-                return false;
-            at = at.WithIndex(level, now);
+        return true;
+    }
+
+    private bool FollowDrag(ref SelectionEndpoint at, Node top, int level, ReadOnlySpan<int> newOf)
+    {
+        if (!InChangedList(at, top, level))
             return true;
+        int old = at.IndexAt(level);
+        if (old >= newOf.Length || newOf[old] < 0)
+            return false;
+        if (newOf[old] != old)
+            at = at.WithIndex(level, newOf[old]);
+        return true;
+    }
+
+    private static void Follow(ref SelectionEndpoint at, int level, ReadOnlySpan<int> newOf, int limit, int step, ref bool relocated)
+    {
+        int old = at.IndexAt(level);
+        if (newOf[old] >= 0)
+        {
+            if (newOf[old] != old)
+                at = at.WithIndex(level, newOf[old]);
+            return;
         }
 
         relocated = true;
-        int step = towardsEnd ? 1 : -1;
-        for (int s = Math.Clamp(old, -1, newOf.Length) + step; s >= 0 && s < newOf.Length; s += step)
+        int i = old;
+        while (i != limit)
         {
-            if (newOf[s] < 0)
+            i += step;
+            if (newOf[i] < 0)
                 continue;
-            at = at.Truncated(level, newOf[s], towardsEnd ? 0 : SelectionEndpoint.ItemEnd);
-            return true;
+            at = at.Truncated(level, newOf[i], step > 0 ? 0 : SelectionEndpoint.ItemEnd);
+            return;
         }
 
         at = default;
-        return true;
     }
 
     /// <summary>A list holding an end of the selection is leaving the tree: the selection goes with it.</summary>
     private void OnListUnmounted(ListNode list)
     {
         if (_anchor.Node == list || _focus.Node == list || _dragStart.Node == list || _dragEnd.Node == list)
-            DropSelection();
+            Clear(SelectionChangeReason.ContentChanged);
     }
 
     // ---- Telling participants their part ----

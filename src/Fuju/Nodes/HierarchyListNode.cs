@@ -164,6 +164,8 @@ public sealed class HierarchyListNode<T, TKey> : ListNode
     /// <summary>The key of a row's item.</summary>
     public TKey KeyAt(int index) => _rows[index].Key;
 
+    internal override object SelectionKeyAt(int index) => KeyAt(index);
+
     /// <summary>Whether an item is expanded. Tracked through <see cref="ExpansionVersion"/> (or the bound getter).</summary>
     public bool IsExpanded(T item)
     {
