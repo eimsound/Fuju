@@ -322,6 +322,8 @@ public sealed class TextSpanEditTests
         var selection = (SelectableText)text.Behavior!;
         selection.Select(1, 4);
         ui.Settle();
+        var changes = new List<SelectionChange>();
+        SelectionArea.Of(text)!.SelectionChanged += changes.Add;
         int painted = selection.SelectionLayer.PaintCount;
 
         // Appends lines below it, by a span's text and by new spans: the selection and its layer stay as they are.
@@ -332,12 +334,14 @@ public sealed class TextSpanEditTests
         Assert.AreEqual((1, 4), (selection.Anchor, selection.Caret));
         Assert.AreEqual("ell", selection.SelectedText);
         Assert.AreEqual(painted, selection.SelectionLayer.PaintCount, "the selection's layer did not repaint");
+        Assert.IsEmpty(changes);
 
         // Edits before it move it with its text; one that replaces what it covers collapses it.
         text.InsertSpans(0, Span(">> "));
         ui.Settle();
         Assert.AreEqual("ell", selection.SelectedText);
         Assert.AreEqual((4, 7), (selection.Anchor, selection.Caret));
+        Assert.AreEqual(SelectionChangeReason.ContentChanged, changes.Single().Reason);
         first.Text = "hey there, a first line\n";
         ui.Settle();
         Assert.AreEqual("e", selection.SelectedText, "the selected characters replaced shrink it to what is left");

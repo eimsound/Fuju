@@ -723,10 +723,9 @@ document. Each end gives a `UnitIndex` counting participants and lists from zero
 `Offset` within the participant. Text offsets count UTF-16 code units, so a tab takes one and 🙂 takes two.
 
 Subscribe to `area.SelectionChanged` to read the new selection. The event gives a `SelectionChange` whose
-`Reason` is `User` for input,
-`Programmatic` for a call to `SelectAll()`, `Cleared` for a call to `Clear()`, `ContentChanged` when an edit
-moves an end, an endpoint leaves the tree or items are inserted or reordered within the range, and
-`Evicted` when selected items leave a list. Moving a caret without selecting anything raises no event.
+`Reason` is `User` for input, `Programmatic` for a call to `SelectAll()` and `Cleared` for a call to `Clear()`.
+An edit that moves an end, an endpoint leaving the tree or an insertion or reorder within the range
+raises `ContentChanged`. Removing selected items raises `Evicted`. Moving a caret without selecting anything raises no event.
 An edit that leaves both ends in place can change the selected text without raising an event.
 
 A node that is not text takes part with `.SelectionParticipant(...)`: it says how many positions it has, which
@@ -844,8 +843,10 @@ public sealed partial class Conversation(StateList<ChatMessage> messages) : Comp
 - **Rolling lists.** Appending after the selection or trimming rows before it leaves the selection unchanged
   and raises no event. A visible row that survives a prefix trim keeps its position as far as the scroll
   limits allow. When the entire viewport is removed the list resumes at the next surviving row. Removing
-  selected rows raises `Evicted`, even for a gap between the ends. The remaining range has `IsIncomplete`
-  until the selection is changed or cleared. If nothing remains, `Selection` is `null`.
+  selected rows raises `Evicted`, even for a gap between the ends. The break between two texts belongs to
+  the selection from the end of one to the start of the next. Removing either row removes that break.
+  The remaining range has `IsIncomplete` until the selection is changed or cleared. If nothing remains,
+  `Selection` is `null`.
 - **Copying reads items out of view.** An item the selection runs through that has no nodes is built from the
   list's template for the copy, read as a shown item is (its texts, participants and containers with
   `.SelectionContent(...)`), and dropped: it is not shown, laid out, focused or exposed to screen readers, and its
