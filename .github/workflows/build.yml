@@ -496,7 +496,7 @@ jobs:
         with:
           command: dotnet test --solution Fuju.Linux.slnx --no-build
 
-      # Saved before the build with culture data below, which compiles the core's chain again with another property.
+      # Keep the normal runtime configuration in the cache.
       - uses: ./.github/actions/build-cache
         if: ${{ !cancelled() && github.event_name == 'push' && steps.build.outcome == 'success' }}
         with:
@@ -518,17 +518,17 @@ jobs:
 
       # The core's tests again with culture data on, under a German locale, whose decimal separator is a comma: Fuju's
       # own code formats, parses and compares without a culture (docs/guide/text.md, "Numbers, dates and currency").
-      # The build only writes the executable's runtime configuration again; the test output stays English
+      # Resolve the framework version and rewrite just the executable's runtime configuration. Passing the property
+      # to a full build would recompile the project references too. The test output stays English
       # (DOTNET_CLI_UI_LANGUAGE). .NET takes the culture from LANG through ICU, which needs no glibc locale on the runner
       # (LC_ALL, which bash also reads, would warn that there is none); FUJU_TESTS_EXPECTED_CULTURE makes the tests
       # fail unless they run in de-DE (tests/Fuju.Tests/Localization/TestCultureTests.cs).
-      - name: Build the core's tests with culture data
+      - name: Enable culture data for the core's tests
         id: culture
         if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.arch == 'x64' }}
-        env:
-          IncludeSourceRevisionInInformationalVersion: false
-          EnableSourceLink: false
-        run: dotnet build tests/Fuju.Tests -p:InvariantGlobalization=false
+        run: >-
+          dotnet msbuild tests/Fuju.Tests/Fuju.Tests.csproj
+          '-t:ResolveTargetingPackAssets;GenerateBuildRuntimeConfigurationFiles' -p:InvariantGlobalization=false
 
       - name: Test the core under a German locale
         if: ${{ !cancelled() && steps.culture.outcome == 'success' }}
@@ -903,17 +903,13 @@ jobs:
           save: true
 
   # What otherwise only a release builds: Fuju.iOS, and (the delivery check) an application made from the template,
-  # built for the Simulator as a Debug and a Native AOT app and linked for a device: one app per job, each packing what
-  # it uses, so that the three builds run at once. Nothing here boots a simulator: the iOS Simulator workflow
-  # (ios-simulator.yml) launches the Native AOT app in one, after this run.
+  # built for the Simulator as a Debug and a Native AOT app and linked for a device. The three builds share one
+  # macOS runner, one workload installation and one package feed. The iOS Simulator workflow
+  # (ios-simulator.yml) launches the Native AOT app in a simulator after this run.
   ios:
-    name: iOS arm64, ${{ matrix.app }} app
+    name: iOS arm64, build and delivery
     needs: [plan, native-ios, native-ios-sim]
     if: ${{ !failure() && !cancelled() }}
-    strategy:
-      fail-fast: false
-      matrix:
-        app: [debug, simulator, device]
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
@@ -945,17 +941,28 @@ jobs:
           mode: restore
           built: ${{ needs.plan.outputs.missing-aarch64-apple-ios-sim }}
 
+      - uses: ./.github/actions/build-cache
+        with:
+          name: ios-arm64
+
       - name: Build
-        if: matrix.app == 'debug'
         env:
           IncludeSourceRevisionInInformationalVersion: false
           EnableSourceLink: false
         run: dotnet build Fuju.iOS.slnx
 
+      # The script also supports local builds with only the simulator library. CI requires both.
       - name: Delivery check
-        env:
-          FUJU_E2E_IOS_APP: ${{ matrix.app }}
-        run: mkdir -p "$HOME/.nuget/packages" && NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-ios.sh
+        run: |
+          test -f native/out/aarch64-apple-ios/manifest.txt
+          mkdir -p "$HOME/.nuget/packages"
+          NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-ios.sh
+
+      - uses: ./.github/actions/build-cache
+        if: github.event_name == 'push'
+        with:
+          name: ios-arm64
+          save: true
 
   android:
     name: Android

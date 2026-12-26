@@ -29,9 +29,8 @@ changed is compiled again, `.github/actions/build-cache`):
   AOT executable; and the delivery check. Its build runs the analyzers only in `Fuju.Apple` and its tests
   (`FujuAnalyzersOnly`, `Directory.Build.targets`); the Linux and Windows jobs run them on the rest.
 
-- **iOS**: the system's solution is built and the delivery check run, whose three applications (Debug and Native AOT
-  for the Simulator, Native AOT for a device) are built in three jobs (`FUJU_E2E_IOS_APP`) and checked without
-  launching them. No push boots a simulator.
+- **iOS** builds the system's solution and checks the three application builds in one job, using the same package
+  feed for Debug and Native AOT on the Simulator and Native AOT for a device. No push boots a simulator.
 
 - **Android**: the system's solution is built and the delivery check run, with both native libraries (`android-arm64`
   and `android-x64`). The job also packs `Fuju.Icons.Fluent`, the one package no delivery check packs, so that CI
