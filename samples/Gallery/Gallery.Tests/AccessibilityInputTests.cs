@@ -53,7 +53,6 @@ public sealed class AccessibilityInputTests
             ui.ExpectText("0 elements").IsAbsent();
 
             ui.Type("semantic-tree-filter", "navigation");
-            ui.Expect("semantic-tree-matches").Exists();
             ui.Within("semantic-tree-matches").ExpectText("navigation  \"Pages\"").IsVisible(); // The pane is a navigation landmark.
         }
     }

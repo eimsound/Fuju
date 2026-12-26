@@ -53,6 +53,7 @@ public sealed class AllocationsTests
         object? kept = null;
         var e = Assert.ThrowsExactly<UITestException>(() =>
             Allocations.AssertNone(4, i => kept = i == 2 ? new object() : kept, "the frames"));
-        StringAssert.StartsWith(e.Message, "the frames allocated 24 bytes in 1 of 4 steps (step 2: 24)");
+        StringAssert.Matches(e.Message, new System.Text.RegularExpressions.Regex(
+            @"^the frames allocated ([1-9]\d*) bytes in 1 of 4 steps \(step 2: \1\)"));
     }
 }

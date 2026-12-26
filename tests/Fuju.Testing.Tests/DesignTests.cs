@@ -42,7 +42,7 @@ public sealed class DesignTests
             Assert.AreEqual(TaggedDesign.Ink, Theme.Dark.WithVariant(ThemeVariant.Light).Get(ThemeColors.Foreground));
 
             ui.Click(ui.FindByTestId("file"));
-            Assert.AreEqual("[Open]", ui.Within("item:Open").FindByText("[Open]").Content);
+            ui.Within("item:Open").FindByText("[Open]");
             ui.Click(ui.FindByTestId("item:Open"));
             Assert.AreEqual(1, opened, "the core's menu invokes the entry the design drew");
         }
@@ -53,28 +53,17 @@ public sealed class DesignTests
     }
 
     [TestMethod]
-    public void UITestRestoresAppThemeDesignAfterMount()
+    public void UITestRestoresTheApplicationThemeAfterMount()
     {
-        Design before = AppTheme.Design;
+        Design design = AppTheme.Design;
+        bool? transparency = AppTheme.ReducesTransparency;
         using (UITest.Mount(() => Text("custom")))
         {
             AppTheme.Design = new TaggedDesign();
-            Assert.IsInstanceOfType<TaggedDesign>(AppTheme.Design);
+            AppTheme.ReducesTransparency = transparency != true;
         }
 
-        Assert.AreSame(before, AppTheme.Design);
-    }
-
-    [TestMethod]
-    public void UITestRestoresAppThemeReducesTransparencyAfterMount()
-    {
-        bool? before = AppTheme.ReducesTransparency;
-        using (UITest.Mount(() => Text("custom")))
-        {
-            AppTheme.ReducesTransparency = true;
-            Assert.IsTrue(AppTheme.ReducesTransparency);
-        }
-
-        Assert.AreEqual(before, AppTheme.ReducesTransparency);
+        Assert.AreSame(design, AppTheme.Design);
+        Assert.AreEqual(transparency, AppTheme.ReducesTransparency);
     }
 }

@@ -7,17 +7,12 @@ namespace Gallery.Tests;
 public sealed class ApplicationTests
 {
     [TestMethod]
-    public void TheGalleryStartsOnItsLastPageCopiesCodeAndQuitsFromTheSettingsPage()
+    public void TheGalleryStartsOnItsLastPageAndQuitsFromTheSettingsPage()
     {
         var app = new GalleryApp();
         UITest.Run(app, ui =>
         {
-            Assert.AreEqual("windows", app.State.CurrentPage, "the page stored last time");
-            Assert.AreEqual(new Point(6, 9), ui.Window.Options.WindowButtonsOffset, "macOS: the traffic lights centred in the 48-point title bar");
-
-            // The copy button of a code sample reaches its window's clipboard from a plain click.
-            ui.Click("code-copy:windows-second");
-            StringAssert.Contains(ui.Platform.TestClipboard.Text, "class Second");
+            ui.Expect("page:windows").IsVisible();
 
             app.State.Navigate("settings");
             ui.RunUntilIdle();

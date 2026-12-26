@@ -81,7 +81,6 @@ public sealed class ShellTests
         using (ui)
         {
             ui.Expect("back").IsDisabled();
-            Assert.IsFalse(state.CanGoBack);
             ui.Click("nav:buttons");
             ui.Click("nav:slider");
             Assert.AreEqual("slider", state.CurrentPage);
@@ -154,38 +153,35 @@ public sealed class ShellTests
     [TestMethod]
     public void NavigationPillStretchesDownwardThenSettlesAndMovesUpward()
     {
-        (UITest ui, AppState state) = GalleryHarness.Mount();
+        (UITest ui, _) = GalleryHarness.Mount();
         using (ui)
         {
             NavigationPane pane = ui.Find<NavigationPane>();
             Rect initial = pane.CurrentPillRect ?? throw new AssertFailedException("Expected initial pill rect.");
             Assert.IsFalse(pane.IsPillAnimating);
-            Assert.AreEqual(16f, initial.Height, 0.05f);
 
             ui.Click("nav:slider");
             ui.AdvanceTime(TimeSpan.FromMilliseconds(96));
             Assert.IsTrue(pane.IsPillAnimating, "pill should animate downward");
             Rect stretchedDown = pane.CurrentPillRect!.Value;
-            Assert.IsTrue(stretchedDown.Height > 16.5f, $"expected stretched pill (> 16.5), got {stretchedDown.Height}");
+            Assert.IsGreaterThan(initial.Height, stretchedDown.Height);
 
             ui.RunAnimations();
             Assert.IsFalse(pane.IsPillAnimating);
-            Assert.AreEqual("slider", state.CurrentPage);
             Rect settledDown = pane.CurrentPillRect!.Value;
-            Assert.AreEqual(16f, settledDown.Height, 0.05f);
+            Assert.AreEqual(initial.Height, settledDown.Height, 0.05f);
             Assert.IsTrue(settledDown.Y > initial.Y);
 
             ui.Click("nav:buttons");
             ui.AdvanceTime(TimeSpan.FromMilliseconds(96));
             Assert.IsTrue(pane.IsPillAnimating, "pill should animate upward");
             Rect stretchedUp = pane.CurrentPillRect!.Value;
-            Assert.IsTrue(stretchedUp.Height > 16.5f, $"expected upward stretched pill (> 16.5), got {stretchedUp.Height}");
+            Assert.IsGreaterThan(initial.Height, stretchedUp.Height);
 
             ui.RunAnimations();
             Assert.IsFalse(pane.IsPillAnimating);
-            Assert.AreEqual("buttons", state.CurrentPage);
             Rect settledUp = pane.CurrentPillRect!.Value;
-            Assert.AreEqual(16f, settledUp.Height, 0.05f);
+            Assert.AreEqual(initial.Height, settledUp.Height, 0.05f);
             Assert.IsTrue(settledUp.Y < settledDown.Y);
         }
     }

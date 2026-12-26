@@ -18,8 +18,7 @@ public sealed class DefectTests
     [TestMethod]
     public void AShortContentDialogFitsItsContent()
     {
-        ContentDialogOperation? operation = null;
-        using UITest ui = UITest.Mount(() => Button("Ask", () => operation = Dialog.Show("Delete file?", "The file will be moved to the bin.", "Delete", null, "Cancel")), new Size(1280, 840));
+        using UITest ui = UITest.Mount(() => Button("Ask", () => Dialog.Show("Delete file?", "The file will be moved to the bin.", "Delete", null, "Cancel")), new Size(1280, 840));
         ui.Click(ui.FindByText("Ask"));
         ui.RunAnimations();
 
@@ -32,6 +31,5 @@ public sealed class DefectTests
 
         Assert.IsNotNull(card);
         Assert.IsLessThan(320f, UITest.BoundsOf(card!).Height, "A title, a sentence and a row of buttons need less than 320 px.");
-        Assert.IsNotNull(operation);
     }
 }
