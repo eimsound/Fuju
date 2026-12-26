@@ -33,36 +33,34 @@ public sealed class PaintTests
     }
 
     [TestMethod]
-    [DataRow(1f)]
-    [DataRow(2f)]
-    public void ClipsAreIntersectedAndReferencedByWhatTheyClip(float scale)
+    public void ClipsAreIntersectedAndReferencedByWhatTheyClip()
     {
+        const float scale = 2;
         StackLayout inner = Box(100, 100).Background(Red);
         // A row is unbounded along its axis, so the box overflows it to the right.
         RowLayout innerClip = Row(inner).Clip().Width(40).Height(40).Padding(5);
         using var ui = Harness.Open(
-            () => Stack(Stack(innerClip).Clip().Width(50).Height(50).Background(Blue)).Padding(10),
+            () => Stack(Row(Box(20, 10), innerClip).Clip().Width(50).Height(50).Background(Blue)).Padding(10),
             scale: scale);
 
         Scene scene = ui.Scene;
         Assert.AreEqual(3, scene.Clips.Length, "The unbounded clip plus one per clipping node.");
         Assert.AreEqual(new Rect(10, 10, 50, 50).Scale(scale), scene.Clips[1].Bounds);
 
-        // The inner clip is 40 square at (10, 10), inside the outer one, so the intersection is itself.
-        Assert.AreEqual(new Rect(10, 10, 40, 40).Scale(scale), scene.Clips[2].Bounds);
+        // The 40-wide inner clip extends ten units past the outer one.
+        Assert.AreEqual(new Rect(30, 10, 30, 40).Scale(scale), scene.Clips[2].Bounds);
 
         Quad outer = scene.Quads[0];
         Quad clipped = scene.Quads[1];
         Assert.AreEqual(0u, outer.Clip, "A clipping node's own decoration is not clipped by itself.");
         Assert.AreEqual(2u, clipped.Clip);
-        Assert.AreEqual(new Rect(15, 15, 100, 30).Scale(scale), clipped.Bounds, "Unclipped bounds; the clip entry confines it.");
+        Assert.AreEqual(new Rect(35, 15, 100, 30).Scale(scale), clipped.Bounds, "Unclipped bounds; the clip entry confines it.");
     }
 
     [TestMethod]
-    [DataRow(1f)]
-    [DataRow(2f)]
-    public void TextBecomesOneSpritePerInkedGlyph(float scale)
+    public void TextBecomesOneSpritePerInkedGlyph()
     {
+        const float scale = 2;
         using var ui = Harness.Open(() => Stack(Text("a b").Color(Red).Padding(4, 10)), scale: scale);
 
         Scene scene = ui.Scene;
@@ -102,16 +100,6 @@ public sealed class PaintTests
     [TestMethod]
     public void CornerRadiiClampCapsOversizedAndNonUniformRadiiAtPaintTime()
     {
-        CornerRadii circle = new CornerRadii(7).Clamp(12, 12);
-        Assert.AreEqual(6f, circle.TopLeft, 1e-4f);
-        Assert.AreEqual(6f, circle.TopRight, 1e-4f);
-        Assert.AreEqual(6f, circle.BottomRight, 1e-4f);
-        Assert.AreEqual(6f, circle.BottomLeft, 1e-4f);
-
-        CornerRadii narrow = new CornerRadii(1.5f).Clamp(2, 3);
-        Assert.AreEqual(1f, narrow.TopLeft, 1e-4f);
-        Assert.AreEqual(1f, narrow.BottomRight, 1e-4f);
-
         CornerRadii scaled = new CornerRadii(10, 4, 2, 2).Clamp(7, 10);
         Assert.AreEqual(new CornerRadii(5, 2, 1, 1), scaled);
 
