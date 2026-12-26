@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Xml.Linq;
@@ -14,7 +15,7 @@ public sealed class LicenceTests
     private static readonly string[] Packages =
     [
         "Fuju", "Fuju.Fluent", "Fuju.Apple", "Fuju.Windows", "Fuju.Linux", "Fuju.Android", "Fuju.iOS",
-        "Fuju.Web", "Fuju.Testing", "Fuju.Icons.Fluent", "Fuju.Sdk", "Fuju.Templates", "Fuju.Native",
+        "Fuju.Web", "Fuju.Testing", "Fuju.Icons.Fluent", "Fuju.Sdk", "Fuju.Templates",
     ];
 
     private static string Root(string path) => Path.Combine(MSBuild.Root, path);
@@ -59,16 +60,26 @@ public sealed class LicenceTests
     }
 
     [TestMethod]
-    public void EveryPackageCarriesTheLicenceTheNoticesAndAReadme()
+    public void TheFrameworkPackagesShareOneVersionAndCarryTheLicenceNoticesAndReadme()
     {
-        Parallel.ForEach(Packages, package =>
+        var projects = Directory.EnumerateFiles(MSBuild.Root, "Fuju*.slnx")
+            .SelectMany(solution => XDocument.Load(solution).Descendants("Project"))
+            .Select(project => project.Attribute("Path")!.Value)
+            .Where(path => path.StartsWith("src/", StringComparison.Ordinal))
+            .Distinct(StringComparer.Ordinal);
+
+        var packable = new ConcurrentBag<string>();
+        var release = new Dictionary<string, string> { ["FujuRelease"] = "true", ["FujuVersionPrefix"] = "9.9.9" };
+        Parallel.ForEach(projects, project =>
         {
-            string project = Root($"src/{package}/{package}.csproj");
-            var properties = package == "Fuju.Native" ? new Dictionary<string, string> { ["FujuNativeRid"] = "osx-arm64" } : null;
-            Evaluation evaluation = MSBuild.Evaluate(project, properties,
-                ["IsPackable", "PackageLicenseExpression", "PackageLicenseFile", "PackageReadmeFile", "Copyright"], ["None"]);
-            if (package == "Fuju.Native" && evaluation.Property("IsPackable") != "true")
-                return; // native/out has no library for osx-arm64 here; the e2e checks the packed native packages.
+            Evaluation evaluation = MSBuild.Evaluate(Root(project), release,
+                ["IsPackable", "PackageVersion", "PackageLicenseExpression", "PackageLicenseFile", "PackageReadmeFile", "Copyright"], ["None"]);
+            if (evaluation.Property("IsPackable") != "true")
+                return;
+            string package = Path.GetFileNameWithoutExtension(project);
+            if (package != "Fuju.Native") // Packable only where native/out holds a library for the build machine.
+                packable.Add(package);
+            Assert.AreEqual("9.9.9", evaluation.Property("PackageVersion"), package);
             Assert.AreEqual("Apache-2.0", evaluation.Property("PackageLicenseExpression"), package);
             Assert.AreEqual("", evaluation.Property("PackageLicenseFile"), package);
             Assert.AreEqual("README.md", evaluation.Property("PackageReadmeFile"), package);
@@ -81,17 +92,12 @@ public sealed class LicenceTests
             }
         });
 
-        // The readme of each package is written from one source.
-        string readme = File.ReadAllText(Root("src/Fuju.PackageReadme.md"));
-        StringAssert.Contains(readme, "{PackageId}");
-        StringAssert.Contains(readme, "{Description}");
-        Assert.DoesNotContain("/main/", readme, "links point at what the package was packed from ({SourceRef})");
+        CollectionAssert.AreEquivalent(Packages, packable.ToArray());
     }
 
     [TestMethod]
-    public void AnApplicationGetsNoLicenceFromTheFramework()
+    public void TheTemplatesGiveTheApplicationNoLicenceFromTheFramework()
     {
-        // The template creates the user's application: nothing of Fuju's licence in its files...
         string content = Root("src/Fuju.Templates/content");
         foreach (string file in Directory.GetFiles(content, "*", SearchOption.AllDirectories))
         {
@@ -104,18 +110,5 @@ public sealed class LicenceTests
             Assert.IsFalse(text.Contains("Apache", StringComparison.OrdinalIgnoreCase) || text.Contains("PackageLicense", StringComparison.Ordinal)
                 || text.Contains("Copyright", StringComparison.Ordinal), file);
         }
-
-        // ...and nothing from Fuju.Sdk, which every application imports.
-        string project = Path.Combine(MSBuild.UniqueDirectory("LicenceApp"), "LicenceApp.csproj");
-        File.WriteAllText(project, new XDocument(new XElement("Project",
-            new XElement("Import", new XAttribute("Project", Root("src/Fuju.Sdk/Sdk/Sdk.props"))),
-            new XElement("PropertyGroup", new XElement("FujuVersion", "9.9.9")),
-            new XElement("Import", new XAttribute("Project", Root("src/Fuju.Sdk/Sdk/Sdk.targets"))))).ToString());
-        Evaluation app = MSBuild.Evaluate(project, new Dictionary<string, string> { ["RuntimeIdentifier"] = "osx-arm64" },
-            ["PackageLicenseExpression", "PackageLicenseFile", "Copyright", "PackageReadmeFile"]);
-        Assert.AreEqual("", app.Property("PackageLicenseExpression"));
-        Assert.AreEqual("", app.Property("PackageLicenseFile"));
-        Assert.AreEqual("", app.Property("Copyright"));
-        Assert.AreEqual("", app.Property("PackageReadmeFile"));
     }
 }

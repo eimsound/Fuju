@@ -10,9 +10,7 @@ namespace Fuju.Packaging.Tests;
 /// (Fuju.Declarations.targets) from the assemblies an application references, by project and by package alike, and
 /// written where each system reads it.
 /// </summary>
-// One after the other: both build the same stand-in component, whose files two builds at once would contend for.
 [TestClass]
-[DoNotParallelize]
 public sealed class DeclarationTests
 {
     private static string Src(string path) => Path.Combine(MSBuild.Root, "src", path);
@@ -77,7 +75,9 @@ public sealed class DeclarationTests
         string directory = RealDirectory(name);
         string path = Path.Combine(directory, name + ".csproj");
         string text = "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net11.0</TargetFramework><OutputType>Exe</OutputType>"
-            + "<FujuNativeEnabled>false</FujuNativeEnabled><RestoreAdditionalProjectSources>" + s_component.Value.Feed + "</RestoreAdditionalProjectSources><UseAppHost>false</UseAppHost></PropertyGroup>"
+            + "<FujuNativeEnabled>false</FujuNativeEnabled><UseAppHost>false</UseAppHost>"
+            + "<RestoreAdditionalProjectSources>" + s_component.Value.Feed + "</RestoreAdditionalProjectSources>"
+            + "<RestorePackagesPath>$(MSBuildProjectDirectory)/obj/packages</RestorePackagesPath></PropertyGroup>"
             + "<ItemGroup>" + reference + items + "</ItemGroup>"
             + "<Import Project=\"" + Src("Fuju/build/Fuju.targets") + "\" />";
         foreach (string import in imports)
@@ -92,17 +92,27 @@ public sealed class DeclarationTests
     private const string ByPackage = "<PackageReference Include=\"Stand.In.Camera\" Version=\"1.1.0\" />";
 
     [TestMethod]
-    public void AComponentsDeclarationsReachTheApplicationByProjectAndByPackageAndTheFlatpakManifestTakesThem()
+    public void AComponentsDeclarationsAndScriptsReachTheApplicationByProjectAndByPackage()
     {
         string[] expected = ["NSCameraUsageDescription|AppleUsageDescription", "com.apple.security.device.camera|MacEntitlement", "CoreMedia|AppleFramework", "--device=all|FlatpakPermission"];
+        // Only this test builds the component by project reference. Other consumers read its package in their own directories.
         foreach (string reference in new[] { ByProject, ByPackage })
         {
-            Evaluation app = MSBuild.Evaluate(App("Reads", reference, ""), null, ["MSBuildProjectName"], ["FujuDeclaration"], "ResolveAssemblyReferences", restore: true);
+            Evaluation app = MSBuild.Evaluate(App("Scripted", reference, "", "Fuju.Web/build/Fuju.Web.targets"), null, [],
+                ["FujuDeclaration", "_FujuWebScriptLibraryFile"], "_FujuWebFindScriptLibraries", restore: true);
             CollectionAssert.AreEquivalent(expected, app.Items("FujuDeclaration", "Kind"), reference);
             CollectionAssert.AreEqual(new[] { "Camera", "Camera", "Camera", "Camera" }, app.Items("FujuDeclaration", "Source").Select(item => item.Split('|')[1]).ToArray());
-        }
 
-        string linux = App("Flat", ByProject, "", "Fuju.Linux/build/Fuju.Linux.targets");
+            string library = app.Items("_FujuWebScriptLibraryFile", "Module").Single();
+            StringAssert.EndsWith(library, "stand_in_camera.lib.js|stand_in_camera", reference);
+            Assert.IsTrue(File.Exists(library.Split('|')[0]), library);
+        }
+    }
+
+    [TestMethod]
+    public void TheFlatpakManifestIncludesTheComponentsPermission()
+    {
+        string linux = App("Flat", ByPackage, "", "Fuju.Linux/build/Fuju.Linux.targets");
         string package = Path.Combine(Path.GetDirectoryName(linux)!, "package") + "/";
         Directory.CreateDirectory(package);
         File.WriteAllText(Path.Combine(package, "Flat-1.0.0-linux-arm64.tar.gz"), "tarball");
@@ -113,30 +123,17 @@ public sealed class DeclarationTests
     }
 
     [TestMethod]
-    public void AComponentsJavaScriptLibraryReachesAWebApplicationByProjectAndByPackage()
-    {
-        foreach (string reference in new[] { ByProject, ByPackage })
-        {
-            Evaluation app = MSBuild.Evaluate(App("Scripted", reference, "", "Fuju.Web/build/Fuju.Web.targets"), null, ["MSBuildProjectName"],
-                ["_FujuWebScriptLibraryFile"], "_FujuWebFindScriptLibraries", restore: true);
-            string library = app.Items("_FujuWebScriptLibraryFile", "Module").Single();
-            StringAssert.EndsWith(library, "stand_in_camera.lib.js|stand_in_camera", reference);
-            Assert.IsTrue(File.Exists(library.Split('|')[0]), library);
-        }
-    }
-
-    [TestMethod]
     public void ADeclaredUsageDescriptionNeedsTheApplicationsTextAndTheApplicationsEntitlementsWin()
     {
         const string Packaging = "Fuju.Apple/build/Fuju.Apple.Packaging.targets";
         var failure = Assert.ThrowsExactly<InvalidOperationException>(() =>
-            MSBuild.Evaluate(App("Silent", ByProject, "", Packaging), null, ["MSBuildProjectName"], target: "ResolveAssemblyReferences;_FujuMacDeclarations", restore: true));
+            MSBuild.Evaluate(App("Silent", ByPackage, "", Packaging), null, ["MSBuildProjectName"], target: "ResolveAssemblyReferences;_FujuMacDeclarations", restore: true));
         StringAssert.Contains(failure.Message, "Camera uses what the system asks the user about");
         StringAssert.Contains(failure.Message, "<FujuUsageDescription Include=\"NSCameraUsageDescription\"");
 
         string own = Path.Combine(RealDirectory("Entitlements"), "own.entitlements");
         File.WriteAllText(own, UsageDescriptions.Plist("\n\t<key>com.apple.security.device.camera</key>\n\t<false/>\n\t<key>com.apple.security.network.client</key>\n\t<true/>"));
-        string told = App("Told", ByProject, "<FujuUsageDescription Include=\"NSCameraUsageDescription\" Text=\"Scans notes &amp; receipts.\" />"
+        string told = App("Told", ByPackage, "<FujuUsageDescription Include=\"NSCameraUsageDescription\" Text=\"Scans notes &amp; receipts.\" />"
             + "<FujuUsageDescription Include=\"NSMicrophoneUsageDescription\" Text=\"Records notes.\" />", Packaging);
         Evaluation app = MSBuild.Evaluate(told, new Dictionary<string, string> { ["FujuCodesignEntitlements"] = own },
             ["_FujuPlistUsage", "_FujuMacEntitlements"], target: "ResolveAssemblyReferences;_FujuMacDeclarations", restore: true);
