@@ -13,16 +13,27 @@ runs:
     - name: Run the core's tests
       shell: bash
       run: |
-        controls='FullyQualifiedName~Fuju.Tests.Controls.'
-        layout='FullyQualifiedName~Fuju.Tests.Layout.'
-        graphics='FullyQualifiedName~Fuju.Tests.Graphics.'
-        rest='FullyQualifiedName!~Fuju.Tests.Controls.&FullyQualifiedName!~Fuju.Tests.Layout.&FullyQualifiedName!~Fuju.Tests.Graphics.'
         part() {
           status=0
           "${{ inputs.executable }}" --filter "$2" > "$RUNNER_TEMP/$1.log" 2>&1 || status=$?
           echo "$status" > "$RUNNER_TEMP/$1.exit"
         }
-        part controls "$controls" & part layout "$layout" & part graphics "$graphics" & part rest "$rest" & wait
+        # Pair namespaces by run time. Derive the last filter from the others so new namespaces run too.
+        rest=
+        group() {
+          local name=$1 filter='' area
+          shift
+          for area in "$@"; do
+            filter="${filter:+$filter|}FullyQualifiedName~Fuju.Tests.$area."
+            rest="${rest:+$rest&}FullyQualifiedName!~Fuju.Tests.$area."
+          done
+          part "$name" "$filter" &
+        }
+        group controls Controls Accessibility
+        group layout Layout Editing
+        group graphics Graphics Typography.Unicode
+        part rest "$rest" &
+        wait
         failed=0
         for name in controls layout graphics rest; do
           echo "::group::$name ($(cat "$RUNNER_TEMP/$name.exit"))"
