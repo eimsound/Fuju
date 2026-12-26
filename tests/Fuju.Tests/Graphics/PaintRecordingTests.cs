@@ -10,13 +10,6 @@ public sealed class PaintRecordingTests
 {
     private const int Px = 64;
 
-    private sealed class Canvas(Action<PaintContext> paint) : Fuju.Layout
-    {
-        protected override Size Arrange(LayoutChildren children, Constraints constraints) => new Fuju.Size(Px, Px);
-
-        protected override void PaintContent(PaintContext context) => paint(context);
-    }
-
     /// <summary>Shapes with nested clips and a layer, in a 40 by 40 box.</summary>
     private static void Content(PaintContext ctx)
     {
@@ -58,9 +51,9 @@ public sealed class PaintRecordingTests
     [TestMethod]
     public void ARecordingDrawnUnderTheIdentityIsWhatPaintingItDirectlyDraws()
     {
-        using var direct = Harness.Open(() => new Canvas(Content), Px, Px);
+        using var direct = Harness.Open(() => new TestCanvas(Px, Px, Content), Px, Px);
         var recording = new PaintRecording(Content);
-        using var recorded = Harness.Open(() => new Canvas(ctx => ctx.DrawRecording(recording, AffineTransform.Identity)), Px, Px);
+        using var recorded = Harness.Open(() => new TestCanvas(Px, Px, ctx => ctx.DrawRecording(recording, AffineTransform.Identity)), Px, Px);
         Assert.AreEqual(0, MostDifferent(Pixels(direct), Pixels(recorded)));
         Assert.AreEqual(1, recording.Recordings);
     }
@@ -72,14 +65,14 @@ public sealed class PaintRecordingTests
         AffineTransform scale = new AffineTransform(1.5f, 0, 0, 1.5f, 3, 2);
         foreach (AffineTransform t in new[] { turn, scale, AffineTransform.CreateTranslation(7, 5) })
         {
-            using var direct = Harness.Open(() => new Canvas(ctx =>
+            using var direct = Harness.Open(() => new TestCanvas(Px, Px, ctx =>
             {
                 PaintContext.TransformState saved = ctx.PushTransform(t);
                 Content(ctx);
                 ctx.PopTransform(saved);
             }), Px, Px);
             var recording = new PaintRecording(Content);
-            using var recorded = Harness.Open(() => new Canvas(ctx => ctx.DrawRecording(recording, t)), Px, Px);
+            using var recorded = Harness.Open(() => new TestCanvas(Px, Px, ctx => ctx.DrawRecording(recording, t)), Px, Px);
             byte[] a = Pixels(direct), b = Pixels(recorded);
             int different = 0;
             for (int i = 0; i < a.Length; i++)
@@ -92,7 +85,7 @@ public sealed class PaintRecordingTests
     public void ARecordingDrawnTwiceInAFrameIsRecordedOnce()
     {
         var recording = new PaintRecording(Content);
-        using var ui = Harness.Open(() => new Canvas(ctx =>
+        using var ui = Harness.Open(() => new TestCanvas(Px, Px, ctx =>
         {
             ctx.DrawRecording(recording, AffineTransform.CreateTranslation(0, 0));
             ctx.DrawRecording(recording, AffineTransform.CreateRotationDegrees(30, new Point(32, 32)), 0.5f);
@@ -106,8 +99,8 @@ public sealed class PaintRecordingTests
     {
         var recording = new PaintRecording(Content);
         float angle = 0;
-        Canvas canvas = null!;
-        using var ui = Harness.Open(() => canvas = new Canvas(ctx =>
+        TestCanvas canvas = null!;
+        using var ui = Harness.Open(() => canvas = new TestCanvas(Px, Px, ctx =>
             ctx.DrawRecording(recording, AffineTransform.CreateRotationDegrees(angle, new Point(32, 32)))), Px, Px);
         void Frame(int i)
         {
@@ -125,8 +118,8 @@ public sealed class PaintRecordingTests
     {
         var recording = new PaintRecording(Content);
         float zoom = 1;
-        Canvas canvas = null!;
-        using var ui = Harness.Open(() => canvas = new Canvas(ctx =>
+        TestCanvas canvas = null!;
+        using var ui = Harness.Open(() => canvas = new TestCanvas(Px, Px, ctx =>
             ctx.DrawRecording(recording, AffineTransform.CreateScale(zoom, zoom))), Px, Px);
         int[] expected = [1, 2, 2, 2, 3, 3, 3, 4, 5];
         float[] zooms = [1, 1.2f, 1.9f, 2, 2.5f, 4, 1, 8, 1];
@@ -143,8 +136,8 @@ public sealed class PaintRecordingTests
     public void InvalidateRecordsTheRecordingAgainOnItsNextDraw()
     {
         var recording = new PaintRecording(Content);
-        Canvas canvas = null!;
-        using var ui = Harness.Open(() => canvas = new Canvas(ctx => ctx.DrawRecording(recording, AffineTransform.Identity)), Px, Px);
+        TestCanvas canvas = null!;
+        using var ui = Harness.Open(() => canvas = new TestCanvas(Px, Px, ctx => ctx.DrawRecording(recording, AffineTransform.Identity)), Px, Px);
         recording.Invalidate();
         canvas.InvalidateOwnPaint();
         ui.Settle();
@@ -161,7 +154,7 @@ public sealed class PaintRecordingTests
             ctx.FillRect(new Rect(0, 0, 10, 10), Color.White);
         });
         using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true },
-            () => new Canvas(ctx => ctx.DrawRecording(recording, AffineTransform.CreateRotationDegrees(30, new Point(5, 5)), 0.5f)));
+            () => new TestCanvas(Px, Px, ctx => ctx.DrawRecording(recording, AffineTransform.CreateRotationDegrees(30, new Point(5, 5)), 0.5f)));
         string dump = ui.Window.RecordingSink!.Describe();
         Assert.AreEqual(1, runs);
         int layer = dump.IndexOf("PushLayer", StringComparison.Ordinal);
@@ -177,7 +170,7 @@ public sealed class PaintRecordingTests
         Fuju.Node Make(PaintRecording recording, float offset)
         {
             var scroll = new RetainedPaintTests.ScrollBox { Offset = offset };
-            scroll.Add(new Canvas(ctx => ctx.DrawRecording(recording, turn)));
+            scroll.Add(new TestCanvas(Px, Px, ctx => ctx.DrawRecording(recording, turn)));
             return scroll;
         }
 

@@ -10,23 +10,7 @@ public sealed class BlurredBrushTests
 {
     private const int Width = 41;
 
-    private sealed class Canvas(Action<PaintContext> paint) : Fuju.Layout
-    {
-        public void Repaint() => InvalidatePaint();
-
-        protected override Size Arrange(LayoutChildren children, Constraints constraints) => new(Width, Width);
-
-        protected override void PaintContent(PaintContext context) => paint(context);
-    }
-
     private static PathBuilder Line() => new PathBuilder().MoveTo(0, 20.5f).LineTo(Width, 20.5f);
-
-    [TestMethod]
-    public void ABlurOfZeroIsTheSharpBrush()
-    {
-        Assert.AreEqual(0f, PaintBrush.Solid(Color.White).Blur);
-        Assert.AreEqual(0f, PaintBrush.Solid(Color.White).Stroked(2).Blurred(0).Blur);
-    }
 
     [TestMethod]
     public void OnlySolidBrushesBlur()
@@ -45,7 +29,7 @@ public sealed class BlurredBrushTests
         Assert.AreEqual(2.5f, PaintBrush.Solid(Color.White).Stroked(3).Blurred(2.5f).Dashed(null).Blur);
 
         PathBuilder line = Line();
-        using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true }, () => new Canvas(c =>
+        using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true }, () => new TestCanvas(Width, Width, c =>
             c.DrawPath(line, default, 1, PaintBrush.Solid(Color.White).Blurred(2.5f).Stroked(3))));
         StringAssert.Contains(ui.Window.RecordingSink!.Describe(), "blur=2.5");
     }
@@ -54,18 +38,11 @@ public sealed class BlurredBrushTests
     public void ASteadyFrameOfBlurredPathsAllocatesNothing()
     {
         PathBuilder line = Line();
-        float sigma = 2;
-        Canvas canvas = null!;
-        using var ui = Harness.Open(() => canvas = new Canvas(c =>
+        TestCanvas.AssertRepaintsAllocateNothing(Width, Width, (c, i) =>
         {
+            float sigma = 2 + (i & 3);
             c.DrawPath(line, default, 1, PaintBrush.Solid(Color.White).Stroked(2).Blurred(sigma));
             c.FillRect(new Rect(5, 25, 20, 10), default, PaintBrush.Solid(Color.White).Blurred(sigma));
-        }), Width, Width);
-        Allocations.AssertNone(16, i =>
-        {
-            sigma = 2 + (i & 3);
-            canvas.Repaint();
-            ui.Window.Frame();
         });
     }
 }

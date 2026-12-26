@@ -13,13 +13,6 @@ public sealed class TransformTests
 {
     private const int Size = 64;
 
-    private sealed class Canvas(float width, float height, Action<PaintContext> paint) : Fuju.Layout
-    {
-        protected override Size Arrange(LayoutChildren children, Constraints constraints) => new(width, height);
-
-        protected override void PaintContent(PaintContext context) => paint(context);
-    }
-
     [TestMethod]
     public void WhatANodePaintsUnderATurnAndAClipIsDrawnTurnedAndClippedInItsFrame()
     {
@@ -28,7 +21,7 @@ public sealed class TransformTests
         AffineTransform turn = AffineTransform.CreateRotationDegrees(-25, new Point(32, 32));
         var clipRect = new Rect(12, 16, 40, 30);
         var clipRadii = new CornerRadii(6);
-        var canvas = new Canvas(Size, Size, ctx =>
+        var canvas = new TestCanvas(Size, Size, ctx =>
         {
             PaintContext.TransformState saved = ctx.PushTransform(turn);
             if (ctx.PushClip(clipRect, clipRadii))
@@ -59,7 +52,7 @@ public sealed class TransformTests
         // the one around it, and what they hold is inside all six.
         var square = new Rect(12, 12, 40, 40);
         AffineTransform step = AffineTransform.CreateRotationDegrees(13, new Point(32, 32));
-        var turned = new Canvas(Size, Size, ctx =>
+        var turned = new TestCanvas(Size, Size, ctx =>
         {
             var saved = new PaintContext.TransformState[6];
             for (int i = 0; i < saved.Length; i++)
@@ -97,7 +90,7 @@ public sealed class TransformTests
         var outerRadii = new CornerRadii(14);
         var inner = new Rect(24, 24, 36, 36);
         var innerRadii = new CornerRadii(10);
-        var nested = new Canvas(Size, Size, ctx =>
+        var nested = new TestCanvas(Size, Size, ctx =>
         {
             Assert.IsTrue(ctx.PushClip(outer, outerRadii));
             Assert.IsTrue(ctx.PushClip(new Rect(0, 0, 30, Size), default));
@@ -129,7 +122,7 @@ public sealed class TransformTests
         // A line, then under the turn a quad whose upright box lies far from the line but that the turn draws over it: the
         // quad is painted later and covers the line, although lines are drawn after quads where nothing overlaps.
         Assert.AreEqual(new Rect(34, 6, 10, 10), QuarterAboutTopRight.MapBounds(new Rect(70, 20, 10, 10)));
-        var canvas = new Canvas(Size, Size, ctx =>
+        var canvas = new TestCanvas(Size, Size, ctx =>
         {
             ctx.DrawUnderline(30, 9, 20, 4, Color.Rgb(0, 0, 255));
             PaintContext.TransformState saved = ctx.PushTransform(QuarterAboutTopRight);
@@ -145,7 +138,7 @@ public sealed class TransformTests
     public void WhatATurnBringsIntoAClipFromOutsideItIsDrawn()
     {
         // Upright, the quad lies outside the clipping viewport; turned, inside it.
-        var canvas = new Canvas(Size, Size, ctx =>
+        var canvas = new TestCanvas(Size, Size, ctx =>
         {
             PaintContext.TransformState saved = ctx.PushTransform(QuarterAboutTopRight);
             ctx.FillRect(new Rect(70, 20, 10, 10), Color.Rgb(255, 0, 0));

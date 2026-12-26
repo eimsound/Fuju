@@ -16,13 +16,6 @@ public sealed class PathBrushTests
     private static readonly Color Blue = Color.Rgb(0, 0, 255);
     private static readonly GradientStop[] RedToBlue = [new(0, Red), new(1, Blue)];
 
-    private sealed class Canvas(float width, float height, Action<PaintContext> paint) : Fuju.Layout
-    {
-        protected override Size Arrange(LayoutChildren children, Constraints constraints) => new(width, height);
-
-        protected override void PaintContent(PaintContext context) => paint(context);
-    }
-
     private static PathBuilder Blob(PathBuilder b) =>
         b.MoveTo(2, 4).LineTo(30, 1).CubicTo(38, 10, 36, 26, 28, 30).LineTo(4, 28).Close();
 
@@ -51,11 +44,11 @@ public sealed class PathBrushTests
             : VectorPaint.RadialGradient(new Point(18, 16), 14, RedToBlue);
         VectorPath colorPath = new ColorPathBuilder().Add(builder.ToPath(), vectorPaint).ToPath();
 
-        using var brushUi = Harness.Open(() => new Canvas(48, 40, c => c.DrawPath(builder, origin, 1.5f,
+        using var brushUi = Harness.Open(() => new TestCanvas(48, 40, c => c.DrawPath(builder, origin, 1.5f,
             linear
                 ? PaintBrush.LinearGradient(new Point(2, 0), new Point(34, 8), RedToBlue)
                 : PaintBrush.RadialGradient(new Point(18, 16), 14, RedToBlue))), width: 48, height: 40, scale: scale);
-        using var pathUi = Harness.Open(() => new Canvas(48, 40, c => c.FillPath(colorPath, origin, 1.5f, Color.White)),
+        using var pathUi = Harness.Open(() => new TestCanvas(48, 40, c => c.FillPath(colorPath, origin, 1.5f, Color.White)),
             width: 48, height: 40, scale: scale);
 
         AssertSamePaths(pathUi.Scene, brushUi.Scene);
@@ -65,12 +58,12 @@ public sealed class PathBrushTests
     public void ASolidBrushPaintsAsAColourDoes()
     {
         PathBuilder builder = Blob(new PathBuilder());
-        using var brushUi = Harness.Open(() => new Canvas(48, 40, c =>
+        using var brushUi = Harness.Open(() => new TestCanvas(48, 40, c =>
         {
             c.DrawPath(builder, new Point(4, 4), 1, PaintBrush.Solid(Red));
             c.DrawPath(builder, new Point(4, 4), 1, PaintBrush.Solid(Blue).Stroked(2, StrokeJoin.Round));
         }), width: 48, height: 40);
-        using var colorUi = Harness.Open(() => new Canvas(48, 40, c =>
+        using var colorUi = Harness.Open(() => new TestCanvas(48, 40, c =>
         {
             c.FillPath(builder, new Point(4, 4), 1, Red);
             c.StrokePath(builder, new Point(4, 4), 1, Blue, 2, StrokeJoin.Round);
@@ -83,7 +76,7 @@ public sealed class PathBrushTests
     public void APaintSinkIsHandedTheBrush()
     {
         PathBuilder builder = Blob(new PathBuilder());
-        using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true }, () => new Canvas(48, 40, c =>
+        using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true }, () => new TestCanvas(48, 40, c =>
             c.DrawPath(builder, new Point(4, 4), 1, PaintBrush.RadialGradient(new Point(18, 16), 14, RedToBlue, opacity: 0.5f).Stroked(3))));
 
         string dump = ui.Window.RecordingSink!.Describe();
@@ -96,21 +89,17 @@ public sealed class PathBrushTests
     {
         var builder = new PathBuilder();
         GradientStop[] stops = [new(0, Red), new(0.5f, Blue), new(1, Red)];
-        var t = new Signal<float>(0);
-        using var ui = Harness.Open(() => new Canvas(60, 60, c =>
+        TestCanvas.AssertRepaintsAllocateNothing(60, 60, (c, i) =>
         {
-            float k = t.Value;
+            float k = (i & 1) == 0 ? 2 : 6 + i;
             builder.Clear();
             builder.MoveTo(0, k).LineTo(40, 0).LineTo(40 - k, 40).LineTo(0, 40).Close();
             stops[1] = new GradientStop(0.25f + k / 40, Blue);
             c.DrawPath(builder, new Point(10, 10), 1, PaintBrush.LinearGradient(new Point(0, 0), new Point(40, k), stops));
             c.DrawPath(builder, new Point(10, 10), 1, PaintBrush.RadialGradient(new Point(20, 20), 10 + k, stops).Stroked(2));
-        }), width: 60, height: 60);
-
-        Allocations.AssertNone(16, i =>
-        {
-            t.Value = (i & 1) == 0 ? 2 : 6 + i;
-            ui.Settle();
+            c.DrawPath(builder, new Point(10, 10), 1,
+                PaintBrush.FocalRadialGradient(new Point(20, 20), 18, new Point(20 + k, 20 - k), k / 4, stops));
+            c.DrawPath(builder, new Point(10, 10), 1, PaintBrush.SweepGradient(new Point(20, 20), k, 200 + k, stops).Stroked(2));
         });
     }
 
@@ -124,9 +113,6 @@ public sealed class PathBrushTests
             PaintBrush.LinearGradient(new Point(float.NaN, 0), new Point(1, 0), RedToBlue));
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => PaintBrush.RadialGradient(default, 0, RedToBlue));
     }
-
-    private static PathBuilder Square(float size) =>
-        new PathBuilder().MoveTo(0, 0).LineTo(size, 0).LineTo(size, size).LineTo(0, size).Close();
 
     private delegate PaintBrush BrushFactory();
 
@@ -149,7 +135,7 @@ public sealed class PathBrushTests
         PathBuilder builder = Blob(new PathBuilder());
         string Dump(BrushFactory brush)
         {
-            using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true }, () => new Canvas(48, 40, c =>
+            using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true }, () => new TestCanvas(48, 40, c =>
                 c.DrawPath(builder, new Point(4, 4), 1, brush())));
             return ui.Window.RecordingSink!.Describe();
         }
@@ -195,27 +181,5 @@ public sealed class PathBrushTests
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => PaintBrush.SweepGradient(new Point(0, 0), 10, 10, RedToBlue));
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => PaintBrush.SweepGradient(new Point(0, 0), float.NaN, 10, RedToBlue));
         Assert.ThrowsExactly<ArgumentException>(() => PaintBrush.SweepGradient(new Point(0, 0), 0, 10, []));
-    }
-
-    [TestMethod]
-    public void AnimatedFocalAndSweepGradientsAllocateNothingOnceWarm()
-    {
-        var builder = Square(40);
-        GradientStop[] stops = [new(0, Red), new(0.5f, Blue), new(1, Red)];
-        var t = new Signal<float>(0);
-        using var ui = Harness.Open(() => new Canvas(60, 60, c =>
-        {
-            float k = t.Value;
-            stops[1] = new GradientStop(0.25f + k / 40, Blue);
-            c.DrawPath(builder, new Point(10, 10), 1,
-                PaintBrush.FocalRadialGradient(new Point(20, 20), 18, new Point(20 + k, 20 - k), k / 4, stops));
-            c.DrawPath(builder, new Point(10, 10), 1, PaintBrush.SweepGradient(new Point(20, 20), k, 200 + k, stops).Stroked(2));
-        }), width: 60, height: 60);
-
-        Allocations.AssertNone(16, i =>
-        {
-            t.Value = (i & 1) == 0 ? 2 : 6 + i;
-            ui.Settle();
-        });
     }
 }

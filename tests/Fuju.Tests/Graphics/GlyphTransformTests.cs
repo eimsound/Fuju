@@ -24,15 +24,6 @@ public sealed class GlyphTransformTests
         public override int SeparatorLength(int paragraph) => 0;
     }
 
-    private sealed class Canvas(Action<PaintContext> paint) : Fuju.Layout
-    {
-        public void Repaint() => InvalidatePaint();
-
-        protected override Size Arrange(LayoutChildren children, Constraints constraints) => new(Extent, Extent);
-
-        protected override void PaintContent(PaintContext context) => paint(context);
-    }
-
     private static (TextLayout Layout, PathMeasure Measure, ShapedGlyph[] Glyphs, AffineTransform[] Transforms) Bend(TestTextSystem text)
     {
         var layout = new TextLayout(new OneLine(Name));
@@ -71,12 +62,12 @@ public sealed class GlyphTransformTests
     {
         var text = new TestTextSystem();
         (TextLayout layout, PathMeasure measure, ShapedGlyph[] glyphs, AffineTransform[] transforms) = Bend(text);
-        using var each = Harness.Open(() => new Canvas(c => c.DrawGlyphs(glyphs, transforms, 14, Color.White)), Extent, Extent);
+        using var each = Harness.Open(() => new TestCanvas(Extent, Extent, c => c.DrawGlyphs(glyphs, transforms, 14, Color.White)), Extent, Extent);
         Assert.AreEqual(0, each.Scene.MonoSprites.Length, "turned glyphs are outlines, not sprites");
         Assert.IsTrue(each.Scene.PathFills.Length >= 8, "a fill per glyph");
 
         // The same outlines, a path fill per glyph, each turned by the matrix AppendOutlineAlongPath turns it by.
-        using var perGlyph = Harness.Open(() => new Canvas(c =>
+        using var perGlyph = Harness.Open(() => new TestCanvas(Extent, Extent, c =>
         {
             for (int g = 0; g < glyphs.Length; g++)
             {
@@ -100,7 +91,7 @@ public sealed class GlyphTransformTests
 
         // And as one path of the whole text along the bend: the same, but for the seams where turned neighbours touch, which
         // the one path unites and separate fills blend.
-        using var along = Harness.Open(() => new Canvas(c =>
+        using var along = Harness.Open(() => new TestCanvas(Extent, Extent, c =>
         {
             var outline = new PathBuilder();
             layout.AppendOutlineAlongPath(outline, measure);
@@ -116,7 +107,7 @@ public sealed class GlyphTransformTests
     {
         var glyphs = new ShapedGlyph[] { new() { Font = new FontId(1), Glyph = 'A' }, new() { Font = new FontId(1), Glyph = 'B' } };
         var transforms = new[] { new AffineTransform(2, 0, 0, 2, 10, 30), new AffineTransform(1, 0, 0, 1, 40, 30) };
-        using var ui = Harness.Open(() => new Canvas(c => c.DrawGlyphs(glyphs, transforms, 14, Color.White)), Extent, Extent);
+        using var ui = Harness.Open(() => new TestCanvas(Extent, Extent, c => c.DrawGlyphs(glyphs, transforms, 14, Color.White)), Extent, Extent);
         Assert.AreEqual(0, ui.Scene.PathFills.Length);
         Assert.AreEqual(2, ui.Scene.MonoSprites.Length);
         Assert.AreEqual(2 * ui.Scene.MonoSprites[1].Bounds.Width, ui.Scene.MonoSprites[0].Bounds.Width, 1.01, "the first is drawn twice as big");
@@ -126,7 +117,7 @@ public sealed class GlyphTransformTests
     public void TooFewTransformsThrow()
     {
         var glyphs = new ShapedGlyph[2];
-        using var ui = Harness.Open(() => new Canvas(c =>
+        using var ui = Harness.Open(() => new TestCanvas(Extent, Extent, c =>
         {
             try
             {
@@ -143,7 +134,7 @@ public sealed class GlyphTransformTests
     public void APaintSinkIsHandedEachGlyphUnderItsTransform()
     {
         var (_, _, glyphs, transforms) = Bend(new TestTextSystem());
-        using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true }, () => new Canvas(c => c.DrawGlyphs(glyphs, transforms, 14, Color.White)));
+        using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true }, () => new TestCanvas(Extent, Extent, c => c.DrawGlyphs(glyphs, transforms, 14, Color.White)));
         string dump = ui.Window.RecordingSink!.Describe();
         int runs = 0, index = 0;
         while ((index = dump.IndexOf("DrawGlyphs", index, StringComparison.Ordinal)) >= 0)
@@ -161,8 +152,8 @@ public sealed class GlyphTransformTests
     {
         var (_, _, glyphs, transforms) = Bend(new TestTextSystem());
         int phase = 0;
-        Canvas canvas = null!;
-        using var ui = Harness.Open(() => canvas = new Canvas(c =>
+        TestCanvas canvas = null!;
+        using var ui = Harness.Open(() => canvas = new TestCanvas(Extent, Extent, c =>
             c.DrawGlyphs(glyphs, transforms, 14, phase % 2 == 0 ? Color.White : Color.Black)), Extent, Extent);
         Allocations.AssertNone(16, i =>
         {

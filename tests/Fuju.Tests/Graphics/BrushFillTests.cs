@@ -16,13 +16,6 @@ public sealed class BrushFillTests
     private static readonly Color Blue = Color.Rgb(0, 0, 255);
     private static readonly GradientStop[] RedToBlue = [new(0, Red), new(1, Blue)];
 
-    private sealed class Canvas(float width, float height, Action<PaintContext> paint) : Fuju.Layout
-    {
-        protected override Size Arrange(LayoutChildren children, Constraints constraints) => new(width, height);
-
-        protected override void PaintContent(PaintContext context) => paint(context);
-    }
-
     private sealed class NoEffectRenderer : IRenderer
     {
         private readonly SoftwareRenderer _inner = new();
@@ -41,7 +34,7 @@ public sealed class BrushFillTests
     {
         // "W" at 20 px is a box 10 wide and 16 tall (the test text system), here at x 10 and x 60; baseline at y 30.
         ShapedGlyph[] glyphs = [new() { Font = new FontId(1), Glyph = 'W', X = 0 }, new() { Font = new FontId(1), Glyph = 'W', X = 50 }];
-        return Harness.Open(new TestOptions { CreateRenderer = renderer }, () => new Canvas(100, 50, c => draw(c, glyphs)));
+        return Harness.Open(new TestOptions { CreateRenderer = renderer }, () => new TestCanvas(100, 50, c => draw(c, glyphs)));
     }
 
     [TestMethod]
@@ -49,8 +42,8 @@ public sealed class BrushFillTests
     {
         var rect = new Rect(3.4f, 4.6f, 30, 20);
         var radii = new CornerRadii(5);
-        using var brushUi = Harness.Open(() => new Canvas(40, 30, c => c.FillRect(rect, radii, PaintBrush.Solid(Color.Rgb(10, 200, 90)))), width: 40, height: 30);
-        using var colorUi = Harness.Open(() => new Canvas(40, 30, c => c.FillQuad(rect, Color.Rgb(10, 200, 90), default, default, radii)), width: 40, height: 30);
+        using var brushUi = Harness.Open(() => new TestCanvas(40, 30, c => c.FillRect(rect, radii, PaintBrush.Solid(Color.Rgb(10, 200, 90)))), width: 40, height: 30);
+        using var colorUi = Harness.Open(() => new TestCanvas(40, 30, c => c.FillQuad(rect, Color.Rgb(10, 200, 90), default, default, radii)), width: 40, height: 30);
         CollectionAssert.AreEqual(colorUi.Scene.Quads.ToArray(), brushUi.Scene.Quads.ToArray());
         Assert.AreEqual(0, brushUi.Scene.PathFills.Length, "a solid brush needs no path");
     }
@@ -86,7 +79,7 @@ public sealed class BrushFillTests
     [TestMethod]
     public void ASinkReceivesTheBrushWithTheGlyphRunAndTheFillWithoutAPathForARectangle()
     {
-        using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true }, () => new Canvas(100, 50, c =>
+        using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true }, () => new TestCanvas(100, 50, c =>
         {
             ShapedGlyph[] glyphs = [new() { Font = new FontId(1), Glyph = 'W', X = 0 }];
             c.DrawGlyphs(glyphs, new Point(10, 30), 20, PaintBrush.LinearGradient(new Point(10, 0), new Point(70, 0), RedToBlue));
@@ -103,21 +96,14 @@ public sealed class BrushFillTests
     [TestMethod]
     public void ASteadyFrameOfGradientRectanglesAndTextAllocatesNothing()
     {
-        var t = new Signal<float>(0);
         GradientStop[] stops = [new(0, Red), new(1, Blue)];
         ShapedGlyph[] glyphs = [new() { Font = new FontId(1), Glyph = 'W', X = 0 }, new() { Font = new FontId(1), Glyph = 'W', X = 50 }];
-        using var ui = Harness.Open(() => new Canvas(100, 50, c =>
+        TestCanvas.AssertRepaintsAllocateNothing(100, 50, (c, i) =>
         {
-            float k = t.Value;
+            float k = (i & 1) == 0 ? 2 : 6 + i;
             c.FillRect(new Rect(0, 0, 40, 20), new CornerRadii(4), PaintBrush.LinearGradient(new Point(0, 0), new Point(40 + k, 0), stops));
             c.FillRect(new Rect(50, 0, 40, 20), new CornerRadii(4), PaintBrush.LinearGradient(new Point(50, 0), new Point(90, k), stops).Stroked(2));
             c.DrawGlyphs(glyphs, new Point(10, 40), 20, PaintBrush.LinearGradient(new Point(10, 0), new Point(70 + k, 0), stops));
-        }), width: 100, height: 50);
-
-        Allocations.AssertNone(16, i =>
-        {
-            t.Value = (i & 1) == 0 ? 2 : 6 + i;
-            ui.Settle();
         });
     }
 }

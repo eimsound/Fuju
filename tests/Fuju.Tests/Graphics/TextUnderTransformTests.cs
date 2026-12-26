@@ -17,15 +17,6 @@ public sealed class TextUnderTransformTests
     private static readonly FontId Font = new(1);
     private static readonly ShapedGlyph[] Glyphs = [new() { Font = new FontId(1), Glyph = 'A', X = 0 }, new() { Font = new FontId(1), Glyph = 'B', X = 12 }];
 
-    private sealed class Canvas(Action<PaintContext> paint) : Fuju.Layout
-    {
-        public void Repaint() => InvalidatePaint();
-
-        protected override Size Arrange(LayoutChildren children, Constraints constraints) => new(Extent, Extent);
-
-        protected override void PaintContent(PaintContext context) => paint(context);
-    }
-
     private static readonly AffineTransform Turn = AffineTransform.CreateRotationDegrees(30, new Point(40, 40));
 
     private static byte[] Render(Harness ui)
@@ -39,7 +30,7 @@ public sealed class TextUnderTransformTests
     [TestMethod]
     public void UnderAUniformScaleGlyphsAreRasterisedAtTheScaleTheyAreDrawnAt()
     {
-        using var ui = Harness.Open(() => new Canvas(c =>
+        using var ui = Harness.Open(() => new TestCanvas(Extent, Extent, c =>
         {
             PaintContext.TransformState saved = c.PushTransform(0, 0, 3, 0, 0);
             c.DrawGlyphs(Glyphs, new Point(2, 10), 20, Color.White);
@@ -58,7 +49,7 @@ public sealed class TextUnderTransformTests
     public void UnderATurnGlyphsAreFilledFromTheirOutlinesAsThePathsFillWouldBeUnderTheSameTurn()
     {
         var origin = new Point(10, 40);
-        using var glyphs = Harness.Open(() => new Canvas(c =>
+        using var glyphs = Harness.Open(() => new TestCanvas(Extent, Extent, c =>
         {
             PaintContext.TransformState saved = c.PushTransform(Turn);
             c.DrawGlyphs(Glyphs, origin, 20, Color.White);
@@ -67,7 +58,7 @@ public sealed class TextUnderTransformTests
         Assert.AreEqual(0, glyphs.Scene.MonoSprites.Length, "no atlas sprites under a turn");
         Assert.AreEqual(2, glyphs.Scene.PathFills.Length);
 
-        using var path = Harness.Open(() => new Canvas(c =>
+        using var path = Harness.Open(() => new TestCanvas(Extent, Extent, c =>
         {
             var outline = new PathBuilder();
             foreach (ShapedGlyph glyph in Glyphs)
@@ -94,7 +85,7 @@ public sealed class TextUnderTransformTests
     {
         foreach (AffineTransform map in new[] { new AffineTransform(1, 0, 0.5f, 1, 0, 0), new AffineTransform(2, 0, 0, 1, 0, 0), new AffineTransform(-1, 0, 0, 1, 70, 0) })
         {
-            using var ui = Harness.Open(() => new Canvas(c =>
+            using var ui = Harness.Open(() => new TestCanvas(Extent, Extent, c =>
             {
                 PaintContext.TransformState saved = c.PushTransform(map);
                 c.DrawGlyphs(Glyphs, new Point(10, 40), 20, Color.White);
@@ -109,7 +100,7 @@ public sealed class TextUnderTransformTests
     public void ColourGlyphsStaySpritesUnderATurn()
     {
         ShapedGlyph[] mixed = [new() { Font = Font, Glyph = 'A', X = 0 }, new() { Font = TestTextSystem.ColorFont, Glyph = 2, X = 12 }];
-        using var ui = Harness.Open(() => new Canvas(c =>
+        using var ui = Harness.Open(() => new TestCanvas(Extent, Extent, c =>
         {
             PaintContext.TransformState saved = c.PushTransform(Turn);
             c.DrawGlyphs(mixed, new Point(10, 40), 20, Color.White);
@@ -122,7 +113,7 @@ public sealed class TextUnderTransformTests
     [TestMethod]
     public void WithoutOutlinesTheGlyphsFallBackToTheAtlasUnderATurn()
     {
-        using var ui = Harness.Open(() => new Canvas(c =>
+        using var ui = Harness.Open(() => new TestCanvas(Extent, Extent, c =>
         {
             PaintContext.TransformState saved = c.PushTransform(Turn);
             c.DrawGlyphs(Glyphs, new Point(10, 40), 20, Color.White);
@@ -136,8 +127,8 @@ public sealed class TextUnderTransformTests
     public void ASteadyFrameOfTurnedTextAllocatesNothing()
     {
         int phase = 0;
-        Canvas canvas = null!;
-        using var ui = Harness.Open(() => canvas = new Canvas(c =>
+        TestCanvas canvas = null!;
+        using var ui = Harness.Open(() => canvas = new TestCanvas(Extent, Extent, c =>
         {
             PaintContext.TransformState saved = c.PushTransform(Turn);
             c.DrawGlyphs(Glyphs, new Point(10, 40), 20, phase % 2 == 0 ? Color.White : Color.Black);

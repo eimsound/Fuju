@@ -19,28 +19,19 @@ public sealed class ImageBrushTests
         0, 0, 255, 255, 255, 255, 255, 255,
     ];
 
-    private sealed class Canvas(float width, float height, Action<PaintContext> paint) : Fuju.Layout
-    {
-        protected override Size Arrange(LayoutChildren children, Constraints constraints) => new(width, height);
-
-        protected override void PaintContent(PaintContext context) => paint(context);
-
-        public void Repaint() => InvalidatePaint();
-    }
-
     /// <summary>A window whose content paints with <paramref name="brush"/> once the texture it reads exists.</summary>
     private sealed class Stage : IDisposable
     {
         private uint _texture;
         private readonly Harness _ui;
-        private Canvas? _canvas;
+        private TestCanvas? _canvas;
 
         public Stage(int width, int height, Func<TextureId, PaintBrush> brush, byte[] pixels, TextureFormat format = TextureFormat.Rgba8Premultiplied, PixelSize? size = null,
             Func<Rect>? rect = null)
         {
             Width = width;
             Height = height;
-            _ui = Harness.Open(() => _canvas = new Canvas(width, height, c =>
+            _ui = Harness.Open(() => _canvas = new TestCanvas(width, height, c =>
             {
                 if (_texture != 0)
                     c.FillRect(rect?.Invoke() ?? new Rect(0, 0, width, height), default, brush(new TextureId(_texture)));
@@ -124,7 +115,7 @@ public sealed class ImageBrushTests
         var builder = new PathBuilder().MoveTo(0, 0).LineTo(30, 0).LineTo(30, 20).Close();
         PaintBrush Make() => PaintBrush.Image(new TextureId(5), new Rect(2, 4, 8, 6), new AffineTransform(2, 0, 0, 2, 1, 1), BrushWrap.Repeat, BrushWrap.Mirror,
             nearest: true, opacity: 0.5f, straightAlpha: true);
-        using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true }, () => new Canvas(48, 40, c => c.DrawPath(builder, new Point(4, 4), 1, Make())));
+        using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true }, () => new TestCanvas(48, 40, c => c.DrawPath(builder, new Point(4, 4), 1, Make())));
 
         string dump = ui.Window.RecordingSink!.Describe();
         StringAssert.Contains(dump, "Image texture=5");
@@ -159,8 +150,8 @@ public sealed class ImageBrushTests
     {
         float t = 0;
         uint texture = 0;
-        Canvas? canvas = null;
-        using var ui = Harness.Open(() => canvas = new Canvas(60, 60, c =>
+        TestCanvas? canvas = null;
+        using var ui = Harness.Open(() => canvas = new TestCanvas(60, 60, c =>
         {
             float k = t;
             var map = new AffineTransform(10 + k, 0, 0, 10 + k, k, 0);

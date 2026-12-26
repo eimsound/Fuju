@@ -268,7 +268,7 @@ public sealed class PatchedFrameTests
         // A canvas scrolled out of its viewport paints again every frame, what it places moving: nothing of it is seen, so it
         // is left marked while the frame is patched, and shows what it paints now once it scrolls into sight.
         float x = 0;
-        var hidden = new PrimitivePaintTests.Canvas(200, 20, c => c.FillRect(new Rect(x, 0, 10 + x, 10), Green));
+        var hidden = new TestCanvas(200, 20, c => c.FillRect(new Rect(x, 0, 10 + x, 10), Green));
         var scroll = new RetainedPaintTests.ScrollBox();
         scroll.Add(Column(Stack().Width(100).Height(300).Background(Blue), hidden));
         StackLayout box = Stack().Width(40).Height(20).Background(Red);
