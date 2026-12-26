@@ -4171,17 +4171,16 @@ A position in selectable content, independent of the lifetime of a list item's n
 
 **Properties**
 
-- `bool IsItemEnd { get; }`: Whether this is the boundary after the whole innermost item, as for the last item of a select-all.
+- `bool IsItemEnd { get; }`: Whether the position is the end of the innermost item (at level `SelectionPosition.Depth` - 1), after all of it, as for the last item of a select-all, rather than a place in one of its participants.
 - `int Depth { get; }`: How many lists contain the position, zero outside lists.
-- `int Offset { get; }`: The position in the participant (a UTF-16 offset for text), zero at a whole item's end.
-- `int Slot { get; }`: The zero-based place of the participant or nested list inside the item, zero outside lists, or `Int32.MaxValue` at the item's end.
+- `int Offset { get; }`: The position in the participant: for text, a UTF-16 offset in its content.
 - `int UnitIndex { get; }`: The zero-based place of the participant or outermost list among the area's participants and lists in tree order.
 - `object? ItemKey { get; }`: The key of the item in the outermost list, or `null` outside a list.
 
 **Methods**
 
 - `bool Equals(SelectionPosition other)`: (Inherited documentation.)
-- `int SlotAt(int level)`: The slot within the item at a list level, counting from zero at the outermost list.
+- `int SlotAt(int level)`: The slot at a list level, counting from zero at the outermost list: the zero-based place, among the item's participants and nested lists in tree order, of the one the position is in.
 - `object ItemKeyAt(int level)`: The item key at a list level, counting from zero at the outermost list.
 - `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)

@@ -543,7 +543,9 @@ select-all and copy, in `ThemeColors.SelectionBackground` behind `SelectionForeg
     recolours its participants only when an end was lost or items changed order. `SelectionArea.Selection` reads each
     outermost key from the list's source keys on demand. The endpoint keeps the inner keys alongside their
     indices and slots because the inner lists can disappear with the parent row. Snapshot equality uses the
-    keys and slots at every level and ignores the indices. Neither operation needs the template.
+    keys and slots at every level and ignores the indices. A `SelectionPosition` gives an item's end as
+    `IsItemEnd` only (an item's end is always a position's innermost level): its `SlotAt` that level and its
+    `Offset` throw rather than give `ItemEnd` or a zero that is no offset. Neither operation needs the template.
   - **Copy** walks items by index (`EmitList`). A wholly selected item is copied through the list's
     `.SelectionText(...)` or `.SelectionItemContent(...)` (`ListNode.AppendSelectionOf`) when there is one, on screen or not, so the result does not depend on the scroll position.
     Otherwise a live item is read in place, and an item that is not built is built off-screen: `ListNode.BuildDetached`

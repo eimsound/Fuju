@@ -44,17 +44,27 @@ public readonly struct SelectionChange : IEquatable<SelectionChange>
 }
 
 /// <summary>A position in selectable content, independent of the lifetime of a list item's nodes.</summary>
+/// <remarks>
+/// Outside lazy lists a position is a participant (<see cref="UnitIndex"/>) and an <see cref="Offset"/> in it. Inside
+/// one it is a path: for each list level from zero (the outermost) to <see cref="Depth"/> - 1, an item's key
+/// (<see cref="ItemKeyAt"/>) and the slot in that item (<see cref="SlotAt"/>) of the participant or nested list the
+/// position is in, then the offset in the participant. A position can also be the end of an innermost item, after all
+/// of it (<see cref="IsItemEnd"/>): it is in no participant, so its innermost level has a key but no slot, and it has no
+/// offset.
+/// </remarks>
 public readonly struct SelectionPosition : IEquatable<SelectionPosition>
 {
     private readonly (int Index, int Slot, object Key, object[]? Away)[]? _nested;
+    private readonly int _slot;
+    private readonly int _offset;
 
     internal SelectionPosition(int unitIndex, object? itemKey, int slot, (int Index, int Slot, object Key, object[]? Away)[]? nested, int offset)
     {
         UnitIndex = unitIndex;
         ItemKey = itemKey;
-        Slot = slot;
+        _slot = slot;
         _nested = nested;
-        Offset = offset;
+        _offset = offset;
     }
 
     /// <summary>The zero-based place of the participant or outermost list among the area's participants and lists in tree order.</summary>
@@ -63,40 +73,53 @@ public readonly struct SelectionPosition : IEquatable<SelectionPosition>
     /// <summary>The key of the item in the outermost list, or <see langword="null"/> outside a list.</summary>
     public object? ItemKey { get; }
 
-    /// <summary>The zero-based place of the participant or nested list inside the item, zero outside lists, or <see cref="int.MaxValue"/> at the item's end.</summary>
-    public int Slot { get; }
-
     /// <summary>How many lists contain the position, zero outside lists.</summary>
     public int Depth => ItemKey is null ? 0 : 1 + (_nested?.Length ?? 0);
 
+    /// <summary>
+    /// Whether the position is the end of the innermost item (at level <see cref="Depth"/> - 1), after all of it, as for
+    /// the last item of a select-all, rather than a place in one of its participants.
+    /// </summary>
+    public bool IsItemEnd => Depth > 0 && RawSlotAt(Depth - 1) == SelectionEndpoint.ItemEnd;
+
+    /// <summary>The position in the participant: for text, a UTF-16 offset in its content.</summary>
+    /// <exception cref="InvalidOperationException">The position is an item's end (<see cref="IsItemEnd"/>), which is in no participant.</exception>
+    public int Offset => IsItemEnd ? throw new InvalidOperationException("An item's end is in no participant, so it has no offset.") : _offset;
+
     /// <summary>The item key at a list level, counting from zero at the outermost list.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="level"/> is negative or not less than <see cref="Depth"/>.</exception>
     public object ItemKeyAt(int level)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)level, (uint)Depth, nameof(level));
         return level == 0 ? ItemKey! : _nested![level - 1].Key;
     }
 
-    /// <summary>The slot within the item at a list level, counting from zero at the outermost list.</summary>
+    /// <summary>
+    /// The slot at a list level, counting from zero at the outermost list: the zero-based place, among the item's
+    /// participants and nested lists in tree order, of the one the position is in.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="level"/> is negative or not less than <see cref="Depth"/>.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The position is an item's end (<see cref="IsItemEnd"/>) and <paramref name="level"/> is its innermost level, where
+    /// it is in no slot.
+    /// </exception>
     public int SlotAt(int level)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)level, (uint)Depth, nameof(level));
-        return level == 0 ? Slot : _nested![level - 1].Slot;
+        int slot = RawSlotAt(level);
+        return slot == SelectionEndpoint.ItemEnd ? throw new InvalidOperationException("An item's end is in no slot of the item.") : slot;
     }
 
-    /// <summary>Whether this is the boundary after the whole innermost item, as for the last item of a select-all.</summary>
-    public bool IsItemEnd => Depth > 0 && SlotAt(Depth - 1) == SelectionEndpoint.ItemEnd;
-
-    /// <summary>The position in the participant (a UTF-16 offset for text), zero at a whole item's end.</summary>
-    public int Offset { get; }
+    private int RawSlotAt(int level) => level == 0 ? _slot : _nested![level - 1].Slot;
 
     /// <inheritdoc/>
     public bool Equals(SelectionPosition other)
     {
-        if (UnitIndex != other.UnitIndex || Offset != other.Offset || Depth != other.Depth)
+        if (UnitIndex != other.UnitIndex || _offset != other._offset || Depth != other.Depth)
             return false;
         for (int i = 0; i < Depth; i++)
         {
-            if (SlotAt(i) != other.SlotAt(i) || !Equals(ItemKeyAt(i), other.ItemKeyAt(i)))
+            if (RawSlotAt(i) != other.RawSlotAt(i) || !Equals(ItemKeyAt(i), other.ItemKeyAt(i)))
                 return false;
         }
 
@@ -109,9 +132,9 @@ public readonly struct SelectionPosition : IEquatable<SelectionPosition>
     /// <inheritdoc/>
     public override int GetHashCode()
     {
-        int hash = HashCode.Combine(UnitIndex, ItemKey, Slot, Offset);
+        int hash = HashCode.Combine(UnitIndex, ItemKey, _slot, _offset);
         for (int i = 1; i < Depth; i++)
-            hash = HashCode.Combine(hash, ItemKeyAt(i), SlotAt(i));
+            hash = HashCode.Combine(hash, ItemKeyAt(i), RawSlotAt(i));
         return hash;
     }
 

@@ -845,11 +845,12 @@ public sealed partial class Conversation(StateList<ChatMessage> messages) : Comp
   follows its key when the source changes), the participant's place among the item's texts and participants in
   tree order, and the position in it. When the list destroys the item's nodes because it scrolled away, the
   selection stays; when the item is built again, its texts show their part again.
-  Each end gives the outermost item's stable `ItemKey` and a zero-based `Slot` inside it. In the example,
-  slot 0 is the author and slot 1 the body. A nested list occupies one slot. For each level from zero
+  Each end gives the outermost item's stable `ItemKey` and, with `SlotAt(0)`, a zero-based slot inside it. In
+  the example, slot 0 is the author and slot 1 the body. A nested list occupies one slot. For each level from zero
   through `Depth - 1`, `ItemKeyAt(level)` and `SlotAt(level)` give the path from the outermost list to the
-  participant. When `IsItemEnd` is true the position follows the entire innermost item. Reading a snapshot
-  builds no rows. Use distinct keys that stay with the data as it moves. While a nested list's parent item is
+  participant, and `Offset` the position in it. When `IsItemEnd` is true the position follows the entire
+  innermost item: it is in no participant, so that level has a key but no slot, and there is no `Offset` (reading
+  either throws). Reading a snapshot builds no rows. Use distinct keys that stay with the data as it moves. While a nested list's parent item is
   not built, an end in it keeps that list's keys: a copy reads its rows by key, and when the parent item is built
   again the end follows what the nested source did meanwhile as it follows any source change, raising `Evicted`
   then if selected rows went.

@@ -447,7 +447,7 @@ public sealed class SelectionListTests
         Assert.AreNotEqual(range.Anchor, range.Focus, "same outer slot and offset, different inner keys");
         Assert.AreEqual(2, range.Anchor.Depth);
         Assert.AreEqual(1, range.Anchor.ItemKey);
-        Assert.AreEqual(1, range.Anchor.Slot);
+        Assert.AreEqual(1, range.Anchor.SlotAt(0));
         Assert.AreEqual(2, range.Anchor.ItemKeyAt(1));
         Assert.AreEqual(0, range.Anchor.SlotAt(1));
         Assert.AreEqual(0, range.Focus.ItemKeyAt(1));
