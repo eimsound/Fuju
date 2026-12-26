@@ -543,10 +543,14 @@ format by MIME type. Each system gets the formats under its own names (HTML is `
 Windows; Linux offers the MIME types themselves). A browser takes HTML beside the text and nothing else.
 
 A successful write means the pasteboard accepted the data on macOS, the clipboard accepted it on Windows, or
-the application took ownership of the selection on X11. On Wayland it means the offer was sent or queued.
-The compositor gives no acknowledgement. In a browser the write waits for the clipboard promise, or, without
-that API, checks that the copy command succeeded and its event received the data. Call from an input handler
-so the browser can use the current gesture.
+the application took ownership of the selection on X11. On Wayland, await the write so the event loop can
+process the compositor's reply. Fuju checks for a new selection offering the requested types between two
+`wl_display.sync` callbacks around the request, with no cancellation of its source. The event carries no
+source identifier, so a matching offer cannot prove ownership. A missing offer, a superseded request or
+a timeout counts as failure.
+
+In a browser the write waits for the clipboard promise. Without that API, Fuju checks that the copy command
+succeeded and its event received the data. Call from an input handler so the browser can use the current gesture.
 
 `GetFormatAsync(mimeType)` reads a format under the same names: `text/html` for another application's formatting
 (on Windows the fragment that was copied, elsewhere the markup as written, often a whole document), `text/markdown`,

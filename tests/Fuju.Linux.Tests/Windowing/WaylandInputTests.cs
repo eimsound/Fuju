@@ -246,13 +246,21 @@ public sealed class WaylandInputTests
         s.Input.Tap(KeyA); // A recent input serial for the selection request.
         s.Pump(() => s.Events.Keys.Count >= 2, "keys");
 
+        ValueTask<bool> replaced = clipboard.SetTextAsync("first");
         ValueTask<bool> set = clipboard.SetTextAsync("héllo from Fuju");
         s.Pump(() => set.IsCompleted, "SetTextAsync completes");
+        Assert.IsTrue(replaced.IsCompletedSuccessfully);
+        Assert.IsFalse(replaced.Result);
         Assert.IsTrue(set.Result);
-        Task<string> paste = Task.Run(() => s.Sway.Run("wl-paste", "--no-newline"));
-        _ = paste.ContinueWith(_ => s.Platform.Loop.Wake(), TaskContinuationOptions.ExecuteSynchronously);
-        s.Pump(() => paste.IsCompleted, "wl-paste finished");
-        Assert.AreEqual("héllo from Fuju", paste.Result);
+        Assert.AreEqual("héllo from Fuju", Paste());
+
+        string Paste()
+        {
+            Task<string> paste = Task.Run(() => s.Sway.Run("wl-paste", "--no-newline"));
+            _ = paste.ContinueWith(_ => s.Platform.Loop.Wake(), TaskContinuationOptions.ExecuteSynchronously);
+            s.Pump(() => paste.IsCompleted, "wl-paste finished");
+            return paste.Result;
+        }
 
         s.Sway.Run("wl-copy", "--", "from another client");
         // The compositor cancels our source when another client takes the selection.
@@ -260,6 +268,13 @@ public sealed class WaylandInputTests
         ValueTask<string?> get = clipboard.GetTextAsync();
         s.Pump(() => get.IsCompleted, "GetTextAsync completes");
         Assert.AreEqual("from another client", get.Result);
+
+        // Leave another client's offer queued. Our serial predates that copy, and the offer alone must
+        // not turn a refused write into success even when both clients advertise the same text types.
+        s.Sway.Run("wl-copy", "--", "another offer");
+        ValueTask<bool> stale = clipboard.SetTextAsync("older input");
+        s.Pump(() => stale.IsCompleted, "the write with the old serial finished");
+        Assert.AreEqual(Paste() == "older input", stale.Result);
 
         // Another client's HTML: offered by type, read through a pipe like the text.
         s.Sway.Run("wl-copy", "--type text/html --", "<b>héllo</b> 世界");

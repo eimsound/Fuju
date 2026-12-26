@@ -47,6 +47,10 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
     private nint _selection;
     private int _selectionTypes; // Bit i: the offer has TextTypes[i].
     private readonly Dictionary<nint, Offer> _offers = [];
+    private nint _beforeWrite, _afterWrite;
+    private bool _selectionChanged;
+    private TaskCompletionSource<bool>? _write;
+    private TimerSource? _writeTimeout;
     private nint _source;
     private byte[]? _sourceText;
     private string? _sourceString;
@@ -78,7 +82,7 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
     internal nint Device => _device;
 
     /// <summary>Whether the platform's own data source is the selection.</summary>
-    public bool OwnsSelection => _source != 0;
+    public bool OwnsSelection => _source != 0 && _write is null;
 
     /// <inheritdoc/>
     public bool SupportsCustomFormats => true;
@@ -229,7 +233,7 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
     public ValueTask<bool> SetTextAsync(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return ValueTask.FromResult(Own(text, null));
+        return Own(text, null);
     }
 
     /// <inheritdoc />
@@ -237,7 +241,7 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
     {
         if (!ClipboardImage.IsPng(png.Span))
             return ValueTask.FromResult(false);
-        return ValueTask.FromResult(OwnImage(png.ToArray()));
+        return OwnImage(png.ToArray());
     }
 
     /// <inheritdoc />
@@ -246,14 +250,14 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
         ArgumentNullException.ThrowIfNull(content);
         if (content.FormatCount == 0)
             return SetTextAsync(content.Text);
-        return ValueTask.FromResult(Own(content.Text, content));
+        return Own(content.Text, content);
     }
 
     /// <summary>Makes a new data source of the text and the content's other formats the selection.</summary>
-    private bool Own(string text, ClipboardContent? content)
+    private ValueTask<bool> Own(string text, ClipboardContent? content)
     {
         if (!CreateSource())
-            return false;
+            return new(false);
         foreach (byte[] mime in TextTypes)
         {
             fixed (byte* p = mime)
@@ -283,10 +287,10 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
     }
 
     /// <summary>Makes a new data source offering the PNG image the selection.</summary>
-    private bool OwnImage(byte[] png)
+    private ValueTask<bool> OwnImage(byte[] png)
     {
         if (!CreateSource())
-            return false;
+            return new(false);
         byte[] mime = "image/png\0"u8.ToArray();
         fixed (byte* p = mime)
             WlDataSource.Offer(_source, p);
@@ -297,7 +301,7 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
     private bool CreateSource()
     {
         _display.Platform.RequireUiThread();
-        if (_display.DataDeviceManager == 0 || _device == 0 || _seat.LastInputSerial == 0)
+        if (_display.DataDeviceManager == 0 || _device == 0 || _seat.LastInputSerial == 0 || !_seat.CanSetSelection)
             return false;
         nint source = WlDataDeviceManager.CreateDataSource(_display.DataDeviceManager);
         if (source == 0)
@@ -308,14 +312,55 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
         return true;
     }
 
-    private bool SetSelection()
+    private ValueTask<bool> SetSelection()
     {
-        // Wayland has no acknowledgement for set_selection. We know only whether we could send the offer.
+        // A selection event carries no source id. Bracket the request in the same flush so that a queued
+        // offer (including another client's copy that made our serial stale) cannot count as our answer.
+        _beforeWrite = WlDisplay.Sync(_display.Display);
         WlDataDevice.SetSelection(_device, _source, _seat.LastInputSerial);
-        if (_display.Flush())
-            return true;
-        DestroySource();
-        return false;
+        _afterWrite = WlDisplay.Sync(_display.Display);
+        if (_beforeWrite == 0 || _afterWrite == 0 || !_display.Flush())
+        {
+            DestroySource();
+            return new(false);
+        }
+        Listen(_beforeWrite);
+        Listen(_afterWrite);
+        _write = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        _writeTimeout ??= new TimerSource(Owner.Loop, _ => DestroySource());
+        _writeTimeout.Start(3000, 0); // Ours: the same limit as a selection wait on X11.
+        return new(_write.Task);
+    }
+
+    private bool SelectionMatchesSource()
+    {
+        if (_sourceImage is not null)
+            return OfferedType("image/png") is not null;
+        if (_selectionTypes != (1 << TextTypes.Length) - 1)
+            return false;
+        if (_sourceContent is { } content)
+        {
+            for (int i = 0; i < content.FormatCount; i++)
+            {
+                string type = content.GetMimeType(i);
+                if (!ClipboardFormats.IsPlainText(type) && OfferedType(type) is null)
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    internal void FinishWrite(bool accepted)
+    {
+        if (_beforeWrite != 0)
+            WaylandClient.ProxyDestroy(_beforeWrite);
+        if (_afterWrite != 0)
+            WaylandClient.ProxyDestroy(_afterWrite);
+        _beforeWrite = _afterWrite = 0;
+        _selectionChanged = false;
+        _writeTimeout?.Stop();
+        _write?.TrySetResult(accepted);
+        _write = null;
     }
 
     /// <summary>What the source serves for a requested MIME type: a format, the image, or the text.</summary>
@@ -341,6 +386,7 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
         DragHook?.Dispose();
         DragHook = null;
         DestroySource();
+        _writeTimeout?.Dispose();
         foreach (nint offer in _offers.Keys)
             WlDataOffer.Destroy(offer);
         _offers.Clear();
@@ -358,6 +404,20 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
 
     protected override void OnEvent(nint proxy, uint opcode, WlArgument* args)
     {
+        if (proxy == _beforeWrite)
+        {
+            WaylandClient.ProxyDestroy(_beforeWrite);
+            _beforeWrite = 0;
+            return;
+        }
+        if (proxy == _afterWrite)
+        {
+            if (_selectionChanged && SelectionMatchesSource())
+                FinishWrite(true);
+            else
+                DestroySource(); // A compositor can silently ignore a stale serial.
+            return;
+        }
         if (proxy == _device)
         {
             switch (opcode)
@@ -372,6 +432,8 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
                     nint offer = args[0].O;
                     if (_selection != 0 && _selection != offer)
                         DestroyOffer(_selection);
+                    if (_beforeWrite == 0 && _afterWrite != 0)
+                        _selectionChanged = offer != 0;
                     _selection = offer;
                     _selectionTypes = offer != 0 && _offers.TryGetValue(offer, out Offer? selected) ? selected.TextTypes : 0;
                     return;
@@ -442,6 +504,7 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
     {
         if (_source == 0)
             return;
+        FinishWrite(false);
         WlDataSource.Destroy(_source);
         _source = 0;
         _sourceText = null;

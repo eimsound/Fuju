@@ -107,6 +107,9 @@ internal sealed unsafe partial class WaylandSeat : WaylandListener, IDisposable
     /// <summary>The text input object, when the compositor offers text-input-v3.</summary>
     public WaylandTextInput? TextInput => _textInput;
 
+    /// <summary>A keyboard seat only advertises its selection to the focused client.</summary>
+    internal bool CanSetSelection => _keyboard == 0 || _keyboardWindow is not null;
+
     /// <summary>The serial of the last press or key event, which some requests must name (selection, move, resize).</summary>
     public uint LastInputSerial { get; private set; }
 

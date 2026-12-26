@@ -314,6 +314,7 @@ internal sealed unsafe partial class WaylandDisplay : DisplayBackend
         else
             reason = "error " + error.ToString();
         _disposed = true;
+        _seat?.Clipboard?.FinishWrite(false);
         Platform.ReportConnectionLost(reason);
     }
 
