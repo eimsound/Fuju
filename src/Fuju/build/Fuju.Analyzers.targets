@@ -1,0 +1,6 @@
+<Project>
+  <!-- Read the assembly's module declarations for FUJU0202 after the project's explicit AdditionalFiles. -->
+  <ItemGroup Condition="'$(FujuFrameworkAssembly)' == 'true'">
+    <AdditionalFiles Include="build/*.targets" Exclude="@(AdditionalFiles)" />
+  </ItemGroup>
+</Project>

@@ -86,6 +86,7 @@
   -->
 
   <Import Project="$(MSBuildThisFileDirectory)Fuju.Strings.targets" Condition="'$(_FujuStringsImported)' != 'true'" />
+  <Import Project="$(MSBuildThisFileDirectory)Fuju.Analyzers.targets" Condition="'$(_FujuRepositoryBuild)' != 'true'" />
 
   <PropertyGroup>
     <_FujuCoreTargetsImported>true</_FujuCoreTargetsImported>

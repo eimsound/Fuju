@@ -23,9 +23,4 @@
     <CompilerVisibleProperty Include="_FujuDocumentMediaTypes" />
   </ItemGroup>
 
-  <!-- A framework assembly's own module declarations are inputs to FUJU0202. -->
-  <ItemGroup Condition="'$(FujuFrameworkAssembly)' == 'true'">
-    <AdditionalFiles Include="build/*.targets" Exclude="@(AdditionalFiles)" />
-  </ItemGroup>
-
 </Project>

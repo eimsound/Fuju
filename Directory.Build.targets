@@ -38,6 +38,7 @@
   <Import Project="$(_FujuRepositoryRoot)src/Fuju/build/Fuju.Strings.targets"
           Condition="'$(_FujuUsesGenerators)' == 'true' and '$(_FujuStringsImported)' != 'true'" />
   <Import Project="$(_FujuRepositoryRoot)src/Fuju.Generators/build/Fuju.Generators.props" Condition="'$(_FujuUsesGenerators)' == 'true'" />
+  <Import Project="$(_FujuRepositoryRoot)src/Fuju/build/Fuju.Analyzers.targets" Condition="'$(_FujuUsesGenerators)' == 'true'" />
 
   <!--
     What an application gets from referencing the Fuju.Fluent package (the usings and the design installed before Main),

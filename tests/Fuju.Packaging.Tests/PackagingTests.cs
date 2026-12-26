@@ -555,6 +555,29 @@ public sealed class PackagingTests
     }
 
     [TestMethod]
+    public void TheAnalyzerSeesEachModuleDeclarationFileOnce()
+    {
+        string project = WriteScratchProject("Component", $"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <Import Project="{Src("Fuju.Generators/build/Fuju.Generators.props")}" />
+              <PropertyGroup>
+                <TargetFramework>net11.0</TargetFramework>
+                <FujuFrameworkAssembly>true</FujuFrameworkAssembly>
+              </PropertyGroup>
+              <ItemGroup><AdditionalFiles Include="build/Explicit.targets" Origin="Project" /></ItemGroup>
+              <Import Project="{Src("Fuju/build/Fuju.targets")}" />
+            </Project>
+            """);
+        string build = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(project)!, "build")).FullName;
+        File.WriteAllText(Path.Combine(build, "Explicit.targets"), "<Project />");
+        File.WriteAllText(Path.Combine(build, "Implicit.targets"), "<Project />");
+
+        Evaluation component = MSBuild.Evaluate(project, null, [], ["AdditionalFiles"]);
+        CollectionAssert.AreEquivalent(new[] { "Explicit.targets|Project", "Implicit.targets|" },
+            component.Items("AdditionalFiles", "Origin").Select(Path.GetFileName).ToArray());
+    }
+
+    [TestMethod]
     public void NativeArchivesOnBothSidesOfTheImportKeepTheirOwnRootsWhenFujuChangesVariantOrOptsOut()
     {
         string directory = MSBuild.UniqueDirectory("Archives");
