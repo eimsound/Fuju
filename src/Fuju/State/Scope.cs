@@ -22,7 +22,7 @@ public sealed class Scope : IDisposable
 {
     // Ambient scope belongs to the UI thread; keep it invisible to worker threads.
     [ThreadStatic]
-    private static Scope? s_current;
+    private static Scope? t_current;
 
     // Set while a UI dispatcher is installed: changing the current scope then also changes the
     // thread's synchronization context, to the scope's own or, outside any scope, to s_outer.
@@ -82,7 +82,7 @@ public sealed class Scope : IDisposable
 
     /// <summary>The scope of the running code, or <see langword="null"/> outside any scope. After an
     /// <c>await</c> it can be disposed, with its token cancelled.</summary>
-    public static Scope? CurrentScope => s_current;
+    public static Scope? CurrentScope => t_current;
 
     /// <summary>The scope this one is nested in, or <see langword="null"/> for a root scope or a disposed one.</summary>
     internal Scope? Parent => _parent;
@@ -113,12 +113,12 @@ public sealed class Scope : IDisposable
     /// </summary>
     public static Scope? Current
     {
-        get => s_current;
+        get => t_current;
         internal set
         {
-            if (s_contexts && !ReferenceEquals(s_current, value))
+            if (s_contexts && !ReferenceEquals(t_current, value))
                 SynchronizationContext.SetSynchronizationContext(value is null ? s_outer : value.Context);
-            s_current = value;
+            t_current = value;
         }
     }
 

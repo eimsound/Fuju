@@ -795,10 +795,10 @@ public sealed partial class WindowHost : IWindowEvents
     /// keys and shortcuts, scrolling, text input, a drop, an assistive technology's action, a close request, focus) and
     /// its frames (timers, animations' ends, effects). See <see cref="Ambient"/>.
     /// </summary>
-    internal static WindowHost? Handling => s_handling;
+    internal static WindowHost? Handling => t_handling;
 
     [ThreadStatic]
-    private static WindowHost? s_handling; // Windows live on the UI thread.
+    private static WindowHost? t_handling; // Windows live on the UI thread.
 
     /// <summary>
     /// Makes this the window being handled until the result is disposed; see <see cref="Handling"/>. An event that arrives
@@ -808,7 +808,7 @@ public sealed partial class WindowHost : IWindowEvents
     /// </summary>
     internal HandlingScope Handle()
     {
-        bool outermost = s_handling is null;
+        bool outermost = t_handling is null;
         var scope = new HandlingScope(this);
         if (outermost && !_inFrame && Reactive.HasPendingWork)
         {
@@ -833,24 +833,24 @@ public sealed partial class WindowHost : IWindowEvents
 
         public HandlingScope(WindowHost host)
         {
-            _outer = s_handling;
-            s_handling = host;
+            _outer = t_handling;
+            t_handling = host;
         }
 
-        public void Dispose() => s_handling = _outer;
+        public void Dispose() => t_handling = _outer;
     }
 
     /// <summary>Makes <paramref name="host"/> the window being handled, if it is not null; returns the one to restore with <see cref="ExitHandling"/>.</summary>
     internal static WindowHost? EnterHandling(WindowHost? host)
     {
-        WindowHost? outer = s_handling;
+        WindowHost? outer = t_handling;
         if (host is not null)
-            s_handling = host;
+            t_handling = host;
         return outer;
     }
 
     /// <summary>Restores what <see cref="EnterHandling"/> returned.</summary>
-    internal static void ExitHandling(WindowHost? outer) => s_handling = outer;
+    internal static void ExitHandling(WindowHost? outer) => t_handling = outer;
 
     /// <summary>
     /// A continuation whose scope has ended still belongs to the original window. An unrelated
@@ -858,7 +858,7 @@ public sealed partial class WindowHost : IWindowEvents
     /// </summary>
     internal static WindowHost? Ambient => Scope.Current is { IsDisposed: true } ended
         ? ended.ContinuationWindow
-        : Scope.Current?.Host ?? s_handling;
+        : Scope.Current?.Host ?? t_handling;
 
     /// <summary>
     /// The current scope's window or the window whose event is being handled. Code in a popup sees the
@@ -1187,7 +1187,7 @@ public sealed partial class WindowHost : IWindowEvents
     /// Has the platform window that delivered the key press being handled (this one, or the owner of this popup)
     /// interpret it now; see <see cref="IPlatformWindow.InterpretKey"/>.
     /// </summary>
-    internal bool InterpretKey() => (s_handling ?? this)._window?.InterpretKey() ?? false;
+    internal bool InterpretKey() => (t_handling ?? this)._window?.InterpretKey() ?? false;
 
     /// <inheritdoc/>
     public void OnScroll(in ScrollEvent scrollEvent)
