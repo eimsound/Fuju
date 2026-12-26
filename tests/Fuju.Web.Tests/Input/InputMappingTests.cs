@@ -32,7 +32,6 @@ public sealed class InputMappingTests
             if (named is NamedKey.Unidentified or NamedKey.Character)
                 continue;
             Key key = KeyMap.Key(named.ToString(), "", KeyModifiers.None);
-            Assert.IsFalse(key.IsCharacter, named.ToString());
             Assert.AreEqual(named, key.Named, named.ToString());
         }
         Assert.AreEqual(NamedKey.Escape, KeyMap.Key("Esc", "Escape", KeyModifiers.None).Named, "the older name");

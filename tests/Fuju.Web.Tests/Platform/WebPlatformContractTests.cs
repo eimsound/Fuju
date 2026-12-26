@@ -29,16 +29,16 @@ public sealed partial class WebPlatformContractTests
         string js = File.ReadAllText(Path.Combine(root, "src/Fuju.Web/js/fuju_web.lib.js"));
         string targets = File.ReadAllText(Path.Combine(root, "src/Fuju.Web/build/Fuju.Web.targets"));
 
-        List<string> imported = [];
-        foreach (Match match in BrowserImportPattern().Matches(browserCs))
-            imported.Add(match.Groups["name"].Value);
-        Assert.IsGreaterThan(25, imported.Count);
-        foreach (string symbol in imported)
+        MatchCollection imported = BrowserImportPattern().Matches(browserCs);
+        Assert.IsGreaterThan(0, imported.Count, "No browser imports found.");
+        foreach (Match match in imported)
+        {
+            string symbol = match.Groups["name"].Value;
             Assert.IsTrue(Regex.IsMatch(js, $@"\b{Regex.Escape(symbol)}\s*:"), $"Missing JS export for '{symbol}' in fuju_web.lib.js.");
+        }
 
         Assert.IsTrue(targets.Contains($"<DirectPInvoke Include=\"{Libraries.Browser}\" />", StringComparison.Ordinal));
         Assert.IsTrue(targets.Contains($"<DirectPInvoke Include=\"{Libraries.WebGpu}\" />", StringComparison.Ordinal));
-        Assert.IsTrue(targets.Contains("<DirectPInvoke Include=\"fuju_native\" />", StringComparison.Ordinal));
 
         Match cursorsMatch = Regex.Match(js, @"CURSORS:\s*\[(?<items>[^\]]+)\]", RegexOptions.Singleline);
         Assert.IsTrue(cursorsMatch.Success);

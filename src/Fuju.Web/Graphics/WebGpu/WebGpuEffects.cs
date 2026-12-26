@@ -447,16 +447,6 @@ fn fuju_effect_fragment(@builtin(position) frag_position: vec4<f32>) -> @locatio
         wgpuDevicePopErrorScope(device, info);
     }
 
-    internal ShaderEntry RegisterPendingForTest(ulong shaderId, bool supported)
-    {
-        var entry = new ShaderEntry { Cache = this, Supported = supported };
-        _entries[shaderId] = entry;
-        return entry;
-    }
-
-    internal bool IsSupported(ulong shaderId) =>
-        _entries.TryGetValue(shaderId, out ShaderEntry? entry) && entry.Supported && !entry.Failed && !entry.Disposed;
-
     internal void MarkValidationFailed(ShaderEntry entry, string? message)
     {
         if (entry.Disposed)
