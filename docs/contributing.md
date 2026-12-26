@@ -164,6 +164,11 @@ xcodebuild -downloadComponent MetalToolchain
 
 ## Testing
 
+Keep one regression test for each behaviour, where the code responsible for it lives. For example, cover focus
+traversal in the focus tests. A control with its own arrow-key navigation needs a test for that navigation.
+Before adding a test, name a change elsewhere in Fuju that would break the behaviour and check whether an existing
+test would catch it. When a feature goes away, remove its tests. CI fails if any test is skipped.
+
 Tests are MSTest. Every test project except the generators' runs both under the JIT (`dotnet test`) and inside a
 Native AOT executable, which is the form that ships. A change is not tested until both pass on every system it
 touches. CI runs the core's tests (`tests/Fuju.Tests`) as a Native AOT executable on macOS, Windows and Linux and
@@ -292,10 +297,9 @@ In short:
   theme's tokens, whose sources are recorded in `src/Fuju.Fluent/Theming/FluentTokens.md`.
 - **Source every value you write yourself.** A duration, easing or colour written in a control must have a comment
   `Source:` (where it was read) or `Ours:` (why no source applies), or FUJU0400 reports it.
-- **Test it** in `tests/Fuju.Tests/Controls/`: test what is unique to the control—its behaviour, state contracts
-  and edge cases. Mechanism-level guarantees (retained-paint replay, focus traversal, steady-state zero allocation,
-  right-to-left mirroring, theme switching) are already tested once in those mechanisms' suites and should not be
-  duplicated per control or per platform. Do not write read-back pixel or cross-renderer tests in CI.
+- **Test it** in `tests/Fuju.Tests/Controls/`. Cover the control's own behaviour, state contracts and edge cases.
+  Leave retained-paint replay, focus traversal, steady-state allocation, mirroring and theme switching to their
+  [own tests](#testing). Do not write read-back pixel or cross-renderer tests in CI.
 - **Document it** on its guide page under `docs/guide/controls/`, with the example as a snippet.
 
 ## Adding a renderer primitive
