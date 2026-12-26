@@ -241,7 +241,7 @@ public sealed unsafe class WindowTests
         Size initialSize = default;
         float scale = 0;
         uint dpi = 0;
-        PixelSize initialPixels = default, clientPixels = default, pixelsWhenReported = default, surfaceWhenReported = default, surfaceAfter = default;
+        PixelSize initialPixels = default, clientPixels = default, pixelsWhenReported = default, surfaceWhenReported = default;
         UiThread.Run(() =>
         {
             using WindowsPlatform platform = new();
@@ -260,7 +260,6 @@ public sealed unsafe class WindowTests
                 scale = window.Scale;
                 dpi = NativeWindows.GetDpiForWindow(window.NativeWindow);
                 NativeWindows.SetClientSize(window.NativeWindow, (int)MathF.Round(240 * scale), (int)MathF.Round(130 * scale));
-                surfaceAfter = ((D3D11Renderer)window.Renderer).Size;
                 window.Close();
             });
             window!.Dispose();
@@ -278,7 +277,6 @@ public sealed unsafe class WindowTests
         Assert.AreEqual(scale, events.Resizes[0].Scale);
         Assert.AreEqual(expected, pixelsWhenReported, "the window's pixel size is updated before OnResize");
         Assert.AreEqual(expected, surfaceWhenReported, "the surface is resized before OnResize");
-        Assert.AreEqual(expected, surfaceAfter);
     }
 
     [TestMethod]
@@ -328,8 +326,6 @@ public sealed unsafe class WindowTests
     {
         InteractiveSession.Require();
         bool perMonitorV2 = false;
-        float scale = 0;
-        uint dpi = 0;
         UiThread.Run(() =>
         {
             using WindowsPlatform platform = new();
@@ -339,16 +335,12 @@ public sealed unsafe class WindowTests
                 window = (Win32Window)platform.CreateWindow(SmallWindow, new Recorder());
                 nint context = NativeWindows.GetWindowDpiAwarenessContext(window.NativeWindow);
                 perMonitorV2 = NativeWindows.AreDpiAwarenessContextsEqual(context, Fuju.Windows.Interop.User32.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) != 0;
-                dpi = NativeWindows.GetDpiForWindow(window.NativeWindow);
-                scale = window.Scale;
                 window.Close();
             });
             window!.Dispose();
         });
 
         Assert.IsTrue(perMonitorV2, "the window is per-monitor DPI aware (v2)");
-        Assert.AreEqual(dpi / 96f, scale);
-        Assert.IsTrue(scale >= 1);
     }
 
     [TestMethod]

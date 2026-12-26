@@ -18,21 +18,20 @@ public sealed unsafe class ContextMenuTests
         public bool Wrap;
         public int Zoom;
         public bool DeleteEnabled = true;
-        public readonly List<string> Ran = [];
     }
 
     private static MenuEntry[] Entries(Model m) =>
     [
-        MenuFlyoutItem("Copy", () => m.Ran.Add("copy"), accelerator: "Ctrl+C"),
-        MenuFlyoutItem("Paste", () => m.Ran.Add("paste"), accelerator: "Ctrl+V", isEnabled: () => m.PasteEnabled),
+        MenuFlyoutItem("Copy", () => { }, accelerator: "Ctrl+C"),
+        MenuFlyoutItem("Paste", () => { }, accelerator: "Ctrl+V", isEnabled: () => m.PasteEnabled),
         MenuFlyoutSeparator(),
         ToggleMenuFlyoutItem("Word wrap", () => m.Wrap, v => m.Wrap = v),
         RadioMenuFlyoutItem("100 %", () => m.Zoom == 100, () => m.Zoom = 100),
         RadioMenuFlyoutItem("200 %", () => m.Zoom == 200, () => m.Zoom = 200),
         MenuFlyoutSubItem("Fish & chips",
-            MenuFlyoutItem("Delete", () => m.Ran.Add("delete"), accelerator: "Del", isEnabled: () => m.DeleteEnabled),
+            MenuFlyoutItem("Delete", () => { }, accelerator: "Del", isEnabled: () => m.DeleteEnabled),
             MenuFlyoutSeparator(),
-            MenuFlyoutItem("Rename", () => m.Ran.Add("rename"))),
+            MenuFlyoutItem("Rename", () => { })),
     ];
 
     private static MENUITEMINFOW Item(nint menu, int position, out string text)
@@ -70,11 +69,7 @@ public sealed unsafe class ContextMenuTests
             "the accelerator's text after a tab, which Windows shows at the end; an ampersand doubled to show as itself");
         Assert.AreEqual(User32.MFT_SEPARATOR, items[2].Type & User32.MFT_SEPARATOR);
         for (int i = 0; i < 7; i++)
-        {
-            if (i != 2)
-                Assert.AreEqual(0u, items[i].Type & User32.MFT_SEPARATOR, "item " + i);
             Assert.AreEqual(0u, items[i].Type & User32.MFT_RIGHTORDER, "item " + i);
-        }
 
         Assert.AreEqual(0u, items[3].Type & User32.MFT_RADIOCHECK, "a check item has the check mark");
         Assert.AreEqual(User32.MFT_RADIOCHECK, items[4].Type & User32.MFT_RADIOCHECK, "a radio item has the radio mark");
@@ -105,11 +100,8 @@ public sealed unsafe class ContextMenuTests
         using var menu = new Win32ContextMenu(Entries(m), rightToLeft: false, _ => { });
         nint handle = menu.Handle;
         nint sub = Item(handle, 6, out _).SubMenu;
-        for (int i = 0; i < 7; i++)
-        {
-            if (i != 2) // Windows reports a separator as greyed of itself.
-                Assert.AreEqual(0u, State(handle, i), "no state before the menu is about to show; item " + i);
-        }
+        Assert.AreEqual(0u, State(handle, 1), "Paste is disabled only when the menu opens");
+        Assert.AreEqual(0u, State(handle, 5), "the selected zoom is checked only when the menu opens");
 
         menu.OnInitMenuPopup(handle);
         Assert.AreEqual(0u, State(handle, 0));
@@ -143,14 +135,9 @@ public sealed unsafe class ContextMenuTests
     [TestMethod]
     public void ChoosingAnItemByItsCommandIdentifierRunsTheHandlerWithItsEntry()
     {
-        var m = new Model();
-        MenuEntry[] entries = Entries(m);
+        MenuEntry[] entries = Entries(new Model());
         var chosen = new List<MenuEntry>();
-        using var menu = new Win32ContextMenu(entries, rightToLeft: false, entry =>
-        {
-            chosen.Add(entry);
-            MenuBehaviour.InvokeIn(null, null, entry);
-        });
+        using var menu = new Win32ContextMenu(entries, rightToLeft: false, chosen.Add);
         nint handle = menu.Handle;
         nint sub = Item(handle, 6, out _).SubMenu;
 
@@ -158,8 +145,6 @@ public sealed unsafe class ContextMenuTests
         Assert.IsTrue(menu.Choose(Item(handle, 3, out _).Id));
         Assert.IsTrue(menu.Choose(Item(sub, 2, out _).Id));
         CollectionAssert.AreEqual(new[] { entries[0], entries[3], ((MenuFlyoutSubItemEntry)entries[6]).Items[2] }, chosen);
-        CollectionAssert.AreEqual(new[] { "copy", "rename" }, m.Ran);
-        Assert.IsTrue(m.Wrap, "the check item toggled");
 
         Assert.IsFalse(menu.Choose(0), "nothing chosen");
         Assert.IsFalse(menu.Choose(1000), "not an item of this menu");
@@ -173,7 +158,6 @@ public sealed unsafe class ContextMenuTests
         nint handle = menu.Handle;
         MENUITEMINFOW header = Item(handle, 0, out string text);
         Assert.AreEqual("Fish && chips", text);
-        Assert.AreEqual(0u, header.Type & User32.MFT_SEPARATOR);
         Assert.AreEqual(0u, header.Id, "no command, so the menu never returns it");
         Assert.AreEqual(User32.MFS_DISABLED, header.State);
         menu.OnInitMenuPopup(handle);

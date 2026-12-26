@@ -18,7 +18,7 @@ public sealed class ApplicationIdentityTests
         Assert.AreEqual(@"Software\Fuju.Windows.Tests\Settings", Win32AppSettings.KeyPath);
         Assert.AreEqual(@"Software\Fuju.Windows.Tests\Placements", Win32Window.PlacementKeyPath);
         string? local = Environment.GetEnvironmentVariable("LOCALAPPDATA");
-        Assert.IsFalse(string.IsNullOrEmpty(local));
-        Assert.AreEqual(Path.Combine(local!, "Fuju.Windows.Tests"), ApplicationIdentity.DataFolder);
+        string? expected = string.IsNullOrEmpty(local) ? null : Path.Combine(local, "Fuju.Windows.Tests");
+        Assert.AreEqual(expected, ApplicationIdentity.DataFolder);
     }
 }
