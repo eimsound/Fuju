@@ -14,10 +14,11 @@ public sealed class ShellTests
         (UITest ui, AppState state) = GalleryHarness.Mount();
         using (ui)
         {
+            ui.Expect("nav:table-view").Exists();
             ui.Type("search", "toggle");
             ui.Expect("search-results").Exists();
             ui.Expect("nav:toggle-switch").Exists();
-            ui.Expect("nav:table").IsAbsent(); // A page that does not match is not listed.
+            ui.Expect("nav:table-view").IsAbsent();
             ui.Press(Key.Enter);
             Assert.AreEqual("buttons", state.CurrentPage, "the first match in navigation order (the toggle buttons on the Buttons page)");
             Assert.AreEqual("", state.Search, "opening a result clears the search");
