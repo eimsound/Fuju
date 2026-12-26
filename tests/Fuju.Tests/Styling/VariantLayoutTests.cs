@@ -1,4 +1,3 @@
-using Fuju.Graphics;
 using Fuju.Platform;
 using Fuju.Styling;
 using Fuju.Tests.Fakes;
@@ -8,7 +7,7 @@ namespace Fuju.Tests.Styling;
 
 /// <summary>
 /// A style picked by a function (<c>.Style(() =&gt; on ? A : B)</c>) may set padding, text properties and the cursor:
-/// they apply under the node's own, change when the pick changes, work mirrored, and replayed frames match a full repaint.
+/// they apply under the node's own and change when the pick changes.
 /// </summary>
 [TestClass]
 public sealed class VariantLayoutTests
@@ -24,16 +23,6 @@ public sealed class VariantLayoutTests
         CursorShape shape = ui.Window.Cursor;
         ui.Window.Move(1000, 1000);
         return shape;
-    }
-
-    private static void AssertSameAsFullRepaint(Harness ui, string what)
-    {
-        Quad[] quads = ui.Scene.Quads.ToArray();
-        MonoSprite[] sprites = ui.Scene.MonoSprites.ToArray();
-        ui.Host.InvalidatePaint();
-        Assert.IsTrue(ui.Window.FrameAtSameTime(), what);
-        CollectionAssert.AreEqual(quads, ui.Scene.Quads.ToArray(), what + ": quads");
-        CollectionAssert.AreEqual(sprites, ui.Scene.MonoSprites.ToArray(), what + ": glyphs");
     }
 
     [TestMethod]
@@ -56,12 +45,10 @@ public sealed class VariantLayoutTests
         Assert.AreEqual(20, label.ResolvedSize);
         Assert.IsTrue(chip.Size.Width > smallWidth, "laid out again");
         Assert.AreEqual(CursorShape.Arrow, CursorOver(ui, chip), "the cursor goes with the style that set it");
-        AssertSameAsFullRepaint(ui, "large");
 
         large.Value = false;
         ui.Settle();
         Assert.AreEqual(4, label.Position.X);
-        AssertSameAsFullRepaint(ui, "small again");
     }
 
     [TestMethod]

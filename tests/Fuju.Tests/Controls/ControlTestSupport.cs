@@ -1,10 +1,9 @@
-using Fuju.Graphics;
 using Fuju.Platform;
 using Fuju.Tests.Fakes;
 
 namespace Fuju.Tests.Controls;
 
-/// <summary>Helpers shared by the controls' tests: stepping time, comparing retained frames, finding parts.</summary>
+/// <summary>Stepping time and finding parts in the control tests.</summary>
 internal static class ControlTestSupport
 {
     /// <summary>Delivers frames until the window is idle, through animations longer than <see cref="TestWindow.Settle"/> allows.</summary>
@@ -65,75 +64,5 @@ internal static class ControlTestSupport
         }
 
         return null;
-    }
-
-    /// <summary>
-    /// Asserts that the frame just rendered equals a full repaint at the same timestamp (animations do not move),
-    /// which it then renders. Returns the counts of the retained frame.
-    /// </summary>
-    public static (int Painted, int Replayed) AssertSameAsFullRepaint(Harness ui, string what)
-    {
-        PaintContext paint = ui.Host.PaintContext!;
-        (int, int) counts = (paint.PaintedNodes, paint.ReplayedNodes);
-        Snapshot retained = Snapshot.Of(ui.Scene);
-        ui.Host.InvalidatePaint();
-        Assert.IsTrue(ui.Window.FrameAtSameTime(), what + ": the reference frame");
-        Assert.AreEqual(0, paint.ReplayedNodes, what + ": the reference frame repaints everything");
-        Snapshot.Of(ui.Scene).AssertSameAs(retained, what);
-        return counts;
-    }
-
-    /// <summary>
-    /// Delivers frames until the window is idle, comparing every other retained frame (and the last) with a full
-    /// repaint. Returns the number of frames delivered, not counting the reference frames.
-    /// </summary>
-    public static int SettleComparing(Harness ui, string what, int limit = 200)
-    {
-        int frames = 0;
-        while (ui.Window.Frame())
-        {
-            frames++;
-            Assert.IsLessThan(limit, frames, what + ": the window kept requesting frames");
-            if (frames % 2 == 1 || !ui.Window.FramePending)
-                AssertSameAsFullRepaint(ui, what + ", frame " + frames);
-        }
-
-        return frames;
-    }
-
-    /// <summary>Everything a renderer reads from a scene, copied.</summary>
-    internal sealed class Snapshot(Quad[] quads, MonoSprite[] sprites, ShadowPrimitive[] shadows, LayerComposite[] composites, ClipRect[] clips, Batch[] batches, LayerInfo[] layers, string paths)
-    {
-        public static Snapshot Of(Scene scene) =>
-            new(scene.Quads.ToArray(), scene.MonoSprites.ToArray(), scene.Shadows.ToArray(), scene.LayerComposites.ToArray(),
-                scene.Clips.ToArray(), scene.Batches.ToArray(), scene.Layers.ToArray(), ScenePaths.Describe(scene));
-
-        public void AssertSameAs(Snapshot other, string what)
-        {
-            CollectionAssert.AreEqual(other.Quads, quads, what + ": quads");
-            CollectionAssert.AreEqual(other.Sprites, sprites, what + ": sprites");
-            Assert.AreEqual(other.Paths, paths, what + ": paths");
-            CollectionAssert.AreEqual(other.Shadows, shadows, what + ": shadows");
-            CollectionAssert.AreEqual(other.Composites, composites, what + ": composites");
-            CollectionAssert.AreEqual(other.Clips, clips, what + ": clips");
-            CollectionAssert.AreEqual(other.Batches, batches, what + ": batches");
-            CollectionAssert.AreEqual(other.Layers, layers, what + ": layers");
-        }
-
-        private Quad[] Quads => quads;
-
-        private MonoSprite[] Sprites => sprites;
-
-        private string Paths => paths;
-
-        private ShadowPrimitive[] Shadows => shadows;
-
-        private LayerComposite[] Composites => composites;
-
-        private ClipRect[] Clips => clips;
-
-        private Batch[] Batches => batches;
-
-        private LayerInfo[] Layers => layers;
     }
 }

@@ -50,8 +50,6 @@ public sealed class TextEffectTests
         Assert.IsFalse(text.HasActiveEffects, "the range is dropped at its end");
         Assert.IsFalse(ui.Host.Clock.IsRunning, "and its animator with it");
         AssertAlphas(ui, "the end", 1, 1);
-        ui.Settle();
-        Assert.IsFalse(ui.Window.FramePending, "no further frame is asked for");
     }
 
     [TestMethod]

@@ -39,13 +39,15 @@ public sealed class TextFontTests
     public void ItalicOnAContainerSlantsTheTextInsideAndFollowsAFunction()
     {
         var slanted = new Signal<bool>(true);
-        using var ui = Harness.Open(() => Column(Text("Quote")).Italic(() => slanted.Value), configure: Record);
-        Assert.AreEqual(4, ui.Text.Runs![^1].Font.Value, "the test text system's italic face");
+        var descriptors = new List<FontDescriptor>();
+        using var ui = Harness.Open(() => Column(Text("Quote")).Italic(() => slanted.Value),
+            configure: platform => ((TestTextSystem)platform.TextSystem).Descriptors = descriptors);
+        Assert.IsTrue(descriptors[^1].Italic);
 
-        ui.Text.Runs.Clear();
+        descriptors.Clear();
         slanted.Value = false;
         ui.Settle();
-        Assert.AreEqual(1, ui.Text.Runs[^1].Font.Value, "upright again");
+        Assert.IsFalse(descriptors[^1].Italic, "upright again");
     }
 
     // ---- Language ----

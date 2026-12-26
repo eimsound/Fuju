@@ -40,26 +40,4 @@ internal static class ScenePaths
         Rect bounds = scene.PathFills[index].Bounds;
         return new Rect(bounds.X + left, bounds.Y + top, right - left, bottom - top);
     }
-
-    /// <summary>A scene's paths with their pieces and points, as text, for comparing two frames.</summary>
-    public static string Describe(Scene scene)
-    {
-        var text = new System.Text.StringBuilder();
-        for (int i = 0; i < scene.PathFills.Length; i++)
-        {
-            PathFill path = scene.PathFills[i];
-            Rect b = path.Bounds;
-            Color c = path.Color;
-            text.Append(b.X).Append(',').Append(b.Y).Append(',').Append(b.Width).Append(',').Append(b.Height)
-                .Append(" rgba ").Append(c.R).Append(',').Append(c.G).Append(',').Append(c.B).Append(',').Append(c.A)
-                .Append(" clip ").Append(path.Clip).Append(':');
-            foreach (PathPiece piece in Pieces(scene, i))
-                text.Append(' ').Append(piece.VertexCount).Append('/').Append(piece.Flags).Append('/').Append(piece.Alpha);
-            foreach (Point point in Points(scene, i))
-                text.Append(' ').Append(point.X).Append(',').Append(point.Y);
-            text.Append('\n');
-        }
-
-        return text.ToString();
-    }
 }

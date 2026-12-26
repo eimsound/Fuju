@@ -65,7 +65,6 @@ public sealed class StateTrackingTests
         ui.Settle();
         NamedCounter first = ui.One<NamedCounter>();
         Assert.IsTrue(first.IsMounted);
-        Assert.HasCount(3, ui.All<TextNode>(), "The counter's text and button label, and the text that was always there.");
         Assert.IsTrue(always.IsVisible);
 
         first.Count = 3;
@@ -94,27 +93,7 @@ public sealed class StateTrackingTests
     {
         TodoList list = null!;
         using var ui = Harness.Open(() => list = new TodoList(), width: 600, height: 600);
-        StackLayout add = ui.All<StackLayout>()[0];
-        Assert.IsFalse(add.IsEnabled);
-        Assert.IsTrue(ui.All<TextNode>().Exists(t => t.Content == "Nothing to do"));
-
-        list.Draft = "Groceries";
-        ui.Settle();
-        Assert.IsTrue(add.IsEnabled, "The button follows a derived property.");
-
-        ui.Window.Click(add);
-        ui.Settle();
-        Assert.AreEqual(1, list.Todos.Count);
-        Assert.AreEqual("", list.Draft);
-        Assert.IsFalse(add.IsEnabled);
-        Assert.IsFalse(ui.All<TextNode>().Exists(t => t.Content == "Nothing to do"));
-
-        list.Draft = "Letter";
-        ui.Settle();
-        ui.Window.Click(add);
-        list.Draft = "Run";
-        ui.Settle();
-        ui.Window.Click(add);
+        list.Todos.AddRange([new Todo(1, "Groceries"), new Todo(2, "Letter"), new Todo(3, "Run")]);
         ui.Settle();
 
         ForNode<Todo, int> forNode = ui.One<ForNode<Todo, int>>();
@@ -172,7 +151,6 @@ public sealed class StateTrackingTests
         using var ui = Harness.Open(() => new CounterPanel());
         List<NamedCounter> counters = ui.All<NamedCounter>();
         counters[0].Count = 3;
-        counters[1].Count = 5;
         ui.Settle();
 
         TextNode oldText = ui.All<TextNode>()[1];

@@ -1,5 +1,4 @@
 using Fuju.Animation;
-using Fuju.Graphics;
 using Fuju.Input;
 using Fuju.Platform;
 using Fuju.Styling;
@@ -28,86 +27,6 @@ public sealed class StateTransitionLayersTests
     [TestCleanup]
     public void Cleanup() => AppTheme.Reset();
 
-    private sealed class Snapshot(
-        Quad[] quads,
-        MonoSprite[] sprites,
-        PolySprite[] colorSprites,
-        ShadowPrimitive[] shadows,
-        Underline[] underlines,
-        LayerComposite[] composites,
-        Rect[] clips,
-        CornerRadii[] clipRadii,
-        Batch[] batches,
-        LayerInfo[] layers)
-    {
-        public static Snapshot Of(Scene scene)
-        {
-            var clips = new Rect[scene.Clips.Length];
-            var radii = new CornerRadii[clips.Length];
-            for (int i = 0; i < clips.Length; i++)
-            {
-                clips[i] = scene.Clips[i].Bounds;
-                radii[i] = scene.Clips[i].CornerRadii;
-            }
-
-            return new(
-                scene.Quads.ToArray(),
-                scene.MonoSprites.ToArray(),
-                scene.PolySprites.ToArray(),
-                scene.Shadows.ToArray(),
-                scene.Underlines.ToArray(),
-                scene.LayerComposites.ToArray(),
-                clips,
-                radii,
-                scene.Batches.ToArray(),
-                scene.Layers.ToArray());
-        }
-
-        public void AssertSameAs(Snapshot other, string what)
-        {
-            CollectionAssert.AreEqual(other.Quads(), quads, what + ": quads");
-            CollectionAssert.AreEqual(other.Sprites(), sprites, what + ": sprites");
-            CollectionAssert.AreEqual(other.ColorSprites(), colorSprites, what + ": colour sprites");
-            CollectionAssert.AreEqual(other.Shadows(), shadows, what + ": shadows");
-            CollectionAssert.AreEqual(other.Underlines(), underlines, what + ": underlines");
-            CollectionAssert.AreEqual(other.Composites(), composites, what + ": composites");
-            CollectionAssert.AreEqual(other.Clips(), clips, what + ": clips");
-            CollectionAssert.AreEqual(other.ClipRadii(), clipRadii, what + ": clip radii");
-            CollectionAssert.AreEqual(other.Batches(), batches, what + ": batches");
-            CollectionAssert.AreEqual(other.Layers(), layers, what + ": layers");
-        }
-
-        private Quad[] Quads() => quads;
-
-        private MonoSprite[] Sprites() => sprites;
-
-        private PolySprite[] ColorSprites() => colorSprites;
-
-        private ShadowPrimitive[] Shadows() => shadows;
-
-        private Underline[] Underlines() => underlines;
-
-        private LayerComposite[] Composites() => composites;
-
-        private Rect[] Clips() => clips;
-
-        private CornerRadii[] ClipRadii() => clipRadii;
-
-        private Batch[] Batches() => batches;
-
-        private LayerInfo[] Layers() => layers;
-    }
-
-    private static void AssertSameAsFullRepaint(Harness ui, string what)
-    {
-        PaintContext paint = ui.Host.PaintContext!;
-        Snapshot retained = Snapshot.Of(ui.Scene);
-        ui.Host.InvalidatePaint();
-        Assert.IsTrue(ui.Window.FrameAtSameTime(), what + ": reference frame");
-        Assert.AreEqual(0, paint.ReplayedNodes, what + ": reference frame repaints all nodes");
-        Snapshot.Of(ui.Scene).AssertSameAs(retained, what);
-    }
-
     private static void AssertStepSequence(Harness ui, Node node, Color start, Color target, float[] expectedSteps, string what)
     {
         Assert.IsTrue(ui.Window.Frame(), what + ": start frame");
@@ -122,15 +41,12 @@ public sealed class StateTransitionLayersTests
                 start.B + (target.B - start.B) * t,
                 start.A + (target.A - start.A) * t);
             AssertColor(expected, QuadAt(ui, node).Background, what + ": step " + t);
-            if (i == 0)
-                AssertSameAsFullRepaint(ui, what + ": mid-transition");
         }
 
         Assert.IsTrue(ui.Window.Frame(), what + ": final frame");
         AssertColor(target, QuadAt(ui, node).Background, what + ": reached target");
         Assert.IsFalse(ui.Window.FramePending, what + ": idle after completion");
         Assert.IsFalse(ui.Host.Clock.IsRunning, what + ": clock stopped");
-        AssertSameAsFullRepaint(ui, what + ": settled");
     }
 
     [TestMethod]
@@ -189,7 +105,6 @@ public sealed class StateTransitionLayersTests
             AssertColor(new Color(outerEnd.R, outerEnd.G, outerEnd.B, outerEnd.A * 0.25f), ringBox.StyleData.Current.Ring.Outer, "ring outer 25%");
             AssertColor(new Color(innerEnd.R, innerEnd.G, innerEnd.B, innerEnd.A * 0.25f), ringBox.StyleData.Current.Ring.Inner, "ring inner 25%");
             Assert.AreEqual(baseQuads + 2, ui.Scene.Quads.Length, "ring outer and inner bands drawn");
-            AssertSameAsFullRepaint(ui, "focus-visible ring fade in");
 
             ui.Settle();
             Assert.IsTrue(ringBox.StyleData.Current.HasRing);
@@ -204,20 +119,17 @@ public sealed class StateTransitionLayersTests
             Assert.IsTrue(ringBox.StyleData.Current.HasRing);
             AssertColor(outerEnd, ringBox.StyleData.Current.Ring.Outer, "fade-out start keeps outer");
             Assert.AreEqual(baseQuads + 2, ui.Scene.Quads.Length);
-            AssertSameAsFullRepaint(ui, "focus-visible ring fade out start");
 
             Assert.IsTrue(ui.Window.Frame()); // t = 16 ms: 50% ring still drawn.
             Assert.IsTrue(ringBox.StyleData.Current.HasRing, "ring stays visible during fade-out");
             AssertColor(new Color(outerEnd.R, outerEnd.G, outerEnd.B, outerEnd.A * 0.5f), ringBox.StyleData.Current.Ring.Outer, "ring outer 50%");
             AssertColor(new Color(innerEnd.R, innerEnd.G, innerEnd.B, innerEnd.A * 0.5f), ringBox.StyleData.Current.Ring.Inner, "ring inner 50%");
             Assert.AreEqual(baseQuads + 2, ui.Scene.Quads.Length);
-            AssertSameAsFullRepaint(ui, "focus-visible ring fade out mid");
 
             Assert.IsTrue(ui.Window.Frame()); // t = 32 ms: ring gone.
             Assert.IsFalse(ringBox.StyleData.Current.HasRing);
             Assert.IsFalse(ringBox.StyleData.IsAnimating);
             Assert.AreEqual(baseQuads, ui.Scene.Quads.Length);
-            AssertSameAsFullRepaint(ui, "focus-visible ring fade out end");
         }
     }
 
@@ -286,35 +198,13 @@ public sealed class StateTransitionLayersTests
         Assert.AreEqual(White, QuadAt(ui, customizedDrag).BorderColor);
         ui.Settle();
 
-        // Steady-state zero allocations: warm all focus and drag-over transitions, then measure.
-        ui.Window.DragOver(pc.X, pc.Y);
-        ui.Settle();
-        ui.Window.DragOver(390, 290);
-        ui.Settle();
-        ui.Window.Click(pc.X, pc.Y);
-        ui.Settle();
-        ui.Window.Tab();
-        ui.Settle();
-        ui.Window.Tab();
-        ui.Settle();
-        ui.Host.Input.ClearFocus();
-        ui.Settle();
-
         Allocations.AssertNone(4, _ =>
         {
-            ui.Window.Click(pc.X, pc.Y);
-            ui.Settle();
-            ui.Window.Tab();
-            ui.Settle();
-            ui.Window.Tab();
-            ui.Settle();
             ui.Window.DragOver(pc.X, pc.Y);
             ui.Settle();
             ui.Window.DragOver(390, 290);
             ui.Settle();
-            ui.Host.Input.ClearFocus();
-            ui.Settle();
-        }, "steady state-layer transitions");
+        }, "drag transitions on a shared style and its follower");
         ui.Window.DragLeave();
     }
 

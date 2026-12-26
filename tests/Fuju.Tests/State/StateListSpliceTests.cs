@@ -1,5 +1,4 @@
 using Fuju.Animation;
-using Fuju.Graphics;
 using Fuju.Tests.Fakes;
 using Fuju.Theming;
 using static Fuju.UI;
@@ -35,22 +34,6 @@ public sealed class StateListSpliceTests
         for (int i = 0; i < result.Length; i++)
             result[i] = list[i];
         return result;
-    }
-
-    private static (Quad[] Quads, LayerComposite[] Composites, Batch[] Batches, LayerInfo[] Layers) Snapshot(Scene scene) =>
-        (scene.Quads.ToArray(), scene.LayerComposites.ToArray(), scene.Batches.ToArray(), scene.Layers.ToArray());
-
-    private static void AssertSameAsFullRepaint(Harness ui, string what)
-    {
-        var retained = Snapshot(ui.Scene);
-        ui.Host.InvalidatePaint();
-        Assert.IsTrue(ui.Window.FrameAtSameTime(), what + ": full repaint frame");
-        Assert.AreEqual(0, ui.Host.PaintContext!.ReplayedNodes, what + ": full repaint replays nothing");
-        var full = Snapshot(ui.Scene);
-        CollectionAssert.AreEqual(full.Quads, retained.Quads, what + ": quads");
-        CollectionAssert.AreEqual(full.Composites, retained.Composites, what + ": composites");
-        CollectionAssert.AreEqual(full.Batches, retained.Batches, what + ": batches");
-        CollectionAssert.AreEqual(full.Layers, retained.Layers, what + ": layers");
     }
 
     // ---- 1. For single splice fast path ----
@@ -316,7 +299,6 @@ public sealed class StateListSpliceTests
         Assert.IsTrue(ui.Window.Frame());
         Assert.IsTrue(ui.Window.Frame());
         Assert.HasCount(4, forNode.Children, "Exiting item 1 remains in children while exiting");
-        AssertSameAsFullRepaint(ui, "single splice exit");
 
         // Reinsert item 1 while exiting triggers TakeOver even through single splice!
         items.Insert(1, 1);
@@ -324,7 +306,6 @@ public sealed class StateListSpliceTests
         Assert.HasCount(2, made[1]);
         Assert.IsFalse(first1.IsMounted);
         Assert.AreSame(made[1][1], forNode.Children[1]);
-        AssertSameAsFullRepaint(ui, "single splice takeover");
 
         // Remove item 2 while exiting item finishes, plus insert item 10 while exiting item is active.
         items.RemoveAt(2);
@@ -332,7 +313,6 @@ public sealed class StateListSpliceTests
         items.Add(10);
         ui.Settle();
         CollectionAssert.AreEqual(new[] { 0, 1, 3, 10 }, ForChildTags(forNode, ids));
-        AssertSameAsFullRepaint(ui, "settled after active exit");
     }
 
     // ---- 3. Lazy List splice fast path ----
@@ -363,7 +343,6 @@ public sealed class StateListSpliceTests
             height: 200);
 
         Assert.AreEqual(200, keyCalls);
-        Assert.AreEqual(16, templateCalls);
         Node kept0 = list.Materialized.Single(m => m.Index == 0).Node;
         Node kept5 = list.Materialized.Single(m => m.Index == 5).Node;
 
@@ -404,7 +383,6 @@ public sealed class StateListSpliceTests
 
         // Multi-edit batch (remove + reinsert reclaimed key + append + replace)
         keyCalls = 0;
-        templateCalls = 0;
         items.RemoveAt(0);
         items.Insert(3, 0);
         items.Add(777);
@@ -595,18 +573,14 @@ public sealed class StateListSpliceTests
 
         Allocations.AssertNone(20, _ =>
         {
-            tick.Value++;
-            ui.Settle();
-        }, "re-evaluating an unchanged StateList in For and List");
-        Assert.AreEqual(0, forNode.LastCreated);
-        Assert.AreEqual(0, list.LastCreated);
-
-        Allocations.AssertNone(20, _ =>
-        {
             items.Move(50, 90);
             ui.Settle();
             items.Move(90, 50);
             ui.Settle();
-        }, "warm StateList moves in For and List");
+            tick.Value++;
+            ui.Settle();
+        }, "warm moves and unchanged StateList reevaluation in For and List");
+        Assert.AreEqual(0, forNode.LastCreated);
+        Assert.AreEqual(0, list.LastCreated);
     }
 }

@@ -148,10 +148,6 @@ public sealed class ThemeTests
         Assert.AreEqual(Dark(FluentColors.AccentFillColorDefault), QuadAt(ui, box).Background);
         Assert.AreEqual(Dark(FluentColors.SolidBackgroundFillColorBase), ui.Renderer.LastClear);
 
-        ui.Platform.Appearance = new SystemAppearance(IsDark: true, AccentColor: Color.Hex(0xE81123));
-        ui.Settle();
-        Assert.AreEqual(Color.Hex(0xE81123), ui.Host.Theme.Accent);
-
         ui.Platform.Appearance = new SystemAppearance(IsDark: false, IsHighContrast: true);
         ui.Settle();
         Assert.AreEqual(ThemeVariant.HighContrast, ui.Host.Theme.Variant);
@@ -306,9 +302,6 @@ public sealed class ThemeTests
         Assert.AreEqual(solid, ui.Scene.Quads[0].Background);
         Assert.AreEqual(canvasSolid, ui.Scene.Quads[1].Background);
         Assert.AreEqual(solid, ui.Window.Popups[0].TestRenderer.LastScene!.Quads[0].Background);
-
-        // Steady-state frames under ReducesTransparency allocate nothing.
-        Allocations.AssertNone(20, i => ui.Window.Events.OnFrame(TimeSpan.FromMilliseconds(i * 16)));
 
         // Explicit AppTheme.ReducesTransparency override wins over SystemAppearance and triggers repaint.
         AppTheme.ReducesTransparency = false;

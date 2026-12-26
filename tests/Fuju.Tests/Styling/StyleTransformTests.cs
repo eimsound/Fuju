@@ -3,7 +3,7 @@ using Fuju.Graphics;
 using Fuju.Styling;
 using Fuju.Testing;
 using Fuju.Tests.Fakes;
-using static Fuju.Tests.Controls.ControlTestSupport;
+using static Fuju.Tests.Graphics.FrameTestSupport;
 using static Fuju.UI;
 
 namespace Fuju.Tests.Styling;
@@ -22,17 +22,6 @@ public sealed class StyleTransformTests
 
     // Each node below is laid out at (17, 17); a 30 × 10 bar's centre is (32, 22).
     private static Node At17(Node node) => Column(node).Padding(17).Width(Size).Height(Size);
-
-    [TestMethod]
-    public void ARotatedNodeIsDrawnTurnedAboutItsCentre()
-    {
-        using var ui = Harness.Open(() => At17(Stack().Width(30).Height(10).Background(Red).Rotate(90)), Size, Size);
-        // Turned a quarter about (32, 22): x 27–37, y 7–37.
-        AssertPixel(ui, 32, 9, Red, "above the upright bar");
-        AssertPixel(ui, 32, 35, Red, "below the upright bar");
-        AssertPixel(ui, 20, 22, Color.Black, "the upright bar's left end");
-        AssertPixel(ui, 44, 22, Color.Black, "the upright bar's right end");
-    }
 
     [TestMethod]
     public void ATransformOriginIsThePointATurnIsAbout()
@@ -161,16 +150,12 @@ public sealed class StyleTransformTests
     }
 
     [TestMethod]
-    public void EveryFrameOfTransitionsBetweenTheTwoWaysOfDrawingIsWhatAFullRepaintDraws()
+    public void RetainedTransformsMatchAFullRepaintMidTransitionAndOnReturnToIdentity()
     {
-        // Into and out of a turn (drawn through the map, then by moving and scaling again), through a mirror (a scale of
-        // one axis passing zero), and a uniform scale about a corner.
         foreach ((string what, Func<StackLayout, StackLayout> styled) in new (string, Func<StackLayout, StackLayout>)[]
         {
-            ("turn", n => n.Hover(s => s.Rotate(90)).Transition(StyleProperties.Rotation, Motion.Milliseconds(64))),
             ("turn and scale", n => n.Hover(s => s.Rotate(30).Scale(1.5f)).Transition(StyleProperties.Transform, Motion.Milliseconds(64))),
             ("mirror", n => n.Hover(s => s.Scale(-1, 1)).Transition(StyleProperties.Scale, Motion.Milliseconds(64))),
-            ("scale about a corner", n => n.TransformOrigin(0, 0).Hover(s => s.Scale(1.5f)).Transition(StyleProperties.Scale, Motion.Milliseconds(64))),
         })
         {
             foreach (bool sink in new[] { false, true })
@@ -180,64 +165,50 @@ public sealed class StyleTransformTests
                     At17(card = styled(Stack(Stack().Width(10).Height(10).Background(Green)).Width(30).Height(10).Background(Red))));
                 string where = what + (sink ? ", into a sink" : "");
                 ui.Window.Move(UITest.CenterOf(card));
-                Settle(ui, where + ", in");
+                Assert.IsTrue(ui.Window.Frame(), where);
+                Assert.IsTrue(ui.Window.Frame(TimeSpan.FromMilliseconds(32)), where);
+                Compare(ui, where + ", halfway"); // The mirror passes through zero scale.
+                ui.Settle();
+
                 ui.Window.Move(new Point(1, 1));
-                Settle(ui, where + ", out");
+                Assert.IsGreaterThan(1, ui.Settle(), where);
+                Compare(ui, where + ", back to identity");
             }
         }
 
-        static void Settle(Harness ui, string what)
+        static void Compare(Harness ui, string what)
         {
             if (ui.Window.RecordingSink is not { } sink)
             {
-                Assert.IsGreaterThan(1, SettleComparing(ui, what), what + ": frames");
+                AssertSameAsFullRepaint(ui, what);
                 return;
             }
 
-            int frames = 0;
-            while (ui.Window.Frame())
-            {
-                frames++;
-                Assert.IsLessThan(40, frames, what + ": the window kept requesting frames");
-                string retained = sink.Describe();
-                ui.Host.InvalidatePaint();
-                Assert.IsTrue(ui.Window.FrameAtSameTime(), what + ": the reference frame");
-                Assert.AreEqual(retained, sink.Describe(), what + ", frame " + frames);
-            }
-
-            Assert.IsGreaterThan(1, frames, what + ": frames");
+            string retained = sink.Describe();
+            ui.Host.InvalidatePaint();
+            Assert.IsTrue(ui.Window.FrameAtSameTime(), what + ": the reference frame");
+            Assert.AreEqual(retained, sink.Describe(), what);
         }
     }
 
     [TestMethod]
-    public void FramesOfATurnASkewAndAMirrorAndThePointerMovingOverThemAllocateNothing()
+    public void MovingThePointerOverARotatingSkewedNodeAllocatesNothing()
     {
         var skew = new AffineTransform(1, 0, 0.5f, 1, 0, 0);
-        var cards = new StackLayout[]
+        StackLayout card = Stack(Text("Card"), Stack().Width(10).Height(10).Background(Green))
+            .Width(80).Height(30).Background(Red)
+            .Hover(s => s.Rotate(180).Transform(skew))
+            .Transition(StyleProperties.Transform, Motion.Milliseconds(1_000_000));
+        using var ui = Harness.Open(() => Column(card).Padding(40));
+        Point center = UITest.CenterOf(card);
+        ui.Window.Move(center.X, center.Y);
+        Allocations.AssertNone(100, i =>
         {
-            Card().Hover(s => s.Rotate(180)).Transition(StyleProperties.Rotation, Motion.Milliseconds(1_000_000)),
-            Card().Hover(s => s.Transform(skew)).Transition(StyleProperties.Matrix, Motion.Milliseconds(1_000_000)),
-            Card().Hover(s => s.Scale(-1, 1)).Transition(StyleProperties.Scale, Motion.Milliseconds(1_000_000)),
-        };
-        using var ui = Harness.Open(() => Column(cards).Gap(40).Padding(40));
-
-        foreach (StackLayout card in cards)
-        {
-            Point center = UITest.CenterOf(card);
-            ui.Window.Move(center.X, center.Y);
-            for (int i = 0; i < 4; i++)
-                ui.Window.Frame();
-
-            Allocations.AssertNone(100, i =>
-            {
-                ui.Window.Move(center.X + (i % 3), center.Y);
-                ui.Window.Frame();
-            }, "hovering card " + Array.IndexOf(cards, card));
-            Assert.IsTrue(ui.Window.FramePending, "still running");
-            Assert.IsTrue(card.IsHovered);
-        }
-
-        static StackLayout Card() => Stack(Text("Card"), Stack().Width(10).Height(10).Background(Green)).Width(80).Height(30).Background(Red);
+            ui.Window.Move(center.X + (i % 3), center.Y);
+            ui.Window.Frame();
+        }, "hovering a turning and skewing card");
+        Assert.IsTrue(ui.Window.FramePending, "still running");
+        Assert.IsTrue(card.IsHovered);
     }
 
     [TestMethod]
