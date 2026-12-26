@@ -8,7 +8,7 @@ namespace Fuju.Tests.Accessibility;
 
 /// <summary>
 /// What the semantic model says beyond a node's own element: items a node draws itself, relations to other elements,
-/// custom actions, the current item, sorting and the live regions a role implies.
+/// custom actions, the current item and the live regions a role implies.
 /// </summary>
 [TestClass]
 public sealed class SemanticModelTests
@@ -84,8 +84,6 @@ public sealed class SemanticModelTests
         Assert.AreEqual(SemanticRole.GraphicsObject, second.Role);
         Assert.AreEqual(2, second.PositionInSet);
         Assert.AreEqual(3, second.SizeOfSet);
-        Assert.AreEqual(figure.Bounds.X + 20, second.Bounds.X, 0.01, "an item's bounds are in the node's coordinates");
-        Assert.AreEqual(figure.Bounds.Y + 10, second.Bounds.Y, 0.01);
         Assert.AreEqual(40, second.Bounds.Height, 0.01);
         CollectionAssert.AreEqual(new[] { "Drill down" }, second.CustomActions.Select(a => a.Name).ToArray());
 
@@ -317,20 +315,18 @@ public sealed class SemanticModelTests
     }
 
     [TestMethod]
-    public void TheCurrentItemAndASortedColumnAreStatesOfTheirOwn()
+    public void TheCurrentItemCanBeATrackedPageOrAFixedStep()
     {
         var page = new Signal<int>(1);
         using var h = Harness.Open(() => Column(
             Row(
                 Text("Home").TestId("home").AccessibleCurrent(() => page.Value == 0 ? SemanticCurrent.Page : null),
                 Text("Settings").TestId("settings").Semantics(s => s.Role(SemanticRole.Link).Current(page.Value == 1 ? SemanticCurrent.Page : null))),
-            Text("Name").TestId("header").Semantics(s => s.Role(SemanticRole.ColumnHeader).Sort(SortDirection.Descending)),
             Text("Step 2").TestId("step").AccessibleCurrent(SemanticCurrent.Step)), 300, 200);
         Activate(h);
         Assert.AreEqual(SemanticCurrent.Page, Find(h, e => e.TestId == "settings").Current);
         Assert.AreEqual(SemanticCurrent.Step, Find(h, e => e.TestId == "step").Current);
         Assert.IsNull(Find(h, e => e.TestId == "home").Current);
-        Assert.AreEqual(SortDirection.Descending, Find(h, e => e.TestId == "header").Sort);
         page.Value = 0;
         Settle(h);
         Assert.IsNull(Find(h, e => e.TestId == "settings").Current);

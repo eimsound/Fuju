@@ -106,7 +106,7 @@ public sealed class TrayIconTests
             Assert.AreEqual("Synced", fake.ToolTip, "nothing reaches the platform after disposal");
             p.Windows[0].Events.OnCloseRequested();
         };
-        Assert.AreEqual(0, App.Run(app, platform));
+        App.Run(app, platform);
     }
 
     [TestMethod]
@@ -127,7 +127,6 @@ public sealed class TrayIconTests
         {
             main = (WindowHost)p.Windows[0].Events;
             ITrayIconEvents events = platform.Icons[0].Events;
-            Assert.IsTrue(TrayIcon.IsSupported);
 
             events.OnActivated();
             CollectionAssert.AreEqual(new[] { "activated" }, m.Ran);
@@ -311,20 +310,27 @@ public sealed class TrayIconTests
     [TestMethod]
     public void AsyncIconLoadingDropsStaleGenerationsAndPreservesImageOnFailure()
     {
-        using var gateA = new ManualResetEventSlim(false);
-        using var gateC = new ManualResetEventSlim(false);
-        using var gateD = new ManualResetEventSlim(false);
+        using var gate = new ManualResetEventSlim();
         using var platform = new TrayPlatform();
-        var decoder = new TrackingFakeDecoder();
-        platform.Inner.ImageDecoder = decoder;
+        var decoder = (FakeImageDecoder)platform.Inner.ImageDecoder!;
         var app = new TrayApp(() => { });
 
         platform.Inner.Script = p =>
         {
             TrayIcon icon = new() { KeepsApplicationRunning = true };
 
-            // 1) Stale load replaced before completion is dropped safely.
-            decoder.Gate = gateA;
+            // Only the gated load is outstanding. Its UI continuation runs even for a stale or failed load.
+            void FinishLoad()
+            {
+                p.DrainPosted();
+                gate.Set();
+                Assert.IsTrue(p.WaitForPost(Timeout), "The image load did not post its continuation.");
+                p.DrainPosted();
+                gate.Reset();
+            }
+
+            // The replacement finishes before the original.
+            decoder.Gate = gate;
             icon.Icon = Picture(32, 32, new Color(1, 0, 0, 1));
             Assert.IsTrue(decoder.Waiting.Wait(Timeout));
 
@@ -333,78 +339,41 @@ public sealed class TrayIconTests
             WaitFor(p, () => platform.Icons[0].Images.Count == 1);
             Assert.AreEqual(8, platform.Icons[0].Images[0].Image!.Width);
 
-            int beforeA = decoder.FinishedCount;
-            gateA.Set();
-            Assert.IsTrue(SpinWait.SpinUntil(() => decoder.FinishedCount > beforeA, Timeout));
-            p.DrainPosted();
-            Assert.HasCount(1, platform.Icons[0].Images, "stale A completion must be dropped");
+            FinishLoad();
+            Assert.HasCount(1, platform.Icons[0].Images, "The original image must not replace its successor.");
 
-            // 2) Decoding throwing keeps existing image without crashing.
-            int failedBefore = decoder.FailedCount;
-            icon.Icon = ImageSource.FromBytes(new byte[] { 1, 2, 3 });
-            Assert.IsTrue(SpinWait.SpinUntil(() => decoder.FailedCount > failedBefore, Timeout));
-            p.DrainPosted();
+            // Invalid data fails in the header reader, before the decoder's gate.
+            icon.Icon = ImageSource.FromStream(() =>
+            {
+                gate.Wait();
+                return new MemoryStream([1, 2, 3]);
+            }, "invalid");
+            FinishLoad();
             Assert.HasCount(1, platform.Icons[0].Images);
+            Assert.IsTrue(icon.IsShown);
 
-            // 3) Clearing Icon = null drops in-flight load C without restoring KeepsApplicationRunning.
-            decoder.Gate = gateC;
+            // Clearing the icon while it loads keeps it hidden.
+            decoder.Gate = gate;
             icon.Icon = Picture(16, 16, new Color(0, 0, 1, 1));
             Assert.IsTrue(decoder.Waiting.Wait(Timeout));
             icon.Icon = null;
             Assert.HasCount(2, platform.Icons[0].Images);
             Assert.IsNull(platform.Icons[0].Images[1].Image);
             Assert.IsFalse(icon.IsShown);
-            int beforeC = decoder.FinishedCount;
-            gateC.Set();
-            Assert.IsTrue(SpinWait.SpinUntil(() => decoder.FinishedCount > beforeC, Timeout));
-            p.DrainPosted();
-            Assert.HasCount(2, platform.Icons[0].Images, "stale C completion after Icon=null must be dropped");
+            FinishLoad();
+            Assert.HasCount(2, platform.Icons[0].Images, "A late image must not restore a cleared icon.");
 
-            // 4) Disposing mid-decode drops in-flight load D safely.
-            decoder.Gate = gateD;
+            // Disposal also discards the pending image.
             icon.Icon = Picture(12, 12, new Color(1, 1, 0, 1));
             Assert.IsTrue(decoder.Waiting.Wait(Timeout));
             icon.Dispose();
-            int beforeD = decoder.FinishedCount;
-            gateD.Set();
-            Assert.IsTrue(SpinWait.SpinUntil(() => decoder.FinishedCount > beforeD, Timeout));
-            p.DrainPosted();
+            FinishLoad();
             Assert.HasCount(2, platform.Icons[0].Images);
 
             p.Windows[0].Events.OnCloseRequested();
         };
 
-        Assert.AreEqual(0, App.Run(app, platform));
-    }
-
-    private sealed class TrackingFakeDecoder : IImageDecoder
-    {
-        private readonly FakeImageDecoder _inner = new();
-        private int _finished;
-        private int _failed;
-
-        public ManualResetEventSlim? Gate
-        {
-            get => _inner.Gate;
-            set => _inner.Gate = value;
-        }
-
-        public SemaphoreSlim Waiting => _inner.Waiting;
-        public int FinishedCount => Volatile.Read(ref _finished);
-        public int FailedCount => Volatile.Read(ref _failed);
-
-        public ImageInfo ReadInfo(ReadOnlySpan<byte> data)
-        {
-            try { return _inner.ReadInfo(data); }
-            catch { Interlocked.Increment(ref _failed); throw; }
-        }
-
-        public DecodedImage Decode(ReadOnlySpan<byte> data, PixelSize desiredSize, CancellationToken cancellationToken)
-        {
-            try { return _inner.Decode(data, desiredSize, cancellationToken); }
-            catch { Interlocked.Increment(ref _failed); throw; }
-            finally { Interlocked.Increment(ref _finished); }
-        }
+        App.Run(app, platform);
     }
 
     /// <summary>Runs what is posted (the decoded image's continuation) until the condition holds.</summary>

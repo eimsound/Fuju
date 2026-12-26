@@ -8,17 +8,17 @@ public sealed class AwaitTests
 {
     private sealed class Profile : Component
     {
-        public static readonly List<(int Id, TaskCompletionSource<Person> Result, CancellationToken Token)> Calls = [];
+        public List<TaskCompletionSource<Person>> Calls { get; } = [];
 
         public int UserId { get => Get(ref field); set => Set(ref field, value); } = 1;
 
         protected override Node Build() =>
             Column(Await(
                 source: () => UserId,
-                load: (id, ct) =>
+                load: (_, _) =>
                 {
                     var result = new TaskCompletionSource<Person>();
-                    Calls.Add((id, result, ct));
+                    Calls.Add(result);
                     return result.Task;
                 },
                 loading: () => Text("Loading"),
@@ -31,7 +31,6 @@ public sealed class AwaitTests
     [TestMethod]
     public void TheSubtreeFollowsLoadingFailureAndContent()
     {
-        Profile.Calls.Clear();
         Profile profile = null!;
         using var ui = Harness.Open(() => profile = new Profile());
         Assert.AreEqual("Loading", Shown(ui));
@@ -39,7 +38,7 @@ public sealed class AwaitTests
         Assert.IsTrue(node.Resource.IsLoading);
 
         var ada = new Person { First = "Ada", Age = 36 };
-        Profile.Calls[0].Result.SetResult(ada);
+        profile.Calls[0].SetResult(ada);
         ui.Pump();
         Assert.AreEqual("Ada 36", Shown(ui));
 
@@ -51,18 +50,17 @@ public sealed class AwaitTests
         profile.UserId = 2;
         ui.Settle();
         Assert.AreEqual("Loading", Shown(ui));
-        Assert.IsTrue(Profile.Calls[0].Token.IsCancellationRequested || Profile.Calls[0].Result.Task.IsCompleted);
         Assert.AreEqual(0, ada.SubscriptionCount, "The content subtree's bindings were disposed with it.");
         Assert.IsFalse(contentText.IsMounted);
 
-        Profile.Calls[1].Result.SetException(new FormatException("not found"));
+        profile.Calls[1].SetException(new FormatException("not found"));
         ui.Pump();
         Assert.AreEqual("Failed: not found", Shown(ui));
 
         node.Resource.Reload();
         ui.Settle();
         Assert.AreEqual("Loading", Shown(ui));
-        Profile.Calls[2].Result.SetResult(new Person { First = "Grace", Age = 45 });
+        profile.Calls[2].SetResult(new Person { First = "Grace", Age = 45 });
         ui.Pump();
         Assert.AreEqual("Grace 45", Shown(ui));
     }

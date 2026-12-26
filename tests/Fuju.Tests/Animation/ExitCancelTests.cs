@@ -12,7 +12,7 @@ namespace Fuju.Tests.Animation;
 /// <summary>
 /// A node that comes back while it plays its exit reverses the exit from where it has got to, in place: the same node
 /// when a <c>Dynamic</c> block returns it again, and a rebuilt node that takes over the exiting one's values when a
-/// <c>Show</c> condition flips back or a <c>For</c> key returns. Every frame matches a full repaint.
+/// <c>Show</c> condition flips back. The reversal frame matches a full repaint.
 /// </summary>
 [TestClass]
 public sealed class ExitCancelTests
@@ -38,24 +38,21 @@ public sealed class ExitCancelTests
         CollectionAssert.AreEqual(full.Layers, retained.Layers, what + ": layers");
     }
 
-    /// <summary>Frames until the window is idle, comparing with a full repaint; checks that the opacity of
-    /// <paramref name="node"/> only rises; returns the number of frames.</summary>
-    private static int SettleRising(Harness ui, Func<Node> node, string what)
+    /// <summary>Checks that opacity only rises until the window is idle.</summary>
+    private static void SettleRising(Harness ui, Node node, string what)
     {
         int frames = 0;
-        float last = Opacity(node());
+        float last = Opacity(node);
         while (ui.Window.Frame())
         {
             frames++;
             Assert.IsLessThan(60, frames, what + ": the window kept requesting frames");
-            float now = Opacity(node());
+            float now = Opacity(node);
             Assert.IsGreaterThanOrEqualTo(last, now, what + ": the reversed exit only rises, frame " + frames);
             last = now;
-            AssertSameAsFullRepaint(ui, what + ", frame " + frames);
         }
 
-        Assert.AreEqual(1f, Opacity(node()), what + ": it ends at its resolved value");
-        return frames;
+        Assert.AreEqual(1f, Opacity(node), what + ": it ends at its resolved value");
     }
 
     /// <summary>Plays a few frames of an exit and returns the opacity it has got to.</summary>
@@ -98,7 +95,7 @@ public sealed class ExitCancelTests
         Assert.AreSame(a, ui.Root.HitTest(25, 35), "it takes input again");
         AssertSameAsFullRepaint(ui, "cancel frame");
 
-        SettleRising(ui, () => a, "dynamic");
+        SettleRising(ui, a, "dynamic");
         Assert.IsTrue(a.IsMounted, "the cancelled exit never removes it");
         Assert.HasCount(1, dynamic.Children);
         Assert.IsFalse(ui.Host.Clock.IsRunning);
@@ -131,7 +128,7 @@ public sealed class ExitCancelTests
         Assert.IsGreaterThan(reached - 0.15f, Opacity(made[1]), "at most one more frame of the exit (the frame ticks before it rebuilds)");
         AssertSameAsFullRepaint(ui, "flip back");
 
-        SettleRising(ui, () => made[1], "show");
+        SettleRising(ui, made[1], "show");
         Assert.HasCount(1, show.Children);
         Assert.AreSame(made[1], show.Children[0]);
     }

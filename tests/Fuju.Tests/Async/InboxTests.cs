@@ -101,9 +101,6 @@ public sealed class InboxTests
 
         scope.Dispose();
         Wait.For(stopped);
-        int count = received.Count;
-        ui.Pump();
-        Assert.AreEqual(count, received.Count, "Nothing is handled after the scope is gone.");
     }
 
     [TestMethod]

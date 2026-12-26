@@ -41,10 +41,10 @@ public sealed class SystemNotificationTests
     {
         using var platform = new NotifyingPlatform();
         var m = new Model();
-        SystemNotification? shown = null, withdrawn = null;
+        SystemNotification? withdrawn = null;
         var app = new NotifyingApp(() =>
         {
-            shown = SystemNotification.Show("Title", activated: () => m.Record("activated"));
+            _ = SystemNotification.Show("Title", activated: () => m.Record("activated"));
             withdrawn = SystemNotification.Show("Other", activated: () => m.Record("withdrawn"));
             _ = SystemNotification.Show("None");
         });
@@ -76,7 +76,7 @@ public sealed class SystemNotificationTests
             Scope.Activation activation = scope.Enter();
             try
             {
-                shown = SystemNotification.Show("Title", activated: () => m.Record("later"));
+                _ = SystemNotification.Show("Title", activated: () => m.Record("later"));
             }
             finally
             {

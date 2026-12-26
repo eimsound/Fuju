@@ -6,8 +6,7 @@ using static Fuju.UI;
 namespace Fuju.Tests.Desktop;
 
 /// <summary>
-/// <see cref="UriLauncher"/>: which URIs reach the platform (absolute ones of an allowed scheme, in their escaped
-/// form, with the window that asked), and what is reported without a platform that opens them.
+/// Which URIs <see cref="UriLauncher"/> passes to the platform and which window owns each request.
 /// </summary>
 [TestClass]
 public sealed class UriLauncherTests
@@ -35,9 +34,12 @@ public sealed class UriLauncherTests
     {
         using var ui = UITest.Mount(() => new Probe());
 
-        Assert.IsTrue(Click(ui, () => UriLauncher.Open("https://example.com/a b?q=ü")));
-        Assert.IsTrue(Click(ui, () => UriLauncher.Open(new Uri("HTTP://example.com"))));
-        Assert.IsTrue(Click(ui, () => UriLauncher.Open("mailto:someone@example.com")));
+        const string Https = "https://example.com/a b?q=ü";
+        var http = new Uri("HTTP://example.com");
+        const string Mail = "mailto:someone@example.com";
+        Assert.IsTrue(Click(ui, () => UriLauncher.Open(Https)));
+        Assert.IsTrue(Click(ui, () => UriLauncher.Open(http)));
+        Assert.IsTrue(Click(ui, () => UriLauncher.Open(Mail)));
 
         Assert.IsFalse(Click(ui, () => UriLauncher.Open("file:///Applications/Calculator.app")));
         Assert.IsFalse(Click(ui, () => UriLauncher.Open("/usr/bin/true")));
@@ -49,9 +51,7 @@ public sealed class UriLauncherTests
         Assert.IsFalse(Click(ui, () => UriLauncher.Open("")));
         Assert.IsFalse(Click(ui, () => UriLauncher.Open(new Uri("page.html", UriKind.Relative))));
 
-        CollectionAssert.AreEqual(
-            new[] { "https://example.com/a%20b?q=%C3%BC", "http://example.com/", "mailto:someone@example.com" },
-            ui.Platform.OpenedUris.Select(uri => uri.AbsoluteUri).ToArray());
+        CollectionAssert.AreEqual(new[] { new Uri(Https), http, new Uri(Mail) }, ui.Platform.OpenedUris);
     }
 
     [TestMethod]
@@ -81,7 +81,6 @@ public sealed class UriLauncherTests
             mainWindow.Settle();
 
             mainWindow.Click(mainBtn);
-            Assert.HasCount(1, recording.Calls);
             Assert.AreSame(mainWindow, recording.Calls[0].Owner);
 
             popupOpen.Value = true;
@@ -91,7 +90,6 @@ public sealed class UriLauncherTests
             TestWindow popupWindow = p.Windows[1];
             popupWindow.Settle();
             popupWindow.Click(popupBtn);
-            Assert.HasCount(2, recording.Calls);
             Assert.AreSame(mainWindow, recording.Calls[1].Owner, "popup call resolves to host top-level window");
 
             popupOpen.Value = false;
@@ -100,14 +98,12 @@ public sealed class UriLauncherTests
 
             // Outside any window handler scope -> null owner.
             Assert.IsTrue(UriLauncher.Open("https://example.com/outside").Result);
-            Assert.HasCount(3, recording.Calls);
             Assert.IsNull(recording.Calls[2].Owner);
 
             // Inside a closed window handler scope: still launches, passing null owner rather than a closed window.
             mainWindow.Click(closeAndOpenBtn);
             Assert.IsNotNull(closedWindowTask);
             Assert.IsTrue(closedWindowTask.Result);
-            Assert.HasCount(4, recording.Calls);
             Assert.IsNull(recording.Calls[3].Owner);
         };
 

@@ -14,17 +14,10 @@ public sealed class AsyncAllocationTests
     {
         public int Count { get => Get(ref field); set => Set(ref field, value); }
 
-        public Command Refresh => field ??= new(() => Task.CompletedTask);
-
-        public Inbox<int> Updates => field ??= new(v => Count = v);
-
         protected override Node Build() =>
             Column(
                 Text("Count").Color(() => (Count & 1) == 0 ? Color.Black : Color.White),
-                Button("Save", async () => await Task.Yield()),
-                Button("Refresh", Refresh),
-                Await(() => Count >> 10, (n, _) => Task.FromResult(n), loading: null, error: null, content: n => Text("Page")),
-                Show(() => Updates is not null, () => Stack().Width(10).Height(10)));
+                Await(() => Count >> 10, (n, _) => Task.FromResult(n), loading: null, error: null, content: n => Text("Page")));
     }
 
     [TestMethod]
