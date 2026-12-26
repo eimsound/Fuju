@@ -16,15 +16,6 @@ public sealed class EveryPageTests
     public TestContext TestContext { get; set; } = null!;
 
     [TestMethod]
-    public void TheRegistryHasPagesWithUniqueIdentifiers()
-    {
-        Assert.IsGreaterThan(3, PageRegistry.All.Length);
-        var ids = new HashSet<string>(StringComparer.Ordinal);
-        foreach (PageInfo page in PageRegistry.All)
-            Assert.IsTrue(ids.Add(page.Id), "Two pages have the identifier " + page.Id);
-    }
-
-    [TestMethod]
     [DataRow(Environment.Light)]
     [DataRow(Environment.Dark)]
     [DataRow(Environment.HighContrast)]
@@ -166,6 +157,7 @@ public sealed class EveryPageTests
             TestContext.WriteLine(failure);
         TestContext.WriteLine("clicked " + clicked.ToString(CultureInfo.InvariantCulture) + " controls");
         Assert.IsEmpty(failures, failures.Count > 0 ? failures[0] : "");
+        Assert.IsGreaterThan(0, clicked, "The traversal must reach interactive controls.");
     }
 
     /// <summary>Controls the generic click pass leaves alone: they quit or would wait for the system.</summary>

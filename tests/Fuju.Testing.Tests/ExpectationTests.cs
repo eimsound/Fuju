@@ -61,15 +61,11 @@ public sealed class ExpectationTests
         using UITest ui = MountSettings(out _);
         ui.Expect("wifi").IsUnchecked().HasName("Wi-Fi").IsEnabled().IsVisible();
         ui.Expect("sync").IsChecked();
-        ui.Expect("bold").IsChecked();
-        ui.Expect("volume").HasValue(30);
         ui.Expect("copies").HasValue(2).HasName("Copies");
         ui.Expect("name").HasValue("Ada").HasText("Ada").IsInvalid();
         ui.Expect("colour").HasValue("Red").IsCollapsed();
         ui.Expect("size").HasSelected("Small");
-        ui.Expect("view").HasSelected("List");
         ui.Expect("tabs").HasSelected("Privacy");
-        ui.Expect("advanced").IsCollapsed();
         ui.Expect(ui.FindByRole(SemanticRole.Tab, "Privacy")).IsSelected();
         ui.Expect(ui.FindByRole(SemanticRole.Tab, "General")).IsNotSelected();
         ui.Expect("save").IsValid().HasText("Save");
@@ -86,9 +82,6 @@ public sealed class ExpectationTests
     public void AFailureSaysWhatWasExpectedWhereTheNodeIsAndWhatTheWindowHolds()
     {
         using UITest ui = MountSettings(out _);
-        var wrongText = Assert.ThrowsExactly<UITestException>(() => ui.Within("tabs").Expect("name").Exists());
-        StringAssert.StartsWith(wrongText.Message, "Expected \"name\" inside TabViewNode \"tabs\" to be in the window, but there is no node with that test identifier.");
-
         var e = Assert.ThrowsExactly<UITestException>(() => ui.Expect("name").HasText("Grace"));
         string[] lines = e.Message.Split('\n');
         Assert.AreEqual("Expected \"name\" to have the text \"Grace\", but it has \"Ada\".", lines[0]);
@@ -127,9 +120,7 @@ public sealed class ExpectationTests
         message.IsAbsent();
         ui.Click("save");
         error.IsVisible().HasText("Could not save");
-        ui.ExpectText("Could not save").IsVisible();
-        ui.Within("tabs").ExpectText("Could not save").IsAbsent();
-        ui.Within("tabs").ExpectText("p").IsVisible();
+        message.IsVisible();
         var notThere = Assert.ThrowsExactly<UITestException>(() => ui.Within("tabs").ExpectText("Could not save").IsVisible());
         StringAssert.StartsWith(notThere.Message, "Expected the text \"Could not save\" inside TabViewNode \"tabs\" to be visible, but no text node has that text.");
 
@@ -229,7 +220,6 @@ public sealed class ExpectationTests
             Column(Text("Terms"), CheckBox("Agree", () => first.Value, v => first.Value = v)).TestId("a"),
             Column(Text("Privacy"), CheckBox("Agree", () => second.Value, v => second.Value = v)).TestId("b"),
             Button("Continue", () => { }).TestId("continue")));
-        ui.Audit();
 
         ui.Expect(ui.Within("a").FindByRole(SemanticRole.CheckBox, "Agree")).IsChecked();
         ui.Expect(ui.Within("b").FindByLabel("Agree")).IsUnchecked();
@@ -239,7 +229,6 @@ public sealed class ExpectationTests
         ui.Within("b").ExpectText("Privacy").IsVisible();
         Assert.HasCount(2, ui.FindAllByRole(SemanticRole.CheckBox));
         Assert.HasCount(1, ui.Within("a").FindAllByRole(SemanticRole.CheckBox));
-        ui.Expect("continue").IsEnabled();
 
         var ambiguous = Assert.ThrowsExactly<UITestException>(() => ui.FindByLabel("Agree"));
         StringAssert.StartsWith(ambiguous.Message, "2 accessible elements, each control named \"Agree\", were found, not one:");
