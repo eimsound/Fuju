@@ -49,7 +49,6 @@ public sealed class AppSessionTests
             Assert.AreEqual(7, session.ExitCode);
 
             session.Dispose();
-            session.Dispose();
             Assert.IsTrue(window.IsClosed);
         }
 

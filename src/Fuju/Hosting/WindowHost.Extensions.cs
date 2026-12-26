@@ -125,9 +125,6 @@ public sealed partial class WindowHost
     /// <summary>Whether any optional feature extension or slot has attached to this host.</summary>
     internal bool HasExtensions => _extensions is not null;
 
-    /// <summary>The number of optional extensions currently attached to this host, for tests.</summary>
-    internal int ExtensionCount => _extensions?.ExtensionCount ?? 0;
-
     /// <summary>Returns what is kept in <paramref name="slot"/> for this window, or <see langword="null"/> if nothing is yet.</summary>
     /// <typeparam name="T">The type kept in the slot.</typeparam>
     /// <param name="slot">The slot.</param>
@@ -397,8 +394,6 @@ public sealed partial class WindowHost
         /// <summary>The window's input observers, once it has had one.</summary>
         public InputObservers? Observers { get; protected set; }
 
-        public abstract int ExtensionCount { get; }
-
         public abstract WindowDelaysHook? Delays { get; set; }
 
         public abstract WindowLayers? Layers { get; set; }
@@ -551,16 +546,6 @@ public sealed partial class WindowHost
         public override bool PointerForwarded { get; set; }
 
         public override bool SwallowingPress => _swallowingPress;
-
-        public override int ExtensionCount =>
-            _slotCount +
-            (Delays is not null ? 1 : 0) +
-            (Layers is not null ? 1 : 0) +
-            (Popups is not null ? 1 : 0) +
-            (PopupRole is not null ? 1 : 0) +
-            (Material is not null ? 1 : 0) +
-            (Backdrop is not null ? 1 : 0) +
-            (Control is not null ? 1 : 0);
 
         public override bool IsPopup => PopupRole is not null;
 

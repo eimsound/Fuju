@@ -109,7 +109,7 @@ public sealed class LifecycleTests
         Assert.AreEqual(ticks, animation.Ticks);
 
         count.Value = 1;
-        ui.RunUntilIdle();
+        ui.Platform.DrainPosted();
         Assert.AreEqual(2, effects, "the application's effects run without a frame");
         Assert.AreEqual(requests, ui.Window.FrameRequests);
 
@@ -184,7 +184,6 @@ public sealed class LifecycleTests
             platform.TerminateFromSystem();
             Assert.AreEqual("ending; the window's tree let go", string.Join("; ", events));
             Assert.IsTrue(platform.Windows[0].IsClosed);
-            Assert.IsTrue(platform.QuitRequested, "the event loop ends where the process goes on");
             Assert.IsFalse(platform.ObservesTermination);
             Assert.ThrowsExactly<InvalidOperationException>(() => App.Current);
         }

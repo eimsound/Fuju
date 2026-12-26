@@ -41,12 +41,12 @@ public sealed class WindowDelaysTests
         // Rescheduling sleeperA later (400 ms from start) and then cancelling removes it without waking.
         delays.WakeAt(sleeperA, startTicks + TimeSpan.FromMilliseconds(400).Ticks);
         Assert.AreEqual(1, delays.SleeperCount);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(200));
+        Assert.AreEqual(0, sleeperA.Ticks, "the original deadline passed without waking");
         delays.Cancel(sleeperA);
         Assert.AreEqual(0, delays.SleeperCount);
         ui.Window.Wait(TimeSpan.FromMilliseconds(400));
         Assert.AreEqual(0, sleeperA.Ticks);
-        ui.Window.RequestFrame();
-        ui.Window.Frame();
 
         // Rescheduling earlier preempts again; closing the window clears all waiting sleepers.
         delays.WakeAt(sleeperA, delays.After(TimeSpan.FromMilliseconds(300)));

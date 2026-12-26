@@ -32,8 +32,6 @@ internal sealed class NamedCounter(string name) : Component
 {
     public int Count { get => Get(ref field); set => Set(ref field, value); }
 
-    public string Name => name;
-
     protected override Node Build() =>
         Row(
             Text(() => name + ": " + Count.ToString(System.Globalization.CultureInfo.InvariantCulture)),

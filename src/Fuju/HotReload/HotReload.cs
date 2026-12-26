@@ -54,9 +54,6 @@ internal static class HotReload
     /// <summary>Whether an update is waiting to be applied.</summary>
     internal static bool Pending => s_pending;
 
-    /// <summary>The number of child components whose state the last update migrated.</summary>
-    internal static int MigratedCount { get; private set; }
-
     /// <summary>For tests: tracks components without a debugger or <c>dotnet watch</c>.</summary>
     internal static void ForceEnable() => s_forced = true;
 
@@ -162,7 +159,6 @@ internal static class HotReload
         var set = new HashSet<Component>(targets);
         targets.RemoveAll(c => HasAncestorIn(c, set));
 
-        MigratedCount = 0;
         foreach (Component target in targets)
         {
             if (!target.IsMounted)
@@ -184,10 +180,7 @@ internal static class HotReload
     private static void Migrate(Component fresh)
     {
         if (s_migration!.TryGetValue(fresh.GetType(), out Queue<Component>? queue) && queue.TryDequeue(out Component? old))
-        {
             CopyState(old, fresh);
-            MigratedCount++;
-        }
     }
 
     private static bool IsAffected(Component component, Type[]? updatedTypes)

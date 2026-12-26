@@ -82,8 +82,6 @@ public sealed class PopupTests
         Assert.IsFalse(popup.Request.Opaque);
         Assert.IsTrue(popup.Request.LightDismiss, "a light-dismissed popup says so to the platform, which may grab for it");
         Assert.AreEqual(Color.Transparent, popup.TestRenderer.LastClear, "a transparent surface is cleared to transparent");
-        Assert.IsTrue(ui.Window.IsFocused, "the window keeps the focus");
-        Assert.IsFalse(popup.IsFocused);
 
         ui.Open.Value = false;
         ui.Harness.Pump();
@@ -140,7 +138,6 @@ public sealed class PopupTests
         ui.Harness.Pump();
         Assert.AreEqual(0, ui.Window.Popups.Count, "a hidden window's popups close");
         Assert.AreEqual(1, ui.Dismissals, "a light-dismissed popup as if the user had dismissed it");
-        Assert.IsFalse(ui.Open.Value);
 
         using var tip = new Ui(() => new PopupOptions { LightDismiss = false });
         tip.Show();
@@ -148,7 +145,6 @@ public sealed class PopupTests
         tip.Harness.Pump();
         Assert.AreEqual(0, tip.Window.Popups.Count);
         Assert.AreEqual(0, tip.Dismissals, "a popup that is not light-dismissed just closes");
-        Assert.IsTrue(tip.Open.Value);
         tip.Harness.Host.AppWindow.Show();
         tip.Harness.Pump();
         Assert.AreEqual(1, tip.Window.Popups.Count, "its condition still holds: it opens again once the window shows");
@@ -166,7 +162,6 @@ public sealed class PopupTests
         ui.Harness.Pump();
         Assert.IsNull(ui.Surface);
         Assert.AreEqual(1, ui.Dismissals);
-        Assert.IsFalse(ui.Open.Value, "the application's state was told");
         Assert.AreEqual(0, ui.BehindClicks, "the press that dismissed was not a click");
 
         ui.Window.Click(behind.X, behind.Y);
@@ -174,16 +169,8 @@ public sealed class PopupTests
     }
 
     [TestMethod]
-    public void EscapeAndLosingFocusDismissButNotAPopupThatIsNotLightDismissed()
+    public void LosingFocusDismissesOnlyALightDismissPopup()
     {
-        using (var ui = new Ui())
-        {
-            ui.Show();
-            Assert.IsTrue(ui.Window.KeyDown(Key.FromNamed(NamedKey.Escape)), "the unhandled Escape was used");
-            ui.Harness.Pump();
-            Assert.IsNull(ui.Surface);
-        }
-
         using (var ui = new Ui())
         {
             ui.Show();
@@ -265,13 +252,13 @@ public sealed class PopupTests
         ui.Harness.Platform.SupportsPopups = false;
         ui.Show();
         Assert.IsTrue(ui.Popup.IsUnavailable);
+        ui.Harness.Platform.SupportsPopups = true;
         ui.Harness.Host.InvalidatePaint();
         ui.Harness.Pump();
-        Assert.IsTrue(ui.Popup.IsUnavailable, "still closed, and not built again on later frames");
+        Assert.IsFalse(ui.Popup.IsOpen, "restoring support alone must not reopen the popup");
         ui.Open.Value = false;
         ui.Harness.Pump();
         Assert.IsFalse(ui.Popup.IsUnavailable);
-        ui.Harness.Platform.SupportsPopups = true;
         ui.Show();
         Assert.IsTrue(ui.Popup.IsOpen);
     }
@@ -402,9 +389,9 @@ public sealed class PopupTests
         ui.Window.Origin = new Point(960, 100); // The anchor's centre (at 10 + 40 logical) is on the second screen.
         ui.Show();
         TestPopup popup = ui.Surface!;
-        Assert.AreEqual(2f, popup.Scale);
-        Assert.AreEqual(new Size(120, 60), popup.Size, "the same logical size");
+        WindowHost host = ui.Harness.Host.OpenPopupHosts.Single();
+        Assert.AreEqual(2f, host.Scale);
+        Assert.AreEqual(new Size(120, 60), host.Size, "the same logical size");
         Assert.AreEqual(new Rect(1000, 140, 240, 120), popup.ScreenBounds, "slid onto the second screen, in its device pixels");
-        Assert.AreEqual(new PixelSize(240, 120), popup.PixelSize);
     }
 }

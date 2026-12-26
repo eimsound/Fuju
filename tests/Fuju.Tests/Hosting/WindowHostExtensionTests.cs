@@ -130,7 +130,6 @@ public sealed class WindowHostExtensionTests
     {
         using var ui = Harness.Open(() => new Counter());
         Assert.IsFalse(ui.Host.HasExtensions, "Opening a plain window must not allocate the extension container.");
-        Assert.AreEqual(0, ui.Host.ExtensionCount);
 
         StackLayout plus = ui.All<StackLayout>()[1];
         for (int i = 0; i < 10; i++)
@@ -144,7 +143,6 @@ public sealed class WindowHostExtensionTests
         ui.Window.Events.OnFrame(ui.Window.Now + TimeSpan.FromMilliseconds(16));
 
         Assert.IsFalse(ui.Host.HasExtensions, "Idle, hover, click and conditional Show frames must not allocate extensions.");
-        Assert.AreEqual(0, ui.Host.ExtensionCount);
     }
 
     [TestMethod]
@@ -256,7 +254,7 @@ public sealed class WindowHostExtensionTests
         ui.Host.SetExtension(slotState, new StateOnlyExtension { Counter = 11 });
 
         bool closedEventSawNoExtensions = false;
-        ui.Host.Closed += h => closedEventSawNoExtensions = !h.HasExtensions && h.ExtensionCount == 0 && DropRouter.Find(h) is null;
+        ui.Host.Closed += h => closedEventSawNoExtensions = !h.HasExtensions && DropRouter.Find(h) is null;
 
         ui.Host.Close();
 
@@ -268,7 +266,6 @@ public sealed class WindowHostExtensionTests
         Assert.AreEqual(1, extB.Closeds, "Sibling extension still receives OnClosed once.");
         Assert.IsTrue(closedEventSawNoExtensions, "Extensions and slots are cleared before Closed fires.");
         Assert.IsFalse(ui.Host.HasExtensions);
-        Assert.AreEqual(0, ui.Host.ExtensionCount);
         Assert.IsNull(ui.Host.GetExtension(slotA));
         Assert.IsNull(ui.Host.GetExtension(slotB));
         Assert.IsNull(ui.Host.GetExtension(slotState));

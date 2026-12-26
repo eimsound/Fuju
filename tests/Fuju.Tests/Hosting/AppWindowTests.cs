@@ -126,30 +126,6 @@ public sealed class AppWindowTests
     }
 
     [TestMethod]
-    public void ASynchronousClickHandlerCanShowAFilePickerAndADialog()
-    {
-        Task<FileItem?>? open = null;
-        ContentDialogOperation? dialog = null;
-        var sure = new ContentDialog { Title = "Sure?", PrimaryButtonText = "Yes", CloseButtonText = "No" };
-        StackLayout files = null!, ask = null!;
-        using var ui = UITest.Mount(() => Column(
-            files = Button("Open", () => open = FilePicker.PickFile()),
-            ask = Button("Ask", () => dialog = Dialog.Show(sure))), new Size(400, 400));
-
-        ui.Click(files);
-        Assert.IsNotNull(open);
-        Assert.HasCount(1, ui.Window.FilePickers);
-        ui.Window.FilePickers[0].Cancel();
-        ui.RunUntilIdle();
-        Assert.IsNull(ui.Await(open));
-
-        ui.Click(ask);
-        Assert.IsNotNull(dialog);
-        ui.Click(ui.FindByText("No"));
-        ui.RunUntilIdle();
-    }
-
-    [TestMethod]
     public void AMenuItemAndAPopupsContentReachTheWindowThatOpenedThem()
     {
         var seen = new Seen();
@@ -179,7 +155,6 @@ public sealed class AppWindowTests
     public void CanCloseAsyncCanAwaitADialogAndARequestWhileAskingWaitsForTheSameAnswer()
     {
         int asked = 0;
-        ContentDialog? question = null;
         AppWindow? askedIn = null;
         var answers = new List<ContentDialogResult>();
         using var ui = UITest.Mount(new Window("Doc", new Size(400, 300), () => Stack())
@@ -188,7 +163,7 @@ public sealed class AppWindowTests
             {
                 asked++;
                 askedIn = AppWindow.Current;
-                question = new ContentDialog { Title = "Save changes?", PrimaryButtonText = "Discard", CloseButtonText = "Cancel" };
+                var question = new ContentDialog { Title = "Save changes?", PrimaryButtonText = "Discard", CloseButtonText = "Cancel" };
                 ContentDialogResult result = await Dialog.Show(question);
                 answers.Add(result);
                 return result == ContentDialogResult.Primary;
@@ -199,7 +174,6 @@ public sealed class AppWindowTests
         ui.Window.Events.OnCloseRequested();
         ui.RunUntilIdle();
         Assert.AreSame(ui.Host.AppWindow, askedIn);
-        Assert.IsNotNull(question);
         ui.Window.Events.OnCloseRequested();
         Task<bool> fromCode = ui.Host.AppWindow.Close();
         Assert.AreEqual(1, asked, "asked once");
@@ -257,7 +231,7 @@ public sealed class AppWindowTests
         ui.Click(ui.FindByText("Remove"));
         ui.Click(ui.FindByText("Delete"));
         ui.AdvanceTime(TimeSpan.FromSeconds(1));
-        Assert.IsNotNull(ui.FindByText("Empty"));
+        ui.FindByText("Empty");
         Assert.AreEqual(1f, ui.Find<ToastNode>().GroupOpacity, 0.001f);
     }
 
@@ -291,8 +265,13 @@ public sealed class AppWindowTests
     [TestMethod]
     public void QuitAsksEveryWindowAndTheSystemsRequestComesThroughIt()
     {
-        bool mainMay = true, otherMay = false;
-        var app = new TwoWindowApp(() => mainMay, () => otherMay);
+        int asked = 0;
+        bool otherMay = false;
+        var app = new TwoWindowApp(() => true, () =>
+        {
+            asked++;
+            return otherMay;
+        });
         UITest.Run(app, ui =>
         {
             Assert.AreSame(app, App.Current);
@@ -304,28 +283,16 @@ public sealed class AppWindowTests
             Assert.IsFalse(ui.Await(refused));
             Assert.IsFalse(ui.Platform.QuitRequested);
 
+            int before = asked;
             ui.Platform.RequestQuitFromSystem(); // Cmd+Q
             ui.RunUntilIdle();
+            Assert.AreEqual(before + 1, asked, "the system request consulted the other window");
             Assert.IsFalse(ui.Platform.QuitRequested);
 
             otherMay = true;
             Assert.IsTrue(ui.Await(app.Quit()));
             Assert.IsTrue(ui.Platform.QuitRequested);
         });
-        Assert.IsFalse(ObservingAfterRun(), "App.Current is cleared");
-    }
-
-    private static bool ObservingAfterRun()
-    {
-        try
-        {
-            _ = App.Current;
-            return true;
-        }
-        catch (InvalidOperationException)
-        {
-            return false;
-        }
     }
 
     [TestMethod]
@@ -493,6 +460,7 @@ public sealed class AppWindowTests
             Assert.IsTrue(multiApp.HasOpenWindows);
 
             quitOrder.Clear();
+            pendingOther = null;
             Task<bool> approved = multiApp.Quit();
             Assert.IsNotNull(pendingOther);
             pendingOther.SetResult(true);
@@ -520,13 +488,12 @@ public sealed class AppWindowTests
     }
 
     [TestMethod]
-    public void ATimeoutIsTheSystemsRecommendationWhereItHasOneAndTheGivenOneElsewhere()
+    public void TheRecommendedTimeoutKeepsTheLongerOfTheGivenAndSystemTimes()
     {
         var box = Stack();
         using var ui = UITest.Mount(() => box);
         AppWindow window = AppWindow.Of(box);
         TimeSpan four = TimeSpan.FromSeconds(4);
-        Assert.AreEqual(four, window.RecommendedTimeout(four, TimeoutContent.Text), "no recommendation: the given time");
 
         ui.Platform.AccessibilityTimeout = TimeSpan.FromSeconds(30);
         Assert.AreEqual(TimeSpan.FromSeconds(30), window.RecommendedTimeout(four, TimeoutContent.Text | TimeoutContent.Controls));

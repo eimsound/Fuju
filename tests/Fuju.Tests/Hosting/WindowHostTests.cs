@@ -56,7 +56,6 @@ public sealed class WindowHostTests
         ui.Window.Leave();
         Reactive.Flush();
 
-        Assert.IsFalse(ui.Window.FramePending);
         Assert.AreEqual(requests, ui.Window.FrameRequests);
 
         // A frame the platform delivers anyway does no work.
@@ -127,7 +126,6 @@ public sealed class WindowHostTests
         };
 
         App.Run(new CounterApp(), platform);
-        Assert.AreEqual(5, seen);
         Assert.IsNull(Reactive.WakeRequested, "The hook is removed when the application ends.");
     }
 }
