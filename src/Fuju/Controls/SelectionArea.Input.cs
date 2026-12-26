@@ -102,6 +102,7 @@ public sealed partial class SelectionArea : IPointerTracker
         // Text made selectable inside an area is part of that area, which takes the press.
         SelectionArea area = Effective;
         _pressedFor = area;
+        area._dragMoved = false;
         area.Press(pointerEvent);
     }
 
@@ -167,7 +168,6 @@ public sealed partial class SelectionArea : IPointerTracker
         _node.Focus(FocusOrigin.Pointer);
         _granularity = Math.Clamp(pointerEvent.ClickCount, 1, 3);
         _dragging = true;
-        _dragMoved = false;
         if (_granularity == 1)
         {
             // Shift extends from the anchor, which holds its place in a list's item however far the list has scrolled.
@@ -193,11 +193,9 @@ public sealed partial class SelectionArea : IPointerTracker
 
     private bool Release()
     {
-        bool moved = _dragging && _dragMoved;
-        _dragging = false;
-        _dragStart = _dragEnd = default;
-        StopEdgeScrolling();
-        return moved; // A drag that selected clicks nothing around the area.
+        // Clearing or evicting the selection stops tracking, but the press still became a drag.
+        CancelDrag();
+        return _dragMoved;
     }
 
     /// <summary>Extends the selection to the position under a point, by the unit the press chose.</summary>

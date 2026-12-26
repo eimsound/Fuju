@@ -29,7 +29,7 @@ public sealed class SelectionListTests
         public int Built;
         public int Ended;
 
-        public Fixture(int count = 200, Func<int, Node>? template = null)
+        public Fixture(int count = 200, Func<int, Node>? template = null, Action? click = null)
         {
             for (int i = 0; i < count; i++)
                 Items.Add(i);
@@ -41,7 +41,8 @@ public sealed class SelectionListTests
                     Scope.CurrentScope!.CancellationToken.Register(() => Ended++);
                     return template?.Invoke(i) ?? Column(Text(Title(i)), Text(Body(i)));
                 });
-                return Column(List.Grow()).AlignItems(Align.Stretch).SelectionArea();
+                Node area = Column(List.Grow()).AlignItems(Align.Stretch).SelectionArea();
+                return click is null ? area : Column(area.Grow()).AlignItems(Align.Stretch).Clickable(click);
             }, 200, 200);
         }
 
@@ -313,19 +314,28 @@ public sealed class SelectionListTests
     }
 
     [TestMethod]
-    public void EvictingThePressedRowStopsTheDragBeforeItCanSelectAnotherRow()
+    [DataRow(true)]
+    [DataRow(false)]
+    public void CancellingASelectionDragStopsItWithoutClickingTheAncestor(bool evict)
     {
-        using var f = new Fixture();
+        int clicks = 0;
+        using var f = new Fixture(click: () => clicks++);
         f.Ui.Window.Down(At(f.TextOf(1, 0), 2));
         f.Ui.Window.Move(At(f.TextOf(4, 1), 4));
-        f.Items.RemoveRange(0, 3);
+        Assert.IsTrue(f.Area.HasSelection);
+        if (evict)
+            f.Items.RemoveRange(0, 3);
+        else
+            f.Area.Clear();
         f.Ui.Settle();
-        Assert.IsTrue(f.Area.Selection is { IsIncomplete: true, Anchor.ItemKey: 3, Focus.ItemKey: 4 });
         Point next = At(f.TextOf(5, 1), 2);
         f.Ui.Window.Move(next);
         f.Ui.Window.Up(next);
         f.Ui.Settle();
-        Assert.AreEqual(Expected(f.Items, (0, 0, 0), (1, 1, 4)), f.Area.GetText());
+        Assert.AreEqual(evict ? Expected(f.Items, (0, 0, 0), (1, 1, 4)) : "", f.Area.GetText());
+        Assert.AreEqual(0, clicks);
+        Drag(f.Ui, next, next);
+        Assert.AreEqual(1, clicks, "a subsequent click still reaches the ancestor");
     }
 
     [TestMethod]
