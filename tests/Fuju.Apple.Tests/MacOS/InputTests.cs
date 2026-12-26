@@ -449,6 +449,7 @@ public sealed unsafe partial class InputTests
     public void EachCursorShapeHasASystemCursorAndCursorUpdatesApplyTheRequestedOne()
     {
         nint current = 0, pointing = 0, arrowAfter = 0, arrow = 0;
+        HashSet<nint> distinct = [];
         CursorShape stored = default;
         WithWindow((window, _) =>
         {
@@ -463,6 +464,8 @@ public sealed unsafe partial class InputTests
                 Assert.AreNotEqual(0, cursor, shape.ToString());
                 if (shape is CursorShape.Help or CursorShape.Wait or CursorShape.Progress or CursorShape.Move)
                     Assert.AreEqual(arrow, cursor, shape.ToString());
+                else
+                    Assert.IsTrue(distinct.Add(cursor), shape + " shares another shape's cursor");
             }
 
             window.SetCursor(CursorShape.PointingHand);
