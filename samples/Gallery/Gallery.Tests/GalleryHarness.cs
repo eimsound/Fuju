@@ -19,6 +19,8 @@ public enum Environment
 /// <summary>Mounting the gallery's shell on Fuju.Testing's platform, and the checks every page gets.</summary>
 internal static class GalleryHarness
 {
+    private static readonly TimeSpan DefaultFrameInterval = new TestOptions().FrameInterval;
+
     [ModuleInitializer]
     internal static void Initialize() => Examples.InstantDelays = true;
 
@@ -42,7 +44,9 @@ internal static class GalleryHarness
     /// Mounts the shell in an environment, with the settings of the test platform (in memory, empty unless
     /// <paramref name="settings"/> gives some).
     /// </summary>
-    public static (UITest Ui, AppState State) Mount(Environment environment = Environment.Light, Size? size = null, Dictionary<string, string>? settings = null)
+    public static (UITest Ui, AppState State) Mount(
+        Environment environment = Environment.Light, Size? size = null,
+        Dictionary<string, string>? settings = null, TimeSpan? frameInterval = null)
     {
         AppState state = null!;
         var options = new TestOptions
@@ -56,6 +60,7 @@ internal static class GalleryHarness
                 _ => new SystemAppearance(IsDark: false),
             },
             Settings = settings,
+            FrameInterval = frameInterval ?? DefaultFrameInterval,
         };
 
         // The state is created in the window's code, where the settings are those of this test's platform.
