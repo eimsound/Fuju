@@ -2308,6 +2308,7 @@ None that is public or protected.
 - `protected override Node? HitTestChildren(float lx, float ly)`: (Inherited documentation.)
 - `protected override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)`: (Inherited documentation.)
 - `protected override void DescribeSemantics(SemanticsBuilder semantics)`: (Inherited documentation.)
+- `protected override void OnMount()`: (Inherited documentation.)
 - `protected override void OnUnmount()`: (Inherited documentation.)
 - `protected override void PaintChildren(PaintContext context)`: (Inherited documentation.)
 - `protected sealed override bool CanScroll(bool vertical, bool forward)`: (Inherited documentation.)
