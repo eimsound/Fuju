@@ -22,8 +22,7 @@ public sealed class ImagePreloadTests
         var shown = new Signal<bool>(false);
         ImageNode image = null!;
         using var ui = Harness.Open(() => Column(image = Image(Fake("hidden", 40, 20)).Visible(shown)));
-        ui.PumpUntil(() => ui.Platform.FakeDecoder!.InfoCalls > 0);
-        ui.Pump();
+        ui.PumpUntil(() => image.NaturalSize == new Size(40, 20));
         Assert.AreEqual(0, ui.Platform.FakeDecoder!.DecodeCalls, "a hidden node takes no space and decodes nothing");
 
         shown.Value = true;
@@ -31,7 +30,7 @@ public sealed class ImagePreloadTests
     }
 
     [TestMethod]
-    public void APreloadedImageShowsInTheFirstFrameWithoutAnotherDecode()
+    public void AShownImageReusesItsPreloadedRendition()
     {
         ImageSource source = Fake("preload", 40, 20);
         var showing = new Signal<bool>(false);
@@ -42,12 +41,11 @@ public sealed class ImagePreloadTests
         Task preload = ImageCache.PreloadAsync(source, anchor);
         ui.PumpUntil(() => preload.IsCompleted);
         Assert.IsTrue(preload.IsCompletedSuccessfully);
-        int decodes = ui.Platform.FakeDecoder!.DecodeCalls;
-        Assert.AreEqual(1, decodes);
+        Assert.AreEqual(1, ui.Platform.FakeDecoder!.DecodeCalls);
 
         showing.Value = true;
         ui.PumpUntil(() => image.LoadState == ImageLoadState.Loaded);
-        Assert.AreEqual(decodes, ui.Platform.FakeDecoder!.DecodeCalls, "the shown image came from the cache");
+        Assert.AreEqual(1, ui.Platform.FakeDecoder!.DecodeCalls, "the shown image came from the cache");
         Assert.AreEqual(1, ui.Scene.PolySprites.Length);
 
         Task again = ImageCache.PreloadAsync(source, anchor, new Size(20, 10));
@@ -131,14 +129,16 @@ public sealed class ImagePreloadTests
     {
         CanvasNode canvas = null!;
         using var ui = Harness.Open(() => canvas = Canvas(_ => { }).Width(10).Height(10));
-        ImageHandle early = ImageCache.Load(Fake("early", 8, 8), canvas);
+        using var gate = new ManualResetEventSlim();
+        FakeImageDecoder decoder = ui.Platform.FakeDecoder!;
+        decoder.Gate = gate;
+        using ImageHandle early = ImageCache.Load(Fake("early", 8, 8), canvas);
+        decoder.WaitUntilWaiting(ui);
         early.Dispose();
-        ui.Pump();
-        ui.Pump();
+        ui.PumpUntil(() => Volatile.Read(ref decoder.Cancelled) == 1);
         Assert.IsNull(early.Bitmap);
-        ImageCache.Clear();
-        Assert.AreEqual(0, ImageCache.Count);
 
+        decoder.Gate = null;
         using ImageHandle bad = ImageCache.Load(ImageSource.FromBytes(new byte[] { 1, 2, 3 }, "bad"), canvas);
         ui.PumpUntil(() => bad.Error is not null);
         Assert.IsNull(bad.Bitmap);

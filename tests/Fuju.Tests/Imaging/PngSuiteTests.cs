@@ -75,19 +75,4 @@ public sealed class PngSuiteTests
 
         Assert.IsGreaterThan(0, refused);
     }
-
-    /// <summary>Recomputes every chunk's CRC that the chunk lengths still reach.</summary>
-    private static void FixCrcs(byte[] data)
-    {
-        int at = 8;
-        while (at + 12 <= data.Length)
-        {
-            uint length = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(at));
-            if (length > (uint)(data.Length - at - 12))
-                return;
-            uint crc = Fuju.Imaging.Png.PngCrc.Compute(data.AsSpan(at + 4, (int)length + 4));
-            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(at + 8 + (int)length), crc);
-            at += 12 + (int)length;
-        }
-    }
 }
