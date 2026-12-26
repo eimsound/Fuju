@@ -1,4 +1,5 @@
 using Fuju.Platform;
+using Fuju.Testing;
 using Fuju.Tests.Fakes;
 using static Fuju.UI;
 
@@ -61,6 +62,30 @@ public sealed class InlineEditingTests
         ui.Settle();
         Assert.AreEqual(before.X + 25, box.CaretBoundsInWindow.X, 0.01f);
         Assert.HasCount(2, changes);
+    }
+
+    [TestMethod]
+    public void ABlinkingCaretBesideATokenAllocatesNothing()
+    {
+        var draft = new InlineDocument();
+        draft.TryReset(new InlineFragment(InlineSegment.FromToken(First)));
+        TextEditorNode box = null!;
+        using UITest ui = UITest.Mount(() => Column(box = TextArea(draft, Label)));
+        ui.Focus(box);
+        box.Select(1, 1);
+        ui.RunUntilIdle();
+        _ = box.CaretBoundsInWindow;
+
+        int toggles = 0;
+        bool visible = box.CaretVisible;
+        Allocations.AssertNone(16, _ =>
+        {
+            ui.AdvanceTime(TimeSpan.FromMilliseconds(500));
+            if (box.CaretVisible != visible)
+                toggles++;
+            visible = box.CaretVisible;
+        }, "a caret blinking beside a mention");
+        Assert.IsGreaterThan(16, toggles, "the caret blinks in the measured steps too");
     }
 
     [TestMethod]
