@@ -717,6 +717,16 @@ Screen readers see each text's own part of the selection, and the area has an ac
 `SelectionArea.Of(node)` returns the area a node is in, for a program to read or change the selection:
 `HasSelection`, `GetText()`, `SelectAll()`, `Clear()` and `Copy()`.
 
+Read `area.Selection` for a snapshot. It is `null` for a caret or no selection. The `Anchor` is where the
+selection began and the `Focus` is the moving end. When `IsReversed` is true, the focus comes first in the
+document. Each end gives a `UnitIndex` counting participants and lists from zero in tree order, and an
+`Offset` within the participant. Text offsets count UTF-16 code units, so a tab takes one and 🙂 takes two.
+
+Subscribe to `area.SelectionChanged` to read the new selection. The reason is `User` for input,
+`Programmatic` for a call to `SelectAll()`, `Cleared` for a call to `Clear()`, `ContentChanged` when an edit
+moves an end or the selected items change order, and `Evicted` when selected items leave a list.
+Moving a caret without selecting anything raises no event.
+
 A node that is not text takes part with `.SelectionParticipant(...)`: it says how many positions it has, which
 one a point is nearest, where its selected part is drawn and what it copies as. A custom participant draws its
 own highlight when it is told its part.
@@ -791,15 +801,30 @@ screen or not.
 ```csharp
 public sealed record ChatMessage(int Id, string Author, string Body);
 
-public sealed class Conversation(StateList<ChatMessage> messages) : Component
+public sealed partial class Conversation(StateList<ChatMessage> messages) : Component
 {
-    protected override Node Build() =>
-        Column(
-            List(() => messages, m => m.Id, m => Column(Text(m.Author).FontSize(12), Text(m.Body).Wrap()).Gap(4))
-                .SelectionText(m => m.Author + "\n" + m.Body)   // optional: a whole message copies from its data
-                .Gap(12)
-                .Grow()
-        ).SelectionArea();
+    [State] public partial string Notice { get; set; } = "";
+
+    protected override Node Build()
+    {
+        Node list = List(() => messages, m => m.Id, m => Column(Text(m.Author).FontSize(12), Text(m.Body).Wrap()).Gap(4))
+            .SelectionText(m => m.Author + "\n" + m.Body)
+            .Gap(12)
+            .Grow()
+            .SelectionArea();
+        SelectionArea area = SelectionArea.Of(list)!;
+        area.SelectionChanged += reason =>
+        {
+            Notice = area.Selection switch
+            {
+                { IsIncomplete: true } => "Some selected messages were removed.",
+                null when reason == SelectionChangeReason.Evicted => "All selected messages were removed.",
+                { } range => $"From message {range.Anchor.ItemKey} to message {range.Focus.ItemKey}",
+                null => ""
+            };
+        };
+        return Column(list, Text(() => Notice).LiveRegion());
+    }
 }
 ```
 <!-- endsnippet -->
@@ -808,6 +833,15 @@ public sealed class Conversation(StateList<ChatMessage> messages) : Component
   follows its key when the source changes), the participant's place among the item's texts and participants in
   tree order, and the position in it. When the list destroys the item's nodes because it scrolled away, the
   selection stays; when the item is built again, its texts show their part again.
+  Each end gives the outermost item's stable `ItemKey` and a zero-based `Slot` inside it. In the example,
+  slot 0 is the author and slot 1 the body. A nested list occupies one slot. When `IsItemEnd` is true the
+  position follows the entire item, including any participants that have never been built. Reading a snapshot
+  builds no rows. Use distinct keys that stay with the data as it moves.
+- **Rolling lists.** Appending after the selection or trimming rows before it leaves the selection unchanged
+  and raises no event. A visible row that survives a prefix trim keeps its position as far as the scroll
+  limits allow. When the entire viewport is removed the list resumes at the next surviving row. Removing
+  selected rows raises `Evicted`, even for a gap between the ends. The remaining range has `IsIncomplete`
+  until the selection is changed or cleared. If nothing remains, `Selection` is `null`.
 - **Copying reads items out of view.** An item the selection runs through that has no nodes is built from the
   list's template for the copy, read as a shown item is (its texts, participants and containers with
   `.SelectionContent(...)`), and dropped: it is not shown, laid out, focused or exposed to screen readers, and its
