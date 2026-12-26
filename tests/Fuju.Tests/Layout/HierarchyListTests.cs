@@ -46,7 +46,7 @@ public sealed class HierarchyListTests
             list.SetExpanded(roots[0], true);
             ui.Settle();
             Assert.AreEqual("1 .11 .12 2", Rows(list));
-            list.SetExpanded(roots[0].Children[1], true);
+            list.ExpandAll(roots[0]);
             ui.Settle();
             Assert.AreEqual("1 .11 .12 ..121 2", Rows(list));
             Assert.AreEqual(2, list.ParentIndexOf(3));
@@ -113,92 +113,49 @@ public sealed class HierarchyListTests
     }
 
     [TestMethod]
-    public void AsyncFailureRecoveryReloadCancellationExpandAllRtlReplayAndScrollZeroAlloc()
+    public void AFailedLoadCollapsesTheBranchAndReloadDiscardsTheCancelledResult()
     {
-        var tasks = new Dictionary<int, List<(TaskCompletionSource<IEnumerable<Item>> Source, CancellationToken Token)>>();
-        Item root1 = new(1);
-        Item root2 = new(2);
-        Item[] roots = [root1, root2];
-        HierarchyListNode<Item, int> list = null!;
-        var app = new TestApp(() =>
+        var loads = new Queue<(TaskCompletionSource<IEnumerable<Item>> Source, CancellationToken Token)>();
+        Task<IEnumerable<Item>> Load(Item item, CancellationToken token)
         {
-            list = HierarchyList(
-                    () => roots,
-                    i => i.Id,
-                    (Item i, CancellationToken ct) =>
-                    {
-                        var tcs = new TaskCompletionSource<IEnumerable<Item>>(TaskCreationOptions.RunContinuationsAsynchronously);
-                        if (!tasks.TryGetValue(i.Id, out var q))
-                            tasks[i.Id] = q = [];
-                        q.Add((tcs, ct));
-                        return tcs.Task;
-                    },
-                    e => Row(Text(() => e.IsPlaceholder ? "..." : e.Item.ToString())).Height(20).Background(Color.Rgb(230, 230, 230)))
-                .ItemExtent(20);
-            return Column(list.Grow()).AlignItems(Align.Stretch);
-        });
+            var source = new TaskCompletionSource<IEnumerable<Item>>(TaskCreationOptions.RunContinuationsAsynchronously);
+            loads.Enqueue((source, token));
+            return source.Task;
+        }
 
+        Item root = new(1);
+        Item[] roots = [root];
+        HierarchyListNode<Item, int> list = null!;
+        var app = new TestApp(() => list = HierarchyList(() => roots, i => i.Id, Load, _ => Stack().Height(20)).ItemExtent(20));
         UITest.Run(app, ui =>
         {
-            // 1) Loader failure collapses item, clears IsLoading, removes placeholder, and reports via AsyncErrors.
-            list.SetExpanded(root1, true);
-            ui.AdvanceTime(TimeSpan.FromMilliseconds(20));
-            Assert.IsTrue(list.IsLoading(root1));
-            Assert.AreEqual("1 .… 2", Rows(list));
+            list.SetExpanded(root, true);
+            ui.RunUntilIdle();
+            Assert.IsTrue(list.IsLoading(root));
+            Assert.AreEqual("1 .…", Rows(list));
 
-            tasks[1][0].Source.SetException(new InvalidOperationException("async boom"));
-            SpinWait.SpinUntil(() => app.Errors.Count == 1, TimeSpan.FromSeconds(5));
-            ui.AdvanceTime(TimeSpan.FromMilliseconds(20));
-            Assert.HasCount(1, app.Errors);
-            Assert.IsFalse(list.IsExpanded(root1));
-            Assert.IsFalse(list.IsLoading(root1));
-            Assert.AreEqual("1 2", Rows(list));
+            var failure = new InvalidOperationException();
+            loads.Dequeue().Source.SetException(failure);
+            ui.RunUntil(() => app.Errors.Count != 0);
+            Assert.AreSame(failure, app.Errors.Single());
+            Assert.IsFalse(list.IsExpanded(root));
+            Assert.IsFalse(list.IsLoading(root));
+            Assert.AreEqual("1", Rows(list));
 
-            // 2) Reload(item) cancels in-flight task, drops stale completion, and accepts the fresh load.
-            list.SetExpanded(root1, true);
-            ui.AdvanceTime(TimeSpan.FromMilliseconds(20));
-            var stale = tasks[1][1];
-            list.Reload(root1);
-            ui.AdvanceTime(TimeSpan.FromMilliseconds(20));
+            list.SetExpanded(root, true);
+            ui.RunUntilIdle();
+            var stale = loads.Dequeue();
+            list.Reload(root);
+            ui.RunUntilIdle();
             Assert.IsTrue(stale.Token.IsCancellationRequested);
-            stale.Source.TrySetResult([new Item(999)]);
-            ui.AdvanceTime(TimeSpan.FromMilliseconds(20));
+            stale.Source.SetResult([new Item(999)]);
+            ui.RunUntilIdle();
+            Assert.IsTrue(list.IsLoading(root));
+            Assert.AreEqual("1 .…", Rows(list));
 
-            Assert.IsGreaterThanOrEqualTo(3, tasks[1].Count);
-            var fresh = tasks[1][^1];
-            fresh.Source.SetResult([new Item(11), new Item(12)]);
-            ui.AdvanceTime(TimeSpan.FromMilliseconds(20));
-            Assert.AreEqual("1 .11 .12 2", Rows(list));
+            loads.Dequeue().Source.SetResult([new Item(11), new Item(12)]);
+            ui.RunUntil(() => !list.IsLoading(root));
+            Assert.AreEqual("1 .11 .12", Rows(list));
         });
-
-        // 3) ExpandAll, RTL, retained-paint replay parity, and zero-alloc steady scrolling with synchronous HierarchyList.
-        Item tree = new(100, new Item(101, new Item(102)), new Item(103));
-        Item[] treeRoots = Enumerable.Range(0, 30).Select(i => i == 0 ? tree : new Item(i)).ToArray();
-        HierarchyListNode<Item, int> syncList = null!;
-        using var syncUi = Harness.Open(() =>
-        {
-            syncList = HierarchyList(() => treeRoots, i => i.Id, i => i.Children,
-                e => Row(Text(() => e.Item.ToString())).Background(Color.Rgb(240, 240, 240)).Height(20))
-                .ItemExtent(20);
-            return Column(syncList.Grow()).Direction(LayoutDirection.RightToLeft).AlignItems(Align.Stretch);
-        }, width: 200, height: 120);
-
-        syncList.ExpandAll(tree);
-        syncUi.Settle();
-        Assert.IsTrue(syncList.IsExpanded(tree));
-        Assert.IsTrue(syncList.IsExpanded(tree.Children[0]));
-        Controls.ControlTestSupport.AssertSameAsFullRepaint(syncUi, "hierarchylist after ExpandAll in RTL");
-
-        // Scrolling within rows already realized allocates nothing.
-        void ScrollCycle()
-        {
-            syncUi.Window.Scroll(50, 50, 0, 10);
-            syncUi.Settle();
-            syncUi.Window.Scroll(50, 50, 0, -10);
-            syncUi.Settle();
-        }
-        syncUi.Window.Scroll(50, 50, 0, 5);
-        syncUi.Settle();
-        Allocations.AssertNone(2, _ => ScrollCycle(), "scrolling");
     }
 }

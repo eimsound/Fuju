@@ -467,7 +467,7 @@ public sealed class AppWindowTests
 
             phase = 1;
             ui.Window.Events.OnCloseRequested();
-            Assert.IsTrue(SpinWait.SpinUntil(() => { ui.RunUntilIdle(); return closeErrorApp.Errors.Count == 2; }, TimeSpan.FromSeconds(5)));
+            ui.RunUntil(() => closeErrorApp.Errors.Count == 2);
             Assert.IsFalse(ui.Host.IsClosed, "async faulted CanCloseAsync keeps window open");
             StringAssert.Contains(closeErrorApp.Errors[1].Message, "fault-async-task");
         });
