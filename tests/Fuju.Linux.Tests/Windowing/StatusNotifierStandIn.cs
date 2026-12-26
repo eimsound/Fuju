@@ -4,24 +4,6 @@ using Fuju.Linux.Interop;
 
 namespace Fuju.Linux.Tests.Windowing;
 
-/// <summary>How the stand-in, as a host, keeps its own copy of each item's properties.</summary>
-internal enum HostReads
-{
-    /// <summary>It keeps none; tests read the items themselves.</summary>
-    Nothing,
-
-    /// <summary>All properties when an item appears, and all again on any of the item's <c>New…</c> signals, <c>NewMenu</c> included (as Xfce's panel does).</summary>
-    EverythingOnAnySignal,
-
-    /// <summary>
-    /// All properties when an item appears; then each signal re-reads only the properties it names, and
-    /// <c>NewMenu</c> none (as waybar does: <c>GetAll</c>, applying only <c>Title</c> for <c>NewTitle</c>,
-    /// <c>IconName</c> and <c>IconPixmap</c> for <c>NewIcon</c>, <c>ToolTip</c> for <c>NewToolTip</c>, and so on); the
-    /// menu is taken once, from the first <c>Menu</c> path read, as waybar builds its menu.
-    /// </summary>
-    MappedPropertiesOnly,
-}
-
 /// <summary>A signal the stand-in received from an item or its menu.</summary>
 internal sealed record ItemSignal(string Sender, string Path, string Interface, string Member, DBusMessage Message);
 
@@ -29,7 +11,9 @@ internal sealed record ItemSignal(string Sender, string Path, string Interface, 
 /// A stand-in for the desktop's tray, on a thread of its own: the StatusNotifierWatcher (<c>org.kde.StatusNotifierWatcher</c>,
 /// as KDE's watcher serves it: items register by path, which it takes as under the caller's unique name, and are
 /// dropped when that name goes) and, on the same connection, a StatusNotifierHost, which can be registered or not.
-/// As the host it calls the items as panels do (<see cref="Call"/>) and records the signals they emit.
+/// As the host it calls the items as panels do (<see cref="Call"/>) and records the signals they emit. With
+/// <c>cacheProperties</c> it reads each item once on registration, like waybar. Signals refresh only the properties
+/// they name. The menu path stays as it was when the item appeared.
 /// </summary>
 internal sealed unsafe class StatusNotifierStandIn : IDisposable
 {
@@ -41,14 +25,14 @@ internal sealed unsafe class StatusNotifierStandIn : IDisposable
     private readonly List<string> _items = [];
     private readonly Dictionary<string, Dictionary<string, object>> _views = [];
     private readonly Dictionary<string, string> _menus = []; // The menu path each item's menu was built from, in the waybar-like mode.
-    private readonly HostReads _reads;
+    private readonly bool _cacheProperties;
     private volatile bool _stop;
     private volatile bool _host;
 
-    public StatusNotifierStandIn(string address, bool host, HostReads reads = HostReads.Nothing)
+    public StatusNotifierStandIn(string address, bool host, bool cacheProperties = false)
     {
         _host = host;
-        _reads = reads;
+        _cacheProperties = cacheProperties;
         using ManualResetEventSlim ready = new();
         string? failure = null;
         _thread = new Thread(() =>
@@ -114,27 +98,19 @@ internal sealed unsafe class StatusNotifierStandIn : IDisposable
         }
     }
 
-    /// <summary>The host's copy of an item's properties (<c>:1.5/StatusNotifierItem</c>), once it has read them; with <see cref="HostReads"/> other than <see cref="HostReads.Nothing"/>.</summary>
+    /// <summary>The host's copy of an item's properties (<c>:1.5/StatusNotifierItem</c>), once it has read them.</summary>
     public Dictionary<string, object>? View(string item)
     {
         lock (_views)
             return _views.TryGetValue(item, out Dictionary<string, object>? view) ? new Dictionary<string, object>(view) : null;
     }
 
-    /// <summary>
-    /// The path of the menu the host holds for an item, or null if it holds none (no path, or <c>/NO_DBUSMENU</c>): in
-    /// the waybar-like mode the path read when the item appeared, otherwise the one read last.
-    /// </summary>
+    /// <summary>The menu path read when the item appeared, or null if the host holds no menu.</summary>
     public string? HostMenu(string item)
     {
         string? path;
         lock (_views)
-        {
-            if (_reads == HostReads.MappedPropertiesOnly)
-                _menus.TryGetValue(item, out path);
-            else
-                path = _views.TryGetValue(item, out Dictionary<string, object>? view) ? view["Menu"] as string : null;
-        }
+            _menus.TryGetValue(item, out path);
         return path is null or "" or "/NO_DBUSMENU" ? null : path;
     }
 
@@ -187,7 +163,7 @@ internal sealed unsafe class StatusNotifierStandIn : IDisposable
                 bus.Reply(call, "");
                 bus.Body().String(item);
                 bus.Emit(WatcherPath, WatcherName, "StatusNotifierItemRegistered", "s");
-                if (_reads != HostReads.Nothing)
+                if (_cacheProperties)
                     Read(bus, item, null);
                 return;
             }
@@ -263,7 +239,7 @@ internal sealed unsafe class StatusNotifierStandIn : IDisposable
         }
         if (signal.Interface is "org.kde.StatusNotifierItem" or "com.canonical.dbusmenu")
             Signals.Enqueue(new ItemSignal(signal.Sender ?? "", signal.Path ?? "", signal.Interface, signal.Member ?? "", signal));
-        if (_reads == HostReads.Nothing || signal.Interface != "org.kde.StatusNotifierItem" || signal.Member is not { } member || !member.StartsWith("New", StringComparison.Ordinal))
+        if (!_cacheProperties || signal.Interface != "org.kde.StatusNotifierItem" || signal.Member is not { } member || !member.StartsWith("New", StringComparison.Ordinal))
             return;
         string key = signal.Sender + signal.Path;
         lock (_views)
@@ -271,9 +247,7 @@ internal sealed unsafe class StatusNotifierStandIn : IDisposable
             if (!_views.ContainsKey(key))
                 return;
         }
-        if (_reads == HostReads.EverythingOnAnySignal)
-            Read(bus, key, null);
-        else if (Mapped(member) is { } properties)
+        if (Mapped(member) is { } properties)
             Read(bus, key, properties);
     }
 

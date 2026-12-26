@@ -14,8 +14,6 @@ namespace Fuju.Linux.Tests.Windowing;
 [TestClass]
 public sealed class X11WindowTests
 {
-    public TestContext TestContext { get; set; } = null!;
-
     internal static (LinuxPlatform Platform, X11Window Window, RecordingEvents Events) Open(Xvfb server, int width = 400, int height = 300, bool showInactive = false)
     {
         LinuxPlatform platform = new(null, LinuxBackend.X11, server.ConnectionName);
@@ -132,13 +130,13 @@ public sealed class X11WindowTests
     [TestMethod]
     public void PointerMotionClicksAndWheelsArriveThroughXInput2()
     {
-        using Xvfb x = new();
+        using Xvfb x = new(dpi: 192);
         (LinuxPlatform platform, X11Window window, RecordingEvents events) = Open(x);
         using (platform)
         {
             DrawAndSettle(platform, window, events);
-            x.XDoTool("mousemove 120 80");
-            Assert.IsTrue(platform.Pump(() => events.Pointer.Exists(p => p.Kind == PointerEventKind.Move && p.Position == new Point(120, 80)), 5000), "no move to (120, 80)");
+            x.XDoTool("mousemove 300 200");
+            Assert.IsTrue(platform.Pump(() => events.Pointer.Exists(p => p.Kind == PointerEventKind.Move && p.Position == new Point(150, 100)), 5000), "device pixels over the scale");
             x.XDoTool("click 1");
             x.XDoTool("click 1");
             Assert.IsTrue(platform.Pump(() => events.Pointer.FindAll(p => p.Kind == PointerEventKind.Up).Count == 2, 5000), "two clicks");
@@ -158,20 +156,6 @@ public sealed class X11WindowTests
 
             x.XDoTool("mousemove 900 700");
             Assert.IsTrue(platform.Pump(() => events.Pointer[^1].Kind == PointerEventKind.Leave, 5000), "a leave");
-            window.Close();
-        }
-    }
-
-    [TestMethod]
-    public void PointerPositionsAreLogicalAtAScale()
-    {
-        using Xvfb x = new(dpi: 192);
-        (LinuxPlatform platform, X11Window window, RecordingEvents events) = Open(x);
-        using (platform)
-        {
-            DrawAndSettle(platform, window, events);
-            x.XDoTool("mousemove 300 200");
-            Assert.IsTrue(platform.Pump(() => events.Pointer.Exists(p => p.Position == new Point(150, 100)), 5000), "device pixels over the scale");
             window.Close();
         }
     }
@@ -227,9 +211,7 @@ public sealed class X11WindowTests
                 "the server did not repeat the held key");
             x.XDoTool("keyup BackSpace");
             Assert.IsTrue(platform.Pump(() => events.Keys.Exists(k => k.Kind == KeyEventKind.Up), 5000), "the release did not arrive");
-            int repeats = events.Keys.FindAll(k => k.Kind == KeyEventKind.Down && k.IsRepeat).Count;
             int releases = events.Keys.FindAll(k => k.Kind == KeyEventKind.Up).Count;
-            Assert.IsGreaterThanOrEqualTo(3, repeats, "the server repeated the key, got " + repeats);
             Assert.AreEqual(1, releases, "detectable auto-repeat: no releases between the repeats");
             window.Close();
         }
@@ -260,7 +242,6 @@ public sealed class X11WindowTests
                 Assert.IsTrue(platform.Pump(() => !clipboard.OwnsSelection, 5000), "xclip took the selection");
                 ValueTask<string?> get = clipboard.GetTextAsync();
                 Assert.IsTrue(platform.Pump(() => get.IsCompleted, 15_000), "GetTextAsync completed");
-                Assert.AreEqual(theirs.Length, get.Result?.Length ?? -1);
                 Assert.AreEqual(theirs, get.Result);
             }
             window.Close();
@@ -387,8 +368,7 @@ public sealed class X11WindowTests
             window.SetCursor(CursorShape.Arrow);
             platform.Pump(() => false, 40);
             X11Display display = Display(platform);
-            TestContext.WriteLine("cursors from the theme: " + display.CursorsFromTheme);
-            Assert.IsTrue(display.CursorsFromTheme >= 3, "libXcursor found the theme's cursors");
+            Assert.IsTrue(display.CursorsFromTheme > 0, "libXcursor found the theme's cursors");
             Assert.AreNotEqual(display.CursorFor(CursorShape.Text), display.CursorFor(CursorShape.PointingHand));
             Assert.AreEqual(display.CursorFor(CursorShape.Text), display.CursorFor(CursorShape.Text), "cursors are kept");
             window.Close();

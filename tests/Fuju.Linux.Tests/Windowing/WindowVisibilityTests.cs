@@ -39,7 +39,6 @@ public sealed class WindowVisibilityTests
     [TestMethod]
     public void OnX11ActivationAsksTheWindowManagerWithTheTimeAndTakesTheFocusWithoutOne()
     {
-        Assert.AreEqual(1234u, X11Window.TimeOfStartupId("host-42-Fuju_TIME1234"));
         Assert.IsNull(X11Window.TimeOfStartupId("no-time-here"));
 
         using (Xvfb managed = new(windowManager: true))

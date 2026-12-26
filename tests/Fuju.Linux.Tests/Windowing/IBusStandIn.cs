@@ -20,7 +20,6 @@ internal sealed unsafe class IBusStandIn : IDisposable
     private readonly Thread _thread;
     private readonly ConcurrentQueue<string> _log = new();
     private readonly ConcurrentQueue<Action> _work = new();
-    private readonly bool _portal;
     private DBusConnection? _bus;
     private string? _client;
     private volatile bool _stop;
@@ -29,7 +28,6 @@ internal sealed unsafe class IBusStandIn : IDisposable
     /// <param name="portal">Whether to stand in for the IBus portal (<c>org.freedesktop.portal.IBus</c>) instead.</param>
     public IBusStandIn(string address, bool portal = false)
     {
-        _portal = portal;
         using ManualResetEventSlim ready = new();
         string? failure = null;
         _thread = new Thread(() =>
@@ -63,8 +61,8 @@ internal sealed unsafe class IBusStandIn : IDisposable
     /// <summary>Answers a key (keyval, keycode, state) on the service's thread; may call the signal helpers first. Null declines every key.</summary>
     public Func<IBusStandIn, uint, uint, uint, bool>? Engine { get; set; }
 
-    /// <summary>How long to wait before answering a key press, in milliseconds.</summary>
-    public int AnswerDelay { get; set; }
+    /// <summary>How long to wait before answering a key press, in milliseconds. Null leaves it unanswered.</summary>
+    public int? AnswerDelay { get; set; } = 0;
 
     /// <summary>Commits this text when the context is focused out, as Fcitx does with a preedit even with ClientCommitPreedit.</summary>
     public string? CommitOnFocusOut { get; set; }
@@ -224,7 +222,8 @@ internal sealed unsafe class IBusStandIn : IDisposable
         if (call.Path == "/org/freedesktop/IBus" && call.Member == "CreateInputContext")
         {
             _client = call.Sender;
-            _log.Enqueue("CreateInputContext:" + reader.String() + (_portal ? ":portal" : "") + ":" + call.Interface);
+            _ = reader.String(); // Client name.
+            _log.Enqueue("CreateInputContext:" + call.Interface);
             bus.Body().String(ContextPath);
             bus.Reply(call, "o");
             return;
@@ -266,10 +265,10 @@ internal sealed unsafe class IBusStandIn : IDisposable
                 entry += ":" + keyval + "," + keycode + "," + state;
                 _log.Enqueue(entry);
                 answer = Engine?.Invoke(this, keyval, keycode, state) ?? false;
-                if (wantsReply)
+                if (wantsReply && AnswerDelay is int delay)
                 {
-                    if (AnswerDelay > 0)
-                        Thread.Sleep(AnswerDelay);
+                    if (delay > 0)
+                        Thread.Sleep(delay);
                     bus.Body().Boolean(answer);
                     bus.Reply(call, "b");
                 }

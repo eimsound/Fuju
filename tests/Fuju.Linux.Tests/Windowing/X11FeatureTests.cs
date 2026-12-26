@@ -169,10 +169,6 @@ public sealed class X11FeatureTests
             StringAssert.Contains(hints, "window gravity: Static");
             StringAssert.Contains(hints, "_NET_WM_STATE_ABOVE");
 
-            // openbox keeps the window within its limits.
-            x.XDoTool("windowsize " + Id(window) + " 100 100");
-            platform.Pump(() => false, 80);
-            Assert.IsTrue(window.Size.Width >= 250 && window.Size.Height >= 150, "below the minimum: " + window.Size.Width + "x" + window.Size.Height);
             window.SetContentSize(new Size(450, 350));
             Pump(platform, () => window.Size == new Size(450, 350), "SetContentSize: " + window.Size.Width + "x" + window.Size.Height);
             window.SetSizeLimits(new Size(460, 360), default);

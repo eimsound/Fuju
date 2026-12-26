@@ -186,10 +186,12 @@ public sealed unsafe partial class LayoutTests
         Match perRow = Regex.Match(texels, @"const texels_per_row: u32 = (\d+)u;");
         Assert.IsTrue(perRow.Success, "texels_per_row is declared");
         Assert.AreEqual(WgpuRenderer.TexelsPerRow, int.Parse(perRow.Groups[1].Value));
-        StringAssert.Contains(texels, "let base = index * " + sizeof(Quad) / 16 + "u;", "load_quad's stride");
-        StringAssert.Contains(texels, "let base = index * " + sizeof(MonoSprite) / 16 + "u;", "load_sprite's stride");
-        StringAssert.Contains(texels, "let base = index * " + sizeof(ClipRect) / 16 + "u;", "load_clip's stride");
-        foreach ((string function, int size) in new[] { ("load_shadow", sizeof(ShadowPrimitive)), ("load_underline", sizeof(Underline)), ("load_poly_sprite", sizeof(PolySprite)), ("load_composite", sizeof(LayerComposite)), ("load_path", sizeof(PathFill)) })
+        foreach ((string function, int size) in new[]
+        {
+            ("load_quad", sizeof(Quad)), ("load_sprite", sizeof(MonoSprite)), ("load_clip", sizeof(ClipRect)),
+            ("load_shadow", sizeof(ShadowPrimitive)), ("load_underline", sizeof(Underline)), ("load_poly_sprite", sizeof(PolySprite)),
+            ("load_composite", sizeof(LayerComposite)), ("load_path", sizeof(PathFill)),
+        })
         {
             Match body = Regex.Match(texels, "fn " + function + @"\(index: u32\) -> \w+ \{\s*let base = index \* (\d+)u;");
             Assert.IsTrue(body.Success, function + " is declared");

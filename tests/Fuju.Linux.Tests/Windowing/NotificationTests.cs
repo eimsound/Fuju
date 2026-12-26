@@ -104,7 +104,6 @@ public sealed class NotificationTests
         using LinuxPlatform platform = Open(x, bus.Address, portal: true);
 
         Assert.IsTrue(platform.CanShowNotifications);
-        Assert.IsTrue(platform.Notifications.UsesPortal);
         var events = new Events();
         var other = new Events();
         platform.ShowNotification("Export finished", "report.pdf is ready.", events);

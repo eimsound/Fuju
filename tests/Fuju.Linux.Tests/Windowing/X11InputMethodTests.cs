@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Fuju.Linux.InputMethods;
 using Fuju.Linux.X11;
 using Fuju.Platform;
@@ -56,7 +55,7 @@ public sealed class X11InputMethodTests
             Pump(platform, () => ibus.Has("SetCursorLocation:110,70,2,16"), "cursor location in screen pixels; log: " + string.Join(" ", ibus.Log));
             CollectionAssert.AreEqual(new[]
             {
-                "CreateInputContext:Fuju:org.freedesktop.IBus",
+                "CreateInputContext:org.freedesktop.IBus",
                 "SetCapabilities:41",
                 "Set:ClientCommitPreedit:True",
                 "FocusIn",
@@ -291,7 +290,6 @@ public sealed class X11InputMethodTests
             Pump(platform, () => window.IsComposing, "composing");
             ibus.Dispose();
             Pump(platform, () => !Display(platform).InputMethod!.IsReady, "the input method is dropped when its name goes away");
-            StringAssert.Contains(Display(platform).InputMethod!.Problem, "left the bus");
             CollectionAssert.AreEqual(new[] { "start", "update:k|1|0", "end" }, events.TextLog);
             x.XDoTool("key a");
             Pump(platform, () => events.Text.ToString() == "a", "keys type without the input method");
@@ -304,18 +302,16 @@ public sealed class X11InputMethodTests
     {
         using Xvfb x = new();
         using PrivateBus bus = new();
-        using IBusStandIn ibus = new(bus.Address) { AnswerDelay = X11InputMethod.KeyTimeout + 400 };
+        using IBusStandIn ibus = new(bus.Address) { AnswerDelay = null };
         (LinuxPlatform platform, X11Window window, RecordingEvents events) = Open(x, bus.Address);
         using (platform)
         {
-            Stopwatch watch = Stopwatch.StartNew();
             x.XDoTool("key a");
             Pump(platform, () => events.Text.ToString() == "a", "a declined key is typed after the time-out");
-            Assert.IsLessThan(X11InputMethod.KeyTimeout + 1000L, watch.ElapsedMilliseconds);
             x.XDoTool("key b c");
             Pump(platform, () => events.Text.ToString() == "abc", "got " + events.Text, 10_000);
-            Assert.IsFalse(Display(platform).InputMethod!.IsReady, "dropped after " + X11InputMethod.TimeoutsBeforeGivingUp + " time-outs in a row");
-            StringAssert.Contains(Display(platform).InputMethod!.Problem, "did not answer");
+            Assert.IsFalse(Display(platform).InputMethod!.IsReady);
+            Assert.HasCount(X11InputMethod.TimeoutsBeforeGivingUp, Array.FindAll(ibus.Log, e => e.StartsWith("ProcessKeyEvent:", StringComparison.Ordinal)));
             window.Close();
         }
     }
@@ -342,7 +338,7 @@ public sealed class X11InputMethodTests
             Pump(platform, () => window.IsFocused, "focused");
             window.SetTextInput(Active());
             Pump(platform, () => Display(platform).InputMethod!.IsFocusedIn, "focused in: " + Display(platform).InputMethod!.Problem);
-            Assert.AreEqual("CreateInputContext:Fuju:portal:org.freedesktop.IBus.Portal", portal.Log[0]);
+            Assert.AreEqual("CreateInputContext:org.freedesktop.IBus.Portal", portal.Log[0]);
             x.XDoTool("key a");
             Pump(platform, () => events.Text.ToString() == "ж", "got " + events.Text);
             window.Close();

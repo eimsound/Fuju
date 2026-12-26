@@ -64,7 +64,7 @@ public sealed class WgpuEffectTests
 
     [TestMethod]
     [DataRow(OffscreenRenderer.Vulkan)]
-    [DataRow(OffscreenRenderer.Gl)]
+    [DataRow(OffscreenRenderer.GlTexels)]
     public void SupportsEffectValidatesWgslWithoutPoisoningDevice(string backend)
     {
         using WgpuRenderer renderer = OffscreenRenderer.Create(backend);

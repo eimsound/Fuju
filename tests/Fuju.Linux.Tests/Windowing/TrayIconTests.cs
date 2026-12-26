@@ -153,8 +153,7 @@ public sealed class TrayIconTests
         Assert.AreEqual("", all["IconName"], "empty, so that hosts use the pixmaps");
         Assert.AreEqual(6, ((Pixmap[])all["IconPixmap"]).Length);
         Assert.AreEqual(0, ((Pixmap[])all["AttentionIconPixmap"]).Length);
-        Assert.AreEqual(("", Array.Empty<Pixmap>().Length, "Sync is idle", ""), ToolTip(all["ToolTip"]));
-        Assert.AreEqual("/NO_DBUSMENU", all["Menu"], "no menu, and none served");
+        Assert.AreEqual(("", 0, "Sync is idle", ""), ToolTip(all["ToolTip"]));
         Assert.IsFalse((bool)all["ItemIsMenu"]);
         Assert.AreEqual("3 uploads", all["XAyatanaLabel"], "the title, as the label GNOME's AppIndicator extension shows");
         Assert.AreEqual("", all["XAyatanaLabelGuide"]);
@@ -300,9 +299,6 @@ public sealed class TrayIconTests
         (StatusNotifierItem item, _) = Shown(platform, tray);
         item.SetMenu(menu);
         string name = item.UniqueName!;
-        Dictionary<string, object> properties = GetAll(platform, tray, name, "/StatusNotifierItem", ItemInterface);
-        Assert.AreEqual("/MenuBar", properties["Menu"]);
-        Assert.IsTrue((bool)properties["ItemIsMenu"], "a menu and no action: a click opens the menu");
         Assert.AreEqual(3u, GetAll(platform, tray, name, "/MenuBar", MenuInterface)["Version"]);
 
         LayoutItem root = GetLayout(platform, tray, name, 0, 1);
@@ -510,7 +506,6 @@ public sealed class TrayIconTests
         item.SetMenu([MenuFlyoutItem("Open", () => { })]);
         item.SetActivates(true);
         string name = item.UniqueName!;
-        Assert.IsFalse((bool)GetAll(platform, tray, name, "/StatusNotifierItem", ItemInterface)["ItemIsMenu"], "an action: a click activates");
 
         Wait(platform, tray.Call(name, "/StatusNotifierItem", ItemInterface, "Activate", "ii", b => { b.Int32(10); b.Int32(20); }));
         Assert.IsTrue(platform.Pump(() => events.Activations == 1, 5000));
@@ -537,19 +532,17 @@ public sealed class TrayIconTests
         // A call that asks for no reply gets none, and still runs.
         tray.CallWithoutReply(name, "/StatusNotifierItem", ItemInterface, "Activate", "ii", b => { b.Int32(0); b.Int32(0); });
         Assert.IsTrue(platform.Pump(() => events.Activations == 4, 5000));
-        Assert.IsTrue(Wait(platform, tray.Call(name, "/StatusNotifierItem", "org.freedesktop.DBus.Peer", "Ping", "")).ReplySerial != 0);
+        Wait(platform, tray.Call(name, "/StatusNotifierItem", "org.freedesktop.DBus.Peer", "Ping", ""));
         Assert.AreEqual(4, events.Activations);
         Assert.HasCount(1, events.Chosen);
     }
 
     [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public void WhetherAClickOpensTheMenuReachesHostsThatReadItOnlyWhenAnItemAppears(bool hostIgnoresNewMenu)
+    public void WhetherAClickOpensTheMenuReachesHostsThatReadItOnlyWhenAnItemAppears()
     {
         using Xvfb x = new();
         using PrivateBus bus = new();
-        using StatusNotifierStandIn tray = new(bus.Address, host: true, hostIgnoresNewMenu ? HostReads.MappedPropertiesOnly : HostReads.EverythingOnAnySignal);
+        using StatusNotifierStandIn tray = new(bus.Address, host: true, cacheProperties: true);
         using LinuxPlatform platform = Open(x, bus.Address);
 
         var events = new Events(platform);

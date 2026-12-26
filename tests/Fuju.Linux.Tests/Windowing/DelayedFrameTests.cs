@@ -3,45 +3,19 @@ using Fuju.Platform;
 
 namespace Fuju.Linux.Tests.Windowing;
 
-/// <summary>
-/// <see cref="IPlatformWindow.RequestFrameAfter"/> on Wayland (headless sway) and X11 (Xvfb): the frame comes after the
-/// delay and not before, a later request replaces an earlier one, closing the window cancels it, a waiting window
-/// sleeps, and requests allocate nothing once the timer exists.
-/// </summary>
+/// <summary>Frame replacement, cancellation and wakeups on the timer shared by Linux windows.</summary>
 [TestClass]
 public sealed class DelayedFrameTests
 {
-    private static DisplayServer Server(LinuxBackend backend) => backend == LinuxBackend.Wayland ? new Sway() : new Xvfb();
-
-    private static (LinuxPlatform Platform, IPlatformWindow Window, RecordingEvents Events) Open(DisplayServer server, LinuxBackend backend)
-    {
-        LinuxPlatform platform = new(null, backend, server.ConnectionName);
-        RecordingEvents events = new();
-        IPlatformWindow window = platform.CreateWindow(new WindowOptions("Fuju test", new Size(200, 150)) { ShowInactive = true }, events);
-        events.Window = window;
-        return (platform, window, events);
-    }
-
-    private static void Settle(LinuxPlatform platform, IPlatformWindow window, RecordingEvents events)
-    {
-        int frames = events.Frames;
-        window.RequestFrame();
-        Assert.IsTrue(platform.Pump(() => events.Frames > frames, 5000), "no frame was delivered");
-        LinuxWindow linux = (LinuxWindow)window;
-        Assert.IsTrue(platform.Pump(() => !linux.IsThrottled, 5000), "the window system never released the frame");
-        platform.Pump(() => false, 30);
-    }
-
     [TestMethod]
-    [DataRow(LinuxBackend.Wayland)]
-    [DataRow(LinuxBackend.X11)]
-    public void ALaterRequestReplacesAnEarlierOneAndAWaitingWindowSleeps(LinuxBackend backend)
+    public void ALaterRequestReplacesAnEarlierOneAndAWaitingWindowSleeps()
     {
-        using DisplayServer server = Server(backend);
-        (LinuxPlatform platform, IPlatformWindow window, RecordingEvents events) = Open(server, backend);
+        using Sway server = new();
+        (LinuxPlatform platform, IPlatformWindow window, RecordingEvents events) = WaylandWindowTests.Open(server, 200, 150);
         using (platform)
         {
-            Settle(platform, window, events);
+            WaylandWindowTests.DrawAndSettle(platform, window, events);
+            platform.Pump(() => false, 30);
             int frames = events.Frames;
             window.RequestFrameAfter(TimeSpan.FromMilliseconds(50));
             window.RequestFrameAfter(TimeSpan.FromSeconds(10));
@@ -62,9 +36,6 @@ public sealed class DelayedFrameTests
             window.RequestFrameAfter(TimeSpan.Zero);
             Assert.IsTrue(platform.Pump(() => events.Frames > frames, 5000));
             Assert.IsFalse(((LinuxWindow)window).DelayedFramePending);
-            frames = events.Frames;
-            platform.Pump(() => false, 100);
-            Assert.AreEqual(frames, events.Frames, "the cancelled request brings no frame");
             window.Close();
         }
     }

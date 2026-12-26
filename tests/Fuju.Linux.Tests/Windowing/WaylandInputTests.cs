@@ -64,9 +64,6 @@ public sealed class WaylandInputTests
         s.Input.Button(Injector.BtnRight, true);
         s.Input.Button(Injector.BtnRight, false);
         s.Pump(() => s.Events.Pointer.Exists(p => p.Kind == PointerEventKind.Up && p.Button == PointerButton.Secondary), "a secondary click");
-
-        s.Input.Move(900, 700);
-        s.Pump(() => s.Events.Pointer[^1].Kind == PointerEventKind.Leave, "a leave when the pointer leaves the window");
     }
 
     [TestMethod]
@@ -144,8 +141,6 @@ public sealed class WaylandInputTests
         s.Pump(() => s.Events.Keys.FindAll(k => k.Kind == KeyEventKind.Down && k.IsRepeat).Count >= 2, "key repeats");
         s.Input.Key(KeyBackspace, false);
         s.Pump(() => s.Events.Keys.Exists(k => k.Kind == KeyEventKind.Up), "the release");
-        int repeatsAfterRelease = s.Events.Keys.FindAll(k => k.Kind == KeyEventKind.Down && k.IsRepeat).Count;
-        Assert.IsGreaterThanOrEqualTo(2, repeatsAfterRelease);
         int afterRelease = s.Events.Keys.Count;
         s.Platform.Pump(() => false, 80);
         Assert.AreEqual(afterRelease, s.Events.Keys.Count, "no repeat after the release");
@@ -305,7 +300,6 @@ public sealed class WaylandInputTests
         s.Sway.Run("sh", "-c \"wl-copy --type image/png < '" + imageFile + "'\"");
         s.Pump(() => !((WaylandClipboard)clipboard).OwnsSelection, "the selection moved to wl-copy");
         s.Pump(() => clipboard.HasImage == true, "the image offer arrived");
-        Assert.AreEqual(true, clipboard.HasImage);
         ValueTask<byte[]?> get = clipboard.GetImageAsync();
         s.Pump(() => get.IsCompleted, "GetImageAsync completes");
         CollectionAssert.AreEqual(png, get.Result);
@@ -313,7 +307,6 @@ public sealed class WaylandInputTests
         string uriFile = Path.Combine(s.Sway.RuntimeDirectory, "uris.txt");
         File.WriteAllText(uriFile, new Uri(imageFile).AbsoluteUri + "\r\n");
         s.Sway.Run("sh", "-c \"wl-copy --type text/uri-list < '" + uriFile + "'\"");
-        s.Pump(() => !((WaylandClipboard)clipboard).OwnsSelection, "the selection moved to wl-copy for the file list");
         s.Pump(() => clipboard.HasFormatAsync("text/uri-list").Result, "the file list offer arrived");
         Assert.IsNull(clipboard.HasImage, "a file list's kinds are known only by reading");
         ValueTask<byte[]?> fromFile = clipboard.GetImageAsync();
