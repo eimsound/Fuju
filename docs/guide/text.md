@@ -859,6 +859,9 @@ public sealed partial class Conversation(StateList<ChatMessage> messages) : Comp
   limits allow. When the entire viewport is removed the list resumes at the next surviving row. Removing
   selected rows raises `Evicted`, even for a gap between the ends. The break between two texts belongs to
   the selection from the end of one to the start of the next. Removing either row removes that break.
+  When an end's row goes with every row from it to the edge of its list, the end moves out of that list: a
+  start to just after it, an end to just before it, within the item around a nested list or among the texts
+  around an outermost one, so what is selected outside the list stays selected.
   The remaining range has `IsIncomplete` until the selection is changed or cleared. If nothing remains,
   `Selection` is `null`.
 - **Copying reads items out of view.** An item the selection runs through that has no nodes is built from the

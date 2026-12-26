@@ -95,11 +95,13 @@ public sealed partial class SelectionArea
         }
 
         // A nested list built for the copy while it is out of the tree: the ends follow what its source did meanwhile,
-        // as they will when it is built again, for this copy only.
+        // as they will when it is built again, for this copy only. An end that moves out of the list leaves nothing of it
+        // selected; the item around it goes on from the list's slot.
         SelectionEndpoint start = _start, end = _end;
         try
         {
-            if (FollowEnds(list, level, NewIndices(list, away), fromStart, toEnd, ref _start, ref _end, out _))
+            if (FollowEnds(list, level, NewIndices(list, away), fromStart, toEnd, ref _start, ref _end, out _) &&
+                (!fromStart || _start.Depth > level) && (!toEnd || _end.Depth > level))
                 EmitItems(list, level, fromStart, toEnd, content);
         }
         finally

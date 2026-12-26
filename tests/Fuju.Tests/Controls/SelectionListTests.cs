@@ -531,6 +531,78 @@ public sealed class SelectionListTests
         Assert.IsFalse(area.HasSelection, "nothing left between the ends");
     }
 
+    [TestMethod]
+    public void AnEndWhoseRowsAreAllGoneMovesOutOfItsListAndKeepsTheRest()
+    {
+        var groups = new StateList<int>(Enumerable.Range(0, 40));
+        var rows = new StateList<int>(Enumerable.Range(0, 6));
+        ListNode<int, int> outer = null!;
+        TextNode head = null!, foot = null!;
+        static string Name(int n) => n.ToString(CultureInfo.InvariantCulture);
+        using Harness ui = Harness.Open(() => Column(head = Text("head"), (outer = List(() => groups, g => g, g => Column(
+                Text("group " + Name(g)),
+                List(() => g == 1 ? rows : Enumerable.Range(0, 6), j => j, j => Text("g" + Name(g) + " item " + Name(j))).Height(60),
+                Text("end " + Name(g))))).Grow(), foot = Text("foot"))
+            .AlignItems(Align.Stretch).SelectionArea(), 200, 300);
+        SelectionArea area = SelectionArea.Of(outer)!;
+        var changes = new List<SelectionChange>();
+        area.SelectionChanged += changes.Add;
+        TextNode Slot(int group, int slot) => (TextNode)outer.LiveItemNode(group)!.Children[slot];
+        TextNode Row(int index) => (TextNode)((ListNode)outer.LiveItemNode(1)!.Children[1]).LiveItemNode(index)!;
+
+        // The end's rows and every row before them go: the end moves to just before the nested list.
+        Drag(ui, At(Slot(0, 2), 1), At(Row(2), 4));
+        changes.Clear();
+        rows.RemoveRange(0, 3);
+        ui.Settle();
+        Assert.AreEqual(SelectionChangeReason.Evicted, changes.Single().Reason);
+        SelectionRange range = area.Selection!.Value;
+        Assert.IsTrue(range.IsIncomplete);
+        Assert.AreEqual((1, 1, 0, "group 1".Length), (range.Focus.Depth, range.Focus.ItemKey, range.Focus.SlotAt(0), range.Focus.Offset));
+        Assert.AreEqual("nd 0\ngroup 1", area.GetText());
+        Assert.AreEqual((0, 7), Part(Slot(1, 0)));
+        Assert.AreEqual((0, 0), Part(Row(0)));
+
+        // The start's row and every row after it go while the group is out of view: the start moves to just after the
+        // nested list, in the copy out of view and when the group is built again.
+        Drag(ui, At(Row(1), 4), At(Slot(2, 0), 3));
+        changes.Clear();
+        outer.ScrollToIndex(30);
+        ui.Settle();
+        Assert.IsNull(outer.LiveItemNode(1));
+        rows.RemoveRange(1, 2);
+        Assert.AreEqual("end 1\ngro", area.GetText());
+        outer.ScrollToIndex(0);
+        ui.Settle();
+        Assert.AreEqual(SelectionChangeReason.Evicted, changes.Single().Reason);
+        range = area.Selection!.Value;
+        Assert.IsTrue(range.IsIncomplete);
+        Assert.AreEqual((1, 1, 2, 0), (range.Anchor.Depth, range.Anchor.ItemKey, range.Anchor.SlotAt(0), range.Anchor.Offset));
+        Assert.AreEqual("end 1\ngro", area.GetText());
+        Assert.AreEqual((0, 5), Part(Slot(1, 2)));
+        Assert.AreEqual((0, 0), Part(Row(0)));
+
+        Drag(ui, At(Row(0), 2), At(Slot(1, 2), 0));
+        changes.Clear();
+        rows.RemoveAt(0);
+        ui.Settle();
+        Assert.AreEqual(SelectionChangeReason.Evicted, changes.Single().Reason);
+        Assert.IsFalse(area.HasSelection, "nothing left between the ends once the start moves out");
+
+        // The same for the outermost list: its ends move to the text beside it.
+        Drag(ui, At(head, 1), At(Slot(0, 2), 2));
+        changes.Clear();
+        groups.RemoveAt(0);
+        ui.Settle();
+        Assert.AreEqual(SelectionChangeReason.Evicted, changes.Single().Reason);
+        Assert.IsTrue(area.Selection!.Value.IsIncomplete);
+        Assert.AreEqual("ead", area.GetText());
+        Drag(ui, At(foot, 2), At(Slot(0, 0), 2));
+        groups.RemoveRange(0, groups.Count);
+        ui.Settle();
+        Assert.AreEqual("fo", area.GetText());
+    }
+
     private static int LiveInner(ListNode outer)
     {
         int live = 0;

@@ -288,8 +288,8 @@ public sealed partial class SelectionArea
 
     /// <summary>
     /// A list in the area installed a new version of its source: the positions in its items follow their keys. An end
-    /// whose item went moves to the nearest surviving item in the direction that shrinks the selection, or the selection
-    /// goes if none is left between the ends.
+    /// whose item went moves to the nearest surviving item in the direction that shrinks the selection, or out of the
+    /// list if none is left on its side; the selection goes if nothing is left between the ends.
     /// </summary>
     private void OnListChanged(ListNode list, ReadOnlySpan<int> newOf)
     {
@@ -355,7 +355,8 @@ public sealed partial class SelectionArea
     /// Moves the ends that are in a list (at <paramref name="level"/>) to their items' new indices: an end whose item
     /// went moves to the nearest surviving item in the direction that shrinks the selection. Only old items inside the
     /// range can replace a lost end; in particular, a reorder in the same change must never make the neighbours of a
-    /// wholly removed selection its new ends.
+    /// wholly removed selection its new ends. An end with no item left on its side of the list moves out of it
+    /// (<see cref="Beside"/>), so that what is selected outside the list stays selected.
     /// </summary>
     /// <returns>False if nothing is left between the ends.</returns>
     private bool FollowEnds(ListNode list, int level, ReadOnlySpan<int> newOf, bool startsHere, bool endsHere,
@@ -364,10 +365,10 @@ public sealed partial class SelectionArea
         int first = startsHere ? start.IndexAt(level) : 0;
         int last = endsHere ? end.IndexAt(level) : newOf.Length - 1;
         relocated = false;
-        if (startsHere)
-            Follow(ref start, list, level, newOf, last, 1, ref relocated);
-        if (endsHere)
-            Follow(ref end, list, level, newOf, first, -1, ref relocated);
+        if (startsHere && !Follow(ref start, list, level, newOf, last, 1, ref relocated))
+            start = Beside(list, level, start, after: true);
+        if (endsHere && !Follow(ref end, list, level, newOf, first, -1, ref relocated))
+            end = Beside(list, level, end, after: false);
         if (start.Node is null || end.Node is null || (relocated && Compare(start, end) >= 0))
             return false;
 
@@ -419,14 +420,15 @@ public sealed partial class SelectionArea
         return true;
     }
 
-    private static void Follow(ref SelectionEndpoint at, ListNode list, int level, ReadOnlySpan<int> newOf, int limit, int step, ref bool relocated)
+    /// <returns>False if no item is left from the end's to <paramref name="limit"/>; the end is then left as it was.</returns>
+    private static bool Follow(ref SelectionEndpoint at, ListNode list, int level, ReadOnlySpan<int> newOf, int limit, int step, ref bool relocated)
     {
         int old = at.IndexAt(level);
         if (newOf[old] >= 0)
         {
             if (newOf[old] != old)
                 at = at.WithIndex(level, newOf[old]);
-            return;
+            return true;
         }
 
         relocated = true;
@@ -437,10 +439,48 @@ public sealed partial class SelectionArea
             if (newOf[i] < 0)
                 continue;
             at = at.Truncated(list, level, newOf[i], step > 0 ? 0 : SelectionEndpoint.ItemEnd);
-            return;
+            return true;
         }
 
-        at = default;
+        return false;
+    }
+
+    /// <summary>
+    /// Where an end in a list goes when the list has no item left on its side: just after the list for a start, just
+    /// before it for an end. For a nested list that is in the item around it: the start of the next slot, or the item's
+    /// end if the list is its last; the end of the previous slot if that is a participant, otherwise the position at
+    /// the list's own slot, before its items. For an outermost list it is the next (or previous) position in the area,
+    /// or none at its edge.
+    /// </summary>
+    private SelectionEndpoint Beside(ListNode list, int level, in SelectionEndpoint at, bool after)
+    {
+        if (level == 0)
+            return NextPosition(list, after, out SelectionEndpoint next) ? next : default;
+        int parent = level - 1, slot = at.SlotAt(parent);
+        Node item = ItemOf(list);
+        if (after)
+        {
+            if (UnitAt(item, slot + 1) is not { } following)
+                return at.InItem(parent, SelectionEndpoint.ItemEnd, 0);
+            return at.InItem(parent, slot + 1, 0, IsParticipant(following) && LastUnit(item) == following ? LengthOf(following) : -1);
+        }
+
+        return slot > 0 && UnitAt(item, slot - 1) is { } previous && IsParticipant(previous)
+            ? at.InItem(parent, slot - 1, LengthOf(previous))
+            : at.InItem(parent, slot, 0);
+    }
+
+    /// <summary>The root of the item a nested list is in, whether the item is built in its list or for a copy.</summary>
+    private static Node ItemOf(ListNode list)
+    {
+        Node child = list;
+        for (Node? n = list.Parent; n is not null; child = n, n = n.Parent)
+        {
+            if (n is ListNode outer && outer.IndexOfNode(child) >= 0)
+                break;
+        }
+
+        return child;
     }
 
     /// <summary>
@@ -765,6 +805,20 @@ internal readonly struct SelectionEndpoint : IEquatable<SelectionEndpoint>
         var nested = ((int Index, int Slot, object Key, object[]? Away)[])Nested!.Clone();
         nested[level - 1].Index = index;
         return new SelectionEndpoint((ListNode)Node!, Index, Slot, nested, Offset, _lastLength);
+    }
+
+    /// <summary>
+    /// A position in the item this one is in at <paramref name="level"/>, at one of its slots (or its end), keeping the
+    /// path through its parents: where an end goes when it leaves a nested list in that item.
+    /// </summary>
+    public SelectionEndpoint InItem(int level, int slot, int offset, int lastLength = -1)
+    {
+        if (level == 0)
+            return new SelectionEndpoint((ListNode)Node!, Index, slot, null, offset, lastLength);
+        var nested = new (int Index, int Slot, object Key, object[]? Away)[level];
+        Array.Copy(Nested!, nested, level);
+        nested[level - 1].Slot = slot;
+        return new SelectionEndpoint((ListNode)Node!, Index, Slot, nested, offset, lastLength);
     }
 
     /// <summary>The boundary of a surviving item, keeping the path through its parents.</summary>
