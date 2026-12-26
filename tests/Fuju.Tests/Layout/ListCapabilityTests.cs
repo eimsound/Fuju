@@ -130,14 +130,8 @@ public sealed class ListCapabilityTests
     {
         var items = Range(100);
         ListNode<int, int> list = null!;
-        var followers = new List<Follower>();
         using var ui = Harness.Open(
-            () => Column((list = List(() => items, i => i, i =>
-            {
-                var f = new Follower();
-                followers.Add(f);
-                return f;
-            }).ScrollsAcross(1000)).Grow()).AlignItems(Align.Stretch),
+            () => Column((list = List(() => items, i => i, _ => new Follower()).ScrollsAcross(1000)).Grow()).AlignItems(Align.Stretch),
             width: 200, height: 200);
         Follower first = (Follower)NodeAt(list, 0);
         Assert.AreEqual(200, first.Size.Width, "A follower is measured with the viewport's width.");

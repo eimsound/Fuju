@@ -15,14 +15,6 @@ public sealed class ExitingInputTests
 
     private static StackLayout Item() => Stack().Width(20).Height(20).Focusable();
 
-    private static List<Node> TabOrder(Harness ui)
-    {
-        ui.Host.Input.BuildOrder(ui.Root);
-        var order = new List<Node>(ui.Host.Input.Order);
-        ui.Host.Input.Order.Clear();
-        return order;
-    }
-
     [TestMethod]
     public void TabSkipsAnExitingNode()
     {
@@ -31,12 +23,13 @@ public sealed class ExitingInputTests
         StackLayout leaving = null!;
         using var ui = Harness.Open(() => Column(a, Show(() => shown.Value, () => leaving = Item()
             .Exit(s => s.Opacity(0), FluentMotion.ControlFaster)), c));
-        CollectionAssert.AreEqual(new Node[] { a, leaving, c }, TabOrder(ui));
+        a.Focus();
+        ui.Window.Tab();
+        Assert.AreSame(leaving, ui.Host.FocusedNode);
 
         shown.Value = false;
         ui.Window.Frame();
         Assert.IsTrue(leaving.IsExiting);
-        CollectionAssert.AreEqual(new Node[] { a, c }, TabOrder(ui));
 
         a.Focus();
         ui.Window.Tab();

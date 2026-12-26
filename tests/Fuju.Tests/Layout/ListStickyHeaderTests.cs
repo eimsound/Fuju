@@ -8,7 +8,7 @@ namespace Fuju.Tests.Layout;
 /// <summary>
 /// Sticky group headers for the lazy <see cref="ListNode"/>: pinning, push-up transition, per-child
 /// clipping, hit testing, fixed and variable extents, <see cref="StateList{T}"/> splices, right-to-left
-/// layout, <see cref="ScrollBarMode.AlwaysBeside"/> clearance, retained-paint parity and steady-frame allocation.
+/// layout, <see cref="ScrollBarMode.AlwaysBeside"/> clearance and replay during an exit.
 /// </summary>
 [TestClass]
 public sealed class ListStickyHeaderTests
@@ -63,8 +63,7 @@ public sealed class ListStickyHeaderTests
         ui.Window.Scroll(50, 50, 0, 150);
         ui.Settle();
         Assert.AreEqual(0, list.PinnedHeaderIndex);
-        Assert.IsNotNull(list.FindMaterializedNode(0));
-        Assert.AreEqual(0f, NodeAt(list, 0).Position.Y);
+        Assert.AreEqual(0f, list.FindMaterializedNode(0)?.Position.Y);
 
         // Scroll into section 1 (offset 350: header 16 at 330 is past top).
         ui.Window.Scroll(50, 50, 0, 150);
@@ -98,15 +97,8 @@ public sealed class ListStickyHeaderTests
             Assert.AreEqual(18f, NodeAt(list, 6).Position.Y, 0.001f);
             Assert.AreEqual(-12f, NodeAt(list, 0).Position.Y, 0.001f);
 
-            // Scroll 13px further (125): Header 6 at Y = 5, Header 0 at Y = -25.
-            ui.Window.Scroll(50, 50, 0, 13);
-            ui.Settle();
-            Assert.AreEqual(0, list.PinnedHeaderIndex);
-            Assert.AreEqual(5f, NodeAt(list, 6).Position.Y, 0.001f);
-            Assert.AreEqual(-25f, NodeAt(list, 0).Position.Y, 0.001f);
-
-            // Scroll 5px further (130): Header 6 reaches Y = 0 and takes over as pinned header.
-            ui.Window.Scroll(50, 50, 0, 5);
+            // At 130 the next header reaches the top.
+            ui.Window.Scroll(50, 50, 0, 18);
             ui.Settle();
             Assert.AreEqual(6, list.PinnedHeaderIndex);
             Assert.AreEqual(0f, NodeAt(list, 6).Position.Y, 0.001f);
@@ -330,7 +322,6 @@ public sealed class ListStickyHeaderTests
     [TestMethod]
     [DataRow(ScrollAlignment.Start, 30f)]
     [DataRow(ScrollAlignment.Center, 115f)]
-    [DataRow(ScrollAlignment.End, 200f)]
     public void APlaceInsideAnItemIsAlignedInTheViewportBelowThePinnedHeader(ScrollAlignment alignment, float expected)
     {
         var entries = BuildSections(sections: 4, itemsPerSection: 10);

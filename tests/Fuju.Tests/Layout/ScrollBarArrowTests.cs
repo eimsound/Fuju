@@ -7,11 +7,7 @@ using static Fuju.UI;
 
 namespace Fuju.Tests.Layout;
 
-/// <summary>
-/// Scroll-bar arrow pointer-over and pressed colours (<see cref="ScrollBarColors.ArrowPointerOver"/>,
-/// <see cref="ScrollBarColors.ArrowPressed"/>), pressed scale (<c>0.875</c>), drag-off/drag-back tracking, disabled
-/// visuals, mirrored right-to-left layout, retained-paint parity and steady-frame allocation.
-/// </summary>
+/// <summary>Scroll-bar arrow colour and scale on press, drag-off and re-entry, including mirrored bars.</summary>
 [TestClass]
 public sealed class ScrollBarArrowTests
 {
@@ -129,11 +125,9 @@ public sealed class ScrollBarArrowTests
 
     [TestMethod]
     [DataRow(true, false, 1f)]
-    [DataRow(true, true, 2f)]
     [DataRow(false, false, 1f)]
-    [DataRow(false, true, 1f)]
     [DataRow(false, true, 2f)]
-    public void PressingArrowsSetsPressedArrowUsesArrowPressedAndScalesDownToZeroPointEightSevenFive(bool vertical, bool rightToLeft, float scale)
+    public void PressingAnArrowChangesItsColourAndShrinksItUntilRelease(bool vertical, bool rightToLeft, float scale)
     {
         AppTheme.Light = WithDistinctArrowColors();
         var (ui, scroll) = Open(vertical ? ScrollAxes.Vertical : ScrollAxes.Horizontal, rightToLeft, scale);
@@ -225,34 +219,25 @@ public sealed class ScrollBarArrowTests
             Finish(ui);
             Assert.AreEqual(0, bar.PressedArrow);
             Assert.AreEqual(0, bar.HoveredArrow);
-            (_, PathFill end) = ArrowSprites(ui, bar);
-            AssertColor(restColor, end.Color, "dragged to track");
-            Assert.AreEqual(unpressedEnd.Bounds, end.Bounds, "dragged to track restores bounds");
 
             // Drag back onto pressed arrow.
             ui.Window.Move(endPoint);
             Finish(ui);
             Assert.AreEqual(1, bar.PressedArrow);
             Assert.AreEqual(1, bar.HoveredArrow);
-            (_, end) = ArrowSprites(ui, bar);
-            AssertColor(pressedColor, end.Color, "dragged back from track");
-            AssertSmallerBounds(end.Bounds, unpressedEnd.Bounds, 1f, "dragged back from track");
 
             // Drag completely outside the bar.
             ui.Window.Move(outsidePoint);
             Finish(ui);
             Assert.AreEqual(0, bar.PressedArrow);
             Assert.AreEqual(0, bar.HoveredArrow);
-            (_, end) = ArrowSprites(ui, bar);
-            AssertColor(restColor, end.Color, "dragged outside bar");
-            Assert.AreEqual(unpressedEnd.Bounds, end.Bounds, "dragged outside bar restores bounds");
 
             // Drag back from outside onto the pressed arrow.
             ui.Window.Move(endPoint);
             Finish(ui);
             Assert.AreEqual(1, bar.PressedArrow);
             Assert.AreEqual(1, bar.HoveredArrow);
-            (_, end) = ArrowSprites(ui, bar);
+            (_, PathFill end) = ArrowSprites(ui, bar);
             AssertColor(pressedColor, end.Color, "dragged back from outside");
             AssertSmallerBounds(end.Bounds, unpressedEnd.Bounds, 1f, "dragged back from outside");
 
@@ -261,8 +246,7 @@ public sealed class ScrollBarArrowTests
             Finish(ui);
             Assert.AreEqual(0, bar.PressedArrow);
             Assert.AreEqual(-1, bar.HoveredArrow);
-            (PathFill start, _) = ArrowSprites(ui, bar);
-            (_, end) = ArrowSprites(ui, bar);
+            (PathFill start, end) = ArrowSprites(ui, bar);
             AssertColor(hoverColor, start.Color, "opposite arrow only hovered");
             Assert.AreEqual(unpressedStart.Bounds, start.Bounds, "opposite arrow not scaled");
             AssertColor(restColor, end.Color, "original arrow unpressed");

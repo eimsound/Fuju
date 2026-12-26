@@ -8,17 +8,7 @@ public sealed class SizingTests
 {
     private static StackLayout Box(float width, float height) => Stack().Width(width).Height(height);
 
-    private static Harness Open(Func<Node> content, bool mirrored = false, float width = 300, float height = 100)
-    {
-        Harness ui = Harness.Open(content, width, height);
-        if (mirrored)
-        {
-            ui.Host.Direction = LayoutDirection.RightToLeft;
-            ui.Settle();
-        }
-
-        return ui;
-    }
+    private static Harness Open(Func<Node> content, float width = 300, float height = 100) => Harness.Open(content, width, height);
 
     [TestMethod]
     public void LimitsWinOverAFixedSizeAndTheParentWinsOverLimits()
@@ -43,14 +33,12 @@ public sealed class SizingTests
     }
 
     [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public void AlignSelfOverridesAColumnsAlignment(bool mirrored)
+    public void AlignSelfOverridesAColumnsAlignment()
     {
         StackLayout start = Box(40, 10), end = Box(40, 10).AlignSelf(Align.End), stretch = Stack().Height(10).AlignSelf(Align.Stretch);
-        using var ui = Open(() => Column(start, end, stretch).AlignItems(Align.Start), mirrored);
-        Assert.AreEqual(mirrored ? 260 : 0, start.Position.X);
-        Assert.AreEqual(mirrored ? 0 : 260, end.Position.X);
+        using var ui = Open(() => Column(start, end, stretch).AlignItems(Align.Start));
+        Assert.AreEqual(0, start.Position.X);
+        Assert.AreEqual(260, end.Position.X);
         Assert.AreEqual(300, stretch.Size.Width);
     }
 

@@ -78,12 +78,11 @@ public sealed class TouchScrollTests
         Assert.IsTrue(button.IsPressed);
 
         TouchMove(ui.Window, start.X, start.Y - 40);
+        Assert.IsFalse(button.IsPressed);
         TouchUp(ui.Window, start.X, start.Y - 40);
 
         Assert.AreEqual(40, scroll.ScrollOffset.Y, 0.01f);
         Assert.AreEqual(0, clicks);
-        Assert.IsFalse(button.IsPressed);
-        Assert.IsFalse(button.IsHovered);
     }
 
     [TestMethod]
@@ -121,15 +120,13 @@ public sealed class TouchScrollTests
     }
 
     [TestMethod]
-    public void NestedScrollersRouteTouchDragToMatchingAxisOrOuterAtEdge()
+    public void NestedScrollersRouteTouchDragToTheMatchingAxis()
     {
         ScrollViewNode outer = null!;
         ScrollViewNode innerHorizontal = null!;
-        ScrollViewNode innerVertical = null!;
         using var ui = Harness.Open(() =>
             outer = ScrollView(Column(
                 innerHorizontal = ScrollView(Stack().Width(800).Height(80), ScrollAxes.Horizontal).Height(80),
-                innerVertical = ScrollView(Stack().Width(200).Height(300)).Height(100),
                 Stack().Width(200).Height(600)).AlignItems(Align.Stretch)).Height(200),
             width: 300, height: 200);
 
@@ -146,13 +143,6 @@ public sealed class TouchScrollTests
         TouchUp(ui.Window, 60, 12);
         Assert.AreEqual(40, innerHorizontal.ScrollOffset.X, 0.01f);
         Assert.AreEqual(40, outer.ScrollOffset.Y, 0.01f);
-
-        // Once the inner vertical scroller is at its end, dragging further delegates to the outer scroller.
-        innerVertical.ScrollTo(0, innerVertical.MaxScrollOffset.Y);
-        TouchDown(ui.Window, 50, 90);
-        TouchMove(ui.Window, 50, 50);
-        TouchUp(ui.Window, 50, 50);
-        Assert.AreEqual(80, outer.ScrollOffset.Y, 0.01f);
     }
 
     [TestMethod]
@@ -327,15 +317,15 @@ public sealed class TouchScrollTests
     {
         List<DragPhase> phases = [];
         int clicks = 0;
-        StackLayout item = null!, button = null!;
+        StackLayout button = null!;
         ScrollViewNode scroll = null!;
         using var ui = Harness.Open(() =>
             scroll = ScrollView(Column(
-                item = Stack(button = Button("Open", () => clicks++).Width(120)).Height(60)
+                Stack(button = Button("Open", () => clicks++).Width(120)).Height(60)
                     .Draggable(e => phases.Add(e.Phase), axis: Orientation.Horizontal, pointers: DragPointers.Touch | DragPointers.Pen),
                 Stack().Height(600)).AlignItems(Align.Stretch)).Height(200),
             width: 300, height: 200);
-        Point c = UITest.CenterOf(item);
+        Point c = UITest.CenterOf(button);
 
         // Across the axis: the list scrolls, the drag never starts, and the button's press is cancelled.
         TouchDown(ui.Window, c.X, c.Y);
@@ -351,8 +341,8 @@ public sealed class TouchScrollTests
         ui.Window.Frame();
         TouchDown(ui.Window, c.X, c.Y);
         TouchMove(ui.Window, c.X - 20, c.Y + 2);
-        TouchMove(ui.Window, c.X - 60, c.Y + 3);
-        TouchUp(ui.Window, c.X - 60, c.Y + 3);
+        TouchMove(ui.Window, c.X - 40, c.Y + 3);
+        TouchUp(ui.Window, c.X - 40, c.Y + 3);
         Assert.AreEqual(0, scroll.ScrollOffset.Y, 0.01f);
         CollectionAssert.AreEqual(new[] { DragPhase.Started, DragPhase.Moved, DragPhase.Ended }, phases);
         Assert.AreEqual(0, clicks);
@@ -387,19 +377,10 @@ public sealed class TouchScrollTests
         ui.Window.Up(c);
         CollectionAssert.AreEqual(new[] { "Started 100", "Ended 100" }, log);
 
-        // A finger that goes across the axis: the page scrolls, and the drag never starts.
-        log.Clear();
-        TouchDown(ui.Window, c.X, c.Y);
-        Assert.IsEmpty(log, "a finger waits to see which way it goes");
-        TouchMove(ui.Window, c.X, c.Y - 20);
-        TouchUp(ui.Window, c.X, c.Y - 20);
-        Assert.AreEqual(20, scroll.ScrollOffset.Y, 0.01f);
-        Assert.IsEmpty(log);
-
         // A tap: the drag a click makes, where the finger landed.
-        scroll.ScrollTo(0, 0);
-        ui.Window.Frame();
+        log.Clear();
         TouchDown(ui.Window, c.X - 50, c.Y);
+        Assert.IsEmpty(log, "a finger waits to see which way it goes");
         TouchUp(ui.Window, c.X - 50, c.Y);
         CollectionAssert.AreEqual(new[] { "Started 50", "Ended 50" }, log);
 

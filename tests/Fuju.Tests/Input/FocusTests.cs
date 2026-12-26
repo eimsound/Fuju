@@ -13,14 +13,6 @@ public sealed class FocusTests
 
     private static StackLayout Item(float size = 20) => Stack().Width(size).Height(size).Focusable();
 
-    private static List<Node> TabOrder(Harness ui)
-    {
-        ui.Host.Input.BuildOrder(ui.Root);
-        var order = new List<Node>(ui.Host.Input.Order);
-        ui.Host.Input.Order.Clear();
-        return order;
-    }
-
     [TestMethod]
     public void APressFocusesTheNearestFocusableNodeAndAPressElsewhereClearsFocus()
     {
@@ -45,16 +37,11 @@ public sealed class FocusTests
         using var ui = Harness.Open(() => Row(sidebar, Column(a, b)));
 
         // The sidebar comes first in the tree but sorts after its siblings; inside it, its own order applies.
-        CollectionAssert.AreEqual(new Node[] { a, b, inner2, inner1 }, TabOrder(ui));
-
-        ui.Window.Tab();
-        ui.Window.Tab();
-        ui.Window.Tab();
-        Assert.AreSame(inner2, ui.Host.FocusedNode);
-        ui.Window.Tab();
-        Assert.AreSame(inner1, ui.Host.FocusedNode);
-        ui.Window.Tab();
-        Assert.AreSame(a, ui.Host.FocusedNode, "A group scope does not hold Tab.");
+        foreach (Node expected in new Node[] { a, b, inner2, inner1, a })
+        {
+            ui.Window.Tab();
+            Assert.AreSame(expected, ui.Host.FocusedNode);
+        }
     }
 
     [TestMethod]
