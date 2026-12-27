@@ -86,6 +86,41 @@ public sealed class SelectionCopyTests
         }
     }
 
+    [TestMethod]
+    public async Task ASelectionWithNothingInItLeavesTheClipboardAlone()
+    {
+        using var inner = new TestPlatform();
+        var clipboard = new ControlledClipboard { Answer = new(true) };
+        var platform = new ClipboardPlatform(inner) { Clipboard = clipboard };
+        bool includeHtml = false;
+        Node texts = null!;
+        WindowHost host = WindowHost.Open(platform, new Window("Copy", new Size(200, 100), () =>
+            texts = Column(Text(""), Text("")).SelectionArea().SelectionContent((_, content) =>
+            {
+                if (includeHtml)
+                    content.Set("text/html", "<hr>");
+                return includeHtml;
+            })));
+        try
+        {
+            inner.Windows[0].Settle();
+            SelectionArea area = SelectionArea.Of(texts)!;
+            area.SelectAll();
+            Assert.IsTrue(area.HasSelection);
+            Assert.IsFalse(area.Copy());
+            Assert.AreEqual(SelectionCopyResult.NoSelection, await area.CopyAsync());
+            Assert.IsNull(clipboard.Content);
+
+            includeHtml = true;
+            Assert.AreEqual(SelectionCopyResult.Copied, await area.CopyAsync());
+            Assert.AreEqual("<hr>", clipboard.Content?.Get("text/html"));
+        }
+        finally
+        {
+            host.Close();
+        }
+    }
+
     private sealed class ControlledClipboard : IClipboard
     {
         public ClipboardContent? Content;

@@ -4090,7 +4090,7 @@ The outcome of `SelectionArea.CopyAsync`.
 
 - `static SelectionCopyResult Copied { get; }`: The platform reported a successful write.
 - `static SelectionCopyResult NoClipboard { get; }`: The area has no window or the platform provides no clipboard.
-- `static SelectionCopyResult NoSelection { get; }`: Nothing was selected.
+- `static SelectionCopyResult NoSelection { get; }`: Nothing was selected or the selection supplied no content.
 - `static SelectionCopyResult WriteFailed { get; }`: The clipboard refused the write or the write failed.
 
 **Methods**

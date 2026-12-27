@@ -79,6 +79,9 @@ public sealed class SelectionContent
         _count = 0;
     }
 
+    /// <summary>Whether it holds no plain text and no other format.</summary>
+    internal bool IsEmpty => _length == 0 && _count == 0;
+
     /// <summary>Drops plain text after a length: a separator written before content that turned out empty.</summary>
     internal void Truncate(int length) => _length = Math.Min(_length, length);
 
