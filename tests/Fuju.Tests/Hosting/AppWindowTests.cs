@@ -490,6 +490,8 @@ public sealed class AppWindowTests
     [TestMethod]
     public void WorkerThreadDoesNotSeeTheUIThreadScopeOrWindow()
     {
+        int uiThread = Environment.CurrentManagedThreadId;
+        int workerThread = uiThread;
         Scope? workerScope = null;
         bool workerHasWindow = true;
         AppWindow? workerWindow = null;
@@ -498,14 +500,18 @@ public sealed class AppWindowTests
         {
             Assert.IsNotNull(Scope.CurrentScope);
             Assert.IsTrue(AppWindow.TryGetCurrent(out _));
-            Task.Run(() =>
+            var thread = new Thread(() =>
             {
+                workerThread = Environment.CurrentManagedThreadId;
                 workerScope = Scope.CurrentScope;
                 workerHasWindow = AppWindow.TryGetCurrent(out workerWindow);
-            }).GetAwaiter().GetResult();
+            }) { IsBackground = true };
+            thread.Start();
+            thread.Join();
             return Stack();
         });
 
+        Assert.AreNotEqual(uiThread, workerThread);
         Assert.IsNull(workerScope);
         Assert.IsFalse(workerHasWindow);
         Assert.IsNull(workerWindow);
