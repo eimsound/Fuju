@@ -67,9 +67,9 @@ public sealed class SelectionCopyTests
 
             answer = new TaskCompletionSource<bool>();
             clipboard.Answer = new(answer.Task);
-            clipboard.Content = null;
+            clipboard.Attempt = null;
             ValueTask<SelectionCopyResult> retry = area.CopyAsync();
-            Assert.IsNotNull(clipboard.Content, "the write starts in the input handler");
+            Assert.IsNotNull(clipboard.Attempt, "the write starts in the input handler");
             Assert.IsFalse(retry.IsCompleted);
 
             rows.Add(100);
@@ -77,13 +77,106 @@ public sealed class SelectionCopyTests
             area.SelectAll();
             answer.SetResult(true);
             Assert.AreEqual(SelectionCopyResult.Copied, await retry);
-            Assert.AreEqual(expected, clipboard.Content.Text);
+            Assert.AreEqual(expected, clipboard.Content?.Text);
             Assert.AreEqual("omit " + expected + " omit\n🙂\ttext", area.GetText());
         }
         finally
         {
             host.Close();
         }
+    }
+
+    private sealed class CopyFixture : IDisposable
+    {
+        public readonly TestPlatform Platform = new();
+        public readonly ControlledClipboard Clipboard = new() { Answer = new(true) };
+        public readonly SelectionArea Area;
+        private readonly WindowHost _host;
+
+        public CopyFixture()
+        {
+            var platform = new ClipboardPlatform(Platform) { Clipboard = Clipboard };
+            Node texts = null!;
+            _host = WindowHost.Open(platform, new Window("Copy", new Size(200, 100), () =>
+                texts = Column(Text("replacement")).SelectionArea()));
+            Platform.Windows[0].Settle();
+            Area = SelectionArea.Of(texts)!;
+            Area.SelectAll();
+        }
+
+        public void Dispose()
+        {
+            _host.Close();
+            Platform.Dispose();
+        }
+    }
+
+    [TestMethod]
+    public void CopyReportsUnexpectedWriteErrorsOnTheDispatcher()
+    {
+        using var f = new CopyFixture();
+        var answer = new TaskCompletionSource<bool>();
+        f.Clipboard.Answer = new(answer.Task);
+        Assert.IsTrue(f.Area.Copy());
+
+        var error = new InvalidOperationException();
+        answer.SetException(error);
+        Assert.AreSame(error, Assert.ThrowsExactly<InvalidOperationException>(() => f.Platform.DrainPosted()));
+    }
+
+    [TestMethod]
+    public async Task OnlyASuccessfulWriteExpiresThePreviousInlineCopy()
+    {
+        using var f = new CopyFixture();
+        var draft = new InlineDocument();
+        var token = new InlineToken(1, "@Ada");
+        draft.TryReset(new InlineFragment(InlineSegment.FromToken(token)));
+        await draft.CopyAsync(f.Clipboard, 0, 1);
+        ClipboardContent original = f.Clipboard.Content!;
+
+        f.Clipboard.Answer = new(false);
+        Assert.IsTrue(f.Area.Copy());
+        var answer = new TaskCompletionSource<bool>();
+        f.Clipboard.Answer = new(answer.Task);
+        ValueTask<SelectionCopyResult> pending = f.Area.CopyAsync();
+        Assert.AreSame(token, (await draft.ReadPasteAsync(f.Clipboard)).Fragment?.Segments[0].Token);
+        answer.SetResult(false);
+        Assert.AreEqual(SelectionCopyResult.WriteFailed, await pending);
+        f.Clipboard.Answer = ValueTask.FromException<bool>(new IOException());
+        Assert.AreEqual(SelectionCopyResult.WriteFailed, await f.Area.CopyAsync());
+        Assert.AreSame(token, (await draft.ReadPasteAsync(f.Clipboard)).Fragment?.Segments[0].Token);
+
+        f.Clipboard.Answer = new(true);
+        Assert.AreEqual(SelectionCopyResult.Copied, await f.Area.CopyAsync());
+        f.Clipboard.Content = original; // Clipboard history restores the old marker and text.
+        Assert.IsNull((await draft.ReadPasteAsync(f.Clipboard)).Fragment);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task ASelectionWriteCannotExpireANewerInlineCopy(bool hasPreviousCopy)
+    {
+        using var f = new CopyFixture();
+        var draft = new InlineDocument();
+        var token = new InlineToken(1, "@Ada");
+        draft.TryReset(new InlineFragment(InlineSegment.FromToken(token)));
+        if (hasPreviousCopy)
+            await draft.CopyAsync(f.Clipboard, 0, 1);
+
+        var first = new TaskCompletionSource<bool>();
+        f.Clipboard.Answer = new(first.Task);
+        ValueTask<SelectionCopyResult> selection = f.Area.CopyAsync();
+        var second = new TaskCompletionSource<bool>();
+        f.Clipboard.Answer = new(second.Task);
+        ValueTask inline = draft.CopyAsync(f.Clipboard, 0, 1);
+
+        first.SetResult(true);
+        Assert.AreEqual(SelectionCopyResult.Copied, await selection);
+        Assert.IsFalse(inline.IsCompleted);
+        second.SetResult(true);
+        await inline;
+        Assert.AreSame(token, (await draft.ReadPasteAsync(f.Clipboard)).Fragment?.Segments[0].Token);
     }
 
     [TestMethod]
@@ -109,7 +202,7 @@ public sealed class SelectionCopyTests
             Assert.IsTrue(area.HasSelection);
             Assert.IsFalse(area.Copy());
             Assert.AreEqual(SelectionCopyResult.NoSelection, await area.CopyAsync());
-            Assert.IsNull(clipboard.Content);
+            Assert.IsNull(clipboard.Attempt);
 
             includeHtml = true;
             Assert.AreEqual(SelectionCopyResult.Copied, await area.CopyAsync());
@@ -123,17 +216,26 @@ public sealed class SelectionCopyTests
 
     private sealed class ControlledClipboard : IClipboard
     {
+        public ClipboardContent? Attempt;
         public ClipboardContent? Content;
         public ValueTask<bool> Answer;
 
+        public bool SupportsCustomFormats => true;
+
         public ValueTask<string?> GetTextAsync(CancellationToken cancellationToken = default) => new(Content?.Text);
+
+        public ValueTask<string?> GetFormatAsync(string mimeType, CancellationToken cancellationToken = default) =>
+            new(Content?.Get(mimeType));
 
         public ValueTask<bool> SetTextAsync(string text) => throw new AssertFailedException("Expected a content write.");
 
-        public ValueTask<bool> SetContentAsync(ClipboardContent content)
+        public async ValueTask<bool> SetContentAsync(ClipboardContent content)
         {
+            Attempt = content;
+            if (!await Answer)
+                return false;
             Content = content;
-            return Answer;
+            return true;
         }
     }
 

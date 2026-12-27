@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Fuju.Accessibility;
 using Fuju.Platform;
@@ -467,6 +468,36 @@ public sealed class SelectionListTests
         Assert.AreEqual(range, area.Selection);
         Assert.AreEqual(built, innerBuilt);
         Assert.AreEqual("tem 0\ng1 item 11\ng1 item 1\ng1 i", area.GetText());
+    }
+
+    [TestMethod]
+    public void ARangeTakenWhileANestedListIsAwayDoesNotKeepItsRowKeys()
+    {
+        WeakReference<object[]> keys = Capture(out SelectionRange snapshot);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.IsFalse(keys.TryGetTarget(out _));
+        Assert.AreEqual(0, snapshot.Anchor.ItemKeyAt(1));
+        Assert.AreEqual(2, snapshot.Focus.ItemKeyAt(1));
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static WeakReference<object[]> Capture(out SelectionRange snapshot)
+        {
+            int[] rows = [0, 1, 2, 3, 4, 5];
+            using var f = new Fixture(template: _ => Column(List(() => rows, i => i, i => Text(Title(i))).Height(60)));
+            var inner = (ListNode)f.List.LiveItemNode(0)!.Children[0];
+            Drag(f.Ui, At((TextNode)inner.LiveItemNode(0)!, 1), At((TextNode)inner.LiveItemNode(2)!, 3));
+            SelectionRange mounted = f.Area.Selection!.Value;
+            f.Show(30);
+            snapshot = f.Area.Selection!.Value;
+            Assert.AreEqual(mounted, snapshot);
+            Assert.AreEqual(mounted.GetHashCode(), snapshot.GetHashCode());
+            object[]? keys = f.Area.Focus.AwayAt(1);
+            Assert.IsNotNull(keys);
+            f.Area.Clear();
+            return new WeakReference<object[]>(keys);
+        }
     }
 
     [TestMethod]

@@ -89,7 +89,7 @@ public sealed partial class SelectionArea
         }
 
         object? key = at.InList ? ((ListNode)at.Node!).SelectionKeyAt(at.Index) : null;
-        return new SelectionPosition(unit, key, at.Slot, at.Nested, at.Offset);
+        return new SelectionPosition(unit, key, at);
     }
 
     /// <summary>

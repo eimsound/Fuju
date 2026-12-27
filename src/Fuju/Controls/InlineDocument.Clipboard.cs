@@ -11,21 +11,25 @@ public sealed partial class InlineDocument
     private static readonly ConditionalWeakTable<IClipboard, WeakReference<LocalCopy>> s_copies = new();
     private LocalCopy? _copy;
 
-    private sealed class LocalCopy(InlineFragment fragment)
+    private sealed class LocalCopy(InlineFragment fragment) : ClipboardContent.ILocalCopy
     {
         public string Marker { get; } = Guid.NewGuid().ToString("N");
         public InlineFragment? Fragment { get; set; } = fragment;
         public bool Written { get; set; }
+
+        public void Forget(IClipboard clipboard)
+        {
+            if (CurrentCopy(clipboard) != this)
+                return;
+            Fragment = null;
+            s_copies.Remove(clipboard);
+        }
     }
 
     private void ClearClipboard() => _copy = null;
 
-    private static void ForgetCopy(IClipboard clipboard)
-    {
-        if (s_copies.TryGetValue(clipboard, out var previous) && previous.TryGetTarget(out LocalCopy? copy))
-            copy.Fragment = null;
-        s_copies.Remove(clipboard);
-    }
+    private static LocalCopy? CurrentCopy(IClipboard clipboard) =>
+        s_copies.TryGetValue(clipboard, out var source) && source.TryGetTarget(out var copy) ? copy : null;
 
     internal async ValueTask CopyAsync(IClipboard clipboard, int start, int end)
     {
@@ -46,7 +50,7 @@ public sealed partial class InlineDocument
 
         var copy = new LocalCopy(fragment);
         _copy = copy;
-        ClipboardContent.ForgetLocalCopy ??= ForgetCopy;
+        ClipboardContent.CaptureLocalCopy ??= CurrentCopy;
         s_copies.AddOrUpdate(clipboard, new WeakReference<LocalCopy>(copy));
         var content = new ClipboardContent(text);
         content.Set(CopyFormat, copy.Marker);
@@ -69,7 +73,7 @@ public sealed partial class InlineDocument
         string? text = await clipboard.GetTextAsync();
         if (text is not { Length: > 0 } || !clipboard.SupportsCustomFormats || copy != _copy
             || copy is not { Written: true, Fragment: not null }
-            || !s_copies.TryGetValue(clipboard, out var source) || !source.TryGetTarget(out var latest) || latest != copy)
+            || CurrentCopy(clipboard) != copy)
             return (text, null);
         string? marker = await clipboard.GetFormatAsync(CopyFormat);
         if (_copy == copy && marker == copy.Marker && copy.Fragment is { } fragment && fragment.ToPlainText() == text)

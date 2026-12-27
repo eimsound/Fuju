@@ -1470,7 +1470,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     {
         if (_editor.IsPassword || !_editor.HasSelection || Host?.Clipboard is not { } clipboard)
             return _editor.IsPassword;
-        ClipboardContent.ForgetLocalCopy?.Invoke(clipboard);
+        ClipboardContent.CaptureLocalCopy?.Invoke(clipboard)?.Forget(clipboard);
         if (_inlineView is { } view)
             view.Copy(clipboard);
         else

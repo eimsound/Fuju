@@ -171,8 +171,14 @@ public interface IClipboard
 /// </summary>
 public sealed class ClipboardContent
 {
-    // A copy made through another control also expires any process-local companion to the last copy.
-    internal static Action<IClipboard>? ForgetLocalCopy { get; set; }
+    // Only a control that supports local copies installs this hook. A pending write can
+    // expire the copy it replaced without disturbing one started while it waited.
+    internal static Func<IClipboard, ILocalCopy?>? CaptureLocalCopy { get; set; }
+
+    internal interface ILocalCopy
+    {
+        void Forget(IClipboard clipboard);
+    }
 
     private string[] _types = [];
     private string[] _data = [];

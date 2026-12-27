@@ -58,13 +58,20 @@ public readonly struct SelectionPosition : IEquatable<SelectionPosition>
     private readonly int _slot;
     private readonly int _offset;
 
-    internal SelectionPosition(int unitIndex, object? itemKey, int slot, (int Index, int Slot, object Key, object[]? Away)[]? nested, int offset)
+    internal SelectionPosition(int unitIndex, object? itemKey, in SelectionEndpoint at)
     {
         UnitIndex = unitIndex;
         ItemKey = itemKey;
-        _slot = slot;
-        _nested = nested;
-        _offset = offset;
+        _slot = at.Slot;
+        _offset = at.Offset;
+        _nested = at.Nested;
+        if (at.IsAway)
+        {
+            // Only the live endpoint needs the other items' keys when a list returns.
+            _nested = ((int Index, int Slot, object Key, object[]? Away)[])_nested!.Clone();
+            for (int i = 0; i < _nested.Length; i++)
+                _nested[i].Away = null;
+        }
     }
 
     /// <summary>The zero-based place of the participant or outermost list among the area's participants and lists in tree order.</summary>

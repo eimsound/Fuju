@@ -47,9 +47,18 @@ public sealed partial class SelectionArea
     /// </returns>
     public bool Copy()
     {
-        if (!HasSelection || _node.Host?.Clipboard is not { } clipboard || CopyContent(clipboard) is not { } content)
+        if (!HasSelection || _node.Host?.Clipboard is not { } clipboard || CopyContent() is not { } content)
             return false;
-        _ = clipboard.SetContentAsync(content);
+        ValueTask<SelectionCopyResult> write = WriteAsync(clipboard, content);
+        if (!write.IsCompletedSuccessfully)
+        {
+            Task task = write.AsTask();
+            UIDispatcher.WhenDone(task, null, static state =>
+            {
+                if (AsyncErrors.FailureOf((Task)state!, default) is { } error)
+                    AsyncErrors.Report(error);
+            }, task);
+        }
         return true;
     }
 
@@ -67,32 +76,32 @@ public sealed partial class SelectionArea
             return new(SelectionCopyResult.NoSelection);
         if (_node.Host?.Clipboard is not { } clipboard)
             return new(SelectionCopyResult.NoClipboard);
-        if (CopyContent(clipboard) is not { } content)
+        if (CopyContent() is not { } content)
             return new(SelectionCopyResult.NoSelection);
         return WriteAsync(clipboard, content);
     }
 
-    private ClipboardContent? CopyContent(IClipboard clipboard)
+    private ClipboardContent? CopyContent()
     {
         var content = new SelectionContent();
         GetContent(content);
-        if (content.IsEmpty)
-            return null;
-        ClipboardContent.ForgetLocalCopy?.Invoke(clipboard);
-        return content.ToClipboard();
+        return content.IsEmpty ? null : content.ToClipboard();
     }
 
     private static async ValueTask<SelectionCopyResult> WriteAsync(IClipboard clipboard, ClipboardContent content)
     {
+        var previous = ClipboardContent.CaptureLocalCopy?.Invoke(clipboard);
         try
         {
-            return await clipboard.SetContentAsync(content)
-                ? SelectionCopyResult.Copied
-                : SelectionCopyResult.WriteFailed;
+            if (!await clipboard.SetContentAsync(content))
+                return SelectionCopyResult.WriteFailed;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or OperationCanceledException)
         {
             return SelectionCopyResult.WriteFailed;
         }
+
+        previous?.Forget(clipboard);
+        return SelectionCopyResult.Copied;
     }
 }
