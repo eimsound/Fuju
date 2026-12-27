@@ -31,38 +31,37 @@ internal static unsafe class Fontconfig
     public static ReadOnlySpan<byte> Embolden => "embolden\0"u8;
     public static ReadOnlySpan<byte> Matrix => "matrix\0"u8;
 
-    public static delegate* unmanaged<nint> InitLoadConfigAndFonts;
-    public static delegate* unmanaged<nint, void> ConfigDestroy;
-    public static delegate* unmanaged<nint> PatternCreate;
-    public static delegate* unmanaged<nint, void> PatternDestroy;
-    public static delegate* unmanaged<nint, byte*, byte*, int> PatternAddString;
-    public static delegate* unmanaged<nint, byte*, int, int> PatternAddInteger;
-    public static delegate* unmanaged<nint, byte*, double, int> PatternAddDouble;
-    public static delegate* unmanaged<nint, byte*, int, int> PatternAddBool;
-    public static delegate* unmanaged<nint, byte*, int, byte**, int> PatternGetString;
-    public static delegate* unmanaged<nint, byte*, int, int*, int> PatternGetInteger;
-    public static delegate* unmanaged<nint, byte*, int, double*, int> PatternGetDouble;
-    public static delegate* unmanaged<nint, byte*, int, int*, int> PatternGetBool;
-    public static delegate* unmanaged<nint, byte*, int, nint*, int> PatternGetCharSet;
-    public static delegate* unmanaged<nint, byte*, int, double**, int> PatternGetMatrix;
-    public static delegate* unmanaged<nint, nint, int, int> ConfigSubstitute;
-    public static delegate* unmanaged<nint, void> DefaultSubstitute;
-    public static delegate* unmanaged<nint, nint, int*, nint> FontMatch;
-    public static delegate* unmanaged<nint, nint, int, nint*, int*, FcFontSet*> FontSort;
-    public static delegate* unmanaged<FcFontSet*, void> FontSetDestroy;
-    public static delegate* unmanaged<nint, uint, int> CharSetHasChar;
-    public static delegate* unmanaged<double, double> WeightFromOpenTypeDouble;
-    public static delegate* unmanaged<double, double> WeightToOpenTypeDouble;
+    public static readonly delegate* unmanaged<nint> InitLoadConfigAndFonts;
+    public static readonly delegate* unmanaged<nint, void> ConfigDestroy;
+    public static readonly delegate* unmanaged<nint> PatternCreate;
+    public static readonly delegate* unmanaged<nint, void> PatternDestroy;
+    public static readonly delegate* unmanaged<nint, byte*, byte*, int> PatternAddString;
+    public static readonly delegate* unmanaged<nint, byte*, int, int> PatternAddInteger;
+    public static readonly delegate* unmanaged<nint, byte*, double, int> PatternAddDouble;
+    public static readonly delegate* unmanaged<nint, byte*, int, int> PatternAddBool;
+    public static readonly delegate* unmanaged<nint, byte*, int, byte**, int> PatternGetString;
+    public static readonly delegate* unmanaged<nint, byte*, int, int*, int> PatternGetInteger;
+    public static readonly delegate* unmanaged<nint, byte*, int, double*, int> PatternGetDouble;
+    public static readonly delegate* unmanaged<nint, byte*, int, int*, int> PatternGetBool;
+    public static readonly delegate* unmanaged<nint, byte*, int, nint*, int> PatternGetCharSet;
+    public static readonly delegate* unmanaged<nint, byte*, int, double**, int> PatternGetMatrix;
+    public static readonly delegate* unmanaged<nint, nint, int, int> ConfigSubstitute;
+    public static readonly delegate* unmanaged<nint, void> DefaultSubstitute;
+    public static readonly delegate* unmanaged<nint, nint, int*, nint> FontMatch;
+    public static readonly delegate* unmanaged<nint, nint, int, nint*, int*, FcFontSet*> FontSort;
+    public static readonly delegate* unmanaged<FcFontSet*, void> FontSetDestroy;
+    public static readonly delegate* unmanaged<nint, uint, int> CharSetHasChar;
+    public static readonly delegate* unmanaged<double, double> WeightFromOpenTypeDouble;
+    public static readonly delegate* unmanaged<double, double> WeightToOpenTypeDouble;
 
-    private static bool s_loaded;
-    private static string? s_error;
+    private static readonly string? s_error;
 
     /// <summary>Loads the library once; returns why it could not be, or null.</summary>
-    public static string? Load()
+    public static string? Load() => s_error;
+
+    // Type initialization publishes all function pointers and the first lookup error together.
+    static Fontconfig()
     {
-        if (s_loaded)
-            return s_error;
-        s_loaded = true;
         var lib = SharedLibrary.Open(Library);
         InitLoadConfigAndFonts = (delegate* unmanaged<nint>)lib.Symbol("FcInitLoadConfigAndFonts\0"u8);
         ConfigDestroy = (delegate* unmanaged<nint, void>)lib.Symbol("FcConfigDestroy\0"u8);
@@ -87,7 +86,6 @@ internal static unsafe class Fontconfig
         WeightFromOpenTypeDouble = (delegate* unmanaged<double, double>)lib.Symbol("FcWeightFromOpenTypeDouble\0"u8);
         WeightToOpenTypeDouble = (delegate* unmanaged<double, double>)lib.Symbol("FcWeightToOpenTypeDouble\0"u8);
         s_error = lib.Error;
-        return s_error;
     }
 }
 
