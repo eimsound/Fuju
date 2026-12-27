@@ -534,17 +534,17 @@ select-all and copy, in `ThemeColors.SelectionBackground` behind `SelectionForeg
     (the start end) or the previous one's end (the end end). The search is bounded by the old selection so a reorder cannot bring
     unrelated neighbours into an empty range. A missing index in that range marks the surviving selection
     incomplete and raises `SelectionChanged` with `Evicted`, including when neither end was lost. An end with no
-    surviving item on its side moves out of the list (`Beside`): out of a nested list, a start to the next slot of
-    the item around it at offset 0 (the item's end if the list is its last unit), an end to the end of the previous
-    slot if that is a participant, else to the list's own slot, before its items; out of an outermost list, to the
-    next or previous position in the area (`NextPosition`). The selection clears only when nothing is left between
-    the ends (`FollowEnds`). A nested list's indices are followed this way while that list is
-    built. When it leaves the tree with its item (`ListNode.Destroy` unmounts an item while it is still one of the
-    list's items, so `FramesOf` finds its place), an end in it keeps the list's keys (`SelectionEndpoint.AwayAt`);
-    when the list is mounted again, those keys looked up in its source (`ListNode.SelectionIndexOf`) make the
+    surviving item on its side moves out of the list (`Beside`). A start takes the first position after the list,
+    an end the last one before it. `NextPosition` looks into neighbouring lists. A start that reaches the list
+    holding the end before that list mounts waits at its slot until the end has followed its key. Only then does
+    the area compare the positions and report the eviction. The selection clears if the ends meet or cross,
+    including when the last participant's end meets the synthetic end of the same item (`NothingBetween`).
+    When a nested list leaves the tree with its item, an end in it keeps the list's keys (`SelectionEndpoint.AwayAt`).
+    `ListNode.Destroy` unmounts an item while it is still one of the list's items, so `FramesOf` finds its place.
+    When the list is mounted again, those keys looked up in its source (`ListNode.SelectionIndexOf`) make the
     old-to-new map of what changed while it was away, followed as above, so an end never lands on the row that now
     has its old index. A copy that builds the item off-screen meanwhile follows that map for the copy only, and
-    reads nothing of the list when an end moves out of it. An area
+    reads nothing of the list when an end has no row left on its side. An area
     recolours its participants only when an end was lost or items changed order. `SelectionArea.Selection` reads each
     outermost key from the list's source keys on demand. The endpoint keeps the inner keys alongside their
     indices and slots because the inner lists can disappear with the parent row. Snapshot equality uses the

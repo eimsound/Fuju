@@ -306,10 +306,19 @@ public sealed partial class SelectionArea
         int last = endsHere ? _end.IndexAt(level) : newOf.Length - 1;
         ReadOnlySpan<int> selected = newOf.Slice(first, last - first + 1);
         bool had = HasSelection;
-        bool evicted = selected.Contains(-1);
+        bool entering = _start.WaitingForMount && _start == position;
+        bool evicted = entering || selected.Contains(-1);
         bool reordered = !InOrder(newOf);
         SelectionEndpoint start = _start, end = _end;
         bool lost = !FollowEnds(list, level, newOf, startsHere, endsHere, ref start, ref end, out bool relocated);
+
+        // The end has followed its key. Only now can we compare it with the new first row.
+        if (entering && !lost)
+        {
+            relocated = true;
+            lost = !PositionInItem(list, 0, 0, out start) || NothingBetween(start, end);
+        }
+
         if (lost)
         {
             CancelDrag();
@@ -338,7 +347,8 @@ public sealed partial class SelectionArea
         // Items that stayed in order keep their parts. Added ones take theirs when they are built.
         if (lost || relocated || reordered)
             ApplyAll();
-        if (!had)
+        // Wait for the neighbouring list to mount so observers see the final range in the eviction event.
+        if (!had || _start.WaitingForMount)
             return;
         if (evicted)
             SelectionChanged?.Invoke(new SelectionChange(SelectionChangeReason.Evicted));
@@ -366,16 +376,22 @@ public sealed partial class SelectionArea
         int last = endsHere ? end.IndexAt(level) : newOf.Length - 1;
         relocated = false;
         if (startsHere && !Follow(ref start, list, level, newOf, last, 1, ref relocated))
-            start = Beside(list, level, start, after: true);
+            start = Beside(list, after: true);
         if (endsHere && !Follow(ref end, list, level, newOf, first, -1, ref relocated))
-            end = Beside(list, level, end, after: false);
-        if (start.Node is null || end.Node is null || (relocated && Compare(start, end) >= 0))
-            return false;
+            end = Beside(list, after: false);
+        return start.Node is not null && end.Node is not null && !(relocated && NothingBetween(start, end));
+    }
+
+    private bool NothingBetween(in SelectionEndpoint start, in SelectionEndpoint end)
+    {
+        if (Compare(start, end) >= 0)
+            return true;
 
         // The last participant's end and the synthetic item end have different slots but no text
-        // between them. Losing the next row also loses the line break leading into it.
-        return !(relocated && startsHere && endsHere && start.Depth == level + 1 && start.AtLastOffset &&
-            start.IndexAt(level) == end.IndexAt(level) && end.SlotAt(level) == SelectionEndpoint.ItemEnd);
+        // between them. The two ends may have reached this item from different lists.
+        int inner = start.Depth - 1;
+        return start.AtLastOffset && start.Depth == end.Depth && end.SlotAt(inner) == SelectionEndpoint.ItemEnd &&
+            start.IndexAt(inner) == end.IndexAt(inner) && SamePath(start, end, inner);
     }
 
     private static bool InOrder(ReadOnlySpan<int> newOf)
@@ -393,12 +409,14 @@ public sealed partial class SelectionArea
         return true;
     }
 
-    private static bool InChangedList(in SelectionEndpoint at, in SelectionEndpoint position)
+    private static bool InChangedList(in SelectionEndpoint at, in SelectionEndpoint position) =>
+        at.Depth > position.Depth && SamePath(at, position, position.Depth);
+
+    private static bool SamePath(in SelectionEndpoint at, in SelectionEndpoint position, int depth)
     {
-        int level = position.Depth;
-        if (at.Node != position.Node || at.Depth <= level)
+        if (at.Node != position.Node)
             return false;
-        for (int k = 0; k < level; k++)
+        for (int k = 0; k < depth; k++)
         {
             if (at.IndexAt(k) != position.IndexAt(k) || at.SlotAt(k) != position.SlotAt(k))
                 return false;
@@ -446,41 +464,21 @@ public sealed partial class SelectionArea
     }
 
     /// <summary>
-    /// Where an end in a list goes when the list has no item left on its side: just after the list for a start, just
-    /// before it for an end. For a nested list that is in the item around it: the start of the next slot, or the item's
-    /// end if the list is its last; the end of the previous slot if that is a participant, otherwise the position at
-    /// the list's own slot, before its items. For an outermost list it is the next (or previous) position in the area,
-    /// or none at its edge.
+    /// Moves a start past the list or an end before it, looking into neighbouring lists and skipping empty
+    /// participants. A list built only for a copy has no neighbours in the area.
     /// </summary>
-    private SelectionEndpoint Beside(ListNode list, int level, in SelectionEndpoint at, bool after)
+    private SelectionEndpoint Beside(ListNode list, bool after)
     {
-        if (level == 0)
-            return NextPosition(list, after, out SelectionEndpoint next) ? next : default;
-        int parent = level - 1, slot = at.SlotAt(parent);
-        Node item = ItemOf(list);
-        if (after)
+        if (!Contains(list))
+            return default;
+        Node unit = list;
+        while (NextPosition(unit, after, out SelectionEndpoint at))
         {
-            if (UnitAt(item, slot + 1) is not { } following)
-                return at.InItem(parent, SelectionEndpoint.ItemEnd, 0);
-            return at.InItem(parent, slot + 1, 0, IsParticipant(following) && LastUnit(item) == following ? LengthOf(following) : -1);
+            if (!ResolveLive(at, out unit, out _) || LengthOf(unit) > 0)
+                return at;
         }
 
-        return slot > 0 && UnitAt(item, slot - 1) is { } previous && IsParticipant(previous)
-            ? at.InItem(parent, slot - 1, LengthOf(previous))
-            : at.InItem(parent, slot, 0);
-    }
-
-    /// <summary>The root of the item a nested list is in, whether the item is built in its list or for a copy.</summary>
-    private static Node ItemOf(ListNode list)
-    {
-        Node child = list;
-        for (Node? n = list.Parent; n is not null; child = n, n = n.Parent)
-        {
-            if (n is ListNode outer && outer.IndexOfNode(child) >= 0)
-                break;
-        }
-
-        return child;
+        return default;
     }
 
     /// <summary>
@@ -766,6 +764,9 @@ internal readonly struct SelectionEndpoint : IEquatable<SelectionEndpoint>
 
     public bool AtLastOffset => InList && Offset == _lastLength;
 
+    /// <summary>A relocated start waiting at a neighbouring list's slot for that list to restore the end.</summary>
+    public bool WaitingForMount { get; init; }
+
     /// <summary>Whether a nested list the position is in is out of the tree, its keys kept (<see cref="AwayAt"/>).</summary>
     public bool IsAway
     {
@@ -805,20 +806,6 @@ internal readonly struct SelectionEndpoint : IEquatable<SelectionEndpoint>
         var nested = ((int Index, int Slot, object Key, object[]? Away)[])Nested!.Clone();
         nested[level - 1].Index = index;
         return new SelectionEndpoint((ListNode)Node!, Index, Slot, nested, Offset, _lastLength);
-    }
-
-    /// <summary>
-    /// A position in the item this one is in at <paramref name="level"/>, at one of its slots (or its end), keeping the
-    /// path through its parents: where an end goes when it leaves a nested list in that item.
-    /// </summary>
-    public SelectionEndpoint InItem(int level, int slot, int offset, int lastLength = -1)
-    {
-        if (level == 0)
-            return new SelectionEndpoint((ListNode)Node!, Index, slot, null, offset, lastLength);
-        var nested = new (int Index, int Slot, object Key, object[]? Away)[level];
-        Array.Copy(Nested!, nested, level);
-        nested[level - 1].Slot = slot;
-        return new SelectionEndpoint((ListNode)Node!, Index, Slot, nested, offset, lastLength);
     }
 
     /// <summary>The boundary of a surviving item, keeping the path through its parents.</summary>

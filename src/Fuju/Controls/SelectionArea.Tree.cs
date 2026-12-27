@@ -304,6 +304,15 @@ public sealed partial class SelectionArea
                 return PositionOf(unit, forward ? 0 : LengthOf(unit), out at);
             if (list.Count == 0)
                 break;
+            // A start can reach the next nested list before that list mounts. Stay at its slot until the
+            // end has followed its key. The list's new first row need not be its old first row.
+            if (forward && !list.IsMounted && PositionOf(list, 0, out at) &&
+                _end.AwayAt(at.Depth) is not null && InChangedList(_end, at))
+            {
+                at = at with { WaitingForMount = true };
+                return true;
+            }
+
             int index = forward ? 0 : list.Count - 1;
             if (list.LiveItemNode(index) is { } item && (forward ? UnitAt(item, 0) : LastUnit(item)) is { } inner)
             {

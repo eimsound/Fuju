@@ -603,6 +603,87 @@ public sealed class SelectionListTests
         Assert.AreEqual("fo", area.GetText());
     }
 
+    [TestMethod]
+    [DataRow(false, false, false)]
+    [DataRow(true, false, false)]
+    [DataRow(false, true, false)]
+    [DataRow(true, true, false)]
+    [DataRow(true, true, true)]
+    public void EvictionBetweenAdjacentListsKeepsOnlyWhatRemains(bool removeFirst, bool away, bool prepend)
+    {
+        var groups = new StateList<int>(Enumerable.Range(0, 40));
+        var before = new StateList<int>(Enumerable.Range(0, 2));
+        var after = new StateList<int>(Enumerable.Range(0, 2));
+        ListNode<int, int> outer = null!;
+        static string Name(int n) => n.ToString(CultureInfo.InvariantCulture);
+        Node Rows(int g, StateList<int> rows, string name) =>
+            List(() => g == 1 ? rows : Enumerable.Range(0, 2), j => j, j => Text(name + Name(g) + " " + Name(j))).Height(40);
+        using Harness ui = Harness.Open(() => Column((outer = List(() => groups, g => g, g => Column(
+                Text("group " + Name(g)), Rows(g, before, "before "), Rows(g, after, "after "), Text("end " + Name(g))))).Grow())
+            .AlignItems(Align.Stretch).SelectionArea(), 200, 300);
+        SelectionArea area = SelectionArea.Of(outer)!;
+        TextNode Row(int slot, int index) => (TextNode)((ListNode)outer.LiveItemNode(1)!.Children[slot]).LiveItemNode(index)!;
+
+        // One end is exactly at the boundary. Evict the rows holding the other end.
+        if (removeFirst)
+            Drag(ui, At(Row(1, 0), 2), At(Row(2, 0), 0));
+        else
+            Drag(ui, At(Row(1, 1), "before 1 1".Length), At(Row(2, 1), 3));
+        Assert.AreEqual(removeFirst ? "fore 1 0\nbefore 1 1\n" : "\nafter 1 0\naft", area.GetText());
+
+        var changes = new List<(SelectionChangeReason, bool)>();
+        area.SelectionChanged += change => changes.Add((change.Reason, area.HasSelection));
+        if (away)
+        {
+            outer.ScrollToIndex(30);
+            ui.Settle();
+            Assert.IsNull(outer.LiveItemNode(1));
+        }
+
+        (removeFirst ? before : after).RemoveRange(0, 2);
+        if (prepend)
+            after.Insert(0, 7); // The end follows its key, so this row precedes it.
+        string expected = prepend ? "after 1 7\n" : "";
+        if (away)
+        {
+            Assert.AreEqual(expected, area.GetText());
+            outer.ScrollToIndex(0);
+        }
+
+        ui.Settle();
+        Assert.AreEqual((SelectionChangeReason.Evicted, prepend), changes.Single());
+        Assert.AreEqual(expected, area.GetText());
+        if (prepend)
+            Assert.IsTrue(area.Selection!.Value.IsIncomplete);
+        else
+            Assert.IsNull(area.Selection);
+    }
+
+    [TestMethod]
+    public void ASelectionStartingAtANestedListsSlotReportsInsertionsAsContentChanges()
+    {
+        StateList<int> groups = [0, 1];
+        StateList<int> rows = [0, 1];
+        ListNode<int, int> outer = null!;
+        using Harness ui = Harness.Open(() => Column((outer = List(() => groups, g => g, _ => Column(
+            List(() => rows, i => i, i => Text("row " + i.ToString(CultureInfo.InvariantCulture))).Height(60)))).Grow())
+            .AlignItems(Align.Stretch).SelectionArea(), 200, 200);
+        SelectionArea area = SelectionArea.Of(outer)!;
+        TextNode Row(int group) => (TextNode)((ListNode)outer.LiveItemNode(group)!.Children[0]).LiveItemNode(1)!;
+
+        Drag(ui, At(Row(0), 2), At(Row(1), 3));
+        groups.RemoveAt(0);
+        ui.Settle();
+        Assert.AreEqual("row 0\nrow", area.GetText());
+
+        var changes = new List<SelectionChange>();
+        area.SelectionChanged += changes.Add;
+        rows.Insert(0, 2);
+        ui.Settle();
+        Assert.AreEqual(SelectionChangeReason.ContentChanged, changes.Single().Reason);
+        Assert.AreEqual("row 2\nrow 0\nrow", area.GetText());
+    }
+
     private static int LiveInner(ListNode outer)
     {
         int live = 0;
