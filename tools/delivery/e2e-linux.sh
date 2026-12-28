@@ -135,10 +135,28 @@ run timeout 600 dotnet test
 tests=$(grep -Eo 'total: *[0-9]+' "$log" | tail -1 | grep -Eo '[0-9]+')
 ok "$tests tests"
 
+step "dotnet publish Hello (JIT, switching SVG variants)"
+publish_jit() {
+    run dotnet publish Hello -c Release -r "$rid" --self-contained false -p:PublishAot=false -o "$work/jit" "$@"
+}
+linked="Hello/obj/Release/net11.0/$rid/fuju-native/fuju_native"
+published="$work/jit/libfuju_native.so"
+run dotnet build Hello -c Release -r "$rid" --self-contained false -p:PublishAot=false
+stamp=$(stat -c %y "$linked/libfuju_native.so")
+publish_jit
+run cmp "$linked/libfuju_native.so" "$published"
+publish_jit --no-build -p:FujuSvgText=false
+run cmp "$linked/notext/libfuju_native.so" "$published"
+publish_jit --no-build
+run cmp "$linked/libfuju_native.so" "$published"
+[ "$(stat -c %y "$linked/libfuju_native.so")" = "$stamp" ] || fail "unchanged archive relinked"
+ok
+
 step "dotnet publish Hello -c Release (Native AOT)"
 run dotnet publish Hello -c Release
 exe="Hello/bin/Release/net11.0/$rid/publish/Hello"
 [ -x "$exe" ] || fail
+[ ! -e "${exe%/*}/libfuju_native.so" ] || fail "Native AOT published a shared library"
 ok "$(stat -c %s "$exe") bytes"
 
 # The template's FujuBundleIdentifier, com.example.<name in lower case>, is the application id on Linux too.

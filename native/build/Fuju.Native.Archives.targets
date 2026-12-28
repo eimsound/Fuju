@@ -161,11 +161,24 @@
           Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(_FujuNativeWindowsScript)&quot; &quot;%(_FujuShared.Archive)&quot; &quot;%(_FujuShared.SharedPath)&quot; &quot;%(_FujuShared.ArgsFile)&quot; &quot;%(_FujuShared.WindowsExportPrefixes)&quot;" />
   </Target>
 
+  <!-- During a JIT publish the executable still needs its build outputs registered before
+       IncrementalClean, or the SDK deletes the previous build's shared library and stamp. -->
   <Target Name="FujuNativeLinkShared" AfterTargets="CopyFilesToOutputDirectory" DependsOnTargets="FujuNativeCheck;_FujuNativeLink"
-          Condition="'$(_FujuNativeDesktop)' == 'true' and '$(_IsPublishing)' != 'true' and '$(FujuNativeShared)' != 'false' and '@(FujuNativeArchive)' != ''">
+          Condition="'$(_FujuNativeDesktop)' == 'true' and '$(FujuNativeShared)' != 'false' and '@(FujuNativeArchive)' != '' and
+                     ('$(_IsPublishing)' != 'true' or ('$(_IsExecutable)' == 'true' and '$(PublishAot)' != 'true'))">
     <Copy SourceFiles="@(_FujuShared->'%(SharedPath)')" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true">
       <Output TaskParameter="CopiedFiles" ItemName="FileWrites" />
     </Copy>
+  </Target>
+
+  <!-- Publish can skip Build. Use the incremental link output directly, even when switching
+       back to a variant whose library is older than the copy in the publish directory. -->
+  <Target Name="FujuNativePublishShared" BeforeTargets="ComputeResolvedFilesToPublishList" DependsOnTargets="FujuNativeCheck;_FujuNativeLink"
+          Condition="'$(_FujuNativeDesktop)' == 'true' and '$(PublishAot)' != 'true' and '$(FujuNativeShared)' != 'false' and '@(FujuNativeArchive)' != ''">
+    <ItemGroup>
+      <ResolvedFileToPublish Include="%(_FujuShared.SharedPath)" Condition="'@(_FujuShared)' != ''"
+                             RelativePath="%(_FujuShared.SharedName)" AssetType="native" CopyToPublishDirectory="IfDifferent" />
+    </ItemGroup>
   </Target>
 
   <Target Name="FujuNativeLinkIosDylib" BeforeTargets="_ExpandNativeReferences" DependsOnTargets="FujuNativeCheck;_FujuNativeLink"
