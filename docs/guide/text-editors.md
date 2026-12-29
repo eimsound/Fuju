@@ -368,6 +368,45 @@ public sealed partial class NoteEditor : Node, ITextInputTarget
 - **Input methods.** A composition is provisional text: shown and underlined, then replaced by what the input method
   accepts (`OnTextInput`) or removed when it ends without.
 
+### Where a range is shown
+
+The input method asks where a range of the text is shown to put its windows beside it, and anything that follows a
+range over several lines (a highlight of your own, a comment beside a selection) asks the same of any editor through
+`ITextInputTarget`. `TextBounds(start, length)` answers with the range's part on its first line, and
+`TextBounds(start, length, lines)` with one rectangle for each line, in text order, the first of them being the first
+answer's; an empty range is its caret. `TextLayout.GetRangeLineRects` gives the lines; the rectangles are in the
+editor's own coordinates and are not clipped to it.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/TextEditors/NoteEditor.Bounds.cs#bounds -->
+```csharp
+/// <summary>Where a range of the text is shown: the first line for the input method's windows, every line for the rest.</summary>
+public sealed partial class NoteEditor
+{
+    int ITextInputTarget.TextBounds(int start, int length, Span<Rect> lines)
+    {
+        if (lines.IsEmpty)
+            return 0;
+        int count = length > 0 ? _layout.GetRangeLineRects(start, start + length, lines) : 0;
+        if (count > 0)
+            return count;
+        lines[0] = _layout.CaretRect(new TextPosition(start)); // an empty range: the caret there
+        return 1;
+    }
+
+    Rect ITextInputTarget.TextBounds(int start, int length)
+    {
+        Span<Rect> first = stackalloc Rect[1];
+        ((ITextInputTarget)this).TextBounds(start, length, first);
+        return first[0];
+    }
+}
+```
+<!-- endsnippet -->
+
+An editor that answers only the first (the default of the second gives it alone) still serves the input method. On a
+line of both directions a line's rectangle runs from the leftmost of the range's stretches on it to the rightmost;
+`GetRangeRects` gives each stretch for a selection's highlight.
+
 ## Screen readers
 
 A screen reader reads an editor by character, word and line, shows where each is, and selects and edits as a user

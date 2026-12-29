@@ -50,6 +50,13 @@ public sealed class TextEditorsTests
 
             // What is painted reaches a paint sink line by line, with the text the glyphs stand for.
             Assert.AreEqual("hello X\u4F60|rld", string.Join("|", ui.Sink.TextOf(editor)));
+
+            // Where a range is shown: a line each, the first being the first line's part.
+            var target = (Fuju.Input.ITextInputTarget)editor;
+            Rect[] lines = new Rect[4];
+            Assert.AreEqual(2, target.TextBounds(4, 6, lines));
+            Assert.AreEqual(target.TextBounds(4, 6), lines[0]);
+            Assert.AreEqual(new Rect(0, 14, 14, 14), lines[1]);
         }
 
         // Right through a line with a right-to-left word: the caret goes right on the screen, back through the word's text.

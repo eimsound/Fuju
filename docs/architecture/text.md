@@ -805,7 +805,7 @@ The platform contract for compositions is in `IWindowEvents` and `IPlatformWindo
   for the input method and applies its replacements and selection moves: a replacement commits the composition as it
   stands, is one undo step, puts the caret after the new text when the selection was inside the range and otherwise
   moves each end of the selection with the text. It also gives where a range is shown (the part on its first line,
-  `ITextInputTarget.TextBounds`) and which character is under a point (`HitTestText`, -1 past a line's end). A
+  `ITextInputTarget.TextBounds`, and the part on each line, its overload over a span) and which character is under a point (`HitTestText`, -1 past a line's end). A
   password box reports nothing, reads as empty, shows only its caret and has no character under any point. iOS and
   Android give it to the keyboard, whose suggestions, autocorrection and automatic capitals therefore work as in a
   system text field, per purpose (free text gets all three; a search box gets no capitals, and on Android no

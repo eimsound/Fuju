@@ -139,8 +139,9 @@ queries in whole-text indices.
   for, and releases the others, which keep their heights and are shaped again when asked for.
 - **Positions.** A `TextPosition` is an index and a `TextAffinity`: at a wrap, one index is the end of a line
   (`Upstream`) and the start of the next (`Downstream`), as `NSTextSelection` and Flutter's `TextPosition` carry it.
-  `CaretRect`, `HitTest` (which returns caret stops, grapheme boundaries) and `GetRangeRects` (a selection's
-  rectangles, one for each stretch on a line of both directions) take and give positions in layout coordinates.
+  `CaretRect`, `HitTest` (which returns caret stops, grapheme boundaries), `GetRangeRects` (a selection's
+  rectangles, one for each stretch on a line of both directions) and `GetRangeLineRects` (one for each line) take and
+  give positions in layout coordinates.
 - **Caret movement.** `MoveVisually` is the arrow keys' step: a grapheme on a line of one direction, the nearest caret
   stop on that side by x on a line that mixes directions. `LineStart` and `LineEnd` are a visual line's logical ends,
   the end of a wrapped line upstream. `TryMoveToLine` and `TryMoveByDistance` move up and down to a goal x the editor
