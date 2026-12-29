@@ -901,13 +901,15 @@ public interface IPlatformWindow : IDisposable
     }
 
     /// <summary>
-    /// Asks the window system to start moving the window with the pointer press in progress, as a press on the title
-    /// bar does: the system takes the pointer until the move ends. On Wayland this sends <c>xdg_toplevel.move</c> with
-    /// the serial of the press. The default does nothing and returns <see langword="false"/>: on other systems the
-    /// application moves its own window through <see cref="SetPosition"/>, or the system's title bar starts the move.
+    /// Asks the window system to move the window with the pointer press in progress, as a press on the title bar
+    /// does: the system takes the pointer until the press is released, and the window receives no release for it.
+    /// The call returns at once. The core calls it from <see cref="Fuju.AppWindow.BeginWindowDrag"/>, inside the
+    /// handling of a pointer event, and cancels the press on its side when the platform accepts. Where the window
+    /// system moves windows, a platform implements it for every pointer type it can; the default does nothing and
+    /// returns <see langword="false"/>, for systems without such a move.
     /// </summary>
-    /// <returns>Whether the platform accepted the move request.</returns>
-    bool BeginMove() => false;
+    /// <returns>Whether the platform accepted the request: <see langword="false"/> without a press it can move with.</returns>
+    bool BeginWindowDrag() => false;
 
     /// <summary>Changes the title.</summary>
     void SetTitle(string title)

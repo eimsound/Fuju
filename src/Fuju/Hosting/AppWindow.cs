@@ -147,18 +147,22 @@ public sealed partial class AppWindow : Observable
     public void ToggleFullScreen() => State = (WindowState)_state == WindowState.FullScreen ? WindowState.Normal : WindowState.FullScreen;
 
     /// <summary>
-    /// Asks the window system to start moving the window with the pointer press in progress, as a press on the title
-    /// bar does. On Wayland this sends <c>xdg_toplevel.move</c> with the press's serial and the compositor moves the
-    /// window until the button is released; the application receives no release for that press. The press ends on the
-    /// core's side: no click follows, and nodes under the pointer receive a pointer cancel. On other systems this does
-    /// nothing: the application moves its own window through <see cref="Position"/>, or the system's title bar starts
-    /// the move. After a compositor move <see cref="Position"/> is still the origin on Wayland, which does not report
-    /// window positions.
+    /// Asks the window system to move the window with the pointer press in progress, as a press on a node marked with
+    /// <c>.WindowDrag()</c> or on the system's title bar does. Call it from a pointer handler while the press is held,
+    /// once the pointer has moved far enough to tell a drag from a click, say. The call returns at once; the system
+    /// moves the window until the press is released, with its own snapping, and the application receives no release
+    /// for that press. When the platform accepts, the press ends on the core's side: no click follows, and nodes
+    /// under the pointer receive a pointer cancel. macOS (<c>performWindowDragWithEvent:</c>), Windows (the title bar's
+    /// move loop), X11 (<c>_NET_WM_MOVERESIZE</c>) and Wayland (<c>xdg_toplevel.move</c>) move the window; iOS, Android
+    /// and the web have no such move, and the call does nothing there. Once the move ends <see cref="Position"/> is
+    /// where the window went, except on Wayland, which does not report window positions.
     /// </summary>
-    /// <returns>Whether the platform accepted the move request. <see langword="false"/> when the window is not open,
-    /// the platform does not move windows itself, or there is no pointer press in progress. A compositor may still
-    /// ignore the request, as it may for a full-screen window.</returns>
-    public bool BeginMove() => _host is { IsClosed: false } host && host.BeginMove();
+    /// <returns>Whether the platform accepted the request. <see langword="false"/> when the window is not open or is
+    /// a popup, the system has no such move, no press is in progress, or the press is one the system cannot move
+    /// with: on Windows only the primary mouse button can (not a finger or a pen), on macOS and X11 a mouse button or a
+    /// pen (not a finger), on Wayland any of them. A window manager may still ignore an accepted request, as it may for
+    /// a full-screen window.</returns>
+    public bool BeginWindowDrag() => _host is { IsClosed: false } host && host.BeginWindowDrag();
 
     /// <summary>Creates a control, to give to a window with <see cref="Window.Control"/>.</summary>
     public AppWindow()

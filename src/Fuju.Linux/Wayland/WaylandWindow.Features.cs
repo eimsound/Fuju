@@ -112,7 +112,7 @@ internal sealed unsafe partial class WaylandWindow : IWindowFeatureTarget
     }
 
     /// <inheritdoc />
-    public bool BeginMove()
+    public bool BeginWindowDrag()
     {
         if (IsClosed || _toplevel == 0)
             return false;

@@ -131,7 +131,7 @@ public static partial class Modifiers
     /// Marks the node as the window's drag area, in a window with a custom title bar
     /// (<see cref="Window.TitleBar"/>): pressing it moves the window, double-clicking it maximises or restores it, and
     /// the system's snapping and window menu work there. Clickable or text-taking nodes inside it stay ordinary
-    /// content.
+    /// content. To move the window from a press that may also be a click, see <see cref="AppWindow.BeginWindowDrag"/>.
     /// </summary>
     public static T WindowDrag<T>(this T node)
         where T : Node

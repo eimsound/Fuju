@@ -193,7 +193,7 @@ public sealed class WindowFeatureTests
     }
 
     [TestMethod]
-    public void ABeginMoveRequestEndsThePressAndCancelsItWhenThePlatformTakesTheMove()
+    public void ABeginWindowDragRequestEndsThePressAndCancelsItWhenThePlatformTakesTheMove()
     {
         int clicks = 0, cancels = 0;
         Point? pressedAt = null;
@@ -210,7 +210,7 @@ public sealed class WindowFeatureTests
                     float dx = e.WindowPosition.X - start.X;
                     float dy = e.WindowPosition.Y - start.Y;
                     if (dx * dx + dy * dy >= 25)
-                        moveResult = AppWindow.Current.BeginMove();
+                        moveResult = AppWindow.Current.BeginWindowDrag();
                 })
                 .OnPointerCanceled(_ => cancels++)));
 
@@ -219,18 +219,18 @@ public sealed class WindowFeatureTests
         ui.Window.Down(centre);
         ui.Window.Move(moved);
         Assert.AreEqual(false, moveResult, "the platform did not take the move");
-        Assert.AreEqual(1, ui.Window.BeginMoveRequests);
+        Assert.AreEqual(1, ui.Window.BeginWindowDragRequests);
         Assert.AreEqual(0, cancels, "a refused move leaves the press alone");
         ui.Window.Up(moved);
         Assert.AreEqual(1, clicks, "the press is still a click");
 
-        ui.Window.CanBeginMove = true;
+        ui.Window.CanBeginWindowDrag = true;
         pressedAt = null;
         moveResult = null;
         ui.Window.Down(centre);
         ui.Window.Move(moved);
         Assert.AreEqual(true, moveResult, "the platform took the move");
-        Assert.AreEqual(2, ui.Window.BeginMoveRequests);
+        Assert.AreEqual(2, ui.Window.BeginWindowDragRequests);
         Assert.AreEqual(1, cancels, "the handlers under the pointer see the press cancelled");
         ui.Window.Up(moved);
         Assert.AreEqual(1, clicks, "no click follows a move the platform took");
@@ -241,16 +241,16 @@ public sealed class WindowFeatureTests
     }
 
     [TestMethod]
-    public void ABeginMoveRequestDuringTouchEndsTheFingerPress()
+    public void ABeginWindowDragRequestDuringTouchEndsTheFingerPress()
     {
         int cancels = 0;
         bool? moveResult = null;
         ColumnLayout body = null!;
         using Harness ui = Harness.Open(() => Column(
             body = Column().Width(100).Height(100)
-                .OnPointerMoved(_ => moveResult ??= AppWindow.Current.BeginMove())
+                .OnPointerMoved(_ => moveResult ??= AppWindow.Current.BeginWindowDrag())
                 .OnPointerCanceled(_ => cancels++)));
-        ui.Window.CanBeginMove = true;
+        ui.Window.CanBeginWindowDrag = true;
 
         Point centre = UITest.CenterOf(body);
         ui.Window.TouchDown(centre, id: 7);

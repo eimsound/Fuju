@@ -42,9 +42,9 @@ public sealed partial class WindowHost
     /// press ends on the core's side: no click follows, and the handlers under the pointer receive a pointer cancel,
     /// since the system sends no release for a press it took.
     /// </summary>
-    internal bool BeginMove()
+    internal bool BeginWindowDrag()
     {
-        if (_closed || _window is null || !_window.BeginMove())
+        if (_closed || _window is null || !_window.BeginWindowDrag())
             return false;
         var cancel = new PointerEvent(PointerEventKind.Cancel, PointerPosition, PointerButton.None)
         {

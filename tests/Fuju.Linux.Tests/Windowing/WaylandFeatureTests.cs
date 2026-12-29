@@ -93,7 +93,7 @@ public sealed class WaylandFeatureTests
         using (platform)
         {
             WaylandWindowTests.DrawAndSettle(platform, window, events);
-            Assert.IsFalse(window.BeginMove(), "there is no press to move with");
+            Assert.IsFalse(window.BeginWindowDrag(), "there is no press to move with");
 
             (int X, int Y, int Width, int Height, string Border) before = sway.View("Body")!.Value;
             bool pressed = false, requested = false;
@@ -104,7 +104,7 @@ public sealed class WaylandFeatureTests
                 else if (e.Kind == PointerEventKind.Up)
                     pressed = false;
                 else if (e.Kind == PointerEventKind.Move && pressed && !requested)
-                    requested = window.BeginMove();
+                    requested = window.BeginWindowDrag();
             };
             input.Move(100, 100);
             input.Button(Injector.BtnLeft, true);
