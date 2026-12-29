@@ -13,7 +13,7 @@ public sealed partial class ClipboardPage : Component
 {
     protected override Node Build() => Column(
             Example<CopySelection>("clipboard-selection", "Copy a selection", "Drag across the text or select all. Copy reports the clipboard's answer. If the browser refuses, try again with the same selection."),
-            Example<ClipboardImage>("clipboard-image", "Images", "Copy the picture, then paste it back, or paste an image copied from another application such as an image editor, a browser or a screenshot tool, or an image file copied in a file manager."),
+            Example<ClipboardImage>("clipboard-image", "Images", "Copy the picture, then paste it back, or paste an image copied from another application such as an image editor, a browser or a screenshot tool."),
             Note("In a browser, copying and pasting images needs a secure context (HTTPS or localhost) and a click or key press; the system may ask permission to read the clipboard."))
         .Gap(24)
         .AlignItems(Align.Stretch);
