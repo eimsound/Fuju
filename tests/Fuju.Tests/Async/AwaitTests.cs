@@ -86,4 +86,53 @@ public sealed class AwaitTests
         Assert.AreEqual("20", Shown(ui));
         Assert.AreEqual(2, built);
     }
+
+    [TestMethod]
+    public void ContentKeptWhileReloadingGivesWayOnlyToAnotherResult()
+    {
+        var calls = new List<TaskCompletionSource<string>>();
+        int built = 0;
+        AwaitNode<string> node = null!;
+        using var ui = Harness.Open(() => Column(node = Await(
+            _ =>
+            {
+                calls.Add(new TaskCompletionSource<string>());
+                return calls[^1].Task;
+            },
+            loading: () => Text("Loading"),
+            error: e => Text("Failed"),
+            content: value =>
+            {
+                built++;
+                return Text(value);
+            }).KeepContentWhileReloading()));
+        Assert.AreEqual("Loading", Shown(ui), "nothing to keep yet");
+        calls[0].SetResult("one");
+        ui.Pump();
+        TextNode shown = ui.One<TextNode>();
+
+        node.Resource.Reload();
+        ui.Settle();
+        Assert.IsTrue(node.Resource.IsLoading);
+        Assert.AreSame(shown, ui.One<TextNode>(), "kept while loading");
+        calls[1].SetResult("one");
+        ui.Pump();
+        Assert.AreSame(shown, ui.One<TextNode>(), "and for an equal value");
+
+        node.Resource.Reload();
+        ui.Settle();
+        calls[2].SetResult("two");
+        ui.Pump();
+        Assert.AreEqual("two", Shown(ui));
+        Assert.AreEqual(2, built);
+
+        node.Resource.Reload();
+        ui.Settle();
+        calls[3].SetException(new FormatException());
+        ui.Pump();
+        Assert.AreEqual("Failed", Shown(ui));
+        node.Resource.Reload();
+        ui.Settle();
+        Assert.AreEqual("Loading", Shown(ui), "an error is not kept");
+    }
 }
