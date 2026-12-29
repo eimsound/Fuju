@@ -21,8 +21,8 @@ public static class GalleryTokens
     /// </summary>
     public const float NarrowWindowWidth = 640;
 
-    /// <summary>The title bar's height.</summary>
-    public const float TitleBarHeight = 48;
+    /// <summary>The title bar's height, that of a <c>TitleBar</c> with content.</summary>
+    public const float TitleBarHeight = TitleBarStyles.ExtendedHeight;
 
     /// <summary>
     /// How far the traffic lights move on macOS (<see cref="Window.WindowButtonsOffset"/>) to sit centred in a custom title
@@ -36,9 +36,6 @@ public static class GalleryTokens
         float gap = (barHeight - Height) / 2;
         return new Point(gap - Leading, gap - Top);
     }
-
-    /// <summary>The width a window button takes on systems where the application draws them.</summary>
-    public const float CaptionButtonWidth = 46;
 
     /// <summary>The page content's maximum width, so that long lines stay readable on a wide window.</summary>
     public const float ContentMaxWidth = 1000;

@@ -62,7 +62,7 @@ public sealed partial class GalleryShell(AppState state) : Component
         });
 
         return Column(
-                new TitleBar(state, _search, TogglePane, Narrow),
+                BuildTitleBar(),
                 Stack(
                     Row(
                         Stack().Width(() => Narrow() ? 0 : _pane.Value),
@@ -95,6 +95,29 @@ public sealed partial class GalleryShell(AppState state) : Component
             .Shortcut(new KeyChord(NamedKey.BrowserBack), state.GoBack)
             .Shortcut(new KeyChord(NamedKey.ArrowLeft, KeyModifiers.Alt), state.GoBack)
             .Shortcut(new KeyChord(NamedKey.Escape), CloseOverlay);
+    }
+
+    /// <summary>
+    /// The custom title bar: back, the pane's button, the title and the search box, 360 wide where the bar has room; in a
+    /// narrow window the box has the bar to itself.
+    /// </summary>
+    private TitleBarNode BuildTitleBar()
+    {
+        TitleBarNode bar = TitleBar(
+                "Fuju Gallery",
+                icon: Icon(FluentIcons.Grid20Filled).Color(FluentColors.AccentTextFillColorPrimary),
+                content: _search.MaxWidth(() => Narrow() ? float.PositiveInfinity : 360).MinWidth(120),
+                onBack: state.GoBack,
+                isBackEnabled: () => state.CanGoBack,
+                onPaneToggle: TogglePane)
+            .ContentAlignment(Align.Stretch)
+            .IconVisible(() => !Narrow())
+            .TitleVisible(() => !Narrow())
+            .TestId("title-bar");
+        bar.BackButton!.TestId("back");
+        bar.PaneToggleButton!.TestId("pane-toggle");
+        bar.CaptionButtons.CloseButton.TestId("caption-close");
+        return bar;
     }
 
     /// <summary>The pane's width for the setting as it is now; the animated value starts there and moves on each toggle.</summary>
@@ -150,71 +173,4 @@ public sealed partial class GalleryShell(AppState state) : Component
             e.Handled = true;
         }
     }
-}
-
-/// <summary>
-/// The custom title bar: the drag area, the back and pane buttons, the title, the search box and, on systems where the
-/// application draws them, the window buttons.
-/// </summary>
-public sealed class TitleBar(AppState state, Node search, Action togglePane, Func<bool> narrow) : Component
-{
-    /// <inheritdoc/>
-    protected override Node Build()
-    {
-        // What the system occupies and who draws the window buttons are the window's to say: the traffic lights on
-        // macOS, nothing on Windows and Linux, where a custom title bar draws its own buttons.
-        AppWindow window = AppWindow.Current;
-        RowLayout bar = Row(
-                TitleButton(FluentIcons.ArrowLeft16Regular, "Back", state.GoBack).Enabled(() => state.CanGoBack).TestId("back"),
-                TitleButton(FluentIcons.Navigation16Regular, "Navigation", togglePane).TestId("pane-toggle"),
-                Icon(FluentIcons.Grid20Filled).Color(FluentColors.AccentTextFillColorPrimary).Width(16).Height(16).Padding(8, 0)
-                    .Visible(() => !narrow()),
-                Text("Fuju Gallery").TextStyle(FluentTextStyles.Caption).Visible(() => !narrow()),
-                Spacer().MinWidth(16).Visible(() => !narrow()),
-                // 360 wide where the bar has room, less where it has not; in a narrow window, the rest of the bar.
-                search.Grow(3).MaxWidth(() => narrow() ? float.PositiveInfinity : 360).MinWidth(120),
-                Spacer().MinWidth(16).Visible(() => !narrow()))
-            .AlignItems(Align.Center)
-            .Height(GalleryTokens.TitleBarHeight)
-            .Padding(() => new Insets(4 + window.TitleBarInsets.Start, 0, 4 + window.TitleBarInsets.End, 0))
-            .WindowDrag()
-            .TestId("title-bar");
-
-        return Row(
-                bar.Grow(),
-                Show(() => !window.SystemDrawsWindowButtons, () => Row(
-                    CaptionButton(() => FluentIcons.Subtract16Regular, "Minimize", FrameHit.MinimizeButton),
-                    CaptionButton(() => window.State == WindowState.Maximized ? FluentIcons.SquareMultiple16Regular : FluentIcons.Maximize16Regular, "Maximize", FrameHit.MaximizeButton),
-                    CaptionButton(() => FluentIcons.Dismiss16Regular, "Close", FrameHit.CloseButton)
-                        .Hover(s => s.Background(Color.Hex(0xC42B1C)).Foreground(Color.White))
-                        .Pressed(s => s.Background(Color.Hex(0xB32719)).Foreground(Color.White)))))
-            .AlignItems(Align.Stretch);
-    }
-
-    private static StackLayout TitleButton(VectorPath icon, string name, Action onClick) =>
-        Stack(Icon(icon).Width(16).Height(16))
-            .AlignItems(Align.Center)
-            .Width(40).Height(36)
-            .CornerRadius(FluentMetrics.ControlCornerRadius)
-            .Hover(s => s.Background(FluentColors.SubtleFillColorSecondary))
-            .Pressed(s => s.Background(FluentColors.SubtleFillColorTertiary).Foreground(FluentColors.TextFillColorSecondary))
-            .Disabled(s => s.Foreground(FluentColors.TextFillColorDisabled))
-            .FocusVisible(s => s.FocusVisual())
-            .Clickable(onClick)
-            .AccessibleName(name)
-            .ToolTip(name);
-
-    /// <summary>
-    /// A window button the gallery draws and the system acts on (snap layouts on the maximise button on Windows 11; the
-    /// release on Linux): it has no click action of its own, which would act a second time.
-    /// </summary>
-    private static StackLayout CaptionButton(Func<VectorPath> icon, string name, FrameHit role) =>
-        Stack(Icon(icon).Width(16).Height(16))
-            .AlignItems(Align.Center)
-            .Width(GalleryTokens.CaptionButtonWidth).Height(GalleryTokens.TitleBarHeight)
-            .Hover(s => s.Background(FluentColors.SubtleFillColorSecondary))
-            .Pressed(s => s.Background(FluentColors.SubtleFillColorTertiary))
-            .WindowButton(role)
-            .AccessibleName(name)
-            .TestId("caption-" + name.ToLowerInvariant());
 }

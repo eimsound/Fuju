@@ -12,7 +12,7 @@ public sealed partial class SplitViewPage : Component
 {
     protected override Node Build() => Column(
             Example<Interactive>("split-view-interactive", "Display modes and placement",
-                "Switch between Overlay, Inline, CompactOverlay, and CompactInline, toggle pane placement between Start and End, and enable content dimming."))
+                "Switch between Overlay, Inline, CompactOverlay, and CompactInline, toggle pane placement between Start and End, enable content dimming, and drag the open pane's edge to resize it."))
         .Gap(24)
         .AlignItems(Align.Stretch);
 
@@ -76,6 +76,7 @@ public sealed partial class SplitViewPage : Component
                     .PanePlacement(() => PlaceEnd ? SplitViewPanePlacement.End : SplitViewPanePlacement.Start)
                     .PaneAccessibleName("Example pane")
                     .OpenPaneLength(220)
+                    .PaneResizable(160, 320)
                     .CompactPaneLength(48)
                     .DimContentInOverlay(() => DimOverlay)
                     .Height(240)
