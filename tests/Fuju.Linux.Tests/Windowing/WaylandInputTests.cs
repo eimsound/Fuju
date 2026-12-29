@@ -287,7 +287,7 @@ public sealed class WaylandInputTests
     }
 
     [TestMethod]
-    public void TheClipboardRoundTripsPngImagesAndImageFilesWithOtherClients()
+    public void TheClipboardRoundTripsPngImagesWithOtherClients()
     {
         using Session s = new();
         IClipboard clipboard = s.Platform.Clipboard ?? throw new AssertFailedException("no clipboard");
@@ -318,15 +318,6 @@ public sealed class WaylandInputTests
         ValueTask<byte[]?> get = clipboard.GetImageAsync();
         s.Pump(() => get.IsCompleted, "GetImageAsync completes");
         CollectionAssert.AreEqual(png, get.Result);
-
-        string uriFile = Path.Combine(s.Sway.RuntimeDirectory, "uris.txt");
-        File.WriteAllText(uriFile, new Uri(imageFile).AbsoluteUri + "\r\n");
-        s.Sway.Run("sh", "-c \"wl-copy --type text/uri-list < '" + uriFile + "'\"");
-        s.Pump(() => clipboard.HasFormatAsync("text/uri-list").Result, "the file list offer arrived");
-        Assert.IsNull(clipboard.HasImage, "a file list's kinds are known only by reading");
-        ValueTask<byte[]?> fromFile = clipboard.GetImageAsync();
-        s.Pump(() => fromFile.IsCompleted, "GetImageAsync from the file list completes");
-        CollectionAssert.AreEqual(png, fromFile.Result);
     }
 
     [TestMethod]

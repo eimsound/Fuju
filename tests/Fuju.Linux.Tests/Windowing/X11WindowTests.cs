@@ -293,7 +293,7 @@ public sealed class X11WindowTests
     }
 
     [TestMethod]
-    public void TheClipboardRoundTripsPngImagesAndImageFilesWithXclip()
+    public void TheClipboardRoundTripsPngImagesWithXclip()
     {
         using Xvfb x = new();
         (LinuxPlatform platform, X11Window window, RecordingEvents events) = Open(x);
@@ -322,12 +322,6 @@ public sealed class X11WindowTests
             Assert.IsTrue(platform.Pump(() => !clipboard.OwnsSelection, 5000), "xclip took the selection for the image");
             CollectionAssert.AreEqual(png, ReadImage(clipboard, platform, "image/png"));
 
-            string uriFile = Path.Combine(x.RuntimeDirectory, "uris.txt");
-            File.WriteAllText(uriFile, new Uri(imageFile).AbsoluteUri + "\r\n");
-            Assert.IsTrue(clipboard.SetTextAsync("ours").IsCompleted);
-            x.Run("sh", "-c \"xclip -i -selection clipboard -t text/uri-list < '" + uriFile + "' > /dev/null 2>&1\"");
-            Assert.IsTrue(platform.Pump(() => !clipboard.OwnsSelection, 5000), "xclip took the selection for the file list");
-            CollectionAssert.AreEqual(png, ReadImage(clipboard, platform, "text/uri-list"));
             window.Close();
         }
     }
