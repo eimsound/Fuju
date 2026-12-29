@@ -149,9 +149,9 @@ public sealed partial class MenuBarNode : Layout
     private readonly RowLayout _row = new();
     private readonly MenuPresenter _look = AppTheme.Design.Menus;
     private readonly Scope? _owner = Scope.Current;
-    private readonly Signal<bool> _focusInside = new(false);
-    private readonly Signal<Entry?> _tabEntry = new(null);
-    private readonly Signal<Entry[]> _entries = new([]); // In order; the tab stops read it.
+    // One Tab stop, at the button that had focus last; the arrows go round and Home and End to the ends.
+    private readonly FocusGroup _roving = new() { Orientation = Orientation.Horizontal, Wraps = true };
+    private Entry[] _entries = []; // In order.
     private readonly Func<int> _openMenuIndex;
     private MenuBarItem[] _items = [];
     private StackLayout[] _buttons = [];
@@ -174,11 +174,12 @@ public sealed partial class MenuBarNode : Layout
             entries[i] = new Entry(items[i] ?? throw new ArgumentNullException(nameof(items), "A menu bar item cannot be null."), items[i], null);
         Install(items, entries);
 
-        // Every button exists before any binding runs: the tab stop's binding reads all of them.
         foreach (Entry entry in entries)
+        {
             Create(entry);
-        foreach (Entry entry in entries)
             Bind(entry);
+        }
+
         ShowButtons();
     }
 
@@ -200,7 +201,7 @@ public sealed partial class MenuBarNode : Layout
 
     private void Update(MenuBarItem[] items, Func<MenuBarItem, object>? key)
     {
-        Entry[] old = _entries.Peek();
+        Entry[] old = _entries;
         var byKey = new Dictionary<object, Entry>(old.Length);
         foreach (Entry entry in old)
             byKey.Add(entry.Key, entry);
@@ -241,7 +242,6 @@ public sealed partial class MenuBarNode : Layout
         }
 
         ShowButtons();
-        _focusInside.Value = IsFocusInBar();
     }
 
     /// <summary>Runs an entry whose chord was pressed, as choosing it in its menu does.</summary>
@@ -250,12 +250,12 @@ public sealed partial class MenuBarNode : Layout
     private void Install(MenuBarItem[] items, Entry[] entries)
     {
         _items = items;
-        _entries.Value = entries;
+        _entries = entries;
     }
 
     private void ShowButtons()
     {
-        _buttons = [.. _entries.Peek().Select(static entry => entry.Button)];
+        _buttons = [.. _entries.Select(static entry => entry.Button)];
         _row.ReplaceChildren(_buttons);
     }
 
@@ -293,14 +293,8 @@ public sealed partial class MenuBarNode : Layout
             button.Enabled(() => item.Value.IsEnabled?.Invoke() ?? true);
 
         button.Style(() => _look.BarItem(menu.IsOpen))
-            .Role(SemanticRole.MenuItem)
-            .TabStop(() => !_focusInside.Value && TabEntry() == entry)
-            .OnFocusChanged(focused =>
-            {
-                if (focused)
-                    _tabEntry.Value = entry;
-                _focusInside.Value = focused || IsFocusInBar();
-            });
+            .Role(SemanticRole.MenuItem);
+        _roving.Add(button);
 
         var probe = new HoverProbe(this, entry);
         button.AttachFragment(probe);
@@ -338,40 +332,9 @@ public sealed partial class MenuBarNode : Layout
         return constraints.Constrain(size);
     }
 
-    /// <summary>The entry that <c>Tab</c> goes to: the last focused one, or the first when it is disabled or gone.</summary>
-    private Entry? TabEntry()
-    {
-        Entry[] entries = _entries.Value;
-        if (_tabEntry.Value is { } preferred && Array.IndexOf(entries, preferred) >= 0 && IsItemEnabled(preferred))
-            return preferred;
-        foreach (Entry entry in entries)
-        {
-            if (IsItemEnabled(entry))
-                return entry;
-        }
-
-        return null;
-    }
-
-    private static bool IsItemEnabled(Entry entry) =>
-        (entry.Item.Value.IsEnabled is not { } enabled || enabled()) && entry.Button.IsEnabled;
-
-    private bool IsFocusInBar()
-    {
-        if (Host?.FocusedNode is not { } focused)
-            return false;
-        for (int i = 0; i < _buttons.Length; i++)
-        {
-            if (_buttons[i].IsAncestorOrSelf(focused))
-                return true;
-        }
-
-        return false;
-    }
-
     private int OpenMenuIndex()
     {
-        Entry[] entries = _entries.Peek();
+        Entry[] entries = _entries;
         for (int i = 0; i < entries.Length; i++)
         {
             if (entries[i].Menu.IsOpen)
@@ -386,22 +349,21 @@ public sealed partial class MenuBarNode : Layout
         if (!entry.Button.IsEffectivelyEnabled)
             return;
         int open = Reactive.Untracked(_openMenuIndex);
-        if (open >= 0 && _entries.Peek()[open] != entry)
-            SwitchMenu(_entries.Peek()[open], entry);
+        if (open >= 0 && _entries[open] != entry)
+            SwitchMenu(_entries[open], entry);
     }
 
     private void SwitchOpenMenu(Entry from, int step)
     {
-        int index = Array.IndexOf(_entries.Peek(), from);
+        int index = Array.IndexOf(_entries, from);
         int next = NextEnabled(index, step);
         if (next >= 0 && next != index)
-            SwitchMenu(from, _entries.Peek()[next]);
+            SwitchMenu(from, _entries[next]);
     }
 
     private void SwitchMenu(Entry from, Entry to)
     {
         from.Menu.Close();
-        _tabEntry.Value = to;
         to.Button.Focus();
         to.Menu.Open();
     }
@@ -422,40 +384,15 @@ public sealed partial class MenuBarNode : Layout
         return -1;
     }
 
+    /// <summary><c>Down</c> opens the focused item's menu; the keys that move between the items are the focus group's.</summary>
     private void OnKey(KeyEventArgs e)
     {
-        if ((e.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) != 0)
+        if (e.Key.Named != NamedKey.ArrowDown || (e.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) != 0)
             return;
         int focused = e.Target is StackLayout button ? Array.IndexOf(_buttons, button) : -1;
-        if (focused < 0)
-            return;
-
-        bool rtl = ResolvedDirection == LayoutDirection.RightToLeft;
-        NamedKey key = e.Key.Named;
-        int next = key switch
+        if (focused >= 0 && _buttons[focused].IsEffectivelyEnabled)
         {
-            NamedKey.ArrowRight => NextEnabled(focused, rtl ? -1 : 1),
-            NamedKey.ArrowLeft => NextEnabled(focused, rtl ? 1 : -1),
-            NamedKey.Home => NextEnabled(-1, 1),
-            NamedKey.End => NextEnabled(_buttons.Length, -1),
-            _ => -2,
-        };
-
-        if (next != -2)
-        {
-            if (next >= 0)
-            {
-                _tabEntry.Value = _entries.Peek()[next];
-                _buttons[next].Focus();
-            }
-
-            e.Handled = true;
-            return;
-        }
-
-        if (key == NamedKey.ArrowDown && _buttons[focused].IsEffectivelyEnabled)
-        {
-            _entries.Peek()[focused].Menu.Open();
+            _entries[focused].Menu.Open();
             e.Handled = true;
         }
     }
