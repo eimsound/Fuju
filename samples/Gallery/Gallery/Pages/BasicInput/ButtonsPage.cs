@@ -1,3 +1,4 @@
+using Fuju.Imaging;
 using Fuju.Theming;
 using static Fuju.UI;
 using static Gallery.Examples;
@@ -142,7 +143,8 @@ public sealed partial class ButtonsPage : Component
                 () => Unread = 0),
             AccentButton(() => $"Receive ({Unread})", () => Unread++).TestId("buttons-content-receive"),
             SubtleIconButton(Slot(() => Unread > 0 ? FluentIcons.MailUnread16Regular : FluentIcons.MailRead16Regular), "Mark as read", () => Unread = 0),
-            IconButton(Slot(() => PersonPicture("Ada Lovelace").Width(20).Height(20)), "Account", () => { }))
+            IconButton(Slot(() => PersonPicture("Ada Lovelace").Width(20).Height(20)), "Account", () => { }),
+            IconButton(ImageSource.FromResource(typeof(Content).Assembly, "Gallery.Images.star.png"), "Favourites", () => { }))
             .Gap(8)
             .AlignItems(Align.Center);
     }

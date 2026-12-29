@@ -213,9 +213,8 @@ public sealed class Composer(Action<long> openProfile) : Component
 to check the text before a collapsed selection after an edit, caret move or composition update. Read
 `Draft.GetText(start, caret)` in UTF-16 offsets. Hide suggestions while `Draft.IsComposing` is true so the
 input method keeps the arrow keys and Enter. For an asynchronous lookup also discard the request when the
-user dismisses it, leaves the box or starts a new one. The Gallery's *Inline code and objects* example uses
-`ShowPopup` with `TakesKeyboard = false` and `AnchorRect = () => box.CaretBoundsInWindow`. The anchor follows
-the caret after layout, including scrolling and movement of the box.
+user dismisses it, leaves the box or starts a new one. The Gallery's *Inline code and objects* example
+gives the names it found to `.Suggestions(..., atCaret: true)`, which shows them in a list that follows the caret.
 
 **Accepting a name.** Replace the query directly. Undo then restores both the query and the original selection.
 Every token counts as one position for movement, deletion and `MaxLength`. To insert a space too, pass a
