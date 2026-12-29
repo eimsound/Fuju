@@ -527,11 +527,22 @@ internal sealed unsafe partial class Win32Window : IWindowFeatureTarget
     {
         if (_closed || _popupOwner is not null || (_buttonsDown & (1 << (int)PointerButton.Primary)) == 0)
             return false;
-        // The held buttons end here, so the capture change that follows is not reported as a cancel.
+        ReleasePress();
+        return User32.PostMessageW(_window, MessageBeginWindowDrag, 0, 0) != 0;
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// The held mouse buttons end here and the mouse capture is released, so that the capture change that follows is
+    /// not reported as a cancel. A finger or a pen holds no state here that needs letting go.
+    /// </remarks>
+    public void ReleasePress()
+    {
+        if (_buttonsDown == 0)
+            return;
         _buttonsDown = 0;
         Array.Clear(_buttonClickCounts);
         User32.ReleaseCapture();
-        return User32.PostMessageW(_window, MessageBeginWindowDrag, 0, 0) != 0;
     }
 
     private void OnBeginWindowDrag(nint window)
