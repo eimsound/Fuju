@@ -14,6 +14,55 @@ namespace Fuju.Tests.Controls;
 public sealed class DateTimePickersTests
 {
     [TestMethod]
+    public void APickersValidationShowsBelowItsFrameAndItsFlyoutStillOpensAtTheFrame()
+    {
+        var date = new Signal<DateOnly?>(null);
+        CalendarDatePickerNode calendar = null!;
+        DatePickerNode parts = null!;
+        TimePickerNode time = null!;
+        Validation Check() => date.Value is null ? Validation.Error("Choose a date") : Validation.None;
+        using var ui = Harness.Open(() => Column(
+            calendar = CalendarDatePicker(() => date.Value, d => date.Value = d).Validation(Check),
+            parts = DatePicker(() => date.Value, d => date.Value = d).Validation(Check),
+            time = TimePicker(new TimeOnly(9, 30)).Validation(Validation.Warning("Outside opening hours")))
+            .AlignItems(Align.Start), 500, 600);
+        Finish(ui);
+
+        ui.Host.Semantics!.Activate();
+        Finish(ui);
+        foreach (Node picker in (Node[])[calendar, parts])
+        {
+            Assert.IsLessThan(picker.Bounds.Height, picker.FrameArea.Height, "the message is below the frame");
+            AccessibleElement element = ui.Host.ReadAccessibility()!.DescendantsAndSelf().Single(e => e.Node == picker);
+            Assert.IsTrue(element.IsInvalid);
+            Assert.AreEqual("Choose a date", element.Description);
+            Assert.IsFalse(element.Name?.Contains("Choose", StringComparison.Ordinal) == true, "the message is no part of the name");
+        }
+
+        AccessibleElement warned = ui.Host.ReadAccessibility()!.DescendantsAndSelf().Single(e => e.Node == time);
+        Assert.IsFalse(warned.IsInvalid, "a warning is not an error");
+        Assert.AreEqual("Outside opening hours", warned.Description);
+
+        ui.Window.Click(Find<TextNode>(calendar, t => t.Content == "Choose a date"));
+        Finish(ui);
+        Assert.IsFalse(calendar.IsOpen, "a click on the message is not one on the picker");
+
+        ui.Window.Click(calendar.Children[0]);
+        Finish(ui);
+        Assert.IsTrue(calendar.IsOpen);
+        Assert.AreSame(calendar.Children[0], calendar.Popup.Options.Anchor);
+        Assert.AreEqual(calendar.FrameArea.Height, calendar.Children[0].Bounds.Height);
+        calendar.Close();
+
+        date.Value = new DateOnly(2025, 3, 14);
+        Finish(ui);
+        Assert.AreEqual(calendar.Bounds.Height, calendar.FrameArea.Height, "no message, no room taken");
+        AccessibleElement valid = ui.Host.ReadAccessibility()!.DescendantsAndSelf().Single(e => e.Node == calendar);
+        Assert.IsFalse(valid.IsInvalid);
+        Assert.IsTrue(string.IsNullOrEmpty(valid.Description));
+    }
+
+    [TestMethod]
     public void CalendarViewHonoursTheMinimumDateAndNavigatesFromMonthToYearToDecade()
     {
         var selected = new Signal<DateOnly?>(new DateOnly(2025, 3, 15));

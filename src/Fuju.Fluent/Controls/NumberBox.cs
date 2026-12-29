@@ -356,6 +356,13 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
         InvalidateLayout();
     }
 
+    /// <summary>The box's validation, shown below its field; <see cref="Validation.None"/> for none.</summary>
+    public Validation ValidationStatus
+    {
+        get => Field.ValidationStatus;
+        set => Field.ValidationStatus = value;
+    }
+
     /// <summary>The underlying single-line text field.</summary>
     public TextEditorNode Field { get; }
 
@@ -1023,5 +1030,20 @@ public static partial class FluentUI
         double clamped = double.IsNaN(initialValue) ? initialValue : Math.Clamp(initialValue, minimum, maximum);
         var current = new Signal<double>(clamped);
         return NumberBox(() => current.Value, v => current.Value = v, minimum, maximum, smallChange, largeChange, numberFormat, spinButtonPlacement, acceptsExpression, placeholder);
+    }
+}
+
+public static partial class FluentModifiers
+{
+    /// <summary>
+    /// Shows a validation message below the box, after an icon of its state, and with an error turns the field's border
+    /// red, as a text box's <c>.Validation(...)</c> does; <see cref="Validation.None"/> removes it.
+    /// </summary>
+    /// <example><c>NumberBox(() =&gt; Guests, v =&gt; Guests = v).Validation(() =&gt; Guests &gt; 8 ? Validation.Error("At most 8") : Validation.None)</c></example>
+    [Modifier]
+    public static NumberBoxNode Validation(this NumberBoxNode node, Validation validation)
+    {
+        node.ValidationStatus = validation;
+        return node;
     }
 }

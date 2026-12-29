@@ -1553,6 +1553,7 @@ public sealed partial class CalendarDatePickerNode : Layout
     private readonly Signal<Func<string?>?> _format = new(null);
     private readonly string? _dateFormat;
     private CalendarViewNode? _calendar;
+    private readonly PickerValidation _validation;
 
     internal CalendarDatePickerNode(
         Func<DateOnly?> date,
@@ -1604,10 +1605,11 @@ public sealed partial class CalendarDatePickerNode : Layout
             .AlignItems(Align.Baseline) // The icon centred on the date's letters.
             .MinHeight(CalendarDatePickerStyles.MinHeight);
 
+        _validation = new PickerValidation(this, AddChild, SetErrorBorder);
         AddChild(row);
         this.Style(ButtonStyles.Standard)
             .MinWidth(CalendarDatePickerStyles.MinWidth)
-            .Clickable(Open)
+            .Clickable(Click)
             .Role(SemanticRole.ComboBox);
         ContentPadding = default;
         this.OnControlKeyDown(OnKeyDown);
@@ -1619,7 +1621,7 @@ public sealed partial class CalendarDatePickerNode : Layout
             Align = PopupAlign.Start,
             Gap = FlyoutStyles.TargetGap,
             Margin = FlyoutStyles.SurfaceMargin,
-            Anchor = this,
+            Anchor = row, // The frame: a validation message is below the flyout's anchor.
             Adjustments = PopupAdjustments.All,
             Dismissed = () => _open.Value = false,
             Opened = OnPopupOpened,
@@ -1716,6 +1718,13 @@ public sealed partial class CalendarDatePickerNode : Layout
     /// <inheritdoc/>
     protected override SemanticRole SemanticRoleHint => SemanticRole.ComboBox;
 
+    // A click on the validation message below the picker is not a click on the picker.
+    private void Click()
+    {
+        if (_validation.Opens())
+            Open();
+    }
+
     /// <summary>Opens the calendar popup.</summary>
     public void Open()
     {
@@ -1726,14 +1735,18 @@ public sealed partial class CalendarDatePickerNode : Layout
     /// <summary>Closes the calendar popup.</summary>
     public void Close() => _open.Value = false;
 
-    /// <inheritdoc/>
-    protected override Size Arrange(LayoutChildren children, Constraints constraints)
+    /// <summary>The picker's validation, shown below it; <see cref="Validation.None"/> for none.</summary>
+    public Validation ValidationStatus
     {
-        LayoutChild row = children[0];
-        Size size = row.Measure(constraints);
-        row.Place(0, 0);
-        return constraints.Constrain(size);
+        get => _validation.Status;
+        set => _validation.Status = value;
     }
+
+    /// <inheritdoc/>
+    protected override Rect FrameBounds => _validation.FrameOf(Bounds.Width, Bounds.Height);
+
+    /// <inheritdoc/>
+    protected override Size Arrange(LayoutChildren children, Constraints constraints) => _validation.Arrange(children, constraints);
 
     /// <inheritdoc/>
     protected override void OnUnmount()
@@ -1747,6 +1760,7 @@ public sealed partial class CalendarDatePickerNode : Layout
     protected override void DescribeSemantics(SemanticsBuilder semantics)
     {
         bool open = IsOpen;
+        semantics.Invalid(_validation.IsError);
         semantics.Value(DateText).Placeholder(PlaceholderText).Expanded(open).HasPopup(PopupKind.Grid)
             .Actions(open ? SemanticActions.Collapse : SemanticActions.Expand);
         if (open && Popup.Popup is { IsClosed: false, Root: { } root })
@@ -1827,6 +1841,7 @@ public sealed partial class DatePickerNode : Layout
     private readonly Func<DateOnly?> _date;
     private readonly Action<DateOnly> _setDate;
     private readonly Signal<bool> _open = new(false);
+    private readonly PickerValidation _validation;
     private readonly Signal<int> _tempYear = new(2000);
     private readonly Signal<int> _tempMonth = new(1);
     private readonly Signal<int> _tempDay = new(1);
@@ -1870,11 +1885,12 @@ public sealed partial class DatePickerNode : Layout
             UI.Row(yearText).AlignItems(Align.Center).Justify(Justify.Center).Padding(8, 0).Grow(1).MinWidth(56),
             () => _shown.Value);
 
+        _validation = new PickerValidation(this, AddChild, SetErrorBorder);
         AddChild(row);
         this.Style(ButtonStyles.Standard)
             .MinWidth(DatePickerStyles.MinWidth)
             .MinHeight(DatePickerStyles.MinHeight)
-            .Clickable(Open)
+            .Clickable(Click)
             .Role(SemanticRole.ComboBox);
         ContentPadding = default;
         this.OnControlKeyDown(OnKeyDown);
@@ -1886,7 +1902,7 @@ public sealed partial class DatePickerNode : Layout
             Align = PopupAlign.Start,
             Gap = FlyoutStyles.TargetGap,
             Margin = FlyoutStyles.SurfaceMargin,
-            Anchor = this,
+            Anchor = row, // The frame: a validation message is below the flyout's anchor.
             MatchesAnchorWidth = true,
             Adjustments = PopupAdjustments.All,
             Dismissed = () => _open.Value = false,
@@ -1986,6 +2002,13 @@ public sealed partial class DatePickerNode : Layout
     /// <inheritdoc/>
     protected override SemanticRole SemanticRoleHint => SemanticRole.ComboBox;
 
+    // A click on the validation message below the picker is not a click on the picker.
+    private void Click()
+    {
+        if (_validation.Opens())
+            Open();
+    }
+
     /// <summary>Opens the date picker flyout.</summary>
     public void Open()
     {
@@ -1996,14 +2019,18 @@ public sealed partial class DatePickerNode : Layout
     /// <summary>Closes the date picker flyout without committing uncommitted edits.</summary>
     public void Close() => _open.Value = false;
 
-    /// <inheritdoc/>
-    protected override Size Arrange(LayoutChildren children, Constraints constraints)
+    /// <summary>The picker's validation, shown below it; <see cref="Validation.None"/> for none.</summary>
+    public Validation ValidationStatus
     {
-        LayoutChild row = children[0];
-        Size size = row.Measure(constraints);
-        row.Place(0, 0);
-        return constraints.Constrain(size);
+        get => _validation.Status;
+        set => _validation.Status = value;
     }
+
+    /// <inheritdoc/>
+    protected override Rect FrameBounds => _validation.FrameOf(Bounds.Width, Bounds.Height);
+
+    /// <inheritdoc/>
+    protected override Size Arrange(LayoutChildren children, Constraints constraints) => _validation.Arrange(children, constraints);
 
     /// <inheritdoc/>
     protected override void OnUnmount()
@@ -2019,6 +2046,7 @@ public sealed partial class DatePickerNode : Layout
     protected override void DescribeSemantics(SemanticsBuilder semantics)
     {
         bool open = IsOpen;
+        semantics.Invalid(_validation.IsError);
         semantics.Value(SelectedDate is { } date ? UiLocale.Current.Dates.LongDate(date) : null).Expanded(open).HasPopup(PopupKind.Dialog)
             .Actions(open ? SemanticActions.Collapse : SemanticActions.Expand);
         if (open && Popup.Popup is { IsClosed: false, Root: { } root })
@@ -2147,6 +2175,7 @@ public sealed partial class TimePickerNode : Layout
     private readonly Func<TimeOnly?> _time;
     private readonly Action<TimeOnly> _setTime;
     private readonly Signal<bool> _open = new(false);
+    private readonly PickerValidation _validation;
     private readonly Signal<sbyte> _clock;
     private int _minuteIncrement;
     private readonly Signal<int> _tempHour = new(0);
@@ -2189,10 +2218,11 @@ public sealed partial class TimePickerNode : Layout
             UI.Row(periodText).AlignItems(Align.Center).Justify(Justify.Center).Padding(8, 0).Grow(1).MinWidth(44),
             UI.Stack(clockIcon).Padding(start: 4, end: 10));
 
+        _validation = new PickerValidation(this, AddChild, SetErrorBorder);
         AddChild(row);
         this.Style(ButtonStyles.Standard)
             .MinHeight(TimePickerStyles.MinHeight)
-            .Clickable(Open)
+            .Clickable(Click)
             .Role(SemanticRole.ComboBox);
         ContentPadding = default;
         this.OnControlKeyDown(OnKeyDown);
@@ -2204,7 +2234,7 @@ public sealed partial class TimePickerNode : Layout
             Align = PopupAlign.Start,
             Gap = FlyoutStyles.TargetGap,
             Margin = FlyoutStyles.SurfaceMargin,
-            Anchor = this,
+            Anchor = row, // The frame: a validation message is below the flyout's anchor.
             MatchesAnchorWidth = true,
             Adjustments = PopupAdjustments.All,
             Dismissed = () => _open.Value = false,
@@ -2252,6 +2282,13 @@ public sealed partial class TimePickerNode : Layout
     /// <inheritdoc/>
     protected override SemanticRole SemanticRoleHint => SemanticRole.ComboBox;
 
+    // A click on the validation message below the picker is not a click on the picker.
+    private void Click()
+    {
+        if (_validation.Opens())
+            Open();
+    }
+
     /// <summary>Opens the time picker flyout.</summary>
     public void Open()
     {
@@ -2262,14 +2299,18 @@ public sealed partial class TimePickerNode : Layout
     /// <summary>Closes the time picker flyout without committing uncommitted edits.</summary>
     public void Close() => _open.Value = false;
 
-    /// <inheritdoc/>
-    protected override Size Arrange(LayoutChildren children, Constraints constraints)
+    /// <summary>The picker's validation, shown below it; <see cref="Validation.None"/> for none.</summary>
+    public Validation ValidationStatus
     {
-        LayoutChild row = children[0];
-        Size size = row.Measure(constraints);
-        row.Place(0, 0);
-        return constraints.Constrain(size);
+        get => _validation.Status;
+        set => _validation.Status = value;
     }
+
+    /// <inheritdoc/>
+    protected override Rect FrameBounds => _validation.FrameOf(Bounds.Width, Bounds.Height);
+
+    /// <inheritdoc/>
+    protected override Size Arrange(LayoutChildren children, Constraints constraints) => _validation.Arrange(children, constraints);
 
     /// <inheritdoc/>
     protected override void OnUnmount()
@@ -2285,6 +2326,7 @@ public sealed partial class TimePickerNode : Layout
     protected override void DescribeSemantics(SemanticsBuilder semantics)
     {
         bool open = IsOpen;
+        semantics.Invalid(_validation.IsError);
         UiDateFormats dates = UiLocale.Current.Dates;
         semantics.Value(SelectedTime is { } time ? dates.LocalizeDigits(time.ToString(dates.TimePattern(Use24HourClock), dates.Format)) : null)
             .Expanded(open)
@@ -2782,5 +2824,47 @@ public static partial class FluentUI
         if (maxDate is { } max && d > max)
             d = max;
         return d;
+    }
+}
+
+public static partial class FluentModifiers
+{
+    /// <summary>
+    /// Shows a validation message below the picker, after an icon of its state, and with an error turns the picker's
+    /// border red, as a text box's <c>.Validation(...)</c> does; <see cref="Validation.None"/> removes it. The message
+    /// describes the picker to assistive technologies, and an error marks it invalid.
+    /// </summary>
+    /// <example><c>CalendarDatePicker(() =&gt; Due, d =&gt; Due = d).Validation(() =&gt; Due is null ? Validation.Error("Choose a date") : Validation.None)</c></example>
+    [Modifier]
+    public static CalendarDatePickerNode Validation(this CalendarDatePickerNode node, Validation validation)
+    {
+        node.ValidationStatus = validation;
+        return node;
+    }
+
+    /// <summary>
+    /// Shows a validation message below the picker, after an icon of its state, and with an error turns the picker's
+    /// border red, as a text box's <c>.Validation(...)</c> does; <see cref="Validation.None"/> removes it. The message
+    /// describes the picker to assistive technologies, and an error marks it invalid.
+    /// </summary>
+    /// <example><c>DatePicker(() =&gt; Born, d =&gt; Born = d).Validation(() =&gt; Due is null ? Validation.Error("Choose a date") : Validation.None)</c></example>
+    [Modifier]
+    public static DatePickerNode Validation(this DatePickerNode node, Validation validation)
+    {
+        node.ValidationStatus = validation;
+        return node;
+    }
+
+    /// <summary>
+    /// Shows a validation message below the picker, after an icon of its state, and with an error turns the picker's
+    /// border red, as a text box's <c>.Validation(...)</c> does; <see cref="Validation.None"/> removes it. The message
+    /// describes the picker to assistive technologies, and an error marks it invalid.
+    /// </summary>
+    /// <example><c>TimePicker(() =&gt; Start, t =&gt; Start = t).Validation(() =&gt; Due is null ? Validation.Error("Choose a date") : Validation.None)</c></example>
+    [Modifier]
+    public static TimePickerNode Validation(this TimePickerNode node, Validation validation)
+    {
+        node.ValidationStatus = validation;
+        return node;
     }
 }

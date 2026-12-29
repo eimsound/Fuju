@@ -122,6 +122,25 @@ public sealed class NumberBoxTests
     }
 
     [TestMethod]
+    public void ValidationIsTheFieldsAndTheSpinButtonsStayBesideItsFrame()
+    {
+        var value = new Signal<double>(12);
+        NumberBoxNode box = null!;
+        using var ui = Harness.Open(() => Column(box = NumberBox(() => value.Value, v => value.Value = v)
+            .Validation(() => value.Value > 8 ? Validation.Error("At most 8") : Validation.None)), 400, 300);
+        Finish(ui);
+
+        Assert.AreEqual(ValidationState.Error, box.Field.ValidationStatus.State);
+        Assert.IsLessThan(box.Field.Bounds.Height, box.Field.FrameArea.Height);
+        Assert.AreEqual(box.Field.FrameArea.Height, box.UpButton!.Bounds.Height);
+
+        value.Value = 3;
+        Finish(ui);
+        Assert.AreEqual(Validation.None, box.ValidationStatus);
+        Assert.AreEqual(box.Field.Bounds.Height, box.Field.FrameArea.Height);
+    }
+
+    [TestMethod]
     public void LimitsFormatAndButtonsFollowWhatTheyReadWhileShown()
     {
         var value = new Signal<double>(5);
