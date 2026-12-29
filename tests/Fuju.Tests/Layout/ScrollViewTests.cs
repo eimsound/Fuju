@@ -1,3 +1,4 @@
+using Fuju.Accessibility;
 using Fuju.Input;
 using Fuju.Platform;
 using Fuju.Testing;
@@ -198,6 +199,55 @@ public sealed class ScrollViewTests
         Gesture(ui, 10, 10, -100, ScrollPhase.Changed);
         Assert.AreEqual(0, outer.ScrollOffset.Y, "still latched to the outer container");
         Assert.AreEqual(200, inner.ScrollOffset.Y);
+    }
+
+    [TestMethod]
+    public void AContainerTheUserMayNotScrollLeavesTheirInputToTheOneAroundItAndMovesOnlyForTheProgram()
+    {
+        var userScrolls = new Signal<bool>(false);
+        StackLayout last = Box(10, 20);
+        ScrollViewNode inner = null!, outer = null!;
+        using var ui = Harness.Open(
+            () => outer = ScrollView(Column(Box(10, 100), inner = ScrollView(Column(Box(10, 1000), last)).Height(100).UserScrollEnabled(() => userScrolls.Value),
+                Box(10, 600)).AlignItems(Align.Stretch)).Height(200),
+            width: 300, height: 200);
+        SemanticTree tree = Accessibility.SemanticTreeTests.Activate(ui);
+        SemanticRecord record = SemanticTree.Find(inner)!;
+
+        // The wheel, a finger and the keys pass it by to the page around it.
+        ui.Window.Scroll(50, 150, 0, 30);
+        Assert.AreEqual((0f, 30f), (inner.ScrollOffset.Y, outer.ScrollOffset.Y));
+        ui.Window.Pointer(new PointerEvent(PointerEventKind.Down, new Point(50, 150), PointerButton.Primary) { PointerType = PointerType.Touch, PointerId = 1 });
+        ui.Window.Pointer(new PointerEvent(PointerEventKind.Move, new Point(50, 110), PointerButton.None) { PointerType = PointerType.Touch, PointerId = 1 });
+        ui.Window.Pointer(new PointerEvent(PointerEventKind.Up, new Point(50, 110), PointerButton.Primary) { PointerType = PointerType.Touch, PointerId = 1 });
+        Assert.AreEqual((0f, 70f), (inner.ScrollOffset.Y, outer.ScrollOffset.Y), "the pan is the page's");
+        Assert.IsTrue(inner.Focus(FocusOrigin.Pointer));
+        Assert.IsTrue(ui.Window.KeyDown(NamedKey.ArrowDown));
+        Assert.AreEqual((0f, 110f), (inner.ScrollOffset.Y, outer.ScrollOffset.Y));
+
+        // Nothing invites the user to scroll it: no bar, no scroll action, and one asked for anyway does nothing.
+        ui.Settle();
+        Assert.IsFalse(inner.VerticalBar!.IsVisible);
+        Assert.AreEqual(SemanticActions.None, record.Properties.Actions & (SemanticActions.ScrollDown | SemanticActions.SetScrollOffset));
+        Assert.IsFalse(tree.Perform(record.Id, new SemanticActionRequest(SemanticAction.ScrollDown)));
+
+        // The program and focus still move it.
+        inner.ScrollTo(0, 300);
+        Assert.AreEqual(300f, inner.ScrollOffset.Y);
+        Scroller.BringIntoView(last);
+        Assert.AreEqual(inner.MaxScrollOffset.Y, inner.ScrollOffset.Y);
+
+        // Turned on again, it takes them back.
+        userScrolls.Value = true;
+        Reactive.Flush();
+        inner.ScrollTo(0, 0);
+        ui.Settle();
+        float page = outer.ScrollOffset.Y;
+        ui.Window.Scroll(50, 50, 0, 30);
+        Assert.AreEqual((30f, page), (inner.ScrollOffset.Y, outer.ScrollOffset.Y));
+        Assert.IsTrue(inner.VerticalBar.IsVisible);
+        Accessibility.SemanticTreeTests.Settle(ui);
+        Assert.AreNotEqual(SemanticActions.None, SemanticTree.Find(inner)!.Properties.Actions & SemanticActions.ScrollDown);
     }
 
     [TestMethod]
