@@ -71,7 +71,7 @@ public sealed partial class AutoSuggestBoxNode<T> : Layout, ISemanticBehaviour
         Action<T>? onSuggestionChosen,
         Action<string>? onQuerySubmitted,
         ContentSlot? placeholder,
-        VectorPath? queryIcon)
+        IconSlot? queryIcon)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(onTextChanged);
@@ -342,7 +342,7 @@ public static partial class FluentUI
     /// <param name="onSuggestionChosen">Called after the user picks a suggestion from the drop-down list.</param>
     /// <param name="onQuerySubmitted">Called when the user presses <c>Enter</c> without a highlighted suggestion or clicks the query button.</param>
     /// <param name="placeholder">Shown while the field is empty: a text, or one that follows state. A field draws text only, so other content shows as its name.</param>
-    /// <param name="queryIcon">Optional icon shown as an end query button inside the field.</param>
+    /// <param name="queryIcon">Optional icon shown as an end query button inside the field: a path, an image or any content.</param>
     /// <exception cref="ArgumentNullException"><paramref name="text"/>, <paramref name="onTextChanged"/>, <paramref name="suggestions"/>, or <paramref name="itemText"/> is <see langword="null"/>.</exception>
     public static AutoSuggestBoxNode<T> AutoSuggestBox<T>(
         Func<string> text,
@@ -352,7 +352,7 @@ public static partial class FluentUI
         Action<T>? onSuggestionChosen = null,
         Action<string>? onQuerySubmitted = null,
         ContentSlot? placeholder = null,
-        VectorPath? queryIcon = null) =>
+        IconSlot? queryIcon = null) =>
         new(text, onTextChanged, suggestions, itemText, onSuggestionChosen, onQuerySubmitted, placeholder, queryIcon);
 
     /// <summary>
@@ -363,7 +363,7 @@ public static partial class FluentUI
     /// <param name="suggestions">Returns the current string suggestions; tracked.</param>
     /// <param name="onQuerySubmitted">Called when the user presses <c>Enter</c> without a highlighted suggestion or clicks the query button.</param>
     /// <param name="placeholder">Shown while the field is empty: a text, or one that follows state. A field draws text only, so other content shows as its name.</param>
-    /// <param name="queryIcon">Optional icon shown as an end query button inside the field.</param>
+    /// <param name="queryIcon">Optional icon shown as an end query button inside the field: a path, an image or any content.</param>
     /// <exception cref="ArgumentNullException"><paramref name="text"/>, <paramref name="onTextChanged"/>, or <paramref name="suggestions"/> is <see langword="null"/>.</exception>
     public static AutoSuggestBoxNode<string> AutoSuggestBox(
         Func<string> text,
@@ -371,7 +371,7 @@ public static partial class FluentUI
         Func<IEnumerable<string>> suggestions,
         Action<string>? onQuerySubmitted = null,
         ContentSlot? placeholder = null,
-        VectorPath? queryIcon = null) =>
+        IconSlot? queryIcon = null) =>
         AutoSuggestBox(text, onTextChanged, suggestions, static s => s, null, onQuerySubmitted, placeholder, queryIcon);
 }
 
