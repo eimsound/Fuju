@@ -38,7 +38,9 @@ public sealed partial class TableViewColumnHeaderSemantics : ISemanticBehaviour
 {
     void ISemanticBehaviour.Describe(SemanticsBuilder semantics)
     {
-        semantics.Role(SemanticRole.ColumnHeader).Name(Name).Cell(0, Column);
+        semantics.Role(SemanticRole.ColumnHeader).Cell(0, Column);
+        if (_table.HeaderNameOf(Column) is { } name)
+            semantics.Name(name); // Other content names the header by the text in it.
         if (IsSortable)
         {
             semantics.Actions(SemanticActions.Click);

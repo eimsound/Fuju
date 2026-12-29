@@ -1,10 +1,12 @@
 using System.Globalization;
+using Fuju.Accessibility;
 using Fuju.Graphics;
 using Fuju.Input;
 using Fuju.Platform;
 using Fuju.Styling;
 using Fuju.Tests.Fakes;
 using Fuju.Theming;
+using static Fuju.Tests.Accessibility.SemanticTreeTests;
 using static Fuju.Tests.Controls.ControlTestSupport;
 using static Fuju.UI;
 
@@ -362,6 +364,104 @@ public sealed class TableViewColumnTests
             several.Value = true;
             ui.Settle();
             Assert.AreEqual(SelectionMode.Multiple, table.SelectionKind);
+        }
+    }
+
+    // ---- What a header shows, and what is attached to headers, rows and cells ----
+
+    [TestMethod]
+    public void AHeaderShowsTrackedTextOrAnyContentAndIsNamedByIt()
+    {
+        var word = new Signal<string>("Name");
+        var (ui, table) = Open(() => TableView(() => s_items, o => o.Id,
+            TableViewColumn(Slot(() => word.Value), (Item o) => Text(o.Name), 100),
+            TableViewColumn(Slot(() => Icon(Glyphs.Checkmark), "Done"), (Item o) => Text("x"), 100),
+            TableViewColumn(Slot(() => Row(Text("Amount"))), (Item o) => Text("y"), 100)));
+        using (ui)
+        {
+            word.Value = "Naam";
+            ui.Settle();
+            Assert.AreEqual("Naam", table.Columns[0].Header);
+            Assert.IsNotNull(Header(table, "Naam"));
+            SemanticTree tree = Activate(ui);
+            foreach (string name in new[] { "Naam", "Done", "Amount" })
+                Assert.IsNotNull(FindElement(tree, SemanticRole.ColumnHeader, name), name);
+        }
+    }
+
+    [TestMethod]
+    public void AMenuOpensOverAWholeRowOrCellAndWithTheMenuKey()
+    {
+        var asked = new List<string>();
+        void Ask(Node node, string who) => node.OnContextRequested(e =>
+        {
+            asked.Add(who);
+            e.Handled = true;
+        });
+        var (ui, table) = Open(() => TableView(() => s_items, o => o.Id,
+                Make("a").CellContainer((o, cell) => Ask(cell, "cell " + o.Id)).ItemContainer(header => Ask(header, "header")),
+                Make("b"))
+            .ItemContainer((o, row) => Ask(row, "row " + o.Id)));
+        using (ui)
+        {
+            Point y = FirstRow(table).PointToWindow(new Point(0, 48));
+            void Secondary(float x, float at)
+            {
+                foreach (PointerEventKind kind in new[] { PointerEventKind.Down, PointerEventKind.Up })
+                    ui.Window.Events.OnPointer(new PointerEvent(kind, new Point(x, at), PointerButton.Secondary) { ClickCount = 1 });
+                Finish(ui);
+            }
+
+            Secondary(95, y.Y); // Beside the text in the first cell.
+            Secondary(330, y.Y); // Beyond the last column.
+            Secondary(95, 10);
+            Assert.AreEqual("cell 1, row 1, header", string.Join(", ", asked));
+
+            asked.Clear();
+            table.MoveCurrent(2, 0);
+            table.Focus();
+            PressKey(ui, NamedKey.ContextMenu);
+            PressKey(ui, NamedKey.ArrowRight);
+            PressKey(ui, NamedKey.F10, KeyModifiers.Shift);
+            Assert.AreEqual("cell 2, row 2", string.Join(", ", asked));
+        }
+    }
+
+    [TestMethod]
+    public void ADisabledRowIsPassedOverAndNotClicked()
+    {
+        var (ui, table) = Open(() => TableView(() => s_items, o => o.Id, Make("a"))
+            .ItemContainer((o, row) => row.Enabled(o.Id != 1)));
+        using (ui)
+        {
+            table.MoveCurrent(0);
+            table.Focus();
+            PressKey(ui, NamedKey.ArrowDown);
+            Assert.AreEqual(2, table.CurrentCell.Key);
+            Point at = FirstRow(table).PointToWindow(new Point(20, 48));
+            Pointer(ui, PointerEventKind.Down, at);
+            Pointer(ui, PointerEventKind.Up, at);
+            Finish(ui);
+            CollectionAssert.AreEqual(new[] { 2 }, table.SelectedKeys.ToArray());
+            PressKey(ui, NamedKey.ArrowUp);
+            Assert.AreEqual(0, table.CurrentCell.Key);
+        }
+    }
+
+    [TestMethod]
+    public void ACellsToolTipShowsWhenTheKeyboardReachesIt()
+    {
+        var (ui, table) = Open(() => TableView(() => s_items, o => o.Id, Make("a"), Make("b").CellContainer((o, cell) => cell.ToolTip("Tip " + o.Id))));
+        using (ui)
+        {
+            PressKey(ui, NamedKey.Tab);
+            ui.Window.Wait(TimeSpan.FromSeconds(2));
+            ui.Pump();
+            Assert.IsEmpty(ui.Window.Popups);
+            PressKey(ui, NamedKey.ArrowRight);
+            ui.Window.Wait(TimeSpan.FromSeconds(2));
+            ui.Pump();
+            Assert.HasCount(1, ui.Window.Popups);
         }
     }
 }

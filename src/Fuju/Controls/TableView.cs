@@ -257,6 +257,19 @@ public abstract class TableViewNode : Node
 
     internal abstract string HeaderOf(int column);
 
+    /// <summary>The header's name for assistive technology, or null for content that names itself.</summary>
+    internal abstract string? HeaderNameOf(int column);
+
+    /// <summary>What a header shows, as a new node.</summary>
+    internal abstract Node CreateHeader(int column);
+
+    /// <summary>Applies what the application said about a header, a row or a cell to its node.</summary>
+    internal abstract void ConfigureHeader(int column, Node cell);
+
+    internal abstract void ConfigureRow(object row, Node node);
+
+    internal abstract void ConfigureCell(object row, int column, Node cell);
+
     internal abstract bool IsSortable(int column);
 
     internal abstract bool IsResizable(int column);
@@ -363,6 +376,7 @@ public sealed class TableViewNode<T, TKey> : TableViewNode
     private readonly Signal<Func<T, Style?>?> _rowStyle = new(null);
     private readonly Signal<bool> _isEmpty = new(false);
     private Node? _empty;
+    private Action<T, Node>? _configureRow;
     private float _innerWidth;
     private float _vKept;
     private float _hKept;
@@ -1084,6 +1098,44 @@ public sealed class TableViewNode<T, TKey> : TableViewNode
         return column < _shown.Length ? _columns[_shown[column]].Header : "";
     }
 
+    internal override string? HeaderNameOf(int column)
+    {
+        Get(ref _columnsRevision);
+        return column < _shown.Length ? _columns[_shown[column]].HeaderContent.Name : null;
+    }
+
+    internal override Node CreateHeader(int column) => _columns[_shown[column]].HeaderContent.ToNode();
+
+    internal override void ConfigureHeader(int column, Node cell) => _columns[_shown[column]].ApplyItemContainer(cell);
+
+    internal override void ConfigureRow(object row, Node node)
+    {
+        if (_configureRow is { } configure)
+            Unfollowed(configure, (T)row, node);
+    }
+
+    internal override void ConfigureCell(object row, int column, Node cell)
+    {
+        if (_columns[_shown[column]].ConfigureCell is { } configure)
+            Unfollowed(configure, (T)row, cell);
+    }
+
+    private static void Unfollowed(Action<T, Node> configure, T row, Node node)
+    {
+        Computation? tracking = Computation.Current;
+        Computation.Current = null;
+        try
+        {
+            configure(row, node);
+        }
+        finally
+        {
+            Computation.Current = tracking;
+        }
+    }
+
+    internal void AddRowConfiguration(Action<T, Node> configure) => _configureRow += configure;
+
     internal override bool IsSortable(int column)
     {
         Get(ref _columnsRevision);
@@ -1408,9 +1460,12 @@ public sealed class TableViewNode<T, TKey> : TableViewNode
 
         if (key.Named == NamedKey.ContextMenu || (key.Named == NamedKey.F10 && shift))
         {
-            if (_headerCurrent)
-                OnHeaderMenu(column, _header.CellAt(column) ?? (Node)_header, byKeyboard: true);
-            e.Handled = _headerCurrent;
+            // The focus is the table's: the request is the current cell's, then its row's.
+            Node? cell = _headerCurrent ? _header.CellAt(column) : index < 0 ? null : (_list.MaterializedNode(index) as TableLine)?.CellAt(column) ?? _list.MaterializedNode(index);
+            if (_headerCurrent && OnHeaderMenu(column, cell ?? _header, byKeyboard: true))
+                e.Handled = true;
+            else if (cell is not null && Host is { } host)
+                e.Handled = ContextRequests.Raise(host, cell, ContextRequestSource.Keyboard, null);
             return;
         }
 
@@ -1509,12 +1564,12 @@ public sealed class TableViewNode<T, TKey> : TableViewNode
                 StepColumn((key.Named == NamedKey.ArrowRight) != rtl ? 1 : -1, header: false);
                 break;
             case NamedKey.Enter:
-                if (_invoked is null)
+                if (_invoked is null || !IsRowEnabled(index))
                     return;
                 _invoked(_list[index]);
                 break;
             default:
-                if (key == Key.Space)
+                if (key == Key.Space && IsRowEnabled(index))
                 {
                     TKey k = _key(_list[index]);
                     SetCurrent(k, column, header: false);
@@ -1542,6 +1597,21 @@ public sealed class TableViewNode<T, TKey> : TableViewNode
     /// <summary>Moves the current row as the arrows do: selecting it, extending to it with Shift, only moving with Control.</summary>
     private void MoveTo(int index, int column, bool shift, bool control)
     {
+        // A row the application disabled is passed over; one that has no node yet is not known to be.
+        int from = CurrentIndex;
+        int step = from >= 0 && index < from ? -1 : 1;
+        int to = index;
+        while ((uint)to < (uint)_list.Count && !IsRowEnabled(to))
+            to += step;
+        if ((uint)to >= (uint)_list.Count)
+        {
+            for (to = index; to != from && (uint)to < (uint)_list.Count && !IsRowEnabled(to);)
+                to -= step;
+            if (!IsRowEnabled(Math.Clamp(to, 0, _list.Count - 1)))
+                return;
+        }
+
+        index = to;
         TKey key = _key(_list[index]);
         SetCurrent(key, column, header: false);
         _list.ScrollToIndex(index, ScrollAlignment.Nearest);
@@ -1550,6 +1620,8 @@ public sealed class TableViewNode<T, TKey> : TableViewNode
         else if (!control)
             _selection.SelectOnly(key);
     }
+
+    private bool IsRowEnabled(int index) => _list.MaterializedNode(index) is not { IsEnabled: false };
 
     private void StepColumn(int step, bool header)
     {

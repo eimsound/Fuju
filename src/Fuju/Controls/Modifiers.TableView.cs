@@ -188,6 +188,26 @@ public static partial class Modifiers
         return table;
     }
 
+    /// <summary>
+    /// Changes the node of each row, with any modifier: <c>.ItemContainer((o, row) =&gt; row.ToolTip(o.Notes)
+    /// .ContextMenu(MenuFlyoutItem("Delete", () =&gt; Delete(o))))</c>. The node is the whole row, the space beside its cells
+    /// included. Called again, it adds to what was said before.
+    /// </summary>
+    /// <remarks>
+    /// The function runs once for each row created, as the cells' functions do, and is not tracked. The menu key opens the
+    /// menu of the current row, and a row disabled here is neither clicked nor stopped at by the arrows. For one column's
+    /// cells, see <see cref="TableViewColumn{T}.CellContainer"/>.
+    /// </remarks>
+    /// <param name="table">The table.</param>
+    /// <param name="configure">Changes a row's node, given its item.</param>
+    public static TableViewNode<T, TKey> ItemContainer<T, TKey>(this TableViewNode<T, TKey> table, Action<T, Node> configure)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        table.AddRowConfiguration(configure);
+        return table;
+    }
+
     /// <summary>Gives this table a look of its own instead of the design's (<see cref="Theming.Design.Tables"/>).</summary>
     public static TableViewNode<T, TKey> Presenter<T, TKey>(this TableViewNode<T, TKey> table, TableViewPresenter presenter)
         where TKey : notnull

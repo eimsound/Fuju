@@ -7,7 +7,10 @@ public static partial class UI
     /// row's type in the cell's lambda, which is how the column learns it: <c>TableViewColumn("Name", (Order o) =&gt;
     /// Text(o.Name), Star)</c>.
     /// </summary>
-    /// <param name="header">The header's text, which is also the column's name for accessibility.</param>
+    /// <param name="header">
+    /// What the header shows: text, which is also the column's name for accessibility, or any content
+    /// (<c>Slot(() =&gt; …)</c>), given a name if there is no text in it.
+    /// </param>
     /// <param name="cell">Creates a row's cell content, each time the cell is created (cells are created only while in or near view).</param>
     /// <param name="width">
     /// A <see cref="GridTrack"/>: a number of logical pixels, <see cref="Auto"/> (the default: as wide as the widest
@@ -15,7 +18,7 @@ public static partial class UI
     /// columns leave; <c>.AtLeast(…)</c> sets the share's minimum, 48 by default). Dragging the header's edge makes
     /// the column a fixed width.
     /// </param>
-    public static TableViewColumn<T> TableViewColumn<T>(string header, Func<T, Node> cell, GridTrack? width = null)
+    public static TableViewColumn<T> TableViewColumn<T>(ContentSlot header, Func<T, Node> cell, GridTrack? width = null)
     {
         ArgumentNullException.ThrowIfNull(header);
         ArgumentNullException.ThrowIfNull(cell);
@@ -25,7 +28,11 @@ public static partial class UI
 
 /// <summary>A column of a table; see <see cref="UI.TableViewColumn{T}"/>.</summary>
 /// <typeparam name="T">The rows' type.</typeparam>
-public sealed class TableViewColumn<T>
+/// <remarks>
+/// Its container (<c>.ItemContainer(…)</c>) is its header cell, for a tooltip or a menu on it; the cells under it are
+/// reached with <see cref="CellContainer"/>.
+/// </remarks>
+public sealed class TableViewColumn<T> : IItemEntry
 {
     /// <summary>
     /// The smallest width a column gets by resizing or as a share, unless its track says otherwise: WinUI's
@@ -37,15 +44,23 @@ public sealed class TableViewColumn<T>
     private bool _isVisible = true;
     private Signal<int>? _changes; // Made when a table first reads the column: configuring a new column writes no state.
 
-    internal TableViewColumn(string header, Func<T, Node> cell, GridTrack width)
+    internal TableViewColumn(ContentSlot header, Func<T, Node> cell, GridTrack width)
     {
-        Header = header;
+        HeaderContent = header;
         Cell = cell;
         Width = width;
     }
 
-    /// <summary>The header's text.</summary>
-    public string Header { get; }
+    /// <summary>The header's text, or the name given with other content; empty for content without a name. Tracked.</summary>
+    public string Header => HeaderContent.Name ?? "";
+
+    /// <summary>What the header shows.</summary>
+    public ContentSlot HeaderContent { get; }
+
+    /// <inheritdoc/>
+    public Action<Node>? ConfigureContainer { get; set; }
+
+    internal Action<T, Node>? ConfigureCell { get; private set; }
 
     /// <summary>
     /// What identifies the column while the table's columns change, and what a sort names it by, or
@@ -127,6 +142,22 @@ public sealed class TableViewColumn<T>
     {
         CellAlignment = alignment;
         return Changed();
+    }
+
+    /// <summary>
+    /// Changes the node of each of the column's cells, with any modifier, given the row's item:
+    /// <c>.CellContainer((o, cell) =&gt; cell.ToolTip(o.Notes))</c>. The node is the whole cell, the space around its content
+    /// included. Called again, it adds to what was said before.
+    /// </summary>
+    /// <remarks>
+    /// The function runs once for each cell created, as the column's cell function does, and is not tracked. A context menu
+    /// opens for the current cell with the menu key too, and a tooltip shows when the keyboard reaches the cell.
+    /// </remarks>
+    public TableViewColumn<T> CellContainer(Action<T, Node> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        ConfigureCell += configure;
+        return this;
     }
 
     /// <summary>

@@ -482,7 +482,28 @@ internal partial class TableCell : Node
     public float Natural { get; private set; }
 
     /// <summary>Whether the cell draws the focus visual.</summary>
-    internal bool ShowsFocus { get; set; }
+    internal bool ShowsFocus { get; private set; }
+
+    /// <summary>
+    /// Marks the cell as the one the keyboard is on. The table has the focus; what is attached to the cell, such as a
+    /// tooltip, takes the cell to have it.
+    /// </summary>
+    internal void SetFocused(bool focused)
+    {
+        if (focused == ShowsFocus)
+            return;
+        ShowsFocus = focused;
+        InvalidateOwnPaint();
+        Tell(this, focused);
+    }
+
+    internal static void Tell(Node node, bool focused)
+    {
+        if (node.InteractionState is not { } interaction)
+            return;
+        interaction.IsFocusVisible = focused;
+        interaction.OnStateChanged(node, interaction.FocusVisible);
+    }
 
     private protected TableViewNode Table => _table;
 
@@ -567,6 +588,7 @@ internal sealed class TableRowNode : TableLine, ISlottedAnimator
         this.Style(() => table.RowStyleOf(row));
         Binding<bool>.Start(this, () => table.IsRowSelected(row), static (n, v) => ((TableRowNode)n).SetSelected(v));
         Binding<int>.Start(this, () => table.FocusedColumnOf(row), static (n, v) => ((TableRowNode)n).SetFocusColumn(v));
+        table.ConfigureRow(row, this);
     }
 
     internal object Item => _row;
@@ -588,7 +610,21 @@ internal sealed class TableRowNode : TableLine, ISlottedAnimator
     internal override Node CreateCellNode(int column)
     {
         var cell = new TableCell(_table, OwnerScope, column, () => _table.CreateCell(_row, column));
-        cell.ShowsFocus = column == _focusColumn;
+        if (column == _focusColumn)
+            cell.SetFocused(true);
+        if (cell.CellScope is { } scope)
+        {
+            Scope.Activation activation = scope.Enter();
+            try
+            {
+                _table.ConfigureCell(_row, column, cell);
+            }
+            finally
+            {
+                Scope.Exit(activation);
+            }
+        }
+
         return cell;
     }
 
@@ -663,6 +699,8 @@ internal sealed class TableRowNode : TableLine, ISlottedAnimator
         if (column == _focusColumn)
             return;
         Mark(_focusColumn, false);
+        if (column < 0 != _focusColumn < 0)
+            TableCell.Tell(this, column >= 0);
         _focusColumn = column;
         Mark(column, true);
     }
@@ -670,10 +708,7 @@ internal sealed class TableRowNode : TableLine, ISlottedAnimator
     private void Mark(int column, bool focused)
     {
         if (column >= 0 && CellAt(column) is TableCell cell)
-        {
-            cell.ShowsFocus = focused;
-            cell.InvalidateOwnPaint();
-        }
+            cell.SetFocused(focused);
     }
 
     internal void UpdateViewportClip(float clipViewportHeight, float bottomEdge)
@@ -1055,10 +1090,9 @@ internal sealed class TableHeaderCell : TableCell
     private readonly IconNode _glyph;
     private readonly TextNode _priority;
     private int _state = -1;
-    private bool _focused;
 
     public TableHeaderCell(TableViewNode table, Scope? owner, int column)
-        : base(table, owner, column, () => UI.Text(table.HeaderOf(column)))
+        : base(table, owner, column, () => table.CreateHeader(column))
     {
         _glyph = UI.Icon(Glyphs.SortAscending);
         _glyph.Width(GlyphSize).Height(GlyphSize).Color(TableViewStyles.HeaderGlyph);
@@ -1086,6 +1120,7 @@ internal sealed class TableHeaderCell : TableCell
             Binding<bool>.Start(this, () => table.IsSortable(Column) || table.CanMove(Column), (n, v) => ((TableHeaderCell)n).Interaction.Tracker = v ? press : null);
             Binding<int>.Start(this, () => Encode(table.SortStateOf(Column)), static (n, v) => ((TableHeaderCell)n).SetSortState(v));
             Binding<bool>.Start(this, () => table.FocusedHeaderColumn == Column, static (n, v) => ((TableHeaderCell)n).SetFocused(v));
+            table.ConfigureHeader(column, this);
         }
         finally
         {
@@ -1112,15 +1147,6 @@ internal sealed class TableHeaderCell : TableCell
         if (several)
             _priority.Content = ((state >> 2) + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
         InvalidateLayout();
-    }
-
-    private void SetFocused(bool focused)
-    {
-        if (focused == _focused)
-            return;
-        _focused = focused;
-        ShowsFocus = focused;
-        InvalidateOwnPaint();
     }
 
     private protected override bool DrawsGridLine => false;
@@ -1259,6 +1285,13 @@ internal sealed class ResizeGrip : Node, IPointerTracker
         _table = table;
         Column = column;
         this.Cursor(CursorShape.ResizeColumn);
+
+        // The gripper lies over its header cell, as WinUI's lies inside it: a menu asked for here is the header's.
+        this.OnContextRequested(e =>
+        {
+            if (Host is { } host && _table.HeaderLine.CellAt(Column) is { } header && ContextRequests.Raise(host, header, e.Source, e.Position))
+                e.Handled = true;
+        });
     }
 
     /// <inheritdoc/>
