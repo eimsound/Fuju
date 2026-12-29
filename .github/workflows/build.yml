@@ -220,11 +220,13 @@ jobs:
           mode: build
           save: ${{ github.event_name == 'push' }}
 
+  # The macOS and iOS jobs run on the runner the repository variable MACOS_RUNNER names, or on xcode-27 when it is
+  # unset.
   native-macos:
     name: Native library, macOS arm64
     needs: plan
     if: needs.plan.outputs.missing-aarch64-apple-darwin == 'true'
-    runs-on: xcode-27
+    runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -241,7 +243,7 @@ jobs:
     name: Native library, iOS
     needs: plan
     if: needs.plan.outputs.missing-aarch64-apple-ios == 'true'
-    runs-on: xcode-27
+    runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -260,7 +262,7 @@ jobs:
     name: Native library, iOS Simulator
     needs: plan
     if: needs.plan.outputs.missing-aarch64-apple-ios-sim == 'true'
-    runs-on: xcode-27
+    runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -716,7 +718,7 @@ jobs:
     name: macOS arm64
     needs: [plan, native-macos]
     if: ${{ !failure() && !cancelled() }}
-    runs-on: xcode-27
+    runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -838,7 +840,7 @@ jobs:
     name: macOS arm64, delivery check
     needs: [plan, native-macos]
     if: ${{ !failure() && !cancelled() }}
-    runs-on: xcode-27
+    runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -910,7 +912,7 @@ jobs:
     name: iOS arm64, build and delivery
     needs: [plan, native-ios, native-ios-sim]
     if: ${{ !failure() && !cancelled() }}
-    runs-on: xcode-27
+    runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -136,7 +136,9 @@ jobs:
             runner: ubuntu-24.04
             target: wasm32-unknown-emscripten
             projects: src/Fuju.Web
-    runs-on: ${{ matrix.runner }}
+    # The macOS and iOS systems run on the runner the repository variable MACOS_RUNNER names, or on xcode-27 when it is
+    # unset.
+    runs-on: ${{ matrix.runner == 'xcode-27' && vars.MACOS_RUNNER || matrix.runner }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
