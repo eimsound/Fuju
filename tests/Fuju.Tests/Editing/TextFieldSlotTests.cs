@@ -223,4 +223,37 @@ public sealed class TextFieldSlotTests
         Assert.IsFalse(message.IsVisible);
         Assert.AreEqual(picker.Parent!.Size.Height, picker.Size.Height, "it takes no room");
     }
+
+    [TestMethod]
+    public void AFocusedFieldMadeReadOnlyLosesItsClearButtonAndIsReadAsReadOnly()
+    {
+        var locked = new Signal<bool>(false);
+        TextEditorNode field = null!;
+        using Harness ui = Harness.Open(() => Column(field = TextField("hello").ReadOnly(() => locked.Value)));
+        ui.Window.Click(field);
+        Frames(ui);
+        Assert.IsTrue(field.Button!.IsVisible);
+        Assert.IsFalse(Element(ui, field).IsReadOnly);
+
+        locked.Value = true;
+        Frames(ui);
+        Assert.IsTrue(Element(ui, field).IsReadOnly);
+        Assert.IsFalse(field.Button.IsVisible, "there is nothing it could clear");
+        locked.Value = false;
+        Frames(ui);
+        Assert.IsTrue(field.Button.IsVisible);
+        Assert.IsFalse(Element(ui, field).IsReadOnly);
+    }
+
+    [TestMethod]
+    public void ATextAreaMadeReadOnlyIsReadAsReadOnly()
+    {
+        var locked = new Signal<bool>(false);
+        TextEditorNode area = null!;
+        using Harness ui = Harness.Open(() => Column(area = TextArea("hello").ReadOnly(() => locked.Value)));
+        Assert.IsFalse(Element(ui, area).IsReadOnly);
+        locked.Value = true;
+        Frames(ui);
+        Assert.IsTrue(Element(ui, area).IsReadOnly);
+    }
 }

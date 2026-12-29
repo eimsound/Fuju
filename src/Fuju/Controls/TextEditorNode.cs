@@ -316,6 +316,8 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
                 view.PasteGeneration++;
             _inlineView?.UpdateCanEdit();
             OnCommandsChanged();
+            UpdateButton(); // The clear button has nothing to do.
+            InvalidateSemantics();
             if (_nativeField is not null)
                 InvalidatePaint();
         }
