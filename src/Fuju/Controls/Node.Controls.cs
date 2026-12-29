@@ -79,7 +79,7 @@ public abstract partial class Node
     public bool IsFocusable => Input.WindowInput.IsFocusable(this);
 
     /// <summary>Whether <c>Tab</c> stops at the node now: it can take focus and is not left out of <c>Tab</c> (<c>.TabStop(false)</c>).</summary>
-    public bool IsTabStop => IsFocusable && InteractionState?.Input?.SkipsTab != true;
+    public bool IsTabStop => IsFocusable && InteractionState?.Input?.IsPassedByTab != true;
 }
 
 /// <summary>A node's interaction state at one moment: <see cref="Node.GetInteraction"/>.</summary>

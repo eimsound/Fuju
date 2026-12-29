@@ -50,6 +50,12 @@ internal sealed class NodeInput
     /// <summary>Whether <see cref="SkipsTab"/> was set by <c>.TabStop(...)</c>, which a control's default then leaves alone.</summary>
     public bool TabStopSet;
 
+    /// <summary>Decides each time <c>Tab</c> is pressed whether it stops at the node, beside <see cref="SkipsTab"/>; a <see cref="FocusGroup"/>'s.</summary>
+    public TabStopRule? TabStopRule;
+
+    /// <summary>Whether <c>Tab</c> passes over the node, which is focusable, while it does not have focus.</summary>
+    public bool IsPassedByTab => SkipsTab || TabStopRule is { IsTabStop: false };
+
     /// <summary>The application's key handlers (<c>.OnKeyDown(...)</c>): they run before <see cref="BehaviorKeyDown"/>.</summary>
     public Action<KeyEventArgs>? KeyDown;
 
@@ -154,6 +160,13 @@ internal sealed class NodeInput
             LastShortcut.Next = shortcut;
         LastShortcut = shortcut;
     }
+}
+
+/// <summary>Decides whether <c>Tab</c> stops at a node; see <see cref="NodeInput.TabStopRule"/>.</summary>
+internal abstract class TabStopRule
+{
+    /// <summary>Whether <c>Tab</c> stops at the node now.</summary>
+    public abstract bool IsTabStop { get; }
 }
 
 /// <summary>Decides whether a node's cursor applies over the node the pointer is on; see <see cref="NodeInput.CursorCondition"/>.</summary>

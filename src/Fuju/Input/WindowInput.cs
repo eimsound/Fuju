@@ -393,7 +393,7 @@ internal sealed class WindowInput
                 continue;
             }
 
-            if (!child.IsFragment && IsFocusable(child) && (child == _focused || child.InteractionState?.Input?.SkipsTab != true))
+            if (!child.IsFragment && IsFocusable(child) && (child == _focused || child.InteractionState?.Input?.IsPassedByTab != true))
                 _items.Add(child);
             Gather(child);
         }
