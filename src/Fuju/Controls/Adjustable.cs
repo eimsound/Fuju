@@ -18,6 +18,11 @@ public sealed partial class RangeBehaviour
     private readonly Node _node;
     private readonly Func<double> _value;
     private readonly Action<double> _set;
+    private readonly Signal<Func<double>> _minimum;
+    private readonly Signal<Func<double>> _maximum;
+    private readonly Signal<Func<double>> _smallChange;
+    private readonly Signal<Func<double>> _largeChange;
+    private readonly Signal<byte> _orientation;
 
     internal RangeBehaviour(Node node, Func<double> value, Action<double> set, double minimum, double maximum, double smallChange, double largeChange, Orientation orientation, bool reversed)
     {
@@ -28,28 +33,58 @@ public sealed partial class RangeBehaviour
         _node = node;
         _value = value;
         _set = set;
-        Minimum = minimum;
-        Maximum = maximum;
-        SmallChange = smallChange;
-        LargeChange = largeChange;
-        Orientation = orientation;
+        _minimum = new(() => minimum);
+        _maximum = new(() => maximum);
+        _smallChange = new(() => smallChange);
+        _largeChange = new(() => largeChange);
+        _orientation = new((byte)orientation);
         IsDirectionReversed = reversed;
     }
 
-    /// <summary>The smallest value.</summary>
-    public double Minimum { get; }
+    /// <summary>The smallest value; tracked.</summary>
+    public double Minimum => _minimum.Value();
 
-    /// <summary>The largest value.</summary>
-    public double Maximum { get; }
+    /// <summary>The largest value; tracked.</summary>
+    public double Maximum => _maximum.Value();
 
-    /// <summary>How far an arrow key moves the value.</summary>
-    public double SmallChange { get; }
+    /// <summary>How far an arrow key moves the value; tracked.</summary>
+    public double SmallChange => _smallChange.Value();
 
-    /// <summary>The large step accessibility reports (WinUI's slider uses it for no key).</summary>
-    public double LargeChange { get; }
+    /// <summary>The large step accessibility reports (WinUI's slider uses it for no key); tracked.</summary>
+    public double LargeChange => _largeChange.Value();
 
-    /// <summary>Which arrows move the value along the range first: the horizontal ones or the vertical ones.</summary>
-    public Orientation Orientation { get; }
+    /// <summary>Which arrows move the value along the range first: the horizontal ones or the vertical ones. Tracked.</summary>
+    public Orientation Orientation
+    {
+        get => (Orientation)_orientation.Value;
+        set => _orientation.Value = (byte)value;
+    }
+
+    /// <summary>
+    /// Bounds the range by two functions, read again when what they read changes, as WinUI's <c>Minimum</c> and
+    /// <c>Maximum</c> may be set at any time. A value the application holds outside the new bounds is left as it is; the
+    /// next step lands inside them.
+    /// </summary>
+    /// <param name="minimum">Reads the smallest value; tracked.</param>
+    /// <param name="maximum">Reads the largest value; tracked.</param>
+    public void SetLimits(Func<double> minimum, Func<double> maximum)
+    {
+        ArgumentNullException.ThrowIfNull(minimum);
+        ArgumentNullException.ThrowIfNull(maximum);
+        _minimum.Value = minimum;
+        _maximum.Value = maximum;
+    }
+
+    /// <summary>Takes the small and large changes from two functions, read again when what they read changes.</summary>
+    /// <param name="smallChange">Reads an arrow key's step; tracked.</param>
+    /// <param name="largeChange">Reads the large step reported to accessibility; tracked.</param>
+    public void SetChanges(Func<double> smallChange, Func<double> largeChange)
+    {
+        ArgumentNullException.ThrowIfNull(smallChange);
+        ArgumentNullException.ThrowIfNull(largeChange);
+        _smallChange.Value = smallChange;
+        _largeChange.Value = largeChange;
+    }
 
     /// <summary>Whether the value grows towards the start (horizontally) or downwards (vertically).</summary>
     public bool IsDirectionReversed { get; }
@@ -58,7 +93,7 @@ public sealed partial class RangeBehaviour
     public double Value => _value();
 
     /// <summary>Sets the value, clamped to the range and not snapped, as accessibility's <c>SetValue</c> does.</summary>
-    public void SetValue(double value) => Write(Math.Clamp(value, Minimum, Maximum));
+    public void SetValue(double value) => Write(Clamp(value));
 
     /// <summary>
     /// The multiple of <paramref name="step"/> nearest to <paramref name="value"/>, counted from zero and within the
@@ -67,7 +102,7 @@ public sealed partial class RangeBehaviour
     public double ClosestStep(double step, double value)
     {
         if (!(step > 0))
-            return Math.Clamp(value, Minimum, Maximum);
+            return Clamp(value);
         double n = value / step;
         double next = Math.Min(Maximum, Math.Ceiling(n) * step);
         double previous = Math.Max(Minimum, Math.Floor(n) * step);
@@ -89,7 +124,7 @@ public sealed partial class RangeBehaviour
             next = Math.Floor(value / delta) * delta; // From the end, to the last whole step.
         else
             next = ClosestStep(delta, forward ? value + delta : value - delta);
-        Write(Math.Clamp(next, Minimum, Maximum));
+        Write(Clamp(next));
     }
 
     /// <summary>Sets the value, clamped to the range, as the keyboard and assistive technology do.</summary>
@@ -98,6 +133,9 @@ public sealed partial class RangeBehaviour
         if (CheckableBehaviour.Untracked(_value) != value)
             _set(value);
     }
+
+    // Bounds read from functions can pass through an inverted state, which Math.Clamp refuses.
+    private double Clamp(double value) => Math.Min(Math.Max(value, Minimum), Maximum);
 
     /// <summary>The keyboard of WinUI's slider: arrows step (horizontal ones mirrored in right-to-left layout), Home and End go to the ends.</summary>
     internal void OnKeyDown(Node node, KeyEventArgs e)
@@ -167,8 +205,37 @@ public static partial class Modifiers
     }
 
     /// <summary>
+    /// <see cref="Adjustable{T}(T, Func{double}, Action{double}, double, double, double, double, Fuju.Orientation, bool)"/> with
+    /// bounds and steps read from functions, for a range that changes while the node is shown: a track's length, a
+    /// document's page count.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="value">Reads the value.</param>
+    /// <param name="setValue">Writes a new value.</param>
+    /// <param name="minimum">Reads the smallest value; tracked.</param>
+    /// <param name="maximum">Reads the largest value; tracked.</param>
+    /// <param name="smallChange">Reads an arrow key's step; 1 when omitted.</param>
+    /// <param name="largeChange">Reads the large step reported to accessibility; 10 when omitted.</param>
+    /// <param name="orientation">The range's axis, reported to accessibility.</param>
+    /// <param name="reversed">Whether the value grows towards the start or downwards.</param>
+    public static T Adjustable<T>(this T node, Func<double> value, Action<double> setValue, Func<double> minimum, Func<double> maximum,
+        Func<double>? smallChange = null, Func<double>? largeChange = null, Fuju.Orientation orientation = Fuju.Orientation.Horizontal,
+        bool reversed = false)
+        where T : Node
+    {
+        ArgumentNullException.ThrowIfNull(minimum);
+        ArgumentNullException.ThrowIfNull(maximum);
+        node.Adjustable(value, setValue, double.NegativeInfinity, double.PositiveInfinity, 1, 10, orientation, reversed);
+        var behaviour = (RangeBehaviour)node.Interaction.Semantics!;
+        behaviour.SetLimits(minimum, maximum);
+        behaviour.SetChanges(smallChange ?? (static () => 1), largeChange ?? (static () => 10));
+        return node;
+    }
+
+    /// <summary>
     /// Has a handler take the steps of a control that adjusts a number, which then sets nothing for them: a slider, a
-    /// number box, anything <see cref="Adjustable{T}"/>. Without it, a step sets the value the control works out from the
+    /// number box, anything
+    /// <see cref="Adjustable{T}(T, Func{double}, Action{double}, double, double, double, double, Fuju.Orientation, bool)"/>. Without it, a step sets the value the control works out from the
     /// one it shows; with it, the application learns that the user asked for one more or one less, and applies that to the
     /// value it holds. For a value that others change too, or that the control shows late:
     /// <c>NumberBox(() =&gt; counter.Value, counter.Set).OnStep(counter.Add)</c>.
