@@ -161,4 +161,21 @@ public sealed class SelectionIndicatorTests
             .Direction(LayoutDirection.RightToLeft), width: 1100, height: 400);
         Assert.AreEqual(1100 - 4 - 3, Bar(ui).X);
     }
+
+    [TestMethod]
+    public void ANavigationViewsBarGoesWithARowThatScrollsAwayAndIsOnItWhenItComesBack()
+    {
+        var selected = new Signal<string?>("2");
+        NavigationEntry[] items = [.. Enumerable.Range(0, 1000).Select(i => NavigationViewItem(i.ToString(), "Item " + i))];
+        NavigationViewNode view = null!;
+        using Harness ui = Harness.Open(() => view = NavigationView(() => selected.Value, k => selected.Value = k, items, () => Text("Page"),
+            paneMode: NavigationPaneMode.Left), width: 1100, height: 400);
+        Rect at = Bar(ui);
+        view.BringItemIntoView("900");
+        Finish(ui);
+        Assert.IsEmpty(Bars(ui));
+        view.BringItemIntoView("0");
+        Finish(ui);
+        Assert.AreEqual(at, Bar(ui));
+    }
 }
