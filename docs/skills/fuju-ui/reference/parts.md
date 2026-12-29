@@ -27,6 +27,8 @@ A control that moves a scrolling container itself (a carousel, a flip view, a wi
 `.UserScrollEnabled(false)` and moves it with `ScrollTo`, `ScrollIntoView` or `ScrollToIndex`: the wheel, a pan, the
 keys and assistive technologies then pass it by to the container around it, and its bars are hidden; it writes no key
 table or input filter of its own.
+A lazy list's `MaterializedNode(index)` is an item's node while it is built (`null` otherwise), the pinned header's
+with `PinnedHeaderIndex`: read its bounds from it instead of searching the list's children.
 For interactive mentions, use `TextArea(draft, render)` with an `InlineDocument`, or `TextField` with a single-line
 one. Render a fresh node per `InlineTokenContext`. `box.TryReplaceToken(start, end, token)` accepts a suggestion in
 one edit. Send `draft.GetFragment().Segments` and show a snapshot with `Text(fragment, render)`. Keep candidate

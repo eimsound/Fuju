@@ -2304,6 +2304,7 @@ None that is public or protected.
 
 **Methods**
 
+- `Node? MaterializedNode(int index)`: The node that shows an item, while the list has it built: an item in or near the viewport, the section header pinned at its start (`ListNode.PinnedHeaderIndex`), the item that holds focus out of view. Otherwise `null`, for an index without an item too. Its bounds are those of the last layout.
 - `protected override Node? HitTestChildren(float lx, float ly)`: (Inherited documentation.)
 - `protected override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)`: (Inherited documentation.)
 - `protected override void DescribeSemantics(SemanticsBuilder semantics)`: (Inherited documentation.)

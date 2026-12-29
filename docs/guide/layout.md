@@ -500,6 +500,10 @@ What to know about it:
 - `.Gap(...)` and `.AlignItems(...)` work as on a column; `ScrollToIndex` and `ScrollToItem` (by key) bring an item into
   view, or [a place inside a long one](controls/containers.md#the-lazy-list); `FirstVisibleIndex` and
   `LastVisibleIndex` are tracked.
+- **An item's node.** `MaterializedNode(index)` is the node that shows an item while the list has it built, and `null`
+  when it has not: look it up when you need it rather than keeping it, since scrolling destroys it. With
+  `.StickyHeaders(isHeader)`, `MaterializedNode(PinnedHeaderIndex)` is the header pinned at the top, where it is
+  drawn, to measure or place something by it.
 
 This row keeps its state in itself, and loses it:
 
