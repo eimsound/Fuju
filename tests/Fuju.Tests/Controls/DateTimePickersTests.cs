@@ -233,5 +233,11 @@ public sealed class DateTimePickersTests
 
         Assert.IsTrue(Find<TextNode>(picker, t => t.Content == "Any day").IsEffectivelyVisible);
         Assert.AreEqual("Whenever", picker.PlaceholderText);
+
+        var pattern = new Signal<string?>("yyyy");
+        CalendarDatePickerNode dated = CalendarDatePicker(new DateOnly(2030, 4, 17)).Format(() => pattern.Value);
+        Assert.AreEqual("yyyy", dated.DateFormat);
+        pattern.Value = "MM";
+        Assert.AreEqual("MM", dated.DateFormat);
     }
 }

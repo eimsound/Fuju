@@ -1550,6 +1550,7 @@ public sealed partial class CalendarDatePickerNode : Layout
     private bool _weekFollowsRegion;
     private readonly TextNode _label;
     private readonly ContentSlot? _placeholder;
+    private readonly Signal<Func<string?>?> _format = new(null);
     private readonly string? _dateFormat;
     private CalendarViewNode? _calendar;
 
@@ -1687,7 +1688,18 @@ public sealed partial class CalendarDatePickerNode : Layout
     private UiDateFormats Dates => (IsMounted ? UiLocale.At(this) : UiLocale.Current).Dates;
 
     /// <summary>The explicit date format or the region's short date pattern.</summary>
-    public string DateFormat => _dateFormat ?? Dates.Format.ShortDatePattern;
+    public string DateFormat => CustomFormat ?? Dates.Format.ShortDatePattern;
+
+    private string? CustomFormat => _format.Value is { } read ? read() is { Length: > 0 } format ? format : null : _dateFormat;
+
+    /// <summary>Reads the date pattern from a function, replacing the one the picker was made with.</summary>
+    /// <param name="dateFormat">Reads the pattern, or <see langword="null"/> for the region's short date; tracked.</param>
+    public CalendarDatePickerNode Format(Func<string?> dateFormat)
+    {
+        ArgumentNullException.ThrowIfNull(dateFormat);
+        _format.Value = dateFormat;
+        return this;
+    }
 
     /// <summary>The placeholder shown when no date is selected: the application's, or <see cref="ControlStrings.PickADate"/>; tracked.</summary>
     public string PlaceholderText => _placeholder?.Name ?? (IsMounted ? ControlStrings.At(this) : ControlStrings.Current).PickADate;
@@ -1699,7 +1711,7 @@ public sealed partial class CalendarDatePickerNode : Layout
     public bool IsOpen => _open.Value;
 
     internal string? DateText => Date is not { } d ? null :
-        _dateFormat is null ? Dates.ShortDate(d) : d.ToString(_dateFormat, Dates.Format);
+        CustomFormat is { } format ? d.ToString(format, Dates.Format) : Dates.ShortDate(d);
 
     /// <inheritdoc/>
     protected override SemanticRole SemanticRoleHint => SemanticRole.ComboBox;
