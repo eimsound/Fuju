@@ -1,9 +1,9 @@
 # Builds, tests and keeps Fuju's native library for every target. It runs when a push to main changes what the library
 # is built from, and by hand (Actions > Native library > Run workflow), so that Build and test (build.yml) and the
-# release workflow's pack jobs find the commit's library in the cache. Each target is built, linked into the smoke test
-# and run (native/tests/run.sh; the iOS Simulator's is linked only) by .github/actions/native. The Apple targets build
-# on Blacksmith's macOS runner, where the macOS job of Build and test and the release's macOS and iOS pack jobs run: its
-# caches are a store of their own.
+# release workflow's pack jobs find the commit's library in the cache; no other change builds the library again. Each
+# target is built, linked into the smoke test and run (native/build-all.sh) by .github/actions/native. The Apple targets
+# build on Blacksmith's macOS runner, where the macOS job of Build and test and the release's macOS and iOS pack jobs
+# run: its caches are a store of their own.
 name: Native library
 
 on:
@@ -11,9 +11,6 @@ on:
     branches: [main]
     paths:
       - native/**
-      - .github/actions/native/**
-      - .github/actions/ios-xcode/**
-      - .github/workflows/native.yml
   workflow_dispatch:
 
 concurrency:

@@ -1,12 +1,10 @@
 name: Native library
 description: >
-  Fuju's native library for one target in native/out/ (native/build.sh): the library, its -notext variant and, for
-  aarch64-apple-darwin, the -images variant (the macOS set plus the Linux image decoders). The cache keeps them under
-  native-<target>-<key>, where the key (key.sh) hashes what they are built from, so a job takes the library of exactly
-  its commit: from the cache, or, when the cache lacks it, by building it here, linking and running
-  native/tests/run.sh (for aarch64-apple-ios-sim it links only: no workflow boots a simulator). With save, which the
-  Native library workflow (native.yml) gives, a library built here is kept in the cache, only after the smoke test
-  passed, and the target's earlier ones are deleted.
+  Fuju's native library for one target in native/out/: the library and its variants (native/build-all.sh). The cache
+  keeps them under native-<target>-<key>, where the key (native/key.sh) hashes what they are built from, so a job
+  takes the library of exactly its commit: from the cache, or, when the cache lacks it, by building it here and
+  running its smoke test. With save, which the Native library workflow (native.yml) gives, a library built here is
+  kept in the cache, only after the smoke test passed, and the target's earlier ones are deleted.
 inputs:
   target:
     description: The Rust target, such as x86_64-unknown-linux-gnu.
@@ -20,7 +18,7 @@ runs:
     - name: Work out the native library's key
       id: key
       shell: bash
-      run: echo "key=native-${{ inputs.target }}-$(sh .github/actions/native/key.sh)" >> "$GITHUB_OUTPUT"
+      run: echo "key=native-${{ inputs.target }}-$(sh native/key.sh)" >> "$GITHUB_OUTPUT"
 
     - name: Restore the native library
       id: cache
@@ -56,21 +54,10 @@ runs:
         toolchain=$(sed -n 's/^channel = "\(.*\)"$/\1/p' native/rust-toolchain.toml)
         rustup toolchain install "$toolchain" --profile minimal --target "${{ inputs.target }}"
 
-    # One variant after another: build.sh builds every feature set of a target in the one target directory, whose
-    # lock serialises cargo, and copies the library from the same path for each.
     - name: Build and test the native library
       if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
-      run: |
-        sh native/build.sh "${{ inputs.target }}"
-        sh native/build.sh "${{ inputs.target }}" notext
-        if [ "${{ inputs.target }}" = aarch64-apple-darwin ]; then
-          FEATURES=macos,image-jpeg,image-webp,image-gif OUT=native/out/variants/aarch64-apple-darwin-images \
-            sh native/build.sh aarch64-apple-darwin
-        fi
-        # Linked only: no workflow boots a simulator.
-        if [ "${{ inputs.target }}" = aarch64-apple-ios-sim ]; then export LINK_ONLY=1; fi
-        sh native/tests/run.sh "${{ inputs.target }}"
+      run: sh native/build-all.sh "${{ inputs.target }}"
 
     - name: Save the native library
       if: steps.cache.outputs.cache-hit != 'true' && inputs.save == 'true'

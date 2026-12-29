@@ -36,9 +36,10 @@ and builds everything else from nothing. The macOS job runs on Blacksmith's runn
 Each project's analyzers run once: the core's, the libraries' and the tools' in the Debug build of "Libraries and
 tools", every other project's in the job that alone compiles it (`FujuAnalyzersOnly`, `Directory.Build.targets`).
 
-`.github/workflows/native.yml` builds the native library for every target, runs its smoke test (`native/tests/run.sh`;
-the iOS Simulator's is linked only) and keeps the library in the cache. It runs when a push to `main` changes what the
-library is built from, and by hand. A job that finds no library for its commit in the cache builds it and keeps nothing.
+`.github/workflows/native.yml` builds the native library for every target, runs its smoke test (`native/build-all.sh`;
+the iOS Simulator's is linked only) and keeps the library in the cache. It runs when a push to `main` changes `native/`,
+and by hand; the cache's key (`native/key.sh`) hashes only what the library is built from, so no other change builds it
+again. A job that finds no library for its commit in the cache builds it and keeps nothing.
 
 `.github/workflows/release.yml`, started by a version tag (or by hand, to pack and check without publishing), packs
 every package on the system that can build it, checks the set, runs `build.yml` on the commit, and publishes to
@@ -382,7 +383,7 @@ that part.
 | Hand-written native signatures and tables match what they call | macOS: `SignatureTests` and the other `*SignatureTests` (the Objective-C type encodings of the selectors they list, against the runtime; a selector not listed is not checked). Linux: `ProtocolTableTests` (the Wayland protocol tables, against wayland-scanner's). AccessKit: `AccessKitTests.TheBindingsMatchTheHeader` (struct sizes, the action request's offsets and some enum values, against `accesskit.h`). Shader structs: each renderer's `LayoutTests`. Every other hand-written layout, slot and signature (Win32, COM, DirectWrite, Core Text, X11, HarfRust, wgpu): reviewers check it against the headers |
 | Tests pass inside a Native AOT executable | CI publishes every test project as a Native AOT executable and runs it, before every release (`.github/workflows/build.yml`): the core's on x64 and arm64, a platform's on its system, the rest on Linux arm64. Under the JIT it runs only `Fuju.Generators.Tests`, `Fuju.Packaging.Tests`, `Fuju.Web.Tests` and the test classes with code only a Debug build compiles (`tests/debug-only.sh`) |
 | Every test runs and passes; zero skipped tests | CI streams each test log cleanly and fails if any test is skipped or zero tests run (`.github/actions/run-tests`, `.github/actions/core-tests`, and `.github/workflows/build.yml`) |
-| Native static library links cleanly and exercises each target's components | `.github/actions/native/action.yml` runs `sh native/tests/run.sh <target>` after building each desktop, mobile and WebAssembly target, before the library is kept in the cache; for the iOS Simulator it only links, and no workflow boots a simulator |
+| Native static library links cleanly and exercises each target's components | `native/build-all.sh`, which `.github/actions/native` runs, runs `sh native/tests/run.sh <target>` after building each desktop, mobile and WebAssembly target, before the library is kept in the cache; for the iOS Simulator it only links, and no workflow boots a simulator |
 | The core's internals are seen only by the framework's own tests | `InternalsAccessTests` (`Fuju.Testing` and every package an application uses get no `InternalsVisibleTo`) |
 | Third-party licences are on the allow-list and the notices are current | `LicenceTests.TheThirdPartyNoticesAreCurrent`; the generator (`tools/licenses/ThirdPartyNotices.cs`) stops on a licence outside the allow-list |
 | Documentation examples match their sources and run | `SnippetTests.EveryPageMatchesItsSources` (`sh tools/docs/snippets.sh --check`); the other tests of `tests/Fuju.Docs.Tests` run the examples |
