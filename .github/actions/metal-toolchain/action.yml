@@ -1,0 +1,18 @@
+name: Install the Metal toolchain
+description: >
+  The Metal toolchain of the selected Xcode, which compiles the renderers' shaders. The runner's image installs it
+  with its Xcode, and it becomes usable to the job once xcodebuild has queried it; where it is still missing it is
+  downloaded, again after a wait when Apple's asset catalogue does not answer.
+runs:
+  using: composite
+  steps:
+    - name: Install the Metal toolchain
+      shell: bash
+      run: |
+        xcodebuild -showComponent MetalToolchain || true
+        if xcrun metal --version; then exit 0; fi
+        for try in 1 2 3 4 5 6; do
+          if xcodebuild -downloadComponent MetalToolchain; then exit 0; fi
+          sleep 10
+        done
+        exit 1

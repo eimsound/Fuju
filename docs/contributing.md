@@ -10,48 +10,41 @@ Contributions are accepted under the Apache License 2.0. As section 5 of the lic
 inclusion is licensed under its terms, without additional terms or conditions. Source files carry no licence header;
 the licence covers the whole repository.
 
-Three GitHub Actions workflows build, verify and release Fuju, and they are how it is built: what runs there is what
-counts. `.github/workflows/build.yml` runs on every push to `main` and every pull request, on GitHub-hosted runners. A
-pull request's newer push cancels its older run; on `main` a run always finishes, and of the pushes made meanwhile only
-the newest waits to run after it. The native library is built once per target and run: a first job works out its key
-from the files it is built from and looks each target up in the cache, a job per target the cache lacks builds it and
-runs its smoke test (`native/tests/run.sh`; for `aarch64-apple-ios-sim` it only links), and the jobs below only
-take it (`.github/actions/native`). Each of them starts from the build output of the last run on `main` (only what
-changed is compiled again, `.github/actions/build-cache`):
+Four GitHub Actions workflows build, verify and release Fuju, and they are how it is built: what runs there is what
+counts. No push starts a build: `.github/workflows/build.yml` runs when a release is about to publish, on the commit
+being released, and the release publishes only if it passes. It also runs by hand on any branch (Actions > Build and
+test > Run workflow, or `gh workflow run build.yml --ref <branch>`). A newer run cancels the older run of the same
+branch, and a newer release the build of the one before it. It runs each test once, in the form its subject ships in: as
+a Native AOT executable, except the tests whose subject has no such form (the generators, which run in the compiler; the
+packaging tests, which evaluate MSBuild; `Fuju.Web`, which runs as WebAssembly) and the test classes with code only a
+Debug build compiles (`tests/debug-only.sh` names them), which run under the JIT. Each job takes the native library of
+its target from the cache, under a key worked out from the files the library is built from (`.github/actions/native`),
+and builds everything else from nothing. The macOS job runs on Blacksmith's runner:
 
-- **Linux** (x64 and arm64, in a Fedora container) and **Windows** (x64), each in two jobs: one builds the system's
-  solution and runs the core's tests under the JIT, the platform's tests and the solution's other test projects; the
-  other runs the core's tests as a Native AOT executable and the system's delivery check. On Linux x64 the core's tests
-  run a second time with culture data on, under a German locale (`LANG=de_DE.UTF-8`,
-  `FUJU_TESTS_EXPECTED_CULTURE=de-DE`).
+- **Core** (x64 and arm64, on Linux): the core's tests, which run on fakes and depend on the processor only. x64 runs
+  them with culture data on, under a German locale (`LANG=de_DE.UTF-8`, `FUJU_TESTS_EXPECTED_CULTURE=de-DE`).
 
-- **macOS** (Apple silicon), in two jobs: the solution's tests under the JIT except the core's, which run as a Native
-  AOT executable; and the delivery check. Its build runs the analyzers only in `Fuju.Apple` and its tests
-  (`FujuAnalyzersOnly`, `Directory.Build.targets`); the Linux and Windows jobs run them on the rest.
+- **Linux** (x64, in a Fedora container), **Windows** (x64) and **macOS and iOS** (Apple silicon): the platform's tests and the native bindings' tests (`Fuju.Native.Tests`). The macOS job also compiles
+  `Fuju.iOS`, which shares sources with `Fuju.Apple`.
 
-- **iOS** builds the system's solution and checks the three application builds in one job, using the same package
-  feed for Debug and Native AOT on the Simulator and Native AOT for a device. No push boots a simulator.
+- **Android** compiles `Fuju.Android`.
 
-- **Android**: the system's solution is built and the delivery check run, with both native libraries (`android-arm64`
-  and `android-x64`). The job also packs `Fuju.Icons.Fluent`, the one package no delivery check packs, so that CI
-  packs every package a release does.
+- **Guide and Gallery** and **Libraries and tools**, which depend on neither the system nor the processor, on Linux
+  arm64: the first runs the tests of the guide's examples and of the Gallery; the second those of `Fuju.Testing` and the
+  icons, then builds and runs everything that runs under the JIT.
 
-- **The web** (`browser-wasm`): `Fuju.Web` is built and `Fuju.Web.Tests` run in one job; the delivery check runs with
-  the Chromium of Playwright, through uv, in two more, one per part (`FUJU_E2E_WEB_PART`: the application, and the
-  accessibility probe).
+Each project's analyzers run once: the core's, the libraries' and the tools' in the Debug build of "Libraries and
+tools", every other project's in the job that alone compiles it (`FujuAnalyzersOnly`, `Directory.Build.targets`).
 
-`.github/workflows/ios-simulator.yml` runs what boots an iOS simulator, which no push waits for: the native library's
-smoke test in a simulator, and the delivery check's Native AOT application launched in one (`FUJU_E2E_IOS_LAUNCH=1`).
-It runs on `main` when the native library or the iOS platform changes (`native/`, `src/Fuju.iOS/` and the sources it
-compiles from `src/Fuju.Apple/` and `src/Shared/Input/`, the `fuju-mobile` template, `e2e-ios.sh`), after that
-commit's `build.yml` run has finished, and by hand; it gates neither `build.yml` nor a release. So a push does not
-show that the iOS Simulator library runs or that an iOS application starts: that run of `ios-simulator.yml` does.
+`.github/workflows/native.yml` builds the native library for every target, runs its smoke test (`native/tests/run.sh`;
+the iOS Simulator's is linked only) and keeps the library in the cache. It runs when a push to `main` changes what the
+library is built from, and by hand. A job that finds no library for its commit in the cache builds it and keeps nothing.
 
-`.github/workflows/release.yml`, started by a version tag of a commit CI passed (or by hand, to pack and check without
-publishing), packs every package on the system that can build it, checks the set, and publishes it to nuget.org
-through trusted publishing, only from a commit on `main` that `build.yml` passed (see "Releasing"). To run the same
-steps on your own machine, read the job for your system and run its steps; the sections below describe them. There
-are no git hooks.
+`.github/workflows/release.yml`, started by a version tag (or by hand, to pack and check without publishing), packs
+every package on the system that can build it, checks the set, runs `build.yml` on the commit, and publishes to
+nuget.org through trusted publishing, only from a commit on `main` and only if all of that passed (see "Releasing"). No
+workflow packs before it or builds an application from the packages. To run a job's steps on your own machine, read the
+job for your system and run its steps; the sections below describe them. There are no git hooks.
 
 `.github/workflows/upstream.yml` builds nothing. Every Monday (and by hand) it runs `native/upstream.sh`, which reports
 how the native sources `native/fetch.sh` pins stand against their upstream: the releases after each pin, whether each
@@ -89,8 +82,7 @@ A Windows 11 machine with:
   the NDK and an emulator or a device (`ANDROID_HOME`), and the Rust targets `aarch64-linux-android` (and
   `x86_64-linux-android` for an x64 emulator).
 - **The web** (on any of the three): the `wasm-tools` workload (`dotnet workload install wasm-tools`), the Rust target
-  `wasm32-unknown-emscripten`, and `llvm-ar` (from LLVM, or from the workload's Emscripten pack). The delivery
-  script's browser steps need uv and Playwright's Chromium (see "Packaging and the end-to-end scripts").
+  `wasm32-unknown-emscripten`, and `llvm-ar` (from LLVM, or from the workload's Emscripten pack).
 
 ## Building
 
@@ -168,9 +160,11 @@ traversal in the focus tests. A control with its own arrow-key navigation needs 
 Before adding a test, name a change elsewhere in Fuju that would break the behaviour and check whether an existing
 test would catch it. When a feature goes away, remove its tests. CI fails if any test is skipped.
 
-The tests use MSTest. CI runs the core's tests (`tests/Fuju.Tests`) as a Native AOT executable on macOS, Windows
-and Linux and under the JIT on Linux and Windows. Linux x64 also runs them under a German locale. The other test
-projects run under the JIT.
+The tests use MSTest. CI publishes each test project as a Native AOT executable and runs it once: the core's tests
+(`tests/Fuju.Tests`) on x64, under a German locale, and on arm64, a platform's tests on its system, the others on
+Linux. Under the JIT it runs only the tests of the generators, of packaging and of `Fuju.Web`, and the test classes
+with code only a Debug build compiles: a test inside `#if DEBUG` runs there, selected by `tests/debug-only.sh`, which
+names a class after its file.
 
 ### On macOS
 
@@ -255,33 +249,13 @@ dotnet test --project tests/Fuju.Docs.Tests   # everything: the snippet check an
 Both forms of `snippets.sh` run only `SnippetTests` (its one test, `EveryPageMatchesItsSources`). Edit the source, never the block in
 the page.
 
-### Packaging and the end-to-end scripts
+### Packaging
 
 `tests/Fuju.Packaging.Tests` evaluates the build files with MSBuild. It checks the platform rule, the SDK's
 references (desktop, mobile, web and a third-party platform package), what is packable, the versions, the publish
 defaults and the testing switch, the x64 baseline, the Windows manifest, where each platform takes the native library
 from, the Linux package (application id, icons, Flatpak manifest, desktop entry), document types, the templates, the
 licence and notices, and who may see the core's internals. It runs on every system.
-
-The scripts in `tools/delivery/` pack the packages an application on the system uses, create an application from the
-template outside the repository and build, test, publish, package and launch it. Run them when you change build files,
-packages, the template or packaging:
-
-```sh
-sh tools/delivery/e2e-macos.sh [--keep]
-powershell -NoProfile -File tools\delivery\e2e-windows.ps1 [-Keep]
-sh tools/delivery/e2e-linux.sh [--keep]
-sh tools/delivery/e2e-android.sh [--keep]      # macOS or Linux, with ANDROID_HOME; needs the -notext variant
-sh tools/delivery/e2e-ios.sh [--keep]          # macOS, with Xcode; needs native/out/aarch64-apple-ios-sim; FUJU_E2E_IOS_LAUNCH=1 boots a simulator to launch the app
-sh tools/delivery/e2e-web.sh [--keep]          # the wasm-tools workload; needs native/out/wasm32-unknown-emscripten and its -notext variant
-```
-
-`e2e-web.sh` runs its browser steps (the first frame, and the accessibility tree read back from Chromium) with uv and
-Playwright's Chromium (`uv run --no-project --with playwright==1.65.3 playwright install chromium`), found in
-Playwright's cache on Linux or macOS or named by `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`. Without them it skips those
-steps, unless `FUJU_E2E_REQUIRE_BROWSER=1`, which CI sets, makes it fail.
-
-[delivery.md](architecture/delivery.md#the-end-to-end-scripts) says what each one checks.
 
 ## Adding a control
 
@@ -340,9 +314,9 @@ in `native/` first; `build.sh` does it.
 
 ## Releasing
 
-A version is released from a commit on `main` that CI passed, by pushing its tag: `v<prefix>` for a release or
-`v<prefix>-<suffix>` for a preview (`v0.1.0-preview.11`), where the prefix is `FujuVersionPrefix` in
-`Directory.Build.props`. `.github/workflows/release.yml` packs every package, checks the set and publishes it to
+A version is released from a commit on `main` by pushing its tag: `v<prefix>` for a release or `v<prefix>-<suffix>` for
+a preview (`v0.1.0-preview.11`), where the prefix is `FujuVersionPrefix` in `Directory.Build.props`.
+`.github/workflows/release.yml` builds and tests the commit, packs every package, checks the set and publishes it to
 nuget.org (its header says how the version is worked out).
 
 1. **Move the analyzers' new rules to the shipped file**, and push that commit to `main`. The rules in
@@ -351,24 +325,23 @@ nuget.org (its header says how the version is worked out).
    `System.Version`: a preview's number is its fourth part (`0.1.0.11` for `0.1.0-preview.11`), a release has three. A
    rule whose category or severity changed goes under `### Changed Rules`, a removed one under `### Removed Rules`
    (the format is in the link at the top of each file).
-2. **Wait until "Build and test" is green on the commit.** Its delivery checks pack every package the release packs
-   (the Android job also packs `Fuju.Icons.Fluent`), so a package that fails to pack fails CI first. Of the pushes to
-   `main` made while a run is going, only the newest is run after it, so a commit superseded meanwhile has no run: tag
-   the commit whose run passed.
-3. **Push the tag**: `git tag v0.1.0-preview.12 <commit>` and `git push origin v0.1.0-preview.12`.
+2. **Push the tag**: `git tag v0.1.0-preview.12 <commit>` and `git push origin v0.1.0-preview.12`.
 
-The tag's run publishes only through a job, `gate`, that the publishing job needs: it fails unless the commit is
-`main` or an ancestor of it and `build.yml` has a successful run for exactly that commit. It takes the native library
-CI kept for the commit (and builds it, without keeping it, only if the cache has lost it). What it checks that CI does
-not: the set of packages against the list of every package Fuju publishes, and in each package the version, the
-commit, the licence files and source link to the commit. If it fails, nothing is published: delete the tag (`git push
-origin :v0.1.0-preview.12`), fix the cause on `main`, and tag the commit whose CI passed.
+The tag's run publishes only if three things pass: `build.yml`, which the run starts on the tagged commit beside the
+packing (job `test`); the check that the commit is `main` or an ancestor of it (job `gate`); and the check of the
+packages (job `check`). The pack jobs take the commit's native library from the cache (and build it, without keeping it,
+only if the cache has lost it). The release is the first to pack the packages: it checks the set against the list of
+every package Fuju publishes, and in each package the version, the commit, the licence files and source link to the
+commit. If anything fails, nothing is published: delete the tag (`git push origin :v0.1.0-preview.12`), fix the cause on
+`main`, and tag the new commit. Pushing the tag of a later release while one is still being built and tested cancels
+that build, and the earlier release publishes nothing.
 
-A run started by hand (Actions > Release > Run workflow) packs and checks any commit without publishing, and keeps
-the packages as the run's artifact; it is not part of releasing. With `publish` ticked it publishes as a tag does,
-through the same gate. To complete a release with missing packages, run the current workflow on `main` with
-`source_tag` set to the existing version tag, `publish` ticked, `suffix` empty and `release` unticked. The tagged
-commit supplies the version and sources and must pass the same gate. NuGet skips packages already published.
+A run started by hand (Actions > Release > Run workflow) packs and checks any commit without testing or publishing it,
+and keeps the packages as the run's artifact; it is not part of releasing. With `publish` ticked it publishes as a tag
+does, after the same three checks. To complete a release with missing packages, run the current workflow on `main` with
+`source_tag` set to the existing version tag, `publish` ticked, `suffix` empty and `release` unticked. The tagged commit
+supplies the version and sources; it was tested when it was first released and is not tested again. NuGet skips packages
+already published.
 
 ## Commit style
 
@@ -407,11 +380,11 @@ that part.
 | What changes the paint invalidates exactly its node, tested against a full repaint | Mechanism-level replay tests (`RetainedPaintTests`, `RetainedStyleTests`, and `ControlTestSupport.AssertSameAsFullRepaint`). Reviewers check new painting mechanisms against full repaint |
 | Layout works mirrored | Mechanism-level direction tests (`tests/Fuju.Tests/Layout/DirectionTests.cs` and container-specific RTL tests where a container arranges asymmetrically). Reviewers check it |
 | Hand-written native signatures and tables match what they call | macOS: `SignatureTests` and the other `*SignatureTests` (the Objective-C type encodings of the selectors they list, against the runtime; a selector not listed is not checked). Linux: `ProtocolTableTests` (the Wayland protocol tables, against wayland-scanner's). AccessKit: `AccessKitTests.TheBindingsMatchTheHeader` (struct sizes, the action request's offsets and some enum values, against `accesskit.h`). Shader structs: each renderer's `LayoutTests`. Every other hand-written layout, slot and signature (Win32, COM, DirectWrite, Core Text, X11, HarfRust, wgpu): reviewers check it against the headers |
-| Tests pass under the JIT and inside a Native AOT executable | CI runs the core's tests as a Native AOT executable on macOS, Windows and Linux and under the JIT on Linux and Windows, and every other test project under the JIT on its systems, for every push (`.github/workflows/build.yml`). The other test projects' Native AOT form is not run by CI |
+| Tests pass inside a Native AOT executable | CI publishes every test project as a Native AOT executable and runs it, before every release (`.github/workflows/build.yml`): the core's on x64 and arm64, a platform's on its system, the rest on Linux arm64. Under the JIT it runs only `Fuju.Generators.Tests`, `Fuju.Packaging.Tests`, `Fuju.Web.Tests` and the test classes with code only a Debug build compiles (`tests/debug-only.sh`) |
 | Every test runs and passes; zero skipped tests | CI streams each test log cleanly and fails if any test is skipped or zero tests run (`.github/actions/run-tests`, `.github/actions/core-tests`, and `.github/workflows/build.yml`) |
-| Native static library links cleanly and exercises each target's components | `.github/actions/native/action.yml` runs `sh native/tests/run.sh <target>` after building each desktop, mobile and WebAssembly target, before the library is kept in the cache; for the iOS Simulator it only links there, and `.github/workflows/ios-simulator.yml` runs it in a simulator when the native library changes on `main` |
+| Native static library links cleanly and exercises each target's components | `.github/actions/native/action.yml` runs `sh native/tests/run.sh <target>` after building each desktop, mobile and WebAssembly target, before the library is kept in the cache; for the iOS Simulator it only links, and no workflow boots a simulator |
 | The core's internals are seen only by the framework's own tests | `InternalsAccessTests` (`Fuju.Testing` and every package an application uses get no `InternalsVisibleTo`) |
-| Third-party licences are on the allow-list and the notices are current | `LicenceTests.TheThirdPartyNoticesAreCurrent`; `ThirdPartyNotices.cs -- --check` in `e2e-macos.sh`, which fails on a licence outside the allow-list |
+| Third-party licences are on the allow-list and the notices are current | `LicenceTests.TheThirdPartyNoticesAreCurrent`; the generator (`tools/licenses/ThirdPartyNotices.cs`) stops on a licence outside the allow-list |
 | Documentation examples match their sources and run | `SnippetTests.EveryPageMatchesItsSources` (`sh tools/docs/snippets.sh --check`); the other tests of `tests/Fuju.Docs.Tests` run the examples |
 | English everywhere: identifiers, comments, documentation, commit messages | Not checked: reviewers check it |
 | Only the newest OS releases are supported; an older one may run an application, and nothing is promised there. Code asks the system for a capability, never for its version, and takes the older route where the capability is missing (`src/Fuju.Windows/Win32/SystemFallbacks.cs` lists Windows' routes) | Build defaults only: `AppleMinOSVersion` 27.0 (`src/Fuju.Sdk/Sdk/Sdk.props`), the native library's deployment target 27.0 for macOS and iOS (`native/build.sh`) and the Windows manifest's `supportedOS`. No check of a system's version: reviewers check it |

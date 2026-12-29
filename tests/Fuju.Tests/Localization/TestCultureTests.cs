@@ -5,7 +5,7 @@ namespace Fuju.Tests.Localization;
 [TestClass]
 public sealed class TestCultureTests
 {
-    // CI runs these tests a second time, built with culture data on and under a German locale, to show that Fuju's own
+    // CI's x64 run of these tests is built with culture data on and runs under a German locale, to show that Fuju's own
     // formatting and parsing ignore the culture (.github/workflows/build.yml). That run names its culture in
     // FUJU_TESTS_EXPECTED_CULTURE, and this test fails unless the tests really run in it: a run that fell back to the
     // invariant culture would otherwise pass without testing anything. Without the variable, the run is the default

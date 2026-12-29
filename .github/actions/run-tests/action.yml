@@ -1,23 +1,38 @@
 name: Run tests without skipping
 description: >
-  Runs a dotnet test command with output streamed to a temporary log, and fails if any test was skipped or no test
-  summary was produced.
+  Runs test commands one after another, each a line: a published test executable, or a dotnet test command. Every
+  command runs even when an earlier one failed, so that a run shows every failure. Fails if a command failed, skipped
+  a test or printed no test summary.
 inputs:
-  command:
-    description: The test command to execute.
+  commands:
+    description: The test commands, one a line.
     required: true
 runs:
   using: composite
   steps:
     - name: Run tests
       shell: bash
+      env:
+        COMMANDS: ${{ inputs.commands }}
       run: |
-        set -o pipefail
-        log="$RUNNER_TEMP/run-tests-$$.log"
-        clean="$RUNNER_TEMP/run-tests-clean-$$.log"
-        ${{ inputs.command }} 2>&1 | tee "$log"
-        tr -d '\r' < "$log" | sed "s/$(printf '\033')\[[0-9;]*m//g" > "$clean"
-        if grep -Eq '^[[:space:]]*skipped:[[:space:]]*[1-9]|\[\+[0-9]+/x[0-9]+/\?[1-9]' "$clean" || ! grep -Eq '^[[:space:]]*skipped:[[:space:]]*0$' "$clean"; then
-          echo "::error::Skipped tests are forbidden on CI"
-          exit 1
-        fi
+        log="$RUNNER_TEMP/run-tests.log"
+        failed=
+        while IFS= read -r command; do
+          [ -n "$command" ] || continue
+          echo "::group::$command"
+          from=$SECONDS status=0
+          eval "$command" < /dev/null 2>&1 | tee "$log" || status=$?
+          echo "::endgroup::"
+          clean=$(tr -d '\r' < "$log" | sed "s/$(printf '\033')\[[0-9;]*m//g")
+          if [ "$status" != 0 ]; then
+            grep -A30 -E '^failed ' <<< "$clean" || tail -50 <<< "$clean"
+            echo "::error::Failed: $command"
+            failed=1
+          elif grep -Eq '^[[:space:]]*skipped:[[:space:]]*[1-9]|\[\+[0-9]+/x[0-9]+/\?[1-9]' <<< "$clean" || ! grep -Eq '^[[:space:]]*skipped:[[:space:]]*0$' <<< "$clean"; then
+            echo "::error::Skipped tests are forbidden on CI: $command"
+            failed=1
+          else
+            echo "$(grep -E '^[[:space:]]*total:' <<< "$clean" | tail -1 | tr -s ' ') passed in $((SECONDS - from)) s: $command"
+          fi
+        done <<< "$COMMANDS"
+        [ -z "$failed" ]

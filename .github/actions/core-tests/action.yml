@@ -1,8 +1,8 @@
 name: The core's tests
 description: >
-  Runs the core's test executable (tests/Fuju.Tests, built under the JIT or published as Native AOT) as four processes
-  at once, each a part of the tests: the core has one UI thread per process (ThreadAccess, UIDispatcher), so its tests
-  cannot run in parallel within one. Prints each part's output and fails if any part failed.
+  Runs the core's test executable (tests/Fuju.Tests, published as Native AOT) as four processes at once, each a part
+  of the tests: the core has one UI thread per process (ThreadAccess, UIDispatcher), so its tests cannot run in
+  parallel within one. Prints each part's output and fails if any part failed.
 inputs:
   executable:
     description: The test executable.
