@@ -1,3 +1,4 @@
+using Fuju.Accessibility;
 using Fuju.Platform;
 using Fuju.Tests.Fakes;
 using static Fuju.Tests.Controls.ControlTestSupport;
@@ -77,7 +78,7 @@ public sealed class ContainerTests
         using var ui = Harness.Open(() => Column(expander = Expander("More", () => { created++; return Stack().Height(60); },
             () => model.Open, v => model.Open = v)).Width(300));
         Node header = expander.Children[0];
-        ExpanderBody body = Find<ExpanderBody>(expander);
+        CollapsibleNode body = Find<CollapsibleNode>(expander);
         Assert.IsFalse(body.IsVisible);
         Assert.AreEqual(0, created);
 
@@ -103,7 +104,7 @@ public sealed class ContainerTests
         using var ui = Harness.Open(() => Column(
             expander = Expander("More", () => Stack().Height(60), () => model.Open, v => model.Open = v),
             below = Stack().Height(10)).Width(300));
-        ExpanderBody body = Find<ExpanderBody>(expander);
+        CollapsibleNode body = Find<CollapsibleNode>(expander);
         float collapsedBelowY = below.Position.Y;
         Assert.IsFalse(body.IsVisible);
 
@@ -131,5 +132,92 @@ public sealed class ContainerTests
         Finish(ui);
         Assert.IsFalse(body.IsVisible);
         Assert.AreEqual(collapsedBelowY, below.Position.Y, 0.01f);
+    }
+
+    [TestMethod]
+    public void CollapsibleContentBelowAHeaderOfOnesOwnTurnsBackOnTheWayAndKeepsItsState()
+    {
+        var model = new Model();
+        var read = new Signal<int>(0);
+        int created = 0;
+        CollapsibleNode area = null!;
+        Node below = null!;
+        TextEditorNode field = null!;
+        using var ui = Harness.Open(() => Column(
+            Row(Text("Advanced")).Height(30).Clickable(() => model.Open = !model.Open),
+            area = Collapsible(() => model.Open, () =>
+            {
+                created++;
+                _ = read.Value;
+                return Column(field = TextField()).Height(100);
+            }),
+            below = Stack().Height(10)).Width(300));
+        Assert.AreEqual(30, below.Position.Y);
+        Assert.AreEqual(0, created);
+
+        model.Open = true;
+        Step(ui, 5);
+        float part = area.Size.Height;
+        Assert.IsGreaterThan(0f, part);
+        Assert.IsLessThan(100f, part);
+        Assert.AreEqual(100, area.Children[0].Size.Height, "the content keeps its height while part of it shows");
+
+        model.Open = false;
+        Step(ui, 1);
+        Assert.IsGreaterThan(0f, area.Size.Height, "it turns back from where it was");
+        Finish(ui);
+        Assert.AreEqual(30, below.Position.Y);
+
+        model.Open = true;
+        read.Value = 1;
+        Finish(ui);
+        Assert.AreEqual(130, below.Position.Y);
+        Assert.AreEqual(1, created, "kept while collapsed, and what it read while built does not build it again");
+        field.Focus();
+        model.Open = false;
+        Finish(ui);
+        Assert.IsFalse(field.IsFocused, "collapsed content does not hold the focus");
+    }
+
+    [TestMethod]
+    public void AnExpandersHeaderTakesAnyContentNamedByItsTextWithControlsOfItsOwn()
+    {
+        var model = new Model();
+        var on = new Signal<bool>(false);
+        var name = new Signal<string>("Network");
+        Node toggle = null!;
+        using var ui = Testing.UITest.Mount(() => Column(
+            Expander(Row(Column(Text(() => name.Value), Text("3 devices")).Grow(), toggle = ToggleSwitch(() => on.Value, v => on.Value = v).AccessibleName("On")),
+                () => Text("Inside"), () => model.Open, v => model.Open = v).TestId("network"),
+            Expander(Icon(Glyphs.Search), () => Text("Results"), accessibleName: () => name.Value + " search").TestId("search")), new Size(400, 400));
+
+        AccessibleElement Header(string id) => ui.Accessibility.DescendantsAndSelf().Single(e => e.TestId == id);
+        Assert.AreEqual("Network 3 devices", Header("network").Name);
+        Assert.AreEqual("Network search", Header("search").Name);
+        Assert.IsTrue(Header("network").DescendantsAndSelf().Any(e => e.Role == SemanticRole.Switch), "the switch is reachable");
+
+        ui.Click(toggle);
+        Assert.IsTrue(on.Value);
+        Assert.IsFalse(model.Open, "a control in the header takes its own click");
+        ui.Click(ui.FindByText("3 devices"));
+        Assert.IsTrue(model.Open);
+
+        name.Value = "Netzwerk";
+        ui.RunUntilIdle();
+        Assert.AreEqual("Netzwerk 3 devices", Header("network").Name);
+        Assert.AreEqual("Netzwerk search", Header("search").Name);
+        Assert.IsTrue(Header("network").Expanded, "a new text keeps the state");
+    }
+
+    [TestMethod]
+    public void AnExpandersHeaderTextFollowsItsFunction()
+    {
+        var name = new Signal<string>("More");
+        using var ui = Testing.UITest.Mount(() => Column(Expander(() => name.Value, () => Text("Inside"))), new Size(400, 400));
+        ui.Click(ui.FindByText("More"));
+        name.Value = "Mehr";
+        ui.RunUntilIdle();
+        Assert.IsTrue(ui.FindByRole(SemanticRole.Button, "Mehr").IsMounted);
+        Assert.IsTrue(ui.FindByText("Inside").IsVisible);
     }
 }

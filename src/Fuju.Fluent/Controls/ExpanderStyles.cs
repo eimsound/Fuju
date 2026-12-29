@@ -1,10 +1,11 @@
+using Fuju.Animation;
 using Fuju.Styling;
 using Fuju.Controls;
 using Fuju.Theming;
 
 namespace Fuju.Fluent;
 
-/// <summary>The looks of <see cref="FluentUI.Expander"/>, from WinUI's <c>Expander_themeresources.xaml</c>.</summary>
+/// <summary>The looks of <see cref="FluentUI.Expander(string, Func{Node}, Func{bool}?, Action{bool}?)"/>, from WinUI's <c>Expander_themeresources.xaml</c>.</summary>
 public static class ExpanderStyles
 {
     private static Style? s_header, s_expanded, s_collapsed, s_chevron, s_content;
@@ -38,6 +39,12 @@ public static class ExpanderStyles
 
     /// <summary><c>ExpanderContentBorderBrush</c>: <c>CardStrokeColorDefault</c>.</summary>
     public static readonly ColorToken ContentBorder = ColorToken.DefineAlias(FluentColors.CardStrokeColorDefault, HighContrastRole.WindowText);
+
+    /// <summary>The content sliding out from behind the header: 333 ms, <c>cubic-bezier(0, 0, 0, 1)</c>. For <see cref="UI.Collapsible"/> too.</summary>
+    public static readonly MotionToken ExpandMotion = MotionToken.Define(Motion.Milliseconds(333, Easing.FastOutSlowIn)); // Source: Expander_themeresources.xaml, the expand storyboard (333 ms, 0,0,0,1).
+
+    /// <summary>The content sliding back behind the header: 167 ms, <c>cubic-bezier(1, 1, 0, 1)</c>. For <see cref="UI.Collapsible"/> too.</summary>
+    public static readonly MotionToken CollapseMotion = MotionToken.Define(Motion.Milliseconds(167, Easing.CubicBezier(1, 1, 0, 1))); // Source: Expander_themeresources.xaml, the collapse storyboard (167 ms, 1,1,0,1).
 
     /// <summary>The header: its fill, border and text colours in every state, the focus visual.</summary>
     public static Style Header => s_header ??= Freeze(new Style()
