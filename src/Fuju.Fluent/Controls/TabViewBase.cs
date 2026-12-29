@@ -51,12 +51,12 @@ public abstract class TabViewBase : Layout
     private readonly StackLayout _back;
     private readonly StackLayout _forward;
     private readonly StackLayout _content = new();
-    private readonly Signal<bool> _focusInside = new(false);
+    // The strip is one Tab stop, on the selected tab; the arrows move focus alone, so selection does not follow it.
+    private readonly FocusGroup _focus = new() { Orientation = Orientation.Horizontal, Wraps = true, IgnoresShift = true };
     private readonly Signal<bool> _closeOnHover = new(false);
     private readonly Signal<bool> _compact = new(false);
     private readonly Signal<bool> _contentOverflows = new(false); // Of a strip whose tabs size to their content.
     private readonly Signal<float> _slideExtent = new(0); // How far along the strip tabs are drawn while they slide back into a shorter one.
-    private readonly Signal<int> _order = new(0);         // Changes with the headers and their order.
     private readonly Animated<float> _slide = Animated.Create(1f);
     private readonly EdgeScroller _edge;
     private Node? _stripHeader;
@@ -217,8 +217,6 @@ public abstract class TabViewBase : Layout
             .Style(() => isSelected() ? TabViewStyles.SelectedHeader : TabViewStyles.UnselectedHeader)
             .Selectable(isSelected, select, enterSelects: true)
             .Role(SemanticRole.Tab)
-            .TabStop(() => !_focusInside.Value && IsTabStopTab(tab))
-            .OnFocusChanged(focused => _focusInside.Value = focused || IsFocusInStrip())
             .OnPointerPressed(e =>
             {
                 if (e.Button == PointerButton.Middle)
@@ -233,6 +231,7 @@ public abstract class TabViewBase : Layout
                 if (pressed == tab)
                     tab.Tab.Peek().OnClose?.Invoke();
             });
+        _focus.Add(header);
         header.BorderWidths = new Insets(1, 1, 1, 0);
         header.Opacity(() => tab.Leaving.Value ? 0.55f : tab.Dragged.Value ? 0.8f : 1f);
 
@@ -311,14 +310,6 @@ public abstract class TabViewBase : Layout
         tab.Header.ReplaceChildren(Array.FindAll(parts, static p => p is not null)!);
     }
 
-    /// <summary>The one <c>Tab</c> stop of the strip while focus is outside it: the selected tab, else the first that takes focus.</summary>
-    private bool IsTabStopTab(TabHeader tab)
-    {
-        _ = _order.Value;
-        int current = CurrentIndex;
-        return tab == (TabAt(current) is { } selected && IsAvailable(selected) ? selected : TabAt(NextAvailable(-1, 1)));
-    }
-
     private static bool IsAvailable(TabHeader tab) => tab.Header.IsEnabled && tab.Header.IsVisible;
 
     /// <summary>The next tab from an index, wrapping, that is not disabled or hidden; -1 for none.</summary>
@@ -334,8 +325,6 @@ public abstract class TabViewBase : Layout
 
         return -1;
     }
-
-    private bool IsFocusInStrip() => WindowHost?.FocusedNode is { } focused && _row.IsAncestorOrSelf(focused);
 
     private StackLayout ScrollButton(int direction)
     {
@@ -396,7 +385,6 @@ public abstract class TabViewBase : Layout
         }
 
         _row.ReplaceChildren(order);
-        _order.Value = _order.Peek() + 1;
         InvalidateLayout();
         InvalidatePaint();
     }
@@ -414,7 +402,6 @@ public abstract class TabViewBase : Layout
     /// <summary>The headers were changed around: brings a drag in progress up to date.</summary>
     private protected void AfterTabsChanged()
     {
-        _focusInside.Value = IsFocusInStrip();
         if (_dragging is not { } dragged)
             return;
         int from = Tabs.IndexOf(dragged);
@@ -1023,6 +1010,9 @@ public abstract class TabViewBase : Layout
             return;
         }
 
+        // Source: microsoft-ui-xaml TabViewItem.cpp, OnKeyDown: Alt+Shift+arrow reorders, by the list the tabs are in.
+        if (mods != (KeyModifiers.Alt | KeyModifiers.Shift) || e.Key.Named is not (NamedKey.ArrowLeft or NamedKey.ArrowRight) || !CanMoveTabs)
+            return;
         int focused = -1;
         for (int i = 0; i < count; i++)
         {
@@ -1032,33 +1022,13 @@ public abstract class TabViewBase : Layout
 
         if (focused < 0)
             return;
-        int step = e.Key.Named switch
-        {
-            NamedKey.ArrowRight => IsRightToLeft ? -1 : 1,
-            NamedKey.ArrowLeft => IsRightToLeft ? 1 : -1,
-            _ => 0,
-        };
-
-        // Source: microsoft-ui-xaml TabViewItem.cpp, OnKeyDown: Alt+Shift+arrow reorders, by the list the tabs are in.
-        if (mods == (KeyModifiers.Alt | KeyModifiers.Shift) && step != 0 && CanMoveTabs)
-        {
-            e.Handled = true;
-            int to = focused + step;
-            if (to < 0 || to >= count || _dragging is not null)
-                return;
-            TabHeader tab = Tabs[focused];
-            MoveTab(tab, to);
-            Reveal(tab);
-            return;
-        }
-
-        if (mods != KeyModifiers.None)
-            return;
-        if (step == 0 && e.Key.Named is not (NamedKey.Home or NamedKey.End))
-            return;
         e.Handled = true;
-        int next = step != 0 ? NextAvailable(focused, step) : e.Key.Named == NamedKey.Home ? NextAvailable(-1, 1) : NextAvailable(0, -1);
-        TabAt(next)?.Header.Focus(); // Focus only: selection does not follow it.
+        int to = focused + ((e.Key.Named == NamedKey.ArrowRight) != IsRightToLeft ? 1 : -1);
+        if (to < 0 || to >= count || _dragging is not null)
+            return;
+        TabHeader tab = Tabs[focused];
+        MoveTab(tab, to);
+        Reveal(tab);
     }
 }
 

@@ -44,6 +44,9 @@ public sealed class TabViewTests
             ui.Window.Tab();
             ui.Window.Tab();
             Assert.AreEqual(tabs.Headers[0], ui.Host.FocusedNode);
+            PressKey(ui, NamedKey.ArrowRight, KeyModifiers.Shift);
+            PressKey(ui, NamedKey.ArrowRight, KeyModifiers.Control);
+            Assert.AreEqual(tabs.Headers[0], ui.Host.FocusedNode, "an arrow with a modifier is not the strip's");
             PressKey(ui, NamedKey.ArrowRight);
             Assert.AreEqual(tabs.Headers[1], ui.Host.FocusedNode);
             Assert.AreEqual(0, model.Selected, "selection does not follow focus");
