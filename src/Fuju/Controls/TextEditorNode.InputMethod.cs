@@ -28,16 +28,36 @@ public sealed partial class TextEditorNode
         _editor.ReplaceFromInputMethod(start, (int)Math.Min((long)start + Math.Max(0, length), int.MaxValue), text);
     }
 
-    // A password shows the input method its caret and nothing of where its characters are.
     Rect ITextInputTarget.TextBounds(int start, int length)
     {
+        Span<Rect> first = stackalloc Rect[1];
+        ((ITextInputTarget)this).TextBounds(start, length, first);
+        return first[0];
+    }
+
+    // A password shows the input method its caret and nothing of where its characters are.
+    int ITextInputTarget.TextBounds(int start, int length, Span<Rect> lines)
+    {
+        if (lines.IsEmpty)
+            return 0;
         if (_editor.IsPassword)
-            return ((ITextInputTarget)this).CaretBounds;
+        {
+            lines[0] = ((ITextInputTarget)this).CaretBounds;
+            return 1;
+        }
+
         PrepareForInput();
         start = Math.Max(0, start);
-        Rect range = _editor.FirstLineBounds(start, (int)Math.Min((long)start + Math.Max(0, length), int.MaxValue), _scrollY);
+        int count = _editor.LineBounds(start, (int)Math.Min((long)start + Math.Max(0, length), int.MaxValue), lines, _scrollY);
         Edges padding = ResolvedPadding;
-        return new Rect(ViewportLeft(padding, IsRightToLeft) - _scrollX + range.X, TextTop(padding) + range.Y, Math.Max(1, range.Width), range.Height);
+        float x = ViewportLeft(padding, IsRightToLeft) - _scrollX, y = TextTop(padding);
+        for (int i = 0; i < count; i++)
+        {
+            Rect line = lines[i];
+            lines[i] = new Rect(x + line.X, y + line.Y, Math.Max(1, line.Width), line.Height);
+        }
+
+        return count;
     }
 
     int ITextInputTarget.HitTestText(Point point)

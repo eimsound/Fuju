@@ -90,8 +90,34 @@ public interface ITextInputTarget
     /// Where a range of the text is shown, in the node's own logical coordinates (as <see cref="CaretBounds"/>): the part
     /// of it on its first line, or the caret at its start when it is empty, so that the input method can put its windows
     /// beside the text it works on. The default is <see cref="CaretBounds"/>.
+    /// <see cref="TextBounds(int, int, Span{Rect})"/> gives every line.
     /// </summary>
     Rect TextBounds(int start, int length) => CaretBounds;
+
+    /// <summary>
+    /// Where a range of the text is shown, line by line: one rectangle for each line the range is on, in text order, each
+    /// the part of the range on that line as <see cref="TextBounds(int, int)"/> gives the first line's, which is the
+    /// first rectangle; the caret at its start, alone, when the range is empty. For whatever follows a range over several
+    /// lines: a highlight or a comment drawn beside a selection, an assistive technology's bounds.
+    /// </summary>
+    /// <remarks>
+    /// The rectangles are in the node's own logical coordinates, as <see cref="CaretBounds"/> is, and are not clipped to
+    /// the node: a line scrolled out of view lies outside its bounds. The range is clamped to the text, counted in UTF-16
+    /// code units. On a line of both directions a rectangle runs from the leftmost of the range's stretches on that line
+    /// to the rightmost. The default gives <see cref="TextBounds(int, int)"/> alone, so a target that answers only for
+    /// the first line still answers.
+    /// </remarks>
+    /// <param name="start">The range's start.</param>
+    /// <param name="length">Its length.</param>
+    /// <param name="lines">Where the rectangles go; a target writes no more than fit, and shapes no text past them.</param>
+    /// <returns>The number of rectangles written: at least one, unless <paramref name="lines"/> is empty.</returns>
+    int TextBounds(int start, int length, Span<Rect> lines)
+    {
+        if (lines.IsEmpty)
+            return 0;
+        lines[0] = TextBounds(start, length);
+        return 1;
+    }
 
     /// <summary>
     /// The offset of the character under a point in the node's own logical coordinates, for the input method; -1 where

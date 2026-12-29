@@ -59,21 +59,28 @@ internal sealed partial class TextEditor
     /// </summary>
     public Rect FirstLineBounds(int start, int end, double originY = 0)
     {
+        Span<Rect> first = stackalloc Rect[1];
+        LineBounds(start, end, first, originY);
+        return first[0];
+    }
+
+    /// <summary>
+    /// The part of a range on each line it is on, in text order (<see cref="Typography.TextLayout.GetRangeLineRects"/>),
+    /// in layout coordinates with y relative to <paramref name="originY"/>; the caret at <paramref name="start"/> for an
+    /// empty range. Returns the number written, which stops when <paramref name="lines"/> is full.
+    /// </summary>
+    public int LineBounds(int start, int end, Span<Rect> lines, double originY = 0)
+    {
+        if (lines.IsEmpty)
+            return 0;
         EnsureLayout();
         start = Math.Clamp(start, 0, _document.Length);
         end = Math.Clamp(end, start, _document.Length);
-        Span<Rect> rects = stackalloc Rect[8];
-        int count = end > start ? _layout.GetRangeRects(ToShown(start), ToShown(end, end: true), rects, originY) : 0;
-        if (count == 0)
-            return _layout.CaretRect(new Typography.TextPosition(ToShown(start)), originY);
-        float left = rects[0].X, right = rects[0].Right;
-        for (int i = 1; i < count && rects[i].Y == rects[0].Y; i++)
-        {
-            left = Math.Min(left, rects[i].X);
-            right = Math.Max(right, rects[i].Right);
-        }
-
-        return new Rect(left, rects[0].Y, right - left, rects[0].Height);
+        int count = end > start ? _layout.GetRangeLineRects(ToShown(start), ToShown(end, end: true), lines, originY) : 0;
+        if (count > 0)
+            return count;
+        lines[0] = _layout.CaretRect(new Typography.TextPosition(ToShown(start)), originY);
+        return 1;
     }
 
     /// <summary>

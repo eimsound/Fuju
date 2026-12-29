@@ -612,10 +612,30 @@ public sealed partial class TextLayout
     /// <returns>The number of rectangles written; stops when <paramref name="rects"/> is full. Clamp a long range to
     /// the paragraphs in view first (<see cref="ParagraphAtY"/>), as a lazily shaped layout shapes every paragraph
     /// the range reaches.</returns>
-    public int GetRangeRects(int start, int end, Span<Rect> rects, double originY = 0)
+    public int GetRangeRects(int start, int end, Span<Rect> rects, double originY = 0) =>
+        RangeRects(start, end, rects, originY, byLine: false);
+
+    /// <summary>
+    /// The rectangles that cover a whole-text range, one for each line it is on, in layout coordinates and in text order:
+    /// what <see cref="GetRangeRects"/> gives for the line, joined, from the leftmost of the range's stretches on it to the
+    /// rightmost (on a line of both directions it can take in text between them that is outside the range), with the
+    /// sliver past a paragraph's end where the range takes its separator. For whatever marks or follows a range line by
+    /// line: an input method's or a screen reader's bounds, a comment beside a selection.
+    /// </summary>
+    /// <param name="start">The range's start, in whole-text indices.</param>
+    /// <param name="end">Its end.</param>
+    /// <param name="rects">Where the rectangles go.</param>
+    /// <param name="originY">A y subtracted from the results, in double precision, for a layout taller than a float places exactly.</param>
+    /// <returns>The number of rectangles written; stops when <paramref name="rects"/> is full, and shapes no paragraph past
+    /// the last line written.</returns>
+    public int GetRangeLineRects(int start, int end, Span<Rect> rects, double originY = 0) =>
+        RangeRects(start, end, rects, originY, byLine: true);
+
+    private int RangeRects(int start, int end, Span<Rect> rects, double originY, bool byLine)
     {
         if (_laidOut == 0 || end <= start)
             return 0;
+        const float Sliver = 6;
         Span<float> extents = stackalloc float[32];
         int count = 0;
         int p0 = ParagraphOf(start);
@@ -637,17 +657,34 @@ public sealed partial class TextLayout
                 float left = LineLeft(paragraph, line);
                 float top = (float)(ParagraphTop(p) - originY) + line.Top;
                 int n = paragraph.GetRangeExtents(l, s, Math.Min(e, line.End), extents);
-                for (int i = 0; i < n && count < rects.Length; i++)
-                    rects[count++] = new Rect(left + extents[2 * i], top, extents[(2 * i) + 1] - extents[2 * i], line.Height);
 
                 // Past the paragraph's end, or the line's (its separator or line break is selected): a sliver at the end side.
                 bool pastEnd = lastLine ? e > paragraph.Length : line.EndsWithLineBreak && e >= line.End && s < line.End;
-                if (pastEnd && count < rects.Length)
+                float sliver = paragraph.IsRightToLeft ? left - Sliver : left + line.FullWidth;
+                if (!byLine)
                 {
-                    const float Sliver = 6;
-                    float x = paragraph.IsRightToLeft ? left - Sliver : left + line.FullWidth;
-                    rects[count++] = new Rect(x, top, Sliver, line.Height);
+                    for (int i = 0; i < n && count < rects.Length; i++)
+                        rects[count++] = new Rect(left + extents[2 * i], top, extents[(2 * i) + 1] - extents[2 * i], line.Height);
+                    if (pastEnd && count < rects.Length)
+                        rects[count++] = new Rect(sliver, top, Sliver, line.Height);
+                    continue;
                 }
+
+                float from = float.PositiveInfinity, to = float.NegativeInfinity;
+                for (int i = 0; i < n; i++)
+                {
+                    from = MathF.Min(from, left + extents[2 * i]);
+                    to = MathF.Max(to, left + extents[(2 * i) + 1]);
+                }
+
+                if (pastEnd)
+                {
+                    from = MathF.Min(from, sliver);
+                    to = MathF.Max(to, sliver + Sliver);
+                }
+
+                if (from <= to)
+                    rects[count++] = new Rect(from, top, to - from, line.Height);
             }
         }
 
