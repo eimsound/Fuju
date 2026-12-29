@@ -49,8 +49,11 @@ public sealed partial class WindowHost
     /// <param name="modal">Whether it blocks the input to everything below it and keeps focus inside it.</param>
     public void ShowOverlay(Node root, bool modal) => Overlays.Show(root, modal, null);
 
-    /// <summary>Removes an overlay: unmounts its tree; focus inside it goes back to where it was before.</summary>
-    public void RemoveOverlay(Node root) => Overlays.Remove(root);
+    /// <summary>
+    /// Removes an overlay: unmounts its tree; focus inside it goes back to where it was before. A root with an exit
+    /// (<c>.Exit(...)</c>) stays painted, passive as <see cref="SetOverlayPassive"/> makes it, until the exit ends.
+    /// </summary>
+    public void RemoveOverlay(Node root) => Overlays.Dismiss(root);
 
     /// <summary>
     /// Makes an overlay that is going away (playing its exit) passive: still painted, but no longer hit, modal or holding
@@ -171,6 +174,7 @@ internal sealed class OverlayLayers(WindowHost host) : WindowLayers
     private readonly List<bool> _modal = [];
     private readonly List<bool> _passive = [];
     private int _origins; // How many overlays were shown from a node.
+    private Action<Node>? _exited;
 
     public override int Count => _roots.Count;
 
@@ -203,6 +207,8 @@ internal sealed class OverlayLayers(WindowHost host) : WindowLayers
     public void Show(Node root, bool modal, Node? origin = null)
     {
         ArgumentNullException.ThrowIfNull(root);
+        if (root.IsExiting)
+            Remove(root); // Shown again while its exit plays.
         if (root.Parent is not null || root.IsMounted)
             throw new InvalidOperationException("An overlay's root must not be in a tree.");
         if (origin is not null)
@@ -238,7 +244,22 @@ internal sealed class OverlayLayers(WindowHost host) : WindowLayers
         root.InvalidatePaint();
     }
 
-    /// <summary>Removes an overlay: unmounts its tree; focus inside it goes back to where it was before.</summary>
+    /// <summary>Removes an overlay after the exit its root has, if any.</summary>
+    public void Dismiss(Node root)
+    {
+        if (root.IsExiting || !_roots.Contains(root))
+            return;
+        if (root.StyleDataOrNull is { Exit: not null })
+        {
+            SetPassive(root);
+            if (root.TryBeginRootExit(_exited ??= Remove))
+                return;
+        }
+
+        Remove(root);
+    }
+
+    /// <summary>Removes an overlay at once: unmounts its tree; focus inside it goes back to where it was before.</summary>
     public void Remove(Node root)
     {
         int index = _roots.IndexOf(root);

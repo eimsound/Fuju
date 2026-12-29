@@ -1384,9 +1384,22 @@ public abstract partial class Node : Observable
     /// <returns>Whether an exit animation started; if not, the caller removes the node at once.</returns>
     internal bool TryBeginExit(Action<Node> done)
     {
-        if (_extras?.Style is not { Exit: not null } style || _host is not { } host || !host.IsShowing || _parent is null)
+        if (_extras?.Style is not { Exit: not null } || _host is not { } host || !host.IsShowing || _parent is null)
             return false;
         host.OnSubtreeRemoving(this, _parent);
+        return StartExit(host, done);
+    }
+
+    /// <summary>
+    /// <see cref="TryBeginExit"/> for a node without a parent, an overlay's root, once the host has taken focus, hover
+    /// and capture out of it.
+    /// </summary>
+    internal bool TryBeginRootExit(Action<Node> done) =>
+        _extras?.Style is { Exit: not null } && _host is { IsShowing: true } host && StartExit(host, done);
+
+    private bool StartExit(WindowHost host, Action<Node> done)
+    {
+        NodeStyle style = _extras!.Style!;
         _flags |= NodeFlags.Exiting;
         host.ActiveSemantics?.OnPresenceChanged(this);
         if (!style.BeginExit(ThemeAt(), done))
