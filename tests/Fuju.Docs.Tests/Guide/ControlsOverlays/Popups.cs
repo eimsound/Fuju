@@ -33,6 +33,24 @@ public sealed partial class FruitPicker : Component
 }
 // endsnippet: combobox
 
+// snippet: combobox-items
+public sealed record Plan(string Name, string Price, bool IsAvailable = true);
+
+public sealed partial class PlanPicker : Component
+{
+    private static readonly Plan[] Plans = [new("Free", "0"), new("Team", "8"), new("Company", "20", IsAvailable: false)];
+
+    [State] public partial Plan? Chosen { get; set; }
+
+    protected override Node Build() =>
+        ComboBox(() => Chosen, v => Chosen = v, () => Plans, p => p.Name, p => p.Name,
+                placeholder: Slot(() => Row(Icon(Glyphs.Add), Text("Pick a plan")).Gap(8), "Pick a plan"))
+            .ItemTemplate(p => Column(Text(p.Name), Text($"{p.Price} a month").Foreground(FluentColors.TextFillColorSecondary)))
+            .SelectionTemplate(p => Text($"{p.Name} ({p.Price})"))
+            .ItemContainer((p, row) => row.TestId("plan-" + p.Name).Enabled(p.IsAvailable));
+}
+// endsnippet: combobox-items
+
 // snippet: menus
 public sealed partial class Editor : Component
 {

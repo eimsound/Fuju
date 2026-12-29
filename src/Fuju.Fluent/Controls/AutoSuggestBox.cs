@@ -70,7 +70,7 @@ public sealed partial class AutoSuggestBoxNode<T> : Layout, ISemanticBehaviour
         Func<T, string> itemText,
         Action<T>? onSuggestionChosen,
         Action<string>? onQuerySubmitted,
-        string? placeholder,
+        ContentSlot? placeholder,
         VectorPath? queryIcon)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -83,11 +83,11 @@ public sealed partial class AutoSuggestBoxNode<T> : Layout, ISemanticBehaviour
         _itemText = itemText;
         _onSuggestionChosen = onSuggestionChosen;
         _onQuerySubmitted = onQuerySubmitted;
-        PlaceholderText = placeholder;
+        PlaceholderContent = placeholder;
 
         Field = UI.TextField("");
         if (placeholder is not null)
-            Field.PlaceholderText = placeholder;
+            Field.Placeholder(() => placeholder.Name ?? string.Empty);
         if (queryIcon is not null)
         {
             Field.InputPurpose = TextInputPurpose.Search;
@@ -124,8 +124,13 @@ public sealed partial class AutoSuggestBoxNode<T> : Layout, ISemanticBehaviour
     /// <summary>The index of the keyboard-highlighted suggestion, or -1 for none; tracked. It follows its suggestion when the others change.</summary>
     public int HighlightedIndex => _list.HighlightedIndex;
 
-    /// <summary>The placeholder shown while the field is empty, if any.</summary>
-    public string? PlaceholderText { get; }
+    /// <summary>The placeholder shown while the field is empty, if any; tracked.</summary>
+    public string? PlaceholderText => PlaceholderContent?.Name;
+
+    /// <summary>The placeholder as it was given.</summary>
+    public ContentSlot? PlaceholderContent { get; }
+
+    internal DropDownItems<T, object> Items => _list.Items;
 
     /// <summary>The suggestion rows in the open popup, for tests: those in or near view, the only ones there are.</summary>
     public ReadOnlySpan<Node> ItemRows => _list.BuiltRows;
@@ -333,10 +338,10 @@ public static partial class FluentUI
     /// <param name="text">Reads the current text; tracked.</param>
     /// <param name="onTextChanged">Called when the text changes from user input or choosing a suggestion.</param>
     /// <param name="suggestions">Returns the current suggestions; tracked.</param>
-    /// <param name="itemText">Formats each suggestion item for display and insertion into the field.</param>
+    /// <param name="itemText">A suggestion's text: what choosing it puts into the field, and what its row shows without an <c>.ItemTemplate(...)</c>.</param>
     /// <param name="onSuggestionChosen">Called after the user picks a suggestion from the drop-down list.</param>
     /// <param name="onQuerySubmitted">Called when the user presses <c>Enter</c> without a highlighted suggestion or clicks the query button.</param>
-    /// <param name="placeholder">Text shown while the field is empty.</param>
+    /// <param name="placeholder">Shown while the field is empty: a text, or one that follows state. A field draws text only, so other content shows as its name.</param>
     /// <param name="queryIcon">Optional icon shown as an end query button inside the field.</param>
     /// <exception cref="ArgumentNullException"><paramref name="text"/>, <paramref name="onTextChanged"/>, <paramref name="suggestions"/>, or <paramref name="itemText"/> is <see langword="null"/>.</exception>
     public static AutoSuggestBoxNode<T> AutoSuggestBox<T>(
@@ -346,7 +351,7 @@ public static partial class FluentUI
         Func<T, string> itemText,
         Action<T>? onSuggestionChosen = null,
         Action<string>? onQuerySubmitted = null,
-        string? placeholder = null,
+        ContentSlot? placeholder = null,
         VectorPath? queryIcon = null) =>
         new(text, onTextChanged, suggestions, itemText, onSuggestionChosen, onQuerySubmitted, placeholder, queryIcon);
 
@@ -357,7 +362,7 @@ public static partial class FluentUI
     /// <param name="onTextChanged">Called when the text changes from user input or choosing a suggestion.</param>
     /// <param name="suggestions">Returns the current string suggestions; tracked.</param>
     /// <param name="onQuerySubmitted">Called when the user presses <c>Enter</c> without a highlighted suggestion or clicks the query button.</param>
-    /// <param name="placeholder">Text shown while the field is empty.</param>
+    /// <param name="placeholder">Shown while the field is empty: a text, or one that follows state. A field draws text only, so other content shows as its name.</param>
     /// <param name="queryIcon">Optional icon shown as an end query button inside the field.</param>
     /// <exception cref="ArgumentNullException"><paramref name="text"/>, <paramref name="onTextChanged"/>, or <paramref name="suggestions"/> is <see langword="null"/>.</exception>
     public static AutoSuggestBoxNode<string> AutoSuggestBox(
@@ -365,7 +370,43 @@ public static partial class FluentUI
         Action<string> onTextChanged,
         Func<IEnumerable<string>> suggestions,
         Action<string>? onQuerySubmitted = null,
-        string? placeholder = null,
+        ContentSlot? placeholder = null,
         VectorPath? queryIcon = null) =>
         AutoSuggestBox(text, onTextChanged, suggestions, static s => s, null, onQuerySubmitted, placeholder, queryIcon);
+}
+
+public static partial class FluentModifiers
+{
+    /// <summary>
+    /// Shows content of your own for each suggestion, as WinUI's <c>ItemTemplate</c> does; <c>itemText</c> stays what
+    /// choosing one puts into the field, and its accessible name. Rows are as high as their content, and at least 32 px.
+    /// </summary>
+    /// <param name="box">The text box with suggestions.</param>
+    /// <param name="template">Creates a suggestion's content, for each row that comes into view; not tracked.</param>
+    /// <example><c>AutoSuggestBox(...).ItemTemplate(p =&gt; Column(Text(p.Name), Text(p.Address)))</c></example>
+    public static AutoSuggestBoxNode<T> ItemTemplate<T>(this AutoSuggestBoxNode<T> box, Func<T, Node> template)
+    {
+        ArgumentNullException.ThrowIfNull(box);
+        ArgumentNullException.ThrowIfNull(template);
+        box.Items.ItemTemplate = template;
+        return box;
+    }
+
+    /// <summary>
+    /// Changes the row the list makes for a suggestion with any modifier: <c>.Enabled(...)</c>, a tooltip, a test
+    /// identifier. The arrows pass over a disabled row. Called again, it adds to what was said before.
+    /// </summary>
+    /// <param name="box">The text box with suggestions.</param>
+    /// <param name="configure">
+    /// Called with the suggestion and its row after the control's own modifiers, for each row that comes into view, and
+    /// not tracked. It is also called with a row that is never shown, to learn whether a suggestion out of view is
+    /// enabled, so leave everything but the row alone.
+    /// </param>
+    public static AutoSuggestBoxNode<T> ItemContainer<T>(this AutoSuggestBoxNode<T> box, Action<T, Node> configure)
+    {
+        ArgumentNullException.ThrowIfNull(box);
+        ArgumentNullException.ThrowIfNull(configure);
+        box.Items.ItemContainer += configure;
+        return box;
+    }
 }

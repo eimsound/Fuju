@@ -168,4 +168,31 @@ public sealed class AutoSuggestBoxTests
         ui.Window.KeyDown(Key.Enter);
         Assert.AreEqual("Item 2999", text.Value);
     }
+
+    [TestMethod]
+    public void ATemplateShowsAndAContainerDisablesWhileTheTextFillsTheField()
+    {
+        var text = new Signal<string>("");
+        var hint = new Signal<string>("Search");
+        AutoSuggestBoxNode<string> box = null!;
+        using Harness ui = Harness.Open(
+            () => Column(box = AutoSuggestBox(() => text.Value, v => text.Value = v, () => Fruit, f => f, placeholder: Slot(() => hint.Value))
+                .ItemTemplate(f => Row(Text("Fruit: "), Text(f)))
+                .ItemContainer((f, row) => row.Enabled(f != "Apple" && f != "Cherry"))
+                .Width(200)), 400, 500);
+        hint.Value = "Find";
+        ui.Pump();
+        Assert.AreEqual("Find", box.Field.PlaceholderText);
+        box.Field.Focus();
+        ui.Window.Type("a");
+        ui.Pump();
+        Assert.IsFalse(box.ItemRows[0].IsEnabled);
+        ui.Window.Press(Key.FromNamed(NamedKey.ArrowDown));
+        Assert.AreEqual(1, box.HighlightedIndex, "the first that can be chosen");
+        ui.Window.Press(Key.FromNamed(NamedKey.ArrowUp));
+        Assert.AreEqual(2, box.HighlightedIndex, "around the ends, past the disabled ones");
+        ui.Window.KeyDown(Key.Enter);
+        ui.Pump();
+        Assert.AreEqual("Banana", text.Value, "its text, not what the template shows");
+    }
 }

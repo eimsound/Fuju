@@ -241,4 +241,125 @@ public sealed class ComboBoxTests
 
         return null;
     }
+
+    private sealed class Plan(string name, bool isAvailable = true)
+    {
+        public string Name { get; } = name;
+
+        public Signal<bool> IsAvailable { get; } = new(isAvailable);
+    }
+
+    private static Harness OpenPlans(Signal<Plan?> selected, Plan[] plans, Action<ComboBoxNode<Plan, string>> with, out ComboBoxNode<Plan, string> box, ContentSlot? placeholder = null)
+    {
+        ComboBoxNode<Plan, string> made = null!;
+        Harness ui = Harness.Open(() =>
+        {
+            made = ComboBox(() => selected.Value, v => selected.Value = v, () => plans, p => p.Name, p => p.Name, placeholder).Width(200);
+            with(made);
+            return Column(made);
+        }, 400, 700);
+        box = made;
+        return ui;
+    }
+
+    private static List<string> Texts(Node node)
+    {
+        var texts = new List<string>();
+        void Walk(Node n)
+        {
+            if (n is TextNode text)
+                texts.Add(text.Content);
+            foreach (Node child in n.Children)
+                Walk(child);
+        }
+
+        Walk(node);
+        return texts;
+    }
+
+    [TestMethod]
+    public void AnItemTemplateShowsInTheRowsAndTheBoxUnlessTheBoxHasItsOwn()
+    {
+        Plan[] plans = [new("Free"), new("Team")];
+        var selected = new Signal<Plan?>(null);
+        int made = 0;
+        using Harness ui = OpenPlans(selected, plans, b => b.ItemTemplate(p =>
+        {
+            made++;
+            return Column(Text(p.Name), Text(p.Name + " details")).Height(60);
+        }), out ComboBoxNode<Plan, string> box, "Pick a plan");
+        Assert.AreSequenceEqual(["Pick a plan"], Texts(box));
+        selected.Value = plans[1];
+        ui.Pump();
+        Assert.AreSequenceEqual(["Team", "Team details"], Texts(box));
+        Assert.AreEqual(1, made);
+        box.Open();
+        ui.Pump();
+        Assert.AreEqual(2, box.ItemRows.Length);
+        Assert.AreSequenceEqual(["Free", "Free details"], Texts(box.ItemRows[0]));
+        Assert.AreEqual(72f, box.ItemRows[0].Size.Height, "the content's height and the item's padding");
+        box.Close();
+        ui.Pump();
+
+        box.SelectionTemplate(p => Text("Plan: " + p.Name));
+        ui.Pump();
+        Assert.AreSequenceEqual(["Plan: Team"], Texts(box));
+        Assert.AreEqual("Team", box.SelectedText, "what accessibility reports");
+    }
+
+    [TestMethod]
+    public void ThePlaceholderFollowsStateOrIsAnyContent()
+    {
+        var word = new Signal<string>("Pick");
+        var selected = new Signal<Plan?>(null);
+        Plan[] plans = [new("Free")];
+        using (Harness ui = OpenPlans(selected, plans, _ => { }, out ComboBoxNode<Plan, string> box, Slot(() => word.Value)))
+        {
+            word.Value = "Choose";
+            ui.Pump();
+            Assert.AreSequenceEqual(["Choose"], Texts(box));
+            Assert.AreEqual("Choose", box.PlaceholderText);
+        }
+
+        using (Harness ui = OpenPlans(selected, plans, _ => { }, out ComboBoxNode<Plan, string> box, Slot(() => Row(Text("No"), Text("plan")), "No plan")))
+        {
+            Assert.AreSequenceEqual(["No", "plan"], Texts(box));
+            Assert.AreEqual("No plan", box.PlaceholderText);
+            selected.Value = plans[0];
+            ui.Pump();
+            Assert.AreSequenceEqual(["Free"], Texts(box));
+        }
+    }
+
+    [TestMethod]
+    public void AnItemDisabledThroughItsContainerIsPassedOverOpenAndClosed()
+    {
+        Plan[] plans = [new("Free", false), new("Plus"), new("Pro", false), new("Team"), new("Vast", false)];
+        var selected = new Signal<Plan?>(plans[1]);
+        using Harness ui = OpenPlans(selected, plans, b => b.ItemContainer((p, row) => row.TestId(p.Name).Enabled(() => p.IsAvailable.Value)), out ComboBoxNode<Plan, string> box);
+        box.Focus();
+        ui.Window.Press(Key.FromNamed(NamedKey.ArrowDown));
+        Assert.AreEqual("Team", selected.Value!.Name, "closed, Down passes over the disabled one");
+        ui.Window.Press(Key.FromNamed(NamedKey.End));
+        Assert.AreEqual("Team", selected.Value!.Name);
+        ui.Window.Press(Key.FromNamed(NamedKey.Home));
+        Assert.AreEqual("Plus", selected.Value!.Name);
+        ui.Window.Press(Key.FromCodePoint('v'));
+        Assert.AreEqual("Plus", selected.Value!.Name, "type-ahead does not take a disabled one");
+
+        box.Open();
+        ui.Pump();
+        WindowHost list = ui.Host.OpenPopupHosts[0];
+        Assert.IsFalse(box.ItemRows[2].IsEnabled);
+        ui.Window.Press(Key.FromNamed(NamedKey.ArrowDown));
+        Assert.AreEqual(box.ItemRows[3], list.FocusedNode);
+        plans[2].IsAvailable.Value = true;
+        ui.Pump();
+        ui.Window.Press(Key.FromNamed(NamedKey.ArrowUp));
+        Assert.AreEqual(box.ItemRows[2], list.FocusedNode, "one that becomes available");
+        ui.Window.Popups[0].Click(UITest.CenterOf(box.ItemRows[4]));
+        ui.Pump();
+        Assert.IsTrue(box.IsDropDownOpen, "a click on a disabled one does nothing");
+        Assert.AreEqual("Plus", selected.Value!.Name);
+    }
 }

@@ -48,8 +48,14 @@ internal sealed class DropDownItems<T, TKey>(Func<T, TKey> key, Func<T, string> 
     private List<DropDownItem<T, TKey>> _items = [];
     private List<DropDownItem<T, TKey>> _next = [];
 
-    /// <summary>Whether an item can be chosen; every one can without it. Tracked where a row reads it.</summary>
-    public Func<T, bool>? IsItemEnabled { get; set; }
+    /// <summary>What the application does to the row of an item, once the row is made.</summary>
+    public Action<T, Node>? ItemContainer { get; set; }
+
+    /// <summary>The row of the item at an index in the open list, if it is built and shows that item.</summary>
+    public Func<int, Node?>? BuiltRow { get; set; }
+
+    /// <summary>Grows each time the items change.</summary>
+    public int Version { get; private set; }
 
     /// <summary>Builds an item's content; its text without it.</summary>
     public Func<T, Node>? ItemTemplate { get; set; }
@@ -64,7 +70,25 @@ internal sealed class DropDownItems<T, TKey>(Func<T, TKey> key, Func<T, string> 
 
     public string TextOf(T item) => text(item) ?? string.Empty;
 
-    public bool IsEnabled(T item) => IsItemEnabled is not { } enabled || enabled(item);
+    /// <summary>
+    /// Whether the item at an index can be chosen, which is whether its row is enabled. Only the application's own
+    /// function disables one, so an item without a row (the list is closed, or it is out of view) is asked with a row
+    /// that is never shown.
+    /// </summary>
+    public bool IsEnabled(int index)
+    {
+        if (ItemContainer is not { } configure)
+            return true;
+        if (BuiltRow?.Invoke(index) is { } built)
+            return built.IsEnabled;
+        using var scope = new Scope();
+        return scope.Run(() =>
+        {
+            RowLayout row = UI.Row();
+            configure(_items[index].Value, row);
+            return row.IsEnabled;
+        });
+    }
 
     /// <summary>Reads the sequence; whether the items differ from those read before.</summary>
     public bool Load(IEnumerable<T>? source)
@@ -84,6 +108,8 @@ internal sealed class DropDownItems<T, TKey>(Func<T, TKey> key, Func<T, string> 
         bool changed = !CollectionsMarshal.AsSpan(_next).SequenceEqual(CollectionsMarshal.AsSpan(_items));
         (_items, _next) = (_next, _items);
         _next.Clear();
+        if (changed)
+            Version++;
         return changed;
     }
 
@@ -103,7 +129,7 @@ internal sealed class DropDownItems<T, TKey>(Func<T, TKey> key, Func<T, string> 
     {
         for (int i = from; (uint)i < (uint)_items.Count; i += step)
         {
-            if (Reactive.Untracked(() => IsEnabled(_items[i].Value)))
+            if (IsEnabled(i))
                 return i;
         }
 
@@ -150,6 +176,7 @@ internal sealed class DropDownListNode<T, TKey> : Layout
     private float _asked;
     private float _widest; // Of the rows built so far: scrolling never narrows the popup.
     private float _granted = float.PositiveInfinity;
+    private int _laidOut = -1; // The version of the items the rows were last laid out for.
 
     /// <param name="items">The items.</param>
     /// <param name="read">Brings the items up to date; tracked, so the list follows what it reads.</param>
@@ -165,6 +192,7 @@ internal sealed class DropDownListNode<T, TKey> : Layout
         _choose = choose;
         _onKey = onKey;
         _maxHeight = maxHeight;
+        items.BuiltRow = index => IsMounted && _laidOut == items.Version ? RowAt(index) : null;
         bool built = false;
         _list = UI.List(
             () =>
@@ -298,6 +326,7 @@ internal sealed class DropDownListNode<T, TKey> : Layout
 
         Size size = children[0].Measure(new Constraints(constraints.MinWidth, constraints.MaxWidth, placing ? height : 0, height));
         children[0].Place(0, 0);
+        _laidOut = _items.Version;
         UpdateFocus();
         if (placing)
             return size;
@@ -335,15 +364,14 @@ internal sealed class DropDownListNode<T, TKey> : Layout
         row.Clickable(() => Choose(key)); // A click on the marked item chooses it too.
         if (_onKey is null)
             row.Focusable(false);
-        if (_items.IsItemEnabled is { } isEnabled)
-            row.Enabled(() => isEnabled(value));
         row.Role(SemanticRole.ListBoxOption).Semantics(s =>
         {
             _ = _version.Value; // Its place changes with the items around it.
             s.Selected(_isMarked(key)).PositionInSet(_items.IndexOf(key) + 1, _items.Count);
-            if (_items.ItemTemplate is not null)
-                s.Name(text);
         });
+        if (_items.ItemTemplate is not null)
+            row.AccessibleName(text);
+        _items.ItemContainer?.Invoke(value, row); // Last, so that the application has the final word.
         return UI.Stack(row).Padding(5, 2, 5, 2).AlignItems(Align.Stretch);
     }
 

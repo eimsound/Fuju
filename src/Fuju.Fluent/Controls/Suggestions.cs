@@ -130,7 +130,7 @@ internal sealed class SuggestionList<T>
     public bool ChooseHighlighted()
     {
         int index = _highlighted.Peek();
-        if (!_open.Peek() || (uint)index >= (uint)_items.Count)
+        if (!_open.Peek() || (uint)index >= (uint)_items.Count || !_items.IsEnabled(index))
             return false;
         Choose(index);
         return true;
@@ -186,12 +186,14 @@ public sealed class SuggestionsBehaviour<T> : ISemanticBehaviour
     private bool _choosing;
 
     internal SuggestionsBehaviour(TextEditorNode field, Func<IEnumerable<T>> suggestions, Func<T, object> key, Func<T, string> itemText,
-        Action<T> choose, bool atCaret)
+        Action<T> choose, bool atCaret, Func<T, Node>? itemTemplate, Action<T, Node>? itemContainer)
     {
         Field = field;
         _choose = choose;
         _text = field.Text;
         _list = new SuggestionList<T>(field, suggestions, key, itemText, Choose, () => _dismissed = true, atCaret);
+        _list.Items.ItemTemplate = itemTemplate;
+        _list.Items.ItemContainer = itemContainer;
         _list.Popup.Behaviour = this;
         field.OnFocusChanged(focused => _focused.Value = focused);
         field.OnEditStateChanged(OnEdited);
@@ -331,9 +333,15 @@ public static partial class FluentModifiers
     /// <param name="field">The text box: a <c>TextField</c> or a <c>TextArea</c>, over text or a document.</param>
     /// <param name="suggestions">What to suggest now, and nothing while there is nothing to complete; tracked.</param>
     /// <param name="key">Identifies a suggestion: the highlight and the rows of those that stay are kept when the others change.</param>
-    /// <param name="itemText">A suggestion's text.</param>
+    /// <param name="itemText">A suggestion's text, and its accessible name when a template shows it.</param>
     /// <param name="choose">Called with the suggestion the user chose, to put it into the text; the list has closed.</param>
     /// <param name="atCaret">Whether the list opens at the caret instead of under the whole text box, as wide as it at least.</param>
+    /// <param name="itemTemplate">Creates what a suggestion's row shows instead of its text, for each row that comes into view; not tracked.</param>
+    /// <param name="itemContainer">
+    /// Changes a suggestion's row after the control's own modifiers, not tracked: <c>.Enabled(...)</c>, a test identifier. The
+    /// arrows pass over a disabled row. It is also called with a row that is never shown, to learn whether a suggestion out
+    /// of view is enabled.
+    /// </param>
     /// <remarks>
     /// The list looks like an <see cref="FluentUI.AutoSuggestBox{T}"/>'s, which is the control for a search box: there
     /// <c>Enter</c> submits the text unless the user has moved to a suggestion. <see cref="SuggestionsBehaviour{T}.Of"/>
@@ -341,14 +349,15 @@ public static partial class FluentModifiers
     /// </remarks>
     /// <example><c>TextArea(draft).Suggestions(() =&gt; Matches, p =&gt; p.Id, p =&gt; p.Name, Mention, atCaret: true)</c></example>
     public static TextEditorNode Suggestions<T>(this TextEditorNode field, Func<IEnumerable<T>> suggestions, Func<T, object> key,
-        Func<T, string> itemText, Action<T> choose, bool atCaret = false)
+        Func<T, string> itemText, Action<T> choose, bool atCaret = false,
+        Func<T, Node>? itemTemplate = null, Action<T, Node>? itemContainer = null)
     {
         ArgumentNullException.ThrowIfNull(field);
         ArgumentNullException.ThrowIfNull(suggestions);
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(itemText);
         ArgumentNullException.ThrowIfNull(choose);
-        _ = new SuggestionsBehaviour<T>(field, suggestions, key, itemText, choose, atCaret);
+        _ = new SuggestionsBehaviour<T>(field, suggestions, key, itemText, choose, atCaret, itemTemplate, itemContainer);
         return field;
     }
 }

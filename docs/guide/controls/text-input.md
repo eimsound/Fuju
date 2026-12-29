@@ -525,6 +525,10 @@ For a search box use `AutoSuggestBox`, which starts without a highlight, so that
 list grows to 360 px before it scrolls; `MaxDropDownHeight` on the node changes that. Both build only the rows in view,
 so neither needs its suggestions cut to the first few.
 
+To show more than a text, give `.Suggestions` an `itemTemplate`, or an `AutoSuggestBox` `.ItemTemplate(...)`; the text of
+`itemText` is still what is put into the box and read to a screen reader. `itemContainer` and `.ItemContainer(...)` change a
+suggestion's row, as [for a `ComboBox`](overlays.md#combobox): the arrows pass over one it disables.
+
 ### How a password is masked
 
 `.PasswordMasking(...)` decides what a password box shows as it is typed. `PasswordMasking.All`, the default, masks

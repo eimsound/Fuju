@@ -124,7 +124,36 @@ public sealed partial class FruitPicker : Component
 
 The form above takes strings. For your own items, `ComboBox(selected, select, items, key, text, placeholder)` takes the
 selected item (`null` for none), a function that writes the chosen one, the items as `For` takes them, a key that
-identifies an item and the text to show for it.
+identifies an item and the text to show for it. The placeholder is a [slot](README.md#labels-content-and-icons): a text,
+one that follows state, or any content.
+
+`.ItemTemplate(...)` shows content of your own for each item, in the list and in the box; `.SelectionTemplate(...)` shows
+something else in the box. The item's text stays its accessible name and what typing searches.
+`.ItemContainer((item, row) => ...)` reaches an item's row with any modifier, as for
+[other controls](README.md#one-items-container); the keyboard and typing pass over a row it disables:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsOverlays/Popups.cs#combobox-items -->
+```csharp
+public sealed record Plan(string Name, string Price, bool IsAvailable = true);
+
+public sealed partial class PlanPicker : Component
+{
+    private static readonly Plan[] Plans = [new("Free", "0"), new("Team", "8"), new("Company", "20", IsAvailable: false)];
+
+    [State] public partial Plan? Chosen { get; set; }
+
+    protected override Node Build() =>
+        ComboBox(() => Chosen, v => Chosen = v, () => Plans, p => p.Name, p => p.Name,
+                placeholder: Slot(() => Row(Icon(Glyphs.Add), Text("Pick a plan")).Gap(8), "Pick a plan"))
+            .ItemTemplate(p => Column(Text(p.Name), Text($"{p.Price} a month").Foreground(FluentColors.TextFillColorSecondary)))
+            .SelectionTemplate(p => Text($"{p.Name} ({p.Price})"))
+            .ItemContainer((p, row) => row.TestId("plan-" + p.Name).Enabled(p.IsAvailable));
+}
+```
+<!-- endsnippet -->
+
+The function also runs for a row that is never shown, to learn whether an item without one (while the list is closed, or
+out of view) is enabled, so let it change nothing but the row.
 
 The list opens over the box with the selected item on it, as WinUI's does, at least as wide as the box; a list taller
 than 504 px (about 14 items; `MaxDropDownHeight` on the node changes it) opens below and scrolls. Only the rows in view

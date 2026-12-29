@@ -119,27 +119,29 @@ public sealed partial class ComboBoxNode<T, TKey> : Layout
     private readonly Func<T, TKey> _key;
     private readonly DropDownItems<T, TKey> _items;
     private readonly Signal<bool> _open = new(false);
-    private readonly TextNode _label;
+    private Func<T, Node>? _selectionTemplate;
+    private readonly Signal<int> _templates = new(0); // Grows as a template is set.
+    private readonly Signal<T?> _shown = new(default); // The selected item: a template's content stays while it does, whatever else the application's function reads.
     private DropDownListNode<T, TKey>? _list; // The last one opened.
     private float? _overlap; // How far down the open list the item over the box is.
     private float _maxDropDownHeight = ComboBoxStyles.MaxDropDownHeight;
     private string _typed = string.Empty;
     private long _typedAt;
 
-    internal ComboBoxNode(Func<T?> selected, Action<T> select, Func<IEnumerable<T>> items, Func<T, TKey> key, Func<T, string> text, string? placeholder)
+    internal ComboBoxNode(Func<T?> selected, Action<T> select, Func<IEnumerable<T>> items, Func<T, TKey> key, Func<T, string> text, ContentSlot? placeholder)
     {
         _selected = selected;
         _select = select;
         _source = items;
         _key = key;
         _items = new DropDownItems<T, TKey>(key, text);
-        PlaceholderText = placeholder;
-        _label = UI.Text(() => Selected is { } item ? _items.TextOf(item) : PlaceholderText ?? string.Empty).MaxLines(1);
-        _label.Style(() => HasSelection ? ComboBoxStyles.LabelStyle : ComboBoxStyles.PlaceholderStyle);
-        _label.InteractionStateFrom(this);
+        PlaceholderContent = placeholder;
+        Effect.Start(() => _shown.Value = _selected());
+        StackLayout content = UI.Stack(UI.Dynamic(BoxContent)).Style(() => HasSelection ? ComboBoxStyles.LabelStyle : ComboBoxStyles.PlaceholderStyle);
+        content.InteractionStateFrom(this);
         Node chevron = UI.Icon(Glyphs.ChevronDown).Width(12).Height(12).Style(ComboBoxStyles.ChevronStyle);
         chevron.InteractionStateFrom(this);
-        RowLayout row = UI.Row(UI.Stack(_label).Grow().Padding(start: 12, top: 5, bottom: 7), UI.Stack(chevron).Padding(start: 12, end: 14))
+        RowLayout row = UI.Row(content.Grow().Padding(start: 12, top: 5, bottom: 7), UI.Stack(chevron).Padding(start: 12, end: 14))
             .AlignItems(Align.Center).MinHeight(32);
         AddChild(row);
         this.Style(ButtonStyles.Standard).MinWidth(64).Clickable(Open);
@@ -165,8 +167,11 @@ public sealed partial class ComboBoxNode<T, TKey> : Layout
         SemanticBehaviour = this;
     }
 
-    /// <summary>The placeholder shown while nothing is selected.</summary>
-    public string? PlaceholderText { get; }
+    /// <summary>The placeholder's text, or the name given with other content; tracked.</summary>
+    public string? PlaceholderText => PlaceholderContent?.Name;
+
+    /// <summary>What the box shows while nothing is selected, if anything.</summary>
+    public ContentSlot? PlaceholderContent { get; }
 
     /// <summary>The drop-down's popup.</summary>
     public PopupNode Popup { get; }
@@ -215,6 +220,34 @@ public sealed partial class ComboBoxNode<T, TKey> : Layout
         Size size = row.Measure(constraints);
         row.Place(0, 0);
         return constraints.Constrain(size);
+    }
+
+    internal void SetItemTemplate(Func<T, Node> template)
+    {
+        _items.ItemTemplate = template;
+        _templates.Value = _templates.Peek() + 1;
+    }
+
+    internal void SetSelectionTemplate(Func<T, Node> template)
+    {
+        _selectionTemplate = template;
+        _templates.Value = _templates.Peek() + 1;
+    }
+
+    internal void AddItemContainer(Action<T, Node> configure) => _items.ItemContainer += configure;
+
+    /// <summary>What the box shows: the selected item, by a template if there is one, or the placeholder.</summary>
+    private Node? BoxContent()
+    {
+        _ = _templates.Value;
+        Func<T, Node>? template = _selectionTemplate ?? _items.ItemTemplate; // WinUI's SelectionBoxItemTemplate is the ItemTemplate.
+        if (template is null && PlaceholderContent is null or { IsText: true })
+            return UI.Text(() => SelectedText ?? PlaceholderText ?? string.Empty).MaxLines(1);
+        T? item = _shown.Value;
+        return Reactive.Untracked(() =>
+            item is null ? PlaceholderContent?.ToNode(static t => t.MaxLines(1))
+            : template is not null ? template(item)
+            : UI.Text(_items.TextOf(item)).MaxLines(1));
     }
 
     private int IndexOfSelected()
@@ -384,7 +417,7 @@ public sealed partial class ComboBoxNode<T, TKey> : Layout
         for (int k = 0; k < count; k++)
         {
             int i = (start + k) % count;
-            if (_items.TextOf(_items[i]).TrimStart().StartsWith(_typed, StringComparison.CurrentCultureIgnoreCase) && _items.Seek(i, 1) == i)
+            if (_items.TextOf(_items[i]).TrimStart().StartsWith(_typed, StringComparison.CurrentCultureIgnoreCase) && _items.IsEnabled(i))
                 return i;
         }
 
@@ -402,8 +435,8 @@ public static partial class FluentUI
     /// <param name="select">Writes the item the user chose.</param>
     /// <param name="items">The items, as <c>For</c> takes them; tracked while the list is open.</param>
     /// <param name="key">Identifies an item (the selection is matched by key).</param>
-    /// <param name="text">An item's text, shown in the list and in the box, and searched by type-ahead.</param>
-    /// <param name="placeholder">Shown in the box while nothing is selected.</param>
+    /// <param name="text">An item's text, shown in the list and in the box, and searched by type-ahead; its accessible name when a template shows it.</param>
+    /// <param name="placeholder">Shown in the box while nothing is selected: a text, one that follows state, or any content.</param>
     /// <remarks>
     /// <para>
     /// The box looks like a standard button with WinUI's padding (12, 5, 0, 7) and a 12 px chevron 14 px from its end,
@@ -421,9 +454,13 @@ public static partial class FluentUI
     /// Typing selects the next item that starts with what was typed within a second, open or closed. While the list is
     /// open it follows its items, matched by key: one that loads late fills in. The editable form is not built.
     /// </para>
+    /// <para>
+    /// <c>.ItemTemplate(...)</c> shows any content for an item, <c>.SelectionTemplate(...)</c> something else in the box, and
+    /// <c>.ItemContainer(...)</c> changes an item's row: disables it, gives it a tooltip or a test identifier.
+    /// </para>
     /// </remarks>
     public static ComboBoxNode<T, TKey> ComboBox<T, TKey>(Func<T?> selected, Action<T> select, Func<IEnumerable<T>> items, Func<T, TKey> key,
-        Func<T, string> text, string? placeholder = null)
+        Func<T, string> text, ContentSlot? placeholder = null)
         where TKey : notnull
     {
         ArgumentNullException.ThrowIfNull(selected);
@@ -435,9 +472,64 @@ public static partial class FluentUI
     }
 
     /// <summary>A drop-down selection of strings, bound to the selected string (<see langword="null"/> for none).</summary>
-    public static ComboBoxNode<string, string> ComboBox(Func<string?> selected, Action<string> select, string[] items, string? placeholder = null)
+    public static ComboBoxNode<string, string> ComboBox(Func<string?> selected, Action<string> select, string[] items, ContentSlot? placeholder = null)
     {
         ArgumentNullException.ThrowIfNull(items);
         return ComboBox(selected, select, () => items, static s => s, static s => s, placeholder);
+    }
+}
+
+public static partial class FluentModifiers
+{
+    /// <summary>
+    /// Shows content of your own for each item, in the list and, unless <see cref="SelectionTemplate{T, TKey}"/> says
+    /// otherwise, in the box, as WinUI's <c>ItemTemplate</c> does. The item's text stays its accessible name and what
+    /// type-ahead searches. Rows are as high as their content, and at least 32 px.
+    /// </summary>
+    /// <param name="box">The drop-down selection.</param>
+    /// <param name="template">Creates an item's content, for each row that comes into view and for the box; not tracked.</param>
+    /// <example><c>ComboBox(...).ItemTemplate(c =&gt; Row(Icon(c.Flag), Text(c.Name)).Gap(8))</c></example>
+    public static ComboBoxNode<T, TKey> ItemTemplate<T, TKey>(this ComboBoxNode<T, TKey> box, Func<T, Node> template)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(box);
+        ArgumentNullException.ThrowIfNull(template);
+        box.SetItemTemplate(template);
+        return box;
+    }
+
+    /// <summary>
+    /// Shows content of your own for the selected item in the box, where the list shows its text or
+    /// <see cref="ItemTemplate{T, TKey}(ComboBoxNode{T, TKey}, Func{T, Node})"/>: a shorter form, say.
+    /// </summary>
+    /// <param name="box">The drop-down selection.</param>
+    /// <param name="template">Creates the content each time another item is selected; not tracked.</param>
+    public static ComboBoxNode<T, TKey> SelectionTemplate<T, TKey>(this ComboBoxNode<T, TKey> box, Func<T, Node> template)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(box);
+        ArgumentNullException.ThrowIfNull(template);
+        box.SetSelectionTemplate(template);
+        return box;
+    }
+
+    /// <summary>
+    /// Changes the row the list makes for an item with any modifier: <c>.Enabled(...)</c>, a tooltip, a test identifier.
+    /// The keyboard and type-ahead pass over a disabled row. Called again, it adds to what was said before.
+    /// </summary>
+    /// <param name="box">The drop-down selection.</param>
+    /// <param name="configure">
+    /// Called with the item and its row after the control's own modifiers, for each row that comes into view, and not
+    /// tracked. It is also called with a row that is never shown, to learn whether an item without one (while the list is
+    /// closed, or out of view) is enabled, so leave everything but the row alone.
+    /// </param>
+    /// <example><c>ComboBox(...).ItemContainer((plan, row) =&gt; row.Enabled(() =&gt; plan.IsAvailable))</c></example>
+    public static ComboBoxNode<T, TKey> ItemContainer<T, TKey>(this ComboBoxNode<T, TKey> box, Action<T, Node> configure)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(box);
+        ArgumentNullException.ThrowIfNull(configure);
+        box.AddItemContainer(configure);
+        return box;
     }
 }

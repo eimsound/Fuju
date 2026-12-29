@@ -37,6 +37,16 @@ public sealed class OverlaysTests
             Assert.AreEqual("Banana", ui.Find<FruitPicker>().Fruit);
         }
 
+        using (var ui = UITest.Mount(() => new PlanPicker()))
+        {
+            ui.Click(ui.FindByText("Pick a plan"));
+            ui.Click(ui.FindByText("Company"));
+            Assert.IsNull(ui.Find<PlanPicker>().Chosen);
+            ui.Click(ui.FindByText("8 a month"));
+            Assert.AreEqual("Team", ui.Find<PlanPicker>().Chosen?.Name);
+            ui.FindByText("Team (8)");
+        }
+
         using (var ui = UITest.Mount(() => new Editor()))
         {
             ui.Click(ui.FindByText("Edit"));

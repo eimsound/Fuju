@@ -106,4 +106,25 @@ public sealed class SuggestionsTests
         Assert.AreEqual((1, 3), (ada.PositionInSet, ada.SizeOfSet));
         Assert.IsTrue(field.Controls!.DescendantsAndSelf().Any(e => e.Id == ada.Id));
     }
+
+    [TestMethod]
+    public void ATemplateShowsThemAndTheHighlightStartsOnOneThatCanBeChosen()
+    {
+        var chosen = new List<string>();
+        var rows = new Dictionary<string, Node>();
+        TextEditorNode box = null!;
+        using Harness ui = Harness.Open(
+            () => Column(box = TextField("").Suggestions(() => People, p => p, p => p, chosen.Add,
+                itemTemplate: p => Text("@" + p).Height(50), itemContainer: (p, row) =>
+                {
+                    rows[p] = row;
+                    row.Enabled(p != "Ada");
+                })), 400, 500);
+        box.Focus();
+        ui.Pump();
+        Assert.AreEqual(1, SuggestionsBehaviour<string>.Of(box)!.HighlightedIndex);
+        Assert.AreEqual(62f, rows["Alan"].Size.Height, "the content's height and the item's padding");
+        ui.Window.KeyDown(Key.Enter);
+        Assert.AreSequenceEqual(["Alan"], chosen);
+    }
 }
