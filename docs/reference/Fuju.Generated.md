@@ -36,6 +36,8 @@ Optional application translations supplied by the FujuStrings generator.
 - `virtual string? Back(UiLocale __choice)`: Overrides Back, or returns null to use the component translation.
 - `virtual string? Blue(UiLocale __choice)`: Overrides Blue, or returns null to use the component translation.
 - `virtual string? BlueShort(UiLocale __choice)`: Overrides BlueShort, or returns null to use the component translation.
+- `virtual string? Breadcrumb(UiLocale __choice)`: Overrides Breadcrumb, or returns null to use the component translation.
+- `virtual string? Brightness(UiLocale __choice)`: Overrides Brightness, or returns null to use the component translation.
 - `virtual string? Clear(UiLocale __choice)`: Overrides Clear, or returns null to use the component translation.
 - `virtual string? Close(UiLocale __choice)`: Overrides Close, or returns null to use the component translation.
 - `virtual string? CloseTab(UiLocale __choice)`: Overrides CloseTab, or returns null to use the component translation.
@@ -76,6 +78,7 @@ Optional application translations supplied by the FujuStrings generator.
 - `virtual string? Red(UiLocale __choice)`: Overrides Red, or returns null to use the component translation.
 - `virtual string? RedShort(UiLocale __choice)`: Overrides RedShort, or returns null to use the component translation.
 - `virtual string? Restore(UiLocale __choice)`: Overrides Restore, or returns null to use the component translation.
+- `virtual string? Saturation(UiLocale __choice)`: Overrides Saturation, or returns null to use the component translation.
 - `virtual string? ScrollTabListBackward(UiLocale __choice)`: Overrides ScrollTabListBackward, or returns null to use the component translation.
 - `virtual string? ScrollTabListForward(UiLocale __choice)`: Overrides ScrollTabListForward, or returns null to use the component translation.
 - `virtual string? Search(UiLocale __choice)`: Overrides Search, or returns null to use the component translation.

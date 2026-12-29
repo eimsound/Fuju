@@ -14,6 +14,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`DataFormatKind`](#dataformatkind) | Which kind of data a `Platform.DataFormat` names. |
 | [`DragEffects`](#drageffects) | What dropping does with the dragged data, as the source allows it and the target chooses it. |
 | [`DragImage`](#dragimage) | The picture that follows the pointer during a drag: a rendered node. |
+| [`EditMenuItem`](#editmenuitem) | An item of a system edit menu: a standard command, or an item of the application's own (see `IEditMenuSource.EditItems`). |
 | [`FilePickerKind`](#filepickerkind) | Which file picker to show. |
 | [`FilePickerRequest`](#filepickerrequest) | What the core asks a platform's file picker to show: the application's options, copied when it asked. |
 | [`FlatpakPermissionAttribute`](#flatpakpermissionattribute) | Says that the component needs a permission of Flatpak's sandbox on Linux: `finishArgument` as `flatpak-builder` takes it in a manifest's `finish-args` (`--device=all` for cameras, `--system-talk-name=org.freedesktop.login1`). Added to the Flatpak manifest Fuju's packaging writes. |
@@ -281,6 +282,33 @@ The picture that follows the pointer during a drag: a rendered node.
 - `float Scale { get; }`: Device pixels per logical pixel.
 
 
+## EditMenuItem
+
+`readonly struct EditMenuItem : IEquatable<EditMenuItem>`
+
+An item of a system edit menu: a standard command, or an item of the application's own (see `IEditMenuSource.EditItems`).
+
+**Constructors**
+
+- `EditMenuItem(TextCommand Command, string Title)`: Creates an item.
+
+**Properties**
+
+- `TextCommand Command { get; }`: The standard command, or `TextCommand.None` for an item of the application's own.
+- `string Title { get; }`: The title, in the window's language.
+
+**Methods**
+
+- `bool Equals(EditMenuItem other)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(EditMenuItem left, EditMenuItem right)`: Whether two items differ.
+- `static bool operator ==(EditMenuItem left, EditMenuItem right)`: Whether two items are the same.
+
+
 ## FilePickerKind
 
 `enum FilePickerKind : byte`
@@ -394,6 +422,7 @@ What a system edit menu shows and where its commands go (see `Platform.IPlatform
 
 **Properties**
 
+- `ReadOnlySpan<EditMenuItem> EditItems { get; }`: Everything the menu shows, in order: the commands of `IEditMenuSource.EditCommands` and, among them, items of the application's own, which the system shows by their titles and runs through `IEditMenuSource.PerformItem`. Empty from a source that has only the commands.
 - `ReadOnlySpan<TextCommand> EditCommands { get; }`: The commands that apply now, in order: `TextCommand.Cut`, `TextCommand.Copy`, `TextCommand.Paste` and `TextCommand.SelectAll`, which the system shows as its own items.
 
 **Methods**
@@ -401,6 +430,7 @@ What a system edit menu shows and where its commands go (see `Platform.IPlatform
 - `string TitleOf(TextCommand command)`: The command's title, for a system that does not name it itself.
 - `void OnDismissed()`: The menu went by itself: the user tapped elsewhere.
 - `void Perform(TextCommand command)`: Runs a command the user picked. The menu has closed.
+- `void PerformItem(int index)`: Runs an item of the application's own the user picked, by its place in `IEditMenuSource.EditItems`. The menu has closed.
 
 
 ## INativeTextFieldClient

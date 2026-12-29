@@ -19,9 +19,17 @@ The looks of `UI.ListView`'s items, matching WinUI's `ListViewItem` Fluent 2 sty
 
 **Fields**
 
+- `static readonly ColorToken CheckBoxBorder`: The border of a row's empty check box, enabled.
+- `static readonly ColorToken CheckBoxBorderDisabled`: The border of a row's empty check box, disabled.
+- `static readonly ColorToken CheckBoxFill`: The fill of a row's checked check box, enabled.
+- `static readonly ColorToken CheckBoxFillDisabled`: The fill of a row's checked check box, disabled.
+- `static readonly ColorToken CheckBoxGlyph`: The check mark of a row's check box, enabled.
+- `static readonly ColorToken CheckBoxGlyphDisabled`: The check mark of a row's check box, disabled.
 - `static readonly ColorToken DropIndicator`: Drag-and-drop insertion indicator line colour.
 - `static readonly ColorToken SelectionIndicator`: Selected item accent pill indicator colour.
 - `static readonly ColorToken SelectionIndicatorDisabled`: Selected item accent pill indicator colour when disabled.
+- `static readonly MotionToken SelectionIndicatorFade`: How long the accent pill indicator fades in and out: 83 ms, linear.
+- `static readonly MotionToken SelectionIndicatorGrow`: How long the accent pill indicator takes to grow, and to shorten while the item is pressed: 167 ms.
 - `static readonly StateTokens ItemBackground`: Unselected item backplate fill across rest, hover, pressed and disabled states.
 - `static readonly StateTokens ItemBackgroundSelected`: Selected item backplate fill across rest, hover, pressed and disabled states.
 - `static readonly StateTokens ItemBorder`: Unselected item border brush (transparent normally, Highlight on hover in high contrast).
@@ -31,6 +39,9 @@ The looks of `UI.ListView`'s items, matching WinUI's `ListViewItem` Fluent 2 sty
 
 **Properties**
 
+- `static Style CheckBox { get; }`: A row's check box while its item is not selected.
+- `static Style CheckBoxChecked { get; }`: A row's check box while its item is selected.
+- `static Style GroupHeader { get; }`: A group's header: 20 px text (`ListViewHeaderItemThemeFontSize`).
 - `static Style Item { get; }`: An item's backplate: `CornerRadius`, backgrounds, foregrounds and borders across states.
 - `static Style ItemSelected { get; }`: A selected item's backplate.
 
@@ -183,6 +194,8 @@ The looks of `UI.TableView`'s rows, cells and header: WinUI's `TableView` (`cont
 - `static readonly ColorToken HeaderGlyph`: The sort indicator and the sort priority: `SortIndicatorForeground` (`TextFillColorPrimary`, WindowText in high contrast).
 - `static readonly ColorToken ResizeLine`: The resize gripper's 1 px line, shown while it is dragged: `ResizeGripperSeparatorBrush` (`ControlStrongStrokeColorDefault`, Highlight in high contrast).
 - `static readonly ColorToken RowForegroundSelected`: A selected row's text: `TabularSurfaceRowForegroundSelected` (`TextFillColorPrimary`; the high-contrast outline states leave the text WindowText).
+- `static readonly StateTokens GroupHeaderBackground`: A group's header: transparent at rest, `TableViewGroupHeaderBackgroundPointerOverBrush` (`SubtleFillColorSecondary`) and `…PressedBrush` (`SubtleFillColorTertiary`); ButtonFace, and Highlight under the pointer and pressed, in high contrast.
+- `static readonly StateTokens GroupHeaderForeground`: A group's header's text and chevron: `TableViewGroupHeaderForegroundBrush` (`TextFillColorPrimary`); ButtonText, and HighlightText over Highlight, in high contrast.
 - `static readonly StateTokens HeaderBackground`: A sortable header's fill: transparent at rest and under the pointer (WinUI's `PointerOver` state sets nothing), `TabularSurfaceHeaderBackgroundPressed` (`SubtleFillColorTertiary`) pressed; in high contrast ButtonFace (`…BackgroundSortable`), Highlight under the pointer and pressed.
 - `static readonly StateTokens HeaderForeground`: A sortable header cell's text: `TabularSurfaceHeaderForeground`, `…PointerOver`, `…Pressed` (`TextFillColorSecondary`; in high contrast ButtonText, HighlightText under the pointer and pressed); disabled `TabularSurfaceRowForegroundDisabledBrush`.
 - `static readonly StateTokens RowBackground`: A row's backplate, inset 3,2,3,2 (`TableViewSelectionIndicatorMargin`) and rounded 4: `TabularSurfaceRowBackground`, `…PointerOver`, `…Pressed`, `…Disabled`. In high contrast the row keeps its resting Window fill in every state (the `HighContrast*` states change only the outline).
@@ -194,6 +207,7 @@ The looks of `UI.TableView`'s rows, cells and header: WinUI's `TableView` (`cont
 **Properties**
 
 - `static ColorToken SelectionIndicator { get; }`: The selection indicator at rest: `TableViewStyles.SelectionOutline`'s resting colour.
+- `static Style GroupHeader { get; }`: The style of a group's header.
 - `static Style Header { get; }`: A header cell of a column that does not sort: WinUI keeps it in its `Normal` state.
 - `static Style HeaderSortable { get; }`: A header cell of a sortable column.
 - `static Style Row { get; }`: A row: the text colours per state; the row draws its backplate and outline itself (`TableViewStyles.RowBackground`).

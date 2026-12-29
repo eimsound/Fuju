@@ -146,8 +146,12 @@ A design system as the core sees it: the values it gives the core's own tokens (
 **Properties**
 
 - `static Design Plain { get; }`: The core's own design: the tokens' own values and a plain look for what the core draws, with no design system's character, for an application that draws its controls itself.
+- `virtual GridViewPresenter Grids { get; }`: How the core's grid views' tiles look. `Fuju.GridViewStyles` by default.
+- `virtual ListPresenter Lists { get; }`: How the rows of the core's list views and trees look. The core's look by default.
 - `virtual MenuPresenter Menus { get; }`: How the core's drawn menus and menu bars look. The core's plain look by default.
 - `virtual PopupPresenter Popups { get; }`: How the core's popups look: flyouts, menus' and tooltips' surfaces. The core's plain look by default.
+- `virtual SelectionIndicatorPresenter SelectionIndicator { get; }`: How the bar on the selected item of a sidebar or a strip looks and moves (`UI.SelectionIndicator(...)`). The core's plain look by default.
+- `virtual TableViewPresenter Tables { get; }`: How the core's tables look: their frame, rows, grid lines, current cell and header. `Styling.TableViewStyles` by default.
 - `virtual TextFieldPresenter TextFields { get; }`: How the core's text fields look: their frame, header, description, validation and inner buttons. The core's plain look by default.
 
 **Methods**

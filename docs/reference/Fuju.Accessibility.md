@@ -491,6 +491,7 @@ None that is public or protected.
 - `SemanticsBuilder Controls(Node? controlled)`: The element controls another (a tab its panel, a combo box its list).
 - `SemanticsBuilder Current(SemanticCurrent? current)`: Says that the element is the current one among related elements, and of which kind (a breadcrumb's last page, a calendar's today); `null` takes it back. A selected item is selected, not current.
 - `SemanticsBuilder CustomAction(int id, string name)`: Offers an action under a name besides the element's standard ones ("Delete", "Archive", "Reply"): what a swipe, a context menu or a button that shows on hover does for a pointer user. The identifier, 0 or more, comes back in `SemanticActionRequest.CustomAction` to the `ISemanticBehaviour.Perform` (or `Node.PerformSemanticAction`) of the describer that offered it; an action offered again with the same identifier replaces the earlier one. Actions are described like any value, so a control offers those its state allows.
+- `SemanticsBuilder DefaultName(string? name)`: Sets the name the element has when nothing else names it: a control's own name for itself, which gives way to a name and to a label (`SemanticsBuilder.LabelledBy`) alike, the application's included, whichever is set first.
 - `SemanticsBuilder DescribedBy(Node? description)`: The element is described by another's text.
 - `SemanticsBuilder Description(string? description)`: Sets the description: more about the element, read after its name and role.
 - `SemanticsBuilder Details(Node? details)`: Another element gives details about this one.

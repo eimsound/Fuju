@@ -20,6 +20,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`Binding<T>`](#bindingt) | Writes the value of a tracked function into a node, again whenever what it reads changes: what every `Func` form of a modifier is made of, for a node of one's own. The value and the write are given separately so that the write can be a static lambda and nothing is captured. |
 | [`CanvasNode`](#canvasnode) | A node the application paints itself, with a callback that draws through a `Graphics.CanvasContext`: a chart, a gauge, a custom shape. Created with `UI.Canvas`. |
 | [`CheckableBehaviour`](#checkablebehaviour) | What a checkable node is, for accessibility and tests: its current state and how it changes. Attached by `.Checkable(...)`, which keeps it in the node's interaction data (`Interaction.Semantics`). |
+| [`CollapsibleNode`](#collapsiblenode) | Content that slides in and out by its height; see `UI.Collapsible`. |
 | [`Color`](#color) | A colour with straight (non-premultiplied) alpha. Components are in the sRGB transfer curve and range from 0 to 1. |
 | [`ColorPathBuilder`](#colorpathbuilder) | Builds a multi-colour or gradient `Fuju.VectorPath` from layered shapes and `Fuju.VectorPaint` fills. |
 | [`ColumnLayout`](#columnlayout) | A container that places its children from top to bottom. Created with `UI.Column`. |
@@ -28,6 +29,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`Component`](#component) | A stateful piece of interface: state in properties, the subtree in `Component.Build`, inputs as constructor parameters. |
 | [`Computation`](#computation) | A piece of code whose reads of state are tracked: a property binding, the condition of a `Show`, the source of a `For`, a `Dynamic` block, or an `Fuju.Effect`. |
 | [`Constraints`](#constraints) | The sizes a parent allows a child to take: a minimum and a maximum on each axis, in logical pixels. A maximum may be `Single.PositiveInfinity`, meaning the axis is unbounded. |
+| [`ContentSlot`](#contentslot) | What an application puts where a control shows a label, a header or a description: a text, a text that follows state, or any content. As the `Content` and `Header` of WinUI's controls. |
 | [`ContextKey<T>`](#contextkeyt) | A value handed down a subtree: a node provides it with `.Provide(key, value)`, and any code below reads it with `ContextKey`, which follows the provided value as it changes. |
 | [`ControlStrings`](#controlstrings) | Built-in strings displayed or reported to assistive technologies by Fuju's controls. Replace `ControlStrings.Current` with an instance that overrides the properties you want to localise; any omitted properties fall back to their English defaults. Reading `ControlStrings.Current` inside a reactive binding or semantic describer updates live when the table is replaced. |
 | [`CornerRadii`](#cornerradii) | Four per-corner radii, in clockwise order starting at the top-left corner. They are physical and stay where they are in right-to-left layout; `Fuju.RelativeCornerRadii` are the start/end form, which mirrors. |
@@ -37,6 +39,8 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`DragEventArgs`](#drageventargs) | One step of a drag that started on a node with `.Draggable(...)`. A node reuses one instance for every step, so the object is only valid during the handler call. |
 | [`DragPhase`](#dragphase) | Where a drag is. |
 | [`DragPointers`](#dragpointers) | The kinds of pointer a drag starts from: `.Draggable(..., pointers: DragPointers.Touch \| DragPointers.Pen)`. |
+| [`DropBetweenEventArgs`](#dropbetweeneventargs) | A drop between the children of a container; see `UI.DropBetween`. |
+| [`DropBetweenNode`](#dropbetweennode) | A container that takes drops between its children; see `UI.DropBetween`. |
 | [`DynamicNode`](#dynamicnode) | Runs a block of ordinary code (`if`/`else`, `switch`) that returns a subtree, and runs it again, replacing the subtree, whenever state the block read changes. Created with `UI.Dynamic`. |
 | [`Edges`](#edges) | Four per-side amounts in physical terms, left and right: what direction-relative `Fuju.Insets` (padding, border widths) resolve to in a layout direction. |
 | [`Effect`](#effect) | A side effect that runs again whenever state it read changes. |
@@ -48,7 +52,10 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`FluentIconCatalog`](#fluenticoncatalog) | Every icon of `Fuju.FluentIcons` by name, for an application that lists icons or looks them up at run time: an icon picker, a browser of the set, icons named in data or settings. `FluentIconCatalog.Count` icons, each with its name (`FluentIconCatalog.NameAt`, sorted by ordinal comparison), found by name (`FluentIconCatalog.IndexOf`, `FluentIconCatalog.TryGet`, `FluentIconCatalog.Get`) and drawn as a path (`FluentIconCatalog.Get`). |
 | [`FluentIcons`](#fluenticons) | Microsoft's Fluent UI System Icons, every icon of the official set, as paths for `UI.Icon`: `Icon(FluentIcons.Add20Regular)` and `Icon(FluentIcons.AddCircle20Color)`. |
 | [`FlyoutBehaviour`](#flyoutbehaviour) | What a flyout attached with `.Flyout(...)` is, for accessibility and tests: whether it is open, and how to open and close it. It describes the target beside the target's own control behaviour (see `Node.AddSemanticBehaviour`). |
+| [`FlyoutOptions`](#flyoutoptions) | How one flyout attached with `.Flyout(...)` opens and looks, where it differs from the design's flyouts: WinUI's `Flyout.Placement` and `Flyout.FlyoutPresenterStyle`. What is not set is the design's. |
 | [`FlyoutPlacement`](#flyoutplacement) | Which side of its target a flyout opens on; start and end follow the target's layout direction. |
+| [`FlyoutPlacements`](#flyoutplacements) | What a `Fuju.FlyoutPlacement` is as a popup's direction and alignment, for a control that opens a popup of its own. |
+| [`FocusGroup`](#focusgroup) | Items that are one `Tab` stop, among which the arrow keys, `Home` and `End` move: a sidebar, a strip of tabs, a toolbar, a set of choices. The items join it wherever they are placed (`FocusGroup.Add`), also as a `For`, a `Show` or a lazy `List` makes and drops them. |
 | [`FolderItem`](#folderitem) | A folder the user gave the application; see `Fuju.StorageItem`. |
 | [`FolderPickerOptions`](#folderpickeroptions) | What the folder picker shows. Every property is optional. |
 | [`ForNode`](#fornode) | Maps a tracked sequence to one node per item, matched by key. Created with `UI.For`. |
@@ -60,10 +67,12 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`GridTrack`](#gridtrack) | One column or row of a `Fuju.GridLayout`, written in the typed track syntax: `columns: [Auto, Star, 2 * Star, 120]` (with `using static Fuju.UI;`), where a number is a fixed size, `GridTrack.Auto` sizes to content, `GridTrack.Star` takes a share of the rest and `n * Star` takes `n` shares. `GridTrack.AtLeast` and `GridTrack.AtMost` limit any of them: `Star.AtLeast(100)`, `Auto.AtMost(240)`. |
 | [`GridTrackKind`](#gridtrackkind) | How a grid track (a column or a row) gets its size. |
 | [`GridViewNode<T, TKey>`](#gridviewnodet-tkey) | A virtualized scrolling grid of uniformly sized tiles with single or extended multi-selection, dynamic responsive columns, keyed container reuse, and full 2D keyboard navigation. Made by `UI.GridView`. |
+| [`GridViewPresenter`](#gridviewpresenter) | How a grid view's tiles look: the tile's surface in each state and the mark on a selected one. The grid keeps what they do: layout, virtualization, selection, the keyboard and accessibility. |
 | [`GridViewStyles`](#gridviewstyles) | The looks, colours, and dimensions of `UI.GridView`: tile surfaces, selection outline, corner checkmark badge, and typography/motion tokens. |
 | [`HierarchyEntry<T>`](#hierarchyentryt) | One row of a `Fuju.HierarchyListNode`: an item at a depth, or the placeholder shown under an item whose children are loading. |
 | [`HierarchyListNode<T, TKey>`](#hierarchylistnodet-tkey) | A lazy list over a hierarchy flattened to its visible rows: the roots, and under each expanded item its children, recursively. Only rows in or near the viewport get nodes, as with `List`. Created with `UI.HierarchyList`; the tree control is built on it. |
 | [`HyperlinkSpan`](#hyperlinkspan) | A span that is a hyperlink: Fluent's hyperlink colours in every state, underlined, the pointing-hand cursor, a `Tab` stop, activated with a click, `Enter` or `Space`. Created with `UI.Hyperlink`. |
+| [`IItemEntry`](#iitementry) | A description of one item of a control (a menu entry, a navigation item, a tab, a column) that lets the application change the node the control makes for it, with `.ItemContainer(...)`. |
 | [`IOSBackdrop`](#iosbackdrop) | A material on iOS and iPadOS, in UIKit's vocabulary: a blur of a system material or Liquid Glass, with its options. |
 | [`IOSBackdropKind`](#iosbackdropkind) | Which kind of iOS material an `Fuju.IOSBackdrop` is. |
 | [`IOSBlurStyle`](#iosblurstyle) | `UIBlurEffectStyle`'s system materials, by Apple's names and values (iOS 27 SDK, `UIBlurEffect.h`): the styles that adapt to light and dark, from the thinnest to the thickest. The traditional styles and the always-light and always-dark variants are left out: the material takes the content's theme. |
@@ -71,6 +80,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`ISelectionParticipant`](#iselectionparticipant) | Content of a node of one's own that takes part in the selection of the `Fuju.SelectionArea` around it, as text does: an image, a formula, a chart with a caption. Attach it with `.SelectionParticipant(participant)`. |
 | [`IShape`](#ishape) | A zero-allocation geometric shape description that resolves into a `Fuju.ShapeOutline` for a bounding size and layout direction. |
 | [`IconNode`](#iconnode) | A vector icon: a `Fuju.VectorPath` filled with one colour or its own embedded colours and gradients. Created with `UI.Icon`. |
+| [`IconSlot`](#iconslot) | What an application puts where a control shows an icon: a vector path, a path that follows state, an image, or any content. As WinUI's `IconElement`. |
 | [`ImageLoadState`](#imageloadstate) | Where an image node is in loading its source. |
 | [`ImageNode`](#imagenode) | An image: a raster or SVG `ImageNode.ImageSource`, loaded off the UI thread and drawn at the size shown. Created with `UI.Image`. |
 | [`Inbox`](#inbox) | Consumes asynchronous streams on the UI thread. |
@@ -84,6 +94,10 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`InlineTokenContext`](#inlinetokencontext) | The token and removal action for one occurrence in one editor. The editor passes this context to the function that creates the node for that occurrence. |
 | [`InputModifiers`](#inputmodifiers) | Chained modifiers for focus, the keyboard, scrolling and the cursor: each changes the node it is called on and returns it. |
 | [`Insets`](#insets) | Four per-side amounts in direction-relative terms: start, top, end and bottom. Used for padding and border widths, which are resolved to physical `Fuju.Edges` from the node's `Fuju.LayoutDirection` when it is laid out and painted. |
+| [`ItemMove`](#itemmove) | A move of the current item that a key asks for; see `ItemSource`. |
+| [`ItemNavigator<TKey>`](#itemnavigatortkey) | Selecting items and moving among them: a selection, a current item, and what the pointer and the keyboard do to them, for items shown any way at all. A list view and a tree are this and a look; `.ItemNavigation(navigator)` gives it to a `List`, a `HierarchyList` or a `For` whose rows are the application's own. |
+| [`ItemSelection<TKey>`](#itemselectiontkey) | The selection of a list, a table or a tree, by key: a set the object keeps, or the application's own state (`() => Selected, s => Selected = s`), and the anchor that `Shift` ranges start from. An `Fuju.ItemNavigator` drives one from the pointer and the keyboard. |
+| [`ItemSource<TKey>`](#itemsourcetkey) | The items an `Fuju.ItemNavigator` moves over, by index: what they are, and which one lies in which direction from another. The lists have one of their own (`.ItemNavigation(...)`); an arrangement of items the core does not know, such as a board of columns, derives one. |
 | [`Justify`](#justify) | How a container distributes the space its children leave free along its axis. |
 | [`Key`](#key) | A logical key: what a key press means with the current layout. Either a `Fuju.NamedKey` or one Unicode character. It is a small value and is never a string, so reporting one allocates nothing. |
 | [`KeyModifiers`](#keymodifiers) | Modifier keys and lock states. |
@@ -94,8 +108,10 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`LayoutPass`](#layoutpass) | One window's layout, as a node that measures itself sees it (`Node.MeasureContent`): it passes the pass to its children's `Node.Measure` and reads the direction it lays out in and the device pixel grid its results lie on (`LayoutPass.Grid`). |
 | [`LinearLayout`](#linearlayout) | A container that places its children one after another along an axis. |
 | [`LinuxBackdrop`](#linuxbackdrop) | A material on Linux, in the compositors' vocabulary: the background effect of `ext-background-effect-v1` (Wayland) or KWin's blur behind a window (`_KDE_NET_WM_BLUR_BEHIND_REGION`, X11). Neither has a tint; Fuju paints the acrylic tint over the blur. |
+| [`ListItemContext`](#listitemcontext) | A row of a list view, for the `Fuju.ListPresenter` that draws it: its item and its state. The properties that change are tracked, so a style or a binding that reads them in a function follows them. |
 | [`ListNode`](#listnode) | A lazily materialising, keyed, scrolling list: like `For`, it maps a tracked sequence to one node per item matched by key, but it creates only the items in or near its viewport. Created with `UI.List(source, key, template)`. |
 | [`ListNode<T, TKey>`](#listnodet-tkey) | A `Fuju.ListNode` over items of type `T` keyed by `TKey`. |
+| [`ListPresenter`](#listpresenter) | How the rows of the core's lists and trees look. The list view and the tree keep what a row does (clicks, the keyboard, selection, dragging, accessibility) and ask the presenter for a node to show it with. The design has one (`Design.Lists`); a list or a tree takes its own with `.ItemPresenter(...)`. |
 | [`ListViewDropPosition`](#listviewdropposition) | Where a dragged list item is positioned relative to the hovered target row. |
 | [`ListViewItemSemantics`](#listviewitemsemantics) | What a list view item is: an option (ARIA `option`; UI Automation's ListItem with SelectionItem) with its selected state, or a list item without one in a list that selects nothing, and its position in the whole list (`aria-posinset`, `aria-setsize`, `aria-selected`). |
 | [`ListViewNode`](#listviewnode) | The non-generic base class of a `Fuju.ListViewNode`. |
@@ -117,6 +133,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`MenuFlyoutHeaderEntry`](#menuflyoutheaderentry) | A header inside a menu: it names the entries after it, up to the next header or separator, and does nothing itself, so it is not clickable, takes no focus and traversal skips it. |
 | [`MenuFlyoutItemEntry`](#menuflyoutitementry) | A menu item that runs an action. |
 | [`MenuFlyoutItemNodes`](#menuflyoutitemnodes) | The nodes of a menu item: see `MenuPresenter.Item`. |
+| [`MenuFlyoutOptions`](#menuflyoutoptions) | How one menu opens and looks, where it differs from the design's menus: WinUI's `MenuFlyout.Placement` and `MenuFlyout.MenuFlyoutPresenterStyle`. |
 | [`MenuFlyoutSeparatorEntry`](#menuflyoutseparatorentry) | A line between groups of entries. |
 | [`MenuFlyoutSubItemEntry`](#menuflyoutsubitementry) | An entry that opens a submenu (WinUI's `MenuFlyoutSubItem`). |
 | [`MenuPresenter`](#menupresenter) | How the core's drawn menus look: a menu's surface, its items, separators and headers, where a submenu opens beside its item, and a menu bar's items. The core keeps what they do: the keyboard, type-ahead, submenu timing, invoking entries in the code that attached them, the system's own menus where it has them, and what assistive technology is told. |
@@ -128,6 +145,9 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`NodeInteraction`](#nodeinteraction) | A node's interaction state at one moment: `Node.GetInteraction`. |
 | [`Observable`](#observable) | The base class of every object with tracked state. A state property is written as `public int Count { get => Get(ref field); set => Set(ref field, value); }`. |
 | [`Orientation`](#orientation) | The axis a wrapping container or a lazy list flows along. |
+| [`OverflowEdge`](#overflowedge) | The end of an `Fuju.OverflowRowNode` that items leave from, and its overflow button stands at, when they do not all fit. |
+| [`OverflowRowNode`](#overflowrownode) | A row that shows as many of its items as fit and hides the rest behind an overflow button. Created with `UI.OverflowRow`, whose `Fuju.OverflowRowNode` says which items are hidden. |
+| [`OverflowRowNode<T>`](#overflowrownodet) | An `Fuju.OverflowRowNode` over items of type `T`. |
 | [`PasswordMasking`](#passwordmasking) | How a password box masks what is typed into it; see `TextEditorNode.PasswordMasking`. |
 | [`PathBuilder`](#pathbuilder) | Builds a `Fuju.VectorPath` command by command. Coordinates are absolute, in path units, x to the right and y down. |
 | [`PermissionSource`](#permissionsource) | A component's own code for a permission on the system it runs on, where the system's framework has its own question and answer (AVFoundation's and CoreLocation's authorisation on Apple's systems, a desktop portal on Linux, a browser API whose use asks): `SystemPermission.Source`. |
@@ -169,7 +189,9 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`SelectionAreaMode`](#selectionareamode) | How a selection area (`.SelectionArea(mode)`) stands to an area around it. |
 | [`SelectionContent`](#selectioncontent) | The content of a selection as it is copied: plain text, built by appending, and other formats by MIME type (`text/html`, `text/markdown`). `SelectionArea.GetContent` fills one; a participant (`ISelectionParticipant.GetContent`) and a container that supplies its own content (`.SelectionContent(...)`) write into it. It can be cleared and filled again. |
 | [`SelectionCopyResult`](#selectioncopyresult) | The outcome of `SelectionArea.CopyAsync`. |
-| [`SelectionMode`](#selectionmode) | How many items of a table or a tree can be selected. |
+| [`SelectionIndicatorNode`](#selectionindicatornode) | Content with a bar on its selected item that slides to the next one selected: made by `UI.SelectionIndicator`. |
+| [`SelectionIndicatorPresenter`](#selectionindicatorpresenter) | How a selection indicator (`UI.SelectionIndicator(...)`) looks and moves: the bar's size and colour, and the motion of its two ends. The core keeps what it does: finding the selected item, following it through layout and scrolling, the slide itself, and reduced motion. |
+| [`SelectionMode`](#selectionmode) | How many items of a list, a table or a tree can be selected, and what a click does to the selection. |
 | [`SelectionMovement`](#selectionmovement) | How far a keyboard movement goes inside a `Fuju.ISelectionParticipant`. |
 | [`SelectionPart`](#selectionpart) | The part of a selection that lies inside a container that supplies its own content (`.SelectionContent(...)`): whether its whole subtree is selected, and otherwise the first and the last selected participants with their positions. |
 | [`SelectionPosition`](#selectionposition) | A position in selectable content, independent of the lifetime of a list item's nodes. |
@@ -182,8 +204,9 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`Signal<T>`](#signalt) | A single tracked value as an object of its own, for the cases where one piece of state has to be passed around. State normally lives in properties of an `Fuju.Observable`. |
 | [`Size`](#size) | A width and a height. |
 | [`SpacerNode`](#spacernode) | An empty node that takes a share of a row's or column's free space. Created with `UI.Spacer`. |
+| [`SplitGripNode`](#splitgripnode) | The grip that resizes a pane; see `UI.SplitGrip`. |
 | [`SplitPanelNode`](#splitpanelnode) | A split panel; see `UI.SplitPanel`. |
-| [`SplitPanelStyles`](#splitpanelstyles) | The look of `UI.SplitPanel`'s divider. |
+| [`SplitPanelStyles`](#splitpanelstyles) | The look of a split panel's divider and of a `UI.SplitGrip`. |
 | [`StackLayout`](#stacklayout) | A container that places its children on top of each other, later ones in front. Created with `UI.Stack`. |
 | [`StateAttribute`](#stateattribute) | Makes a partial property a state property: the source generator supplies its implementation, `{ get => Get(ref field); set => Set(ref field, value); }`, the same body as a hand-written one. |
 | [`StateList<T>`](#statelistt) | A list that reports changes. Every read (count, indexer, enumeration) is tracked as one dependency. |
@@ -196,17 +219,25 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`TableViewColumn<T>`](#tableviewcolumnt) | A column of a table; see `UI.TableViewColumn`. |
 | [`TableViewColumnHeaderSemantics`](#tableviewcolumnheadersemantics) | What a table's header cell is: a column header (UI Automation HeaderItem, ARIA `columnheader`) with Invoke when the column sorts, and its sort state (`aria-sort`). |
 | [`TableViewColumnMenuEventArgs`](#tableviewcolumnmenueventargs) | What a request for a column's menu carries; see `.OnColumnMenu(…)`. |
+| [`TableViewColumnReorderedEventArgs`](#tableviewcolumnreorderedeventargs) | What a table reports when the user has moved a column (WinUI's `TableViewColumnReorderedEventArgs`); see `.ReorderColumns(…)`. |
+| [`TableViewColumnResizedEventArgs`](#tableviewcolumnresizedeventargs) | What a table reports when the user has given a column another width; see `.OnColumnResized(…)`. |
+| [`TableViewDensity`](#tableviewdensity) | How closely a table's header and rows are set (WinUI's `TableViewDensity`). |
+| [`TableViewGridLines`](#tableviewgridlines) | Which lines a `UI.TableView` draws between its cells (WinUI's `TableViewGridLinesVisibility`). |
+| [`TableViewGroupToggledEventArgs`](#tableviewgrouptoggledeventargs) | What a table reports when a group has been expanded or collapsed; see `.OnGroupToggled(…)`. |
 | [`TableViewNode`](#tableviewnode) | The non-generic part of a table, for its internal parts and for accessibility. |
 | [`TableViewNode<T, TKey>`](#tableviewnodet-tkey) | A table; see `UI.TableView`. |
+| [`TableViewPresenter`](#tableviewpresenter) | How a table looks: its frame, rows, grid lines, current cell and header. The table keeps what they do: layout, virtualization, selection, sorting, the keyboard and accessibility. |
+| [`TableViewRowPaint`](#tableviewrowpaint) | What a `Fuju.TableViewPresenter` draws a row from. |
 | [`TableViewRowSemantics`](#tableviewrowsemantics) | What a table row is: a data item (UI Automation DataItem, ARIA `row`) at an index of the whole source (`aria-rowindex`, counted from 1 by ARIA, from 0 here, where the header row is 0), selected or not when the table selects; each of its cells carries the same selected state. |
 | [`TableViewSemantics`](#tableviewsemantics) | What a table is, for accessibility and tests, kept in its interaction data (`Interaction.Semantics`): UI Automation's DataGrid control type with the Grid, Table and Selection patterns (ARIA's `grid`). |
 | [`TableViewSort`](#tableviewsort) | A table's sort order: the columns it sorts by, the first deciding first. Immutable: clicking a header produces a new one (`TableViewSort.Toggle`), which the table reports through its sort binding. |
-| [`TableViewSortColumn`](#tableviewsortcolumn) | One column of a table's sort: which column, and in which direction. |
+| [`TableViewSortColumn`](#tableviewsortcolumn) | One column of a table's sort: which column, and in which direction. A column that has an id (`TableViewColumn`) is named by it, so the sort keeps meaning the same column when the columns change; any other is named by its index among `TableViewNode`. |
 | [`TextAlignment`](#textalignment) | How lines are placed across the width of their text: see `.TextAlign(...)`. |
 | [`TextChange`](#textchange) | One change of a `Fuju.TextDocument`: the characters from `TextChange.Start`, `TextChange.RemovedLength` of them, were replaced by `TextChange.InsertedLength` new ones; in lines, the `TextChange.RemovedLines` lines from `TextChange.FirstLine` are now `TextChange.InsertedLines` lines. |
 | [`TextDecorations`](#textdecorations) | Lines drawn with text: see `TextSpan.Underline` and `TextSpan.Strikethrough`. |
 | [`TextDirection`](#textdirection) | How the base direction of each paragraph of a text is chosen: see `.TextDirection(...)`. |
 | [`TextDocument`](#textdocument) | A plain-text document that text areas edit in place, for documents too large to rebuild as a string on every keystroke: `TextArea(document)`. It is tracked state, like a `Fuju.StateList`: a computation that reads it (`TextDocument.Text`, `TextDocument.Length`, `TextDocument.LineCount`, `TextDocument.GetText`...) runs again after every change; and it reports each change precisely through `TextDocument.TextChanged`, with the range and the lines replaced. |
+| [`TextEditMenu`](#texteditmenu) | The commands a text offers, before they are shown: a text box's edit menu or edit bar, or a selection area's. What the function given to `.EditMenu(...)` receives, to add entries of its own or leave some out. |
 | [`TextEditorNode`](#texteditornode) | The editor behind `UI.TextField`, `UI.TextArea` and `UI.PasswordBox`. It takes focus, typed text and input-method compositions, draws its text, selection, composition and a blinking caret, scrolls to keep the caret in view, and handles the platform's editing keys, the pointer and the clipboard. |
 | [`TextEffect`](#texteffect) | How each grapheme cluster of a range revealed with `TextNode.Reveal` looks, as a function of the time since the reveal: its opacity, translation, scale and colour. Built-in effects are in `Fuju.TextEffects`. |
 | [`TextEffectContext`](#texteffectcontext) | What a `Fuju.TextEffect` knows of one grapheme cluster at one moment. |
@@ -228,12 +259,14 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`ToggleMenuFlyoutItemEntry`](#togglemenuflyoutitementry) | A menu item with a check mark that a click turns on and off (WinUI's `ToggleMenuFlyoutItem`). |
 | [`ToolTipBehaviour`](#tooltipbehaviour) | A tooltip attached with `.ToolTip(...)`, for accessibility and tests. Accessibility: while it shows, the owner's description is the tooltip's text, unless that text is the owner's name; the popup is a tooltip (role tooltip, not focusable). It describes the owner beside the owner's own control behaviour (see `Node.AddSemanticBehaviour`). |
 | [`TrayIcon`](#trayicon) | An icon of the application in the system's tray: the status area of the menu bar on macOS, the notification area of the taskbar on Windows, the panel's tray of the desktops that host StatusNotifierItems on Linux. It has an image, a title, a tooltip, a menu and an action, each of which can change while it is shown. |
+| [`TreeItemContext`](#treeitemcontext) | A row of a tree, for the `Fuju.ListPresenter` that draws it. |
 | [`TreeViewDropPosition`](#treeviewdropposition) | Where a dragged tree item is positioned relative to the hovered target row. |
 | [`TreeViewItemSemantics`](#treeviewitemsemantics) | What a tree item is: UI Automation's TreeItem with ExpandCollapse and SelectionItem, and its place in the hierarchy (Level, PositionInSet, SizeOfSet; ARIA's `aria-level`, `aria-posinset`, `aria-setsize`, `aria-expanded`). |
 | [`TreeViewNode`](#treeviewnode) | The non-generic part of a tree, for its rows. |
 | [`TreeViewNode<T, TKey>`](#treeviewnodet-tkey) | A tree; see `UI.TreeView`. |
 | [`TreeViewReorderEventArgs<T>`](#treeviewreordereventargst) | Information about a proposed or completed tree drag-reorder operation. |
 | [`TreeViewSemantics`](#treeviewsemantics) | What a tree is: UI Automation's Tree control type with the Selection pattern (ARIA `tree`). |
+| [`TypeAhead`](#typeahead) | Moving to an item by typing the start of its text: the characters typed so far and the search for the item they lead to. A control that shows items keeps one and passes it each character typed. |
 | [`UI`](#ui) | Factory functions for asynchronous work: `Await`. |
 | [`UiDateFormats`](#uidateformats) | Gregorian dates and times for a locale, independent of the process culture. Month and weekday names, long dates and day periods use the interface language. Numeric dates and week starts use the region. |
 | [`UiLocale`](#uilocale) | Language and formatting preferences for a window or a subtree. Provide a choice with `node.Provide(UiLocale.Key, choice)`. A signal lets the user change it while the window is open. |
@@ -485,6 +518,7 @@ None that is public or protected.
 **Properties**
 
 - `Resource<T> Resource { get; }`: The resource whose state the node shows.
+- `bool KeepsContentWhileReloading { get; set; }`: Whether the content stays while the resource loads again, instead of giving way to the loading subtree: a list that refreshes keeps its scroll position and focus until the new value comes, and beyond if the value is equal to the one shown. Another value rebuilds the content from it, and a failure shows the error subtree. The first load, and one after a failure, show the loading subtree. Off by default. Set with `.KeepContentWhileReloading()`.
 
 
 ## Backdrop
@@ -617,6 +651,26 @@ None that is public or protected.
 
 - `void SetState(bool? state)`: Sets a state directly, as the keypad's `+` and `-` do on a two-state checkbox.
 - `void Toggle()`: Moves to the next state, as a click does: unchecked to checked; checked to indeterminate if the node has three states, else to unchecked; indeterminate to unchecked (WinUI's `ToggleButton.OnToggle`).
+
+
+## CollapsibleNode
+
+`sealed class CollapsibleNode : Layout, IAnimator`
+
+Content that slides in and out by its height; see `UI.Collapsible`.
+
+**Constructors**
+
+None that is public or protected.
+
+**Properties**
+
+- `bool IsExpanded { get; }`: Whether the content is expanded, or on its way there.
+
+**Methods**
+
+- `protected override Size Arrange(LayoutChildren children, Constraints constraints)`: (Inherited documentation.)
+- `protected override void OnUnmount()`: (Inherited documentation.)
 
 
 ## Color
@@ -818,6 +872,32 @@ The sizes a parent allows a child to take: a minimum and a maximum on each axis,
 - `static bool operator ==(Constraints left, Constraints right)`: Whether two constraints are equal.
 
 
+## ContentSlot
+
+`sealed class ContentSlot`
+
+What an application puts where a control shows a label, a header or a description: a text, a text that follows state, or any content. As the `Content` and `Header` of WinUI's controls.
+
+**Constructors**
+
+None that is public or protected.
+
+**Properties**
+
+- `bool IsText { get; }`: Whether it is a text, fixed or tracked, rather than content.
+- `string? Name { get; }`: The text, or the name given with the content; `null` for content without one. Reading it is tracked where the text is.
+
+**Methods**
+
+- `Node ToNode(Action<TextNode>? text = null)`: Creates a node that shows it: a `Fuju.TextNode` for a text (following it if it is tracked), or else the content, built anew.
+
+**Operators**
+
+- `static implicit operator ContentSlot?(Func<Node>? content)`: Any content, without a name.
+- `static implicit operator ContentSlot?(Func<string>? text)`: A text that follows a tracked function.
+- `static implicit operator ContentSlot?(string? text)`: A fixed text; `null` stays `null`, for a slot left out.
+
+
 ## ContextKey<T>
 
 `sealed class ContextKey<T>`
@@ -866,6 +946,8 @@ Built-in strings displayed or reported to assistive technologies by Fuju's contr
 - `string Back { get; init; }`: The default label of a navigation back button (`"Back"`).
 - `string Blue { get; init; }`: The accessible name of a colour picker's blue input (`"Blue"`).
 - `string BlueShort { get; init; }`: The label shown above a colour picker's blue input (`"B"`).
+- `string Breadcrumb { get; init; }`: The accessible name of a breadcrumb bar, the navigation region it is (`"Breadcrumb"`).
+- `string Brightness { get; init; }`: The accessible name of a colour picker's brightness slider (`"Brightness"`).
 - `string Clear { get; init; }`: The accessible label for a clear action (`"Clear"`).
 - `string Close { get; init; }`: The default close button label on info bars and short-form dialogs (`"Close"`).
 - `string CloseTab { get; init; }`: The accessible name of a tab's close button (`"Close Tab"`).
@@ -905,6 +987,7 @@ Built-in strings displayed or reported to assistive technologies by Fuju's contr
 - `string Red { get; init; }`: The accessible name of a colour picker's red input (`"Red"`).
 - `string RedShort { get; init; }`: The label shown above a colour picker's red input (`"R"`).
 - `string Restore { get; init; }`: The accessible name of a window's restore button (`"Restore"`).
+- `string Saturation { get; init; }`: The accessible name of a colour picker's saturation slider (`"Saturation"`).
 - `string ScrollTabListBackward { get; init; }`: The accessible name of a tab strip's button that scrolls its tabs back (`"Scroll tab list backward"`).
 - `string ScrollTabListForward { get; init; }`: The accessible name of a tab strip's button that scrolls its tabs forward (`"Scroll tab list forward"`).
 - `string Search { get; init; }`: The default accessible name or placeholder of a search input (`"Search"`).
@@ -1078,6 +1161,39 @@ The kinds of pointer a drag starts from: `.Draggable(..., pointers: DragPointers
 - `Mouse = 1`: A mouse or a trackpad's click.
 - `Pen = 4`: A pen or stylus.
 - `Touch = 2`: A finger on a touch screen.
+
+
+## DropBetweenEventArgs
+
+`sealed class DropBetweenEventArgs`
+
+A drop between the children of a container; see `UI.DropBetween`.
+
+**Constructors**
+
+None that is public or protected.
+
+**Properties**
+
+- `DropEventArgs Drop { get; }`: The drag: its data, whose contents can be read once it is dropped, and what the drop does.
+- `int Index { get; }`: The number of visible children before the place, from 0 to all of them. One that is dragged within its own container still counts: taking it out first moves every later place down by one.
+
+
+## DropBetweenNode
+
+`sealed class DropBetweenNode : Layout`
+
+A container that takes drops between its children; see `UI.DropBetween`.
+
+**Constructors**
+
+None that is public or protected.
+
+**Methods**
+
+- `protected override Size Arrange(LayoutChildren children, Constraints constraints)`: (Inherited documentation.)
+- `protected override void OnUnmount()`: (Inherited documentation.)
+- `protected override void PaintChildren(PaintContext context)`: (Inherited documentation.)
 
 
 ## DynamicNode
@@ -1301,6 +1417,27 @@ None that is public or protected.
 - `void Open()`: Opens the flyout.
 
 
+## FlyoutOptions
+
+`sealed class FlyoutOptions`
+
+How one flyout attached with `.Flyout(...)` opens and looks, where it differs from the design's flyouts: WinUI's `Flyout.Placement` and `Flyout.FlyoutPresenterStyle`. What is not set is the design's.
+
+**Constructors**
+
+- `FlyoutOptions()`
+
+**Properties**
+
+- `FlyoutPlacement Placement { get; init; }`: Where to open; above the target by default, as in WinUI, turning to the other side when there is no room.
+- `Insets? Padding { get; init; }`: The room between the surface and the content: zero for a list that reaches the edges.
+- `PopupPresenter? Presenter { get; init; }`: What draws this flyout instead of the design's `Design.Popups`: its surface, material, shadow room and motion.
+- `float? MaxHeight { get; init; }`: The greatest height of the surface; taller content scrolls.
+- `float? MaxWidth { get; init; }`: The greatest width of the surface; wider content scrolls or wraps inside it.
+- `float? MinHeight { get; init; }`: The least height of the surface.
+- `float? MinWidth { get; init; }`: The least width of the surface, in logical pixels.
+
+
 ## FlyoutPlacement
 
 `enum FlyoutPlacement : byte`
@@ -1310,10 +1447,56 @@ Which side of its target a flyout opens on; start and end follow the target's la
 **Fields**
 
 - `Bottom = 1`: Below the target, centred.
+- `BottomEnd = 5`: Below the target, aligned with its end edge (`BottomEdgeAlignedRight` in left-to-right layout).
 - `BottomStart = 4`: Below the target, aligned with its start edge (`BottomEdgeAlignedLeft` in left-to-right layout).
 - `End = 3`: On the target's end side, centred vertically.
+- `EndBottom = 11`: On the target's end side, aligned with its bottom edge (`RightEdgeAlignedBottom` in left-to-right layout).
+- `EndTop = 10`: On the target's end side, aligned with its top edge (`RightEdgeAlignedTop` in left-to-right layout).
 - `Start = 2`: On the target's start side, centred vertically.
+- `StartBottom = 9`: On the target's start side, aligned with its bottom edge (`LeftEdgeAlignedBottom` in left-to-right layout).
+- `StartTop = 8`: On the target's start side, aligned with its top edge (`LeftEdgeAlignedTop` in left-to-right layout).
 - `Top = 0`: Above the target, centred (WinUI's default, `FlyoutPlacementMode.Top`).
+- `TopEnd = 7`: Above the target, aligned with its end edge (`TopEdgeAlignedRight` in left-to-right layout).
+- `TopStart = 6`: Above the target, aligned with its start edge (`TopEdgeAlignedLeft` in left-to-right layout).
+
+
+## FlyoutPlacements
+
+`static class FlyoutPlacements`
+
+What a `Fuju.FlyoutPlacement` is as a popup's direction and alignment, for a control that opens a popup of its own.
+
+**Methods**
+
+- `static PopupAlign Alignment(this FlyoutPlacement placement)`: How the placement lines up with the target along that side.
+- `static PopupDirection Direction(this FlyoutPlacement placement)`: The side of the target the placement opens on.
+
+
+## FocusGroup
+
+`sealed class FocusGroup`
+
+Items that are one `Tab` stop, among which the arrow keys, `Home` and `End` move: a sidebar, a strip of tabs, a toolbar, a set of choices. The items join it wherever they are placed (`FocusGroup.Add`), also as a `For`, a `Show` or a lazy `List` makes and drops them.
+
+**Constructors**
+
+- `FocusGroup()`: Creates an empty group.
+
+**Properties**
+
+- `Orientation? Orientation { get; init; }`: The axis whose arrow keys move among the items; `null`, the default, for all four.
+- `bool HomeAndEnd { get; init; }`: Whether `Home` and `End` move to the first and the last item; `true` by default.
+- `bool IgnoresShift { get; init; }`: Whether a key pressed with `Shift` is left alone instead of moving; `false` by default.
+- `bool SelectsOnMove { get; init; }`: Whether moving to an item with the keys also selects it, as in a set of radio buttons; `false` by default.
+- `bool Wraps { get; init; }`: Whether the arrows go on from the last item to the first and back; `false` by default.
+
+**Methods**
+
+- `T Add<T>(T member, Func<bool>? isCurrent = null, Action? select = null, int section = 0) where T : Node`: Adds an item: `member`, a node that takes focus (clickable, selectable or `.Focusable()`), gets the group's `Tab` stop and keys.
+- `bool FocusCurrent()`: Moves focus to the item `Tab` enters the group at.
+- `bool FocusFirst()`: Moves focus to the first item.
+- `bool FocusLast()`: Moves focus to the last item.
+- `bool MoveFocus(bool backward = false)`: Moves focus from the focused item to the next one, as an arrow key does but without selecting; for a key the control gives that meaning.
 
 
 ## FolderItem
@@ -1568,11 +1751,14 @@ None that is public or protected.
 
 **Properties**
 
+- `(bool HasItem, TKey Key) CurrentItem { get; }`: The item the keyboard is on and whether there is one; tracked.
 - `IReadOnlySet<TKey> SelectedKeys { get; }`: The keys currently selected; reading it is tracked.
-- `SelectionMode SelectionMode { get; }`: How selection behaves in response to pointer and keyboard actions.
-- `float ItemHeight { get; }`: The fixed height of each grid tile, in logical pixels.
-- `float ItemWidth { get; }`: The fixed width of each grid tile, in logical pixels.
-- `float Spacing { get; }`: The gap between columns and between rows, in logical pixels.
+- `ItemNavigator<TKey> Navigator { get; }`: The selection and the current item, as a list of the application's own rows has them.
+- `ScrollViewNode Scroll { get; }`: The scroll view the tiles are in: its position, and what scrolls it.
+- `SelectionMode SelectionMode { get; set; }`: How selection behaves in response to pointer and keyboard actions; tracked.
+- `float ItemHeight { get; set; }`: The height of each grid tile, in logical pixels; tracked.
+- `float ItemWidth { get; set; }`: The width of each grid tile, in logical pixels; tracked.
+- `float Spacing { get; set; }`: The gap between columns and between rows, in logical pixels; tracked.
 - `int ColumnCount { get; }`: The number of columns computed for the current viewport width; reading it is tracked.
 - `protected override SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
 
@@ -1580,6 +1766,30 @@ None that is public or protected.
 
 - `protected override Size Arrange(LayoutChildren children, Constraints constraints)`: (Inherited documentation.)
 - `protected override void DescribeSemantics(SemanticsBuilder semantics)`: (Inherited documentation.)
+- `void MoveCurrent(TKey key)`: Makes an item current, as moving to it with the keyboard does without selecting it, and scrolls it into view. The keyboard focus moves to it if it is in the grid.
+- `void ScrollToItem(TKey key, ScrollAlignment alignment = ScrollAlignment.Nearest)`: Scrolls an item into view; asked for before the grid is laid out, as soon as it is.
+
+
+## GridViewPresenter
+
+`class GridViewPresenter`
+
+How a grid view's tiles look: the tile's surface in each state and the mark on a selected one. The grid keeps what they do: layout, virtualization, selection, the keyboard and accessibility.
+
+**Constructors**
+
+- `GridViewPresenter()`
+
+**Properties**
+
+- `virtual float ContentInset { get; }`: The room between a tile's edges and its content, where a selected tile has its border.
+- `virtual float SelectionMarkMargin { get; }`: The distance of `GridViewPresenter.SelectionMark` from the tile's top and end edges.
+
+**Methods**
+
+- `virtual Node GroupHeader(Node content)`: A group's header around the application's content, filling the header's width and height.
+- `virtual Node? SelectionMark()`: The mark on a selected tile, at its top end corner, made once per tile and shown while it is selected; `null` for none. The selection is told to assistive technology by the tile, so the mark is hidden from it.
+- `virtual Style Tile(bool selected)`: The style of a tile.
 
 
 ## GridViewStyles
@@ -1591,6 +1801,7 @@ The looks, colours, and dimensions of `UI.GridView`: tile surfaces, selection ou
 **Fields**
 
 - `const float CheckmarkSize = 12f`: The checkmark glyph size inside the selection badge, in logical pixels.
+- `const float DefaultGroupHeaderHeight = 48f`: The default height of a group's header, in logical pixels: `GridViewHeaderItemMinHeight`, 44, and the 4 px margin under it.
 - `const float DefaultItemHeight = 120f`: The default height of each grid tile, in logical pixels.
 - `const float DefaultItemWidth = 160f`: The default width of each grid tile, in logical pixels.
 - `const float DefaultSpacing = 8f`: The default spacing between columns and between rows, in logical pixels.
@@ -1608,6 +1819,7 @@ The looks, colours, and dimensions of `UI.GridView`: tile surfaces, selection ou
 
 **Properties**
 
+- `static Style GroupHeader { get; }`: The style of a group's header: `GridViewHeaderItem`, 20 px text in the primary colour, inset 12,8,12,0 above a 4 px margin.
 - `static Style SelectionBadge { get; }`: The shared style of the top-end 18 x 18 selection checkmark badge inside a selected tile.
 - `static Style Tile { get; }`: The shared style of an unselected grid tile: subtle hover/pressed fills, radius 4, and focus visual.
 - `static Style TileSelected { get; }`: The shared style of a selected grid tile: 2 px accent border, subtle fill, radius 4, and focus visual.
@@ -1656,7 +1868,7 @@ None that is public or protected.
 
 ## HyperlinkSpan
 
-`sealed class HyperlinkSpan : TextSpan`
+`sealed class HyperlinkSpan : TextSpan, IItemEntry`
 
 A span that is a hyperlink: Fluent's hyperlink colours in every state, underlined, the pointing-hand cursor, a `Tab` stop, activated with a click, `Enter` or `Space`. Created with `UI.Hyperlink`.
 
@@ -1667,6 +1879,18 @@ A span that is a hyperlink: Fluent's hyperlink colours in every state, underline
 **Properties**
 
 - `Action OnClick { get; }`: What activating the link does.
+- `Action<Node>? ConfigureContainer { get; set; }`: What `.ItemContainer(...)` does to the link's node: the one that takes its focus, hover and clicks, over its text. Set it before the link goes into a text; it runs again if the link is put into another.
+
+
+## IItemEntry
+
+`interface IItemEntry`
+
+A description of one item of a control (a menu entry, a navigation item, a tab, a column) that lets the application change the node the control makes for it, with `.ItemContainer(...)`.
+
+**Properties**
+
+- `Action<Node>? ConfigureContainer { get; set; }`: Changes a container made for the item, or `null`. Set with `.ItemContainer(...)`.
 
 
 ## IOSBackdrop
@@ -1795,6 +2019,29 @@ A vector icon: a `Fuju.VectorPath` filled with one colour or its own embedded co
 - `protected override void PaintContent(PaintContext context)`: (Inherited documentation.)
 
 
+## IconSlot
+
+`sealed class IconSlot`
+
+What an application puts where a control shows an icon: a vector path, a path that follows state, an image, or any content. As WinUI's `IconElement`.
+
+**Constructors**
+
+None that is public or protected.
+
+**Properties**
+
+- `VectorPath? Path { get; }`: The vector path, tracked if it follows state; `null` for an image or content.
+
+**Operators**
+
+- `static implicit operator IconSlot?(ContentSlot? content)`: The content of a slot, centred in the icon's square.
+- `static implicit operator IconSlot?(Func<Node>? content)`: Any content, centred in the icon's square.
+- `static implicit operator IconSlot?(Func<VectorPath>? path)`: A vector icon whose path follows a tracked function.
+- `static implicit operator IconSlot?(ImageSource? image)`: An image, in its own colours.
+- `static implicit operator IconSlot?(VectorPath? path)`: A vector icon; `null` stays `null`, for an icon left out.
+
+
 ## ImageLoadState
 
 `enum ImageLoadState : byte`
@@ -1829,6 +2076,7 @@ An image: a raster or SVG `ImageNode.ImageSource`, loaded off the UI thread and 
 - `Size NaturalSize { get; }`: The image's natural size in logical pixels, once its header has been read; empty before.
 - `Stretch StretchMode { get; set; }`: How the image fills the content box. `Stretch.Uniform` by default, as in WinUI.
 - `bool IsMonochrome { get; set; }`: Whether only the image's coverage is drawn, in the inherited foreground colour (the nearest ancestor's `Foreground`, else the theme's primary text colour): for monochrome icons that follow the theme and the interaction states. Changing the colour repaints without decoding again.
+- `bool IsPlaying { get; set; }`: Whether an animated image plays; on by default. Off, it holds the frame it shows, the first if it has not played yet, and asks for no frames; on again, it goes on from there. With reduced motion the first frame is shown either way. Does nothing to a still image.
 - `protected override SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
 
 **Methods**
@@ -2082,6 +2330,115 @@ Four per-side amounts in direction-relative terms: start, top, end and bottom. U
 - `static bool operator ==(Insets left, Insets right)`: Whether two sets of insets are equal.
 
 
+## ItemMove
+
+`enum ItemMove : byte`
+
+A move of the current item that a key asks for; see `ItemSource`.
+
+**Fields**
+
+- `Down = 1`: The `Down` arrow.
+- `First = 6`: `Home`: the first item.
+- `Last = 7`: `End`: the last item.
+- `Left = 2`: The `Left` arrow, whatever the layout direction.
+- `PageDown = 5`: `Page Down`: a viewport on.
+- `PageUp = 4`: `Page Up`: a viewport back.
+- `Right = 3`: The `Right` arrow, whatever the layout direction.
+- `Up = 0`: The `Up` arrow.
+
+
+## ItemNavigator<TKey>
+
+`sealed class ItemNavigator<TKey> where TKey : notnull`
+
+Selecting items and moving among them: a selection, a current item, and what the pointer and the keyboard do to them, for items shown any way at all. A list view and a tree are this and a look; `.ItemNavigation(navigator)` gives it to a `List`, a `HierarchyList` or a `For` whose rows are the application's own.
+
+**Constructors**
+
+- `ItemNavigator(ItemSelection<TKey> selection)`: Creates a navigator over a selection.
+- `ItemNavigator(SelectionMode mode = SelectionMode.Single)`: Creates a navigator over a selection it keeps.
+- `ItemNavigator(SelectionMode mode, Func<IReadOnlySet<TKey>> selected, Action<IReadOnlySet<TKey>> select)`: Creates a navigator whose selection is the application's state.
+
+**Properties**
+
+- `(bool HasItem, TKey Key) CurrentItem { get; }`: The current item's key, if there is one; tracked.
+- `ItemSelection<TKey> Selection { get; }`: The selection.
+- `ItemSource<TKey>? Source { get; }`: The items, once the navigator is attached to a node.
+
+**Methods**
+
+- `bool IsCurrent(TKey key)`: Whether an item is the current one; tracked.
+- `bool IsSelected(TKey key)`: Whether an item is selected; tracked.
+- `bool ShowsFocus(TKey key)`: Whether an item is the current one while the keyboard has the focus here: where a focus visual shows; tracked.
+- `void Attach(Node owner, ItemSource<TKey> source)`: Has a node take the focus and the keyboard for the items of a source. A navigator is attached once; the lists do it with `.ItemNavigation(...)`, and a control of its own calls it with its source, then `ItemNavigator` for each item's node.
+- `void AttachItem(Node node, TKey key)`: Makes a node an item's: a click on it is a `ItemNavigator`, it shows the focus while the item is current, and assistive technologies read it as an item with its selected state and position. The lists do it for their rows.
+- `void MoveCurrent(TKey key)`: Makes an item current and scrolls it into view, without selecting it.
+- `void Press(int index, KeyModifiers modifiers = KeyModifiers.None)`: What a click on an item does: makes it current and selects it as the modifiers held say, and without them invokes it.
+- `void Select(int index)`: Makes an item current and selects it as a click without modifiers does, without invoking it.
+
+
+## ItemSelection<TKey>
+
+`sealed class ItemSelection<TKey> where TKey : notnull`
+
+The selection of a list, a table or a tree, by key: a set the object keeps, or the application's own state (`() => Selected, s => Selected = s`), and the anchor that `Shift` ranges start from. An `Fuju.ItemNavigator` drives one from the pointer and the keyboard.
+
+**Constructors**
+
+- `ItemSelection()`: Creates a selection that keeps its keys itself.
+- `ItemSelection(SelectionMode mode)`: Creates a selection in a mode, that keeps its keys itself.
+- `ItemSelection(SelectionMode mode, Func<IReadOnlySet<TKey>> selected, Action<IReadOnlySet<TKey>> select)`: Creates a selection bound to the application's state.
+
+**Properties**
+
+- `IReadOnlySet<TKey> Keys { get; }`: The selected keys; tracked.
+- `SelectionMode Mode { get; set; }`: The selection mode; tracked, so that what a control tells assistive technologies follows a change of it.
+- `bool AllowsMultiple { get; }`: Whether several items can be selected; tracked.
+
+**Methods**
+
+- `bool Contains(TKey key)`: Whether a key is selected; tracked.
+- `void Bind(Func<IReadOnlySet<TKey>> get, Action<IReadOnlySet<TKey>> set)`: Binds the selection to the application's state.
+- `void Clear()`: Deselects everything.
+- `void SelectAll(int count, Func<int, TKey> keyAt, Func<int, bool>? canSelect = null)`: Selects every item, in the modes that allow several.
+- `void SelectOnly(TKey key)`: Selects only `key` and makes it the anchor.
+- `void SelectRange(int index, int count, Func<int, TKey> keyAt, Func<TKey, int> indexOf, bool add, Func<int, bool>? canSelect = null)`: Selects the items from the anchor to `index` in the order the control shows them, replacing the selection or, with `add`, adding to it. In single mode it selects the item alone.
+- `void SetAnchor(TKey key)`: Has the next range start from an item.
+- `void Toggle(TKey key)`: Adds or removes `key` and makes it the anchor.
+
+
+## ItemSource<TKey>
+
+`abstract class ItemSource<TKey> where TKey : notnull`
+
+The items an `Fuju.ItemNavigator` moves over, by index: what they are, and which one lies in which direction from another. The lists have one of their own (`.ItemNavigation(...)`); an arrangement of items the core does not know, such as a board of columns, derives one.
+
+**Constructors**
+
+- `protected ItemSource()`
+
+**Properties**
+
+- `abstract int Count { get; }`: The number of items.
+- `virtual int FirstVisibleIndex { get; }`: The first item in view, where the keyboard starts when no item is current.
+
+**Methods**
+
+- `abstract TKey KeyAt(int index)`: The key of the item at an index.
+- `abstract int IndexOf(TKey key)`: The index of the item with a key, or -1 if there is none.
+- `abstract int Move(int index, ItemMove move)`: The index a key moves to from an item: the same index if there is nothing further that way, or -1 if the key means nothing in this arrangement (`Left` in a column), which leaves it to the nodes around.
+- `protected int MoveAlong(int index, ItemMove move, ItemMove back, ItemMove on, int page)`: A move along a sequence: a step for the arrow that goes that way, a page of `page` items, or an end, passing over items that cannot be current. The other arrows are -1.
+- `protected int NextEnabled(int index, int step)`: The nearest item that can be current, from an index on in a direction (1 or -1), the index included; -1 if there is none.
+- `virtual (int Position, int Size) PositionInSet(int index)`: The item's 1-based position and the number of items it is one of, as assistive technologies tell them: among the items that can be reached unless a source says otherwise; (0, 0) for an item without one.
+- `virtual Node? NodeOf(int index)`: The node that shows an item, or `null` while it has none.
+- `virtual bool Invoke(int index)`: Invokes an item: it was clicked, or `Enter` was pressed on it. Returns whether invoking does anything.
+- `virtual bool IsEnabled(int index)`: Whether the item at an index can be the current one and be selected: not a disabled item, a group's header or a placeholder. `ItemSource` passes over the others.
+- `virtual bool OnKey(int index, KeyEventArgs e)`: Handles a key the arrangement has a use of its own for, before the navigator does, as a tree expands an item.
+- `virtual string? TextOf(int index)`: The text typing matches, or `null` for an item it passes over.
+- `virtual void Reveal(int index)`: Scrolls an item into view.
+
+
 ## Justify
 
 `enum Justify : byte`
@@ -2206,6 +2563,10 @@ The children a container lays out during one call of `Arrange`.
 - `PixelGrid Grid { get; }`: The window's device pixel grid, which the children's sizes and positions lie on: `LayoutChild.Measure` and `LayoutChild.Place` round to it. Use it to divide space between children (`PixelGrid.Share`) so that the parts still add up to the whole.
 - `int Count { get; }`: The number of children.
 
+**Methods**
+
+- `void AllowRemeasure()`: Lets the container measure its children once more in this pass, for one that sizes itself to what a child wants: it measures the child unbounded to learn its natural size, then under the size it settles on. See `LayoutPass.AllowRemeasure`.
+
 
 ## LayoutDirection
 
@@ -2274,6 +2635,26 @@ A material on Linux, in the compositors' vocabulary: the background effect of `e
 - `None = 0`: None: the solid colour.
 
 
+## ListItemContext
+
+`class ListItemContext`
+
+A row of a list view, for the `Fuju.ListPresenter` that draws it: its item and its state. The properties that change are tracked, so a style or a binding that reads them in a function follows them.
+
+**Constructors**
+
+None that is public or protected.
+
+**Properties**
+
+- `Node Container { get; }`: The row itself, which is clicked and which the presenter's node fills. A part that shows the row's hover and pressed states follows it: `.InteractionStateFrom(item.Container)`. While the row is the current item of a list with the keyboard's focus, its `.FocusVisible(...)` state is on.
+- `Orientation Orientation { get; }`: The axis the list's items flow along.
+- `bool IsSelected { get; }`: Whether the item is selected; tracked.
+- `bool ShowsCheckBox { get; }`: Whether the row shows a check box: a click adds the item to the selection or removes it; tracked.
+- `bool ShowsFocus { get; }`: Whether the item is the current one while the keyboard has the focus in the list; tracked.
+- `object Item { get; }`: The item, of the type the list was made with.
+
+
 ## ListNode
 
 `abstract class ListNode : Scroller`
@@ -2287,6 +2668,9 @@ None that is public or protected.
 **Properties**
 
 - `Align ItemAlignment { get; set; }`: How items are placed across the axis, unless they set their own alignment. Stretches by default.
+- `Motion? MoveMotion { get; set; }`: How items in view slide to their new places when a change of the source moves them (others are inserted, removed or put in another order), while those it adds fade in; `null`, the default of a plain list, has every item in its place at once. Nothing slides under reduced motion, or when the list scrolls at the same time.
+- `Node? FooterNode { get; set; }`: A node after the last item that scrolls with the items, or `null`; as `ListNode.HeaderNode`.
+- `Node? HeaderNode { get; set; }`: A node before the first item that scrolls with the items, or `null`: a title, a search box. It takes the list's cross extent and its own along the axis, and is not an item: indices, keys and positions do not count it.
 - `Orientation FlowOrientation { get; }`: The axis the items follow each other along.
 - `bool KeepsItemsInViewAtStart { get; set; }`: Whether a list scrolled to its very top keeps the items in view where they are when items are inserted before the first, as it does anywhere else: for a list that loads earlier items as its top is reached (a conversation's older messages), where what the user was reading must not be pushed away. False by default: the list stays at its top and what was inserted shows.
 - `float ContentCrossExtent { get; set; }`: The extent of the content across the axis (its width, for a vertical list), in logical pixels, or `Single.NaN` (the default) for a list that does not scroll across. When it is set, the list scrolls across too, with a second scroll bar, wheel and trackpad deltas, `Shift` with the wheel and the arrow keys across the axis; `Scroller.ScrollOffset` then has both components.
@@ -2335,9 +2719,39 @@ None that is public or protected.
 
 **Methods**
 
+- `TKey KeyAt(int index)`: The key of the item at an index.
 - `int IndexOf(TKey key)`: The index of the item with a key, or -1 if there is none.
 - `void ScrollToItem(TKey key, ScrollAlignment alignment = ScrollAlignment.Start)`: Scrolls so that the item with a key is visible, aligned as asked, at the next layout.
 - `void ScrollToItem(TKey key, ScrollAlignment alignment, float position)`: Scrolls so that a place inside the item with a key is visible, aligned as asked, at the next layout, whether or not the item has been created (see `ListNode.ScrollToIndex`).
+
+
+## ListPresenter
+
+`class ListPresenter`
+
+How the rows of the core's lists and trees look. The list view and the tree keep what a row does (clicks, the keyboard, selection, dragging, accessibility) and ask the presenter for a node to show it with. The design has one (`Design.Lists`); a list or a tree takes its own with `.ItemPresenter(...)`.
+
+**Constructors**
+
+- `ListPresenter()`
+
+**Properties**
+
+- `virtual bool ShowsSelectionIndicator { get; }`: Whether a selected row has the short accent bar at its start edge. A row with a check box has none.
+
+**Methods**
+
+- `virtual Edges ItemMargin(Orientation orientation)`: The space between a row's edges and what fills it: 4 px at the sides and 2 px between rows by default.
+- `virtual Node CheckBox(ListItemContext item)`: The check box of a row, where `ListItemContext.ShowsCheckBox`: a picture of the item's selected state, since the whole row is clicked.
+- `virtual Node ExpandButton(TreeItemContext item)`: The chevron area of a tree's row, which expands and collapses the item when pressed; empty for an item without children.
+- `virtual Node GroupHeader(Node content)`: A group's header in a list view (`.GroupHeaders(...)`).
+- `virtual Node Item(ListItemContext item, Node content)`: A list view's row.
+- `virtual Node LoadingItem(int depth, Node content)`: The row under a tree's item whose children are loading.
+- `virtual Node TreeItem(TreeItemContext item, Node content)`: A tree's row.
+- `virtual Style ItemStyle(ListItemContext item)`: The style of a list row's backplate; read again when what it reads of the row changes.
+- `virtual Style TreeItemStyle(TreeItemContext item)`: The style of a tree row's backplate; read again when what it reads of the row changes.
+- `virtual void PaintDropTarget(PaintContext context, Theme theme, in Rect item)`: Draws the outline of the tree's item a dragged one would be dropped into.
+- `virtual void PaintInsertionLine(PaintContext context, Theme theme, in Rect line, Orientation orientation, bool rightToLeft)`: Draws the line where a dragged item would be inserted.
 
 
 ## ListViewDropPosition
@@ -2388,7 +2802,9 @@ None that is public or protected.
 
 **Properties**
 
+- `ListPresenter ItemPresenter { get; set; }`: How the rows look: the design's (`Design.Lists`) unless set. Setting it builds the rows again.
 - `Orientation Orientation { get; }`: The flow axis of items in the list.
+- `bool ShowsCheckBoxes { get; set; }`: Whether rows show a check box while a click adds or removes one item (`SelectionMode.Toggle`), as WinUI's `IsMultiSelectCheckBoxEnabled`; they do by default.
 
 
 ## ListViewNode<T, TKey>
@@ -2409,9 +2825,10 @@ None that is public or protected.
 
 - `(bool HasItem, TKey Key) CurrentItem { get; }`: The current focused item key, if any; tracked.
 - `IReadOnlySet<TKey> SelectedKeys { get; }`: The currently selected item keys; tracked.
+- `ItemNavigator<TKey> Navigator { get; }`: The selection and the current item, as a list of the application's own rows has them.
 - `ListNode<T, TKey> Items { get; }`: The underlying virtualized list: its materialized rows, scroll position, and visible range.
 - `SelectionMode SelectionKind { get; set; }`: How many items can be selected at once.
-- `float ItemExtent { get; set; }`: The fixed extent of each item along the flow axis, or `Single.NaN` to size items to content.
+- `float ItemExtent { get; set; }`: The fixed extent of each item along the flow axis, or `Single.NaN` to size items to content. Group headers are as high as their content whatever it is.
 
 **Methods**
 
@@ -2431,9 +2848,11 @@ None that is public or protected.
 
 **Properties**
 
+- `IReadOnlyList<T> Items { get; }`: Every item the drag moves, in the list's order: the selected ones when `ListViewReorderEventArgs` is one of several, else `ListViewReorderEventArgs` alone. An item that cannot be dragged is left out.
 - `ListViewDropPosition Position { get; }`: Whether `ListViewReorderEventArgs` is dropped before or after `ListViewReorderEventArgs`.
 - `T Item { get; }`: The item being moved.
 - `T Target { get; }`: The item anchoring the drop location.
+- `int ItemsTargetIndex { get; }`: The zero-based insertion index in the list after removing every one of `ListViewReorderEventArgs`.
 - `int SourceIndex { get; }`: The zero-based index of `ListViewReorderEventArgs` before removing it.
 - `int TargetIndex { get; }`: The zero-based insertion index in the list after removing `ListViewReorderEventArgs` from `ListViewReorderEventArgs`.
 
@@ -2598,19 +3017,23 @@ The tint of Fluent's acrylic recipe (WinUI's `AcrylicBrush`: a luminosity blend 
 
 ## MenuBarItem
 
-`sealed class MenuBarItem`
+`sealed class MenuBarItem : IItemEntry`
 
 A top-level item of a `Fuju.MenuBarNode`: its title, the menu entries it opens, and whether it is enabled. Made by `UI.MenuBarItem` or directly.
 
 **Constructors**
 
-- `MenuBarItem(string title, MenuEntry[] items, Func<bool>? isEnabled = null)`: Creates a top-level menu bar item.
+- `MenuBarItem(ContentSlot title, Func<MenuEntry[]> items, Func<bool>? isEnabled = null)`: Creates a top-level menu bar item whose menu's entries are made each time it opens.
+- `MenuBarItem(ContentSlot title, MenuEntry[] items, Func<bool>? isEnabled = null)`: Creates a top-level menu bar item.
 
 **Properties**
 
+- `Action<Node>? ConfigureContainer { get; set; }`: (Inherited documentation.)
+- `ContentSlot TitleContent { get; }`: What the item shows as its title. The system's menu bar shows its `ContentSlot.Name`.
+- `Func<MenuEntry[]>? ItemsSource { get; }`: The function that makes the entries each time the menu opens, or `null` when they are fixed.
 - `Func<bool>? IsEnabled { get; }`: Whether the item is enabled; tracked. `null` for always enabled.
-- `MenuEntry[] Items { get; }`: The menu entries opened by this item.
-- `string Title { get; }`: The item's title.
+- `MenuEntry[] Items { get; }`: The menu entries opened by this item. When the item was made with a function, each read calls it and makes new entries, so read them once each time the menu is shown.
+- `string Title { get; }`: The item's title, tracked if it follows state, or the name given with other content; empty for content without one.
 
 
 ## MenuBarNode
@@ -2645,22 +3068,25 @@ None that is public or protected.
 
 **Properties**
 
-- `MenuEntry[] Items { get; }`: The entries.
+- `MenuEntry[] Items { get; }`: The entries. A menu made with a function calls it at each read, one that takes the request with what the menu key on the target asks.
 - `Node Target { get; }`: The node the menu belongs to.
 - `PopupNode Popup { get; }`: The menu's popup.
+- `bool IsContextMenu { get; }`: Whether the menu is a context menu (opened at a point) rather than a menu flyout (opened below its target by a click).
 - `bool IsOpen { get; }`: Whether the menu is open; tracked.
 
 **Methods**
 
-- `static MenuBehaviour? Of(Node node)`: The menu or context menu attached to a node, if any (also when the node's own semantics are another behaviour's).
+- `static MenuBehaviour? ContextOf(Node node)`: The context menu attached to a node, if any; `MenuBehaviour.Of` may find the node's menu flyout instead.
+- `static MenuBehaviour? FlyoutOf(Node node)`: The menu flyout attached to a node, which a click opens, if any; `MenuBehaviour.Of` may find the node's context menu instead.
+- `static MenuBehaviour? Of(Node node)`: The menu or context menu attached to a node, if any (also when the node's own semantics are another behaviour's); of a node with both, the one attached first.
 - `void Close()`: Closes the menu with its submenus.
 - `void Open()`: Opens the menu below its target.
-- `void OpenAt(Point point)`: Opens the menu with its top-start corner at a point of the window's content (a context menu).
+- `void OpenAt(Point point)`: Opens the menu with its top-start corner at a point of the window's content (a context menu). A function that takes the request sees one of the pointer at that point; a function that makes no entries leaves the menu closed.
 
 
 ## MenuEntry
 
-`abstract class MenuEntry : ISemanticBehaviour`
+`abstract class MenuEntry : ISemanticBehaviour, IItemEntry`
 
 One entry of a menu: an item, a check or radio item, a separator, a header or a submenu. Made by `UI.MenuFlyoutItem` and its siblings.
 
@@ -2670,10 +3096,14 @@ None that is public or protected.
 
 **Properties**
 
+- `Action<Node>? ConfigureContainer { get; set; }`: (Inherited documentation.)
+- `ContentSlot TextContent { get; }`: What the entry shows as its text.
 - `Func<bool>? IsEnabled { get; }`: Whether the entry is enabled; tracked. `null` for always.
-- `VectorPath? Icon { get; }`: The 16 px icon before the text, if any.
-- `string Text { get; }`: The text; empty for a separator.
-- `string? Accelerator { get; }`: The keyboard accelerator's text shown at the end (`"Ctrl+C"`), if any. Showing it registers no shortcut.
+- `IconSlot? IconContent { get; }`: The 16 px icon before the text, if any.
+- `KeyChord? Shortcut { get; }`: The key chord that runs the entry, set with `Modifiers.WithShortcut`, if any: shown as the accelerator's text, and registered in its window by a `Fuju.MenuBarNode` that holds the entry.
+- `VectorPath? Icon { get; }`: The path of the 16 px icon before the text; `null` for none and for an icon that is not a path.
+- `string Text { get; }`: The text, tracked if it follows state, or the name given with other content: what a system's own menu shows and what typing finds. Empty for a separator and for content without a name.
+- `string? Accelerator { get; }`: The keyboard accelerator's text shown at the end (`"Ctrl+C"`), if any. Showing a text registers no shortcut; a `MenuEntry.Shortcut` does.
 
 
 ## MenuFlyoutHeaderEntry
@@ -2714,6 +3144,22 @@ The nodes of a menu item: see `MenuPresenter.Item`.
 - `Node Row { get; }`: The node the pointer and keyboard act on.
 
 
+## MenuFlyoutOptions
+
+`sealed class MenuFlyoutOptions`
+
+How one menu opens and looks, where it differs from the design's menus: WinUI's `MenuFlyout.Placement` and `MenuFlyout.MenuFlyoutPresenterStyle`.
+
+**Constructors**
+
+- `MenuFlyoutOptions()`
+
+**Properties**
+
+- `FlyoutPlacement Placement { get; init; }`: Where a menu flyout opens beside its target; below its start corner by default. A context menu opens where it is asked for.
+- `MenuPresenter? Presenter { get; init; }`: What draws this menu and its submenus instead of the design's `Design.Menus`. A presenter derived from the design's own, overriding only its surface or an item, keeps the rest. A menu the system shows is not drawn by it.
+
+
 ## MenuFlyoutSeparatorEntry
 
 `sealed class MenuFlyoutSeparatorEntry : MenuEntry`
@@ -2737,7 +3183,9 @@ None that is public or protected.
 
 **Properties**
 
-- `MenuEntry[] Items { get; }`: The submenu's entries.
+- `Func<MenuEntry[]>? ItemsSource { get; }`: The function that makes the entries each time the submenu opens, or `null` when they are fixed. A platform whose system menus can be filled as they open calls it then; one that builds them ahead reads `MenuFlyoutSubItemEntry.Items`.
+- `MenuEntry[] Items { get; }`: The submenu's entries. When the entry was made with a function, each read calls it and makes new entries, so read them once each time the submenu is shown.
+- `bool IsOpen { get; }`: Whether the submenu is open in a drawn menu; tracked. A `Fuju.MenuPresenter` keeps the item marked by it while the pointer is in the submenu.
 
 
 ## MenuPresenter
@@ -2755,6 +3203,7 @@ How the core's drawn menus look: a menu's surface, its items, separators and hea
 - `protected virtual Insets ItemMargin { get; }`: The room around an item's row, inside the menu.
 - `protected virtual Insets ItemPadding { get; }`: The padding inside an item's row.
 - `protected virtual Style ItemStyle { get; }`: The style of an item's row, with its fill and text in every state.
+- `protected virtual Style OpenItemStyle { get; }`: The style of an item's row while its submenu is open, so that the way to the submenu stays marked once the pointer or the focus is in it. The default is `MenuPresenter.ItemStyle` with its hover look at rest, as WinUI's `SubMenuOpened` state has the pointer-over fill.
 - `protected virtual Style SecondaryStyle { get; }`: The style of an item's accelerator and submenu arrow, which follow the row's state.
 - `protected virtual Style SeparatorStyle { get; }`: The style of a separator's line, 1 px high.
 - `protected virtual float AcceleratorSize { get; }`: The size of an item's accelerator text.
@@ -2772,6 +3221,7 @@ How the core's drawn menus look: a menu's surface, its items, separators and hea
 **Methods**
 
 - `virtual MenuFlyoutItemNodes Item(MenuEntry entry, bool checkColumn, bool iconColumn)`: The nodes of an entry that is neither a separator nor a header: the row the pointer and keyboard act on, which the core makes clickable and enables or disables, and the node placed in the menu, which may be the row or contain it.
+- `virtual Node BarItemContent(ContentSlot title)`: What a menu bar's item shows inside its button, which the core makes and gives `MenuPresenter.BarItem`'s style: the title, 14 px on one line. A design that marks or animates the item in another way adds its parts here; they can follow the button's state.
 - `virtual Node EditBarItem(MenuEntry entry)`: A command of a text's edit bar: its text as a button, the node the core makes clickable.
 - `virtual Node EditBarSeparator()`: The divider between two commands of a text's edit bar.
 - `virtual Node EditBarSurface(RowLayout commands)`: The surface of a text's edit bar: the menu a finger opens on text (a text box's or a selection area's), its commands short buttons in a row, as phones show it. `commands` is the row; the default pads it and puts it in `PopupPresenter.Surface`.
@@ -2799,7 +3249,7 @@ Marks the fixed-value form of a modifier. The source generator adds the two othe
 
 Accessibility modifiers: what a node is to assistive technologies (screen readers, voice control, switch access). The built-in controls need none of them: their behaviours say what they are.
 
-466 members, not listed here; see the XML documentation.
+572 members, not listed here; see the XML documentation.
 
 ## NamedKey
 
@@ -2936,6 +3386,7 @@ An element of the interface tree. A node is created once and lives as long as it
 - `ReadOnlySpan<Node> Children { get; }`: The children, in paint order (back to front).
 - `Rect Bounds { get; }`: The rectangle occupied in the parent's coordinates, as of the last layout.
 - `Rect BoundsInWindow { get; }`: The smallest upright rectangle holding the node as it is drawn, in logical pixels of its window's content, as of the last layout: through its own transform and its ancestors' (`.Translate`, `.Scale`, `.Rotate`, `.Transform`), as they are shown, part of the way through a transition. Where to show something beside it. Not tracked; a node in a popup's content is measured in the popup's own content, and a node in no window has its place in the tree it is in.
+- `Rect FrameArea { get; }`: The part of the node that is its frame, relative to the node, as last laid out: a text box's box without its header, description and validation message, and the whole node where it has no such bands. For placing a part beside it.
 - `Rect SettledBoundsInWindow { get; }`: The node's rectangle as in `Node.BoundsInWindow`, through the transforms its and its ancestors' transitions end at: where it settles. The same as `Node.BoundsInWindow` once nothing around it moves.
 - `TextLine FirstLine { get; }`: The node's first line of text as of its last layout, from its top edge; `TextLine.None` when it shows no text. A text reports its own first line; another node reports that of its first visible child that has one, where the child is placed, so a button or a stack around a text forwards the text's line. A scrolling container reports none.
 - `Theme EffectiveTheme { get; }`: The theme in effect at this node: the nearest `.Theme(...)` above it applied to the theme its tree inherits, which is its window's, or for an overlay shown from a node, that node's (`WindowHost.ShowOverlay`). What the node and its subtree paint with; a node outside a window has the light theme. Read it where code needs a token's value outside painting: `node.EffectiveTheme.Get(token)`.
@@ -3018,6 +3469,7 @@ An element of the interface tree. A node is created once and lives as long as it
 - `protected void InvalidateOwnLayout()`: Marks the node as needing layout and has the window lay it out again on its own, with its last constraints and at its position, without visiting its ancestors. Only for a change that cannot alter the node's size or its `Node.FirstLine`, such as scrolling a list whose size its constraints fix; a node that has never been laid out, or a root, is invalidated normally.
 - `protected void MarkAsFragment()`: Marks the node as a fragment: transparent to layout, painting and hit testing.
 - `protected void RemoveChildAt(int index)`: Removes the child at an index, unmounting it.
+- `protected void SetErrorBorder(ColorToken? color)`: Shows an error by the node's border, for a control that shows a `Fuju.Validation`: the border takes the colour at rest and under the pointer, on the node's own border colour, under its focused and disabled state styles, which keep their own. `null` brings back the colour the border had before.
 - `void AddInteractionFollower(Node follower)`: Has `follower` hear about this node's interaction state (hover, press, focus, drag-over): its `Node.OnStateSourceChanged` runs whenever the state changes, as for a part that follows this node with `.InteractionStateFrom(...)`, without taking the state as its own. For a control that draws something for several of its parts.
 - `void AddSemanticBehaviour(ISemanticBehaviour behaviour)`: Adds a behaviour that contributes to the node's semantics beside `Node.SemanticBehaviour`, as a tooltip, a flyout, a menu and a context menu do: each describes the node after `Node.SemanticBehaviour`, in the order added, so the last to set a value wins it, and each is asked for an action after it, the first to handle one ending the search. Such a behaviour adds states, relations and actions; it does not set the role, which stays the node's or its control's.
 - `void AttachFragment(Node fragment)`: Attaches a fragment to the node: it has the node as its parent and is mounted and unmounted with it, but it is not one of its children, so it is never laid out, painted or hit. How a popup, a tooltip or a context menu belongs to the node it is declared on (`.Flyout(...)`, `.ToolTip(...)`) without being part of its content.
@@ -3115,6 +3567,60 @@ The axis a wrapping container or a lazy list flows along.
 
 - `Horizontal = 0`: Along the horizontal axis, from the start edge.
 - `Vertical = 1`: Along the vertical axis, from the top.
+
+
+## OverflowEdge
+
+`enum OverflowEdge : byte`
+
+The end of an `Fuju.OverflowRowNode` that items leave from, and its overflow button stands at, when they do not all fit.
+
+**Fields**
+
+- `End = 0`: The last items leave first and the button is at the row's end, as in a toolbar.
+- `Start = 1`: The first items leave first and the button is before the items that stay, as in a breadcrumb trail.
+
+
+## OverflowRowNode
+
+`abstract class OverflowRowNode : Node`
+
+A row that shows as many of its items as fit and hides the rest behind an overflow button. Created with `UI.OverflowRow`, whose `Fuju.OverflowRowNode` says which items are hidden.
+
+**Constructors**
+
+None that is public or protected.
+
+**Properties**
+
+- `Align ItemAlignment { get; set; }`: How items are placed across the row unless they set their own alignment; `Align.Center` by default.
+- `Node OverflowButton { get; }`: The button that stands for the hidden items; hidden itself while there are none.
+- `Node? Leading { get; }`: The node before the items, if any, which never leaves; it is made narrower when only it and the button are left.
+- `OverflowEdge Edge { get; }`: The end items leave from.
+- `bool AlwaysShowsButton { get; set; }`: Whether the button is shown even when every item fits, for a menu with entries of its own.
+- `bool CanOverflow { get; set; }`: Whether items leave the row when they do not fit; otherwise they run past its end. True by default.
+- `bool KeepsLastItem { get; set; }`: Whether one item always stays, the one that would leave last, made narrower when it does not fit beside the button.
+- `float Spacing { get; set; }`: The space between adjacent items, and between them and the button, in logical pixels.
+- `int OverflowedCount { get; }`: How many items are hidden behind the button, as of the last layout; tracked. Separators and items that are not visible do not count.
+
+**Methods**
+
+- `protected override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)`: (Inherited documentation.)
+
+
+## OverflowRowNode<T>
+
+`sealed class OverflowRowNode<T> : OverflowRowNode`
+
+An `Fuju.OverflowRowNode` over items of type `T`.
+
+**Constructors**
+
+None that is public or protected.
+
+**Methods**
+
+- `T[] GetOverflowedItems()`: The items hidden behind the button, in their order in the source, as of the last layout; tracked. For the menu the button opens. Separators and items that are not visible are not among them.
 
 
 ## PasswordMasking
@@ -3443,6 +3949,7 @@ How the core's popups look: the surface of a flyout (`.Flyout(...)`), of a menu 
 - `virtual Node AnimateMenu(Node surface, PopupNode popup)`: Gives a menu's or submenu's surface its entrance and exit; none by default.
 - `virtual Node AnimateToolTip(Node surface)`: Gives a tooltip's surface its entrance and exit; none by default.
 - `virtual Node Flyout(Node content)`: A flyout's surface around the content the application gave it. Content taller or wider than the surface allows must scroll: the default puts it in a scroll view (`UI.ScrollView`) that takes no focus.
+- `virtual Node Flyout(Node content, FlyoutOptions options)`: The surface of a flyout with options of its own. The default takes the surface `PopupPresenter.Flyout` makes, sets the bounds the options give on it, and their padding on the node the content was put in. A design whose flyout is made otherwise overrides it.
 - `virtual Node ToolTip(Node content)`: A tooltip's surface around its content, which is short text or a small node.
 
 
@@ -3501,17 +4008,19 @@ None that is public or protected.
 
 **Properties**
 
-- `Orientation Orientation { get; }`: Which arrows move the value along the range first: the horizontal ones or the vertical ones.
+- `Orientation Orientation { get; set; }`: Which arrows move the value along the range first: the horizontal ones or the vertical ones. Tracked.
 - `bool IsDirectionReversed { get; }`: Whether the value grows towards the start (horizontally) or downwards (vertically).
-- `double LargeChange { get; }`: The large step accessibility reports (WinUI's slider uses it for no key).
-- `double Maximum { get; }`: The largest value.
-- `double Minimum { get; }`: The smallest value.
-- `double SmallChange { get; }`: How far an arrow key moves the value.
+- `double LargeChange { get; }`: The large step accessibility reports (WinUI's slider uses it for no key); tracked.
+- `double Maximum { get; }`: The largest value; tracked.
+- `double Minimum { get; }`: The smallest value; tracked.
+- `double SmallChange { get; }`: How far an arrow key moves the value; tracked.
 - `double Value { get; }`: The value now. Reading it is tracked.
 
 **Methods**
 
 - `double ClosestStep(double step, double value)`: The multiple of `step` nearest to `value`, counted from zero and within the range, ties going down: WinUI's `Slider.GetClosestStep`.
+- `void SetChanges(Func<double> smallChange, Func<double> largeChange)`: Takes the small and large changes from two functions, read again when what they read changes.
+- `void SetLimits(Func<double> minimum, Func<double> maximum)`: Bounds the range by two functions, read again when what they read changes, as WinUI's `Minimum` and `Maximum` may be set at any time. A value the application holds outside the new bounds is left as it is; the next step lands inside them.
 - `void SetValue(double value)`: Sets the value, clamped to the range and not snapped, as accessibility's `SetValue` does.
 - `void Step(bool forward)`: Moves by one small step forward (towards `RangeBehaviour.Maximum`) or back, snapped to the step, as an arrow key does. On a node with `Modifiers.OnStep` the handler receives the step instead, and nothing is set.
 - `void Write(double value)`: Sets the value, clamped to the range, as the keyboard and assistive technology do.
@@ -3879,6 +4388,7 @@ None that is public or protected.
 - `protected override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)`: (Inherited documentation.)
 - `protected override void PaintChildren(PaintContext context)`: (Inherited documentation.)
 - `protected sealed override void RevealCore(Node descendant, ScrollAlignment alignment)`: (Inherited documentation.)
+- `protected sealed override void ScrollByCore(float dx, float dy)`: (Inherited documentation.)
 - `protected sealed override void ScrollToCore(Point offset)`: (Inherited documentation.)
 - `void ChangeZoom(float factor, Point? focalPoint = null)`: Sets `ScrollViewNode.ZoomFactor` clamped to `ScrollViewNode.MinZoomFactor`..`ScrollViewNode.MaxZoomFactor`, keeping the content under `focalPoint` (in viewport coordinates, or the viewport centre when `null`) stationary.
 - `void ResetZoom()`: Resets `ScrollViewNode.ZoomFactor` to `1`.
@@ -3955,7 +4465,7 @@ The base of scrolling containers: `Fuju.ScrollViewNode`, the lazy list (`Fuju.Li
 - `void ScrollBy(float dx, float dy, bool animate)`: Scrolls by an amount as `Scroller.ScrollBy` does, animated as `Scroller.ScrollTo` is when `animate` is set; amounts add up while a glide is in progress, as successive wheel notches do.
 - `void ScrollIntoView(Node descendant, ScrollAlignment alignment = ScrollAlignment.Nearest)`: Scrolls so that a descendant is visible, aligned as asked. If layout is pending, it happens after the next layout.
 - `void ScrollTo(Point offset)`: (Inherited documentation.)
-- `void ScrollTo(float x, float y)`: Scrolls to an offset, clamped to the content: x from the start edge, y from the top. Only repaints and moves the content; it does not lay it out again.
+- `void ScrollTo(float x, float y)`: Scrolls to an offset, clamped to the content: x from the start edge, y from the top. Only repaints and moves the content; it does not lay it out again. A `ScrollView` that has not been laid out yet keeps the offset for its first layout and shows its content there from the start.
 - `void ScrollTo(float x, float y, bool animate)`: Scrolls to an offset as `Scroller.ScrollTo` does, animated when `animate` is set: the content glides there (see `Scroller.SmoothScrollDuration`), and a later animated scroll retargets the glide from where it is. Under reduced motion, or in a window that is not showing, it jumps.
 
 
@@ -4002,6 +4512,8 @@ None that is public or protected.
 
 - `ValueTask<SelectionCopyResult> CopyAsync()`: Copies the current selection and waits for the platform's answer.
 - `bool Copy()`: Puts the selection on the clipboard, with the formats participants and containers supplied.
+- `bool Select(Node anchor, int anchorOffset, Node focus, int focusOffset)`: Selects from a position in one participant to a position in another, or in the same one, such as a search result to show: the focus, the moving end that `Shift` with the arrows extends, is the second.
+- `bool Select(Node participant, int anchor, int focus)`: Selects a range of one participant; see `SelectionArea.Select`.
 - `static SelectionArea? Of(Node node)`: The selection area a node is in (the one on the node itself, if it has one), or `null`.
 - `string GetText()`: The selected text as it is copied, with a line break between participants; empty when nothing is selected.
 - `void Clear()`: Selects nothing.
@@ -4069,17 +4581,64 @@ The outcome of `SelectionArea.CopyAsync`.
 - `static bool operator ==(SelectionCopyResult left, SelectionCopyResult right)`: Whether two results are the same.
 
 
+## SelectionIndicatorNode
+
+`sealed class SelectionIndicatorNode : Layout`
+
+Content with a bar on its selected item that slides to the next one selected: made by `UI.SelectionIndicator`.
+
+**Constructors**
+
+None that is public or protected.
+
+**Properties**
+
+- `Node Content { get; }`: The content the bar is drawn over.
+- `Node? Item { get; }`: The item the bar is on, as of the last layout, or `null` while none shows it.
+
+**Methods**
+
+- `protected override Size Arrange(LayoutChildren children, Constraints constraints)`: (Inherited documentation.)
+- `protected override void OnMount()`: (Inherited documentation.)
+- `protected override void OnUnmount()`: (Inherited documentation.)
+
+
+## SelectionIndicatorPresenter
+
+`class SelectionIndicatorPresenter`
+
+How a selection indicator (`UI.SelectionIndicator(...)`) looks and moves: the bar's size and colour, and the motion of its two ends. The core keeps what it does: finding the selected item, following it through layout and scrolling, the slide itself, and reduced motion.
+
+**Constructors**
+
+- `SelectionIndicatorPresenter()`
+
+**Properties**
+
+- `virtual bool Slides { get; }`: Whether the bar slides from the item selected before to the new one. With `false` it appears at the new item, growing from a quarter of its length and fading in.
+- `virtual float CornerRadius { get; }`: The bar's corner radius; half its thickness by default.
+- `virtual float Thickness { get; }`: The bar's extent across the axis the items follow each other along, in logical pixels.
+
+**Methods**
+
+- `virtual ColorToken Color(bool isEnabled)`: The bar's colour.
+- `virtual Motion LeadingMotion(Theme theme)`: The motion of the end that goes ahead: the lower one while the bar moves down.
+- `virtual Motion TrailingMotion(Theme theme)`: The motion of the end that follows. A slower one than `SelectionIndicatorPresenter.LeadingMotion` stretches the bar as it goes.
+- `virtual float Length(float itemLength)`: The bar's length along that axis, centred on the item.
+
+
 ## SelectionMode
 
 `enum SelectionMode : byte`
 
-How many items of a table or a tree can be selected.
+How many items of a list, a table or a tree can be selected, and what a click does to the selection.
 
 **Fields**
 
 - `Multiple = 2`: Any number, as WinUI's `ListViewSelectionMode.Extended`: a click or an arrow selects one item; `Control` (`Command` on macOS) with a click or `Space` adds or removes one, and with the arrows moves without selecting; `Shift` selects the range from the anchor (the last item selected without `Shift`), with `Control` as well adding it to the selection; `Control`+`A` selects everything.
 - `None = 0`: None: clicks and keys move the current item only.
 - `Single = 1`: One item at most: a click, `Space` or moving with the arrows selects the item; `Control` (`Command` on macOS) with a click or `Space` deselects it.
+- `Toggle = 3`: Any number, as WinUI's `ListViewSelectionMode.Multiple`, for choosing several items without a keyboard, by touch above all: a click or `Space` adds or removes one item, the arrows move without selecting, `Shift` adds the range from the anchor, and `Control`+`A` selects everything. A list view and a tree show a check box in each row; a table and a grid show what is selected as in the other modes.
 
 
 ## SelectionMovement
@@ -4347,6 +4906,30 @@ An empty node that takes a share of a row's or column's free space. Created with
 - `SpacerNode()`: Creates a spacer with a grow factor of one.
 
 
+## SplitGripNode
+
+`sealed class SplitGripNode : Node`
+
+The grip that resizes a pane; see `UI.SplitGrip`.
+
+**Constructors**
+
+None that is public or protected.
+
+**Properties**
+
+- `bool ResizesEnd { get; set; }`: Whether the size is that of the pane after the grip, which grows as the grip moves towards the start.
+- `bool ShowsLine { get; set; }`: Whether the grip draws its line (`SplitPanelStyles.Line`): `false` for a grip over an edge that has a border of its own. Tracked.
+- `protected override SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
+
+**Methods**
+
+- `protected override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)`: (Inherited documentation.)
+- `protected override bool PerformSemanticAction(in SemanticActionRequest request)`: (Inherited documentation.)
+- `protected override void DescribeSemantics(SemanticsBuilder semantics)`: (Inherited documentation.)
+- `protected override void PaintContent(PaintContext context)`: (Inherited documentation.)
+
+
 ## SplitPanelNode
 
 `sealed class SplitPanelNode : Layout`
@@ -4375,7 +4958,7 @@ None that is public or protected.
 
 `static class SplitPanelStyles`
 
-The look of `UI.SplitPanel`'s divider.
+The look of a split panel's divider and of a `UI.SplitGrip`.
 
 **Fields**
 
@@ -4515,6 +5098,7 @@ The application's menus in the system's menu bar: on macOS, the menu bar at the 
 
 **Methods**
 
+- `static void Set(Func<IEnumerable<MenuBarItem>> items)`: Sets the application's menus in the system's menu bar from a tracked function, replacing those set before: the bar is set again whenever state the function read changes, as the drawn `UI.MenuBar` follows it.
 - `static void Set(params MenuBarItem[] items)`: Sets the application's menus in the system's menu bar, replacing those set before.
 
 
@@ -4574,7 +5158,7 @@ A permission the user gives the application to reach something of theirs through
 
 ## TableViewColumn<T>
 
-`sealed class TableViewColumn<T>`
+`sealed class TableViewColumn<T> : IItemEntry`
 
 A column of a table; see `UI.TableViewColumn`.
 
@@ -4588,19 +5172,27 @@ None that is public or protected.
 
 **Properties**
 
+- `Action<Node>? ConfigureContainer { get; set; }`: (Inherited documentation.)
 - `Align CellAlignment { get; }`: How the cells' content is placed across the column. `Align.Start` by default.
+- `ContentSlot HeaderContent { get; }`: What the header shows.
 - `GridTrack Width { get; }`: The declared width.
 - `bool IsResizable { get; }`: Whether the header's end edge can be dragged to resize the column. True by default.
 - `bool IsSortable { get; }`: Whether a click on the header asks for a sort by this column.
-- `string Header { get; }`: The header's text.
+- `bool IsVisible { get; }`: Whether the table shows the column; tracked. See `TableViewColumn`.
+- `string Header { get; }`: The header's text, or the name given with other content; empty for content without a name. Tracked.
+- `string? Id { get; }`: What identifies the column while the table's columns change, and what a sort names it by, or `null`: the column object itself then is its identity. See `TableViewColumn`.
 
 **Methods**
 
 - `TableViewColumn<T> AlignCells(Align alignment)`: Places the cells' content across the column: `Align.End` for numbers, say.
+- `TableViewColumn<T> CellContainer(Action<T, Node> configure)`: Changes the node of each of the column's cells, with any modifier, given the row's item: `.CellContainer((o, cell) => cell.ToolTip(o.Notes))`. The node is the whole cell, the space around its content included. Called again, it adds to what was said before.
 - `TableViewColumn<T> Resizable(bool resizable)`: Lets the user resize the column, or not.
 - `TableViewColumn<T> SortBy(Comparison<T> comparison)`: Makes the column sortable by a comparison of two rows; see `TableViewColumn`.
 - `TableViewColumn<T> SortBy<TValue>(Func<T, TValue> key, IComparer<TValue>? comparer = null)`: Makes the column sortable by a key read from each row, compared with the key type's default comparer. The table uses it when it sorts rows itself (`.SortRows()`); otherwise a click only reports the requested sort.
 - `TableViewColumn<T> Sortable(bool sortable = true)`: Makes the header clickable for sorting without a key: the table reports the requested sort and the application orders the rows it supplies (from a database query, say).
+- `TableViewColumn<T> Visible(Func<bool> visible)`: Shows the column while a tracked condition holds; see `TableViewColumn`.
+- `TableViewColumn<T> Visible(bool visible)`: Shows or hides the column. A hidden column keeps its width and its sort (WinUI's `TableViewColumn.Visibility`).
+- `TableViewColumn<T> WithId(string id)`: Gives the column an id, unique among the table's columns. The table keeps a column's width, sort and place of the current cell by it, so they survive columns that are made anew each time the function that returns them runs, and the application saves its column layout under it. Without one, the column object is its own identity.
 
 
 ## TableViewColumnHeaderSemantics
@@ -4617,7 +5209,7 @@ None that is public or protected.
 
 - `bool IsSortable { get; }`: Whether a click sorts by the column (Invoke is available).
 - `bool? SortsDescending { get; }`: Whether the column sorts the rows and in which direction: `null` when it does not; tracked.
-- `int Column { get; }`: The column's index.
+- `int Column { get; }`: The column's index among those shown.
 - `string Name { get; }`: The header's text: the column header's name.
 
 **Methods**
@@ -4642,6 +5234,83 @@ None that is public or protected.
 - `int Column { get; }`: The column's index.
 
 
+## TableViewColumnReorderedEventArgs
+
+`sealed class TableViewColumnReorderedEventArgs`
+
+What a table reports when the user has moved a column (WinUI's `TableViewColumnReorderedEventArgs`); see `.ReorderColumns(…)`.
+
+**Constructors**
+
+None that is public or protected.
+
+**Properties**
+
+- `int NewIndex { get; }`: Its index after the move: where to insert the column once it has been removed from `TableViewColumnReorderedEventArgs.OldIndex`.
+- `int OldIndex { get; }`: The column's index among all the columns, the hidden ones included, before the move.
+- `string? ColumnId { get; }`: The moved column's id, if it has one.
+
+
+## TableViewColumnResizedEventArgs
+
+`sealed class TableViewColumnResizedEventArgs`
+
+What a table reports when the user has given a column another width; see `.OnColumnResized(…)`.
+
+**Constructors**
+
+None that is public or protected.
+
+**Properties**
+
+- `float Width { get; }`: Its new width, in logical pixels.
+- `int Column { get; }`: The column's index among the table's columns.
+- `string? ColumnId { get; }`: The column's id, if it has one.
+
+
+## TableViewDensity
+
+`enum TableViewDensity`
+
+How closely a table's header and rows are set (WinUI's `TableViewDensity`).
+
+**Fields**
+
+- `Comfortable = 2`: 40 px rows and header.
+- `Compact = 1`: 24 px rows and header.
+- `Standard = 0`: 32 px rows and header.
+
+
+## TableViewGridLines
+
+`enum TableViewGridLines`
+
+Which lines a `UI.TableView` draws between its cells (WinUI's `TableViewGridLinesVisibility`).
+
+**Fields**
+
+- `All = 0`: Lines under the rows and between the columns.
+- `Horizontal = 1`: Lines under the rows only.
+- `None = 3`: No lines.
+- `Vertical = 2`: Lines between the columns only.
+
+
+## TableViewGroupToggledEventArgs
+
+`sealed class TableViewGroupToggledEventArgs`
+
+What a table reports when a group has been expanded or collapsed; see `.OnGroupToggled(…)`.
+
+**Constructors**
+
+None that is public or protected.
+
+**Properties**
+
+- `bool IsExpanded { get; }`: Whether the group's rows show now.
+- `object Group { get; }`: What the group's rows have in common: the value the `.GroupBy(…)` function returned for them.
+
+
 ## TableViewNode
 
 `abstract class TableViewNode : Node`
@@ -4663,11 +5332,15 @@ None that is public or protected.
 
 **Properties**
 
-- `abstract int ColumnCount { get; }`: The number of columns.
+- `abstract int ColumnCount { get; }`: The number of columns, the hidden ones included; tracked. A column's index is its place among them.
 
 **Methods**
 
-- `float ColumnWidth(int column)`: A column's current width, as laid out.
+- `float ColumnWidth(int column)`: A column's current width, as laid out; 0 while it is hidden. Tracked.
+- `float ColumnWidthOverride(int column)`: The width the user or `TableViewNode.SetColumnWidth` gave a column, or `Single.NaN` while it has its declared one: what an application saves to restore the layout later. Tracked.
+- `void FitColumn(int column)`: Gives a column the width of the widest cell in view and its header, as double-clicking its header's edge does.
+- `void ResetColumnWidths()`: Gives every column back its declared width.
+- `void SetColumnWidth(int column, float width)`: Gives a column a width, as dragging its header's edge does, kept within the column's smallest and largest; `Single.NaN` gives it back its declared width. It does not call `.OnColumnResized(…)`.
 
 
 ## TableViewNode<T, TKey>
@@ -4682,22 +5355,80 @@ None that is public or protected.
 
 **Properties**
 
-- `(bool HasRow, TKey Key, int Column) CurrentCell { get; }`: The current row's key and whether there is one; tracked.
+- `(bool HasRow, TKey Key, int Column) CurrentCell { get; }`: The current row's key and whether there is one (not while the keyboard is on a group's header), and the current cell's column; tracked.
 - `IReadOnlySet<TKey> SelectedKeys { get; }`: The selected rows' keys; tracked.
+- `ItemNavigator<TKey> Navigator { get; }`: The selection and the current row, as a list of the application's own rows has them.
 - `ListNode<T, TKey> Rows { get; }`: The list of rows inside the table: its scroll position, visible range and materialised rows.
-- `ReadOnlySpan<TableViewColumn<T>> Columns { get; }`: The columns.
+- `ReadOnlySpan<TableViewColumn<T>> Columns { get; }`: The columns, the hidden ones included; tracked.
 - `SelectionMode SelectionKind { get; set; }`: How many rows can be selected.
+- `TableViewDensity Density { get; set; }`: The heights of the header and the rows; `TableViewNode`, once set, decides the rows' instead.
+- `TableViewGridLines GridLineKind { get; set; }`: Which grid lines show between the cells. `TableViewGridLines.All` by default.
 - `TableViewSort CurrentSort { get; }`: The sort the table shows (and applies, with `.SortRows()`); tracked.
+- `bool ShowsHeader { get; set; }`: Whether the header row shows. True by default.
 - `bool SortsRows { get; }`: Whether the table orders the rows itself by the columns' sort keys.
 - `float RowExtent { get; set; }`: The rows' height, or `Single.NaN` for rows as high as their content (measured, a slower path).
-- `int FrozenColumnCount { get; set; }`: How many leading columns stay in place while the others scroll across.
+- `int FrozenColumnCount { get; set; }`: How many leading columns, the hidden ones among them included, stay in place while the others scroll across.
 - `override int ColumnCount { get; }`: (Inherited documentation.)
 
 **Methods**
 
+- `bool IsGroupExpanded(object group)`: Whether a group's rows show; tracked.
+- `int GroupCount(object group)`: How many rows a group has, shown or not; 0 for one that is not there. Tracked.
+- `int IndexOfColumn(string id)`: The index of the column with an id, or -1; tracked.
 - `protected override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)`: (Inherited documentation.)
-- `protected override void PaintContent(PaintContext context)`: The table's border: 1 px of `TableViewStyles.Divider` (`TabularSurfaceOuterBorderBrush`), rounded `ControlCornerRadius`.
+- `protected override void PaintContent(PaintContext context)`: The table's border (`TableViewPresenter.PaintFrame`).
+- `void CollapseAllGroups()`: Hides the rows of every group, also of those yet to come.
+- `void CollapseGroup(object group)`: Hides a group's rows, leaving its header. They stay selected.
+- `void ExpandAllGroups()`: Shows the rows of every group, also of those yet to come.
+- `void ExpandGroup(object group)`: Shows a group's rows.
+- `void MoveColumn(int column, int newIndex)`: Moves a column, for a table whose columns were given directly: with a function of columns, change what it reads instead. The sort, the widths and the current cell stay with their columns.
 - `void MoveCurrent(TKey key, int column = 0)`: Makes a row current, as a click does without selecting, and scrolls it into view.
+
+
+## TableViewPresenter
+
+`class TableViewPresenter`
+
+How a table looks: its frame, rows, grid lines, current cell and header. The table keeps what they do: layout, virtualization, selection, sorting, the keyboard and accessibility.
+
+**Constructors**
+
+- `TableViewPresenter()`
+
+**Properties**
+
+- `virtual Motion SelectionMotion { get; }`: How a row's selection appears.
+- `virtual Style GroupHeader { get; }`: The style of the header of a group of rows.
+
+**Methods**
+
+- `virtual Style Header(bool sortable)`: The style of a header cell.
+- `virtual Style Row(bool selected)`: The style of a row, whose foreground its cells inherit.
+- `virtual void PaintColumnLine(PaintContext context, Theme theme, Rect line)`: Paints the line between a cell and the next.
+- `virtual void PaintCurrentCell(PaintContext context, Theme theme, Size size)`: Paints the mark of the cell or header the keyboard is on.
+- `virtual void PaintFrame(PaintContext context, Theme theme, Size size)`: Paints the table's frame, behind its parts, which leave it 1 px at each edge.
+- `virtual void PaintGroupHeader(PaintContext context, Theme theme, Size size)`: Paints what is behind a group's header, over its style's background: the line under it.
+- `virtual void PaintHeader(PaintContext context, Theme theme, Size size)`: Paints what is behind the header's cells.
+- `virtual void PaintResizeLine(PaintContext context, Theme theme, Rect line)`: Paints the line at a column's end edge while the user resizes it.
+- `virtual void PaintRow(PaintContext context, Theme theme, in TableViewRowPaint row)`: Paints what is behind a row's cells: its fill, its selection and the line under it.
+
+
+## TableViewRowPaint
+
+`readonly struct TableViewRowPaint`
+
+What a `Fuju.TableViewPresenter` draws a row from.
+
+**Properties**
+
+- `ColorToken? AlternateFill { get; init; }`: What an alternate row is filled with, or `null`.
+- `Size Size { get; init; }`: The row's size, the line under it included.
+- `bool HasGridLine { get; init; }`: Whether the line under the row shows.
+- `bool IsEnabled { get; init; }`: Whether the row is enabled.
+- `bool IsHovered { get; init; }`: Whether the pointer is over the row.
+- `bool IsPressed { get; init; }`: Whether the row is pressed.
+- `bool IsSelected { get; init; }`: Whether the row is selected.
+- `float SelectionProgress { get; init; }`: How far the selection has appeared, from 0 to 1.
 
 
 ## TableViewRowSemantics
@@ -4734,12 +5465,12 @@ None that is public or protected.
 
 - `(int First, int Last) VisibleRows { get; }`: The first and last row indices on screen, for a screen reader's position and for scrolling into view.
 - `SelectionMode SelectionMode { get; }`: The selection mode: whether several rows can be selected (Selection.CanSelectMultiple, `aria-multiselectable`).
-- `int ColumnCount { get; }`: The number of columns (Grid.ColumnCount, `aria-colcount`).
+- `int ColumnCount { get; }`: The number of columns shown (Grid.ColumnCount, `aria-colcount`).
 - `int RowCount { get; }`: The number of rows in the whole source, not only those created (Grid.RowCount, `aria-rowcount`).
 
 **Methods**
 
-- `string ColumnHeader(int column)`: A column's header text, the name of its column header (Table.GetColumnHeaders).
+- `string ColumnHeader(int column)`: The header text of a column, counted among those shown, the name of its column header (Table.GetColumnHeaders).
 
 
 ## TableViewSort
@@ -4761,28 +5492,34 @@ None that is public or protected.
 **Methods**
 
 - `TableViewSort ThenBy(int column, bool descending = false)`: This sort with another column after the existing ones, deciding where they tie.
+- `TableViewSort ThenBy(string columnId, bool descending = false)`: This sort with the column with an id after the existing ones, deciding where they tie.
 - `TableViewSort Toggle(int column, bool add)`: What a click on a column's header makes of this sort: the column cycles ascending, descending, unsorted. Without `add` the column becomes the only one (starting ascending unless it was the only one already); with it (`Shift` held) the column is added at the end, or cycles where it is, and the others stay.
+- `TableViewSort Toggle(string columnId, bool add)`: What a click on the header of the column with an id makes of this sort; see `TableViewSort.Toggle`.
 - `bool Equals(TableViewSort? other)`: (Inherited documentation.)
-- `int IndexOf(int column)`: Where a column is in the sort, or -1 if it is not sorted by.
+- `int IndexOf(int column)`: Where the column with an index is in the sort, or -1 if it is not sorted by (or is named by its id).
+- `int IndexOf(string columnId)`: Where the column with an id is in the sort, or -1 if it is not sorted by.
 - `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 - `static TableViewSort By(int column, bool descending = false)`: A sort by one column.
+- `static TableViewSort By(string columnId, bool descending = false)`: A sort by the column with an id.
 
 
 ## TableViewSortColumn
 
 `readonly struct TableViewSortColumn : IEquatable<TableViewSortColumn>`
 
-One column of a table's sort: which column, and in which direction.
+One column of a table's sort: which column, and in which direction. A column that has an id (`TableViewColumn`) is named by it, so the sort keeps meaning the same column when the columns change; any other is named by its index among `TableViewNode`.
 
 **Constructors**
 
-- `TableViewSortColumn(int column, bool descending)`: Creates a sort column.
+- `TableViewSortColumn(int column, bool descending)`: Creates a sort column named by its index.
+- `TableViewSortColumn(string columnId, bool descending)`: Creates a sort column named by its id.
 
 **Properties**
 
 - `bool Descending { get; }`: Whether it sorts from the largest value down; ascending otherwise.
-- `int Column { get; }`: The column's index among the table's columns.
+- `int Column { get; }`: The column's index among the table's columns, or -1 when the sort names it by `TableViewSortColumn.ColumnId`.
+- `string? ColumnId { get; }`: The column's id, or `null` when the sort names it by `TableViewSortColumn.Column`.
 
 **Methods**
 
@@ -4895,6 +5632,27 @@ A plain-text document that text areas edit in place, for documents too large to 
 - `void Replace(int start, int end, string text)`: Replaces a range with text from code: one step of the undo history. Carets and selections in text areas showing the document move with the text. A text area's length limit and single-line rule do not apply to code.
 
 
+## TextEditMenu
+
+`sealed class TextEditMenu`
+
+The commands a text offers, before they are shown: a text box's edit menu or edit bar, or a selection area's. What the function given to `.EditMenu(...)` receives, to add entries of its own or leave some out.
+
+**Constructors**
+
+None that is public or protected.
+
+**Properties**
+
+- `MenuEntry? Copy { get; }`: Copy.
+- `MenuEntry? Cut { get; }`: Cut, or `null` where it is not offered (a selection area).
+- `MenuEntry? Paste { get; }`: Paste, or `null` where it is not offered: a selection area, or a clipboard known to hold no text.
+- `MenuEntry? SelectAll { get; }`: Select All.
+- `MenuEntry? Undo { get; }`: Undo, or `null` where it is not offered (the edit bar, a selection area).
+- `MenuEntry[] Items { get; }`: The standard entries, in order.
+- `bool IsEditBar { get; }`: Whether the entries are for the edit bar, a finger's commands in a row above the selection, rather than for the menu a secondary click or the menu key opens. The bar shows the entries that are enabled, by their texts only: it has no place for a separator, a header or a submenu, and leaves them out.
+
+
 ## TextEditorNode
 
 `sealed class TextEditorNode : Node, ITextInputTarget`
@@ -4916,6 +5674,11 @@ None that is public or protected.
 - `TextInputTransformation? InputTransformation { get; set; }`: What filters or rewrites the user's edits before they change the text (`Fuju.TextInputTransformation`); `null`, the default, for none.
 - `TextOutputTransformation? OutputTransformation { get; set; }`: What changes how a single-line field shows its text without changing it (`Fuju.TextOutputTransformation`); `null`, the default, for none.
 - `Validation ValidationStatus { get; set; }`: The box's validation, shown below it; `Validation.None` for none.
+- `bool CanCopy { get; }`: Whether `TextEditorNode.Copy` has something to copy: a selection, in a box that holds no password. Tracked.
+- `bool CanCut { get; }`: Whether `TextEditorNode.Cut` has something to cut: a selection, in a box that is not read-only and holds no password. Tracked, as its siblings are, so a toolbar's button follows it: `.Enabled(() => box.CanCut)`.
+- `bool CanPaste { get; }`: Whether `TextEditorNode.Paste` may have something to paste: the box is not read-only and the clipboard does not say that it has no text (a system that cannot tell without reading it does not say so). Reading it never reads the clipboard's content. The box's state is tracked; the clipboard's is not, so read it when a menu opens.
+- `bool CanRedo { get; }`: Whether `TextEditorNode.Redo` has an edit to make again. Tracked.
+- `bool CanUndo { get; }`: Whether `TextEditorNode.Undo` has an edit to take back. Tracked.
 - `bool IsComposing { get; }`: Whether an input method is composing text in the field: keys then belong to the input method.
 - `bool IsMultiline { get; }`: Whether the field takes several lines.
 - `bool IsPassword { get; }`: Whether the field masks its text.
@@ -4929,16 +5692,21 @@ None that is public or protected.
 - `protected override Rect FrameBounds { get; }`: (Inherited documentation.)
 - `protected override SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
 - `protected override SemanticText? SemanticText { get; }`: (Inherited documentation.)
-- `string DescriptionText { get; set; }`: The text shown below the field, which also describes it for assistive technology; empty for none.
-- `string HeaderText { get; set; }`: The text shown above the field, which also names it for assistive technology; empty for none.
+- `string DescriptionText { get; set; }`: The text shown below the field, which also describes it for assistive technology; empty for none. Where `.HelpText(...)` was given content that is not a text, the name given with it; setting this puts a text in its place.
+- `string HeaderText { get; set; }`: The text shown above the field, which also names it for assistive technology; empty for none. Where `.Header(...)` was given content that is not a text, the name given with it; setting this puts a text in its place.
 - `string PlaceholderText { get; set; }`: Text shown while the field is empty.
 - `string Text { get; set; }`: The text, with `\n` between lines. Setting it from code replaces the text, clears the undo history and puts the caret at the end, without calling the binding's change handler; a single-line field drops the line breaks of text set this way. In an `Fuju.InlineDocument` each token reads as U+FFFC. Use `InlineDocument.ToPlainText` to expand the tokens.
 
 **Methods**
 
 - `Node EndButtonAt(int index)`: The button added at the field's end with `.EndButton(...)` at an index, from the first added.
+- `bool Copy()`: Copies the selection to the clipboard.
+- `bool Cut()`: Cuts the selection to the clipboard, as the user's own command does: the change handler hears of the edit and it can be undone.
+- `bool Paste()`: Pastes the clipboard's text over the selection or at the caret, as the user's own command does. Where the system hands the text over later (a browser), it is inserted then.
+- `bool Redo()`: Makes the last edit taken back again.
 - `bool TryReplace(int start, int end, InlineFragment fragment)`: Replaces a range in an inline editor in one undo step. The caret goes just after the insertion.
 - `bool TryReplaceToken(int start, int end, InlineToken token)`: Replaces a range in an inline editor with one token. For example, replace a typed mention with the person the user chose. Undo restores the typed text and the original selection.
+- `bool Undo()`: Takes back the last edit, with the selection it had.
 - `protected override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)`: (Inherited documentation.)
 - `protected override TextLine GetFirstLine()`: The text's first line where it is when the text is not scrolled (below the header, centred in a single-line field), so that a label and a button beside a field align with its text, the placeholder's or the typed one's alike.
 - `protected override bool PerformSemanticAction(in SemanticActionRequest request)`: (Inherited documentation.)
@@ -5211,6 +5979,7 @@ The modifiers of text nodes and text fields.
 
 **Methods**
 
+- `static T EditMenu<T>(this T node, Func<TextEditMenu, MenuEntry[]> items) where T : Node`: Changes the commands a text offers: the edit menu that a secondary click or the menu key opens, and the edit bar a finger gets. The function receives the standard entries each time either opens and returns those to show, in order. It works on a text box, on a `.Selectable()` text and on a `.SelectionArea()`.
 - `static TextEditorNode CaretColor(this TextEditorNode node, Color color)`: Draws a field's caret in a colour of its own instead of the text's.
 - `static TextEditorNode CaretColor(this TextEditorNode node, ColorToken color)`: Draws a field's caret in a theme colour (a design's primary colour), instead of the text's.
 - `static TextEditorNode CaretColor(this TextEditorNode node, Func<Color> color)`: Draws a field's caret in a colour of its own instead of the text's.
@@ -5218,14 +5987,15 @@ The modifiers of text nodes and text fields.
 - `static TextEditorNode ClearButton(this TextEditorNode node, Func<bool> shown)`: Shows or hides a text field's clear button (WinUI's `DeleteButton`), which otherwise appears while the field has focus and text. Does nothing to a password box or a text area.
 - `static TextEditorNode ClearButton(this TextEditorNode node, Signal<bool> shown)`: Shows or hides a text field's clear button (WinUI's `DeleteButton`), which otherwise appears while the field has focus and text. Does nothing to a password box or a text area.
 - `static TextEditorNode ClearButton(this TextEditorNode node, bool shown)`: Shows or hides a text field's clear button (WinUI's `DeleteButton`), which otherwise appears while the field has focus and text. Does nothing to a password box or a text area.
-- `static TextEditorNode EndButton(this TextEditorNode node, VectorPath glyph, Func<string> accessibleName, Action onClick)`: Adds an end button whose name for assistive technologies tracks its inputs.
-- `static TextEditorNode EndButton(this TextEditorNode node, VectorPath glyph, string accessibleName, Action onClick)`: Adds a button inside a single-line field's end, after its clear or reveal button, as WinUI's `AutoSuggestBox` has its query button: a search, a picker, a copy button. It is always shown, has the look of the field's own buttons (30 px wide, a 12 px glyph in `TextFillColorSecondary`, the subtle fills under the pointer and when pressed), and never takes focus, so the field keeps it; give its action a keyboard path as well (`Enter` through `OnKeyDown`, or a shortcut). Each call adds one more, outward; in right-to-left layout they are on the left.
-- `static TextEditorNode Header(this TextEditorNode node, Func<string> text)`: Shows a header above the field, as WinUI's `TextBox.Header`: body text in the design's header style (`TextFieldPresenter.Header`), wrapping, 8 px above the frame. It is also the field's accessible name.
-- `static TextEditorNode Header(this TextEditorNode node, Signal<string> text)`: Shows a header above the field, as WinUI's `TextBox.Header`: body text in the design's header style (`TextFieldPresenter.Header`), wrapping, 8 px above the frame. It is also the field's accessible name.
-- `static TextEditorNode Header(this TextEditorNode node, string text)`: Shows a header above the field, as WinUI's `TextBox.Header`: body text in the design's header style (`TextFieldPresenter.Header`), wrapping, 8 px above the frame. It is also the field's accessible name.
-- `static TextEditorNode HelpText(this TextEditorNode node, Func<string> text)`: Shows a description below the field, as WinUI's `TextBox.Description`: body text in the design's description style (`TextFieldPresenter.Description`), wrapping. It is also the field's accessible description.
-- `static TextEditorNode HelpText(this TextEditorNode node, Signal<string> text)`: Shows a description below the field, as WinUI's `TextBox.Description`: body text in the design's description style (`TextFieldPresenter.Description`), wrapping. It is also the field's accessible description.
-- `static TextEditorNode HelpText(this TextEditorNode node, string text)`: Shows a description below the field, as WinUI's `TextBox.Description`: body text in the design's description style (`TextFieldPresenter.Description`), wrapping. It is also the field's accessible description.
+- `static TextEditorNode EndButton(this TextEditorNode node, IconSlot glyph, Func<string> accessibleName, Action onClick)`: Adds an end button whose name for assistive technologies tracks its inputs.
+- `static TextEditorNode EndButton(this TextEditorNode node, IconSlot glyph, string accessibleName, Action onClick)`: Adds a button inside a single-line field's end, after its clear or reveal button, as WinUI's `AutoSuggestBox` has its query button: a search, a picker, a copy button. It is always shown, has the look of the field's own buttons (30 px wide, a 12 px glyph in `TextFillColorSecondary`, the subtle fills under the pointer and when pressed), and never takes focus, so the field keeps it; give its action a keyboard path as well (`Enter` through `OnKeyDown`, or a shortcut). Each call adds one more, outward; in right-to-left layout they are on the left.
+- `static TextEditorNode EndContent(this TextEditorNode node, ContentSlot content)`: Shows content inside a single-line field after its text and before its buttons, as Fluent 2's `Input` has its `contentAfter`: a unit, a counter, a progress ring, a button with a text. Otherwise as `TextModifiers.StartContent`.
+- `static TextEditorNode Header(this TextEditorNode node, ContentSlot text)`: Shows a header above the field, as WinUI's `TextBox.Header`: body text in the design's header style (`TextFieldPresenter.Header`), wrapping, 8 px above the frame. It is also the field's accessible name.
+- `static TextEditorNode Header(this TextEditorNode node, Func<string> text)`: Shows a header whose text follows a tracked function; empty for none.
+- `static TextEditorNode Header(this TextEditorNode node, Signal<string> text)`: Shows a header whose text follows a signal; empty for none.
+- `static TextEditorNode HelpText(this TextEditorNode node, ContentSlot text)`: Shows a description below the field, as WinUI's `TextBox.Description`: body text in the design's description style (`TextFieldPresenter.Description`), wrapping. It is also the field's accessible description.
+- `static TextEditorNode HelpText(this TextEditorNode node, Func<string> text)`: Shows a description whose text follows a tracked function; empty for none.
+- `static TextEditorNode HelpText(this TextEditorNode node, Signal<string> text)`: Shows a description whose text follows a signal; empty for none.
 - `static TextEditorNode InputPurpose(this TextEditorNode node, Func<TextInputPurpose> purpose)`: Hints which keyboard to show for a single-line text field. See `TextEditorNode.InputPurpose`.
 - `static TextEditorNode InputPurpose(this TextEditorNode node, Func<bool> when, TextInputPurpose purpose, TextInputPurpose otherwise)`: Hints which keyboard to show for a single-line text field. See `TextEditorNode.InputPurpose`.
 - `static TextEditorNode InputPurpose(this TextEditorNode node, Signal<TextInputPurpose> purpose)`: Hints which keyboard to show for a single-line text field. See `TextEditorNode.InputPurpose`.
@@ -5252,6 +6022,7 @@ The modifiers of text nodes and text fields.
 - `static TextEditorNode RevealButton(this TextEditorNode node, Func<bool> shown)`: Shows or hides a password box's reveal button (WinUI's `RevealButton`, `PasswordRevealMode` Peek or Hidden), which otherwise appears while the box has focus and text. Does nothing to another field.
 - `static TextEditorNode RevealButton(this TextEditorNode node, Signal<bool> shown)`: Shows or hides a password box's reveal button (WinUI's `RevealButton`, `PasswordRevealMode` Peek or Hidden), which otherwise appears while the box has focus and text. Does nothing to another field.
 - `static TextEditorNode RevealButton(this TextEditorNode node, bool shown)`: Shows or hides a password box's reveal button (WinUI's `RevealButton`, `PasswordRevealMode` Peek or Hidden), which otherwise appears while the box has focus and text. Does nothing to another field.
+- `static TextEditorNode StartContent(this TextEditorNode node, ContentSlot content)`: Shows content inside a single-line field before its text, as Fluent 2's `Input` has its `contentBefore`: a currency sign, a search icon. It is in the secondary text colour, on the text's line; a press on it that nothing in it takes is the field's. A field shorter than its content grows with it. In right-to-left layout it is on the right.
 - `static TextEditorNode TextAlign(this TextEditorNode node, Func<TextAlignment> alignment)`: Places a field's lines at its start, centred or at its end, as the field's layout direction has them; the caret, clicks and the placeholder follow. See `TextEditorNode.TextAlignment`.
 - `static TextEditorNode TextAlign(this TextEditorNode node, Func<bool> when, TextAlignment alignment, TextAlignment otherwise)`: Places a field's lines at its start, centred or at its end, as the field's layout direction has them; the caret, clicks and the placeholder follow. See `TextEditorNode.TextAlignment`.
 - `static TextEditorNode TextAlign(this TextEditorNode node, Signal<TextAlignment> alignment)`: Places a field's lines at its start, centred or at its end, as the field's layout direction has them; the caret, clicks and the placeholder follow. See `TextEditorNode.TextAlignment`.
@@ -5514,6 +6285,28 @@ An icon of the application in the system's tray: the status area of the menu bar
 - `void Dispose()`: Removes the icon from the tray. Later changes to the properties are kept but show nothing.
 
 
+## TreeItemContext
+
+`sealed class TreeItemContext : ListItemContext`
+
+A row of a tree, for the `Fuju.ListPresenter` that draws it.
+
+**Constructors**
+
+None that is public or protected.
+
+**Properties**
+
+- `bool CanExpand { get; }`: Whether the item can be expanded; tracked.
+- `bool IsExpanded { get; }`: Whether the item is expanded; tracked.
+- `bool IsLoading { get; }`: Whether the item's children are loading; tracked.
+- `int Depth { get; }`: How deep the item is: 0 for the roots.
+
+**Methods**
+
+- `void ToggleExpanded()`: Expands the item, or collapses it.
+
+
 ## TreeViewDropPosition
 
 `enum TreeViewDropPosition : byte`
@@ -5569,6 +6362,11 @@ None that is public or protected.
 - `const float Indentation = 16f`: The indentation per level (`TreeViewItem::UpdateIndentation`).
 - `const float RowHeight = 32f`: A row's height: `TreeViewItemMinHeight` (28) and the backplate's 2 px margins.
 
+**Properties**
+
+- `ListPresenter ItemPresenter { get; set; }`: How the rows look: the design's (`Design.Lists`) unless set. Setting it builds the rows again.
+- `bool ShowsCheckBoxes { get; set; }`: Whether rows show a check box while a click adds or removes one item (`SelectionMode.Toggle`), as WinUI's tree does in its `Multiple` mode; they do by default.
+
 
 ## TreeViewNode<T, TKey>
 
@@ -5582,14 +6380,16 @@ None that is public or protected.
 
 **Fields**
 
-- `static readonly TimeSpan TypeAheadTimeout`: How long typed characters add up for type-ahead. Ours: WinUI's tree has no type-ahead and the WAI-ARIA tree pattern names no time; this is WinUI's combo box's 1 s (`ComboBox::HasSearchStringTimedOut`).
+- `static readonly TimeSpan TypeAheadTimeout`: How long typed characters add up for type-ahead (1 second).
 
 **Properties**
 
 - `(bool HasItem, TKey Key) CurrentItem { get; }`: The current item's key, if there is one; tracked.
 - `HierarchyListNode<T, TKey> Rows { get; }`: The list of visible rows inside the tree: its rows, scroll position and visible range.
 - `IReadOnlySet<TKey> SelectedKeys { get; }`: The selected items' keys; tracked.
+- `ItemNavigator<TKey> Navigator { get; }`: The selection and the current item, as a hierarchy list of the application's own rows has them.
 - `SelectionMode SelectionKind { get; set; }`: How many items can be selected.
+- `float ItemExtent { get; set; }`: The height of every row, `TreeViewNode.RowHeight` by default, or `Single.NaN` for rows as high as their content, and at least that.
 
 **Methods**
 
@@ -5609,6 +6409,7 @@ None that is public or protected.
 
 **Properties**
 
+- `IReadOnlyList<T> Items { get; }`: Every item the drag moves, in the tree's order: the selected ones when `TreeViewReorderEventArgs` is one of several, else `TreeViewReorderEventArgs` alone. Items under another of them, which move with it, are left out, as are those that cannot be dragged and those the destination is in.
 - `T Item { get; }`: The item being moved.
 - `T Target { get; }`: The item anchoring the drop location.
 - `T? SourceParent { get; }`: The current parent of `TreeViewReorderEventArgs`, or `default` when it is a root.
@@ -5616,6 +6417,7 @@ None that is public or protected.
 - `TreeViewDropPosition Position { get; }`: Where `TreeViewReorderEventArgs` is dropped relative to `TreeViewReorderEventArgs`.
 - `bool HasSourceParent { get; }`: Whether `TreeViewReorderEventArgs` currently has a parent item rather than being a root.
 - `bool HasTargetParent { get; }`: Whether the destination is inside a parent item rather than at the root level.
+- `int ItemsTargetIndex { get; }`: The zero-based insertion index among `TreeViewReorderEventArgs`'s children (or roots) after removing every one of `TreeViewReorderEventArgs` from where it is.
 - `int SourceIndex { get; }`: The zero-based index of `TreeViewReorderEventArgs` among its current parent's children (or roots).
 - `int TargetIndex { get; }`: The zero-based insertion index among `TreeViewReorderEventArgs`'s children (or roots) after removing `TreeViewReorderEventArgs` from its source position. When `TreeViewReorderEventArgs` is `TreeViewDropPosition.Into`, this is the number of currently expanded direct children of `TreeViewReorderEventArgs` (or `0` if collapsed or empty).
 
@@ -5636,6 +6438,32 @@ None that is public or protected.
 - `int VisibleCount { get; }`: The number of visible rows (the flattened tree).
 
 
+## TypeAhead
+
+`sealed class TypeAhead`
+
+Moving to an item by typing the start of its text: the characters typed so far and the search for the item they lead to. A control that shows items keeps one and passes it each character typed.
+
+**Constructors**
+
+- `TypeAhead()`
+
+**Fields**
+
+- `static readonly TimeSpan Timeout`: How long typed characters add up to one text: 1 second.
+
+**Properties**
+
+- `StringComparison Comparison { get; init; }`: How an item's text is compared with what was typed; without regard to case by character code by default.
+- `string Text { get; }`: What has been typed so far.
+
+**Methods**
+
+- `bool IsSearching(TimeSpan now)`: Whether a search goes on, so that a character now adds to it. A control for which `Space` does something else passes it here while this is `true`, for texts with spaces in them.
+- `int Find(int codePoint, TimeSpan now, int count, int current, Func<int, string?> textAt, Func<int, bool>? canChoose = null)`: Adds a typed character and finds the item it leads to.
+- `void Reset()`: Forgets what was typed: the next character starts a new search.
+
+
 ## UI
 
 `static class UI`
@@ -5654,7 +6482,13 @@ Factory functions for asynchronous work: `Await`.
 - `static AwaitNode<T> Await<T>(Resource<T> resource, Func<Node>? loading, Func<Exception, Node>? error, Func<T, Node> content)`: Shows an existing resource's state as structure: `loading` while it loads, `error` if it failed, `content` with its value.
 - `static AwaitNode<T> Await<TSource, T>(Func<TSource> source, Func<TSource, CancellationToken, Task<T>> load, Func<Node>? loading, Func<Exception, Node>? error, Func<T, Node> content)`: Shows the loading of data for a tracked source value as structure: `loading` while it runs, `error` if it failed, `content` with its result.
 - `static CanvasNode Canvas(Action<CanvasContext> paint)`: A node the application paints itself: the callback draws through a `Graphics.CanvasContext` in the node's content box and runs again when state it read changes, so a chart that reads its data from state follows it. Size it with `.Width`, `.Height` or `.Grow`; see `Fuju.CanvasNode` for when it paints.
+- `static CollapsibleNode Collapsible(Func<bool> isExpanded, Func<Node> content, MotionToken expandMotion = default, MotionToken collapseMotion = default)`: Content that slides out from behind what is above it when it expands and back when it collapses, moving what is below it along: the part an expander, a sidebar group or a form's advanced options shows and hides under a header of its own.
 - `static ColumnLayout Column(params scoped ReadOnlySpan<Node> children)`: A container that places its children from top to bottom.
+- `static ContentSlot Slot(Func<Node> content)`: Any content, for a control's label, header or icon: `Slot(() => Row(Icon(Glyphs.Search), Text("Find")))`.
+- `static ContentSlot Slot(Func<Node> content, Func<string> name)`: Any content with a name that follows a tracked function.
+- `static ContentSlot Slot(Func<Node> content, string name)`: Any content with a name, for content whose own text does not say what it is.
+- `static ContentSlot Slot(Func<string> text)`: A text that follows a tracked function, for a control's label or header: `Slot(() => Words.Title)`.
+- `static DropBetweenNode DropBetween(Node content, DataFormat format, Action<DropBetweenEventArgs> drop, Func<DropBetweenEventArgs, bool>? canDrop = null, DragEffects effects = DragEffects.Move)`: Lets what is dragged over a container be dropped between its children: a board's column of cards, a wall of photos, or a list that takes items from another one. A line marks the place, as in a list view that reorders, and what scrolls around it (or the list itself) does so while the drag is held near an end.
 - `static DynamicNode Dynamic(Func<Node?> content)`: A block of ordinary code (`if`/`else`, `switch`) that returns the subtree to show, run again whenever state it read changes. Each run destroys the previous subtree and creates the new one, even when the block takes the same branch, so focus, scroll position, input and animations inside it are lost; use it for coarse state such as the current page and `UI.Show` for fine-grained conditions. Returning the same instance as the previous run keeps it; see `Fuju.DynamicNode`.
 - `static ForNode<T, TKey> For<T, TKey>(Func<IEnumerable<T>> source, Func<T, TKey> key, Func<T, Node> template) where TKey : notnull`: One node per item of a tracked sequence, matched by key across changes.
 - `static GridLayout Grid(ReadOnlySpan<GridTrack> columns, ReadOnlySpan<GridTrack> rows, params scoped ReadOnlySpan<Node> children)`: A grid with declared columns and rows: `Grid(columns: [Auto, Star], rows: [Auto, Star], ...)`.
@@ -5666,32 +6500,46 @@ Factory functions for asynchronous work: `Await`.
 - `static HyperlinkSpan Hyperlink(string text, Action onClick)`: A hyperlink span: Fluent's hyperlink colours and states, a `Tab` stop, activated by a click, `Enter` or `Space`.
 - `static IconNode Icon(Func<VectorPath> path)`: A vector icon whose path follows a tracked function, such as a chevron that turns with an expander.
 - `static IconNode Icon(VectorPath path)`: A vector icon, 16 by 16 logical pixels unless sized otherwise, in the inherited foreground colour unless `.Color(...)` sets one: `Icon(Glyphs.Checkmark)`. See `Fuju.IconNode`.
+- `static IconSlot Slot(Func<VectorPath> path)`: A vector icon whose path follows a tracked function, for a control's icon.
 - `static ImageNode Image(Func<ImageSource?> source)`: An image whose source follows a tracked function; a new source cancels the running load.
 - `static ImageNode Image(ImageSource? source)`: An image: a raster file (`ImageSource.File`), bytes, a stream, an embedded resource or an address, or an SVG document (`Imaging.SvgSource`), loaded off the UI thread and drawn at the size it is shown.
 - `static ImageNode Image(string path)`: An image from a raster file: `Image(ImageSource.File(path))`.
 - `static InlineObjectSpan InlineObject(Node node, string alternativeText = "")`: A node placed in the middle of a text, as one character: an image in a sentence, a formula. See `Fuju.InlineObjectSpan`.
 - `static ListNode<T, TKey> List<T, TKey>(Func<IEnumerable<T>> source, Func<T, TKey> key, Func<T, Node> template, Orientation orientation = Orientation.Vertical) where TKey : notnull`: A scrolling list that creates nodes only for the items in or near its viewport, matched by key across changes. It takes the same parameters as `For`, which always creates every item. Items that scroll out of range are destroyed with their state, except the one that holds the keyboard focus.
 - `static ListViewNode<T, TKey> ListView<T, TKey>(Func<IEnumerable<T>> items, Func<T, TKey> key, Func<T, Node> content, Orientation orientation = Orientation.Vertical) where TKey : notnull`: A list view in Fluent's item look: WinUI's `ListView` built on the virtualized `Fuju.ListNode`, supporting single or extended multi-selection, keyboard navigation, type-ahead, and optional drag-and-drop reordering.
-- `static MenuBarItem MenuBarItem(string title, Func<bool>? isEnabled, params MenuEntry[] items)`: A top-level item of `UI.MenuBar` whose availability is tracked.
-- `static MenuBarItem MenuBarItem(string title, params MenuEntry[] items)`: A top-level item of `UI.MenuBar`.
+- `static MenuBarItem MenuBarItem(ContentSlot title, Func<MenuEntry[]> items, Func<bool>? isEnabled = null)`: A top-level item of `UI.MenuBar` whose menu's entries are made each time it opens: a Window menu that lists the open windows, a File menu with the recent files.
+- `static MenuBarItem MenuBarItem(ContentSlot title, Func<bool>? isEnabled, params MenuEntry[] items)`: A top-level item of `UI.MenuBar` whose availability is tracked.
+- `static MenuBarItem MenuBarItem(ContentSlot title, params MenuEntry[] items)`: A top-level item of `UI.MenuBar`.
+- `static MenuBarNode MenuBar(Func<IEnumerable<MenuBarItem>> items, Func<MenuBarItem, object>? key = null)`: A menu bar whose top-level items follow a tracked function, as WinUI's `MenuBar.Items` can change: a menu for the kind of document that is open. Otherwise as `UI.MenuBar`.
 - `static MenuBarNode MenuBar(params MenuBarItem[] items)`: A horizontal bar of top-level menu items: WinUI's `MenuBar`.
-- `static MenuFlyoutHeaderEntry MenuFlyoutHeader(string text)`: A header that names the entries after it, up to the next header or separator. It is not clickable, takes no focus and traversal skips it.
-- `static MenuFlyoutItemEntry MenuFlyoutItem(Func<string> text, Action onClick, VectorPath? icon = null, string? accelerator = null, Func<bool>? isEnabled = null)`: A menu item whose label follows the state it reads, including language changes while open.
-- `static MenuFlyoutItemEntry MenuFlyoutItem(string text, Action onClick, VectorPath? icon = null, string? accelerator = null, Func<bool>? isEnabled = null)`: A menu item that runs an action when it is clicked or invoked from the keyboard; the menu then closes.
+- `static MenuFlyoutHeaderEntry MenuFlyoutHeader(ContentSlot text)`: A header that names the entries after it, up to the next header or separator. It is not clickable, takes no focus and traversal skips it.
+- `static MenuFlyoutItemEntry MenuFlyoutItem(ContentSlot text, Action onClick, IconSlot? icon = null, string? accelerator = null, Func<bool>? isEnabled = null)`: A menu item that runs an action when it is clicked or invoked from the keyboard; the menu then closes.
+- `static MenuFlyoutItemEntry MenuFlyoutItem(Func<string> text, Action onClick, IconSlot? icon = null, string? accelerator = null, Func<bool>? isEnabled = null)`: A menu item whose label follows the state it reads, including language changes while open.
 - `static MenuFlyoutSeparatorEntry MenuFlyoutSeparator()`: A line between groups of menu entries.
-- `static MenuFlyoutSubItemEntry MenuFlyoutSubItem(string text, VectorPath? icon, Func<bool>? isEnabled, params MenuEntry[] items)`: An entry with an icon that opens a submenu, enabled while `isEnabled` says so.
-- `static MenuFlyoutSubItemEntry MenuFlyoutSubItem(string text, VectorPath? icon, params MenuEntry[] items)`: An entry with an icon that opens a submenu.
-- `static MenuFlyoutSubItemEntry MenuFlyoutSubItem(string text, params MenuEntry[] items)`: An entry that opens a submenu: under the pointer after a short rest, or with `Enter`, `Space` or the arrow pointing to the end.
+- `static MenuFlyoutSubItemEntry MenuFlyoutSubItem(ContentSlot text, Func<MenuEntry[]> items, IconSlot? icon = null, Func<bool>? isEnabled = null)`: An entry that opens a submenu whose entries are made each time it opens: recent files, the open windows, where to move something.
+- `static MenuFlyoutSubItemEntry MenuFlyoutSubItem(ContentSlot text, IconSlot? icon, Func<bool>? isEnabled, params MenuEntry[] items)`: An entry with an icon that opens a submenu, enabled while `isEnabled` says so.
+- `static MenuFlyoutSubItemEntry MenuFlyoutSubItem(ContentSlot text, IconSlot? icon, params MenuEntry[] items)`: An entry with an icon that opens a submenu.
+- `static MenuFlyoutSubItemEntry MenuFlyoutSubItem(ContentSlot text, params MenuEntry[] items)`: An entry that opens a submenu: under the pointer after a short rest, or with `Enter`, `Space` or the arrow pointing to the end.
+- `static Node Icon(IconSlot icon)`: The icon an application gave a control: a path as `UI.Icon` draws it, an image, or content centred in the icon's square. 16 by 16 logical pixels unless sized, in the inherited foreground colour; an image keeps its own.
+- `static Node MenuContent(MenuEntry[] items, Action close, Scope? scope = null, Func<int, bool>? leave = null, MenuPresenter? presenter = null)`: The entries of a menu as a node, for a popup that shows a menu beside something else: the commands below a flyout's row of buttons, the actions under a preview. It has what a menu has inside its surface: the items as the design draws them, the arrows, `Home`, `End` and type-ahead, submenus, and the menu's semantics.
+- `static Node TreeChevron(Func<bool> isExpanded, Func<bool>? canExpand = null, Action? toggle = null)`: The tree's expand chevron on its own, for rows of your own (`HierarchyList` with `.ItemNavigation(...)`): pointing to the end edge (left in a right-to-left layout) while `isExpanded` is false, and down while true.
+- `static OverflowRowNode<T> OverflowRow<T, TKey>(Func<IEnumerable<T>> items, Func<T, TKey> key, Func<T, Node> template, Func<OverflowRowNode<T>, Node> overflowButton, OverflowEdge edge = OverflowEdge.End, Node? leading = null, Func<T, int>? overflowOrder = null, Func<T, bool>? isSeparator = null) where TKey : notnull`: A row that shows as many items as fit and hides the rest behind a button, whose menu the caller fills from `OverflowRowNode`: a toolbar, a trail, a line of filters.
 - `static PopupNode ShowPopup(Func<bool> when, Func<Node> content, PopupOptions? options = null)`: Shows a popup while a condition holds: content of its own beside an anchor (the enclosing node, by default), on a surface that may extend past the window. It opens when the condition becomes true and is torn down, with its state, when it becomes false; see `Fuju.PopupNode` for focus, keyboard and dismissal.
-- `static RadioMenuFlyoutItemEntry RadioMenuFlyoutItem(string text, Func<bool> isSelected, Action select, VectorPath? icon = null, string? accelerator = null, Func<bool>? isEnabled = null)`: A menu item of a group of which one is selected, bound as `RadioButton` is.
+- `static RadioMenuFlyoutItemEntry RadioMenuFlyoutItem(ContentSlot text, Func<bool> isSelected, Action select, IconSlot? icon = null, string? accelerator = null, Func<bool>? isEnabled = null)`: A menu item of a group of which one is selected, bound as `RadioButton` is.
 - `static RelativePanelLayout RelativePanel(params scoped ReadOnlySpan<Node> children)`: A container that places and sizes its children relative to its own edges and to sibling nodes.
 - `static RowLayout Row(params scoped ReadOnlySpan<Node> children)`: A container that places its children from the start edge to the end edge: left to right, or right to left in mirrored layout.
+- `static RowLayout ValidationMessage(Func<Validation> validation)`: A validation message by itself, for a control other than a text box: the row a box shows below it with `.Validation(...)`, an icon of the state and the message. It takes no room for `Validation.None`.
 - `static ScrollViewNode ScrollView(Node content, ScrollAxes axes = ScrollAxes.Vertical)`: A scrolling container that shows its content through a clipped viewport. It scrolls where its own size is limited, so give it `.Grow()` in a column or a fixed size.
+- `static SelectionIndicatorNode SelectionIndicator(Node content, Func<Node?> item, Orientation orientation = Orientation.Vertical, SelectionIndicatorPresenter? presenter = null)`: As `UI.SelectionIndicator`, on the item `item` returns: for items that are not `.Selectable(...)`, or when the bar shows another node than the selected one (its closed parent, say).
+- `static SelectionIndicatorNode SelectionIndicator(Node content, Orientation orientation = Orientation.Vertical, SelectionIndicatorPresenter? presenter = null)`: Shows a bar on the selected item of `content` that slides to the next one selected: what marks the current page in a sidebar or the current tab in a strip. The items are those made `.Selectable(...)`, in any container: a `Column`, `For`, a `ScrollView`, a lazy `List`, or several of them.
 - `static ShowNode Show(Func<bool> when, Func<Node> then, Func<Node>? otherwise = null)`: Shows a subtree while a condition holds. It is created when the condition becomes true and destroyed, with its state, when it becomes false.
 - `static SpacerNode Spacer()`: An empty node that takes a row's or column's free space (a grow factor of one).
+- `static SplitGripNode SplitGrip(Func<float> size, Action<float> resize, Orientation orientation = Orientation.Horizontal, Func<float>? minimum = null, Func<float>? maximum = null, bool resizesEnd = false)`: The grip of a `UI.SplitPanel` on its own, for a layout of another shape: three panes, a panel at the edge of a grid. It changes one size, which the application keeps, as the pointer drags it or the keyboard moves it.
+- `static SplitPanelNode SplitPanel(Node start, Node end, Func<float> startMinimum, Func<float> endMinimum, Orientation orientation = Orientation.Horizontal, Func<float>? position = null, Action<float>? setPosition = null)`: A split panel whose least pane sizes follow the state they read, for a pane that shows pages of different widths; otherwise as `UI.SplitPanel`. When a minimum grows past the pane's size the pane grows with it, and takes its own size again when the minimum shrinks.
 - `static SplitPanelNode SplitPanel(Node start, Node end, Orientation orientation = Orientation.Horizontal, float startMinimum = 0f, float endMinimum = 0f, Func<float>? position = null, Action<float>? setPosition = null)`: Two panes side by side (or one above the other) with a divider between them that the pointer drags and the keyboard moves; the start pane keeps its own size and the end pane takes the rest.
 - `static StackLayout Stack(params scoped ReadOnlySpan<Node> children)`: A container that places its children on top of each other, later ones in front.
-- `static TableViewColumn<T> TableViewColumn<T>(string header, Func<T, Node> cell, GridTrack? width = null)`: A column of `UI.TableView`: its header, the node each row shows in it, and its width. Name the row's type in the cell's lambda, which is how the column learns it: `TableViewColumn("Name", (Order o) => Text(o.Name), Star)`.
+- `static TableViewColumn<T> TableViewColumn<T>(ContentSlot header, Func<T, Node> cell, GridTrack? width = null)`: A column of `UI.TableView`: its header, the node each row shows in it, and its width. Name the row's type in the cell's lambda, which is how the column learns it: `TableViewColumn("Name", (Order o) => Text(o.Name), Star)`.
+- `static TableViewNode<T, TKey> TableView<T, TKey>(Func<IEnumerable<T>> rows, Func<T, TKey> key, Func<IEnumerable<TableViewColumn<T>>> columns) where TKey : notnull`: A table whose columns come from a tracked function, so that they can be added, removed, shown, hidden and put in another order while the table is open; otherwise as `UI.TableView`.
 - `static TableViewNode<T, TKey> TableView<T, TKey>(Func<IEnumerable<T>> rows, Func<T, TKey> key, params TableViewColumn<T>[] columns) where TKey : notnull`: A table: rows from a keyed source under a header of columns, creating only the rows and cells in or near view, so that it stays fast over hundreds of thousands of rows and dozens of columns.
 - `static TextEditorNode PasswordBox(Func<string> password, Action<string> onChanged)`: A password box: the text is shown as bullets (U+25CF), cannot be copied or cut, is moved through as one word, and input methods are told it is a password.
 - `static TextEditorNode PasswordBox(string password = "")`: A password box holding its own text.
@@ -5708,7 +6556,7 @@ Factory functions for asynchronous work: `Await`.
 - `static TextNode Text(string content)`: Text that does not change: one or more paragraphs, laid out as `Fuju.TextNode` describes.
 - `static TextSpan Span(Func<string> text)`: A span whose text follows a tracked function; the node lays out again when it changes.
 - `static TextSpan Span(string text)`: A span of fixed text, for `UI.Text`.
-- `static ToggleMenuFlyoutItemEntry ToggleMenuFlyoutItem(string text, Func<bool> isChecked, Action<bool> setChecked, VectorPath? icon = null, string? accelerator = null, Func<bool>? isEnabled = null)`: A menu item with a check mark, bound as `CheckBox` is.
+- `static ToggleMenuFlyoutItemEntry ToggleMenuFlyoutItem(ContentSlot text, Func<bool> isChecked, Action<bool> setChecked, IconSlot? icon = null, string? accelerator = null, Func<bool>? isEnabled = null)`: A menu item with a check mark, bound as `CheckBox` is.
 - `static TreeViewNode<T, TKey> TreeView<T, TKey>(Func<IEnumerable<T>> roots, Func<T, TKey> key, Func<T, CancellationToken, Task<IEnumerable<T>>> loadChildren, Func<T, Node> content, Func<T, bool>? hasChildren = null) where TKey : notnull`: A tree whose children are loaded asynchronously, the first time an item is expanded, with a progress ring under it meanwhile; see `UI.TreeView`.
 - `static TreeViewNode<T, TKey> TreeView<T, TKey>(Func<IEnumerable<T>> roots, Func<T, TKey> key, Func<T, IEnumerable<T>?> children, Func<T, Node> content, Func<T, bool>? hasChildren = null) where TKey : notnull`: A tree: WinUI's `TreeView` over a keyed hierarchy, creating only the rows in or near view (a lazy list of the visible rows, `Fuju.HierarchyListNode`), so that it stays fast over millions of items.
 - `static ViewboxNode Viewbox(Node child)`: A container that scales its single child uniformly to fit the space it is given, keeping its aspect ratio.
@@ -5730,6 +6578,12 @@ None that is public or protected.
 
 - `DateTimeFormatInfo Format { get; }`: Read-only Gregorian format data for use with DateOnly and TimeOnly.
 - `string AbbreviatedDatePattern { get; }`: A short, written date with the year, abbreviated month and day.
+- `string DayName { get; }`: The word for a day.
+- `string DayPeriodName { get; }`: The words for the part of the day a 12-hour clock says, AM or PM.
+- `string HourName { get; }`: The word for an hour.
+- `string MinuteName { get; }`: The word for a minute.
+- `string MonthName { get; }`: The word for a month.
+- `string YearName { get; }`: The word for a year, as a field that has none yet is labelled.
 
 **Methods**
 
@@ -5752,6 +6606,7 @@ Language and formatting preferences for a window or a subtree. Provide a choice 
 
 **Properties**
 
+- `NumberFormatInfo Numbers { get; }`: The region's decimal and group separators, read only, for use with `Double.ToString` and `Double.TryParse`. These work in invariant-globalization builds too. Digits are written as ASCII; `UiDateFormats.LocalizeDigits` replaces them with the region's.
 - `UiDateFormats Dates { get; }`: The Gregorian date and time formats. These work in invariant-globalization builds too.
 - `bool IsRightToLeft { get; }`: Whether the language's script runs from right to left.
 - `bool Use24HourClock { get; }`: Whether to show a 24-hour clock.
@@ -5798,18 +6653,20 @@ A text box's validation: a state and the message shown below the box, as Fluent 
 
 **Properties**
 
+- `ContentSlot? MessageContent { get; }`: What is shown as the message: a text or other content; `null` for `Validation.None`.
+- `IconSlot? Icon { get; }`: The icon before the message, or `null` for the state's own.
 - `ValidationState State { get; }`: The state.
 - `static Validation None { get; }`: No validation message: the box looks as it does without one.
-- `string Message { get; }`: The message; empty for `Validation.None`.
+- `string Message { get; }`: The message; empty for `Validation.None` and for content without a name.
 
 **Methods**
 
 - `bool Equals(Validation other)`: (Inherited documentation.)
 - `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
-- `static Validation Error(string message)`: An error: the value is not acceptable, for the reason the message gives.
-- `static Validation Success(string message)`: A confirmation that the value is good.
-- `static Validation Warning(string message)`: A warning about an acceptable value.
+- `static Validation Error(ContentSlot message, IconSlot? icon = null)`: An error: the value is not acceptable, for the reason the message gives.
+- `static Validation Success(ContentSlot message, IconSlot? icon = null)`: A confirmation that the value is good.
+- `static Validation Warning(ContentSlot message, IconSlot? icon = null)`: A warning about an acceptable value.
 
 **Operators**
 
@@ -6092,7 +6949,7 @@ None that is public or protected.
 - `void OnTextReplace(int start, int length, ReadOnlySpan<char> text)`: (Inherited documentation.)
 - `void OnTextSelect(int anchor, int caret)`: (Inherited documentation.)
 - `void ReleaseSubtree(Node subtree, Node? parent)`: Tells the window that a mounted subtree is about to be removed, so that nothing keeps pointing into it: focus leaves it (for `parent`, or where it was before), and so do a press and the pointer. Removing a child does this itself; a control that takes nodes out in its own way calls it first.
-- `void RemoveOverlay(Node root)`: Removes an overlay: unmounts its tree; focus inside it goes back to where it was before.
+- `void RemoveOverlay(Node root)`: Removes an overlay: unmounts its tree; focus inside it goes back to where it was before. A root with an exit (`.Exit(...)`) stays painted, passive as `WindowHost.SetOverlayPassive` makes it, until the exit ends.
 - `void SetExtension<T>(WindowExtensionSlot<T> slot, T? value) where T : class`: Keeps `value` in `slot` for this window, or clears the slot for `null`.
 - `void SetOverlayPassive(Node root)`: Makes an overlay that is going away (playing its exit) passive: still painted, but no longer hit, modal or holding focus, which goes back to where it was before it was shown.
 - `void ShowOverlay(Node root, bool modal)`: Shows a tree over the window's content that inherits from the window; see `WindowHost.ShowOverlay`.
