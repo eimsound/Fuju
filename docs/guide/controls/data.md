@@ -427,6 +427,9 @@ of unobserved errors. Without `hasChildren`, every item shows a chevron until it
 way. It flattens the hierarchy to its visible rows (the roots and, under each expanded item, its children) and creates
 nodes only for the rows in view. The template receives a `HierarchyEntry` with the `Item` and its `Depth`. As with
 the tree, the list keeps the expansion itself unless `.Expanded(isExpanded, setExpanded)` binds it to your state.
+`TreeChevron(isExpanded, canExpand, toggle)` is the tree's chevron for such rows: it points to the end edge or down,
+mirrored in right-to-left layout, and keeps its place without a glyph where the item cannot expand. With `toggle`, a
+press on it expands or collapses without clicking the row; without, the press is the row's.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsData/Folders.cs#hierarchy-list -->
 ```csharp
@@ -437,7 +440,11 @@ public sealed class Outline(Folder[] roots) : Component
     protected override Node Build()
     {
         return HierarchyList(() => roots, f => f.Path, f => f.Children,
-                row => Text(row.Item.Name).Padding(start: 16 * row.Depth).Clickable(() => Toggle(row.Item.Path)))
+                row => Row(
+                        TreeChevron(() => OpenPaths.Contains(row.Item.Path), () => row.Item.Children.Length > 0).Width(20).Height(20),
+                        Text(row.Item.Name))
+                    .Padding(start: 16 * row.Depth)
+                    .Clickable(() => Toggle(row.Item.Path)))
             .Expanded(f => OpenPaths.Contains(f.Path), (f, _) => Toggle(f.Path))
             .Grow();
     }

@@ -40,7 +40,11 @@ public sealed class Outline(Folder[] roots) : Component
     protected override Node Build()
     {
         return HierarchyList(() => roots, f => f.Path, f => f.Children,
-                row => Text(row.Item.Name).Padding(start: 16 * row.Depth).Clickable(() => Toggle(row.Item.Path)))
+                row => Row(
+                        TreeChevron(() => OpenPaths.Contains(row.Item.Path), () => row.Item.Children.Length > 0).Width(20).Height(20),
+                        Text(row.Item.Name))
+                    .Padding(start: 16 * row.Depth)
+                    .Clickable(() => Toggle(row.Item.Path)))
             .Expanded(f => OpenPaths.Contains(f.Path), (f, _) => Toggle(f.Path))
             .Grow();
     }

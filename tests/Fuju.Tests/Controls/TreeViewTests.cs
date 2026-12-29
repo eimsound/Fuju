@@ -138,4 +138,30 @@ public sealed class TreeViewTests
         Assert.AreEqual("Server .Share Local", Rows(tree));
         Assert.IsNull(TryFind<ProgressRingNode>(tree));
     }
+
+    [TestMethod]
+    public void AChevronOfAnApplicationsOwnRowFollowsItsFunctionsAndTogglesWithoutClickingTheRow()
+    {
+        var open = new Signal<bool>(false);
+        var expandable = new Signal<bool>(true);
+        int clicks = 0;
+        Node chevron = null!;
+        using var ui = Harness.Open(() => Column(
+            Row(chevron = TreeChevron(() => open.Value, () => expandable.Value, () => open.Value = !open.Peek()), Text("Folder"))
+                .Clickable(() => clicks++)), 300, 100);
+        var part = (TreeChevron)chevron;
+
+        ui.Window.Click(chevron);
+        Step(ui, 1);
+        Assert.IsTrue(part.IsExpanded);
+        Assert.AreEqual(0, clicks);
+
+        expandable.Value = false;
+        Step(ui, 1);
+        Assert.IsFalse(part.ShowsGlyph);
+        ui.Window.Click(chevron);
+        Step(ui, 1);
+        Assert.IsTrue(part.IsExpanded, "A leaf takes no press of its own.");
+        Assert.AreEqual(1, clicks, "The press is the row's.");
+    }
 }

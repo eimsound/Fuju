@@ -16,7 +16,7 @@ public sealed partial class ListPage : Component
             Example<Messages>("list-changes", "Items added and removed while scrolled",
                 "Adding at the top keeps what you are reading in place."),
             Example<Outline>("list-hierarchy", "HierarchyList",
-                "A lazy list of a hierarchy's visible rows, with its own look: the template receives the item and its depth. ItemNavigation gives the rows of your own one Tab stop, a selection and a tree's keys."),
+                "A lazy list of a hierarchy's visible rows, with its own look: the template receives the item and its depth, and TreeChevron is the tree's chevron. ItemNavigation gives the rows of your own one Tab stop, a selection and a tree's keys."),
             Example<FixedRows>("list-fixed", "Rows of one height, scrolling across",
                 "ItemExtent makes every row 28 px, so positions are computed and a jump lands exactly; ScrollsAcross gives the rows 900 px to scroll sideways; Overscan and EstimatedItemSize tune what is created ahead."))
         .Gap(24)
@@ -126,8 +126,8 @@ public sealed partial class ListPage : Component
         {
             HierarchyListNode<Heading, string> outline = HierarchyList(() => Document, h => h.Title, h => h.Sections, entry =>
                     Row(
-                        Icon(() => entry.Item.Sections.Length == 0 ? FluentIcons.Circle12Filled : Open.Contains(entry.Item.Title) ? FluentIcons.ChevronDown12Regular : FluentIcons.ChevronRight12Regular)
-                            .Width(12).Height(12).Opacity(entry.Item.Sections.Length == 0 ? 0.4f : 1),
+                        TreeChevron(() => Open.Contains(entry.Item.Title), () => entry.Item.Sections.Length > 0)
+                            .Width(12).Height(20),
                         Text(entry.Item.Title).TextStyle(entry.Depth == 0 ? FluentTextStyles.BodyStrong : FluentTextStyles.Body))
                     .Gap(8)
                     .AlignItems(Align.Center)

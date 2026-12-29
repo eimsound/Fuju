@@ -142,7 +142,7 @@ public class ListPresenter
     public virtual Node ExpandButton(TreeItemContext item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        return new TreeChevron(item);
+        return new TreeChevron(() => item.IsExpanded, () => item.CanExpand, item.ToggleExpanded);
     }
 
     /// <summary>The check box of a row, where <see cref="ListItemContext.ShowsCheckBox"/>: a picture of the item's selected state, since the whole row is clicked.</summary>
@@ -544,21 +544,50 @@ internal sealed class TreeBackplate : RowBackplate
     }
 }
 
+public static partial class UI
+{
+    /// <summary>
+    /// The tree's expand chevron on its own, for rows of your own (<c>HierarchyList</c> with <c>.ItemNavigation(...)</c>):
+    /// pointing to the end edge (left in a right-to-left layout) while <paramref name="isExpanded"/> is false, and down
+    /// while true.
+    /// </summary>
+    /// <param name="isExpanded">Reads whether the item is expanded; tracked.</param>
+    /// <param name="canExpand">
+    /// Reads whether the item can be expanded; tracked. While false there is no glyph and no press, and the node keeps its
+    /// place, so that leaves line up with their siblings. <see langword="null"/> for an item that always can.
+    /// </param>
+    /// <param name="toggle">
+    /// Expands or collapses the item when the chevron is pressed, without the row being clicked or selected.
+    /// <see langword="null"/> leaves the press to the row.
+    /// </param>
+    /// <returns>
+    /// A node <see cref="TreeViewNode.ChevronWidth"/> wide and a tree row's backplate high, unless sized, with the glyph
+    /// centred, in the inherited foreground.
+    /// </returns>
+    /// <remarks>It is no element to assistive technologies, and no <c>Tab</c> stop: the row says whether it is expanded.</remarks>
+    public static Node TreeChevron(Func<bool> isExpanded, Func<bool>? canExpand = null, Action? toggle = null)
+    {
+        ArgumentNullException.ThrowIfNull(isExpanded);
+        return new TreeChevron(isExpanded, canExpand, toggle);
+    }
+}
+
 /// <summary>The chevron area: a press expands or collapses the item; the glyph points to the end edge or down.</summary>
 internal sealed class TreeChevron : Node, IPointerTracker
 {
-    private readonly TreeItemContext _item;
+    private readonly Action? _toggle;
     private readonly IconNode _glyph;
     private bool _expanded;
 
-    public TreeChevron(TreeItemContext item)
+    public TreeChevron(Func<bool> isExpanded, Func<bool>? canExpand, Action? toggle)
     {
-        _item = item;
+        _toggle = toggle;
         _glyph = UI.Icon(Glyphs.ChevronEnd);
         _glyph.Width(TreeViewNode.GlyphSize).Height(TreeViewNode.GlyphSize);
         AddChild(_glyph);
-        Binding<bool>.Start(this, () => item.IsExpanded, static (n, v) => ((TreeChevron)n).SetExpanded(v));
-        Binding<bool>.Start(this, () => item.CanExpand, static (n, v) => ((TreeChevron)n).SetCanExpand(v));
+        Binding<bool>.Start(this, isExpanded, static (n, v) => ((TreeChevron)n).SetExpanded(v));
+        if (canExpand is not null)
+            Binding<bool>.Start(this, canExpand, static (n, v) => ((TreeChevron)n).SetCanExpand(v));
     }
 
     internal bool IsExpanded => _expanded;
@@ -582,9 +611,10 @@ internal sealed class TreeChevron : Node, IPointerTracker
         return own;
     }
 
-    public bool TracksPointer => _glyph.IsVisible && IsEffectivelyEnabled; // A leaf, or a disabled tree, takes no press here.
+    // A leaf, a disabled tree, or a chevron that only shows the state takes no press here.
+    public bool TracksPointer => _toggle is not null && _glyph.IsVisible && IsEffectivelyEnabled;
 
-    public void PointerPressed(Point position) => _item.ToggleExpanded();
+    public void PointerPressed(Point position) => _toggle!();
 
     public void PointerMoved(Point position)
     {
