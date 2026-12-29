@@ -231,12 +231,16 @@ public sealed class ImageNodeTests
     public void ReplacingTheErrorContentOrThePlaceholderWhileItShowsShowsTheNewOne()
     {
         ImageNode node = null!;
-        using var ui = UITest.Mount(() => Column(node = Image(ImageSource.File("no-such-image.png"))
+        // The load is off the UI thread, and nothing waits for it: it fails only when the test says.
+        using var fail = new ManualResetEventSlim();
+        ImageSource source = ImageSource.FromStream(() => fail.Wait(TimeSpan.FromSeconds(30)) ? throw new IOException() : Stream.Null, "fails-when-told");
+        using var ui = UITest.Mount(() => Column(node = Image(source)
             .Placeholder(() => Text("loading")).ErrorContent(_ => Text("first"))));
         Assert.AreEqual(ImageLoadState.Loading, node.LoadState);
         node.Placeholder(() => Text("still loading"));
         CollectionAssert.AreEqual(new[] { "still loading" }, ui.FindAll<TextNode>().ConvertAll(t => t.Content));
 
+        fail.Set();
         ui.RunUntil(() => node.LoadState == ImageLoadState.Failed);
         Assert.IsNotNull(ui.FindByText("first"));
         node.ErrorContent(_ => Text("second"));
