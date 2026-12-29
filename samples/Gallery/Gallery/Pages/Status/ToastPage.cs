@@ -12,6 +12,8 @@ public sealed partial class ToastPage : Component
             Example<Severities>("toast-severities", "Each severity",
                 "Information is announced politely to a screen reader; the others interrupt."),
             Example<Durations>("toast-durations", "Durations and a close button"),
+            Example<BodyAndFooter>("toast-footer", "A body and actions",
+                "More text under the message and buttons under that; a button takes the toast away through the handle Show returns."),
             Example<AfterWork>("toast-async", "From an asynchronous handler",
                 "The toast appears when the work ends, in the window whose code is running."))
         .Gap(24)
@@ -41,6 +43,27 @@ public sealed partial class ToastPage : Component
                     Toast.Show("Toast number " + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + "; four are shown, the rest wait.", durationMilliseconds: 3000);
             }))
             .Gap(8, 8);
+    }
+
+    [Example]
+    public sealed partial class BodyAndFooter : Component
+    {
+        [State] public partial string Answer { get; set; } = "Nothing undone";
+
+        protected override Node Build() => Row(
+                Button("Delete file", () =>
+                {
+                    ToastHandle? shown = null;
+                    shown = Toast.Show("File deleted", body: "report.pdf was moved to the bin.", closable: true,
+                        footer: Slot(() => Button("Undo", () =>
+                        {
+                            Answer = "Restored";
+                            shown!.Dismiss();
+                        }).TestId("toast-footer-undo")));
+                }).TestId("toast-footer-show"),
+                Text(() => Answer).TestId("toast-footer-answer"))
+            .Gap(12)
+            .AlignItems(Align.Center);
     }
 
     [Example]

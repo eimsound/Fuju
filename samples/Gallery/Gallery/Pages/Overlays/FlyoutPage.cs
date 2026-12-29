@@ -12,7 +12,9 @@ public sealed partial class FlyoutPage : Component
     protected override Node Build() => Column(
             Example<Basic>("flyout-basic", "A flyout on a button", "Click the button; click outside or press Escape to close it."),
             Example<Placements>("flyout-placements", "Placements", "Above (WinUI's default), below, on the start and end sides, and below aligned with the start edge. A flyout flips to the other side when there is no room; in right to left, start and end swap."),
-            Example<Form>("flyout-form", "A form, closed from inside", "Focus moves to the first field when the flyout opens; Tab cycles inside it. The button inside closes it."))
+            Example<Form>("flyout-form", "A form, closed from inside", "Focus moves to the first field when the flyout opens; Tab cycles inside it. The button inside closes it."),
+            Example<Tip>("flyout-teaching-tip", "A teaching tip with any content",
+                "WinUI's TeachingTip points at its target. Its title, text, content and buttons take any content, not only text."))
         .Gap(24)
         .AlignItems(Align.Stretch);
 
@@ -61,6 +63,31 @@ public sealed partial class FlyoutPage : Component
                 .Gap(12),
                 FlyoutPlacement.BottomStart);
             return Column(share, Text(() => Sent).Color(FluentColors.TextFillColorSecondary)).Gap(12);
+        }
+    }
+
+    [Example]
+    public sealed partial class Tip : Component
+    {
+        [State] public partial bool Open { get; set; }
+
+        protected override Node Build()
+        {
+            StackLayout button = Button("Show the tip", () => Open = true).TestId("flyout-teaching-tip-open");
+            TeachingTipNode tip = TeachingTip(
+                title: "Keyboard shortcuts",
+                target: button,
+                actionButtonContent: Slot(() => Row(Icon(Glyphs.Add), Text("Add one")).Gap(8).AlignItems(Align.Center), "Add one"),
+                onActionClick: () => Open = false,
+                closeButtonContent: "Got it",
+                isOpen: () => Open,
+                onClosed: () => Open = false);
+            tip.Content = Slot(() => Column(
+                    Row(Text("Save"), Spacer().Grow(), Text("Ctrl+S").Color(FluentColors.TextFillColorSecondary)),
+                    Row(Text("Find"), Spacer().Grow(), Text("Ctrl+F").Color(FluentColors.TextFillColorSecondary)))
+                .Gap(4)
+                .AlignItems(Align.Stretch));
+            return Row(button, tip);
         }
     }
 }

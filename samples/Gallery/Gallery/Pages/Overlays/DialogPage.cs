@@ -11,7 +11,8 @@ public sealed partial class DialogPage : Component
 {
     protected override Node Build() => Column(
             Example<Shorthand>("dialog-shorthand", "A title, a text and buttons", "Dialog.Show with strings: the shortest form."),
-            Example<Full>("dialog-full", "Your own content, a default button and a condition", "The primary button is enabled only once the box is ticked; Enter presses the default button."))
+            Example<Full>("dialog-full", "Your own content, a default button and a condition", "The primary button is enabled only once the box is ticked; Enter presses the default button."),
+            Example<KeepOpen>("dialog-keep-open", "Keeping it open", "A button's handler can stop the dialog from closing: here until a name is typed."))
         .Gap(24)
         .AlignItems(Align.Stretch);
 
@@ -60,6 +61,42 @@ public sealed partial class DialogPage : Component
                         : "Cancelled";
                 }).TestId("dialog-full-open"),
                 Text(() => Answer).Color(FluentColors.TextFillColorSecondary).TestId("dialog-full-answer"))
+            .Gap(12)
+            .AlignItems(Align.Center);
+    }
+
+    [Example]
+    public sealed partial class KeepOpen : Component
+    {
+        [State] public partial string Name { get; set; } = "";
+        [State] public partial bool Missing { get; set; }
+        [State] public partial string Answer { get; set; } = "No answer yet";
+
+        protected override Node Build() => Row(
+                Button("New folder…", async () =>
+                {
+                    Name = "";
+                    Missing = false;
+                    ContentDialogResult result = await Dialog.Show(new ContentDialog
+                    {
+                        Title = "New folder",
+                        Content = () => Column(
+                                TextField(() => Name, v => Name = v).Placeholder("Folder name").AccessibleName("Folder name").TestId("dialog-keep-open-name"),
+                                Text(() => Missing ? "Type a name first." : "").Wrap())
+                            .Gap(8)
+                            .AlignItems(Align.Stretch),
+                        PrimaryButtonText = "Create",
+                        CloseButtonText = "Cancel",
+                        DefaultButton = ContentDialogButton.Primary,
+                        PrimaryButtonClick = e =>
+                        {
+                            Missing = string.IsNullOrWhiteSpace(Name);
+                            e.Cancel = Missing;
+                        },
+                    });
+                    Answer = result == ContentDialogResult.Primary ? "Created " + Name : "Cancelled";
+                }).TestId("dialog-keep-open-open"),
+                Text(() => Answer).TestId("dialog-keep-open-answer"))
             .Gap(12)
             .AlignItems(Align.Center);
     }

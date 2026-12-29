@@ -12,7 +12,8 @@ public sealed partial class ProgressPage : Component
     protected override Node Build() => Column(
             Example<Determinate>("progress-determinate", "A value", "Changes slide the bar's end and turn the ring."),
             Example<Indeterminate>("progress-indeterminate", "No value: work of unknown length"),
-            Example<States>("progress-states", "Paused and error", "The bar recolours; error wins over paused."))
+            Example<States>("progress-states", "Paused and error", "The bar recolours; error wins over paused."),
+            Example<Coloured>("progress-colours", "Colours", "Colors replaces the indicator's and the track's colour with theme tokens."))
         .Gap(24)
         .AlignItems(Align.Stretch);
 
@@ -58,5 +59,16 @@ public sealed partial class ProgressPage : Component
                 ToggleSwitch("Error", () => Failed, v => Failed = v))
                 .Gap(24))
             .Gap(12);
+    }
+
+    [Example]
+    public sealed partial class Coloured : Component
+    {
+        protected override Node Build() => Row(
+            ProgressBar(() => 70).Colors(FluentColors.SystemFillColorSuccess, FluentColors.SystemFillColorSuccessBackground).Width(240),
+            ProgressRing(() => 70).Colors(FluentColors.SystemFillColorCaution, FluentColors.SystemFillColorCautionBackground),
+            ProgressRing().Colors(FluentColors.SystemFillColorCritical))
+            .Gap(16)
+            .AlignItems(Align.Center);
     }
 }
