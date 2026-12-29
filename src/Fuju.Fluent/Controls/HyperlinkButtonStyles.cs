@@ -5,7 +5,7 @@ using Fuju.Theming;
 
 namespace Fuju.Fluent;
 
-/// <summary>The look of <see cref="FluentUI.HyperlinkButton(string, Action)"/>, from <c>HyperlinkButton_themeresources.xaml</c>.</summary>
+/// <summary>The look of <see cref="FluentUI.HyperlinkButton(ContentSlot, Action)"/>, from <c>HyperlinkButton_themeresources.xaml</c>.</summary>
 public static class HyperlinkButtonStyles
 {
     private static Style? s_standard;

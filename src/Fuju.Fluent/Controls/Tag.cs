@@ -6,7 +6,7 @@ using Fuju.Theming;
 
 namespace Fuju.Fluent;
 
-/// <summary>The visual appearance of a <see cref="FluentUI.Tag(string, VectorPath, Action, TagAppearance)"/> or <see cref="FluentUI.ToggleTag(string, Func{bool}, Action{bool}, VectorPath, TagAppearance)"/>.</summary>
+/// <summary>The visual appearance of a <see cref="FluentUI.Tag(ContentSlot, IconSlot, Action, TagAppearance)"/> or <see cref="FluentUI.ToggleTag(ContentSlot, Func{bool}, Action{bool}, IconSlot, TagAppearance)"/>.</summary>
 public enum TagAppearance : byte
 {
     /// <summary>A softly filled neutral tag with a subtle border.</summary>
@@ -19,7 +19,7 @@ public enum TagAppearance : byte
     Brand,
 }
 
-/// <summary>The Fluent 2 looks of <see cref="FluentUI.Tag(string, VectorPath, Action, TagAppearance)"/>, <see cref="FluentUI.ToggleTag(string, Func{bool}, Action{bool}, VectorPath, TagAppearance)"/> and a tag's dismiss button.</summary>
+/// <summary>The Fluent 2 looks of <see cref="FluentUI.Tag(ContentSlot, IconSlot, Action, TagAppearance)"/>, <see cref="FluentUI.ToggleTag(ContentSlot, Func{bool}, Action{bool}, IconSlot, TagAppearance)"/> and a tag's dismiss button.</summary>
 public static class TagStyles
 {
     private static Style? s_filled, s_outline, s_brand, s_checked, s_dismiss, s_brandDismiss;
@@ -111,7 +111,7 @@ public static class TagStyles
     /// <summary>The brand tag style.</summary>
     public static Style Brand => s_brand ??= BuildTag(BrandBackground, BrandForeground, BrandBorder, insideBorder: false);
 
-    /// <summary>The checked <see cref="FluentUI.ToggleTag(string, Func{bool}, Action{bool}, VectorPath, TagAppearance)"/> style, matching <see cref="ButtonStyles.Accent"/>.</summary>
+    /// <summary>The checked <see cref="FluentUI.ToggleTag(ContentSlot, Func{bool}, Action{bool}, IconSlot, TagAppearance)"/> style, matching <see cref="ButtonStyles.Accent"/>.</summary>
     public static Style Checked => s_checked ??= Freeze(new Style()
         .Background(FluentColors.AccentButtonBackground)
         .Foreground(FluentColors.AccentButtonForeground)
@@ -185,52 +185,33 @@ public static partial class FluentUI
     /// <summary>
     /// A compact Fluent 2 tag chip with a 12 px label, an optional 12 px leading icon, and an optional dismiss button.
     /// </summary>
-    /// <param name="label">The tag's text label.</param>
-    /// <param name="icon">An optional leading icon drawn at 12 x 12 logical pixels.</param>
+    /// <param name="label">What the tag shows: text, or any content with <c>Slot</c>, whose text is 12 px too.</param>
+    /// <param name="icon">An optional leading icon, 12 x 12 logical pixels: a path, an image, or any content with <c>Slot</c>.</param>
     /// <param name="onDismiss">Called when the dismiss button is clicked; when <see langword="null"/>, no dismiss button is shown.</param>
     /// <param name="appearance">The visual appearance of the tag.</param>
     /// <remarks>
     /// Accessibility: the label text is exposed as a label; when <paramref name="onDismiss"/> is given, the dismiss
     /// button is focusable and exposed as a button named <see cref="ControlStrings.Close"/>.
     /// </remarks>
-    public static RowLayout Tag(string label, VectorPath? icon = null, Action? onDismiss = null, TagAppearance appearance = TagAppearance.Filled)
+    public static RowLayout Tag(ContentSlot label, IconSlot? icon = null, Action? onDismiss = null, TagAppearance appearance = TagAppearance.Filled)
     {
         ArgumentNullException.ThrowIfNull(label);
-        return DismissibleTag(TagRow(icon, TagLabel(Text(label))), onDismiss, appearance);
+        return DismissibleTag(TagRow(icon, label), onDismiss, appearance);
     }
 
-    /// <summary>A tag whose label follows the state it reads, such as the application's language.</summary>
-    /// <param name="label">Reads the tag's text label; tracked.</param>
-    /// <param name="icon">An optional leading icon drawn at 12 x 12 logical pixels.</param>
-    /// <param name="onDismiss">Called when the dismiss button is clicked; when <see langword="null"/>, no dismiss button is shown.</param>
-    /// <param name="appearance">The visual appearance of the tag.</param>
-    /// <remarks><inheritdoc cref="Tag(string, VectorPath, Action, TagAppearance)" path="/remarks"/></remarks>
-    public static RowLayout Tag(Func<string> label, VectorPath? icon = null, Action? onDismiss = null, TagAppearance appearance = TagAppearance.Filled)
-    {
-        ArgumentNullException.ThrowIfNull(label);
-        return DismissibleTag(TagRow(icon, TagLabel(Text(label))), onDismiss, appearance);
-    }
-
-    /// <summary>A tag showing any content, such as a picture before its text.</summary>
-    /// <param name="content">What the tag shows. Its text is 12 px, as a tag's label.</param>
-    /// <param name="onDismiss">Called when the dismiss button is clicked; when <see langword="null"/>, no dismiss button is shown.</param>
-    /// <param name="appearance">The visual appearance of the tag.</param>
-    /// <remarks>Accessibility: the content is exposed as it is; the dismiss button as for <see cref="Tag(string, VectorPath, Action, TagAppearance)"/>.</remarks>
-    public static RowLayout Tag(Node content, Action? onDismiss = null, TagAppearance appearance = TagAppearance.Filled)
-    {
-        ArgumentNullException.ThrowIfNull(content);
-        return DismissibleTag(TagRow(null, content).FontSize(12), onDismiss, appearance);
-    }
-
-    private static TextNode TagLabel(TextNode label) => label.FontSize(12).MaxLines(1);
-
-    private static RowLayout TagRow(VectorPath? icon, Node content)
+    private static RowLayout TagRow(IconSlot? icon, ContentSlot label)
     {
         var row = new RowLayout();
         row.AlignItems(Align.Baseline).Gap(4).MinHeight(TagStyles.MinHeight); // The icon centred on the label's letters.
         if (icon is not null)
             row.Add(Icon(icon).Width(TagStyles.IconSize).Height(TagStyles.IconSize));
-        row.Add(content);
+        row.Add(label.ToNode(static t => t.FontSize(12).MaxLines(1)));
+        if (!label.IsText)
+        {
+            row.FontSize(12);
+            row.AccessibleName(label);
+        }
+
         return row;
     }
 
@@ -256,44 +237,19 @@ public static partial class FluentUI
     /// <summary>
     /// A toggleable Fluent 2 tag chip bound to a boolean value, transitioning smoothly to the accent look when checked.
     /// </summary>
-    /// <param name="label">The tag's text label.</param>
+    /// <param name="label">What the tag shows: text, or any content with <c>Slot</c>, whose text is 12 px too.</param>
     /// <param name="isChecked">Reads the checked state; tracked.</param>
     /// <param name="setChecked">Writes the new checked state when the user toggles the tag.</param>
-    /// <param name="icon">An optional leading icon drawn at 12 x 12 logical pixels.</param>
+    /// <param name="icon">An optional leading icon, 12 x 12 logical pixels: a path, an image, or any content with <c>Slot</c>.</param>
     /// <param name="appearance">The unchecked visual appearance of the tag.</param>
     /// <remarks>
     /// A click, <c>Space</c> released or <c>Enter</c> toggles it. Accessibility: role button with the Toggle pattern;
     /// name from the label.
     /// </remarks>
-    public static RowLayout ToggleTag(string label, Func<bool> isChecked, Action<bool> setChecked, VectorPath? icon = null, TagAppearance appearance = TagAppearance.Filled)
+    public static RowLayout ToggleTag(ContentSlot label, Func<bool> isChecked, Action<bool> setChecked, IconSlot? icon = null, TagAppearance appearance = TagAppearance.Filled)
     {
         ArgumentNullException.ThrowIfNull(label);
-        return Toggleable(TagRow(icon, TagLabel(Text(label))), isChecked, setChecked, appearance);
-    }
-
-    /// <summary>A toggleable tag whose label follows the state it reads.</summary>
-    /// <param name="label">Reads the tag's text label; tracked.</param>
-    /// <param name="isChecked">Reads the checked state; tracked.</param>
-    /// <param name="setChecked">Writes the new checked state when the user toggles the tag.</param>
-    /// <param name="icon">An optional leading icon drawn at 12 x 12 logical pixels.</param>
-    /// <param name="appearance">The unchecked visual appearance of the tag.</param>
-    /// <remarks><inheritdoc cref="ToggleTag(string, Func{bool}, Action{bool}, VectorPath, TagAppearance)" path="/remarks"/></remarks>
-    public static RowLayout ToggleTag(Func<string> label, Func<bool> isChecked, Action<bool> setChecked, VectorPath? icon = null, TagAppearance appearance = TagAppearance.Filled)
-    {
-        ArgumentNullException.ThrowIfNull(label);
-        return Toggleable(TagRow(icon, TagLabel(Text(label))), isChecked, setChecked, appearance);
-    }
-
-    /// <summary>A toggleable tag showing any content.</summary>
-    /// <param name="content">What the tag shows. Its text is 12 px, and names the tag.</param>
-    /// <param name="isChecked">Reads the checked state; tracked.</param>
-    /// <param name="setChecked">Writes the new checked state when the user toggles the tag.</param>
-    /// <param name="appearance">The unchecked visual appearance of the tag.</param>
-    /// <remarks><inheritdoc cref="ToggleTag(string, Func{bool}, Action{bool}, VectorPath, TagAppearance)" path="/remarks"/></remarks>
-    public static RowLayout ToggleTag(Node content, Func<bool> isChecked, Action<bool> setChecked, TagAppearance appearance = TagAppearance.Filled)
-    {
-        ArgumentNullException.ThrowIfNull(content);
-        return Toggleable(TagRow(null, content).FontSize(12), isChecked, setChecked, appearance);
+        return Toggleable(TagRow(icon, label), isChecked, setChecked, appearance);
     }
 
     private static RowLayout Toggleable(RowLayout row, Func<bool> isChecked, Action<bool> setChecked, TagAppearance appearance)

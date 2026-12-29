@@ -61,8 +61,8 @@ public sealed class ToggleSwitchTests
         var german = new Signal<bool>(false);
         var on = new Signal<bool>(true);
         using var ui = Fuju.Testing.UITest.Mount(() => Column(ToggleSwitch(
-            () => german.Value ? "WLAN" : "Wi-Fi", () => on.Value, v => on.Value = v,
-            onContent: () => german.Value ? "Ein" : "Connected")), new Size(400, 300));
+            Slot(() => german.Value ? "WLAN" : "Wi-Fi"), () => on.Value, v => on.Value = v,
+            onContent: Slot(() => german.Value ? "Ein" : "Connected"))), new Size(400, 300));
         Assert.AreEqual("Connected", ui.FindAccessible(SemanticRole.Switch, "Wi-Fi").StateDescription);
         german.Value = true;
         ui.RunUntilIdle();
@@ -75,8 +75,8 @@ public sealed class ToggleSwitchTests
         var on = new Signal<bool>(false);
         TextNode shown = null!, hidden = null!;
         using var ui = Fuju.Testing.UITest.Mount(() => Column(ToggleSwitch(
-            Row(Icon(Glyphs.Search), Text("Indexing")), () => on.Value, v => on.Value = v,
-            onContent: shown = Text("Running"), offContent: hidden = Text("Paused"))), new Size(400, 300));
+            Slot(() => Row(Icon(Glyphs.Search), Text("Indexing"))), () => on.Value, v => on.Value = v,
+            onContent: Slot(() => shown = Text("Running")), offContent: Slot(() => hidden = Text("Paused")))), new Size(400, 300));
         AccessibleElement element = ui.FindAccessible(SemanticRole.Switch, "Indexing");
         Assert.AreEqual("Off", element.StateDescription);
         Assert.IsGreaterThan(0, hidden.Bounds.Size.Width);
@@ -87,5 +87,15 @@ public sealed class ToggleSwitchTests
         Assert.IsTrue(on.Value, "a click on the content toggles");
         Assert.AreEqual("On", ui.FindAccessible(SemanticRole.Switch, "Indexing").StateDescription);
         Assert.IsGreaterThan(0, shown.Bounds.Size.Width);
+    }
+
+    [TestMethod]
+    public void ContentGivenWithNamesIsWhatTheSwitchAndItsStateAreCalled()
+    {
+        var on = new Signal<bool>(true);
+        using var ui = Fuju.Testing.UITest.Mount(() => Column(ToggleSwitch(
+            Slot(() => Icon(Glyphs.Search), "Indexing"), () => on.Value, v => on.Value = v,
+            onContent: Slot(() => Icon(Glyphs.Checkmark), "Running"))), new Size(400, 300));
+        Assert.AreEqual("Running", ui.FindAccessible(SemanticRole.Switch, "Indexing").StateDescription);
     }
 }

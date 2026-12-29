@@ -5,7 +5,7 @@ using Fuju.Theming;
 namespace Fuju.Fluent;
 
 /// <summary>
-/// The looks of <see cref="FluentUI.CheckBox(string, Func{bool}, Action{bool})"/>, from WinUI's
+/// The looks of <see cref="FluentUI.CheckBox(ContentSlot, Func{bool}, Action{bool})"/>, from WinUI's
 /// <c>CheckBox_themeresources.xaml</c>: the row's style and one style of the box per value, each with its
 /// pointer-over, pressed and disabled layers. The colours are tokens that alias Fluent's global tokens in light and
 /// dark and the user's system colours in high contrast; set them in a theme to restyle every checkbox.

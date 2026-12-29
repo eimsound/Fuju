@@ -22,6 +22,10 @@ public sealed partial class Buttons : Component
             ToggleIconButton(Glyphs.Checkmark, "Match case", () => MatchCase, v => MatchCase = v),
             SubtleIconButton(Glyphs.More, "More options").MenuFlyout(MenuFlyoutItem("Settings", () => Clicks++)),
             // endsnippet: icon-buttons
+            // snippet: button-content
+            Button(Slot(() => Row(Icon(Glyphs.Search), Text("Find")).Gap(8)), () => Clicks++),
+            CheckBox(Slot(() => $"Selected {Clicks}"), () => MatchCase, v => MatchCase = v), // a text that follows state
+            // endsnippet: button-content
             // snippet: repeat
             RepeatButton("+", () => Volume++),
             // endsnippet: repeat

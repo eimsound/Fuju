@@ -5,7 +5,7 @@ using Fuju.Theming;
 namespace Fuju.Fluent;
 
 /// <summary>
-/// The looks of <see cref="FluentUI.ToggleButton(string, Func{bool}, Action{bool})"/>, after WinUI's
+/// The looks of <see cref="FluentUI.ToggleButton(ContentSlot, Func{bool}, Action{bool})"/>, after WinUI's
 /// <c>ToggleButton_themeresources.xaml</c>: unchecked (and indeterminate) as the standard button, checked as the accent
 /// button with its fill under the border (<c>OuterBorderEdge</c>). Only the background fades, over 83 ms. Paint
 /// properties only: the padding, radius and border width are set on the node.

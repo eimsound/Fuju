@@ -35,6 +35,20 @@ HyperlinkButton("Privacy statement", () => Clicks++),
   or a `Command` (see [Asynchronous work](../async.md)), or no action at all for a button that only opens a flyout or a
   menu attached to it: `Button("View").Flyout(...)`.
 
+What a button, check box or switch shows is its [label, content or icon](README.md#labels-content-and-icons): a
+string, or through `Slot` a text that follows state or any content. This goes for every button on this page,
+`ToggleButton`, `CheckBox`, and a `ToggleSwitch`'s header and state labels.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsBasic/Controls.cs#button-content -->
+```csharp
+Button(Slot(() => Row(Icon(Glyphs.Search), Text("Find")).Gap(8)), () => Clicks++),
+CheckBox(Slot(() => $"Selected {Clicks}"), () => MatchCase, v => MatchCase = v), // a text that follows state
+```
+<!-- endsnippet -->
+
+A control shown with content other than text is named by the name given with it (`Slot(content, "Find")`), else by
+the text inside it.
+
 ### Buttons with an icon
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsBasic/Controls.cs#icon-buttons -->
@@ -45,7 +59,7 @@ SubtleIconButton(Glyphs.More, "More options").MenuFlyout(MenuFlyoutItem("Setting
 ```
 <!-- endsnippet -->
 
-- `IconButton(icon, name, onClick)` and `SubtleIconButton` show a 16 px icon and no label, in a 32 px square. The name
+- `IconButton(icon, name, onClick)` and `SubtleIconButton` show a 16 px [icon](README.md#labels-content-and-icons) and no label, in a 32 px square. The name
   says what the button does: assistive technologies read it and the tooltip shows it, so it cannot be left out.
 - `ToggleIconButton(icon, name, isChecked, setChecked)` is a `ToggleButton` with an icon: a find bar's "Match case".
 - Without an action, an icon button opens what is attached to it: `SubtleIconButton(Glyphs.More, "More options").MenuFlyout(...)`.
@@ -169,7 +183,8 @@ public sealed record Printer(string Id, string Name, bool Online);
 ## ToggleSwitch
 
 An on and off switch, for a setting that takes effect at once. It shows a header above and "On" or "Off" after
-the track (pass other labels as the last two arguments).
+the track (pass other labels as the last two arguments). Content given without a name is seen, while assistive
+technologies still read the state as "On" or "Off".
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsBasic/Controls.cs#switch -->
 ```csharp

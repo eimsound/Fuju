@@ -96,7 +96,7 @@ public sealed class CheckBoxTests
         RowLayout text = null!, content = null!;
         using var ui = Harness.Open(() => Column(
             text = CheckBox("Done", () => done.Value, v => done.Value = v),
-            content = CheckBox(Row(Text("Done")), () => done.Value, v => done.Value = v)).Padding(10));
+            content = CheckBox(Slot(() => Row(Text("Done"))), () => done.Value, v => done.Value = v)).Padding(10));
         Finish(ui);
         Node plain = Find<TextNode>(text), custom = Find<TextNode>(content);
         Assert.AreEqual(plain.BoundsInWindow.X + 8, custom.BoundsInWindow.X, 0.01f, "8 px after the box, which the label's node includes");
@@ -112,8 +112,8 @@ public sealed class CheckBoxTests
     {
         var label = new Signal<string>("Done");
         using var ui = Fuju.Testing.UITest.Mount(() => Column(
-            CheckBox(() => label.Value, () => false, _ => { }),
-            CheckBox(Row(Icon(Glyphs.Search), Text("Indexed")), () => (bool?)null, _ => { })), new Size(300, 200));
+            CheckBox(Slot(() => label.Value), () => false, _ => { }),
+            CheckBox(Slot(() => Row(Icon(Glyphs.Search), Text("Indexed"))), () => (bool?)null, _ => { })), new Size(300, 200));
         label.Value = "Fertig";
         ui.RunUntilIdle();
         ui.FindAccessible(Fuju.Accessibility.SemanticRole.CheckBox, "Fertig");

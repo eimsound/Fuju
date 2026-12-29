@@ -6,7 +6,7 @@ using Fuju.Theming;
 namespace Fuju.Fluent;
 
 /// <summary>
-/// The looks of <see cref="FluentUI.ToggleSwitch(string, Func{bool}, Action{bool}, string, string)"/>, from WinUI's
+/// The looks of <see cref="FluentUI.ToggleSwitch(ContentSlot, Func{bool}, Action{bool}, ContentSlot, ContentSlot)"/>, from WinUI's
 /// <c>ToggleSwitch_themeresources.xaml</c>: the track off and on and the knob off and on, each with its pointer-over,
 /// pressed and disabled layers. The off track's colours fade over 83 ms, as WinUI's colour animations do; the on
 /// track and the knobs switch at once.

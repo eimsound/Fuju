@@ -2,7 +2,6 @@ using Fuju.Theming;
 using Fuju.Controls;
 using Fuju.Accessibility;
 using System.Numerics;
-using System.Runtime.CompilerServices;
 using Fuju.Animation;
 using Fuju.Graphics;
 using Fuju.Styling;
@@ -14,7 +13,7 @@ public static partial class FluentUI
     /// <summary>A toggle switch bound to a value, with WinUI's default "On" and "Off" labels: <c>ToggleSwitch(() =&gt; Wifi, v =&gt; Wifi = v)</c>.</summary>
     /// <param name="isOn">Reads the value; tracked.</param>
     /// <param name="setOn">Writes the new value.</param>
-    /// <remarks><inheritdoc cref="ToggleSwitch(string, Func{bool}, Action{bool}, string, string)" path="/remarks"/></remarks>
+    /// <remarks><inheritdoc cref="ToggleSwitch(ContentSlot, Func{bool}, Action{bool}, ContentSlot, ContentSlot)" path="/remarks"/></remarks>
     public static ColumnLayout ToggleSwitch(Func<bool> isOn, Action<bool> setOn) => ToggleSwitch(null, isOn, setOn);
 
     /// <summary>
@@ -46,58 +45,30 @@ public static partial class FluentUI
     /// not part of the name. Focus is on the area that takes the pointer and is reported on the switch.
     /// </para>
     /// </remarks>
-    [OverloadResolutionPriority(1)] // Null header and labels are this form's.
-    public static ColumnLayout ToggleSwitch(string? header, Func<bool> isOn, Action<bool> setOn, string? onContent = null, string? offContent = null)
+    public static ColumnLayout ToggleSwitch(ContentSlot? header, Func<bool> isOn, Action<bool> setOn, ContentSlot? onContent = null, ContentSlot? offContent = null)
     {
         ArgumentNullException.ThrowIfNull(isOn);
         ArgumentNullException.ThrowIfNull(setOn);
 
-        string StateText() => isOn() ? (onContent ?? ControlStrings.Current.ToggleOn) : (offContent ?? ControlStrings.Current.ToggleOff);
-        ColumnLayout toggle = SwitchNode(isOn, setOn, Text(StateText), StateText, header is null ? null : Text(header).AccessibilityHidden());
-        return header is null ? toggle : toggle.AccessibleName(header);
-    }
-
-    /// <summary>A toggle switch whose header and state labels follow the state they read, such as the application's language.</summary>
-    /// <param name="header">Reads the header above the switch; tracked. <see langword="null"/> for none.</param>
-    /// <param name="isOn">Reads the value; tracked.</param>
-    /// <param name="setOn">Writes the new value.</param>
-    /// <param name="onContent">Reads the label shown while on; <see langword="null"/> uses <see cref="ControlStrings.ToggleOn"/>.</param>
-    /// <param name="offContent">Reads the label shown while off; <see langword="null"/> uses <see cref="ControlStrings.ToggleOff"/>.</param>
-    /// <remarks><inheritdoc cref="ToggleSwitch(string, Func{bool}, Action{bool}, string, string)" path="/remarks"/></remarks>
-    public static ColumnLayout ToggleSwitch(Func<string>? header, Func<bool> isOn, Action<bool> setOn, Func<string>? onContent = null, Func<string>? offContent = null)
-    {
-        ArgumentNullException.ThrowIfNull(isOn);
-        ArgumentNullException.ThrowIfNull(setOn);
-
-        string StateText() => isOn() ? (onContent?.Invoke() ?? ControlStrings.Current.ToggleOn) : (offContent?.Invoke() ?? ControlStrings.Current.ToggleOff);
-        ColumnLayout toggle = SwitchNode(isOn, setOn, Text(StateText), StateText, header is null ? null : Text(header).AccessibilityHidden());
-        return header is null ? toggle : toggle.AccessibleName(header);
-    }
-
-    /// <summary>A toggle switch whose header and state labels are any content.</summary>
-    /// <param name="header">The content above the switch, as WinUI's <c>Header</c>; <see langword="null"/> for none.</param>
-    /// <param name="isOn">Reads the value; tracked.</param>
-    /// <param name="setOn">Writes the new value.</param>
-    /// <param name="onContent">The content shown while on, as WinUI's <c>OnContent</c>; <see langword="null"/> for the "On" text.</param>
-    /// <param name="offContent">The content shown while off; <see langword="null"/> for the "Off" text.</param>
-    /// <remarks>
-    /// The switch is named by the text inside <paramref name="header"/>. The on and off content is what is seen: to
-    /// assistive technologies the state is <see cref="ControlStrings.ToggleOn"/> or <see cref="ControlStrings.ToggleOff"/>.
-    /// A click on it toggles the switch. Otherwise as <see cref="ToggleSwitch(string, Func{bool}, Action{bool}, string, string)"/>.
-    /// </remarks>
-    public static ColumnLayout ToggleSwitch(Node? header, Func<bool> isOn, Action<bool> setOn, Node? onContent = null, Node? offContent = null)
-    {
-        ArgumentNullException.ThrowIfNull(isOn);
-        ArgumentNullException.ThrowIfNull(setOn);
-
-        StackLayout state = Stack(
-            Stack(onContent ?? Text(static () => ControlStrings.Current.ToggleOn)).Visible(() => isOn()),
-            Stack(offContent ?? Text(static () => ControlStrings.Current.ToggleOff)).Visible(() => !isOn()));
-        string StateText() => isOn() ? ControlStrings.Current.ToggleOn : ControlStrings.Current.ToggleOff;
+        // The state is the text of what shows, or "On" and "Off" for content given without a name.
+        string StateText() => isOn()
+            ? (onContent?.Name ?? ControlStrings.Current.ToggleOn)
+            : (offContent?.Name ?? ControlStrings.Current.ToggleOff);
+        Node state = onContent is null or { IsText: true } && offContent is null or { IsText: true }
+            ? Text(StateText)
+            : Stack(
+                Stack(onContent?.ToNode() ?? Text(static () => ControlStrings.Current.ToggleOn)).Visible(() => isOn()),
+                Stack(offContent?.ToNode() ?? Text(static () => ControlStrings.Current.ToggleOff)).Visible(() => !isOn()));
         if (header is null)
             return SwitchNode(isOn, setOn, state, StateText, header: null);
-        StackLayout above = Stack(header);
-        return SwitchNode(isOn, setOn, state, StateText, above).LabelledBy(above);
+
+        // A header without a name of its own stays readable, and names the switch with the text inside it.
+        bool unnamed = !header.IsText && header.Name is null;
+        Node above = header.IsText ? header.ToNode() : Stack(header.ToNode());
+        if (!unnamed)
+            above.AccessibilityHidden();
+        ColumnLayout toggle = SwitchNode(isOn, setOn, state, StateText, above);
+        return unnamed ? toggle.LabelledBy(above) : toggle.AccessibleName(header);
     }
 
     private static ColumnLayout SwitchNode(Func<bool> isOn, Action<bool> setOn, Node state, Func<string> stateText, Node? header)

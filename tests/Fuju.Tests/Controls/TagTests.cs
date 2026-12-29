@@ -15,11 +15,11 @@ public sealed class TagTests
         int dismissed = 0;
         TextNode inside = null!, reference = null!;
         using var ui = Fuju.Testing.UITest.Mount(() => Column(
-            Tag(() => label.Value),
-            ToggleTag(() => label.Value + " only", () => on.Value, v => on.Value = v),
+            Tag(Slot(() => label.Value)),
+            ToggleTag(Slot(() => label.Value + " only"), () => on.Value, v => on.Value = v),
             reference = Text("Ada").FontSize(12),
-            Tag(Row(inside = Text("Ada")), onDismiss: () => dismissed++),
-            ToggleTag(Row(Icon(Glyphs.Search), Text("Pinned")), () => on.Value, v => on.Value = v)), new Size(300, 300));
+            Tag(Slot(() => Row(inside = Text("Ada"))), onDismiss: () => dismissed++),
+            ToggleTag(Slot(() => Row(Icon(Glyphs.Search), Text("Pinned"))), () => on.Value, v => on.Value = v)), new Size(300, 300));
         label.Value = "Neu";
         ui.RunUntilIdle();
         Assert.IsTrue(ui.Accessibility.DescendantsAndSelf().Any(e => e.Value == "Neu"), "the tag's text");

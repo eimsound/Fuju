@@ -140,9 +140,9 @@ public sealed class ButtonFormTests
         var label = new Signal<string>("Save");
         var on = new Signal<bool>(false);
         using var ui = Fuju.Testing.UITest.Mount(() => Column(
-            ToggleButton(() => label.Value + " toggle", () => on.Value, v => on.Value = v),
-            HyperlinkButton(() => label.Value + " link", () => { }),
-            RepeatButton(() => label.Value + " repeat", () => { })), new Size(400, 300));
+            ToggleButton(Slot(() => label.Value + " toggle"), () => on.Value, v => on.Value = v),
+            HyperlinkButton(Slot(() => label.Value + " link"), () => { }),
+            RepeatButton(Slot(() => label.Value + " repeat"), () => { })), new Size(400, 300));
         label.Value = "Speichern";
         ui.RunUntilIdle();
         ui.FindAccessible(SemanticRole.Button, "Speichern toggle");
@@ -155,7 +155,7 @@ public sealed class ButtonFormTests
     {
         var on = new Signal<bool>(false);
         int clicks = 0;
-        Node Content(string text) => Row(Icon(Glyphs.Search), Text(text)).Gap(8);
+        ContentSlot Content(string text) => Slot(() => Row(Icon(Glyphs.Search), Text(text)).Gap(8));
         using var ui = Fuju.Testing.UITest.Mount(() => Column(
             Button(Content("Find"), () => clicks++),
             AccentButton(Content("Find next"), () => clicks++),
@@ -178,16 +178,35 @@ public sealed class ButtonFormTests
     {
         var name = new Signal<string>("Find");
         StackLayout button = null!;
-        using var ui = Harness.Open(() => Column(button = IconButton(Glyphs.Search, () => name.Value, () => { })).Padding(100));
+        using var ui = Harness.Open(() => Column(button = IconButton(Glyphs.Search, Slot(() => name.Value), () => { })).Padding(100));
         name.Value = "Suchen";
         Hover(ui, button);
         ui.Window.Wait(TimeSpan.FromMilliseconds(1200));
         ui.Pump();
         Assert.AreEqual("Suchen", Find<TextNode>(ui.Host.OpenPopupHosts[0].Root!).Content);
 
-        using var test = Fuju.Testing.UITest.Mount(() => Column(IconButton(Glyphs.Search, () => name.Value, () => { })), new Size(200, 200));
+        using var test = Fuju.Testing.UITest.Mount(() => Column(IconButton(Glyphs.Search, Slot(() => name.Value), () => { })), new Size(200, 200));
         name.Value = "Chercher";
         test.RunUntilIdle();
         test.FindAccessible(SemanticRole.Button, "Chercher");
+    }
+
+    [TestMethod]
+    public void ContentGivenWithANameNamesAButtonAndAnIconButtonShowsItAsTheTooltip()
+    {
+        Assert.ThrowsExactly<ArgumentException>(() => IconButton(Glyphs.Search, Slot(() => Text("Find")), () => { }));
+        StackLayout icon = null!;
+        using var ui = Harness.Open(() => Column(
+            icon = IconButton(Glyphs.Search, Slot(() => Text("Ctrl+F"), "Find"), () => { })).Padding(100));
+        Hover(ui, icon);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(1200));
+        ui.Pump();
+        Assert.AreEqual("Ctrl+F", Find<TextNode>(ui.Host.OpenPopupHosts[0].Root!).Content);
+
+        using var test = Fuju.Testing.UITest.Mount(() => Column(
+            Button(Slot(() => Text("99+"), "Inbox"), () => { }),
+            IconButton(Glyphs.Search, Slot(() => Text("Ctrl+F"), "Find"), () => { })), new Size(200, 200));
+        test.FindAccessible(SemanticRole.Button, "Inbox");
+        test.FindAccessible(SemanticRole.Button, "Find");
     }
 }
