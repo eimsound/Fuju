@@ -71,6 +71,13 @@ public sealed class DataTests
             Assert.AreEqual("Photos", ui.Find<Sidebar>().Opened);
         }
 
+        var cards = new StateList<Card>([new("Plan", "To do"), new("Build", "To do"), new("Ship", "To do"), new("Name", "Done")]);
+        using (var ui = UITest.Mount(() => new Board(cards), new Size(400, 200)))
+        {
+            ui.FindByText("Plan");
+            ui.FindByText("Name");
+        }
+
         using (var ui = UITest.Mount(() => new Tags(["red", "green"]), new Size(400, 200)))
         {
             ui.Click(ui.FindByText("red"));

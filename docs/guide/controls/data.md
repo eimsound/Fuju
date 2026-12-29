@@ -147,8 +147,8 @@ public sealed class OrdersByCustomer(List<Order> all) : Component
 
 A click on a header collapses or expands its group. From the keyboard the arrows stop at the headers, where `Enter` and
 `Space` do the same, `Right` expands and `Left` collapses. In code, use `ExpandGroup`, `CollapseGroup`,
-`ExpandAllGroups` and `CollapseAllGroups`; `.OnGroupToggled(e => ...)` reports a change. Ranges and `Control`+`A` select
-only rows that show. As with rows of varied height, scrolling positions are estimates.
+`ExpandAllGroups` and `CollapseAllGroups`; `.OnGroupToggled(e => ...)` reports a change. Ranges go on from one group to
+the next, and like `Control`+`A` they select only rows that show. As with rows of varied height, scrolling positions are estimates.
 
 ### Sorting
 
@@ -208,8 +208,9 @@ public sealed partial class Album(StateList<Photo> photos) : Component
   `.ShowsCheckmark(false)` leaves out the mark on selected tiles, and `.Presenter(...)` replaces both with a
   `GridViewPresenter`. A design does so for every grid through `Design.Grids`.
 - **Header and footer.** `.Header(...)` and `.Footer(...)` show content above and below the tiles that scrolls with them.
-- **Order.** `.OnReorder(e => ...)` lets the user drag tiles to other places, as in a list view: move the item in your
-  state. A grouped grid does not reorder.
+- **Order.** `.OnReorder(e => ...)` lets the user drag tiles to other places, as in a list view: move the item, or all of
+  `e.Items` when several are selected, in your state. A grouped grid does not reorder. `.DragItems(...)` lets tiles be
+  [dragged out](#dragging-items-out-and-dropping-between-them).
 - **Position.** `grid.ScrollToItem(key)` brings an item into view, `grid.MoveCurrent(key)` also puts the keyboard on it,
   and `grid.CurrentItem` says which one it is on. `grid.Scroll` is the scroll view, for saving and restoring its offset.
 
@@ -278,6 +279,53 @@ public sealed partial class Contacts(StateList<Contact> contacts) : Component
                     row.TestId(c.Name).ContextMenu(MenuFlyoutItem("Remove", () => contacts.Remove(c)));
             })
             .Grow();
+}
+```
+<!-- endsnippet -->
+
+Rows in view slide to their new places when items are inserted, removed or put in another order, and new ones fade in,
+as in WinUI. `.ItemMotion(...)` sets another motion, and `.ItemMotion(null)` has every row in its place at once; a plain
+`List` moves its rows only when given one. Nothing slides under reduced motion or while the list scrolls.
+
+### Dragging items out and dropping between them
+
+`.DragItems(content, ended)` lets the items of a list view, a `List`, a grid or a table be dragged to another control,
+window or application. `content` is given every item the drag takes: the selected ones, in order, when the one under the
+pointer is one of several, else that one alone. `ended` is given them again with what the drop did, so that a move can
+take them out of your state. With `.OnReorder(...)` as well, one drag does both; a drop that only changes the order ends as
+one that nothing took.
+
+`DropBetween(container, format, drop)` takes drops between the children of any container: a column of cards, a wrap of
+photos, or a list, whose `e.Index` counts all of its items. A line marks the place, and what scrolls does so while the
+drag is held near an end. Each lane of this board does both:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsData/Rows.cs#drag-items -->
+```csharp
+public sealed class Board(StateList<Card> cards) : Component
+{
+    private static readonly DataFormat s_cards = DataFormat.Custom("com.example.cards");
+
+    protected override Node Build() =>
+        Row(Lane("To do"), Lane("Done")).Gap(12).AlignItems(Align.Stretch);
+
+    private Node Lane(string name) =>
+        DropBetween(
+                ListView(() => cards.Where(c => c.Column == name), c => c.Title, c => Text(c.Title))
+                    .Selects(SelectionMode.Multiple)
+                    .DragItems(items => new DragContent { Text = () => string.Join("\n", items.Select(c => c.Title)) }
+                        .Add(s_cards, () => items)),
+                s_cards, e => Move((IReadOnlyList<Card>)e.Drop.Data.GetLocal(s_cards)!, name, e.Index))
+            .Grow();
+
+    private void Move(IReadOnlyList<Card> moved, string column, int index)
+    {
+        List<Card> lane = [.. cards.Where(c => c.Column == column)];
+        Card? next = lane.Skip(index).FirstOrDefault(c => !moved.Contains(c)); // What they go before.
+        foreach (Card card in moved)
+            cards.Remove(card);
+        int at = next is null ? cards.Count : cards.IndexOf(next);
+        cards.InsertRange(at, moved.Select(c => c with { Column = column }));
+    }
 }
 ```
 <!-- endsnippet -->
@@ -418,7 +466,7 @@ change writes a new set, so an ordinary state property holds it. `SelectedKeys` 
 | `None` | clicks and keys move the current item only |
 | `Single` (the default) | a click, `Space` or moving with the arrows selects the item; `Control` (`Command` on macOS) with a click or `Space` deselects it |
 | `Multiple` | a click or an arrow selects one item; `Control` (`Command` on macOS) with a click or `Space` adds or removes one, and with the arrows moves without selecting; `Shift` selects the range from the last item selected without it; `Control`+`A` selects everything |
-| `Toggle` | for touch: a click or `Space` adds or removes one item, the arrows only move, `Shift` adds the range. Rows of a list view and a tree show a check box unless `.CheckBoxes(false)`. A table and a grid treat it as `Multiple` |
+| `Toggle` | for touch: a click or `Space` adds or removes one item, the arrows only move, `Shift` adds the range. Rows of a list view and a tree show a check box unless `.CheckBoxes(false)`; those of a table and a grid show none |
 
 ## Keyboard
 

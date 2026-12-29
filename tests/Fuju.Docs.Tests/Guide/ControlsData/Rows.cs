@@ -1,4 +1,6 @@
 using Fuju;
+using Fuju.Input;
+using Fuju.Platform;
 using Fuju.Styling;
 using Fuju.Theming;
 using static Fuju.UI;
@@ -77,3 +79,34 @@ public sealed class Tags(string[] tags) : Component
     }
 }
 // endsnippet: item-navigation-for
+
+public sealed record Card(string Title, string Column);
+
+// snippet: drag-items
+public sealed class Board(StateList<Card> cards) : Component
+{
+    private static readonly DataFormat s_cards = DataFormat.Custom("com.example.cards");
+
+    protected override Node Build() =>
+        Row(Lane("To do"), Lane("Done")).Gap(12).AlignItems(Align.Stretch);
+
+    private Node Lane(string name) =>
+        DropBetween(
+                ListView(() => cards.Where(c => c.Column == name), c => c.Title, c => Text(c.Title))
+                    .Selects(SelectionMode.Multiple)
+                    .DragItems(items => new DragContent { Text = () => string.Join("\n", items.Select(c => c.Title)) }
+                        .Add(s_cards, () => items)),
+                s_cards, e => Move((IReadOnlyList<Card>)e.Drop.Data.GetLocal(s_cards)!, name, e.Index))
+            .Grow();
+
+    private void Move(IReadOnlyList<Card> moved, string column, int index)
+    {
+        List<Card> lane = [.. cards.Where(c => c.Column == column)];
+        Card? next = lane.Skip(index).FirstOrDefault(c => !moved.Contains(c)); // What they go before.
+        foreach (Card card in moved)
+            cards.Remove(card);
+        int at = next is null ? cards.Count : cards.IndexOf(next);
+        cards.InsertRange(at, moved.Select(c => c with { Column = column }));
+    }
+}
+// endsnippet: drag-items
