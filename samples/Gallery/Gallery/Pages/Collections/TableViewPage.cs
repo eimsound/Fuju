@@ -15,8 +15,8 @@ public sealed partial class TableViewPage : Component
                 "Click a header to sort it ascending, descending, then not at all; Shift+click adds a column to the sort. Double-click or Enter invokes a row."),
             Example<WideTable>("table-wide", "Multiple selection, frozen and resizable columns",
                 "Ctrl or Cmd+click and Shift+click select several rows; the first column stays while the table scrolls across. Drag a header's edge to resize; double-click it to fit."),
-            Example<ApplicationSort>("table-app-sort", "The application sorts, and the column menu",
-                "The table only reports the requested sort; the application orders the rows. Focus a header (Up from the first row) and press the menu key or Shift+F10."))
+            Example<ApplicationSort>("table-app-sort", "The application sorts, and a menu on each header",
+                "The table only reports the requested sort; the application orders the rows. Right-click a header, or focus it (Up from the first row) and press the menu key or Shift+F10."))
         .Gap(24)
         .AlignItems(Align.Stretch);
 
@@ -98,8 +98,6 @@ public sealed partial class TableViewPage : Component
 
         [State] public partial TableViewSort Sort { get; set; } = TableViewSort.None;
 
-        [State] public partial int MenuColumn { get; set; } = -1;
-
         private static readonly string[] Headers = ["Customer", "City", "Total"];
 
         private IEnumerable<Order> Sorted()
@@ -119,32 +117,25 @@ public sealed partial class TableViewPage : Component
             return ordered!;
         }
 
-        protected override Node Build()
-        {
-            TableViewNode<Order, int> table = TableView(Sorted, o => o.Id,
-                    TableViewColumn("Customer", (Order o) => Text(o.Customer), Star).Sortable(),
-                    TableViewColumn("City", (Order o) => Text(o.City), Star).Sortable(),
-                    TableViewColumn("Total", (Order o) => Text(o.Total.ToString("N2", CultureInfo.InvariantCulture)), 100).Sortable().AlignCells(Align.End))
-                .Sort(() => Sort, s => Sort = s)
-                .OnColumnMenu(e => MenuColumn = e.Column)
-                .Height(240)
-                .TestId("table-app");
-
-            return Column(
-                table,
+        protected override Node Build() => Column(
+                TableView(Sorted, o => o.Id,
+                        SortColumn(0, TableViewColumn("Customer", (Order o) => Text(o.Customer), Star)),
+                        SortColumn(1, TableViewColumn("City", (Order o) => Text(o.City), Star)),
+                        SortColumn(2, TableViewColumn("Total", (Order o) => Text(o.Total.ToString("N2", CultureInfo.InvariantCulture)), 100).AlignCells(Align.End)))
+                    .Sort(() => Sort, s => Sort = s)
+                    .Height(240)
+                    .TestId("table-app"),
                 Text(() => Sort.Count == 0 ? "Unsorted." : "Sorted by " + string.Join(", then ", Enumerable.Range(0, Sort.Count).Select(i => Headers[Sort[i].Column] + (Sort[i].Descending ? " (descending)" : ""))) + ".")
-                    .TestId("table-sort"),
-                ShowPopup(() => MenuColumn >= 0, () => Column(
-                        Text(() => Headers[Math.Max(0, MenuColumn)]).TextStyle(FluentTextStyles.BodyStrong),
-                        Button("Sort ascending", () => { Sort = TableViewSort.By(MenuColumn); MenuColumn = -1; }),
-                        Button("Sort descending", () => { Sort = TableViewSort.By(MenuColumn, descending: true); MenuColumn = -1; }),
-                        Button("Clear the sort", () => { Sort = TableViewSort.None; MenuColumn = -1; }))
-                    .Gap(8)
-                    .Padding(16)
-                    .Style(FlyoutStyles.Presenter),
-                    new PopupOptions { Anchor = table, Margin = FlyoutStyles.SurfaceMargin, Dismissed = () => MenuColumn = -1 }))
-                .Gap(12)
-                .AlignItems(Align.Stretch);
-        }
+                    .TestId("table-sort"))
+            .Gap(12)
+            .AlignItems(Align.Stretch);
+
+        /// <summary>A sortable column whose header has a menu of its own.</summary>
+        private TableViewColumn<Order> SortColumn(int index, TableViewColumn<Order> column) =>
+            column.Sortable().ItemContainer(header => header.ContextMenu(
+                MenuFlyoutHeader(Headers[index]),
+                MenuFlyoutItem("Sort ascending", () => Sort = TableViewSort.By(index)),
+                MenuFlyoutItem("Sort descending", () => Sort = TableViewSort.By(index, descending: true)),
+                MenuFlyoutItem("Clear the sort", () => Sort = TableViewSort.None)));
     }
 }
