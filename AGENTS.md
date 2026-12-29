@@ -73,6 +73,10 @@ Fuju's name appears in none of them.
 save them. Size is won by leaving out what is unused, and an application that does not use a feature carries none of
 it.
 
+**What enters the core.** A capability enters the core when comparable frameworks provide it as their own, or when
+an application cannot build it from the public API and the native handles. It is added as a general capability, on
+every system that has it, in the same work. What an application does with a capability stays in the application.
+
 ## Writing
 
 - **Documents and comments say what the software does now**, and why where the reason is not obvious. A boundary is
