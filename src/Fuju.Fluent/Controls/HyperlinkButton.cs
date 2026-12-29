@@ -22,8 +22,37 @@ public static partial class FluentUI
     /// </remarks>
     public static StackLayout HyperlinkButton(string label, Action onClick)
     {
+        return LinkButton(Text(label), onClick);
+    }
+
+    /// <summary>A hyperlink button with text that follows the state it reads.</summary>
+    /// <param name="label">Reads the text; tracked.</param>
+    /// <param name="onClick">Called when it is clicked.</param>
+    /// <remarks><inheritdoc cref="HyperlinkButton(string, Action)" path="/remarks"/></remarks>
+    public static StackLayout HyperlinkButton(Func<string> label, Action onClick)
+    {
+        ArgumentNullException.ThrowIfNull(label);
+        return LinkButton(Text(label), onClick);
+    }
+
+    /// <summary>A hyperlink button showing any content, such as text and an icon.</summary>
+    /// <param name="content">What the button shows, as WinUI's <c>Content</c>.</param>
+    /// <param name="onClick">Called when it is clicked.</param>
+    /// <remarks>
+    /// The link's name is the text inside <paramref name="content"/>; give content without text a name with
+    /// <c>.AccessibleName</c>. Text and icons take the link's foreground. Otherwise as
+    /// <see cref="HyperlinkButton(string, Action)"/>.
+    /// </remarks>
+    public static StackLayout HyperlinkButton(Node content, Action onClick)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        return LinkButton(content, onClick);
+    }
+
+    private static StackLayout LinkButton(Node content, Action onClick)
+    {
         ArgumentNullException.ThrowIfNull(onClick);
-        return Stack(Text(label))
+        return Stack(content)
             .AlignItems(Align.Center)
             .Style(HyperlinkButtonStyles.Standard)
             .Clickable(onClick)

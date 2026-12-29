@@ -40,7 +40,37 @@ public static partial class FluentUI
     /// <summary>A subtle button with a label that follows the state it reads.</summary>
     public static StackLayout SubtleButton(Func<string> label, Action onClick) => StyledButton(Text(label), onClick, ButtonStyles.Subtle);
 
-    private static StackLayout StyledButton(TextNode label, Action onClick, Style style)
+    /// <summary>A standard button showing any content, such as an icon and text.</summary>
+    /// <param name="content">
+    /// What the button shows, as WinUI's <c>Content</c>: <c>Button(Row(Icon(Glyphs.Search), Text("Find")).Gap(8), Find)</c>.
+    /// </param>
+    /// <param name="onClick">Called when the button is clicked.</param>
+    /// <remarks>
+    /// Text and icons in <paramref name="content"/> take the button's foreground, so their colour follows its state. The
+    /// button's name is the text inside; give content without text a name with <c>.AccessibleName</c>. Otherwise as
+    /// <see cref="Button(string, Action)"/>.
+    /// </remarks>
+    public static StackLayout Button(Node content, Action onClick) => ContentButton(content, onClick, ButtonStyles.Standard);
+
+    /// <summary>An accent button showing any content.</summary>
+    /// <param name="content">What the button shows.</param>
+    /// <param name="onClick">Called when the button is clicked.</param>
+    /// <remarks><inheritdoc cref="Button(Node, Action)" path="/remarks"/></remarks>
+    public static StackLayout AccentButton(Node content, Action onClick) => ContentButton(content, onClick, ButtonStyles.Accent);
+
+    /// <summary>A subtle button showing any content.</summary>
+    /// <param name="content">What the button shows.</param>
+    /// <param name="onClick">Called when the button is clicked.</param>
+    /// <remarks><inheritdoc cref="Button(Node, Action)" path="/remarks"/></remarks>
+    public static StackLayout SubtleButton(Node content, Action onClick) => ContentButton(content, onClick, ButtonStyles.Subtle);
+
+    private static StackLayout ContentButton(Node content, Action onClick, Style style)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        return StyledButton(content, onClick, style);
+    }
+
+    private static StackLayout StyledButton(Node label, Action onClick, Style style)
     {
         ArgumentNullException.ThrowIfNull(onClick);
         return Stack(label)

@@ -1,3 +1,5 @@
+using Fuju.Fluent;
+using Fuju.Accessibility;
 using Fuju.Platform;
 using Fuju.Tests.Fakes;
 using static Fuju.Tests.Controls.ControlTestSupport;
@@ -130,5 +132,62 @@ public sealed class ButtonFormTests
         int afterUnmount = clicks;
         ui.Window.Wait(TimeSpan.FromMilliseconds(400));
         Assert.AreEqual(afterUnmount, clicks, "unmounting stops repeating timer");
+    }
+
+    [TestMethod]
+    public void ButtonLabelsFollowWhatTheyRead()
+    {
+        var label = new Signal<string>("Save");
+        var on = new Signal<bool>(false);
+        using var ui = Fuju.Testing.UITest.Mount(() => Column(
+            ToggleButton(() => label.Value + " toggle", () => on.Value, v => on.Value = v),
+            HyperlinkButton(() => label.Value + " link", () => { }),
+            RepeatButton(() => label.Value + " repeat", () => { })), new Size(400, 300));
+        label.Value = "Speichern";
+        ui.RunUntilIdle();
+        ui.FindAccessible(SemanticRole.Button, "Speichern toggle");
+        ui.FindAccessible(SemanticRole.Link, "Speichern link");
+        ui.FindAccessible(SemanticRole.Button, "Speichern repeat");
+    }
+
+    [TestMethod]
+    public void ButtonsShowAnyContentAndTakeTheirNameFromItsText()
+    {
+        var on = new Signal<bool>(false);
+        int clicks = 0;
+        Node Content(string text) => Row(Icon(Glyphs.Search), Text(text)).Gap(8);
+        using var ui = Fuju.Testing.UITest.Mount(() => Column(
+            Button(Content("Find"), () => clicks++),
+            AccentButton(Content("Find next"), () => clicks++),
+            SubtleButton(Content("Find all"), () => clicks++),
+            HyperlinkButton(Content("Help"), () => clicks++),
+            RepeatButton(Content("More"), () => clicks++),
+            ToggleButton(Content("Match case"), () => on.Value, v => on.Value = v)), new Size(400, 400));
+        foreach (string name in new[] { "Find", "Find next", "Find all", "More" })
+            Assert.IsTrue(ui.PerformAccessibilityAction(ui.FindAccessible(SemanticRole.Button, name), SemanticAction.Click));
+        Assert.IsTrue(ui.PerformAccessibilityAction(ui.FindAccessible(SemanticRole.Link, "Help"), SemanticAction.Click));
+        Assert.AreEqual(5, clicks);
+        Assert.IsTrue(ui.PerformAccessibilityAction(ui.FindAccessible(SemanticRole.Button, "Match case"), SemanticAction.Click));
+        ui.RunUntilIdle();
+        Assert.IsTrue(on.Value);
+        Assert.AreEqual(true, ui.FindAccessible(SemanticRole.Button, "Match case").Toggled);
+    }
+
+    [TestMethod]
+    public void AnIconButtonsNameAndTooltipFollowWhatTheyRead()
+    {
+        var name = new Signal<string>("Find");
+        StackLayout button = null!;
+        using var ui = Harness.Open(() => Column(button = IconButton(Glyphs.Search, () => name.Value, () => { })).Padding(100));
+        name.Value = "Suchen";
+        Hover(ui, button);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(1200));
+        ui.Pump();
+        Assert.AreEqual("Suchen", Find<TextNode>(ui.Host.OpenPopupHosts[0].Root!).Content);
+
+        using var test = Fuju.Testing.UITest.Mount(() => Column(IconButton(Glyphs.Search, () => name.Value, () => { })), new Size(200, 200));
+        name.Value = "Chercher";
+        test.RunUntilIdle();
+        test.FindAccessible(SemanticRole.Button, "Chercher");
     }
 }
