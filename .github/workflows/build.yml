@@ -130,7 +130,7 @@ jobs:
         uses: ./.github/actions/native
         with:
           target: ${{ matrix.target }}
-          save: ${{ github.event_name == 'push' }}
+          save: true
 
       - name: Restore the build cache
         uses: ./.github/actions/build-cache
@@ -294,7 +294,7 @@ jobs:
         uses: ./.github/actions/native
         with:
           target: x86_64-pc-windows-msvc
-          save: ${{ github.event_name == 'push' }}
+          save: true
 
       - name: Restore the build cache
         uses: ./.github/actions/build-cache
@@ -360,7 +360,7 @@ jobs:
         uses: ./.github/actions/native
         with:
           target: x86_64-pc-windows-msvc
-          save: ${{ github.event_name == 'push' }}
+          save: true
 
       # The delivery check packs in a checkout of its own (../delivery, a worktree of the job's) with its own build
       # output: its Release build of the core's chain has other properties than the Native AOT build's, so in one
@@ -436,7 +436,7 @@ jobs:
         uses: ./.github/actions/native
         with:
           target: aarch64-apple-darwin
-          save: ${{ github.event_name == 'push' }}
+          save: true
 
       - name: Make the checkout of the Native AOT tests
         run: |
@@ -548,7 +548,7 @@ jobs:
         uses: ./.github/actions/native
         with:
           target: aarch64-apple-darwin
-          save: ${{ github.event_name == 'push' }}
+          save: true
 
       - name: Restore the build cache
         uses: ./.github/actions/build-cache
@@ -630,13 +630,13 @@ jobs:
         uses: ./.github/actions/native
         with:
           target: aarch64-apple-ios
-          save: ${{ github.event_name == 'push' }}
+          save: true
 
       - name: Take the Simulator's native library
         uses: ./.github/actions/native
         with:
           target: aarch64-apple-ios-sim
-          save: ${{ github.event_name == 'push' }}
+          save: true
 
       - name: Restore the build cache
         uses: ./.github/actions/build-cache
@@ -693,13 +693,13 @@ jobs:
         uses: ./.github/actions/native
         with:
           target: aarch64-linux-android
-          save: ${{ github.event_name == 'push' }}
+          save: true
 
       - name: Take the x64 native library
         uses: ./.github/actions/native
         with:
           target: x86_64-linux-android
-          save: ${{ github.event_name == 'push' }}
+          save: true
 
       - name: Build
         env:
@@ -738,7 +738,7 @@ jobs:
         uses: ./.github/actions/native
         with:
           target: wasm32-unknown-emscripten
-          save: ${{ github.event_name == 'push' }}
+          save: true
 
       - name: Build Fuju.Web
         env:
@@ -781,7 +781,7 @@ jobs:
         uses: ./.github/actions/native
         with:
           target: wasm32-unknown-emscripten
-          save: ${{ github.event_name == 'push' }}
+          save: true
 
       - name: Set up uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
