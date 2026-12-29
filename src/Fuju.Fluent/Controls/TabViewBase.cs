@@ -232,6 +232,9 @@ public abstract class TabViewBase : Layout
                     tab.Tab.Peek().OnClose?.Invoke();
             });
         _focus.Add(header);
+        // Source: microsoft-ui-xaml TabViewItem.cpp, OnHeaderChanged: a header that is a non-empty text is also the tab's
+        // tooltip, unless the application gives it one (a tooltip with an empty text does not open).
+        header.ToolTip(UI.Slot(() => tab.Tab.Value.HeaderContent is { IsText: true } slot ? slot.Name ?? "" : ""));
         header.BorderWidths = new Insets(1, 1, 1, 0);
         header.Opacity(() => tab.Leaving.Value ? 0.55f : tab.Dragged.Value ? 0.8f : 1f);
 

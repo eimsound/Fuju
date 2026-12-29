@@ -90,6 +90,10 @@ public static partial class FluentUI
     /// under it. The selected tab is kept scrolled into view.
     /// </para>
     /// <para>
+    /// As in WinUI, a header that is a text is also the tab's tooltip, which <c>.ToolTip(...)</c> on the header
+    /// (<c>.ItemContainer(...)</c>) replaces.
+    /// </para>
+    /// <para>
     /// This form takes a fixed set of tabs; for tabs the application removes, reorders, adds and drags to other windows,
     /// use the keyed form (<see cref="TabView{T, TKey}"/>).
     /// </para>

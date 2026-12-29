@@ -227,7 +227,8 @@ that come and go use the keyed form below.
 
 The header is a [content slot](README.md#labels-content-and-icons) and `icon` an icon slot, so a header can hold
 anything, a mark for unsaved changes for example. `.ItemContainer(...)` on a tab reaches its header with any modifier: a
-context menu, a tooltip, `.Enabled(() => ...)`. The keyboard passes over disabled tabs.
+context menu, a tooltip, `.Enabled(() => ...)`. The keyboard passes over disabled tabs. As in WinUI, a header that is a
+text is also the tab's tooltip; `.ToolTip(...)` on the header replaces it.
 
 These work on both forms:
 

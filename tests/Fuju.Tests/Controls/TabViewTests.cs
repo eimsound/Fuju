@@ -205,6 +205,38 @@ public sealed class TabViewTests
     }
 
     [TestMethod]
+    public void ATextHeaderIsTheTabsTooltipUnlessTheApplicationGivesOne()
+    {
+        var header = new Signal<string>("Documents");
+        TabViewNode tabs = null!;
+        using Harness ui = Harness.Open(() => tabs = TabView(
+            TabViewItem(Slot(() => header.Value), () => Text("1")),
+            TabViewItem("Two", () => Text("2")).ItemContainer(c => c.ToolTip("Own tip")),
+            TabViewItem(Slot(() => Text("Rich"), "Rich"), () => Text("3"))), 800, 300);
+
+        string? Tip(int tab)
+        {
+            Hover(ui, tabs.Headers[tab]);
+            ui.Window.Wait(TimeSpan.FromMilliseconds(900));
+            ui.Pump();
+            string? text = ui.Window.Popups.Count == 0 ? null : Find<TextNode>(ui.Host.OpenPopupHosts[0].Root!).Content;
+            ui.Window.Move(790, 290);
+            ui.Pump();
+            return text;
+        }
+
+        Assert.AreEqual("Documents", Tip(0));
+        Assert.AreEqual("Own tip", Tip(1));
+        Assert.IsNull(Tip(2), "content is no text to show");
+        header.Value = "Pictures";
+        ui.Settle();
+        Assert.AreEqual("Pictures", Tip(0));
+        header.Value = "";
+        ui.Settle();
+        Assert.IsNull(Tip(0), "an empty header opens nothing");
+    }
+
+    [TestMethod]
     public void CompactTabsShowOnlyTheirIconsButTheSelectedOneAndKeepTheirNames()
     {
         var selected = new Signal<int>(0);

@@ -223,6 +223,8 @@ public sealed partial class ToolTipBehaviour : ISlottedAnimator
 
     private void Open(WindowHost host, bool keyboard, bool touch)
     {
+        if (_content.IsText && string.IsNullOrEmpty(_content.Name))
+            return; // There is nothing to show.
         Service service = Service.Of(host.TopLevel);
         service.Current?.Close();
         service.Current = this;
@@ -351,6 +353,9 @@ public static partial class Modifiers
     /// "1.5x" reshow factor is truncated to 1 by an integer cast, and this follows what WinUI does); keyboard focus on
     /// the node (focus that arrived by the keyboard) opens it after 2 x 400 ms. One tooltip at a time per window:
     /// opening one closes the other.
+    /// </para>
+    /// <para>
+    /// A tooltip whose text is empty at that moment does not open.
     /// </para>
     /// <para>
     /// <b>Where.</b> Opened by the pointer, above a 40 x 40 px square around the pointer (20 px each way,
