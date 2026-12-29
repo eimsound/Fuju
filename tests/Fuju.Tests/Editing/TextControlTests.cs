@@ -407,6 +407,28 @@ public sealed class TextControlTests
     }
 
     [TestMethod]
+    public void ARangeOverSeveralLinesIsShownLineByLine()
+    {
+        TextEditorNode area = null!, wrapped = null!;
+        using Harness ui = Open(() => Column(area = TextArea("Hello world\nsecond"), wrapped = TextArea("Hello world").Width(70)));
+        Focus(ui, area);
+        var target = (Fuju.Input.ITextInputTarget)area;
+        Span<Rect> lines = stackalloc Rect[4];
+        Assert.AreEqual(2, target.TextBounds(6, 9, lines), "world and its line break, then sec");
+        Assert.AreEqual(target.TextBounds(6, 9), lines[0], "the first is the first line's part");
+        Assert.AreEqual((lines[0].X - (6 * Advance), 3 * Advance), (lines[1].X, lines[1].Width), "the second line's part, from its start");
+        Assert.IsGreaterThanOrEqualTo(lines[0].Bottom, lines[1].Y);
+        Assert.AreEqual(1, target.TextBounds(6, 9, lines[..1]), "no more than fit");
+        Assert.AreEqual(1, target.TextBounds(14, 0, lines), "an empty range is its caret");
+        Assert.AreEqual(target.TextBounds(14, 0), lines[0]);
+
+        // A paragraph's wrapped lines are lines too.
+        Focus(ui, wrapped);
+        Assert.AreEqual(2, ((Fuju.Input.ITextInputTarget)wrapped).TextBounds(0, 11, lines));
+        Assert.IsGreaterThanOrEqualTo(lines[0].Bottom, lines[1].Y);
+    }
+
+    [TestMethod]
     public void AReplacementFromTheInputMethodIsOneUndoStepAndTheSelectionMovesWithTheText()
     {
         TextEditorNode field = null!;
