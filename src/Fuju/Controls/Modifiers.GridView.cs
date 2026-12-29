@@ -60,6 +60,36 @@ public static partial class Modifiers
     }
 
     /// <summary>
+    /// Selects one item at most and binds its key to the application's state, <see langword="null"/> for none
+    /// (<c>.Selects(() =&gt; Chosen, k =&gt; Chosen = k)</c>).
+    /// </summary>
+    /// <param name="grid">The control.</param>
+    /// <param name="selected">The selected item's key; tracked. A key no item has selects none.</param>
+    /// <param name="select">Stores the key of the item the user selects, or <see langword="null"/> when they deselect it.</param>
+    public static GridViewNode<T, TKey> Selects<T, TKey>(this GridViewNode<T, TKey> grid, Func<TKey?> selected, Action<TKey?> select)
+        where TKey : class
+    {
+        grid.SelectionMode = SelectionMode.Single;
+        grid.BindSelection(SingleSelection.OfReference(selected), SingleSelection.ToReference(select));
+        return grid;
+    }
+
+    /// <summary>
+    /// Selects one item at most and binds its key to the application's state, <see langword="null"/> for none
+    /// (<c>.Selects(() =&gt; Chosen, k =&gt; Chosen = k)</c>, with <c>Chosen</c> an <c>int?</c> for <c>int</c> keys).
+    /// </summary>
+    /// <param name="grid">The control.</param>
+    /// <param name="selected">The selected item's key; tracked. A key no item has selects none.</param>
+    /// <param name="select">Stores the key of the item the user selects, or <see langword="null"/> when they deselect it.</param>
+    public static GridViewNode<T, TKey> Selects<T, TKey>(this GridViewNode<T, TKey> grid, Func<TKey?> selected, Action<TKey?> select)
+        where TKey : struct
+    {
+        grid.SelectionMode = SelectionMode.Single;
+        grid.BindSelection(SingleSelection.OfValue(selected), SingleSelection.ToValue(select));
+        return grid;
+    }
+
+    /// <summary>
     /// Sets how many items can be selected as a tracked condition holds: <c>.Selects(() =&gt; Choosing, SelectionMode.Multiple,
     /// SelectionMode.None)</c>. The selection itself stays when the mode changes.
     /// </summary>

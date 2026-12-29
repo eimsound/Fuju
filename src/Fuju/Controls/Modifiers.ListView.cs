@@ -30,6 +30,36 @@ public static partial class Modifiers
     }
 
     /// <summary>
+    /// Selects one item at most and binds its key to the application's state, <see langword="null"/> for none
+    /// (<c>.Selects(() =&gt; Chosen, k =&gt; Chosen = k)</c>).
+    /// </summary>
+    /// <param name="list">The control.</param>
+    /// <param name="selected">The selected item's key; tracked. A key no item has selects none.</param>
+    /// <param name="select">Stores the key of the item the user selects, or <see langword="null"/> when they deselect it.</param>
+    public static ListViewNode<T, TKey> Selects<T, TKey>(this ListViewNode<T, TKey> list, Func<TKey?> selected, Action<TKey?> select)
+        where TKey : class
+    {
+        list.SelectionKind = SelectionMode.Single;
+        list.BindSelection(SingleSelection.OfReference(selected), SingleSelection.ToReference(select));
+        return list;
+    }
+
+    /// <summary>
+    /// Selects one item at most and binds its key to the application's state, <see langword="null"/> for none
+    /// (<c>.Selects(() =&gt; Chosen, k =&gt; Chosen = k)</c>, with <c>Chosen</c> an <c>int?</c> for <c>int</c> keys).
+    /// </summary>
+    /// <param name="list">The control.</param>
+    /// <param name="selected">The selected item's key; tracked. A key no item has selects none.</param>
+    /// <param name="select">Stores the key of the item the user selects, or <see langword="null"/> when they deselect it.</param>
+    public static ListViewNode<T, TKey> Selects<T, TKey>(this ListViewNode<T, TKey> list, Func<TKey?> selected, Action<TKey?> select)
+        where TKey : struct
+    {
+        list.SelectionKind = SelectionMode.Single;
+        list.BindSelection(SingleSelection.OfValue(selected), SingleSelection.ToValue(select));
+        return list;
+    }
+
+    /// <summary>
     /// Sets the fixed extent along the list's flow axis (height when vertical, width when horizontal), or
     /// <see cref="float.NaN"/> for items sized to their content.
     /// </summary>

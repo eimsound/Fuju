@@ -87,6 +87,36 @@ public static partial class Modifiers
     }
 
     /// <summary>
+    /// Selects one row at most and binds its key to the application's state, <see langword="null"/> for none
+    /// (<c>.Selects(() =&gt; Chosen, k =&gt; Chosen = k)</c>).
+    /// </summary>
+    /// <param name="table">The control.</param>
+    /// <param name="selected">The selected row's key; tracked. A key no row has selects none.</param>
+    /// <param name="select">Stores the key of the row the user selects, or <see langword="null"/> when they deselect it.</param>
+    public static TableViewNode<T, TKey> Selects<T, TKey>(this TableViewNode<T, TKey> table, Func<TKey?> selected, Action<TKey?> select)
+        where TKey : class
+    {
+        table.SelectionKind = SelectionMode.Single;
+        table.BindSelection(SingleSelection.OfReference(selected), SingleSelection.ToReference(select));
+        return table;
+    }
+
+    /// <summary>
+    /// Selects one row at most and binds its key to the application's state, <see langword="null"/> for none
+    /// (<c>.Selects(() =&gt; Chosen, k =&gt; Chosen = k)</c>, with <c>Chosen</c> an <c>int?</c> for <c>int</c> keys).
+    /// </summary>
+    /// <param name="table">The control.</param>
+    /// <param name="selected">The selected row's key; tracked. A key no row has selects none.</param>
+    /// <param name="select">Stores the key of the row the user selects, or <see langword="null"/> when they deselect it.</param>
+    public static TableViewNode<T, TKey> Selects<T, TKey>(this TableViewNode<T, TKey> table, Func<TKey?> selected, Action<TKey?> select)
+        where TKey : struct
+    {
+        table.SelectionKind = SelectionMode.Single;
+        table.BindSelection(SingleSelection.OfValue(selected), SingleSelection.ToValue(select));
+        return table;
+    }
+
+    /// <summary>
     /// Lets the rows of a table be dragged out of it, to another control, window or application: every selected one when
     /// the row under the pointer is one of several selected, else that one alone.
     /// </summary>
@@ -167,11 +197,37 @@ public static partial class Modifiers
         return table;
     }
 
+    /// <summary>Sets which lines show between the cells as a tracked condition holds (<c>.GridLines(() =&gt; Plain, TableViewGridLines.None, TableViewGridLines.All)</c>).</summary>
+    /// <param name="table">The table.</param>
+    /// <param name="when">The tracked condition.</param>
+    /// <param name="then">What applies while it holds.</param>
+    /// <param name="otherwise">What applies while it does not.</param>
+    public static TableViewNode<T, TKey> GridLines<T, TKey>(this TableViewNode<T, TKey> table, Func<bool> when, TableViewGridLines then, TableViewGridLines otherwise)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(when);
+        Binding<bool>.Start(table, when, (n, v) => ((TableViewNode<T, TKey>)n).GridLineKind = v ? then : otherwise);
+        return table;
+    }
+
     /// <summary>Sets how closely the header and the rows are set; <see cref="TableViewDensity.Standard"/> by default. A <c>.RowHeight(…)</c> decides the rows' height instead.</summary>
     public static TableViewNode<T, TKey> Density<T, TKey>(this TableViewNode<T, TKey> table, TableViewDensity density)
         where TKey : notnull
     {
         table.Density = density;
+        return table;
+    }
+
+    /// <summary>Sets how closely the header and the rows are set as a tracked condition holds (<c>.Density(() =&gt; Dense, TableViewDensity.Compact, TableViewDensity.Standard)</c>).</summary>
+    /// <param name="table">The table.</param>
+    /// <param name="when">The tracked condition.</param>
+    /// <param name="then">What applies while it holds.</param>
+    /// <param name="otherwise">What applies while it does not.</param>
+    public static TableViewNode<T, TKey> Density<T, TKey>(this TableViewNode<T, TKey> table, Func<bool> when, TableViewDensity then, TableViewDensity otherwise)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(when);
+        Binding<bool>.Start(table, when, (n, v) => ((TableViewNode<T, TKey>)n).Density = v ? then : otherwise);
         return table;
     }
 

@@ -1,6 +1,8 @@
 using System.Globalization;
+using Fuju.Graphics;
 using Fuju.Input;
 using Fuju.Platform;
+using Fuju.Styling;
 using Fuju.Tests.Fakes;
 using static Fuju.Tests.Controls.ControlTestSupport;
 using static Fuju.UI;
@@ -460,6 +462,54 @@ public sealed class TableViewTests
             Assert.AreEqual("2 4", Dragged(4));
             CollectionAssert.AreEquivalent(new[] { 2, 4 }, table.SelectedKeys.ToArray(), "a drag selects nothing");
             Assert.AreEqual("3", Dragged(3));
+        }
+    }
+
+    [TestMethod]
+    public void DensityAndGridLinesFollowState()
+    {
+        var dense = new Signal<bool>(false);
+        List<Order> orders = Orders(6);
+        var (ui, table) = Open(() => TableView(() => orders, o => o.Id, WideColumns(3))
+            .Density(() => dense.Value, TableViewDensity.Compact, TableViewDensity.Standard)
+            .GridLines(() => dense.Value, TableViewGridLines.None, TableViewGridLines.All));
+        using (ui)
+        {
+            Finish(ui);
+            Color divider = ui.Host.Theme.Get(TableViewStyles.Divider);
+            int Lines() => ui.Scene.Quads.ToArray().Count(q => q.Background == divider);
+            int all = Lines();
+            Assert.AreEqual(32f, RowOf(table, 1).Size.Height);
+            dense.Value = true;
+            Finish(ui);
+            Assert.AreEqual(24f, RowOf(table, 1).Size.Height);
+            Assert.IsLessThan(all, Lines());
+        }
+    }
+
+    [TestMethod]
+    public void OneSelectedRowIsBoundAsItsKeyOrNull()
+    {
+        var chosen = new Signal<int?>(null);
+        List<Order> orders = Orders(6);
+        var (ui, table) = Open(() => TableView(() => orders, o => o.Id, WideColumns(2)).Selects(() => chosen.Value, k => chosen.Value = k));
+        using (ui)
+        {
+            Assert.IsEmpty(table.SelectedKeys, "none is not the row whose key is 0");
+            void Click(KeyModifiers modifiers)
+            {
+                Point at = UITest.CenterOf(RowOf(table, 0));
+                foreach (PointerEventKind kind in new[] { PointerEventKind.Down, PointerEventKind.Up })
+                    ui.Window.Events.OnPointer(new PointerEvent(kind, at, PointerButton.Primary) { Modifiers = modifiers, ClickCount = 1 });
+                Finish(ui);
+            }
+
+            Click(KeyModifiers.None);
+            Assert.AreEqual(0, chosen.Value);
+            Click(ui.Host.Input.PrimaryModifier);
+            Assert.IsNull(chosen.Value);
+            chosen.Value = 3;
+            CollectionAssert.AreEqual(new[] { 3 }, table.SelectedKeys.ToArray());
         }
     }
 }

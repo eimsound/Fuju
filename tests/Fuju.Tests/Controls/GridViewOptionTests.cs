@@ -475,4 +475,21 @@ public sealed class GridViewOptionTests
             CollectionAssert.AreEquivalent(new[] { 1, 3 }, grid.SelectedKeys.ToArray(), "a drag selects nothing");
         }
     }
+
+    [TestMethod]
+    public void OneSelectedTileIsBoundAsItsKeyOrNull()
+    {
+        var chosen = new Signal<int?>(2);
+        List<Photo> photos = Photos(6);
+        var (ui, grid) = Open(() => photos, g => g.Selects(() => chosen.Value, k => chosen.Value = k));
+        using (ui)
+        {
+            CollectionAssert.AreEqual(new[] { 2 }, grid.SelectedKeys.ToArray());
+            ClickTile(ui, "P0");
+            Assert.AreEqual(0, chosen.Value);
+            ClickTile(ui, "P0", ui.Host.Input.PrimaryModifier);
+            Assert.IsNull(chosen.Value);
+            Assert.IsEmpty(grid.SelectedKeys);
+        }
+    }
 }

@@ -120,7 +120,8 @@ of its row, and a tooltip shows when the keyboard reaches the cell. The arrows p
 
 - `.RowStyle(o => ...)` returns a style for a row by its data, or `null` for the usual one, and is tracked.
 - `.AlternatingRows(color)` fills every other row; `.GridLines(TableViewGridLines.Horizontal)` chooses the lines.
-- `.Density(TableViewDensity.Compact)` makes the header and rows 24 px high, `Comfortable` 40 px.
+- `.Density(TableViewDensity.Compact)` makes the header and rows 24 px high, `Comfortable` 40 px. It and `.GridLines(...)`
+  also follow a condition: `.Density(() => Dense, TableViewDensity.Compact, TableViewDensity.Standard)`.
 - `.Empty(() => ...)` shows content while there are no rows.
 - `.Presenter(...)` replaces how one table is drawn with a `TableViewPresenter` of yours: the selection, the lines, the
   mark on the current cell. A design does so for every table through `Design.Tables`.
@@ -459,7 +460,9 @@ placeholder row (`HierarchyEntry.IsPlaceholder`) under an item whose children ar
 
 The table, the grid view, the list view and the tree select by key. `.Selects(mode)` sets how many items can be selected, the control keeping the
 selection; `.Selects(mode, () => Selected, s => Selected = s)` binds it to an `IReadOnlySet<TKey>` in your state. Every
-change writes a new set, so an ordinary state property holds it. `SelectedKeys` reads it either way.
+change writes a new set, so an ordinary state property holds it. `SelectedKeys` reads it either way. For one item at most,
+the table, the grid view and the list view also bind its key alone, `null` for none:
+`.Selects(() => Chosen, k => Chosen = k)`, with `Chosen` a `string?` for `string` keys and an `int?` for `int` keys.
 
 | `SelectionMode` | Behaviour |
 |---|---|

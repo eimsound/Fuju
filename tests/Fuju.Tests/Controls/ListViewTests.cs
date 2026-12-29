@@ -713,4 +713,27 @@ public sealed class ListViewTests
             Assert.AreEqual(first + 40, Top("Shown"));
         }
     }
+
+    [TestMethod]
+    public void OneSelectedItemIsBoundAsItsKeyOrNull()
+    {
+        var chosen = new Signal<string?>(null);
+        ListItem[] items = Numbered(4);
+        var (ui, list) = Open(() => items, l => l.Selects(() => chosen.Value, k => chosen.Value = k));
+        using (ui)
+        {
+            Assert.IsEmpty(list.SelectedKeys);
+            Point at = UITest.CenterOf(RowOf(list, "Item 1"));
+            foreach (KeyModifiers modifiers in new[] { KeyModifiers.None, ui.Host.Input.PrimaryModifier })
+            {
+                foreach (PointerEventKind kind in new[] { PointerEventKind.Down, PointerEventKind.Up })
+                    ui.Window.Events.OnPointer(new PointerEvent(kind, at, PointerButton.Primary) { Modifiers = modifiers, ClickCount = 1 });
+                Finish(ui);
+                Assert.AreEqual(modifiers == KeyModifiers.None ? "Item 1" : null, chosen.Value);
+            }
+
+            chosen.Value = "Item 2";
+            CollectionAssert.AreEqual(new[] { "Item 2" }, list.SelectedKeys.ToArray());
+        }
+    }
 }
