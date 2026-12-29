@@ -98,6 +98,14 @@ internal static class GalleryHarness
         ui.AdvanceTime(TimeSpan.FromMilliseconds(100));
     }
 
+    /// <summary>Clicks a page's row in the pane, scrolled to first, since the pane makes only the rows near view.</summary>
+    public static void Choose(UITest ui, string id)
+    {
+        ui.Find<NavigationViewNode>().BringItemIntoView(id);
+        ui.RunUntilIdle();
+        ui.Click("nav:" + id);
+    }
+
     /// <summary>The page's own content node.</summary>
     public static Node PageContent(UITest ui, string id) => ui.FindByTestId("page:" + id);
 

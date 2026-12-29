@@ -43,10 +43,7 @@ public static class GalleryTokens
     /// <summary>The monospaced family of the code view.</summary>
     public static readonly FontFamily Code = new("Cascadia Mono", "Cascadia Code", "Consolas", "SF Mono", "Menlo", "DejaVu Sans Mono", "Noto Sans Mono", "monospace");
 
-    /// <summary>The page area's background, over the window's backdrop.</summary>
-    public static readonly ColorToken PageBackground = ColorToken.DefineAlias(FluentColors.LayerFillColorDefault, HighContrastRole.Window);
-
-    /// <summary>The page area's edge.</summary>
+    /// <summary>The edge of a card on a page.</summary>
     public static readonly ColorToken PageBorder = ColorToken.DefineAlias(FluentColors.CardStrokeColorDefault, HighContrastRole.WindowText);
 
     /// <summary>An example's demonstration area.</summary>
@@ -54,9 +51,6 @@ public static class GalleryTokens
 
     /// <summary>An example's code area.</summary>
     public static readonly ColorToken CodeBackground = ColorToken.DefineAlias(FluentColors.CardBackgroundFillColorSecondary, HighContrastRole.Window);
-
-    /// <summary>The selected navigation item's pill.</summary>
-    public static readonly ColorToken SelectionPill = ColorToken.DefineAlias(FluentColors.AccentFillColorDefault, HighContrastRole.Highlight);
 
     /// <summary>Keywords in the code view (Visual Studio's colours).</summary>
     public static readonly ColorToken CodeKeyword = ColorToken.Define(Color.Hex(0x0000FF), Color.Hex(0x569CD6), HighContrastRole.Hotlight);

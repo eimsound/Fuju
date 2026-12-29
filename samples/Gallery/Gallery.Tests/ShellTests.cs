@@ -14,11 +14,11 @@ public sealed class ShellTests
         (UITest ui, AppState state) = GalleryHarness.Mount();
         using (ui)
         {
-            ui.Expect("nav:table-view").Exists();
+            ui.Expect("nav:buttons").Exists();
             ui.Type("search", "toggle");
             ui.Expect("search-results").Exists();
             ui.Expect("nav:toggle-switch").Exists();
-            ui.Expect("nav:table-view").IsAbsent();
+            ui.Expect("nav:canvas").IsAbsent();
             ui.Press(Key.Enter);
             Assert.AreEqual("buttons", state.CurrentPage, "the first match in navigation order (the toggle buttons on the Buttons page)");
             Assert.AreEqual("", state.Search, "opening a result clears the search");
@@ -50,7 +50,7 @@ public sealed class ShellTests
         {
             ui.Click("pane-toggle");
             ui.AdvanceTime(TimeSpan.FromSeconds(1)); // The pane slides in.
-            Node page = ui.Find<PageHost>();
+            Node page = ui.FindByTestId("page-host");
             for (int i = 0; i < 40; i++)
             {
                 ui.Tab();
@@ -82,8 +82,8 @@ public sealed class ShellTests
         using (ui)
         {
             ui.Expect("back").IsDisabled();
-            ui.Click("nav:buttons");
-            ui.Click("nav:slider");
+            GalleryHarness.Choose(ui, "buttons");
+            GalleryHarness.Choose(ui, "slider");
             Assert.AreEqual("slider", state.CurrentPage);
             ui.Click("back");
             Assert.AreEqual("buttons", state.CurrentPage);
@@ -148,109 +148,6 @@ public sealed class ShellTests
             Assert.AreEqual(ThemeMode.System, restarted.Settings.Theme);
             Assert.AreEqual(ThemeMode.System, AppTheme.Mode);
             Assert.IsFalse(ui.Platform.Settings.ContainsKey("theme"), "a reset forgets the stored value");
-        }
-    }
-
-    [TestMethod]
-    public void NavigationPillStretchesDownwardThenSettlesAndMovesUpward()
-    {
-        (UITest ui, _) = GalleryHarness.Mount();
-        using (ui)
-        {
-            NavigationPane pane = ui.Find<NavigationPane>();
-            Rect initial = pane.CurrentPillRect ?? throw new AssertFailedException("Expected initial pill rect.");
-            Assert.IsFalse(pane.IsPillAnimating);
-
-            ui.Click("nav:slider");
-            ui.AdvanceTime(TimeSpan.FromMilliseconds(96));
-            Assert.IsTrue(pane.IsPillAnimating, "pill should animate downward");
-            Rect stretchedDown = pane.CurrentPillRect!.Value;
-            Assert.IsGreaterThan(initial.Height, stretchedDown.Height);
-
-            ui.RunAnimations();
-            Assert.IsFalse(pane.IsPillAnimating);
-            Rect settledDown = pane.CurrentPillRect!.Value;
-            Assert.AreEqual(initial.Height, settledDown.Height, 0.05f);
-            Assert.IsTrue(settledDown.Y > initial.Y);
-
-            ui.Click("nav:buttons");
-            ui.AdvanceTime(TimeSpan.FromMilliseconds(96));
-            Assert.IsTrue(pane.IsPillAnimating, "pill should animate upward");
-            Rect stretchedUp = pane.CurrentPillRect!.Value;
-            Assert.IsGreaterThan(initial.Height, stretchedUp.Height);
-
-            ui.RunAnimations();
-            Assert.IsFalse(pane.IsPillAnimating);
-            Rect settledUp = pane.CurrentPillRect!.Value;
-            Assert.AreEqual(initial.Height, settledUp.Height, 0.05f);
-            Assert.IsTrue(settledUp.Y < settledDown.Y);
-        }
-    }
-
-    [TestMethod]
-    public void NavigationPillSnapsWithReducedMotionAndNeverBlocksClicks()
-    {
-        (UITest ui, AppState state) = GalleryHarness.Mount();
-        using (ui)
-        {
-            AppTheme.ReducesMotion = true;
-            NavigationPane pane = ui.Find<NavigationPane>();
-            Rect initial = pane.CurrentPillRect!.Value;
-
-            ui.Click("nav:slider");
-            Assert.IsFalse(pane.IsPillAnimating, "reduced motion must snap pill immediately");
-            Rect snapped = pane.CurrentPillRect!.Value;
-            Assert.AreEqual(16f, snapped.Height, 0.05f);
-            Assert.IsTrue(snapped.Y > initial.Y);
-
-            Node buttons = ui.FindByTestId("nav:buttons");
-            Point center = UITest.CenterOf(buttons);
-            Point pillEdge = new(center.X - buttons.Bounds.Width * 0.5f + 1.5f, center.Y);
-            Node? hit = ui.Host.HitTest(pillEdge);
-            Assert.IsNotNull(hit);
-            Assert.IsTrue(buttons.IsAncestorOrSelf(hit), "zero-size pill overlay must not intercept pointer hits");
-
-            ui.Click(buttons);
-            Assert.AreEqual("buttons", state.CurrentPage);
-        }
-    }
-
-    [TestMethod]
-    public void NavigationPillFollowsConcurrentScrollDuringAnimationAndAtRest()
-    {
-        (UITest ui, AppState state) = GalleryHarness.Mount();
-        using (ui)
-        {
-            NavigationPane pane = ui.Find<NavigationPane>();
-            Node nav = ui.FindByTestId("navigation");
-            ScrollViewNode scroll = ui.Within(nav).FindAll<ScrollViewNode>()[0];
-            Assert.IsGreaterThan(100f, scroll.MaxScrollOffset.Y, "navigation pane should overflow vertically");
-
-            // Start an animation downward, then scroll the pane up mid-flight.
-            Node sliderItem = ui.FindByTestId("nav:slider");
-            ui.Click(sliderItem);
-            ui.AdvanceTime(TimeSpan.FromMilliseconds(48));
-            Assert.IsTrue(pane.IsPillAnimating);
-            Rect beforeScroll = pane.CurrentPillRect!.Value;
-
-            scroll.ScrollBy(0, 120);
-            ui.AdvanceTime(TimeSpan.FromMilliseconds(16));
-            Assert.IsTrue(pane.IsPillAnimating, "scrolling must keep the pill animation running");
-            Rect duringScroll = pane.CurrentPillRect!.Value;
-            Assert.IsLessThan(beforeScroll.Y - 40f, duringScroll.Y, "pill must move immediately with concurrent scroll instead of staying at pre-scroll Y");
-
-            ui.RunAnimations();
-            Assert.IsFalse(pane.IsPillAnimating);
-            Assert.AreEqual("slider", state.CurrentPage);
-            Rect settled = pane.CurrentPillRect!.Value;
-            float expectedSettledY = UITest.BoundsOf(sliderItem).Y - UITest.BoundsOf(nav).Y + (sliderItem.Bounds.Height - 16f) * 0.5f;
-            Assert.AreEqual(expectedSettledY, settled.Y, 0.05f, "pill must settle exactly on the scrolled item");
-
-            // Scrolling at rest continues to move the pill frame by frame without layout invalidation.
-            scroll.ScrollBy(0, -40);
-            ui.AdvanceTime(TimeSpan.FromMilliseconds(16));
-            Rect shifted = pane.CurrentPillRect!.Value;
-            Assert.AreEqual(settled.Y + 40f, shifted.Y, 0.05f, "at-rest scroll shifts pill identically");
         }
     }
 }
