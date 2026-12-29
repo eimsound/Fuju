@@ -251,7 +251,9 @@ finger's pull past an edge shows the content beyond it, where the platform shows
   A scroller takes it if it moves along the drag's main axis; past all of them, the nearest scroller pulled past an
   edge, else the nearest that moves at all. The scroller that took the drag keeps it and its fling to the end
   (`ScrollDefaultTests`); only one that chains its pan (`Scroller.ChainsPan`), or that has a `NestedScrollConnection` on
-  it or above it, shares it with the scrollers around (`Scroller.Nested.cs`, `NestedScrollTests`). A tracker around the press's own that takes the drag takes the press
+  it or above it, shares it with the scrollers around (`Scroller.Nested.cs`, `NestedScrollTests`). A scroller the user
+  may not scroll (`Scroller.IsUserScrollEnabled` off) is passed over in all of this, by the pan, the wheel, the keys and
+  the chains, as if it were not there; code and focus still move it. A tracker around the press's own that takes the drag takes the press
   from it (`WindowHost.HandPressTo`): a pull to refresh around a list whose item swipes across still pulls. The
   finger's speed, for a fling, a drag's `DragEventArgs.Velocity` and a scroll gesture's `ScrollEventArgs.Velocity`
   (from its deltas, counted from its `Began`), is measured alike (`PointerVelocity`: over the last 150 ms, at most

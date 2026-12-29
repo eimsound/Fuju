@@ -23,6 +23,10 @@ use each part below.
 `Spacer`, `ScrollView`, `List`, `Text`, `Icon`, `Show`, `For`, `Dynamic`, `Await`. Modifiers set a node's properties and
 return it, as a fixed value or a tracked `Func`: `.Padding`, `.Gap`, `.Width`, `.MinHeight`, `.Grow`, `.AlignItems`,
 `.AlignSelf`, `.Background`, `.TestId`.
+A control that moves a scrolling container itself (a carousel, a flip view, a wizard's pages) gives it
+`.UserScrollEnabled(false)` and moves it with `ScrollTo`, `ScrollIntoView` or `ScrollToIndex`: the wheel, a pan, the
+keys and assistive technologies then pass it by to the container around it, and its bars are hidden; it writes no key
+table or input filter of its own.
 For interactive mentions, use `TextArea(draft, render)` with an `InlineDocument`, or `TextField` with a single-line
 one. Render a fresh node per `InlineTokenContext`. `box.TryReplaceToken(start, end, token)` accepts a suggestion in
 one edit. Send `draft.GetFragment().Segments` and show a snapshot with `Text(fragment, render)`. Keep candidate

@@ -36,6 +36,12 @@ public sealed class ContainersTests
         using (var ui = UITest.Mount(() => new Contacts(["Alice", "Zoe"]), new Size(400, 300)))
             ui.Click(ui.FindByText("Jump to Zoe"));
 
+        using (var ui = UITest.Mount(() => new Steps(), new Size(400, 300)))
+        {
+            ui.Click(ui.FindByText("Next"));
+            Assert.AreEqual(300f, ui.Find<ScrollViewNode>().ScrollOffset.X);
+        }
+
         using (var ui = UITest.Mount(() => new Options()))
         {
             ui.Click(ui.FindByText("Advanced options"));

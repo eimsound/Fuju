@@ -51,6 +51,37 @@ exactly 45 degrees) to it whole: a mostly vertical movement over a horizontal ca
 small sideways part moves nothing. A container of both axes takes both parts. A trackpad gesture stays with the container
 its first movement scrolled until its momentum ends.
 
+### Scrolled only by the program
+
+`.UserScrollEnabled(false)` makes a container one that only code and focus move: a step-by-step form, slides that
+change on a timer, a strip kept in step with another. The wheel, the trackpad, a finger or a pen, the scrolling keys
+and assistive technologies' scroll actions no longer move it, and it hides its scroll bars. `ScrollTo`, `ScrollBy`,
+`ScrollIntoView`, a list's `ScrollToIndex` and focus moving onto a node inside it still scroll it.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Scrolling.cs#program-only -->
+```csharp
+public sealed class Steps : Component
+{
+    private int _shown;
+
+    protected override Node Build()
+    {
+        Node[] steps = [Text("Your name").Width(300), Text("Your address").Width(300), Text("Done").Width(300)];
+        ScrollViewNode strip = ScrollView(Row(steps), ScrollAxes.Horizontal).UserScrollEnabled(false).Width(300);
+        return Column(
+            strip,
+            Button("Next", () => strip.ScrollIntoView(steps[_shown = Math.Min(_shown + 1, steps.Length - 1)], ScrollAlignment.Start)));
+    }
+}
+```
+<!-- endsnippet -->
+
+What the container no longer takes goes on, as if it were not there: a wheel turn over it, or a page key while focus is
+in it, scrolls the container around it that scrolls along that axis, and what a container inside it hands on (a wheel
+turn at its edge, a pan it chains with `.ChainPan()`) goes past it to that one. Containers inside it still scroll. `.UserScrollEnabled(() => !editing)` follows your state;
+turning it off ends a pan, a fling or a wheel's glide in progress, and leaves an animated scroll from code to finish.
+A scroll view's zoom (`ZoomMode`) is set apart from it.
+
 ### Nested touch scrolling
 
 A finger or pen pans the innermost scrolling container that can move along the drag's axis. Which one is settled as the

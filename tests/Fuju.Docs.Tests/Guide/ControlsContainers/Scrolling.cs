@@ -31,3 +31,19 @@ public sealed class Contacts(List<string> names) : Component
     }
 }
 // endsnippet: list
+
+// snippet: program-only
+public sealed class Steps : Component
+{
+    private int _shown;
+
+    protected override Node Build()
+    {
+        Node[] steps = [Text("Your name").Width(300), Text("Your address").Width(300), Text("Done").Width(300)];
+        ScrollViewNode strip = ScrollView(Row(steps), ScrollAxes.Horizontal).UserScrollEnabled(false).Width(300);
+        return Column(
+            strip,
+            Button("Next", () => strip.ScrollIntoView(steps[_shown = Math.Min(_shown + 1, steps.Length - 1)], ScrollAlignment.Start)));
+    }
+}
+// endsnippet: program-only

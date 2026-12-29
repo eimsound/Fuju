@@ -2798,7 +2798,7 @@ Marks the fixed-value form of a modifier. The source generator adds the two othe
 
 Accessibility modifiers: what a node is to assistive technologies (screen readers, voice control, switch access). The built-in controls need none of them: their behaviours say what they are.
 
-463 members, not listed here; see the XML documentation.
+466 members, not listed here; see the XML documentation.
 
 ## NamedKey
 
@@ -3923,6 +3923,7 @@ The base of scrolling containers: `Fuju.ScrollViewNode`, the lazy list (`Fuju.Li
 - `Size ViewportSize { get; }`: The size of the area the content is seen through, as of the last layout. Tracked.
 - `bool ChainsPan { get; set; }`: Whether a finger's or pen's pan that this container has taken goes on, past the container's edge, in the next one around it that scrolls along one of its axes, and a fling with it. Off by default: the container keeps the pan and its fling to their end, and at its edge bounces, stretches or stops, as the system has it. Set with `.ChainPan()`.
 - `bool IsScrollAnimating { get; }`: Whether an animated scroll is in progress.
+- `bool IsUserScrollEnabled { get; set; }`: Whether the user scrolls the container. On by default. Off, the container is scrolled only by the program: the wheel and the trackpad, a finger's or a pen's pan, the scrolling keys and an assistive technology's scroll actions do not move it, and its scroll bars are not shown. `Scroller.ScrollTo`, `Scroller.ScrollBy`, `Scroller.ScrollIntoView`, a lazy list's `ScrollToIndex` and focus moving onto a node inside it, with `Scroller.BringIntoView`, still scroll it. Set with `.UserScrollEnabled(false)`.
 - `bool ShowsScrollBars { get; set; }`: Whether scroll bars are shown while the content overflows. On by default.
 - `protected bool IsOverscrolled { get; }`: Whether a pull past an edge shows now: the content is to be painted moved or stretched (`Scroller.PushOverscroll`) and hit where that puts it (`Scroller.FromOverscroll`).
 - `protected override SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
