@@ -323,6 +323,8 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
     {
         if (_closed)
             return;
+        if (TakeWindowDragEvent(kind))
+            return;
         CGPoint inWindow = Msg.Point(ev, AppKit.Sel.LocationInWindow);
         CGPoint inView = Msg.Point(_view, AppKit.Sel.ConvertPointFromView, inWindow, 0);
         if (_frame is not null && kind is PointerEventKind.Down or PointerEventKind.Up && _frame.Handle(ev, kind, button, new Point((float)inView.X, (float)inView.Y)))
@@ -338,7 +340,16 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
         };
         if (kind == PointerEventKind.Leave)
             ShowCursor();
-        _events.OnPointer(in pointerEvent);
+        nint outer = _pointerEvent;
+        _pointerEvent = ev;
+        try
+        {
+            _events.OnPointer(in pointerEvent);
+        }
+        finally
+        {
+            _pointerEvent = outer;
+        }
     }
 
     private void PauseIfIdle()
