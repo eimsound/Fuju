@@ -76,16 +76,10 @@ jobs:
       - name: Select Xcode
         uses: ./.github/actions/ios-xcode
 
-      - name: Work out the native library's key
-        id: key
-        run: echo "native=$(sh .github/actions/native/key.sh)" >> "$GITHUB_OUTPUT"
-
       - name: Take the Simulator's native library
         uses: ./.github/actions/native
         with:
           target: aarch64-apple-ios-sim
-          key: ${{ steps.key.outputs.native }}
-          mode: restore-or-build
 
       - name: Native library smoke test in a simulator
         run: sh native/tests/run.sh aarch64-apple-ios-sim

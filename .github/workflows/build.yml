@@ -6,12 +6,10 @@
 # under the JIT; the Native AOT tests and the delivery check); the comment above each other system's jobs says how it
 # divides them.
 #
-# The native library is built once per target and run: the first job (plan) works out its key from the files it is
-# built from (.github/actions/native/key.sh) and looks each target up in the cache; a job per target that the cache
-# lacks builds and tests it, hands it to the jobs that use it as an artifact, and on main keeps it in the cache. Those
-# jobs need the plan and their targets' builders, run when a builder was skipped (the cache has the library), and only
-# take the library: from the artifact, or from the cache under exactly that key. A failed or cancelled builder skips
-# them, so that nothing runs on a library older than the commit.
+# Every job takes the native library of its targets (.github/actions/native): from the cache, under a key worked out
+# from the files the library is built from, or, when the commit changed those files, by building and testing it in the
+# job; on main the first job to finish building a target keeps it in the cache. A library that fails to build or its
+# smoke test fails the job, so that nothing runs on a library older than the commit.
 #
 # Every job starts from its own build output of the last run on main (cached), and rebuilds what changed since; each
 # kind of cache is kept once (prune-caches), and only a push to main saves one. Each job's steps are what a
@@ -44,359 +42,11 @@ env:
   DOTNET_CLI_USE_MSBUILD_SERVER: 0
 
 jobs:
-  # The native library's key, worked out once, and for each target whether the cache lacks it; nothing is downloaded.
-  # Also the key of the Linux jobs' package cache, which they restore before they have a checkout.
-  plan:
-    name: Plan
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      native: ${{ steps.key.outputs.native }}
-      dnf: ${{ steps.key.outputs.dnf }}
-      missing-x86_64-unknown-linux-gnu: ${{ steps.x86_64-unknown-linux-gnu.outputs.missing }}
-      missing-aarch64-unknown-linux-gnu: ${{ steps.aarch64-unknown-linux-gnu.outputs.missing }}
-      missing-x86_64-pc-windows-msvc: ${{ steps.x86_64-pc-windows-msvc.outputs.missing }}
-      missing-aarch64-apple-darwin: ${{ steps.aarch64-apple-darwin.outputs.missing }}
-      missing-aarch64-apple-ios: ${{ steps.aarch64-apple-ios.outputs.missing }}
-      missing-aarch64-apple-ios-sim: ${{ steps.aarch64-apple-ios-sim.outputs.missing }}
-      missing-aarch64-linux-android: ${{ steps.aarch64-linux-android.outputs.missing }}
-      missing-x86_64-linux-android: ${{ steps.x86_64-linux-android.outputs.missing }}
-      missing-wasm32-unknown-emscripten: ${{ steps.wasm32-unknown-emscripten.outputs.missing }}
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # The package cache's key changes with this file (the packages it installs) and every week, so that what an
-      # update downloads stays small.
-      - name: Work out the keys
-        id: key
-        run: |
-          echo "native=$(sh .github/actions/native/key.sh)" >> "$GITHUB_OUTPUT"
-          echo "dnf=${{ hashFiles('.github/workflows/build.yml') }}-$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
-
-      - name: Look up x86_64-unknown-linux-gnu
-        id: x86_64-unknown-linux-gnu
-        uses: ./.github/actions/native
-        with:
-          target: x86_64-unknown-linux-gnu
-          key: ${{ steps.key.outputs.native }}
-          mode: lookup
-
-      - name: Look up aarch64-unknown-linux-gnu
-        id: aarch64-unknown-linux-gnu
-        uses: ./.github/actions/native
-        with:
-          target: aarch64-unknown-linux-gnu
-          key: ${{ steps.key.outputs.native }}
-          mode: lookup
-
-      - name: Look up x86_64-pc-windows-msvc
-        id: x86_64-pc-windows-msvc
-        uses: ./.github/actions/native
-        with:
-          target: x86_64-pc-windows-msvc
-          key: ${{ steps.key.outputs.native }}
-          mode: lookup
-
-      - name: Look up aarch64-apple-darwin
-        id: aarch64-apple-darwin
-        uses: ./.github/actions/native
-        with:
-          target: aarch64-apple-darwin
-          key: ${{ steps.key.outputs.native }}
-          mode: lookup
-
-      - name: Look up aarch64-apple-ios
-        id: aarch64-apple-ios
-        uses: ./.github/actions/native
-        with:
-          target: aarch64-apple-ios
-          key: ${{ steps.key.outputs.native }}
-          mode: lookup
-
-      - name: Look up aarch64-apple-ios-sim
-        id: aarch64-apple-ios-sim
-        uses: ./.github/actions/native
-        with:
-          target: aarch64-apple-ios-sim
-          key: ${{ steps.key.outputs.native }}
-          mode: lookup
-
-      - name: Look up aarch64-linux-android
-        id: aarch64-linux-android
-        uses: ./.github/actions/native
-        with:
-          target: aarch64-linux-android
-          key: ${{ steps.key.outputs.native }}
-          mode: lookup
-
-      - name: Look up x86_64-linux-android
-        id: x86_64-linux-android
-        uses: ./.github/actions/native
-        with:
-          target: x86_64-linux-android
-          key: ${{ steps.key.outputs.native }}
-          mode: lookup
-
-      - name: Look up wasm32-unknown-emscripten
-        id: wasm32-unknown-emscripten
-        uses: ./.github/actions/native
-        with:
-          target: wasm32-unknown-emscripten
-          key: ${{ steps.key.outputs.native }}
-          mode: lookup
-
-  # The builders: one job per target the cache lacks, each with what its build and its smoke test (native/tests/run.sh)
-  # need. Linux's run in the Fedora container the Linux jobs use.
-  native-linux-x64:
-    name: Native library, Linux x64
-    needs: plan
-    if: needs.plan.outputs.missing-x86_64-unknown-linux-gnu == 'true'
-    runs-on: ubuntu-24.04
-    container:
-      image: fedora:45
-    timeout-minutes: 20
-    steps:
-      # As in the Linux jobs below.
-      - name: Restore the system packages' downloads
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: /var/cache/libdnf5
-          key: dnf-x64-${{ needs.plan.outputs.dnf }}
-          restore-keys: dnf-x64-
-
-      - name: Install the build tools
-        run: |
-          dnf -y -q upgrade --refresh --setopt=keepcache=True
-          dnf -y -q install --setopt=install_weak_deps=False --setopt=keepcache=True \
-            git tar zstd gzip which procps-ng diffutils python3 clang lld llvm clang-devel gcc glibc-devel
-
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Build and test the native library
-        uses: ./.github/actions/native
-        with:
-          target: x86_64-unknown-linux-gnu
-          key: ${{ needs.plan.outputs.native }}
-          mode: build
-          save: ${{ github.event_name == 'push' }}
-
-  native-linux-arm64:
-    name: Native library, Linux arm64
-    needs: plan
-    if: needs.plan.outputs.missing-aarch64-unknown-linux-gnu == 'true'
-    runs-on: ubuntu-24.04-arm
-    container:
-      image: fedora:45
-    timeout-minutes: 20
-    steps:
-      # As in the Linux jobs below.
-      - name: Restore the system packages' downloads
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: /var/cache/libdnf5
-          key: dnf-arm64-${{ needs.plan.outputs.dnf }}
-          restore-keys: dnf-arm64-
-
-      - name: Install the build tools
-        run: |
-          dnf -y -q upgrade --refresh --setopt=keepcache=True
-          dnf -y -q install --setopt=install_weak_deps=False --setopt=keepcache=True \
-            git tar zstd gzip which procps-ng diffutils python3 clang lld llvm clang-devel gcc glibc-devel
-
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Build and test the native library
-        uses: ./.github/actions/native
-        with:
-          target: aarch64-unknown-linux-gnu
-          key: ${{ needs.plan.outputs.native }}
-          mode: build
-          save: ${{ github.event_name == 'push' }}
-
-  # The smoke test links with MSVC and runs the program.
-  native-windows-x64:
-    name: Native library, Windows x64
-    needs: plan
-    if: needs.plan.outputs.missing-x86_64-pc-windows-msvc == 'true'
-    runs-on: windows-2025
-    timeout-minutes: 20
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Build and test the native library
-        uses: ./.github/actions/native
-        with:
-          target: x86_64-pc-windows-msvc
-          key: ${{ needs.plan.outputs.native }}
-          mode: build
-          save: ${{ github.event_name == 'push' }}
-
-  # The macOS and iOS jobs run on the runner the repository variable MACOS_RUNNER names, or on xcode-27 when it is
-  # unset.
-  native-macos:
-    name: Native library, macOS arm64
-    needs: plan
-    if: needs.plan.outputs.missing-aarch64-apple-darwin == 'true'
-    runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}
-    timeout-minutes: 20
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Build and test the native library
-        uses: ./.github/actions/native
-        with:
-          target: aarch64-apple-darwin
-          key: ${{ needs.plan.outputs.native }}
-          mode: build
-          save: ${{ github.event_name == 'push' }}
-
-  # The device's library is linked, not run (there is no device).
-  native-ios:
-    name: Native library, iOS
-    needs: plan
-    if: needs.plan.outputs.missing-aarch64-apple-ios == 'true'
-    runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}
-    timeout-minutes: 20
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Select Xcode
-        uses: ./.github/actions/ios-xcode
-
-      - name: Build and test the native library
-        uses: ./.github/actions/native
-        with:
-          target: aarch64-apple-ios
-          key: ${{ needs.plan.outputs.native }}
-          mode: build
-          save: ${{ github.event_name == 'push' }}
-
-  # Linked, not run, like the device's: the iOS Simulator workflow (ios-simulator.yml) runs it in a simulator.
-  native-ios-sim:
-    name: Native library, iOS Simulator
-    needs: plan
-    if: needs.plan.outputs.missing-aarch64-apple-ios-sim == 'true'
-    runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}
-    timeout-minutes: 20
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Select Xcode
-        uses: ./.github/actions/ios-xcode
-
-      - name: Build and test the native library
-        uses: ./.github/actions/native
-        with:
-          target: aarch64-apple-ios-sim
-          key: ${{ needs.plan.outputs.native }}
-          mode: build
-          save: ${{ github.event_name == 'push' }}
-
-  # The NDK's clang builds and links; there is no emulator, so the smoke test links only.
-  native-android-arm64:
-    name: Native library, Android arm64
-    needs: plan
-    if: needs.plan.outputs.missing-aarch64-linux-android == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # bindgen loads the libclang of the image's clang at run time; the NDK's clang builds.
-      - name: Install the NDK
-        run: |
-          sdkmanager=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
-          set +o pipefail
-          yes | "$sdkmanager" --licenses >/dev/null 2>&1 || true
-          set -o pipefail
-          "$sdkmanager" "ndk;27.1.12297006"
-          echo "NDK=$ANDROID_HOME/ndk/27.1.12297006" >> "$GITHUB_ENV"
-
-      - name: Build and test the native library
-        uses: ./.github/actions/native
-        with:
-          target: aarch64-linux-android
-          key: ${{ needs.plan.outputs.native }}
-          mode: build
-          save: ${{ github.event_name == 'push' }}
-
-  native-android-x64:
-    name: Native library, Android x64
-    needs: plan
-    if: needs.plan.outputs.missing-x86_64-linux-android == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # bindgen loads the libclang of the image's clang at run time; the NDK's clang builds.
-      - name: Install the NDK
-        run: |
-          sdkmanager=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
-          set +o pipefail
-          yes | "$sdkmanager" --licenses >/dev/null 2>&1 || true
-          set -o pipefail
-          "$sdkmanager" "ndk;27.1.12297006"
-          echo "NDK=$ANDROID_HOME/ndk/27.1.12297006" >> "$GITHUB_ENV"
-
-      - name: Build and test the native library
-        uses: ./.github/actions/native
-        with:
-          target: x86_64-linux-android
-          key: ${{ needs.plan.outputs.native }}
-          mode: build
-          save: ${{ github.event_name == 'push' }}
-
-  # llvm-ar strips the library; the smoke test links with the Emscripten of the wasm-tools workload and runs in its
-  # node.
-  native-web:
-    name: Native library, web
-    needs: plan
-    if: needs.plan.outputs.missing-wasm32-unknown-emscripten == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Install the build tools
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends llvm
-
-      - name: Set up .NET
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: global.json
-
-      - name: Install the .NET WebAssembly workload
-        run: dotnet workload install wasm-tools
-
-      - name: Build and test the native library
-        uses: ./.github/actions/native
-        with:
-          target: wasm32-unknown-emscripten
-          key: ${{ needs.plan.outputs.native }}
-          mode: build
-          save: ${{ github.event_name == 'push' }}
-
   # Two jobs per system: "tests" builds the system's solution under the JIT and runs the core's tests, the platform's
   # and the rest; "Native AOT and delivery" publishes the core's tests as a Native AOT executable and runs it, then runs
   # the delivery check. Linux's two start with the same steps, written once in the first.
   linux-tests:
     name: Linux ${{ matrix.arch }}, tests
-    needs: [plan, native-linux-x64, native-linux-arm64]
-    if: ${{ !failure() && !cancelled() }}
     strategy: &linux-systems
       fail-fast: false
       matrix:
@@ -417,16 +67,21 @@ jobs:
       options: --cap-add=SYS_NICE
     timeout-minutes: 20
     steps:
-      # dnf's metadata and the packages it downloaded, as the tests' job of the last run on main left them (after a
-      # change to this file or in a new week, those of an earlier one), restored first with the image's own tar and
-      # zstd: the update and the install below then download only what the mirrors have changed since.
+      # dnf's metadata and the packages it downloaded, as the tests' job of the last run on main left them (in a new
+      # week, those of the week before, so that what an update downloads stays small), restored first with the image's
+      # own tar and zstd: the update and the install below then download only what the mirrors have changed since.
+      - &linux-work-out-the-week
+        name: Work out the week
+        id: week
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
       - &linux-restore-system-packages
         name: Restore the system packages' downloads
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: dnf
         with:
           path: /var/cache/libdnf5
-          key: dnf-${{ matrix.arch }}-${{ needs.plan.outputs.dnf }}
+          key: dnf-${{ matrix.arch }}-${{ steps.week.outputs.week }}
           restore-keys: dnf-${{ matrix.arch }}-
 
       # The image's own packages brought up to date first, so that what is installed matches them (zstd and libzstd),
@@ -475,9 +130,7 @@ jobs:
         uses: ./.github/actions/native
         with:
           target: ${{ matrix.target }}
-          key: ${{ needs.plan.outputs.native }}
-          mode: restore
-          built: ${{ needs.plan.outputs[format('missing-{0}', matrix.target)] }}
+          save: ${{ github.event_name == 'push' }}
 
       - name: Restore the build cache
         uses: ./.github/actions/build-cache
@@ -563,13 +216,12 @@ jobs:
 
   linux-delivery:
     name: Linux ${{ matrix.arch }}, Native AOT and delivery
-    needs: [plan, native-linux-x64, native-linux-arm64]
-    if: ${{ !failure() && !cancelled() }}
     strategy: *linux-systems
     runs-on: ${{ matrix.runner }}
     container: *linux-container
     timeout-minutes: 20
     steps:
+      - *linux-work-out-the-week
       - *linux-restore-system-packages
       - *linux-install-system-packages
       - *linux-check-out
@@ -624,8 +276,6 @@ jobs:
 
   windows-tests:
     name: Windows x64, tests
-    needs: [plan, native-windows-x64]
-    if: ${{ !failure() && !cancelled() }}
     runs-on: windows-2025
     timeout-minutes: 20
     defaults:
@@ -644,9 +294,7 @@ jobs:
         uses: ./.github/actions/native
         with:
           target: x86_64-pc-windows-msvc
-          key: ${{ needs.plan.outputs.native }}
-          mode: restore
-          built: ${{ needs.plan.outputs.missing-x86_64-pc-windows-msvc }}
+          save: ${{ github.event_name == 'push' }}
 
       - name: Restore the build cache
         uses: ./.github/actions/build-cache
@@ -694,8 +342,6 @@ jobs:
 
   windows-delivery:
     name: Windows x64, Native AOT and delivery
-    needs: [plan, native-windows-x64]
-    if: ${{ !failure() && !cancelled() }}
     runs-on: windows-2025
     timeout-minutes: 20
     defaults:
@@ -714,9 +360,7 @@ jobs:
         uses: ./.github/actions/native
         with:
           target: x86_64-pc-windows-msvc
-          key: ${{ needs.plan.outputs.native }}
-          mode: restore
-          built: ${{ needs.plan.outputs.missing-x86_64-pc-windows-msvc }}
+          save: ${{ github.event_name == 'push' }}
 
       # The delivery check packs in a checkout of its own (../delivery, a worktree of the job's) with its own build
       # output: its Release build of the core's chain has other properties than the Native AOT build's, so in one
@@ -774,8 +418,6 @@ jobs:
   # and the step named after it waits for it and prints that output.
   macos:
     name: macOS arm64
-    needs: [plan, native-macos]
-    if: ${{ !failure() && !cancelled() }}
     runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}
     timeout-minutes: 20
     steps:
@@ -794,9 +436,7 @@ jobs:
         uses: ./.github/actions/native
         with:
           target: aarch64-apple-darwin
-          key: ${{ needs.plan.outputs.native }}
-          mode: restore
-          built: ${{ needs.plan.outputs.missing-aarch64-apple-darwin }}
+          save: ${{ github.event_name == 'push' }}
 
       - name: Make the checkout of the Native AOT tests
         run: |
@@ -890,8 +530,6 @@ jobs:
 
   macos-delivery:
     name: macOS arm64, delivery check
-    needs: [plan, native-macos]
-    if: ${{ !failure() && !cancelled() }}
     runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}
     timeout-minutes: 20
     steps:
@@ -910,9 +548,7 @@ jobs:
         uses: ./.github/actions/native
         with:
           target: aarch64-apple-darwin
-          key: ${{ needs.plan.outputs.native }}
-          mode: restore
-          built: ${{ needs.plan.outputs.missing-aarch64-apple-darwin }}
+          save: ${{ github.event_name == 'push' }}
 
       - name: Restore the build cache
         uses: ./.github/actions/build-cache
@@ -970,8 +606,6 @@ jobs:
   # (ios-simulator.yml) launches the Native AOT app in a simulator after this run.
   ios:
     name: iOS arm64, build and delivery
-    needs: [plan, native-ios, native-ios-sim]
-    if: ${{ !failure() && !cancelled() }}
     runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}
     timeout-minutes: 30
     steps:
@@ -996,17 +630,13 @@ jobs:
         uses: ./.github/actions/native
         with:
           target: aarch64-apple-ios
-          key: ${{ needs.plan.outputs.native }}
-          mode: restore
-          built: ${{ needs.plan.outputs.missing-aarch64-apple-ios }}
+          save: ${{ github.event_name == 'push' }}
 
       - name: Take the Simulator's native library
         uses: ./.github/actions/native
         with:
           target: aarch64-apple-ios-sim
-          key: ${{ needs.plan.outputs.native }}
-          mode: restore
-          built: ${{ needs.plan.outputs.missing-aarch64-apple-ios-sim }}
+          save: ${{ github.event_name == 'push' }}
 
       - name: Restore the build cache
         uses: ./.github/actions/build-cache
@@ -1035,15 +665,13 @@ jobs:
 
   android:
     name: Android
-    needs: [plan, native-android-arm64, native-android-x64]
-    if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # The NDK links the Native AOT application.
+      # The NDK links the Native AOT application, and builds the native library when the job has to.
       - name: Install the Android SDK platform and NDK
         run: |
           sdkmanager=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
@@ -1065,17 +693,13 @@ jobs:
         uses: ./.github/actions/native
         with:
           target: aarch64-linux-android
-          key: ${{ needs.plan.outputs.native }}
-          mode: restore
-          built: ${{ needs.plan.outputs.missing-aarch64-linux-android }}
+          save: ${{ github.event_name == 'push' }}
 
       - name: Take the x64 native library
         uses: ./.github/actions/native
         with:
           target: x86_64-linux-android
-          key: ${{ needs.plan.outputs.native }}
-          mode: restore
-          built: ${{ needs.plan.outputs.missing-x86_64-linux-android }}
+          save: ${{ github.event_name == 'push' }}
 
       - name: Build
         env:
@@ -1096,8 +720,6 @@ jobs:
 
   web:
     name: Web (browser-wasm)
-    needs: [plan, native-web]
-    if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -1116,9 +738,7 @@ jobs:
         uses: ./.github/actions/native
         with:
           target: wasm32-unknown-emscripten
-          key: ${{ needs.plan.outputs.native }}
-          mode: restore
-          built: ${{ needs.plan.outputs.missing-wasm32-unknown-emscripten }}
+          save: ${{ github.event_name == 'push' }}
 
       - name: Build Fuju.Web
         env:
@@ -1139,8 +759,6 @@ jobs:
   # missing browser fail the check.
   web-delivery:
     name: Web (browser-wasm), delivery check, ${{ matrix.part }}
-    needs: [plan, native-web]
-    if: ${{ !failure() && !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
@@ -1163,9 +781,7 @@ jobs:
         uses: ./.github/actions/native
         with:
           target: wasm32-unknown-emscripten
-          key: ${{ needs.plan.outputs.native }}
-          mode: restore
-          built: ${{ needs.plan.outputs.missing-wasm32-unknown-emscripten }}
+          save: ${{ github.event_name == 'push' }}
 
       - name: Set up uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2

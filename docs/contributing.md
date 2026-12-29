@@ -13,11 +13,11 @@ the licence covers the whole repository.
 Three GitHub Actions workflows build, verify and release Fuju, and they are how it is built: what runs there is what
 counts. `.github/workflows/build.yml` runs on every push to `main` and every pull request, on GitHub-hosted runners. A
 pull request's newer push cancels its older run; on `main` a run always finishes, and of the pushes made meanwhile only
-the newest waits to run after it. The native library is built once per target and run: a first job works out its key
-from the files it is built from and looks each target up in the cache, a job per target the cache lacks builds it and
-runs its smoke test (`native/tests/run.sh`; for `aarch64-apple-ios-sim` it only links), and the jobs below only
-take it (`.github/actions/native`). Each of them starts from the build output of the last run on `main` (only what
-changed is compiled again, `.github/actions/build-cache`):
+the newest waits to run after it. Each job takes the native library of its targets from the cache, under a key worked
+out from the files the library is built from; in a run whose commit changed those files the job builds the library
+and runs its smoke test (`native/tests/run.sh`; for `aarch64-apple-ios-sim` it only links) before anything else, and
+on `main` keeps it for the runs that follow (`.github/actions/native`). Each job starts from the build output of the
+last run on `main` (only what changed is compiled again, `.github/actions/build-cache`):
 
 - **Linux** (x64 and arm64, in a Fedora container) and **Windows** (x64), each in two jobs: one builds the system's
   solution and runs the core's tests under the JIT, the platform's tests and the solution's other test projects; the
