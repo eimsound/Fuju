@@ -97,6 +97,10 @@ public sealed partial class Values : Component
     [State] public partial double Done { get; set; } = 30;
     [State] public partial bool Failed { get; set; }
 
+    [State] public partial double Total { get; set; } = 100;
+
+    [State] public partial int Unread { get; set; } = 3;
+
     protected override Node Build() =>
         Column(
             // snippet: slider
@@ -108,6 +112,11 @@ public sealed partial class Values : Component
             ProgressRing(() => Done),
             ProgressRing(),
             // endsnippet: progress
+            // snippet: progress-options
+            ProgressBar(() => Done).Indeterminate(() => Total == 0).Range(() => 0, () => Total).Thickness(6),
+            ProgressRing().Colors(FluentColors.TextOnAccentFillColorPrimary).Width(16).Height(16),
+            InfoBadge(() => Unread, InfoBadgeSeverity.Critical),
+            // endsnippet: progress-options
             // snippet: separator
             Separator(),
             Row(Text("Left"), Separator(Orientation.Vertical), Text("Right")).Height(20),

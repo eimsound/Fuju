@@ -225,6 +225,7 @@ public sealed partial class Notice : Component
   the very node that is exiting gets it back where it is, and the exit reverses from where it got to. `Show` and
   `For` build a new node, because the old one's scope is already gone, and the new node starts from the old one's
   current values instead of from its enter values. It looks the same; the state inside is new.
+- An overlay's root with `.Exit(...)` plays it when `RemoveOverlay` takes the overlay away, passive from then on.
 - If the window closes, or an ancestor is removed, before the exit finishes, the node goes at once.
 - In a lazy `List`, items added to the source enter and removed items exit; items that are created or destroyed
   because they scrolled into or out of view do neither.

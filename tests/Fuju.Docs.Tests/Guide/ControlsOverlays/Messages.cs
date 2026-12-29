@@ -45,6 +45,92 @@ public sealed partial class ClosingEditor : Component
         });
 }
 
+// snippet: dialog-wait
+public sealed partial class SignIn : Component
+{
+    [State] public partial string Password { get; set; } = "";
+
+    [State] public partial string Error { get; set; } = "";
+
+    protected override Node Build() =>
+        Button("Sign in", () => Dialog.Show(new ContentDialog
+        {
+            Title = "Sign in",
+            Content = () => Column(PasswordBox(() => Password, v => Password = v), Text(() => Error)),
+            PrimaryButtonText = "Sign in",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            PrimaryButtonClick = async e =>
+            {
+                using ContentDialogDeferral deferral = e.GetDeferral();
+                e.Cancel = true; // Stays open unless the check succeeds.
+                if (await Check(Password))
+                    e.Cancel = false;
+                else
+                    Error = "Wrong password.";
+            },
+        }));
+
+    private static async Task<bool> Check(string password)
+    {
+        await Task.Yield();
+        return password == "secret";
+    }
+}
+// endsnippet: dialog-wait
+
+public sealed partial class Connection : Component
+{
+    [State] public partial bool Connected { get; set; }
+
+    protected override Node Build() =>
+        Button("Connect", () =>
+        {
+            // snippet: dialog-close
+            ContentDialogOperation waiting = Dialog.Show(new ContentDialog { Title = "Connecting…" });
+            Connect(() =>
+            {
+                waiting.Close();
+                Connected = true;
+            });
+            // endsnippet: dialog-close
+        });
+
+    private static void Connect(Action done) => done();
+}
+
+public sealed class Uploader : Component
+{
+    protected override Node Build() =>
+        Button("Upload", () =>
+        {
+            // snippet: toast-handle
+            ToastHandle toast = Toast.Show("Uploading report.pdf", durationMilliseconds: 60_000, closable: true);
+            // Later, when the upload has failed:
+            toast.Severity = InfoBarSeverity.Error;
+            // Or once there is nothing to say any more:
+            toast.Dismiss();
+            // endsnippet: toast-handle
+        });
+}
+
+// snippet: teaching-tip
+public sealed partial class ShareButton : Component
+{
+    [State] public partial bool Accepted { get; set; }
+
+    protected override Node Build()
+    {
+        StackLayout share = Button("Share");
+        share.TeachingTip("Share a link", "Anyone with the link can read the page.", actionButtonContent: "Copy link");
+        TeachingTipNode tip = TeachingTipNode.Of(share)!;
+        tip.Content = () => CheckBox("I understand", () => Accepted, v => Accepted = v);
+        tip.IsActionButtonEnabled = () => Accepted;
+        return share.Clickable(tip.Open);
+    }
+}
+// endsnippet: teaching-tip
+
 // snippet: toast
 public sealed class SaveButton : Component
 {

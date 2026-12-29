@@ -313,8 +313,68 @@ public sealed partial class FileRow : Component
 - The dialog is drawn inside its window, as WinUI's is, over a smoke layer that covers the whole window. Nothing under
   it takes input; `Tab` stays inside it and the window's shortcuts outside it are inactive. Focus goes to the first
   focusable node of the content, else the default button, and comes back where it was when the dialog closes.
-- `Enter` presses the default button if it is enabled. `Escape`, the close button and closing the window complete it
-  with `ContentDialogResult.None`. A window shows one dialog at a time; showing a second throws.
+- `Enter` presses the default button if it is enabled. `Escape` presses the close button (without one it just closes);
+  that and closing the window complete it with `ContentDialogResult.None`. A window shows one dialog at a time; showing
+  a second throws.
+- Titles and button texts that change while the dialog is open come from `TitleBinding`, `PrimaryButtonTextBinding`,
+  `SecondaryButtonTextBinding` and `CloseButtonTextBinding`. `PrimaryButtonStyle`, `SecondaryButtonStyle` and
+  `CloseButtonStyle` restyle a button (the default button keeps the accent style, as in WinUI), and `MinWidth`,
+  `MaxWidth`, `MinHeight` and `MaxHeight` replace WinUI's 320, 548, 184 and 756.
+
+A button closes the dialog unless its handler (`PrimaryButtonClick`, `SecondaryButtonClick`, `CloseButtonClick`) sets
+`Cancel`. A handler that finishes later takes a deferral, and presses are ignored until it is completed:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsOverlays/Messages.cs#dialog-wait -->
+```csharp
+public sealed partial class SignIn : Component
+{
+    [State] public partial string Password { get; set; } = "";
+
+    [State] public partial string Error { get; set; } = "";
+
+    protected override Node Build() =>
+        Button("Sign in", () => Dialog.Show(new ContentDialog
+        {
+            Title = "Sign in",
+            Content = () => Column(PasswordBox(() => Password, v => Password = v), Text(() => Error)),
+            PrimaryButtonText = "Sign in",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            PrimaryButtonClick = async e =>
+            {
+                using ContentDialogDeferral deferral = e.GetDeferral();
+                e.Cancel = true; // Stays open unless the check succeeds.
+                if (await Check(Password))
+                    e.Cancel = false;
+                else
+                    Error = "Wrong password.";
+            },
+        }));
+
+    private static async Task<bool> Check(string password)
+    {
+        await Task.Yield();
+        return password == "secret";
+    }
+}
+```
+<!-- endsnippet -->
+
+Code closes a dialog through the operation `Show` returned, `Close(result)` (WinUI's `Hide()`):
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsOverlays/Messages.cs#dialog-close -->
+```csharp
+ContentDialogOperation waiting = Dialog.Show(new ContentDialog { Title = "Connecting…" });
+Connect(() =>
+{
+    waiting.Close();
+    Connected = true;
+});
+```
+<!-- endsnippet -->
+
+`Closing` is asked before the dialog closes, by a button, `Escape` or `Close`, and keeps it open with `Cancel`; a closing
+window does not ask.
 
 **The result is a struct, not an enum.** `ContentDialogResult` has three values, `None`, `Primary` and `Secondary`, and
 is compared with `==`. Because they are properties, not constants, `case ContentDialogResult.Primary:` does not
@@ -362,8 +422,8 @@ React v9's implementation (`Toaster`, at commit `bf336f64`); where they differ, 
 
 | Value | Fuju | Source |
 |---|---|---|
-| Place | the window's bottom end corner, 20 px from the end edge and 16 px from the bottom; the newest at the edge | Fluent UI, `getPositionStyles.ts` (the guidance says "usually top-right or bottom-right") |
-| Shown at once | 4 (`Toast.MaxShown`); the rest wait in order | guidance: "Don't show more than four toasts in a toaster" |
+| Place | the window's bottom end corner (or `Toast.Position`), 20 px from the side edge and 16 px from the bottom or top; the newest at the edge | Fluent UI, `getPositionStyles.ts` (the guidance says "usually top-right or bottom-right") |
+| Shown at once | 4 (`Toast.MaxShown`, or `Toast.Limit`); the rest wait in order | guidance: "Don't show more than four toasts in a toaster" |
 | Duration | 7 s (`Toast.DefaultDurationMilliseconds`), counted after the entrance, paused while the pointer is over the toast | guidance: "time out after seven seconds"; Fluent UI's code defaults to 3 s |
 | Gap between toasts | 16 px | guidance and Fluent UI |
 | Motion | the space opens over 200 ms, then a 400 ms fade in; the exit fades over 400 ms, then the space closes over 200 ms | Fluent UI, `CollapseDelayed` |
@@ -371,6 +431,21 @@ React v9's implementation (`Toaster`, at commit `bf336f64`); where they differ, 
 The full list of sources, and the colours mapped from Fluent UI's web tokens to WinUI's, are in
 `src/Fuju.Fluent/Theming/FluentTokens.md`, section "Toast". Screen readers announce a toast as a status: politely for
 information, assertively for the other severities.
+
+`Show` returns a `ToastHandle`, which dismisses the toast (or takes it out of the queue) and changes its severity:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsOverlays/Messages.cs#toast-handle -->
+```csharp
+ToastHandle toast = Toast.Show("Uploading report.pdf", durationMilliseconds: 60_000, closable: true);
+// Later, when the upload has failed:
+toast.Severity = InfoBarSeverity.Error;
+// Or once there is nothing to say any more:
+toast.Dismiss();
+```
+<!-- endsnippet -->
+
+`Toast.Position` (a corner or the middle of the top or bottom edge) and `Toast.Limit` apply to every window. A toast
+reads in the language and direction of the node or handler it was shown from.
 
 ## Info bars
 
@@ -395,6 +470,34 @@ public sealed partial class Status : Component
 It is shown while `isOpen` holds (always, without it). The close button is there only if you pass `closed`, and it only
 calls it: your state closes the bar. The title and message sit in a row when they fit on one line each, and are stacked
 otherwise, as WinUI's `InfoBarPanel` decides. It shows and hides at once, as in WinUI.
+
+## Teaching tips
+
+`TeachingTip(title, subtitle, target, ...)`, or `.TeachingTip(...)` on the target, is WinUI's `TeachingTip`: a callout
+that points at a node, or sits at the bottom of the window without one. `Open` and `Close` show and hide it, or an
+`isOpen` lambda does. On the node, `Content` puts anything between the text and the buttons, `IsActionButtonEnabled`
+disables the action button, and `ActionButtonStyle` and `CloseButtonStyle` restyle the two:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsOverlays/Messages.cs#teaching-tip -->
+```csharp
+public sealed partial class ShareButton : Component
+{
+    [State] public partial bool Accepted { get; set; }
+
+    protected override Node Build()
+    {
+        StackLayout share = Button("Share");
+        share.TeachingTip("Share a link", "Anyone with the link can read the page.", actionButtonContent: "Copy link");
+        TeachingTipNode tip = TeachingTipNode.Of(share)!;
+        tip.Content = () => CheckBox("I understand", () => Accepted, v => Accepted = v);
+        tip.IsActionButtonEnabled = () => Accepted;
+        return share.Clickable(tip.Open);
+    }
+}
+```
+<!-- endsnippet -->
+
+A design moves tips its own way by overriding `FluentPopupPresenter.AnimateTeachingTip`.
 
 ## Testing them
 

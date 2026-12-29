@@ -237,6 +237,19 @@ ProgressRing(),
 - `ProgressBar()` without a value is indeterminate: two bars sweeping across in a 2 s loop.
 - `ProgressRing(() => Value)` is a ring filled clockwise from twelve o'clock; `ProgressRing()` spins. It is 32 px;
   set another size with `.Width` and `.Height` (at least 16).
+- `.Indeterminate(() => ...)` and `.Range(minimum, maximum)` change, while it is shown, whether the value is known and
+  what it runs between. `.Colors(indicator, track)` colours one bar or ring, and `.Thickness` makes a bar thicker
+  than 3 px.
+- `InfoBadge(() => count)` is WinUI's badge for a number; it also comes as a dot or an icon. Its `Severity` can be
+  set, a fixed number's `Value` too, and above `MaximumValue` (99) it reads `99+`.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsBasic/Controls.cs#progress-options -->
+```csharp
+ProgressBar(() => Done).Indeterminate(() => Total == 0).Range(() => 0, () => Total).Thickness(6),
+ProgressRing().Colors(FluentColors.TextOnAccentFillColorPrimary).Width(16).Height(16),
+InfoBadge(() => Unread, InfoBadgeSeverity.Critical),
+```
+<!-- endsnippet -->
 - With the system's reduce-motion setting on, a change of value jumps instead of sliding (see
   [Animation](../animation.md)).
 

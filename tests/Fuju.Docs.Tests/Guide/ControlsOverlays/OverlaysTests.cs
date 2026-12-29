@@ -70,6 +70,37 @@ public sealed class OverlaysTests
             Assert.AreEqual("discarded", ui.Find<ClosingEditor>().Outcome);
         }
 
+        using (var ui = UITest.Mount(() => new SignIn()))
+        {
+            ui.Click(ui.FindByText("Sign in"));
+            ui.Find<SignIn>().Password = "secret";
+            ui.Press(Key.Enter);
+            ui.RunUntilIdle();
+            ui.RunAnimations();
+            Assert.IsEmpty(ui.Host.OverlayRoots.ToArray());
+        }
+
+        using (var ui = UITest.Mount(() => new Connection()))
+        {
+            ui.Click(ui.FindByText("Connect"));
+            ui.RunUntilIdle();
+            Assert.IsTrue(ui.Find<Connection>().Connected);
+        }
+
+        using (var ui = UITest.Mount(() => new Uploader()))
+        {
+            ui.Click(ui.FindByText("Upload"));
+            ui.RunAnimations();
+        }
+
+        using (var ui = UITest.Mount(() => new ShareButton(), new Size(500, 400)))
+        {
+            ui.Click(ui.FindByText("Share"));
+            ui.RunAnimations();
+            ui.Click(ui.FindByText("I understand"));
+            Assert.IsTrue(ui.Find<ShareButton>().Accepted);
+        }
+
         using (var ui = UITest.Mount(() => new SaveButton()))
         {
             ui.Click(ui.FindByText("Save"));
