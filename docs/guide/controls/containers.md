@@ -386,7 +386,9 @@ public sealed partial class DrawerLayout : Component
 around a page selector. `DisplayMode` defaults to `Auto` (`ComboBox` up to 10 pages, `NumberBox` above that) and also
 supports a sliding `ButtonPanel` of numbered buttons, among which the left and right arrows move focus and `Space` or
 `Enter` goes to the page. `Page Up` and `Page Down` turn one page from anywhere in the control. Button visibilities can be set to `Visible`, `HiddenOnEdge` or
-`Hidden`.
+`Hidden`. A page count of `-1` means the total is not known yet (a cursor-based source): Next stays enabled, the Last
+button and the "of N" label are left out, and `Auto` shows the number box. `.ButtonPanelAlwaysShowFirstLastPageIndex(false)`
+keeps only the pages around the current one in a long button panel.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Panels.cs#pager-control -->
 ```csharp
@@ -404,12 +406,39 @@ public sealed partial class SearchResults : Component
 ```
 <!-- endsnippet -->
 
+## PipsPager
+
+`PipsPager(numberOfPages, selectedPageIndex, selectPage)` is a row of dots, one per page, of which a sliding window
+shows at most `.MaxVisiblePips` (5) at once, between previous and next buttons that show while the pointer is over the
+pager. `.Orientation`, `.PreviousButtonVisibility` and `.NextButtonVisibility` can change while it runs, and
+`.WrapMode(PipsPagerWrapMode.Wrap)` makes the buttons go round. A page count of `-1` means the total is not known yet.
+`.NormalPipStyle`, `.SelectedPipStyle`, `.NormalPipSize` and `.SelectedPipSize` change how the pips of one pager look.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Panels.cs#pips-pager -->
+```csharp
+public sealed partial class PhotoPager : Component
+{
+    [State] public partial int Photo { get; set; }
+
+    protected override Node Build() =>
+        Column(
+            Text(() => $"Photo {Photo + 1}"),
+            PipsPager(12, () => Photo, i => Photo = i)
+                .SelectedPipSize(new Size(16, 6))
+                .WrapMode(PipsPagerWrapMode.Wrap))
+            .Gap(12);
+}
+```
+<!-- endsnippet -->
+
 ## AnnotatedScrollBar
 
 `AnnotatedScrollBar(scroller, labels)` (or `AnnotatedScrollBar(listView, labels)`) pairs a scrubbable vertical track with
-clickable section labels (`AnnotatedScrollBarLabel`) and a floating detail callout popup while dragging the thumb or
-track (`.DetailLabel(...)` customizes or suppresses the callout text). Dense labels collapse automatically without
-overlap, and the layout mirrors in right-to-left containers.
+clickable section labels (`AnnotatedScrollBarLabel`) and a floating detail callout. The callout follows a drag of the
+thumb or track, and shows where a press would go while the pointer is over the track. `.DetailLabel(...)` customizes or
+suppresses its text and `.DetailTemplate(...)` puts content of the application's own in it; a label made with a view
+function shows that in place of its text. Dense labels collapse automatically without overlap, and the layout mirrors
+in right-to-left containers.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Panels.cs#annotated-scroll-bar -->
 ```csharp
@@ -433,7 +462,12 @@ public sealed class AnnotatedDirectory : Component
             .ScrollBars(false)
             .Grow();
 
-        return Row(scroller, AnnotatedScrollBar(scroller, () => Labels))
+        AnnotatedScrollBarNode bar = AnnotatedScrollBar(scroller, () => Labels)
+            .DetailTemplate(detail => Column(
+                Text(() => $"Section {detail.Label?.Content}"),
+                Text(() => $"{detail.ScrollOffset:F0} px")));
+
+        return Row(scroller, bar)
             .AlignItems(Align.Stretch)
             .Height(200);
     }

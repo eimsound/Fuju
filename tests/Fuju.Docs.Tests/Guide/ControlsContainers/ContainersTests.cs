@@ -70,6 +70,13 @@ public sealed class ContainersTests
             Assert.AreEqual(11, ui.Find<SearchResults>().PageIndex);
         }
 
+        using (var ui = UITest.Mount(() => new PhotoPager()))
+        {
+            ui.Find<PipsPagerNode>().Focus();
+            ui.Press(Key.FromNamed(NamedKey.End));
+            Assert.AreEqual(11, ui.Find<PhotoPager>().Photo);
+        }
+
         using (var ui = UITest.Mount(() => new AnnotatedDirectory(), new Size(340, 220)))
             ui.Click(ui.FindByText("M"));
 

@@ -75,6 +75,21 @@ public sealed partial class SearchResults : Component
 }
 // endsnippet: pager-control
 
+// snippet: pips-pager
+public sealed partial class PhotoPager : Component
+{
+    [State] public partial int Photo { get; set; }
+
+    protected override Node Build() =>
+        Column(
+            Text(() => $"Photo {Photo + 1}"),
+            PipsPager(12, () => Photo, i => Photo = i)
+                .SelectedPipSize(new Size(16, 6))
+                .WrapMode(PipsPagerWrapMode.Wrap))
+            .Gap(12);
+}
+// endsnippet: pips-pager
+
 // snippet: annotated-scroll-bar
 public sealed class AnnotatedDirectory : Component
 {
@@ -96,7 +111,12 @@ public sealed class AnnotatedDirectory : Component
             .ScrollBars(false)
             .Grow();
 
-        return Row(scroller, AnnotatedScrollBar(scroller, () => Labels))
+        AnnotatedScrollBarNode bar = AnnotatedScrollBar(scroller, () => Labels)
+            .DetailTemplate(detail => Column(
+                Text(() => $"Section {detail.Label?.Content}"),
+                Text(() => $"{detail.ScrollOffset:F0} px")));
+
+        return Row(scroller, bar)
             .AlignItems(Align.Stretch)
             .Height(200);
     }

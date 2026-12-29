@@ -100,6 +100,14 @@ public sealed class GroupedContacts : Component
 
                     return tiles;
                 })
+            .GroupAt(request =>
+            {
+                if (!request.IsSourceZoomedInView)
+                    return null;
+                // The group of the last header at or above where the user is.
+                float y = scroller.PointToWindow(request.Position ?? default).Y;
+                return Groups.LastOrDefault(g => anchors[g.Letter].BoundsInWindow.Y <= y).Letter;
+            })
             .OnViewChanged(e =>
             {
                 if (!e.IsSourceZoomedInView && e.Group is string key && anchors.TryGetValue(key, out Node? header))

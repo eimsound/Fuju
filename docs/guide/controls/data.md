@@ -241,7 +241,11 @@ has neither. Screen readers see a grid with row and column counts and a tree wit
 `SemanticZoom(zoomedInView, zoomedOutView)` keeps both views of a grouped collection mounted so scroll state is
 preserved, and switches between the item list and group index via two-finger touch pinch, `Control`/`Command` + wheel,
 keyboard (`Control`/`Command` + `-`/`+`, `Escape` when zoomed out), clickable group headers (`ZoomOut`/`ZoomIn`), or the
-bottom-end toggle button.
+bottom-end toggle button (`.ShowsZoomToggle(false)` leaves it out).
+
+`ZoomOut(group)` and `ZoomIn(group)` name the group a switch is about. A pinch, the wheel, a shortcut and the toggle
+button name none, so `.GroupAt(...)` asks the view being left, from where the pointer is or what has focus. Scroll the
+view being shown to the group in `.OnViewChanged(...)`.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsData/Orders.cs#semantic-zoom -->
 ```csharp
@@ -295,6 +299,14 @@ public sealed class GroupedContacts : Component
 
                     return tiles;
                 })
+            .GroupAt(request =>
+            {
+                if (!request.IsSourceZoomedInView)
+                    return null;
+                // The group of the last header at or above where the user is.
+                float y = scroller.PointToWindow(request.Position ?? default).Y;
+                return Groups.LastOrDefault(g => anchors[g.Letter].BoundsInWindow.Y <= y).Letter;
+            })
             .OnViewChanged(e =>
             {
                 if (!e.IsSourceZoomedInView && e.Group is string key && anchors.TryGetValue(key, out Node? header))
