@@ -1,5 +1,6 @@
 using Fuju.Input;
 using Fuju.Platform;
+using Fuju.Graphics;
 using Fuju.Styling;
 using Fuju.Tests.Fakes;
 using static Fuju.Tests.Controls.ControlTestSupport;
@@ -450,5 +451,171 @@ public sealed class ListViewTests
         uiRtl.Window.EndDrag(dropRtl);
         Finish(uiRtl);
         Assert.AreEqual("Two Three One", NamesOf(rtlItems));
+    }
+
+    private static ListItem[] Numbered(int count) => [.. Enumerable.Range(0, count).Select(i => new ListItem("Item " + i))];
+
+    [TestMethod]
+    public void ADragHeldStillNearAnEndScrollsUntilItLeavesOrTheListEnds()
+    {
+        ListItem[] items = Numbered(60);
+        var (ui, list) = Open(() => items, l => l.OnReorder(_ => { }));
+        using (ui)
+        {
+            var (drag, data, start) = StartRowDrag(ui, RowOf(list, "Item 1"));
+            ui.Window.DragEnter(data, start, drag.AllowedEffects);
+            Tick(ui, 10);
+            Assert.AreEqual(0, list.Items.CurrentOffsetUntracked.Y, "away from the ends nothing scrolls");
+
+            ui.Window.DragOver(new Point(100, 239), drag.AllowedEffects);
+            Tick(ui, 2);
+            Assert.AreEqual(0, list.Items.CurrentOffsetUntracked.Y, "nor in the first 50 ms");
+            Tick(ui, 40);
+            float scrolled = list.Items.CurrentOffsetUntracked.Y;
+            Assert.IsGreaterThan(500f, scrolled, "one position is enough");
+            Assert.AreEqual(DragEffects.Move, ui.Window.DragOver(new Point(100, 185), drag.AllowedEffects));
+            Tick(ui, 40);
+            Assert.IsLessThan(scrolled, list.Items.CurrentOffsetUntracked.Y - scrolled, "slower further from the end");
+
+            ui.Window.DragOver(new Point(100, 239), drag.AllowedEffects);
+            Tick(ui, 200);
+            Assert.AreEqual((60 * 40) - 240, list.Items.CurrentOffsetUntracked.Y);
+            ui.Window.DragOver(new Point(100, 1), drag.AllowedEffects);
+            Tick(ui, 10);
+            ui.Window.DragLeave();
+            float left = list.Items.CurrentOffsetUntracked.Y;
+            Tick(ui, 10);
+            Assert.AreEqual(left, list.Items.CurrentOffsetUntracked.Y, "a drag that left scrolls nothing");
+            ui.Window.EndDrag(DragEffects.None);
+        }
+    }
+
+    [TestMethod]
+    public void ADraggedSelectedItemTakesTheSelectionAndADragOfTheContentsOwnComesFirst()
+    {
+        var items = new StateList<ListItem>(Numbered(5));
+        ListViewReorderEventArgs<ListItem>? moved = null;
+        var selected = new Signal<IReadOnlySet<string>>(new HashSet<string> { "Item 0", "Item 1", "Item 3" });
+        Node grip = null!;
+        var (ui, list) = Open(() => items, l => l
+            .Selects(SelectionMode.Multiple, () => selected.Value, s => selected.Value = s)
+            .OnReorder(e =>
+            {
+                moved = e;
+                foreach (ListItem item in e.Items)
+                    items.Remove(item);
+                for (int i = 0; i < e.Items.Count; i++)
+                    items.Insert(e.ItemsTargetIndex + i, e.Items[i]);
+            }, canDrag: x => x.Name != "Item 3")
+            .ItemContainer((x, row) =>
+            {
+                if (x.Name == "Item 4")
+                    row.DragSource(() => new DragContent { Text = () => x.Name });
+            }));
+        using (ui)
+        {
+            var (drag, data, start) = StartRowDrag(ui, RowOf(list, "Item 1"));
+            ui.Window.DragEnter(data, start, drag.AllowedEffects);
+            DragEffects dropped = ui.Window.DropAt(RowPoint(list, "Item 4", 0.5f, 0.2f), drag.AllowedEffects);
+            ui.Window.EndDrag(dropped);
+            Finish(ui);
+            Assert.AreEqual("Item 0 Item 1", NamesOf(moved!.Items), "in order, without the one that cannot be dragged");
+            Assert.AreEqual((3, 2), (moved.TargetIndex, moved.ItemsTargetIndex));
+            Assert.AreEqual("Item 2 Item 3 Item 0 Item 1 Item 4", NamesOf(items));
+
+            var (own, _, _) = StartRowDrag(ui, RowOf(list, "Item 4"));
+            Assert.AreEqual("Item 4", own.Provide(DataFormat.Text), "the row's own drag takes the place of reordering");
+            ui.Window.EndDrag(DragEffects.None);
+        }
+
+        ListItem? clicked = null;
+        var (inner, other) = Open(() => items, l => l.OnReorder(_ => { }).OnItemInvoked(x => clicked = x)
+            .ItemContainer((x, row) => grip = x.Name == "Item 2" ? Find<TextNode>(row).DragSource(() => new DragContent { Text = () => "grip" }) : grip));
+        using (inner)
+        {
+            Point at = UITest.CenterOf(grip);
+            inner.Window.Move(at);
+            inner.Window.Down(at);
+            inner.Window.Up(at);
+            Finish(inner);
+            Assert.AreEqual("Item 2", clicked?.Name, "a click on the part still is the row's");
+            inner.Window.Down(at);
+            inner.Window.Move(new Point(at.X + inner.Window.DragThreshold + 2, at.Y));
+            Finish(inner);
+            Assert.AreEqual("grip", inner.Window.ActiveDrag!.Provide(DataFormat.Text), "the innermost part pressed starts the drag");
+            inner.Window.EndDrag(DragEffects.None);
+        }
+    }
+
+    [TestMethod]
+    public void TheSelectionIndicatorGrowsInAndFadesOut()
+    {
+        ListItem[] items = SampleItems();
+        var (ui, list) = Open(() => items);
+        using (ui)
+        {
+            Color accent = ui.Host.Theme.Get(ListViewStyles.SelectionIndicator);
+            (float Length, float Alpha) Bar(string name)
+            {
+                float top = RowPoint(list, name, 0, 0).Y;
+                foreach (Quad q in ui.Scene.Quads.ToArray())
+                {
+                    if (q.Bounds.Width == 3 && q.Bounds.Y >= top && q.Bounds.Y < top + 40)
+                        return (q.Bounds.Height, q.Background.A / accent.A);
+                }
+
+                return default;
+            }
+
+            Point at = RowPoint(list, "Downloads", 0.5f, 0.5f);
+            ui.Window.Move(at);
+            ui.Window.Down(at);
+            ui.Window.Up(at);
+            Step(ui, 4);
+            (float length, float alpha) = Bar("Downloads");
+            Assert.IsTrue(length is > 0 and < 16 && alpha is > 0 and < 1, $"{length} px, {alpha}");
+            Finish(ui);
+            Assert.AreEqual((16f, 1f), Bar("Downloads"));
+
+            ui.Window.Down(at);
+            Finish(ui);
+            Assert.AreEqual((10f, 1f), Bar("Downloads"), "shorter while pressed");
+            ui.Window.Up(at);
+            Finish(ui);
+            Assert.AreEqual((16f, 1f), Bar("Downloads"));
+
+            PressKey(ui, NamedKey.ArrowDown);
+            Assert.AreEqual((16f, 1f), Bar("Invoices"));
+            Assert.AreEqual(default, Bar("Downloads"));
+        }
+    }
+
+    [TestMethod]
+    public void EntrancesPlayForAnInsertedRowAndNotForOneScrolledIntoViewWhereverInTheRowTheyAre()
+    {
+        var items = new StateList<ListItem>(Numbered(100));
+        ListViewNode<ListItem, string> list = null!;
+        using Harness ui = Harness.Open(() => Column((list = ListView(() => items, x => x.Name, x => Text(x.Name).Enter(s => s.Opacity(0)))
+            .ItemContainer((_, row) => row.Enter(s => s.Opacity(0)).Exit(s => s.Opacity(0)))).Grow()).AlignItems(Align.Stretch), 300, 240);
+
+        static float OpacityOf(Node node) => node.StyleDataOrNull!.Current.Opacity;
+        items.Insert(1, new ListItem("New"));
+        Assert.IsTrue(ui.Window.Frame());
+        ListRowNode added = RowOf(list, "New");
+        Assert.IsLessThan(1f, OpacityOf(added));
+        Step(ui, 1); // The content's starts once the row, transparent at first, is painted.
+        Assert.IsLessThan(1f, OpacityOf(Find<TextNode>(added)));
+        Finish(ui);
+        ui.Window.Scroll(new Point(50, 50), 0, 400);
+        Assert.IsTrue(ui.Window.Frame());
+        foreach ((int _, Node row) in list.Items.Materialized)
+        {
+            Assert.AreEqual(1, OpacityOf(row));
+            Assert.AreEqual(1, OpacityOf(Find<TextNode>(row)));
+        }
+
+        items.RemoveAt(list.Items.FirstVisibleIndex + 1);
+        Assert.IsTrue(ui.Window.Frame());
+        Assert.AreEqual(1, list.Items.ExitingCount, "the row plays its exit");
     }
 }

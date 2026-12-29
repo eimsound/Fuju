@@ -341,4 +341,92 @@ public sealed class TreeViewReorderTests
             Assert.AreEqual(0, dropCount);
         }
     }
+
+    [TestMethod]
+    public void ADragHeldOverACollapsedItemExpandsItAfterASecondAndOneAtTheEndScrolls()
+    {
+        var (ui, tree, _) = OpenMutable();
+        using (ui)
+        {
+            var (drag, data, start) = StartRowDrag(ui, RowOf(tree, "Music"));
+            ui.Window.DragEnter(data, start, drag.AllowedEffects);
+            ui.Window.DragOver(RowPoint(tree, "Documents", 0.5f), drag.AllowedEffects);
+            int collapsed = tree.Rows.Count;
+            Tick(ui, 55);
+            Assert.AreEqual(collapsed, tree.Rows.Count);
+            Tick(ui, 10);
+            Assert.IsGreaterThan(collapsed, tree.Rows.Count, "Documents is expanded");
+            ui.Window.DragLeave();
+            ui.Window.EndDrag(DragEffects.None);
+
+            tree.Height(60);
+            Finish(ui);
+            var (again, _, from) = StartRowDrag(ui, RowOf(tree, "Documents"));
+            ui.Window.DragEnter(data, from, again.AllowedEffects);
+            ui.Window.DragOver(WindowPoint(tree, 100, 58), again.AllowedEffects);
+            Tick(ui, 20);
+            Assert.IsGreaterThan(0f, tree.Rows.CurrentOffsetUntracked.Y);
+            ui.Window.EndDrag(DragEffects.None);
+        }
+    }
+
+    [TestMethod]
+    public void ADraggedSelectionMovesOnceEachWithoutWhatItsMembersCarry()
+    {
+        MutableFolder a = new("a"), b = new("b"), c = new("c"), d = new("d");
+        MutableFolder[] roots = [a, b, c, d];
+        a.Children.Add(new MutableFolder("a1"));
+        TreeViewReorderEventArgs<MutableFolder>? moved = null;
+        TreeViewNode<MutableFolder, string> tree = null!;
+        IReadOnlySet<string> selected = new HashSet<string> { "a", "a1", "c" };
+        using Harness ui = Harness.Open(() => Column((tree = TreeView(() => roots, f => f.Name, f => f.Children, f => Text(f.Name))
+            .Selects(SelectionMode.Multiple, () => selected, _ => { })
+            .OnReorder(e => moved = e)).Height(300)).AlignItems(Align.Stretch), 300, 320);
+        tree.Rows.SetExpanded(a, true);
+        Finish(ui);
+
+        var (drag, data, start) = StartRowDrag(ui, RowOf(tree, "c"));
+        ui.Window.DragEnter(data, start, drag.AllowedEffects);
+        ui.Window.EndDrag(ui.Window.DropAt(RowPoint(tree, "d", 0.9f), drag.AllowedEffects));
+        Assert.AreEqual("a c", string.Join(" ", moved!.Items.Select(f => f.Name)), "a1 goes with a");
+        Assert.AreEqual((3, 2), (moved.TargetIndex, moved.ItemsTargetIndex));
+        Finish(ui);
+
+        (drag, data, start) = StartRowDrag(ui, RowOf(tree, "c"));
+        ui.Window.DragEnter(data, start, drag.AllowedEffects);
+        ui.Window.EndDrag(ui.Window.DropAt(RowPoint(tree, "a", 0.5f), drag.AllowedEffects));
+        Assert.AreEqual(TreeViewDropPosition.Into, moved.Position);
+        Assert.AreEqual("a1", string.Join(" ", moved.Items.Where(f => f.Name != "c").Select(f => f.Name)), "a cannot go into itself");
+    }
+
+    [TestMethod]
+    public void ListsOfTheApplicationsOwnRowsReorderToo()
+    {
+        MutableFolder a = new("a"), b = new("b"), c = new("c");
+        var roots = new StateList<MutableFolder>([a, b, c]);
+        ListViewReorderEventArgs<MutableFolder>? flat = null;
+        TreeViewReorderEventArgs<MutableFolder>? nested = null;
+        var parts = new Dictionary<string, Node>();
+        using Harness ui = Harness.Open(() => Column(
+            List(() => roots, f => f.Name, f => parts["list-" + f.Name] = Text(f.Name).Height(40)).OnReorder(e => flat = e).Height(150),
+            HierarchyList(() => roots, f => f.Name, f => f.Children, r => parts["tree-" + r.Item.Name] = Text(r.Item.Name).Height(40)).OnReorder(e => nested = e).Height(150)).AlignItems(Align.Stretch), 300, 320);
+
+        void Drag(string from, string to, float fraction)
+        {
+            Node source = parts[from], target = parts[to];
+            Point start = UITest.CenterOf(source);
+            ui.Window.Move(start);
+            ui.Window.Down(start);
+            ui.Window.Move(new Point(start.X + ui.Window.DragThreshold + 2, start.Y));
+            IPlatformDragSource drag = ui.Window.ActiveDrag!;
+            ui.Window.DragEnter(new TestDragData(drag), start, drag.AllowedEffects);
+            ui.Window.EndDrag(ui.Window.DropAt(WindowPoint(target, 50, 40 * fraction), drag.AllowedEffects));
+            Finish(ui);
+        }
+
+        Drag("list-a", "list-c", 0.9f);
+        Assert.AreEqual((0, 2, "a"), (flat!.SourceIndex, flat.TargetIndex, flat.Items.Single().Name));
+        Drag("tree-a", "tree-b", 0.5f);
+        Assert.AreEqual((TreeViewDropPosition.Into, "b"), (nested!.Position, nested.TargetParent!.Name));
+    }
 }
