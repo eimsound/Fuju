@@ -31,6 +31,18 @@ public sealed partial class Options : Component
 }
 // endsnippet: expander
 
+// snippet: expander-header
+public sealed partial class Downloads : Component
+{
+    [State] public partial int Waiting { get; set; }
+
+    protected override Node Build() =>
+        Expander(
+            Slot(() => Row(Icon(Glyphs.Search), Text("Downloads").Grow(), Text(() => $"{Waiting} waiting")).Gap(12)),
+            () => Button("Add", () => Waiting++));
+}
+// endsnippet: expander-header
+
 // snippet: collapsible
 public sealed partial class Question : Component
 {
@@ -55,7 +67,7 @@ public sealed partial class NetworkSettings : Component
 
     protected override Node Build() =>
         Column(
-            SettingsCard("Wi-Fi", "Connect to known networks", content: ToggleSwitch(() => Wifi, v => Wifi = v).AccessibleName("Wi-Fi")),
+            SettingsCard("Wi-Fi", Slot(() => Wifi ? "Connected" : "Off"), content: ToggleSwitch(() => Wifi, v => Wifi = v).AccessibleName("Wi-Fi")),
             SettingsExpander("DNS servers", () => Servers, server => server,
                 server => SettingsCard(server, content: Button("Remove", () => Servers.Remove(server))),
                 headerContent: Button("Add", () => Servers.Add("new.example.com"))))

@@ -331,6 +331,25 @@ otherwise the expander keeps it, collapsed at first. Opening slides the content 
 333 ms; closing slides it back over 167 ms and then takes it out of the layout (WinUI's `Expander_themeresources.xaml`).
 It does not open upwards.
 
+The header is a text or any content (see [Labels, content and icons](README.md#labels-content-and-icons)):
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Panels.cs#expander-header -->
+```csharp
+public sealed partial class Downloads : Component
+{
+    [State] public partial int Waiting { get; set; }
+
+    protected override Node Build() =>
+        Expander(
+            Slot(() => Row(Icon(Glyphs.Search), Text("Downloads").Grow(), Text(() => $"{Waiting} waiting")).Gap(12)),
+            () => Button("Add", () => Waiting++));
+}
+```
+<!-- endsnippet -->
+
+Content has the width before the chevron and takes the header's colours. A control in it, such as a switch, takes its
+own clicks, which do not toggle the expander. The header is named by the text inside it, unless the slot gives a name.
+
 ### Collapsible
 
 `Collapsible(isExpanded, content)` is the expander's sliding area alone, for a header of your own: a sidebar group, a
@@ -375,7 +394,7 @@ public sealed partial class NetworkSettings : Component
 
     protected override Node Build() =>
         Column(
-            SettingsCard("Wi-Fi", "Connect to known networks", content: ToggleSwitch(() => Wifi, v => Wifi = v).AccessibleName("Wi-Fi")),
+            SettingsCard("Wi-Fi", Slot(() => Wifi ? "Connected" : "Off"), content: ToggleSwitch(() => Wifi, v => Wifi = v).AccessibleName("Wi-Fi")),
             SettingsExpander("DNS servers", () => Servers, server => server,
                 server => SettingsCard(server, content: Button("Remove", () => Servers.Remove(server))),
                 headerContent: Button("Add", () => Servers.Add("new.example.com"))))
@@ -383,6 +402,9 @@ public sealed partial class NetworkSettings : Component
 }
 ```
 <!-- endsnippet -->
+
+Header and description take [a text or any content](README.md#labels-content-and-icons), a text with a link for
+example, and the icon a path, an image or any content in a 20 px square. A description whose text is empty is not shown.
 
 The rows are fixed (`SettingsExpander(header, () => [row, row])`) or come from a source with a key and a template, as
 `For`'s do: when it changes, the rows that stay keep their state and the focus, and the expander stays expanded. A

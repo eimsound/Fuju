@@ -187,9 +187,9 @@ public sealed class ContainerTests
         var name = new Signal<string>("Network");
         Node toggle = null!;
         using var ui = Testing.UITest.Mount(() => Column(
-            Expander(Row(Column(Text(() => name.Value), Text("3 devices")).Grow(), toggle = ToggleSwitch(() => on.Value, v => on.Value = v).AccessibleName("On")),
+            Expander(Slot(() => Row(Column(Text(() => name.Value), Text("3 devices")).Grow(), toggle = ToggleSwitch(() => on.Value, v => on.Value = v).AccessibleName("On"))),
                 () => Text("Inside"), () => model.Open, v => model.Open = v).TestId("network"),
-            Expander(Icon(Glyphs.Search), () => Text("Results"), accessibleName: () => name.Value + " search").TestId("search")), new Size(400, 400));
+            Expander(Slot(() => Icon(Glyphs.Search), () => name.Value + " search"), () => Text("Results")).TestId("search")), new Size(400, 400));
 
         AccessibleElement Header(string id) => ui.Accessibility.DescendantsAndSelf().Single(e => e.TestId == id);
         Assert.AreEqual("Network 3 devices", Header("network").Name);
@@ -213,7 +213,7 @@ public sealed class ContainerTests
     public void AnExpandersHeaderTextFollowsItsFunction()
     {
         var name = new Signal<string>("More");
-        using var ui = Testing.UITest.Mount(() => Column(Expander(() => name.Value, () => Text("Inside"))), new Size(400, 400));
+        using var ui = Testing.UITest.Mount(() => Column(Expander(Slot(() => name.Value), () => Text("Inside"))), new Size(400, 400));
         ui.Click(ui.FindByText("More"));
         name.Value = "Mehr";
         ui.RunUntilIdle();

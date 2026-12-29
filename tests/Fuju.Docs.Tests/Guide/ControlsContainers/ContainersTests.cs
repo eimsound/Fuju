@@ -50,6 +50,14 @@ public sealed class ContainersTests
             Assert.IsTrue(ui.Find<Options>().Verbose);
         }
 
+        using (var ui = UITest.Mount(() => new Downloads()))
+        {
+            ui.Click(ui.FindByText("Downloads"));
+            ui.RunAnimations();
+            ui.Click(ui.FindByText("Add"));
+            Assert.IsTrue(ui.FindByText("1 waiting").IsMounted);
+        }
+
         using (var ui = UITest.Mount(() => new Question()))
         {
             ui.Click(ui.FindByText("Can I change my plan later?"));

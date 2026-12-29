@@ -8,7 +8,7 @@ public static partial class FluentUI
     /// <summary>
     /// A header that shows and hides content below it: WinUI's <c>Expander</c>, expanding downwards.
     /// </summary>
-    /// <param name="header">The header's text.</param>
+    /// <param name="header">The header's text, or any content (WinUI's <c>Header</c> is an object): an icon beside two lines of text, a badge, a switch.</param>
     /// <param name="content">Creates the content, the first time it is expanded; it is kept while collapsed.</param>
     /// <param name="isExpanded">Whether it is expanded, if the application keeps it; tracked. Otherwise the expander keeps it, collapsed at first.</param>
     /// <param name="setExpanded">Writes the new state when the user toggles it.</param>
@@ -26,49 +26,16 @@ public static partial class FluentUI
     /// expander header); ExpandCollapse pattern (expanded or collapsed; Expand, Collapse); name from the header. The
     /// header stands for the expander (<see cref="Node.SemanticStandIn"/>): it reports the expander's <c>.TestId</c>.
     /// </para>
+    /// <para>
+    /// Content in the header has the width before the chevron, is centred in the header's height and takes its colour in
+    /// each state. The header has no padding above and below: content taller than its 48 px brings its own. A control in
+    /// the header (a switch, a button) takes its own clicks and keys, which do not toggle the expander, and is an
+    /// accessible element of its own that adds nothing to the header's name.
+    /// </para>
     /// </remarks>
-    public static ColumnLayout Expander(string header, Func<Node> content, Func<bool>? isExpanded = null, Action<bool>? setExpanded = null)
+    public static ColumnLayout Expander(ContentSlot header, Func<Node> content, Func<bool>? isExpanded = null, Action<bool>? setExpanded = null)
     {
         ArgumentNullException.ThrowIfNull(header);
-        return BuildExpander(Text(header).Grow(), null, content, isExpanded, setExpanded);
-    }
-
-    /// <summary>An <see cref="Expander(string, Func{Node}, Func{bool}?, Action{bool}?)"/> whose header text follows a function, such as a translated string.</summary>
-    /// <param name="header">The header's text; tracked.</param>
-    /// <param name="content">Creates the content, the first time it is expanded; it is kept while collapsed.</param>
-    /// <param name="isExpanded">Whether it is expanded, if the application keeps it; tracked. Otherwise the expander keeps it, collapsed at first.</param>
-    /// <param name="setExpanded">Writes the new state when the user toggles it.</param>
-    public static ColumnLayout Expander(Func<string> header, Func<Node> content, Func<bool>? isExpanded = null, Action<bool>? setExpanded = null)
-    {
-        ArgumentNullException.ThrowIfNull(header);
-        return BuildExpander(Text(header).Grow(), null, content, isExpanded, setExpanded);
-    }
-
-    /// <summary>
-    /// An <see cref="Expander(string, Func{Node}, Func{bool}?, Action{bool}?)"/> with any content in its header (WinUI's
-    /// <c>Header</c> is an object): an icon, two lines of text, a badge, a switch.
-    /// </summary>
-    /// <param name="header">The header's content, given the width before the chevron and centred in the header's height.</param>
-    /// <param name="content">Creates the content, the first time it is expanded; it is kept while collapsed.</param>
-    /// <param name="isExpanded">Whether it is expanded, if the application keeps it; tracked. Otherwise the expander keeps it, collapsed at first.</param>
-    /// <param name="setExpanded">Writes the new state when the user toggles it.</param>
-    /// <param name="accessibleName">
-    /// What assistive technologies call the header; tracked. Otherwise its name is the text in <paramref name="header"/>:
-    /// give one when there is none (an icon alone) or it does not read as a name.
-    /// </param>
-    /// <remarks>
-    /// Text in the header takes the header's colour in each state. The header has no padding above and below: content
-    /// taller than its 48 px brings its own. A control in the header (a switch, a button) takes its own clicks and keys,
-    /// which do not toggle the expander, and is an accessible element of its own that adds nothing to the header's name.
-    /// </remarks>
-    public static ColumnLayout Expander(Node header, Func<Node> content, Func<bool>? isExpanded = null, Action<bool>? setExpanded = null, Func<string>? accessibleName = null)
-    {
-        ArgumentNullException.ThrowIfNull(header);
-        return BuildExpander(Column(header).AlignItems(Align.Stretch).Grow(), accessibleName, content, isExpanded, setExpanded);
-    }
-
-    private static ColumnLayout BuildExpander(Node header, Func<string>? name, Func<Node> content, Func<bool>? isExpanded, Action<bool>? setExpanded)
-    {
         ArgumentNullException.ThrowIfNull(content);
         Signal<bool>? own = isExpanded is null ? new Signal<bool>(false) : null;
         Func<bool> read = isExpanded ?? (() => own!.Value);
@@ -77,7 +44,9 @@ public static partial class FluentUI
             : (own is not null ? v => own.Value = v : static _ => { });
 
         StackLayout chevron = Stack().AlignItems(Align.Center).Width(32).Height(32).Style(ExpanderStyles.Chevron);
-        RowLayout headerRow = Row(header, Stack(chevron).Padding(start: 20, end: 8))
+        Node title = header.ToNode();
+        title = header.IsText ? title.Grow() : Column(title).AlignItems(Align.Stretch).Grow();
+        RowLayout headerRow = Row(title, Stack(chevron).Padding(start: 20, end: 8))
             .AlignItems(Align.Center)
             .Padding(start: 16)
             .MinHeight(48)
@@ -88,8 +57,8 @@ public static partial class FluentUI
         headerRow.ClicksOnEnter();
         // WinUI: a button with the ExpandCollapse pattern; expanding and collapsing click it.
         headerRow.Role(SemanticRole.Button).Semantics(s => s.NotToggled().Expanded(read()).Actions(read() ? SemanticActions.Collapse : SemanticActions.Expand));
-        if (name is not null)
-            headerRow.AccessibleName(name);
+        if (!header.IsText)
+            headerRow.AccessibleName(header);
         chevron.InteractionStateFrom(headerRow);
         chevron.Add(new ExpanderChevronNode(12, 12, read, headerRow)); // ExpanderChevronGlyphSize
 

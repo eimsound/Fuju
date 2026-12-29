@@ -7,7 +7,7 @@ using Fuju.Theming;
 namespace Fuju.Fluent;
 
 /// <summary>
-/// The Fluent 2 looks of <see cref="FluentUI.SettingsCard(string, string?, VectorPath?, Node?, Action?, VectorPath?)"/> and <see cref="FluentUI.SettingsExpander(string, Func{Node[]}, string?, VectorPath?, Node?, Func{bool}?, Action{bool}?)"/>,
+/// The Fluent 2 looks of <see cref="FluentUI.SettingsCard"/> and <see cref="FluentUI.SettingsExpander(ContentSlot, Func{Node[]}, ContentSlot?, IconSlot?, Node?, Func{bool}?, Action{bool}?)"/>,
 /// matching WinUI Community Toolkit's <c>SettingsCard</c> and <c>SettingsExpander</c>.
 /// </summary>
 public static class SettingsCardStyles
@@ -177,31 +177,30 @@ public static class SettingsCardStyles
     }
 }
 
-/// <summary>The icon, texts and trailing content of a <see cref="SettingsCardNode"/> or of the header of a <see cref="SettingsExpanderNode"/>.</summary>
+/// <summary>The icon, header, description and trailing content of a <see cref="SettingsCardNode"/> or of the header of a <see cref="SettingsExpanderNode"/>.</summary>
 internal sealed class SettingsCardHeader
 {
-    private readonly Node _element;
-    private readonly StackLayout _iconSlot = new();
-    private readonly StackLayout _descriptionSlot = new();
-    private readonly Signal<bool> _ownDescription = new(false); // The description is the application's node, not text.
+    private readonly ContentSlot _header;
+    private readonly ContentSlot? _description;
+    private readonly Node? _namedBy; // Content without a name, in an element that does not expose the texts inside it.
+    private readonly Node? _describedBy;
 
     /// <summary>Fills a row.</summary>
-    /// <param name="element">The element the texts name and describe.</param>
+    /// <param name="element">The element the header names and the description describes.</param>
     /// <param name="interactive">Whether the element is clicked, and the description shows its states.</param>
     /// <param name="row">The row to fill; may be <paramref name="element"/>.</param>
-    /// <param name="header">The header text; tracked.</param>
-    /// <param name="description">The description text; tracked. Null or empty shows none.</param>
+    /// <param name="header">The header.</param>
+    /// <param name="description">The description; an empty text shows none.</param>
     /// <param name="icon">The leading icon.</param>
     /// <param name="content">The content after the texts.</param>
     /// <param name="trailing">What follows the content.</param>
     /// <param name="isItem">Whether the row is an item of a settings expander; tracked.</param>
     /// <param name="itemPadding">The padding of such an item.</param>
-    public SettingsCardHeader(Node element, bool interactive, RowLayout row, Func<string> header, Func<string?>? description, VectorPath? icon, Node? content, Node? trailing,
+    public SettingsCardHeader(Node element, bool interactive, RowLayout row, ContentSlot header, ContentSlot? description, IconSlot? icon, Node? content, Node? trailing,
         Func<bool>? isItem = null, Insets itemPadding = default)
     {
-        _element = element;
-        Header = header;
-        Description = description;
+        _header = header;
+        _description = description;
 
         row.Gap(SettingsCardStyles.ContentSpacing).AlignItems(Align.Center);
         if (isItem is null)
@@ -214,73 +213,112 @@ internal sealed class SettingsCardHeader
                 .MinHeight(() => isItem() ? SettingsCardStyles.ItemMinHeight : MinHeight());
         }
 
-        _iconSlot.IsVisible = false;
         if (icon is not null)
-            SetIcon(UI.Icon(icon).Width(SettingsCardStyles.IconSize).Height(SettingsCardStyles.IconSize));
-        row.Add(_iconSlot);
+            row.Add(UI.Icon(icon).Width(SettingsCardStyles.IconSize).Height(SettingsCardStyles.IconSize));
 
-        // The text takes its style from the slot, as the application's own description does.
-        _descriptionSlot.Style(SettingsCardStyles.Description).Visible(() => HasDescription);
-        if (interactive)
-            _descriptionSlot.InteractionStateFrom(element);
-        if (description is not null)
-            _descriptionSlot.Add(UI.Text(() => description() ?? "").Wrap());
-
-        row.Add(UI.Column(UI.Text(header).Style(SettingsCardStyles.Header).Wrap(), _descriptionSlot)
+        Node title = header.ToNode(static t => t.Wrap());
+        ColumnLayout texts = UI.Column(title)
             .Gap(SettingsCardStyles.DescriptionSpacing)
             .AlignItems(Align.Stretch)
-            .Grow());
+            .Style(SettingsCardStyles.Header)
+            .Grow();
+        if (header is { IsText: false, Name: null })
+        {
+            if (interactive)
+                _namedBy = title;
+            else
+                element.LabelledBy(TextsIn(title));
+        }
+
+        if (description is not null)
+        {
+            // The style is around the description, so that content inherits it as a text does.
+            ColumnLayout details = UI.Column(description.ToNode(static t => t.Wrap()))
+                .AlignItems(Align.Stretch)
+                .Style(SettingsCardStyles.Description)
+                .Visible(() => HasDescription);
+            if (interactive)
+                details.InteractionStateFrom(element);
+            if (description is { IsText: false, Name: null })
+            {
+                if (interactive)
+                    _describedBy = details;
+                else
+                    element.DescribedBy(TextsIn(details));
+            }
+
+            texts.Add(details);
+        }
+
+        row.Add(texts);
         if (content is not null)
             row.Add(content);
         if (trailing is not null)
             row.Add(trailing);
     }
 
-    /// <summary>The header text.</summary>
-    public Func<string> Header { get; }
+    /// <summary>The texts in a node, in order, as a relation reads only the first element in a container; the node itself if there are none yet.</summary>
+    private static Node[] TextsIn(Node node)
+    {
+        var texts = new List<Node>();
+        Collect(node, texts);
+        return texts.Count > 0 ? texts.ToArray() : [node];
+    }
 
-    /// <summary>The description text, if the control was given one.</summary>
-    public Func<string?>? Description { get; }
+    private static string? JoinedText(Node? node)
+    {
+        if (node is null)
+            return null;
+        var texts = new List<Node>();
+        Collect(node, texts);
+        string? joined = null;
+        foreach (Node text in texts)
+        {
+            if (((TextNode)text).Content is { Length: > 0 } content)
+                joined = joined is null ? content : joined + " " + content;
+        }
 
-    private bool HasDescription => _ownDescription.Value || !string.IsNullOrEmpty(Description?.Invoke());
+        return joined;
+    }
+
+    private static void Collect(Node node, List<Node> texts)
+    {
+        if (!node.IsVisible || node.IsFocusable) // A control has its own name.
+            return;
+        if (node is TextNode)
+            texts.Add(node);
+        foreach (Node child in node.Children)
+            Collect(child, texts);
+    }
+
+    /// <summary>The header's text, or the name given with its content; empty for content without a name.</summary>
+    public string Header => _header.Name ?? "";
+
+    /// <summary>The description's text, or the name given with its content.</summary>
+    public string? Description => _description?.Name;
+
+    private bool HasDescription => _description is not null && (!_description.IsText || !string.IsNullOrEmpty(_description.Name));
 
     private float MinHeight() => HasDescription ? SettingsCardStyles.MinHeightWithDescription : SettingsCardStyles.MinHeight;
 
-    /// <summary>Puts a node in the place of the leading icon.</summary>
-    public void SetIcon(Node icon)
-    {
-        Fill(_iconSlot, icon);
-        _iconSlot.IsVisible = true;
-    }
-
-    /// <summary>Puts a node in the place of the description text.</summary>
-    public void SetDescription(Node description)
-    {
-        Fill(_descriptionSlot, description);
-        _ownDescription.Value = true;
-        _element.DescribedBy(_descriptionSlot);
-    }
-
-    /// <summary>Names and describes the element with the texts.</summary>
+    /// <summary>
+    /// Names and describes the element with the texts and names. The texts in content without a name are read here where
+    /// the element does not expose them (a button), which describes itself again when they change, and are its label
+    /// where it does (a group).
+    /// </summary>
     public void Describe(SemanticsBuilder semantics)
     {
-        semantics.Name(Header());
-        if (!_ownDescription.Value && Description?.Invoke() is { Length: > 0 } description)
+        if ((_header.Name ?? JoinedText(_namedBy)) is { } name)
+            semantics.Name(name);
+        if ((Description ?? JoinedText(_describedBy)) is { Length: > 0 } description)
             semantics.Description(description);
-    }
-
-    private static void Fill(StackLayout slot, Node node)
-    {
-        foreach (Node old in slot.Children)
-            slot.Detach(old);
-        slot.ReplaceChildren([node]);
     }
 }
 
 /// <summary>
 /// A Fluent 2 settings row card with an optional leading icon, header, wrapping description, trailing control slot
 /// and optional click action with an action icon: WinUI Community Toolkit's <c>SettingsCard</c>.
-/// Made by <see cref="FluentUI.SettingsCard(string, string?, VectorPath?, Node?, Action?, VectorPath?)"/>.
+/// Made by <see cref="FluentUI.SettingsCard"/>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -298,16 +336,16 @@ public sealed partial class SettingsCardNode : Layout
     private readonly SettingsCardHeader _header;
     private readonly Signal<bool> _isItem = new(false);
 
-    internal SettingsCardNode(Func<string> header, Func<string?>? description, VectorPath? icon, Node? content, Action? onClick, VectorPath? actionIcon)
+    internal SettingsCardNode(ContentSlot header, ContentSlot? description, IconSlot? icon, Node? content, Action? onClick, IconSlot? actionIcon)
     {
         Content = content;
         IsClickable = onClick is not null;
 
-        IconNode? trailing = null;
+        Node? trailing = null;
         if (onClick is not null)
         {
             float actionSize = actionIcon is null ? SettingsCardStyles.ActionChevronSize : SettingsCardStyles.ActionIconSize;
-            trailing = UI.Icon(actionIcon ?? Glyphs.ChevronEnd).Width(actionSize).Height(actionSize);
+            trailing = (actionIcon is null ? UI.Icon(Glyphs.ChevronEnd) : UI.Icon(actionIcon)).Width(actionSize).Height(actionSize);
             trailing.InteractionStateFrom(this);
         }
 
@@ -323,20 +361,17 @@ public sealed partial class SettingsCardNode : Layout
         this.Semantics(_header.Describe);
     }
 
-    /// <summary>The primary header text; tracked if it was given as a function.</summary>
-    public string Header => _header.Header();
+    /// <summary>The header's text, or the name given with its content, tracked where it is; empty for content without a name.</summary>
+    public string Header => _header.Header;
 
-    /// <summary>The secondary description text, if any; tracked if it was given as a function.</summary>
-    public string? Description => _header.Description?.Invoke();
+    /// <summary>The description's text, or the name given with its content, if any; tracked where it is.</summary>
+    public string? Description => _header.Description;
 
     /// <summary>The trailing control or content node, if any.</summary>
     public Node? Content { get; }
 
     /// <summary>Whether clicking the card invokes an action.</summary>
     public bool IsClickable { get; }
-
-    /// <summary>The icon and texts.</summary>
-    internal SettingsCardHeader Parts => _header;
 
     /// <inheritdoc/>
     protected override void OnMount()
@@ -383,7 +418,7 @@ public sealed partial class SettingsCardNode : Layout
 /// <summary>
 /// A Fluent 2 expandable settings card with a <see cref="SettingsCardNode"/>-style header and a collapsible stack of
 /// item rows separated by 1 px dividers: WinUI Community Toolkit's <c>SettingsExpander</c>.
-/// Made by <see cref="FluentUI.SettingsExpander(string, Func{Node[]}, string?, VectorPath?, Node?, Func{bool}?, Action{bool}?)"/>.
+/// Made by <see cref="FluentUI.SettingsExpander(ContentSlot, Func{Node[]}, ContentSlot?, IconSlot?, Node?, Func{bool}?, Action{bool}?)"/>.
 /// </summary>
 /// <remarks>
 /// Accessibility: the header has role button with the ExpandCollapse pattern (expanded or collapsed; Expand, Collapse),
@@ -398,10 +433,10 @@ public sealed partial class SettingsExpanderNode : Layout
     private readonly SettingsCardHeader _header;
 
     internal SettingsExpanderNode(
-        Func<string> header,
+        ContentSlot header,
         Func<SettingsExpanderItems> items,
-        Func<string?>? description,
-        VectorPath? icon,
+        ContentSlot? description,
+        IconSlot? icon,
         Node? headerContent,
         Func<bool>? isExpanded,
         Action<bool>? setExpanded)
@@ -442,11 +477,11 @@ public sealed partial class SettingsExpanderNode : Layout
         AddChild(column);
     }
 
-    /// <summary>The primary header text; tracked if it was given as a function.</summary>
-    public string Header => _header.Header();
+    /// <summary>The header's text, or the name given with its content, tracked where it is; empty for content without a name.</summary>
+    public string Header => _header.Header;
 
-    /// <summary>The secondary description text, if any; tracked if it was given as a function.</summary>
-    public string? Description => _header.Description?.Invoke();
+    /// <summary>The description's text, or the name given with its content, if any; tracked where it is.</summary>
+    public string? Description => _header.Description;
 
     /// <summary>The inline trailing header content node, if any.</summary>
     public Node? HeaderContent { get; }
@@ -456,9 +491,6 @@ public sealed partial class SettingsExpanderNode : Layout
 
     /// <summary>The interactive header row, for internal tests.</summary>
     internal RowLayout HeaderRow => _headerRow;
-
-    /// <summary>The icon and texts.</summary>
-    internal SettingsCardHeader Parts => _header;
 
     /// <inheritdoc/>
     protected override Size Arrange(LayoutChildren children, Constraints constraints)
@@ -557,40 +589,20 @@ public static partial class FluentUI
     /// A Fluent 2 settings card: WinUI Community Toolkit's <c>SettingsCard</c>, presenting a header, optional
     /// description, optional 20 px leading icon, optional trailing content control and optional click action.
     /// </summary>
-    /// <param name="header">The primary header text.</param>
-    /// <param name="description">Optional secondary description text shown below <paramref name="header"/>.</param>
-    /// <param name="icon">Optional 20 px leading icon.</param>
+    /// <param name="header">The header: a text, or any content.</param>
+    /// <param name="description">Optional description shown below <paramref name="header"/>: a text, none while it is empty, or any content, such as a text with a link.</param>
+    /// <param name="icon">Optional leading icon, 20 px square.</param>
     /// <param name="content">Optional trailing control or content node.</param>
     /// <param name="onClick">Optional click handler; when provided, the card becomes interactive and displays an action icon.</param>
     /// <param name="actionIcon">Optional trailing action icon shown when <paramref name="onClick"/> is non-null; defaults to <see cref="Glyphs.ChevronEnd"/>.</param>
     /// <returns>The created <see cref="SettingsCardNode"/>.</returns>
     public static SettingsCardNode SettingsCard(
-        string header,
-        string? description = null,
-        VectorPath? icon = null,
+        ContentSlot header,
+        ContentSlot? description = null,
+        IconSlot? icon = null,
         Node? content = null,
         Action? onClick = null,
-        VectorPath? actionIcon = null)
-    {
-        ArgumentNullException.ThrowIfNull(header);
-        return new SettingsCardNode(() => header, description is null ? null : () => description, icon, content, onClick, actionIcon);
-    }
-
-    /// <summary>A <see cref="SettingsCard(string, string?, VectorPath?, Node?, Action?, VectorPath?)"/> whose texts follow functions, such as translated strings.</summary>
-    /// <param name="header">The primary header text; tracked.</param>
-    /// <param name="description">Optional secondary description text shown below <paramref name="header"/>; tracked. While it is null or empty the card has none.</param>
-    /// <param name="icon">Optional 20 px leading icon; <see cref="FluentModifiers.HeaderIcon(SettingsCardNode, Node)"/> takes any node.</param>
-    /// <param name="content">Optional trailing control or content node.</param>
-    /// <param name="onClick">Optional click handler; when provided, the card becomes interactive and displays an action icon.</param>
-    /// <param name="actionIcon">Optional trailing action icon shown when <paramref name="onClick"/> is non-null; defaults to <see cref="Glyphs.ChevronEnd"/>.</param>
-    /// <returns>The created <see cref="SettingsCardNode"/>.</returns>
-    public static SettingsCardNode SettingsCard(
-        Func<string> header,
-        Func<string?>? description = null,
-        VectorPath? icon = null,
-        Node? content = null,
-        Action? onClick = null,
-        VectorPath? actionIcon = null)
+        IconSlot? actionIcon = null)
     {
         ArgumentNullException.ThrowIfNull(header);
         return new SettingsCardNode(header, description, icon, content, onClick, actionIcon);
@@ -600,70 +612,19 @@ public static partial class FluentUI
     /// A Fluent 2 expandable settings card: WinUI Community Toolkit's <c>SettingsExpander</c>, whose header expands and
     /// collapses a vertical stack of child item rows separated by 1 px dividers.
     /// </summary>
-    /// <param name="header">The primary header text.</param>
+    /// <param name="header">The header: a text, or any content.</param>
     /// <param name="items">Creates the expanded item rows the first time the expander opens; kept while collapsed.</param>
-    /// <param name="description">Optional secondary description text shown below <paramref name="header"/>.</param>
-    /// <param name="icon">Optional 20 px leading icon.</param>
+    /// <param name="description">Optional description shown below <paramref name="header"/>: a text, none while it is empty, or any content, such as a text with a link.</param>
+    /// <param name="icon">Optional leading icon, 20 px square.</param>
     /// <param name="headerContent">Optional inline trailing node inside the header before the chevron.</param>
     /// <param name="isExpanded">Whether the expander is expanded, if managed by the application; tracked. Otherwise managed internally, collapsed initially.</param>
     /// <param name="setExpanded">Writes the new expanded state when toggled by the user.</param>
     /// <returns>The created <see cref="SettingsExpanderNode"/>.</returns>
     public static SettingsExpanderNode SettingsExpander(
-        string header,
+        ContentSlot header,
         Func<Node[]> items,
-        string? description = null,
-        VectorPath? icon = null,
-        Node? headerContent = null,
-        Func<bool>? isExpanded = null,
-        Action<bool>? setExpanded = null)
-    {
-        ArgumentNullException.ThrowIfNull(header);
-        ArgumentNullException.ThrowIfNull(items);
-        return new SettingsExpanderNode(() => header, () => SettingsExpanderItems.Of(items()), description is null ? null : () => description, icon, headerContent, isExpanded, setExpanded);
-    }
-
-    /// <summary>
-    /// A Fluent 2 expandable settings card with a fixed array of child item rows: WinUI Community Toolkit's
-    /// <c>SettingsExpander</c>.
-    /// </summary>
-    /// <param name="header">The primary header text.</param>
-    /// <param name="items">The child item rows shown when expanded, separated by 1 px dividers.</param>
-    /// <param name="description">Optional secondary description text shown below <paramref name="header"/>.</param>
-    /// <param name="icon">Optional 20 px leading icon.</param>
-    /// <param name="headerContent">Optional inline trailing node inside the header before the chevron.</param>
-    /// <param name="isExpanded">Whether the expander is expanded, if managed by the application; tracked. Otherwise managed internally, collapsed initially.</param>
-    /// <param name="setExpanded">Writes the new expanded state when toggled by the user.</param>
-    /// <returns>The created <see cref="SettingsExpanderNode"/>.</returns>
-    public static SettingsExpanderNode SettingsExpander(
-        string header,
-        Node[] items,
-        string? description = null,
-        VectorPath? icon = null,
-        Node? headerContent = null,
-        Func<bool>? isExpanded = null,
-        Action<bool>? setExpanded = null)
-    {
-        ArgumentNullException.ThrowIfNull(header);
-        ArgumentNullException.ThrowIfNull(items);
-        for (int i = 0; i < items.Length; i++)
-            ArgumentNullException.ThrowIfNull(items[i]);
-        return new SettingsExpanderNode(() => header, () => SettingsExpanderItems.Of(items), description is null ? null : () => description, icon, headerContent, isExpanded, setExpanded);
-    }
-
-    /// <summary>A settings expander whose texts follow functions, such as translated strings.</summary>
-    /// <param name="header">The primary header text; tracked.</param>
-    /// <param name="items">Creates the expanded item rows the first time the expander opens; kept while collapsed.</param>
-    /// <param name="description">Optional secondary description text shown below <paramref name="header"/>; tracked. While it is null or empty the header has none.</param>
-    /// <param name="icon">Optional 20 px leading icon; <see cref="FluentModifiers.HeaderIcon(SettingsExpanderNode, Node)"/> takes any node.</param>
-    /// <param name="headerContent">Optional inline trailing node inside the header before the chevron.</param>
-    /// <param name="isExpanded">Whether the expander is expanded, if managed by the application; tracked. Otherwise managed internally, collapsed initially.</param>
-    /// <param name="setExpanded">Writes the new expanded state when toggled by the user.</param>
-    /// <returns>The created <see cref="SettingsExpanderNode"/>.</returns>
-    public static SettingsExpanderNode SettingsExpander(
-        Func<string> header,
-        Func<Node[]> items,
-        Func<string?>? description = null,
-        VectorPath? icon = null,
+        ContentSlot? description = null,
+        IconSlot? icon = null,
         Node? headerContent = null,
         Func<bool>? isExpanded = null,
         Action<bool>? setExpanded = null)
@@ -674,17 +635,45 @@ public static partial class FluentUI
     }
 
     /// <summary>
+    /// A Fluent 2 expandable settings card with a fixed array of child item rows: WinUI Community Toolkit's
+    /// <c>SettingsExpander</c>.
+    /// </summary>
+    /// <param name="header">The header: a text, or any content.</param>
+    /// <param name="items">The child item rows shown when expanded, separated by 1 px dividers.</param>
+    /// <param name="description">Optional description shown below <paramref name="header"/>: a text, none while it is empty, or any content, such as a text with a link.</param>
+    /// <param name="icon">Optional leading icon, 20 px square.</param>
+    /// <param name="headerContent">Optional inline trailing node inside the header before the chevron.</param>
+    /// <param name="isExpanded">Whether the expander is expanded, if managed by the application; tracked. Otherwise managed internally, collapsed initially.</param>
+    /// <param name="setExpanded">Writes the new expanded state when toggled by the user.</param>
+    /// <returns>The created <see cref="SettingsExpanderNode"/>.</returns>
+    public static SettingsExpanderNode SettingsExpander(
+        ContentSlot header,
+        Node[] items,
+        ContentSlot? description = null,
+        IconSlot? icon = null,
+        Node? headerContent = null,
+        Func<bool>? isExpanded = null,
+        Action<bool>? setExpanded = null)
+    {
+        ArgumentNullException.ThrowIfNull(header);
+        ArgumentNullException.ThrowIfNull(items);
+        for (int i = 0; i < items.Length; i++)
+            ArgumentNullException.ThrowIfNull(items[i]);
+        return new SettingsExpanderNode(header, () => SettingsExpanderItems.Of(items), description, icon, headerContent, isExpanded, setExpanded);
+    }
+
+    /// <summary>
     /// A settings expander whose rows come from a source that can change, matched by key as <see cref="UI.For"/> matches
     /// them.
     /// </summary>
     /// <typeparam name="T">The type of an item.</typeparam>
     /// <typeparam name="TKey">The type of a key.</typeparam>
-    /// <param name="header">The primary header text.</param>
+    /// <param name="header">The header: a text, or any content.</param>
     /// <param name="source">The items; tracked. Read from the first time the expander opens.</param>
     /// <param name="key">An item's key, unique among the items.</param>
     /// <param name="template">Creates an item's row, usually a <c>SettingsCard</c>.</param>
-    /// <param name="description">Optional secondary description text shown below <paramref name="header"/>.</param>
-    /// <param name="icon">Optional 20 px leading icon; <see cref="FluentModifiers.HeaderIcon(SettingsExpanderNode, Node)"/> takes any node.</param>
+    /// <param name="description">Optional description shown below <paramref name="header"/>: a text, none while it is empty, or any content, such as a text with a link.</param>
+    /// <param name="icon">Optional leading icon, 20 px square.</param>
     /// <param name="headerContent">Optional inline trailing node inside the header before the chevron.</param>
     /// <param name="isExpanded">Whether the expander is expanded, if managed by the application; tracked. Otherwise managed internally, collapsed initially.</param>
     /// <param name="setExpanded">Writes the new expanded state when toggled by the user.</param>
@@ -694,51 +683,12 @@ public static partial class FluentUI
     /// whether the expander is expanded; see <see cref="ForNode"/> for what makes a row anew.
     /// </remarks>
     public static SettingsExpanderNode SettingsExpander<T, TKey>(
-        string header,
+        ContentSlot header,
         Func<IEnumerable<T>> source,
         Func<T, TKey> key,
         Func<T, Node> template,
-        string? description = null,
-        VectorPath? icon = null,
-        Node? headerContent = null,
-        Func<bool>? isExpanded = null,
-        Action<bool>? setExpanded = null)
-        where TKey : notnull
-    {
-        ArgumentNullException.ThrowIfNull(header);
-        ArgumentNullException.ThrowIfNull(source);
-        ArgumentNullException.ThrowIfNull(key);
-        ArgumentNullException.ThrowIfNull(template);
-        return new SettingsExpanderNode(() => header, () => SettingsExpanderItems.For(source, key, template), description is null ? null : () => description, icon, headerContent, isExpanded, setExpanded);
-    }
-
-    /// <summary>
-    /// A settings expander whose rows come from a source that can change, matched by key as <see cref="UI.For"/> matches
-    /// them, and whose texts follow functions.
-    /// </summary>
-    /// <typeparam name="T">The type of an item.</typeparam>
-    /// <typeparam name="TKey">The type of a key.</typeparam>
-    /// <param name="header">The primary header text; tracked.</param>
-    /// <param name="source">The items; tracked. Read from the first time the expander opens.</param>
-    /// <param name="key">An item's key, unique among the items.</param>
-    /// <param name="template">Creates an item's row, usually a <c>SettingsCard</c>.</param>
-    /// <param name="description">Optional secondary description text shown below <paramref name="header"/>; tracked. While it is null or empty the header has none.</param>
-    /// <param name="icon">Optional 20 px leading icon; <see cref="FluentModifiers.HeaderIcon(SettingsExpanderNode, Node)"/> takes any node.</param>
-    /// <param name="headerContent">Optional inline trailing node inside the header before the chevron.</param>
-    /// <param name="isExpanded">Whether the expander is expanded, if managed by the application; tracked. Otherwise managed internally, collapsed initially.</param>
-    /// <param name="setExpanded">Writes the new expanded state when toggled by the user.</param>
-    /// <returns>The created <see cref="SettingsExpanderNode"/>.</returns>
-    /// <remarks>
-    /// When the source changes, the rows of the keys that stay are kept, with their state and the focus, and so is
-    /// whether the expander is expanded; see <see cref="ForNode"/> for what makes a row anew.
-    /// </remarks>
-    public static SettingsExpanderNode SettingsExpander<T, TKey>(
-        Func<string> header,
-        Func<IEnumerable<T>> source,
-        Func<T, TKey> key,
-        Func<T, Node> template,
-        Func<string?>? description = null,
-        VectorPath? icon = null,
+        ContentSlot? description = null,
+        IconSlot? icon = null,
         Node? headerContent = null,
         Func<bool>? isExpanded = null,
         Action<bool>? setExpanded = null)
@@ -750,59 +700,5 @@ public static partial class FluentUI
         ArgumentNullException.ThrowIfNull(template);
         return new SettingsExpanderNode(header, () => SettingsExpanderItems.For(source, key, template), description, icon, headerContent, isExpanded, setExpanded);
     }
-}
 
-public static partial class FluentModifiers
-{
-    /// <summary>
-    /// Puts any node before the card's texts, in the place of the icon: a person picture, an application's image, a
-    /// coloured glyph. It has its own size (an icon's is <see cref="SettingsCardStyles.IconSize"/>).
-    /// </summary>
-    /// <param name="node">The card.</param>
-    /// <param name="icon">The node.</param>
-    public static SettingsCardNode HeaderIcon(this SettingsCardNode node, Node icon)
-    {
-        ArgumentNullException.ThrowIfNull(icon);
-        node.Parts.SetIcon(icon);
-        return node;
-    }
-
-    /// <summary>
-    /// Puts any node below the card's header text, in the place of the description: text with a link, a progress bar.
-    /// Its text has the description's style, and describes the card to assistive technologies.
-    /// </summary>
-    /// <param name="node">The card.</param>
-    /// <param name="description">The node.</param>
-    public static SettingsCardNode DescriptionContent(this SettingsCardNode node, Node description)
-    {
-        ArgumentNullException.ThrowIfNull(description);
-        node.Parts.SetDescription(description);
-        return node;
-    }
-
-    /// <summary>
-    /// Puts any node before the settings expander's texts, in the place of the icon: a person picture, an application's image, a
-    /// coloured glyph. It has its own size (an icon's is <see cref="SettingsCardStyles.IconSize"/>).
-    /// </summary>
-    /// <param name="node">The settings expander.</param>
-    /// <param name="icon">The node.</param>
-    public static SettingsExpanderNode HeaderIcon(this SettingsExpanderNode node, Node icon)
-    {
-        ArgumentNullException.ThrowIfNull(icon);
-        node.Parts.SetIcon(icon);
-        return node;
-    }
-
-    /// <summary>
-    /// Puts any node below the settings expander's header text, in the place of the description: text with a link, a progress bar.
-    /// Its text has the description's style, and describes its header to assistive technologies.
-    /// </summary>
-    /// <param name="node">The settings expander.</param>
-    /// <param name="description">The node.</param>
-    public static SettingsExpanderNode DescriptionContent(this SettingsExpanderNode node, Node description)
-    {
-        ArgumentNullException.ThrowIfNull(description);
-        node.Parts.SetDescription(description);
-        return node;
-    }
 }

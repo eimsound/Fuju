@@ -110,11 +110,11 @@ public sealed class SettingsCardTests
     public void SettingsTextsFollowTheirFunctionsInTheCardAndItsAccessibleNameKeepingTheExpansion()
     {
         var name = new Signal<string>("Language");
-        var details = new Signal<string?>(null);
+        var details = new Signal<string>("");
         SettingsCardNode card = null!;
         using var ui = Testing.UITest.Mount(() => Column(
-            card = SettingsCard(() => name.Value, () => details.Value).TestId("card"),
-            SettingsExpander(() => name.Value, () => [SettingsCard("Inside")], () => details.Value).TestId("expander")), new Size(500, 500));
+            card = SettingsCard(Slot(() => name.Value), Slot(() => details.Value)).TestId("card"),
+            SettingsExpander(Slot(() => name.Value), () => [SettingsCard("Inside")], Slot(() => details.Value)).TestId("expander")), new Size(500, 500));
         AccessibleElement Element(string id) => ui.Accessibility.DescendantsAndSelf().Single(e => e.TestId == id);
         ui.Click(ui.FindByRole(SemanticRole.Button, "Language"));
         Assert.AreEqual(SettingsCardStyles.MinHeight, card.Size.Height);
@@ -133,18 +133,27 @@ public sealed class SettingsCardTests
     }
 
     [TestMethod]
-    public void AnyNodeTakesThePlaceOfASettingsCardsIconAndDescription()
+    public void ContentInASettingsCardsSlotsNamesAndDescribesItAndKeepsItsControls()
     {
         Node picture = null!, link = null!;
+        var feature = new Signal<string>("features");
         int clicks = 0;
         using var ui = Testing.UITest.Mount(() => Column(
-            SettingsCard("Account", "Signed out", Glyphs.Search).HeaderIcon(picture = Stack().Width(40).Height(40))
-                .DescriptionContent(Row(Text("Signed in."), link = HyperlinkButton("Manage", () => clicks++))).TestId("account")), new Size(500, 200));
-        AccessibleElement account = ui.Accessibility.DescendantsAndSelf().Single(e => e.TestId == "account");
-        Assert.AreEqual(new Size(40, 40), picture.Size);
-        Assert.AreEqual("Account", account.Name);
-        StringAssert.Contains(account.Description, "Signed in.");
-        Assert.IsNull(TryFind<TextNode>(ui.FindByTestId("account"), t => t.Content == "Signed out" && t.Parent!.IsVisible && t.IsMounted));
+            SettingsCard(Slot(() => Row(Text("Account"), Text("Beta"))),
+                Slot(() => Row(Text("Signed in."), link = HyperlinkButton("Manage", () => clicks++))),
+                Slot(() => picture = Stack())).TestId("account"),
+            SettingsCard(Slot(() => Icon(Glyphs.Search), "Search"), Slot(() => Stack().Height(4), "Half done"), onClick: () => { }).TestId("search"),
+            SettingsExpander(Slot(() => Row(Text("Beta"), Text(() => feature.Value))), () => [Text("Row")], "About it", headerContent: Text("Off")).TestId("beta")), new Size(500, 400));
+        AccessibleElement Element(string id) => ui.Accessibility.DescendantsAndSelf().Single(e => e.TestId == id);
+        Assert.AreEqual("Account Beta", Element("account").Name);
+        StringAssert.Contains(Element("account").Description, "Signed in.");
+        Assert.AreEqual("Search", Element("search").Name);
+        Assert.AreEqual("Half done", Element("search").Description);
+        Assert.AreEqual("Beta features", Element("beta").Name, "the header's text alone");
+        feature.Value = "tests";
+        ui.RunUntilIdle();
+        Assert.AreEqual("Beta tests", Element("beta").Name);
+        Assert.IsTrue(picture.IsMounted);
         ui.Click(link);
         Assert.AreEqual(1, clicks);
     }
@@ -155,7 +164,7 @@ public sealed class SettingsCardTests
         SettingsCardNode still = null!, clickable = null!;
         using var ui = Harness.Open(() => Column(still = SettingsCard("Still", "About it"), clickable = SettingsCard("Clickable", "About that", onClick: () => { }))
             .Width(500).Theme(ThemeVariant.HighContrast), 500, 300);
-        Color Shown(Node card) => Find<StackLayout>(card, s => s.Children.Length == 1 && s.Children[0] is TextNode).StyleData.Current.Foreground;
+        Color Shown(Node card) => Find<ColumnLayout>(card, s => s.Children.Length == 1 && s.Children[0] is TextNode).StyleData.Current.Foreground;
         Color rest = Shown(still);
         Assert.AreEqual(rest, Shown(clickable));
         Hover(ui, still);

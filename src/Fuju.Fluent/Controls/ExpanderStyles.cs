@@ -5,7 +5,7 @@ using Fuju.Theming;
 
 namespace Fuju.Fluent;
 
-/// <summary>The looks of <see cref="FluentUI.Expander(string, Func{Node}, Func{bool}?, Action{bool}?)"/>, from WinUI's <c>Expander_themeresources.xaml</c>.</summary>
+/// <summary>The looks of <see cref="FluentUI.Expander"/>, from WinUI's <c>Expander_themeresources.xaml</c>.</summary>
 public static class ExpanderStyles
 {
     private static Style? s_header, s_expanded, s_collapsed, s_chevron, s_content;
