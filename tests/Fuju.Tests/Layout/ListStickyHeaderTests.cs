@@ -38,6 +38,35 @@ public sealed class ListStickyHeaderTests
     private static Node NodeAt(ListNode list, int index) => list.Materialized.Single(m => m.Index == index).Node;
 
     [TestMethod]
+    public void ThePinnedHeadersNodeIsTheBuiltNodeOfItsIndex()
+    {
+        var entries = BuildSections(sections: 5, itemsPerSection: 15);
+        ListNode<Entry, int> list = null!;
+        using var ui = Harness.Open(
+            () => Column((list = List(() => entries, e => e.Id, e => Stack().Height(e.IsHeader ? 30 : 20))
+                .StickyHeaders(e => e.IsHeader)).Grow()).AlignItems(Align.Stretch),
+            width: 200, height: 200);
+
+        // Header 0 is pinned after its section's first rows are gone, and the fourth section has not been built.
+        ui.Window.Scroll(50, 50, 0, 200);
+        ui.Settle();
+        Assert.IsNull(list.MaterializedNode(1));
+        Assert.IsNull(list.MaterializedNode(48));
+        Assert.IsNull(list.MaterializedNode(1000));
+        Node? header = list.MaterializedNode(list.PinnedHeaderIndex);
+        Assert.IsNotNull(header);
+        Assert.AreEqual(0f, header.Position.Y);
+        Assert.IsTrue(header.IsAncestorOrSelf(ui.Host.HitTest(new Point(50, 10))), "the node shown over the viewport's start");
+
+        // Pushed out by the next section's header: that one's node now.
+        ui.Window.Scroll(50, 50, 0, 150);
+        ui.Settle();
+        Assert.AreEqual(16, list.PinnedHeaderIndex);
+        Assert.IsTrue(list.MaterializedNode(16)!.IsAncestorOrSelf(ui.Host.HitTest(new Point(50, 10))));
+        Assert.IsNull(list.MaterializedNode(0));
+    }
+
+    [TestMethod]
     public void ActiveSectionHeaderPinsAtStartWhileScrollingThroughItems()
     {
         // Header 0 (height 30) + 15 items (height 20 each = 300) -> section 0 spans 0..330.
