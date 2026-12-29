@@ -133,4 +133,86 @@ public sealed class CommandBarFlyoutTests
         Assert.AreSame(expectedScope, actionScope);
         Assert.IsEmpty(ui.Window.Popups);
     }
+
+    [TestMethod]
+    public void CommandsFollowTheirSourceWhileOpenAndArrowsWalkThemInScreenOrder()
+    {
+        var rename = new Signal<bool>(false);
+        var canShare = new Signal<bool>(false);
+        AppBarButtonEntry copy = AppBarButton("Copy", () => { }), renameEntry = AppBarButton("Rename", () => { }), paste = AppBarButton("Paste", () => { });
+        AppBarButtonEntry share = AppBarButton("Share", () => { }).Visible(() => canShare.Value);
+        Node anchor = null!;
+        using var ui = Harness.Open(() => Column(
+            Spacer().Height(150),
+            anchor = Button("Edit", () => { }).CommandBarFlyout(
+                () => rename.Value ? [copy, renameEntry, paste] : [copy, paste],
+                () => [share])), 500, 400);
+        ui.Window.Click(anchor);
+        ui.Pump();
+        CommandBarFlyoutBehaviour flyout = CommandBarFlyoutBehaviour.Of(anchor)!;
+        Assert.IsFalse(flyout.IsExpanded, "Nothing to expand: the one secondary command is hidden.");
+        Node root = ui.Host.OpenPopupHosts[0].Root!;
+        Node copyButton = Named(root, "Copy");
+        Assert.IsTrue(copyButton.Focus());
+
+        rename.Value = true;
+        ui.Pump();
+        Assert.AreSame(copyButton, Named(root, "Copy"));
+        Assert.IsTrue(copyButton.IsFocused);
+        ui.Window.Press(Key.FromNamed(NamedKey.ArrowRight));
+        Assert.IsTrue(Named(root, "Rename").IsFocused, "The new command is between the two it was put between.");
+
+        canShare.Value = true;
+        ui.Pump();
+        ui.Window.Press(Key.FromNamed(NamedKey.ArrowDown));
+        ui.Pump();
+        Assert.IsTrue(flyout.IsExpanded);
+        Assert.IsTrue(Named(root, "Share").IsFocused);
+    }
+
+    [TestMethod]
+    public void ACommandWithAMenuOpensItAndLeavesTheFlyoutOpen()
+    {
+        string? sorted = null;
+        Node anchor = null!;
+        using var ui = Harness.Open(() => Column(
+            Spacer().Height(150),
+            anchor = Button("Edit", () => { }).CommandBarFlyout(
+                [AppBarElement(() => Text("12 selected")), AppBarButton("Sort", () => [MenuFlyoutItem("By name", () => sorted = "name")])],
+                [AppBarButton("Export", () => [MenuFlyoutItem("PDF", () => { })])])), 500, 400);
+        ui.Window.Click(anchor);
+        ui.Pump();
+        Node root = ui.Host.OpenPopupHosts[0].Root!;
+        MenuBehaviour sort = MenuBehaviour.Of(Named(root, "Sort"))!;
+        Assert.IsNotNull(MenuBehaviour.Of(Named(root, "Export")));
+        sort.Open();
+        ui.Pump();
+        Assert.IsTrue(sort.IsOpen);
+        ui.Window.Press(Key.FromNamed(NamedKey.Enter));
+        ui.Pump();
+        Assert.AreEqual("name", sorted);
+        Assert.IsTrue(CommandBarFlyoutBehaviour.Of(anchor)!.IsOpen);
+    }
+
+    /// <summary>The clickable node around a text.</summary>
+    private static Node Named(Node root, string text)
+    {
+        Node? node = Find(root);
+        while (node is not null && node.InteractionState?.Click is null)
+            node = node.Parent;
+        return node ?? throw new AssertFailedException("No command says " + text + ".");
+
+        Node? Find(Node under)
+        {
+            if (under is TextNode { Content: var own } && own == text)
+                return under;
+            foreach (Node child in under.Children)
+            {
+                if (Find(child) is { } found)
+                    return found;
+            }
+
+            return null;
+        }
+    }
 }

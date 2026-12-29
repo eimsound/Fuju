@@ -1,5 +1,4 @@
 using Fuju.Controls;
-using System.Runtime.InteropServices;
 using Fuju.Accessibility;
 using Fuju.Styling;
 using Fuju.Theming;
@@ -20,14 +19,27 @@ public enum CommandBarLabelPosition : byte
 }
 
 /// <summary>
-/// An entry in a <see cref="CommandBarNode"/>: a command button, a toggle button or a separator.
-/// Made by <see cref="FluentUI.AppBarButton"/>, <see cref="FluentUI.AppBarToggleButton"/> and <see cref="FluentUI.AppBarSeparator"/>.
+/// An entry in a <see cref="CommandBarNode"/> or a command bar flyout: a command button, a toggle button, a separator or
+/// content of the application's own. Made by <see cref="FluentUI.AppBarButton(string, Action, VectorPath?, Func{bool}?)"/>,
+/// <see cref="FluentUI.AppBarToggleButton"/>, <see cref="FluentUI.AppBarSeparator"/> and <see cref="FluentUI.AppBarElement"/>.
 /// </summary>
 public abstract class CommandBarEntry
 {
     private protected CommandBarEntry()
     {
     }
+
+    /// <summary>Whether the entry is shown, on the bar and in its menu; tracked. <see langword="null"/> for always. Set with <c>.Visible(...)</c>.</summary>
+    public Func<bool>? IsVisible { get; internal set; }
+
+    /// <summary>
+    /// When the entry leaves a bar too narrow for all of them (WinUI's <c>DynamicOverflowOrder</c>): entries with an order
+    /// above zero leave first, from the lowest, those of the same order together; the others (zero) follow from the bar's end.
+    /// Set with <c>.OverflowOrder(...)</c>.
+    /// </summary>
+    public int OverflowOrder { get; internal set; }
+
+    internal bool IsShown => IsVisible?.Invoke() ?? true;
 }
 
 /// <summary>A primary or secondary command button in a <see cref="CommandBarNode"/>: WinUI's <c>AppBarButton</c>.</summary>
@@ -48,8 +60,23 @@ public sealed class AppBarButtonEntry : CommandBarEntry
         IsEnabled = isEnabled;
     }
 
+    /// <summary>Creates a command bar button entry that opens a menu.</summary>
+    /// <param name="label">The button's label.</param>
+    /// <param name="menu">Makes the menu's entries each time it opens.</param>
+    /// <param name="icon">Optional 16 px icon.</param>
+    /// <param name="isEnabled">Whether the button is enabled; tracked. <see langword="null"/> for always enabled.</param>
+    public AppBarButtonEntry(string label, Func<MenuEntry[]> menu, VectorPath? icon = null, Func<bool>? isEnabled = null)
+        : this(label, static () => { }, icon, isEnabled)
+    {
+        ArgumentNullException.ThrowIfNull(menu);
+        Menu = menu;
+    }
+
     /// <summary>The button's label.</summary>
     public string Label { get; }
+
+    /// <summary>Makes the entries of the menu the button opens; <see langword="null"/> for a button that runs <see cref="OnClick"/>.</summary>
+    public Func<MenuEntry[]>? Menu { get; }
 
     /// <summary>Called when the button is clicked or invoked.</summary>
     public Action OnClick { get; }
@@ -107,6 +134,99 @@ public sealed class AppBarSeparatorEntry : CommandBarEntry
     }
 }
 
+/// <summary>Content of the application's own among the commands of a <see cref="CommandBarNode"/>: WinUI's <c>AppBarElementContainer</c>.</summary>
+public sealed class AppBarElementEntry : CommandBarEntry
+{
+    internal AppBarElementEntry(Func<Node> content, Func<MenuEntry[]>? overflow)
+    {
+        Content = content;
+        Overflow = overflow;
+        if (overflow is null)
+            OverflowOrder = int.MaxValue;
+    }
+
+    /// <summary>Creates the content, once for each place the entry is shown in.</summary>
+    public Func<Node> Content { get; }
+
+    /// <summary>Makes the menu entries that stand for the content while it is overflowed, if any.</summary>
+    public Func<MenuEntry[]>? Overflow { get; }
+}
+
+/// <summary>
+/// An entry at its place in a source: what a <c>For</c> over entries is keyed by. The same entry may be in the source more
+/// than once (one separator between every group), so its occurrence counts.
+/// </summary>
+internal readonly struct CommandSlot(CommandBarEntry entry, int occurrence, bool checks, bool icons) : IEquatable<CommandSlot>
+{
+    public CommandBarEntry Entry { get; } = entry;
+
+    /// <summary>Whether a menu of the source's entries has a column for check marks.</summary>
+    public bool Checks { get; } = checks;
+
+    /// <summary>Whether a menu of the source's entries has a column for icons.</summary>
+    public bool Icons { get; } = icons;
+
+    private int Occurrence { get; } = occurrence;
+
+    public static CommandSlot[] Of(CommandBarEntry[] entries)
+    {
+        bool checks = false, icons = false;
+        for (int i = 0; i < entries.Length; i++)
+        {
+            checks |= entries[i] is AppBarToggleButtonEntry;
+            icons |= entries[i] is AppBarButtonEntry { Icon: not null } or AppBarToggleButtonEntry { Icon: not null };
+        }
+
+        var slots = new CommandSlot[entries.Length];
+        for (int i = 0; i < entries.Length; i++)
+        {
+            int before = 0;
+            for (int j = 0; j < i; j++)
+            {
+                if (ReferenceEquals(entries[j], entries[i]))
+                    before++;
+            }
+
+            slots[i] = new CommandSlot(entries[i], before, checks, icons);
+        }
+
+        return slots;
+    }
+
+    /// <summary>Copies a source's entries, each of which must be there.</summary>
+    public static CommandBarEntry[] Snapshot(IEnumerable<CommandBarEntry>? source)
+    {
+        var entries = new List<CommandBarEntry>();
+        if (source is not null)
+        {
+            foreach (CommandBarEntry entry in source)
+                entries.Add(entry ?? throw new ArgumentNullException(nameof(source), "A command bar entry cannot be null."));
+        }
+
+        return [.. entries];
+    }
+
+    /// <summary>Whether any command, not only separators, is shown; tracked by what the entries' visibility reads.</summary>
+    public static bool AnyShown(CommandBarEntry[] entries)
+    {
+        bool any = false;
+        for (int i = 0; i < entries.Length; i++)
+            any |= entries[i] is not AppBarSeparatorEntry && entries[i].IsShown;
+        return any;
+    }
+
+    public bool Equals(CommandSlot other) =>
+        ReferenceEquals(Entry, other.Entry) && Occurrence == other.Occurrence && Checks == other.Checks && Icons == other.Icons;
+
+    public override bool Equals(object? obj) => obj is CommandSlot other && Equals(other);
+
+    public override int GetHashCode() => HashCode.Combine(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Entry), Occurrence);
+
+    public static bool operator ==(CommandSlot left, CommandSlot right) => left.Equals(right);
+
+    public static bool operator !=(CommandSlot left, CommandSlot right) => !left.Equals(right);
+}
+
 /// <summary>The Fluent 2 looks of <see cref="CommandBarNode"/>, from WinUI's <c>CommandBar_themeresources.xaml</c> and <c>AppBarButton_themeresources.xaml</c>.</summary>
 public static class CommandBarStyles
 {
@@ -143,6 +263,12 @@ public static class CommandBarStyles
 
     /// <summary>The vertical gap between an icon and its label in <see cref="CommandBarLabelPosition.Bottom"/> mode, in logical pixels.</summary>
     public const float BottomIconLabelSpacing = 2;
+
+    /// <summary>The size of the chevron of a button that opens a menu, in logical pixels (<c>AppBarButtonSubItemChevronFontSize</c>).</summary>
+    public const float ChevronSize = 8;
+
+    /// <summary>The gap between a button's content and the chevron of its menu, in logical pixels.</summary>
+    public const float ChevronSpacing = 6;
 
     /// <summary>The separator line's height, in logical pixels.</summary>
     public const float SeparatorHeight = 24;
@@ -240,62 +366,61 @@ public static class CommandBarStyles
 /// <c>CommandBar</c>. Made by <see cref="FluentUI.CommandBar(CommandBarEntry[], CommandBarEntry[], Node, CommandBarLabelPosition)"/>.
 /// </summary>
 /// <remarks>
+/// <para>
+/// Commands leave the bar from its end, or by their <see cref="CommandBarEntry.OverflowOrder"/>. A command keeps its button,
+/// and so its focus and state, while it is in the source; one that leaves the bar for the menu keeps it too.
+/// </para>
+/// <para>
 /// Accessibility: role toolbar with horizontal orientation; visible command buttons are buttons (toggle buttons expose
-/// the Toggle pattern); the overflow button is named <see cref="ControlStrings.More"/> with menu popup semantics.
+/// the Toggle pattern, buttons with a menu are menu buttons); the overflow button is named <see cref="ControlStrings.More"/>
+/// with menu popup semantics.
+/// </para>
 /// </remarks>
 public sealed partial class CommandBarNode : Layout
 {
-    private readonly Node? _content;
-    private readonly CommandBarEntry[] _primaryCommands;
-    private readonly CommandBarEntry[]? _secondaryCommands;
-    private readonly Node[] _primaryNodes;
-    private readonly StackLayout _overflowButton;
-    private readonly CommandBarStrip _strip;
-    private int _overflowCount;
-    private int _overflowStart;
+    private readonly OverflowRowNode<CommandSlot> _row;
+    private CommandBarEntry[] _primaryCommands = [];
+    private CommandBarEntry[] _secondaryCommands = [];
 
     internal CommandBarNode(
-        CommandBarEntry[] primaryCommands,
-        CommandBarEntry[]? secondaryCommands,
+        Func<IEnumerable<CommandBarEntry>> primaryCommands,
+        Func<IEnumerable<CommandBarEntry>>? secondaryCommands,
         Node? content,
         CommandBarLabelPosition labelPosition)
     {
-        _content = content;
-        _primaryCommands = primaryCommands;
-        _secondaryCommands = secondaryCommands;
         LabelPosition = labelPosition;
-        _primaryNodes = new Node[primaryCommands.Length];
 
         float buttonMinHeight = labelPosition == CommandBarLabelPosition.Bottom
             ? CommandBarStyles.BottomButtonMinHeight
             : CommandBarStyles.ButtonMinHeight;
 
-        _overflowButton = UI.Stack(UI.Icon(Glyphs.More).Width(CommandBarStyles.IconSize).Height(CommandBarStyles.IconSize))
+        StackLayout overflowButton = UI.Stack(UI.Icon(Glyphs.More).Width(CommandBarStyles.IconSize).Height(CommandBarStyles.IconSize))
             .AlignItems(Align.Center)
             .Width(CommandBarStyles.OverflowButtonWidth)
             .MinHeight(buttonMinHeight)
             .Style(CommandBarStyles.OverflowButton);
-        _overflowButton.MenuFlyout(BuildOverflowMenu);
-        _overflowButton.Semantics(static s => s.Name(ControlStrings.Current.More));
-        _overflowButton.IsVisible = secondaryCommands is { Length: > 0 };
+        overflowButton.MenuFlyout(BuildOverflowMenu);
+        overflowButton.Semantics(static s => s.Name(ControlStrings.Current.More));
 
-        var stripChildren = new List<Node>(primaryCommands.Length + 2);
-        if (content is not null)
-            stripChildren.Add(content);
-
-        for (int i = 0; i < primaryCommands.Length; i++)
+        _row = UI.OverflowRow(
+                () => CommandSlot.Of(_primaryCommands = CommandSlot.Snapshot(primaryCommands())),
+                static slot => slot,
+                slot => CreatePrimaryNode(slot.Entry, labelPosition, buttonMinHeight),
+                _ => overflowButton,
+                leading: content,
+                overflowOrder: static slot => slot.Entry.OverflowOrder,
+                isSeparator: static slot => slot.Entry is AppBarSeparatorEntry)
+            .Gap(CommandBarStyles.ItemSpacing);
+        if (secondaryCommands is not null)
         {
-            Node node = CreatePrimaryNode(primaryCommands[i], labelPosition, buttonMinHeight);
-            _primaryNodes[i] = node;
-            stripChildren.Add(node);
+            Effect.Start(() =>
+            {
+                _secondaryCommands = CommandSlot.Snapshot(secondaryCommands());
+                _row.AlwaysShowsButton = CommandSlot.AnyShown(_secondaryCommands);
+            });
         }
 
-        stripChildren.Add(_overflowButton);
-        _overflowStart = primaryCommands.Length;
-
-        _strip = new CommandBarStrip(this);
-        _strip.ReplaceChildren(CollectionsMarshal.AsSpan(stripChildren));
-        AddChild(_strip);
+        AddChild(_row);
 
         this.Style(CommandBarStyles.Bar)
             .MinHeight(labelPosition == CommandBarLabelPosition.Bottom ? CommandBarStyles.BottomLabelMinHeight : CommandBarStyles.MinHeight)
@@ -304,25 +429,31 @@ public sealed partial class CommandBarNode : Layout
     }
 
     /// <summary>The overflow "More" button, shown when primary commands overflow or secondary commands are present.</summary>
-    public Node OverflowButton => _overflowButton;
+    public Node OverflowButton => _row.OverflowButton;
 
     /// <summary>How many primary commands (excluding separators) are currently overflowed into the "More" menu; tracked.</summary>
-    public int OverflowCount
+    public int OverflowCount => _row.OverflowedCount;
+
+    /// <summary>
+    /// Whether primary commands that do not fit move into the "More" menu (WinUI's <c>IsDynamicOverflowEnabled</c>);
+    /// otherwise they run past the bar's end. True by default.
+    /// </summary>
+    public bool IsDynamicOverflowEnabled
     {
-        get => Get(ref _overflowCount);
-        private set => Set(ref _overflowCount, value);
+        get => _row.CanOverflow;
+        set => _row.CanOverflow = value;
     }
 
     /// <summary>Where labels are displayed on primary command buttons.</summary>
     public CommandBarLabelPosition LabelPosition { get; }
 
     /// <summary>The optional leading content node at the start of the bar.</summary>
-    public Node? Content => _content;
+    public Node? Content => _row.Leading;
 
-    /// <summary>The primary command entries.</summary>
+    /// <summary>The primary command entries, as the source last gave them.</summary>
     public ReadOnlySpan<CommandBarEntry> PrimaryCommands => _primaryCommands;
 
-    /// <summary>The secondary command entries, if any.</summary>
+    /// <summary>The secondary command entries, as the source last gave them.</summary>
     public ReadOnlySpan<CommandBarEntry> SecondaryCommands => _secondaryCommands;
 
     /// <inheritdoc/>
@@ -330,25 +461,33 @@ public sealed partial class CommandBarNode : Layout
     {
         if (children.Count == 0)
             return constraints.Constrain(default);
-        LayoutChild strip = children[0];
-        Size size = strip.Measure(constraints);
-        strip.Place(0, 0);
+        LayoutChild row = children[0];
+        Size size = row.Measure(constraints);
+        row.Place(0, 0);
         return constraints.Constrain(size);
     }
 
-    private static Node CreatePrimaryNode(CommandBarEntry entry, CommandBarLabelPosition labelPosition, float buttonMinHeight) => entry switch
+    private static Node CreatePrimaryNode(CommandBarEntry entry, CommandBarLabelPosition labelPosition, float buttonMinHeight)
     {
-        AppBarButtonEntry button => CreateButtonNode(button, labelPosition, buttonMinHeight),
-        AppBarToggleButtonEntry toggle => CreateToggleButtonNode(toggle, labelPosition, buttonMinHeight),
-        AppBarSeparatorEntry => CreateSeparatorNode(),
-        _ => throw new ArgumentException("Unknown command bar entry type.", nameof(entry)),
-    };
+        Node node = entry switch
+        {
+            AppBarButtonEntry button => CreateButtonNode(button, labelPosition, buttonMinHeight),
+            AppBarToggleButtonEntry toggle => CreateToggleButtonNode(toggle, labelPosition, buttonMinHeight),
+            AppBarSeparatorEntry => CreateSeparatorNode(),
+            AppBarElementEntry element => UI.Stack(element.Content()).AlignItems(Align.Center),
+            _ => throw new ArgumentException("Unknown command bar entry type.", nameof(entry)),
+        };
+        return entry.IsVisible is { } isVisible ? node.Visible(isVisible) : node;
+    }
 
     private static StackLayout CreateButtonNode(AppBarButtonEntry entry, CommandBarLabelPosition labelPosition, float buttonMinHeight)
     {
-        StackLayout button = CreateCommandSurface(entry.Label, entry.Icon, labelPosition, buttonMinHeight)
-            .Style(CommandBarStyles.Button)
-            .Clickable(entry.OnClick);
+        StackLayout button = CreateCommandSurface(entry.Label, entry.Icon, labelPosition, buttonMinHeight, entry.Menu is not null)
+            .Style(CommandBarStyles.Button);
+        if (entry.Menu is { } menu)
+            button.MenuFlyout(menu);
+        else
+            button.Clickable(entry.OnClick);
         if (entry.IsEnabled is { } isEnabled)
             button.Enabled(isEnabled);
         return button;
@@ -366,7 +505,7 @@ public sealed partial class CommandBarNode : Layout
         return button;
     }
 
-    private static StackLayout CreateCommandSurface(string label, VectorPath? icon, CommandBarLabelPosition labelPosition, float buttonMinHeight)
+    private static StackLayout CreateCommandSurface(string label, VectorPath? icon, CommandBarLabelPosition labelPosition, float buttonMinHeight, bool opensMenu = false)
     {
         Node body;
         Insets padding;
@@ -398,6 +537,13 @@ public sealed partial class CommandBarNode : Layout
             padding = CommandBarStyles.RightLabelPadding;
         }
 
+        if (opensMenu)
+        {
+            body = UI.Row(body, MenuChevron())
+                .Gap(CommandBarStyles.ChevronSpacing)
+                .AlignItems(labelPosition == CommandBarLabelPosition.Bottom ? Align.Center : Align.Baseline);
+        }
+
         StackLayout button = UI.Stack(body)
             .AlignItems(Align.Center)
             .Padding(padding)
@@ -417,324 +563,118 @@ public sealed partial class CommandBarNode : Layout
             .AlignItems(Align.Center)
             .Padding(CommandBarStyles.SeparatorPadding);
 
+    /// <summary>The chevron of a button that opens a menu.</summary>
+    internal static Node MenuChevron() =>
+        UI.Icon(Glyphs.ChevronDown).Width(CommandBarStyles.ChevronSize).Height(CommandBarStyles.ChevronSize);
+
     private MenuEntry[] BuildOverflowMenu()
     {
+        CommandSlot[] overflowed = _row.GetOverflowedItems();
+        CommandSlot[] primary = CommandSlot.Of(_primaryCommands);
         var entries = new List<MenuEntry>();
-        AppendEntries(entries, _primaryCommands, _overflowStart);
-
-        int primaryAdded = entries.Count;
-        if (_secondaryCommands is { Length: > 0 })
+        bool separate = false;
+        int next = 0;
+        for (int i = 0; i < primary.Length && next < overflowed.Length; i++)
         {
-            var secondaryEntries = new List<MenuEntry>(_secondaryCommands.Length);
-            AppendEntries(secondaryEntries, _secondaryCommands, 0);
-            if (primaryAdded > 0 && secondaryEntries.Count > 0)
-                entries.Add(UI.MenuFlyoutSeparator());
-            entries.AddRange(secondaryEntries);
+            CommandBarEntry entry = primary[i].Entry;
+            if (entry is AppBarSeparatorEntry)
+            {
+                separate |= entries.Count > 0 && entry.IsShown;
+            }
+            else if (primary[i] == overflowed[next])
+            {
+                next++;
+                AppendEntry(entries, entry, ref separate);
+            }
+        }
+
+        separate = entries.Count > 0;
+        for (int i = 0; i < _secondaryCommands.Length; i++)
+        {
+            CommandBarEntry entry = _secondaryCommands[i];
+            if (!entry.IsShown)
+                continue;
+            if (entry is AppBarSeparatorEntry)
+                separate |= entries.Count > 0;
+            else
+                AppendEntry(entries, entry, ref separate);
         }
 
         return [.. entries];
     }
 
-    private static void AppendEntries(List<MenuEntry> target, CommandBarEntry[] source, int startIndex)
+    /// <summary>Adds what stands for an entry in a menu, after a separator if one is due.</summary>
+    private static void AppendEntry(List<MenuEntry> target, CommandBarEntry entry, ref bool separate)
     {
-        bool pendingSeparator = false;
-        for (int i = startIndex; i < source.Length; i++)
-        {
-            switch (source[i])
-            {
-                case AppBarSeparatorEntry:
-                    if (target.Count > 0)
-                        pendingSeparator = true;
-                    break;
-                case AppBarButtonEntry button:
-                    if (pendingSeparator)
-                    {
-                        target.Add(UI.MenuFlyoutSeparator());
-                        pendingSeparator = false;
-                    }
-
-                    target.Add(UI.MenuFlyoutItem(button.Label, button.OnClick, button.Icon, isEnabled: button.IsEnabled));
-                    break;
-                case AppBarToggleButtonEntry toggle:
-                    if (pendingSeparator)
-                    {
-                        target.Add(UI.MenuFlyoutSeparator());
-                        pendingSeparator = false;
-                    }
-
-                    target.Add(UI.ToggleMenuFlyoutItem(toggle.Label, toggle.IsChecked, toggle.SetChecked, toggle.Icon, isEnabled: toggle.IsEnabled));
-                    break;
-            }
-        }
+        MenuEntry[]? several = null;
+        MenuEntry? one = null;
+        if (entry is AppBarElementEntry element)
+            several = element.Overflow?.Invoke();
+        else
+            one = MenuEntryOf(entry);
+        if (one is null && several is not { Length: > 0 })
+            return;
+        if (separate)
+            target.Add(UI.MenuFlyoutSeparator());
+        separate = false;
+        if (one is not null)
+            target.Add(one);
+        else
+            target.AddRange(several!);
     }
 
-    private int CountCommands(int fromIndex, int toIndexExclusive)
+    /// <summary>The menu entry of a button or toggle button.</summary>
+    internal static MenuEntry MenuEntryOf(CommandBarEntry entry) => entry switch
     {
-        int count = 0;
-        for (int i = fromIndex; i < toIndexExclusive; i++)
-        {
-            if (_primaryCommands[i] is not AppBarSeparatorEntry)
-                count++;
-        }
+        AppBarButtonEntry { Menu: { } menu } button => UI.MenuFlyoutSubItem(button.Label, button.Icon, button.IsEnabled, menu()),
+        AppBarButtonEntry button => UI.MenuFlyoutItem(button.Label, button.OnClick, button.Icon, isEnabled: button.IsEnabled),
+        AppBarToggleButtonEntry toggle => UI.ToggleMenuFlyoutItem(toggle.Label, toggle.IsChecked, toggle.SetChecked, toggle.Icon, isEnabled: toggle.IsEnabled),
+        _ => throw new ArgumentException("Unknown command bar entry type.", nameof(entry)),
+    };
+}
 
-        return count;
+/// <summary>What every entry of a command bar or command bar flyout can be given.</summary>
+public static partial class CommandBarEntryModifiers
+{
+    /// <summary>Shows the entry only while <paramref name="isVisible"/> says so, on the bar and in its menu: WinUI's <c>Visibility</c> of a command.</summary>
+    /// <param name="entry">The entry.</param>
+    /// <param name="isVisible">Whether the entry is shown; tracked.</param>
+    /// <returns>The entry.</returns>
+    public static T Visible<T>(this T entry, Func<bool> isVisible)
+        where T : CommandBarEntry
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(isVisible);
+        entry.IsVisible = isVisible;
+        return entry;
     }
 
     /// <summary>
-    /// Measures and packs the optional leading content, primary commands and trailing overflow button directly over
-    /// all child nodes so overflowing commands expand back seamlessly when width grows.
+    /// Sets when the entry leaves a bar too narrow for all of them: entries with an order leave first, from the lowest,
+    /// those of the same order together, then the others from the bar's end. WinUI's <c>DynamicOverflowOrder</c>.
     /// </summary>
-    private sealed class CommandBarStrip(CommandBarNode owner) : Node
+    /// <param name="entry">The entry, before it is given to a bar.</param>
+    /// <param name="order">The order, or zero for none.</param>
+    /// <returns>The entry.</returns>
+    public static T OverflowOrder<T>(this T entry, int order)
+        where T : CommandBarEntry
     {
-        private float[] _widths = [];
-        private float[] _heights = [];
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentOutOfRangeException.ThrowIfNegative(order);
+        entry.OverflowOrder = order;
+        return entry;
+    }
+}
 
-        /// <inheritdoc/>
-        protected override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)
-        {
-            float availableWidth = constraints.HasBoundedWidth ? constraints.MaxWidth : float.PositiveInfinity;
-            float maxHeight = constraints.MaxHeight;
-            bool rtl = pass.IsRightToLeft;
-            bool hasSecondary = owner._secondaryCommands is { Length: > 0 };
-            float gap = CommandBarStyles.ItemSpacing;
-            int primaryCount = owner._primaryNodes.Length;
-
-            float contentWidth = 0;
-            float contentHeight = 0;
-            if (owner._content is { } content)
-            {
-                Size contentSize = content.Measure(pass, new Constraints(0, availableWidth, 0, maxHeight));
-                contentWidth = contentSize.Width;
-                contentHeight = contentSize.Height;
-            }
-
-            if (primaryCount == 0)
-            {
-                owner._overflowStart = 0;
-                owner.OverflowCount = 0;
-
-                Size overflowSize = default;
-                if (hasSecondary)
-                {
-                    owner._overflowButton.IsVisible = true;
-                    overflowSize = owner._overflowButton.Measure(pass, new Constraints(0, float.PositiveInfinity, 0, maxHeight));
-                    if (owner._content is { } leading && contentWidth > MathF.Max(0, availableWidth - overflowSize.Width - gap))
-                    {
-                        pass.AllowRemeasure();
-                        Size shrunk = leading.Measure(pass, new Constraints(0, MathF.Max(0, availableWidth - overflowSize.Width - gap), 0, maxHeight));
-                        contentWidth = shrunk.Width;
-                        contentHeight = shrunk.Height;
-                    }
-                }
-                else
-                {
-                    owner._overflowButton.IsVisible = false;
-                }
-
-                float minUsed = contentWidth
-                    + (owner._content is not null && hasSecondary ? gap : 0)
-                    + (hasSecondary ? overflowSize.Width : 0);
-                float rowHeight = MathF.Max(contentHeight, overflowSize.Height);
-                Size ownEmpty = constraints.Constrain(new Size(minUsed, rowHeight));
-                if (owner._content is not null)
-                    Place(owner._content, 0, ownEmpty.Width, ownEmpty.Height, padding, rtl);
-                if (hasSecondary)
-                    Place(owner._overflowButton, MathF.Max(0, ownEmpty.Width - overflowSize.Width), ownEmpty.Width, ownEmpty.Height, padding, rtl);
-                return ownEmpty;
-            }
-
-            EnsureScratch(primaryCount);
-
-            Size measuredOverflow = default;
-            bool overflowMeasured = false;
-            if (hasSecondary)
-            {
-                owner._overflowButton.IsVisible = true;
-                measuredOverflow = owner._overflowButton.Measure(pass, new Constraints(0, float.PositiveInfinity, 0, maxHeight));
-                overflowMeasured = true;
-                if (owner._content is { } leading && contentWidth > MathF.Max(0, availableWidth - measuredOverflow.Width - gap))
-                {
-                    pass.AllowRemeasure();
-                    Size shrunk = leading.Measure(pass, new Constraints(0, MathF.Max(0, availableWidth - measuredOverflow.Width - gap), 0, maxHeight));
-                    contentWidth = shrunk.Width;
-                    contentHeight = shrunk.Height;
-                }
-            }
-
-            float prefixWidth = owner._content is not null ? contentWidth + gap : 0;
-            int visibleCount = primaryCount;
-            bool showOverflow = hasSecondary;
-
-            if (hasSecondary)
-            {
-                float budget = availableWidth - prefixWidth - gap - measuredOverflow.Width;
-                float usedPrimary = 0;
-                visibleCount = 0;
-                for (int i = 0; i < primaryCount; i++)
-                {
-                    Node item = owner._primaryNodes[i];
-                    item.IsVisible = true;
-                    Size s = item.Measure(pass, new Constraints(0, float.PositiveInfinity, 0, maxHeight));
-                    _widths[i] = s.Width;
-                    _heights[i] = s.Height;
-                    float step = (i > 0 ? gap : 0) + s.Width;
-                    if (usedPrimary + step <= budget)
-                    {
-                        usedPrimary += step;
-                        visibleCount = i + 1;
-                    }
-                    else
-                    {
-                        item.IsVisible = false;
-                        for (int j = i + 1; j < primaryCount; j++)
-                            owner._primaryNodes[j].IsVisible = false;
-                        break;
-                    }
-                }
-            }
-            else
-            {
-                float budgetWithoutOverflow = availableWidth - prefixWidth;
-                float totalPrimary = 0;
-                int overflowedAt = -1;
-                for (int i = 0; i < primaryCount; i++)
-                {
-                    Node item = owner._primaryNodes[i];
-                    item.IsVisible = true;
-                    Size s = item.Measure(pass, new Constraints(0, float.PositiveInfinity, 0, maxHeight));
-                    _widths[i] = s.Width;
-                    _heights[i] = s.Height;
-                    totalPrimary += (i > 0 ? gap : 0) + s.Width;
-                    if (totalPrimary > budgetWithoutOverflow)
-                    {
-                        overflowedAt = i;
-                        for (int j = i + 1; j < primaryCount; j++)
-                            owner._primaryNodes[j].IsVisible = false;
-                        break;
-                    }
-                }
-
-                if (overflowedAt < 0)
-                {
-                    owner._overflowButton.IsVisible = false;
-                    visibleCount = primaryCount;
-                    showOverflow = false;
-                }
-                else
-                {
-                    owner._overflowButton.IsVisible = true;
-                    measuredOverflow = owner._overflowButton.Measure(pass, new Constraints(0, float.PositiveInfinity, 0, maxHeight));
-                    overflowMeasured = true;
-
-                    if (owner._content is { } leading && contentWidth > MathF.Max(0, availableWidth - measuredOverflow.Width - gap))
-                    {
-                        pass.AllowRemeasure();
-                        Size shrunk = leading.Measure(pass, new Constraints(0, MathF.Max(0, availableWidth - measuredOverflow.Width - gap), 0, maxHeight));
-                        contentWidth = shrunk.Width;
-                        contentHeight = shrunk.Height;
-                        prefixWidth = contentWidth + gap;
-                    }
-
-                    float budgetWithOverflow = availableWidth - prefixWidth - gap - measuredOverflow.Width;
-                    float sum = 0;
-                    visibleCount = 0;
-                    for (int k = 0; k <= overflowedAt; k++)
-                    {
-                        float step = (k > 0 ? gap : 0) + _widths[k];
-                        if (sum + step <= budgetWithOverflow)
-                        {
-                            sum += step;
-                            visibleCount = k + 1;
-                        }
-                        else
-                        {
-                            for (int m = k; m <= overflowedAt; m++)
-                                owner._primaryNodes[m].IsVisible = false;
-                            break;
-                        }
-                    }
-
-                    showOverflow = true;
-                }
-            }
-
-            // Avoid leaving a dangling separator immediately before the overflow cutoff.
-            if (visibleCount < primaryCount)
-            {
-                while (visibleCount > 0 && owner._primaryCommands[visibleCount - 1] is AppBarSeparatorEntry)
-                {
-                    visibleCount--;
-                    owner._primaryNodes[visibleCount].IsVisible = false;
-                }
-            }
-
-            int overflowCommandCount = owner.CountCommands(visibleCount, primaryCount);
-            if (!hasSecondary && overflowCommandCount == 0)
-            {
-                showOverflow = false;
-                owner._overflowButton.IsVisible = false;
-            }
-            else if (showOverflow && !overflowMeasured)
-            {
-                owner._overflowButton.IsVisible = true;
-                measuredOverflow = owner._overflowButton.Measure(pass, new Constraints(0, float.PositiveInfinity, 0, maxHeight));
-            }
-
-            owner._overflowStart = visibleCount;
-            owner.OverflowCount = overflowCommandCount;
-
-            float primaryWidth = 0;
-            float visibleHeight = contentHeight;
-            for (int i = 0; i < visibleCount; i++)
-            {
-                primaryWidth += (i > 0 ? gap : 0) + _widths[i];
-                visibleHeight = MathF.Max(visibleHeight, _heights[i]);
-            }
-
-            if (showOverflow)
-                visibleHeight = MathF.Max(visibleHeight, measuredOverflow.Height);
-
-            float usedWidth = (owner._content is not null ? contentWidth : 0)
-                + (owner._content is not null && (visibleCount > 0 || showOverflow) ? gap : 0)
-                + primaryWidth
-                + (visibleCount > 0 && showOverflow ? gap : 0)
-                + (showOverflow ? measuredOverflow.Width : 0);
-
-            Size ownSize = constraints.Constrain(new Size(usedWidth, visibleHeight));
-            float flowX = 0;
-            if (owner._content is not null)
-            {
-                Place(owner._content, flowX, ownSize.Width, ownSize.Height, padding, rtl);
-                flowX += contentWidth + gap;
-            }
-
-            for (int i = 0; i < visibleCount; i++)
-            {
-                Place(owner._primaryNodes[i], flowX, ownSize.Width, ownSize.Height, padding, rtl);
-                flowX += _widths[i] + gap;
-            }
-
-            if (showOverflow)
-                Place(owner._overflowButton, MathF.Max(0, ownSize.Width - measuredOverflow.Width), ownSize.Width, ownSize.Height, padding, rtl);
-
-            return ownSize;
-        }
-
-        private static void Place(Node node, float flowX, float totalWidth, float rowHeight, in Edges padding, bool rtl)
-        {
-            float x = rtl ? padding.Left + totalWidth - flowX - node.Bounds.Size.Width : padding.Left + flowX;
-            float y = padding.Top + ((rowHeight - node.Bounds.Size.Height) / 2);
-            node.SetPosition(new Point(x, y));
-        }
-
-        private void EnsureScratch(int count)
-        {
-            if (_widths.Length >= count)
-                return;
-            int size = Math.Max(count, Math.Max(4, _widths.Length * 2));
-            _widths = new float[size];
-            _heights = new float[size];
-        }
+public static partial class FluentModifiers
+{
+    /// <summary>Sets whether a command bar's primary commands that do not fit move into its "More" menu.</summary>
+    [Modifier]
+    public static CommandBarNode DynamicOverflow(this CommandBarNode bar, bool enabled)
+    {
+        ArgumentNullException.ThrowIfNull(bar);
+        bar.IsDynamicOverflowEnabled = enabled;
+        return bar;
     }
 }
 
@@ -751,6 +691,34 @@ public static partial class FluentUI
         ArgumentNullException.ThrowIfNull(label);
         ArgumentNullException.ThrowIfNull(onClick);
         return new AppBarButtonEntry(label, onClick, icon, isEnabled);
+    }
+
+    /// <summary>
+    /// Creates a command button entry that opens a menu below it, or a submenu while the button is overflowed: WinUI's
+    /// <c>AppBarButton</c> with a <c>Flyout</c>.
+    /// </summary>
+    /// <param name="label">The button's label.</param>
+    /// <param name="menu">Makes the menu's entries each time it opens.</param>
+    /// <param name="icon">Optional 16 px icon.</param>
+    /// <param name="isEnabled">Whether the button is enabled; tracked. <see langword="null"/> for always enabled.</param>
+    /// <returns>The created <see cref="AppBarButtonEntry"/>.</returns>
+    public static AppBarButtonEntry AppBarButton(string label, Func<MenuEntry[]> menu, VectorPath? icon = null, Func<bool>? isEnabled = null) =>
+        new(label, menu, icon, isEnabled);
+
+    /// <summary>
+    /// Creates an entry with content of the application's own (a drop-down, a search box, a slider) among the commands:
+    /// WinUI's <c>AppBarElementContainer</c>.
+    /// </summary>
+    /// <param name="content">Creates the content.</param>
+    /// <param name="overflow">
+    /// Makes the menu entries that stand for the content while it is overflowed. Without them the content leaves the bar
+    /// after every other command, and nothing stands for it in the menu.
+    /// </param>
+    /// <returns>The created <see cref="AppBarElementEntry"/>.</returns>
+    public static AppBarElementEntry AppBarElement(Func<Node> content, Func<MenuEntry[]>? overflow = null)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        return new AppBarElementEntry(content, overflow);
     }
 
     /// <summary>Creates a toggle command button entry for <see cref="CommandBar(CommandBarEntry[])"/>: WinUI's <c>AppBarToggleButton</c>.</summary>
@@ -803,6 +771,29 @@ public static partial class FluentUI
                 ArgumentNullException.ThrowIfNull(secondaryCommands[i]);
         }
 
+        return new CommandBarNode(() => primaryCommands, secondaryCommands is null ? null : () => secondaryCommands, content, labelPosition);
+    }
+
+    /// <summary>
+    /// A Fluent 2 command toolbar whose commands follow state: WinUI's <c>CommandBar</c> with its observable
+    /// <c>PrimaryCommands</c> and <c>SecondaryCommands</c>.
+    /// </summary>
+    /// <param name="primaryCommands">
+    /// The tracked sequence of primary commands. An entry that stays in it keeps its button, so make the entries once and
+    /// choose among them here; an entry made anew each time gets a new button.
+    /// </param>
+    /// <param name="secondaryCommands">The tracked sequence of commands always in the "More" menu, if any.</param>
+    /// <param name="content">Optional leading status or title node placed at the start of the bar.</param>
+    /// <param name="labelPosition">Where primary command labels appear relative to their icons.</param>
+    /// <returns>The created <see cref="CommandBarNode"/>.</returns>
+    /// <remarks><inheritdoc cref="CommandBarNode" path="/remarks"/></remarks>
+    public static CommandBarNode CommandBar(
+        Func<IEnumerable<CommandBarEntry>> primaryCommands,
+        Func<IEnumerable<CommandBarEntry>>? secondaryCommands = null,
+        Node? content = null,
+        CommandBarLabelPosition labelPosition = CommandBarLabelPosition.Right)
+    {
+        ArgumentNullException.ThrowIfNull(primaryCommands);
         return new CommandBarNode(primaryCommands, secondaryCommands, content, labelPosition);
     }
 

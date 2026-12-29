@@ -1,4 +1,6 @@
+using System.Numerics;
 using Fuju.Accessibility;
+using Fuju.Animation;
 using Fuju.Controls;
 using Fuju.Input;
 using Fuju.Platform;
@@ -63,20 +65,26 @@ public static class CommandBarFlyoutStyles
 }
 
 /// <summary>
-/// A WinUI-style <c>CommandBarFlyout</c> attached with <see cref="FluentModifiers.CommandBarFlyout{T}"/> or
-/// <see cref="FluentModifiers.CommandBarContextFlyout{T}"/>: a compact row of primary icon/toggle commands above an
+/// A WinUI-style <c>CommandBarFlyout</c> attached with <see cref="FluentModifiers.CommandBarFlyout{T}(T, CommandBarEntry[], CommandBarEntry[], FlyoutPlacement, CommandBarFlyoutShowMode)"/> or
+/// <see cref="FluentModifiers.CommandBarContextFlyout{T}(T, CommandBarEntry[], CommandBarEntry[], CommandBarFlyoutShowMode)"/>: a compact row of primary icon/toggle commands above an
 /// expandable menu of secondary commands.
 /// </summary>
+/// <remarks>
+/// The surface, its material and its entrance are the design's (<see cref="Design.Popups"/>), and the secondary commands
+/// look as the items of its menus (<see cref="Design.Menus"/>). A command that opens a menu, or content of the
+/// application's own, leaves the flyout open.
+/// </remarks>
 public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
 {
     private readonly Signal<bool> _open = new(false);
     private readonly Signal<bool> _expanded = new(false);
     private readonly Signal<Rect> _at = new(default);
-    private readonly CommandBarEntry[] _primary;
-    private readonly CommandBarEntry[] _secondary;
+    private readonly Func<IEnumerable<CommandBarEntry>>? _primarySource;
+    private readonly Func<IEnumerable<CommandBarEntry>>? _secondarySource;
     private readonly Scope? _ownerScope;
+    private CommandBarEntry[] _primary;
+    private CommandBarEntry[] _secondary;
     private byte _showMode;
-    private ColumnLayout? _secondarySection;
     private readonly bool _contextFlyout;
 
     internal CommandBarFlyoutBehaviour(
@@ -86,16 +94,43 @@ public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
         FlyoutPlacement placement,
         CommandBarFlyoutShowMode showMode,
         bool atPoint)
+        : this(target, CommandSlot.Snapshot(primaryCommands), CommandSlot.Snapshot(secondaryCommands), null, null, placement, showMode, atPoint)
+    {
+    }
+
+    internal CommandBarFlyoutBehaviour(
+        Node target,
+        Func<IEnumerable<CommandBarEntry>> primaryCommands,
+        Func<IEnumerable<CommandBarEntry>>? secondaryCommands,
+        FlyoutPlacement placement,
+        CommandBarFlyoutShowMode showMode,
+        bool atPoint)
+        : this(target, [], [], primaryCommands, secondaryCommands, placement, showMode, atPoint)
+    {
+    }
+
+    private CommandBarFlyoutBehaviour(
+        Node target,
+        CommandBarEntry[] primary,
+        CommandBarEntry[] secondary,
+        Func<IEnumerable<CommandBarEntry>>? primarySource,
+        Func<IEnumerable<CommandBarEntry>>? secondarySource,
+        FlyoutPlacement placement,
+        CommandBarFlyoutShowMode showMode,
+        bool atPoint)
     {
         ValidateShowMode(showMode);
         Target = target;
         _contextFlyout = atPoint;
         _ownerScope = Scope.Current;
-        _primary = [.. primaryCommands];
-        _secondary = secondaryCommands is { Length: > 0 } ? [.. secondaryCommands] : [];
+        _primary = primary;
+        _secondary = secondary;
+        _primarySource = primarySource;
+        _secondarySource = secondarySource;
         _showMode = (byte)showMode;
 
         PopupNode popup = null!;
+        PopupPresenter look = AppTheme.Design.Popups;
         PopupDirection direction = atPoint ? PopupDirection.Below : placement switch
         {
             FlyoutPlacement.Bottom or FlyoutPlacement.BottomStart => PopupDirection.Below,
@@ -107,13 +142,13 @@ public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
         {
             Direction = direction,
             Align = atPoint || placement == FlyoutPlacement.BottomStart ? PopupAlign.Start : PopupAlign.Center,
-            Gap = atPoint ? 0 : FlyoutStyles.TargetGap,
-            Margin = FlyoutStyles.SurfaceMargin,
+            Gap = atPoint ? 0 : look.TargetGap,
+            Margin = look.ShadowMargin,
             Anchor = atPoint ? null : target,
             AnchorRect = atPoint ? () => _at.Value : null,
             Dismissed = OnDismissed,
             Opened = static host => host.MoveFocus(),
-            Backdrop = FlyoutStyles.FlyoutBackdrop,
+            Backdrop = look.FlyoutBackdrop,
         };
         popup = UI.ShowPopup(() => _open.Value, () => BuildPopupContent(popup), options);
         Popup = popup;
@@ -144,10 +179,10 @@ public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
         }
     }
 
-    /// <summary>The primary commands shown in the top bar.</summary>
+    /// <summary>The primary commands shown in the top bar, as their source last gave them (when the flyout opened, for a tracked one).</summary>
     public ReadOnlySpan<CommandBarEntry> PrimaryCommands => _primary;
 
-    /// <summary>The secondary commands shown in the expandable menu.</summary>
+    /// <summary>The secondary commands shown in the expandable menu, as their source last gave them.</summary>
     public ReadOnlySpan<CommandBarEntry> SecondaryCommands => _secondary;
 
     /// <summary>Returns the <see cref="CommandBarFlyoutBehaviour"/> attached to <paramref name="node"/>, if any.</summary>
@@ -166,7 +201,7 @@ public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
     /// <summary>Opens the flyout anchored to <see cref="Target"/>.</summary>
     public void Open()
     {
-        _expanded.Value = _secondary.Length > 0 && ShowMode == CommandBarFlyoutShowMode.Standard;
+        _expanded.Value = ShowMode == CommandBarFlyoutShowMode.Standard && Reactive.Untracked(HasSecondary);
         _open.Value = true;
     }
 
@@ -174,7 +209,7 @@ public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
     public void OpenAt(Point point)
     {
         _at.Value = new Rect(point.X, point.Y, 0, 0);
-        _expanded.Value = _secondary.Length > 0 && ShowMode == CommandBarFlyoutShowMode.Standard;
+        _expanded.Value = ShowMode == CommandBarFlyoutShowMode.Standard && Reactive.Untracked(HasSecondary);
         _open.Value = true;
     }
 
@@ -184,20 +219,16 @@ public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
     /// <summary>Expands the secondary commands menu when secondary commands exist.</summary>
     public void Expand()
     {
-        if (_secondary.Length == 0)
-            return;
-        _expanded.Value = true;
-        if (_secondarySection is not null)
-            _secondarySection.IsVisible = true;
+        if (Reactive.Untracked(HasSecondary))
+            _expanded.Value = true;
     }
 
     /// <summary>Collapses the secondary commands menu back to the primary bar.</summary>
-    public void Collapse()
-    {
-        _expanded.Value = false;
-        if (_secondarySection is not null)
-            _secondarySection.IsVisible = false;
-    }
+    public void Collapse() => _expanded.Value = false;
+
+    /// <summary>Whether any secondary command is shown; tracked.</summary>
+    private bool HasSecondary() =>
+        CommandSlot.AnyShown(_secondarySource is { } source ? CommandSlot.Snapshot(source()) : _secondary);
 
     internal void OnContextRequested(ContextRequestedEventArgs e)
     {
@@ -219,11 +250,7 @@ public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
         OpenAt(new Point(Target.IsRightToLeft ? bounds.Right : bounds.X, bounds.Bottom));
     }
 
-    private void OnDismissed()
-    {
-        _secondarySection = null;
-        _open.Value = false;
-    }
+    private void OnDismissed() => _open.Value = false;
 
     private static void ValidateShowMode(CommandBarFlyoutShowMode mode)
     {
@@ -247,41 +274,22 @@ public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
 
     private Node BuildPopupContent(PopupNode popup)
     {
+        // The command buttons the keyboard moves among, in the order they were made; their order on screen is the tree's.
         var primaryButtons = new List<Node>(_primary.Length + 1);
         var primaryRow = new RowLayout();
         primaryRow.Gap(CommandBarFlyoutStyles.PrimaryGap)
             .Padding(CommandBarFlyoutStyles.PrimaryPadding)
             .AlignItems(Align.Center)
             .Role(SemanticRole.Toolbar);
+        AddEntries(primaryRow.Add, _primary, _primarySource, entries => _primary = entries, slot => CreatePrimary(slot.Entry, primaryButtons));
 
-        for (int i = 0; i < _primary.Length; i++)
-        {
-            CommandBarEntry entry = _primary[i] ?? throw new ArgumentNullException(nameof(entry), "A command bar entry cannot be null.");
-            switch (entry)
-            {
-                case AppBarButtonEntry button:
-                {
-                    StackLayout node = CreatePrimaryButton(button);
-                    primaryButtons.Add(node);
-                    primaryRow.Add(node);
-                    break;
-                }
-                case AppBarToggleButtonEntry toggle:
-                {
-                    StackLayout node = CreatePrimaryToggleButton(toggle);
-                    primaryButtons.Add(node);
-                    primaryRow.Add(node);
-                    break;
-                }
-                case AppBarSeparatorEntry:
-                    primaryRow.Add(CreatePrimarySeparator());
-                    break;
-                default:
-                    throw new ArgumentException("Unknown command bar entry type.", nameof(entry));
-            }
-        }
+        var rootColumn = new ColumnLayout();
+        rootColumn.AlignItems(Align.Stretch);
+        rootColumn.Add(primaryRow);
 
-        if (_secondary.Length > 0)
+        var secondaryButtons = new List<Node>(_secondary.Length);
+        CommandBarFlyoutSection? section = null;
+        if (_secondary.Length > 0 || _secondarySource is not null)
         {
             StackLayout moreButton = UI.Stack(
                     UI.Icon(Glyphs.More)
@@ -295,88 +303,140 @@ public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
                 .ClicksOnEnter()
                 .ToolTip(static () => UI.Text(static () => ControlStrings.Current.More))
                 .Role(SemanticRole.Button)
-                .Semantics(new MoreButtonSemantics(this));
+                .Semantics(new MoreButtonSemantics(this))
+                .Visible(HasSecondary);
             primaryButtons.Add(moreButton);
             primaryRow.Add(moreButton);
+
+            var items = new ColumnLayout();
+            items.AlignItems(Align.Stretch).Padding(CommandBarFlyoutStyles.SecondaryPadding);
+            MenuPresenter menus = AppTheme.Design.Menus;
+            AddEntries(items.Add, _secondary, _secondarySource, entries => _secondary = entries, slot => CreateSecondary(slot, menus, secondaryButtons));
+            section = new CommandBarFlyoutSection(UI.Stack().Height(1).Style(MenuStyles.Separator), items, () => IsExpanded && HasSecondary());
+            section.MinWidth(CommandBarFlyoutStyles.SecondaryMinWidth).Role(SemanticRole.Menu);
+            rootColumn.Add(section);
         }
 
-        var rootColumn = new ColumnLayout();
-        rootColumn.AlignItems(Align.Stretch);
-        rootColumn.Add(primaryRow);
+        PopupPresenter look = AppTheme.Design.Popups;
+        StackLayout surface = UI.Stack(rootColumn).Style(look.Surface).Clip();
+        surface.OnControlKeyDown(e => OnPopupKey(
+            e, surface, InTreeOrder(primaryRow, primaryButtons), section is null ? [] : InTreeOrder(section, secondaryButtons), section));
+        return look.AnimateFlyout(surface, popup);
+    }
 
-        var secondaryButtons = new List<Node>(_secondary.Length);
-        ColumnLayout? secondarySection = null;
-        if (_secondary.Length > 0)
+    /// <summary>Adds the nodes of a fixed list of entries, or a <c>For</c> over a tracked one.</summary>
+    private static void AddEntries(Action<Node> add, CommandBarEntry[] entries, Func<IEnumerable<CommandBarEntry>>? source,
+        Action<CommandBarEntry[]> changed, Func<CommandSlot, Node> create)
+    {
+        if (source is not null)
         {
-            bool hasChecks = false;
-            bool hasIcons = false;
-            for (int i = 0; i < _secondary.Length; i++)
-            {
-                CommandBarEntry entry = _secondary[i] ?? throw new ArgumentNullException(nameof(entry), "A command bar entry cannot be null.");
-                hasChecks |= entry is AppBarToggleButtonEntry;
-                hasIcons |= entry is AppBarButtonEntry { Icon: not null } or AppBarToggleButtonEntry { Icon: not null };
-            }
-
-            secondarySection = new ColumnLayout();
-            secondarySection.AlignItems(Align.Stretch)
-                .MinWidth(CommandBarFlyoutStyles.SecondaryMinWidth)
-                .Role(SemanticRole.Menu);
-
-            secondarySection.Add(UI.Stack().Height(1).Style(MenuStyles.Separator));
-
-            var itemsColumn = new ColumnLayout();
-            itemsColumn.AlignItems(Align.Stretch).Padding(CommandBarFlyoutStyles.SecondaryPadding);
-            for (int i = 0; i < _secondary.Length; i++)
-            {
-                CommandBarEntry entry = _secondary[i];
-                switch (entry)
+            add(UI.For(
+                () =>
                 {
-                    case AppBarSeparatorEntry:
-                        itemsColumn.Add(UI.Stack(UI.Stack().Height(1).Style(MenuStyles.Separator))
-                            .Padding(0, 4, 0, 4)
-                            .AlignItems(Align.Stretch));
-                        break;
-                    case AppBarButtonEntry btn:
-                    {
-                        RowLayout row = CreateSecondaryRow(btn.Label, btn.Icon, toggle: null, hasChecks, hasIcons);
-                        row.Clickable(() => InvokeAndClose(btn.OnClick))
-                            .ClicksOnEnter()
-                            .Role(SemanticRole.MenuItem);
-                        if (btn.IsEnabled is not null)
-                            row.Enabled(btn.IsEnabled);
-                        secondaryButtons.Add(row);
-                        itemsColumn.Add(UI.Stack(row).Padding(CommandBarFlyoutStyles.SecondaryItemMargin).AlignItems(Align.Stretch));
-                        break;
-                    }
-                    case AppBarToggleButtonEntry toggle:
-                    {
-                        RowLayout row = CreateSecondaryRow(toggle.Label, toggle.Icon, toggle, hasChecks, hasIcons);
-                        row.Clickable(() => InvokeAndClose(() => toggle.SetChecked(!Reactive.Untracked(toggle.IsChecked))))
-                            .ClicksOnEnter()
-                            .Role(SemanticRole.MenuItemCheckBox)
-                            .Semantics(s => s.Toggled(toggle.IsChecked()));
-                        if (toggle.IsEnabled is not null)
-                            row.Enabled(toggle.IsEnabled);
-                        secondaryButtons.Add(row);
-                        itemsColumn.Add(UI.Stack(row).Padding(CommandBarFlyoutStyles.SecondaryItemMargin).AlignItems(Align.Stretch));
-                        break;
-                    }
-                    default:
-                        throw new ArgumentException("Unknown command bar entry type.", nameof(entry));
-                }
-            }
-
-            secondarySection.Add(itemsColumn);
-            secondarySection.IsVisible = _expanded.Peek();
-            Effect.Start(() => secondarySection.IsVisible = IsExpanded);
-            _secondarySection = secondarySection;
-            rootColumn.Add(secondarySection);
+                    CommandBarEntry[] now = CommandSlot.Snapshot(source());
+                    changed(now);
+                    return CommandSlot.Of(now);
+                },
+                static slot => slot,
+                create));
+            return;
         }
 
-        StackLayout surface = UI.Stack(rootColumn).Style(FlyoutStyles.Presenter).Clip();
-        surface.OnControlKeyDown(e => OnPopupKey(e, surface, primaryButtons, secondaryButtons, secondarySection));
-        surface.EnterFrom(popup);
-        return surface;
+        CommandSlot[] slots = CommandSlot.Of(entries);
+        for (int i = 0; i < slots.Length; i++)
+            add(create(slots[i]));
+    }
+
+    private Node CreatePrimary(CommandBarEntry entry, List<Node> buttons)
+    {
+        Node node;
+        switch (entry)
+        {
+            case AppBarButtonEntry button:
+                buttons.Add(node = CreatePrimaryButton(button));
+                break;
+            case AppBarToggleButtonEntry toggle:
+                buttons.Add(node = CreatePrimaryToggleButton(toggle));
+                break;
+            case AppBarSeparatorEntry:
+                node = CreatePrimarySeparator();
+                break;
+            case AppBarElementEntry element:
+                node = UI.Stack(element.Content()).AlignItems(Align.Center);
+                break;
+            default:
+                throw new ArgumentException("Unknown command bar entry type.", nameof(entry));
+        }
+
+        return entry.IsVisible is { } isVisible ? node.Visible(isVisible) : node;
+    }
+
+    private Node CreateSecondary(CommandSlot slot, MenuPresenter menus, List<Node> buttons)
+    {
+        CommandBarEntry entry = slot.Entry;
+        Node node;
+        switch (entry)
+        {
+            case AppBarSeparatorEntry:
+                node = menus.Separator();
+                break;
+            case AppBarElementEntry element:
+                node = UI.Stack(element.Content()).Padding(CommandBarFlyoutStyles.SecondaryItemMargin).AlignItems(Align.Stretch);
+                break;
+            default:
+            {
+                MenuFlyoutItemNodes nodes = menus.Item(CommandBarNode.MenuEntryOf(entry), slot.Checks, slot.Icons);
+                Node row = nodes.Row;
+                node = nodes.Outer;
+                Func<bool>? isEnabled;
+                if (entry is AppBarToggleButtonEntry toggle)
+                {
+                    row.Clickable(() => InvokeAndClose(() => toggle.SetChecked(!Reactive.Untracked(toggle.IsChecked))))
+                        .Role(SemanticRole.MenuItemCheckBox)
+                        .Semantics(s => s.Toggled(toggle.IsChecked()));
+                    isEnabled = toggle.IsEnabled;
+                }
+                else
+                {
+                    var button = (AppBarButtonEntry)entry;
+                    if (button.Menu is { } menu)
+                        row.MenuFlyout(menu);
+                    else
+                        row.Clickable(() => InvokeAndClose(button.OnClick));
+                    row.Role(SemanticRole.MenuItem);
+                    isEnabled = button.IsEnabled;
+                }
+
+                row.ClicksOnEnter();
+                if (isEnabled is not null)
+                    row.Enabled(isEnabled);
+                buttons.Add(row);
+                break;
+            }
+        }
+
+        return entry.IsVisible is { } isVisible ? node.Visible(isVisible) : node;
+    }
+
+    /// <summary>Those of <paramref name="nodes"/> that are under <paramref name="root"/>, in its order.</summary>
+    private static List<Node> InTreeOrder(Node root, List<Node> nodes)
+    {
+        var ordered = new List<Node>(nodes.Count);
+        Visit(root);
+        return ordered;
+
+        void Visit(Node node)
+        {
+            if (nodes.Contains(node))
+            {
+                ordered.Add(node);
+                return;
+            }
+
+            ReadOnlySpan<Node> children = node.Children;
+            for (int i = 0; i < children.Length; i++)
+                Visit(children[i]);
+        }
     }
 
     private StackLayout CreatePrimaryButton(AppBarButtonEntry entry)
@@ -385,16 +445,20 @@ public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
         Node body = iconOnly
             ? UI.Icon(entry.Icon!).Width(CommandBarFlyoutStyles.PrimaryIconSize).Height(CommandBarFlyoutStyles.PrimaryIconSize)
             : UI.Text(entry.Label).FontSize(14).MaxLines(1);
+        if (entry.Menu is not null)
+            body = UI.Row(body, CommandBarNode.MenuChevron()).Gap(CommandBarStyles.ChevronSpacing).AlignItems(Align.Baseline);
 
         StackLayout button = UI.Stack(body)
             .AlignItems(Align.Center)
             .MinWidth(CommandBarFlyoutStyles.PrimaryButtonWidth)
             .Height(CommandBarFlyoutStyles.PrimaryButtonHeight)
             .Padding(iconOnly ? new Insets(6) : new Insets(10, 6))
-            .Style(CommandBarStyles.Button)
-            .Clickable(() => InvokeAndClose(entry.OnClick))
-            .ClicksOnEnter()
-            .Role(SemanticRole.Button);
+            .Style(CommandBarStyles.Button);
+        if (entry.Menu is { } menu)
+            button.MenuFlyout(menu);
+        else
+            button.Clickable(() => InvokeAndClose(entry.OnClick));
+        button.ClicksOnEnter().Role(SemanticRole.Button);
 
         if (iconOnly)
             button.AccessibleName(entry.Label).ToolTip(entry.Label);
@@ -432,44 +496,12 @@ public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
             .AlignItems(Align.Center)
             .Padding(4, 0);
 
-    private static RowLayout CreateSecondaryRow(
-        string label,
-        VectorPath? icon,
-        AppBarToggleButtonEntry? toggle,
-        bool checkColumn,
-        bool iconColumn)
-    {
-        var row = new RowLayout();
-        row.AlignItems(Align.Baseline) // The check mark and icon centred on the label's letters.
-            .Padding(CommandBarFlyoutStyles.SecondaryItemPadding)
-            .Style(MenuStyles.Item);
-
-        if (checkColumn)
-        {
-            Node mark = toggle is not null
-                ? UI.Icon(Glyphs.Checkmark).Width(12).Height(12).Opacity(() => toggle.IsChecked() ? 1 : 0)
-                : UI.Spacer().Width(12).Height(12);
-            row.Add(UI.Stack(mark).Padding(end: 10));
-        }
-
-        if (iconColumn)
-        {
-            Node iconNode = icon is not null
-                ? UI.Icon(icon).Width(CommandBarFlyoutStyles.PrimaryIconSize).Height(CommandBarFlyoutStyles.PrimaryIconSize)
-                : UI.Spacer().Width(CommandBarFlyoutStyles.PrimaryIconSize).Height(CommandBarFlyoutStyles.PrimaryIconSize);
-            row.Add(UI.Stack(iconNode).Padding(end: 12));
-        }
-
-        row.Add(UI.Text(label).FontSize(14).MaxLines(1).Grow());
-        return row;
-    }
-
     private void OnPopupKey(
         KeyEventArgs e,
         Node surface,
         List<Node> primaryButtons,
         List<Node> secondaryButtons,
-        ColumnLayout? secondarySection)
+        CommandBarFlyoutSection? section)
     {
         if (e.Key.Named == NamedKey.Escape)
         {
@@ -505,10 +537,10 @@ public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
                     e.Handled = true;
                     break;
                 case NamedKey.ArrowDown:
-                    if (_secondary.Length > 0 && secondarySection is not null)
+                    if (section is not null && Reactive.Untracked(HasSecondary))
                     {
                         Expand();
-                        secondarySection.IsVisible = true;
+                        section.IsVisible = true; // Now, so that the first item can take focus.
                         FocusFirst(secondaryButtons);
                         e.Handled = true;
                     }
@@ -647,6 +679,83 @@ public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
     }
 }
 
+/// <summary>
+/// The secondary commands under the primary row: a divider and the items, which slide out from under the row as the
+/// section expands and back as it collapses. The section has its full height from the start, so the popup is sized once.
+/// </summary>
+internal sealed class CommandBarFlyoutSection : Layout, IAnimator
+{
+    private static readonly Motion Expand = Motion.Milliseconds(250, Easing.FastOutSlowIn); // Source: CommandBarFlyout_themeresources.xaml, CollapsedToExpandedDown (ControlNormalAnimationDuration, ControlFastOutSlowInKeySpline).
+    private static readonly Motion Collapse = Motion.Milliseconds(167, Easing.FastOutSlowIn); // Source: CommandBarFlyout_themeresources.xaml, ExpandedDownToCollapsed (ControlFastAnimationDuration, ControlFastOutSlowInKeySpline).
+
+    private Track _slide; // x: 0 expanded, -1 behind the primary row (as a fraction of the items' height).
+    private bool _expanded;
+    private AnimationClock? _clock;
+
+    public CommandBarFlyoutSection(Node divider, Node items, Func<bool> isExpanded)
+    {
+        ClipsContent = true;
+        IsVisible = false;
+        _slide.Value = new Vector4(-1, 0, 0, 0);
+        AddChild(divider);
+        AddChild(items);
+        Binding<bool>.Start(this, isExpanded, static (n, v) => ((CommandBarFlyoutSection)n).OnExpanded(v));
+    }
+
+    private void OnExpanded(bool expanded)
+    {
+        if (expanded == _expanded)
+            return;
+        _expanded = expanded;
+        if (expanded)
+            IsVisible = true;
+        AnimationClock? clock = WindowHost is { IsShowing: true } host && !host.Clock.ReducesMotion ? host.Clock : null;
+        Vector4 target = new(expanded ? 0 : -1, 0, 0, 0);
+        if (clock is null)
+        {
+            _slide.Stop();
+            _slide.Value = target;
+            IsVisible = expanded;
+            InvalidateLayout();
+            return;
+        }
+
+        _slide.StartTween(_slide.Value, target, expanded ? Expand : Collapse);
+        _clock = clock;
+        clock.Add(this);
+        InvalidateLayout();
+    }
+
+    bool IAnimator.Tick(TimeSpan now, bool reduceMotion)
+    {
+        bool running = _slide.Advance(now, reduceMotion);
+        if (!running && !_expanded)
+            IsVisible = false;
+        InvalidateLayout();
+        return running;
+    }
+
+    /// <inheritdoc/>
+    protected override Size Arrange(LayoutChildren children, Constraints constraints)
+    {
+        LayoutChild divider = children[0], items = children[1];
+        var across = new Constraints(constraints.MinWidth, constraints.MaxWidth, 0, float.PositiveInfinity);
+        float line = divider.Measure(across).Height;
+        Size size = items.Measure(across);
+        divider.Place(0, 0);
+        items.Place(0, line + (Math.Clamp(_slide.Value.X, -1f, 0f) * size.Height));
+        return constraints.Constrain(new Size(size.Width, line + size.Height));
+    }
+
+    /// <inheritdoc/>
+    protected override void OnUnmount()
+    {
+        _clock?.Remove(this);
+        _slide.Stop();
+        base.OnUnmount();
+    }
+}
+
 public static partial class FluentModifiers
 {
     /// <summary>
@@ -686,6 +795,54 @@ public static partial class FluentModifiers
         this T node,
         CommandBarEntry[] primaryCommands,
         CommandBarEntry[]? secondaryCommands = null,
+        CommandBarFlyoutShowMode showMode = CommandBarFlyoutShowMode.Standard)
+        where T : Node
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        ArgumentNullException.ThrowIfNull(primaryCommands);
+        var flyout = new CommandBarFlyoutBehaviour(node, primaryCommands, secondaryCommands, FlyoutPlacement.BottomStart, showMode, atPoint: true);
+        node.OnContextRequested(flyout.OnContextRequested);
+        node.AddSemanticBehaviour(flyout);
+        return node;
+    }
+
+    /// <summary>
+    /// Attaches a command bar flyout whose commands follow state, also while it is open; otherwise as
+    /// <see cref="CommandBarFlyout{T}(T, CommandBarEntry[], CommandBarEntry[], FlyoutPlacement, CommandBarFlyoutShowMode)"/>.
+    /// </summary>
+    /// <param name="node">The anchor node.</param>
+    /// <param name="primaryCommands">The tracked sequence of primary commands; an entry that stays in it keeps its button.</param>
+    /// <param name="secondaryCommands">The tracked sequence of secondary commands, if any.</param>
+    /// <param name="placement">Which side of <paramref name="node"/> the flyout opens on.</param>
+    /// <param name="showMode">Whether secondary commands open expanded or collapsed.</param>
+    public static T CommandBarFlyout<T>(
+        this T node,
+        Func<IEnumerable<CommandBarEntry>> primaryCommands,
+        Func<IEnumerable<CommandBarEntry>>? secondaryCommands = null,
+        FlyoutPlacement placement = FlyoutPlacement.Top,
+        CommandBarFlyoutShowMode showMode = CommandBarFlyoutShowMode.Standard)
+        where T : Node
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        ArgumentNullException.ThrowIfNull(primaryCommands);
+        var flyout = new CommandBarFlyoutBehaviour(node, primaryCommands, secondaryCommands, placement, showMode, atPoint: false);
+        node.Clickable(flyout.Open);
+        node.AddSemanticBehaviour(flyout);
+        return node;
+    }
+
+    /// <summary>
+    /// Attaches a command bar context flyout whose commands follow state, also while it is open; otherwise as
+    /// <see cref="CommandBarContextFlyout{T}(T, CommandBarEntry[], CommandBarEntry[], CommandBarFlyoutShowMode)"/>.
+    /// </summary>
+    /// <param name="node">The target node.</param>
+    /// <param name="primaryCommands">The tracked sequence of primary commands; an entry that stays in it keeps its button.</param>
+    /// <param name="secondaryCommands">The tracked sequence of secondary commands, if any.</param>
+    /// <param name="showMode">Whether secondary commands open expanded or collapsed.</param>
+    public static T CommandBarContextFlyout<T>(
+        this T node,
+        Func<IEnumerable<CommandBarEntry>> primaryCommands,
+        Func<IEnumerable<CommandBarEntry>>? secondaryCommands = null,
         CommandBarFlyoutShowMode showMode = CommandBarFlyoutShowMode.Standard)
         where T : Node
     {
