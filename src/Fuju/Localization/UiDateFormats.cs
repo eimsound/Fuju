@@ -126,7 +126,7 @@ public sealed class UiDateFormats
         return names;
     }
 
-    private static string Get(string tag, Func<string, string?> read)
+    internal static string Get(string tag, Func<string, string?> read)
     {
         while (true)
         {

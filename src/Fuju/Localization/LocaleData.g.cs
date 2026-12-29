@@ -755,6 +755,70 @@ internal static partial class LocaleData
         _ => null,
     };
 
+    internal static string? Separators(string tag) => tag switch
+    {
+        "aa" or "ab" or "ak" or "am" or "an" or "ann" or "apc" or "ar" or
+        "arn" or "as" or "asa" or "bal" or "bem" or "bew" or "bez" or "bgc" or
+        "bho" or "blt" or "bm" or "bn" or "bo" or "bqi" or "brx" or "bss" or
+        "byn" or "cad" or "cch" or "ccp" or "ce" or "ceb" or "cgg" or "cho" or
+        "chr" or "cic" or "co" or "cop" or "csw" or "cu" or "cy" or "dav" or
+        "doi" or "dv" or "dz" or "ebu" or "ee" or "en" or "es-419" or "es-BR" or
+        "es-BZ" or "es-CU" or "es-DO" or "es-GT" or "es-HN" or "es-MX" or "es-NI" or "es-PA" or
+        "es-PE" or "es-PR" or "es-SV" or "es-US" or "fil" or "frr" or "ga" or "gaa" or
+        "gd" or "gez" or "gn" or "gu" or "guz" or "gv" or "ha" or "haw" or
+        "he" or "hi" or "hnj" or "ig" or "ii" or "io" or "iu" or "ja" or
+        "jbo" or "jmc" or "kaa" or "kaj" or "kam" or "kcg" or "kde" or "kek" or
+        "ken" or "ki" or "kk-Arab" or "kln" or "km" or "kn" or "ko" or "kok" or
+        "kpe" or "ks-Deva" or "ksb" or "ku-Arab" or "kw" or "kxv" or "la" or "lag" or
+        "lg" or "lkt" or "ltg" or "luo" or "luy" or "lzz" or "mai" or "mas" or
+        "mdf" or "mer" or "mg" or "mgo" or "mhn" or "mi" or "mic" or "ml" or
+        "mn" or "mni" or "moh" or "mr" or "ms" or "mt" or "mus" or "mww" or
+        "my" or "myv" or "naq" or "nd" or "ne" or "nso" or "nus" or "nv" or
+        "ny" or "nyn" or "oka" or "om" or "or" or "osa" or "pa" or "pap" or
+        "pcm" or "pi" or "pis" or "qu" or "quc" or "raj" or "rhg" or "rif" or
+        "rof" or "rwk" or "sa" or "saq" or "sat" or "sbp" or "sd-Deva" or "sgs" or
+        "shn" or "si" or "sid" or "skr" or "sma" or "smj" or "sms" or "sn" or
+        "so" or "ssy" or "st" or "suz" or "sw" or "syr" or "ta" or "te" or
+        "teo" or "th" or "ti" or "tig" or "to" or "tpi" or "trv" or "trw" or
+        "ug" or "und" or "ur" or "vai" or "vo" or "vun" or "wa" or "wal" or
+        "wbp" or "xnr" or "xog" or "yi" or "yo" or "yue" or "za" or "zh" or
+        "zu" => ".|,",
+        "af" or "agq" or "bas" or "be" or "bg" or "blo" or "br" or "bua" or
+        "cs" or "cv" or "de-AT" or "dua" or "dyo" or "en-CZ" or "en-EE" or "en-FI" or
+        "en-HU" or "en-LT" or "en-LV" or "en-NO" or "en-PT" or "en-SE" or "en-SK" or "en-UA" or
+        "en-ZA" or "es-CR" or "et" or "ewo" or "ff" or "fi" or "fr-CA" or "ht" or
+        "hu" or "hy" or "ie" or "ka" or "kab" or "kea" or "kk" or "ksf" or
+        "ksh" or "ky" or "lt" or "lv" or "nb" or "nmg" or "nn" or "no" or
+        "nr" or "oc" or "os" or "pl" or "prg" or "pt-AO" or "pt-CH" or "pt-CV" or
+        "pt-GQ" or "pt-GW" or "pt-LU" or "pt-MO" or "pt-MZ" or "pt-PT" or "pt-ST" or "pt-TL" or
+        "ru" or "sah" or "se" or "shi" or "sk" or "smn" or "sq" or "ss" or
+        "sv" or "szl" or "tg" or "tk" or "tok" or "ts" or "tt" or "tzm" or
+        "uk" or "uz" or "ve" or "yav" or "zgh" => ",| ",
+        "ar-BH" or "ar-DJ" or "ar-EG" or "ar-ER" or "ar-IL" or "ar-IQ" or "ar-JO" or "ar-KM" or
+        "ar-KW" or "ar-LB" or "ar-MR" or "ar-OM" or "ar-PS" or "ar-QA" or "ar-SA" or "ar-SD" or
+        "ar-SO" or "ar-SS" or "ar-SY" or "ar-TD" or "ar-YE" or "az-Arab" or "bgn" or "ckb" or
+        "fa" or "ks" or "lrc" or "mzn" or "pa-Arab" or "ps" or "sdh" or "ur-IN" or
+        "uz-Arab" => "٫|٬",
+        "ar-DZ" or "ar-LY" or "ar-MA" or "ar-TN" or "ast" or "az" or "bs" or "ca" or
+        "ca-ES-valencia" or "da" or "de" or "dsb" or "el" or "en-AT" or "en-BE" or "en-DE" or
+        "en-DK" or "en-ES" or "en-ID" or "en-IT" or "en-NL" or "en-PL" or "en-RO" or "en-SI" or
+        "es" or "eu" or "fo" or "fr-LU" or "fr-MA" or "fur" or "fy" or "gl" or
+        "hr" or "hsb" or "ia" or "id" or "is" or "it" or "jgo" or "jv" or
+        "kgp" or "kkj" or "kl" or "ku" or "lb" or "lij" or "lld" or "ln" or
+        "lo" or "lu" or "mgh" or "mk" or "ms-Arab-BN" or "ms-BN" or "ms-ID" or "mua" or
+        "nds" or "nl" or "nnh" or "pms" or "pt" or "qu-BO" or "rn" or "ro" or
+        "rw" or "sc" or "scn" or "seh" or "sg" or "sl" or "sr" or "su" or
+        "sw-CD" or "tr" or "vi" or "vmw" or "wo" or "yrl" => ",|.",
+        "ba" or "dje" or "khq" or "mfe" or "ses" or "twq" or "tyv" or "xh" => ".| ",
+        "de-CH" or "de-LI" or "en-CH" or "gsw" or "it-CH" or "tn" => ".|'",
+        "en-FR" or "en-GE" or "eo" or "fr" or "rm" or "vec" => ",| ",
+        "ff-Adlm" => ".|⹁",
+        "lmo" or "wae" => ",|'",
+        "nqo" => ".|،",
+        "sd" => ".|٬",
+        _ => null,
+    };
+
     internal static string? Territory(string tag) => tag switch
     {
         "aa" or "am" or "gez" or "om" or "sid" or "ti" or "wal" => "ET",
