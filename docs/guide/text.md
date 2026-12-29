@@ -621,6 +621,12 @@ a touch that moves on scrolls and leaves the selection as it is, and a long pres
 a handle at each end and shows the edit bar (Copy, Select All) above it, as in a
 [text box](controls/text-input.md#the-edit-menu-and-the-edit-bar). A tap, on the text or anywhere else in the window,
 clears it.
+A secondary click on the text, or the menu key while it has the focus, opens a menu with Copy and Select All, as on
+WinUI's selectable `TextBlock`. A click outside the selection first moves the caret there. A `.ContextMenu(...)` or
+`.OnContextRequested(...)` of your own, on the text or on anything around it (a list row, a card), is what the click
+opens instead. `.EditMenu(menu => ...)` after `.Selectable()` or `.SelectionArea()` changes the entries of this menu
+and of the edit bar, as it does [for a text box](controls/text-input.md#the-edit-menu-and-the-edit-bar).
+
 The selection uses the theme's selected-text colours (`ThemeColors.SelectionBackground` and `SelectionForeground`).
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/RichText.cs#selectable -->
@@ -715,7 +721,37 @@ pressed but is not a `Tab` stop unless it has `.TabStop(true)`, and it shows the
 Screen readers see each text's own part of the selection, and the area has an accessible "Copy" action.
 
 `SelectionArea.Of(node)` returns the area a node is in, for a program to read or change the selection:
-`HasSelection`, `GetText()`, `SelectAll()`, `Clear()`, `Copy()` and `CopyAsync()`.
+`HasSelection`, `GetText()`, `Select(...)`, `SelectAll()`, `Clear()`, `Copy()` and `CopyAsync()`.
+
+`area.Select(text, anchor, focus)` selects a range of one text, such as a search result, and
+`area.Select(first, anchor, last, focus)` selects from one text to another. Offsets are indexes of the text's
+`Content`, clamped to it. It returns `false`, changing nothing, for a node that is not part of the area. It moves no
+focus and scrolls nothing; `Scroller.BringIntoView(text)` shows the result.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/Selection.cs#select -->
+```csharp
+public sealed partial class SearchableText(string body) : Component
+{
+    [State] public partial string Query { get; set; } = "";
+
+    protected override Node Build()
+    {
+        TextNode text = Text(body).Wrap().Selectable();
+        text.EditMenu(menu => [.. menu.Items, MenuFlyoutItem("Use as query", () => Query = SelectionArea.Of(text)!.GetText())]);
+        return Column(TextField(() => Query, v => Query = v), Button("Find", () => Find(text)), text);
+    }
+
+    private void Find(TextNode text)
+    {
+        int at = text.Content.IndexOf(Query, StringComparison.CurrentCultureIgnoreCase);
+        if (at < 0)
+            return;
+        SelectionArea.Of(text)?.Select(text, at, at + Query.Length);
+        Scroller.BringIntoView(text);
+    }
+}
+```
+<!-- endsnippet -->
 
 `area.Copy()` returns true when it starts a clipboard write. If the selection supplies neither plain text nor
 any other format, the clipboard stays unchanged. To tell the user how the write turned out,
@@ -735,7 +771,7 @@ document. Each end gives a `UnitIndex` counting participants and lists from zero
 `Offset` within the participant. Text offsets count UTF-16 code units, so a tab takes one and 🙂 takes two.
 
 Subscribe to `area.SelectionChanged` to hear that the selection changed, then read `area.Selection`. It is raised
-once for each change: by input, by `SelectAll()` and `Clear()`, by an edit that moves an end, by an end leaving the
+once for each change: by input, by `Select(...)`, `SelectAll()` and `Clear()`, by an edit that moves an end, by an end leaving the
 tree, and by items removed, inserted or reordered within the range. Moving a caret without selecting anything raises
 no event. An edit that leaves both ends in place can change the selected text without raising an event.
 

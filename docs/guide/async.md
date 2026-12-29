@@ -275,6 +275,31 @@ public sealed partial class UserCard(IUserDirectory users) : Component
   the loader reads before its first `await` is tracked, and a change starts a new load.
 - The load belongs to the scope the `Await` was created in, so removing its component cancels it.
 
+`.KeepContentWhileReloading()` leaves the content in place while the data loads again, instead of going back to the
+loading subtree: a list that refreshes keeps its scroll position and the focus inside it. A new value then rebuilds the
+content, unless it equals the one shown (`EqualityComparer<T>.Default`; the same list instance with other items in it
+counts as equal), and a failure shows the error. The first load, and one after a failure, still show the loading
+subtree. The resource's `IsLoading` says that a reload is in progress:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Async/Loading.cs#keep-content -->
+```csharp
+public sealed partial class TeamList(IUserDirectory users) : Component
+{
+    protected override Node Build()
+    {
+        Resource<string[]> team = Resource.Create(ct => users.SearchAsync("", ct));
+        return Column(
+            Button("Refresh", () => team.Reload()),
+            Text(() => team.IsLoading ? "Updating" : "").TestId("updating"),
+            Await(team,
+                loading: () => Text("Loading"),
+                error: e => Text(e.Message),
+                content: names => Column(names.Select(name => Text(name)).ToArray<Node>())).KeepContentWhileReloading());
+    }
+}
+```
+<!-- endsnippet -->
+
 ## `Resource<T>`
 
 `Await` is built on `Resource<T>`: asynchronous derived data, with tracked `Value`, `HasValue`, `IsLoading` and

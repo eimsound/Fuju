@@ -13,6 +13,16 @@ public sealed class ContainersTests
         using (var ui = UITest.Mount(() => new LongPage(), new Size(400, 300)))
             ui.Click(ui.FindByText("Go to the end"));
 
+        var place = new Signal<Point>(new Point(0, 500));
+        using (var ui = UITest.Mount(() => new Article(place), new Size(400, 300)))
+        {
+            ScrollViewNode page = ui.Find<ScrollViewNode>();
+            Assert.AreEqual(500, page.ScrollOffset.Y);
+            page.ScrollBy(0, 100);
+            ui.RunUntilIdle();
+            Assert.AreEqual(600, place.Value.Y);
+        }
+
         using (var ui = UITest.Mount(() => new Settings()))
         {
             ui.Click(ui.FindByText("Click"));

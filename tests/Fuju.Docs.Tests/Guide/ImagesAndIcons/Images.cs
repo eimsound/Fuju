@@ -65,6 +65,12 @@ public static class Images
     // An animated GIF, APNG or WebP plays by itself; with reduced motion it shows its first frame.
     public static Node Loading() => Image("loading.png").Width(16).Height(16);
     // endsnippet: animated
+
+    // snippet: playing
+    // Plays only while the switch is on, and goes on from the frame it was held at.
+    public static Node Sticker(ImageSource source, Signal<bool> plays) =>
+        Column(Image(source).Width(96).Height(96).Playing(() => plays.Value), ToggleSwitch(() => plays.Value, v => plays.Value = v));
+    // endsnippet: playing
 }
 
 public sealed partial class Gallery : Component

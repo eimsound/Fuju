@@ -68,3 +68,20 @@ public sealed partial class UserSearch(IUserDirectory users, TimeProvider time) 
     }
 }
 // endsnippet: resource
+
+// snippet: keep-content
+public sealed partial class TeamList(IUserDirectory users) : Component
+{
+    protected override Node Build()
+    {
+        Resource<string[]> team = Resource.Create(ct => users.SearchAsync("", ct));
+        return Column(
+            Button("Refresh", () => team.Reload()),
+            Text(() => team.IsLoading ? "Updating" : "").TestId("updating"),
+            Await(team,
+                loading: () => Text("Loading"),
+                error: e => Text(e.Message),
+                content: names => Column(names.Select(name => Text(name)).ToArray<Node>())).KeepContentWhileReloading());
+    }
+}
+// endsnippet: keep-content

@@ -21,6 +21,16 @@ public sealed class LongPage : Component
 }
 // endsnippet: scroll
 
+// snippet: scroll-offset
+public sealed partial class Article(Signal<Point> place) : Component
+{
+    // Opens where the reader left it: the signal lives longer than the page.
+    protected override Node Build() =>
+        ScrollView(Column(Text("The start"), Spacer().Height(2000), Text("The end")))
+            .ScrollOffset(() => place.Value, at => place.Value = at);
+}
+// endsnippet: scroll-offset
+
 // snippet: list
 public sealed class Contacts(List<string> names) : Component
 {

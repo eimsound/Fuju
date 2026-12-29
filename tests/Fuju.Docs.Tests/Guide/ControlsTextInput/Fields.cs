@@ -157,3 +157,23 @@ public sealed partial class Message : Component
     private void Mention(string person) => Draft = Draft[..(At + 1)] + person + " ";
 }
 // endsnippet: suggestions
+
+// snippet: edit-commands
+public sealed partial class Comment : Component
+{
+    [State] public partial string Body { get; set; } = "";
+
+    protected override Node Build()
+    {
+        TextEditorNode box = TextArea(() => Body, v => Body = v).TestId("comment");
+        box.EditMenu(menu => [.. menu.Items, MenuFlyoutItem("Insert the date", () => Body += "2026-05-12")]);
+        return Column(
+            Row(
+                Button("Undo", () => box.Undo()).Enabled(() => box.CanUndo).TestId("undo"),
+                Button("Cut", () => box.Cut()).Enabled(() => box.CanCut).TestId("cut")
+            ).Gap(8),
+            box
+        ).Gap(8);
+    }
+}
+// endsnippet: edit-commands

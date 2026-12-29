@@ -34,12 +34,29 @@ public sealed class LongPage : Component
 To move it from code, keep the `ScrollViewNode` that `ScrollView` returns:
 
 - `ScrollTo(x, y)` and `ScrollBy(dx, dy)` jump; with `animate: true` they glide, over 5 ms per pixel of distance, at
-  least 50 ms and at most one second (WinUI's `ScrollPresenter` default). Under reduced motion they jump.
+  least 50 ms and at most one second (WinUI's `ScrollPresenter` default). Under reduced motion they jump. Before the
+  first layout they set where the content first shows.
 - `ScrollIntoView(descendant, alignment)` scrolls this container so that a node inside it is visible.
   `Scroller.BringIntoView(node)` does that for every scrolling container around the node, innermost first, which is what
   you want when the node may be nested in several. `ScrollAlignment.Nearest` (the default) scrolls as little as
   possible; `Start`, `Center` and `End` place the node.
 - `ScrollOffset`, `ViewportSize`, `ContentSize` and `MaxScrollOffset` are tracked, so a label can show the position.
+
+`.ScrollOffset(value, onChanged)` binds the offset to state both ways. The first value is where the container opens, a
+changed value scrolls it there at once, and every scroll reports the new offset. A value outside the content is
+clamped, and the clamped one reported. Without `onChanged` the value only scrolls the container.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Scrolling.cs#scroll-offset -->
+```csharp
+public sealed partial class Article(Signal<Point> place) : Component
+{
+    // Opens where the reader left it: the signal lives longer than the page.
+    protected override Node Build() =>
+        ScrollView(Column(Text("The start"), Spacer().Height(2000), Text("The end")))
+            .ScrollOffset(() => place.Value, at => place.Value = at);
+}
+```
+<!-- endsnippet -->
 
 The keyboard works while focus is in the container: the arrows scroll 40 px, `Page Up` and `Page Down` seven eighths of
 the viewport, `Home` and `End` to the ends. A wheel notch glides; a trackpad scrolls at once, with the system's momentum.

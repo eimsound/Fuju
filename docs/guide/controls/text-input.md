@@ -268,8 +268,41 @@ handle it hides, and it comes back once the selection is still. It takes neither
 is the design's `MenuPresenter.EditBarSurface`, `EditBarItem` and `EditBarSeparator`. On iOS the bar is the system's
 edit menu, drawn by iOS with the same commands.
 
-A context menu you give the box yourself with `.ContextMenu(...)` takes the place of both. The item names come from
-`ControlStrings` (`Cut`, `Copy`, `Paste`, `Undo`, `SelectAll`).
+The item names come from `ControlStrings` (`Cut`, `Copy`, `Paste`, `Undo`, `SelectAll`).
+
+To add commands or leave some out, give the box `.EditMenu(...)`. Its function gets the standard entries each time the
+menu or the bar opens, and returns the ones to show: `menu.Items` has them all, `menu.Copy` and its siblings one each
+(`null` where a command is not offered), and `menu.IsEditBar` says which of the two is opening. The bar shows only
+entries that are enabled, by their texts, so it leaves out separators, headers and submenus. On iOS your entries stand
+among the system's. Returning no entries opens nothing. A context menu of your own, `.ContextMenu(...)`, takes the
+place of both the menu and the bar.
+
+The commands can also run from code, for a toolbar: `Cut()`, `Copy()`, `Paste()`, `Undo()` and `Redo()` do what the
+keys do, edits reaching your change handler and the undo history, and return whether they applied. `CanCut`,
+`CanCopy`, `CanPaste`, `CanUndo` and `CanRedo` are tracked, so a button follows them. The clipboard's own state is not
+tracked: `CanPaste` is only as fresh as the last read.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsTextInput/Fields.cs#edit-commands -->
+```csharp
+public sealed partial class Comment : Component
+{
+    [State] public partial string Body { get; set; } = "";
+
+    protected override Node Build()
+    {
+        TextEditorNode box = TextArea(() => Body, v => Body = v).TestId("comment");
+        box.EditMenu(menu => [.. menu.Items, MenuFlyoutItem("Insert the date", () => Body += "2026-05-12")]);
+        return Column(
+            Row(
+                Button("Undo", () => box.Undo()).Enabled(() => box.CanUndo).TestId("undo"),
+                Button("Cut", () => box.Cut()).Enabled(() => box.CanCut).TestId("cut")
+            ).Gap(8),
+            box
+        ).Gap(8);
+    }
+}
+```
+<!-- endsnippet -->
 
 ## The on-screen keyboard
 

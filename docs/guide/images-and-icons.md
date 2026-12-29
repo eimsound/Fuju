@@ -194,6 +194,17 @@ public static Node Loading() => Image("loading.png").Width(16).Height(16);
 ```
 <!-- endsnippet -->
 
+`.Playing(false)` holds an animated image at the frame it shows, the first one if it has not played yet, and asks for
+no frames. Bind it to play an image under the pointer or on a click:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ImagesAndIcons/Images.cs#playing -->
+```csharp
+// Plays only while the switch is on, and goes on from the frame it was held at.
+public static Node Sticker(ImageSource source, Signal<bool> plays) =>
+    Column(Image(source).Width(96).Height(96).Playing(() => plays.Value), ToggleSwitch(() => plays.Value, v => plays.Value = v));
+```
+<!-- endsnippet -->
+
 Animated images wait on the window's frame clock, like every other timed thing in a window. In a test, `ui.AdvanceTime(...)` moves them.
 
 ## The image cache

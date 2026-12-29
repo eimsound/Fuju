@@ -117,5 +117,20 @@ public sealed class TextInputTests
             ui.Press(NamedKey.Enter);
             Assert.AreEqual("Ask @Alan ", ui.Find<Message>().Draft);
         }
+
+        using (var ui = UITest.Mount(() => new Comment(), new Size(400, 300)))
+        {
+            Node undo = ui.FindByTestId("undo"), cut = ui.FindByTestId("cut");
+            Assert.IsFalse(undo.IsEnabled || cut.IsEnabled);
+            var box = ui.FindByTestId<TextEditorNode>("comment");
+            ui.Type(box, "Hello");
+            box.SelectAll();
+            ui.RunUntilIdle();
+            Assert.IsTrue(undo.IsEnabled && cut.IsEnabled);
+            ui.Click(cut);
+            Assert.AreEqual("", ui.Find<Comment>().Body);
+            ui.Click(undo);
+            Assert.AreEqual("Hello", ui.Find<Comment>().Body);
+        }
     }
 }

@@ -114,3 +114,26 @@ public sealed partial class Conversation(StateList<ChatMessage> messages) : Comp
     }
 }
 // endsnippet: list
+
+// snippet: select
+public sealed partial class SearchableText(string body) : Component
+{
+    [State] public partial string Query { get; set; } = "";
+
+    protected override Node Build()
+    {
+        TextNode text = Text(body).Wrap().Selectable();
+        text.EditMenu(menu => [.. menu.Items, MenuFlyoutItem("Use as query", () => Query = SelectionArea.Of(text)!.GetText())]);
+        return Column(TextField(() => Query, v => Query = v), Button("Find", () => Find(text)), text);
+    }
+
+    private void Find(TextNode text)
+    {
+        int at = text.Content.IndexOf(Query, StringComparison.CurrentCultureIgnoreCase);
+        if (at < 0)
+            return;
+        SelectionArea.Of(text)?.Select(text, at, at + Query.Length);
+        Scroller.BringIntoView(text);
+    }
+}
+// endsnippet: select

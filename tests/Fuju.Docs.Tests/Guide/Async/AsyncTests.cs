@@ -78,6 +78,19 @@ public sealed class AsyncTests
             Assert.AreEqual("Ada", ui.FindByTestId<TextNode>("name").Content);
         }
 
+        var team = new ControlledDirectory();
+        using (var ui = UITest.Mount(() => new TeamList(team)))
+        {
+            team.Searches[0].SetResult(["Ada"]);
+            ui.RunUntilIdle();
+            ui.Click(ui.FindByText("Refresh"));
+            Assert.AreEqual("Updating", ui.FindByTestId<TextNode>("updating").Content);
+            Assert.IsNotNull(ui.FindByText("Ada"), "kept while it loads again");
+            team.Searches[1].SetResult(["Ada", "Grace"]);
+            ui.RunUntilIdle();
+            Assert.IsNotNull(ui.FindByText("Grace"));
+        }
+
         var searchDirectory = new ControlledDirectory();
         var searchTime = new ManualTimeProvider();
         using (var ui = UITest.Mount(() => new UserSearch(searchDirectory, searchTime)))

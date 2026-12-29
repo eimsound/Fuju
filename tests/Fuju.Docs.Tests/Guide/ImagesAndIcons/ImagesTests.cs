@@ -127,6 +127,15 @@ public sealed class ImagesTests
             ui.AdvanceTime(TimeSpan.FromMilliseconds(150));
         }
 
+        var plays = new Signal<bool>(false);
+        using (var ui = UITest.Mount(() => Images.Sticker(ImageSource.File("loading.png"), plays), Options()))
+        {
+            Assert.IsFalse(Loaded(ui).IsPlaying);
+            plays.Value = true;
+            ui.RunUntilIdle();
+            Assert.IsTrue(ui.Find<ImageNode>().IsPlaying);
+        }
+
         long capacityBefore = ImageCache.Capacity;
         try
         {

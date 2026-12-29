@@ -61,6 +61,13 @@ public sealed class TextTests
             Assert.AreEqual(1, ui.Find<Notice>().Opened);
         }
 
+        using (var ui = UITest.Mount(() => new SearchableText("Fuju draws text."), new Size(400, 300)))
+        {
+            ui.Find<SearchableText>().Query = "DRAWS";
+            ui.Click(ui.FindByText("Find"));
+            Assert.AreEqual("draws", SelectionArea.Of(ui.FindByText("Fuju draws text."))!.GetText());
+        }
+
         using (var ui = UITest.Mount(() => new Answer()))
         {
             ui.Find<Answer>().Receive("Hello ");
