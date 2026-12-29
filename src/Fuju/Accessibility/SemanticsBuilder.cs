@@ -42,7 +42,11 @@ public sealed class SemanticsBuilder
     {
         Node = node;
         _properties = properties;
+        FallbackName = null;
     }
+
+    /// <summary>The name of <see cref="DefaultName"/>, for the tree to give an element nothing else names.</summary>
+    internal string? FallbackName { get; private set; }
 
     internal SemanticProperties Properties => _properties;
 
@@ -60,6 +64,16 @@ public sealed class SemanticsBuilder
     public SemanticsBuilder Name(string? name)
     {
         _properties.Name = name;
+        return this;
+    }
+
+    /// <summary>
+    /// Sets the name the element has when nothing else names it: a control's own name for itself, which gives way to a name
+    /// and to a label (<see cref="LabelledBy"/>) alike, the application's included, whichever is set first.
+    /// </summary>
+    public SemanticsBuilder DefaultName(string? name)
+    {
+        FallbackName = name;
         return this;
     }
 

@@ -125,4 +125,20 @@ public sealed class BreadcrumbBarTests
         ui.Tab();
         Assert.IsTrue(documents.IsFocused);
     }
+
+    [TestMethod]
+    public void TheBarHasANameAsALandmarkThatGivesWayToTheApplications()
+    {
+        TextNode heading = Text("Folders");
+        using var ui = UITest.Mount(() => Stack(
+            Stack(Button("Start", () => { })).Role(SemanticRole.Navigation).AccessibleName("Main"),
+            BreadcrumbBar(() => ["Home"], (_, _) => { }),
+            BreadcrumbBar(() => ["Home"], (_, _) => { }).AccessibleName("Path"),
+            heading,
+            BreadcrumbBar(() => ["Home"], (_, _) => { }).LabelledBy(heading)), new Size(700, 200));
+        ui.FindAccessible(SemanticRole.Navigation, ControlStrings.Current.Breadcrumb);
+        ui.FindAccessible(SemanticRole.Navigation, "Path");
+        ui.FindAccessible(SemanticRole.Navigation, "Folders");
+        ui.Audit();
+    }
 }

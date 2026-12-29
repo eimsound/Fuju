@@ -703,6 +703,8 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
                 return;
             _builder.Begin(owner, properties);
             items.Describe(record.ItemKey, _builder);
+            if (properties.Name is null && properties.First(SemanticRelation.LabelledBy) is null)
+                properties.Name = _builder.FallbackName;
             if (!owner.IsEffectivelyEnabled)
                 properties.Flags |= SemanticFlags.Disabled;
             if (properties.Role == SemanticRole.None)
@@ -846,6 +848,8 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
             properties.Actions |= SemanticActions.Focus;
 
         node.SemanticsDataOrNull?.Apply(builder);
+        if (properties.Name is null && properties.First(SemanticRelation.LabelledBy) is null)
+            properties.Name = builder.FallbackName;
         if (properties.Name is null && properties.First(SemanticRelation.LabelledBy) is null && interaction?.Semantics is Node owner && owner != node &&
             owner.IsAncestorOrSelf(node) && owner.SemanticsDataOrNull is { } ownerData && IsTextField(properties.Role))
         {

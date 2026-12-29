@@ -119,7 +119,8 @@ public static class BreadcrumbBarStyles
 /// stop at the ends; <c>Tab</c> visits each of them.
 /// </para>
 /// <para>
-/// Accessibility: role navigation; the ellipsis button is named <see cref="ControlStrings.More"/> with menu semantics;
+/// Accessibility: role navigation, named <see cref="ControlStrings.Breadcrumb"/> unless the application names or labels
+/// it (<c>.AccessibleName(...)</c>, <c>.LabelledBy(...)</c>); the ellipsis button is named <see cref="ControlStrings.More"/> with menu semantics;
 /// ancestor items are buttons; chevron separators are hidden from assistive technologies; the current item is a label
 /// that is the current page (<see cref="SemanticCurrent.Page"/>), as ARIA's breadcrumb pattern marks it.
 /// </para>
@@ -168,6 +169,9 @@ public sealed partial class BreadcrumbBarNode<T> : Layout
 
     /// <summary>Adds to what is done with each item's node, those there already included: they are made again.</summary>
     internal void ConfigureItems(Action<T, Node> configure) => _configure.Value = Reactive.Untracked(() => _configure.Value) + configure;
+
+    /// <inheritdoc/>
+    protected override void DescribeSemantics(SemanticsBuilder semantics) => semantics.DefaultName(ControlStrings.Current.Breadcrumb);
 
     /// <inheritdoc/>
     protected override Size Arrange(LayoutChildren children, Constraints constraints)

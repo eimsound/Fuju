@@ -177,6 +177,9 @@ public sealed class ControlStrings
     /// <summary>The accessible name of a command bar overflow button (<c>"More"</c>).</summary>
     public string More { get => field ?? _text.More; init; }
 
+    /// <summary>The accessible name of a breadcrumb bar, the navigation region it is (<c>"Breadcrumb"</c>).</summary>
+    public string Breadcrumb { get => field ?? _text.Breadcrumb; init; }
+
     /// <summary>The accessible name of a number box's increment button (<c>"Increase"</c>).</summary>
     public string Increase { get => field ?? _text.Increase; init; }
 

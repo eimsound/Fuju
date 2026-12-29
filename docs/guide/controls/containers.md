@@ -954,7 +954,8 @@ its first items collapse into the menu of an ellipsis button; the current item a
 place when the trail changes keeps its button and focus. `label` may be left out over strings; it returns a text or
 [any content](README.md#labels-content-and-icons), which the ellipsis menu shows too. `.ItemContainer((item, node) => ...)`
 changes the button of each item, its row in the ellipsis menu and the box of the current one. The left and right arrows move
-among the items and stop at the ends; `Tab` visits each.
+among the items and stop at the ends; `Tab` visits each. To assistive technologies the bar is a navigation region named
+"Breadcrumb", in the user's language; `.AccessibleName(...)` or `.LabelledBy(...)` gives it another name.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Panels.cs#breadcrumb-bar -->
 ```csharp
