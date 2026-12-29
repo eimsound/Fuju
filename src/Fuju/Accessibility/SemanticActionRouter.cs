@@ -138,7 +138,7 @@ internal static class SemanticActionRouter
                 return true;
 
             case SemanticAction.ScrollUp or SemanticAction.ScrollDown or SemanticAction.ScrollLeft or SemanticAction.ScrollRight:
-                if (node is not Scroller scroller)
+                if (node is not Scroller { IsUserScrollEnabled: true } scroller)
                     return false;
                 Size viewport = scroller.ViewportSizeUntracked;
                 float dx = request.Action == SemanticAction.ScrollLeft ? -viewport.Width : request.Action == SemanticAction.ScrollRight ? viewport.Width : 0;
@@ -147,7 +147,7 @@ internal static class SemanticActionRouter
                 return true;
 
             case SemanticAction.SetScrollOffset:
-                if (node is not Scroller target)
+                if (node is not Scroller { IsUserScrollEnabled: true } target)
                     return false;
                 target.ScrollTo(request.Point);
                 return true;

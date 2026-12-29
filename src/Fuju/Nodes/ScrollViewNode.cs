@@ -412,7 +412,7 @@ public sealed class ScrollViewNode : Scroller, IPinchTarget
         ChangeZoom(_pinchStartZoom * scale, ViewportPoint(_pinchCentre));
         float dx = _pinchCentre.X - centre.X, dy = _pinchCentre.Y - centre.Y;
         _pinchCentre = centre;
-        if (dx != 0 || dy != 0)
+        if ((dx != 0 || dy != 0) && IsUserScrollEnabled)
             ApplyTouchDrag(dx, dy);
     }
 

@@ -105,7 +105,7 @@ internal sealed class TouchScroll : TouchScrollRouting
                 tracked = true;
             }
 
-            if (node is Scroller && node.IsEffectivelyVisible && node.IsEffectivelyEnabled)
+            if (node is Scroller { IsUserScrollEnabled: true } && node.IsEffectivelyVisible && node.IsEffectivelyEnabled)
                 return true;
         }
 
@@ -151,7 +151,7 @@ internal sealed class TouchScroll : TouchScrollRouting
             if (PressTrackerOf(node) is { } tracker && (IsBlockingTracker(node, pointer) || tracker.ClaimsPan(pointer, moved)))
                 return (null, node, tracker);
 
-            if (node is Scroller scroller && node.IsEffectivelyVisible && node.IsEffectivelyEnabled)
+            if (node is Scroller { IsUserScrollEnabled: true } scroller && node.IsEffectivelyVisible && node.IsEffectivelyEnabled)
             {
                 if (scroller.CanScrollTouch(totalDx, totalDy, requirePrimaryAxis: true))
                     return (atEdge is not null && atEdge.SharesPanWith(scroller) ? atEdge : scroller, null, null);
@@ -247,6 +247,9 @@ internal sealed class TouchScroll : TouchScrollRouting
                 host.CancelPress();
                 ContextRouting.Installed?.CancelHold(host);
             }
+
+            if (_scroller is { IsUserScrollEnabled: false })
+                return Cancel(host); // Turned off under the finger: the pan ends where it is.
 
             if (!_shared && _scroller is not { IsMounted: true })
             {

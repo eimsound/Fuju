@@ -40,7 +40,7 @@ public abstract partial class Scroller
         Scroller last = this;
         for (Node? node = this; node is not null; node = node.Parent)
         {
-            Scroller? parent = node != this && node is Scroller scroller && (scroller.Axes & Axes) != 0 ? scroller : null;
+            Scroller? parent = node != this && node is Scroller { _userScroll: true } scroller && (scroller.Axes & Axes) != 0 ? scroller : null;
             if (parent is not null && !linked && !last.ChainsPan)
                 return;
             List<NestedScrollConnection>? links = node.InteractionState?.Input?.NestedScroll;
@@ -84,7 +84,7 @@ public abstract partial class Scroller
         {
             if (node == outer)
                 return true;
-            if (node is Scroller scroller && (scroller.Axes & Axes) != 0)
+            if (node is Scroller { _userScroll: true } scroller && (scroller.Axes & Axes) != 0)
                 last = scroller;
         }
 
@@ -120,7 +120,7 @@ public abstract partial class Scroller
         Point given = Flip(offered), left = Flip(available);
         for (Node? node = this; node is not null; node = node.Parent)
         {
-            if (node != this && node is Scroller outer && (outer.Axes & Axes) != 0)
+            if (node != this && node is Scroller { _userScroll: true } outer && (outer.Axes & Axes) != 0)
                 break;
             List<NestedScrollConnection>? links = node.InteractionState?.Input?.NestedScroll;
             if (links is null)
@@ -160,7 +160,7 @@ public abstract partial class Scroller
         {
             for (Node? node = this; node is not null; node = node.Parent)
             {
-                if (node != this && node is Scroller outer && (outer.Axes & Axes) != 0)
+                if (node != this && node is Scroller { _userScroll: true } outer && (outer.Axes & Axes) != 0)
                     return false;
                 if (node.InteractionState?.Input?.NestedScroll is not null)
                     return true;
@@ -334,7 +334,7 @@ public abstract partial class Scroller
                         ? link.OnPostScroll(consumed, available, source.Value)
                         : link.OnPostFling(consumed, available));
                 }
-                else if (view is not null && source.HasValue && available != default)
+                else if (view is { _userScroll: true } && source.HasValue && available != default)
                 {
                     Point step = view.Flip(available);
                     available = view.Flip(view.ScrollStep(step.X, step.Y));

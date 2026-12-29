@@ -358,6 +358,19 @@ public static partial class Modifiers
         return node;
     }
 
+    /// <summary>
+    /// Lets the user scroll a scrolling container, or leaves it to the program: off, the wheel, the trackpad, a finger's
+    /// pan, the keys and assistive technologies pass it by to the container around it, its scroll bars are hidden, and
+    /// only code and focus move it. On by default. See <see cref="Scroller.IsUserScrollEnabled"/>.
+    /// </summary>
+    [Modifier]
+    public static T UserScrollEnabled<T>(this T node, bool enabled)
+        where T : Scroller
+    {
+        node.IsUserScrollEnabled = enabled;
+        return node;
+    }
+
     // ---- Lazy list ----
 
     /// <summary>Sets the space between a list's items.</summary>

@@ -96,6 +96,10 @@ public enum ScrollAlignment : byte
 /// The offset it records is what the bars, the accessibility tree and <see cref="ScrollOffset"/> show, and may be an
 /// estimate where the content's size is (<see cref="KnowsExtents"/>), as a lazy list's is.
 /// </para>
+/// <para>
+/// <b>Moved only by the program.</b> With <see cref="IsUserScrollEnabled"/> off the user's input passes the container
+/// by, to the one around it, and only code and focus move it.
+/// </para>
 /// </remarks>
 public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
 {
@@ -111,6 +115,7 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
     private Size _content;
     private ScrollAxes _barAxes = ScrollAxes.Both;
     private float _paintOutset;
+    private bool _userScroll = true;
 
     // Smooth scrolling: a track for programmatic ScrollTo/ScrollBy(animate: true) and a monotonic cubic Hermite
     // glide for discrete wheel notches, both applied as deltas (a list's offsets are estimates).
@@ -250,6 +255,57 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
     /// with every container around on the same axis, whatever this says.
     /// </remarks>
     public bool ChainsPan { get; set; }
+
+    /// <summary>
+    /// Whether the user scrolls the container. On by default. Off, the container is scrolled only by the program: the
+    /// wheel and the trackpad, a finger's or a pen's pan, the scrolling keys and an assistive technology's scroll actions
+    /// do not move it, and its scroll bars are not shown. <see cref="ScrollTo(float, float)"/>,
+    /// <see cref="ScrollBy(float, float)"/>, <see cref="ScrollIntoView"/>, a lazy list's <c>ScrollToIndex</c> and focus
+    /// moving onto a node inside it, with <see cref="BringIntoView"/>, still scroll it. Set with
+    /// <c>.UserScrollEnabled(false)</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The input the container no longer takes is not consumed: a wheel turn, a pan or a key goes on to the next
+    /// container around it that scrolls along that axis, as if this one were not there, and a container inside it that
+    /// reaches its edge passes the rest on past it too. A container inside it still scrolls as it did. Turning it off
+    /// ends the user's scrolling in progress (a wheel's glide, a pan and its fling); an animated scroll from code goes on.
+    /// </para>
+    /// <para>
+    /// Assistive technologies are still told the offsets, which code and focus still change, and no scroll action.
+    /// Zooming a scroll view (<see cref="ScrollViewNode.ZoomMode"/>) is not scrolling, and stays as it is set; a pinch then
+    /// zooms without panning.
+    /// </para>
+    /// </remarks>
+    public bool IsUserScrollEnabled
+    {
+        get => _userScroll;
+        set
+        {
+            if (value == _userScroll)
+                return;
+            _userScroll = value;
+            if (!value)
+                StopUserScrolling();
+            InvalidateLayout(); // The scroll bars.
+            InvalidateSemantics();
+        }
+    }
+
+    /// <summary>Ends what the user's input set going: a wheel's glide, a trackpad gesture latched here, a pan and its fling.</summary>
+    private void StopUserScrolling()
+    {
+        if (_wheel.Active)
+        {
+            _wheel.Stop();
+            _edges = 0;
+        }
+
+        StopFling();
+        CancelPan();
+        if (Host is { } host && host.LatchedScroller == this)
+            host.LatchedScroller = null;
+    }
 
     /// <summary>The number of scroll bar children, which come after the content children.</summary>
     private protected int BarCount => (VerticalBar is null ? 0 : 1) + (HorizontalBar is null ? 0 : 1);
@@ -845,7 +901,8 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
     protected float BesideSpace(ScrollBar? bar) =>
         bar is not null && Shows(bar) && Host is { ScrollBars: ScrollBarMode.AlwaysBeside } ? LayoutGrid.Round(bar.Thickness + (2 * ScrollBar.EdgeMargin)) : 0;
 
-    private bool Shows(ScrollBar bar) => (_barAxes & (bar == VerticalBar ? ScrollAxes.Vertical : ScrollAxes.Horizontal)) != 0;
+    // A bar the user cannot drag is not shown: it would be a control that does nothing.
+    private bool Shows(ScrollBar bar) => _userScroll && (_barAxes & (bar == VerticalBar ? ScrollAxes.Vertical : ScrollAxes.Horizontal)) != 0;
 
     /// <summary>
     /// Measures and places the scroll bars over a box of the container's full size, and applies the window's
@@ -860,8 +917,8 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
     protected void LayoutBars(LayoutPass pass, Size box, bool besideVertical = false, bool besideHorizontal = false)
     {
         bool rtl = pass.RightToLeft;
-        bool vertical = VerticalBar is not null && (_barAxes & ScrollAxes.Vertical) != 0 && (besideVertical || _content.Height > _viewport.Height + 0.5f);
-        bool horizontal = HorizontalBar is not null && (_barAxes & ScrollAxes.Horizontal) != 0 && (besideHorizontal || _content.Width > _viewport.Width + 0.5f);
+        bool vertical = VerticalBar is { } shownV && Shows(shownV) && (besideVertical || _content.Height > _viewport.Height + 0.5f);
+        bool horizontal = HorizontalBar is { } shownH && Shows(shownH) && (besideHorizontal || _content.Width > _viewport.Width + 0.5f);
         ScrollBarMode mode = Host?.ScrollBars ?? ScrollBarMode.AutoHide;
         const float m = ScrollBar.EdgeMargin;
         if (VerticalBar is { } v)
@@ -924,6 +981,8 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
     {
         if (HandleZoomScroll(e) || IsZoomChord(e.Modifiers))
             return; // A wheel turned with Control or Meta asks for a zoom, never for a scroll: it bubbles to whoever zooms.
+        if (!_userScroll)
+            return; // Left to the containers around, as if this one were not there.
         float dx = e.DeltaX;
         float dy = e.DeltaY;
         bool shifted = (e.Modifiers & KeyModifiers.Shift) != 0;
@@ -1014,7 +1073,8 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
     {
         for (Node? node = Parent; node is not null; node = node.Parent)
         {
-            if (node is Scroller outer && (outer._axes & (vertical ? ScrollAxes.Vertical : ScrollAxes.Horizontal)) != 0 && outer.Overflows(vertical))
+            if (node is Scroller { _userScroll: true } outer && (outer._axes & (vertical ? ScrollAxes.Vertical : ScrollAxes.Horizontal)) != 0 &&
+                outer.Overflows(vertical))
                 return true;
         }
 
@@ -1050,7 +1110,7 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
 
     private void OnKeyEvent(KeyEventArgs e)
     {
-        if (HandleZoomKey(e))
+        if (HandleZoomKey(e) || !_userScroll)
             return;
         if ((e.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) != 0)
             return;

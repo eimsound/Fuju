@@ -3,7 +3,7 @@ using Fuju.Accessibility;
 namespace Fuju;
 
 // A scroll container is a scroll view with its offsets; scrolling it by an assistive technology goes through
-// ScrollTo and ScrollBy, as the wheel and the keyboard do.
+// ScrollTo and ScrollBy, as the wheel and the keyboard do, and only while the user may scroll it.
 public abstract partial class Scroller
 {
     /// <inheritdoc/>
@@ -18,12 +18,16 @@ public abstract partial class Scroller
         bool horizontal = (Axes & ScrollAxes.Horizontal) != 0;
         bool vertical = (Axes & ScrollAxes.Vertical) != 0;
         semantics.Scroll(horizontal ? offset.X : double.NaN, horizontal ? max.X : double.NaN, vertical ? offset.Y : double.NaN, vertical ? max.Y : double.NaN);
-        SemanticActions actions = SemanticActions.SetScrollOffset;
-        if (vertical)
-            actions |= SemanticActions.ScrollUp | SemanticActions.ScrollDown;
-        if (horizontal)
-            actions |= SemanticActions.ScrollLeft | SemanticActions.ScrollRight;
-        semantics.Actions(actions);
+        if (IsUserScrollEnabled)
+        {
+            SemanticActions actions = SemanticActions.SetScrollOffset;
+            if (vertical)
+                actions |= SemanticActions.ScrollUp | SemanticActions.ScrollDown;
+            if (horizontal)
+                actions |= SemanticActions.ScrollLeft | SemanticActions.ScrollRight;
+            semantics.Actions(actions);
+        }
+
         semantics.Properties.Flags |= SemanticFlags.ClipsChildren;
     }
 }
