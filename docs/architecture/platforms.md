@@ -388,11 +388,10 @@ part, so one source states them all without conditional compilation.
   to PNG where it is not PNG (Windows DIB/DIBV5, macOS and iOS pasteboard image types through `ImageIODecoder`,
   Linux image types through the platform decoder, Android `content://` image clips through `BitmapFactory`, a
   browser's `image/*` clipboard item through a canvas), and copying writes PNG beside the system's own formats
-  where they differ. Windows `CF_HDROP`, macOS `public.file-url` and Linux file lists (`text/uri-list`,
-  `x-special/gnome-copied-files` or a path) are read as the first image file they name; a file list alone answers
-  `HasImage` with `null` because the file kinds are known only by reading it. The default returns `null` and `false`; `TestClipboard` keeps a PNG in `Image`. Converting uses
-  the shared `ClipboardImage` helper (compiled into the native platform assemblies): it checks PNG structure and
-  encodes straight-alpha RGBA as PNG.
+  where they differ. A file list (Windows `CF_HDROP`, macOS `public.file-url`, a Linux `text/uri-list`) is not an
+  image: the platforms look only for image formats. The default returns `null` and `false`; `TestClipboard` keeps a
+  PNG in `Image`. Converting uses the shared `ClipboardImage` helper (compiled into the native platform assemblies):
+  it checks PNG structure and encodes straight-alpha RGBA as PNG.
 - **Window focus.** `IPlatformWindow.IsFocused` and `OnFocusChanged` report whether the window has keyboard focus (on
   macOS: the key window of the active application). Shortcuts, focus styles and popup dismissal depend on it.
 

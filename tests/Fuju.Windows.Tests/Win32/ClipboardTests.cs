@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
 using Fuju.Imaging;
@@ -105,7 +104,7 @@ public sealed unsafe class ClipboardTests
     }
 
     [TestMethod]
-    public void ImagesRoundTripAsPngAndConvertFromDibAndACopiedFile()
+    public void ImagesRoundTripAsPngAndConvertFromDib()
     {
         UiThread.Run(() =>
         {
@@ -135,34 +134,7 @@ public sealed unsafe class ClipboardTests
             Assert.AreEqual(2, image.Height);
             CollectionAssert.AreEqual(straight, image.Frames[0].Pixels, "the DIB pixels survive the conversion");
 
-            // A file copied in Explorer (CF_HDROP) is pasted as its image.
-            string file = Path.Combine(Path.GetTempPath(), "fuju-clip-" + Guid.NewGuid().ToString("N") + ".png");
-            File.WriteAllBytes(file, png);
-            try
-            {
-                WriteRaw((Win32Clipboard)clipboard, Ole.CF_HDROP, BuildDrop(file));
-                Assert.IsNull(clipboard.HasImage, "a file list's kinds are known only by reading");
-                CollectionAssert.AreEqual(png, clipboard.GetImageAsync().Result);
-            }
-            finally
-            {
-                File.Delete(file);
-            }
         });
-    }
-
-    private static byte[] BuildDrop(params string[] paths)
-    {
-        var text = new StringBuilder();
-        foreach (string path in paths)
-            text.Append(path).Append('\0');
-        text.Append('\0');
-        byte[] chars = Encoding.Unicode.GetBytes(text.ToString());
-        var drop = new byte[20 + chars.Length];
-        BinaryPrimitives.WriteInt32LittleEndian(drop, 20);
-        BinaryPrimitives.WriteInt32LittleEndian(drop.AsSpan(16), 1); // fWide
-        chars.CopyTo(drop, 20);
-        return drop;
     }
 
     private static void WriteRaw(Win32Clipboard clipboard, uint format, byte[] data)

@@ -14,9 +14,6 @@ internal static class ClipboardFormats
     public static readonly string[] ImageTypes =
         ["image/png", "image/x-png", "image/webp", "image/jpeg", "image/jpg", "image/gif"];
 
-    /// <summary>The MIME types with which Linux file managers copy files: URI lists, GNOME's copy/cut list, or a path.</summary>
-    public static readonly string[] FileListTypes = ["text/uri-list", "x-special/gnome-copied-files", "text/plain", "text/plain;charset=utf-8"];
-
     /// <summary>Whether a MIME type names an image that <see cref="ImageTypes"/> reads.</summary>
     public static bool IsImage(string mimeType)
     {
@@ -55,71 +52,6 @@ internal static class ClipboardFormats
         }
     }
 
-    /// <summary>Whether a MIME type is one with which Linux file managers copy files.</summary>
-    public static bool IsFileList(string mimeType)
-    {
-        if (IsPlainText(mimeType))
-            return true;
-        foreach (string type in FileListTypes)
-        {
-            if (string.Equals(type, mimeType, StringComparison.OrdinalIgnoreCase))
-                return true;
-        }
-
-        return false;
-    }
-
-    /// <summary>Reads clipboard data of an image type or a file list and returns the first image as PNG; null for none.</summary>
-    public static byte[]? ContentToPng(byte[] data, string mimeType, CancellationToken cancellationToken)
-    {
-        if (IsImage(mimeType))
-            return ImageToPng(data, mimeType, cancellationToken);
-        return IsFileList(mimeType) ? FileListToPng(Decode(data), cancellationToken) : null;
-    }
-
-    /// <summary>
-    /// The first image file in a copied file list (a <c>file://</c> URI list, GNOME's copy/cut list or a path) as
-    /// PNG; null when the list holds no readable image file.
-    /// </summary>
-    public static byte[]? FileListToPng(string list, CancellationToken cancellationToken)
-    {
-        foreach (string raw in list.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
-        {
-            string line = raw.Trim();
-            if (line.Length == 0 || line[0] == '#' || line == "copy" || line == "cut")
-                continue;
-            string? path = LocalPath(line);
-            if (path is null || ClipboardImage.MimeTypeOfFile(path) is not { } mime)
-                continue;
-            try
-            {
-                byte[] data = File.ReadAllBytes(path);
-                byte[]? png = ImageToPng(data, mime, cancellationToken);
-                if (png is not null)
-                    return png;
-            }
-            catch (IOException)
-            {
-                // The file went away or cannot be read; try the next entry.
-            }
-            catch (UnauthorizedAccessException)
-            {
-            }
-            catch (ArgumentException)
-            {
-            }
-        }
-
-        return null;
-    }
-
-    private static string? LocalPath(string line)
-    {
-        if (line.StartsWith("file://", StringComparison.OrdinalIgnoreCase))
-            return Uri.TryCreate(line, UriKind.Absolute, out Uri? uri) && uri.IsFile ? uri.LocalPath : null;
-        return Path.IsPathRooted(line) ? line : null;
-    }
-
     /// <summary>Decodes a format's bytes as text, when the read completes; null when it gave none.</summary>
     public static async Task<string?> ReadText(Task<byte[]?> bytes)
     {
@@ -134,11 +66,11 @@ internal static class ClipboardFormats
         return data is null ? null : Decode(data);
     }
 
-    /// <summary>Reads the first offered image type or file list (Wayland): null when none is offered or its read gave nothing.</summary>
+    /// <summary>Reads the first offered image type (Wayland): null when none is offered or its read gave nothing.</summary>
     public static async Task<byte[]?> ReadImage(Task<byte[]?> bytes, string mimeType, CancellationToken cancellationToken)
     {
         byte[]? data = await bytes.ConfigureAwait(true);
-        return data is null ? null : ContentToPng(data, mimeType, cancellationToken);
+        return data is null ? null : ImageToPng(data, mimeType, cancellationToken);
     }
 
     /// <summary>

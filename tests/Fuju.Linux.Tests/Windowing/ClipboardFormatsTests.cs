@@ -46,28 +46,4 @@ public sealed class ClipboardFormatsTests
         Assert.AreEqual(16, image.Width);
         Assert.AreEqual(16, image.Height);
     }
-
-    [TestMethod]
-    public void AnImageFileCopiedInAFileManagerIsPastedAsItsImage()
-    {
-        byte[] png = Convert.FromBase64String(
-            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==");
-        string directory = Path.Combine(Path.GetTempPath(), "fuju-clipboard-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
-        string file = Path.Combine(directory, "屏幕 截图.png");
-        try
-        {
-            File.WriteAllBytes(file, png);
-            string uri = new Uri(file).AbsoluteUri;
-            CollectionAssert.AreEqual(png, ClipboardFormats.FileListToPng("copy\n" + uri + "\n", CancellationToken.None), "x-special/gnome-copied-files");
-            CollectionAssert.AreEqual(png, ClipboardFormats.FileListToPng(file, CancellationToken.None), "text/plain path");
-            CollectionAssert.AreEqual(png, ClipboardFormats.ContentToPng(System.Text.Encoding.UTF8.GetBytes(uri + "\r\n"), "text/uri-list", CancellationToken.None));
-            Assert.IsNull(ClipboardFormats.FileListToPng(Path.Combine(directory, "missing.png"), CancellationToken.None));
-            Assert.IsNull(ClipboardFormats.FileListToPng("not a file", CancellationToken.None));
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
-    }
 }

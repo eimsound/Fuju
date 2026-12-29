@@ -631,27 +631,18 @@ public sealed unsafe partial class InputTests
     }
 
     [TestMethod]
-    public void AFileUrlAndATiffImageOnThePasteboardArePastedAsPng()
+    public void ATiffImageOnThePasteboardIsPastedAsPng()
     {
         MainThread.Invoke(() =>
         {
             using ObjC.AutoreleasePoolScope pool = ObjC.AutoreleasePool();
             AppKit.EnsureLoaded();
             nint pasteboard = Msg.Id(ObjC.Class("NSPasteboard"u8), ObjC.Sel("pasteboardWithUniqueName"u8));
-            string file = Path.Combine(Path.GetTempPath(), "fuju-clip-" + Guid.NewGuid().ToString("N") + ".png");
-            byte[] png = Convert.FromBase64String(
-                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==");
             byte[] tiff = Convert.FromBase64String(
                 "SUkqAAgAAAAKAAABBAABAAAAAgAAAAEBBAABAAAAAgAAAAIBAwADAAAAhgAAAAMBAwABAAAAAQAAAAYBAwABAAAAAgAAABEBBAABAAAAjAAAABUBAwABAAAAAwAAABYBBAABAAAAAgAAABcBBAABAAAADAAAABwBAwABAAAAAQAAAAAAAAAIAAgACAD/AAD/AAD/AAD/AAA=");
             try
             {
-                File.WriteAllBytes(file, png);
                 using var clipboard = new MacClipboard(pasteboard);
-                Msg.Int(pasteboard, ObjC.Sel("clearContents"u8));
-                WriteUtf8(pasteboard, "public.file-url", new Uri(file).AbsoluteUri);
-                Assert.IsNull(clipboard.HasImage, "a file URL's kind is known only by reading it");
-                CollectionAssert.AreEqual(png, clipboard.GetImageAsync().Result);
-
                 Msg.Int(pasteboard, ObjC.Sel("clearContents"u8));
                 WriteData(pasteboard, "public.tiff", tiff);
                 Assert.IsTrue(clipboard.HasImage == true);
@@ -663,7 +654,6 @@ public sealed unsafe partial class InputTests
             }
             finally
             {
-                File.Delete(file);
                 Msg.Void(pasteboard, ObjC.Sel("releaseGlobally"u8));
             }
         }, TestTimeout);

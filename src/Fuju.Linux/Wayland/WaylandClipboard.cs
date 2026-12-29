@@ -94,22 +94,7 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
     public bool? HasText => _source != 0 ? !string.IsNullOrEmpty(_sourceString) : _selection != 0 && _selectionTypes != 0;
 
     /// <inheritdoc/>
-    public bool? HasImage
-    {
-        get
-        {
-            if (_source != 0)
-                return _sourceImage is not null;
-            if (OfferedImageSource() is { } source)
-            {
-                if (ClipboardFormats.IsImage(source.Mime))
-                    return true;
-                return ClipboardFormats.IsPlainText(source.Mime) ? false : null;
-            }
-
-            return false;
-        }
-    }
+    public bool? HasImage => _source != 0 ? _sourceImage is not null : _selection != 0 && OfferedImageType() is not null;
 
     /// <inheritdoc />
     public ValueTask<string?> GetTextAsync(CancellationToken cancellationToken = default)
@@ -134,7 +119,7 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
             return ValueTask.FromResult<byte[]?>(_sourceImage is { } own ? [.. own] : null);
         if (cancellationToken.IsCancellationRequested)
             return ValueTask.FromCanceled<byte[]?>(cancellationToken);
-        if (OfferedImageSource() is not { } source)
+        if (OfferedImageType() is not { } source)
             return ValueTask.FromResult<byte[]?>(null);
         return new ValueTask<byte[]?>(ClipboardFormats.ReadImage(ReceiveBytes(Encoding.UTF8.GetBytes(source.Offered + "\0"), cancellationToken), source.Mime, cancellationToken));
     }
@@ -186,10 +171,10 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
     }
 
     /// <summary>
-    /// The selection's first offered image type, else the first file-list type with which a file manager copies an
-    /// image file; both as the offer spells the type and the MIME type it matched.
+    /// The selection's image type in preference order, as the offer spells it and the MIME type it matched; null if
+    /// it offers no image.
     /// </summary>
-    private (string Offered, string Mime)? OfferedImageSource()
+    private (string Offered, string Mime)? OfferedImageType()
     {
         if (_selection == 0 || !_offers.TryGetValue(_selection, out Offer? offer))
             return null;
@@ -198,16 +183,6 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
             foreach (string type in offer.Types)
             {
                 if (string.Equals(type, preferred, StringComparison.OrdinalIgnoreCase))
-                    return (type, preferred);
-            }
-        }
-
-        foreach (string preferred in ClipboardFormats.FileListTypes)
-        {
-            foreach (string type in offer.Types)
-            {
-                if (string.Equals(type, preferred, StringComparison.OrdinalIgnoreCase)
-                    || (preferred == "text/plain" && ClipboardFormats.IsPlainText(type)))
                     return (type, preferred);
             }
         }
