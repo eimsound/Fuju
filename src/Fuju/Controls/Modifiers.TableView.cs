@@ -1,3 +1,6 @@
+using Fuju.Styling;
+using Fuju.Theming;
+
 namespace Fuju;
 
 public static partial class Modifiers
@@ -100,6 +103,122 @@ public static partial class Modifiers
     {
         ArgumentNullException.ThrowIfNull(menu);
         table.SetColumnMenu(menu);
+        return table;
+    }
+
+    /// <summary>
+    /// Lets the user put the columns in another order: by dragging a header, or with <c>Ctrl</c>+<c>Shift</c>+<c>←</c> or
+    /// <c>→</c> (<c>Cmd</c> on macOS) on it. A column in the frozen part moves within it, and one outside it stays outside.
+    /// </summary>
+    /// <remarks>
+    /// A table given its columns directly moves the column itself, then reports it. With a function of columns it reports only:
+    /// move the column in the state the function reads.
+    /// </remarks>
+    /// <param name="table">The table.</param>
+    /// <param name="reordered">Called when the user has moved a column.</param>
+    public static TableViewNode<T, TKey> ReorderColumns<T, TKey>(this TableViewNode<T, TKey> table, Action<TableViewColumnReorderedEventArgs>? reordered = null)
+        where TKey : notnull
+    {
+        table.EnableReorder(reordered);
+        return table;
+    }
+
+    /// <summary>
+    /// Calls a handler when the user has given a column a width, by dragging its edge, double-clicking it or with the
+    /// keyboard: the moment to save it. <see cref="TableViewNode.SetColumnWidth"/> restores it.
+    /// </summary>
+    public static TableViewNode<T, TKey> OnColumnResized<T, TKey>(this TableViewNode<T, TKey> table, Action<TableViewColumnResizedEventArgs> resized)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(resized);
+        table.SetResized(resized);
+        return table;
+    }
+
+    /// <summary>Sets which lines show between the cells; <see cref="TableViewGridLines.All"/> by default.</summary>
+    public static TableViewNode<T, TKey> GridLines<T, TKey>(this TableViewNode<T, TKey> table, TableViewGridLines lines)
+        where TKey : notnull
+    {
+        table.GridLineKind = lines;
+        return table;
+    }
+
+    /// <summary>Sets how closely the header and the rows are set; <see cref="TableViewDensity.Standard"/> by default. A <c>.RowHeight(…)</c> decides the rows' height instead.</summary>
+    public static TableViewNode<T, TKey> Density<T, TKey>(this TableViewNode<T, TKey> table, TableViewDensity density)
+        where TKey : notnull
+    {
+        table.Density = density;
+        return table;
+    }
+
+    /// <summary>Shows or hides the header row; it shows by default.</summary>
+    public static TableViewNode<T, TKey> ShowsHeader<T, TKey>(this TableViewNode<T, TKey> table, bool shows)
+        where TKey : notnull
+    {
+        table.ShowsHeader = shows;
+        return table;
+    }
+
+    /// <summary>Shows or hides the header row as a tracked condition holds.</summary>
+    public static TableViewNode<T, TKey> ShowsHeader<T, TKey>(this TableViewNode<T, TKey> table, Func<bool> shows)
+        where TKey : notnull
+    {
+        Binding<bool>.Start(table, shows, static (n, v) => ((TableViewNode<T, TKey>)n).ShowsHeader = v);
+        return table;
+    }
+
+    /// <summary>Fills every other row, from the second, with a colour (WinUI's <c>AlternatingRowBackground</c>); <see langword="null"/> for none.</summary>
+    public static TableViewNode<T, TKey> AlternatingRows<T, TKey>(this TableViewNode<T, TKey> table, ColorToken? fill)
+        where TKey : notnull
+    {
+        table.SetAlternate(fill);
+        return table;
+    }
+
+    /// <summary>
+    /// Styles rows by their data: a tracked function that returns a row's style, or <see langword="null"/> for the table's
+    /// own (<see cref="TableViewPresenter.Row"/>). The style's background lies behind the row's selection, and its
+    /// foreground reaches the row's cells.
+    /// </summary>
+    public static TableViewNode<T, TKey> RowStyle<T, TKey>(this TableViewNode<T, TKey> table, Func<T, Style?> style)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(style);
+        table.SetRowStyle(style);
+        return table;
+    }
+
+    /// <summary>Gives this table a look of its own instead of the design's (<see cref="Theming.Design.Tables"/>).</summary>
+    public static TableViewNode<T, TKey> Presenter<T, TKey>(this TableViewNode<T, TKey> table, TableViewPresenter presenter)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(presenter);
+        table.SetPresenter(presenter);
+        return table;
+    }
+
+    /// <summary>Shows content in the middle of the rows' area while the table has no rows; it is made each time that begins.</summary>
+    public static TableViewNode<T, TKey> Empty<T, TKey>(this TableViewNode<T, TKey> table, Func<Node> content)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        table.SetEmpty(content);
+        return table;
+    }
+
+    /// <summary>
+    /// Sets how many rows can be selected as a tracked condition holds (<c>.Selects(() =&gt; Editing, SelectionMode.Multiple,
+    /// SelectionMode.None)</c>). The selection stays when the mode changes, except that a mode that allows fewer keeps fewer.
+    /// </summary>
+    /// <param name="table">The table.</param>
+    /// <param name="when">The tracked condition.</param>
+    /// <param name="then">The mode while it holds.</param>
+    /// <param name="otherwise">The mode while it does not.</param>
+    public static TableViewNode<T, TKey> Selects<T, TKey>(this TableViewNode<T, TKey> table, Func<bool> when, SelectionMode then, SelectionMode otherwise)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(when);
+        Binding<bool>.Start(table, when, (n, v) => ((TableViewNode<T, TKey>)n).SelectionKind = v ? then : otherwise);
         return table;
     }
 }

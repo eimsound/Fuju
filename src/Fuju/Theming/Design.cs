@@ -20,6 +20,8 @@ public abstract class Design
     private TextFieldPresenter? _textFields;
     private SelectionIndicatorPresenter? _selectionIndicator;
     private ListPresenter? _lists;
+    private TableViewPresenter? _tables;
+    private GridViewPresenter? _grids;
 
     /// <summary>Creates a design.</summary>
     protected Design()
@@ -56,6 +58,12 @@ public abstract class Design
 
     /// <summary>How the rows of the core's list views and trees look. The core's look by default.</summary>
     public virtual ListPresenter Lists => _lists ??= new ListPresenter();
+
+    /// <summary>How the core's tables look: their frame, rows, grid lines, current cell and header. <see cref="Fuju.Styling.TableViewStyles"/> by default.</summary>
+    public virtual TableViewPresenter Tables => _tables ??= new TableViewPresenter();
+
+    /// <summary>How the core's grid views' tiles look. <see cref="GridViewStyles"/> by default.</summary>
+    public virtual GridViewPresenter Grids => _grids ??= new GridViewPresenter();
 
     /// <summary>
     /// What the core shows while something it draws is loading, such as a tree item's children: a node

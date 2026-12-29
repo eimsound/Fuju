@@ -13,10 +13,10 @@ public sealed partial class TableViewSemantics
     /// <summary>The number of rows in the whole source, not only those created (Grid.RowCount, <c>aria-rowcount</c>).</summary>
     public int RowCount => _table.Body.Count;
 
-    /// <summary>The number of columns (Grid.ColumnCount, <c>aria-colcount</c>).</summary>
-    public int ColumnCount => _table.ColumnCount;
+    /// <summary>The number of columns shown (Grid.ColumnCount, <c>aria-colcount</c>).</summary>
+    public int ColumnCount => _table.ShownCount;
 
-    /// <summary>A column's header text, the name of its column header (Table.GetColumnHeaders).</summary>
+    /// <summary>The header text of a column, counted among those shown, the name of its column header (Table.GetColumnHeaders).</summary>
     public string ColumnHeader(int column) => _table.HeaderOf(column);
 
     /// <summary>The selection mode: whether several rows can be selected (Selection.CanSelectMultiple, <c>aria-multiselectable</c>).</summary>
@@ -58,14 +58,16 @@ public sealed partial class TableViewColumnHeaderSemantics
 {
     private readonly TableViewNode _table;
 
-    internal TableViewColumnHeaderSemantics(TableViewNode table, int column)
+    private readonly TableCell _cell;
+
+    internal TableViewColumnHeaderSemantics(TableViewNode table, TableCell cell)
     {
         _table = table;
-        Column = column;
+        _cell = cell;
     }
 
-    /// <summary>The column's index.</summary>
-    public int Column { get; }
+    /// <summary>The column's index among those shown.</summary>
+    public int Column => _cell.Column;
 
     /// <summary>The header's text: the column header's name.</summary>
     public string Name => _table.HeaderOf(Column);

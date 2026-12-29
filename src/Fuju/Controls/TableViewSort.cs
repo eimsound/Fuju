@@ -1,9 +1,13 @@
 namespace Fuju;
 
-/// <summary>One column of a table's sort: which column, and in which direction.</summary>
+/// <summary>
+/// One column of a table's sort: which column, and in which direction. A column that has an id
+/// (<see cref="TableViewColumn{T}.WithId"/>) is named by it, so the sort keeps meaning the same column when the columns
+/// change; any other is named by its index among <see cref="TableViewNode{T, TKey}.Columns"/>.
+/// </summary>
 public readonly struct TableViewSortColumn : IEquatable<TableViewSortColumn>
 {
-    /// <summary>Creates a sort column.</summary>
+    /// <summary>Creates a sort column named by its index.</summary>
     /// <param name="column">The column's index among the table's columns.</param>
     /// <param name="descending">Whether it sorts from the largest value down.</param>
     public TableViewSortColumn(int column, bool descending)
@@ -13,20 +17,37 @@ public readonly struct TableViewSortColumn : IEquatable<TableViewSortColumn>
         Descending = descending;
     }
 
-    /// <summary>The column's index among the table's columns.</summary>
+    /// <summary>Creates a sort column named by its id.</summary>
+    /// <param name="columnId">The column's id (<see cref="TableViewColumn{T}.WithId"/>).</param>
+    /// <param name="descending">Whether it sorts from the largest value down.</param>
+    public TableViewSortColumn(string columnId, bool descending)
+    {
+        ArgumentNullException.ThrowIfNull(columnId);
+        Column = -1;
+        ColumnId = columnId;
+        Descending = descending;
+    }
+
+    /// <summary>The column's index among the table's columns, or -1 when the sort names it by <see cref="ColumnId"/>.</summary>
     public int Column { get; }
+
+    /// <summary>The column's id, or <see langword="null"/> when the sort names it by <see cref="Column"/>.</summary>
+    public string? ColumnId { get; }
 
     /// <summary>Whether it sorts from the largest value down; ascending otherwise.</summary>
     public bool Descending { get; }
 
+    internal bool Names(int column, string? id) => ColumnId is null ? id is null && Column == column : ColumnId == id;
+
     /// <inheritdoc/>
-    public bool Equals(TableViewSortColumn other) => Column == other.Column && Descending == other.Descending;
+    public bool Equals(TableViewSortColumn other) =>
+        Column == other.Column && Descending == other.Descending && string.Equals(ColumnId, other.ColumnId);
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is TableViewSortColumn other && Equals(other);
 
     /// <inheritdoc/>
-    public override int GetHashCode() => (Column << 1) | (Descending ? 1 : 0);
+    public override int GetHashCode() => ((ColumnId?.GetHashCode() ?? Column) << 1) | (Descending ? 1 : 0);
 
     /// <summary>Whether two sort columns are equal.</summary>
     public static bool operator ==(TableViewSortColumn left, TableViewSortColumn right) => left.Equals(right);
@@ -37,7 +58,7 @@ public readonly struct TableViewSortColumn : IEquatable<TableViewSortColumn>
 
 /// <summary>
 /// A table's sort order: the columns it sorts by, the first deciding first. Immutable: clicking a header produces a
-/// new one (<see cref="Toggle"/>), which the table reports through its sort binding.
+/// new one (<see cref="Toggle(int, bool)"/>), which the table reports through its sort binding.
 /// </summary>
 public sealed class TableViewSort : IEquatable<TableViewSort>
 {
@@ -51,14 +72,30 @@ public sealed class TableViewSort : IEquatable<TableViewSort>
     /// <summary>A sort by one column.</summary>
     public static TableViewSort By(int column, bool descending = false) => new([new TableViewSortColumn(column, descending)]);
 
+    /// <summary>A sort by the column with an id.</summary>
+    public static TableViewSort By(string columnId, bool descending = false) => new([new TableViewSortColumn(columnId, descending)]);
+
     /// <summary>This sort with another column after the existing ones, deciding where they tie.</summary>
     public TableViewSort ThenBy(int column, bool descending = false)
     {
         if (IndexOf(column) >= 0)
             throw new ArgumentException("The sort already has that column.", nameof(column));
+        return Append(new TableViewSortColumn(column, descending));
+    }
+
+    /// <summary>This sort with the column with an id after the existing ones, deciding where they tie.</summary>
+    public TableViewSort ThenBy(string columnId, bool descending = false)
+    {
+        if (IndexOf(columnId) >= 0)
+            throw new ArgumentException("The sort already has that column.", nameof(columnId));
+        return Append(new TableViewSortColumn(columnId, descending));
+    }
+
+    private TableViewSort Append(TableViewSortColumn column)
+    {
         var next = new TableViewSortColumn[_columns.Length + 1];
         Array.Copy(_columns, next, _columns.Length);
-        next[^1] = new TableViewSortColumn(column, descending);
+        next[^1] = column;
         return new TableViewSort(next);
     }
 
@@ -68,12 +105,21 @@ public sealed class TableViewSort : IEquatable<TableViewSort>
     /// <summary>The sort column at a position, the first deciding first.</summary>
     public TableViewSortColumn this[int index] => _columns[index];
 
-    /// <summary>Where a column is in the sort, or -1 if it is not sorted by.</summary>
-    public int IndexOf(int column)
+    /// <summary>Where the column with an index is in the sort, or -1 if it is not sorted by (or is named by its id).</summary>
+    public int IndexOf(int column) => IndexOf(column, null);
+
+    /// <summary>Where the column with an id is in the sort, or -1 if it is not sorted by.</summary>
+    public int IndexOf(string columnId)
+    {
+        ArgumentNullException.ThrowIfNull(columnId);
+        return IndexOf(-1, columnId);
+    }
+
+    private int IndexOf(int column, string? id)
     {
         for (int i = 0; i < _columns.Length; i++)
         {
-            if (_columns[i].Column == column)
+            if (_columns[i].Names(column, id))
                 return i;
         }
 
@@ -85,22 +131,27 @@ public sealed class TableViewSort : IEquatable<TableViewSort>
     /// <paramref name="add"/> the column becomes the only one (starting ascending unless it was the only one already);
     /// with it (<c>Shift</c> held) the column is added at the end, or cycles where it is, and the others stay.
     /// </summary>
-    public TableViewSort Toggle(int column, bool add)
+    public TableViewSort Toggle(int column, bool add) => Toggle(new TableViewSortColumn(column, false), IndexOf(column), add);
+
+    /// <summary>What a click on the header of the column with an id makes of this sort; see <see cref="Toggle(int, bool)"/>.</summary>
+    public TableViewSort Toggle(string columnId, bool add) => Toggle(new TableViewSortColumn(columnId, false), IndexOf(columnId), add);
+
+    private TableViewSort Toggle(TableViewSortColumn ascending, int at, bool add)
     {
-        int at = IndexOf(column);
+        TableViewSortColumn descending = Directed(ascending, true);
         if (!add)
         {
             if (_columns.Length == 1 && at == 0)
-                return _columns[0].Descending ? None : By(column, descending: true);
-            return By(column);
+                return _columns[0].Descending ? None : new TableViewSort([descending]);
+            return new TableViewSort([ascending]);
         }
 
         if (at < 0)
-            return ThenBy(column);
+            return Append(ascending);
         if (!_columns[at].Descending)
         {
             var flipped = (TableViewSortColumn[])_columns.Clone();
-            flipped[at] = new TableViewSortColumn(column, descending: true);
+            flipped[at] = descending;
             return new TableViewSort(flipped);
         }
 
@@ -108,6 +159,63 @@ public sealed class TableViewSort : IEquatable<TableViewSort>
         Array.Copy(_columns, removed, at);
         Array.Copy(_columns, at + 1, removed, at, _columns.Length - at - 1);
         return removed.Length == 0 ? None : new TableViewSort(removed);
+    }
+
+    private static TableViewSortColumn Directed(TableViewSortColumn column, bool descending) =>
+        column.ColumnId is { } id ? new TableViewSortColumn(id, descending) : new TableViewSortColumn(column.Column, descending);
+
+    /// <summary>
+    /// This sort over changed columns: a column named by its index gets the index <paramref name="newIndexOf"/> gives its
+    /// old one, and a column that has left (-1, or an id <paramref name="hasId"/> does not know) leaves the sort. The same
+    /// instance when nothing changes.
+    /// </summary>
+    internal TableViewSort Remap(ReadOnlySpan<int> newIndexOf, Func<string, bool> hasId)
+    {
+        List<TableViewSortColumn>? next = null;
+        for (int i = 0; i < _columns.Length; i++)
+        {
+            TableViewSortColumn c = _columns[i];
+            bool stays;
+            TableViewSortColumn mapped = c;
+            if (c.ColumnId is { } id)
+            {
+                stays = hasId(id);
+            }
+            else
+            {
+                int index = c.Column < newIndexOf.Length ? newIndexOf[c.Column] : -1;
+                stays = index >= 0;
+                if (stays)
+                    mapped = new TableViewSortColumn(index, c.Descending);
+            }
+
+            if (next is null && stays && mapped == c)
+                continue;
+            if (next is null)
+            {
+                next = [];
+                for (int k = 0; k < i; k++)
+                    next.Add(_columns[k]);
+            }
+
+            if (stays)
+                next.Add(mapped);
+        }
+
+        return next is null ? this : next.Count == 0 ? None : new TableViewSort(next.ToArray());
+    }
+
+    /// <summary>This sort with every column that has an id named by it.</summary>
+    internal TableViewSort Named(Func<int, string?> idOf)
+    {
+        TableViewSortColumn[]? next = null;
+        for (int i = 0; i < _columns.Length; i++)
+        {
+            if (_columns[i].ColumnId is null && idOf(_columns[i].Column) is { } id)
+                (next ??= (TableViewSortColumn[])_columns.Clone())[i] = new TableViewSortColumn(id, _columns[i].Descending);
+        }
+
+        return next is null ? this : new TableViewSort(next);
     }
 
     /// <inheritdoc/>

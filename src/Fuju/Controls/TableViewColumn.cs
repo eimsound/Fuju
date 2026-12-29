@@ -3,7 +3,7 @@ namespace Fuju;
 public static partial class UI
 {
     /// <summary>
-    /// A column of <see cref="TableView{T, TKey}"/>: its header, the node each row shows in it, and its width. Name the
+    /// A column of <see cref="TableView{T, TKey}(Func{IEnumerable{T}}, Func{T, TKey}, TableViewColumn{T}[])"/>: its header, the node each row shows in it, and its width. Name the
     /// row's type in the cell's lambda, which is how the column learns it: <c>TableViewColumn("Name", (Order o) =&gt;
     /// Text(o.Name), Star)</c>.
     /// </summary>
@@ -33,6 +33,10 @@ public sealed class TableViewColumn<T>
     /// </summary>
     public const float DefaultMinimumWidth = 20;
 
+    private Func<bool>? _visible;
+    private bool _isVisible = true;
+    private Signal<int>? _changes; // Made when a table first reads the column: configuring a new column writes no state.
+
     internal TableViewColumn(string header, Func<T, Node> cell, GridTrack width)
     {
         Header = header;
@@ -43,8 +47,17 @@ public sealed class TableViewColumn<T>
     /// <summary>The header's text.</summary>
     public string Header { get; }
 
+    /// <summary>
+    /// What identifies the column while the table's columns change, and what a sort names it by, or
+    /// <see langword="null"/>: the column object itself then is its identity. See <see cref="WithId"/>.
+    /// </summary>
+    public string? Id { get; private set; }
+
     /// <summary>The declared width.</summary>
     public GridTrack Width { get; }
+
+    /// <summary>Whether the table shows the column; tracked. See <see cref="Visible(Func{bool})"/>.</summary>
+    public bool IsVisible => _visible is { } visible ? visible() : _isVisible;
 
     /// <summary>Whether a click on the header asks for a sort by this column.</summary>
     public bool IsSortable { get; private set; }
@@ -54,6 +67,9 @@ public sealed class TableViewColumn<T>
 
     /// <summary>How the cells' content is placed across the column. <see cref="Align.Start"/> by default.</summary>
     public Align CellAlignment { get; private set; } = Align.Start;
+
+    /// <summary>What the table keeps the column's width and state under.</summary>
+    internal object Identity => (object?)Id ?? this;
 
     internal Func<T, Node> Cell { get; }
 
@@ -77,7 +93,7 @@ public sealed class TableViewColumn<T>
         ArgumentNullException.ThrowIfNull(key);
         SortKey = new ValueSortKey<T, TValue>(key, comparer ?? Comparer<TValue>.Default);
         IsSortable = true;
-        return this;
+        return Changed();
     }
 
     /// <summary>Makes the column sortable by a comparison of two rows; see <see cref="SortBy{TValue}"/>.</summary>
@@ -86,7 +102,7 @@ public sealed class TableViewColumn<T>
         ArgumentNullException.ThrowIfNull(comparison);
         SortKey = new ComparisonSortKey<T>(comparison);
         IsSortable = true;
-        return this;
+        return Changed();
     }
 
     /// <summary>
@@ -96,22 +112,102 @@ public sealed class TableViewColumn<T>
     public TableViewColumn<T> Sortable(bool sortable = true)
     {
         IsSortable = sortable;
-        return this;
+        return Changed();
     }
 
     /// <summary>Lets the user resize the column, or not.</summary>
     public TableViewColumn<T> Resizable(bool resizable)
     {
         IsResizable = resizable;
-        return this;
+        return Changed();
     }
 
     /// <summary>Places the cells' content across the column: <see cref="Align.End"/> for numbers, say.</summary>
     public TableViewColumn<T> AlignCells(Align alignment)
     {
         CellAlignment = alignment;
+        return Changed();
+    }
+
+    /// <summary>
+    /// Gives the column an id, unique among the table's columns. The table keeps a column's width, sort and place of the
+    /// current cell by it, so they survive columns that are made anew each time the function that returns them runs, and
+    /// the application saves its column layout under it. Without one, the column object is its own identity.
+    /// </summary>
+    public TableViewColumn<T> WithId(string id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        Id = id;
+        return Changed();
+    }
+
+    /// <summary>Shows or hides the column. A hidden column keeps its width and its sort (WinUI's <c>TableViewColumn.Visibility</c>).</summary>
+    public TableViewColumn<T> Visible(bool visible)
+    {
+        _visible = null;
+        _isVisible = visible;
+        return Changed();
+    }
+
+    /// <summary>Shows the column while a tracked condition holds; see <see cref="Visible(bool)"/>.</summary>
+    public TableViewColumn<T> Visible(Func<bool> visible)
+    {
+        ArgumentNullException.ThrowIfNull(visible);
+        _visible = visible;
+        return Changed();
+    }
+
+    /// <summary>Has the running computation, a table's, follow later changes made with the methods above.</summary>
+    internal void Follow() => _ = (_changes ??= new Signal<int>(0)).Value;
+
+    private TableViewColumn<T> Changed()
+    {
+        if (_changes is { } changes)
+            changes.Value = changes.Peek() + 1;
         return this;
     }
+}
+
+/// <summary>What a table reports when the user has given a column another width; see <c>.OnColumnResized(…)</c>.</summary>
+public sealed class TableViewColumnResizedEventArgs
+{
+    internal TableViewColumnResizedEventArgs(int column, string? columnId, float width)
+    {
+        Column = column;
+        ColumnId = columnId;
+        Width = width;
+    }
+
+    /// <summary>The column's index among the table's columns.</summary>
+    public int Column { get; }
+
+    /// <summary>The column's id, if it has one.</summary>
+    public string? ColumnId { get; }
+
+    /// <summary>Its new width, in logical pixels.</summary>
+    public float Width { get; }
+}
+
+/// <summary>What a table reports when the user has moved a column (WinUI's <c>TableViewColumnReorderedEventArgs</c>); see <c>.ReorderColumns(…)</c>.</summary>
+public sealed class TableViewColumnReorderedEventArgs
+{
+    internal TableViewColumnReorderedEventArgs(string? columnId, int oldIndex, int newIndex)
+    {
+        ColumnId = columnId;
+        OldIndex = oldIndex;
+        NewIndex = newIndex;
+    }
+
+    /// <summary>The moved column's id, if it has one.</summary>
+    public string? ColumnId { get; }
+
+    /// <summary>The column's index among all the columns, the hidden ones included, before the move.</summary>
+    public int OldIndex { get; }
+
+    /// <summary>
+    /// Its index after the move: where to insert the column once it has been removed from <see cref="OldIndex"/>.
+    /// </summary>
+    public int NewIndex { get; }
 }
 
 /// <summary>
@@ -120,28 +216,56 @@ public sealed class TableViewColumn<T>
 /// </summary>
 internal sealed class TableColumnLayout
 {
-    private readonly GridTrack[] _tracks;
-    private readonly float[] _min;
-    private readonly float[] _max;
-    private readonly float[] _user;
-    private readonly float[] _natural;
-    private readonly float[] _width;
-    private readonly float[] _start;
+    private GridTrack[] _tracks = [];
+    private float[] _min = [];
+    private float[] _max = [];
+    private float[] _user = [];
+    private float[] _natural = [];
+    private float[] _width = [];
+    private float[] _start = [0];
     private float _viewport = -1;
     private int _frozenRequest;
 
-    public TableColumnLayout(GridTrack[] tracks, float[] minimums, float[] maximums)
+    /// <summary>
+    /// Installs other columns: column <c>i</c> keeps the widths of old column <c>from[i]</c>, or starts afresh if that is
+    /// negative.
+    /// </summary>
+    public void Reset(GridTrack[] tracks, float[] minimums, float[] maximums, ReadOnlySpan<int> from)
     {
+        int n = tracks.Length;
+        var user = new float[n];
+        var natural = new float[n];
+        var width = new float[n];
+        var fitting = _anyFitting ? new bool[n] : [];
+        for (int i = 0; i < n; i++)
+        {
+            int old = from[i];
+            user[i] = old < 0 ? float.NaN : _user[old];
+            if (old < 0)
+                continue;
+            natural[i] = _natural[old];
+            width[i] = _width[old];
+            if (_anyFitting)
+                fitting[i] = _fitting[old];
+        }
+
         _tracks = tracks;
         _min = minimums;
         _max = maximums;
-        int n = tracks.Length;
-        _user = new float[n];
-        Array.Fill(_user, float.NaN);
-        _natural = new float[n];
-        _width = new float[n];
+        _user = user;
+        _natural = natural;
+        _width = width;
+        _fitting = fitting;
         _start = new float[n + 1];
+        for (int i = 0; i < n; i++)
+            _start[i + 1] = _start[i] + width[i];
+        Frozen = Math.Min(Frozen, n);
+        _viewport = -1;
+        Version++;
     }
+
+    /// <summary>The width the user or the application gave a column, or NaN while it has its declared one.</summary>
+    public float UserWidthOf(int column) => _user[column];
 
     public int Count => _tracks.Length;
 
@@ -178,7 +302,8 @@ internal sealed class TableColumnLayout
     }
 
     /// <summary>Ends fitting: each fitted column keeps the widest content measured as its width. Returns whether any did.</summary>
-    public bool EndFit()
+    /// <param name="fitted">Receives the fitted columns.</param>
+    public bool EndFit(List<int> fitted)
     {
         if (!_anyFitting)
             return false;
@@ -188,27 +313,24 @@ internal sealed class TableColumnLayout
             if (!_fitting[i])
                 continue;
             _fitting[i] = false;
+            fitted.Add(i);
             SetUserWidth(i, MathF.Max(_natural[i], _min[i]));
         }
 
         return true;
     }
 
-    public bool IsUserSized(int column) => !float.IsNaN(_user[column]);
-
-    public float MinimumOf(int column) => _min[column];
-
     public int FrozenRequest
     {
-        get => _frozenRequest;
+        get => Math.Min(_frozenRequest, _tracks.Length);
         set
         {
-            _frozenRequest = Math.Clamp(value, 0, _tracks.Length);
+            _frozenRequest = value;
             _viewport = -1;
         }
     }
 
-    /// <summary>The column whose span contains a start-relative x, or the nearest end column.</summary>
+    /// <summary>The column whose span contains a start-relative x, or the nearest end column; 0 without columns.</summary>
     public int ColumnAt(float x)
     {
         int lo = 0;
@@ -233,12 +355,6 @@ internal sealed class TableColumnLayout
         _natural[column] = width;
         return IsAuto(column) && width > _width[column] + 0.01f;
     }
-
-    /// <summary>The widest content seen in a column, for fitting it.</summary>
-    public float NaturalOf(int column) => _natural[column];
-
-    /// <summary>Forgets the content widths seen, before fitting a column to what is on screen.</summary>
-    public void ResetNatural(int column) => _natural[column] = 0;
 
     /// <summary>Sets a width the user chose (NaN returns the column to its declared track).</summary>
     public void SetUserWidth(int column, float width)
@@ -300,7 +416,7 @@ internal sealed class TableColumnLayout
         _start[n] = x;
 
         // Frozen columns only while they leave room for at least one scrolling column's minimum.
-        int frozen = _frozenRequest;
+        int frozen = FrozenRequest;
         while (frozen > 0 && _start[frozen] > viewport - DefaultMinimumScroll)
             frozen--;
         Frozen = frozen;
