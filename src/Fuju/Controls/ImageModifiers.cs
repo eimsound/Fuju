@@ -50,6 +50,17 @@ public static partial class Modifiers
     public static ImageNode Monochrome(this ImageNode node) => node.Monochrome(true);
 
     /// <summary>
+    /// Sets whether an animated image plays (on by default) or holds the frame it shows, such as one that plays under the
+    /// pointer or after a click: <c>.Playing(() =&gt; Hovered)</c>. See <see cref="ImageNode.IsPlaying"/>.
+    /// </summary>
+    [Modifier]
+    public static ImageNode Playing(this ImageNode node, bool playing)
+    {
+        node.IsPlaying = playing;
+        return node;
+    }
+
+    /// <summary>
     /// Shows a subtree while the image loads, filling the content box: built in a scope of its own when loading starts
     /// and destroyed when the image shows or fails.
     /// </summary>

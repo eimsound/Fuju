@@ -113,6 +113,38 @@ public sealed class ImageNodeTests
         Assert.AreEqual(2, node.FrameIndex);
     }
 
+    [TestMethod]
+    public void AnAnimatedImageHeldKeepsItsFrameAndGoesOnFromIt()
+    {
+        var playing = new Signal<bool>(false);
+        ImageNode? node = null;
+        using var ui = Loaded(() => Column(node = Image(Animated("held")).Playing(() => playing.Value)));
+        int delivered = ui.Window.FramesDelivered;
+        ui.Window.Wait(TimeSpan.FromSeconds(5));
+        ui.Pump();
+        Assert.AreEqual(0, node!.FrameIndex, "the first frame until it plays");
+        Assert.AreEqual(delivered, ui.Window.FramesDelivered, "a held image asks for no frames");
+
+        playing.Value = true;
+        ui.Pump();
+        Assert.AreEqual(0, node.FrameIndex);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(100));
+        ui.Pump();
+        Assert.AreEqual(1, node.FrameIndex);
+
+        playing.Value = false;
+        ui.Pump();
+        ui.Window.Wait(TimeSpan.FromSeconds(5));
+        ui.Pump();
+        Assert.AreEqual(1, node.FrameIndex, "held where it was");
+        playing.Value = true;
+        ui.Pump();
+        Assert.AreEqual(1, node.FrameIndex);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(200));
+        ui.Pump();
+        Assert.AreEqual(2, node.FrameIndex, "and on from there");
+    }
+
     /// <summary>Asserts that the node's sprite draws its animation bitmap, whose texture holds the frame's pixels.</summary>
     private static void AssertShows(Harness ui, ImageNode node, int frame, int sprite = 0)
     {

@@ -27,6 +27,7 @@ internal sealed class ImageAnimation : ISlottedAnimator
     private readonly long _total;
     private readonly int _loops;
     private long _start = -1;
+    private long _heldAt = -1; // When it was held (ImageNode.IsPlaying), or -1 while it plays.
     private WindowDelays? _delays;
     private long _dueAt = -1;
     private bool _stopped;
@@ -86,6 +87,19 @@ internal sealed class ImageAnimation : ISlottedAnimator
         long now = _delays.Now;
         if (_start < 0)
             _start = now;
+        bool playing = _node.IsPlaying;
+        if (!playing)
+        {
+            if (_heldAt < 0)
+                _heldAt = now;
+            now = _heldAt;
+        }
+        else if (_heldAt >= 0)
+        {
+            _start += now - _heldAt; // On from the frame it was held at.
+            _heldAt = -1;
+        }
+
         long elapsed = (now - _start) / TimeSpan.TicksPerMillisecond;
         long cycle = elapsed / _total;
         if (_loops > 0 && cycle >= _loops)
@@ -101,7 +115,10 @@ internal sealed class ImageAnimation : ISlottedAnimator
         while (into >= end && frame < _durations.Length - 1)
             end += Math.Max(1, _durations[++frame]);
         Frame = frame;
-        Arm(cycle * _total + end);
+        if (playing)
+            Arm(cycle * _total + end);
+        else
+            Cancel();
         return frame;
     }
 

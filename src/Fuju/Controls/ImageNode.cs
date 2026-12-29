@@ -72,6 +72,7 @@ public enum ImageLoadState : byte
 /// <b>Animation.</b> Animated images (GIF, APNG, animated WebP) play their frames at their own timing, on the window's frame clock, only
 /// while the node is in a window, visible and not clipped away entirely; a clipped-away or hidden image asks for no
 /// frames, and resumes where its timeline is when it shows again. With reduced motion the first frame is shown.
+/// <see cref="IsPlaying"/> holds it and lets it go on.
 /// </para>
 /// </remarks>
 public sealed partial class ImageNode : Node
@@ -89,6 +90,7 @@ public sealed partial class ImageNode : Node
     private Stretch _stretch = Stretch.Uniform;
     private Align _alignX = Align.Center;
     private Align _alignY = Align.Center;
+    private bool _playing = true;
     private Func<Node>? _placeholder;
     private Func<Exception, Node>? _errorContent;
 
@@ -176,6 +178,23 @@ public sealed partial class ImageNode : Node
             if (value == _monochrome)
                 return;
             Set(ref _monochrome, value);
+            InvalidatePaint();
+        }
+    }
+
+    /// <summary>
+    /// Whether an animated image plays; on by default. Off, it holds the frame it shows, the first if it has not played
+    /// yet, and asks for no frames; on again, it goes on from there. With reduced motion the first frame is shown either way.
+    /// Does nothing to a still image.
+    /// </summary>
+    public bool IsPlaying
+    {
+        get => _playing;
+        set
+        {
+            if (value == _playing)
+                return;
+            _playing = value;
             InvalidatePaint();
         }
     }
