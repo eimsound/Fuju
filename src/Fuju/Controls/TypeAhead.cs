@@ -5,12 +5,12 @@ namespace Fuju;
 /// to. A control that shows items keeps one and passes it each character typed.
 /// </summary>
 /// <remarks>
-/// The rules are those of WinUI's <c>ComboBox</c> (<c>ComboBox_Partial.cpp</c>: <c>HasSearchStringTimedOut</c>,
+/// Lists, trees, combo boxes and menus search by these rules, which are those of WinUI's <c>ComboBox</c> (<c>ComboBox_Partial.cpp</c>: <c>HasSearchStringTimedOut</c>,
 /// <c>AppendCharToSearchString</c>, <c>SearchItemSourceIndex</c>). Characters typed within a second of each other add up
 /// to one text, a repeated character included, so typing <c>m</c> twice looks for "mm"; after a second the next one starts
 /// again. A new search starts at the item after the current one, and one that goes on at the current item, which may still
-/// match; both wrap round. An item matches if its text, without the spaces before it, starts with what was typed, whatever
-/// the case. Nothing is found when no item matches, and what was typed is kept for the character after.
+/// match; both wrap round. An item matches if its text, without the white space before it, starts with what was typed, as
+/// <see cref="Comparison"/> compares them. Nothing is found when no item matches, and what was typed is kept for the character after.
 /// </remarks>
 public sealed class TypeAhead
 {
@@ -19,6 +19,9 @@ public sealed class TypeAhead
 
     private string _typed = "";
     private long _typedAt;
+
+    /// <summary>How an item's text is compared with what was typed; without regard to case by character code by default.</summary>
+    public StringComparison Comparison { get; init; } = StringComparison.OrdinalIgnoreCase;
 
     /// <summary>What has been typed so far.</summary>
     public string Text => _typed;
@@ -36,8 +39,12 @@ public sealed class TypeAhead
     /// <param name="count">The number of items.</param>
     /// <param name="current">The index of the current item, or -1 if there is none.</param>
     /// <param name="textAt">The text of the item at an index, or <see langword="null"/> for one that is passed over.</param>
+    /// <param name="canChoose">
+    /// Whether the item at an index can be chosen; one that cannot is passed over. It is asked only of items whose text
+    /// matches, so it may cost more than <paramref name="textAt"/>.
+    /// </param>
     /// <returns>The index of the item, or -1 if none matches.</returns>
-    public int Find(int codePoint, TimeSpan now, int count, int current, Func<int, string?> textAt)
+    public int Find(int codePoint, TimeSpan now, int count, int current, Func<int, string?> textAt, Func<int, bool>? canChoose = null)
     {
         ArgumentNullException.ThrowIfNull(textAt);
         bool continuing = IsSearching(now);
@@ -48,7 +55,7 @@ public sealed class TypeAhead
         for (int n = 0; n < count; n++)
         {
             int i = (int)(((long)start + n) % count);
-            if (textAt(i) is { } text && text.AsSpan().TrimStart(' ').StartsWith(_typed, StringComparison.OrdinalIgnoreCase))
+            if (textAt(i) is { } text && text.AsSpan().TrimStart().StartsWith(_typed, Comparison) && (canChoose is null || canChoose(i)))
                 return i;
         }
 

@@ -125,8 +125,7 @@ public sealed partial class ComboBoxNode<T, TKey> : Layout
     private DropDownListNode<T, TKey>? _list; // The last one opened.
     private float? _overlap; // How far down the open list the item over the box is.
     private float _maxDropDownHeight = ComboBoxStyles.MaxDropDownHeight;
-    private string _typed = string.Empty;
-    private long _typedAt;
+    private readonly TypeAhead _typeAhead = new() { Comparison = StringComparison.CurrentCultureIgnoreCase };
 
     internal ComboBoxNode(Func<T?> selected, Action<T> select, Func<IEnumerable<T>> items, Func<T, TKey> key, Func<T, string> text, ContentSlot? placeholder)
     {
@@ -342,7 +341,7 @@ public sealed partial class ComboBoxNode<T, TKey> : Layout
         if (key == NamedKey.Character && e.Key.CodePoint > ' ')
         {
             Load();
-            if (TypeAhead(e.Key.CodePoint, IndexOfSelected()) is int match and >= 0)
+            if (Search(e.Key.CodePoint, IndexOfSelected()) is int match and >= 0)
                 _select(_items[match]);
             e.Handled = true;
         }
@@ -391,7 +390,7 @@ public sealed partial class ComboBoxNode<T, TKey> : Layout
 
         if (key == NamedKey.Character && e.Key.CodePoint > ' ')
         {
-            if (TypeAhead(e.Key.CodePoint, focused) is int match and >= 0)
+            if (Search(e.Key.CodePoint, focused) is int match and >= 0)
             {
                 _select(_items[match]);
                 list.TakeFocus(match);
@@ -401,28 +400,9 @@ public sealed partial class ComboBoxNode<T, TKey> : Layout
         }
     }
 
-    /// <summary>
-    /// WinUI's text search: a character within a second of the last continues the string and searches from the current
-    /// item, otherwise a new string searches from the next one, wrapping; a prefix match that ignores case.
-    /// </summary>
-    private int? TypeAhead(int codePoint, int current)
-    {
-        long now = WindowHost?.Clock.Now.Ticks ?? 0;
-        string ch = char.ConvertFromUtf32(codePoint);
-        bool continues = _typed.Length > 0 && now - _typedAt < TimeSpan.TicksPerSecond; // Source: ComboBox::HasSearchStringTimedOut, 1 s.
-        _typed = continues ? _typed + ch : ch;
-        _typedAt = now;
-        int count = _items.Count;
-        int start = continues ? Math.Max(current, 0) : current + 1;
-        for (int k = 0; k < count; k++)
-        {
-            int i = (start + k) % count;
-            if (_items.TextOf(_items[i]).TrimStart().StartsWith(_typed, StringComparison.CurrentCultureIgnoreCase) && _items.IsEnabled(i))
-                return i;
-        }
-
-        return -1;
-    }
+    /// <summary>The item a typed character leads to from the current one, or -1; disabled items are passed over.</summary>
+    private int Search(int codePoint, int current) => _typeAhead.Find(codePoint, WindowHost?.Clock.Now ?? TimeSpan.Zero,
+        _items.Count, current, i => _items.TextOf(_items[i]), _items.IsEnabled);
 }
 
 public static partial class FluentUI

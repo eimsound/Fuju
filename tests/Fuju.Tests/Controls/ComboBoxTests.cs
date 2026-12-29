@@ -370,4 +370,16 @@ public sealed class ComboBoxTests
         Assert.IsTrue(box.IsDropDownOpen, "a click on a disabled one does nothing");
         Assert.AreEqual("Plus", selected.Value!.Name);
     }
+
+    [TestMethod]
+    public void TypeAheadPassesOverDisabledItemsAndTheSpaceBeforeAText()
+    {
+        var selected = new Signal<string?>(null);
+        ComboBoxNode<string, string> box = null!;
+        using Harness ui = Harness.Open(() => Column(box = ComboBox(() => selected.Value, v => selected.Value = v, ["Cedar", "  Cherry"])
+            .ItemContainer((name, row) => row.Enabled(name != "Cedar"))), 400, 300);
+        box.Focus();
+        ui.Window.Press(Key.FromCodePoint('c'));
+        Assert.AreEqual("  Cherry", selected.Value);
+    }
 }
