@@ -1,3 +1,4 @@
+using Fuju.Accessibility;
 using Fuju.Fluent;
 using Fuju.Graphics;
 using Fuju.Platform;
@@ -108,5 +109,120 @@ public sealed class SelectorBarTests
             ui.Window.Tab();
             Assert.AreEqual("After", Find<TextNode>(ui.Host.FocusedNode!).Content, "Tab leaves the bar in one stop.");
         }
+    }
+
+    [TestMethod]
+    public void ANegativeIndexSelectsNothingAndTabStillEnters()
+    {
+        var (ui, bar, selected) = Open();
+        using (ui)
+        {
+            selected.Value = -1;
+            Finish(ui);
+            Assert.AreEqual(-1, bar.SelectedIndex);
+            Assert.ThrowsExactly<AssertFailedException>(() => IndicatorQuad(ui, bar));
+            Assert.AreEqual(0, ui.FindAllAccessible(SemanticRole.Tab).Count(e => e.Selected == true));
+            ui.Window.Tab();
+            ui.Window.Tab();
+            Assert.AreSame(bar.ItemButtons[0], ui.Host.FocusedNode);
+            selected.Value = 99;
+            Finish(ui);
+            Assert.AreEqual(2, bar.SelectedIndex, "past the end is the last one");
+        }
+    }
+
+    [TestMethod]
+    [DataRow(LayoutDirection.LeftToRight)]
+    [DataRow(LayoutDirection.RightToLeft)]
+    public void ItemsThatDoNotFitScrollAndTheSelectedOneIsBroughtIntoView(LayoutDirection direction)
+    {
+        var selected = new Signal<int>(6);
+        SelectorBarNode bar = null!;
+        using Harness ui = Harness.Open(() => Column(
+            bar = SelectorBar(() => selected.Value, i => selected.Value = i, [.. Enumerable.Range(0, 12).Select(i => SelectorBarItem("Section " + i))]))
+            .Direction(direction), width: 300, height: 100);
+        Finish(ui);
+
+        void IsInView(int index)
+        {
+            Node item = bar.ItemButtons[index];
+            float x = Origin(item).X;
+            Assert.IsTrue(x >= 0 && x + item.Size.Width <= 300, $"item {index} is at {x}");
+        }
+
+        Assert.AreEqual(300, bar.Size.Width);
+        IsInView(6);
+        selected.Value = 1;
+        Finish(ui);
+        IsInView(1);
+        ui.Window.Tab();
+        PressKey(ui, NamedKey.End);
+        IsInView(11);
+        PressKey(ui, NamedKey.Home);
+        IsInView(0);
+        Assert.AreEqual(direction == LayoutDirection.LeftToRight ? 0 : 300 - bar.ItemButtons[0].Size.Width, Origin(bar.ItemButtons[0]).X);
+        Assert.IsEmpty(ui.FindAllAccessible(SemanticRole.ScrollView), "the tabs are the tab list's own");
+    }
+
+    [TestMethod]
+    public void AKeyedBarFollowsItsListAndKeepsFocusWhenAValueIsReplaced()
+    {
+        var items = new StateList<(string Key, string Title)> { ("a", "Alpha"), ("b", "Beta"), ("c", "Gamma") };
+        var selected = new Signal<string?>("b");
+        int hooked = 0;
+        SelectorBarNode bar = null!;
+        using Harness ui = Harness.Open(() => Column(bar = SelectorBar(() => items, i => i.Key,
+            i => SelectorBarItem(i.Title, Glyphs.Clock).ItemContainer(c => { hooked++; c.TestId("item-" + i.Key); }),
+            () => selected.Value, k => selected.Value = k)), width: 500, height: 100);
+        Assert.AreEqual(1, bar.SelectedIndex);
+        ui.Window.Tab();
+        Node beta = bar.ItemButtons[1];
+        Assert.AreSame(beta, ui.Host.FocusedNode);
+
+        items[1] = ("b", "Renamed");
+        items.Insert(0, ("z", "First"));
+        Finish(ui);
+        Assert.AreSame(beta, bar.ItemButtons[2]);
+        Assert.AreSame(beta, ui.Host.FocusedNode);
+        Assert.AreEqual("Renamed", Find<TextNode>(beta).Content);
+        Assert.AreEqual(2, bar.SelectedIndex);
+        Assert.AreEqual("Renamed", ui.FindAccessible(SemanticRole.Tab, "Renamed").Name);
+        Assert.AreEqual(4, hooked, "once per item");
+
+        PressKey(ui, NamedKey.Home);
+        Assert.AreEqual("z", selected.Value);
+        items.RemoveAt(0);
+        Finish(ui);
+        Assert.AreEqual(-1, bar.SelectedIndex);
+    }
+
+    [TestMethod]
+    public void AnItemTakesAnyContentAndItsContainerIsTheButton()
+    {
+        var word = new Signal<string>("One");
+        SelectorBarNode bar = null!;
+        using Harness ui = Harness.Open(() => Column(bar = SelectorBar(
+            SelectorBarItem(Slot(() => word.Value)),
+            SelectorBarItem(Slot(() => Icon(Glyphs.Clock), "Recent")).ItemContainer(c => c.Enabled(false)),
+            SelectorBarItem("", Glyphs.Clock).ItemContainer(c => c.AccessibleName("Alone")))), width: 500, height: 100);
+        word.Value = "Uno";
+        Finish(ui);
+        ui.FindAccessible(SemanticRole.Tab, "Uno");
+        ui.FindAccessible(SemanticRole.Tab, "Recent");
+        ui.FindAccessible(SemanticRole.Tab, "Alone");
+        Assert.AreEqual(12 + 16 + 12, bar.ItemButtons[2].Size.Width, "an icon alone has no gap beside it");
+        ui.Window.Tab();
+        PressKey(ui, NamedKey.ArrowRight);
+        Assert.AreSame(bar.ItemButtons[2], ui.Host.FocusedNode, "the one disabled through its container is skipped");
+    }
+
+    [TestMethod]
+    public void ItsTextAlignsWithTheTextBesideIt()
+    {
+        TextNode beside = null!;
+        SelectorBarNode bar = null!;
+        using Harness ui = Harness.Open(() => Row(beside = Text("View"), bar = SelectorBar(SelectorBarItem("List"), SelectorBarItem("Grid")))
+            .AlignItems(Align.Baseline), width: 500, height: 100);
+        Assert.AreEqual(Origin(Find<TextNode>(bar)).Y, Origin(beside).Y);
     }
 }

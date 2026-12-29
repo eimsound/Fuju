@@ -1,3 +1,4 @@
+using Fuju.Accessibility;
 using Fuju.Platform;
 using Fuju.Tests.Fakes;
 
@@ -46,6 +47,16 @@ internal static class ControlTestSupport
         ui.Window.Move(center.X, center.Y);
         Finish(ui);
     }
+
+    /// <summary>The accessible elements with a role, and a name if given.</summary>
+    public static List<AccessibleElement> FindAllAccessible(this Harness ui, SemanticRole role, string? name = null)
+    {
+        Finish(ui);
+        return [.. ui.Host.ReadAccessibility()!.DescendantsAndSelf().Where(e => e.Role == role && (name is null || e.Name == name))];
+    }
+
+    /// <summary>The one accessible element with a role and a name.</summary>
+    public static AccessibleElement FindAccessible(this Harness ui, SemanticRole role, string name) => ui.FindAllAccessible(role, name).Single();
 
     /// <summary>The first node of a type at or below a node, in tree order.</summary>
     public static T Find<T>(Node root, Func<T, bool>? match = null)
