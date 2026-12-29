@@ -818,4 +818,31 @@ public sealed class TextControlTests
         Edges padding = node.ResolvedPadding;
         return new Point(x + padding.Left, y + padding.Top);
     }
+
+    [TestMethod]
+    public void ALinksNodeTakesModifiersOfItsOwnWhileItIsInTheText()
+    {
+        var tip = new Signal<bool>(true);
+        int copied = 0;
+        TextNode text = null!;
+        HyperlinkSpan link = null!;
+        using Harness ui = Open(() => text = Text(Span("see "), link = Hyperlink("the guide", () => { })
+            .ItemContainer(node => node.TestId("guide").Enabled(() => tip.Value).ContextMenu(MenuFlyoutItem("Copy link", () => copied++)))));
+        HyperlinkNode node = ui.One<HyperlinkNode>();
+        Assert.IsTrue(node.IsEnabled);
+        Point at = node.BoundsInWindow is var b ? new Point(b.X + 3, b.Y + (b.Height / 2)) : default;
+        ui.Window.Down(at, PointerButton.Secondary);
+        ui.Window.Up(at, PointerButton.Secondary);
+        ui.Settle();
+        Assert.IsTrue(MenuBehaviour.Of(node)!.IsOpen);
+        MenuBehaviour.Of(node)!.Close();
+        tip.Value = false;
+        ui.Settle();
+        Assert.IsFalse(node.IsEnabled);
+
+        Assert.AreEqual(1, tip.SubscriptionCount);
+        text.Content = "gone";
+        ui.Settle();
+        Assert.AreEqual(0, tip.SubscriptionCount, "what follows state goes with the link");
+    }
 }

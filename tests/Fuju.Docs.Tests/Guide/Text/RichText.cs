@@ -22,6 +22,18 @@ public sealed partial class Notice : Component
 }
 // endsnippet: rich
 
+// snippet: link-container
+public sealed class Sources(Action<string> open, Action<string> copy) : Component
+{
+    protected override Node Build() =>
+        Text(Span("See "), Link("the guide", "https://example.org/guide"), Span(" and "), Link("the notes", "https://example.org/notes"), Span("."));
+
+    private HyperlinkSpan Link(string text, string address) =>
+        Hyperlink(text, () => open(address))
+            .ItemContainer(link => link.ToolTip(address).ContextMenu(MenuFlyoutItem("Copy link", () => copy(address))));
+}
+// endsnippet: link-container
+
 // snippet: streaming
 public sealed class Answer : Component
 {

@@ -532,9 +532,18 @@ public sealed class InlineObjectSpan : TextSpan
 /// Underlined, as a WinUI <c>Hyperlink</c> is by default (its <c>UnderlineStyle</c>), except under the pointer and while
 /// pressed outside high contrast: <c>Hyperlink_themeresources.xaml</c> sets <c>HyperlinkUnderlineVisible</c> False,
 /// which <c>CHyperlink::UpdateUnderline</c> (<c>Hyperlink.cpp</c>) applies that way. Turn it off with <c>.Underline(false)</c>.
+/// <c>.ItemContainer(...)</c> reaches the link's own node, for a tooltip with its address or a context menu that copies it.
 /// </remarks>
-public sealed class HyperlinkSpan : TextSpan
+/// <example>
+/// <code>
+/// Hyperlink("the guide", Open).ItemContainer(link =&gt; link.ToolTip(address).ContextMenu(MenuFlyoutItem("Copy link", Copy)))
+/// </code>
+/// </example>
+public sealed class HyperlinkSpan : TextSpan, IItemEntry
 {
+    private readonly Scope? _ownerScope;
+    private Scope? _nodeScope; // What the application gave the node, while there is one.
+
     /// <summary>Creates a link.</summary>
     /// <param name="text">Its text.</param>
     /// <param name="onClick">Called when it is activated.</param>
@@ -543,6 +552,7 @@ public sealed class HyperlinkSpan : TextSpan
     {
         ArgumentNullException.ThrowIfNull(onClick);
         OnClick = onClick;
+        _ownerScope = Scope.Current;
         Underline();
     }
 
@@ -550,5 +560,39 @@ public sealed class HyperlinkSpan : TextSpan
     public Action OnClick { get; }
 
     /// <summary>The node that stands for the link in the tree, for focus, hover and clicks.</summary>
-    internal HyperlinkNode? Node { get; set; }
+    internal HyperlinkNode? Node { get; private set; }
+
+    /// <summary>
+    /// What <c>.ItemContainer(...)</c> does to the link's node: the one that takes its focus, hover and clicks, over its
+    /// text. Set it before the link goes into a text; it runs again if the link is put into another.
+    /// </summary>
+    public Action<Node>? ConfigureContainer { get; set; }
+
+    /// <summary>Makes the node of a link that a text took in.</summary>
+    internal void CreateNode(TextNode owner)
+    {
+        Node = new HyperlinkNode(owner, this);
+        if (ConfigureContainer is null)
+            return;
+        // The link may go into the text long after it was made, in an event handler: what follows state in its node
+        // lives as long as both the link's own scope and its place in the text.
+        _nodeScope = new Scope(_ownerScope);
+        Scope.Activation activation = _nodeScope.Enter();
+        try
+        {
+            this.ApplyItemContainer(Node);
+        }
+        finally
+        {
+            Scope.Exit(activation);
+        }
+    }
+
+    /// <summary>Lets the node go: the link left its text.</summary>
+    internal void ReleaseNode()
+    {
+        Node = null;
+        _nodeScope?.Dispose();
+        _nodeScope = null;
+    }
 }

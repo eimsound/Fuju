@@ -68,6 +68,14 @@ public sealed class TextTests
             Assert.AreEqual("draws", SelectionArea.Of(ui.FindByText("Fuju draws text."))!.GetText());
         }
 
+        string opened = "";
+        using (var ui = UITest.Mount(() => new Sources(address => opened = address, _ => { })))
+        {
+            ui.Tab();
+            ui.Press(Key.Enter);
+            Assert.AreEqual("https://example.org/guide", opened);
+        }
+
         using (var ui = UITest.Mount(() => new Answer()))
         {
             ui.Find<Answer>().Receive("Hello ");

@@ -482,6 +482,23 @@ It is underlined except under the pointer and while pressed (outside high contra
 It is a `Tab` stop, and a click, `Enter` or `Space` runs `onClick`. Fuju does not open web addresses itself: the
 handler does whatever the link means.
 
+`.ItemContainer(...)` on a link reaches the link's own node with any modifier, such as a tooltip that shows the address
+or a context menu that copies it:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/RichText.cs#link-container -->
+```csharp
+public sealed class Sources(Action<string> open, Action<string> copy) : Component
+{
+    protected override Node Build() =>
+        Text(Span("See "), Link("the guide", "https://example.org/guide"), Span(" and "), Link("the notes", "https://example.org/notes"), Span("."));
+
+    private HyperlinkSpan Link(string text, string address) =>
+        Hyperlink(text, () => open(address))
+            .ItemContainer(link => link.ToolTip(address).ContextMenu(MenuFlyoutItem("Copy link", () => copy(address))));
+}
+```
+<!-- endsnippet -->
+
 The text node's `Content` is the spans' texts joined.
 
 ### Backgrounds and inline code

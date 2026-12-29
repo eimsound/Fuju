@@ -167,7 +167,7 @@ public sealed partial class TextNode
             if (was is HyperlinkSpan { Node: { } node } link)
             {
                 Detach(node);
-                link.Node = null;
+                link.ReleaseNode();
                 links = true;
             }
             else if (was is InlineObjectSpan { Holder: { } holder })
@@ -205,7 +205,7 @@ public sealed partial class TextNode
             now.NeedsStyle = true;
             if (now is HyperlinkSpan link)
             {
-                link.Node = new HyperlinkNode(this, link);
+                link.CreateNode(this);
                 links = true;
             }
             else if (now is InlineObjectSpan inline)
@@ -430,7 +430,7 @@ public sealed partial class TextNode
             if (span is HyperlinkSpan { Node: { } node } link)
             {
                 Detach(node);
-                link.Node = null;
+                link.ReleaseNode();
                 links = true;
             }
             else if (span is InlineObjectSpan { Holder: { } holder })
