@@ -150,14 +150,14 @@ internal sealed class ListDropIndicator : Node
 }
 
 /// <summary>
-/// Scrolls a list while something is dragged near its start or its end, for as long as the pointer stays there, and tells
-/// when it has rested on one place for a while.
+/// Scrolls a list, or another scrolling container along one of its axes, while something is dragged near its start or its
+/// end, for as long as the pointer stays there.
 /// </summary>
 /// <remarks>
 /// It runs on the window's clock, since a pointer that does not move sends nothing. Speeds are WinUI's
 /// (<c>ListViewBase_Partial_Reorder.cpp</c>): from 1500 px/s at the edge to 150 px/s 100 px from it, after 50 ms.
 /// </remarks>
-internal sealed class DragScroller(ListNode list) : ISlottedAnimator
+internal sealed class DragScroller(Scroller scroller, bool vertical) : ISlottedAnimator
 {
     // Source: ListViewBase_Partial_Reorder.cpp:40-48.
     private const float Zone = 100;
@@ -170,15 +170,29 @@ internal sealed class DragScroller(ListNode list) : ISlottedAnimator
     private long _last = -1;
     private long _since = -1;
 
+    public DragScroller(ListNode list)
+        : this(list, list.FlowOrientation == Orientation.Vertical)
+    {
+    }
+
+    /// <summary>
+    /// Called each frame that scrolls, for an owner that follows what comes under the pointer. Such an owner takes drags from
+    /// other applications as well, and stops the scrolling when one leaves; without it, it ends with the application's own drag.
+    /// </summary>
+    public Action? Scrolled { get; init; }
+
     int ISlottedAnimator.ClockSlot { get; set; } = -1;
 
     public bool IsScrolling => ((ISlottedAnimator)this).ClockSlot >= 0;
 
-    /// <summary>The drag is at a point of the list.</summary>
+    /// <summary>The drag is at a point of the window.</summary>
+    public void TrackWindow(Point pointer) => Track(scroller.PointFromWindow(pointer));
+
+    /// <summary>The drag is at a point of the container.</summary>
     public void Track(Point pointer)
     {
         _pointer = pointer;
-        if (IsScrolling || Speed() == 0 || list.Host is not { } host)
+        if (IsScrolling || Speed() == 0 || scroller.Host is not { } host)
             return;
         _last = _since = -1;
         _clock = host.Clock;
@@ -194,11 +208,10 @@ internal sealed class DragScroller(ListNode list) : ISlottedAnimator
     /// <summary>How fast to scroll, in logical pixels a second along the axis; 0 away from the edges and at an end.</summary>
     private float Speed()
     {
-        Size viewport = list.ViewportSizeUntracked;
-        bool vertical = list.FlowOrientation == Orientation.Vertical;
+        Size viewport = scroller.ViewportSizeUntracked;
         float extent = vertical ? viewport.Height : viewport.Width;
-        float at = vertical ? _pointer.Y : list.IsRightToLeft ? viewport.Width - _pointer.X : _pointer.X;
-        // Ours: a short list keeps half of itself free of scrolling; WinUI's zones may meet.
+        float at = vertical ? _pointer.Y : scroller.IsRightToLeft ? viewport.Width - _pointer.X : _pointer.X;
+        // Ours: a short container keeps half of itself free of scrolling; WinUI's zones may meet.
         float zone = MathF.Min(Zone, extent / 4);
         if (zone <= 0)
             return 0;
@@ -206,16 +219,28 @@ internal sealed class DragScroller(ListNode list) : ISlottedAnimator
         if (near >= zone)
             return 0;
         bool forward = at > extent / 2;
-        if (!list.CanScrollAlong(forward))
+        if (!CanScroll(forward))
             return 0;
         float speed = FastestSpeed + ((SlowestSpeed - FastestSpeed) * MathF.Max(0, near) / zone);
         return forward ? speed : -speed;
     }
 
+    private bool CanScroll(bool forward)
+    {
+        if (scroller is ListNode list && vertical == (list.FlowOrientation == Orientation.Vertical))
+            return list.CanScrollAlong(forward); // It knows its ends, not its length.
+        Point offset = scroller.CurrentOffsetUntracked;
+        Size viewport = scroller.ViewportSizeUntracked;
+        Size content = scroller.ContentSizeUntracked;
+        return vertical
+            ? (forward ? offset.Y < content.Height - viewport.Height - 0.01f : offset.Y > 0.01f)
+            : (forward ? offset.X < content.Width - viewport.Width - 0.01f : offset.X > 0.01f);
+    }
+
     bool IAnimator.Tick(TimeSpan now, bool reduceMotion)
     {
         float speed = Speed();
-        if (speed == 0 || !DragSession.InProgressOn(list.Host))
+        if (speed == 0 || (Scrolled is null && !DragSession.InProgressOn(scroller.Host)))
         {
             _last = _since = -1;
             return false;
@@ -227,10 +252,8 @@ internal sealed class DragScroller(ListNode list) : ISlottedAnimator
         _last = now.Ticks;
         if (now.Ticks - _since < StartDelay || seconds <= 0)
             return true;
-        if (list.FlowOrientation == Orientation.Vertical)
-            list.ScrollBy(0, speed * seconds);
-        else
-            list.ScrollBy(speed * seconds, 0);
+        scroller.ScrollBy(vertical ? 0 : speed * seconds, vertical ? speed * seconds : 0);
+        Scrolled?.Invoke();
         return true;
     }
 }
