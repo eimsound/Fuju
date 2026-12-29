@@ -24,8 +24,26 @@ public sealed class AnnotatedScrollBarLabel
         ScrollOffset = scrollOffset;
     }
 
-    /// <summary>The label text shown along the bar.</summary>
+    /// <summary>
+    /// Creates a section label shown as any content (an icon, a dot, two lines) mapped to a vertical scroll offset.
+    /// </summary>
+    /// <param name="content">The label's accessible name, and the detail callout's text while scrubbing its section.</param>
+    /// <param name="scrollOffset">The vertical scroll offset in logical pixels to jump to when selected.</param>
+    /// <param name="view">Makes what is shown along the rail; it is at least <see cref="AnnotatedScrollBarStyles.LabelHeight"/> tall.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="content"/> or <paramref name="view"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="scrollOffset"/> is negative or <see cref="float.NaN"/>.</exception>
+    public AnnotatedScrollBarLabel(string content, float scrollOffset, Func<Node> view)
+        : this(content, scrollOffset)
+    {
+        ArgumentNullException.ThrowIfNull(view);
+        View = view;
+    }
+
+    /// <summary>The label text shown along the bar, or the accessible name of a label with its own <see cref="View"/>.</summary>
     public string Content { get; }
+
+    /// <summary>Makes what is shown along the rail in place of <see cref="Content"/>, if the label has its own content.</summary>
+    public Func<Node>? View { get; }
 
     /// <summary>The vertical scroll offset associated with this label, in logical pixels.</summary>
     public float ScrollOffset { get; }
@@ -48,10 +66,49 @@ public sealed class AnnotatedScrollBarDetailEventArgs
     public string? Text { get; set; }
 }
 
+/// <summary>
+/// What the floating detail callout of an <see cref="AnnotatedScrollBarNode"/> shows now, for a
+/// <see cref="FluentModifiers.DetailTemplate"/>; every property is tracked, so content bound to it follows the pointer.
+/// </summary>
+public sealed class AnnotatedScrollBarDetail
+{
+    private readonly Signal<float> _scrollOffset = new(0f);
+    private readonly Signal<AnnotatedScrollBarLabel?> _label = new(null);
+    private readonly Signal<string?> _text = new(null);
+
+    internal AnnotatedScrollBarDetail()
+    {
+    }
+
+    /// <summary>The vertical scroll offset the callout is about, in logical pixels.</summary>
+    public float ScrollOffset
+    {
+        get => _scrollOffset.Value;
+        internal set => _scrollOffset.Value = value;
+    }
+
+    /// <summary>The label of the section at <see cref="ScrollOffset"/>, or <see langword="null"/> without labels.</summary>
+    public AnnotatedScrollBarLabel? Label
+    {
+        get => _label.Value;
+        internal set => _label.Value = value;
+    }
+
+    /// <summary>
+    /// The callout's text: the label's <see cref="AnnotatedScrollBarLabel.Content"/>, or what a
+    /// <see cref="FluentModifiers.DetailLabel"/> handler set.
+    /// </summary>
+    public string? Text
+    {
+        get => _text.Value;
+        internal set => _text.Value = value;
+    }
+}
+
 /// <summary>The Fluent 2 looks, tokens, and geometry of <see cref="AnnotatedScrollBarNode"/>.</summary>
 public static class AnnotatedScrollBarStyles
 {
-    private static Style? s_root, s_track, s_thumb, s_thumbActive, s_label, s_activeLabel, s_detailCallout;
+    private static Style? s_root, s_track, s_thumb, s_thumbActive, s_thumbGhost, s_label, s_activeLabel, s_detailCallout;
 
     /// <summary>The width of the vertical scroll track rail, in logical pixels (matching <c>ScrollBarSize</c>).</summary>
     public const float TrackWidth = 12;
@@ -143,6 +200,13 @@ public static class AnnotatedScrollBarStyles
     public static Style ThumbActive => s_thumbActive ??= Freeze(new Style()
         .Background(ThumbActiveFill)
         .CornerRadius(3)
+        .Cursor(CursorShape.Arrow));
+
+    /// <summary>The pill showing where a press at the pointer would put the thumb.</summary>
+    public static Style ThumbGhost => s_thumbGhost ??= Freeze(new Style()
+        // Source: AnnotatedScrollBar.xaml, PART_VerticalThumbGhost is filled with AccentFillColorDisabledBrush.
+        .Background(FluentColors.AccentFillColorDisabled)
+        .CornerRadius(2)
         .Cursor(CursorShape.Arrow));
 
     /// <summary>Inactive section label button style.</summary>
@@ -278,6 +342,21 @@ public static partial class FluentModifiers
         bar.DetailLabelRequested += handler;
         return bar;
     }
+
+    /// <summary>
+    /// Shows content of the application's own in the floating detail callout, such as a thumbnail above a date. The
+    /// content is made each time the callout opens and follows the pointer by reading <see cref="AnnotatedScrollBarDetail"/>.
+    /// A <see cref="DetailLabel"/> handler that leaves <see cref="AnnotatedScrollBarDetailEventArgs.Text"/> empty still
+    /// suppresses the callout.
+    /// </summary>
+    public static AnnotatedScrollBarNode DetailTemplate(
+        this AnnotatedScrollBarNode bar,
+        Func<AnnotatedScrollBarDetail, Node> template)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+        bar.DetailContent = template;
+        return bar;
+    }
 }
 
 /// <summary>
@@ -301,18 +380,25 @@ public sealed class AnnotatedScrollBarNode : Layout, ISemanticBehaviour
     private readonly LabelRailNode _labelRail;
     private readonly StackLayout _track;
     private readonly StackLayout _thumb;
+    private readonly StackLayout _ghost;
     private readonly PopupNode _detailPopup;
 
     private readonly List<LabelEntry> _entries = [];
     private readonly List<AnnotatedScrollBarLabel> _visibleLabels = [];
     private readonly Signal<bool> _isDragging = new(false);
     private readonly Signal<bool> _detailOpen = new(false);
-    private readonly Signal<string?> _detailText = new(null);
+    private readonly AnnotatedScrollBarDetail _detail = new();
+    private readonly Signal<bool> _hasDetail = new(false);
     private readonly Signal<float> _detailAnchorY = new(0f);
     private readonly Signal<int> _activeIndex = new(-1);
     private readonly AnnotatedScrollBarDetailEventArgs _detailArgs = new();
 
     private float _labelAreaWidth;
+
+    // The pointer over the track, not dragging: where the preview is, in the bar's coordinates.
+    private float? _hoverY;
+
+    internal Func<AnnotatedScrollBarDetail, Node>? DetailContent;
 
     // The scroll view this bar scrolls, when it was made for one: what it controls.
     internal Scroller? Controlled;
@@ -346,8 +432,13 @@ public sealed class AnnotatedScrollBarNode : Layout, ISemanticBehaviour
         _track.Draggable(OnTrackDrag, threshold: 0);
         _thumb.Draggable(OnTrackDrag, threshold: 0);
 
+        _ghost = UI.Stack().Style(AnnotatedScrollBarStyles.ThumbGhost).Focusable(false).AccessibilityHidden();
+        // The ghost lies over the track, so a press on it is a press on the track.
+        _ghost.Draggable(OnTrackDrag, threshold: 0);
+        _ghost.IsVisible = false;
+
         _detailPopup = UI.ShowPopup(
-            () => _detailOpen.Value && !string.IsNullOrEmpty(_detailText.Value),
+            () => _detailOpen.Value && _hasDetail.Value,
             BuildDetailCallout,
             new PopupOptions
             {
@@ -364,14 +455,19 @@ public sealed class AnnotatedScrollBarNode : Layout, ISemanticBehaviour
 
         AddChild(_labelRail);
         AddChild(_track);
+        AddChild(_ghost);
         AddChild(_thumb);
         AddChild(_detailPopup);
 
         this.Style(AnnotatedScrollBarStyles.Root)
             .Focusable(true)
             .OnScroll(OnWheel)
+            .OnPointerMoved(OnPointerHover)
             .OnControlKeyDown(OnKey);
         SemanticBehaviour = this;
+        var probe = new HoverProbe(this);
+        probe.InteractionStateFrom(this);
+        AddChild(probe);
 
         Effect.Start(SyncLabels);
         Binding<float>.Start(this, scrollOffset, static (n, v) => ((AnnotatedScrollBarNode)n).OnOffsetChanged(v));
@@ -420,10 +516,12 @@ public sealed class AnnotatedScrollBarNode : Layout, ISemanticBehaviour
     public bool IsDetailVisible => _detailPopup.IsOpen;
 
     /// <summary>The current detail callout text, if any.</summary>
-    public string? DetailText => _detailText.Value;
+    public string? DetailText => _detail.Text;
 
     private Node BuildDetailCallout() =>
-        UI.Stack(UI.Text(() => _detailText.Value ?? string.Empty).MaxLines(1))
+        UI.Stack(DetailContent is { } template
+                ? Reactive.Untracked(() => template(_detail))
+                : UI.Text(() => _detail.Text ?? string.Empty).MaxLines(1))
             .Style(AnnotatedScrollBarStyles.DetailCallout);
 
     private void SyncLabels()
@@ -448,8 +546,11 @@ public sealed class AnnotatedScrollBarNode : Layout, ISemanticBehaviour
             {
                 int index = i;
                 AnnotatedScrollBarLabel label = sorted[i].Label;
-                TextNode text = UI.Text(label.Content).MaxLines(1);
-                RowLayout item = UI.Row(text)
+                // The button's name says what the label is; its own content adds nothing to read.
+                Node content = label.View is { } view
+                    ? UI.Stack(view()).AccessibilityHidden()
+                    : UI.Text(label.Content).MaxLines(1);
+                RowLayout item = UI.Row(content)
                     .AlignItems(Align.Center)
                     .Justify(Justify.End)
                     .Style(() => _activeIndex.Value == index ? AnnotatedScrollBarStyles.ActiveLabel : AnnotatedScrollBarStyles.Label)
@@ -472,7 +573,7 @@ public sealed class AnnotatedScrollBarNode : Layout, ISemanticBehaviour
         _cachedOffset = float.IsNaN(offset) ? 0f : offset;
         UpdateActiveIndex();
         if (_isDragging.Peek())
-            UpdateDetailForOffset(_cachedOffset);
+            UpdateDetail(_cachedOffset, ThumbTop(_cachedOffset));
         InvalidateLayout();
         InvalidateSemantics();
     }
@@ -514,24 +615,81 @@ public sealed class AnnotatedScrollBarNode : Layout, ISemanticBehaviour
         return chosen;
     }
 
-    private string? ResolveDetailText(float offset)
+    // Sets what the callout says about an offset and where it stands, at a height in the bar.
+    private void UpdateDetail(float offset, float anchorY)
     {
         int idx = ResolveActiveIndex(offset);
-        string? defaultText = idx >= 0 && idx < _entries.Count ? _entries[idx].Label.Content : null;
-        if (DetailLabelRequested is not { } handler)
-            return string.IsNullOrEmpty(defaultText) ? null : defaultText;
+        AnnotatedScrollBarLabel? label = idx >= 0 && idx < _entries.Count ? _entries[idx].Label : null;
+        string? text = label?.Content;
+        bool shown = !string.IsNullOrEmpty(text) || DetailContent is not null;
+        if (DetailLabelRequested is { } handler)
+        {
+            _detailArgs.ScrollOffset = offset;
+            _detailArgs.Text = text;
+            handler(_detailArgs);
+            text = _detailArgs.Text;
+            shown = !string.IsNullOrEmpty(text);
+        }
 
-        _detailArgs.ScrollOffset = offset;
-        _detailArgs.Text = defaultText;
-        handler(_detailArgs);
-        return string.IsNullOrEmpty(_detailArgs.Text) ? null : _detailArgs.Text;
+        _detail.ScrollOffset = offset;
+        _detail.Label = label;
+        _detail.Text = string.IsNullOrEmpty(text) ? null : text;
+        _hasDetail.Value = shown;
+        _detailAnchorY.Value = Math.Clamp(anchorY, 0f, MathF.Max(0f, Bounds.Size.Height - 28f));
     }
 
-    private void UpdateDetailForOffset(float offset)
+    private float ThumbTop(float offset)
     {
-        _detailText.Value = ResolveDetailText(offset);
         ComputeThumbGeometry(Bounds.Size.Height, offset, out float thumbY, out _);
-        _detailAnchorY.Value = Math.Clamp(thumbY, 0f, MathF.Max(0f, Bounds.Size.Height - 28f));
+        return thumbY;
+    }
+
+    // A pointer resting over the track sees where a press would go before pressing. Source: WinUI,
+    // AnnotatedScrollBar::OnVerticalGridPointerMoved shows the detail label and a ghost thumb on hover.
+    private void OnPointerHover(PointerEventArgs e)
+    {
+        if (_isDragging.Peek() || e.PointerType == PointerType.Touch || !IsEffectivelyEnabled)
+            return;
+
+        Point local = _track.PointFromWindow(e.WindowPosition);
+        float max = MathF.Max(0f, _cachedMaxOffset);
+        if (local.X < 0f || local.X > _track.Bounds.Size.Width || max <= 0f)
+        {
+            EndHover();
+            return;
+        }
+
+        ComputeThumbGeometry(_track.Bounds.Size.Height, _cachedOffset, out float thumbY, out float length);
+        bool onThumb = local.Y >= thumbY && local.Y <= thumbY + length;
+        float travel = MathF.Max(0f, _track.Bounds.Size.Height - (2f * AnnotatedScrollBarStyles.TrackPadding) - length);
+        float fraction = travel > 0f
+            ? Math.Clamp((local.Y - (length * 0.5f) - AnnotatedScrollBarStyles.TrackPadding) / travel, 0f, 1f)
+            : 0f;
+
+        // A press on the thumb takes hold of it where it is.
+        float target = onThumb ? _cachedOffset : fraction * max;
+        _hoverY = onThumb ? thumbY : AnnotatedScrollBarStyles.TrackPadding + (travel * fraction);
+        _ghost.IsVisible = !onThumb;
+        UpdateDetail(target, _hoverY.Value);
+        _detailOpen.Value = true;
+        InvalidateLayout();
+    }
+
+    private void EndHover()
+    {
+        if (_hoverY is null)
+            return;
+        _hoverY = null;
+        _ghost.IsVisible = false;
+        if (!_isDragging.Peek())
+            _detailOpen.Value = false;
+        InvalidateLayout();
+    }
+
+    private void OnHoverStateChanged()
+    {
+        if (GetInteraction() is not { IsHovered: true })
+            EndHover();
     }
 
     private void ComputeThumbGeometry(float height, float offset, out float thumbY, out float thumbLength)
@@ -561,6 +719,8 @@ public sealed class AnnotatedScrollBarNode : Layout, ISemanticBehaviour
     {
         if (!IsEffectivelyEnabled)
             return;
+        if (e.Phase == DragPhase.Started)
+            EndHover();
         float localY = _track.PointFromWindow(e.WindowPosition).Y;
         float max = MathF.Max(0f, _cachedMaxOffset);
 
@@ -581,7 +741,7 @@ public sealed class AnnotatedScrollBarNode : Layout, ISemanticBehaviour
                     _dragGrabOffset = localY - thumbY;
                     _isDragging.Value = true;
                     _detailOpen.Value = true;
-                    UpdateDetailForOffset(_cachedOffset);
+                    UpdateDetail(_cachedOffset, ThumbTop(_cachedOffset));
                 }
                 else
                 {
@@ -590,7 +750,7 @@ public sealed class AnnotatedScrollBarNode : Layout, ISemanticBehaviour
                     _detailOpen.Value = true;
                     float target = OffsetFromTrackPointer(localY, max);
                     ScrollToClamped(target);
-                    UpdateDetailForOffset(target);
+                    UpdateDetail(target, ThumbTop(target));
                 }
 
                 InvalidateLayout();
@@ -601,7 +761,7 @@ public sealed class AnnotatedScrollBarNode : Layout, ISemanticBehaviour
                 {
                     float target = OffsetFromTrackPointer(localY, max);
                     ScrollToClamped(target);
-                    UpdateDetailForOffset(target);
+                    UpdateDetail(target, ThumbTop(target));
                 }
 
                 break;
@@ -662,6 +822,8 @@ public sealed class AnnotatedScrollBarNode : Layout, ISemanticBehaviour
     {
         _isDragging.Value = false;
         _detailOpen.Value = false;
+        _hoverY = null;
+        _ghost.IsVisible = false;
         base.OnUnmount();
     }
 
@@ -691,6 +853,11 @@ public sealed class AnnotatedScrollBarNode : Layout, ISemanticBehaviour
             {
                 child.Measure(Constraints.Tight(new Size(trackWidth, own.Height)));
                 child.Place(labelWidth, 0f);
+            }
+            else if (child.Node == _ghost)
+            {
+                child.Measure(Constraints.Tight(new Size(MathF.Min(AnnotatedScrollBarStyles.ThumbRestWidth, trackWidth), thumbLength)));
+                child.Place(labelWidth + ((trackWidth - MathF.Min(AnnotatedScrollBarStyles.ThumbRestWidth, trackWidth)) * 0.5f), _hoverY ?? 0f);
             }
             else if (child.Node == _thumb)
             {
@@ -733,6 +900,22 @@ public sealed class AnnotatedScrollBarNode : Layout, ISemanticBehaviour
             default:
                 return false;
         }
+    }
+
+    // Told when the bar's hover state changes: the preview goes with the pointer.
+    private sealed class HoverProbe : Node
+    {
+        private readonly AnnotatedScrollBarNode _owner;
+
+        public HoverProbe(AnnotatedScrollBarNode owner)
+        {
+            _owner = owner;
+            MarkAsFragment();
+        }
+
+        protected override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding) => default;
+
+        protected override void OnStateSourceChanged() => _owner.OnHoverStateChanged();
     }
 
     private readonly struct SortEntry(AnnotatedScrollBarLabel label, int index) : IComparable<SortEntry>
@@ -778,13 +961,21 @@ public sealed class AnnotatedScrollBarNode : Layout, ISemanticBehaviour
             float trackTop = AnnotatedScrollBarStyles.TrackPadding;
             float trackSpan = MathF.Max(0f, own.Height - (2f * trackTop));
             float labelHeight = AnnotatedScrollBarStyles.LabelHeight;
-            float travel = MathF.Max(0f, trackSpan - labelHeight);
             float max = MathF.Max(0f, owner._cachedMaxOffset);
             float lastBottom = float.NegativeInfinity;
 
             for (int i = 0; i < count; i++)
             {
                 LabelEntry entry = owner._entries[i];
+                // A text label has a fixed row; a label with its own content is as tall as that content.
+                float height = labelHeight;
+                if (entry.Label.View is not null && own.Width > 0f && own.Height >= labelHeight)
+                {
+                    entry.Node.IsVisible = true;
+                    height = entry.Node.Measure(pass, new Constraints(own.Width, own.Width, labelHeight, own.Height)).Height;
+                }
+
+                float travel = MathF.Max(0f, trackSpan - height);
                 float ratio = max > 0f
                     ? Math.Clamp(entry.Label.ScrollOffset / max, 0f, 1f)
                     : (count > 1 ? (float)i / (count - 1) : 0f);
@@ -793,9 +984,10 @@ public sealed class AnnotatedScrollBarNode : Layout, ISemanticBehaviour
                 if (y >= lastBottom - 0.1f && own.Width > 0f && own.Height >= labelHeight)
                 {
                     entry.Node.IsVisible = true;
-                    entry.Node.Measure(pass, Constraints.Tight(new Size(own.Width, labelHeight)));
+                    if (entry.Label.View is null)
+                        entry.Node.Measure(pass, Constraints.Tight(new Size(own.Width, height)));
                     entry.Node.SetPosition(new Point(0f, y));
-                    lastBottom = y + labelHeight;
+                    lastBottom = y + height;
                     owner._visibleLabels.Add(entry.Label);
                 }
                 else

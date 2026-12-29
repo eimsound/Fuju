@@ -144,4 +144,56 @@ public sealed class AnnotatedScrollBarTests
             Assert.IsEmpty(ui.Window.Popups);
         }
     }
+
+    [TestMethod]
+    public void LabelWithItsOwnContentKeepsItsNameAndMakesRoomForItself()
+    {
+        Node tall = null!;
+        AnnotatedScrollBarLabel[] labels =
+        [
+            new("Start", 0f, () => tall = Column(Text("Jan"), Text("2026")).Height(44)),
+            new("Next", 20f),
+            new("End", 800f),
+        ];
+
+        var (ui, scroller, bar) = MountWithScrollView(labels);
+        using (ui)
+        {
+            Assert.AreEqual(44f, tall.Bounds.Height);
+            CollectionAssert.AreEqual(new[] { "Start", "End" }, bar.VisibleLabels.Select(l => l.Content).ToArray());
+            ui.FindAccessible(SemanticRole.Button, "Start");
+
+            ui.Click(ui.FindByText("End"));
+            ui.Click(tall);
+            Assert.AreEqual(0f, scroller.ScrollOffset.Y, 0.5f);
+        }
+    }
+
+    [TestMethod]
+    public void HoveringTheTrackPreviewsTheOffsetInTheDetailTemplateWithoutScrolling()
+    {
+        AnnotatedScrollBarLabel[] labels = [new("A", 0f), new("Z", 600f)];
+
+        var (ui, scroller, bar) = MountWithScrollView(labels);
+        using (ui)
+        {
+            AnnotatedScrollBarDetail detail = null!;
+            bar.DetailTemplate(d =>
+            {
+                detail = d;
+                return Text(() => $"In {d.Label?.Content}");
+            });
+            Rect track = bar.Track.BoundsInWindow;
+
+            ui.Window.Move(new Point(track.X + 6, track.Bottom - 8));
+            ui.RunUntilIdle();
+            Assert.IsTrue(bar.IsDetailVisible);
+            Assert.AreEqual("Z", bar.DetailText);
+            Assert.IsGreaterThan(600f, detail.ScrollOffset);
+            Assert.AreEqual(0f, scroller.ScrollOffset.Y);
+
+            ui.Unhover();
+            Assert.IsFalse(bar.IsDetailVisible);
+        }
+    }
 }
