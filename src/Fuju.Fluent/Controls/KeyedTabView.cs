@@ -1,3 +1,4 @@
+using Fuju.Accessibility;
 using Fuju.Platform;
 
 namespace Fuju.Fluent;
@@ -56,7 +57,7 @@ public static partial class FluentUI
 }
 
 /// <summary>The tabs made by <see cref="FluentUI.TabView{T, TKey}"/>.</summary>
-public sealed class KeyedTabViewNode<T, TKey> : TabViewBase, ITabDropSite<T>
+public sealed class KeyedTabViewNode<T, TKey> : TabViewBase, ISemanticBehaviour, ITabDropSite<T>
     where TKey : notnull
 {
     private const float DragThreshold = 8; // 2 x 4, the drag threshold of a platform without drag and drop (the test platform's).
@@ -455,6 +456,13 @@ public sealed class KeyedTabViewNode<T, TKey> : TabViewBase, ITabDropSite<T>
         _over = null;
         _tearingOut = false;
     }
+
+    // The strip and its headers describe themselves: the node adds nothing.
+    void ISemanticBehaviour.Describe(SemanticsBuilder semantics)
+    {
+    }
+
+    bool ISemanticBehaviour.Perform(Node node, in SemanticActionRequest request) => false;
 
     // ---- A tab of another strip ----
 
