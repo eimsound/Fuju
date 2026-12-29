@@ -205,16 +205,24 @@ public sealed class ComboBoxTests
     [TestMethod]
     public void TheListIsAsTallAsAskedAndLooksAsTheDesignsPopupsDo()
     {
+        Fuju.Theming.Design previous = AppTheme.Design;
         AppTheme.Design = new ChequeredDesign();
-        var selected = new Signal<string?>(null);
-        using Harness ui = OpenLong(selected, () => Fruit, out ComboBoxNode<string, string> box);
-        box.MaxDropDownHeight = 100;
-        box.Open();
-        ui.Pump();
-        Assert.AreEqual(100, ui.Window.Popups[0].Placement.Bounds.Height);
-        Assert.AreEqual(3, ui.Window.Popups[0].Request.Margin);
-        Assert.AreEqual(new CornerRadii(13), ui.Host.OpenPopupHosts[0].Root!.CornerRadii);
-        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => box.MaxDropDownHeight = float.PositiveInfinity);
+        try
+        {
+            var selected = new Signal<string?>(null);
+            using Harness ui = OpenLong(selected, () => Fruit, out ComboBoxNode<string, string> box);
+            box.MaxDropDownHeight = 100;
+            box.Open();
+            ui.Pump();
+            Assert.AreEqual(100, ui.Window.Popups[0].Placement.Bounds.Height);
+            Assert.AreEqual(3, ui.Window.Popups[0].Request.Margin);
+            Assert.AreEqual(new CornerRadii(13), ui.Host.OpenPopupHosts[0].Root!.CornerRadii);
+            Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => box.MaxDropDownHeight = float.PositiveInfinity);
+        }
+        finally
+        {
+            AppTheme.Design = previous;
+        }
     }
 
     private sealed class ChequeredDesign : FluentDesign
