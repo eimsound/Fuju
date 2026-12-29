@@ -509,6 +509,41 @@ internal sealed unsafe partial class Win32Window : IWindowFeatureTarget
             Advapi32.RegSetKeyValueW(Advapi32.HKEY_CURRENT_USER, subKey, name, Advapi32.REG_BINARY, data, (uint)(sizeof(WINDOWPLACEMENT) + 1));
     }
 
+    // ---- Moving with a press ----
+
+    /// <summary>Posted to the window by <see cref="BeginWindowDrag"/>: start the system's move loop.</summary>
+    private const uint MessageBeginWindowDrag = User32.WM_APP + 16;
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Only while the primary mouse button is held: touch and pen contacts arrive as <c>WM_POINTER*</c> messages the
+    /// window handles itself, so the system's move loop would see no button down. The press's capture is released and
+    /// a message posted; when it arrives, if the button is still down, <c>DefWindowProc</c> is given
+    /// <c>WM_NCLBUTTONDOWN</c> with <c>HTCAPTION</c>, as for a press on a drag area, which runs the system's move loop
+    /// (snapping and dragging a maximised window out included) until the button is released. The call itself
+    /// returns at once.
+    /// </remarks>
+    public bool BeginWindowDrag()
+    {
+        if (_closed || _popupOwner is not null || (_buttonsDown & (1 << (int)PointerButton.Primary)) == 0)
+            return false;
+        // The held buttons end here, so the capture change that follows is not reported as a cancel.
+        _buttonsDown = 0;
+        Array.Clear(_buttonClickCounts);
+        User32.ReleaseCapture();
+        return User32.PostMessageW(_window, MessageBeginWindowDrag, 0, 0) != 0;
+    }
+
+    private void OnBeginWindowDrag(nint window)
+    {
+        if (_closed || User32.GetKeyState(User32.VK_LBUTTON) >= 0)
+            return; // Released before the message arrived.
+        POINT cursor;
+        User32.GetCursorPos(&cursor);
+        nint point = (nint)(uint)((cursor.X & 0xFFFF) | (cursor.Y << 16));
+        User32.DefWindowProcW(window, User32.WM_NCLBUTTONDOWN, User32.HTCAPTION, point);
+    }
+
     // ---- The frame's messages ----
 
     /// <summary>The frame part of the window procedure; true for messages it handled.</summary>
@@ -517,6 +552,10 @@ internal sealed unsafe partial class Win32Window : IWindowFeatureTarget
         result = 0;
         switch (message)
         {
+            case MessageBeginWindowDrag:
+                OnBeginWindowDrag(window);
+                return true;
+
             case User32.WM_GETMINMAXINFO when _limits is not null:
                 _limits.Apply((MINMAXINFO*)lParam);
                 return true;

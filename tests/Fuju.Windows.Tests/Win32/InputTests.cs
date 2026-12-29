@@ -684,6 +684,41 @@ public sealed unsafe class InputTests
     }
 
     [TestMethod]
+    public void AMoveRequestTakesAHeldPrimaryButtonWithoutReportingACancel()
+    {
+        bool withoutPress = true, withSecondary = true, withPrimary = false, withTouch = true;
+        nint captureAfter = -1;
+        InputRecorder events = WithWindow((window, _, _) =>
+        {
+            withoutPress = window.BeginWindowDrag();
+            Send(window, WM_RBUTTONDOWN, MK_RBUTTON, Position(20, 20));
+            withSecondary = window.BeginWindowDrag();
+            Send(window, WM_RBUTTONUP, 0, Position(20, 20));
+
+            Send(window, WM_LBUTTONDOWN, MK_LBUTTON, Position(20, 20));
+            // The system's move loop starts from the posted message only while the button is down, which it is not
+            // on this thread when the message arrives: nothing waits for a release.
+            withPrimary = window.BeginWindowDrag();
+            captureAfter = GetCapture();
+
+            POINT origin = ToScreen(window.NativeWindow, 0, 0);
+            const uint contact = User32.POINTER_MESSAGE_FLAG_INCONTACT | User32.POINTER_MESSAGE_FLAG_FIRSTBUTTON;
+            window.HandlePointer(User32.WM_POINTERDOWN, 7, PointerType.Touch, contact, new POINT { X = origin.X + 10, Y = origin.Y + 10 }, GetMessageTimeForTests());
+            withTouch = window.BeginWindowDrag();
+            window.HandlePointer(User32.WM_POINTERUP, 7, PointerType.Touch, 0, new POINT { X = origin.X + 10, Y = origin.Y + 10 }, GetMessageTimeForTests());
+        });
+
+        Assert.IsFalse(withoutPress, "no press to move with");
+        Assert.IsFalse(withSecondary, "the system moves a window with the primary button only");
+        Assert.IsTrue(withPrimary, "a held primary button");
+        Assert.AreEqual((nint)0, captureAfter, "the press's capture was given up for the system's move loop");
+        Assert.IsFalse(withTouch, "a finger cannot start the system's move loop");
+        PointerEventKind[] kinds = events.Pointers.FindAll(e => e.PointerType == PointerType.Mouse).ConvertAll(e => e.Kind).ToArray();
+        CollectionAssert.AreEqual(new[] { PointerEventKind.Down, PointerEventKind.Up, PointerEventKind.Down }, kinds,
+            "the press the system took ends without a cancel from the platform");
+    }
+
+    [TestMethod]
     public void TouchAndPenPointersArePointersOfTheirOwn()
     {
         // Real pointer messages need a touch screen or a pen; the window's handler is called as the window
