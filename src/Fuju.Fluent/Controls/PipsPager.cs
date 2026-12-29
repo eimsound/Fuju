@@ -486,7 +486,14 @@ public sealed partial class PipsPagerNode : Layout
         }
 
         if (slid != 0)
-            Slide(slid);
+        {
+            // Untracked: what starting the animation reads is not the pager's state.
+            _ = Reactive.Untracked(() =>
+            {
+                Slide(slid);
+                return 0;
+            });
+        }
 
         if (_pipFocusMovePending && (uint)(selected - windowStart) < (uint)_pipSlots.Count)
         {
