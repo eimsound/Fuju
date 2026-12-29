@@ -285,6 +285,24 @@ Row(Text("Left"), Separator(Orientation.Vertical), Text("Right")).Height(20),
 ```
 <!-- endsnippet -->
 
+## Animated glyphs
+
+The check mark of a check box and the chevron of an expander are nodes of their own, for a row or a header you build
+yourself: WinUI's `AnimatedAcceptVisualSource` and `AnimatedChevronUpDownSmallVisualSource`.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsBasic/Controls.cs#glyphs -->
+```csharp
+CheckGlyph(() => Done >= 100),        // a check mark that draws itself
+ExpanderChevron(() => Open),          // a chevron that turns over
+```
+<!-- endsnippet -->
+
+- `CheckGlyph(state, size)` follows a `bool?`: a check mark for `true`, a dash for `null`, nothing for `false`.
+- `ExpanderChevron(isExpanded, header, size)` points down while closed and up while open. Given the control that opens
+  it as `header`, it is also nudged while that is pressed.
+- Both take the foreground they are placed in and change at once with reduced motion. They are no elements to
+  assistive technologies: say what is checked or expanded on the control around them (`.Checkable`, for one).
+
 ## ToolTip
 
 `.ToolTip(text)` on any node shows a tooltip when the pointer rests on it, when it gets keyboard focus, or while a finger presses and holds it (unless the hold opens a context menu).

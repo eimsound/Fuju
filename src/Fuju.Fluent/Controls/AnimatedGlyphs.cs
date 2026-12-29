@@ -6,6 +6,50 @@ using Fuju.Theming;
 
 namespace Fuju.Fluent;
 
+public static partial class FluentUI
+{
+    /// <summary>
+    /// The check box's animated check mark on its own, WinUI's <c>AnimatedAcceptVisualSource</c>: a check mark when
+    /// <paramref name="state"/> is <see langword="true"/>, a dash when <see langword="null"/>, nothing when
+    /// <see langword="false"/>. From false to true it draws itself (317 ms) and back it trims away (67 ms).
+    /// </summary>
+    /// <param name="state">Reads the state; tracked.</param>
+    /// <param name="size">The side the glyph is drawn at, in logical pixels; 15 as in a check box.</param>
+    /// <returns>A square node of side <paramref name="size"/> that takes the inherited foreground.</returns>
+    /// <remarks>
+    /// It takes no input and is no element to assistive technologies: the control it is part of says what is checked,
+    /// as <c>.Checkable</c> does. With reduced motion, and before the window shows, it changes at once.
+    /// </remarks>
+    public static Node CheckGlyph(Func<bool?> state, float size = 15)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(size);
+        return new CheckGlyphNode(size, size, state);
+    }
+
+    /// <summary>
+    /// The expander's animated chevron on its own, WinUI's <c>AnimatedChevronUpDownSmallVisualSource</c>: pointing down
+    /// while <paramref name="isExpanded"/> is false and up while true, turning over when it changes.
+    /// </summary>
+    /// <param name="isExpanded">Reads whether what the chevron opens is open; tracked.</param>
+    /// <param name="header">
+    /// The control that opens it: while that is pressed the chevron is nudged, as an expander's. <see langword="null"/>
+    /// for a chevron that only follows <paramref name="isExpanded"/>.
+    /// </param>
+    /// <param name="size">The side the glyph is drawn at, in logical pixels.</param>
+    /// <returns>A square node of side <paramref name="size"/> that takes the inherited foreground.</returns>
+    /// <remarks>
+    /// It takes no input and is no element to assistive technologies: the control it is part of says whether it is
+    /// expanded. With reduced motion, and before the window shows, it changes at once.
+    /// </remarks>
+    public static Node ExpanderChevron(Func<bool> isExpanded, Node? header = null, float size = 12)
+    {
+        ArgumentNullException.ThrowIfNull(isExpanded);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(size);
+        return new ExpanderChevronNode(size, size, isExpanded, header);
+    }
+}
+
 /// <summary>
 /// The parts the animated glyphs of the controls share: a square box that draws a glyph of <see cref="Glyphs"/>,
 /// centred, in the inherited foreground, exactly as <c>UI.Icon</c> of the glyph's size draws it while nothing moves,
@@ -286,7 +330,7 @@ internal sealed class ExpanderChevronNode : AnimatedGlyphNode
     private static readonly Easing SwingUp = Easing.CubicBezier(0.85f, 0, 0.75f, 1); // Source: AnimatedChevronUpDownSmallVisualSource.
     private static readonly Easing Settle = Easing.CubicBezier(0.35f, 0, 0, 1); // Source: AnimatedChevronUpDownSmallVisualSource.
 
-    private readonly Node _header;
+    private readonly Node? _header;
     private bool _expanded;
     private bool _initialised;
     private bool _pressed;
@@ -294,10 +338,11 @@ internal sealed class ExpanderChevronNode : AnimatedGlyphNode
     private float _lead;      // a flip's nudge before it swings: 0 when it starts nudged (pressed)
     private bool _flipping;
 
-    public ExpanderChevronNode(float box, float glyph, Func<bool> expanded, Node header) : base(box, glyph)
+    public ExpanderChevronNode(float box, float glyph, Func<bool> expanded, Node? header) : base(box, glyph)
     {
         _header = header;
-        this.InteractionStateFrom(header);
+        if (header is not null)
+            this.InteractionStateFrom(header);
         Binding<bool>.Start(this, expanded, static (n, v) => ((ExpanderChevronNode)n).OnExpanded(v));
     }
 
@@ -350,7 +395,7 @@ internal sealed class ExpanderChevronNode : AnimatedGlyphNode
         Begin();
     }
 
-    private bool IsPressedNow => _header.GetInteraction() is { IsPressed: true } or { IsKeyPressed: true };
+    private bool IsPressedNow => _header?.GetInteraction() is { IsPressed: true } or { IsKeyPressed: true };
 
     /// <inheritdoc/>
     protected override void OnStateSourceChanged()

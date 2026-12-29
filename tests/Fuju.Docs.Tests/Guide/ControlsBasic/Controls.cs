@@ -110,6 +110,7 @@ public sealed partial class Values : Component
     [State] public partial double Volume { get; set; } = 50;
     [State] public partial double Done { get; set; } = 30;
     [State] public partial bool Failed { get; set; }
+    [State] public partial bool Open { get; set; }
 
     [State] public partial double Total { get; set; } = 100;
 
@@ -135,6 +136,10 @@ public sealed partial class Values : Component
             Separator(),
             Row(Text("Left"), Separator(Orientation.Vertical), Text("Right")).Height(20),
             // endsnippet: separator
+            // snippet: glyphs
+            CheckGlyph(() => Done >= 100),        // a check mark that draws itself
+            ExpanderChevron(() => Open),          // a chevron that turns over
+            // endsnippet: glyphs
             // snippet: tooltip
             Button("Share", () => { }).ToolTip("Copy a link to this page")
             // endsnippet: tooltip
