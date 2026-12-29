@@ -112,6 +112,23 @@ public sealed class SelectorBarTests
     }
 
     [TestMethod]
+    public void TheIndicatorEndsUnderItsItemWhenTheItemsMoveDuringTheSlide()
+    {
+        var word = new Signal<string>("One");
+        var selected = new Signal<int>(0);
+        SelectorBarNode bar = null!;
+        using Harness ui = Harness.Open(() => Column(bar = SelectorBar(() => selected.Value, i => selected.Value = i,
+            SelectorBarItem(Slot(() => word.Value)), SelectorBarItem("Two"), SelectorBarItem("Three"))), width: 500, height: 100);
+        selected.Value = 2;
+        Step(ui, 5);
+        word.Value = "Considerably longer";
+        Finish(ui);
+        Node item = bar.ItemButtons[2];
+        Rect pill = IndicatorQuad(ui, bar).Bounds;
+        Assert.AreEqual(Origin(item).X + (item.Size.Width / 2), pill.X + (pill.Width / 2), 0.5f);
+    }
+
+    [TestMethod]
     public void ANegativeIndexSelectsNothingAndTabStillEnters()
     {
         var (ui, bar, selected) = Open();
