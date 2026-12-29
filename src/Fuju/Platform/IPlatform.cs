@@ -911,12 +911,23 @@ public interface IPlatformWindow : IDisposable
     /// Asks the window system to move the window with the pointer press in progress, as a press on the title bar
     /// does: the system takes the pointer until the press is released, and the window receives no release for it.
     /// The call returns at once. The core calls it from <see cref="Fuju.AppWindow.BeginWindowDrag"/>, inside the
-    /// handling of a pointer event, and cancels the press on its side when the platform accepts. Where the window
-    /// system moves windows, a platform implements it for every pointer type it can; the default does nothing and
-    /// returns <see langword="false"/>, for systems without such a move.
+    /// handling of a pointer event. A platform that accepts lets go of the press as <see cref="ReleasePress"/> does,
+    /// and the core then ends the press on its side as for <see cref="Fuju.AppWindow.GivePressToSystem"/>. Where the
+    /// window system moves windows, a platform implements it for every pointer type it can; the default does nothing
+    /// and returns <see langword="false"/>, for systems without such a move.
     /// </summary>
     /// <returns>Whether the platform accepted the request: <see langword="false"/> without a press it can move with.</returns>
     bool BeginWindowDrag() => false;
+
+    /// <summary>
+    /// The core gave the press in progress to the window system (<see cref="Fuju.AppWindow.GivePressToSystem"/>): forget
+    /// it, since the system sends no release for a press it takes, and let go of any pointer capture or grab held for it,
+    /// so that the system can take the pointer. A release of the press that still arrives may be reported: the core
+    /// drops it. The default does nothing.
+    /// </summary>
+    void ReleasePress()
+    {
+    }
 
     /// <summary>Changes the title.</summary>
     void SetTitle(string title)

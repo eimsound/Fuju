@@ -10,7 +10,8 @@ namespace Fuju.Platform;
 /// The objects remain Fuju's. Make requests with them; do not destroy them, replace their handlers, delegates or event
 /// masks, or read and dispatch the window system's events on Fuju's connection. What Fuju sets for a window's features
 /// (its title bar, always on top, size limits, state) stays Fuju's: changing it behind Fuju leaves
-/// <see cref="AppWindow"/>'s values wrong.
+/// <see cref="AppWindow"/>'s values wrong. To start a system interaction with the pointer press in progress, give the
+/// press to the system with <see cref="AppWindow.GivePressToSystem"/>.
 /// </remarks>
 public abstract class NativeWindow
 {
@@ -82,8 +83,8 @@ public abstract class WaylandNativeWindow : NativeWindow
     public abstract nint Seat { get; }
 
     /// <summary>
-    /// The serial of the last pointer button press or touch down on this window, kept until the next one; 0 when there
-    /// has been none. Requests that name the user's action
+    /// The serial of the last pointer button press or touch down on this window, kept until the next one (also after
+    /// <see cref="AppWindow.GivePressToSystem"/>); 0 when there has been none. Requests that name the user's action
     /// (<c>xdg_toplevel.move</c>, <c>resize</c>, <c>show_window_menu</c>) take it while the press is held: a compositor
     /// ignores one whose press has ended.
     /// </summary>

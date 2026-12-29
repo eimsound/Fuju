@@ -107,7 +107,9 @@ public sealed partial class WindowHost : IWindowEvents
     private KeyModifiers _pressModifiers;
     private int _pressClickCount;
     private int _pointerEventDepth;
-    private PointerEvent? _pendingPointerCancel; // A move the platform took during this pointer event; cancelled when it ends.
+    private bool _handlingPrimaryDown; // A primary press is being handled: its handlers run before the window captures it.
+    private PointerType _handlingPointerType; // The pointer of the event being handled.
+    private uint _handlingPointerId;
 
     internal KeyModifiers PressModifiers => _pressModifiers;
 
@@ -771,6 +773,10 @@ public sealed partial class WindowHost : IWindowEvents
         using HandlingScope handling = Handle();
         long previous = BeginInput(pointerEvent.Time);
         _pointerEventDepth++;
+        bool outerDown = _handlingPrimaryDown;
+        _handlingPrimaryDown = pointerEvent.Kind == PointerEventKind.Down && pointerEvent.Button == PointerButton.Primary;
+        _handlingPointerType = pointerEvent.PointerType;
+        _handlingPointerId = pointerEvent.PointerId;
         bool completed = false;
         try
         {
@@ -781,11 +787,12 @@ public sealed partial class WindowHost : IWindowEvents
         {
             EndInput(previous);
             _pointerEventDepth--;
-            if (_pointerEventDepth == 0 && _pendingPointerCancel is { } cancel)
+            _handlingPrimaryDown = outerDown;
+            if (_pointerEventDepth == 0 && _givingPress)
             {
-                _pendingPointerCancel = null;
+                _givingPress = false;
                 if (completed)
-                    OnPointer(cancel);
+                    CancelGivenPress();
             }
         }
     }
@@ -889,7 +896,7 @@ public sealed partial class WindowHost : IWindowEvents
     /// <summary>A pointer event from the platform, or passed on from the margin of one of this window's popups.</summary>
     private void HandlePointer(in PointerEvent pointerEvent)
     {
-        if (_closed || _root is null)
+        if (_closed || _root is null || TakeGivenRelease(pointerEvent))
             return;
         if (pointerEvent.Kind == PointerEventKind.Down && _extensions is { } observers)
         {

@@ -38,26 +38,86 @@ public sealed partial class WindowHost
     internal IPlatformWindow? PlatformWindow => _closed ? null : _window;
 
     /// <summary>
-    /// Asks the platform to start moving the window with the pointer press in progress. When it takes the move the
-    /// press ends on the core's side: no click follows, and the handlers under the pointer receive a pointer cancel,
-    /// since the system sends no release for a press it took.
+    /// Asks the platform to move the window with the pointer press in progress. When it accepts, it has let go of the
+    /// press, and the press is given up as <see cref="GivePressToSystem"/> gives it.
     /// </summary>
     internal bool BeginWindowDrag()
     {
         if (_closed || _window is null || !_window.BeginWindowDrag())
             return false;
+        EndGivenPress();
+        return true;
+    }
+
+    private bool _givingPress;      // A press was given while a pointer event was being handled: it ends when that event does.
+    private bool _pressGiven;       // A press was given to the system: its release, should the system still send one, is dropped.
+    private PointerType _givenPointerType;
+    private uint _givenPointerId;
+
+    /// <summary>
+    /// Gives the primary press in progress to the window system: the platform lets go of it, the press ends without a
+    /// click, the handlers under the pointer receive a pointer cancel, and the press's release is not delivered.
+    /// </summary>
+    internal bool GivePressToSystem()
+    {
+        if (_closed || _window is null || (_captured is null && _tracker is null && !_handlingPrimaryDown))
+            return false;
+        _window.ReleasePress();
+        EndGivenPress();
+        return true;
+    }
+
+    /// <summary>
+    /// Ends a press given to the system. Inside the handling of a pointer event (a press's own handlers run before the
+    /// window captures it) it ends when that event has been handled.
+    /// </summary>
+    private void EndGivenPress()
+    {
+        if (_pointerEventDepth > 0)
+            _givingPress = true;
+        else
+            CancelGivenPress();
+    }
+
+    private void CancelGivenPress()
+    {
+        bool captured = _captured is not null;
         var cancel = new PointerEvent(PointerEventKind.Cancel, PointerPosition, PointerButton.None)
         {
-            PointerType = (PointerType)_capturedPointerType,
-            PointerId = _capturedPointerId,
+            PointerType = captured ? (PointerType)_capturedPointerType : _handlingPointerType,
+            PointerId = captured ? _capturedPointerId : _handlingPointerId,
             Modifiers = _pressModifiers,
         };
         CancelPress();
-        if (_pointerEventDepth > 0)
-            _pendingPointerCancel = cancel;
-        else
-            OnPointer(cancel);
-        return true;
+        OnPointer(cancel);
+        _pressGiven = true;
+        _givenPointerType = cancel.PointerType;
+        _givenPointerId = cancel.PointerId;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="pointerEvent"/> ends a press given to the system (its release, or a cancel the platform
+    /// still reports), which is dropped. The next press of that kind of pointer forgets the given one.
+    /// </summary>
+    private bool TakeGivenRelease(in PointerEvent pointerEvent)
+    {
+        if (!_pressGiven || pointerEvent.PointerType != _givenPointerType)
+            return false;
+        switch (pointerEvent.Kind)
+        {
+            case PointerEventKind.Down:
+                _pressGiven = false;
+                return false;
+            case PointerEventKind.Up when pointerEvent.Button == PointerButton.Primary:
+            case PointerEventKind.Cancel:
+                if (pointerEvent.PointerType == PointerType.Touch && pointerEvent.PointerId != _givenPointerId &&
+                    !(pointerEvent.Kind == PointerEventKind.Cancel && pointerEvent.PointerId == 0))
+                    return false;
+                _pressGiven = false;
+                return true;
+            default:
+                return false;
+        }
     }
 
     private bool _rendererReset;

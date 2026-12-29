@@ -53,6 +53,12 @@ public partial class TestWindow
         return CanBeginWindowDrag;
     }
 
+    /// <summary>How many times the core gave a press to the system (<see cref="AppWindow.GivePressToSystem"/>) and asked the window to let go of it.</summary>
+    public int ReleasePressRequests { get; private set; }
+
+    /// <inheritdoc/>
+    public void ReleasePress() => ReleasePressRequests++;
+
     /// <summary>The backdrop: as the window opened (<see cref="WindowOptions.Backdrop"/>), then as the core last asked for it.</summary>
     public Backdrop Backdrop { get; private set; }
 

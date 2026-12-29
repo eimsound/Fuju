@@ -151,8 +151,8 @@ public sealed partial class AppWindow : Observable
     /// <c>.WindowDrag()</c> or on the system's title bar does. Call it from a pointer handler while the press is held,
     /// once the pointer has moved far enough to tell a drag from a click, say. The call returns at once; the system
     /// moves the window until the press is released, with its own snapping, and the application receives no release
-    /// for that press. When the platform accepts, the press ends on the core's side: no click follows, and nodes
-    /// under the pointer receive a pointer cancel. macOS (<c>performWindowDragWithEvent:</c>), Windows (the title bar's
+    /// for that press. When the platform accepts, the press is given to the system as <see cref="GivePressToSystem"/>
+    /// gives it: no click follows, and nodes under the pointer receive a pointer cancel. macOS (<c>performWindowDragWithEvent:</c>), Windows (the title bar's
     /// move loop), X11 (<c>_NET_WM_MOVERESIZE</c>) and Wayland (<c>xdg_toplevel.move</c>) move the window; iOS, Android
     /// and the web have no such move, and the call does nothing there. Once the move ends <see cref="Position"/> is
     /// where the window went, except on Wayland, which does not report window positions.
@@ -163,6 +163,23 @@ public sealed partial class AppWindow : Observable
     /// pen (not a finger), on Wayland any of them. A window manager may still ignore an accepted request, as it may for
     /// a full-screen window.</returns>
     public bool BeginWindowDrag() => _host is { IsClosed: false } host && host.BeginWindowDrag();
+
+    /// <summary>
+    /// Gives the primary press in progress (a mouse button, a finger, a pen) to the window system, for an application
+    /// that starts a system interaction with it itself, through <see cref="Native"/> (moving the window with the
+    /// system's own call, say). The press ends on Fuju's side: no click follows, nodes under the pointer receive a
+    /// pointer cancel, the platform lets go of any capture or grab it holds for the press, and the press's release, if
+    /// the system still sends one, is not delivered. <see cref="BeginWindowDrag"/> gives the press in the same way.
+    /// </summary>
+    /// <remarks>
+    /// Call it on the UI thread, from a handler of the press or while the press is held. Inside a pointer handler the
+    /// press ends once the event has been handled. What the system's call needs remains readable afterwards
+    /// (<see cref="WaylandNativeWindow.PressSerial"/>; on macOS <c>NSApplication.currentEvent</c> until the handler
+    /// returns). If the system does not take the press, it ends with nothing more.
+    /// </remarks>
+    /// <returns>Whether a press was in progress and has been given; <see langword="false"/> when there was none or the
+    /// window is not open.</returns>
+    public bool GivePressToSystem() => _host is { IsClosed: false } host && host.GivePressToSystem();
 
     /// <summary>Creates a control, to give to a window with <see cref="Window.Control"/>.</summary>
     public AppWindow()

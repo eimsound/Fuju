@@ -260,4 +260,59 @@ public sealed class WindowFeatureTests
         Assert.AreEqual(1, cancels, "the handlers under the pointer see the press cancelled");
         Assert.IsFalse(ui.Host.IsTouchDown, "the core no longer thinks a finger is down");
     }
+
+    [TestMethod]
+    public void APressGivenToTheSystemEndsWithACancelAndItsReleaseIsNotDelivered()
+    {
+        int clicks = 0, cancels = 0, releases = 0;
+        bool giveOnPress = false;
+        bool? given = null;
+        ColumnLayout body = null!;
+        using Harness ui = Harness.Open(() => Column(
+            body = Column().Width(100).Height(100)
+                .Clickable(() => clicks++)
+                .OnPointerPressed(_ =>
+                {
+                    if (giveOnPress)
+                        given = AppWindow.Current.GivePressToSystem();
+                })
+                .OnPointerMoved(_ => given ??= AppWindow.Current.GivePressToSystem())
+                .OnPointerReleased(_ => releases++)
+                .OnPointerCanceled(_ => cancels++)));
+
+        Point centre = UITest.CenterOf(body);
+        Point moved = new(centre.X + 10, centre.Y);
+        Assert.IsFalse(ui.Host.AppWindow.GivePressToSystem(), "there is no press to give");
+        ui.Window.Move(centre);
+        Assert.AreEqual(false, given, "a move without a press gives nothing");
+        Assert.AreEqual(0, ui.Window.ReleasePressRequests);
+
+        given = null;
+        ui.Window.Down(centre);
+        ui.Window.Move(moved);
+        Assert.AreEqual(true, given);
+        Assert.AreEqual(1, ui.Window.ReleasePressRequests, "the platform is told to let go of the press");
+        Assert.AreEqual(1, cancels, "the handlers under the pointer see the press cancelled");
+        ui.Window.Up(moved);
+        Assert.AreEqual(0, releases, "the release of a given press is not delivered");
+        Assert.AreEqual(0, clicks, "no click follows");
+
+        // From the press's own handler, which runs before the window captures the press.
+        giveOnPress = true;
+        given = null;
+        ui.Window.Down(centre);
+        Assert.AreEqual(true, given);
+        Assert.AreEqual(2, cancels, "the press ends once its event has been handled");
+        Assert.IsFalse(ui.Host.AppWindow.GivePressToSystem(), "the press is over");
+        ui.Window.Up(centre);
+        Assert.AreEqual(0, releases);
+        Assert.AreEqual(0, clicks);
+
+        giveOnPress = false;
+        given = false; // Moves give nothing now.
+        ui.Window.Down(centre);
+        ui.Window.Up(centre);
+        Assert.AreEqual(1, releases, "the next press is released as usual");
+        Assert.AreEqual(1, clicks, "and is a click");
+    }
 }
