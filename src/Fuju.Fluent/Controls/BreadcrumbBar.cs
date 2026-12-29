@@ -111,7 +111,12 @@ public static class BreadcrumbBarStyles
 /// its button, and with it the focus.
 /// </para>
 /// <para>
-/// An item's label may be content of the application's own; <c>.ItemContainer(...)</c> changes the node of each item.
+/// An item's label may be content of the application's own; <c>.ItemContainer(...)</c> changes the node of each item. The
+/// ellipsis menu shows the same content in a row that is the collapsed item's node there.
+/// </para>
+/// <para>
+/// Keyboard: the arrows towards the start and the end move among the ellipsis button and the ancestor items shown, and
+/// stop at the ends; <c>Tab</c> visits each of them.
 /// </para>
 /// <para>
 /// Accessibility: role navigation; the ellipsis button is named <see cref="ControlStrings.More"/> with menu semantics;
@@ -124,8 +129,13 @@ public sealed partial class BreadcrumbBarNode<T> : Layout
     private readonly Func<T, ContentSlot> _label;
     private readonly Action<T, int> _onItemClicked;
     private readonly StackLayout _ellipsisButton;
+
+    // WinUI's BreadcrumbBar moves with the left and right keys, without wrapping, and leaves every item a Tab stop
+    // (BreadcrumbBar.cpp, OnChildPreviewKeyDown): each item is a section of its own.
+    private readonly FocusGroup _focus = new() { Orientation = Orientation.Horizontal, HomeAndEnd = false };
     private readonly OverflowRowNode<Crumb> _row;
     private readonly Signal<Action<T, Node>?> _configure = new(null);
+    private int _sections;
 
     internal BreadcrumbBarNode(Func<IEnumerable<T>> items, Func<T, ContentSlot> label, Action<T, int> onItemClicked)
     {
@@ -136,12 +146,13 @@ public sealed partial class BreadcrumbBarNode<T> : Layout
             .AlignItems(Align.Center)
             .Style(BreadcrumbBarStyles.EllipsisButton);
         _ellipsisButton.Semantics(static s => s.Name(ControlStrings.Current.More));
+        _focus.Add(_ellipsisButton, section: _sections++);
 
         _row = UI.OverflowRow(
                 () => Crumbs(items()),
                 static crumb => crumb.Index,
                 CreateItem,
-                row => WithSeparator(_ellipsisButton.MenuFlyout(() => BuildOverflowMenu(row))),
+                row => _ellipsisButton.MenuFlyout(() => BuildOverflowMenu(row)),
                 OverflowEdge.Start)
             .AlignItems(Align.Baseline) // The items' text on one baseline, the separators and the ellipsis centred on its letters.
             .KeepLastItem(true);
@@ -169,13 +180,17 @@ public sealed partial class BreadcrumbBarNode<T> : Layout
         return constraints.Constrain(size);
     }
 
-    private static RowLayout WithSeparator(Node node) =>
+    /// <summary>
+    /// An item after the chevron that separates it from the one before, or from the ellipsis button when that is collapsed.
+    /// The item takes the width that is left, so that the current one can be made narrower.
+    /// </summary>
+    private static RowLayout AfterSeparator(Node item) =>
         UI.Row(
-            node,
             UI.Stack(UI.Icon(Glyphs.ChevronEnd).Width(BreadcrumbBarStyles.SeparatorSize).Height(BreadcrumbBarStyles.SeparatorSize))
                 .AlignItems(Align.Center)
                 .Style(BreadcrumbBarStyles.Separator)
-                .AccessibilityHidden())
+                .AccessibilityHidden(),
+            item.Grow())
             .AlignItems(Align.Baseline);
 
     private List<Crumb> Crumbs(IEnumerable<T>? items)
@@ -212,13 +227,14 @@ public sealed partial class BreadcrumbBarNode<T> : Layout
             item = UI.Stack(crumb.Label.ToNode(static text => text.MaxLines(1)))
                 .Style(BreadcrumbBarStyles.Item)
                 .Clickable(() => _onItemClicked(crumb.Item, crumb.Index));
+            _focus.Add(item, section: _sections++);
         }
 
         item.FontSize(BreadcrumbBarStyles.FontSize).AlignItems(Align.Center);
         if (!crumb.Label.IsText)
             item.AccessibleName(crumb.Label);
         crumb.Configure?.Invoke(crumb.Item, item);
-        return crumb.IsCurrent ? item : WithSeparator(item);
+        return crumb.Index == 0 ? item : AfterSeparator(item);
     }
 
     private MenuEntry[] BuildOverflowMenu(OverflowRowNode<Crumb> row)
@@ -228,7 +244,9 @@ public sealed partial class BreadcrumbBarNode<T> : Layout
         for (int i = 0; i < collapsed.Length; i++)
         {
             Crumb crumb = collapsed[i];
-            entries[i] = UI.MenuFlyoutItem(() => crumb.Label.Name ?? string.Empty, () => _onItemClicked(crumb.Item, crumb.Index));
+            entries[i] = UI.MenuFlyoutItem(crumb.Label, () => _onItemClicked(crumb.Item, crumb.Index));
+            if (crumb.Configure is { } configure)
+                entries[i].ConfigureContainer = row => configure(crumb.Item, row);
         }
 
         return entries;
@@ -291,8 +309,8 @@ public static partial class FluentUI
     /// <typeparam name="T">The item type.</typeparam>
     /// <param name="items">The tracked sequence of breadcrumb items, from root to current.</param>
     /// <param name="label">
-    /// Returns what each item shows. The ellipsis menu shows its text or name, so give content a name. An item that stays
-    /// equal at its place keeps its content: bind what changes inside it.
+    /// Returns what each item shows, in the bar and in the ellipsis menu. Give content a name, which typing finds in the
+    /// menu. An item that stays equal at its place keeps its content: bind what changes inside it.
     /// </param>
     /// <param name="onItemClicked">Called with the clicked item and its index in <paramref name="items"/>.</param>
     /// <remarks><inheritdoc cref="BreadcrumbBarNode{T}" path="/remarks"/></remarks>
@@ -326,8 +344,9 @@ public static partial class FluentModifiers
     /// was said before.
     /// </summary>
     /// <remarks>
-    /// The node is the button of an ancestor item and the box around the current item's label. The function runs once for
-    /// each node the bar makes, after the bar's own modifiers, and is not tracked.
+    /// The node is the button of an ancestor item, its row in the ellipsis menu while the item is collapsed, and the box
+    /// around the current item's label. The function runs once for each node the bar makes, a row each time the menu opens,
+    /// after the bar's own modifiers, and is not tracked.
     /// </remarks>
     /// <param name="bar">The breadcrumb bar.</param>
     /// <param name="configure">Changes the node of an item.</param>

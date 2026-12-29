@@ -842,8 +842,9 @@ public sealed partial class LibraryToolbar : Component
 `BreadcrumbBar(items, label, onItemClicked)` shows the way to the current item, the last one. When the trail does not fit,
 its first items collapse into the menu of an ellipsis button; the current item always stays. An item that stays in its
 place when the trail changes keeps its button and focus. `label` may be left out over strings; it returns a text or
-[any content](README.md#labels-content-and-icons), whose name the ellipsis menu shows. `.ItemContainer((item, node) => ...)`
-changes the button of each item and the box of the current one, not the entries of the ellipsis menu.
+[any content](README.md#labels-content-and-icons), which the ellipsis menu shows too. `.ItemContainer((item, node) => ...)`
+changes the button of each item, its row in the ellipsis menu and the box of the current one. The left and right arrows move
+among the items and stop at the ends; `Tab` visits each.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Panels.cs#breadcrumb-bar -->
 ```csharp

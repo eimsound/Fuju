@@ -18,12 +18,12 @@ public sealed class BreadcrumbBarTests
         using var ui = UITest.Mount(() => Stack(Stack(bar = BreadcrumbBar(() => ["Home", "Documents", "Reports", "Annual"],
             (item, index) => clicked = (item, index))).Width(() => width.Value)), new Size(700, 100));
         Assert.AreEqual(0, bar.CollapsedCount);
-        Assert.IsFalse(bar.EllipsisButton.IsEffectivelyVisible);
+        Assert.IsFalse(bar.EllipsisButton.IsVisible);
 
         width.Value = 10;
         ui.RunUntilIdle();
         Assert.AreEqual(3, bar.CollapsedCount);
-        Assert.IsTrue(bar.EllipsisButton.IsEffectivelyVisible);
+        Assert.IsTrue(bar.EllipsisButton.IsVisible);
         ui.Click(bar.EllipsisButton);
         ui.Click(ui.FindByRole(SemanticRole.MenuItem, "Documents"));
         Assert.AreEqual(("Documents", 1), clicked);
@@ -70,7 +70,9 @@ public sealed class BreadcrumbBarTests
         width.Value = 10;
         ui.RunUntilIdle();
         ui.Click(bar.EllipsisButton);
-        ui.Click(ui.FindByRole(SemanticRole.MenuItem, "Documents"));
+        var documents = (Node)ui.FindAccessible(SemanticRole.MenuItem, "Documents").Node!;
+        ui.Within(documents).FindByText("D"); // The same content as in the bar.
+        ui.Click(documents);
         Assert.AreEqual("Documents", clicked);
     }
 
@@ -89,13 +91,38 @@ public sealed class BreadcrumbBarTests
     public void TheItemContainerIsTheItemsButtonAndTheCurrentItemsBox()
     {
         var configured = new Dictionary<string, Node>();
+        var width = new Signal<float>(600);
+        BreadcrumbBarNode<string> bar = null!;
         int clicks = 0;
-        using var ui = UITest.Mount(() => BreadcrumbBar(() => ["Home", "Reports"], (_, _) => clicks++)
+        using var ui = UITest.Mount(() => Stack(Stack(bar = BreadcrumbBar(() => ["Home", "Reports"], (_, _) => clicks++)
             .ItemContainer((name, node) => configured[name] = node)
-            .ItemContainer((name, node) => node.Enabled(name != "Home")), new Size(700, 100));
+            .ItemContainer((name, node) => node.Enabled(name != "Home"))).Width(() => width.Value)), new Size(700, 100));
         Assert.AreSame(ui.FindAccessible(SemanticRole.Button, "Home").Node, configured["Home"]);
         Assert.AreSame(ui.FindByText("Reports").Parent, configured["Reports"]);
         ui.Click(configured["Home"]);
         Assert.AreEqual(0, clicks);
+
+        width.Value = 10;
+        ui.RunUntilIdle();
+        ui.Click(bar.EllipsisButton);
+        Assert.AreSame(ui.FindAccessible(SemanticRole.MenuItem, "Home").Node, configured["Home"]);
+    }
+
+    [TestMethod]
+    public void ArrowsMoveAmongTheItemsWithoutWrappingAndTabVisitsEach()
+    {
+        using var ui = UITest.Mount(() => BreadcrumbBar(() => ["Home", "Documents", "Reports"], (_, _) => { }), new Size(700, 100));
+        var home = (Node)ui.FindAccessible(SemanticRole.Button, "Home").Node!;
+        var documents = (Node)ui.FindAccessible(SemanticRole.Button, "Documents").Node!;
+        Assert.IsTrue(home.Focus());
+        ui.Press(Key.FromNamed(NamedKey.ArrowLeft));
+        Assert.IsTrue(home.IsFocused);
+        ui.Press(Key.FromNamed(NamedKey.ArrowRight));
+        Assert.IsTrue(documents.IsFocused);
+        ui.Press(Key.FromNamed(NamedKey.ArrowRight));
+        Assert.IsTrue(documents.IsFocused, "The current item is not a button.");
+        home.Focus();
+        ui.Tab();
+        Assert.IsTrue(documents.IsFocused);
     }
 }
