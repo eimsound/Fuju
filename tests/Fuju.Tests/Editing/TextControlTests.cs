@@ -128,6 +128,36 @@ public sealed class TextControlTests
     }
 
     [TestMethod]
+    public void AReadOnlyBoxSelectsAndCopiesButNothingChangesItsText()
+    {
+        TextEditorNode area = null!;
+        using Harness ui = Open(() => Column(area = TextArea("hello world").ReadOnly(true)));
+        Focus(ui, area);
+        ui.Window.KeyDown(NamedKey.Home, KeyModifiers.Control);
+        ui.Window.KeyDown(NamedKey.ArrowRight, KeyModifiers.Shift);
+        ui.Window.KeyDown(NamedKey.ArrowRight, KeyModifiers.Shift);
+        Assert.AreEqual((0, 2), (area.Selection.Anchor, area.Selection.Caret), "the keys select");
+        ui.Window.KeyDown('c', KeyModifiers.Control);
+        Assert.AreEqual("he", ui.Platform.TestClipboard.Text);
+
+        // Typing, deleting, cutting, pasting, undoing and the input method change nothing.
+        ui.Platform.TestClipboard.Text = "pasted";
+        ui.Window.Type("x");
+        ui.Window.KeyDown(NamedKey.Backspace);
+        ui.Window.KeyDown(NamedKey.Delete);
+        ui.Window.KeyDown('x', KeyModifiers.Control);
+        ui.Window.KeyDown('v', KeyModifiers.Control);
+        ui.Window.KeyDown('z', KeyModifiers.Control);
+        ui.Window.Events.OnTextReplace(0, 5, "bye");
+        ui.Window.Events.OnCompositionStart();
+        ui.Window.Events.OnCompositionUpdate("ka", 2, 0);
+        ui.Window.Events.OnCompositionEnd();
+        Frames(ui);
+        Assert.AreEqual("hello world", area.Text);
+        Assert.AreEqual("pasted", ui.Platform.TestClipboard.Text, "a cut does nothing");
+    }
+
+    [TestMethod]
     public void TheKeyboardFollowsTheFocusedFieldsPurposeWithoutFilteringItsText()
     {
         var email = new Signal<bool>(true);
