@@ -358,6 +358,13 @@ public sealed partial class CalendarViewNode : Layout
 {
     private readonly Func<DateOnly?> _selectedDate;
     private readonly Action<DateOnly?> _select;
+    private readonly Func<DateOnly, bool>? _isSelected;
+    private readonly Action<DateOnly>? _toggle;
+    private readonly Signal<Func<DateOnly?>> _minDate;
+    private readonly Signal<Func<DateOnly?>> _maxDate;
+    private readonly Signal<Func<DateOnly, bool>?> _selectable = new(null);
+    private readonly Signal<byte> _firstDay = new((byte)DayOfWeek.Sunday);
+    private readonly Signal<bool> _weekFollowsRegion = new(false);
     private readonly Signal<DateOnly> _displayDate;
     private UiDateFormats _formats = null!;
     private readonly Signal<byte> _displayMode = new((byte)CalendarDisplayMode.Month);
@@ -378,7 +385,8 @@ public sealed partial class CalendarViewNode : Layout
     private DateOnly? _lastBoundSelection;
     private bool _hasLastBoundSelection;
 
-    internal CalendarViewNode(Func<DateOnly?> selectedDate, Action<DateOnly?> select, DateOnly? minDate, DateOnly? maxDate, bool inFlyout = false)
+    internal CalendarViewNode(Func<DateOnly?> selectedDate, Action<DateOnly?> select, DateOnly? minDate, DateOnly? maxDate,
+        bool inFlyout = false, Func<DateOnly, bool>? isSelected = null, Action<DateOnly>? toggle = null)
     {
         ArgumentNullException.ThrowIfNull(selectedDate);
         ArgumentNullException.ThrowIfNull(select);
@@ -387,8 +395,10 @@ public sealed partial class CalendarViewNode : Layout
 
         _selectedDate = selectedDate;
         _select = select;
-        MinDate = minDate;
-        MaxDate = maxDate;
+        _isSelected = isSelected;
+        _toggle = toggle;
+        _minDate = new(() => minDate);
+        _maxDate = new(() => maxDate);
 
         DateOnly initial = ClampMonthDate(Reactive.Untracked(selectedDate) ?? DateOnly.FromDateTime(DateTime.Today));
         _displayDate = new Signal<DateOnly>(new DateOnly(initial.Year, initial.Month, 1));
@@ -448,10 +458,125 @@ public sealed partial class CalendarViewNode : Layout
             calendar.SyncDisplay();
         });
         Binding<DateOnly?>.Start(this, selectedDate, static (n, v) => ((CalendarViewNode)n).OnBoundSelectionChanged(v));
+        Binding<DayStates>.Start(this, ReadDayStates, static (n, _) => ((CalendarViewNode)n).OnDayStatesChanged());
     }
 
-    /// <summary>The currently selected date, or <see langword="null"/> when none is selected; tracked.</summary>
+    // What the displayed days depend on beside the display itself: the bounds, the dates that may be chosen and the day
+    // the week starts on.
+    private readonly struct DayStates(DateOnly? minimum, DateOnly? maximum, ulong selectable, DayOfWeek firstDay) : IEquatable<DayStates>
+    {
+        private readonly DateOnly? _minimum = minimum;
+        private readonly DateOnly? _maximum = maximum;
+        private readonly ulong _selectable = selectable;
+        private readonly byte _firstDay = (byte)firstDay;
+
+        public bool Equals(DayStates other) => _minimum == other._minimum && _maximum == other._maximum
+            && _selectable == other._selectable && _firstDay == other._firstDay;
+
+        public override bool Equals(object? obj) => obj is DayStates other && Equals(other);
+
+        public override int GetHashCode() => HashCode.Combine(_minimum, _maximum, _selectable, _firstDay);
+    }
+
+    private DayStates ReadDayStates()
+    {
+        DateOnly display = DisplayDate;
+        ulong selectable = 0;
+        if (_selectable.Value is not null)
+        {
+            for (int i = 0; i < 42; i++)
+            {
+                if (TryGetDayCellDate(i, display, out DateOnly d) && IsDateSelectable(d))
+                    selectable |= 1UL << i;
+            }
+        }
+
+        return new DayStates(MinDate, MaxDate, selectable, FirstDayOfWeek);
+    }
+
+    private void OnDayStatesChanged()
+    {
+        // A range that no longer reaches the month shown moves the display to the nearest month it does.
+        DateOnly clamped = ClampMonthDate(_displayDate.Peek());
+        if (clamped != _displayDate.Peek())
+            SetDisplayDate(clamped);
+        else
+            SyncDisplay();
+    }
+
+    /// <summary>
+    /// The currently selected date, or <see langword="null"/> when none is selected; tracked. A calendar of several
+    /// selected dates, made with a test and a toggle, has none here.
+    /// </summary>
     public DateOnly? SelectedDate => _selectedDate();
+
+    /// <summary>Whether a date is selected; tracked.</summary>
+    public bool IsDateSelected(DateOnly date) => _isSelected is { } test ? test(date) : _selectedDate() == date;
+
+    /// <summary>
+    /// The day the week starts on; Sunday by default, as WinUI's <c>CalendarView.FirstDayOfWeek</c>. Tracked, and may be
+    /// set while the calendar is shown.
+    /// </summary>
+    public DayOfWeek FirstDayOfWeek
+    {
+        get => _weekFollowsRegion.Value
+            ? (IsMounted ? UiLocale.At(this) : UiLocale.Current).Dates.Format.FirstDayOfWeek
+            : (DayOfWeek)_firstDay.Value;
+        set
+        {
+            _weekFollowsRegion.Value = false;
+            _firstDay.Value = (byte)value;
+            SyncDisplay();
+        }
+    }
+
+    /// <summary>Starts the week on <paramref name="day"/> (<see cref="FirstDayOfWeek"/>).</summary>
+    public CalendarViewNode StartsWeekOn(DayOfWeek day)
+    {
+        FirstDayOfWeek = day;
+        return this;
+    }
+
+    /// <summary>
+    /// Starts the week on the day the region does (Monday in most of Europe and China), and follows the window's locale
+    /// while the calendar is shown.
+    /// </summary>
+    public CalendarViewNode StartsWeekAsRegion()
+    {
+        _weekFollowsRegion.Value = true;
+        SyncDisplay();
+        return this;
+    }
+
+    /// <summary>
+    /// Bounds the selectable dates by two functions, read again when what they read changes: an end date that may not
+    /// precede the chosen start. Either may return <see langword="null"/> for no bound; a minimum after the maximum
+    /// leaves no date to choose.
+    /// </summary>
+    /// <param name="minimum">Reads the earliest selectable date; tracked.</param>
+    /// <param name="maximum">Reads the latest selectable date; tracked.</param>
+    public CalendarViewNode DateRange(Func<DateOnly?> minimum, Func<DateOnly?> maximum)
+    {
+        ArgumentNullException.ThrowIfNull(minimum);
+        ArgumentNullException.ThrowIfNull(maximum);
+        _minDate.Value = minimum;
+        _maxDate.Value = maximum;
+        OnDayStatesChanged();
+        return this;
+    }
+
+    /// <summary>
+    /// Says which dates may be chosen, as WinUI's <c>CalendarViewDayItem.IsBlackout</c> does for the others: a day the
+    /// test refuses is disabled, to the pointer, the keyboard (arrows pass over it) and assistive technologies.
+    /// </summary>
+    /// <param name="isSelectable">Whether a date may be chosen; what it reads is tracked.</param>
+    public CalendarViewNode SelectableDates(Func<DateOnly, bool> isSelectable)
+    {
+        ArgumentNullException.ThrowIfNull(isSelectable);
+        _selectable.Value = isSelectable;
+        SyncDisplay();
+        return this;
+    }
 
     /// <summary>The current view level (<see cref="CalendarDisplayMode.Month"/>, <see cref="CalendarDisplayMode.Year"/> or <see cref="CalendarDisplayMode.Decade"/>); tracked.</summary>
     public CalendarDisplayMode DisplayMode
@@ -467,11 +592,11 @@ public sealed partial class CalendarViewNode : Layout
         set => SetDisplayDate(value);
     }
 
-    /// <summary>The earliest selectable date, or <see langword="null"/> for no lower bound.</summary>
-    public DateOnly? MinDate { get; }
+    /// <summary>The earliest selectable date, or <see langword="null"/> for no lower bound; tracked.</summary>
+    public DateOnly? MinDate => _minDate.Value();
 
-    /// <summary>The latest selectable date, or <see langword="null"/> for no upper bound.</summary>
-    public DateOnly? MaxDate { get; }
+    /// <summary>The latest selectable date, or <see langword="null"/> for no upper bound; tracked.</summary>
+    public DateOnly? MaxDate => _maxDate.Value();
 
     /// <summary>The clickable title button in the header bar.</summary>
     public Node HeaderButton => _headerButton;
@@ -538,19 +663,21 @@ public sealed partial class CalendarViewNode : Layout
     private ColumnLayout BuildMonthView()
     {
         ColumnLayout grid = CalendarGrid(7, 7, 0);
+        if (_toggle is not null)
+            grid.Semantics(static s => s.Multiselectable());
         GridLayout header = CalendarRow(grid, 7, CalendarViewStyles.DayOfWeekHeight, 0);
         for (int c = 0; c < 7; c++)
         {
             int column = c;
             // WinUI's default FirstDayOfWeek is Sunday, independent of regional calendar conventions.
-            DayOfWeek day = (DayOfWeek)column;
-            header.Add(UI.Text(() => UiLocale.Current.Dates.Format.GetShortestDayName(day))
+            DayOfWeek Day() => (DayOfWeek)(((int)FirstDayOfWeek + column) % 7);
+            header.Add(UI.Text(() => UiLocale.Current.Dates.Format.GetShortestDayName(Day()))
                 .FontSize(12)
                 .FontWeight(600)
                 .Color(CalendarViewStyles.DayOfWeekForeground)
                 .AlignSelf(Align.Center)
                 .Role(SemanticRole.ColumnHeader)
-                .Semantics(s => s.Name(UiLocale.Current.Dates.Format.GetDayName(day)).Cell(0, column)));
+                .Semantics(s => s.Name(UiLocale.Current.Dates.Format.GetDayName(Day())).Cell(0, column)));
         }
 
         GridLayout week = header;
@@ -571,7 +698,7 @@ public sealed partial class CalendarViewNode : Layout
                     DateOnly display = DisplayDate;
                     if (!TryGetDayCellDate(index, display, out DateOnly d))
                         return CalendarViewStyles.OutOfMonthCell;
-                    if (SelectedDate is { } sel && sel == d)
+                    if (IsDateSelected(d))
                         return CalendarViewStyles.SelectedCell;
                     if (d == DateOnly.FromDateTime(DateTime.Today))
                         return CalendarViewStyles.TodayCell;
@@ -580,7 +707,7 @@ public sealed partial class CalendarViewNode : Layout
                         : CalendarViewStyles.OutOfMonthCell;
                 })
                 .Selectable(
-                    () => TryGetDayCellDate(index, DisplayDate, out DateOnly d) && SelectedDate is { } sel && sel == d,
+                    () => TryGetDayCellDate(index, DisplayDate, out DateOnly d) && IsDateSelected(d),
                     () =>
                     {
                         if (TryGetDayCellDate(index, _displayDate.Peek(), out DateOnly d))
@@ -801,7 +928,7 @@ public sealed partial class CalendarViewNode : Layout
             if (TryGetDayCellDate(i, display, out DateOnly d))
             {
                 _dayTexts[i].Content = _formats.LocalizeDigits(d.Day.ToString(CultureInfo.InvariantCulture));
-                _dayCells[i].IsEnabled = IsDateInRange(d);
+                _dayCells[i].IsEnabled = Reactive.Untracked(() => IsDateSelectable(d));
             }
             else
             {
@@ -907,12 +1034,15 @@ public sealed partial class CalendarViewNode : Layout
 
     private void SelectDay(DateOnly date)
     {
-        if (!IsDateInRange(date))
+        if (!IsDateSelectable(date))
             return;
         DateOnly current = _displayDate.Peek();
         if (date.Year != current.Year || date.Month != current.Month)
             SetDisplayDate(new DateOnly(date.Year, date.Month, 1));
-        _select(date);
+        if (_toggle is { } toggle)
+            toggle(date);
+        else
+            _select(date);
     }
 
     private void SelectMonth(int month)
@@ -942,7 +1072,7 @@ public sealed partial class CalendarViewNode : Layout
     {
         int minMonth = MinDate is { } min && min.Year == year ? min.Month : 1;
         int maxMonth = MaxDate is { } max && max.Year == year ? max.Month : 12;
-        return new DateOnly(year, Math.Clamp(preferredMonth, minMonth, maxMonth), 1);
+        return new DateOnly(year, Math.Min(Math.Max(preferredMonth, minMonth), maxMonth), 1);
     }
 
     private bool CanGoPrevious(DateOnly display, byte mode) => mode switch
@@ -964,6 +1094,8 @@ public sealed partial class CalendarViewNode : Layout
     private bool IsDateInRange(DateOnly date) =>
         (MinDate is not { } min || date >= min) && (MaxDate is not { } max || date <= max);
 
+    private bool IsDateSelectable(DateOnly date) => IsDateInRange(date) && _selectable.Value?.Invoke(date) != false;
+
     private bool IsMonthInRange(int year, int month)
     {
         var first = new DateOnly(year, month, 1);
@@ -981,7 +1113,15 @@ public sealed partial class CalendarViewNode : Layout
     private int MonthEntryIndex()
     {
         DateOnly display = DisplayDate;
-        if (SelectedDate is { } sel)
+        if (_isSelected is not null)
+        {
+            for (int i = 0; i < 42; i++)
+            {
+                if (TryGetDayCellDate(i, display, out DateOnly d) && IsDateSelected(d) && _dayCells[i] is { IsEffectivelyEnabled: true })
+                    return i;
+            }
+        }
+        else if (SelectedDate is { } sel)
         {
             int selIdx = FindDayCellIndex(sel, display);
             if (selIdx >= 0 && _dayCells[selIdx] is { IsEffectivelyEnabled: true })
@@ -1160,6 +1300,15 @@ public sealed partial class CalendarViewNode : Layout
             targetDate = max;
         }
 
+        // Past the dates that may not be chosen, in the direction of the step, as far as the range goes.
+        for (int tries = 0; !IsDateSelectable(targetDate); tries++)
+        {
+            int next = targetDate.DayNumber + delta;
+            if (tries == 366 || (uint)next > (uint)DateOnly.MaxValue.DayNumber || !IsDateInRange(DateOnly.FromDayNumber(next)))
+                return;
+            targetDate = DateOnly.FromDayNumber(next);
+        }
+
         int nextIdx = FindDayCellIndex(targetDate, display);
         if ((uint)nextIdx < 42u && _dayCells[nextIdx].IsEffectivelyEnabled)
         {
@@ -1287,10 +1436,13 @@ public sealed partial class CalendarViewNode : Layout
         }
     }
 
-    private static bool TryGetDayCellDate(int index, DateOnly display, out DateOnly date)
+    // How many days of the month before lie ahead of the first day of this one in its week.
+    private int LeadingDays(DateOnly first) => ((int)first.DayOfWeek - (int)FirstDayOfWeek + 7) % 7;
+
+    private bool TryGetDayCellDate(int index, DateOnly display, out DateOnly date)
     {
         var first = new DateOnly(display.Year, display.Month, 1);
-        int offset = (int)first.DayOfWeek;
+        int offset = LeadingDays(first);
         int dayNumber = first.DayNumber - offset + index;
         if ((uint)dayNumber > (uint)DateOnly.MaxValue.DayNumber)
         {
@@ -1302,10 +1454,10 @@ public sealed partial class CalendarViewNode : Layout
         return true;
     }
 
-    private static int FindDayCellIndex(DateOnly target, DateOnly display)
+    private int FindDayCellIndex(DateOnly target, DateOnly display)
     {
         var first = new DateOnly(display.Year, display.Month, 1);
-        int offset = (int)first.DayOfWeek;
+        int offset = LeadingDays(first);
         int index = target.DayNumber - (first.DayNumber - offset);
         return (uint)index < 42u ? index : -1;
     }
@@ -1343,6 +1495,11 @@ public sealed partial class CalendarDatePickerNode : Layout
     private readonly Func<DateOnly?> _date;
     private readonly Action<DateOnly?> _setDate;
     private readonly Signal<bool> _open = new(false);
+    private readonly Signal<Func<DateOnly?>> _minDate;
+    private readonly Signal<Func<DateOnly?>> _maxDate;
+    private Func<DateOnly, bool>? _selectable;
+    private DayOfWeek _firstDay = DayOfWeek.Sunday;
+    private bool _weekFollowsRegion;
     private readonly TextNode _label;
     private readonly string? _placeholder;
     private readonly string? _dateFormat;
@@ -1364,8 +1521,8 @@ public sealed partial class CalendarDatePickerNode : Layout
         _date = date;
         _setDate = setDate;
         _placeholder = placeholder;
-        MinDate = minDate;
-        MaxDate = maxDate;
+        _minDate = new(() => minDate);
+        _maxDate = new(() => maxDate);
         _dateFormat = string.IsNullOrEmpty(dateFormat) ? null : dateFormat;
 
         _label = UI.Text(() => DateText ?? PlaceholderText).FontFeatures(FontFeatures.TabularFigures).MaxLines(1);
@@ -1414,11 +1571,47 @@ public sealed partial class CalendarDatePickerNode : Layout
     /// <summary>The currently selected date, or <see langword="null"/> for none; tracked.</summary>
     public DateOnly? Date => _date();
 
-    /// <summary>The earliest selectable date, or <see langword="null"/> for none.</summary>
-    public DateOnly? MinDate { get; }
+    /// <summary>The earliest selectable date, or <see langword="null"/> for none; tracked.</summary>
+    public DateOnly? MinDate => _minDate.Value();
 
-    /// <summary>The latest selectable date, or <see langword="null"/> for none.</summary>
-    public DateOnly? MaxDate { get; }
+    /// <summary>The latest selectable date, or <see langword="null"/> for none; tracked.</summary>
+    public DateOnly? MaxDate => _maxDate.Value();
+
+    /// <summary>Bounds the calendar's selectable dates by two functions (<see cref="CalendarViewNode.DateRange"/>).</summary>
+    /// <param name="minimum">Reads the earliest selectable date; tracked.</param>
+    /// <param name="maximum">Reads the latest selectable date; tracked.</param>
+    public CalendarDatePickerNode DateRange(Func<DateOnly?> minimum, Func<DateOnly?> maximum)
+    {
+        ArgumentNullException.ThrowIfNull(minimum);
+        ArgumentNullException.ThrowIfNull(maximum);
+        _minDate.Value = minimum;
+        _maxDate.Value = maximum;
+        return this;
+    }
+
+    /// <summary>Says which dates the calendar lets the user choose (<see cref="CalendarViewNode.SelectableDates"/>).</summary>
+    /// <param name="isSelectable">Whether a date may be chosen; what it reads is tracked.</param>
+    public CalendarDatePickerNode SelectableDates(Func<DateOnly, bool> isSelectable)
+    {
+        ArgumentNullException.ThrowIfNull(isSelectable);
+        _selectable = isSelectable;
+        return this;
+    }
+
+    /// <summary>Starts the calendar's week on <paramref name="day"/>; Sunday by default, as WinUI's.</summary>
+    public CalendarDatePickerNode StartsWeekOn(DayOfWeek day)
+    {
+        _firstDay = day;
+        _weekFollowsRegion = false;
+        return this;
+    }
+
+    /// <summary>Starts the calendar's week on the day the window's region does.</summary>
+    public CalendarDatePickerNode StartsWeekAsRegion()
+    {
+        _weekFollowsRegion = true;
+        return this;
+    }
 
     private UiDateFormats Dates => (IsMounted ? UiLocale.At(this) : UiLocale.Current).Dates;
 
@@ -1502,9 +1695,16 @@ public sealed partial class CalendarDatePickerNode : Layout
                 _setDate(d);
                 Close();
             },
-            MinDate,
-            MaxDate,
+            null,
+            null,
             inFlyout: true);
+        calendar.DateRange(() => MinDate, () => MaxDate);
+        if (_selectable is { } selectable)
+            calendar.SelectableDates(selectable);
+        if (_weekFollowsRegion)
+            calendar.StartsWeekAsRegion();
+        else
+            calendar.StartsWeekOn(_firstDay);
         _calendar = calendar;
         return UI.Stack(calendar)
             .Style(FlyoutStyles.Presenter)
@@ -2374,6 +2574,24 @@ public static partial class FluentUI
     /// <exception cref="ArgumentException"><paramref name="minDate"/> is later than <paramref name="maxDate"/>.</exception>
     public static CalendarViewNode CalendarView(Func<DateOnly?> selectedDate, Action<DateOnly?> select, DateOnly? minDate = null, DateOnly? maxDate = null) =>
         new(selectedDate, select, minDate, maxDate);
+
+    /// <summary>
+    /// A calendar view of several selected dates, as WinUI's <c>CalendarView</c> with a <c>Multiple</c> selection mode:
+    /// the application holds them, and a day chosen calls <paramref name="toggle"/>. For a range, the test answers for
+    /// every date in it: <c>CalendarView(d =&gt; d &gt;= From.Value &amp;&amp; d &lt;= To.Value, Extend)</c>.
+    /// </summary>
+    /// <param name="isSelected">Whether a date is selected; what it reads is tracked.</param>
+    /// <param name="toggle">Takes the date the user chose, to select it or not.</param>
+    /// <param name="minDate">The earliest selectable date, or <see langword="null"/> for no lower bound.</param>
+    /// <param name="maxDate">The latest selectable date, or <see langword="null"/> for no upper bound.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="isSelected"/> or <paramref name="toggle"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="minDate"/> is later than <paramref name="maxDate"/>.</exception>
+    public static CalendarViewNode CalendarView(Func<DateOnly, bool> isSelected, Action<DateOnly> toggle, DateOnly? minDate = null, DateOnly? maxDate = null)
+    {
+        ArgumentNullException.ThrowIfNull(isSelected);
+        ArgumentNullException.ThrowIfNull(toggle);
+        return new CalendarViewNode(static () => null, static _ => { }, minDate, maxDate, isSelected: isSelected, toggle: toggle);
+    }
 
     /// <summary>An uncontrolled calendar view that keeps its own selected date, starting at <paramref name="initialDate"/>.</summary>
     /// <param name="initialDate">The initial selected date, clamped to [<paramref name="minDate"/>, <paramref name="maxDate"/>] when non-null.</param>
