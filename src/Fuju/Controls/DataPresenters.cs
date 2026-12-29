@@ -191,4 +191,8 @@ public class GridViewPresenter
         .Height(GridViewStyles.SelectionBadgeSize)
         .AlignItems(Align.Center)
         .Style(GridViewStyles.SelectionBadge);
+
+    /// <summary>A group's header around the application's content, filling the header's width and height.</summary>
+    /// <param name="content">The content.</param>
+    public virtual Node GroupHeader(Node content) => UI.Stack(content).AlignItems(Align.Start).Style(GridViewStyles.GroupHeader);
 }

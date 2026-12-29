@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Fuju.Accessibility;
+using Fuju.Graphics;
 using Fuju.Input;
 using Fuju.Platform;
 using Fuju.Styling;
@@ -16,6 +17,7 @@ public static class GridViewStyles
     private static Style? s_tile;
     private static Style? s_tileSelected;
     private static Style? s_selectionBadge;
+    private static Style? s_groupHeader;
 
     /// <summary>The default width of each grid tile, in logical pixels.</summary>
     public const float DefaultItemWidth = 160;
@@ -40,6 +42,9 @@ public static class GridViewStyles
 
     /// <summary>The checkmark glyph size inside the selection badge, in logical pixels.</summary>
     public const float CheckmarkSize = 12;
+
+    /// <summary>The default height of a group's header, in logical pixels: <c>GridViewHeaderItemMinHeight</c>, 44, and the 4 px margin under it.</summary>
+    public const float DefaultGroupHeaderHeight = 48;
 
     /// <summary>
     /// Unselected tile fill across rest, hover, pressed, and disabled states:
@@ -120,6 +125,12 @@ public static class GridViewStyles
         .CornerRadius(SelectionBadgeCornerRadius)
         .Disabled(static s => s.Background(SelectionBadgeDisabledBackground).Foreground(SelectionBadgeDisabledForeground)));
 
+    /// <summary>The style of a group's header: <c>GridViewHeaderItem</c>, 20 px text in the primary colour, inset 12,8,12,0 above a 4 px margin.</summary>
+    public static Style GroupHeader => s_groupHeader ??= Freeze(new Style()
+        .Foreground(ThemeColors.Foreground)
+        .FontSize(20) // Source: GridViewHeaderItem_themeresources.xaml, GridViewHeaderItemThemeFontSize (20).
+        .Padding(new Insets(12, 8, 12, 4))); // Source: GridViewHeaderItem_themeresources.xaml, padding 12,8,12,0 and margin 0,0,0,4.
+
     private static Style Freeze(Style style)
     {
         style.Freeze();
@@ -153,21 +164,53 @@ public sealed partial class GridViewNode<T, TKey> : Layout
     private readonly ScrollViewNode _scroll;
     private readonly GridSurface _surface;
 
+    // The items' groups, one without a header when the application gave none, and where each lies in the scrolled content.
+    private readonly List<ItemGroup> _itemGroups = [];
+    private readonly List<GroupPlace> _groups = [];
+    private readonly Dictionary<object, int> _groupByKey = [];
+    private readonly Dictionary<object, GroupHeader> _groupHeaders = [];
+    private readonly List<object> _removeGroupsBuffer = [];
+    private ItemGrouping<T>? _grouping;
+    private int _groupingVersion;
+    private float _groupHeaderHeight = GridViewStyles.DefaultGroupHeaderHeight;
+    private Node? _header;
+    private Node? _footer;
+    private float _itemsTop;
+
+    private float _itemWidth;
+    private float _itemHeight;
+    private float _spacing;
+    private Action<T, Node>? _configure;
+    private readonly Signal<Func<T, bool, Style?>?> _itemStyle = new(null);
+    private readonly Signal<GridViewPresenter?> _presenter = new(null);
+    private readonly Signal<bool> _showsCheckmark = new(true);
+    private GridReorder? _reorder;
+    private Func<T, string>? _textOf;
+    private string _typed = "";
+    private TimeSpan _typedAt;
+    private bool _layoutPending = true;
+    private bool _scrollPending;
+    private TKey _scrollKey = default!;
+    private ScrollAlignment _scrollAlignment;
+    private int _scrollVersion;
+
     private readonly List<T> _items = [];
     private readonly List<TKey> _keys = [];
     private readonly Dictionary<TKey, int> _indexByKey = [];
     private readonly Dictionary<TKey, GridViewTile> _tiles = [];
     private readonly List<TKey> _removeKeysBuffer = [];
     private readonly List<GridViewTile> _mountedOrderBuffer = [];
+    private readonly List<Node> _childrenBuffer = [];
 
     private readonly Signal<bool> _focusInside = new(false);
 
     private TKey _currentKey = default!;
     private bool _hasCurrent;
+    private int _currentVersion;
     private int _columnCount = 1;
     private int _sourceVersion;
-    private int _firstVisibleRow;
-    private int _lastVisibleRow = -1;
+    private int _firstVisible;
+    private int _lastVisible = -1;
     private bool _hasPendingViewport;
     private float _pendingViewportHeight = float.PositiveInfinity;
 
@@ -183,12 +226,9 @@ public sealed partial class GridViewNode<T, TKey> : Layout
         Action<IReadOnlySet<TKey>>? setSelectedKeys,
         Action<T>? onItemInvoked)
     {
-        if (!float.IsFinite(itemWidth) || itemWidth <= 0)
-            throw new ArgumentOutOfRangeException(nameof(itemWidth), "Item width must be positive and finite.");
-        if (!float.IsFinite(itemHeight) || itemHeight <= 0)
-            throw new ArgumentOutOfRangeException(nameof(itemHeight), "Item height must be positive and finite.");
-        if (!float.IsFinite(spacing) || spacing < 0)
-            throw new ArgumentOutOfRangeException(nameof(spacing), "Spacing must be non-negative and finite.");
+        CheckSize(itemWidth, nameof(itemWidth));
+        CheckSize(itemHeight, nameof(itemHeight));
+        CheckSpacing(spacing, nameof(spacing));
         if ((selectedKeys is null) != (setSelectedKeys is null))
             throw new ArgumentException("selectedKeys and setSelectedKeys must both be supplied or both omitted.");
 
@@ -196,9 +236,9 @@ public sealed partial class GridViewNode<T, TKey> : Layout
         _key = key;
         _template = template;
         _invoked = onItemInvoked;
-        ItemWidth = itemWidth;
-        ItemHeight = itemHeight;
-        Spacing = spacing;
+        _itemWidth = itemWidth;
+        _itemHeight = itemHeight;
+        _spacing = spacing;
 
         _selection.Mode = selectionMode;
         if (selectedKeys is not null && setSelectedKeys is not null)
@@ -235,17 +275,183 @@ public sealed partial class GridViewNode<T, TKey> : Layout
     /// <summary>The keys currently selected; reading it is tracked.</summary>
     public IReadOnlySet<TKey> SelectedKeys => _selection.Keys;
 
-    /// <summary>How selection behaves in response to pointer and keyboard actions.</summary>
-    public SelectionMode SelectionMode => _selection.Mode;
+    /// <summary>How selection behaves in response to pointer and keyboard actions; tracked.</summary>
+    public SelectionMode SelectionMode
+    {
+        get => _selection.Mode;
+        set => _selection.Mode = value;
+    }
 
-    /// <summary>The fixed width of each grid tile, in logical pixels.</summary>
-    public float ItemWidth { get; }
+    /// <summary>The width of each grid tile, in logical pixels; tracked.</summary>
+    public float ItemWidth
+    {
+        get => Get(ref _itemWidth);
+        set
+        {
+            CheckSize(value, nameof(value));
+            if (value == _itemWidth)
+                return;
+            Set(ref _itemWidth, value);
+            RequestLayout();
+        }
+    }
 
-    /// <summary>The fixed height of each grid tile, in logical pixels.</summary>
-    public float ItemHeight { get; }
+    /// <summary>The height of each grid tile, in logical pixels; tracked.</summary>
+    public float ItemHeight
+    {
+        get => Get(ref _itemHeight);
+        set
+        {
+            CheckSize(value, nameof(value));
+            if (value == _itemHeight)
+                return;
+            Set(ref _itemHeight, value);
+            RequestLayout();
+        }
+    }
 
-    /// <summary>The gap between columns and between rows, in logical pixels.</summary>
-    public float Spacing { get; }
+    /// <summary>The gap between columns and between rows, in logical pixels; tracked.</summary>
+    public float Spacing
+    {
+        get => Get(ref _spacing);
+        set
+        {
+            CheckSpacing(value, nameof(value));
+            if (value == _spacing)
+                return;
+            Set(ref _spacing, value);
+            RequestLayout();
+        }
+    }
+
+    private static void CheckSize(float value, string name)
+    {
+        if (!float.IsFinite(value) || value <= 0)
+            throw new ArgumentOutOfRangeException(name, "An item's width and height must be positive and finite.");
+    }
+
+    private static void CheckSpacing(float value, string name)
+    {
+        if (!float.IsFinite(value) || value < 0)
+            throw new ArgumentOutOfRangeException(name, "Spacing must be non-negative and finite.");
+    }
+
+    private void RequestLayout()
+    {
+        _layoutPending = true;
+        _surface.RequestLayout();
+    }
+
+    /// <summary>The scroll view the tiles are in: its position, and what scrolls it.</summary>
+    public ScrollViewNode Scroll => _scroll;
+
+    /// <summary>The item the keyboard is on and whether there is one; tracked.</summary>
+    public (bool HasItem, TKey Key) CurrentItem
+    {
+        get
+        {
+            Get(ref _currentVersion);
+            return (_hasCurrent, _currentKey);
+        }
+    }
+
+    /// <summary>
+    /// Makes an item current, as moving to it with the keyboard does without selecting it, and scrolls it into view. The
+    /// keyboard focus moves to it if it is in the grid.
+    /// </summary>
+    /// <exception cref="ArgumentException">No item has the key.</exception>
+    public void MoveCurrent(TKey key)
+    {
+        int index = IndexOrThrow(key);
+        SetCurrent(key);
+        ScrollToItem(key);
+        if (Reactive.Untracked(() => _focusInside.Value))
+            EnsureTileMounted(index).Focus();
+    }
+
+    /// <summary>
+    /// Scrolls an item into view; asked for before the grid is laid out, as soon as it is.
+    /// </summary>
+    /// <param name="key">The item's key.</param>
+    /// <param name="alignment">Where the item goes; as little as needed by default.</param>
+    /// <exception cref="ArgumentException">No item has the key.</exception>
+    public void ScrollToItem(TKey key, ScrollAlignment alignment = ScrollAlignment.Nearest)
+    {
+        int index = IndexOrThrow(key);
+        _scrollPending = _layoutPending;
+        if (_scrollPending)
+        {
+            _scrollKey = key;
+            _scrollAlignment = alignment;
+            _surface.RequestLayout();
+        }
+        else
+        {
+            ScrollToIndex(index, alignment);
+        }
+    }
+
+    private int IndexOrThrow(TKey key) =>
+        _indexByKey.TryGetValue(key, out int index) ? index : throw new ArgumentException("No item has the key.", nameof(key));
+
+    private void SetCurrent(TKey key)
+    {
+        _currentKey = key;
+        _hasCurrent = true;
+        Set(ref _currentVersion, _currentVersion + 1);
+    }
+
+    internal GridViewPresenter Look => _presenter.Value ?? AppTheme.Design.Grids;
+
+    internal void SetPresenter(GridViewPresenter presenter) => _presenter.Value = presenter;
+
+    internal void SetItemStyle(Func<T, bool, Style?> style) => _itemStyle.Value = style;
+
+    internal void SetShowsCheckmark(bool shows) => _showsCheckmark.Value = shows;
+
+    internal void AddItemConfiguration(Action<T, Node> configure) => _configure += configure;
+
+    internal void SetTextOf(Func<T, string> textOf) => _textOf = textOf;
+
+    internal void BindSelection(Func<IReadOnlySet<TKey>> selected, Action<IReadOnlySet<TKey>> select) => _selection.Bind(selected, select);
+
+    internal void SetReorder(Action<ListViewReorderEventArgs<T>> reorder, Func<T, bool>? canDrag, Func<ListViewReorderEventArgs<T>, bool>? canDrop)
+    {
+        _reorder ??= new GridReorder(this);
+        _reorder.Reorder = reorder;
+        _reorder.CanDrag = canDrag;
+        _reorder.CanDrop = canDrop;
+    }
+
+    internal void SetGrouping(ItemGrouping<T> grouping, float headerHeight)
+    {
+        CheckSize(headerHeight, nameof(headerHeight));
+        foreach (GroupHeader header in _groupHeaders.Values)
+        {
+            header.DisposeScope();
+            _surface.Detach(header);
+        }
+
+        _groupHeaders.Clear();
+        SyncChildren();
+        _grouping = grouping;
+        _groupHeaderHeight = headerHeight;
+        Set(ref _groupingVersion, _groupingVersion + 1);
+        RequestLayout();
+    }
+
+    internal void SetHeader(Node? header) => SetEnd(ref _header, header);
+
+    internal void SetFooter(Node? footer) => SetEnd(ref _footer, footer);
+
+    private void SetEnd(ref Node? end, Node? content)
+    {
+        if (end is not null)
+            _surface.Detach(end);
+        end = content;
+        SyncChildren();
+        RequestLayout();
+    }
 
     /// <summary>The number of columns computed for the current viewport width; reading it is tracked.</summary>
     public int ColumnCount => Get(ref _columnCount);
@@ -258,8 +464,6 @@ public sealed partial class GridViewNode<T, TKey> : Layout
     protected internal override SemanticRole SemanticRoleHint => SelectionMode == SelectionMode.None ? SemanticRole.List : SemanticRole.ListBox;
 
     private int Count => Get(ref _sourceVersion) >= 0 ? _items.Count : 0;
-
-    internal ScrollViewNode Scroll => _scroll;
 
     internal bool IsKeySelected(TKey k) => _selection.Contains(k);
 
@@ -294,6 +498,7 @@ public sealed partial class GridViewNode<T, TKey> : Layout
 
     private void RebuildItems()
     {
+        Get(ref _groupingVersion);
         IEnumerable<T> sourceItems = _source() ?? throw new InvalidOperationException("GridView items factory returned null.");
         int oldCurrentIdx = _hasCurrent && _indexByKey.TryGetValue(_currentKey, out int idx0) ? idx0 : -1;
         Node? focusedNode = Host?.FocusedNode;
@@ -303,15 +508,15 @@ public sealed partial class GridViewNode<T, TKey> : Layout
         _keys.Clear();
         _indexByKey.Clear();
 
-        int i = 0;
         foreach (T item in sourceItems)
+            _items.Add(item);
+        ArrangeGroups();
+        for (int i = 0; i < _items.Count; i++)
         {
-            TKey itemKey = _key(item);
+            TKey itemKey = _key(_items[i]);
             if (!_indexByKey.TryAdd(itemKey, i))
                 throw new InvalidOperationException($"Duplicate key '{itemKey}' encountered in GridView items source.");
-            _items.Add(item);
             _keys.Add(itemKey);
-            i++;
         }
 
         // Remove stale tiles whose keys left the source, and update surviving tiles in place.
@@ -319,7 +524,8 @@ public sealed partial class GridViewNode<T, TKey> : Layout
         bool focusedTileDeleted = false;
         foreach (KeyValuePair<TKey, GridViewTile> pair in _tiles)
         {
-            if (_indexByKey.TryGetValue(pair.Key, out int newIndex))
+            // A tile the application attached something to was made for the item as it was: it is made again for another.
+            if (_indexByKey.TryGetValue(pair.Key, out int newIndex) && (_configure is null || EqualityComparer<T>.Default.Equals(pair.Value.Item, _items[newIndex])))
             {
                 T newItem = _items[newIndex];
                 pair.Value.Index = newIndex;
@@ -353,31 +559,20 @@ public sealed partial class GridViewNode<T, TKey> : Layout
         _removeKeysBuffer.Clear();
 
         if (detachedAny)
-        {
-            _mountedOrderBuffer.Clear();
-            ReadOnlySpan<Node> existing = _surface.Children;
-            for (int c = 0; c < existing.Length; c++)
-            {
-                if (existing[c] is GridViewTile surviving && surviving.Parent == _surface)
-                    _mountedOrderBuffer.Add(surviving);
-            }
-
-            _mountedOrderBuffer.Sort(static (a, b) => a.IndexUntracked.CompareTo(b.IndexUntracked));
-            _surface.ReplaceChildren(CollectionsMarshal.AsSpan(_mountedOrderBuffer));
-            _mountedOrderBuffer.Clear();
-        }
+            SyncChildren();
 
         if (_hasCurrent && !_indexByKey.ContainsKey(_currentKey))
         {
             if (_items.Count > 0)
             {
                 int nextIdx = Math.Clamp(oldCurrentIdx >= 0 ? oldCurrentIdx : 0, 0, _items.Count - 1);
-                _currentKey = _keys[nextIdx];
+                SetCurrent(_keys[nextIdx]);
             }
             else
             {
                 _hasCurrent = false;
                 _currentKey = default!;
+                Set(ref _currentVersion, _currentVersion + 1);
             }
         }
 
@@ -395,39 +590,234 @@ public sealed partial class GridViewNode<T, TKey> : Layout
         }
 
         Set(ref _sourceVersion, _sourceVersion + 1);
-        _surface.RequestLayout();
+        RequestLayout();
         InvalidateSemantics();
+    }
+
+    private void ArrangeGroups()
+    {
+        _itemGroups.Clear();
+        _groupByKey.Clear();
+        if (_grouping is not { } grouping)
+        {
+            if (_items.Count > 0)
+                _itemGroups.Add(new ItemGroup { Key = this, Count = _items.Count });
+            return;
+        }
+
+        grouping.Arrange(_items, _itemGroups);
+        for (int g = 0; g < _itemGroups.Count; g++)
+            _groupByKey.Add(_itemGroups[g].Key, g);
     }
 
     private void OnScrollOrViewportChanged()
     {
+        Get(ref _scrollVersion);
         Point offset = _scroll.ScrollOffset;
         Size viewport = _scroll.ViewportSize;
-        int cols = Math.Max(1, _columnCount);
-        int count = _items.Count;
-        int rowCount = count == 0 ? 0 : (count + cols - 1) / cols;
-        (int firstRow, int lastRow) = ComputeVisibleRows(rowCount, offset.Y, viewport.Height, ItemHeight, Spacing);
-        if (firstRow != _firstVisibleRow || lastRow != _lastVisibleRow)
+        if (_scrollPending && !_layoutPending && viewport.Height > 0)
+        {
+            _scrollPending = false;
+            if (_indexByKey.TryGetValue(_scrollKey, out int index))
+                ScrollToIndex(index, _scrollAlignment);
+        }
+
+        (int first, int last) = VisibleItems(offset.Y, viewport.Height);
+        if (first != _firstVisible || last != _lastVisible || (_grouping is not null && !_layoutPending && HeadersChange(offset.Y, viewport.Height)))
             _surface.InvalidateOwnLayout();
+        else
+            _surface.PlacePinned();
     }
 
-    private static (int First, int Last) ComputeVisibleRows(int rowCount, float scrollY, float viewportHeight, float itemHeight, float spacing)
+    // ---- Where the items are ----
+
+    /// <summary>A group's place down the content: its header's top, its first row's, and its last row's end.</summary>
+    private struct GroupPlace
     {
-        if (rowCount <= 0)
+        public int Start;
+        public int Count;
+        public float Top;
+        public float RowsTop;
+        public float Bottom;
+    }
+
+    /// <summary>Lays the groups out one under another; returns where the last one ends.</summary>
+    private float PlaceGroups(int columns, float top)
+    {
+        _itemsTop = top;
+        _groups.Clear();
+        float y = top;
+        float header = _grouping is null ? 0 : _groupHeaderHeight;
+        for (int g = 0; g < _itemGroups.Count; g++)
+        {
+            ItemGroup group = _itemGroups[g];
+            int rows = (group.Count + columns - 1) / columns;
+            if (g > 0)
+                y += _spacing;
+            float bottom = y + header + (rows * _itemHeight) + ((rows - 1) * _spacing);
+            _groups.Add(new GroupPlace { Start = group.Start, Count = group.Count, Top = y, RowsTop = y + header, Bottom = bottom });
+            y = bottom;
+        }
+
+        return y;
+    }
+
+    private int GroupOf(int index)
+    {
+        int lo = 0;
+        int hi = _groups.Count - 1;
+        while (lo < hi)
+        {
+            int mid = (lo + hi + 1) >> 1;
+            if (_groups[mid].Start <= index)
+                lo = mid;
+            else
+                hi = mid - 1;
+        }
+
+        return lo;
+    }
+
+    /// <summary>The first group that ends below a height, or the number of groups.</summary>
+    private int GroupEndingAfter(float y)
+    {
+        int lo = 0;
+        int hi = _groups.Count;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) >> 1;
+            if (_groups[mid].Bottom > y + 0.001f)
+                hi = mid;
+            else
+                lo = mid + 1;
+        }
+
+        return lo;
+    }
+
+    private int LaidOutColumns => Math.Max(1, _columnCount);
+
+    private (int Column, float Top) PlaceOf(int index)
+    {
+        GroupPlace group = _groups[GroupOf(index)];
+        int within = index - group.Start;
+        int columns = LaidOutColumns;
+        return (within % columns, group.RowsTop + (within / columns * (_itemHeight + _spacing)));
+    }
+
+    private (int First, int Last) VisibleItems(float scrollY, float viewportHeight)
+    {
+        if (_groups.Count == 0)
             return (0, -1);
         if (!float.IsFinite(viewportHeight))
-            return (0, rowCount - 1);
+            return (0, _items.Count - 1);
         if (viewportHeight <= 0)
             return (0, -1);
 
-        float stride = itemHeight + spacing;
-        int first = Math.Max(0, (int)MathF.Floor(MathF.Max(0, scrollY) / stride));
-        if (first < rowCount && (first * stride) + itemHeight <= scrollY + 0.001f)
-            first++;
-        int last = Math.Min(rowCount - 1, (int)MathF.Floor((MathF.Max(0, scrollY) + viewportHeight - 0.001f) / stride));
-        if (last < first)
+        float start = MathF.Max(0, scrollY);
+        float end = start + viewportHeight - 0.001f;
+        int columns = LaidOutColumns;
+        float stride = _itemHeight + _spacing;
+        int g = GroupEndingAfter(start);
+        if (g == _groups.Count)
             return (0, -1);
-        return (first, last);
+        GroupPlace group = _groups[g];
+        int row = Math.Max(0, (int)MathF.Floor((start - group.RowsTop) / stride));
+        if (group.RowsTop + (row * stride) + _itemHeight <= start + 0.001f)
+            row++;
+        int first = group.Start + (row * columns);
+
+        int last = -1;
+        for (; g < _groups.Count && _groups[g].RowsTop <= end; g++)
+        {
+            group = _groups[g];
+            row = (int)MathF.Floor((end - group.RowsTop) / stride);
+            last = group.Start + Math.Min(group.Count - 1, ((row + 1) * columns) - 1);
+        }
+
+        return last < first ? (0, -1) : (first, last);
+    }
+
+    private (int First, int End) VisibleGroups(float scrollY, float viewportHeight)
+    {
+        if (_grouping is null)
+            return (0, 0);
+        if (!float.IsFinite(viewportHeight))
+            return (0, _groups.Count);
+        int first = GroupEndingAfter(MathF.Max(0, scrollY));
+        int end = first;
+        while (end < _groups.Count && _groups[end].Top < scrollY + viewportHeight)
+            end++;
+        return (first, end);
+    }
+
+    private bool HeadersChange(float scrollY, float viewportHeight)
+    {
+        (int first, int end) = VisibleGroups(scrollY, viewportHeight);
+        for (int g = first; g < end; g++)
+        {
+            if (!_groupHeaders.ContainsKey(_itemGroups[g].Key))
+                return true;
+        }
+
+        return _groupHeaders.Count > end - first;
+    }
+
+    /// <summary>The item in a column at a height, or the nearest one.</summary>
+    private int ItemNear(float y, int column)
+    {
+        int g = Math.Min(GroupEndingAfter(y), _groups.Count - 1);
+        GroupPlace group = _groups[g];
+        int columns = LaidOutColumns;
+        int row = Math.Clamp((int)MathF.Floor((y - group.RowsTop) / (_itemHeight + _spacing)), 0, (group.Count - 1) / columns);
+        return group.Start + Math.Min(group.Count - 1, (row * columns) + column);
+    }
+
+    /// <summary>The item a row up or down in the same column, or as near to it as the row goes; the same one at the ends.</summary>
+    private int ItemAcross(int index, bool down)
+    {
+        int g = GroupOf(index);
+        GroupPlace group = _groups[g];
+        int columns = LaidOutColumns;
+        int within = index - group.Start;
+        int column = within % columns;
+        int lastRow = (group.Count - 1) / columns;
+        if (down)
+        {
+            if (within / columns < lastRow || g == _groups.Count - 1)
+                return group.Start + Math.Min(group.Count - 1, within + columns);
+            group = _groups[g + 1];
+            return group.Start + Math.Min(group.Count - 1, column);
+        }
+
+        if (within >= columns)
+            return index - columns;
+        if (g == 0)
+            return index;
+        group = _groups[g - 1];
+        return group.Start + Math.Min(group.Count - 1, ((group.Count - 1) / columns * columns) + column);
+    }
+
+    private void ScrollToIndex(int index, ScrollAlignment alignment)
+    {
+        float viewport = ResolveViewportHeight();
+        if (!float.IsFinite(viewport) || viewport <= 0 || _groups.Count == 0)
+            return;
+        float top = PlaceOf(index).Top;
+        float bottom = top + _itemHeight;
+
+        // The first row brings what is above it, and a group's header, which stays at the top, covers nothing.
+        float start = index < LaidOutColumns ? 0 : _grouping is null ? top : top - _groupHeaderHeight;
+        float scroll = _scroll.CurrentOffsetUntracked.Y;
+        float target = alignment switch
+        {
+            ScrollAlignment.Start => start,
+            ScrollAlignment.Center => top + ((_itemHeight - viewport) / 2),
+            ScrollAlignment.End => bottom - viewport,
+            _ => start < scroll ? start : bottom > scroll + viewport ? bottom - viewport : scroll,
+        };
+        if (target != scroll)
+            _scroll.ScrollTo(0, target);
     }
 
     private float ResolveViewportHeight()
@@ -444,12 +834,8 @@ public sealed partial class GridViewNode<T, TKey> : Layout
             Set(ref _columnCount, cols);
     }
 
-    private void SyncMountedInMeasure(int cols, int firstRow, int lastRow)
+    private void SyncMountedInMeasure(int firstIdx, int lastIdx, int firstGroup, int endGroup)
     {
-        int count = _items.Count;
-        int firstIdx = firstRow <= lastRow && count > 0 ? firstRow * cols : 0;
-        int lastIdx = firstRow <= lastRow && count > 0 ? Math.Min(count - 1, ((lastRow + 1) * cols) - 1) : -1;
-
         Node? focusedNode = Host?.FocusedNode;
 
         // Determine which mounted tiles stay: inside visible range or holding keyboard focus.
@@ -486,14 +872,65 @@ public sealed partial class GridViewNode<T, TKey> : Layout
             structureChanged = true;
         }
 
-        if (!structureChanged && _tiles.Count == _surface.Children.Length)
+        _removeGroupsBuffer.Clear();
+        foreach (KeyValuePair<object, GroupHeader> pair in _groupHeaders)
+        {
+            bool stays = _groupByKey.TryGetValue(pair.Key, out int g)
+                && ((g >= firstGroup && g < endGroup) || (focusedNode is not null && pair.Value.IsAncestorOrSelf(focusedNode)));
+            if (!stays)
+                _removeGroupsBuffer.Add(pair.Key);
+        }
+
+        foreach (object key in _removeGroupsBuffer)
+        {
+            _groupHeaders.Remove(key, out GroupHeader? header);
+            header!.DisposeScope();
+            _surface.Detach(header);
+            structureChanged = true;
+        }
+
+        _removeGroupsBuffer.Clear();
+        for (int g = firstGroup; g < endGroup; g++)
+        {
+            object key = _itemGroups[g].Key;
+            if (_groupHeaders.ContainsKey(key))
+                continue;
+            _groupHeaders.Add(key, new GroupHeader(this, key));
+            structureChanged = true;
+        }
+
+        if (!structureChanged && _surface.Children.Length == _tiles.Count + _groupHeaders.Count + (_header is null ? 0 : 1) + (_footer is null ? 0 : 1))
             return;
+        SyncChildren();
+    }
+
+    /// <summary>Puts the surface's children in reading order: the header, each group's header before its tiles, the footer.</summary>
+    private void SyncChildren()
+    {
 
         _mountedOrderBuffer.Clear();
         foreach (GridViewTile tile in _tiles.Values)
             _mountedOrderBuffer.Add(tile);
         _mountedOrderBuffer.Sort(static (a, b) => a.IndexUntracked.CompareTo(b.IndexUntracked));
-        _surface.ReplaceChildren(CollectionsMarshal.AsSpan(_mountedOrderBuffer));
+        _childrenBuffer.Clear();
+        if (_header is not null)
+            _childrenBuffer.Add(_header);
+        int next = 0;
+        for (int g = 0; g < _itemGroups.Count && _groupHeaders.Count > 0; g++)
+        {
+            if (!_groupHeaders.TryGetValue(_itemGroups[g].Key, out GroupHeader? header))
+                continue;
+            while (next < _mountedOrderBuffer.Count && _mountedOrderBuffer[next].IndexUntracked < _itemGroups[g].Start)
+                _childrenBuffer.Add(_mountedOrderBuffer[next++]);
+            _childrenBuffer.Add(header);
+        }
+
+        while (next < _mountedOrderBuffer.Count)
+            _childrenBuffer.Add(_mountedOrderBuffer[next++]);
+        if (_footer is not null)
+            _childrenBuffer.Add(_footer);
+        _surface.ReplaceChildren(CollectionsMarshal.AsSpan(_childrenBuffer));
+        _childrenBuffer.Clear();
         _mountedOrderBuffer.Clear();
     }
 
@@ -505,12 +942,7 @@ public sealed partial class GridViewNode<T, TKey> : Layout
 
         GridViewTile tile = CreateTile(index);
         _tiles.Add(itemKey, tile);
-        _mountedOrderBuffer.Clear();
-        foreach (GridViewTile itemTile in _tiles.Values)
-            _mountedOrderBuffer.Add(itemTile);
-        _mountedOrderBuffer.Sort(static (a, b) => a.IndexUntracked.CompareTo(b.IndexUntracked));
-        _surface.ReplaceChildren(CollectionsMarshal.AsSpan(_mountedOrderBuffer));
-        _mountedOrderBuffer.Clear();
+        SyncChildren();
         return tile;
     }
 
@@ -532,42 +964,41 @@ public sealed partial class GridViewNode<T, TKey> : Layout
 
     private int ResolveTabEntryIndex()
     {
-        if (_hasCurrent && _indexByKey.TryGetValue(_currentKey, out int currentIdx) && _tiles.ContainsKey(_currentKey))
+        if (_hasCurrent && _indexByKey.TryGetValue(_currentKey, out int currentIdx) && CanEnter(_currentKey))
             return currentIdx;
 
-        int cols = Math.Max(1, _columnCount);
-        int firstVisible = Math.Clamp(_firstVisibleRow * cols, 0, _items.Count - 1);
-        int lastVisible = _lastVisibleRow >= _firstVisibleRow
-            ? Math.Clamp(((_lastVisibleRow + 1) * cols) - 1, firstVisible, _items.Count - 1)
-            : firstVisible;
+        int firstVisible = Math.Clamp(_firstVisible, 0, _items.Count - 1);
+        int lastVisible = Math.Clamp(_lastVisible, firstVisible, _items.Count - 1);
 
         for (int i = firstVisible; i <= lastVisible; i++)
         {
-            if (_selection.Contains(_keys[i]) && _tiles.ContainsKey(_keys[i]))
+            if (_selection.Contains(_keys[i]) && CanEnter(_keys[i]))
                 return i;
         }
 
-        if (_tiles.ContainsKey(_keys[firstVisible]))
+        if (CanEnter(_keys[firstVisible]))
             return firstVisible;
 
         int fallback = int.MaxValue;
         foreach (GridViewTile tile in _tiles.Values)
         {
-            if (tile.IndexUntracked < fallback)
+            if (tile.IndexUntracked < fallback && tile.IsEnabled)
                 fallback = tile.IndexUntracked;
         }
 
         return fallback == int.MaxValue ? 0 : fallback;
     }
 
+    private bool CanEnter(TKey key) => _tiles.TryGetValue(key, out GridViewTile? tile) && tile.IsEnabled;
+
     private void OnTileFocusChanged(GridViewTile tile, bool focused)
     {
         if (focused)
         {
-            _currentKey = tile.Key;
-            _hasCurrent = true;
+            SetCurrent(tile.Key);
         }
 
+        tile.TellContent(focused);
         _focusInside.Value = focused || IsFocusInsideTiles();
     }
 
@@ -591,11 +1022,10 @@ public sealed partial class GridViewNode<T, TKey> : Layout
 
         T item = _items[index];
         TKey itemKey = _keys[index];
-        _currentKey = itemKey;
-        _hasCurrent = true;
+        SetCurrent(itemKey);
 
         KeyModifiers primary = Host?.Input.PrimaryModifier ?? KeyModifiers.Control;
-        bool toggle = (modifiers & (primary | KeyModifiers.Control)) != 0;
+        bool toggle = (modifiers & primary) != 0;
         bool range = (modifiers & KeyModifiers.Shift) != 0;
 
         ApplySelection(index, itemKey, shift: range, control: toggle);
@@ -613,8 +1043,7 @@ public sealed partial class GridViewNode<T, TKey> : Layout
         if ((uint)index >= (uint)_items.Count)
             return;
         TKey itemKey = _keys[index];
-        _currentKey = itemKey;
-        _hasCurrent = true;
+        SetCurrent(itemKey);
         _selection.SelectOnly(itemKey);
     }
 
@@ -633,30 +1062,25 @@ public sealed partial class GridViewNode<T, TKey> : Layout
         if ((uint)targetIndex >= (uint)_items.Count)
             return;
 
+        // A tile the application disabled takes no focus: the next one in the same direction does, if there is one.
+        int from = _hasCurrent && _indexByKey.TryGetValue(_currentKey, out int current) ? current : -1;
+        int step = targetIndex < from ? -1 : 1;
+        while (!EnsureTileMounted(targetIndex).IsEnabled)
+        {
+            targetIndex += step;
+            if ((uint)targetIndex >= (uint)_items.Count)
+                return;
+        }
+
         TKey targetKey = _keys[targetIndex];
-        _currentKey = targetKey;
-        _hasCurrent = true;
+        SetCurrent(targetKey);
 
         if (shift)
             _selection.SelectRange(targetIndex, _items.Count, _keyAt, _indexOfKey, add: control);
         else if (!control)
             _selection.SelectOnly(targetKey);
 
-        int cols = Math.Max(1, _columnCount);
-        int row = targetIndex / cols;
-        float stride = ItemHeight + Spacing;
-        float itemTop = row * stride;
-        float itemBottom = itemTop + ItemHeight;
-        float scrollY = _scroll.CurrentOffsetUntracked.Y;
-        float vpH = ResolveViewportHeight();
-        if (float.IsFinite(vpH) && vpH > 0)
-        {
-            if (itemTop < scrollY)
-                _scroll.ScrollTo(0, itemTop);
-            else if (itemBottom > scrollY + vpH)
-                _scroll.ScrollTo(0, itemBottom - vpH);
-        }
-
+        ScrollToIndex(targetIndex, ScrollAlignment.Nearest);
         GridViewTile tile = EnsureTileMounted(targetIndex);
         if (tile.IsMounted)
             tile.Focus();
@@ -668,6 +1092,14 @@ public sealed partial class GridViewNode<T, TKey> : Layout
             return;
 
         KeyModifiers modifiers = e.Modifiers;
+        if (e.Key.Named == NamedKey.ContextMenu || (e.Key.Named == NamedKey.F10 && modifiers == KeyModifiers.Shift))
+        {
+            // The focus is the tile's, above what the template made: a menu there is asked for first, then one on the tile.
+            if (e.Target is GridViewTile { Content: { } content } && Host is { } host)
+                e.Handled = ContextRequests.Raise(host, content, ContextRequestSource.Keyboard, null);
+            return;
+        }
+
         if ((modifiers & KeyModifiers.Alt) != 0)
             return;
 
@@ -677,15 +1109,13 @@ public sealed partial class GridViewNode<T, TKey> : Layout
 
         KeyModifiers primary = Host?.Input.PrimaryModifier ?? KeyModifiers.Control;
         bool shift = (modifiers & KeyModifiers.Shift) != 0;
-        bool control = (modifiers & (primary | KeyModifiers.Control)) != 0;
+        bool control = (modifiers & primary) != 0;
         bool rtl = IsRightToLeft;
-        int cols = Math.Max(1, _columnCount);
-
         int index = e.Target is GridViewTile focusedTile
             ? focusedTile.IndexUntracked
             : (_hasCurrent && _indexByKey.TryGetValue(_currentKey, out int currentIdx) ? currentIdx : -1);
         if (index < 0 || index >= count)
-            index = Math.Clamp(_firstVisibleRow * cols, 0, count - 1);
+            index = Math.Clamp(_firstVisible, 0, count - 1);
 
         float vpH = ResolveViewportHeight();
         float stride = ItemHeight + Spacing;
@@ -705,16 +1135,14 @@ public sealed partial class GridViewNode<T, TKey> : Layout
 
             case NamedKey.ArrowUp:
             {
-                int target = index >= cols ? index - cols : index;
-                MoveTo(target, shift, control);
+                MoveTo(ItemAcross(index, down: false), shift, control);
                 e.Handled = true;
                 return;
             }
 
             case NamedKey.ArrowDown:
             {
-                int target = Math.Min(count - 1, index + cols);
-                MoveTo(target, shift, control);
+                MoveTo(ItemAcross(index, down: true), shift, control);
                 e.Handled = true;
                 return;
             }
@@ -730,20 +1158,10 @@ public sealed partial class GridViewNode<T, TKey> : Layout
                 return;
 
             case NamedKey.PageUp:
-            {
-                int col = index % cols;
-                int row = Math.Max(0, (index / cols) - pageRows);
-                MoveTo((row * cols) + col, shift, control);
-                e.Handled = true;
-                return;
-            }
-
             case NamedKey.PageDown:
             {
-                int col = index % cols;
-                int lastRow = (count - 1) / cols;
-                int row = Math.Min(lastRow, (index / cols) + pageRows);
-                MoveTo(Math.Min(count - 1, (row * cols) + col), shift, control);
+                (int column, float top) = PlaceOf(index);
+                MoveTo(ItemNear(top + (key.Named == NamedKey.PageUp ? -pageRows : pageRows) * stride, column), shift, control);
                 e.Handled = true;
                 return;
             }
@@ -759,8 +1177,7 @@ public sealed partial class GridViewNode<T, TKey> : Layout
                 if (key == Key.Space)
                 {
                     TKey itemKey = _keys[index];
-                    _currentKey = itemKey;
-                    _hasCurrent = true;
+                    SetCurrent(itemKey);
                     ApplySelection(index, itemKey, shift, control);
                     e.Handled = true;
                     return;
@@ -775,9 +1192,41 @@ public sealed partial class GridViewNode<T, TKey> : Layout
                     }
                 }
 
+                if (_textOf is not null && key.IsCharacter && key.CodePoint > ' ' && (modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) == 0)
+                {
+                    TypeAhead(index, key.CodePoint);
+                    e.Handled = true;
+                }
+
                 return;
         }
     }
+
+    /// <summary>Moves to the next item whose text starts with what was typed, as a list view does.</summary>
+    private void TypeAhead(int index, int codePoint)
+    {
+        TimeSpan now = Host?.Clock.Now ?? TimeSpan.Zero;
+        string typed = char.ConvertFromUtf32(codePoint);
+        bool continuing = _typed.Length > 0 && now - _typedAt < ListViewNode<T, TKey>.TypeAheadTimeout;
+        _typed = continuing ? _typed + typed : typed;
+        _typedAt = now;
+
+        // The same letter again goes on to the next item that starts with it.
+        bool repeated = _typed.Length > typed.Length && _typed.Replace(typed, "", StringComparison.Ordinal).Length == 0;
+        string prefix = repeated ? typed : _typed;
+        int start = continuing && !repeated ? index : index + 1;
+        for (int n = 0; n < _items.Count; n++)
+        {
+            int i = (start + n) % _items.Count;
+            if (_textOf!(_items[i]).StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && EnsureTileMounted(i).IsEnabled)
+            {
+                MoveTo(i, shift: false, control: false);
+                return;
+            }
+        }
+    }
+
+    private Style StyleOf(T item, bool selected) => _itemStyle.Value?.Invoke(item, selected) ?? Look.Tile(selected);
 
     private Scope CreateChildScope(Node anchor) => new(_ownerScope ?? Host?.RootScope, anchor);
 
@@ -793,51 +1242,190 @@ public sealed partial class GridViewNode<T, TKey> : Layout
 
     private sealed class GridSurface(GridViewNode<T, TKey> owner) : Node
     {
+        private GroupHeader? _pinned;
+        private float _pinnedBottom;
+        private bool _hasMark;
+        private Rect _mark;
+
         public void RequestLayout() => InvalidateLayout();
 
         /// <inheritdoc/>
         protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)
         {
+            float itemWidth = owner._itemWidth;
+            float spacing = owner._spacing;
             int count = owner._items.Count;
             int cols = float.IsFinite(constraints.MaxWidth)
-                ? Math.Max(1, (int)MathF.Floor((constraints.MaxWidth + owner.Spacing + 0.001f) / (owner.ItemWidth + owner.Spacing)))
+                ? Math.Max(1, (int)MathF.Floor((constraints.MaxWidth + spacing + 0.001f) / (itemWidth + spacing)))
                 : Math.Max(1, count > 0 ? Math.Min(count, 4) : 1);
 
             owner.UpdateColumnCount(cols);
 
-            int rowCount = count == 0 ? 0 : (count + cols - 1) / cols;
-            float strideX = owner.ItemWidth + owner.Spacing;
-            float strideY = owner.ItemHeight + owner.Spacing;
-            float totalGridWidth = (cols * owner.ItemWidth) + (Math.Max(0, cols - 1) * owner.Spacing);
-            float totalHeight = rowCount == 0 ? 0 : (rowCount * owner.ItemHeight) + (Math.Max(0, rowCount - 1) * owner.Spacing);
+            float strideX = itemWidth + spacing;
+            float totalGridWidth = (cols * itemWidth) + (Math.Max(0, cols - 1) * spacing);
             float surfaceWidth = constraints.HasBoundedWidth ? MathF.Max(totalGridWidth, constraints.MaxWidth) : totalGridWidth;
 
+            var across = new Constraints(surfaceWidth, surfaceWidth, 0, float.PositiveInfinity);
+            float top = 0;
+            if (owner._header is { } header)
+            {
+                top = header.Measure(pass, across).Height;
+                header.SetPosition(new Point(padding.Left, padding.Top));
+            }
+
+            float totalHeight = owner.PlaceGroups(cols, top);
             float viewportHeight = owner.ResolveViewportHeight();
             float scrollY = owner._scroll.CurrentOffsetUntracked.Y;
-            (int firstRow, int lastRow) = ComputeVisibleRows(rowCount, scrollY, viewportHeight, owner.ItemHeight, owner.Spacing);
-            owner._firstVisibleRow = firstRow;
-            owner._lastVisibleRow = lastRow;
-
-            owner.SyncMountedInMeasure(cols, firstRow, lastRow);
+            (int first, int last) = owner.VisibleItems(scrollY, viewportHeight);
+            (int firstGroup, int endGroup) = owner.VisibleGroups(scrollY, viewportHeight);
+            owner._firstVisible = first;
+            owner._lastVisible = last;
+            owner.SyncMountedInMeasure(first, last, firstGroup, endGroup);
 
             bool rtl = pass.RightToLeft;
-            Constraints tileConstraints = Constraints.Tight(new Size(owner.ItemWidth, owner.ItemHeight));
+            Constraints tileConstraints = Constraints.Tight(new Size(itemWidth, owner._itemHeight));
+            Constraints headerConstraints = Constraints.Tight(new Size(surfaceWidth, owner._groupHeaderHeight));
             ReadOnlySpan<Node> children = Children;
             for (int i = 0; i < children.Length; i++)
             {
-                if (children[i] is not GridViewTile tile)
-                    continue;
-                tile.Measure(pass, tileConstraints);
-                int idx = tile.IndexUntracked;
-                int row = idx / cols;
-                int col = idx % cols;
-                float flowX = col * strideX;
-                float x = padding.Left + (rtl ? surfaceWidth - flowX - owner.ItemWidth : flowX);
-                float y = padding.Top + (row * strideY);
-                tile.SetPosition(new Point(x, y));
+                if (children[i] is GridViewTile tile)
+                {
+                    tile.Measure(pass, tileConstraints);
+                    (int col, float y) = owner.PlaceOf(tile.IndexUntracked);
+                    float flowX = col * strideX;
+                    tile.SetPosition(new Point(padding.Left + (rtl ? surfaceWidth - flowX - itemWidth : flowX), padding.Top + y));
+                }
+                else if (children[i] is GroupHeader group)
+                {
+                    group.Measure(pass, headerConstraints);
+                }
             }
 
+            PlacePinned();
+            if (owner._footer is { } footer)
+            {
+                Size size = footer.Measure(pass, across);
+                footer.SetPosition(new Point(padding.Left, padding.Top + totalHeight));
+                totalHeight += size.Height;
+            }
+
+            owner._layoutPending = false;
+            if (owner._scrollPending)
+                Set(ref owner._scrollVersion, owner._scrollVersion + 1); // Scrolled to once the extent is known, after this layout.
             return new Size(surfaceWidth, totalHeight);
+        }
+
+        /// <summary>
+        /// Puts each group's header over its tiles, the topmost one at the viewport's top until its group's end pushes it out
+        /// (ItemsWrapGrid.AreStickyGroupHeadersEnabled, on by default).
+        /// </summary>
+        public void PlacePinned()
+        {
+            if (owner._groupHeaders.Count == 0)
+            {
+                _pinned = null;
+                return;
+            }
+
+            float scrollY = owner._scroll.CurrentOffsetUntracked.Y;
+            GroupHeader? pinned = null;
+            float pinnedBottom = 0;
+            foreach (KeyValuePair<object, GroupHeader> pair in owner._groupHeaders)
+            {
+                if (!owner._groupByKey.TryGetValue(pair.Key, out int g) || g >= owner._groups.Count)
+                    continue;
+                GroupPlace group = owner._groups[g];
+                float height = owner._groupHeaderHeight;
+                float y = group.Top;
+                if (scrollY > group.Top && scrollY < group.Bottom)
+                {
+                    y = MathF.Min(scrollY, group.Bottom - height);
+                    pinned = pair.Value;
+                    pinnedBottom = y + height;
+                }
+
+                pair.Value.SetPosition(new Point(0, y));
+            }
+
+            if (pinned == _pinned && pinnedBottom == _pinnedBottom)
+                return;
+            _pinned = pinned;
+            _pinnedBottom = pinnedBottom;
+            InvalidateOwnPaint();
+        }
+
+        /// <summary>Shows where a dragged tile would go, or nothing.</summary>
+        public void Mark(Rect? line)
+        {
+            if (line.HasValue == _hasMark && line.GetValueOrDefault() == _mark)
+                return;
+            _hasMark = line.HasValue;
+            _mark = line.GetValueOrDefault();
+            InvalidateOwnPaint();
+        }
+
+        /// <inheritdoc/>
+        protected internal override Node? HitTestChildren(float lx, float ly) =>
+            _pinned is { } pinned && ly < _pinnedBottom ? pinned.HitTest(lx, ly) ?? this : base.HitTestChildren(lx, ly);
+
+        /// <inheritdoc/>
+        protected internal override void PaintChildren(PaintContext context)
+        {
+            if (_pinned is not { } pinned)
+            {
+                base.PaintChildren(context);
+            }
+            else
+            {
+                // The header has no fill of its own over what the application put behind the grid: the tiles end under it.
+                if (context.PushClip(new Rect(0, _pinnedBottom, Size.Width, MathF.Max(0, Size.Height - _pinnedBottom)), default))
+                {
+                    foreach (Node child in Children)
+                    {
+                        if (child != pinned)
+                            child.PaintTree(context);
+                    }
+
+                    context.PopClip();
+                }
+
+                pinned.PaintTree(context);
+            }
+
+            if (_hasMark)
+                context.FillQuad(_mark, Host!.PaintEnvironment.Theme.Get(ListViewStyles.DropIndicator), default, default, new CornerRadii(1));
+        }
+    }
+
+    /// <summary>A group's header, across the whole grid: the application's content in the presenter's surface.</summary>
+    private sealed class GroupHeader : Layout
+    {
+        private readonly Scope _scope;
+
+        public GroupHeader(GridViewNode<T, TKey> owner, object key)
+        {
+            _scope = owner.CreateChildScope(this);
+            Scope.Activation activation = _scope.Enter();
+            try
+            {
+                AddChild(owner.Look.GroupHeader(owner._grouping!.Header(key)));
+                this.Heading(2);
+            }
+            finally
+            {
+                Scope.Exit(activation);
+            }
+        }
+
+        public void DisposeScope() => _scope.Dispose();
+
+        /// <inheritdoc/>
+        protected override Size Arrange(LayoutChildren children, Constraints constraints)
+        {
+            Size size = constraints.Constrain(default);
+            children[0].Measure(Constraints.Tight(size));
+            children[0].Place(0, 0);
+            return size;
         }
     }
 
@@ -845,15 +1433,18 @@ public sealed partial class GridViewNode<T, TKey> : Layout
     {
         private readonly GridViewNode<T, TKey> _owner;
         private readonly StackLayout _contentHost;
-        private readonly StackLayout _badge;
+        private readonly Node? _badge;
+        private readonly float _inset;
+        private readonly float _badgeMargin;
         private readonly Scope _tileScope;
         private Scope? _contentScope;
         private int _index;
+        private T _item;
 
         public GridViewTile(GridViewNode<T, TKey> owner, T item, TKey itemKey, int index, Func<T, Node> template)
         {
             _owner = owner;
-            Item = item;
+            _item = item;
             Key = itemKey;
             _index = index;
             _tileScope = owner.CreateChildScope(this);
@@ -862,25 +1453,24 @@ public sealed partial class GridViewNode<T, TKey> : Layout
                 .AlignItems(Align.Stretch)
                 .CornerRadius(ThemeMetrics.CornerRadius)
                 .Clip();
-            _badge = UI.Stack(
-                    UI.Icon(Glyphs.Checkmark)
-                        .Width(GridViewStyles.CheckmarkSize)
-                        .Height(GridViewStyles.CheckmarkSize)
-                        .AccessibilityHidden())
-                .Width(GridViewStyles.SelectionBadgeSize)
-                .Height(GridViewStyles.SelectionBadgeSize)
-                .AlignItems(Align.Center)
-                .Style(GridViewStyles.SelectionBadge)
-                .AccessibilityHidden();
 
             AddChild(_contentHost);
-            AddChild(_badge);
+            GridViewPresenter look = owner.Look;
+            _inset = look.ContentInset;
+            _badgeMargin = look.SelectionMarkMargin;
 
             Scope.Activation activation = _tileScope.Enter();
             try
             {
-                _badge.Visible(() => _owner.IsKeySelected(Key));
-                this.Style(() => _owner.IsKeySelected(Key) ? GridViewStyles.TileSelected : GridViewStyles.Tile)
+                if (look.SelectionMark() is { } badge)
+                {
+                    _badge = badge;
+                    AddChild(badge);
+                    badge.AccessibilityHidden();
+                    badge.Visible(() => _owner._showsCheckmark.Value && _owner.IsKeySelected(Key));
+                }
+
+                this.Style(() => _owner.StyleOf(Item, _owner.IsKeySelected(Key)))
                     .Focusable(true)
                     .TabStop(() => !_owner._focusInside.Value && _owner.IsTabEntry(this))
                     .OnFocusChanged(focused => _owner.OnTileFocusChanged(this, focused));
@@ -894,11 +1484,24 @@ public sealed partial class GridViewNode<T, TKey> : Layout
             Interaction.Semantics = new TileSemantics(this);
 
             UpdateContent(item, template);
+            activation = _tileScope.Enter();
+            try
+            {
+                owner._reorder?.Attach(this, () => Item);
+                owner._configure?.Invoke(item, this);
+            }
+            finally
+            {
+                Scope.Exit(activation);
+            }
         }
 
         public GridViewNode<T, TKey> Owner => _owner;
 
-        public T Item { get; private set; }
+        public T Item => Get(ref _item);
+
+        /// <summary>What the template made.</summary>
+        public Node Content => _contentHost.Children[0];
 
         public TKey Key { get; }
 
@@ -915,7 +1518,7 @@ public sealed partial class GridViewNode<T, TKey> : Layout
 
         public void UpdateContent(T item, Func<T, Node> template)
         {
-            Item = item;
+            Set(ref _item, item);
             _contentScope?.Dispose();
             _contentScope = new Scope(_tileScope, this);
             Node? content;
@@ -937,6 +1540,13 @@ public sealed partial class GridViewNode<T, TKey> : Layout
             _contentHost.ReplaceChildren([content]);
         }
 
+        /// <summary>Has what the template made take itself to be focused with the tile, for a tooltip on it, unless it takes focus itself.</summary>
+        public void TellContent(bool focused)
+        {
+            if (!WindowInput.IsFocusable(Content))
+                TableCell.Tell(Content, focused && InteractionState is { IsFocusVisible: true });
+        }
+
         public void DisposeScope()
         {
             _contentScope?.Dispose();
@@ -947,8 +1557,8 @@ public sealed partial class GridViewNode<T, TKey> : Layout
         /// <inheritdoc/>
         protected override Size Arrange(LayoutChildren children, Constraints constraints)
         {
-            Size tileSize = constraints.Constrain(new Size(_owner.ItemWidth, _owner.ItemHeight));
-            float inset = GridViewStyles.SelectionBorderThickness;
+            Size tileSize = constraints.Constrain(new Size(_owner._itemWidth, _owner._itemHeight));
+            float inset = _inset;
             float innerWidth = MathF.Max(0, tileSize.Width - (2 * inset));
             float innerHeight = MathF.Max(0, tileSize.Height - (2 * inset));
 
@@ -963,7 +1573,7 @@ public sealed partial class GridViewNode<T, TKey> : Layout
                 else if (child.Node == _badge)
                 {
                     Size badgeSize = child.Measure(new Constraints(0, tileSize.Width, 0, tileSize.Height));
-                    float margin = GridViewStyles.SelectionBadgeMargin;
+                    float margin = _badgeMargin;
                     child.Place(MathF.Max(0, tileSize.Width - badgeSize.Width - margin), margin);
                 }
             }
