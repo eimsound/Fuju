@@ -26,6 +26,21 @@ public sealed class ContainersTests
             Assert.HasCount(3, ui.Find<Documents>().Open);
         }
 
+        using (var ui = UITest.Mount(() => new Reports(), new Size(600, 300)))
+        {
+            ui.Click(ui.FindByText("Refresh"));
+            Assert.AreEqual(1, ui.Find<Reports>().Refreshes);
+        }
+
+        using (var ui = UITest.Mount(() => new TwoStrips(), new Size(800, 300)))
+        {
+            Rect budget = ui.FindByText("Budget").BoundsInWindow;
+            ui.Drag(ui.FindByText("Notes"), new Point(budget.X, budget.Y));
+            TwoStrips strips = ui.Find<TwoStrips>();
+            CollectionAssert.AreEqual(new[] { "Notes", "Budget" }, strips.Right.Select(d => d.Name).ToArray());
+            CollectionAssert.AreEqual(new[] { "Plans" }, strips.Left.Select(d => d.Name).ToArray());
+        }
+
         using (var ui = UITest.Mount(() => new Browser(), new Size(600, 300)))
         {
             ui.Tab();

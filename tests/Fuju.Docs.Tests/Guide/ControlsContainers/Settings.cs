@@ -20,3 +20,19 @@ public sealed partial class ClickCounter : Component
         Column(Text(() => $"Clicked {Clicks} times"), Button("Click", () => Clicks++)).Gap(8).Padding(16);
 }
 // endsnippet: tabs
+
+// snippet: tab-strip
+public sealed partial class Reports : Component
+{
+    [State] public partial int Selected { get; set; }
+    [State] public partial int Refreshes { get; set; }
+
+    protected override Node Build() =>
+        TabView(() => Selected, i => Selected = i,
+                TabViewItem("Sales", () => Text("Sales figures")),
+                TabViewItem("Stock", () => Text("Stock levels")))
+            .TabWidthMode(TabViewWidthMode.SizeToContent)
+            .StripHeader(Text("Reports").Padding(12, 0))
+            .StripFooter(Row(Button("Refresh", () => Refreshes++)).Justify(Justify.End).Padding(8, 0).Grow());
+}
+// endsnippet: tab-strip

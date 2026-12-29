@@ -170,7 +170,8 @@ area, a selection runs through its items and copies the ones out of view too; se
 ## TabView
 
 `TabView(...)` is a strip of tab headers above the selected tab's content, as in WinUI. Every tab gets the same width,
-between 100 and 240 px; when they do not fit, the strip scrolls and shows scroll buttons at its ends.
+between 100 and 240 px; when they do not fit, the strip scrolls and shows scroll buttons at its ends. The selected tab
+is kept in view.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Settings.cs#tabs -->
 ```csharp
@@ -200,11 +201,24 @@ destroyed, with its components and their state; selecting the tab again builds i
 `TabView(tabs)` keeps its own selection, starting at the first tab; `TabView(() => index, i => index = i, tabs)` binds it to
 your state. The strip is one `Tab` stop: the left and right arrows move between headers (mirrored in right-to-left
 layout), `Enter` or `Space` selects, `Control`+`Tab` and `Control`+`Shift`+`Tab` select the next and previous tab from
-anywhere inside the tabs, and `Control`+`F4` asks to close the selected one.
+anywhere inside the tabs, and `Control`+`F4` asks to close the selected one, as the middle mouse button does the tab
+under it.
 
 `TabViewItem(header, content, onClose)` with an `onClose` shows a close button. As in WinUI, closing does not remove the tab: it
 calls you, and you remove the tab from what you build the tabs from. The form above takes a fixed list, so for tabs
 that come and go use the keyed form below.
+
+These work on both forms:
+
+- `.StripHeader(content)` and `.StripFooter(content)` put content before the tabs and after them. The tabs share the
+  width that is left. A footer with `.Grow()` takes all the room behind the tabs, down to its minimum width.
+- `.OnAddTab(add)` shows an add button after the last tab, and `.AddButtonVisible(() => ...)` hides it for a while.
+- `.TabWidthMode(TabViewWidthMode.SizeToContent)` makes each tab as wide as its header.
+- `.CloseButtonMode(TabViewCloseButtonMode.OnPointerOver)` shows close buttons only on the selected tab and the one
+  under the pointer.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Settings.cs#tab-strip -->
+<!-- endsnippet -->
 
 ### Tabs over your own list
 
@@ -248,16 +262,18 @@ public sealed partial class Documents : Component
   selected tab, the tab now at its index (or the new last one) is selected, as WinUI does.
 - **Reordering.** With `move`, a header dragged along the strip follows the pointer at 80 % opacity once it has moved
   twice the system's drag threshold, the other tabs shift aside to open the place it would drop at, and on release
-  `move(item, index)` gives the index it was dropped at.
+  `move(item, index)` gives the index it was dropped at. Held beyond an end of a strip that overflows, it scrolls the
+  strip. `Alt`+`Shift` with the left or right arrow moves the focused tab one place, through the same `move`.
 - **Adding.** With `add`, an add button follows the last tab; it calls `add`, and you add an item and usually select it.
 - **Content.** As in the fixed form, a tab's content is created when it is selected and destroyed when another is.
 - The `tab` function runs once per key and again, tracked, when what it read changes or another item arrives with the
-  same key, so a header follows its item's name.
-
+  same key, so a header follows its item's name, and a tab gets or loses its close button with its `onClose`.
 - **Tearing out.** Chain `.TearOutToWindow(removeFromSource, ...)` to detach a tab dragged vertically outside the
   strip into a new top-level window opened with `WindowHost.OpenWindow`, or `.OnTabTearOut(...)` to be called with
   the dropped tab and do it yourself. Where the application can open no other window (`WindowHost.CanOpenWindows` is
   false: an iPhone, an Android phone showing one application), `.TearOutToWindow` tears no tab out.
+- **Following a drag.** `.OnTabDragStarting(e => ...)` is called before a tab is dragged and can cancel it;
+  `.OnTabDragCompleted(e => ...)` is called after, with what became of the tab.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Documents.cs#keyed-tabs-tear-out -->
 ```csharp
@@ -277,6 +293,16 @@ public sealed partial class DetachableDocuments : Component
             .TearOutToWindow(d => Open.Remove(d), defaultWindowSize: new Size(420, 280));
 }
 ```
+<!-- endsnippet -->
+
+**Moving tabs between strips.** `.OnTabStripDrop(drop, canDrop)` lets a strip take tabs dragged from other strips with
+the same item type, in the same window or another of the application's. While a tab is held over it, the tabs make room;
+`drop` then inserts `e.Item` at `e.Index`. The strip the tab comes from removes it with the `removeFromSource` of its
+`.TearOutToWindow`, or in its `.OnTabDragCompleted` when the result is `TabDragResult.DroppedOnStrip`; a strip with
+neither keeps its tabs. On Wayland, which does not tell an application where its windows are, only strips in the same
+window take a tab.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Documents.cs#keyed-tabs-between-strips -->
 <!-- endsnippet -->
 
 ## Split panel

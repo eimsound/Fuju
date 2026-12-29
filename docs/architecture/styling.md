@@ -359,7 +359,7 @@ The families and their guide pages:
 |---|---|---|
 | Buttons, toggle, hyperlink and repeat buttons, check box, radio buttons, toggle switch, slider, progress bar and ring, separator | `src/Fuju.Fluent/Controls`: `CheckBox.cs`, `RadioButton.cs`, `ToggleSwitch.cs`, `Slider.cs`, `ProgressBar.cs`, `ProgressRing.cs`, ...; buttons in `src/Fuju.Fluent/Styling/ButtonStyles.cs` | [basic](../guide/controls/basic.md) |
 | Tooltip | `src/Fuju/Controls/ToolTip.cs`; Fluent's look in `src/Fuju.Fluent/Controls/ToolTipStyles.cs` | [basic](../guide/controls/basic.md) |
-| Tab view (fixed and keyed), expander, settings card and expander | `src/Fuju.Fluent/Controls`: `TabView.cs`, `KeyedTabView.cs`, `Expander.cs`, `SettingsCard.cs` | [containers](../guide/controls/containers.md) |
+| Tab view (fixed and keyed), expander, settings card and expander | `src/Fuju.Fluent/Controls`: `TabViewBase.cs` (what both tab views share), `TabView.cs`, `KeyedTabView.cs`, `Expander.cs`, `SettingsCard.cs` | [containers](../guide/controls/containers.md) |
 | Split panel, collapsible area, scroll view | `src/Fuju/Controls/SplitPanel.cs`, `src/Fuju/Controls/Collapsible.cs`, `src/Fuju/Layout/ScrollBar.cs` | [containers](../guide/controls/containers.md) |
 | Flyout, menu and context menu | `src/Fuju/Controls`: `Flyout.cs`, `Menu.cs`, `MenuBar.cs`, `Presenters.cs`; Fluent's look in `src/Fuju.Fluent/Controls/FluentPresenters.cs` | [overlays](../guide/controls/overlays.md) |
 | Combo box, content dialog, info bar, toast | `src/Fuju.Fluent/Controls`: `ComboBox.cs`, `ContentDialog.cs`, `InfoBar.cs`, `Toast.cs` | [overlays](../guide/controls/overlays.md) |

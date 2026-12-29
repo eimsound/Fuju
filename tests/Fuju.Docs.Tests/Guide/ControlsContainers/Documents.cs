@@ -51,3 +51,39 @@ public sealed partial class DetachableDocuments : Component
             .TearOutToWindow(d => Open.Remove(d), defaultWindowSize: new Size(420, 280));
 }
 // endsnippet: keyed-tabs-tear-out
+
+// snippet: keyed-tabs-between-strips
+public sealed class TwoStrips : Component
+{
+    public StateList<Document> Left { get; } = [new(1, "Notes"), new(2, "Plans")];
+    public StateList<Document> Right { get; } = [new(3, "Budget")];
+
+    protected override Node Build() =>
+        Row(new Strip(Left).Grow(), new Strip(Right).Grow());
+}
+
+public sealed partial class Strip : Component
+{
+    private readonly StateList<Document> _open;
+
+    [State] public partial int SelectedId { get; set; }
+
+    public Strip(StateList<Document> open)
+    {
+        _open = open;
+        SelectedId = open[0].Id;
+    }
+
+    protected override Node Build() =>
+        TabView(() => _open, d => d.Id,
+                d => TabViewItem(d.Name, () => Text($"Editing {d.Name}")),
+                () => SelectedId, id => SelectedId = id,
+                move: (d, index) => _open.Move(_open.IndexOf(d), index))
+            .TearOutToWindow(d => _open.Remove(d))
+            .OnTabStripDrop(e =>
+            {
+                _open.Insert(e.Index, e.Item);
+                SelectedId = e.Item.Id;
+            });
+}
+// endsnippet: keyed-tabs-between-strips
