@@ -321,11 +321,16 @@ internal sealed unsafe partial class MacWindow : IWindowFeatureTarget
             Msg.Void(_window, FeatureSel.SetLevel, alwaysOnTop ? FloatingWindowLevel : NormalWindowLevel);
     }
 
+    private Size _minimumSize;
+    private Size _maximumSize;
+
     /// <inheritdoc />
     public void SetSizeLimits(Size minimum, Size maximum)
     {
         if (_closed)
             return;
+        _minimumSize = minimum;
+        _maximumSize = maximum;
         Msg.Void(_window, FeatureSel.SetContentMinSize, new CGSize(Math.Max(1, minimum.Width), Math.Max(1, minimum.Height)));
         Msg.Void(_window, FeatureSel.SetContentMaxSize, new CGSize(
             maximum.Width > 0 ? maximum.Width : float.MaxValue, maximum.Height > 0 ? maximum.Height : float.MaxValue));
@@ -349,6 +354,10 @@ internal sealed unsafe partial class MacWindow : IWindowFeatureTarget
             return;
         if (ReadState() != WindowState.Normal)
             SetState(WindowState.Normal);
+        // Within the limits here: not every system's AppKit holds setContentSize: to the content's minimum and maximum.
+        size = new(
+            Clamp(size.Width, _minimumSize.Width, _maximumSize.Width),
+            Clamp(size.Height, _minimumSize.Height, _maximumSize.Height));
         Point position = ReadPosition();
         Msg.Void(_window, AppKit.Sel.SetContentSize, new CGSize(Math.Max(1, size.Width), Math.Max(1, size.Height)));
         SetPosition(position); // setContentSize: keeps the bottom-left corner; the contract keeps the top-left.
