@@ -1,8 +1,8 @@
 # Tables and trees
 
-This page covers the data controls: `TableView`, which shows rows under a header of columns, `ListView`, which gives a
-virtualized list Fluent's item visuals, selection and drag reordering, `TreeView`, which shows a
-hierarchy, and `HierarchyList`, the lazy list the tree is built on. All four create nodes only for what is in or near
+This page covers the data controls: `TableView`, which shows rows under a header of columns, `GridView`, which shows
+tiles, `ListView`, which gives a virtualized list Fluent's item visuals, selection and drag reordering, `TreeView`, which
+shows a hierarchy, and `HierarchyList`, the lazy list the tree is built on. All five create nodes only for what is in or near
 view, so they stay fast over hundreds of thousands of rows. Read [the lazy list](../layout.md#the-lazy-list) first: these
 controls take their rows from a tracked, keyed source in the same way. Every option is shown in the
 [gallery](../../../samples/Gallery).
@@ -64,6 +64,91 @@ exist at a time.
   as they leave at least 48 px for the others.
 - **Row height.** `.RowHeight(40)` gives every row that height. `.RowHeight(float.NaN)` lets each row be as high as its
   tallest cell, measured as rows are created; scrolling positions are then estimates, as in a list of varied items.
+- **Header.** Text, tracked text or any content, as [every label](README.md#labels-content-and-icons) takes it.
+  `.ShowsHeader(false)` hides the header row.
+
+Columns can change while the table is open. `.Visible(() => ...)` shows and hides one. To add, remove and rearrange them,
+pass a function that returns the columns in place of the columns themselves; it is tracked. Give such columns an id with
+`.WithId("name")`: the table keeps each column's width, its sort and the current cell by it, and the rows stay where they
+were scrolled to.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsData/Orders.cs#table-columns -->
+```csharp
+public sealed partial class OrderColumns(List<Order> all, Dictionary<string, float> savedWidths) : Component
+{
+    [State] public partial bool ShowsQuantity { get; set; } = true;
+    [State] public partial string Deleted { get; set; } = "";
+
+    protected override Node Build()
+    {
+        TableViewNode<Order, int> table = TableView(() => all, o => o.Id,
+                TableViewColumn(Slot(() => ShowsQuantity ? "Customer" : "Customer only"), (Order o) => Text(o.Customer), Star)
+                    .WithId("customer")
+                    .CellContainer((o, cell) => cell.ToolTip($"Order {o.Id}")),
+                TableViewColumn(Slot(() => Icon(Glyphs.More), "Quantity"), (Order o) => Text($"{o.Quantity}"), 120)
+                    .WithId("quantity")
+                    .Visible(() => ShowsQuantity)
+                    .ItemContainer(header => header.ToolTip("Quantity")))
+            .ReorderColumns()
+            .OnColumnResized(e => savedWidths[e.ColumnId!] = e.Width)
+            .ItemContainer((o, row) => row.ContextMenu(MenuFlyoutItem("Delete", () => Deleted = o.Customer)))
+            .Empty(() => Text("No orders"));
+        foreach ((string id, float width) in savedWidths)
+            table.SetColumnWidth(table.IndexOfColumn(id), width);
+        return table.Grow();
+    }
+}
+```
+<!-- endsnippet -->
+
+- **Moving columns.** `.ReorderColumns()` lets the user drag a header to another place, or move it with
+  `Control`+`Shift`+`Left` and `Right` (`Command` on macOS). A frozen column stays among the frozen ones. The table moves
+  the column and then calls the handler you pass, if any; with a function of columns it only calls the handler, and you
+  change what the function reads. `table.MoveColumn(from, to)` moves one from code.
+- **Saving widths.** `.OnColumnResized(e => ...)` is called when the user has given a column a width, and
+  `table.SetColumnWidth(index, width)` restores it. `table.ColumnWidth(index)` is the width shown;
+  `table.ColumnWidthOverride(index)` is the one given, or `NaN` while the column has its declared width.
+- **Indices.** A column's index, in these calls and in every event, is its place among all the columns, the hidden ones
+  included.
+
+### Rows and cells
+
+`.ItemContainer((order, row) => ...)` on the table applies modifiers to a whole row, and `.CellContainer((order, cell) =>
+...)` on a column to a whole cell, the empty space in it included: a tooltip, a context menu, `.Enabled(false)`. A column's
+own `.ItemContainer(header => ...)` does the same for its header. The menu key opens the menu of the current cell or else
+of its row, and a tooltip shows when the keyboard reaches the cell. The arrows pass over a disabled row.
+
+- `.RowStyle(o => ...)` returns a style for a row by its data, or `null` for the usual one, and is tracked.
+- `.AlternatingRows(color)` fills every other row; `.GridLines(TableViewGridLines.Horizontal)` chooses the lines.
+- `.Density(TableViewDensity.Compact)` makes the header and rows 24 px high, `Comfortable` 40 px.
+- `.Empty(() => ...)` shows content while there are no rows.
+- `.Presenter(...)` replaces how one table is drawn with a `TableViewPresenter` of yours: the selection, the lines, the
+  mark on the current cell. A design does so for every table through `Design.Tables`.
+
+### Groups
+
+`.GroupBy(o => ...)` shows the rows in groups under headers across the table. The groups come in the order of their first
+rows in the source, and a sort orders the rows within each. A second argument creates a header's content.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsData/Orders.cs#table-groups -->
+```csharp
+public sealed class OrdersByCustomer(List<Order> all) : Component
+{
+    protected override Node Build() =>
+        TableView(() => all, o => o.Id,
+                TableViewColumn("Order", (Order o) => Text($"{o.Id}"), Star),
+                TableViewColumn("Quantity", (Order o) => Text($"{o.Quantity}"), 120).SortBy(o => o.Quantity))
+            .SortRows()
+            .GroupBy(o => o.Customer)
+            .Grow();
+}
+```
+<!-- endsnippet -->
+
+A click on a header collapses or expands its group. From the keyboard the arrows stop at the headers, where `Enter` and
+`Space` do the same, `Right` expands and `Left` collapses. In code, use `ExpandGroup`, `CollapseGroup`,
+`ExpandAllGroups` and `CollapseAllGroups`; `.OnGroupToggled(e => ...)` reports a change. Ranges and `Control`+`A` select
+only rows that show. As with rows of varied height, scrolling positions are estimates.
 
 ### Sorting
 
@@ -82,6 +167,55 @@ descending. Who orders the rows is your choice:
 `.OnColumnMenu(e => ...)` is called when the user asks for a column's menu: the menu key or `Shift`+`F10` on a header,
 or a secondary click or a long press on one (`e.ByKeyboard` tells which). Show your own flyout or menu anchored to
 `e.Header`.
+
+## GridView
+
+`GridView(items, key, template)` shows items as tiles of one size, as many to a row as fit, and creates only those in
+view.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsData/Orders.cs#gridview -->
+```csharp
+public sealed record Photo(int Id, string Name, DateOnly Day);
+
+public sealed partial class Album(StateList<Photo> photos) : Component
+{
+    [State] public partial float Zoom { get; set; } = 1;
+    [State] public partial bool Choosing { get; set; }
+    [State] public partial string Opened { get; set; } = "";
+
+    protected override Node Build() =>
+        GridView(() => photos, p => p.Id, p => Text(p.Name), onItemInvoked: p => Opened = p.Name)
+            .ItemSize(() => new Size(160 * Zoom, 120 * Zoom))
+            .Selects(() => Choosing, SelectionMode.Multiple, SelectionMode.None)
+            .GroupBy(p => p.Day, day => Text($"{day:D}"))
+            .ItemContainer((p, tile) => tile
+                .ToolTip(p.Name)
+                .ContextMenu(MenuFlyoutItem("Delete", () => photos.Remove(p))))
+            .TypeAheadText(p => p.Name)
+            .Grow();
+}
+```
+<!-- endsnippet -->
+
+- **Size.** `.ItemSize(width, height)` and `.ItemSpacing(gap)` set the tiles' size and the gap between them; both also take
+  a function. The tiles stay, with the selection, when these change.
+- **Groups.** `.GroupBy(key, header)` puts the items under headers that span the grid. The header of the group at the top
+  stays there while its items scroll. The arrows and ranges go from one group to the next.
+- **Tiles.** `.ItemContainer((item, tile) => ...)` applies modifiers to a whole tile, such as a tooltip, a context menu or
+  `.Enabled(false)`. The menu key opens the menu of the tile the keyboard is on, wherever it was attached: to the tile or
+  to what the template made.
+- **Look.** `.ItemStyle((item, selected) => ...)` returns a tile's style, or `null` for the usual one.
+  `.ShowsCheckmark(false)` leaves out the mark on selected tiles, and `.Presenter(...)` replaces both with a
+  `GridViewPresenter`. A design does so for every grid through `Design.Grids`.
+- **Header and footer.** `.Header(...)` and `.Footer(...)` show content above and below the tiles that scrolls with them.
+- **Order.** `.OnReorder(e => ...)` lets the user drag tiles to other places, as in a list view: move the item in your
+  state. A grouped grid does not reorder.
+- **Position.** `grid.ScrollToItem(key)` brings an item into view, `grid.MoveCurrent(key)` also puts the keyboard on it,
+  and `grid.CurrentItem` says which one it is on. `grid.Scroll` is the scroll view, for saving and restoring its offset.
+
+`Left` and `Right` move through the tiles, `Up` and `Down` a row, `Page Up` and `Page Down` a viewport, `Home` and `End` to
+the first and last one. `Enter` or a double click invokes a tile. With `.TypeAheadText(...)`, letters move to the next item
+whose text starts with what was typed.
 
 ## ListView
 
@@ -275,7 +409,7 @@ placeholder row (`HierarchyEntry.IsPlaceholder`) under an item whose children ar
 
 ## Selection
 
-The table, the list view and the tree select by key. `.Selects(mode)` sets how many items can be selected, the control keeping the
+The table, the grid view, the list view and the tree select by key. `.Selects(mode)` sets how many items can be selected, the control keeping the
 selection; `.Selects(mode, () => Selected, s => Selected = s)` binds it to an `IReadOnlySet<TKey>` in your state. Every
 change writes a new set, so an ordinary state property holds it. `SelectedKeys` reads it either way.
 

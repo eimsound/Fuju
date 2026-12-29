@@ -78,6 +78,31 @@ public sealed class DataTests
             Assert.HasCount(2, ui.Find<Tags>().Navigator.Selection.Keys);
         }
 
+        using (var ui = UITest.Mount(() => new OrderColumns(ManyOrders(10), new Dictionary<string, float> { ["quantity"] = 90 }), new Size(600, 400)))
+        {
+            TableViewNode<Order, int> table = ui.Find<TableViewNode<Order, int>>();
+            Assert.AreEqual(90, table.ColumnWidth(1));
+            ui.Find<OrderColumns>().ShowsQuantity = false;
+            ui.RunAnimations();
+            ui.FindByText("Customer only");
+            Assert.AreEqual(0, table.ColumnWidth(1));
+        }
+
+        using (var ui = UITest.Mount(() => new OrdersByCustomer(ManyOrders(10)), new Size(600, 400)))
+        {
+            ui.Click(ui.FindByText("Customer 00000"));
+            Assert.IsFalse(ui.Find<TableViewNode<Order, int>>().IsGroupExpanded("Customer 00000"));
+        }
+
+        var day = new DateOnly(2026, 5, 1);
+        using (var ui = UITest.Mount(() => new Album(new StateList<Photo>([new(1, "Lake", day), new(2, "Hill", day.AddDays(1))])), new Size(600, 400)))
+        {
+            ui.Find<Album>().Choosing = true;
+            ui.RunAnimations();
+            ui.Click(ui.FindByText("Hill"));
+            CollectionAssert.AreEqual(new[] { 2 }, ui.Find<GridViewNode<Photo, int>>().SelectedKeys.ToArray());
+        }
+
         using (var ui = UITest.Mount(() => new GroupedContacts(), new Size(400, 240)))
         {
             ui.Click(ui.FindByText("Group A"));

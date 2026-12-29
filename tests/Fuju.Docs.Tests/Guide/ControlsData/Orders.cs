@@ -30,6 +30,68 @@ public sealed partial class Orders(List<Order> all) : Component
 }
 // endsnippet: table
 
+// snippet: table-columns
+public sealed partial class OrderColumns(List<Order> all, Dictionary<string, float> savedWidths) : Component
+{
+    [State] public partial bool ShowsQuantity { get; set; } = true;
+    [State] public partial string Deleted { get; set; } = "";
+
+    protected override Node Build()
+    {
+        TableViewNode<Order, int> table = TableView(() => all, o => o.Id,
+                TableViewColumn(Slot(() => ShowsQuantity ? "Customer" : "Customer only"), (Order o) => Text(o.Customer), Star)
+                    .WithId("customer")
+                    .CellContainer((o, cell) => cell.ToolTip($"Order {o.Id}")),
+                TableViewColumn(Slot(() => Icon(Glyphs.More), "Quantity"), (Order o) => Text($"{o.Quantity}"), 120)
+                    .WithId("quantity")
+                    .Visible(() => ShowsQuantity)
+                    .ItemContainer(header => header.ToolTip("Quantity")))
+            .ReorderColumns()
+            .OnColumnResized(e => savedWidths[e.ColumnId!] = e.Width)
+            .ItemContainer((o, row) => row.ContextMenu(MenuFlyoutItem("Delete", () => Deleted = o.Customer)))
+            .Empty(() => Text("No orders"));
+        foreach ((string id, float width) in savedWidths)
+            table.SetColumnWidth(table.IndexOfColumn(id), width);
+        return table.Grow();
+    }
+}
+// endsnippet: table-columns
+
+// snippet: table-groups
+public sealed class OrdersByCustomer(List<Order> all) : Component
+{
+    protected override Node Build() =>
+        TableView(() => all, o => o.Id,
+                TableViewColumn("Order", (Order o) => Text($"{o.Id}"), Star),
+                TableViewColumn("Quantity", (Order o) => Text($"{o.Quantity}"), 120).SortBy(o => o.Quantity))
+            .SortRows()
+            .GroupBy(o => o.Customer)
+            .Grow();
+}
+// endsnippet: table-groups
+
+// snippet: gridview
+public sealed record Photo(int Id, string Name, DateOnly Day);
+
+public sealed partial class Album(StateList<Photo> photos) : Component
+{
+    [State] public partial float Zoom { get; set; } = 1;
+    [State] public partial bool Choosing { get; set; }
+    [State] public partial string Opened { get; set; } = "";
+
+    protected override Node Build() =>
+        GridView(() => photos, p => p.Id, p => Text(p.Name), onItemInvoked: p => Opened = p.Name)
+            .ItemSize(() => new Size(160 * Zoom, 120 * Zoom))
+            .Selects(() => Choosing, SelectionMode.Multiple, SelectionMode.None)
+            .GroupBy(p => p.Day, day => Text($"{day:D}"))
+            .ItemContainer((p, tile) => tile
+                .ToolTip(p.Name)
+                .ContextMenu(MenuFlyoutItem("Delete", () => photos.Remove(p))))
+            .TypeAheadText(p => p.Name)
+            .Grow();
+}
+// endsnippet: gridview
+
 // snippet: listview
 public sealed partial class Playlist(StateList<string> tracks) : Component
 {
