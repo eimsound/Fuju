@@ -9,7 +9,7 @@ using static Gallery.Examples;
 namespace Gallery.Pages;
 
 [GalleryPage("control-family", "A custom control family", PageGroup.Styling, Icon = nameof(FluentIcons.PuzzlePiece20Regular), Order = 3,
-    Description = "Controls of the application's own, built as Fuju builds its own: nodes, behaviours and shared styles, with tokens that follow light, dark and high contrast, keyboard support and accessible names. The number box is a candidate for the framework (WinUI's NumberBox).",
+    Description = "Controls of the application's own, built as Fuju builds its own: nodes, behaviours and shared styles, with tokens that follow light, dark and high contrast, keyboard support and accessible names. The segmented control and the number box show how such controls are composed; Fluent has its own of both.",
     Keywords = "custom control chip segmented number box numberbox spin family tokens behaviour checkable selectable")]
 public sealed partial class ControlFamilyPage : Component
 {
@@ -102,6 +102,9 @@ public sealed partial class ControlFamilyPage : Component
                 .FocusVisible(s => s.FocusVisual());
         }
 
+        // One Tab stop; the arrows move among the segments and select, as in a radio group.
+        private readonly FocusGroup _segments = new() { Orientation = Fuju.Orientation.Horizontal, SelectsOnMove = true, Wraps = true };
+
         [State] public partial int Choice { get; set; }
 
         protected override Node Build() => Column(
@@ -112,27 +115,15 @@ public sealed partial class ControlFamilyPage : Component
                 .Border(1, FluentColors.ControlStrokeColorDefault)
                 .CornerRadius(FluentMetrics.ControlCornerRadius)
                 .Role(SemanticRole.RadioGroup)
-                .AccessibleName("View")
-                .OnKeyDown(Move),
+                .AccessibleName("View"),
             Text(() => "Showing the " + Views[Choice].ToLowerInvariant() + " view"))
             .Gap(12);
 
         private Node Segment(int index) =>
-            Stack(Text(Views[index]))
+            _segments.Add(Stack(Text(Views[index]))
                 .Style(() => Choice == index ? SegmentStyles.Chosen : SegmentStyles.Other)
                 .Selectable(() => Choice == index, () => Choice = index)
-                .AccessibleName(Views[index]);
-
-        /// <summary>Arrow keys move the choice, towards the end with the arrow that points there in the layout's direction.</summary>
-        private void Move(KeyEventArgs e)
-        {
-            if (e.Key == NamedKey.ArrowRight || e.Key == NamedKey.ArrowLeft)
-            {
-                bool forward = e.Key == NamedKey.ArrowRight;
-                Choice = (Choice + (forward ? 1 : Views.Length - 1)) % Views.Length;
-                e.Handled = true;
-            }
-        }
+                .AccessibleName(Views[index]));
     }
 
     [Example]

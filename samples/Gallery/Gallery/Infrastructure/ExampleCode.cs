@@ -1,6 +1,7 @@
 using Fuju.Accessibility;
 using Fuju.Styling;
 using Fuju.Theming;
+using static Fuju.Fluent.FluentUI;
 using static Fuju.UI;
 
 namespace Gallery;
@@ -43,7 +44,7 @@ public static class ExampleCode
     }
 
     /// <summary>The code toggle: a small button that stays lit, in the accent colour, while the code shows.</summary>
-    private static RowLayout CodeToggle(Func<bool> isOn, Action<bool> setOn) =>
+    private static StackLayout CodeToggle(Func<bool> isOn, Action<bool> setOn) =>
         StripButton(FluentIcons.Code16Regular, "Code")
             .Style(() => isOn() ? s_on : null)
             .Checkable(isOn, setOn)
@@ -56,14 +57,8 @@ public static class ExampleCode
         .Foreground(FluentColors.AccentTextFillColorPrimary);
 
     /// <summary>A small subtle button with an icon and a label, as in a command bar.</summary>
-    private static RowLayout StripButton(VectorPath icon, string label) =>
-        Row(Icon(icon).Width(16).Height(16), Text(label))
-            .AlignItems(Align.Center)
-            .Gap(6)
+    private static StackLayout StripButton(VectorPath icon, string label) =>
+        SubtleButton(Slot(() => Row(Icon(icon).Width(16).Height(16), Text(label)).AlignItems(Align.Center).Gap(6), label))
             .Padding(8, 4)
-            .MinHeight(28)
-            .CornerRadius(FluentMetrics.ControlCornerRadius)
-            .Hover(s => s.Background(FluentColors.SubtleFillColorSecondary))
-            .Pressed(s => s.Background(FluentColors.SubtleFillColorTertiary).Foreground(FluentColors.TextFillColorSecondary))
-            .FocusVisible(s => s.FocusVisual());
+            .MinHeight(28);
 }

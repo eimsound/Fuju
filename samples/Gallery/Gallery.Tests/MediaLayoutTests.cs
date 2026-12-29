@@ -30,7 +30,7 @@ public sealed class MediaLayoutTests
             Assert.IsGreaterThan(0, count);
             Assert.IsLessThan(FluentIconCatalog.Count, count);
 
-            Node first = ui.Within("icons-list").FindAll(n => n.TestIdentifier is null && n is StackLayout && n.Children.Length == 1 && n.Children[0] is IconNode)[0];
+            Node first = ui.Within("icons-list").FindAll(n => n is IconNode)[0]; // The first tile's.
             ui.Click(first);
             ui.Expect("icons-selected").ContainsText("Mail").ContainsText("48Filled");
             string name = ui.FindByTestId<TextNode>("icons-selected").Content;

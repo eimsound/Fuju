@@ -86,12 +86,11 @@ public sealed partial class IconsPage : Component
     }
 
     /// <summary>
-    /// The browser of every icon: a filter, a lazy list of rows of icons, and the chosen icon's name, size and code.
+    /// The browser of every icon: a filter, a grid view of them, and the chosen icon's name, size and code.
     /// The gallery's own component, not an example: it reads the generated catalogue, which an application would not have.
     /// </summary>
     public sealed partial class Browser : Component
     {
-        private const int PerRow = 10;
         private static string[]? s_names;
 
         [State] public partial string Filter { get; set; } = "";
@@ -142,43 +141,29 @@ public sealed partial class IconsPage : Component
             }
         }
 
-        private IEnumerable<IconRow> Rows()
-        {
-            int[] matches = Matches;
-            for (int i = 0; i < matches.Length; i += PerRow)
-                yield return new IconRow(matches.AsSpan(i, Math.Min(PerRow, matches.Length - i)).ToArray());
-        }
-
         protected override Node Build() => Column(
                 Row(
                     TextField(() => Filter, v => Filter = v).Placeholder("Filter, for example: arrow 20 filled").AccessibleName("Filter").Width(320).TestId("icons-filter"),
                     Text(() => Matches.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) + " icons").Color(FluentColors.TextFillColorSecondary).TestId("icons-count"))
                     .Gap(12).AlignItems(Align.Center),
-                List(Rows, r => r.Items[0], RowOf).Height(360).TestId("icons-list"),
+                // One Tab stop: the arrows move over the tiles and select, and typing jumps to a name.
+                GridView(() => Matches, i => i, Tile, itemWidth: 56, itemHeight: 56)
+                    .Selects(SelectionMode.Single, () => Chosen(), keys => Selected = keys.Count == 0 ? -1 : keys.First())
+                    .ShowsCheckmark(false)
+                    .ItemContainer((i, tile) => tile.AccessibleName(Names[i]))
+                    .TypeAheadText(i => Names[i])
+                    .Height(360)
+                    .TestId("icons-list"),
                 Show(() => Selected >= 0, () => Details()))
             .Gap(12)
             .AlignItems(Align.Stretch);
 
-        private Node RowOf(IconRow row)
-        {
-            var nodes = new Node[row.Items.Length];
-            for (int i = 0; i < nodes.Length; i++)
-            {
-                int index = row.Items[i];
-                nodes[i] = Stack(Icon(FluentIconCatalog.Get(index)).Width(24).Height(24))
-                    .AlignItems(Align.Center)
-                    .Width(56).Height(56)
-                    .CornerRadius(FluentMetrics.ControlCornerRadius)
-                    .Background(() => Selected == index ? FluentColors.SubtleFillColorSecondary : FluentColors.SubtleFillColorTransparent)
-                    .Hover(s => s.Background(FluentColors.SubtleFillColorSecondary))
-                    .Pressed(s => s.Background(FluentColors.SubtleFillColorTertiary))
-                    .FocusVisible(s => s.FocusVisual())
-                    .Clickable(() => Selected = index)
-                    .AccessibleName(Names[index]);
-            }
+        private IReadOnlySet<int> Chosen() => Selected < 0 ? new HashSet<int>() : new HashSet<int> { Selected };
 
-            return Row(nodes).Gap(4);
-        }
+        private static Node Tile(int index) =>
+            Column(Icon(FluentIconCatalog.Get(index)).Width(24).Height(24))
+                .AlignItems(Align.Center)
+                .Justify(Justify.Center);
 
         private Node Details() => Row(
                 Icon(() => FluentIconCatalog.Get(Math.Max(0, Selected))).Width(48).Height(48),
@@ -210,12 +195,6 @@ public sealed partial class IconsPage : Component
             string size = core[digitsStart..digitsEnd];
             string locale = end < 0 ? "" : ", " + name[(end + 1)..];
             return size + " px, " + style + locale;
-        }
-
-        /// <summary>One row of the browser: the catalogue indices of its icons.</summary>
-        public sealed class IconRow(int[] items)
-        {
-            public int[] Items { get; } = items;
         }
     }
 }

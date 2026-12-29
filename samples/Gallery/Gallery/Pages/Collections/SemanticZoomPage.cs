@@ -72,6 +72,14 @@ public sealed partial class SemanticZoomPage : Component
 
                         return grid;
                     })
+                // A pinch, the wheel, a shortcut and the toggle button name no group: it is the one under the pointer.
+                .GroupAt(request =>
+                {
+                    if (!request.IsSourceZoomedInView)
+                        return null;
+                    float y = scroller.PointToWindow(request.Position ?? default).Y;
+                    return Directory.LastOrDefault(g => headerNodes[g.Letter].BoundsInWindow.Y <= y)?.Letter;
+                })
                 .OnViewChanged(e =>
                 {
                     if (!e.IsSourceZoomedInView && e.Group is string letter && headerNodes.TryGetValue(letter, out Node? header))

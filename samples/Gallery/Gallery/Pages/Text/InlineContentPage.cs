@@ -1,4 +1,3 @@
-using Fuju.Input;
 using Fuju.Theming;
 using static Fuju.UI;
 using static Gallery.Examples;
@@ -31,7 +30,6 @@ public sealed partial class InlineContentPage : Component
         private int _start, _caret, _version;
 
         [State] public partial Person[] Matches { get; set; } = [];
-        [State] public partial int Selected { get; set; }
         [State] public partial string Profile { get; set; } = "";
         [State] public partial InlineFragment Sent { get; set; } = InlineFragment.Empty;
 
@@ -43,23 +41,11 @@ public sealed partial class InlineContentPage : Component
                         .AccessibleName($"Remove {item.Token.AlternativeText}"))
                 .Background(FluentColors.SubtleFillColorSecondary).CornerRadius(8))
                 .Placeholder("Write a message or type @").AccessibleName("Message")
-                .OnEditStateChanged(Suggest).OnKeyDown(Choose)
-                .OnFocusChanged(focused => { if (!focused) Matches = []; })
+                .OnEditStateChanged(Suggest)
                 .Height(96).TestId("mentions-draft");
+            _box.Suggestions(() => Matches, p => p.Id, p => $"{p.Name} · {p.Team}", Accept, atCaret: true);
             return Column(
                     _box,
-                    ShowPopup(() => Matches.Length > 0, () => Column(
-                        Dynamic(() => Column(Matches.Select((person, index) =>
-                        {
-                            string label = $"{person.Name} · {person.Team}";
-                            return index == Selected ? AccentButton(label, () => Accept(person)) : SubtleButton(label, () => Accept(person));
-                        }).ToArray()).AlignItems(Align.Stretch)))
-                        .Padding(4).Background(FlyoutStyles.Background).Border(1, FlyoutStyles.Border).CornerRadius(FluentMetrics.OverlayCornerRadius),
-                        new PopupOptions
-                        {
-                            AnchorRect = () => _box.CaretBoundsInWindow, Gap = 4, TakesKeyboard = false,
-                            Dismissed = () => Matches = [],
-                        }),
                     Row(AccentButton("Send", Send).Enabled(() => _draft.Length > 0 && !_draft.IsComposing).TestId("mentions-send"),
                         Text(() => Profile).TestId("mentions-profile")).Gap(12).AlignItems(Align.Center),
                     Dynamic(() => Text(Sent, Name).Wrap().Selectable().TestId("mentions-message")))
@@ -75,35 +61,23 @@ public sealed partial class InlineContentPage : Component
 
         private void Suggest(TextEditorNode editor)
         {
-            Matches = [];
+            Matches = Mentioned(editor);
+        }
+
+        private Person[] Mentioned(TextEditorNode editor)
+        {
             (int anchor, int caret) = editor.Selection;
             if (_draft.IsComposing || !editor.IsFocused || anchor != caret)
-                return;
+                return [];
             string prefix = _draft.GetText(Math.Max(0, caret - 32), caret);
             int at = prefix.LastIndexOf('@');
             if (at < 0 || (at > 0 && !char.IsWhiteSpace(prefix[at - 1])))
-                return;
+                return [];
             _start = caret - prefix.Length + at;
             _caret = caret;
             _version = _draft.Version;
-            Selected = 0;
             string query = prefix[(at + 1)..];
-            Matches = People.Where(p => p.Name.StartsWith(query, StringComparison.OrdinalIgnoreCase)).ToArray();
-        }
-
-        private void Choose(KeyEventArgs e)
-        {
-            if (_draft.IsComposing || Matches.Length == 0)
-                return;
-            if (e.Key == NamedKey.ArrowUp || e.Key == NamedKey.ArrowDown)
-                Selected = (Selected + (e.Key == NamedKey.ArrowUp ? -1 : 1) + Matches.Length) % Matches.Length;
-            else if (e.Key == NamedKey.Enter)
-                Accept(Matches[Selected]);
-            else if (e.Key == NamedKey.Escape)
-                Matches = [];
-            else
-                return;
-            e.Handled = true;
+            return People.Where(p => p.Name.StartsWith(query, StringComparison.OrdinalIgnoreCase)).ToArray();
         }
 
         private void Accept(Person person)
