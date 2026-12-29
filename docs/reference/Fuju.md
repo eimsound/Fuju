@@ -167,8 +167,6 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`SelectableBehaviour`](#selectablebehaviour) | What a selectable node is, for accessibility and tests: whether it is selected and how to select it. Attached by `.Selectable(...)`, kept in the node's interaction data (`Interaction.Semantics`). |
 | [`SelectionArea`](#selectionarea) | A part of the tree with one text selection across all the text in it (`.SelectionArea()`), or a text node that is a selection of its own (`.Selectable()`): what code and tests use to read, change and copy the selection. |
 | [`SelectionAreaMode`](#selectionareamode) | How a selection area (`.SelectionArea(mode)`) stands to an area around it. |
-| [`SelectionChange`](#selectionchange) | A change to a selection area. Read `SelectionArea.Selection` for the current range. |
-| [`SelectionChangeReason`](#selectionchangereason) | Why a selection area changed its selection. |
 | [`SelectionContent`](#selectioncontent) | The content of a selection as it is copied: plain text, built by appending, and other formats by MIME type (`text/html`, `text/markdown`). `SelectionArea.GetContent` fills one; a participant (`ISelectionParticipant.GetContent`) and a container that supplies its own content (`.SelectionContent(...)`) write into it. It can be cleared and filled again. |
 | [`SelectionCopyResult`](#selectioncopyresult) | The outcome of `SelectionArea.CopyAsync`. |
 | [`SelectionMode`](#selectionmode) | How many items of a table or a tree can be selected. |
@@ -205,7 +203,6 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`TableViewSort`](#tableviewsort) | A table's sort order: the columns it sorts by, the first deciding first. Immutable: clicking a header produces a new one (`TableViewSort.Toggle`), which the table reports through its sort binding. |
 | [`TableViewSortColumn`](#tableviewsortcolumn) | One column of a table's sort: which column, and in which direction. |
 | [`TextAlignment`](#textalignment) | How lines are placed across the width of their text: see `.TextAlign(...)`. |
-| [`TextBinding`](#textbinding) | How a text box bound to a string (`TextField(() => Title, v => Title = v)`, and `TextArea` and `PasswordBox` alike) takes a value that something else changed: other code, another window, another person. |
 | [`TextChange`](#textchange) | One change of a `Fuju.TextDocument`: the characters from `TextChange.Start`, `TextChange.RemovedLength` of them, were replaced by `TextChange.InsertedLength` new ones; in lines, the `TextChange.RemovedLines` lines from `TextChange.FirstLine` are now `TextChange.InsertedLines` lines. |
 | [`TextDecorations`](#textdecorations) | Lines drawn with text: see `TextSpan.Underline` and `TextSpan.Strikethrough`. |
 | [`TextDirection`](#textdirection) | How the base direction of each paragraph of a text is chosen: see `.TextDirection(...)`. |
@@ -3995,7 +3992,7 @@ None that is public or protected.
 
 **Events**
 
-- `event Action<SelectionChange>? SelectionChanged`: Raised after the selection changes. Read `SelectionArea.Selection` for the remaining range, if any.
+- `event Action? SelectionChanged`: Raised after the selection changes. Read `SelectionArea.Selection` for the range now selected, if any.
 
 **Methods**
 
@@ -4018,43 +4015,6 @@ How a selection area (`.SelectionArea(mode)`) stands to an area around it.
 
 - `Independent = 0`: An area of its own wherever it is: the selection of an area around it passes over it.
 - `Joined = 1`: An area of its own where none is around it; inside another area, part of that area.
-
-
-## SelectionChange
-
-`readonly struct SelectionChange : IEquatable<SelectionChange>`
-
-A change to a selection area. Read `SelectionArea.Selection` for the current range.
-
-**Properties**
-
-- `SelectionChangeReason Reason { get; }`: What caused the selection to change.
-
-**Methods**
-
-- `bool Equals(SelectionChange other)`: (Inherited documentation.)
-- `override bool Equals(object? obj)`: (Inherited documentation.)
-- `override int GetHashCode()`: (Inherited documentation.)
-
-**Operators**
-
-- `static bool operator !=(SelectionChange left, SelectionChange right)`: Whether two changes have different reasons.
-- `static bool operator ==(SelectionChange left, SelectionChange right)`: Whether two changes have the same reason.
-
-
-## SelectionChangeReason
-
-`enum SelectionChangeReason`
-
-Why a selection area changed its selection.
-
-**Fields**
-
-- `Cleared = 2`: The program called `SelectionArea.Clear`.
-- `ContentChanged = 3`: An edit moved an end, an endpoint left the tree, or items were inserted or reordered within the range.
-- `Evicted = 4`: Selected items left the source. The selection now covers the remainder, or is empty.
-- `Programmatic = 1`: The program called `SelectionArea.SelectAll`.
-- `User = 0`: The user changed the selection with the pointer, keyboard or assistive technology.
 
 
 ## SelectionContent
@@ -4201,7 +4161,6 @@ A snapshot of a selection in its original direction, without reading the selecte
 
 - `SelectionPosition Anchor { get; }`: Where the selection began.
 - `SelectionPosition Focus { get; }`: The moving end of the selection.
-- `bool IsIncomplete { get; }`: Whether selected items have been removed since this selection was made.
 - `bool IsReversed { get; }`: Whether the focus comes before the anchor in document order.
 
 **Methods**
@@ -4845,17 +4804,6 @@ How lines are placed across the width of their text: see `.TextAlign(...)`.
 - `End = 2`: At the end edge of the node: the right in a left-to-right layout.
 - `Justify = 3`: Justified: every wrapped line is stretched from the start edge to the end edge, except a paragraph's last line (the one a hard line break or the end of the text ends) and a line cut short with an ellipsis, which are placed at the start. Applies to text that wraps (`.Wrap()`); unwrapped text has only last lines.
 - `Start = 0`: At the start edge of the node: the left in a left-to-right layout.
-
-
-## TextBinding
-
-`static class TextBinding`
-
-How a text box bound to a string (`TextField(() => Title, v => Title = v)`, and `TextArea` and `PasswordBox` alike) takes a value that something else changed: other code, another window, another person.
-
-**Properties**
-
-- `static ContextKey<Func<bool>?> KeepsSelection { get; }`: Whether a bound text box keeps its caret and selection in the text when its value changes from outside: a function the box calls at each such change. Where there is none, the default, or it returns `false`, the whole text is replaced and the caret goes to its end. Where it returns `true`, only the part that differs is replaced, and the caret and the selection move with the text that stays.
 
 
 ## TextChange
