@@ -324,6 +324,18 @@ public abstract partial class ListNode : Scroller
         Reveal(index, alignment, 0, 0, position);
     }
 
+    /// <summary>
+    /// The node that shows an item, while the list has it built: an item in or near the viewport, the section header
+    /// pinned at its start (<see cref="PinnedHeaderIndex"/>), the item that holds focus out of view. Otherwise
+    /// <see langword="null"/>, for an index without an item too. Its bounds are those of the last layout.
+    /// </summary>
+    /// <param name="index">The item's index in the source.</param>
+    /// <remarks>
+    /// The node lives while the list keeps the item built: a layout that no longer needs it destroys it, so look it up
+    /// when it is needed instead of keeping it. A node playing its exit after its item left the source is not the item's.
+    /// </remarks>
+    public Node? MaterializedNode(int index) => FindItem(index)?.Node;
+
     // ---- For tests and diagnostics ----
 
     /// <summary>The index of the item a materialised node shows, or -1.</summary>
