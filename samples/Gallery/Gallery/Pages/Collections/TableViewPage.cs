@@ -16,7 +16,9 @@ public sealed partial class TableViewPage : Component
             Example<WideTable>("table-wide", "Multiple selection, frozen and resizable columns",
                 "Ctrl or Cmd+click and Shift+click select several rows; the first column stays while the table scrolls across. Drag a header's edge to resize; double-click it to fit."),
             Example<ApplicationSort>("table-app-sort", "The application sorts, and a menu on each header",
-                "The table only reports the requested sort; the application orders the rows. Right-click a header, or focus it (Up from the first row) and press the menu key or Shift+F10."))
+                "The table only reports the requested sort; the application orders the rows. Right-click a header, or focus it (Up from the first row) and press the menu key or Shift+F10."),
+            Example<ChangingColumns>("table-columns", "Changing columns, groups, grid lines and density",
+                "The columns come from a function, so they follow the application's state. Drag a header to move its column; a click on a group's header collapses it."))
         .Gap(24)
         .AlignItems(Align.Stretch);
 
@@ -137,5 +139,55 @@ public sealed partial class TableViewPage : Component
                 MenuFlyoutItem("Sort ascending", () => Sort = TableViewSort.By(index)),
                 MenuFlyoutItem("Sort descending", () => Sort = TableViewSort.By(index, descending: true)),
                 MenuFlyoutItem("Clear the sort", () => Sort = TableViewSort.None)));
+    }
+
+    [Example]
+    public sealed partial class ChangingColumns : Component
+    {
+        private readonly Order[] _orders = Orders(40);
+
+        /// <summary>The columns' order, by id: the table asks the application to move them.</summary>
+        private readonly StateList<string> _columns = ["id", "customer", "date", "total"];
+
+        [State] public partial bool ShowsDate { get; set; } = true;
+        [State] public partial int Density { get; set; } = 1;
+
+        private TableViewColumn<Order> Make(string id) => id switch
+        {
+            "id" => TableViewColumn("Order", (Order o) => Text(o.Id.ToString(CultureInfo.InvariantCulture)), 80).WithId(id),
+            "customer" => TableViewColumn("Customer", (Order o) => Text(o.Customer), Star).WithId(id)
+                .CellContainer((o, cell) => cell.ToolTip("Ships to " + o.City)),
+            "date" => TableViewColumn("Date", (Order o) => Text(o.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)), 140).WithId(id)
+                .Visible(() => ShowsDate),
+            _ => TableViewColumn(Slot(() => Row(Icon(FluentIcons.Money16Regular), Text("Total")).Gap(6).AlignItems(Align.Center), "Total"),
+                (Order o) => Text(o.Total.ToString("N2", CultureInfo.InvariantCulture)), 120).WithId(id).AlignCells(Align.End),
+        };
+
+        protected override Node Build()
+        {
+            TableViewNode<Order, int> table = TableView(() => _orders, o => o.Id, () => _columns.Select(Make))
+                .ReorderColumns(e => _columns.Move(e.OldIndex, e.NewIndex))
+                .GroupBy(o => o.City)
+                .GridLines(TableViewGridLines.Horizontal)
+                .Height(280)
+                .TestId("table-changing");
+
+            return Column(
+                    Row(
+                        CheckBox("Date column", () => ShowsDate, v => ShowsDate = v),
+                        Segmented(() => Density, i =>
+                        {
+                            Density = i;
+                            table.Density(i switch { 0 => TableViewDensity.Compact, 2 => TableViewDensity.Comfortable, _ => TableViewDensity.Standard });
+                        },
+                            SegmentedItem("Compact"), SegmentedItem("Standard"), SegmentedItem("Comfortable")),
+                        Button("Collapse all groups", () => table.CollapseAllGroups()),
+                        Button("Expand all groups", () => table.ExpandAllGroups()))
+                        .Gap(12)
+                        .AlignItems(Align.Center),
+                    table)
+                .Gap(12)
+                .AlignItems(Align.Stretch);
+        }
     }
 }

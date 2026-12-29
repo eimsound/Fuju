@@ -15,7 +15,9 @@ public sealed partial class ListViewPage : Component
             Example<ReorderableQueue>("list-view-reorder", "Drag-and-drop reordering",
                 "Drag items up or down to reorder the queue; pinned items can disallow dragging or dropping."),
             Example<HorizontalList>("list-view-horizontal", "Horizontal layout",
-                "Pass Orientation.Horizontal for a single-row list with bottom selection indicators."))
+                "Pass Orientation.Horizontal for a single-row list with bottom selection indicators."),
+            Example<Directory>("list-view-rows", "Rows with menus, groups and check boxes",
+                "A header and a footer scroll with the rows, group headers stay at the top, and Toggle selection shows check boxes. Each row has a tooltip and a context menu (right-click, or the menu key)."))
         .Gap(24)
         .AlignItems(Align.Stretch);
 
@@ -111,5 +113,41 @@ public sealed partial class ListViewPage : Component
                 .Selects(SelectionMode.Single, () => Selected, s => Selected = s)
                 .ItemHeight(150)
                 .Height(56);
+    }
+
+    [Example]
+    public sealed partial class Directory : Component
+    {
+        public sealed record Contact(string Name, bool IsGroup = false);
+
+        private StateList<Contact> Contacts { get; } =
+        [
+            new("Design", IsGroup: true), new("Ada"), new("Grace"),
+            new("Engineering", IsGroup: true), new("Linus"), new("Margaret"), new("Ken"),
+        ];
+
+        [State] public partial string Filter { get; set; } = "";
+        [State] public partial IReadOnlySet<string> Selected { get; set; } = new HashSet<string>();
+
+        protected override Node Build() => Column(
+                ListView(() => Contacts.Where(c => c.IsGroup || c.Name.Contains(Filter, StringComparison.OrdinalIgnoreCase)), c => c.Name,
+                        c => c.IsGroup ? Text(c.Name).TextStyle(FluentTextStyles.BodyStrong) : Text(c.Name))
+                    .Header(Slot(() => TextField(() => Filter, v => Filter = v).Placeholder("Filter").AccessibleName("Filter contacts")))
+                    .Footer(Slot(() => $"{Contacts.Count(c => !c.IsGroup)} contacts"))
+                    .GroupHeaders(c => c.IsGroup)
+                    .Selects(SelectionMode.Toggle, () => Selected, s => Selected = s)
+                    .ItemContainer((c, row) =>
+                    {
+                        if (c.IsGroup)
+                            return;
+                        row.TestId("contact-" + c.Name)
+                            .ToolTip("Write to " + c.Name)
+                            .ContextMenu(MenuFlyoutItem("Remove " + c.Name, () => Contacts.Remove(c)));
+                    })
+                    .Height(280)
+                    .TestId("list-view-directory"),
+                Text(() => $"{Selected.Count} chosen").TextStyle(FluentTextStyles.Caption))
+            .Gap(8)
+            .AlignItems(Align.Stretch);
     }
 }

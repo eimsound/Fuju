@@ -16,7 +16,7 @@ public sealed partial class ListPage : Component
             Example<Messages>("list-changes", "Items added and removed while scrolled",
                 "Adding at the top keeps what you are reading in place."),
             Example<Outline>("list-hierarchy", "HierarchyList",
-                "A lazy list of a hierarchy's visible rows, with its own look: the template receives the item and its depth."),
+                "A lazy list of a hierarchy's visible rows, with its own look: the template receives the item and its depth. ItemNavigation gives the rows of your own one Tab stop, a selection and a tree's keys."),
             Example<FixedRows>("list-fixed", "Rows of one height, scrolling across",
                 "ItemExtent makes every row 28 px, so positions are computed and a jump lands exactly; ScrollsAcross gives the rows 900 px to scroll sideways; Overscan and EstimatedItemSize tune what is created ahead."))
         .Gap(24)
@@ -110,6 +110,8 @@ public sealed partial class ListPage : Component
             new("Layout", [new("Rows and columns", []), new("Grid", []), new("Scrolling", [new("The lazy list", [])])]),
         ];
 
+        private readonly ItemNavigator<string> _navigator = new();
+
         [State] public partial IReadOnlySet<string> Open { get; set; } = new HashSet<string> { "Introduction" };
 
         private void Toggle(Heading heading)
@@ -130,11 +132,13 @@ public sealed partial class ListPage : Component
                     .Gap(8)
                     .AlignItems(Align.Center)
                     .Padding(12 + entry.Depth * 20, 6, 12, 6)
+                    .Background(() => _navigator.IsSelected(entry.Item.Title) ? FluentColors.SubtleFillColorTertiary : FluentColors.SubtleFillColorTransparent)
                     .Hover(s => s.Background(FluentColors.SubtleFillColorSecondary))
-                    .Clickable(() => Toggle(entry.Item))
-                    .AccessibleName(entry.Item.Title));
+                    .FocusVisible(s => s.FocusVisual()));
             return outline
                 .Expanded(h => Open.Contains(h.Title), (h, open) => { if (open != Open.Contains(h.Title)) Toggle(h); })
+                // A click or Enter opens and closes a heading; Right and Left do too.
+                .ItemNavigation(_navigator, invoked: Toggle, text: h => h.Title)
                 .Height(220)
                 .TestId("list-outline");
         }

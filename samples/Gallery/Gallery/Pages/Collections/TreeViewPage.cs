@@ -16,7 +16,9 @@ public sealed partial class TreeViewPage : Component
             Example<BoundExpansion>("tree-expansion", "Expansion and selection as application state",
                 "Several items can be selected (Ctrl or Cmd+click, Shift+click); the buttons expand and collapse through the same state the tree reads."),
             Example<LoadingTree>("tree-async", "Children loaded when an item first opens",
-                "Each level takes half a second to load; a progress ring stands in its place meanwhile."))
+                "Each level takes half a second to load; a progress ring stands in its place meanwhile."),
+            Example<CheckedTree>("tree-checks", "Check boxes and row menus",
+                "Toggle selection shows a check box on each row. ItemContainer reaches the whole row, here with a context menu."))
         .Gap(24)
         .AlignItems(Align.Stretch);
 
@@ -121,5 +123,24 @@ public sealed partial class TreeViewPage : Component
                     hasChildren: i => i.Depth < 4)
                 .Height(280)
                 .TestId("tree-async-tree");
+    }
+
+    [Example]
+    public sealed partial class CheckedTree : Component
+    {
+        [State] public partial IReadOnlySet<string> Chosen { get; set; } = new HashSet<string>();
+        [State] public partial string Last { get; set; } = "Right-click a row.";
+
+        protected override Node Build() => Column(
+            TreeView(() => Folders, e => e.Name, e => e.IsFolder ? e.Children : null, Row)
+                .Selects(SelectionMode.Toggle, () => Chosen, s => Chosen = s)
+                .ItemContainer((entry, row) => row.ContextMenu(
+                    MenuFlyoutItem("Open " + entry.Name, () => Last = "Opened " + entry.Name),
+                    MenuFlyoutItem("Copy the name", () => Last = "Copied " + entry.Name)))
+                .Height(240)
+                .TestId("tree-checked"),
+            Text(() => $"{Chosen.Count} chosen. {Last}").TestId("tree-checked-state"))
+            .Gap(12)
+            .AlignItems(Align.Stretch);
     }
 }
