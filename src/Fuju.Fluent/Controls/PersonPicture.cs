@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text;
 using Fuju.Controls;
 using Fuju.Accessibility;
@@ -80,6 +81,9 @@ public static class PersonPictureStyles
 public sealed partial class PersonPictureNode : Layout
 {
     private readonly StackLayout _circle;
+    private readonly TextNode? _text;
+    private readonly IconNode? _glyph;
+    private string? _initials; // As given, before falling back to the name's.
 
     internal PersonPictureNode(
         string? displayName,
@@ -87,38 +91,41 @@ public sealed partial class PersonPictureNode : Layout
         Func<ImageSource?>? reactivePicture,
         string? initials,
         float size,
-        InfoBadgeNode? badge)
+        InfoBadgeNode? badge,
+        Func<string?>? reactiveName = null,
+        Func<string?>? reactiveInitials = null)
     {
         if (!float.IsFinite(size) || size <= 0)
             throw new ArgumentOutOfRangeException(nameof(size), "PersonPicture size must be positive and finite.");
 
         AvatarSize = size;
-        DisplayName = displayName;
         Badge = badge;
 
-        string? resolvedInitials = !string.IsNullOrEmpty(initials)
-            ? initials
-            : ExtractInitials(displayName);
-        Initials = string.IsNullOrEmpty(resolvedInitials) ? null : resolvedInitials;
-
-        Node fallback;
-        if (Initials is { } textInitials)
+        // A name that may change needs both fallbacks; a fixed one only the one it shows.
+        bool tracked = reactiveName is not null;
+        Resolve(displayName, initials);
+        if (tracked || Initials is not null)
         {
             float fontSize = MathF.Max(PersonPictureStyles.MinimumInitialsFontSize, size * PersonPictureStyles.InitialsFontScale);
-            fallback = UI.Text(textInitials)
+            _text = UI.Text(Initials ?? string.Empty)
                 .FontSize(fontSize)
                 .FontWeight(PersonPictureStyles.InitialsFontWeight)
                 .MaxLines(1)
                 .AccessibilityHidden();
         }
-        else
+
+        if (tracked || Initials is null)
         {
             float iconSize = size * PersonPictureStyles.FallbackIconScale;
-            fallback = UI.Icon(Glyphs.Person)
+            _glyph = UI.Icon(Glyphs.Person)
                 .Width(iconSize)
                 .Height(iconSize)
                 .AccessibilityHidden();
         }
+
+        Node fallback = _text is not null && _glyph is not null
+            ? UI.Stack(_text, _glyph).AlignItems(Align.Center)
+            : (Node?)_text ?? _glyph!;
 
         ImageNode? image = null;
         if (reactivePicture is not null)
@@ -150,21 +157,60 @@ public sealed partial class PersonPictureNode : Layout
             AddChild(badge);
 
         this.Role(SemanticRole.Image);
-        string? accessibleName = !string.IsNullOrEmpty(displayName)
-            ? displayName
-            : Initials;
-        if (!string.IsNullOrEmpty(accessibleName))
-            this.AccessibleName(accessibleName);
+        Show();
+        if (reactiveName is not null)
+        {
+            Binding<string?>.Start(this, reactiveName, static (node, name) =>
+            {
+                var picture = (PersonPictureNode)node;
+                picture.Resolve(name, picture._initials);
+                picture.Show();
+            });
+        }
+
+        if (reactiveInitials is not null)
+        {
+            Binding<string?>.Start(this, reactiveInitials, static (node, value) =>
+            {
+                var picture = (PersonPictureNode)node;
+                picture.Resolve(picture.DisplayName, value);
+                picture.Show();
+            });
+        }
+    }
+
+    private void Resolve(string? displayName, string? initials)
+    {
+        DisplayName = displayName;
+        _initials = initials;
+        string resolved = !string.IsNullOrEmpty(initials) ? initials : ExtractInitials(displayName);
+        Initials = resolved.Length == 0 ? null : resolved;
+    }
+
+    private void Show()
+    {
+        if (_text is not null)
+            _text.Content = Initials ?? string.Empty;
+
+        // With one fallback, its visibility is the picture's: it hides behind a loaded image.
+        if (_text is not null && _glyph is not null)
+        {
+            _text.Visible(Initials is not null);
+            _glyph.Visible(Initials is null);
+        }
+
+        string? name = !string.IsNullOrEmpty(DisplayName) ? DisplayName : Initials;
+        this.AccessibleName(name);
     }
 
     /// <summary>The diameter of the avatar circle, in logical pixels.</summary>
     public float AvatarSize { get; }
 
-    /// <summary>The display name supplied to the control, if any.</summary>
-    public string? DisplayName { get; }
+    /// <summary>The display name the control shows now, if any.</summary>
+    public string? DisplayName { get; private set; }
 
     /// <summary>The resolved initials (explicit <c>initials</c> or extracted from <see cref="DisplayName"/>), if any.</summary>
-    public string? Initials { get; }
+    public string? Initials { get; private set; }
 
     /// <summary>The optional status badge overlaid at the bottom-end corner outside the circular clip.</summary>
     public InfoBadgeNode? Badge { get; }
@@ -257,6 +303,7 @@ public static partial class FluentUI
     /// <param name="size">The avatar circle diameter in logical pixels; <c>48</c> by default.</param>
     /// <param name="badge">An optional <see cref="InfoBadgeNode"/> placed at the bottom-end corner outside the circular clip.</param>
     /// <remarks>Accessibility: role image with accessible name from <paramref name="displayName"/> or initials.</remarks>
+    [OverloadResolutionPriority(2)] // PersonPicture(null) is this form's.
     public static PersonPictureNode PersonPicture(
         string? displayName = null,
         ImageSource? profilePicture = null,
@@ -275,6 +322,7 @@ public static partial class FluentUI
     /// <param name="size">The avatar circle diameter in logical pixels; <c>48</c> by default.</param>
     /// <param name="badge">An optional <see cref="InfoBadgeNode"/> placed at the bottom-end corner outside the circular clip.</param>
     /// <remarks>Accessibility: role image with accessible name from <paramref name="displayName"/> or initials.</remarks>
+    [OverloadResolutionPriority(1)] // PersonPicture(() => null) is this form's.
     public static PersonPictureNode PersonPicture(
         Func<ImageSource?> profilePicture,
         string? displayName = null,
@@ -284,5 +332,26 @@ public static partial class FluentUI
     {
         ArgumentNullException.ThrowIfNull(profilePicture);
         return new PersonPictureNode(displayName, staticPicture: null, profilePicture, initials, size, badge);
+    }
+
+    /// <summary>
+    /// A <c>PersonPicture</c> whose person follows the state its functions read, such as the account in use: the name,
+    /// the initials, the accessible name and the picture change in place.
+    /// </summary>
+    /// <param name="displayName">Reads the person's display name; tracked.</param>
+    /// <param name="profilePicture">Reads the current <see cref="ImageSource"/>; tracked. <see langword="null"/> for none.</param>
+    /// <param name="initials">Reads initials overriding those extracted from the name when non-empty; tracked.</param>
+    /// <param name="size">The avatar circle diameter in logical pixels; <c>48</c> by default.</param>
+    /// <param name="badge">An optional <see cref="InfoBadgeNode"/> placed at the bottom-end corner outside the circular clip.</param>
+    /// <remarks>Accessibility: role image with accessible name from the display name or initials.</remarks>
+    public static PersonPictureNode PersonPicture(
+        Func<string?> displayName,
+        Func<ImageSource?>? profilePicture = null,
+        Func<string?>? initials = null,
+        float size = PersonPictureStyles.DefaultSize,
+        InfoBadgeNode? badge = null)
+    {
+        ArgumentNullException.ThrowIfNull(displayName);
+        return new PersonPictureNode(null, staticPicture: null, profilePicture, null, size, badge, displayName, initials);
     }
 }
