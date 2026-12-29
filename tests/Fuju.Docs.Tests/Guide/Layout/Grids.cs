@@ -43,6 +43,14 @@ public static class Grids
         ).Gap(items: 8, lines: 4).Width(200);
     // endsnippet: wrap
 
+    // snippet: overflow-row
+    public static Node Filters(string[] tags, Action<string> open) =>
+        OverflowRow(() => tags, tag => tag, tag => Stack(Text(tag)).Padding(8, 2),
+            row => Text(() => $"+{row.OverflowedCount}").MenuFlyout(
+                () => [.. row.GetOverflowedItems().Select(tag => MenuFlyoutItem(tag, () => open(tag)))])
+        ).Gap(8);
+    // endsnippet: overflow-row
+
     // snippet: viewbox
     public static Node ScaledBadge() =>
         Viewbox(

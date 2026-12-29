@@ -248,7 +248,10 @@ closes, so that a tooltip shown by a long press can stay while the finger is hel
 opens with both sections visible when secondary commands are given; `Transient` shows only the primary bar until the
 user clicks the overflow `More` button or presses `Down`. Clicking a primary or secondary button closes the flyout,
 while toggle buttons keep it open; `CommandBarFlyoutBehaviour.Of(node)` exposes `IsOpen`, `IsExpanded`, `Open()`,
-`OpenAt(point)`, `Close()`, `Expand()` and `Collapse()`.
+`OpenAt(point)`, `Close()`, `Expand()` and `Collapse()`. The entries are those of a
+[command bar](containers.md#commandbar), with their menus, content of your own and `.Visible(...)`; a command that opens a
+menu leaves the flyout open. Given functions instead of lists, `.CommandBarFlyout(() => commands, () => more)`, the flyout
+follows state, also while it is open.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsOverlays/Popups.cs#command-bar-flyout -->
 ```csharp

@@ -168,3 +168,41 @@ public sealed class AnnotatedDirectory : Component
     }
 }
 // endsnippet: annotated-scroll-bar
+
+// snippet: command-bar
+public sealed partial class LibraryToolbar : Component
+{
+    [State] public partial int Selected { get; set; }
+    [State] public partial bool ByName { get; set; }
+
+    private readonly AppBarButtonEntry _add;
+    private readonly AppBarButtonEntry _delete;
+    private readonly AppBarButtonEntry _sort;
+
+    public LibraryToolbar()
+    {
+        _add = AppBarButton("Add", () => { }, Glyphs.Checkmark);
+        _delete = AppBarButton("Delete", () => Selected = 0).Visible(() => Selected > 0);
+        _sort = AppBarButton("Sort", () => [MenuFlyoutItem("By name", () => ByName = true), MenuFlyoutItem("By date", () => ByName = false)])
+            .OverflowOrder(1);
+    }
+
+    protected override Node Build() =>
+        CommandBar(
+            [
+                _add, _delete, AppBarSeparator(), _sort,
+                AppBarElement(() => Text(() => $"{Selected} selected")),
+            ],
+            [AppBarButton("Select all", () => Selected = 12)]);
+}
+// endsnippet: command-bar
+
+// snippet: breadcrumb-bar
+public sealed class PathBar : Component
+{
+    public StateList<string> Path { get; } = ["Home", "Documents", "Reports"];
+
+    protected override Node Build() =>
+        BreadcrumbBar(() => Path, (_, index) => Path.RemoveRange(index + 1, Path.Count - index - 1));
+}
+// endsnippet: breadcrumb-bar

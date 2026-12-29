@@ -557,4 +557,70 @@ public sealed class AnnotatedDirectory : Component
 ```
 <!-- endsnippet -->
 
+## CommandBar
+
+`CommandBar(primary, secondary, content, labelPosition)` is a toolbar whose primary commands move into its "More" menu
+when they do not fit; the secondary commands are always there. Entries are `AppBarButton`, `AppBarToggleButton`,
+`AppBarSeparator` and `AppBarElement`:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Panels.cs#command-bar -->
+```csharp
+public sealed partial class LibraryToolbar : Component
+{
+    [State] public partial int Selected { get; set; }
+    [State] public partial bool ByName { get; set; }
+
+    private readonly AppBarButtonEntry _add;
+    private readonly AppBarButtonEntry _delete;
+    private readonly AppBarButtonEntry _sort;
+
+    public LibraryToolbar()
+    {
+        _add = AppBarButton("Add", () => { }, Glyphs.Checkmark);
+        _delete = AppBarButton("Delete", () => Selected = 0).Visible(() => Selected > 0);
+        _sort = AppBarButton("Sort", () => [MenuFlyoutItem("By name", () => ByName = true), MenuFlyoutItem("By date", () => ByName = false)])
+            .OverflowOrder(1);
+    }
+
+    protected override Node Build() =>
+        CommandBar(
+            [
+                _add, _delete, AppBarSeparator(), _sort,
+                AppBarElement(() => Text(() => $"{Selected} selected")),
+            ],
+            [AppBarButton("Select all", () => Selected = 12)]);
+}
+```
+<!-- endsnippet -->
+
+- `AppBarButton(label, () => entries)` opens a menu, which becomes a submenu while the button is overflowed.
+- `AppBarElement(content, overflow)` holds content of your own, such as a drop-down or a search box; `overflow` makes the
+  menu entries that stand for it. Without them it is the last to leave the bar, and the menu shows nothing for it.
+- `.Visible(() => ...)` shows and hides one entry. `.OverflowOrder(n)` makes entries leave first, from the lowest order;
+  the others leave from the end. `.DynamicOverflow(false)` on the bar keeps every command on it.
+- Both lists may be functions, `CommandBar(() => commands, () => more)`, followed as state changes. An entry that stays in
+  the list keeps its button and focus, so make the entries once and choose among them.
+
+`CommandBarFlyout` takes the same entries and the same functions; see
+[popups, menus and dialogs](overlays.md#commandbarflyout). For a row of your own that overflows, see
+[`OverflowRow`](../layout.md#hiding-what-does-not-fit).
+
+## BreadcrumbBar
+
+`BreadcrumbBar(items, label, onItemClicked)` shows the way to the current item, the last one. When the trail does not fit,
+its first items collapse into the menu of an ellipsis button; the current item always stays. An item that stays in its
+place when the trail changes keeps its button and focus.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Panels.cs#breadcrumb-bar -->
+```csharp
+public sealed class PathBar : Component
+{
+    public StateList<string> Path { get; } = ["Home", "Documents", "Reports"];
+
+    protected override Node Build() =>
+        BreadcrumbBar(() => Path, (_, index) => Path.RemoveRange(index + 1, Path.Count - index - 1));
+}
+```
+<!-- endsnippet -->
+
 Next: [popups, menus and dialogs](overlays.md), [tables and trees](data.md).

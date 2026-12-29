@@ -45,6 +45,15 @@ public sealed class LayoutTests
             ui.FindByTestId("mail-field");
         using (var ui = UITest.Mount(() => Column(Grids.Profile()), new Size(400, 300)))
             ui.FindByTestId("mail");
+        string? opened = null;
+        using (var ui = UITest.Mount(() => Column(Grids.Filters(["red", "green", "blue", "yellow"], tag => opened = tag)).Width(110), new Size(110, 200)))
+        {
+            Node button = ui.FindAllContainingText("+")[0];
+            ui.Click(button);
+            ui.Click(ui.FindByRole(Fuju.Accessibility.SemanticRole.MenuItem, "yellow"));
+            Assert.AreEqual("yellow", opened);
+        }
+
         using (var ui = UITest.Mount(() => Column(Grids.Tags(["red", "green", "blue", "yellow", "purple"])), new Size(400, 200)))
             ui.FindByText("purple");
         using (var ui = UITest.Mount(() => Column(Grids.ScaledBadge()), new Size(300, 200)))

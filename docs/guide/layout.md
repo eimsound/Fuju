@@ -337,6 +337,27 @@ measured. Grow factors are not used. In a horizontal flow, `Align.Baseline` alig
 [row](#aligning-by-the-first-line-of-text) does: the line is at least as tall as the group, and a line made taller by
 another child centres it.
 
+### Hiding what does not fit
+
+`OverflowRow` keeps its items on one line and hides those that do not fit behind a button, as a toolbar does. It takes
+a tracked source, a key and a template as `For` does, and a function that makes the button from the row:
+`GetOverflowedItems()` gives the hidden items for its menu, and `OverflowedCount` is tracked.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Layout/Grids.cs#overflow-row -->
+```csharp
+public static Node Filters(string[] tags, Action<string> open) =>
+    OverflowRow(() => tags, tag => tag, tag => Stack(Text(tag)).Padding(8, 2),
+        row => Text(() => $"+{row.OverflowedCount}").MenuFlyout(
+            () => [.. row.GetOverflowedItems().Select(tag => MenuFlyoutItem(tag, () => open(tag)))])
+    ).Gap(8);
+```
+<!-- endsnippet -->
+
+Items leave from the end, or from the start with `OverflowEdge.Start`, as in a breadcrumb trail. `overflowOrder` sends
+chosen items first, `isSeparator` marks items that are shown only while they separate others, `leading` puts a node
+before the items that never leaves, and `.KeepLastItem(true)` keeps the last remaining item, narrower if it must be. A
+hidden item keeps its node and state.
+
 ## Scaling with Viewbox
 
 `Viewbox(child)` measures its single child at its natural size and scales it uniformly to fit (or fill, with

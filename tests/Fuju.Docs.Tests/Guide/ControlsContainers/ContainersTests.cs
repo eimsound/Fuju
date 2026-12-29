@@ -104,6 +104,20 @@ public sealed class ContainersTests
         using (var ui = UITest.Mount(() => new AnnotatedDirectory(), new Size(340, 220)))
             ui.Click(ui.FindByText("M"));
 
+        using (var ui = UITest.Mount(() => new LibraryToolbar(), new Size(260, 100)))
+        {
+            ui.Click(ui.FindByRole(Fuju.Accessibility.SemanticRole.Button, "More"));
+            ui.Click(ui.FindByText("Select all"));
+            ui.RunAnimations();
+            Assert.AreEqual(12, ui.Find<LibraryToolbar>().Selected);
+        }
+
+        using (var ui = UITest.Mount(() => new PathBar(), new Size(500, 100)))
+        {
+            ui.Click(ui.FindByText("Home"));
+            Assert.HasCount(1, ui.Find<PathBar>().Path);
+        }
+
         using (var ui = UITest.Mount(() => new DetachableDocuments(), new Size(600, 300)))
         {
             try
