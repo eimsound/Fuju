@@ -234,7 +234,19 @@ public sealed class X11FeatureTests
         {
             X11WindowTests.DrawAndSettle(platform, window, events);
             Assert.IsFalse(window.BeginWindowDrag(), "there is no press to move with");
-            (int ox, int oy, _, _) = x.Geometry(window.Id);
+            // Where openbox placed it settles late; the move is done when the window has left that place and stays.
+            (int X, int Y, int Width, int Height) placed = x.Geometry(window.Id), last = placed;
+            x.XDoTool("windowmove " + window.Id + " 137 111");
+            Pump(platform, () =>
+            {
+                Thread.Sleep(20);
+                (int X, int Y, int Width, int Height) now = x.Geometry(window.Id);
+                bool done = now != placed && now == last;
+                last = now;
+                return done;
+            }, "the window was not moved");
+            (int ox, int oy) = (last.X, last.Y);
+            Pump(platform, () => window.Position == new Point(ox, oy), "the move was not reported: " + window.Position.X + "," + window.Position.Y);
             Point before = window.Position;
 
             bool pressed = false, requested = false;
