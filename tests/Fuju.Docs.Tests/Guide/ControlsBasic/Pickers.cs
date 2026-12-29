@@ -71,6 +71,22 @@ public sealed partial class Booking : Component
         );
 }
 
+public sealed partial class Reservation : Component
+{
+    [State] public partial double Guests { get; set; } = 2;
+    [State] public partial DateOnly? Day { get; set; }
+
+    protected override Node Build() =>
+        Column(
+            // snippet: picker-validation
+            NumberBox(() => Guests, v => Guests = v, minimum: 1)
+                .Validation(() => Guests > 8 ? Validation.Error("A table seats eight at most.") : Validation.None),
+            CalendarDatePicker(() => Day, v => Day = v)
+                .Validation(() => Day is null ? Validation.Error("Choose a day.") : Validation.None)
+            // endsnippet: picker-validation
+        ).Width(240);
+}
+
 public sealed partial class Duration : Component
 {
     [State] public partial int Minutes { get; set; }

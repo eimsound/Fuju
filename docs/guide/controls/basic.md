@@ -323,6 +323,21 @@ A date or time that may be unset is a `DateOnly?` or `TimeOnly?`. The flyout the
 and accepting writes what its columns show. `VisibleColumns` and `ColumnFormats` choose what a date picker shows, and
 `MinYear`, `MaxYear`, `MinuteIncrement` and `Use24HourClock` can be set while it is shown.
 
+### Validation
+
+`NumberBox`, `CalendarDatePicker`, `DatePicker` and `TimePicker` take `.Validation(...)` as a text box does
+([Validation](text-input.md#validation)): the message shows below the control, an error turns its border red and marks
+it invalid for screen readers, and the message describes it.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsBasic/Pickers.cs#picker-validation -->
+```csharp
+NumberBox(() => Guests, v => Guests = v, minimum: 1)
+    .Validation(() => Guests > 8 ? Validation.Error("A table seats eight at most.") : Validation.None),
+CalendarDatePicker(() => Day, v => Day = v)
+    .Validation(() => Day is null ? Validation.Error("Choose a day.") : Validation.None)
+```
+<!-- endsnippet -->
+
 ### A picker's columns
 
 The column a picker scrolls in its flyout is a control of its own, for a choice the pickers do not have: a duration, a
@@ -352,7 +367,8 @@ picker.IsMoreButtonVisible = true;
 <!-- endsnippet -->
 
 The spectrum shows two numbers of the colour and the slider below it the third: saturation and value with a hue slider
-by default. `HueRange`, `SaturationRange` and `ValueRange` limit what the pointer and keyboard choose. The hex field,
+by default. `SpectrumComponents` (`components:` on `ColorSpectrum`) chooses the two;
+`ColorSpectrumComponents.HueSaturation`, hue and saturation with a value slider, is WinUI's default. `HueRange`, `SaturationRange` and `ValueRange` limit what the pointer and keyboard choose. The hex field,
 the channel inputs and the alpha parts can be shown or hidden while the picker is shown
 (`IsHexInputVisible`, `IsChannelInputsVisible`, `IsAlphaEnabled`).
 

@@ -102,6 +102,8 @@ public sealed class ControlsTests
             Assert.HasCount(2, ui.FindAll<NumberBoxNode>());
         using (var ui = UITest.Mount(() => new Booking()))
             Assert.HasCount(2, ui.FindAll<CalendarDatePickerNode>());
+        using (var ui = UITest.Mount(() => new Reservation()))
+            Assert.IsNotNull(ui.Find<CalendarDatePickerNode>());
         using (var ui = UITest.Mount(() => new Duration()))
             Assert.HasCount(2, ui.FindAll<PickerColumnNode>());
         using (var ui = UITest.Mount(() => new Colors()))
