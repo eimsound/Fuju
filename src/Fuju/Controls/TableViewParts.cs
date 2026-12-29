@@ -1068,9 +1068,6 @@ internal sealed partial class TableHeaderRow : TableLine, ISlottedAnimator
 
     internal override Node CreateCellNode(int column) => new TableHeaderCell(_table, OwnerScope, column);
 
-    /// <summary>The table's focus state changed: it is told through the follower link.</summary>
-    protected internal override void OnStateSourceChanged() => _table.OnFocusStateChanged();
-
     /// <inheritdoc/>
     protected override void PaintContent(PaintContext context) => _table.Look.PaintHeader(context, Host!.PaintEnvironment.Theme, Size);
 }

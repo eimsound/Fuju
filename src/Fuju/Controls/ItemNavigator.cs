@@ -87,6 +87,27 @@ public abstract class ItemSource<TKey>
     /// </summary>
     public virtual (int Position, int Size) PositionInSet(int index) => (index + 1, Count);
 
+    /// <summary>
+    /// Whether the items' nodes take the focus themselves, as a grid's tiles do. The control then says when a node of its own
+    /// has it, passes the keys on (<see cref="ItemNavigator{TKey}.HandleKey"/>) and moves the focus in <see cref="Reveal"/>.
+    /// </summary>
+    internal virtual bool ItemsTakeFocus => false;
+
+    /// <summary>Whether typing moves to an item; otherwise typed characters are left to the nodes around.</summary>
+    internal virtual bool HasText => true;
+
+    /// <summary>Whether the keyboard is on the items, and not on a part of the control that has keys of its own, such as a table's header.</summary>
+    internal virtual bool TakesKeys => true;
+
+    /// <summary>
+    /// Whether the keyboard can be at an index: at any item that can be selected, and at places that are not items, such as
+    /// the header of a collapsed group. A range does not start from those.
+    /// </summary>
+    internal virtual bool CanBeCurrent(int index) => IsEnabled(index);
+
+    /// <summary>The node that shows the focus for the current item, or <see langword="null"/> if the source shows it itself.</summary>
+    internal virtual Node? FocusNodeOf(int index) => NodeOf(index);
+
     /// <summary>Describes the node that keeps the focus: a list box, or a list when nothing can be selected.</summary>
     internal virtual void DescribeOwner(SemanticsBuilder semantics, SelectionMode mode) =>
         semantics.Role(mode == SelectionMode.None ? SemanticRole.List : SemanticRole.ListBox);
@@ -221,7 +242,7 @@ public sealed class ItemNavigator<TKey>
         ArgumentNullException.ThrowIfNull(selection);
         Selection = selection;
         _keyAt = i => _source!.KeyAt(i);
-        _indexOf = k => _source!.IndexOf(k);
+        _indexOf = k => _source!.IndexOf(k) is >= 0 and int i && (_source.IsEnabled(i) || !_source.CanBeCurrent(i)) ? i : -1;
         _isEnabled = i => _source!.IsEnabled(i);
         _textAt = i => _source!.IsEnabled(i) ? _source.TextOf(i) : null;
     }
@@ -274,6 +295,8 @@ public sealed class ItemNavigator<TKey>
             throw new InvalidOperationException("The navigator is attached to a node already.");
         _owner = owner;
         _source = source;
+        if (source.ItemsTakeFocus)
+            return;
         NodeInput input = NodeInput.Of(owner);
         input.Focusability = Focusability.Focusable;
         input.KeyboardContextTarget = ContextTarget;
@@ -322,13 +345,22 @@ public sealed class ItemNavigator<TKey>
     /// <param name="modifiers">The modifier keys held.</param>
     public void Press(int index, KeyModifiers modifiers = KeyModifiers.None)
     {
+        if (Choose(index, modifiers))
+            _source!.Invoke(index);
+    }
+
+    /// <summary>
+    /// <see cref="Press"/> without invoking, for a control whose items are invoked by a double click. Returns whether the
+    /// item can be invoked: it is enabled and no modifier was held.
+    /// </summary>
+    internal bool Choose(int index, KeyModifiers modifiers)
+    {
         if (_source is not { } source || (uint)index >= (uint)source.Count || !source.IsEnabled(index))
-            return;
+            return false;
         bool toggle = (modifiers & Primary) != 0;
         bool range = (modifiers & KeyModifiers.Shift) != 0;
         Select(index, range, toggle);
-        if (!range && !toggle)
-            source.Invoke(index);
+        return !range && !toggle;
     }
 
     /// <summary>Makes an item current and selects it as a click without modifiers does, without invoking it.</summary>
@@ -355,11 +387,33 @@ public sealed class ItemNavigator<TKey>
 
     private KeyModifiers Primary => _owner?.Host?.Input.PrimaryModifier ?? KeyModifiers.Control;
 
-    private void SetCurrent(TKey key)
+    /// <summary>Makes an item current and does nothing else.</summary>
+    internal void SetCurrent(TKey key)
     {
         _current = key;
         _hasCurrent = true;
         Changed();
+    }
+
+    /// <summary>Has no item current.</summary>
+    internal void ClearCurrent()
+    {
+        _current = default!;
+        _hasCurrent = false;
+        Changed();
+    }
+
+    /// <summary><see cref="CurrentItem"/>, not tracked.</summary>
+    internal (bool HasItem, TKey Key) CurrentUntracked => (_hasCurrent, _current);
+
+    /// <summary>Whether the owner has the keyboard's focus and shows it; tracked.</summary>
+    internal bool IsFocusVisible
+    {
+        get
+        {
+            _ = _version.Value;
+            return _focusVisible;
+        }
     }
 
     private void Changed() => Changed(_focusVisible ? CurrentNode() : null);
@@ -383,7 +437,7 @@ public sealed class ItemNavigator<TKey>
     }
 
     private Node? CurrentNode() =>
-        _hasCurrent && _source is { } source && source.IndexOf(_current) is >= 0 and int index ? source.NodeOf(index) : null;
+        _hasCurrent && _source is { } source && source.IndexOf(_current) is >= 0 and int index ? source.FocusNodeOf(index) : null;
 
     /// <summary>An item's node was made: it leaves the focus to the owner, and the current item's shows it.</summary>
     internal void NodeCreated(TKey key, Node node)
@@ -470,7 +524,7 @@ public sealed class ItemNavigator<TKey>
         for (int n = 0; n < count; n++)
         {
             int i = (first + n) % count;
-            if (source.IsEnabled(i))
+            if (source.CanBeCurrent(i))
                 return i;
         }
 
@@ -481,7 +535,14 @@ public sealed class ItemNavigator<TKey>
 
     private void OnKey(KeyEventArgs e)
     {
-        if (e.Handled || e.Target != _owner || _source is not { } source || source.Count == 0)
+        if (e.Target == _owner)
+            HandleKey(e);
+    }
+
+    /// <summary>Does what a key pressed on the list, or on an item's node that has the focus, asks for.</summary>
+    internal void HandleKey(KeyEventArgs e)
+    {
+        if (e.Handled || _source is not { TakesKeys: true } source || source.Count == 0)
             return;
         KeyModifiers modifiers = e.Modifiers;
         if ((modifiers & KeyModifiers.Alt) != 0)
@@ -560,7 +621,7 @@ public sealed class ItemNavigator<TKey>
             return true;
         }
 
-        if ((modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0 || !key.IsCharacter || key.CodePoint < ' ')
+        if (!source.HasText || (modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0 || !key.IsCharacter || key.CodePoint < ' ')
             return false;
         int found = _typeAhead.Find(key.CodePoint, now, source.Count, index, _textAt);
         if (found >= 0)

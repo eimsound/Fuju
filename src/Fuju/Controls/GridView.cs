@@ -145,7 +145,8 @@ public static class GridViewStyles
 /// <typeparam name="T">The items' type.</typeparam>
 /// <typeparam name="TKey">The key type identifying items across updates.</typeparam>
 /// <remarks>
-/// Accessibility: as WinUI's GridView, a list box (multiselectable with <see cref="SelectionMode.Multiple"/>) whose
+/// Accessibility: as WinUI's GridView, a list box (multiselectable with <see cref="SelectionMode.Multiple"/> and
+/// <see cref="SelectionMode.Toggle"/>) whose
 /// materialized tiles are options with their selected state and their position among all the items; with
 /// <see cref="SelectionMode.None"/> a list of list items without a selected state.
 /// </remarks>
@@ -156,9 +157,7 @@ public sealed partial class GridViewNode<T, TKey> : Layout
     private readonly Func<T, TKey> _key;
     private readonly Func<T, Node> _template;
     private readonly Action<T>? _invoked;
-    private readonly ItemSelection<TKey> _selection = new();
-    private readonly Func<int, TKey> _keyAt;
-    private readonly Func<TKey, int> _indexOfKey;
+    private readonly ItemNavigator<TKey> _navigator = new();
 
     private readonly Scope? _ownerScope;
     private readonly ScrollViewNode _scroll;
@@ -186,8 +185,6 @@ public sealed partial class GridViewNode<T, TKey> : Layout
     private readonly Signal<bool> _showsCheckmark = new(true);
     private GridReorder? _reorder;
     private Func<T, string>? _textOf;
-    private string _typed = "";
-    private TimeSpan _typedAt;
     private bool _layoutPending = true;
     private bool _scrollPending;
     private TKey _scrollKey = default!;
@@ -204,9 +201,6 @@ public sealed partial class GridViewNode<T, TKey> : Layout
 
     private readonly Signal<bool> _focusInside = new(false);
 
-    private TKey _currentKey = default!;
-    private bool _hasCurrent;
-    private int _currentVersion;
     private int _columnCount = 1;
     private int _sourceVersion;
     private int _firstVisible;
@@ -240,12 +234,11 @@ public sealed partial class GridViewNode<T, TKey> : Layout
         _itemHeight = itemHeight;
         _spacing = spacing;
 
-        _selection.Mode = selectionMode;
+        _navigator.Attach(this, new GridItemSource(this));
+        _navigator.Selection.Mode = selectionMode;
         if (selectedKeys is not null && setSelectedKeys is not null)
-            _selection.Bind(selectedKeys, setSelectedKeys);
+            _navigator.Selection.Bind(selectedKeys, setSelectedKeys);
 
-        _keyAt = index => _keys[index];
-        _indexOfKey = k => _indexByKey.TryGetValue(k, out int index) ? index : -1;
         _ownerScope = Scope.Current;
 
         _surface = new GridSurface(this);
@@ -272,14 +265,17 @@ public sealed partial class GridViewNode<T, TKey> : Layout
         new ViewportComputation(this).Run();
     }
 
+    /// <summary>The selection and the current item, as a list of the application's own rows has them.</summary>
+    public ItemNavigator<TKey> Navigator => _navigator;
+
     /// <summary>The keys currently selected; reading it is tracked.</summary>
-    public IReadOnlySet<TKey> SelectedKeys => _selection.Keys;
+    public IReadOnlySet<TKey> SelectedKeys => _navigator.Selection.Keys;
 
     /// <summary>How selection behaves in response to pointer and keyboard actions; tracked.</summary>
     public SelectionMode SelectionMode
     {
-        get => _selection.Mode;
-        set => _selection.Mode = value;
+        get => _navigator.Selection.Mode;
+        set => _navigator.Selection.Mode = value;
     }
 
     /// <summary>The width of each grid tile, in logical pixels; tracked.</summary>
@@ -346,14 +342,7 @@ public sealed partial class GridViewNode<T, TKey> : Layout
     public ScrollViewNode Scroll => _scroll;
 
     /// <summary>The item the keyboard is on and whether there is one; tracked.</summary>
-    public (bool HasItem, TKey Key) CurrentItem
-    {
-        get
-        {
-            Get(ref _currentVersion);
-            return (_hasCurrent, _currentKey);
-        }
-    }
+    public (bool HasItem, TKey Key) CurrentItem => _navigator.CurrentItem;
 
     /// <summary>
     /// Makes an item current, as moving to it with the keyboard does without selecting it, and scrolls it into view. The
@@ -362,11 +351,8 @@ public sealed partial class GridViewNode<T, TKey> : Layout
     /// <exception cref="ArgumentException">No item has the key.</exception>
     public void MoveCurrent(TKey key)
     {
-        int index = IndexOrThrow(key);
-        SetCurrent(key);
-        ScrollToItem(key);
-        if (Reactive.Untracked(() => _focusInside.Value))
-            EnsureTileMounted(index).Focus();
+        IndexOrThrow(key);
+        _navigator.MoveCurrent(key);
     }
 
     /// <summary>
@@ -394,13 +380,6 @@ public sealed partial class GridViewNode<T, TKey> : Layout
     private int IndexOrThrow(TKey key) =>
         _indexByKey.TryGetValue(key, out int index) ? index : throw new ArgumentException("No item has the key.", nameof(key));
 
-    private void SetCurrent(TKey key)
-    {
-        _currentKey = key;
-        _hasCurrent = true;
-        Set(ref _currentVersion, _currentVersion + 1);
-    }
-
     internal GridViewPresenter Look => _presenter.Value ?? AppTheme.Design.Grids;
 
     internal void SetPresenter(GridViewPresenter presenter) => _presenter.Value = presenter;
@@ -413,7 +392,7 @@ public sealed partial class GridViewNode<T, TKey> : Layout
 
     internal void SetTextOf(Func<T, string> textOf) => _textOf = textOf;
 
-    internal void BindSelection(Func<IReadOnlySet<TKey>> selected, Action<IReadOnlySet<TKey>> select) => _selection.Bind(selected, select);
+    internal void BindSelection(Func<IReadOnlySet<TKey>> selected, Action<IReadOnlySet<TKey>> select) => _navigator.Selection.Bind(selected, select);
 
     internal void SetReorder(Action<ListViewReorderEventArgs<T>> reorder, Func<T, bool>? canDrag, Func<ListViewReorderEventArgs<T>, bool>? canDrop)
     {
@@ -465,12 +444,12 @@ public sealed partial class GridViewNode<T, TKey> : Layout
 
     private int Count => Get(ref _sourceVersion) >= 0 ? _items.Count : 0;
 
-    internal bool IsKeySelected(TKey k) => _selection.Contains(k);
+    internal bool IsKeySelected(TKey k) => _navigator.Selection.Contains(k);
 
     /// <inheritdoc/>
     protected internal override void DescribeSemantics(SemanticsBuilder semantics)
     {
-        if (SelectionMode == SelectionMode.Multiple)
+        if (_navigator.Selection.AllowsMultiple)
             semantics.Multiselectable(true);
     }
 
@@ -500,7 +479,8 @@ public sealed partial class GridViewNode<T, TKey> : Layout
     {
         Get(ref _groupingVersion);
         IEnumerable<T> sourceItems = _source() ?? throw new InvalidOperationException("GridView items factory returned null.");
-        int oldCurrentIdx = _hasCurrent && _indexByKey.TryGetValue(_currentKey, out int idx0) ? idx0 : -1;
+        (bool hasCurrent, TKey current) = _navigator.CurrentUntracked;
+        int oldCurrentIdx = hasCurrent && _indexByKey.TryGetValue(current, out int idx0) ? idx0 : -1;
         Node? focusedNode = Host?.FocusedNode;
         bool focusWasInGrid = focusedNode is not null && IsAncestorOrSelf(focusedNode);
 
@@ -561,24 +541,17 @@ public sealed partial class GridViewNode<T, TKey> : Layout
         if (detachedAny)
             SyncChildren();
 
-        if (_hasCurrent && !_indexByKey.ContainsKey(_currentKey))
+        if (hasCurrent && !_indexByKey.ContainsKey(current))
         {
             if (_items.Count > 0)
-            {
-                int nextIdx = Math.Clamp(oldCurrentIdx >= 0 ? oldCurrentIdx : 0, 0, _items.Count - 1);
-                SetCurrent(_keys[nextIdx]);
-            }
+                _navigator.SetCurrent(_keys[Math.Clamp(oldCurrentIdx, 0, _items.Count - 1)]);
             else
-            {
-                _hasCurrent = false;
-                _currentKey = default!;
-                Set(ref _currentVersion, _currentVersion + 1);
-            }
+                _navigator.ClearCurrent();
         }
 
         if (focusedTileDeleted && focusWasInGrid)
         {
-            if (_hasCurrent && _indexByKey.TryGetValue(_currentKey, out int fallbackIdx))
+            if (CurrentIndex is >= 0 and int fallbackIdx)
             {
                 GridViewTile fallbackTile = EnsureTileMounted(fallbackIdx);
                 fallbackTile.Focus();
@@ -798,6 +771,16 @@ public sealed partial class GridViewNode<T, TKey> : Layout
         return group.Start + Math.Min(group.Count - 1, ((group.Count - 1) / columns * columns) + column);
     }
 
+    /// <summary>The item in the same column a viewport up or down.</summary>
+    private int ItemPageAway(int index, bool on)
+    {
+        float viewport = ResolveViewportHeight();
+        float stride = _itemHeight + _spacing;
+        int rows = float.IsFinite(viewport) && viewport > 0 ? Math.Max(1, (int)MathF.Floor((viewport + _spacing) / stride)) : 1;
+        (int column, float top) = PlaceOf(index);
+        return ItemNear(top + ((on ? rows : -rows) * stride), column);
+    }
+
     private void ScrollToIndex(int index, ScrollAlignment alignment)
     {
         float viewport = ResolveViewportHeight();
@@ -964,15 +947,15 @@ public sealed partial class GridViewNode<T, TKey> : Layout
 
     private int ResolveTabEntryIndex()
     {
-        if (_hasCurrent && _indexByKey.TryGetValue(_currentKey, out int currentIdx) && CanEnter(_currentKey))
-            return currentIdx;
+        if (CurrentIndex is >= 0 and int current && CanEnter(_keys[current]))
+            return current;
 
         int firstVisible = Math.Clamp(_firstVisible, 0, _items.Count - 1);
         int lastVisible = Math.Clamp(_lastVisible, firstVisible, _items.Count - 1);
 
         for (int i = firstVisible; i <= lastVisible; i++)
         {
-            if (_selection.Contains(_keys[i]) && CanEnter(_keys[i]))
+            if (_navigator.Selection.Contains(_keys[i]) && CanEnter(_keys[i]))
                 return i;
         }
 
@@ -989,13 +972,15 @@ public sealed partial class GridViewNode<T, TKey> : Layout
         return fallback == int.MaxValue ? 0 : fallback;
     }
 
+    private int CurrentIndex => _navigator.CurrentUntracked is (true, var key) && _indexByKey.TryGetValue(key, out int index) ? index : -1;
+
     private bool CanEnter(TKey key) => _tiles.TryGetValue(key, out GridViewTile? tile) && tile.IsEnabled;
 
     private void OnTileFocusChanged(GridViewTile tile, bool focused)
     {
         if (focused)
         {
-            SetCurrent(tile.Key);
+            _navigator.SetCurrent(tile.Key);
         }
 
         tile.TellContent(focused);
@@ -1020,70 +1005,12 @@ public sealed partial class GridViewNode<T, TKey> : Layout
         if ((uint)index >= (uint)_items.Count)
             return;
 
-        T item = _items[index];
-        TKey itemKey = _keys[index];
-        SetCurrent(itemKey);
-
-        KeyModifiers primary = Host?.Input.PrimaryModifier ?? KeyModifiers.Control;
-        bool toggle = (modifiers & primary) != 0;
-        bool range = (modifiers & KeyModifiers.Shift) != 0;
-
-        ApplySelection(index, itemKey, shift: range, control: toggle);
-
+        bool invokes = _navigator.Choose(index, modifiers);
         GridViewTile tile = EnsureTileMounted(index);
         if (tile.IsMounted)
             tile.Focus();
-
-        if (clickCount == 2 && !range && !toggle)
-            _invoked?.Invoke(item);
-    }
-
-    private void SelectTileFromAccessibility(int index)
-    {
-        if ((uint)index >= (uint)_items.Count)
-            return;
-        TKey itemKey = _keys[index];
-        SetCurrent(itemKey);
-        _selection.SelectOnly(itemKey);
-    }
-
-    private void ApplySelection(int index, TKey itemKey, bool shift, bool control)
-    {
-        if (shift)
-            _selection.SelectRange(index, _items.Count, _keyAt, _indexOfKey, add: control);
-        else if (control)
-            _selection.Toggle(itemKey);
-        else
-            _selection.SelectOnly(itemKey);
-    }
-
-    private void MoveTo(int targetIndex, bool shift, bool control)
-    {
-        if ((uint)targetIndex >= (uint)_items.Count)
-            return;
-
-        // A tile the application disabled takes no focus: the next one in the same direction does, if there is one.
-        int from = _hasCurrent && _indexByKey.TryGetValue(_currentKey, out int current) ? current : -1;
-        int step = targetIndex < from ? -1 : 1;
-        while (!EnsureTileMounted(targetIndex).IsEnabled)
-        {
-            targetIndex += step;
-            if ((uint)targetIndex >= (uint)_items.Count)
-                return;
-        }
-
-        TKey targetKey = _keys[targetIndex];
-        SetCurrent(targetKey);
-
-        if (shift)
-            _selection.SelectRange(targetIndex, _items.Count, _keyAt, _indexOfKey, add: control);
-        else if (!control)
-            _selection.SelectOnly(targetKey);
-
-        ScrollToIndex(targetIndex, ScrollAlignment.Nearest);
-        GridViewTile tile = EnsureTileMounted(targetIndex);
-        if (tile.IsMounted)
-            tile.Focus();
+        if (invokes && clickCount == 2)
+            _invoked?.Invoke(_items[index]);
     }
 
     private void OnKey(KeyEventArgs e)
@@ -1100,129 +1027,64 @@ public sealed partial class GridViewNode<T, TKey> : Layout
             return;
         }
 
-        if ((modifiers & KeyModifiers.Alt) != 0)
-            return;
-
-        int count = _items.Count;
-        if (count == 0)
-            return;
-
-        KeyModifiers primary = Host?.Input.PrimaryModifier ?? KeyModifiers.Control;
-        bool shift = (modifiers & KeyModifiers.Shift) != 0;
-        bool control = (modifiers & primary) != 0;
-        bool rtl = IsRightToLeft;
-        int index = e.Target is GridViewTile focusedTile
-            ? focusedTile.IndexUntracked
-            : (_hasCurrent && _indexByKey.TryGetValue(_currentKey, out int currentIdx) ? currentIdx : -1);
-        if (index < 0 || index >= count)
-            index = Math.Clamp(_firstVisible, 0, count - 1);
-
-        float vpH = ResolveViewportHeight();
-        float stride = ItemHeight + Spacing;
-        int pageRows = float.IsFinite(vpH) && vpH > 0 ? Math.Max(1, (int)MathF.Floor((vpH + Spacing) / stride)) : 1;
-
-        Key key = e.Key;
-        switch (key.Named)
-        {
-            case NamedKey.ArrowLeft:
-            case NamedKey.ArrowRight:
-            {
-                int delta = (key.Named == NamedKey.ArrowRight) != rtl ? 1 : -1;
-                MoveTo(Math.Clamp(index + delta, 0, count - 1), shift, control);
-                e.Handled = true;
-                return;
-            }
-
-            case NamedKey.ArrowUp:
-            {
-                MoveTo(ItemAcross(index, down: false), shift, control);
-                e.Handled = true;
-                return;
-            }
-
-            case NamedKey.ArrowDown:
-            {
-                MoveTo(ItemAcross(index, down: true), shift, control);
-                e.Handled = true;
-                return;
-            }
-
-            case NamedKey.Home:
-                MoveTo(0, shift, control);
-                e.Handled = true;
-                return;
-
-            case NamedKey.End:
-                MoveTo(count - 1, shift, control);
-                e.Handled = true;
-                return;
-
-            case NamedKey.PageUp:
-            case NamedKey.PageDown:
-            {
-                (int column, float top) = PlaceOf(index);
-                MoveTo(ItemNear(top + (key.Named == NamedKey.PageUp ? -pageRows : pageRows) * stride, column), shift, control);
-                e.Handled = true;
-                return;
-            }
-
-            case NamedKey.Enter:
-                if (_invoked is null)
-                    return;
-                _invoked(_items[index]);
-                e.Handled = true;
-                return;
-
-            default:
-                if (key == Key.Space)
-                {
-                    TKey itemKey = _keys[index];
-                    SetCurrent(itemKey);
-                    ApplySelection(index, itemKey, shift, control);
-                    e.Handled = true;
-                    return;
-                }
-
-                if (control && !shift && key.IsCharacter && (key.CodePoint == 'a' || key.CodePoint == 'A'))
-                {
-                    if (_selection.Mode == SelectionMode.Multiple)
-                    {
-                        _selection.SelectAll(count, _keyAt);
-                        e.Handled = true;
-                    }
-                }
-
-                if (_textOf is not null && key.IsCharacter && key.CodePoint > ' ' && (modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) == 0)
-                {
-                    TypeAhead(index, key.CodePoint);
-                    e.Handled = true;
-                }
-
-                return;
-        }
+        _navigator.HandleKey(e);
     }
 
-    /// <summary>Moves to the next item whose text starts with what was typed, as a list view does.</summary>
-    private void TypeAhead(int index, int codePoint)
+    /// <summary>The items in rows, one group under another: the arrows across a row go on to the next one, those down keep the column.</summary>
+    private sealed class GridItemSource(GridViewNode<T, TKey> grid) : ItemSource<TKey>
     {
-        TimeSpan now = Host?.Clock.Now ?? TimeSpan.Zero;
-        string typed = char.ConvertFromUtf32(codePoint);
-        bool continuing = _typed.Length > 0 && now - _typedAt < ListViewNode<T, TKey>.TypeAheadTimeout;
-        _typed = continuing ? _typed + typed : typed;
-        _typedAt = now;
+        public override int Count => grid._items.Count;
 
-        // The same letter again goes on to the next item that starts with it.
-        bool repeated = _typed.Length > typed.Length && _typed.Replace(typed, "", StringComparison.Ordinal).Length == 0;
-        string prefix = repeated ? typed : _typed;
-        int start = continuing && !repeated ? index : index + 1;
-        for (int n = 0; n < _items.Count; n++)
+        public override int FirstVisibleIndex => grid._firstVisible;
+
+        internal override bool ItemsTakeFocus => true;
+
+        internal override bool HasText => grid._textOf is not null;
+
+        public override TKey KeyAt(int index) => grid._keys[index];
+
+        public override int IndexOf(TKey key) => grid._indexByKey.TryGetValue(key, out int index) ? index : -1;
+
+        public override Node? NodeOf(int index) => grid._tiles.TryGetValue(grid._keys[index], out GridViewTile? tile) ? tile : null;
+
+        public override bool IsEnabled(int index) => NodeOf(index) is not { IsEnabled: false };
+
+        public override string? TextOf(int index) => grid._textOf?.Invoke(grid._items[index]);
+
+        public override bool Invoke(int index)
         {
-            int i = (start + n) % _items.Count;
-            if (_textOf!(_items[i]).StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && EnsureTileMounted(i).IsEnabled)
+            if (grid._invoked is not { } invoked)
+                return false;
+            invoked(grid._items[index]);
+            return true;
+        }
+
+        /// <summary>Scrolls to the item, whose tile takes the focus if the grid has it.</summary>
+        public override void Reveal(int index)
+        {
+            grid.ScrollToItem(grid._keys[index]);
+            if ((grid.IsFocused || Reactive.Untracked(() => grid._focusInside.Value)) && grid.EnsureTileMounted(index) is { IsMounted: true } tile)
+                tile.Focus();
+        }
+
+        public override int Move(int index, ItemMove move)
+        {
+            int last = Count - 1;
+            int to = move switch
             {
-                MoveTo(i, shift: false, control: false);
-                return;
-            }
+                ItemMove.Up or ItemMove.Down => grid.ItemAcross(index, down: move == ItemMove.Down),
+                ItemMove.Left or ItemMove.Right => Math.Clamp(index + ((move == ItemMove.Right) != grid.IsRightToLeft ? 1 : -1), 0, last),
+                ItemMove.First => 0,
+                ItemMove.Last => last,
+                _ => grid.ItemPageAway(index, on: move == ItemMove.PageDown),
+            };
+
+            // A tile the application disabled takes no focus: the next one the same way does, if there is one. Whether one
+            // out of view is, only its tile can say.
+            int step = move == ItemMove.First || (to >= index && move != ItemMove.Last) ? 1 : -1;
+            while ((uint)to < (uint)Count && !grid.EnsureTileMounted(to).IsEnabled)
+                to += step;
+            return (uint)to < (uint)Count ? to : index;
         }
     }
 
@@ -1629,7 +1491,7 @@ public sealed partial class GridViewNode<T, TKey> : Layout
             {
                 if (request.Action == SemanticAction.Click && node.IsEffectivelyEnabled)
                 {
-                    tile._owner.SelectTileFromAccessibility(tile.IndexUntracked);
+                    tile._owner._navigator.Select(tile.IndexUntracked);
                     return true;
                 }
 

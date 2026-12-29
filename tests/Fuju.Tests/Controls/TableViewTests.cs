@@ -294,6 +294,89 @@ public sealed class TableViewTests
         }
     }
 
+    [TestMethod]
+    public void InToggleModeAClickAndSpaceAddOrRemoveARowAndTheArrowsOnlyMove()
+    {
+        List<Order> orders = Orders(20);
+        var (ui, table) = Open(() => TableView(() => orders, o => o.Id, WideColumns(2)).Selects(SelectionMode.Toggle));
+        using (ui)
+        {
+            ClickRow(ui, table, 1);
+            ClickRow(ui, table, 3);
+            CollectionAssert.AreEquivalent(new[] { 1, 3 }, table.SelectedKeys.ToArray());
+            ClickRow(ui, table, 1);
+            CollectionAssert.AreEquivalent(new[] { 3 }, table.SelectedKeys.ToArray());
+            PressKey(ui, NamedKey.ArrowDown);
+            Assert.AreEqual(2, table.CurrentCell.Key);
+            CollectionAssert.AreEquivalent(new[] { 3 }, table.SelectedKeys.ToArray());
+            ui.Window.Press(Key.Space);
+            Finish(ui);
+            PressKey(ui, NamedKey.ArrowDown);
+            PressKey(ui, NamedKey.ArrowDown);
+            PressKey(ui, NamedKey.ArrowDown, KeyModifiers.Shift);
+            CollectionAssert.AreEquivalent(new[] { 2, 3, 4, 5 }, table.SelectedKeys.ToArray(), "A range from where the keyboard was, added.");
+        }
+    }
+
+    [TestMethod]
+    public void OnlyThePlatformsPrimaryModifierTogglesARow()
+    {
+        List<Order> orders = Orders(20);
+        var (ui, table) = Open(() => TableView(() => orders, o => o.Id, WideColumns(2)).Selects(SelectionMode.Multiple));
+        using (ui)
+        {
+            KeyModifiers primary = ui.Host.Input.PrimaryModifier;
+            KeyModifiers other = primary == KeyModifiers.Control ? KeyModifiers.Meta : KeyModifiers.Control;
+            ClickRow(ui, table, 0);
+            ClickRow(ui, table, 1, primary);
+            CollectionAssert.AreEquivalent(new[] { 0, 1 }, table.SelectedKeys.ToArray());
+            ClickRow(ui, table, 2, other);
+            CollectionAssert.AreEquivalent(new[] { 2 }, table.SelectedKeys.ToArray());
+        }
+    }
+
+    [TestMethod]
+    public void RangesAndTheArrowsGoOnFromOneGroupToTheNext()
+    {
+        List<Order> orders = Orders(12); // Regions 0, 1 and 2 of four rows each: 0 3 6 9, 1 4 7 10, 2 5 8 11.
+        var (ui, table) = Open(() => TableView(() => orders, o => o.Id, WideColumns(2))
+            .GroupBy(o => o.Region).Selects(SelectionMode.Multiple), height: 600);
+        using (ui)
+        {
+            void Click(int id, KeyModifiers modifiers = KeyModifiers.None) =>
+                ClickAt(ui, Window(All<TableRowNode>(table).Single(r => ((Order)r.Item).Id == id), 30, 20), modifiers);
+
+            Click(9);
+            PressKey(ui, NamedKey.ArrowDown);
+            Assert.IsFalse(table.CurrentCell.HasRow, "On the next group's header.");
+            PressKey(ui, NamedKey.ArrowDown);
+            Assert.AreEqual((true, 1, 0), table.CurrentCell);
+
+            Click(6);
+            Click(4, KeyModifiers.Shift);
+            CollectionAssert.AreEquivalent(new[] { 6, 9, 1, 4 }, table.SelectedKeys.ToArray());
+
+            Click(9);
+            PressKey(ui, NamedKey.ArrowDown, KeyModifiers.Shift);
+            PressKey(ui, NamedKey.ArrowDown, KeyModifiers.Shift);
+            PressKey(ui, NamedKey.ArrowDown, KeyModifiers.Shift);
+            CollectionAssert.AreEquivalent(new[] { 9, 1, 4 }, table.SelectedKeys.ToArray());
+
+            table.CollapseGroup(1);
+            ui.Settle();
+            Click(9);
+            Click(2, KeyModifiers.Shift);
+            CollectionAssert.AreEquivalent(new[] { 9, 2 }, table.SelectedKeys.ToArray(), "A collapsed group's rows are passed over.");
+
+            table.CollapseAllGroups();
+            ui.Settle();
+            PressKey(ui, NamedKey.Home, ui.Host.Input.PrimaryModifier);
+            PressKey(ui, NamedKey.ArrowDown);
+            PressKey(ui, NamedKey.ArrowRight);
+            Assert.IsTrue(table.IsGroupExpanded(1), "The keyboard goes over the headers alone.");
+        }
+    }
+
     private sealed record T(int Id);
 
     [TestMethod]

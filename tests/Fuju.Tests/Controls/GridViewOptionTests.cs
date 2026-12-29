@@ -104,6 +104,28 @@ public sealed class GridViewOptionTests
     }
 
     [TestMethod]
+    public void InToggleModeAClickAndSpaceAddOrRemoveATileAndTheArrowsOnlyMove()
+    {
+        List<Photo> photos = Photos(9);
+        var (ui, grid) = Open(() => photos, g => g.Selects(SelectionMode.Toggle));
+        using (ui)
+        {
+            ClickTile(ui, "P0");
+            ClickTile(ui, "P4");
+            CollectionAssert.AreEquivalent(new[] { 0, 4 }, grid.SelectedKeys.ToArray());
+            ClickTile(ui, "P0");
+            PressKey(ui, NamedKey.ArrowRight);
+            Assert.AreSame(Tile(ui, "P1"), ui.Host.FocusedNode);
+            CollectionAssert.AreEquivalent(new[] { 4 }, grid.SelectedKeys.ToArray());
+            ui.Window.Press(Key.Space);
+            Finish(ui);
+            CollectionAssert.AreEquivalent(new[] { 1, 4 }, grid.SelectedKeys.ToArray());
+            Activate(ui);
+            Assert.AreNotEqual(SemanticFlags.None, grid.SemanticRecord!.Properties.Flags & SemanticFlags.Multiselectable);
+        }
+    }
+
+    [TestMethod]
     public void AnItemIsScrolledToAlsoBeforeTheFirstLayout()
     {
         var photos = new Signal<List<Photo>>(Photos(90));

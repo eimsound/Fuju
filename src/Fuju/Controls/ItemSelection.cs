@@ -25,7 +25,7 @@ public enum SelectionMode : byte
     /// Any number, as WinUI's <c>ListViewSelectionMode.Multiple</c>, for choosing several items without a keyboard, by touch
     /// above all: a click or <c>Space</c> adds or removes one item, the arrows move without selecting, <c>Shift</c> adds the
     /// range from the anchor, and <c>Control</c>+<c>A</c> selects everything. A list view and a tree show a check box in each
-    /// row. A table and a grid treat it as <see cref="Multiple"/>.
+    /// row; a table and a grid show what is selected as in the other modes.
     /// </summary>
     Toggle,
 }

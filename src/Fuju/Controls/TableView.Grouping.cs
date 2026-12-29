@@ -31,7 +31,7 @@ public sealed partial class TableViewNode<T, TKey>
     private readonly Dictionary<object, int> _groupByKey = [];
     private readonly List<T> _groupedRows = [];
     private readonly List<T> _shownRows = [];
-    private readonly List<int> _rowIndices = []; // The list's indices that show a row, for ranges.
+    private readonly List<int> _rowIndices = []; // The list's indices that show a row.
     private ItemGrouping<T>? _grouping;
     private bool _groupsStartCollapsed;
     private readonly HashSet<object> _toggledGroups = []; // Those that are not as groups start.
@@ -125,8 +125,8 @@ public sealed partial class TableViewNode<T, TKey>
     {
         if (!_groupByKey.TryGetValue(group, out int g))
             return;
-        SetCurrent(_key(_list[_groupStarts[g]]), _currentColumn, header: false);
-        _groupCurrent = true;
+        _navigator.SetCurrent(_list.KeyAt(_groupStarts[g]));
+        SetPlace(_currentColumn, group: true);
     }
 
     /// <summary>Puts the rows of each group together, those of a collapsed one left out but for its first.</summary>
@@ -194,7 +194,7 @@ public sealed partial class TableViewNode<T, TKey>
     {
         Get(ref _currentVersion);
         Get(ref _groupsVersion);
-        return _hasCurrent && !_headerCurrent && _focusVisible && CurrentIndex is >= 0 and int index && OnGroupHeader(index)
+        return _navigator.IsFocusVisible && !_headerCurrent && CurrentIndex is >= 0 and int index && OnGroupHeader(index)
             && _groups[GroupAt(index)].Key.Equals(group);
     }
 
@@ -212,7 +212,7 @@ public sealed partial class TableViewNode<T, TKey>
     // ---- The keyboard ----
 
     /// <summary>Handles a key while the rows are grouped; false leaves it to the table's rows.</summary>
-    private bool OnGroupedKey(Key key, int index, int column, bool shift, bool control, bool rtl)
+    private bool OnGroupedKey(Key key, int index, bool shift, bool control)
     {
         bool onGroup = OnGroupHeader(index);
         switch (key.Named)
@@ -222,7 +222,7 @@ public sealed partial class TableViewNode<T, TKey>
                 bool down = key.Named == NamedKey.ArrowDown;
                 if (!down && index == 0 && onGroup && !shift && !control && _showsHeader)
                 {
-                    SetCurrent(_currentKey, column, header: true);
+                    SetPlace(_currentColumn, header: true);
                     return true;
                 }
 
@@ -250,9 +250,9 @@ public sealed partial class TableViewNode<T, TKey>
                 while (!toGroup && !IsRowEnabled(to));
 
                 if (toGroup)
-                    ShowGroupCurrent(to, column);
+                    ShowGroupCurrent(to);
                 else
-                    MoveTo(to, column, shift, control);
+                    _navigator.MoveTo(to, shift, control);
                 return true;
         }
 
@@ -263,7 +263,7 @@ public sealed partial class TableViewNode<T, TKey>
         {
             case NamedKey.ArrowLeft:
             case NamedKey.ArrowRight:
-                SetExpanded(group, (key.Named == NamedKey.ArrowRight) != rtl);
+                SetExpanded(group, (key.Named == NamedKey.ArrowRight) != IsRightToLeft);
                 return true;
             case NamedKey.Enter:
                 ToggleGroup(group);
@@ -276,29 +276,21 @@ public sealed partial class TableViewNode<T, TKey>
         }
     }
 
-    private void ShowGroupCurrent(int index, int column)
+    private void ShowGroupCurrent(int index)
     {
-        SetCurrent(_key(_list[index]), column, header: false);
-        _groupCurrent = true;
+        _navigator.SetCurrent(_list.KeyAt(index));
+        SetPlace(_currentColumn, group: true);
         _list.ScrollToIndex(index, ScrollAlignment.Nearest);
     }
 
     /// <summary>Puts the keyboard at a place in the list: on the header of the group that begins there, else on its row.</summary>
-    private void ShowRowOrGroup(int index, int column)
+    private void ShowRowOrGroup(int index)
     {
         if (StartsGroup(index))
-            ShowGroupCurrent(index, column);
+            ShowGroupCurrent(index);
         else
-            MoveTo(index, column, false, false);
+            _navigator.MoveTo(_rowSource.Nearest(index), shift: false, control: false);
     }
-
-    // ---- Ranges: over the rows shown, which are all the list's when nothing is collapsed ----
-
-    private int SelectableCount => _grouping is null ? _list.Count : _rowIndices.Count;
-
-    private TKey SelectableKeyAt(int index) => _key(_list[_grouping is null ? index : _rowIndices[index]]);
-
-    private int SelectableIndex(int listIndex) => _grouping is null || listIndex < 0 ? listIndex : Math.Max(-1, _rowIndices.BinarySearch(listIndex));
 }
 
 /// <summary>A row of a grouped table's list: the header of the group it begins, if it does, over the row unless the group is collapsed.</summary>

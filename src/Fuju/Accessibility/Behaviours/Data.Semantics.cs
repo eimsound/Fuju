@@ -10,7 +10,7 @@ namespace Fuju;
 public sealed partial class TableViewSemantics : ISemanticBehaviour
 {
     void ISemanticBehaviour.Describe(SemanticsBuilder semantics) =>
-        semantics.Role(SemanticRole.Grid).TableSize(RowCount + 1, ColumnCount).Multiselectable(SelectionMode == SelectionMode.Multiple);
+        semantics.Role(SemanticRole.Grid).TableSize(RowCount + 1, ColumnCount).Multiselectable(SelectionMode is SelectionMode.Multiple or SelectionMode.Toggle);
 
     bool ISemanticBehaviour.Perform(Node node, in SemanticActionRequest request) => false;
 }

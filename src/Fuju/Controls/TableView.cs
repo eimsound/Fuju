@@ -326,8 +326,6 @@ public abstract class TableViewNode : Node
 
     internal abstract void FitShown(int column, bool byUser);
 
-    internal abstract void OnFocusStateChanged();
-
     /// <summary>The scroll position across, as the rows and the header see it.</summary>
     internal float CrossOffset => Body.CrossOffsetUntracked;
 }
@@ -360,9 +358,8 @@ public sealed partial class TableViewNode<T, TKey> : TableViewNode
     private readonly Func<T, TKey> _key;
     private readonly ListNode<T, TKey> _list;
     private readonly TableHeaderRow _header;
-    private readonly ItemSelection<TKey> _selection = new();
-    private readonly Func<int, TKey> _keyAt;
-    private readonly Func<TKey, int> _indexOf;
+    private readonly ItemNavigator<TKey> _navigator = new();
+    private readonly RowSource _rowSource;
 
     // Sorting: the request (bound or kept here) and whether the table orders the rows itself.
     private Func<TableViewSort> _sort;
@@ -378,12 +375,9 @@ public sealed partial class TableViewNode<T, TKey> : TableViewNode
     private TableViewSort? _presentedSort;
     private int[] _scratch = [];
 
-    // The current cell: tracked, so that rows show the focus visual on it.
-    private TKey _currentKey = default!;
-    private bool _hasCurrent;
+    // Where in the navigator's current row the keyboard is: tracked, so that rows show the focus visual on the cell.
     private int _currentColumn;
     private bool _headerCurrent;
-    private bool _focusVisible;
     private int _currentVersion;
     private int _columnsVersion;
     private bool _columnsPending;
@@ -413,8 +407,6 @@ public sealed partial class TableViewNode<T, TKey> : TableViewNode
         _key = key;
         _sort = () => _ownSort.Value;
         _setSort = s => _ownSort.Value = s;
-        _keyAt = SelectableKeyAt;
-        _indexOf = k => SelectableIndex(_list!.IndexOf(k));
 
         new ColumnsComputation(this).Run(); // Before the parts, which are made for the columns.
         _header = new TableHeaderRow(this);
@@ -430,11 +422,10 @@ public sealed partial class TableViewNode<T, TKey> : TableViewNode
         AddChild(_list);
         _isEmpty.Value = _list.Count == 0;
 
-        NodeInput input = NodeInput.Of(this);
-        input.Focusability = Focusability.Focusable;
-        NodeInput.AddBehaviorKeyDown(this, OnKey);
-        Interaction.AddFollower(_header); // Told when the table's focus state changes.
         Interaction.Semantics = new TableViewSemantics(this);
+        _rowSource = new RowSource(this);
+        _navigator.Attach(this, _rowSource);
+        this.OnControlKeyDown(OnKey, first: true); // What is not a row's: resizing, menus and the header.
         Binding<int>.Start(this, () => Get(ref _columnsVersion), static (n, _) => ((TableViewNode<T, TKey>)n).ApplyColumnGrowth());
     }
 
@@ -542,7 +533,7 @@ public sealed partial class TableViewNode<T, TKey> : TableViewNode
             _showsHeader = value;
             _header.IsVisible = value;
             if (!value && _headerCurrent)
-                SetCurrent(_currentKey, _currentColumn, header: false);
+                SetPlace(_currentColumn);
             InvalidateLayout();
             InvalidateSemantics();
         }
@@ -588,12 +579,15 @@ public sealed partial class TableViewNode<T, TKey> : TableViewNode
     /// <summary>How many rows can be selected.</summary>
     public SelectionMode SelectionKind
     {
-        get => _selection.Mode;
-        set => _selection.Mode = value;
+        get => _navigator.Selection.Mode;
+        set => _navigator.Selection.Mode = value;
     }
 
+    /// <summary>The selection and the current row, as a list of the application's own rows has them.</summary>
+    public ItemNavigator<TKey> Navigator => _navigator;
+
     /// <summary>The selected rows' keys; tracked.</summary>
-    public IReadOnlySet<TKey> SelectedKeys => _selection.Keys;
+    public IReadOnlySet<TKey> SelectedKeys => _navigator.Selection.Keys;
 
     /// <summary>The sort the table shows (and applies, with <c>.SortRows()</c>); tracked.</summary>
     public TableViewSort CurrentSort => _sort() ?? TableViewSort.None;
@@ -607,7 +601,8 @@ public sealed partial class TableViewNode<T, TKey> : TableViewNode
         get
         {
             Get(ref _currentVersion);
-            return (_hasCurrent && !OnGroupHeader(CurrentIndex), _currentKey, _currentColumn < _shown.Length ? _shown[_currentColumn] : 0);
+            (bool hasRow, TKey key) = _navigator.CurrentItem;
+            return (hasRow && !OnGroupHeader(CurrentIndex), key, _currentColumn < _shown.Length ? _shown[_currentColumn] : 0);
         }
     }
 
@@ -615,7 +610,7 @@ public sealed partial class TableViewNode<T, TKey> : TableViewNode
 
     internal override ListNode Body => _list;
 
-    internal override SelectionMode SelectionModeUntyped => _selection.Mode;
+    internal override SelectionMode SelectionModeUntyped => _navigator.Selection.Mode;
 
     internal void BindSort(Func<TableViewSort> sort, Action<TableViewSort> setSort, bool sortsRows)
     {
@@ -629,7 +624,7 @@ public sealed partial class TableViewNode<T, TKey> : TableViewNode
 
     internal void KeepSort(bool sortsRows) => _sortsRows.Value = sortsRows;
 
-    internal void BindSelection(Func<IReadOnlySet<TKey>> selected, Action<IReadOnlySet<TKey>> select) => _selection.Bind(selected, select);
+    internal void BindSelection(Func<IReadOnlySet<TKey>> selected, Action<IReadOnlySet<TKey>> select) => _navigator.Selection.Bind(selected, select);
 
     internal void SetInvoked(Action<T> invoked) => _invoked = invoked;
 
@@ -676,8 +671,8 @@ public sealed partial class TableViewNode<T, TKey> : TableViewNode
         int index = _list.IndexOf(key);
         if (index < 0)
             throw new ArgumentException("No row has the key.", nameof(key));
-        SetCurrent(key, Math.Max(0, column < 0 || column >= _columns.Length ? 0 : _shownOf[column]), header: false);
-        _list.ScrollToIndex(index, ScrollAlignment.Nearest);
+        SetPlace(Math.Max(0, column < 0 || column >= _columns.Length ? 0 : _shownOf[column]));
+        _navigator.MoveCurrent(key);
     }
 
     // ---- Sorting ----
@@ -1403,7 +1398,7 @@ public sealed partial class TableViewNode<T, TKey> : TableViewNode
 
     // ---- Selection and the current cell ----
 
-    internal override bool IsRowSelected(object row) => _selection.Contains(_key((T)row));
+    internal override bool IsRowSelected(object row) => _navigator.Selection.Contains(_key((T)row));
 
     internal override bool IsLastRow(object row) =>
         _list.Count > 0 && EqualityComparer<TKey>.Default.Equals(_key(_list[_list.Count - 1]), _key((T)row));
@@ -1414,9 +1409,7 @@ public sealed partial class TableViewNode<T, TKey> : TableViewNode
     {
         Get(ref _currentVersion);
         Get(ref _groupsVersion);
-        if (!_hasCurrent || _headerCurrent || !_focusVisible || OnGroupHeader(CurrentIndex))
-            return -1;
-        return EqualityComparer<TKey>.Default.Equals(_currentKey, _key((T)row)) ? _currentColumn : -1;
+        return _navigator.ShowsFocus(_key((T)row)) && !_headerCurrent && !OnGroupHeader(CurrentIndex) ? _currentColumn : -1;
     }
 
     internal override int FocusedHeaderColumn
@@ -1424,60 +1417,33 @@ public sealed partial class TableViewNode<T, TKey> : TableViewNode
         get
         {
             Get(ref _currentVersion);
-            return _headerCurrent && _focusVisible ? _currentColumn : -1;
+            return _navigator.IsFocusVisible && _headerCurrent ? _currentColumn : -1;
         }
     }
 
-    internal override void OnFocusStateChanged()
+    /// <summary>Puts the keyboard on a column of the current row, of the header, or on the header of the row's group.</summary>
+    private void SetPlace(int column, bool header = false, bool group = false)
     {
-        bool visible = InteractionState is { IsFocusVisible: true };
-        if (visible == _focusVisible)
-            return;
-        _focusVisible = visible;
-        if (visible && !_hasCurrent && !_headerCurrent && _list.Count > 0)
-        {
-            // Keyboard focus arriving shows the first visible row as current, as a list view's focus does.
-            int first = Math.Min(_list.FirstVisibleIndex, _list.Count - 1);
-            _currentKey = _key(_list[first]);
-            _hasCurrent = true;
-        }
-
-        Set(ref _currentVersion, _currentVersion + 1);
-    }
-
-    private void SetCurrent(TKey key, int column, bool header)
-    {
-        _currentKey = key;
-        _hasCurrent = !header || _hasCurrent;
         _currentColumn = column;
         _headerCurrent = header;
-        _groupCurrent = false;
+        _groupCurrent = group;
         Set(ref _currentVersion, _currentVersion + 1);
     }
 
-    private int CurrentIndex => _hasCurrent ? _list.IndexOf(_currentKey) : -1;
+    private int CurrentIndex => _navigator.CurrentUntracked is (true, var key) ? _list.IndexOf(key) : -1;
 
     internal override void OnRowPressed(object row, int column, KeyModifiers modifiers, int clickCount)
     {
         T item = (T)row;
-        TKey key = _key(item);
-        int index = _list.IndexOf(key);
+        int index = _list.IndexOf(_key(item));
         if (index < 0)
             return;
-        SetCurrent(key, column, header: false);
-        KeyModifiers primary = Host?.Input.PrimaryModifier ?? KeyModifiers.Control;
-        bool toggle = (modifiers & primary) != 0;
-        bool range = (modifiers & KeyModifiers.Shift) != 0;
-        if (range)
-            _selection.SelectRange(SelectableIndex(index), SelectableCount, _keyAt, _indexOf, add: toggle);
-        else if (toggle)
-            _selection.Toggle(key);
-        else
-            _selection.SelectOnly(key);
-        if (clickCount == 2 && !range && !toggle)
+        SetPlace(column);
+        if (_navigator.Choose(index, modifiers) && clickCount == 2)
             _invoked?.Invoke(item);
     }
 
+    /// <summary>The keys that are not the rows': a column's width, menus, and everything while the keyboard is on the header.</summary>
     private void OnKey(KeyEventArgs e)
     {
         if (e.Target != this)
@@ -1538,21 +1504,21 @@ public sealed partial class TableViewNode<T, TKey> : TableViewNode
             switch (key.Named)
             {
                 case NamedKey.ArrowDown when count > 0 && _grouping is not null:
-                    ShowRowOrGroup(index >= 0 ? index : Math.Min(_list.FirstVisibleIndex, count - 1), column);
+                    ShowRowOrGroup(index >= 0 ? index : Math.Min(_list.FirstVisibleIndex, count - 1));
                     break;
                 case NamedKey.ArrowDown when count > 0:
-                    MoveTo(_hasCurrent && index >= 0 ? index : Math.Min(_list.FirstVisibleIndex, count - 1), column, false, false);
+                    _navigator.MoveTo(_rowSource.Nearest(index >= 0 ? index : _list.FirstVisibleIndex), shift: false, control: false);
                     break;
                 case NamedKey.ArrowLeft:
                 case NamedKey.ArrowRight:
                     StepColumn((key.Named == NamedKey.ArrowRight) != rtl ? 1 : -1, header: true);
                     break;
                 case NamedKey.Home:
-                    SetCurrent(_currentKey, 0, header: true);
+                    SetPlace(0, header: true);
                     RevealColumn(0);
                     break;
                 case NamedKey.End:
-                    SetCurrent(_currentKey, Math.Max(0, _shown.Length - 1), header: true);
+                    SetPlace(Math.Max(0, _shown.Length - 1), header: true);
                     RevealColumn(_shown.Length - 1);
                     break;
                 case NamedKey.Enter:
@@ -1571,117 +1537,103 @@ public sealed partial class TableViewNode<T, TKey> : TableViewNode
             e.Handled = true;
             return;
         }
-
-        if (count == 0)
-            return;
-        if (index < 0)
-            index = Math.Min(_list.FirstVisibleIndex, count - 1);
-        int page = Math.Max(1, (int)(_list.ViewportSizeUntracked.Height / MathF.Max(1, float.IsNaN(_rowHeight) ? DefaultRowHeight : _rowHeight)) - 1);
-
-        if (_grouping is not null && OnGroupedKey(key, index, column, shift, control, rtl))
-        {
-            e.Handled = true;
-            return;
-        }
-
-        switch (key.Named)
-        {
-            case NamedKey.ArrowUp:
-                if (index == 0 && !shift && !control && _showsHeader)
-                {
-                    SetCurrent(_currentKey, column, header: true);
-                    break;
-                }
-
-                MoveTo(Math.Max(0, index - 1), column, shift, control);
-                break;
-            case NamedKey.ArrowDown:
-                MoveTo(Math.Min(count - 1, index + 1), column, shift, control);
-                break;
-            case NamedKey.PageUp:
-                MoveTo(Math.Max(0, index - page), column, shift, control);
-                break;
-            case NamedKey.PageDown:
-                MoveTo(Math.Min(count - 1, index + page), column, shift, control);
-                break;
-            case NamedKey.Home:
-                if (control)
-                    MoveTo(0, column, shift, false);
-                else
-                    MoveCellTo(0);
-                break;
-            case NamedKey.End:
-                if (control)
-                    MoveTo(count - 1, column, shift, false);
-                else
-                    MoveCellTo(Math.Max(0, _shown.Length - 1));
-                break;
-            case NamedKey.ArrowLeft:
-            case NamedKey.ArrowRight:
-                StepColumn((key.Named == NamedKey.ArrowRight) != rtl ? 1 : -1, header: false);
-                break;
-            case NamedKey.Enter:
-                if (_invoked is null || !IsRowEnabled(index))
-                    return;
-                _invoked(_list[index]);
-                break;
-            default:
-                if (key == Key.Space && IsRowEnabled(index))
-                {
-                    TKey k = _key(_list[index]);
-                    SetCurrent(k, column, header: false);
-                    if (shift)
-                        _selection.SelectRange(SelectableIndex(index), SelectableCount, _keyAt, _indexOf, add: control);
-                    else if (control)
-                        _selection.Toggle(k);
-                    else
-                        _selection.SelectOnly(k);
-                    break;
-                }
-
-                if (control && !shift && key.IsCharacter && (key.CodePoint == 'a' || key.CodePoint == 'A'))
-                {
-                    _selection.SelectAll(SelectableCount, _keyAt);
-                    break;
-                }
-
-                return;
-        }
-
-        e.Handled = true;
     }
 
-    /// <summary>Moves the current row as the arrows do: selecting it, extending to it with Shift, only moving with Control.</summary>
-    private void MoveTo(int index, int column, bool shift, bool control)
+    /// <summary>The rows as shown, a collapsed group's place taken by its header; the keyboard has a cell in them too.</summary>
+    private sealed class RowSource(TableViewNode<T, TKey> table) : ItemSource<TKey>
     {
-        if (IsHeaderOnly(index))
+        public override int Count => table._list.Count;
+
+        public override int FirstVisibleIndex => table._list.FirstVisibleIndex;
+
+        internal override bool HasText => false;
+
+        internal override bool TakesKeys => !table._headerCurrent;
+
+        public override TKey KeyAt(int index) => table._list.KeyAt(index);
+
+        public override int IndexOf(TKey key) => table._list.IndexOf(key);
+
+        public override Node? NodeOf(int index) => TableGroupedRow.In(table._list.MaterializedNode(index));
+
+        internal override Node? FocusNodeOf(int index) => null; // A row shows the focus on its cell.
+
+        public override bool IsEnabled(int index) => !table.IsHeaderOnly(index) && table.IsRowEnabled(index);
+
+        internal override bool CanBeCurrent(int index) => table.IsHeaderOnly(index) || table.IsRowEnabled(index);
+
+        public override bool Invoke(int index)
         {
-            ShowGroupCurrent(index, column);
-            return;
+            if (table._invoked is not { } invoked)
+                return false;
+            invoked(table._list[index]);
+            return true;
         }
 
-        // A row the application disabled is passed over; one that has no node yet is not known to be.
-        int from = CurrentIndex;
-        int step = from >= 0 && index < from ? -1 : 1;
-        int to = index;
-        while ((uint)to < (uint)_list.Count && !IsRowEnabled(to))
-            to += step;
-        if ((uint)to >= (uint)_list.Count)
+        /// <summary>The navigator moves to a row: the keyboard is on the row's cell in the current column.</summary>
+        public override void Reveal(int index)
         {
-            for (to = index; to != from && (uint)to < (uint)_list.Count && !IsRowEnabled(to);)
-                to -= step;
-            if (!IsRowEnabled(Math.Clamp(to, 0, _list.Count - 1)))
-                return;
+            table.SetPlace(table._currentColumn);
+            table._list.ScrollToIndex(index, ScrollAlignment.Nearest);
         }
 
-        index = to;
-        TKey key = _key(_list[index]);
-        SetCurrent(key, column, header: false);
-        _list.ScrollToIndex(index, ScrollAlignment.Nearest);
-        if (shift)
-            _selection.SelectRange(SelectableIndex(index), SelectableCount, _keyAt, _indexOf, add: control);
-        else if (!control)
-            _selection.SelectOnly(key);
+        public override int Move(int index, ItemMove move) => MoveAlong(index, move, ItemMove.Up, ItemMove.Down, Page);
+
+        /// <summary>The nearest row that can be used from a place on, or before it if there is none after.</summary>
+        public int Nearest(int index)
+        {
+            index = Math.Clamp(index, 0, Count - 1);
+            return NextEnabled(index, 1) is >= 0 and int on ? on : Math.Max(0, NextEnabled(index, -1));
+        }
+
+        private int Page => Math.Max(1, (int)(table._list.ViewportSizeUntracked.Height / MathF.Max(1, float.IsNaN(table._rowHeight) ? DefaultRowHeight : table._rowHeight)) - 1);
+
+        public override bool OnKey(int index, KeyEventArgs e)
+        {
+            bool shift = (e.Modifiers & KeyModifiers.Shift) != 0;
+            bool control = (e.Modifiers & (table.Host?.Input.PrimaryModifier ?? KeyModifiers.Control)) != 0;
+            if (table._grouping is not null && table.OnGroupedKey(e.Key, index, shift, control))
+                return true;
+            int last = Count - 1;
+            switch (e.Key.Named)
+            {
+                case NamedKey.ArrowUp when !shift && !control && table._showsHeader && Move(index, ItemMove.Up) == index:
+                    table.SetPlace(table._currentColumn, header: true);
+                    return true;
+                case NamedKey.ArrowLeft:
+                case NamedKey.ArrowRight:
+                    table.StepColumn((e.Key.Named == NamedKey.ArrowRight) != table.IsRightToLeft ? 1 : -1, header: false);
+                    return true;
+                case NamedKey.Home when !control:
+                    table.MoveCellTo(0);
+                    return true;
+                case NamedKey.End when !control:
+                    table.MoveCellTo(Math.Max(0, table._shown.Length - 1));
+                    return true;
+                case NamedKey.Home:
+                    return GoTo(0, ItemMove.First);
+                case NamedKey.End:
+                    return GoTo(last, ItemMove.Last);
+                case NamedKey.PageUp when table.IsHeaderOnly(Math.Max(0, index - Page)):
+                    table.ShowGroupCurrent(Math.Max(0, index - Page));
+                    return true;
+                case NamedKey.PageDown when table.IsHeaderOnly(Math.Min(last, index + Page)):
+                    table.ShowGroupCurrent(Math.Min(last, index + Page));
+                    return true;
+                default:
+                    return false;
+            }
+
+            // Control is part of the key here and does not keep the selection as it is.
+            bool GoTo(int end, ItemMove move)
+            {
+                if (table.IsHeaderOnly(end))
+                    table.ShowGroupCurrent(end);
+                else
+                    table._navigator.MoveTo(Move(index, move), shift, control: false);
+                return true;
+            }
+        }
     }
 
     private bool IsRowEnabled(int index) => TableGroupedRow.In(_list.MaterializedNode(index)) is not { IsEnabled: false };
@@ -1690,7 +1642,7 @@ public sealed partial class TableViewNode<T, TKey> : TableViewNode
     {
         int column = Math.Clamp(_currentColumn + step, 0, Math.Max(0, _shown.Length - 1));
         if (header)
-            SetCurrent(_currentKey, column, header: true);
+            SetPlace(column, header: true);
         else
             MoveCellTo(column);
         RevealColumn(column);
@@ -1698,8 +1650,8 @@ public sealed partial class TableViewNode<T, TKey> : TableViewNode
 
     private void MoveCellTo(int column)
     {
-        if (_hasCurrent)
-            SetCurrent(_currentKey, column, header: false);
+        if (_navigator.CurrentUntracked.HasItem)
+            SetPlace(column);
         RevealColumn(column);
     }
 
