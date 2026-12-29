@@ -34,6 +34,8 @@ internal sealed class TextEditBar : IAnimator, ISemanticBehaviour, IEditMenuSour
     private IPlatformEditMenu? _system;
     private bool _systemShown;
     private TextCommand[] _systemCommands = [];
+    private MenuEntry[] _systemEntries = [];
+    private EditMenuItem[] _systemItems = [];
 
     /// <param name="owner">The text box or selection area the bar belongs to.</param>
     /// <param name="commands">Its commands; those whose <see cref="MenuEntry.IsEnabled"/> is false when the bar shows are left out.</param>
@@ -173,15 +175,7 @@ internal sealed class TextEditBar : IAnimator, ISemanticBehaviour, IEditMenuSour
 
         if (shown && _bounds is { } bounds)
         {
-            List<MenuEntry> applicable = Applicable();
-            var commands = new List<TextCommand>(applicable.Count);
-            foreach (MenuEntry entry in applicable)
-            {
-                if (entry.StandardCommand != TextCommand.None)
-                    commands.Add(entry.StandardCommand);
-            }
-
-            _systemCommands = [.. commands];
+            TakeSystemItems();
             _systemShown = true;
             system.ShowEditMenu(bounds, this);
         }
@@ -192,7 +186,34 @@ internal sealed class TextEditBar : IAnimator, ISemanticBehaviour, IEditMenuSour
         }
     }
 
+    /// <summary>Takes the commands that apply now for the system's menu, which reads them while it shows. Internal for tests.</summary>
+    internal void TakeSystemItems()
+    {
+        List<MenuEntry> applicable = Applicable();
+        var commands = new List<TextCommand>(applicable.Count);
+        _systemEntries = [.. applicable];
+        _systemItems = new EditMenuItem[applicable.Count];
+        for (int i = 0; i < applicable.Count; i++)
+        {
+            MenuEntry entry = applicable[i];
+            _systemItems[i] = new EditMenuItem(entry.StandardCommand, entry.Text);
+            if (entry.StandardCommand != TextCommand.None)
+                commands.Add(entry.StandardCommand);
+        }
+
+        _systemCommands = [.. commands];
+    }
+
     ReadOnlySpan<TextCommand> IEditMenuSource.EditCommands => _systemCommands;
+
+    ReadOnlySpan<EditMenuItem> IEditMenuSource.EditItems => _systemItems;
+
+    void IEditMenuSource.PerformItem(int index)
+    {
+        _systemShown = false;
+        if ((uint)index < (uint)_systemEntries.Length)
+            Invoke(_systemEntries[index]);
+    }
 
     string IEditMenuSource.TitleOf(TextCommand command) => Find(command)?.Text ?? "";
 
@@ -230,7 +251,7 @@ internal sealed class TextEditBar : IAnimator, ISemanticBehaviour, IEditMenuSour
         var applicable = new List<MenuEntry>();
         foreach (MenuEntry entry in Reactive.Untracked(_commands))
         {
-            if (!entry.IsSeparator && (entry.IsEnabled is not { } enabled || Reactive.Untracked(enabled)))
+            if (!entry.IsSeparator && !entry.IsHeader && entry is not MenuFlyoutSubItemEntry && (entry.IsEnabled is not { } enabled || Reactive.Untracked(enabled)))
                 applicable.Add(entry);
         }
 

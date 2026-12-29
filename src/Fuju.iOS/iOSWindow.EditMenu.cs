@@ -131,14 +131,32 @@ internal sealed partial class iOSWindow : IPlatformEditMenu
             _events.OnTextCommand(command, extendSelection: false);
     }
 
+    /// <summary>An item of the application's own in the edit menu.</summary>
+    private void PerformEditItem(int index)
+    {
+        if (_closed || _editMenuSource is not { } source)
+            return;
+        _editMenuSource = null;
+        _editMenuShown = null;
+        source.PerformItem(index);
+    }
+
     private UIMenu MenuFor(UIMenuElement[] suggested)
     {
         if (_editMenuSource is not { } source)
             return UIMenu.Create([]);
-        ReadOnlySpan<TextCommand> commands = source.EditCommands;
-        var items = new List<UIMenuElement>(commands.Length);
-        foreach (TextCommand command in commands)
+        ReadOnlySpan<EditMenuItem> shown = source.EditItems;
+        var items = new List<UIMenuElement>(shown.Length);
+        for (int i = 0; i < shown.Length; i++)
         {
+            TextCommand command = shown[i].Command;
+            if (command is not (TextCommand.Cut or TextCommand.Copy or TextCommand.Paste or TextCommand.SelectAll))
+            {
+                int index = i;
+                items.Add(UIAction.Create(shown[i].Title, null, null, _ => PerformEditItem(index))); // The application's own.
+                continue;
+            }
+
             // The system's own item where it suggests one: its title, and for Paste the read without a prompt.
             if (FindSuggested(suggested, SelectorOf(command)) is { } own)
             {

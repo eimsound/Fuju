@@ -315,6 +315,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
             if (_inlineView is { } view)
                 view.PasteGeneration++;
             _inlineView?.UpdateCanEdit();
+            OnCommandsChanged();
             if (_nativeField is not null)
                 InvalidatePaint();
         }
@@ -1449,9 +1450,9 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         switch (command)
         {
             case TextCommand.Copy:
-                return Copy();
+                return CopySelection();
             case TextCommand.Cut:
-                return Cut();
+                return CutSelection();
             case TextCommand.Paste:
                 return Paste(Host?.Clipboard);
             case TextCommand.InsertLineBreak when !_editor.IsMultiline:
@@ -1465,7 +1466,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         }
     }
 
-    private bool Copy()
+    private bool CopySelection()
     {
         if (_editor.IsPassword || !_editor.HasSelection || Host?.Clipboard is not { } clipboard)
             return _editor.IsPassword;
@@ -1477,11 +1478,11 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         return true;
     }
 
-    private bool Cut()
+    private bool CutSelection()
     {
         if (_editor.IsPassword || _editor.IsReadOnly)
             return true;
-        if (!Copy())
+        if (!CopySelection())
             return true;
         _editor.Replace(_editor.SelectionStart, _editor.SelectionEnd, default, EditKind.Other);
         return true;

@@ -35,7 +35,7 @@ public sealed partial class SelectionArea : IPointerTracker
         input.CursorCondition = TextCursor.Instance;
         _node.Interaction.Tracker = this;
         _node.AccessibleAction(static () => ControlStrings.Current.Copy, CopyFromAction); // Kept only where accessibility is (a trimmed switch).
-        input.ContextRequested += OnContextRequested;
+        input.ContextRequested += _contextHandler;
         input.FocusChanged += focused =>
         {
             if (!focused)
@@ -44,12 +44,24 @@ public sealed partial class SelectionArea : IPointerTracker
         ContextRequests.Install();
     }
 
-    /// <summary>A long press selects the word under the finger.</summary>
+    /// <summary>
+    /// A long press selects the word under the finger; a secondary click on the text and the menu key open the menu, as
+    /// they do on a WinUI <c>TextBlock</c> that can be selected.
+    /// </summary>
     private void OnContextRequested(ContextRequestedEventArgs e)
     {
-        if (e.Source != ContextRequestSource.Hold || e.Position is not { } at || _node.Host is not { } host)
+        if (_node.Host is not { } host)
             return;
         SelectionArea area = Effective;
+        if (e.Source != ContextRequestSource.Hold)
+        {
+            if (!HasOtherContextHandler(_node))
+                area.OpenMenu(e);
+            return;
+        }
+
+        if (e.Position is not { } at)
+            return;
         if (!area.SelectWordAt(host, at))
             return;
         e.Handled = true;

@@ -362,4 +362,97 @@ public sealed class SelectionAreaTests
         Assert.IsLessThanOrEqualTo(4, ui.Host.PaintContext!.PaintedNodes, "the layer and its ancestors, not the glyphs");
         ui.Window.Up(At(b, 6));
     }
+
+    // ---- The menu ----
+
+    private static void SecondaryClick(Harness ui, Point at)
+    {
+        ui.Window.Move(at);
+        ui.Window.Down(at, PointerButton.Secondary);
+        ui.Window.Up(at, PointerButton.Secondary);
+        ui.Settle();
+    }
+
+    [TestMethod]
+    public void ASecondaryClickOnTheTextOpensAMenuThatCopiesTheSelection()
+    {
+        using Harness ui = ThreeTexts(out TextNode a, out TextNode b, out _, out Node column);
+        SelectionArea area = SelectionArea.Of(a)!;
+        Drag(ui, At(a, 6), At(b, 4));
+        SecondaryClick(ui, At(b, 2));
+        Assert.IsTrue(area.Menu!.IsOpen);
+        CollectionAssert.AreEqual(new[] { "Copy", "Select All" }, area.Menu.Items.Select(i => i.Text).ToArray());
+        Assert.AreEqual("one\nbeta", area.GetText(), "a click on the selection keeps it");
+        Assert.IsTrue(area.Menu.Items[0].IsEnabled!());
+        area.Menu.Items[0].Invoke();
+        Assert.AreEqual("one\nbeta", ui.Platform.TestClipboard.Text);
+        area.Menu.Close();
+        ui.Settle();
+
+        SecondaryClick(ui, At(b, 7));
+        Assert.IsFalse(area.HasSelection, "a click elsewhere moves the caret, as in a text box");
+        Assert.IsTrue(area.Menu.IsOpen);
+        Assert.IsFalse(area.Menu.Items[0].IsEnabled!());
+        area.Menu.Items[1].Invoke();
+        Assert.AreEqual("alpha one\nbeta two\ngamma three", area.GetText());
+        area.Menu.Close();
+        ui.Settle();
+
+        Assert.IsTrue(column.IsFocused);
+        ui.Window.Press(Key.FromNamed(NamedKey.ContextMenu));
+        ui.Settle();
+        Assert.IsTrue(area.Menu.IsOpen, "the menu key");
+    }
+
+    [TestMethod]
+    public void TheMenuGivesWayToTheApplicationsAndToControls()
+    {
+        TextNode row = null!, own = null!, text = null!, custom = null!;
+        Node card = null!, button = null!;
+        using Harness ui = Harness.Open(() => Column(
+            card = Column(row = Text("a row").Selectable()).ContextMenu(MenuFlyoutItem("Delete row", () => { })),
+            own = Text("its own").Selectable().ContextMenu(MenuFlyoutItem("Mine", () => { })),
+            Column(text = Text("some text"), button = Button("Go", () => { })).SelectionArea(),
+            custom = Text("search me").Selectable().EditMenu(menu => [.. menu.Items, MenuFlyoutItem("Search", () => { })])));
+
+        SecondaryClick(ui, At(row, 2));
+        Assert.IsTrue(MenuBehaviour.Of(card)!.IsOpen, "the menu around the text");
+        Assert.IsNull(SelectionArea.Of(row)!.Menu);
+        MenuBehaviour.Of(card)!.Close();
+        ui.Settle();
+
+        SecondaryClick(ui, At(own, 2));
+        Assert.IsTrue(MenuBehaviour.Of(own)!.IsOpen);
+        Assert.IsNull(SelectionArea.Of(own)!.Menu);
+        MenuBehaviour.Of(own)!.Close();
+        ui.Settle();
+
+        SecondaryClick(ui, Mid(button.BoundsInWindow));
+        Assert.IsNull(SelectionArea.Of(text)!.Menu, "a button is not the text's");
+
+        SecondaryClick(ui, At(custom, 2));
+        CollectionAssert.AreEqual(new[] { "Copy", "Select All", "Search" }, SelectionArea.Of(custom)!.Menu!.Items.Select(i => i.Text).ToArray());
+    }
+
+    // ---- From the program ----
+
+    [TestMethod]
+    public void AProgramSelectsAcrossParticipants()
+    {
+        using Harness ui = ThreeTexts(out TextNode a, out TextNode b, out TextNode c, out Node column);
+        SelectionArea area = SelectionArea.Of(a)!;
+        Assert.IsTrue(area.Select(b, 5, 8));
+        Assert.AreEqual("two", area.GetText());
+        Assert.IsFalse(column.IsFocused, "takes no focus");
+
+        Assert.IsTrue(area.Select(c, 5, a, 6));
+        Assert.AreEqual("one\nbeta two\ngamma", area.GetText());
+        Assert.IsTrue(area.Selection!.Value.IsReversed, "the focus is where it was put");
+
+        Assert.IsTrue(area.Select(b, -3, 100));
+        Assert.AreEqual("beta two", area.GetText(), "clamped");
+        Assert.IsFalse(area.Select(Text("elsewhere"), 0, 4));
+        Assert.IsFalse(area.Select(column, 0, 4), "not a participant");
+        Assert.AreEqual("beta two", area.GetText(), "and nothing changed");
+    }
 }

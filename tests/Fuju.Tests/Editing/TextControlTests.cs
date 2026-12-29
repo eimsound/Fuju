@@ -128,6 +128,57 @@ public sealed class TextControlTests
     }
 
     [TestMethod]
+    public void AProgramRunsTheEditCommandsAndFollowsWhichApply()
+    {
+        var text = new Signal<string>("hello world");
+        TextEditorNode field = null!;
+        string state = "";
+        using Harness ui = Open(() =>
+        {
+            field = TextField(() => text.Value, v => text.Value = v);
+            Effect.Start(() => state = (field.CanCut ? "x" : "-") + (field.CanCopy ? "c" : "-") + (field.CanUndo ? "u" : "-") + (field.CanRedo ? "r" : "-"));
+            return Column(field);
+        });
+        Assert.AreEqual("----", state);
+        Assert.IsFalse(field.Cut() || field.Copy() || field.Undo() || field.Redo(), "nothing applies");
+
+        field.Select(0, 5);
+        Frames(ui);
+        Assert.AreEqual("xc--", state);
+        Assert.IsTrue(field.Copy());
+        Assert.AreEqual("hello", ui.Platform.TestClipboard.Text);
+        Assert.IsTrue(field.Cut());
+        Frames(ui);
+        Assert.AreEqual(" world", text.Value, "the change handler hears of it");
+        Assert.AreEqual("--u-", state);
+        Assert.IsTrue(field.CanPaste && field.Paste());
+        Assert.AreEqual("hello world", text.Value);
+        Assert.IsTrue(field.Undo());
+        Frames(ui);
+        Assert.AreEqual(" world", text.Value);
+        Assert.AreEqual("--ur", state);
+        Assert.IsTrue(field.Redo());
+        Assert.AreEqual("hello world", text.Value);
+
+        field.Select(0, 5);
+        field.IsReadOnly = true;
+        Frames(ui);
+        Assert.AreEqual("-c--", state, "a read-only box only copies");
+        Assert.IsFalse(field.Cut() || field.Paste() || field.Undo());
+        Assert.AreEqual("hello world", text.Value);
+    }
+
+    [TestMethod]
+    public void AProgramDoesNotCopyAPassword()
+    {
+        TextEditorNode field = null!;
+        using Harness ui = Open(() => Column(field = PasswordBox("secret")));
+        field.SelectAll();
+        Assert.IsFalse(field.CanCopy || field.CanCut || field.Copy() || field.Cut());
+        Assert.IsTrue(string.IsNullOrEmpty(ui.Platform.TestClipboard.Text));
+    }
+
+    [TestMethod]
     public void AReadOnlyBoxSelectsAndCopiesButNothingChangesItsText()
     {
         TextEditorNode area = null!;

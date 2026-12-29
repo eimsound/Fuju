@@ -398,4 +398,65 @@ public sealed class TextTouchTests
         Assert.IsTrue(MenuBehaviour.Of(custom)!.IsOpen);
         CollectionAssert.AreEqual(new[] { "Mine" }, MenuBehaviour.Of(custom)!.Items.Select(i => i.Text).ToArray());
     }
+
+    [TestMethod]
+    public void AnApplicationAddsToTheEditMenuAndTheEditBarAndLeavesOut()
+    {
+        int inserted = 0;
+        var bars = new List<bool>();
+        TextEditorNode field = null!, none = null!;
+        using Harness ui = Harness.Open(() => Column(
+            Stack().Height(80),
+            field = TextField("hello world").Width(200).EditMenu(menu =>
+            {
+                bars.Add(menu.IsEditBar);
+                return
+                [
+                    menu.Copy!,
+                    MenuFlyoutSeparator(),
+                    MenuFlyoutItem("Insert name", () => inserted++),
+                    MenuFlyoutItem("Not now", () => { }, isEnabled: () => false),
+                    MenuFlyoutSubItem("More", MenuFlyoutItem("Deeper", () => { })),
+                ];
+            }),
+            none = TextField("x").Width(200).EditMenu(_ => [])), width: 300, height: 250);
+
+        ui.Window.Down(UITest.CenterOf(field), PointerButton.Secondary);
+        ui.Window.Up(UITest.CenterOf(field), PointerButton.Secondary);
+        ui.Settle();
+        MenuBehaviour opened = MenuBehaviour.Of(field)!;
+        CollectionAssert.AreEqual(new[] { "Copy", "", "Insert name", "Not now", "More" }, opened.Items.Select(i => i.IsSeparator ? "" : i.Text).ToArray());
+        Assert.IsFalse(bars.Contains(true));
+        opened.Close();
+        ui.Settle();
+
+        bars.Clear();
+        Rect box = field.BoundsInWindow;
+        var at = new Point(box.X + field.ResolvedPadding.Left + (8 * 7), box.Y + (box.Height / 2));
+        Touch(ui.Window, PointerEventKind.Down, at);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(600));
+        ui.Pump();
+        Touch(ui.Window, PointerEventKind.Up, at);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(400));
+        ui.Settle();
+        CollectionAssert.AreEqual(new[] { "Copy", "Insert name" }, field.EditBar!.ShownCommands, "the bar has no place for a separator or a submenu");
+        Assert.IsTrue(bars.Contains(true));
+
+        // The system's own menu shows the same, and runs the application's item.
+        field.EditBar.TakeSystemItems();
+        IEditMenuSource system = field.EditBar;
+        Assert.AreEqual(2, system.EditItems.Length);
+        Assert.AreEqual((TextCommand.Copy, "Copy"), (system.EditItems[0].Command, system.EditItems[0].Title));
+        Assert.AreEqual((TextCommand.None, "Insert name"), (system.EditItems[1].Command, system.EditItems[1].Title));
+        system.PerformItem(1);
+        Assert.AreEqual(1, inserted);
+        field.EditBar.Popup.Close();
+        ui.Settle();
+
+        ui.Window.Down(UITest.CenterOf(none), PointerButton.Secondary);
+        ui.Window.Up(UITest.CenterOf(none), PointerButton.Secondary);
+        ui.Settle();
+        Assert.IsFalse(MenuBehaviour.Of(none)?.IsOpen ?? false, "no entries, no menu");
+        Assert.ThrowsExactly<InvalidOperationException>(() => Text("plain").EditMenu(menu => menu.Items));
+    }
 }

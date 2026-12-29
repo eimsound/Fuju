@@ -43,6 +43,8 @@ public sealed partial class SelectionArea
     {
         _node = node;
         _joins = joins;
+        _ownerScope = Scope.Current;
+        _contextHandler = OnContextRequested;
         TextMembership.Installed ??= AreaMembership.Instance;
         ListSelection.Installed ??= AreaLists.Instance;
     }
@@ -73,7 +75,7 @@ public sealed partial class SelectionArea
 
     /// <summary>Raised after the selection changes. Read <see cref="Selection"/> for the range now selected, if any.</summary>
     /// <remarks>
-    /// The user, <see cref="SelectAll()"/>, <see cref="Clear()"/>, an edit that moves an end, an end leaving the tree, and
+    /// The user, <see cref="SelectAll()"/>, <see cref="Select(Node, int, Node, int)"/>, <see cref="Clear()"/>, an edit that moves an end, an end leaving the tree, and
     /// a list's items being removed, inserted or reordered within the range all raise it, once per change. Scrolling,
     /// shifts of item indices alone and text edits that leave both ends in place raise no event.
     /// </remarks>
@@ -126,6 +128,60 @@ public sealed partial class SelectionArea
         if (FirstUnit(_node, forward: true) is not { } first || FirstUnit(_node, forward: false) is not { } last)
             return;
         SetEndpoints(EdgeOf(first, forward: true), EdgeOf(last, forward: false));
+    }
+
+    /// <summary>
+    /// Selects from a position in one participant to a position in another, or in the same one, such as a search result
+    /// to show: the focus, the moving end that <c>Shift</c> with the arrows extends, is the second.
+    /// </summary>
+    /// <param name="anchor">The participant the selection starts in: a text of the area, or a node with a participant attached.</param>
+    /// <param name="anchorOffset">The position in it, clamped to it; for a text, an index of its <see cref="TextNode.Content"/>.</param>
+    /// <param name="focus">The participant the selection ends in; it may come before <paramref name="anchor"/>.</param>
+    /// <param name="focusOffset">The position in it, clamped to it.</param>
+    /// <returns>Whether both are participants of the area; otherwise nothing changes.</returns>
+    /// <remarks>
+    /// The node takes no focus and nothing scrolls: call <see cref="Scroller.BringIntoView"/> with the text to show it.
+    /// In a lazy list the item must be built, which <c>ScrollToIndex</c> does.
+    /// </remarks>
+    public bool Select(Node anchor, int anchorOffset, Node focus, int focusOffset)
+    {
+        ArgumentNullException.ThrowIfNull(anchor);
+        ArgumentNullException.ThrowIfNull(focus);
+        SelectionArea area = Effective;
+        if (area != this)
+            return area.Select(anchor, anchorOffset, focus, focusOffset);
+        if (!TakesPart(anchor) || !TakesPart(focus) ||
+            !PositionOf(anchor, Math.Clamp(anchorOffset, 0, LengthOf(anchor)), out SelectionEndpoint from) ||
+            !PositionOf(focus, Math.Clamp(focusOffset, 0, LengthOf(focus)), out SelectionEndpoint to))
+        {
+            return false;
+        }
+
+        CancelDrag();
+        SetEndpoints(from, to);
+        return true;
+    }
+
+    /// <summary>Selects a range of one participant; see <see cref="Select(Node, int, Node, int)"/>.</summary>
+    /// <param name="participant">The text, or the node with a participant attached.</param>
+    /// <param name="anchor">Where the selection starts.</param>
+    /// <param name="focus">Where it ends.</param>
+    /// <returns>Whether it is a participant of the area; otherwise nothing changes.</returns>
+    /// <example><c>SelectionArea.Of(paragraph)?.Select(paragraph, match, match + query.Length)</c></example>
+    public bool Select(Node participant, int anchor, int focus) => Select(participant, anchor, participant, focus);
+
+    /// <summary>Whether a node is a participant of this area now: in it, and in no hidden or excluded part or control.</summary>
+    private bool TakesPart(Node node)
+    {
+        if (!Contains(node) || !IsParticipant(node))
+            return false;
+        for (Node? n = node; n is not null && n != _node; n = n.Parent)
+        {
+            if (IsBlocked(n))
+                return false;
+        }
+
+        return true;
     }
 
     /// <summary>Selects nothing.</summary>

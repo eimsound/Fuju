@@ -103,17 +103,30 @@ public sealed partial class SelectionArea : ISelectionHandleOwner
     /// <summary>Opens the edit bar above the selection; it shows once the finger has lifted.</summary>
     private void OpenEditBar()
     {
-        _editBar ??= new TextEditBar(_node, EditBarCommands, SelectionInWindow);
+        if (_editBar is null)
+        {
+            Scope.Activation activation = _ownerScope is { } scope ? scope.Enter() : Scope.EnterNone();
+            try
+            {
+                _editBar = new TextEditBar(_node, EditBarCommands, SelectionInWindow);
+            }
+            finally
+            {
+                Scope.Exit(activation);
+            }
+        }
+
         _editBar.Open();
     }
 
     private MenuEntry[] EditBarCommands()
     {
-        return
+        MenuEntry[] items =
         [
             UI.MenuFlyoutItem(() => ControlStrings.At(_node).Copy, () => Copy(), isEnabled: () => HasSelection).As(TextCommand.Copy),
             UI.MenuFlyoutItem(() => ControlStrings.At(_node).SelectAll, SelectAllByFinger).As(TextCommand.SelectAll),
         ];
+        return TextEditMenu.Build(items, isEditBar: true, CustomizeMenu);
     }
 
     /// <summary>Select All from the edit bar: the handles and the bar come back around the whole text.</summary>
