@@ -19,8 +19,31 @@ if (-not $vs) { throw "The MSVC build tools are needed to link $Out (Visual Stud
 $ver = (Get-Content (Join-Path $vs 'VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt')).Trim()
 $bin = Join-Path $vs "VC\Tools\MSVC\$ver\bin\Hostx64\x64"
 $msvcLib = Join-Path $vs "VC\Tools\MSVC\$ver\lib\x64"
-$kits = 'C:\Program Files (x86)\Windows Kits\10\Lib'
-$sdk = (Get-ChildItem $kits | Where-Object Name -like '10.*' | Sort-Object Name | Select-Object -Last 1).FullName
+
+# An SDK upgrade can leave version directories without both sets of libraries.
+function Find-WindowsSdkLib {
+    $roots = @(
+        $env:WindowsSdkDir
+        foreach ($key in 'HKLM:\SOFTWARE\Microsoft', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft') {
+            (Get-ItemProperty -LiteralPath "$key\Windows Kits\Installed Roots" -ErrorAction SilentlyContinue).KitsRoot10
+        }
+        "${env:ProgramFiles(x86)}\Windows Kits\10"
+    )
+    foreach ($root in $roots) {
+        if (-not $root -or -not (Test-Path -LiteralPath "$root\Lib" -PathType Container)) { continue }
+        $versions = Get-ChildItem -LiteralPath "$root\Lib" -Directory -ErrorAction SilentlyContinue |
+            Where-Object Name -Match '^10\.\d+\.\d+\.\d+$' | Sort-Object { [version]$_.Name } -Descending
+        foreach ($version in $versions) {
+            $path = $version.FullName
+            if ((Test-Path -LiteralPath "$path\um\x64\kernel32.lib" -PathType Leaf) -and
+                (Test-Path -LiteralPath "$path\ucrt\x64\libucrt.lib" -PathType Leaf)) {
+                return $path
+            }
+        }
+    }
+    throw "Windows SDK x64 libraries not found. Install the Windows SDK or set WindowsSdkDir to its root."
+}
+$sdk = Find-WindowsSdkLib
 
 $symbols = & (Join-Path $bin 'dumpbin.exe') /nologo /linkermember:2 $Lib
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
