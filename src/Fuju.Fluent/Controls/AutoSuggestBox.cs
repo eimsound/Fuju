@@ -1,6 +1,5 @@
 using Fuju.Theming;
 using Fuju.Controls;
-using System.Runtime.InteropServices;
 using Fuju.Accessibility;
 using Fuju.Input;
 using Fuju.Platform;
@@ -55,17 +54,10 @@ public sealed partial class AutoSuggestBoxNode<T> : Layout, ISemanticBehaviour
 {
     private readonly Func<string> _text;
     private readonly Action<string> _onTextChanged;
-    private readonly Func<IEnumerable<T>> _suggestions;
     private readonly Func<T, string> _itemText;
     private readonly Action<T>? _onSuggestionChosen;
     private readonly Action<string>? _onQuerySubmitted;
-    private readonly Signal<bool> _open = new(false);
-    private readonly Signal<int> _highlighted = new(-1);
-    private readonly Signal<int> _snapshotVersion = new(0);
-    private readonly List<T> _snapshot = [];
-    private readonly List<Node> _rows = [];
-    private readonly Effect _tracker;
-    private ScrollViewNode? _scroll;
+    private readonly SuggestionList<T> _list;
     private string? _lastPushed;
     private bool _suppressFieldChange;
     private bool _suppressOpen;
@@ -88,7 +80,6 @@ public sealed partial class AutoSuggestBoxNode<T> : Layout, ISemanticBehaviour
 
         _text = text;
         _onTextChanged = onTextChanged;
-        _suggestions = suggestions;
         _itemText = itemText;
         _onSuggestionChosen = onSuggestionChosen;
         _onQuerySubmitted = onQuerySubmitted;
@@ -116,64 +107,56 @@ public sealed partial class AutoSuggestBoxNode<T> : Layout, ISemanticBehaviour
 
         AddChild(Field);
         Binding<string>.Start(this, text, static (n, v) => ((AutoSuggestBoxNode<T>)n).OnBoundTextChanged(v));
-        _tracker = Effect.Start(OnTrackedSuggestionsChanged);
-
-        var options = new PopupOptions
-        {
-            Direction = PopupDirection.Below,
-            Align = PopupAlign.Start,
-            Gap = FlyoutStyles.TargetGap,
-            Margin = FlyoutStyles.SurfaceMargin,
-            Anchor = Field,
-            MatchesAnchorWidth = true,
-            TakesKeyboard = false,
-            LightDismiss = true,
-            Dismissed = OnPopupDismissed,
-            MaxSize = new Size(float.PositiveInfinity, AutoSuggestBoxStyles.MaxDropDownHeight),
-            Adjustments = PopupAdjustments.Slide | PopupAdjustments.Shrink,
-            Backdrop = FlyoutStyles.FlyoutBackdrop,
-        };
-        Popup = UI.ShowPopup(() => _open.Value, BuildDropDown, options);
-        Field.AttachFragment(Popup); // On the node that describes it, so that the field is described again when its list opens.
+        // Without a key of its own, a suggestion is the same one while its text is.
+        _list = new SuggestionList<T>(Field, suggestions, item => itemText(item) ?? string.Empty, itemText, Choose);
+        Effect.Start(OnTrackedSuggestionsChanged);
     }
 
     /// <summary>The underlying single-line text field.</summary>
     public TextEditorNode Field { get; }
 
     /// <summary>The suggestion list popup.</summary>
-    public PopupNode Popup { get; }
+    public PopupNode Popup => _list.Popup;
 
     /// <summary>Whether the suggestion list popup is open; tracked.</summary>
-    public bool IsSuggestionListOpen => _open.Value;
+    public bool IsSuggestionListOpen => _list.IsOpen;
 
-    /// <summary>The index of the keyboard-highlighted suggestion, or -1 for none; tracked.</summary>
-    public int HighlightedIndex => _highlighted.Value;
+    /// <summary>The index of the keyboard-highlighted suggestion, or -1 for none; tracked. It follows its suggestion when the others change.</summary>
+    public int HighlightedIndex => _list.HighlightedIndex;
 
     /// <summary>The placeholder shown while the field is empty, if any.</summary>
     public string? PlaceholderText { get; }
 
-    /// <summary>The suggestion rows currently materialized in the open popup, for tests.</summary>
-    public ReadOnlySpan<Node> ItemRows => CollectionsMarshal.AsSpan(_rows);
+    /// <summary>The suggestion rows in the open popup, for tests: those in or near view, the only ones there are.</summary>
+    public ReadOnlySpan<Node> ItemRows => _list.BuiltRows;
+
+    /// <summary>
+    /// The tallest the suggestion list grows, in logical pixels, before it scrolls (WinUI's
+    /// <c>MaxSuggestionListHeight</c>); <see cref="AutoSuggestBoxStyles.MaxDropDownHeight"/> by default. A change shows
+    /// the next time it opens.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a positive, finite number.</exception>
+    public float MaxDropDownHeight
+    {
+        get => _list.MaxHeight;
+        set => _list.MaxHeight = value;
+    }
 
     /// <summary>Opens the suggestion list if enabled and suggestions are available.</summary>
     public void Open()
     {
         if (!IsEffectivelyEnabled)
             return;
-        RefreshSnapshot(track: false);
-        if (_snapshot.Count == 0)
+        _list.Refresh(track: false);
+        if (_list.Items.Count == 0)
             return;
         _suppressOpen = false;
-        _highlighted.Value = -1;
-        _open.Value = true;
+        _list.Highlight(-1);
+        _list.Open();
     }
 
     /// <summary>Closes the suggestion list and clears the active highlight.</summary>
-    public void Close()
-    {
-        _open.Value = false;
-        _highlighted.Value = -1;
-    }
+    public void Close() => _list.Close();
 
     /// <inheritdoc/>
     protected override Size Arrange(LayoutChildren children, Constraints constraints)
@@ -185,12 +168,7 @@ public sealed partial class AutoSuggestBoxNode<T> : Layout, ISemanticBehaviour
     }
 
     /// <inheritdoc/>
-    protected override void OnUnmount()
-    {
-        Close();
-        _scroll = null;
-        _rows.Clear();
-    }
+    protected override void OnUnmount() => Close();
 
     private void OnBoundTextChanged(string? value)
     {
@@ -221,9 +199,17 @@ public sealed partial class AutoSuggestBoxNode<T> : Layout, ISemanticBehaviour
             Field.Select(caret, caret);
         }
 
-        RefreshSnapshot(track: false);
-        _highlighted.Value = -1;
-        _open.Value = IsEffectivelyEnabled && IsMounted && _snapshot.Count > 0;
+        _list.Refresh(track: false);
+        _list.Highlight(-1);
+        if (IsEffectivelyEnabled && IsMounted && _list.Items.Count > 0)
+        {
+            _list.ScrollToStart();
+            _list.Open();
+        }
+        else
+        {
+            _list.Close();
+        }
     }
 
     private void OnFieldFocusChanged(bool focused)
@@ -246,73 +232,38 @@ public sealed partial class AutoSuggestBoxNode<T> : Layout, ISemanticBehaviour
             case NamedKey.ArrowDown:
             case NamedKey.ArrowUp:
             {
-                bool down = e.Key.Named == NamedKey.ArrowDown;
-                if (!_open.Peek())
+                if (!_list.IsOpenNow)
                 {
-                    RefreshSnapshot(track: false);
-                    if (_snapshot.Count == 0)
+                    _list.Refresh(track: false);
+                    if (_list.Items.Count == 0)
                         return;
                     _suppressOpen = false;
-                    _open.Value = true;
-                    _highlighted.Value = down ? 0 : _snapshot.Count - 1;
-                }
-                else
-                {
-                    int count = _snapshot.Count;
-                    if (count == 0)
-                    {
-                        Close();
-                        return;
-                    }
-
-                    int current = _highlighted.Peek();
-                    int next = down
-                        ? (current < 0 || current >= count - 1 ? 0 : current + 1)
-                        : (current <= 0 || current >= count ? count - 1 : current - 1);
-                    _highlighted.Value = next;
-                    if ((uint)next < (uint)_rows.Count)
-                        _scroll?.ScrollIntoView(_rows[next]);
+                    _list.Highlight(-1);
+                    _list.Open();
                 }
 
+                _list.MoveHighlight(e.Key.Named == NamedKey.ArrowDown);
                 e.Handled = true;
                 break;
             }
 
             case NamedKey.Enter:
-            {
-                int highlighted = _highlighted.Peek();
-                if (_open.Peek() && (uint)highlighted < (uint)_snapshot.Count)
-                    Choose(highlighted);
-                else
+                if (!_list.ChooseHighlighted())
                     SubmitQuery();
                 e.Handled = true;
                 break;
-            }
 
-            case NamedKey.Escape when _open.Peek():
+            case NamedKey.Escape when _list.IsOpenNow:
                 Close();
                 e.Handled = true;
                 break;
         }
     }
 
-    private void OnPopupDismissed()
+    private void Choose(T item)
     {
-        _open.Value = false;
-        _highlighted.Value = -1;
-        _scroll = null;
-        _rows.Clear();
-    }
-
-    private void Choose(int index)
-    {
-        if ((uint)index >= (uint)_snapshot.Count)
-            return;
-
-        T item = _snapshot[index];
         string chosenText = _itemText(item) ?? string.Empty;
         _suppressOpen = true;
-        Close();
         _lastPushed = chosenText;
         _onTextChanged(chosenText);
         _onSuggestionChosen?.Invoke(item);
@@ -340,113 +291,22 @@ public sealed partial class AutoSuggestBoxNode<T> : Layout, ISemanticBehaviour
         }
     }
 
-    private void RefreshSnapshot(bool track)
-    {
-        IEnumerable<T>? items = track ? _suggestions() : Reactive.Untracked(_suggestions);
-        _snapshot.Clear();
-        if (items is not null)
-        {
-            foreach (T item in items)
-                _snapshot.Add(item);
-        }
-
-        _snapshotVersion.Value = _snapshotVersion.Peek() + 1;
-    }
-
     private void OnTrackedSuggestionsChanged()
     {
-        RefreshSnapshot(track: true);
-        int count = _snapshot.Count;
-        if (_highlighted.Peek() >= count)
-            _highlighted.Value = count > 0 ? 0 : -1;
-
-        if (_open.Peek())
+        _list.Refresh(track: true);
+        int count = _list.Items.Count;
+        if (_list.IsOpenNow)
         {
             if (count == 0)
                 Close();
         }
         else if (_hasUserEdited && !_suppressOpen && IsEffectivelyEnabled && Field.IsFocused && count > 0)
         {
-            _open.Value = true;
+            _list.Open();
         }
     }
 
-    private Node BuildDropDown()
-    {
-        var host = new StackLayout();
-        host.AlignItems(Align.Stretch);
-        host.Add(UI.Dynamic(BuildSuggestionsColumn));
-
-        ScrollViewNode scroll = UI.ScrollView(host);
-        scroll.Focusable(false).AlignSelf(Align.Stretch, Align.Start);
-        _scroll = scroll;
-
-        StackLayout root = UI.Stack(scroll)
-            .Style(AutoSuggestBoxStyles.Presenter)
-            .AlignItems(Align.Stretch);
-        var cleanup = new DropDownCleanup(this);
-        root.AttachFragment(cleanup);
-        return root;
-    }
-
-    private Node BuildSuggestionsColumn()
-    {
-        _ = _snapshotVersion.Value;
-        _rows.Clear();
-
-        var column = new ColumnLayout();
-        column.AlignItems(Align.Stretch)
-            .Padding(0, AutoSuggestBoxStyles.ListMargin, 0, AutoSuggestBoxStyles.ListMargin)
-            .Role(SemanticRole.ListBox);
-
-        int count = _snapshot.Count;
-        for (int i = 0; i < count; i++)
-        {
-            int index = i;
-            string label = _itemText(_snapshot[i]) ?? string.Empty;
-            StackLayout pill = UI.Stack()
-                .Width(3)
-                .Height(16)
-                .Style(AutoSuggestBoxStyles.SelectionPill)
-                .Opacity(() => _highlighted.Value == index ? 1f : 0f)
-                .AlignSelf(Align.Center);
-
-            RowLayout row = UI.Row(pill, UI.Text(label).MaxLines(1).Grow().Padding(start: 8))
-                .AlignItems(Align.Center)
-                .Height(AutoSuggestBoxStyles.ItemHeight)
-                .Padding(end: 11)
-                .Style(AutoSuggestBoxStyles.Item)
-                .Style(() => _highlighted.Value == index ? AutoSuggestBoxStyles.SelectedItem : AutoSuggestBoxStyles.UnselectedItem)
-                .Clickable(() => Choose(index))
-                .Focusable(false)
-                .Role(SemanticRole.ListBoxOption)
-                .Semantics(s => s.Selected(_highlighted.Value == index).PositionInSet(index + 1, count));
-
-            _rows.Add(row);
-            column.Add(UI.Stack(row).Padding(5, 2, 5, 2).AlignItems(Align.Stretch));
-        }
-
-        int highlighted = _highlighted.Peek();
-        if ((uint)highlighted < (uint)_rows.Count)
-            _scroll?.ScrollIntoView(_rows[highlighted]);
-
-        return column;
-    }
-
-    void ISemanticBehaviour.Describe(SemanticsBuilder semantics)
-    {
-        bool open = IsSuggestionListOpen;
-        semantics.Expanded(open).HasPopup(PopupKind.ListBox)
-            .Actions(open ? SemanticActions.Collapse : SemanticActions.Expand);
-        if (open)
-        {
-            if (Popup.Popup is { IsClosed: false, Root: { } root })
-                semantics.Controls(root);
-            int highlighted = HighlightedIndex;
-            if ((uint)highlighted < (uint)_rows.Count)
-                semantics.ActiveDescendant(_rows[highlighted]);
-        }
-    }
+    void ISemanticBehaviour.Describe(SemanticsBuilder semantics) => _list.Describe(semantics);
 
     bool ISemanticBehaviour.Perform(Node node, in SemanticActionRequest request)
     {
@@ -460,28 +320,6 @@ public sealed partial class AutoSuggestBoxNode<T> : Layout, ISemanticBehaviour
                 return true;
             default:
                 return false;
-        }
-    }
-
-    private sealed class DropDownCleanup : Node
-    {
-        private readonly AutoSuggestBoxNode<T> _owner;
-
-        public DropDownCleanup(AutoSuggestBoxNode<T> owner)
-        {
-            _owner = owner;
-            MarkAsFragment();
-        }
-
-        /// <inheritdoc/>
-        protected override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding) => default;
-
-        /// <inheritdoc/>
-        protected override void OnUnmount()
-        {
-            _owner._scroll = null;
-            if (!_owner._open.Peek())
-                _owner._rows.Clear();
         }
     }
 }

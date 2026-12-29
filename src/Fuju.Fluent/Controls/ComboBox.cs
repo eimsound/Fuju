@@ -1,5 +1,6 @@
-using Fuju.Controls;
 using Fuju.Accessibility;
+using Fuju.Animation;
+using Fuju.Controls;
 using Fuju.Input;
 using Fuju.Platform;
 using Fuju.Styling;
@@ -74,8 +75,16 @@ public static class ComboBoxStyles
         .Pressed(static s => s.Background(SelectedBackground.Pressed))
         .Disabled(static s => s.Background(SelectedBackground.Disabled)));
 
-    /// <summary>The selected item's 3 x 16 pill at its start, radius 1.5.</summary>
-    public static Style SelectionPill => s_pill ??= FlyoutStyles.Freeze(new Style().Background(Pill).CornerRadius(1.5f));
+    /// <summary>The selected item's 3 x 16 pill at its start, radius 1.5; it shortens to 0.625 of its height while the item is pressed.</summary>
+    public static Style SelectionPill => s_pill ??= FlyoutStyles.Freeze(new Style().Background(Pill).CornerRadius(1.5f)
+        .Transition(StyleProperties.Scale, FluentMotion.ControlFast) // Source: ComboBox_themeresources.xaml, ComboBoxItemScaleAnimationDuration 167 ms, KeySpline 0,0,0,1.
+        .Pressed(static s => s.Scale(1, 0.625f))); // Source: ComboBoxItemPillMinScale.
+
+    /// <summary>Source: <c>SplitCloseThemeAnimation_Partial.h</c>, <c>s_OpacityChangeDuration</c>: a closing list fades out over 83 ms, linear.</summary>
+    internal static readonly Motion CloseFade = Motion.Milliseconds(83);
+
+    /// <summary>Source: <c>SplitCloseThemeAnimation_Partial.h</c>, <c>s_OpacityChangeBeginTime</c>: the fade ends the animation's 167 ms.</summary>
+    internal static readonly TimeSpan CloseFadeDelay = TimeSpan.FromMilliseconds(84);
 
     internal static Style LabelStyle => s_label ??= FlyoutStyles.Freeze(new Style()
         .Foreground(FluentColors.TextFillColorPrimary)
@@ -106,13 +115,14 @@ public sealed partial class ComboBoxNode<T, TKey> : Layout
 {
     private readonly Func<T?> _selected;
     private readonly Action<T> _select;
-    private readonly Func<IEnumerable<T>> _items;
+    private readonly Func<IEnumerable<T>> _source;
     private readonly Func<T, TKey> _key;
-    private readonly Func<T, string> _text;
+    private readonly DropDownItems<T, TKey> _items;
     private readonly Signal<bool> _open = new(false);
-    private readonly List<T> _snapshot = []; // The items while the drop-down is open.
-    private readonly List<Node> _rows = [];
     private readonly TextNode _label;
+    private DropDownListNode<T, TKey>? _list; // The last one opened.
+    private float? _overlap; // How far down the open list the item over the box is.
+    private float _maxDropDownHeight = ComboBoxStyles.MaxDropDownHeight;
     private string _typed = string.Empty;
     private long _typedAt;
 
@@ -120,11 +130,11 @@ public sealed partial class ComboBoxNode<T, TKey> : Layout
     {
         _selected = selected;
         _select = select;
-        _items = items;
+        _source = items;
         _key = key;
-        _text = text;
+        _items = new DropDownItems<T, TKey>(key, text);
         PlaceholderText = placeholder;
-        _label = UI.Text(() => Selected is { } item ? _text(item) : PlaceholderText ?? string.Empty).MaxLines(1);
+        _label = UI.Text(() => Selected is { } item ? _items.TextOf(item) : PlaceholderText ?? string.Empty).MaxLines(1);
         _label.Style(() => HasSelection ? ComboBoxStyles.LabelStyle : ComboBoxStyles.PlaceholderStyle);
         _label.InteractionStateFrom(this);
         Node chevron = UI.Icon(Glyphs.ChevronDown).Width(12).Height(12).Style(ComboBoxStyles.ChevronStyle);
@@ -136,24 +146,22 @@ public sealed partial class ComboBoxNode<T, TKey> : Layout
         ContentPadding = default;
         this.OnControlKeyDown(OnKey);
 
-        PopupNode popup = null!;
+        PopupPresenter look = AppTheme.Design.Popups;
         var options = new PopupOptions
         {
             Direction = PopupDirection.Below,
             Align = PopupAlign.Start,
-            Margin = FlyoutStyles.SurfaceMargin,
+            Margin = look.ShadowMargin,
             Anchor = this,
             MatchesAnchorWidth = true,
-            MaxSize = new Size(float.PositiveInfinity, ComboBoxStyles.MaxDropDownHeight),
             Adjustments = PopupAdjustments.Slide | PopupAdjustments.Shrink,
             Offset = () => OverOffset(),
             Dismissed = () => _open.Value = false,
             Opened = OnOpened,
-            Backdrop = FlyoutStyles.FlyoutBackdrop,
+            Backdrop = look.FlyoutBackdrop,
         };
-        popup = UI.ShowPopup(() => _open.Value, () => DropDown(), options); // SplitOpenThemeAnimation: opaque at once; its clip is not reproduced.
-        Popup = popup;
-        AttachFragment(popup);
+        Popup = UI.ShowPopup(() => _open.Value, () => DropDown(), options); // SplitOpenThemeAnimation: opaque at once; its clip is not reproduced.
+        AttachFragment(Popup);
         SemanticBehaviour = this;
     }
 
@@ -170,10 +178,23 @@ public sealed partial class ComboBoxNode<T, TKey> : Layout
     public T? Selected => _selected();
 
     /// <summary>The selected item's text, or <see langword="null"/>: the value accessibility reports; tracked.</summary>
-    public string? SelectedText => Selected is { } item ? _text(item) : null;
+    public string? SelectedText => Selected is { } item ? _items.TextOf(item) : null;
 
-    /// <summary>The drop-down's item rows while it is open, for tests.</summary>
-    public ReadOnlySpan<Node> ItemRows => System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_rows);
+    /// <summary>The drop-down's item rows while it is open, for tests: those in or near view, the only ones there are.</summary>
+    public ReadOnlySpan<Node> ItemRows => OpenList is { } list ? list.BuiltRows() : default;
+
+    /// <summary>
+    /// The tallest the drop-down grows, in logical pixels, before it scrolls (WinUI's <c>MaxDropDownHeight</c>);
+    /// <see cref="ComboBoxStyles.MaxDropDownHeight"/> by default. A change shows the next time it opens.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a positive, finite number.</exception>
+    public float MaxDropDownHeight
+    {
+        get => _maxDropDownHeight;
+        set => _maxDropDownHeight = DropDownListStyles.CheckedMaxHeight(value);
+    }
+
+    private DropDownListNode<T, TKey>? OpenList => _list is { IsMounted: true } list ? list : null;
 
     private bool HasSelection => Selected is not null;
 
@@ -196,87 +217,57 @@ public sealed partial class ComboBoxNode<T, TKey> : Layout
         return constraints.Constrain(size);
     }
 
-    private int IndexOfSelected(List<T> items)
+    private int IndexOfSelected()
     {
         T? selected = Reactive.Untracked(_selected);
-        if (selected is null)
-            return -1;
-        TKey key = _key(selected);
-        for (int i = 0; i < items.Count; i++)
-        {
-            if (EqualityComparer<TKey>.Default.Equals(_key(items[i]), key))
-                return i;
-        }
-
-        return -1;
+        return selected is null ? -1 : _items.IndexOf(new DropDownKey<TKey>(_key(selected), 0));
     }
 
-    private void Snapshot()
-    {
-        _snapshot.Clear();
-        foreach (T item in Reactive.Untracked(_items))
-            _snapshot.Add(item);
-    }
+    private bool IsSelected(DropDownKey<TKey> key) =>
+        key.Occurrence == 0 && _selected() is { } selected && EqualityComparer<TKey>.Default.Equals(_key(selected), key.Value);
 
     /// <summary>
     /// Where the drop-down goes: over the box, with the selected item (or the first) on it, its middle on the box's
     /// middle, as WinUI places a non-editable ComboBox's list (<c>top = boxY + boxH / 2 - itemH / 2 - 4</c>); below the
-    /// box when the list is longer than its maximum height and scrolls.
+    /// box when the list is longer than its maximum height and scrolls. It is decided as the list opens: what is chosen
+    /// or loaded later does not move it.
     /// </summary>
     private Point OverOffset()
     {
-        int count = _snapshot.Count;
-        if (count == 0 || (count * ComboBoxStyles.ItemStride) + (2 * ComboBoxStyles.ListMargin) > ComboBoxStyles.MaxDropDownHeight)
-            return default;
-        int index = Math.Max(0, IndexOfSelected(_snapshot));
-        float itemMiddle = ComboBoxStyles.ListMargin + (index * ComboBoxStyles.ItemStride) + (ComboBoxStyles.ItemStride / 2);
-        return new Point(0, -(Bounds.Size.Height / 2) - itemMiddle);
-    }
-
-    private Node DropDown()
-    {
-        Snapshot();
-        _rows.Clear();
-        int selected = IndexOfSelected(_snapshot);
-        var column = new ColumnLayout();
-        for (int i = 0; i < _snapshot.Count; i++)
+        if (_overlap is null)
         {
-            int index = i;
-            T item = _snapshot[i];
-            bool isSelected = i == selected;
-            StackLayout pill = UI.Stack().Width(3).Height(16).Style(ComboBoxStyles.SelectionPill).Opacity(isSelected ? 1 : 0).AlignSelf(Align.Center);
-            RowLayout row = UI.Row(pill, UI.Text(_text(item)).Grow().Padding(start: 8))
-                .AlignItems(Align.Center).Height(32).Padding(end: 11)
-                .Style(ComboBoxStyles.Item)
-                .Style(isSelected ? ComboBoxStyles.SelectedItem : ComboBoxStyles.UnselectedItem)
-                .Selectable(() => isSelected, () => Choose(index), enterSelects: true)
-                .Role(SemanticRole.ListBoxOption);
-            row.Clickable(() => Choose(index)); // A click on the selected item closes the list too.
-            _rows.Add(row);
-            column.Add(UI.Stack(row).Padding(5, 2, 5, 2).AlignItems(Align.Stretch));
+            if (OpenList is not { } list)
+                return default;
+            _overlap = list.FitsWhole && list.MiddleOf(Math.Max(0, IndexOfSelected())) is { } middle ? middle : -1;
         }
 
-        column.AlignItems(Align.Stretch).Padding(0, ComboBoxStyles.ListMargin, 0, ComboBoxStyles.ListMargin);
-        ScrollViewNode scroll = UI.ScrollView(column);
-        scroll.Focusable(false).AlignSelf(Align.Stretch, Align.Start);
-        StackLayout root = UI.Stack(scroll).Style(FlyoutStyles.Presenter).AlignItems(Align.Stretch);
-        column.OnControlKeyDown(OnDropDownKey); // Inside the scroller, which would take Home, End and the arrows for scrolling.
-        return root;
+        return _overlap is >= 0 and var over ? new Point(0, -(Bounds.Size.Height / 2) - over) : default;
+    }
+
+    private DropDownListNode<T, TKey> DropDown()
+    {
+        _overlap = null;
+        _list = new DropDownListNode<T, TKey>(_items, () => _items.Load(_source()), IsSelected, Choose, OnDropDownKey, _maxDropDownHeight);
+        _list.Reveal(IndexOfSelected());
+        return _list.Exit(static s => s.Opacity(0)).ExitTiming(StyleProperties.Opacity, ComboBoxStyles.CloseFade, ComboBoxStyles.CloseFadeDelay);
     }
 
     private void OnOpened(WindowHost popup)
     {
-        int selected = IndexOfSelected(_snapshot);
-        if (_rows.Count > 0)
-            _rows[Math.Max(0, selected)].Focus();
+        if (OpenList is not { } list)
+            return;
+        list.KeepFocus();
+        list.TakeFocus(_items.SeekNear(Math.Max(0, IndexOfSelected()), 1));
     }
 
     private void Choose(int index)
     {
-        if ((uint)index < (uint)_snapshot.Count)
-            _select(_snapshot[index]);
+        if ((uint)index < (uint)_items.Count)
+            _select(_items[index]);
         _open.Value = false;
     }
+
+    private void Load() => _items.Load(Reactive.Untracked(_source));
 
     /// <summary>The closed box's keys (WinUI's <c>ComboBox::OnKeyDown</c> while closed).</summary>
     private void OnKey(KeyEventArgs e)
@@ -297,29 +288,29 @@ public sealed partial class ComboBoxNode<T, TKey> : Layout
         if (key is NamedKey.ArrowDown or NamedKey.ArrowUp or NamedKey.Home or NamedKey.End)
         {
             // Changes the selection while closed, without wrapping.
-            Snapshot();
-            int count = _snapshot.Count;
+            Load();
+            int count = _items.Count;
             if (count == 0)
                 return;
-            int current = IndexOfSelected(_snapshot);
+            int current = IndexOfSelected();
             int next = key switch
             {
-                NamedKey.ArrowDown => Math.Min(count - 1, current + 1),
-                NamedKey.ArrowUp => Math.Max(0, current < 0 ? 0 : current - 1),
-                NamedKey.Home => 0,
-                _ => count - 1,
+                NamedKey.ArrowDown => _items.Seek(current + 1, 1),
+                NamedKey.ArrowUp => current < 0 ? _items.Seek(0, 1) : _items.Seek(current - 1, -1),
+                NamedKey.Home => _items.Seek(0, 1),
+                _ => _items.Seek(count - 1, -1),
             };
-            if (next != current)
-                _select(_snapshot[next]);
+            if (next >= 0 && next != current)
+                _select(_items[next]);
             e.Handled = true;
             return;
         }
 
         if (key == NamedKey.Character && e.Key.CodePoint > ' ')
         {
-            Snapshot();
-            if (TypeAhead(e.Key.CodePoint, IndexOfSelected(_snapshot)) is int match and >= 0)
-                _select(_snapshot[match]);
+            Load();
+            if (TypeAhead(e.Key.CodePoint, IndexOfSelected()) is int match and >= 0)
+                _select(_items[match]);
             e.Handled = true;
         }
     }
@@ -329,8 +320,6 @@ public sealed partial class ComboBoxNode<T, TKey> : Layout
     {
         KeyModifiers mods = e.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta | KeyModifiers.Shift);
         NamedKey key = e.Key.Named;
-        int focused = e.Target is { } target ? _rows.IndexOf(target) : -1;
-        int count = _rows.Count;
         if ((key == NamedKey.F4 && mods == KeyModifiers.None) || (key is NamedKey.ArrowDown or NamedKey.ArrowUp && mods == KeyModifiers.Alt))
         {
             _open.Value = false;
@@ -338,22 +327,25 @@ public sealed partial class ComboBoxNode<T, TKey> : Layout
             return;
         }
 
-        if (mods != KeyModifiers.None || count == 0)
+        int count = _items.Count;
+        if (mods != KeyModifiers.None || count == 0 || OpenList is not { } list)
             return;
-        int next = key switch
+        int focused = list.CurrentIndex;
+        int page = Math.Max(1, (int)(_maxDropDownHeight / ComboBoxStyles.ItemStride));
+        int? next = key switch
         {
-            NamedKey.ArrowDown => Math.Min(count - 1, focused + 1),
-            NamedKey.ArrowUp => Math.Max(0, focused - 1),
-            NamedKey.Home => 0,
-            NamedKey.End => count - 1,
-            NamedKey.PageDown => Math.Min(count - 1, focused + 14),
-            NamedKey.PageUp => Math.Max(0, focused - 14),
+            NamedKey.ArrowDown => _items.Seek(focused + 1, 1),
+            NamedKey.ArrowUp => _items.Seek(focused - 1, -1),
+            NamedKey.Home => _items.Seek(0, 1),
+            NamedKey.End => _items.Seek(count - 1, -1),
+            NamedKey.PageDown => _items.SeekNear(Math.Min(count - 1, focused + page), 1),
+            NamedKey.PageUp => _items.SeekNear(Math.Max(0, focused - page), -1),
             NamedKey.ArrowLeft or NamedKey.ArrowRight => focused, // Swallowed, as in WinUI.
-            _ => -2,
+            _ => null,
         };
-        if (next >= 0)
+        if (next is { } index)
         {
-            _rows[next].Focus();
+            list.TakeFocus(index);
             e.Handled = true;
             return;
         }
@@ -368,8 +360,8 @@ public sealed partial class ComboBoxNode<T, TKey> : Layout
         {
             if (TypeAhead(e.Key.CodePoint, focused) is int match and >= 0)
             {
-                _select(_snapshot[match]);
-                _rows[match].Focus();
+                _select(_items[match]);
+                list.TakeFocus(match);
             }
 
             e.Handled = true;
@@ -387,12 +379,12 @@ public sealed partial class ComboBoxNode<T, TKey> : Layout
         bool continues = _typed.Length > 0 && now - _typedAt < TimeSpan.TicksPerSecond; // Source: ComboBox::HasSearchStringTimedOut, 1 s.
         _typed = continues ? _typed + ch : ch;
         _typedAt = now;
-        int count = _snapshot.Count;
+        int count = _items.Count;
         int start = continues ? Math.Max(current, 0) : current + 1;
         for (int k = 0; k < count; k++)
         {
             int i = (start + k) % count;
-            if (_text(_snapshot[i]).TrimStart().StartsWith(_typed, StringComparison.CurrentCultureIgnoreCase))
+            if (_items.TextOf(_items[i]).TrimStart().StartsWith(_typed, StringComparison.CurrentCultureIgnoreCase) && _items.Seek(i, 1) == i)
                 return i;
         }
 
@@ -408,7 +400,7 @@ public static partial class FluentUI
     /// </summary>
     /// <param name="selected">The selected item, or <see langword="null"/> for none; tracked.</param>
     /// <param name="select">Writes the item the user chose.</param>
-    /// <param name="items">The items, as <c>For</c> takes them; read each time the list opens.</param>
+    /// <param name="items">The items, as <c>For</c> takes them; tracked while the list is open.</param>
     /// <param name="key">Identifies an item (the selection is matched by key).</param>
     /// <param name="text">An item's text, shown in the list and in the box, and searched by type-ahead.</param>
     /// <param name="placeholder">Shown in the box while nothing is selected.</param>
@@ -417,15 +409,17 @@ public static partial class FluentUI
     /// The box looks like a standard button with WinUI's padding (12, 5, 0, 7) and a 12 px chevron 14 px from its end,
     /// at least 64 x 32. The list is the flyout's presenter at least as wide as the box, with 32 px items (2 px apart,
     /// padding 11, 5, 11, 7, radius 3) and a 3 x 16 accent pill on the selected one. It opens over the box with the
-    /// selected item on it, as WinUI does, kept on screen; a list of more than about 14 items, taller than 504 px, opens
-    /// below and scrolls. It appears at once and opaque, as WinUI's <c>SplitOpenThemeAnimation</c> makes it (250 ms, its timing in
-    /// <c>SplitOpenThemeAnimation_Partial.h</c>), whose growing clip is not reproduced.
+    /// selected item on it, as WinUI does, kept on screen; a list of more than about 14 items, taller than 504 px
+    /// (<see cref="ComboBoxNode{T, TKey}.MaxDropDownHeight"/>), opens below and scrolls, and only the items in or near view
+    /// have nodes. It appears at once and opaque, as WinUI's <c>SplitOpenThemeAnimation</c> makes it (250 ms, its timing in
+    /// <c>SplitOpenThemeAnimation_Partial.h</c>), whose growing clip is not reproduced;
+    /// it closes with that of <c>SplitCloseThemeAnimation</c>, a fade over the last 83 of 167 ms.
     /// </para>
     /// <para>
     /// Closed, the up and down arrows, <c>Home</c> and <c>End</c> change the selection without opening; open, they move
     /// focus, <c>Enter</c> or <c>Space</c> selects and closes, <c>Escape</c> closes, <c>Tab</c> closes and moves on.
     /// Typing selects the next item that starts with what was typed within a second, open or closed. While the list is
-    /// open the items are those read when it opened. The editable form is not built.
+    /// open it follows its items, matched by key: one that loads late fills in. The editable form is not built.
     /// </para>
     /// </remarks>
     public static ComboBoxNode<T, TKey> ComboBox<T, TKey>(Func<T?> selected, Action<T> select, Func<IEnumerable<T>> items, Func<T, TKey> key,

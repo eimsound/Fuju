@@ -126,4 +126,46 @@ public sealed class AutoSuggestBoxTests
         Assert.AreEqual("Banana", text.Value);
         Assert.AreEqual(false, ui.FindAccessible(SemanticRole.EditableComboBox).Expanded);
     }
+
+    [TestMethod]
+    public void NewSuggestionsKeepTheRowsAndTheHighlightOfThoseThatStay()
+    {
+        var found = new Signal<string[]>(["Banana", "Cherry"]);
+        var text = new Signal<string>("");
+        AutoSuggestBoxNode<string> box = null!;
+        using Harness ui = Harness.Open(() => Column(box = AutoSuggestBox(() => text.Value, v => text.Value = v, () => found.Value).Width(200)), 400, 500);
+        box.Field.Focus();
+        ui.Window.Type("a");
+        ui.Pump();
+        ui.Window.Press(Key.FromNamed(NamedKey.ArrowDown));
+        ui.Window.Press(Key.FromNamed(NamedKey.ArrowDown));
+        Node cherry = box.ItemRows[1];
+        found.Value = ["Apple", "Apple", "Banana", "Cherry"]; // Late results; equal ones are allowed.
+        ui.Pump();
+        Assert.AreSame(cherry, box.ItemRows[3]);
+        Assert.AreEqual(3, box.HighlightedIndex);
+        found.Value = ["Apple", "Banana"];
+        ui.Pump();
+        Assert.AreEqual(-1, box.HighlightedIndex, "nothing the user did not highlight is");
+        Assert.AreEqual(2, box.ItemRows.Length);
+    }
+
+    [TestMethod]
+    public void ManySuggestionsBuildOnlyTheRowsInView()
+    {
+        string[] all = [.. Enumerable.Range(0, 3000).Select(i => "Item " + i)];
+        var text = new Signal<string>("");
+        AutoSuggestBoxNode<string> box = null!;
+        using Harness ui = Harness.Open(() => Column(box = AutoSuggestBox(() => text.Value, v => text.Value = v, () => all).Width(200)), 400, 700);
+        box.Field.Focus();
+        ui.Window.Type("i");
+        ui.Pump();
+        Assert.IsLessThan(30, box.ItemRows.Length);
+        Assert.AreEqual(AutoSuggestBoxStyles.MaxDropDownHeight, ui.Window.Popups[0].Placement.Bounds.Height);
+        ui.Window.Press(Key.FromNamed(NamedKey.ArrowUp));
+        ui.Pump();
+        Assert.AreEqual(2999, box.HighlightedIndex);
+        ui.Window.KeyDown(Key.Enter);
+        Assert.AreEqual("Item 2999", text.Value);
+    }
 }
