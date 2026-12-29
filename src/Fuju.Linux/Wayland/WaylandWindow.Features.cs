@@ -112,17 +112,29 @@ internal sealed unsafe partial class WaylandWindow : IWindowFeatureTarget
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// While a pointer button or a finger pressed on the window is held, <c>xdg_toplevel.move</c> with the press's serial,
+    /// and the press is let go of as <see cref="ReleasePress"/> lets go of it.
+    /// </remarks>
     public bool BeginWindowDrag()
     {
         if (IsClosed || _toplevel == 0)
             return false;
         WaylandSeat? seat = _display.Seat;
-        if (seat is null || seat.PressSerial == 0 || !seat.IsPressing(this))
+        if (seat is null || PressSerial == 0 || !seat.IsPressing(this))
             return false;
-        XdgToplevel.Move(_toplevel, seat.Proxy, seat.PressSerial);
+        XdgToplevel.Move(_toplevel, seat.Proxy, PressSerial);
         _display.Flush();
-        seat.ConsumePress(this);
+        ReleasePress();
         return true;
+    }
+
+    /// <inheritdoc />
+    /// <remarks>The seat forgets the buttons and fingers down on the window: the compositor sends no release for a press it took.</remarks>
+    public void ReleasePress()
+    {
+        if (!IsClosed)
+            _display.Seat?.ConsumePress(this);
     }
 
     /// <inheritdoc />
