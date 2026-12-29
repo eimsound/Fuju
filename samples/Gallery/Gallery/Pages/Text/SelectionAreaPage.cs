@@ -6,7 +6,7 @@ namespace Gallery.Pages;
 
 [GalleryPage("selection-area", "Selection area", PageGroup.Text, Icon = nameof(FluentIcons.SelectAllOn20Regular), Order = 4,
     Description = "One selection across many texts, as on a web page: drag from one paragraph to another, double- or triple-click and drag on, Shift with the arrow keys, select all and copy; links and buttons inside keep their clicks, text boxes and excluded blocks stay out, a nested area selects on its own, a picture takes part, and a list copies as Markdown.",
-    Keywords = "selection area select text copy clipboard drag paragraph word shift click select all selectable participant markdown scroll nested exclude eviction rolling trim key")]
+    Keywords = "selection area select text copy clipboard drag paragraph word shift click select all selectable participant markdown scroll nested exclude rolling trim key")]
 public sealed partial class SelectionAreaPage : Component
 {
     protected override Node Build() => Column(
@@ -249,17 +249,11 @@ public sealed partial class SelectionAreaPage : Component
                 .AccessibleName("Rolling messages")
                 .TestId("rolling-list");
             SelectionArea area = SelectionArea.Of(list)!;
-            area.SelectionChanged += change =>
+            area.SelectionChanged += () =>
             {
-                if (area.Selection is { } range)
-                {
-                    string warning = range.IsIncomplete ? "Some selected rows were removed. " : "";
-                    Status = $"{warning}From {Describe(range.Anchor)} to {Describe(range.Focus)}";
-                }
-                else
-                {
-                    Status = change.Reason == SelectionChangeReason.Evicted ? "All selected rows were removed." : "No selection";
-                }
+                Status = area.Selection is { } range
+                    ? $"From {Describe(range.Anchor)} to {Describe(range.Focus)}"
+                    : "No selection";
             };
             return Column(
                     list,

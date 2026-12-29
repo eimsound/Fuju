@@ -1,48 +1,5 @@
 namespace Fuju;
 
-/// <summary>Why a selection area changed its selection.</summary>
-public enum SelectionChangeReason
-{
-    /// <summary>The user changed the selection with the pointer, keyboard or assistive technology.</summary>
-    User,
-
-    /// <summary>The program called <see cref="SelectionArea.SelectAll()"/>.</summary>
-    Programmatic,
-
-    /// <summary>The program called <see cref="SelectionArea.Clear()"/>.</summary>
-    Cleared,
-
-    /// <summary>An edit moved an end, an endpoint left the tree, or items were inserted or reordered within the range.</summary>
-    ContentChanged,
-
-    /// <summary>Selected items left the source. The selection now covers the remainder, or is empty.</summary>
-    Evicted,
-}
-
-/// <summary>A change to a selection area. Read <see cref="SelectionArea.Selection"/> for the current range.</summary>
-public readonly struct SelectionChange : IEquatable<SelectionChange>
-{
-    internal SelectionChange(SelectionChangeReason reason) => Reason = reason;
-
-    /// <summary>What caused the selection to change.</summary>
-    public SelectionChangeReason Reason { get; }
-
-    /// <inheritdoc/>
-    public bool Equals(SelectionChange other) => Reason == other.Reason;
-
-    /// <inheritdoc/>
-    public override bool Equals(object? obj) => obj is SelectionChange other && Equals(other);
-
-    /// <inheritdoc/>
-    public override int GetHashCode() => (int)Reason;
-
-    /// <summary>Whether two changes have the same reason.</summary>
-    public static bool operator ==(SelectionChange left, SelectionChange right) => left.Equals(right);
-
-    /// <summary>Whether two changes have different reasons.</summary>
-    public static bool operator !=(SelectionChange left, SelectionChange right) => !left.Equals(right);
-}
-
 /// <summary>A position in selectable content, independent of the lifetime of a list item's nodes.</summary>
 /// <remarks>
 /// Outside lazy lists a position is a participant (<see cref="UnitIndex"/>) and an <see cref="Offset"/> in it. Inside
@@ -155,12 +112,11 @@ public readonly struct SelectionPosition : IEquatable<SelectionPosition>
 /// <summary>A snapshot of a selection in its original direction, without reading the selected text.</summary>
 public readonly struct SelectionRange : IEquatable<SelectionRange>
 {
-    internal SelectionRange(SelectionPosition anchor, SelectionPosition focus, bool isReversed, bool isIncomplete)
+    internal SelectionRange(SelectionPosition anchor, SelectionPosition focus, bool isReversed)
     {
         Anchor = anchor;
         Focus = focus;
         IsReversed = isReversed;
-        IsIncomplete = isIncomplete;
     }
 
     /// <summary>Where the selection began.</summary>
@@ -172,18 +128,15 @@ public readonly struct SelectionRange : IEquatable<SelectionRange>
     /// <summary>Whether the focus comes before the anchor in document order.</summary>
     public bool IsReversed { get; }
 
-    /// <summary>Whether selected items have been removed since this selection was made.</summary>
-    public bool IsIncomplete { get; }
-
     /// <inheritdoc/>
     public bool Equals(SelectionRange other) =>
-        Anchor == other.Anchor && Focus == other.Focus && IsReversed == other.IsReversed && IsIncomplete == other.IsIncomplete;
+        Anchor == other.Anchor && Focus == other.Focus && IsReversed == other.IsReversed;
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is SelectionRange other && Equals(other);
 
     /// <inheritdoc/>
-    public override int GetHashCode() => HashCode.Combine(Anchor, Focus, IsReversed, IsIncomplete);
+    public override int GetHashCode() => HashCode.Combine(Anchor, Focus, IsReversed);
 
     /// <summary>Whether two selections are the same.</summary>
     public static bool operator ==(SelectionRange left, SelectionRange right) => left.Equals(right);

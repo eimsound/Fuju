@@ -73,7 +73,7 @@ public sealed partial class SelectionArea : IPointerTracker
         _dragStart = at.WithOffset(start);
         _dragEnd = at.WithOffset(end);
         _byFinger = true;
-        SetEndpoints(_dragStart, _dragEnd, SelectionChangeReason.User);
+        SetEndpoints(_dragStart, _dragEnd);
         _byFinger = false;
         _dragging = false;
         _touchTap = false; // The finger that held lifts without clearing what it selected.
@@ -122,7 +122,7 @@ public sealed partial class SelectionArea : IPointerTracker
                 area.PositionOf(participant, offset, out SelectionEndpoint at))
             {
                 area._node.Focus(FocusOrigin.Pointer);
-                area.SetEndpoints(at, at, SelectionChangeReason.User);
+                area.SetEndpoints(at, at);
             }
 
             return false;
@@ -173,7 +173,7 @@ public sealed partial class SelectionArea : IPointerTracker
             // Shift extends from the anchor, which holds its place in a list's item however far the list has scrolled.
             bool extend = (pointerEvent.Modifiers & KeyModifiers.Shift) != 0;
             SelectionEndpoint anchor = !extend ? at : _focus.Node is not null ? _anchor : AreaStart();
-            SetEndpoints(anchor, at, SelectionChangeReason.User);
+            SetEndpoints(anchor, at);
             _dragStart = _dragEnd = _anchor;
             return;
         }
@@ -181,7 +181,7 @@ public sealed partial class SelectionArea : IPointerTracker
         (int start, int end) = GranuleAt(participant, offset);
         _dragStart = at.WithOffset(start);
         _dragEnd = at.WithOffset(end);
-        SetEndpoints(_dragStart, _dragEnd, SelectionChangeReason.User);
+        SetEndpoints(_dragStart, _dragEnd);
     }
 
     private void Drag(Point position)
@@ -212,19 +212,19 @@ public sealed partial class SelectionArea : IPointerTracker
         {
             if (_draggedHandle is not null && at.Equals(_dragStart))
                 return; // A handle keeps the selection from closing up: it stops at the other end.
-            SetEndpoints(_dragStart, at, SelectionChangeReason.User);
+            SetEndpoints(_dragStart, at);
         }
         else
         {
             (int start, int end) = GranuleAt(participant, offset);
             if (Compare(at, _dragStart) < 0)
             {
-                SetEndpoints(_dragEnd, at.WithOffset(start), SelectionChangeReason.User);
+                SetEndpoints(_dragEnd, at.WithOffset(start));
             }
             else
             {
                 SelectionEndpoint to = at.WithOffset(end);
-                SetEndpoints(_dragStart, Compare(to, _dragEnd) >= 0 ? to : _dragEnd, SelectionChangeReason.User);
+                SetEndpoints(_dragStart, Compare(to, _dragEnd) >= 0 ? to : _dragEnd);
             }
         }
 
@@ -364,7 +364,7 @@ public sealed partial class SelectionArea : IPointerTracker
         switch (binding.Command)
         {
             case TextCommand.SelectAll:
-                SelectAll(SelectionChangeReason.User);
+                SelectAll();
                 break;
             case TextCommand.Copy:
                 Copy();
@@ -428,7 +428,7 @@ public sealed partial class SelectionArea : IPointerTracker
                 return;
         }
 
-        SetEndpoints(anchor, next, SelectionChangeReason.User);
+        SetEndpoints(anchor, next);
         Reveal(next);
     }
 
@@ -472,7 +472,7 @@ public sealed partial class SelectionArea : IPointerTracker
             return;
         }
 
-        SetEndpoints(anchor, next, SelectionChangeReason.User);
+        SetEndpoints(anchor, next);
         Reveal(next);
     }
 
@@ -493,7 +493,7 @@ public sealed partial class SelectionArea : IPointerTracker
 
         if (!PositionOf(node, MoveIn(node, offset, SelectionMovement.Paragraph, forward), out SelectionEndpoint next))
             return;
-        SetEndpoints(anchor, next, SelectionChangeReason.User);
+        SetEndpoints(anchor, next);
         Reveal(next);
     }
 
@@ -503,7 +503,7 @@ public sealed partial class SelectionArea : IPointerTracker
             return;
         SelectionEndpoint anchor = _focus.Node is not null ? _anchor : AreaStart();
         SelectionEndpoint next = EdgeOf(edge, forward: !forward);
-        SetEndpoints(anchor, next, SelectionChangeReason.User);
+        SetEndpoints(anchor, next);
         Reveal(next);
     }
 

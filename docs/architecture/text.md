@@ -532,12 +532,12 @@ select-all and copy, in `ThemeColors.SelectionBackground` behind `SelectionForeg
     `ListNode.ApplySourceChange` with the old-to-new index map and from `ListNode.OnMount` and `ListNode.OnUnmount`.
     Each end follows its item's new index; an end whose item was removed moves to the next surviving item's start
     (the start end) or the previous one's end (the end end). The search is bounded by the old selection so a reorder cannot bring
-    unrelated neighbours into an empty range. A missing index in that range marks the surviving selection
-    incomplete and raises `SelectionChanged` with `Evicted`, including when neither end was lost. An end with no
+    unrelated neighbours into an empty range. A missing index in that range raises `SelectionChanged`, including when
+    neither end was lost. An end with no
     surviving item on its side moves out of the list (`Beside`). A start takes the first position after the list,
     an end the last one before it. `NextPosition` looks into neighbouring lists. A start that reaches the list
     holding the end before that list mounts waits at its slot until the end has followed its key. Only then does
-    the area compare the positions and report the eviction. The selection clears if the ends meet or cross,
+    the area compare the positions and raise the event. The selection clears if the ends meet or cross,
     including when the last participant's end meets the synthetic end of the same item (`NothingBetween`).
     When a nested list leaves the tree with its item, an end in it keeps the list's keys (`SelectionEndpoint.AwayAt`).
     `ListNode.Destroy` unmounts an item while it is still one of the list's items, so `FramesOf` finds its place.

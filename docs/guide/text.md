@@ -734,11 +734,10 @@ selection began and the `Focus` is the moving end. When `IsReversed` is true, th
 document. Each end gives a `UnitIndex` counting participants and lists from zero in tree order, and an
 `Offset` within the participant. Text offsets count UTF-16 code units, so a tab takes one and 🙂 takes two.
 
-Subscribe to `area.SelectionChanged` to read the new selection. The event gives a `SelectionChange` whose
-`Reason` is `User` for input, `Programmatic` for a call to `SelectAll()` and `Cleared` for a call to `Clear()`.
-An edit that moves an end, an endpoint leaving the tree or an insertion or reorder within the range
-raises `ContentChanged`. Removing selected items raises `Evicted`. Moving a caret without selecting anything raises no event.
-An edit that leaves both ends in place can change the selected text without raising an event.
+Subscribe to `area.SelectionChanged` to hear that the selection changed, then read `area.Selection`. It is raised
+once for each change: by input, by `SelectAll()` and `Clear()`, by an edit that moves an end, by an end leaving the
+tree, and by items removed, inserted or reordered within the range. Moving a caret without selecting anything raises
+no event. An edit that leaves both ends in place can change the selected text without raising an event.
 
 A node that is not text takes part with `.SelectionParticipant(...)`: it says how many positions it has, which
 one a point is nearest, where its selected part is drawn and what it copies as. A custom participant draws its
@@ -826,15 +825,11 @@ public sealed partial class Conversation(StateList<ChatMessage> messages) : Comp
             .Grow()
             .SelectionArea();
         SelectionArea area = SelectionArea.Of(list)!;
-        area.SelectionChanged += change =>
+        area.SelectionChanged += () =>
         {
-            Notice = area.Selection switch
-            {
-                { IsIncomplete: true } => "Some selected messages were removed.",
-                null when change.Reason == SelectionChangeReason.Evicted => "All selected messages were removed.",
-                { } range => $"From message {range.Anchor.ItemKey} to message {range.Focus.ItemKey}",
-                null => ""
-            };
+            Notice = area.Selection is { } range
+                ? $"From message {range.Anchor.ItemKey} to message {range.Focus.ItemKey}"
+                : "";
         };
         return Column(list, Text(() => Notice).LiveRegion());
     }
@@ -853,18 +848,17 @@ public sealed partial class Conversation(StateList<ChatMessage> messages) : Comp
   innermost item: it is in no participant, so that level has a key but no slot, and there is no `Offset` (reading
   either throws). Reading a snapshot builds no rows. Use distinct keys that stay with the data as it moves. While a nested list's parent item is
   not built, an end in it keeps that list's keys: a copy reads its rows by key, and when the parent item is built
-  again the end follows what the nested source did meanwhile as it follows any source change, raising `Evicted`
-  then if selected rows went.
+  again the end follows what the nested source did meanwhile as it follows any source change, raising
+  `SelectionChanged` then if selected rows went.
 - **Rolling lists.** Appending after the selection or trimming rows before it leaves the selection unchanged
   and raises no event. A visible row that survives a prefix trim keeps its position as far as the scroll
   limits allow. When the entire viewport is removed the list resumes at the next surviving row. Removing
-  selected rows raises `Evicted`, even for a gap between the ends. The break between two texts belongs to
+  selected rows raises `SelectionChanged`, even for a gap between the ends. The break between two texts belongs to
   the selection from the end of one to the start of the next. Removing either row removes that break.
   When an end's row goes with every row from it to the edge of its list, the end moves out of that list: a
   start to just after it, an end to just before it, within the item around a nested list or among the texts
   around an outermost one, so what is selected outside the list stays selected.
-  The remaining range has `IsIncomplete` until the selection is changed or cleared. If nothing remains,
-  `Selection` is `null`.
+  When the event is raised, `Selection` is already the remaining range, or `null` if nothing remains.
 - **Copying reads items out of view.** An item the selection runs through that has no nodes is built from the
   list's template for the copy, read as a shown item is (its texts, participants and containers with
   `.SelectionContent(...)`), and dropped: it is not shown, laid out, focused or exposed to screen readers, and its

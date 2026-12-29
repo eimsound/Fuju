@@ -218,8 +218,8 @@ public sealed class SelectionListTests
 
         using var f = new Fixture(template: i => Column(Text(Line(i))));
         f.List.SelectionText(Line);
-        var changes = new List<(SelectionChangeReason Reason, SelectionRange? Selection)>();
-        f.Area.SelectionChanged += change => changes.Add((change.Reason, f.Area.Selection));
+        var changes = new List<SelectionRange?>();
+        f.Area.SelectionChanged += () => changes.Add(f.Area.Selection);
 
         f.Show(90);
         int anchor = Line(90).Length - 5;
@@ -232,9 +232,8 @@ public sealed class SelectionListTests
         int built = f.Built;
         SelectionRange range = f.Area.Selection!.Value;
         Assert.AreEqual(built, f.Built, "reading the endpoints does not build the anchor");
-        Assert.AreEqual(SelectionChangeReason.User, changes.Single().Reason);
+        Assert.AreEqual(range, changes.Single());
         Assert.IsTrue(range.IsReversed);
-        Assert.IsFalse(range.IsIncomplete);
         Assert.AreEqual(90, range.Anchor.ItemKey);
         Assert.AreEqual(anchor, range.Anchor.Offset);
         Assert.AreEqual(22, range.Focus.ItemKey);
@@ -259,9 +258,9 @@ public sealed class SelectionListTests
         f.Items.Add(204);
         f.Items.RemoveRange(0, 12);
         f.Ui.Settle();
-        Assert.AreEqual(SelectionChangeReason.Evicted, changes[1].Reason);
-        SelectionRange rest = changes[1].Selection!.Value;
-        Assert.IsTrue(rest.IsIncomplete);
+        Assert.HasCount(2, changes);
+        SelectionRange rest = changes[1]!.Value;
+        Assert.AreEqual(rest, f.Area.Selection, "the event sees the final range");
         Assert.IsTrue(rest.IsReversed);
         Assert.AreEqual(range.Anchor, rest.Anchor);
         Assert.AreEqual(24, rest.Focus.ItemKey);
@@ -270,24 +269,25 @@ public sealed class SelectionListTests
 
         f.Items.Remove(50);
         f.Ui.Settle();
-        Assert.AreEqual((SelectionChangeReason.Evicted, (SelectionRange?)rest), changes[2], "even an interior loss is reported");
+        Assert.HasCount(3, changes, "even an interior loss is reported");
+        Assert.AreEqual(rest, changes[2]);
         f.Items.RemoveRange(0, f.List.IndexOf(90) + 1);
         f.Items.Add(205);
         f.Ui.Settle();
-        Assert.AreEqual(SelectionChangeReason.Evicted, changes[3].Reason);
-        Assert.IsNull(changes[3].Selection);
+        Assert.HasCount(4, changes);
+        Assert.IsNull(changes[3]);
         Assert.IsFalse(f.Area.HasSelection);
         Assert.AreEqual("", f.Area.GetText());
         Assert.AreEqual((0, 0), Part(f.TextOf(0, 0)));
 
         built = f.Built;
         f.Area.SelectAll();
-        Assert.AreEqual(SelectionChangeReason.Programmatic, changes[4].Reason);
-        Assert.IsTrue(changes[4].Selection is { IsIncomplete: false, Focus: { ItemKey: 205, IsItemEnd: true } });
+        Assert.HasCount(5, changes);
+        Assert.IsTrue(changes[4] is { Focus: { ItemKey: 205, IsItemEnd: true } });
         Assert.AreEqual(built, f.Built);
         f.Area.Clear();
-        Assert.AreEqual(SelectionChangeReason.Cleared, changes[5].Reason);
-        Assert.IsNull(changes[5].Selection);
+        Assert.HasCount(6, changes);
+        Assert.IsNull(changes[5]);
     }
 
     [TestMethod]
@@ -347,14 +347,14 @@ public sealed class SelectionListTests
         using var f = new Fixture();
         Drag(f.Ui, At(f.TextOf(1, 1), Body(1).Length), At(f.TextOf(2, 0), 0));
         Assert.AreEqual("\n", f.Area.GetText());
-        var changes = new List<SelectionChange>();
-        f.Area.SelectionChanged += changes.Add;
+        var changes = new List<SelectionRange?>();
+        f.Area.SelectionChanged += () => changes.Add(f.Area.Selection);
         f.Show(100);
         int built = f.Built;
         f.Items.Remove(remove);
         f.Ui.Settle();
         Assert.AreEqual(built, f.Built);
-        Assert.AreEqual(SelectionChangeReason.Evicted, changes.Single().Reason);
+        Assert.HasCount(1, changes);
         Assert.IsNull(f.Area.Selection);
     }
 
@@ -453,14 +453,14 @@ public sealed class SelectionListTests
         Assert.AreEqual(0, range.Anchor.SlotAt(1));
         Assert.AreEqual(0, range.Focus.ItemKeyAt(1));
 
-        var changes = new List<SelectionChange>();
-        area.SelectionChanged += changes.Add;
+        var changes = new List<SelectionRange?>();
+        area.SelectionChanged += () => changes.Add(area.Selection);
         rows.Insert(0, 10);
         ui.Settle();
         Assert.IsEmpty(changes);
         rows.Insert(2, 11);
         ui.Settle();
-        Assert.AreEqual(SelectionChangeReason.ContentChanged, changes.Single().Reason);
+        Assert.HasCount(1, changes);
         outer.ScrollToIndex(30);
         ui.Settle();
         int built = innerBuilt;
@@ -512,8 +512,8 @@ public sealed class SelectionListTests
                     j => Text("g" + g.ToString(CultureInfo.InvariantCulture) + " item " + j.ToString(CultureInfo.InvariantCulture))).Height(60)))).Grow())
             .AlignItems(Align.Stretch).SelectionArea(), 200, 200);
         SelectionArea area = SelectionArea.Of(outer)!;
-        var changes = new List<SelectionChange>();
-        area.SelectionChanged += changes.Add;
+        var changes = new List<SelectionRange?>();
+        area.SelectionChanged += () => changes.Add(area.Selection);
         ListNode Inner() => (ListNode)outer.LiveItemNode(1)!.Children[1];
         TextNode Row(int index) => (TextNode)Inner().LiveItemNode(index)!;
         void Away()
@@ -537,9 +537,8 @@ public sealed class SelectionListTests
         string group0 = "oup 0\ng0 item 0\ng0 item 1\ng0 item 2\ng0 item 3\ng0 item 4\ng0 item 5\ngroup 1\n";
         Assert.AreEqual(group0 + "g1 item 1\ng1 i", area.GetText(), "a copy out of view reads the end's row by its key");
         Back();
-        Assert.AreEqual(SelectionChangeReason.Evicted, changes.Single().Reason, "a selected row left while away");
+        Assert.HasCount(1, changes, "a selected row left while away");
         SelectionRange range = area.Selection!.Value;
-        Assert.IsTrue(range.IsIncomplete);
         Assert.AreEqual(2, range.Focus.ItemKeyAt(1));
         Assert.AreEqual((0, 9), Part(Row(0)));
         Assert.AreEqual((0, 4), Part(Row(1)), "the highlight is on the end's row, not on the row now at its old index");
@@ -549,7 +548,7 @@ public sealed class SelectionListTests
         Away();
         rows.Remove(2);
         Back();
-        Assert.AreEqual(SelectionChangeReason.Evicted, changes[^1].Reason);
+        Assert.HasCount(2, changes);
         Assert.AreEqual(1, area.Selection!.Value.Focus.ItemKeyAt(1), "the end moves back to the nearest row left inside");
         Assert.AreEqual(group0 + "g1 item 1", area.GetText());
 
@@ -558,7 +557,7 @@ public sealed class SelectionListTests
         Away();
         rows.RemoveRange(0, 3);
         Back();
-        Assert.AreEqual(SelectionChangeReason.Evicted, changes.Single().Reason);
+        Assert.HasCount(1, changes);
         Assert.IsFalse(area.HasSelection, "nothing left between the ends");
     }
 
@@ -576,8 +575,8 @@ public sealed class SelectionListTests
                 Text("end " + Name(g))))).Grow(), foot = Text("foot"))
             .AlignItems(Align.Stretch).SelectionArea(), 200, 300);
         SelectionArea area = SelectionArea.Of(outer)!;
-        var changes = new List<SelectionChange>();
-        area.SelectionChanged += changes.Add;
+        var changes = new List<SelectionRange?>();
+        area.SelectionChanged += () => changes.Add(area.Selection);
         TextNode Slot(int group, int slot) => (TextNode)outer.LiveItemNode(group)!.Children[slot];
         TextNode Row(int index) => (TextNode)((ListNode)outer.LiveItemNode(1)!.Children[1]).LiveItemNode(index)!;
 
@@ -586,9 +585,8 @@ public sealed class SelectionListTests
         changes.Clear();
         rows.RemoveRange(0, 3);
         ui.Settle();
-        Assert.AreEqual(SelectionChangeReason.Evicted, changes.Single().Reason);
+        Assert.HasCount(1, changes);
         SelectionRange range = area.Selection!.Value;
-        Assert.IsTrue(range.IsIncomplete);
         Assert.AreEqual((1, 1, 0, "group 1".Length), (range.Focus.Depth, range.Focus.ItemKey, range.Focus.SlotAt(0), range.Focus.Offset));
         Assert.AreEqual("nd 0\ngroup 1", area.GetText());
         Assert.AreEqual((0, 7), Part(Slot(1, 0)));
@@ -605,9 +603,8 @@ public sealed class SelectionListTests
         Assert.AreEqual("end 1\ngro", area.GetText());
         outer.ScrollToIndex(0);
         ui.Settle();
-        Assert.AreEqual(SelectionChangeReason.Evicted, changes.Single().Reason);
+        Assert.HasCount(1, changes);
         range = area.Selection!.Value;
-        Assert.IsTrue(range.IsIncomplete);
         Assert.AreEqual((1, 1, 2, 0), (range.Anchor.Depth, range.Anchor.ItemKey, range.Anchor.SlotAt(0), range.Anchor.Offset));
         Assert.AreEqual("end 1\ngro", area.GetText());
         Assert.AreEqual((0, 5), Part(Slot(1, 2)));
@@ -617,7 +614,7 @@ public sealed class SelectionListTests
         changes.Clear();
         rows.RemoveAt(0);
         ui.Settle();
-        Assert.AreEqual(SelectionChangeReason.Evicted, changes.Single().Reason);
+        Assert.HasCount(1, changes);
         Assert.IsFalse(area.HasSelection, "nothing left between the ends once the start moves out");
 
         // The same for the outermost list: its ends move to the text beside it.
@@ -625,8 +622,7 @@ public sealed class SelectionListTests
         changes.Clear();
         groups.RemoveAt(0);
         ui.Settle();
-        Assert.AreEqual(SelectionChangeReason.Evicted, changes.Single().Reason);
-        Assert.IsTrue(area.Selection!.Value.IsIncomplete);
+        Assert.HasCount(1, changes);
         Assert.AreEqual("ead", area.GetText());
         Drag(ui, At(foot, 2), At(Slot(0, 0), 2));
         groups.RemoveRange(0, groups.Count);
@@ -662,8 +658,8 @@ public sealed class SelectionListTests
             Drag(ui, At(Row(1, 1), "before 1 1".Length), At(Row(2, 1), 3));
         Assert.AreEqual(removeFirst ? "fore 1 0\nbefore 1 1\n" : "\nafter 1 0\naft", area.GetText());
 
-        var changes = new List<(SelectionChangeReason, bool)>();
-        area.SelectionChanged += change => changes.Add((change.Reason, area.HasSelection));
+        var changes = new List<bool>();
+        area.SelectionChanged += () => changes.Add(area.HasSelection);
         if (away)
         {
             outer.ScrollToIndex(30);
@@ -682,16 +678,12 @@ public sealed class SelectionListTests
         }
 
         ui.Settle();
-        Assert.AreEqual((SelectionChangeReason.Evicted, prepend), changes.Single());
+        Assert.AreEqual(prepend, changes.Single(), "raised once, with the final selection");
         Assert.AreEqual(expected, area.GetText());
-        if (prepend)
-            Assert.IsTrue(area.Selection!.Value.IsIncomplete);
-        else
-            Assert.IsNull(area.Selection);
     }
 
     [TestMethod]
-    public void ASelectionStartingAtANestedListsSlotReportsInsertionsAsContentChanges()
+    public void ASelectionStartingAtANestedListsSlotReportsInsertions()
     {
         StateList<int> groups = [0, 1];
         StateList<int> rows = [0, 1];
@@ -707,11 +699,11 @@ public sealed class SelectionListTests
         ui.Settle();
         Assert.AreEqual("row 0\nrow", area.GetText());
 
-        var changes = new List<SelectionChange>();
-        area.SelectionChanged += changes.Add;
+        var changes = new List<SelectionRange?>();
+        area.SelectionChanged += () => changes.Add(area.Selection);
         rows.Insert(0, 2);
         ui.Settle();
-        Assert.AreEqual(SelectionChangeReason.ContentChanged, changes.Single().Reason);
+        Assert.HasCount(1, changes);
         Assert.AreEqual("row 2\nrow 0\nrow", area.GetText());
     }
 

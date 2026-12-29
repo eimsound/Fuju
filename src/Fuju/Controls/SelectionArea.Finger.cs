@@ -45,7 +45,7 @@ public sealed partial class SelectionArea : ISelectionHandleOwner
 
     void ISelectionHandleOwner.HideHandles() => HideHandles();
 
-    void ISelectionHandleOwner.TappedElsewhere() => Clear(SelectionChangeReason.User);
+    void ISelectionHandleOwner.TappedElsewhere() => Clear();
 
     bool ISelectionHandleOwner.TryGetHandleTip(bool start, out Point tip)
     {
@@ -120,7 +120,7 @@ public sealed partial class SelectionArea : ISelectionHandleOwner
     private void SelectAllByFinger()
     {
         _byFinger = true;
-        SelectAll(SelectionChangeReason.User);
+        SelectAll();
         _byFinger = false;
         ShowHandles();
         OpenEditBar();
