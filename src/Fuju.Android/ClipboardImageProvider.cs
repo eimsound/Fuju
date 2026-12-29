@@ -7,13 +7,13 @@ namespace Fuju.Android;
 
 /// <summary>
 /// Serves the PNG image last put on the clipboard as a <c>content://</c> URI, which Android's clipboard returns for
-/// an image clip. Every application's manifest declares it under the authority <c>${applicationId}.fuju.clipboard</c>.
+/// an image clip. Every application's manifest declares it under the authority <c>${applicationId}.clipboard</c>.
 /// </summary>
-[ContentProvider(["${applicationId}.fuju.clipboard"], Exported = false, GrantUriPermissions = true)]
+[ContentProvider(["${applicationId}.clipboard"], Exported = false, GrantUriPermissions = true)]
 public sealed class ClipboardImageProvider : ContentProvider
 {
     /// <summary>The provider's authority for an application package.</summary>
-    internal static string Authority(string packageName) => packageName + ".fuju.clipboard";
+    internal static string Authority(string packageName) => packageName + ".clipboard";
 
     /// <summary>The URI of the clipboard image for an application package.</summary>
     internal static global::Android.Net.Uri UriFor(string packageName) =>
@@ -21,7 +21,7 @@ public sealed class ClipboardImageProvider : ContentProvider
 
     /// <summary>The cache file the clipboard image is written to.</summary>
     internal static Java.IO.File FileFor(Context context) =>
-        new(Path.Combine(context.CacheDir!.AbsolutePath, "fuju-clipboard", "clipboard.png"));
+        new(Path.Combine(context.CacheDir!.AbsolutePath, "clipboard", "clipboard.png"));
 
     /// <inheritdoc/>
     public override bool OnCreate() => true;

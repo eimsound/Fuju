@@ -709,7 +709,7 @@ assumptions the web and the mobile systems cannot meet:
   are written as pasteboard items, and other image pasteboard types are read through `ImageIODecoder` and converted
   to PNG. `AndroidClipboard` writes text, HTML and images: an image is a `content://` `ClipData` URI in the
   application's cache, served by `ClipboardImageProvider` (a `[ContentProvider]` under
-  `${applicationId}.fuju.clipboard`), and another application's image clip URI is read through the content resolver,
+  `${applicationId}.clipboard`), and another application's image clip URI is read through the content resolver,
   converted with `BitmapFactory` when it is not PNG.
 - **Drag and drop.** A browser decides when a drag starts and wants every format in `dragstart`, so the source
   contract lets a platform call `IPlatformDragSource.Provide` for every format when the drag starts, and drop data is

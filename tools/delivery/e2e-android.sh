@@ -139,7 +139,7 @@ done
 [ -n "$manifest" ] || fail "no merged AndroidManifest.xml"
 provider=$(grep 'ClipboardImageProvider' "$manifest" || true)
 [ -n "$provider" ] || fail "AndroidManifest.xml lacks ClipboardImageProvider"
-echo "$provider" | grep -q 'fuju\.clipboard' || fail "ClipboardImageProvider lacks its authority"
+echo "$provider" | grep -q 'authorities="[^"]*\.clipboard"' || fail "ClipboardImageProvider lacks its authority"
 echo "$provider" | grep -q 'grantUriPermissions="true"' || fail "ClipboardImageProvider lacks grantUriPermissions"
 echo "$provider" | grep -q 'exported="false"' || fail "ClipboardImageProvider is exported"
 ok "$(( $(date +%s) - start )) s"
