@@ -132,6 +132,9 @@ public sealed partial class ListViewNode<T, TKey> : ListViewNode
         _list = new ListNode<T, TKey>(items, key, CreateRow, orientation);
         _list.Role(SemanticRole.GenericContainer);
         _list.ItemsTakePresses = true;
+        // Source: a ListView's ItemContainerTransitions (generic.xaml) has AddDeleteThemeTransition and ReorderThemeTransition,
+        // whose affected items move as TAS_ADDTOGRID says: 400 ms, cubic-bezier(0.1, 0.9, 0.2, 1).
+        _list.MoveMotion = Animation.Motion.Milliseconds(400, Animation.Easing.CubicBezier(0.1f, 0.9f, 0.2f, 1));
         _list.FixedItemExtent = orientation == Orientation.Vertical ? DefaultItemHeight : float.NaN;
         NodeInput.Of(_list).Focusability = Focusability.NotFocusable;
         AddChild(_list);

@@ -450,6 +450,18 @@ public static partial class Modifiers
     }
 
     /// <summary>
+    /// Has the items in view slide to their new places when items are inserted, removed or put in another order, and the
+    /// new ones fade in; <see langword="null"/> has them there at once. See <see cref="ListNode.MoveMotion"/>.
+    /// </summary>
+    [Modifier]
+    public static T ItemMotion<T>(this T node, Animation.Motion? motion)
+        where T : ListNode
+    {
+        node.MoveMotion = motion;
+        return node;
+    }
+
+    /// <summary>
     /// Pins the active section header (an item for which <paramref name="isHeader"/> returns
     /// <see langword="true"/>) at the start edge of the list's viewport while scrolling through its
     /// section, clipping scrolled items below it and pushing it out smoothly as the next header arrives.

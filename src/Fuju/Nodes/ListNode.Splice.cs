@@ -249,6 +249,7 @@ public abstract partial class ListNode
     /// <inheritdoc/>
     protected override void OnUnmount()
     {
+        StopSlide();
         ListSelection.Installed?.Unmounted(this);
         base.OnUnmount();
     }

@@ -511,6 +511,7 @@ public abstract partial class ListNode : Scroller
     private protected void ApplySourceChange(int count, ReadOnlySpan<int> sources)
     {
         int oldCount = _count;
+        NotePlaces();
         if (_newOf.Length < oldCount)
             _newOf = new int[Math.Max(oldCount, _newOf.Length * 2)];
         Array.Fill(_newOf, -1, 0, oldCount);
@@ -609,6 +610,7 @@ public abstract partial class ListNode : Scroller
 
         LastDestroyed = destroyed;
         SortItems();
+        NoteSurvivors();
         if (_hasStickyHeaders)
             RemapHeaders(count, sources);
         _count = count;
@@ -1031,6 +1033,8 @@ public abstract partial class ListNode : Scroller
         int first = 0;
         int last = -1;
         float end = 0;
+        if (_slidePending && (_revealIndex >= 0 || _pendingDelta != 0))
+            StopSlide(); // The list scrolls as well: how far an item moved says nothing.
 
         if (count > 0)
         {
@@ -1210,6 +1214,10 @@ public abstract partial class ListNode : Scroller
 
         LastCreated = created;
         LastDestroyed = destroyed;
+        // Before pinning moves an item from its place in the flow.
+        Item? wasPinned = _pinnedItem;
+        _pinnedItem = pinnedItem;
+        BeginSlide();
         if (_hasAdded)
         {
             Array.Clear(_added);
@@ -1233,6 +1241,7 @@ public abstract partial class ListNode : Scroller
             pinnedItem.Start = pinnedStart;
 
         // Physical positions.
+        _rtl = rtl;
         PlaceItems(rtl, crossSize, padding);
         PlaceEdge(_header, headerStart, rtl, crossSize, padding);
         PlaceEdge(_footer, count > 0 ? (last == count - 1 ? end : EstimatedStart(count) - Gap) : _lead, rtl, crossSize, padding);
@@ -1276,10 +1285,9 @@ public abstract partial class ListNode : Scroller
         Size contentSize = _vertical ? new Size(crossContent, MathF.Max(total, 0)) : new Size(MathF.Max(total, 0), crossContent);
         SetMetrics(offsetPoint, viewportSize, contentSize);
         Set(ref _firstVisible, count > 0 ? _anchor : 0);
-        if (!ReferenceEquals(_pinnedItem, pinnedItem) || _pinnedStart != pinnedStart || _pinnedBottom != pinnedBottom)
+        if (!ReferenceEquals(wasPinned, pinnedItem) || _pinnedStart != pinnedStart || _pinnedBottom != pinnedBottom)
             InvalidatePaint();
         _crossSize = crossSize;
-        _pinnedItem = pinnedItem;
         _pinnedStart = pinnedStart;
         _pinnedBottom = pinnedBottom;
         _pinnedFlowStart = pinnedFlowStart;
@@ -1527,8 +1535,10 @@ public abstract partial class ListNode : Scroller
     private void PlaceItems(bool rtl, float crossSize, in Edges padding)
     {
         bool crossScrolls = !float.IsNaN(_crossExtent);
+        float remaining = _slide?.Remaining ?? 0;
         foreach (Item item in _items)
         {
+            float start = item.Start + (item == _pinnedItem ? 0 : item.Slide * remaining);
             Size size = item.Node.Size;
             Align alignment = (_vertical ? item.Node.HorizontalSelfAlignment : item.Node.VerticalSelfAlignment) ?? _alignItems;
             float across = LinearLayout.AlignOffset(alignment, crossSize, CrossOf(size));
@@ -1537,11 +1547,11 @@ public abstract partial class ListNode : Scroller
             if (_vertical)
             {
                 float x = rtl ? crossSize - across - size.Width : across;
-                item.Node.SetPosition(new Point(padding.Left + x, padding.Top + item.Start));
+                item.Node.SetPosition(new Point(padding.Left + x, padding.Top + start));
             }
             else
             {
-                float x = rtl ? _viewport - item.Start - size.Width : item.Start;
+                float x = rtl ? _viewport - start - size.Width : start;
                 item.Node.SetPosition(new Point(padding.Left + x, padding.Top + across));
             }
         }
@@ -1639,6 +1649,7 @@ public abstract partial class ListNode : Scroller
         }
 
         position = ~position;
+        bool added = IsAdded(index);
         var scope = new Scope(_owner ?? Host?.RootScope, this);
         Node node;
         Scope.Activation activation = scope.Enter();
@@ -1653,6 +1664,8 @@ public abstract partial class ListNode : Scroller
             }
 
             _itemPrepared?.Invoke(node, index);
+            if (added)
+                Appear(node);
         }
         finally
         {
@@ -1665,9 +1678,20 @@ public abstract partial class ListNode : Scroller
         item.Scope = scope;
         item.Stamp = stamp;
         item.Measured = 0;
+        item.Slide = 0;
+        item.Shown = float.NaN;
+        if (_rebuilt is { Count: > 0 } rebuilt)
+        {
+            foreach ((int was, float shown) in rebuilt)
+            {
+                if (was == index)
+                    item.Shown = shown;
+            }
+        }
+
         _items.Insert(position, item);
         InsertChild(position, node);
-        if (!(_hasAdded && index < _added.Length && _added[index]))
+        if (!added)
             SkipEntrances(node); // Scrolled into view, or there from the start: no entrance, of the item or in it.
         created++;
         return item;
@@ -1736,6 +1760,8 @@ public abstract partial class ListNode : Scroller
         int position = Search(index);
         if (position < 0)
             return;
+        if (_slidePending && _items[position].Shown is var shown && !float.IsNaN(shown))
+            (_rebuilt ??= []).Add((index, shown));
         Destroy(position);
         InvalidateScroll();
     }
@@ -1845,6 +1871,12 @@ public abstract partial class ListNode : Scroller
 
         /// <summary>Where it starts in the viewport along the axis, start-relative.</summary>
         public float Start;
+
+        /// <summary>Where it was shown when the source changed, until the layout that follows; NaN otherwise.</summary>
+        public float Shown = float.NaN;
+
+        /// <summary>How far from its place it started to slide there.</summary>
+        public float Slide;
     }
 }
 

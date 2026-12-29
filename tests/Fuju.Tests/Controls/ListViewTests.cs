@@ -656,4 +656,61 @@ public sealed class ListViewTests
                 "those put elsewhere in the list have not left it");
         }
     }
+
+    [TestMethod]
+    public void RowsInViewSlideToTheirNewPlacesWhenTheItemsChange()
+    {
+        var items = new StateList<ListItem>(Numbered(40));
+        var (ui, list) = Open(() => items, l => l);
+        using (ui)
+        {
+            float Top(string name) => RowOf(list, name).PointToWindow(default).Y;
+            Finish(ui);
+            float first = Top("Item 0");
+
+            // An insertion pushes the others down, from where they are.
+            items.Insert(1, new ListItem("New"));
+            Tick(ui);
+            Assert.AreEqual(first, Top("Item 0"));
+            Assert.AreEqual(first + 40, Top("Item 1"), "the first frame shows it where it was");
+            Assert.AreEqual(first + 40, Top("New"), "what is new is in its place");
+            Assert.IsLessThan(0.1f, RowOf(list, "New").StyleDataOrNull!.Current.Opacity, "not seen before the others made room");
+            Tick(ui, 3);
+            float under = Top("Item 1");
+            Assert.IsTrue(under > first + 40 && under < first + 80, "on its way: " + under);
+
+            // A change on the way goes on from there.
+            items.RemoveAt(1);
+            Tick(ui);
+            Assert.AreEqual(under, Top("Item 1"), 12f);
+            Finish(ui);
+            Assert.AreEqual(first + 40, Top("Item 1"));
+            Assert.IsFalse(list.Items.IsSliding);
+
+            // Two rows change places; what comes from outside the viewport comes in from there.
+            items.Move(0, 2);
+            Tick(ui);
+            Assert.AreEqual(first, Top("Item 0"));
+            Assert.AreEqual(first + 40, Top("Item 1"));
+            Finish(ui);
+            Assert.AreEqual((first + 80, first), (Top("Item 0"), Top("Item 1")));
+            items.RemoveRange(0, 5);
+            Tick(ui);
+            Assert.IsGreaterThanOrEqualTo(first + 240, Top("Item 10"));
+            Finish(ui);
+            Assert.AreEqual(first + 200, Top("Item 10"));
+
+            // Scrolling with the change, and reduced motion, have everything in its place at once.
+            items.Insert(0, new ListItem("Shown"));
+            list.Items.ScrollToIndex(10);
+            Tick(ui);
+            Assert.IsFalse(list.Items.IsSliding);
+            list.Items.ScrollToIndex(0);
+            Finish(ui);
+            ui.Host.Clock.ReducesMotion = true;
+            items.Insert(0, new ListItem("Still"));
+            Tick(ui);
+            Assert.AreEqual(first + 40, Top("Shown"));
+        }
+    }
 }

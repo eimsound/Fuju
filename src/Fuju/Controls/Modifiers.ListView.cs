@@ -103,6 +103,18 @@ public static partial class Modifiers
     }
 
     /// <summary>
+    /// Sets how the rows in view slide to their new places when items are inserted, removed or put in another order;
+    /// <see langword="null"/> has them there at once. WinUI's 400 ms by default.
+    /// </summary>
+    public static ListViewNode<T, TKey> ItemMotion<T, TKey>(this ListViewNode<T, TKey> list, Animation.Motion? motion)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(list);
+        list.Items.MoveMotion = motion;
+        return list;
+    }
+
+    /// <summary>
     /// Lets the items of a list view be dragged out of it, as
     /// <see cref="DragItems{T, TKey}(ListNode{T, TKey}, Func{IReadOnlyList{T}, DragContent?}, Action{IReadOnlyList{T}, DragResult}?)"/> does those of a list.
     /// </summary>
