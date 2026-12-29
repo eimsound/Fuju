@@ -143,6 +143,20 @@ public abstract partial class Node : Observable
     }
 
     /// <summary>
+    /// Shows or hides the node as its parent's layout decides while it lays out. Unlike <see cref="IsVisible"/> it leaves
+    /// the node's layout valid: the parent has measured it, and a later change inside it, hidden or not, reaches the parent.
+    /// </summary>
+    internal void SetVisibleByLayout(bool visible)
+    {
+        if (visible == IsVisible)
+            return;
+        _flags ^= NodeFlags.Hidden;
+        MarkPaintDirty();
+        _host?.Input.OnAvailabilityChanged(this);
+        _host?.ActiveSemantics?.OnPresenceChanged(this);
+    }
+
+    /// <summary>
     /// Whether the node reacts to input. A disabled node and everything inside it ignore clicks, keys
     /// and scrolling, cannot take focus (a focused node that becomes disabled loses it), and show their
     /// <c>Disabled</c> state style if they have one.
