@@ -24,8 +24,38 @@ public sealed class SemanticZoomViewChangedEventArgs
     /// </summary>
     public bool IsSourceZoomedInView { get; }
 
-    /// <summary>The optional group value passed to <see cref="SemanticZoomNode.ZoomOut"/>, <see cref="SemanticZoomNode.ZoomIn"/>, or <see cref="SemanticZoomNode.ToggleView"/>.</summary>
+    /// <summary>
+    /// The group the switch is about, if any: the value passed to <see cref="SemanticZoomNode.ZoomOut"/>,
+    /// <see cref="SemanticZoomNode.ZoomIn"/>, or <see cref="SemanticZoomNode.ToggleView"/>, or else the answer of
+    /// <see cref="FluentModifiers.GroupAt"/>.
+    /// </summary>
     public object? Group { get; }
+}
+
+/// <summary>
+/// What a <see cref="SemanticZoomNode"/> asks <see cref="FluentModifiers.GroupAt"/> when a switch names no group:
+/// which group the view being left is showing where the user acted.
+/// </summary>
+public sealed class SemanticZoomGroupRequest
+{
+    internal SemanticZoomGroupRequest(bool isSourceZoomedInView, Point? position, Node? focusedNode)
+    {
+        IsSourceZoomedInView = isSourceZoomedInView;
+        Position = position;
+        FocusedNode = focusedNode;
+    }
+
+    /// <summary><see langword="true"/> when the zoomed-in view is being left.</summary>
+    public bool IsSourceZoomedInView { get; }
+
+    /// <summary>
+    /// Where the pinch or wheel that switches the view is, in the coordinates of the view being left;
+    /// <see langword="null"/> for a key, the toggle button, or code.
+    /// </summary>
+    public Point? Position { get; }
+
+    /// <summary>The focused node inside the view being left, if focus is there.</summary>
+    public Node? FocusedNode { get; }
 }
 
 /// <summary>The Fluent 2 looks, glyphs, tokens, and geometry of <see cref="SemanticZoomNode"/>.</summary>
@@ -230,6 +260,20 @@ public static partial class FluentModifiers
         return node;
     }
 
+    /// <summary>
+    /// Names the group a switch is about when it names none itself (a pinch, <c>Control</c>/<c>Command</c> + wheel, a
+    /// shortcut, the toggle button, a change of the bound state): <paramref name="groupAt"/> reads it from the view being
+    /// left. The answer is the <see cref="SemanticZoomViewChangedEventArgs.Group"/> and
+    /// <see cref="SemanticZoomNode.ActiveGroup"/>; scroll the view being shown to it in
+    /// <see cref="OnViewChanged"/>.
+    /// </summary>
+    public static SemanticZoomNode GroupAt(this SemanticZoomNode node, Func<SemanticZoomGroupRequest, object?> groupAt)
+    {
+        ArgumentNullException.ThrowIfNull(groupAt);
+        node.GroupResolver = groupAt;
+        return node;
+    }
+
     /// <summary>Registers a handler invoked just before the active view of a <see cref="SemanticZoomNode"/> changes.</summary>
     public static SemanticZoomNode OnViewChangeStarted(this SemanticZoomNode node, Action<SemanticZoomViewChangedEventArgs> handler)
     {
@@ -277,6 +321,8 @@ public sealed class SemanticZoomNode : Layout, ISemanticBehaviour
 
     // A pinch switches the view once, when it passes the threshold; the rest of it changes nothing.
     private bool _pinchTriggered;
+
+    internal Func<SemanticZoomGroupRequest, object?>? GroupResolver;
 
     internal SemanticZoomNode(
         Func<SemanticZoomNode, Node> buildZoomedIn,
@@ -406,7 +452,22 @@ public sealed class SemanticZoomNode : Layout, ISemanticBehaviour
     /// <summary>Toggles between the zoomed-in and zoomed-out views.</summary>
     public void ToggleView(object? group = null) => SetZoomedInView(!IsZoomedInViewUntracked, group);
 
-    private void SetZoomedInView(bool zoomedIn, object? group)
+    private object? ResolveGroup(bool isSourceZoomedInView, Point? windowPosition)
+    {
+        if (GroupResolver is not { } resolver)
+            return null;
+
+        Node source = isSourceZoomedInView ? ZoomedInView : ZoomedOutView;
+        Node? focused = WindowHost?.FocusedNode;
+        var request = new SemanticZoomGroupRequest(
+            isSourceZoomedInView,
+            windowPosition is { } position ? source.PointFromWindow(position) : null,
+            focused is not null && source.IsAncestorOrSelf(focused) ? focused : null);
+        return Reactive.Untracked(() => resolver(request));
+    }
+
+    // position: where, in the window, the gesture that switches is.
+    private void SetZoomedInView(bool zoomedIn, object? group, Point? position = null)
     {
         if (!CanChangeViewsUntracked)
             return;
@@ -418,6 +479,7 @@ public sealed class SemanticZoomNode : Layout, ISemanticBehaviour
         _switching = true;
         try
         {
+            group ??= ResolveGroup(current, position);
             var args = new SemanticZoomViewChangedEventArgs(isSourceZoomedInView: current, group);
             _activeGroup.Value = group;
             ViewChangeStarted?.Invoke(args);
@@ -438,6 +500,8 @@ public sealed class SemanticZoomNode : Layout, ISemanticBehaviour
             return;
 
         bool current = _appliedZoomedIn;
+        if (GroupResolver is not null)
+            _activeGroup.Value = ResolveGroup(current, windowPosition: null);
         var args = new SemanticZoomViewChangedEventArgs(isSourceZoomedInView: current, _activeGroup.Peek());
         ViewChangeStarted?.Invoke(args);
         _appliedZoomedIn = zoomedIn;
@@ -522,7 +586,7 @@ public sealed class SemanticZoomNode : Layout, ISemanticBehaviour
 
         bool wantZoomedIn = e.DeltaY < 0f;
         if (wantZoomedIn != IsZoomedInViewUntracked)
-            SetZoomedInView(wantZoomedIn, group: null);
+            SetZoomedInView(wantZoomedIn, group: null, e.Position);
 
         e.Handled = true;
     }
@@ -540,12 +604,12 @@ public sealed class SemanticZoomNode : Layout, ISemanticBehaviour
         if (IsZoomedInViewUntracked && e.Scale <= 1f - SemanticZoomStyles.PinchRatioThreshold)
         {
             _pinchTriggered = true;
-            SetZoomedInView(zoomedIn: false, group: null);
+            SetZoomedInView(zoomedIn: false, group: null, e.WindowCentre);
         }
         else if (!IsZoomedInViewUntracked && e.Scale >= 1f + SemanticZoomStyles.PinchRatioThreshold)
         {
             _pinchTriggered = true;
-            SetZoomedInView(zoomedIn: true, group: null);
+            SetZoomedInView(zoomedIn: true, group: null, e.WindowCentre);
         }
     }
 

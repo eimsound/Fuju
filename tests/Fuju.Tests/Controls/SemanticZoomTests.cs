@@ -256,4 +256,54 @@ public sealed class SemanticZoomTests
         ui.RunUntilIdle();
         Assert.IsTrue(zoom.ToggleButton.IsVisible, "a plain value replaces the condition");
     }
+
+    [TestMethod]
+    public void SwitchThatNamesNoGroup_AsksTheViewBeingLeftWhereTheUserActed()
+    {
+        var requests = new List<SemanticZoomGroupRequest>();
+        var groups = new List<object?>();
+        var zoomedIn = new Signal<bool>(true);
+        SemanticZoomNode zoom = null!;
+        Node detail = null!;
+        using UITest ui = UITest.Mount(
+            () => zoom = SemanticZoom(
+                    () => zoomedIn.Value,
+                    v => zoomedIn.Value = v,
+                    () => Column(detail = Button("Detail", () => { })).Padding(20),
+                    () => Column(Button("Overview", () => { })))
+                .GroupAt(request =>
+                {
+                    requests.Add(request);
+                    return request.IsSourceZoomedInView ? "M" : "N";
+                })
+                .OnViewChanged(e => groups.Add(e.Group))
+                .Width(320)
+                .Height(200),
+            new Size(320, 200));
+
+        ui.Window.Scroll(new ScrollEvent(new Point(150, 120), 0f, 120f) { Modifiers = KeyModifiers.Control });
+        ui.RunAnimations();
+        Assert.AreEqual(new Point(150, 120), requests[0].Position);
+        Assert.IsTrue(requests[0].IsSourceZoomedInView);
+
+        ui.Pinch(zoom, 1.8f);
+        ui.RunAnimations();
+        Assert.IsNotNull(requests[1].Position);
+
+        detail.Focus();
+        ui.Press(Key.FromCodePoint('-'), KeyModifiers.Control);
+        ui.RunAnimations();
+        Assert.IsNull(requests[2].Position);
+        Assert.AreSame(detail, requests[2].FocusedNode);
+
+        zoomedIn.Value = true;
+        ui.RunAnimations();
+        CollectionAssert.AreEqual(new object[] { "M", "N", "M", "N" }, groups);
+        Assert.AreEqual("N", zoom.ActiveGroup);
+
+        zoom.ZoomOut("Z");
+        ui.RunAnimations();
+        Assert.AreEqual("Z", zoom.ActiveGroup);
+        Assert.HasCount(4, requests);
+    }
 }
