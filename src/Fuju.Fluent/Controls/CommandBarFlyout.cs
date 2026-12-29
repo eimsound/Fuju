@@ -368,20 +368,23 @@ public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
                 throw new ArgumentException("Unknown command bar entry type.", nameof(entry));
         }
 
-        return entry.IsVisible is { } isVisible ? node.Visible(isVisible) : node;
+        if (entry.IsVisible is { } isVisible)
+            node.Visible(isVisible);
+        entry.ApplyItemContainer(node);
+        return node;
     }
 
     private Node CreateSecondary(CommandSlot slot, MenuPresenter menus, List<Node> buttons)
     {
         CommandBarEntry entry = slot.Entry;
-        Node node;
+        Node node, container;
         switch (entry)
         {
             case AppBarSeparatorEntry:
-                node = menus.Separator();
+                node = container = menus.Separator();
                 break;
             case AppBarElementEntry element:
-                node = UI.Stack(element.Content()).Padding(CommandBarFlyoutStyles.SecondaryItemMargin).AlignItems(Align.Stretch);
+                node = container = UI.Stack(element.Content()).Padding(CommandBarFlyoutStyles.SecondaryItemMargin).AlignItems(Align.Stretch);
                 break;
             default:
             {
@@ -410,12 +413,15 @@ public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
                 row.ClicksOnEnter();
                 if (isEnabled is not null)
                     row.Enabled(isEnabled);
-                buttons.Add(row);
+                buttons.Add(container = row);
                 break;
             }
         }
 
-        return entry.IsVisible is { } isVisible ? node.Visible(isVisible) : node;
+        if (entry.IsVisible is { } isVisible)
+            node.Visible(isVisible);
+        entry.ApplyItemContainer(container);
+        return node;
     }
 
     /// <summary>Those of <paramref name="nodes"/> that are under <paramref name="root"/>, in its order.</summary>
@@ -441,10 +447,10 @@ public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
 
     private StackLayout CreatePrimaryButton(AppBarButtonEntry entry)
     {
-        bool iconOnly = entry.Icon is not null;
-        Node body = iconOnly
-            ? UI.Icon(entry.Icon!).Width(CommandBarFlyoutStyles.PrimaryIconSize).Height(CommandBarFlyoutStyles.PrimaryIconSize)
-            : UI.Text(entry.Label).FontSize(14).MaxLines(1);
+        bool iconOnly = entry.IconContent is not null;
+        Node body = entry.IconContent is { } icon
+            ? UI.Icon(icon).Width(CommandBarFlyoutStyles.PrimaryIconSize).Height(CommandBarFlyoutStyles.PrimaryIconSize)
+            : entry.LabelContent.ToNode(static text => text.MaxLines(1));
         if (entry.Menu is not null)
             body = UI.Row(body, CommandBarNode.MenuChevron()).Gap(CommandBarStyles.ChevronSpacing).AlignItems(Align.Baseline);
 
@@ -452,6 +458,7 @@ public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
             .AlignItems(Align.Center)
             .MinWidth(CommandBarFlyoutStyles.PrimaryButtonWidth)
             .Height(CommandBarFlyoutStyles.PrimaryButtonHeight)
+            .FontSize(14)
             .Padding(iconOnly ? new Insets(6) : new Insets(10, 6))
             .Style(CommandBarStyles.Button);
         if (entry.Menu is { } menu)
@@ -460,8 +467,7 @@ public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
             button.Clickable(() => InvokeAndClose(entry.OnClick));
         button.ClicksOnEnter().Role(SemanticRole.Button);
 
-        if (iconOnly)
-            button.AccessibleName(entry.Label).ToolTip(entry.Label);
+        CommandBarNode.NameCommand(button, entry.LabelContent, iconOnly);
         if (entry.IsEnabled is not null)
             button.Enabled(entry.IsEnabled);
         return button;
@@ -469,23 +475,23 @@ public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
 
     private StackLayout CreatePrimaryToggleButton(AppBarToggleButtonEntry entry)
     {
-        bool iconOnly = entry.Icon is not null;
-        Node body = iconOnly
-            ? UI.Icon(entry.Icon!).Width(CommandBarFlyoutStyles.PrimaryIconSize).Height(CommandBarFlyoutStyles.PrimaryIconSize)
-            : UI.Text(entry.Label).FontSize(14).MaxLines(1);
+        bool iconOnly = entry.IconContent is not null;
+        Node body = entry.IconContent is { } icon
+            ? UI.Icon(icon).Width(CommandBarFlyoutStyles.PrimaryIconSize).Height(CommandBarFlyoutStyles.PrimaryIconSize)
+            : entry.LabelContent.ToNode(static text => text.MaxLines(1));
 
         StackLayout button = UI.Stack(body)
             .AlignItems(Align.Center)
             .MinWidth(CommandBarFlyoutStyles.PrimaryButtonWidth)
             .Height(CommandBarFlyoutStyles.PrimaryButtonHeight)
+            .FontSize(14)
             .Padding(iconOnly ? new Insets(6) : new Insets(10, 6))
             .Style(() => entry.IsChecked() ? CommandBarStyles.CheckedButton : CommandBarStyles.Button)
             .Checkable(entry.IsChecked, v => InvokeInOwnerScope(() => entry.SetChecked(v)), keypad: false);
         button.ClicksOnEnter();
         button.Role(SemanticRole.Button);
 
-        if (iconOnly)
-            button.AccessibleName(entry.Label).ToolTip(entry.Label);
+        CommandBarNode.NameCommand(button, entry.LabelContent, iconOnly);
         if (entry.IsEnabled is not null)
             button.Enabled(entry.IsEnabled);
         return button;

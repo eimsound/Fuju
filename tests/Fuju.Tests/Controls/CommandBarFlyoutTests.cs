@@ -196,6 +196,37 @@ public sealed class CommandBarFlyoutTests
     }
 
     [TestMethod]
+    public void LabelsFollowStateAndAnEntrysContainerIsItsButtonOrMenuRow()
+    {
+        var count = new Signal<int>(1);
+        var configured = new List<Node>();
+        Node anchor = null!;
+        using var ui = Harness.Open(() => Column(
+            Spacer().Height(150),
+            anchor = Button("Edit", () => { }).CommandBarFlyout(
+                [
+                    AppBarButton(Slot(() => $"Copy {count.Value}"), () => { }).ItemContainer(configured.Add),
+                    AppBarButton("Cut", () => { }).ItemContainer(c => c.Enabled(false)),
+                    AppBarButton(Slot(() => Text("B"), "Bold"), () => { }),
+                ],
+                [AppBarButton(Slot(() => $"Delete {count.Value}"), () => { }).ItemContainer(configured.Add)])), 500, 400);
+        ui.Window.Click(anchor);
+        ui.Pump();
+        Node root = ui.Host.OpenPopupHosts[0].Root!;
+        Assert.HasCount(2, configured);
+        Assert.AreSame(Named(root, "Copy 1"), configured[0]);
+        Assert.AreSame(Named(root, "Delete 1"), configured[1]);
+        count.Value = 2;
+        ui.Pump();
+        Assert.AreSame(Named(root, "Copy 2"), configured[0]);
+        Assert.AreSame(Named(root, "Delete 2"), configured[1]);
+
+        Assert.IsTrue(configured[0].Focus());
+        ui.Window.Press(Key.FromNamed(NamedKey.ArrowRight));
+        Assert.IsTrue(Named(root, "B").IsFocused, "The arrows skip a command disabled through its container.");
+    }
+
+    [TestMethod]
     public void TheSecondaryCommandsSlideOutAndBackAndWearTheDesignsSurface()
     {
         Fuju.Theming.Design previous = AppTheme.Design;

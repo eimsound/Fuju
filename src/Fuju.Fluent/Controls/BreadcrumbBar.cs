@@ -111,6 +111,9 @@ public static class BreadcrumbBarStyles
 /// its button, and with it the focus.
 /// </para>
 /// <para>
+/// An item's label may be content of the application's own; <c>.ItemContainer(...)</c> changes the node of each item.
+/// </para>
+/// <para>
 /// Accessibility: role navigation; the ellipsis button is named <see cref="ControlStrings.More"/> with menu semantics;
 /// ancestor items are buttons; chevron separators are hidden from assistive technologies; the current item is a label
 /// that is the current page (<see cref="SemanticCurrent.Page"/>), as ARIA's breadcrumb pattern marks it.
@@ -118,12 +121,13 @@ public static class BreadcrumbBarStyles
 /// </remarks>
 public sealed partial class BreadcrumbBarNode<T> : Layout
 {
-    private readonly Func<T, string> _label;
+    private readonly Func<T, ContentSlot> _label;
     private readonly Action<T, int> _onItemClicked;
     private readonly StackLayout _ellipsisButton;
     private readonly OverflowRowNode<Crumb> _row;
+    private readonly Signal<Action<T, Node>?> _configure = new(null);
 
-    internal BreadcrumbBarNode(Func<IEnumerable<T>> items, Func<T, string> label, Action<T, int> onItemClicked)
+    internal BreadcrumbBarNode(Func<IEnumerable<T>> items, Func<T, ContentSlot> label, Action<T, int> onItemClicked)
     {
         _label = label;
         _onItemClicked = onItemClicked;
@@ -151,6 +155,9 @@ public sealed partial class BreadcrumbBarNode<T> : Layout
     /// <summary>How many leading items are currently collapsed into the ellipsis menu; tracked.</summary>
     public int CollapsedCount => _row.OverflowedCount;
 
+    /// <summary>Adds to what is done with each item's node, those there already included: they are made again.</summary>
+    internal void ConfigureItems(Action<T, Node> configure) => _configure.Value = Reactive.Untracked(() => _configure.Value) + configure;
+
     /// <inheritdoc/>
     protected override Size Arrange(LayoutChildren children, Constraints constraints)
     {
@@ -176,12 +183,13 @@ public sealed partial class BreadcrumbBarNode<T> : Layout
         var crumbs = new List<Crumb>();
         if (items is null)
             return crumbs;
+        Action<T, Node>? configure = _configure.Value;
         foreach (T item in items)
-            crumbs.Add(new Crumb(item, _label(item) ?? string.Empty, crumbs.Count, isCurrent: false));
+            crumbs.Add(new Crumb(item, _label(item) ?? string.Empty, crumbs.Count, isCurrent: false, configure));
         if (crumbs.Count > 0)
         {
             Crumb last = crumbs[^1];
-            crumbs[^1] = new Crumb(last.Item, last.Label, last.Index, isCurrent: true);
+            crumbs[^1] = new Crumb(last.Item, last.Label, last.Index, isCurrent: true, configure);
         }
 
         return crumbs;
@@ -189,22 +197,28 @@ public sealed partial class BreadcrumbBarNode<T> : Layout
 
     private Node CreateItem(Crumb crumb)
     {
+        // The size and weight are on the item, so that content of the application's own inherits them.
+        StackLayout item;
         if (crumb.IsCurrent)
         {
-            return UI.Stack(
-                    UI.Text(crumb.Label)
-                        .FontSize(BreadcrumbBarStyles.FontSize)
-                        .FontWeight(BreadcrumbBarStyles.CurrentItemFontWeight)
-                        .MaxLines(1)
-                        .AccessibleCurrent(SemanticCurrent.Page))
-                .AlignItems(Align.Center)
+            item = UI.Stack(crumb.Label.ToNode(static text => text.MaxLines(1).AccessibleCurrent(SemanticCurrent.Page)))
+                .FontWeight(BreadcrumbBarStyles.CurrentItemFontWeight)
                 .Style(BreadcrumbBarStyles.CurrentItem);
+            if (!crumb.Label.IsText)
+                item.Role(SemanticRole.Group).AccessibleCurrent(SemanticCurrent.Page);
+        }
+        else
+        {
+            item = UI.Stack(crumb.Label.ToNode(static text => text.MaxLines(1)))
+                .Style(BreadcrumbBarStyles.Item)
+                .Clickable(() => _onItemClicked(crumb.Item, crumb.Index));
         }
 
-        return WithSeparator(UI.Stack(UI.Text(crumb.Label).FontSize(BreadcrumbBarStyles.FontSize).MaxLines(1))
-            .AlignItems(Align.Center)
-            .Style(BreadcrumbBarStyles.Item)
-            .Clickable(() => _onItemClicked(crumb.Item, crumb.Index)));
+        item.FontSize(BreadcrumbBarStyles.FontSize).AlignItems(Align.Center);
+        if (!crumb.Label.IsText)
+            item.AccessibleName(crumb.Label);
+        crumb.Configure?.Invoke(crumb.Item, item);
+        return crumb.IsCurrent ? item : WithSeparator(item);
     }
 
     private MenuEntry[] BuildOverflowMenu(OverflowRowNode<Crumb> row)
@@ -214,29 +228,36 @@ public sealed partial class BreadcrumbBarNode<T> : Layout
         for (int i = 0; i < collapsed.Length; i++)
         {
             Crumb crumb = collapsed[i];
-            entries[i] = UI.MenuFlyoutItem(_label(crumb.Item) ?? string.Empty, () => _onItemClicked(crumb.Item, crumb.Index));
+            entries[i] = UI.MenuFlyoutItem(() => crumb.Label.Name ?? string.Empty, () => _onItemClicked(crumb.Item, crumb.Index));
         }
 
         return entries;
     }
 
     /// <summary>An item at its place in the trail; while all of it stays equal, the item keeps its node.</summary>
-    private readonly struct Crumb(T item, string label, int index, bool isCurrent) : IEquatable<Crumb>
+    private readonly struct Crumb(T item, ContentSlot label, int index, bool isCurrent, Action<T, Node>? configure) : IEquatable<Crumb>
     {
         public T Item { get; } = item;
 
-        public string Label { get; } = label;
+        public ContentSlot Label { get; } = label;
 
         public int Index { get; } = index;
 
         public bool IsCurrent { get; } = isCurrent;
 
+        /// <summary>What <c>.ItemContainer(...)</c> does with the item's node.</summary>
+        public Action<T, Node>? Configure { get; } = configure;
+
+        /// <summary>The label's text or name when the trail was read. One that is tracked changes in the item's node by itself.</summary>
+        private string? Name { get; } = Reactive.Untracked(() => label.Name);
+
         public bool Equals(Crumb other) =>
-            Index == other.Index && IsCurrent == other.IsCurrent && Label == other.Label && EqualityComparer<T>.Default.Equals(Item, other.Item);
+            Index == other.Index && IsCurrent == other.IsCurrent && Label.IsText == other.Label.IsText && Name == other.Name &&
+            Configure == other.Configure && EqualityComparer<T>.Default.Equals(Item, other.Item);
 
         public override bool Equals(object? obj) => obj is Crumb other && Equals(other);
 
-        public override int GetHashCode() => HashCode.Combine(Index, Label);
+        public override int GetHashCode() => HashCode.Combine(Index, Name);
 
         public static bool operator ==(Crumb left, Crumb right) => left.Equals(right);
 
@@ -260,6 +281,26 @@ public static partial class FluentUI
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(label);
         ArgumentNullException.ThrowIfNull(onItemClicked);
+        return new BreadcrumbBarNode<T>(items, item => label(item), onItemClicked);
+    }
+
+    /// <summary>
+    /// A breadcrumb navigation bar whose items show content of the application's own, as WinUI's <c>BreadcrumbBar</c> with
+    /// an <c>ItemTemplate</c>: <c>BreadcrumbBar(() =&gt; Path, f =&gt; Slot(() =&gt; Row(Icon(f.Icon), Text(f.Name)), f.Name), Open)</c>.
+    /// </summary>
+    /// <typeparam name="T">The item type.</typeparam>
+    /// <param name="items">The tracked sequence of breadcrumb items, from root to current.</param>
+    /// <param name="label">
+    /// Returns what each item shows. The ellipsis menu shows its text or name, so give content a name. An item that stays
+    /// equal at its place keeps its content: bind what changes inside it.
+    /// </param>
+    /// <param name="onItemClicked">Called with the clicked item and its index in <paramref name="items"/>.</param>
+    /// <remarks><inheritdoc cref="BreadcrumbBarNode{T}" path="/remarks"/></remarks>
+    public static BreadcrumbBarNode<T> BreadcrumbBar<T>(Func<IEnumerable<T>> items, Func<T, ContentSlot> label, Action<T, int> onItemClicked)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(label);
+        ArgumentNullException.ThrowIfNull(onItemClicked);
         return new BreadcrumbBarNode<T>(items, label, onItemClicked);
     }
 
@@ -274,5 +315,27 @@ public static partial class FluentUI
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(onItemClicked);
         return new BreadcrumbBarNode<string>(items, static s => s, onItemClicked);
+    }
+}
+
+public static partial class FluentModifiers
+{
+    /// <summary>
+    /// Changes the node of each breadcrumb item, with any modifier:
+    /// <c>.ItemContainer((folder, node) =&gt; node.TestId(folder.Name).ContextMenu(...))</c>. Called again, it adds to what
+    /// was said before.
+    /// </summary>
+    /// <remarks>
+    /// The node is the button of an ancestor item and the box around the current item's label. The function runs once for
+    /// each node the bar makes, after the bar's own modifiers, and is not tracked.
+    /// </remarks>
+    /// <param name="bar">The breadcrumb bar.</param>
+    /// <param name="configure">Changes the node of an item.</param>
+    public static BreadcrumbBarNode<T> ItemContainer<T>(this BreadcrumbBarNode<T> bar, Action<T, Node> configure)
+    {
+        ArgumentNullException.ThrowIfNull(bar);
+        ArgumentNullException.ThrowIfNull(configure);
+        bar.ConfigureItems(configure);
+        return bar;
     }
 }

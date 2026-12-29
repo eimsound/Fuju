@@ -20,10 +20,10 @@ public enum CommandBarLabelPosition : byte
 
 /// <summary>
 /// An entry in a <see cref="CommandBarNode"/> or a command bar flyout: a command button, a toggle button, a separator or
-/// content of the application's own. Made by <see cref="FluentUI.AppBarButton(string, Action, VectorPath?, Func{bool}?)"/>,
+/// content of the application's own. Made by <see cref="FluentUI.AppBarButton(ContentSlot, Action, IconSlot?, Func{bool}?)"/>,
 /// <see cref="FluentUI.AppBarToggleButton"/>, <see cref="FluentUI.AppBarSeparator"/> and <see cref="FluentUI.AppBarElement"/>.
 /// </summary>
-public abstract class CommandBarEntry
+public abstract class CommandBarEntry : IItemEntry
 {
     private protected CommandBarEntry()
     {
@@ -39,6 +39,13 @@ public abstract class CommandBarEntry
     /// </summary>
     public int OverflowOrder { get; internal set; }
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The container is the entry's button on the bar or in the flyout, or the node around content of the application's own;
+    /// a secondary command of a flyout has its menu row.
+    /// </remarks>
+    public Action<Node>? ConfigureContainer { get; set; }
+
     internal bool IsShown => IsVisible?.Invoke() ?? true;
 }
 
@@ -50,13 +57,13 @@ public sealed class AppBarButtonEntry : CommandBarEntry
     /// <param name="onClick">Called when the button is clicked or invoked from the overflow menu.</param>
     /// <param name="icon">Optional 16 px icon.</param>
     /// <param name="isEnabled">Whether the button is enabled; tracked. <see langword="null"/> for always enabled.</param>
-    public AppBarButtonEntry(string label, Action onClick, VectorPath? icon = null, Func<bool>? isEnabled = null)
+    public AppBarButtonEntry(ContentSlot label, Action onClick, IconSlot? icon = null, Func<bool>? isEnabled = null)
     {
         ArgumentNullException.ThrowIfNull(label);
         ArgumentNullException.ThrowIfNull(onClick);
-        Label = label;
+        LabelContent = label;
         OnClick = onClick;
-        Icon = icon;
+        IconContent = icon;
         IsEnabled = isEnabled;
     }
 
@@ -65,15 +72,18 @@ public sealed class AppBarButtonEntry : CommandBarEntry
     /// <param name="menu">Makes the menu's entries each time it opens.</param>
     /// <param name="icon">Optional 16 px icon.</param>
     /// <param name="isEnabled">Whether the button is enabled; tracked. <see langword="null"/> for always enabled.</param>
-    public AppBarButtonEntry(string label, Func<MenuEntry[]> menu, VectorPath? icon = null, Func<bool>? isEnabled = null)
+    public AppBarButtonEntry(ContentSlot label, Func<MenuEntry[]> menu, IconSlot? icon = null, Func<bool>? isEnabled = null)
         : this(label, static () => { }, icon, isEnabled)
     {
         ArgumentNullException.ThrowIfNull(menu);
         Menu = menu;
     }
 
-    /// <summary>The button's label.</summary>
-    public string Label { get; }
+    /// <summary>The label's text, or the name given with other content; empty for content without a name. Tracked where the text is.</summary>
+    public string Label => LabelContent.Name ?? "";
+
+    /// <summary>What the button shows as its label. A menu shows its text or name, so give content a name.</summary>
+    public ContentSlot LabelContent { get; }
 
     /// <summary>Makes the entries of the menu the button opens; <see langword="null"/> for a button that runs <see cref="OnClick"/>.</summary>
     public Func<MenuEntry[]>? Menu { get; }
@@ -81,8 +91,11 @@ public sealed class AppBarButtonEntry : CommandBarEntry
     /// <summary>Called when the button is clicked or invoked.</summary>
     public Action OnClick { get; }
 
-    /// <summary>The 16 px icon, if any.</summary>
-    public VectorPath? Icon { get; }
+    /// <summary>The icon's path; <see langword="null"/> for none and for an icon that is not a path.</summary>
+    public VectorPath? Icon => IconContent?.Path;
+
+    /// <summary>The 16 px icon, if any. A menu shows it only if it is a path.</summary>
+    public IconSlot? IconContent { get; }
 
     /// <summary>Whether the button is enabled; tracked. <see langword="null"/> for always enabled.</summary>
     public Func<bool>? IsEnabled { get; }
@@ -97,20 +110,23 @@ public sealed class AppBarToggleButtonEntry : CommandBarEntry
     /// <param name="setChecked">Writes the new checked state when toggled.</param>
     /// <param name="icon">Optional 16 px icon.</param>
     /// <param name="isEnabled">Whether the button is enabled; tracked. <see langword="null"/> for always enabled.</param>
-    public AppBarToggleButtonEntry(string label, Func<bool> isChecked, Action<bool> setChecked, VectorPath? icon = null, Func<bool>? isEnabled = null)
+    public AppBarToggleButtonEntry(ContentSlot label, Func<bool> isChecked, Action<bool> setChecked, IconSlot? icon = null, Func<bool>? isEnabled = null)
     {
         ArgumentNullException.ThrowIfNull(label);
         ArgumentNullException.ThrowIfNull(isChecked);
         ArgumentNullException.ThrowIfNull(setChecked);
-        Label = label;
+        LabelContent = label;
         IsChecked = isChecked;
         SetChecked = setChecked;
-        Icon = icon;
+        IconContent = icon;
         IsEnabled = isEnabled;
     }
 
-    /// <summary>The button's label.</summary>
-    public string Label { get; }
+    /// <summary>The label's text, or the name given with other content; empty for content without a name. Tracked where the text is.</summary>
+    public string Label => LabelContent.Name ?? "";
+
+    /// <summary>What the button shows as its label. A menu shows its text or name, so give content a name.</summary>
+    public ContentSlot LabelContent { get; }
 
     /// <summary>Reads whether the button is checked; tracked.</summary>
     public Func<bool> IsChecked { get; }
@@ -118,8 +134,11 @@ public sealed class AppBarToggleButtonEntry : CommandBarEntry
     /// <summary>Writes the new checked state when toggled.</summary>
     public Action<bool> SetChecked { get; }
 
-    /// <summary>The 16 px icon, if any.</summary>
-    public VectorPath? Icon { get; }
+    /// <summary>The icon's path; <see langword="null"/> for none and for an icon that is not a path.</summary>
+    public VectorPath? Icon => IconContent?.Path;
+
+    /// <summary>The 16 px icon, if any. A menu shows it only if it is a path.</summary>
+    public IconSlot? IconContent { get; }
 
     /// <summary>Whether the button is enabled; tracked. <see langword="null"/> for always enabled.</summary>
     public Func<bool>? IsEnabled { get; }
@@ -174,7 +193,7 @@ internal readonly struct CommandSlot(CommandBarEntry entry, int occurrence, bool
         for (int i = 0; i < entries.Length; i++)
         {
             checks |= entries[i] is AppBarToggleButtonEntry;
-            icons |= entries[i] is AppBarButtonEntry { Icon: not null } or AppBarToggleButtonEntry { Icon: not null };
+            icons |= entries[i] is AppBarButtonEntry { IconContent: not null } or AppBarToggleButtonEntry { IconContent: not null };
         }
 
         var slots = new CommandSlot[entries.Length];
@@ -477,12 +496,15 @@ public sealed partial class CommandBarNode : Layout
             AppBarElementEntry element => UI.Stack(element.Content()).AlignItems(Align.Center),
             _ => throw new ArgumentException("Unknown command bar entry type.", nameof(entry)),
         };
-        return entry.IsVisible is { } isVisible ? node.Visible(isVisible) : node;
+        if (entry.IsVisible is { } isVisible)
+            node.Visible(isVisible);
+        entry.ApplyItemContainer(node);
+        return node;
     }
 
     private static StackLayout CreateButtonNode(AppBarButtonEntry entry, CommandBarLabelPosition labelPosition, float buttonMinHeight)
     {
-        StackLayout button = CreateCommandSurface(entry.Label, entry.Icon, labelPosition, buttonMinHeight, entry.Menu is not null)
+        StackLayout button = CreateCommandSurface(entry.LabelContent, entry.IconContent, labelPosition, buttonMinHeight, entry.Menu is not null)
             .Style(CommandBarStyles.Button);
         if (entry.Menu is { } menu)
             button.MenuFlyout(menu);
@@ -495,7 +517,7 @@ public sealed partial class CommandBarNode : Layout
 
     private static StackLayout CreateToggleButtonNode(AppBarToggleButtonEntry entry, CommandBarLabelPosition labelPosition, float buttonMinHeight)
     {
-        StackLayout button = CreateCommandSurface(entry.Label, entry.Icon, labelPosition, buttonMinHeight)
+        StackLayout button = CreateCommandSurface(entry.LabelContent, entry.IconContent, labelPosition, buttonMinHeight)
             .Style(() => entry.IsChecked() ? CommandBarStyles.CheckedButton : CommandBarStyles.Button)
             .Checkable(entry.IsChecked, entry.SetChecked, keypad: false);
         button.ClicksOnEnter();
@@ -505,20 +527,21 @@ public sealed partial class CommandBarNode : Layout
         return button;
     }
 
-    private static StackLayout CreateCommandSurface(string label, VectorPath? icon, CommandBarLabelPosition labelPosition, float buttonMinHeight, bool opensMenu = false)
+    private static StackLayout CreateCommandSurface(ContentSlot label, IconSlot? icon, CommandBarLabelPosition labelPosition, float buttonMinHeight, bool opensMenu = false)
     {
         Node body;
         Insets padding;
-        bool collapsedIconOnly = labelPosition == CommandBarLabelPosition.Collapsed && icon is not null;
+        bool collapsedIconOnly = false;
 
-        if (collapsedIconOnly)
+        if (labelPosition == CommandBarLabelPosition.Collapsed && icon is not null)
         {
-            body = UI.Icon(icon!).Width(CommandBarStyles.IconSize).Height(CommandBarStyles.IconSize);
+            body = UI.Icon(icon).Width(CommandBarStyles.IconSize).Height(CommandBarStyles.IconSize);
             padding = CommandBarStyles.CollapsedPadding;
+            collapsedIconOnly = true;
         }
         else if (labelPosition == CommandBarLabelPosition.Bottom)
         {
-            TextNode labelNode = UI.Text(label).TextStyle(FluentTextStyles.Caption).MaxLines(1);
+            Node labelNode = label.ToNode(static text => text.MaxLines(1));
             body = icon is not null
                 ? UI.Column(UI.Icon(icon).Width(CommandBarStyles.IconSize).Height(CommandBarStyles.IconSize), labelNode)
                     .Gap(CommandBarStyles.BottomIconLabelSpacing)
@@ -528,7 +551,7 @@ public sealed partial class CommandBarNode : Layout
         }
         else
         {
-            TextNode labelNode = UI.Text(label).FontSize(14).MaxLines(1);
+            Node labelNode = label.ToNode(static text => text.MaxLines(1));
             body = icon is not null
                 ? UI.Row(UI.Icon(icon).Width(CommandBarStyles.IconSize).Height(CommandBarStyles.IconSize), labelNode)
                     .Gap(CommandBarStyles.RightIconLabelSpacing)
@@ -549,13 +572,24 @@ public sealed partial class CommandBarNode : Layout
             .Padding(padding)
             .MinHeight(buttonMinHeight);
 
+        // On the button, so that content of the application's own inherits it too.
         if (labelPosition == CommandBarLabelPosition.Bottom)
-            button.MinWidth(CommandBarStyles.BottomLabelMinWidth);
+            button.TextStyle(FluentTextStyles.Caption).MinWidth(CommandBarStyles.BottomLabelMinWidth);
+        else
+            button.FontSize(14);
 
-        if (collapsedIconOnly)
-            button.AccessibleName(label).ToolTip(label);
+        NameCommand(button, label, collapsedIconOnly);
 
         return button;
+    }
+
+    /// <summary>Names a button by its label where the text inside does not, and shows a label left out as its tooltip.</summary>
+    internal static void NameCommand(Node button, ContentSlot label, bool iconOnly)
+    {
+        if (iconOnly || !label.IsText)
+            button.AccessibleName(label);
+        if (iconOnly)
+            button.ToolTip(() => label.ToNode(static text => text.Wrap()));
     }
 
     private static StackLayout CreateSeparatorNode() =>
@@ -627,7 +661,7 @@ public sealed partial class CommandBarNode : Layout
     internal static MenuEntry MenuEntryOf(CommandBarEntry entry) => entry switch
     {
         AppBarButtonEntry { Menu: { } menu } button => UI.MenuFlyoutSubItem(button.Label, button.Icon, button.IsEnabled, menu()),
-        AppBarButtonEntry button => UI.MenuFlyoutItem(button.Label, button.OnClick, button.Icon, isEnabled: button.IsEnabled),
+        AppBarButtonEntry button => UI.MenuFlyoutItem(() => button.Label, button.OnClick, button.Icon, isEnabled: button.IsEnabled),
         AppBarToggleButtonEntry toggle => UI.ToggleMenuFlyoutItem(toggle.Label, toggle.IsChecked, toggle.SetChecked, toggle.Icon, isEnabled: toggle.IsEnabled),
         _ => throw new ArgumentException("Unknown command bar entry type.", nameof(entry)),
     };
@@ -686,7 +720,7 @@ public static partial class FluentUI
     /// <param name="icon">Optional 16 px icon.</param>
     /// <param name="isEnabled">Whether the button is enabled; tracked. <see langword="null"/> for always enabled.</param>
     /// <returns>The created <see cref="AppBarButtonEntry"/>.</returns>
-    public static AppBarButtonEntry AppBarButton(string label, Action onClick, VectorPath? icon = null, Func<bool>? isEnabled = null)
+    public static AppBarButtonEntry AppBarButton(ContentSlot label, Action onClick, IconSlot? icon = null, Func<bool>? isEnabled = null)
     {
         ArgumentNullException.ThrowIfNull(label);
         ArgumentNullException.ThrowIfNull(onClick);
@@ -702,7 +736,7 @@ public static partial class FluentUI
     /// <param name="icon">Optional 16 px icon.</param>
     /// <param name="isEnabled">Whether the button is enabled; tracked. <see langword="null"/> for always enabled.</param>
     /// <returns>The created <see cref="AppBarButtonEntry"/>.</returns>
-    public static AppBarButtonEntry AppBarButton(string label, Func<MenuEntry[]> menu, VectorPath? icon = null, Func<bool>? isEnabled = null) =>
+    public static AppBarButtonEntry AppBarButton(ContentSlot label, Func<MenuEntry[]> menu, IconSlot? icon = null, Func<bool>? isEnabled = null) =>
         new(label, menu, icon, isEnabled);
 
     /// <summary>
@@ -729,10 +763,10 @@ public static partial class FluentUI
     /// <param name="isEnabled">Whether the button is enabled; tracked. <see langword="null"/> for always enabled.</param>
     /// <returns>The created <see cref="AppBarToggleButtonEntry"/>.</returns>
     public static AppBarToggleButtonEntry AppBarToggleButton(
-        string label,
+        ContentSlot label,
         Func<bool> isChecked,
         Action<bool> setChecked,
-        VectorPath? icon = null,
+        IconSlot? icon = null,
         Func<bool>? isEnabled = null)
     {
         ArgumentNullException.ThrowIfNull(label);
