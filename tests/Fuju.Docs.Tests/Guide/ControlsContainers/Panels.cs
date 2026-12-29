@@ -181,8 +181,8 @@ public sealed partial class LibraryToolbar : Component
 
     public LibraryToolbar()
     {
-        _add = AppBarButton("Add", () => { }, Glyphs.Checkmark);
-        _delete = AppBarButton("Delete", () => Selected = 0).Visible(() => Selected > 0);
+        _add = AppBarButton("Add", () => { }, Glyphs.Checkmark).ItemContainer(button => button.ToolTip("Add books from a folder"));
+        _delete = AppBarButton(Slot(() => $"Delete {Selected}"), () => Selected = 0).Visible(() => Selected > 0);
         _sort = AppBarButton("Sort", () => [MenuFlyoutItem("By name", () => ByName = true), MenuFlyoutItem("By date", () => ByName = false)])
             .OverflowOrder(1);
     }
@@ -203,6 +203,10 @@ public sealed class PathBar : Component
     public StateList<string> Path { get; } = ["Home", "Documents", "Reports"];
 
     protected override Node Build() =>
-        BreadcrumbBar(() => Path, (_, index) => Path.RemoveRange(index + 1, Path.Count - index - 1));
+        BreadcrumbBar(
+                () => Path,
+                name => name == "Home" ? Slot(() => Row(Icon(Glyphs.Clock), Text(name)).Gap(4), name) : name, // Content, or a text.
+                (_, index) => Path.RemoveRange(index + 1, Path.Count - index - 1))
+            .ItemContainer((name, item) => item.ToolTip($"Go to {name}"));
 }
 // endsnippet: breadcrumb-bar

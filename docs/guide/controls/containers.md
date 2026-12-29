@@ -576,8 +576,8 @@ public sealed partial class LibraryToolbar : Component
 
     public LibraryToolbar()
     {
-        _add = AppBarButton("Add", () => { }, Glyphs.Checkmark);
-        _delete = AppBarButton("Delete", () => Selected = 0).Visible(() => Selected > 0);
+        _add = AppBarButton("Add", () => { }, Glyphs.Checkmark).ItemContainer(button => button.ToolTip("Add books from a folder"));
+        _delete = AppBarButton(Slot(() => $"Delete {Selected}"), () => Selected = 0).Visible(() => Selected > 0);
         _sort = AppBarButton("Sort", () => [MenuFlyoutItem("By name", () => ByName = true), MenuFlyoutItem("By date", () => ByName = false)])
             .OverflowOrder(1);
     }
@@ -593,6 +593,11 @@ public sealed partial class LibraryToolbar : Component
 ```
 <!-- endsnippet -->
 
+- A label takes a text, a text that follows state or any content, and an icon a path, an image or any content; see
+  [Labels, content and icons](README.md#labels-content-and-icons). The "More" menu shows a label's text or name, and an icon only if it
+  is a path, so give content a name.
+- `.ItemContainer(...)` on an entry reaches its button on the bar, or the node around an `AppBarElement`'s content. It does
+  not reach the entry's place in the "More" menu.
 - `AppBarButton(label, () => entries)` opens a menu, which becomes a submenu while the button is overflowed.
 - `AppBarElement(content, overflow)` holds content of your own, such as a drop-down or a search box; `overflow` makes the
   menu entries that stand for it. Without them it is the last to leave the bar, and the menu shows nothing for it.
@@ -609,7 +614,9 @@ public sealed partial class LibraryToolbar : Component
 
 `BreadcrumbBar(items, label, onItemClicked)` shows the way to the current item, the last one. When the trail does not fit,
 its first items collapse into the menu of an ellipsis button; the current item always stays. An item that stays in its
-place when the trail changes keeps its button and focus.
+place when the trail changes keeps its button and focus. `label` may be left out over strings; it returns a text or
+[any content](README.md#labels-content-and-icons), whose name the ellipsis menu shows. `.ItemContainer((item, node) => ...)`
+changes the button of each item and the box of the current one, not the entries of the ellipsis menu.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Panels.cs#breadcrumb-bar -->
 ```csharp
@@ -618,7 +625,11 @@ public sealed class PathBar : Component
     public StateList<string> Path { get; } = ["Home", "Documents", "Reports"];
 
     protected override Node Build() =>
-        BreadcrumbBar(() => Path, (_, index) => Path.RemoveRange(index + 1, Path.Count - index - 1));
+        BreadcrumbBar(
+                () => Path,
+                name => name == "Home" ? Slot(() => Row(Icon(Glyphs.Clock), Text(name)).Gap(4), name) : name, // Content, or a text.
+                (_, index) => Path.RemoveRange(index + 1, Path.Count - index - 1))
+            .ItemContainer((name, item) => item.ToolTip($"Go to {name}"));
 }
 ```
 <!-- endsnippet -->

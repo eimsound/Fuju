@@ -249,8 +249,9 @@ opens with both sections visible when secondary commands are given; `Transient` 
 user clicks the overflow `More` button or presses `Down`. Clicking a primary or secondary button closes the flyout,
 while toggle buttons keep it open; `CommandBarFlyoutBehaviour.Of(node)` exposes `IsOpen`, `IsExpanded`, `Open()`,
 `OpenAt(point)`, `Close()`, `Expand()` and `Collapse()`. The entries are those of a
-[command bar](containers.md#commandbar), with their menus, content of your own and `.Visible(...)`; a command that opens a
-menu leaves the flyout open. Given functions instead of lists, `.CommandBarFlyout(() => commands, () => more)`, the flyout
+[command bar](containers.md#commandbar), with their labels and icons, menus, content of your own and `.Visible(...)`;
+`.ItemContainer(...)` reaches a primary command's button and a secondary command's row. A secondary row shows a label's
+text or name, and an icon only if it is a path. A command that opens a menu leaves the flyout open. Given functions instead of lists, `.CommandBarFlyout(() => commands, () => more)`, the flyout
 follows state, also while it is open.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsOverlays/Popups.cs#command-bar-flyout -->
