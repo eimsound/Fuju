@@ -28,6 +28,7 @@ public sealed partial class ToolTipBehaviour : ISlottedAnimator
     private const float TouchOffset = 44;    // DEFAULT_TOUCH_OFFSET
 
     private readonly Node _owner;
+    private readonly FlyoutPlacement? _placement; // Beside the owner, or null for WinUI's own rule.
     private readonly Signal<bool> _open = new(false);
     private readonly Signal<Rect> _anchor = new(default);
     private bool _hovered;     // The owner, or the tooltip itself, is under the pointer.
@@ -41,14 +42,15 @@ public sealed partial class ToolTipBehaviour : ISlottedAnimator
     private int _slot = -1;
     private WindowHost? _waitHost;
 
-    internal ToolTipBehaviour(Node owner, Func<Node> content)
+    internal ToolTipBehaviour(Node owner, Func<Node> content, FlyoutPlacement? placement = null)
     {
         _owner = owner;
+        _placement = placement;
         PopupPresenter look = AppTheme.Design.Popups;
         var options = new PopupOptions
         {
-            Direction = PopupDirection.Above,
-            Align = PopupAlign.Center,
+            Direction = placement?.Direction() ?? PopupDirection.Above,
+            Align = placement?.Alignment() ?? PopupAlign.Center,
             Margin = look.ToolTipShadowMargin,
             LightDismiss = false,
             TakesKeyboard = false,
@@ -207,7 +209,18 @@ public sealed partial class ToolTipBehaviour : ISlottedAnimator
         service.Current?.Close();
         service.Current = this;
         Rect anchor;
-        if (keyboard)
+        if (_placement is { } placement)
+        {
+            // Source: ToolTip::PerformNonMousePlacementWithPopup: the target grown by the offset of how the tooltip was
+            // opened. Only along the side it opens on, so that an aligned edge stays on the target's.
+            float offset = keyboard ? KeyboardOffset : touch ? TouchOffset : MouseOffset;
+            bool beside = placement.Direction() is PopupDirection.Start or PopupDirection.End;
+            Rect bounds = _owner.BoundsInWindow;
+            anchor = beside
+                ? new Rect(bounds.X - offset, bounds.Y, bounds.Width + 2 * offset, bounds.Height)
+                : new Rect(bounds.X, bounds.Y - offset, bounds.Width, bounds.Height + 2 * offset);
+        }
+        else if (keyboard)
         {
             Rect bounds = _owner.BoundsInWindow;
             anchor = new Rect(bounds.X - KeyboardOffset, bounds.Y - KeyboardOffset, bounds.Width + 2 * KeyboardOffset, bounds.Height + 2 * KeyboardOffset);
@@ -335,7 +348,39 @@ public static partial class Modifiers
         where T : Node
     {
         ArgumentNullException.ThrowIfNull(content);
-        var behaviour = new ToolTipBehaviour(node, content);
+        return AttachToolTip(node, new ToolTipBehaviour(node, content));
+    }
+
+    /// <summary>
+    /// Gives the node a tooltip with a text, beside the node instead of the pointer; see
+    /// <see cref="ToolTip{T}(T, Func{Node}, FlyoutPlacement)"/>.
+    /// </summary>
+    public static T ToolTip<T>(this T node, string text, FlyoutPlacement placement)
+        where T : Node
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return node.ToolTip(() => UI.Text(text).Wrap(), placement);
+    }
+
+    /// <summary>
+    /// Gives the node a tooltip on a given side of it, whatever opened it: WinUI's <c>ToolTipService.Placement</c>. The
+    /// tooltips of a vertical toolbar or a collapsed pane open at the side, clear of the button above. It keeps the
+    /// distance of the pointer (20 px), the keyboard (12 px) or a finger (44 px) from the node, and turns to the other
+    /// side when there is no room; otherwise it is as <see cref="ToolTip{T}(T, Func{Node})"/>.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="content">Creates the tooltip's content each time it opens.</param>
+    /// <param name="placement">The side of the node, and how the tooltip lines up with it.</param>
+    public static T ToolTip<T>(this T node, Func<Node> content, FlyoutPlacement placement)
+        where T : Node
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        return AttachToolTip(node, new ToolTipBehaviour(node, content, placement));
+    }
+
+    private static T AttachToolTip<T>(T node, ToolTipBehaviour behaviour)
+        where T : Node
+    {
         node.AddSemanticBehaviour(behaviour);
         return node;
     }

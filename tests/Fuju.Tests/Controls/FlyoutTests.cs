@@ -49,6 +49,25 @@ public sealed class FlyoutTests
     }
 
     [TestMethod]
+    public void AFlyoutsOwnOptionsSetItsEdgeItsPaddingAndItsBounds()
+    {
+        StackLayout button = null!, content = null!;
+        using var ui = Harness.Open(() => Column(
+            Spacer().Height(150),
+            button = Button("Open").Flyout(() => content = Stack().Width(600).Height(20),
+                new FlyoutOptions { Placement = FlyoutPlacement.BottomEnd, Padding = new Insets(0), MaxWidth = 700, MinHeight = 200 })), 900, 600);
+        ui.Window.Click(button);
+        ui.Pump();
+        TestPopup popup = Surface(ui)!;
+        Assert.AreEqual(PopupSide.Below, popup.Request.Side);
+        Assert.AreEqual(PopupAlignment.Trailing, popup.Request.Alignment);
+        Node surface = ui.Host.OpenPopupHosts[0].Root!;
+        Assert.AreEqual(600, content.BoundsInWindow.Width, "wider than the design's 456");
+        Assert.AreEqual(200, surface.Size.Height);
+        Assert.IsLessThanOrEqualTo(1, content.BoundsInWindow.X - surface.BoundsInWindow.X, "no padding inside the border");
+    }
+
+    [TestMethod]
     public void AFlyoutOpenedFromTheKeyboardShowsKeyboardFocusAndOneFromAPressDoesNot()
     {
         StackLayout button = null!, first = null!;

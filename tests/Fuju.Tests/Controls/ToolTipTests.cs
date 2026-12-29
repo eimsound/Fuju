@@ -54,6 +54,20 @@ public sealed class ToolTipTests
     }
 
     [TestMethod]
+    public void AToolTipWithAPlacementOpensOnThatSideOfItsOwnerNotOfThePointer()
+    {
+        StackLayout owner = null!;
+        using Harness ui = Harness.Open(() => Column(Spacer().Height(100), owner = Button("A", () => { }).Width(80).ToolTip("Tip", FlyoutPlacement.End)), 400, 300);
+        Hover(ui, owner);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(850));
+        ui.Pump();
+        TestPopup tip = ui.Window.Popups[0];
+        Rect bounds = owner.BoundsInWindow;
+        Assert.AreEqual(PopupSide.Right, tip.Request.Side);
+        Assert.AreEqual(new Rect(bounds.X - 20, bounds.Y, bounds.Width + 40, bounds.Height), tip.Request.Anchor);
+    }
+
+    [TestMethod]
     public void AFingerHeldOnTheOwnerShowsItClearOfTheFingerUntilItLifts()
     {
         int clicks = 0;

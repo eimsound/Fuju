@@ -36,7 +36,7 @@ public class PopupPresenter
     /// <summary>What shows behind a tooltip.</summary>
     public virtual Backdrop ToolTipBackdrop => Backdrop.Solid;
 
-    /// <summary>The style of a popup's surface, which the default <see cref="Flyout"/> and <see cref="MenuPresenter.Surface"/> apply.</summary>
+    /// <summary>The style of a popup's surface, which the default <see cref="Flyout(Node)"/> and <see cref="MenuPresenter.Surface"/> apply.</summary>
     public virtual Style Surface => _surface ??= Frozen(new Style()
         .Background(ThemeColors.Surface)
         .Border(1, ThemeColors.SurfaceBorder)
@@ -58,6 +58,31 @@ public class PopupPresenter
         return UI.Stack(scroll).Style(Surface).MinWidth(96).MaxWidth(456).MinHeight(40).MaxHeight(758); // Ours: bounds that keep a flyout a flyout.
     }
 
+    /// <summary>
+    /// The surface of a flyout with options of its own. The default takes the surface <see cref="Flyout(Node)"/> makes,
+    /// sets the bounds the options give on it, and their padding on the node the content was put in. A design whose
+    /// flyout is made otherwise overrides it.
+    /// </summary>
+    /// <param name="content">The content.</param>
+    /// <param name="options">What differs from the design's flyouts.</param>
+    /// <returns>The surface, the root of the popup.</returns>
+    public virtual Node Flyout(Node content, FlyoutOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        Node surface = Flyout(content);
+        if (options.Padding is { } padding)
+            content.Parent?.Padding(padding);
+        if (options.MinWidth is { } minWidth)
+            surface.MinWidth(minWidth);
+        if (options.MaxWidth is { } maxWidth)
+            surface.MaxWidth(maxWidth);
+        if (options.MinHeight is { } minHeight)
+            surface.MinHeight(minHeight);
+        if (options.MaxHeight is { } maxHeight)
+            surface.MaxHeight(maxHeight);
+        return surface;
+    }
+
     /// <summary>A tooltip's surface around its content, which is short text or a small node.</summary>
     /// <param name="content">The content.</param>
     /// <returns>The surface, the root of the popup.</returns>
@@ -72,7 +97,7 @@ public class PopupPresenter
             .Elevation(ThemeElevation.Popup)));
 
     /// <summary>Gives a flyout's surface its entrance and exit, as it opens in <paramref name="popup"/>; none by default.</summary>
-    /// <param name="surface">The surface <see cref="Flyout"/> made, or the drop-down of a control that opens like a flyout.</param>
+    /// <param name="surface">The surface <see cref="Flyout(Node)"/> made, or the drop-down of a control that opens like a flyout.</param>
     /// <param name="popup">The popup, which says which side of its target it opened on (<see cref="PopupNode.OpeningDirection"/>).</param>
     /// <returns>The surface.</returns>
     public virtual Node AnimateFlyout(Node surface, PopupNode popup) => surface;
