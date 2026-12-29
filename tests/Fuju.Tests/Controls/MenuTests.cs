@@ -386,10 +386,11 @@ public sealed class MenuTests
     public void AHeaderNamesWhatFollowsAndTakesNoFocus()
     {
         var m = new Model();
+        var heading = new Signal<string>("Clipboard");
         StackLayout button = null!;
         using var ui = Harness.Open(() => Column(button = Button("Edit").MenuFlyout(
         [
-            MenuFlyoutHeader("Clipboard"),
+            MenuFlyoutHeader(Slot(() => heading.Value)),
             MenuFlyoutItem("Cut", () => m.Invoked.Add("cut")),
             MenuFlyoutItem("Copy", () => m.Invoked.Add("copy")),
         ])), 400, 400);
@@ -400,6 +401,9 @@ public sealed class MenuTests
 
         TextNode header = Texts(menu.Root!).First(t => t.Content == "Clipboard");
         Assert.IsFalse(header.IsFocusable, "a header is not a tab stop");
+        heading.Value = "Selection";
+        ui.Pump();
+        Assert.AreEqual("Selection", header.Content, "it follows state while the menu is open");
         Assert.AreEqual(level.Items[0], menu.FocusedNode, "the first item takes focus, not the header");
 
         ui.Window.Press(Key.FromNamed(NamedKey.ArrowUp));

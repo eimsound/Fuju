@@ -79,7 +79,7 @@ public class FluentMenuPresenter : MenuPresenter
     public override Node Header(MenuEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        TextNode text = UI.Text(entry.Text).TextStyle(FluentTextStyles.Caption).FontWeight(600).Style(SecondaryStyle);
+        StackLayout text = UI.Stack(entry.TextContent.ToNode()).TextStyle(FluentTextStyles.Caption).FontWeight(600).Style(SecondaryStyle);
         return UI.Row(text).Padding(ItemMargin.Start + ItemPadding.Start, 0, ItemMargin.End + ItemPadding.End, 0)
             .MinHeight(32).AlignItems(Align.Center);
     }
