@@ -251,4 +251,8 @@ public sealed class CommandBarTests
         ui.FindByText("Ctrl+E");
         Assert.AreEqual("Ctrl+E", ui.FindAccessible(SemanticRole.MenuItem, "Export").KeyboardShortcut);
     }
+
+    [TestMethod]
+    public void AButtonWithoutAnActionOrAMenuIsRefused() =>
+        Assert.ThrowsExactly<ArgumentNullException>(() => AppBarButton("Save", null!));
 }

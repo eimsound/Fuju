@@ -89,6 +89,7 @@ public sealed class AppBarButtonEntry : CommandBarEntry
     /// <param name="menu">Makes the menu's entries each time it opens.</param>
     /// <param name="icon">Optional 16 px icon.</param>
     /// <param name="isEnabled">Whether the button is enabled; tracked. <see langword="null"/> for always enabled.</param>
+    [OverloadResolutionPriority(1)] // new AppBarButtonEntry("x", null!) is this form's; a lambda that returns entries is anyway.
     public AppBarButtonEntry(ContentSlot label, Func<MenuEntry[]> menu, IconSlot? icon = null, Func<bool>? isEnabled = null)
         : this(label, static () => { }, icon, isEnabled)
     {
@@ -880,6 +881,7 @@ public static partial class FluentUI
     /// <param name="icon">Optional 16 px icon.</param>
     /// <param name="isEnabled">Whether the button is enabled; tracked. <see langword="null"/> for always enabled.</param>
     /// <returns>The created <see cref="AppBarButtonEntry"/>.</returns>
+    [OverloadResolutionPriority(1)] // AppBarButton("x", null!) is this form's; a lambda that returns entries is anyway.
     public static AppBarButtonEntry AppBarButton(ContentSlot label, Func<MenuEntry[]> menu, IconSlot? icon = null, Func<bool>? isEnabled = null) =>
         new(label, menu, icon, isEnabled);
 
