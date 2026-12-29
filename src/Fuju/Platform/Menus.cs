@@ -12,8 +12,11 @@ namespace Fuju.Platform;
 /// <see cref="SystemMenuBar.Set(MenuBarItem[])"/> does nothing there.
 /// </para>
 /// <para>
-/// Calls come on the UI thread. The platform reads the titles, accelerators and structure during the call and keeps the
-/// entries; it reads <see cref="MenuEntry.IsEnabled"/>, <see cref="MenuBarItem.IsEnabled"/>,
+/// Calls come on the UI thread. The platform reads the titles, accelerators and structure during the call, which is
+/// tracked: the core calls again when what an entry's text read changes. It keeps the entries. A menu with an
+/// <see cref="MenuBarItem.ItemsSource"/> or a submenu with an <see cref="MenuFlyoutSubItemEntry.ItemsSource"/> is
+/// filled each time it is about to show, outside any tracking computation; the first also during the call, where its
+/// accelerators are found. A platform that cannot fill a menu as it shows reads all entries during the call. It reads <see cref="MenuEntry.IsEnabled"/>, <see cref="MenuBarItem.IsEnabled"/>,
 /// <see cref="ToggleMenuFlyoutItemEntry.IsChecked"/> and <see cref="RadioMenuFlyoutItemEntry.IsSelected"/> again each time a menu
 /// is about to show or a key equivalent is looked up, outside any tracking computation. When the user chooses an
 /// entry, it calls the <c>invoke</c> callback with that entry on the UI thread; the core runs the entry's action.

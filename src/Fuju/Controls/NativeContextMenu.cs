@@ -89,7 +89,7 @@ public static partial class Modifiers
     /// otherwise as <see cref="NativeContextMenu{T}(T, MenuEntry[])"/>.
     /// </summary>
     /// <param name="node">The target.</param>
-    /// <param name="items">Makes the entries, as for <see cref="ContextMenu{T}(T, Func{MenuEntry[]})"/>.</param>
+    /// <param name="items">Makes the entries, as for <see cref="ContextMenu{T}(T, Func{MenuEntry[]}, MenuFlyoutOptions?)"/>.</param>
     public static T NativeContextMenu<T>(this T node, Func<MenuEntry[]> items)
         where T : Node
     {
@@ -102,7 +102,7 @@ public static partial class Modifiers
     /// otherwise as <see cref="NativeContextMenu{T}(T, MenuEntry[])"/>.
     /// </summary>
     /// <param name="node">The target.</param>
-    /// <param name="items">Makes the entries for a request, as for <see cref="ContextMenu{T}(T, Func{ContextRequestedEventArgs, MenuEntry[]})"/>.</param>
+    /// <param name="items">Makes the entries for a request, as for <see cref="ContextMenu{T}(T, Func{ContextRequestedEventArgs, MenuEntry[]}, MenuFlyoutOptions?)"/>.</param>
     public static T NativeContextMenu<T>(this T node, Func<ContextRequestedEventArgs, MenuEntry[]> items)
         where T : Node
     {

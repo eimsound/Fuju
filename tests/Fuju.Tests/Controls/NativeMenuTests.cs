@@ -292,6 +292,36 @@ public sealed class NativeMenuTests
         Assert.IsTrue(m.Wrap.Peek(), "the check item turned on");
     }
 
+    private sealed class FollowingBarApp(Signal<string[]> titles, Signal<string> label) : App
+    {
+        protected override Window MainWindow() => new("Main", () => Text("Main"));
+
+        protected override void OnStarted() =>
+            SystemMenuBar.Set(() => titles.Value.Select(title => MenuBarItem(title, ToggleMenuFlyoutItem(() => label.Value, () => true, _ => { }))));
+    }
+
+    [TestMethod]
+    public void TheSystemMenuBarIsSetAgainWhenItsItemsChangeUntilAnotherIsSet()
+    {
+        using var platform = new MenuPlatform();
+        var titles = new Signal<string[]>(["File"]);
+        platform.Inner.Script = p =>
+        {
+            Assert.HasCount(1, platform.Bars);
+            titles.Value = ["File", "Chart"];
+            p.Windows[0].Settle();
+            CollectionAssert.AreEqual(new[] { "File", "Chart" }, platform.Bars[^1].Items.Select(i => i.Title).ToArray());
+            int set = platform.Bars.Count;
+
+            SystemMenuBar.Set();
+            titles.Value = ["File"];
+            p.Windows[0].Settle();
+            Assert.HasCount(set + 1, platform.Bars, "no longer followed");
+            p.Windows[0].Events.OnCloseRequested();
+        };
+        Assert.AreEqual(0, App.Run(new FollowingBarApp(titles, new Signal<string>("Wrap")), platform));
+    }
+
     // ---- Fakes ----
 
     /// <summary>A test platform with a system menu bar, whose windows have system context menus.</summary>

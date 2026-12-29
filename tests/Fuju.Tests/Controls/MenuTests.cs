@@ -2,6 +2,7 @@ using Fuju.Graphics;
 using Fuju.Input;
 using Fuju.Testing;
 using Fuju.Platform;
+using Fuju.Styling;
 using Fuju.Tests.Fakes;
 using Fuju.Theming;
 using static Fuju.UI;
@@ -238,6 +239,64 @@ public sealed class MenuTests
         language.Value = "zh";
         ui.Pump();
         CollectionAssert.AreEqual(new[] { "check zh", "radio zh", "sub zh" }, Labels(ui));
+    }
+
+    private sealed class MarkingMenus : FluentMenuPresenter
+    {
+        public Style Closed => ItemStyle;
+
+        public Style Open => OpenItemStyle;
+
+        public override Node Surface(ScrollViewNode scroll, ColumnLayout entries) => base.Surface(scroll, entries).MaxWidth(120).TestId("narrow");
+    }
+
+    [TestMethod]
+    public void AMenusOwnPresenterAndPlacementServeItAndItsSubmenusAndAnOpenSubmenusItemStaysMarked()
+    {
+        var marking = new MarkingMenus();
+        MenuFlyoutSubItemEntry more = MenuFlyoutSubItem("More", MenuFlyoutItem("Inner", () => { }));
+        StackLayout button = null!;
+        using var ui = Harness.Open(() => Column(Spacer().Height(200), button = Button("File").Width(300).MenuFlyout(
+            () => [more, MenuFlyoutItem("Last", () => { })],
+            new MenuFlyoutOptions { Placement = FlyoutPlacement.TopEnd, Presenter = marking })), 400, 400);
+        ui.Window.Click(button);
+        ui.Pump();
+        Assert.AreEqual(PopupSide.Above, ui.Window.Popups[0].Request.Side);
+        Assert.AreEqual(PopupAlignment.Trailing, ui.Window.Popups[0].Request.Alignment);
+        Assert.IsNotNull(ById(Level(ui, 0).Root!, "narrow"));
+        Assert.IsFalse(more.IsOpen);
+
+        ui.Window.Press(Key.FromNamed(NamedKey.ArrowRight));
+        ui.Pump();
+        Assert.IsNotNull(ById(Level(ui, 1).Root!, "narrow"), "a submenu is drawn by its menu's presenter");
+        Assert.IsTrue(more.IsOpen);
+        Assert.AreNotEqual(marking.Closed.BackgroundValue, marking.Open.BackgroundValue);
+        Assert.AreEqual(marking.Closed.HoverLayer!.BackgroundValue, marking.Open.BackgroundValue, "the look under the pointer, at rest");
+
+        ui.Window.Press(Key.FromNamed(NamedKey.ArrowLeft));
+        ui.Pump();
+        Assert.IsFalse(more.IsOpen);
+        ui.Window.Press(Key.FromNamed(NamedKey.ArrowRight));
+        ui.Pump();
+        MenuBehaviour.Of(button)!.Close();
+        ui.Pump();
+        ControlTestSupport.Finish(ui);
+        Assert.IsFalse(more.IsOpen, "closed with the whole menu");
+    }
+
+    [TestMethod]
+    public void TheMenuFlyoutAndTheContextMenuOfOneNodeAreFoundApart()
+    {
+        StackLayout button = null!;
+        using var ui = Harness.Open(() => Column(button = Button("File")
+            .MenuFlyout(MenuFlyoutItem("Click", () => { }))
+            .ContextMenu(MenuFlyoutItem("Context", () => { }))), 400, 400);
+        Assert.IsFalse(MenuBehaviour.FlyoutOf(button)!.IsContextMenu);
+        MenuBehaviour context = MenuBehaviour.ContextOf(button)!;
+        Assert.IsTrue(context.IsContextMenu);
+        context.OpenAt(new Point(10, 20));
+        ui.Pump();
+        CollectionAssert.AreEqual(new[] { "Context" }, Labels(ui));
     }
 
     [TestMethod]

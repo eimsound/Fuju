@@ -14,7 +14,7 @@ public abstract partial class MenuEntry
     {
         _text = text;
         Icon = icon;
-        Accelerator = accelerator;
+        _accelerator = accelerator;
         IsEnabled = isEnabled;
     }
 
@@ -30,8 +30,16 @@ public abstract partial class MenuEntry
     /// <summary>The 16 px icon before the text, if any.</summary>
     public VectorPath? Icon { get; }
 
-    /// <summary>The keyboard accelerator's text shown at the end (<c>"Ctrl+C"</c>), if any. Showing it registers no shortcut.</summary>
-    public string? Accelerator { get; }
+    /// <summary>The keyboard accelerator's text shown at the end (<c>"Ctrl+C"</c>), if any. Showing a text registers no shortcut; a <see cref="Shortcut"/> does.</summary>
+    public string? Accelerator => _accelerator ?? (Shortcut is { } chord ? MenuShortcuts.TextOf(chord) : null);
+
+    private readonly string? _accelerator;
+
+    /// <summary>
+    /// The key chord that runs the entry, set with <see cref="Modifiers.WithShortcut{T}(T, KeyChord)"/>, if any: shown as
+    /// the accelerator's text, and registered in its window by a <see cref="MenuBarNode"/> that holds the entry.
+    /// </summary>
+    public KeyChord? Shortcut { get; internal set; }
 
     /// <summary>Whether the entry is enabled; tracked. <see langword="null"/> for always.</summary>
     public Func<bool>? IsEnabled { get; }
@@ -170,6 +178,16 @@ public sealed class MenuFlyoutSubItemEntry : MenuEntry
     /// platform whose system menus can be filled as they open calls it then; one that builds them ahead reads <see cref="Items"/>.
     /// </summary>
     public Func<MenuEntry[]>? ItemsSource { get; }
+
+    /// <summary>
+    /// Whether the submenu is open in a drawn menu; tracked. A <see cref="MenuPresenter"/> keeps the item marked by it
+    /// while the pointer is in the submenu.
+    /// </summary>
+    public bool IsOpen => _open.Value;
+
+    private readonly Signal<bool> _open = new(false);
+
+    internal void SetOpen(bool open) => _open.Value = open;
 
     internal override bool Invoke() => false;
 }
@@ -331,6 +349,22 @@ public static partial class UI
 }
 
 /// <summary>
+/// How one menu opens and looks, where it differs from the design's menus: WinUI's <c>MenuFlyout.Placement</c> and
+/// <c>MenuFlyout.MenuFlyoutPresenterStyle</c>.
+/// </summary>
+public sealed class MenuFlyoutOptions
+{
+    /// <summary>Where a menu flyout opens beside its target; below its start corner by default. A context menu opens where it is asked for.</summary>
+    public FlyoutPlacement Placement { get; init; } = FlyoutPlacement.BottomStart;
+
+    /// <summary>
+    /// What draws this menu and its submenus instead of the design's <see cref="Design.Menus"/>. A presenter derived from
+    /// the design's own, overriding only its surface or an item, keeps the rest. A menu the system shows is not drawn by it.
+    /// </summary>
+    public MenuPresenter? Presenter { get; init; }
+}
+
+/// <summary>
 /// A menu attached with <c>.MenuFlyout(...)</c> or <c>.ContextMenu(...)</c>, for accessibility and tests: its entries,
 /// whether it is open, and how to open and close it.
 /// </summary>
@@ -351,6 +385,7 @@ public sealed partial class MenuBehaviour
     private readonly MenuEntry[]? _items;
     private readonly Func<MenuEntry[]>? _itemsProvider;
     private readonly Func<ContextRequestedEventArgs, MenuEntry[]>? _contextItems;
+    private readonly MenuPresenter? _look;
     private MenuEntry[]? _requested; // What a function made for the request that is opening the menu, until the menu is built from it.
 
     internal MenuBehaviour(Node target, MenuEntry[] items, bool atPoint)
@@ -358,17 +393,18 @@ public sealed partial class MenuBehaviour
     {
     }
 
-    internal MenuBehaviour(Node target, Func<MenuEntry[]> itemsProvider, bool atPoint)
-        : this(target, items: null, itemsProvider, contextItems: null, atPoint)
+    internal MenuBehaviour(Node target, Func<MenuEntry[]> itemsProvider, bool atPoint, MenuFlyoutOptions? options = null)
+        : this(target, items: null, itemsProvider, contextItems: null, atPoint, options)
     {
     }
 
-    internal MenuBehaviour(Node target, Func<ContextRequestedEventArgs, MenuEntry[]> contextItems)
-        : this(target, items: null, itemsProvider: null, contextItems, atPoint: true)
+    internal MenuBehaviour(Node target, Func<ContextRequestedEventArgs, MenuEntry[]> contextItems, MenuFlyoutOptions? options = null)
+        : this(target, items: null, itemsProvider: null, contextItems, atPoint: true, options)
     {
     }
 
-    private MenuBehaviour(Node target, MenuEntry[]? items, Func<MenuEntry[]>? itemsProvider, Func<ContextRequestedEventArgs, MenuEntry[]>? contextItems, bool atPoint)
+    private MenuBehaviour(Node target, MenuEntry[]? items, Func<MenuEntry[]>? itemsProvider, Func<ContextRequestedEventArgs, MenuEntry[]>? contextItems, bool atPoint,
+        MenuFlyoutOptions? flyout = null)
     {
         Target = target;
         IsContextMenu = atPoint;
@@ -376,12 +412,14 @@ public sealed partial class MenuBehaviour
         _items = items;
         _itemsProvider = itemsProvider;
         _contextItems = contextItems;
+        _look = flyout?.Presenter;
+        FlyoutPlacement placement = flyout?.Placement ?? FlyoutPlacement.BottomStart;
         PopupNode popup = null!;
         PopupPresenter look = AppTheme.Design.Popups;
         var options = new PopupOptions
         {
-            Direction = atPoint ? PopupDirection.Below : PopupDirection.Below,
-            Align = PopupAlign.Start,
+            Direction = atPoint ? PopupDirection.Below : placement.Direction(),
+            Align = atPoint ? PopupAlign.Start : placement.Alignment(),
             Gap = atPoint ? 0 : look.TargetGap,
             Margin = look.ShadowMargin,
             Anchor = atPoint ? null : target,
@@ -400,14 +438,14 @@ public sealed partial class MenuBehaviour
     public Node Target { get; }
 
     /// <summary>Whether the menu is a context menu (opened at a point) rather than a menu flyout (opened below its target by a click).</summary>
-    internal bool IsContextMenu { get; }
+    public bool IsContextMenu { get; }
 
     /// <summary>
     /// The scope of the code that attached the menu (the component that built its target), in which the entries' actions
     /// run: an action outlives the menu that it closes, so what it awaits resumes, and a file dialog it opens belongs to
     /// the window, not to the menu's popup.
     /// </summary>
-    internal Scope? OwnerScope { get; }
+    internal Scope? OwnerScope { get; set; }
 
     /// <summary>
     /// The entries. A menu made with a function calls it at each read, one that takes the request with what the menu key
@@ -415,11 +453,32 @@ public sealed partial class MenuBehaviour
     /// </summary>
     public MenuEntry[] Items => _items ?? _itemsProvider?.Invoke() ?? (RequestFor(ContextRequestSource.Keyboard, null) is { } request ? _contextItems!(request) : []);
 
+    /// <summary>What draws the menu and its submenus.</summary>
+    internal MenuPresenter Look => _look ?? AppTheme.Design.Menus;
+
     /// <summary>The menu's popup.</summary>
     public PopupNode Popup { get; }
 
-    /// <summary>The menu or context menu attached to a node, if any (also when the node's own semantics are another behaviour's).</summary>
+    /// <summary>The menu or context menu attached to a node, if any (also when the node's own semantics are another behaviour's); of a node with both, the one attached first.</summary>
     public static MenuBehaviour? Of(Node node) => PopupNode.FindAttached<MenuBehaviour>(node);
+
+    /// <summary>The menu flyout attached to a node, which a click opens, if any; <see cref="Of"/> may find the node's context menu instead.</summary>
+    public static MenuBehaviour? FlyoutOf(Node node) => Find(node, contextMenu: false);
+
+    /// <summary>The context menu attached to a node, if any; <see cref="Of"/> may find the node's menu flyout instead.</summary>
+    public static MenuBehaviour? ContextOf(Node node) => Find(node, contextMenu: true);
+
+    private static MenuBehaviour? Find(Node node, bool contextMenu)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        for (Node? n = node.AttachedFragment; n is not null; n = n.AttachedFragment)
+        {
+            if (n is PopupNode { Behaviour: MenuBehaviour menu } && menu.IsContextMenu == contextMenu)
+                return menu;
+        }
+
+        return null;
+    }
 
     /// <summary>Whether the menu is open; tracked.</summary>
     public bool IsOpen => _open.Value;
@@ -448,9 +507,9 @@ public sealed partial class MenuBehaviour
 
     internal Action<int>? OnHorizontalSwitch { get; set; }
 
-    internal static MenuBehaviour AttachDynamicMenu(Node target, Func<MenuEntry[]> itemsProvider)
+    internal static MenuBehaviour AttachDynamicMenu(Node target, Func<MenuEntry[]> itemsProvider, MenuFlyoutOptions? options = null)
     {
-        var menu = new MenuBehaviour(target, itemsProvider, atPoint: false);
+        var menu = new MenuBehaviour(target, itemsProvider, atPoint: false, options);
         Interaction interaction = target.Interaction;
         Action? click = interaction.Click;
         interaction.Click = click is null ? menu.Open : () =>
@@ -585,7 +644,7 @@ internal sealed partial class MenuLevel : ISlottedAnimator
                 groups++;
         }
 
-        MenuPresenter look = AppTheme.Design.Menus;
+        MenuPresenter look = _menu.Look;
         var column = new ColumnLayout();
         ColumnLayout? group = null; // The column of the group the next entries go in.
         int groupIndex = 0;
@@ -681,7 +740,7 @@ internal sealed partial class MenuLevel : ISlottedAnimator
     {
         PopupNode popup = null!;
         PopupPresenter look = AppTheme.Design.Popups;
-        MenuPresenter menus = AppTheme.Design.Menus;
+        MenuPresenter menus = _menu.Look;
         Point offset = menus.SubMenuOffset;
         var options = new PopupOptions
         {
@@ -751,7 +810,19 @@ internal sealed partial class MenuLevel : ISlottedAnimator
     private void OpenSub(int index)
     {
         CancelWait();
+        SetOpenSub(index);
+    }
+
+    private void SetOpenSub(int index)
+    {
+        int open = _openSub.Peek();
+        if (open == index)
+            return;
+        if (open >= 0)
+            ((MenuFlyoutSubItemEntry)_itemEntries[open]).SetOpen(false);
         _openSub.Value = index;
+        if (index >= 0)
+            ((MenuFlyoutSubItemEntry)_itemEntries[index]).SetOpen(true);
     }
 
     /// <summary>Closes this level's open submenu and gives the keyboard back to its item.</summary>
@@ -760,7 +831,7 @@ internal sealed partial class MenuLevel : ISlottedAnimator
         int open = _openSub.Peek();
         if (open < 0)
             return;
-        _openSub.Value = -1;
+        SetOpenSub(-1);
         _items[open].Focus();
     }
 
@@ -805,9 +876,9 @@ internal sealed partial class MenuLevel : ISlottedAnimator
             return false;
         _waiting = false;
         if (_pendingSub == -2)
-            _openSub.Value = -1;
+            SetOpenSub(-1);
         else if (_pendingSub >= 0 && _items[_pendingSub].InteractionState is { IsHovered: true })
-            _openSub.Value = _pendingSub;
+            SetOpenSub(_pendingSub);
         return false;
     }
 
@@ -942,12 +1013,39 @@ internal sealed partial class MenuLevel : ISlottedAnimator
         }
 
         /// <inheritdoc/>
-        protected override void OnUnmount() => _level.CancelWait();
+        protected override void OnUnmount()
+        {
+            _level.CancelWait();
+            if (_level._openSub.Peek() == _index)
+                _level.SetOpenSub(-1); // The menu closed with its submenu; the entry may be shown again.
+        }
     }
 }
 
 public static partial class Modifiers
 {
+    /// <summary>
+    /// Gives a menu entry the key chord that runs it, as a <c>KeyboardAccelerator</c> does in WinUI. The menu shows it as
+    /// the system writes shortcuts (<c>Ctrl+S</c>, <c>⌘S</c> on Apple systems) unless the entry was given an accelerator's
+    /// text. In a <see cref="UI.MenuBar(MenuBarItem[])"/> the chord runs the entry from anywhere in the bar's window
+    /// while the entry, its submenus and its top-level item are enabled, and in the system's menu bar it is the item's key
+    /// equivalent.
+    /// </summary>
+    /// <remarks>
+    /// A menu flyout or a context menu only shows it: what it runs on depends on where the menu was opened. Register it
+    /// there with <see cref="InputModifiers.Shortcut{T}(T, KeyChord, Action)"/> on the node the command belongs to, which also wins
+    /// over a menu bar's when the focus is in that node.
+    /// </remarks>
+    /// <param name="entry">The entry.</param>
+    /// <param name="chord">The chord; write the system's own modifier as <see cref="KeyModifiers.Primary"/>. The name of a physical key is not shown.</param>
+    public static T WithShortcut<T>(this T entry, KeyChord chord)
+        where T : MenuEntry
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        entry.Shortcut = chord;
+        return entry;
+    }
+
     /// <summary>
     /// Attaches a menu to the node, opened by a click (or <c>Enter</c> or <c>Space</c>) below its start corner: WinUI's
     /// <c>MenuFlyout</c> as a button's flyout. The node becomes clickable if it was not and keeps any click it had.
@@ -1003,6 +1101,22 @@ public static partial class Modifiers
         return node;
     }
 
+    /// <summary>
+    /// Attaches a menu with a placement or a look of its own, whose entries are made each time it opens; otherwise as
+    /// <see cref="MenuFlyout{T}(T, MenuEntry[])"/>.
+    /// </summary>
+    /// <param name="node">The target.</param>
+    /// <param name="items">Makes the entries when the menu opens.</param>
+    /// <param name="options">What differs from the design's menus.</param>
+    public static T MenuFlyout<T>(this T node, Func<MenuEntry[]> items, MenuFlyoutOptions options)
+        where T : Node
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(options);
+        MenuBehaviour.AttachDynamicMenu(node, items, options);
+        return node;
+    }
+
     private static T MenuFlyoutCore<T>(T node, MenuEntry[] items)
         where T : Node
     {
@@ -1045,11 +1159,12 @@ public static partial class Modifiers
     /// Makes the entries when the menu is asked for. When it makes none, the menu does not open and the request goes on to
     /// the nodes around this one, which may have menus of their own.
     /// </param>
-    public static T ContextMenu<T>(this T node, Func<MenuEntry[]> items)
+    /// <param name="options">What differs from the design's menus: the presenter of this one.</param>
+    public static T ContextMenu<T>(this T node, Func<MenuEntry[]> items, MenuFlyoutOptions? options = null)
         where T : Node
     {
         ArgumentNullException.ThrowIfNull(items);
-        return AttachContextMenu(node, new MenuBehaviour(node, items, atPoint: true));
+        return AttachContextMenu(node, new MenuBehaviour(node, items, atPoint: true, options));
     }
 
     /// <summary>
@@ -1064,11 +1179,12 @@ public static partial class Modifiers
     /// technology) and which node it concerns (<see cref="ContextRequestedEventArgs.Target"/>). When it makes none, the
     /// menu does not open and the request goes on to the nodes around this one.
     /// </param>
-    public static T ContextMenu<T>(this T node, Func<ContextRequestedEventArgs, MenuEntry[]> items)
+    /// <param name="options">What differs from the design's menus: the presenter of this one.</param>
+    public static T ContextMenu<T>(this T node, Func<ContextRequestedEventArgs, MenuEntry[]> items, MenuFlyoutOptions? options = null)
         where T : Node
     {
         ArgumentNullException.ThrowIfNull(items);
-        return AttachContextMenu(node, new MenuBehaviour(node, items));
+        return AttachContextMenu(node, new MenuBehaviour(node, items, options));
     }
 
     private static T AttachContextMenu<T>(T node, MenuBehaviour menu)

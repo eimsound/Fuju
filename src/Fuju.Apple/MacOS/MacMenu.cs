@@ -18,6 +18,12 @@ namespace Fuju.Apple.MacOS;
 /// header is AppKit's section header (<c>sectionHeaderWithTitle:</c>), which has no target, action or tag.
 /// </para>
 /// <para>
+/// A menu whose entries a function makes (<see cref="MenuBarItem.ItemsSource"/>, <see cref="MenuFlyoutSubItemEntry.ItemsSource"/>)
+/// has the target as its delegate: AppKit sends <c>menuNeedsUpdate:</c> before it opens, and its items are then made
+/// anew. A menu of the menu bar is filled when the bar is set as well, since AppKit looks for a key equivalent only among
+/// the items a menu has; a submenu starts empty, as its entries may go on without end (a folder in a folder).
+/// </para>
+/// <para>
 /// An accelerator becomes the item's key equivalent when it is written as modifiers and a key joined by <c>+</c>
 /// (<c>"Ctrl+Shift+S"</c>, <c>"Alt+F2"</c>) or with the system's symbols (<c>"⇧⌘S"</c>); see
 /// <see cref="KeyEquivalent"/>. Any other accelerator text is not shown. Icons are not shown.
@@ -41,6 +47,9 @@ internal sealed unsafe class MacMenu : IDisposable
         internal static readonly nint PopUpMenuPositioningItem = ObjC.Sel("popUpMenuPositioningItem:atLocation:inView:"u8);
         internal static readonly nint Chosen = ObjC.Sel("fujuMenuItemChosen:"u8);
         internal static readonly nint ValidateMenuItem = ObjC.Sel("validateMenuItem:"u8);
+        internal static readonly nint MenuNeedsUpdate = ObjC.Sel("menuNeedsUpdate:"u8);
+        internal static readonly nint RemoveAllItems = ObjC.Sel("removeAllItems"u8);
+        internal static readonly nint SetDelegate = ObjC.Sel("setDelegate:"u8);
         internal static readonly nint SetUserInterfaceLayoutDirection = ObjC.Sel("setUserInterfaceLayoutDirection:"u8);
     }
 
@@ -61,6 +70,9 @@ internal sealed unsafe class MacMenu : IDisposable
     private readonly Action<MenuEntry> _invoke;
     private readonly List<MenuEntry?> _entries = []; // By tag; null for a top-level item of the menu bar.
     private readonly List<Func<bool>?> _enabled = [];
+    private readonly Stack<int> _freeTags = []; // Of items a refilled menu dropped.
+    private readonly Dictionary<nint, Filled> _filled = []; // The menus filled as they open, by their NSMenu.
+    private Filled? _filling;
     private GCHandle _self;
     private nint _target;
 
@@ -110,7 +122,11 @@ internal sealed unsafe class MacMenu : IDisposable
             {
                 MenuBarItem barItem = items[i];
                 nint top = bar.NewItem(barItem.Title, null, null, barItem.IsEnabled);
-                nint menu = bar.Build(barItem.Title, barItem.Items); // The menu bar shows the submenu's title.
+                nint menu = barItem.ItemsSource is { } source // The menu bar shows the submenu's title.
+                    ? bar.BuildFilled(barItem.Title, source, rightToLeft: false)
+                    : bar.Build(barItem.Title, barItem.Items);
+                if (barItem.ItemsSource is not null)
+                    bar.Fill(menu); // AppKit looks for a key equivalent in the items a menu has, without asking its delegate for them.
                 Msg.Void(top, AppKit.Sel.SetSubmenu, menu);
                 Msg.Void(main, AppKit.Sel.AddItem, top);
                 ObjC.Release(menu);
@@ -127,11 +143,85 @@ internal sealed unsafe class MacMenu : IDisposable
     /// </summary>
     internal nint Build(string title, MenuEntry[] entries, bool rightToLeft = false)
     {
+        nint menu = NewMenu(title, rightToLeft);
+        Add(menu, entries, rightToLeft);
+        return menu;
+    }
+
+    /// <summary>Makes a menu that <paramref name="source"/> fills each time it is about to show, with a +1 reference the caller releases.</summary>
+    private nint BuildFilled(string title, Func<MenuEntry[]> source, bool rightToLeft)
+    {
+        nint menu = NewMenu(title, rightToLeft);
+        _filled.Add(menu, new Filled(source, rightToLeft));
+        _filling?.Menus.Add(menu);
+        Msg.Void(menu, Sel.SetDelegate, _target);
+        return menu;
+    }
+
+    /// <summary>Makes a filled menu's items anew.</summary>
+    private void Fill(nint menu)
+    {
+        if (!_filled.TryGetValue(menu, out Filled? filled))
+            return;
+        MenuEntry[] entries = filled.Source(); // First: the old items stay if it throws.
+        Msg.Void(menu, Sel.RemoveAllItems);
+        Forget(filled);
+        Filled? outer = _filling;
+        _filling = filled;
+        try
+        {
+            Add(menu, entries, filled.RightToLeft);
+        }
+        finally
+        {
+            _filling = outer;
+        }
+    }
+
+    /// <summary>Frees the tags of a filled menu's items and of the filled menus inside it, which went with them.</summary>
+    private void Forget(Filled filled)
+    {
+        foreach (int tag in filled.Tags)
+        {
+            _entries[tag] = null;
+            _enabled[tag] = null;
+            _freeTags.Push(tag);
+        }
+
+        filled.Tags.Clear();
+        foreach (nint inner in filled.Menus)
+        {
+            if (_filled.Remove(inner, out Filled? gone))
+                Forget(gone);
+        }
+
+        filled.Menus.Clear();
+    }
+
+    /// <summary>A menu whose entries a function makes: the function, and the tags and filled menus its items have now.</summary>
+    private sealed class Filled(Func<MenuEntry[]> source, bool rightToLeft)
+    {
+        public Func<MenuEntry[]> Source { get; } = source;
+
+        public bool RightToLeft { get; } = rightToLeft;
+
+        public List<int> Tags { get; } = [];
+
+        public List<nint> Menus { get; } = [];
+    }
+
+    private static nint NewMenu(string title, bool rightToLeft)
+    {
         nint nsTitle = Foundation.NewString(title);
         nint menu = Msg.Id(Msg.Id(ObjC.Class("NSMenu"u8), Foundation.Sel.Alloc), Sel.InitWithTitle, nsTitle);
         ObjC.Release(nsTitle);
         if (rightToLeft)
             Msg.Void(menu, Sel.SetUserInterfaceLayoutDirection, 1L); // NSUserInterfaceLayoutDirectionRightToLeft
+        return menu;
+    }
+
+    private void Add(nint menu, MenuEntry[] entries, bool rightToLeft)
+    {
         for (int i = 0; i < entries.Length; i++)
         {
             MenuEntry entry = entries[i];
@@ -153,7 +243,9 @@ internal sealed unsafe class MacMenu : IDisposable
             nint item = NewItem(entry.Text, entry.Accelerator, entry, entry.IsEnabled);
             if (entry is MenuFlyoutSubItemEntry sub)
             {
-                nint submenu = Build(sub.Text, sub.Items, rightToLeft);
+                nint submenu = sub.ItemsSource is { } source
+                    ? BuildFilled(sub.Text, source, rightToLeft)
+                    : Build(sub.Text, sub.Items, rightToLeft);
                 Msg.Void(item, AppKit.Sel.SetSubmenu, submenu);
                 ObjC.Release(submenu);
             }
@@ -161,8 +253,6 @@ internal sealed unsafe class MacMenu : IDisposable
             Msg.Void(menu, AppKit.Sel.AddItem, item);
             ObjC.Release(item);
         }
-
-        return menu;
     }
 
     /// <summary>Stops answering the items' actions and validation and releases the target.</summary>
@@ -281,9 +371,17 @@ internal sealed unsafe class MacMenu : IDisposable
         if (key is not null)
             Msg.Void(item, Sel.SetKeyEquivalentModifierMask, modifiers);
         Msg.Void(item, Sel.SetTarget, _target);
-        Msg.Void(item, Sel.SetTag, (long)_entries.Count);
-        _entries.Add(entry);
-        _enabled.Add(enabled);
+        if (!_freeTags.TryPop(out int tag))
+        {
+            tag = _entries.Count;
+            _entries.Add(null);
+            _enabled.Add(null);
+        }
+
+        Msg.Void(item, Sel.SetTag, (long)tag);
+        _entries[tag] = entry;
+        _enabled[tag] = enabled;
+        _filling?.Tags.Add(tag);
         return item;
     }
 
@@ -327,6 +425,7 @@ internal sealed unsafe class MacMenu : IDisposable
         builder.AddPointerIvar("fujuOwner"u8);
         builder.AddMethod(Sel.Chosen, (delegate* unmanaged<nint, nint, nint, void>)&Chosen, "v@:@"u8);
         builder.AddMethod(Sel.ValidateMenuItem, (delegate* unmanaged<nint, nint, nint, byte>)&ValidateMenuItem, "B@:@"u8);
+        builder.AddMethod(Sel.MenuNeedsUpdate, (delegate* unmanaged<nint, nint, nint, void>)&MenuNeedsUpdate, "v@:@"u8);
         s_targetClass = builder.Register();
         s_ownerOffset = ObjC.IvarOffset(s_targetClass, "fujuOwner"u8);
     }
@@ -337,6 +436,19 @@ internal sealed unsafe class MacMenu : IDisposable
         try
         {
             Owner(self)?.Choose(item);
+        }
+        catch (Exception e)
+        {
+            CallbackErrors.Report(e);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void MenuNeedsUpdate(nint self, nint cmd, nint menu)
+    {
+        try
+        {
+            Owner(self)?.Fill(menu);
         }
         catch (Exception e)
         {

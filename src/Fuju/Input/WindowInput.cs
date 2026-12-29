@@ -570,17 +570,12 @@ internal sealed class WindowInput
 
     private bool TryShortcuts(Node node, Shortcut first, in KeyEvent keyEvent, bool textFocused)
     {
-        // While a text box has focus, a character key without Control or Meta (Alt or Option with a letter types a character
-        // on several systems) is the text box's even when it left the press unhandled; a named key it did not use
-        // (Escape, a function key, Enter in a single-line field) is not, and reaches the shortcuts.
         bool typing = textFocused && keyEvent.Key.IsCharacter;
         for (Shortcut? shortcut = first; shortcut is not null; shortcut = shortcut.Next)
         {
-            if (typing && (shortcut.Chord.Resolve(PrimaryModifier) & (KeyModifiers.Control | KeyModifiers.Meta)) == 0)
-                continue;
-            if (shortcut.Chord.Matches(keyEvent, PrimaryModifier))
+            if (shortcut.Match(keyEvent, PrimaryModifier, typing) is { } action)
             {
-                Handlers.Invoke(node, shortcut.Action);
+                Handlers.Invoke(node, action);
                 return true;
             }
         }
@@ -607,7 +602,7 @@ internal sealed class WindowInput
     private static bool IsTextKey(in KeyEvent keyEvent) =>
         keyEvent.Key.IsCharacter && (keyEvent.Modifiers & CommandModifiers) == 0;
 
-    private static bool IsModifierKey(Key key) => key.Named is NamedKey.Shift or NamedKey.Control or NamedKey.Alt or NamedKey.Meta or
+    internal static bool IsModifierKey(Key key) => key.Named is NamedKey.Shift or NamedKey.Control or NamedKey.Alt or NamedKey.Meta or
         NamedKey.AltGraph or NamedKey.CapsLock or NamedKey.Fn or NamedKey.NumLock;
 
     // ---- Scroll ----

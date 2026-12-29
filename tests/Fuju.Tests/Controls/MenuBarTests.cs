@@ -1,3 +1,4 @@
+using Fuju.Input;
 using Fuju.Platform;
 using Fuju.Tests.Fakes;
 using Fuju.Theming;
@@ -122,5 +123,63 @@ public sealed class MenuBarTests
             PressKey(ui, NamedKey.ArrowDown);
             Assert.AreEqual(1, OpenIndex(bar), "Down opens the focused item's menu");
         }
+    }
+
+    [TestMethod]
+    public void ABarThatFollowsItsItemsKeepsTheButtonsOfTheKeysThatStay()
+    {
+        var titles = new Signal<string[]>(["File", "Chart", "Help"]);
+        MenuBarNode bar = null!;
+        StackLayout before = null!;
+        using Harness ui = Harness.Open(() => Column(before = Button("Before"), bar = MenuBar(
+            () => titles.Value.Select(title => MenuBarItem(title, MenuFlyoutItem(title + " " + titles.Peek().Length, () => { }))),
+            item => item.Title)), 500, 400);
+        StackLayout help = bar.ItemButtons[2];
+        help.Focus();
+
+        titles.Value = ["Help", "File"];
+        Finish(ui);
+        Assert.AreEqual(2, bar.ItemButtons.Length);
+        Assert.AreSame(help, bar.ItemButtons[0]);
+        Assert.AreEqual(help, ui.Host.FocusedNode, "kept with its focus");
+        Assert.AreEqual(0, help.BoundsInWindow.X - bar.BoundsInWindow.X - 4, "first in the bar now, after its padding");
+        Click(ui, help);
+        Assert.AreEqual("Help 2", Find<TextNode>(ui.Host.OpenPopupHosts[0].Root!).Content, "the new item's entries");
+        PressKey(ui, NamedKey.ArrowRight);
+        Assert.AreEqual(1, OpenIndex(bar), "the arrows go by the new order");
+        PressKey(ui, NamedKey.Escape);
+
+        titles.Value = ["Help"]; // The focused item goes.
+        Finish(ui);
+        before.Focus();
+        ui.Window.Tab();
+        Assert.AreEqual(help, ui.Host.FocusedNode, "the bar stays a tab stop");
+    }
+
+    [TestMethod]
+    public void AnEntrysShortcutRunsItFromAnywhereInTheWindowWhileItAndItsMenusAreEnabled()
+    {
+        var m = new Model();
+        var recent = new List<string> { "a" };
+        MenuFlyoutItemEntry open = MenuFlyoutItem("Open", () => m.Invoked.Add("open")).WithShortcut(new KeyChord('o', KeyModifiers.Primary));
+        StackLayout other = null!;
+        using Harness ui = Harness.Open(() => Column(
+            MenuBar(
+                MenuBarItem("File", open),
+                MenuBarItem("Edit", () => m.EditEnabled.Value,
+                    MenuFlyoutSubItem("Recent", () => [.. recent.Select(name =>
+                        MenuFlyoutItem(name, () => m.Invoked.Add(name)).WithShortcut(new KeyChord('r', KeyModifiers.Primary | KeyModifiers.Shift)))]))),
+            other = Button("Other")), 500, 400);
+        other.Focus();
+        KeyModifiers primary = ui.Host.Platform.PrimaryModifier;
+        ui.Window.Press('o', primary);
+        ui.Window.Press('r', primary | KeyModifiers.Shift);
+        recent[0] = "b";
+        ui.Window.Press('r', primary | KeyModifiers.Shift);
+        CollectionAssert.AreEqual(new[] { "open", "a", "b" }, m.Invoked);
+        m.EditEnabled.Value = false;
+        ui.Window.Press('r', primary | KeyModifiers.Shift);
+        Assert.HasCount(3, m.Invoked, "its top-level item is disabled");
+        Assert.AreEqual(primary == KeyModifiers.Meta ? "⌘O" : "Ctrl+O", open.Accelerator);
     }
 }

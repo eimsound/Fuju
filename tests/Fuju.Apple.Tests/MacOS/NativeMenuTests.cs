@@ -27,6 +27,8 @@ public sealed class NativeMenuTests
         internal static readonly nint State = ObjC.Sel("state"u8);
         internal static readonly nint IsEnabled = ObjC.Sel("isEnabled"u8);
         internal static readonly nint Update = ObjC.Sel("update"u8);
+        internal static readonly nint Delegate = ObjC.Sel("delegate"u8);
+        internal static readonly nint PerformKeyEquivalent = ObjC.Sel("performKeyEquivalent:"u8);
         internal static readonly nint PerformActionForItemAtIndex = ObjC.Sel("performActionForItemAtIndex:"u8);
     }
 
@@ -161,6 +163,71 @@ public sealed class NativeMenuTests
                 Msg.Void(main, Sel.Update);
                 Assert.AreEqual(0, Msg.Bool(Item(main, 2), Sel.IsEnabled), "the menu bar item's own enabled state");
                 Assert.AreEqual(1, Msg.Bool(Item(main, 1), Sel.IsEnabled));
+            }
+            finally
+            {
+                ((IPlatformMenuBar)platform).SetMenuBar([], Invoke);
+            }
+        });
+    }
+
+    [TestMethod]
+    public void AMenuMadeByAFunctionIsFilledEachTimeItUpdatesAndItsItemsRunTheEntriesOfThatTime()
+    {
+        using var platform = new ApplePlatform();
+        var invoked = new List<string>();
+        var windows = new List<string> { "One" };
+        OnMain(() =>
+        {
+            try
+            {
+                ((IPlatformMenuBar)platform).SetMenuBar(
+                [
+                    MenuBarItem("Window", () =>
+                    [
+                        .. windows.Select(name => MenuFlyoutItem(name, () => invoked.Add(name))),
+                        MenuFlyoutSubItem("Move to", () => [.. windows.Select(name => MenuFlyoutItem("To " + name, () => invoked.Add("to " + name)))]),
+                    ]),
+                ], Invoke);
+                nint menu = Submenu(Item(MainMenu(), 1));
+                for (int round = 0; round < 3; round++)
+                {
+                    // AppKit asks a menu's delegate for its items before it opens; here it is asked as AppKit asks it.
+                    Msg.Void(Msg.Id(menu, Sel.Delegate), MacMenu.Sel.MenuNeedsUpdate, menu);
+                    Assert.AreEqual(windows.Count + 1, Count(menu));
+                    nint move = Submenu(Item(menu, windows.Count));
+                    Msg.Void(Msg.Id(move, Sel.Delegate), MacMenu.Sel.MenuNeedsUpdate, move);
+                    Assert.AreEqual("To " + windows[^1], Title(Item(move, windows.Count - 1)));
+                    Msg.Void(menu, Sel.PerformActionForItemAtIndex, (long)windows.Count - 1);
+                    Msg.Void(move, Sel.PerformActionForItemAtIndex, (long)windows.Count - 1);
+                    CollectionAssert.AreEqual(new[] { windows[^1], "to " + windows[^1] }, invoked);
+                    invoked.Clear();
+                    windows.Add("Window " + round);
+                }
+            }
+            finally
+            {
+                ((IPlatformMenuBar)platform).SetMenuBar([], Invoke);
+            }
+        });
+    }
+
+    [TestMethod]
+    public void AKeyEquivalentFindsItsItemInAMenuMadeByAFunctionThatWasNeverOpened()
+    {
+        using var platform = new ApplePlatform();
+        int opened = 0;
+        OnMain(() =>
+        {
+            try
+            {
+                ((IPlatformMenuBar)platform).SetMenuBar(
+                [
+                    MenuBarItem("File", () => [MenuFlyoutItem("Open", () => opened++, accelerator: "Cmd+Y")]),
+                ], Invoke);
+                nint key = NativeEvents.Key(NativeEvents.KeyDownType, 16, "y", "y", MacMenu.CommandKeyMask);
+                Assert.AreEqual(1, Msg.Bool(MainMenu(), Sel.PerformKeyEquivalent, key));
+                Assert.AreEqual(1, opened);
             }
             finally
             {

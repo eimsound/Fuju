@@ -151,9 +151,10 @@ internal sealed class NodeInput
         };
     }
 
-    public void AddShortcut(KeyChord chord, Action action)
+    public void AddShortcut(KeyChord chord, Action action) => AddShortcut(new ChordShortcut(chord, action));
+
+    public void AddShortcut(Shortcut shortcut)
     {
-        var shortcut = new Shortcut(chord, action);
         if (LastShortcut is null)
             FirstShortcut = shortcut;
         else
@@ -176,10 +177,28 @@ internal abstract class CursorCondition
     public abstract bool Applies(Node source, Node owner);
 }
 
-/// <summary>One shortcut registered on a node.</summary>
-internal sealed class Shortcut(KeyChord chord, Action action)
+/// <summary>What a node does for key chords pressed in its window; see <see cref="InputModifiers.Shortcut{T}(T, KeyChord, Action)"/>.</summary>
+internal abstract class Shortcut
 {
-    public readonly KeyChord Chord = chord;
-    public readonly Action Action = action;
     public Shortcut? Next;
+
+    /// <summary>What to do for a key press, or null when it is none of this one's.</summary>
+    /// <param name="keyEvent">The key press.</param>
+    /// <param name="primary">What <see cref="KeyModifiers.Primary"/> stands for.</param>
+    /// <param name="typing">Whether a text box has focus and the key is a character.</param>
+    internal abstract Action? Match(in KeyEvent keyEvent, KeyModifiers primary, bool typing);
+
+    /// <summary>
+    /// Whether a chord is pressed. While a text box has focus, a character key without Control or Meta (Alt or Option with
+    /// a letter types a character on several systems) is the text box's even when it left the press unhandled; a named key
+    /// it did not use (Escape, a function key, Enter in a single-line field) is not, and reaches the shortcuts.
+    /// </summary>
+    private protected static bool Applies(KeyChord chord, in KeyEvent keyEvent, KeyModifiers primary, bool typing) =>
+        (!typing || (chord.Resolve(primary) & (KeyModifiers.Control | KeyModifiers.Meta)) != 0) && chord.Matches(keyEvent, primary);
+}
+
+/// <summary>One chord registered on a node.</summary>
+internal sealed class ChordShortcut(KeyChord chord, Action action) : Shortcut
+{
+    internal override Action? Match(in KeyEvent keyEvent, KeyModifiers primary, bool typing) => Applies(chord, keyEvent, primary, typing) ? action : null;
 }

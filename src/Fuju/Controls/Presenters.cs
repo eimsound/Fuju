@@ -138,6 +138,10 @@ public class MenuPresenter
     private Style? _item;
     private Style? _secondary;
     private Style? _separator;
+    private Style? _openItem;
+    private Style? _openItemSource;
+    private Style? _openSecondary;
+    private Style? _openSecondarySource;
     private Style? _barItem;
     private Style? _openBarItem;
 
@@ -238,15 +242,19 @@ public class MenuPresenter
             row.Add(UI.Stack(accel).Padding(start: TrailingGap));
         }
 
-        if (entry is MenuFlyoutSubItemEntry)
+        if (entry is MenuFlyoutSubItemEntry opener)
         {
-            IconNode arrow = UI.Icon(Glyphs.ChevronEnd).Width(12).Height(12).Style(SecondaryStyle);
+            IconNode arrow = UI.Icon(Glyphs.ChevronEnd).Width(12).Height(12).Style(() => opener.IsOpen ? OpenSecondaryStyle : SecondaryStyle);
             arrow.InteractionStateFrom(row);
             row.Add(UI.Stack(arrow).Padding(start: TrailingGap));
         }
 
         // The marks, icon and arrow centred on the label's letters, the accelerator on its baseline, the whole centred in the item.
-        row.AlignItems(Align.Baseline).Padding(ItemPadding).Style(ItemStyle).MinHeight(ItemMinHeight);
+        row.AlignItems(Align.Baseline).Padding(ItemPadding).MinHeight(ItemMinHeight);
+        if (entry is MenuFlyoutSubItemEntry sub)
+            row.Style(() => sub.IsOpen ? OpenItemStyle : ItemStyle);
+        else
+            row.Style(ItemStyle);
         return new MenuFlyoutItemNodes(row, UI.Stack(row).Padding(ItemMargin).AlignItems(Align.Stretch));
     }
 
@@ -264,6 +272,35 @@ public class MenuPresenter
         .Pressed(static s => s.Background(ThemeColors.PressedFill).Foreground(ThemeColors.HoverForeground))
         .Disabled(static s => s.Foreground(ThemeColors.ForegroundDisabled))
         .FocusVisible(static s => s.Background(ThemeColors.HoverFill).Foreground(ThemeColors.HoverForeground).FocusVisual()));
+
+    /// <summary>
+    /// The style of an item's row while its submenu is open, so that the way to the submenu stays marked once the pointer
+    /// or the focus is in it. The default is <see cref="ItemStyle"/> with its hover look at rest, as WinUI's
+    /// <c>SubMenuOpened</c> state has the pointer-over fill.
+    /// </summary>
+    protected virtual Style OpenItemStyle => HoveredAtRest(ItemStyle, ref _openItem, ref _openItemSource);
+
+    private Style OpenSecondaryStyle => HoveredAtRest(SecondaryStyle, ref _openSecondary, ref _openSecondarySource);
+
+    private static Style HoveredAtRest(Style style, ref Style? made, ref Style? source)
+    {
+        if (made is not null && source == style)
+            return made;
+        Style open = style.CopyProperties();
+        if (style.HoverLayer is { } hover)
+            open.MergeFrom(hover);
+        open.HoverLayer = style.HoverLayer;
+        open.PressedLayer = style.PressedLayer;
+        open.FocusedLayer = style.FocusedLayer;
+        open.FocusVisibleLayer = style.FocusVisibleLayer;
+        open.DisabledLayer = style.DisabledLayer;
+        open.DragOverLayer = style.DragOverLayer;
+        open.PaddingValue = style.PaddingValue;
+        open.CursorValue = style.CursorValue;
+        open.AppendTransitions(style.Transitions);
+        source = style;
+        return made = PopupPresenterFreeze(open);
+    }
 
     /// <summary>The style of an item's accelerator and submenu arrow, which follow the row's state.</summary>
     protected virtual Style SecondaryStyle => _secondary ??= PopupPresenterFreeze(new Style()
@@ -314,6 +351,15 @@ public class MenuPresenter
     public virtual Style BarItem(bool open) => open
         ? _openBarItem ??= BuildBarItem(open: true)
         : _barItem ??= BuildBarItem(open: false);
+
+    /// <summary>
+    /// What a menu bar's item shows inside its button, which the core makes and gives <see cref="BarItem"/>'s style: the
+    /// title, 14 px on one line. A design that marks or animates the item in another way adds its parts here; they can
+    /// follow the button's state.
+    /// </summary>
+    /// <param name="title">The item's title; tracked, as the item in the button's place can change.</param>
+    /// <returns>The node inside the button.</returns>
+    public virtual Node BarItemContent(Func<string> title) => UI.Text(title).FontSize(14).MaxLines(1); // Ours: the default text size, as a menu item's.
 
     /// <summary>
     /// The surface of a text's edit bar: the menu a finger opens on text (a text box's or a selection area's), its
