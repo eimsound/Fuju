@@ -660,10 +660,6 @@ translation, scale and colour. It is a transition into the text's own look, so n
 (`src/Fuju/Controls/TextEditorNode*.cs`) over a platform-neutral editing core (`TextEditor*.cs`,
 `TextBoundaries.cs`, `TextKeyBindings.cs`, `UndoHistory.cs`, in namespace `Fuju.Editing`).
 
-- **Changes to a bound string.** `TextEditorNode.BoundText.cs` asks the function in `TextBinding.KeepsSelection`
-  when the new value arrives. This also works when the option and the text change in the same frame, in either
-  binding order. When enabled, it finds the common prefix and suffix at grapheme boundaries and moves the selection
-  and any drag anchors with the unchanged text. A native field receives the new text and selection together.
 - **Structure of the node.** The node is the frame (padding, background, border, state styles from
   `TextFieldStyles`). Inside, a `Scroller` of the node's own fills the frame within its border
   ([editing.md](editing.md#scrolling-a-long-document)); in it, a clipping viewport holds the text in chunk nodes of 64 paragraphs

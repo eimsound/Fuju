@@ -489,7 +489,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     /// <summary>
     /// The text from a binding: applied unless it is what the user just typed, alone or with what the input method has
     /// composed since (the binding runs at the next frame, after a commit and the composition that followed it). It
-    /// replaces the whole text, or the part that differs where <see cref="TextBinding.KeepsSelection"/> says so.
+    /// replaces the whole text.
     /// </summary>
     internal void SetBoundText(string value)
     {
@@ -498,8 +498,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
             (string.Equals(value, _editor.Text, StringComparison.Ordinal) || IsTextAroundComposition(value)))
             return;
         _lastPushed = null;
-        if (s_replaceChangedPart?.Invoke(this, value) != true)
-            SetTextFromOutside(value);
+        SetTextFromOutside(value);
     }
 
     /// <summary>Whether <paramref name="value"/> is the text without what the input method composes now, which is in the box alone.</summary>

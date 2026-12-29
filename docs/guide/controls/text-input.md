@@ -46,15 +46,8 @@ Each also has a form without a binding, `TextField("initial")`, which keeps its 
 ## Binding
 
 The first argument is a tracked lambda that reads your state; the second is called with the whole new text after
-each change the user makes. By default, when the value changes elsewhere, the box shows the new value and puts the
-caret at the end.
-
-To keep the caret and selection with the surrounding text, put
-`root.Provide(TextBinding.KeepsSelection, () => true)` on the box or an ancestor. The box asks the function each
-time the bound string changes. It replaces just the part between the unchanged beginning and end, keeping whole
-characters together. For example, adding a word before the selection moves both ends past the new word.
-An external edit clears undo history and ends any uncommitted composition. Assigning `Text` directly still
-replaces the entire value. For large texts use the [document binding](#large-texts-the-document-binding).
+each change the user makes. When the value changes elsewhere, the box shows the new value and puts the
+caret at the end. Assigning `Text` directly does the same. For large texts use the [document binding](#large-texts-the-document-binding).
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsTextInput/TextInputTests.cs#typing-test -->
 ```csharp
