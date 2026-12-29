@@ -118,44 +118,63 @@ grep -q "\"Fuju.Sdk\": \"$version\"" global.json || fail "global.json lacks Fuju
 grep -q "<FujuAppName>IosE2E</FujuAppName>" IosE2E/IosE2E.csproj || fail "the project lacks <FujuAppName>IosE2E</FujuAppName>"
 ok
 
-build_app() {
-    configuration=$1 rid=$2
-    shift 2
-    run dotnet build IosE2E/IosE2E.csproj -p:TargetFrameworks=net11.0-ios -f net11.0-ios -r "$rid" -c "$configuration" "$@"
-    app="IosE2E/bin/$configuration/net11.0-ios/$rid/IosE2E.app"
-    [ -d "$app" ] || fail "no $app"
+# The apps are built at once, each in a copy of the application of its own with its own log: a build writes the
+# project's restore files, which differ with the runtime identifier, and none of the three needs another's output.
+# start_app NAME CONFIGURATION RID [PROPERTY...] starts one; finish_app NAME CONFIGURATION RID waits for it, fails
+# with its log if it failed, and leaves its bundle in $app and the seconds it took in $seconds.
+start_app() {
+    name=$1 configuration=$2 rid=$3
+    shift 3
+    (
+        cp -R "$work/IosE2E" "$work/$name" && cd "$work/$name" || exit 1
+        start=$(date +%s)
+        dotnet build IosE2E/IosE2E.csproj -p:TargetFrameworks=net11.0-ios -f net11.0-ios -r "$rid" -c "$configuration" "$@" || exit 1
+        echo "$(( $(date +%s) - start ))" > "$work/$name.seconds"
+    ) >"$work/$name.log" 2>&1 &
+    eval "pid_$name=$!"
 }
+finish_app() {
+    name=$1 configuration=$2 rid=$3
+    eval "pid=\$pid_$name"
+    wait "$pid" || { log="$work/$name.log"; fail; }
+    seconds=$(cat "$work/$name.seconds")
+    app="$work/$name/IosE2E/bin/$configuration/net11.0-ios/$rid/IosE2E.app"
+    [ -d "$app" ] || { log="$work/$name.log"; fail "no $app"; }
+}
+
+if builds debug; then start_app debug Debug iossimulator-arm64; fi
+if builds simulator; then start_app simulator Release iossimulator-arm64 -p:_IsPublishing=true; fi
+if [ "$has_device" = true ] && builds device; then
+    start_app device Release ios-arm64 -p:_IsPublishing=true -p:EnableCodeSigning=false
+fi
 
 if builds debug; then
     step "Debug app (iossimulator-arm64)"
-    start=$(date +%s)
-    build_app Debug iossimulator-arm64
+    finish_app debug Debug iossimulator-arm64
     [ "$(plist "$app" UIApplicationSceneManifest.UISceneConfigurations.UIWindowSceneSessionRoleApplication.0.UISceneDelegateClassName)" = FujuSceneDelegate ] || fail "Info.plist lacks the FujuSceneDelegate scene"
     [ "$(plist "$app" UIDeviceFamily.1)" = 2 ] || fail "Info.plist lacks iPad in UIDeviceFamily"
     [ "$(plist "$app" UIApplicationSceneManifest.UIApplicationSupportsMultipleScenes)" = true ] || fail "Info.plist does not declare multiple scenes"
     [ "$(plist "$app" CFBundleIcons.CFBundlePrimaryIcon.CFBundleIconName)" = AppIcon ] || fail "Info.plist lacks the AppIcon from FujuIcon"
     [ -f "$app/Assets.car" ] || fail "no compiled asset catalog (the icon)"
-    ok "$(( $(date +%s) - start )) s"
+    ok "$seconds s"
 fi
 
 simulator_app=""
 if builds simulator; then
     step "Release Native AOT app (iossimulator-arm64)"
-    start=$(date +%s)
-    build_app Release iossimulator-arm64 -p:_IsPublishing=true
+    finish_app simulator Release iossimulator-arm64
     ! ls "$app" | grep -q '\.dll$' || fail "managed assemblies in the Native AOT bundle"
     [ -x "$app/IosE2E" ] || fail "no executable in the bundle"
-    ok "$(( $(date +%s) - start )) s, $(du -sh "$app" | cut -f1)"
+    ok "$seconds s, $(du -sh "$app" | cut -f1)"
     simulator_app=$app
 fi
 
 if [ "$has_device" = true ] && builds device; then
     step "Release Native AOT app (ios-arm64, unsigned)"
-    start=$(date +%s)
-    build_app Release ios-arm64 -p:_IsPublishing=true -p:EnableCodeSigning=false
+    finish_app device Release ios-arm64
     ! ls "$app" | grep -q '\.dll$' || fail "managed assemblies in the Native AOT bundle"
     file "$app/IosE2E" | grep -q 'Mach-O 64-bit executable arm64' || fail "the executable is not arm64"
-    ok "$(( $(date +%s) - start )) s, $(du -sh "$app" | cut -f1)"
+    ok "$seconds s, $(du -sh "$app" | cut -f1)"
 fi
 app=$simulator_app
 
