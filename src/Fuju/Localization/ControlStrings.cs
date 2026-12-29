@@ -240,6 +240,12 @@ public sealed class ControlStrings
     /// <summary>The accessible name of a colour picker's hue slider (<c>"Hue"</c>).</summary>
     public string Hue { get => field ?? _text.Hue; init; }
 
+    /// <summary>The accessible name of a colour picker's saturation slider (<c>"Saturation"</c>).</summary>
+    public string Saturation { get => field ?? _text.Saturation; init; }
+
+    /// <summary>The accessible name of a colour picker's brightness slider (<c>"Brightness"</c>).</summary>
+    public string Brightness { get => field ?? _text.Brightness; init; }
+
     /// <summary>The accessible name of a colour picker's red input (<c>"Red"</c>).</summary>
     public string Red { get => field ?? _text.Red; init; }
 

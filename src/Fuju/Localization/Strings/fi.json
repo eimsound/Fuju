@@ -61,6 +61,8 @@
   "ColorPreview": "Värin esikatselu",
   "Hex": "Hex",
   "Hue": "Värisävy",
+  "Saturation": "Värikylläisyys",
+  "Brightness": "Kirkkaus",
   "Red": "Punainen",
   "Green": "Vihreä",
   "Blue": "Sininen",

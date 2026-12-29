@@ -61,6 +61,8 @@
   "ColorPreview": "ตัวอย่างสี",
   "Hex": "Hex",
   "Hue": "สีสัน",
+  "Saturation": "ความอิ่มตัว",
+  "Brightness": "ความสว่าง",
   "Red": "แดง",
   "Green": "เขียว",
   "Blue": "น้ำเงิน",
