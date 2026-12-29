@@ -91,6 +91,20 @@ public sealed partial class Sizes : Component
 }
 // endsnippet: radio-group
 
+// snippet: radio-keyed
+public sealed partial class Printers : Component
+{
+    [State] public partial string? Chosen { get; set; }
+
+    public StateList<Printer> Found { get; } = [new("hall", "Hall", Online: true), new("attic", "Attic", Online: false)];
+
+    protected override Node Build() =>
+        RadioButtons(() => Found, p => p.Id, p => p.Name, () => Chosen, id => Chosen = id, isEnabled: p => p.Online);
+}
+
+public sealed record Printer(string Id, string Name, bool Online);
+// endsnippet: radio-keyed
+
 public sealed partial class Values : Component
 {
     [State] public partial double Volume { get; set; } = 50;

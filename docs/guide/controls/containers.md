@@ -500,7 +500,9 @@ The rows are fixed (`SettingsExpander(header, () => [row, row])`) or come from a
 
 `SelectorBar(selectedIndex, select, items...)` renders a compact horizontal strip of items with a sliding bottom accent
 indicator pill (`SelectorBarItem(text, icon, isEnabled)`). Unlike `TabView`, it exposes a single `Tab` stop and moves
-between items with the arrow keys, `Home` and `End` (or `Control` + arrow to move focus before selecting).
+between items with the arrow keys, `Home` and `End` (or `Control` + arrow to move focus before selecting). Items that do
+not fit scroll sideways, and the selected one is brought into view. A negative index selects none. `Segmented` takes its
+items the same way.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Panels.cs#selector-bar -->
 ```csharp
@@ -519,6 +521,69 @@ public sealed partial class MediaLibrary : Component
 }
 ```
 <!-- endsnippet -->
+
+A label and an icon are [slots](README.md#labels-content-and-icons); an icon alone is
+`SelectorBarItem(Slot(() => Icon(path), "Name"))`. Over a list of the application's own, give the key and what describes
+an item. Items follow the list, and a value replaced under its key keeps its button, focus and selection. A key no item
+has selects none:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Panels.cs#selector-bar-keyed -->
+```csharp
+public sealed partial class Channels : Component
+{
+    [State] public partial string? Current { get; set; }
+
+    public StateList<Channel> Items { get; } = [new("general", "General"), new("random", "Random")];
+
+    protected override Node Build() =>
+        SelectorBar(() => Items, c => c.Id, c => SelectorBarItem(c.Name).ItemContainer(tab => tab.TestId(c.Id)),
+            () => Current, id => Current = id);
+}
+
+public sealed record Channel(string Id, string Name);
+```
+<!-- endsnippet -->
+
+## A sidebar or a strip of your own
+
+`SelectionIndicator(content)` puts a bar on the selected item of any content and slides it to the next one selected, as
+`NavigationView` does. The items are the `.Selectable(...)` nodes in it, in a `Column`, a `For`, a `ScrollView`, a lazy
+`List` or several of them. Pass `Orientation.Horizontal` for a row, whose bar is at the bottom, and a function returning
+the node when it is not the selected one that shows the bar.
+
+A `FocusGroup` makes the items one `Tab` stop and moves among them with the arrows, `Home` and `End`, in the order they
+have in the tree:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Panels.cs#selection-indicator -->
+```csharp
+public sealed partial class Sidebar : Component
+{
+    private readonly FocusGroup _folders = new() { Orientation = Orientation.Vertical, SelectsOnMove = true };
+
+    [State] public partial string Current { get; set; }
+
+    public StateList<string> Folders { get; } = ["Inbox", "Drafts", "Sent"];
+
+    public Sidebar() => Current = "Inbox";
+
+    protected override Node Build() =>
+        SelectionIndicator(ScrollView(Column(For(() => Folders, f => f, Folder)).AlignItems(Align.Stretch))
+            .Focusable(false)); // Tab goes to the folders, not to the scrolling container first.
+
+    private Node Folder(string name) =>
+        _folders.Add(Row(Text(name)).Padding(12, 8).Selectable(() => Current == name, () => Current = name));
+}
+```
+<!-- endsnippet -->
+
+- The bar follows its item as the content scrolls or changes, and is clipped to the scrolling container. Selecting an
+  item in another container carries the bar across. It appears in place, without a slide, after nothing was selected or
+  when a row of a lazy list is scrolled to, and jumps under reduced motion.
+- Its look and motion are the design's (`Design.SelectionIndicator`); pass a `SelectionIndicatorPresenter` of your own to
+  change them in one place.
+- `Tab` enters the group at the selected item. With no notion of a selected item (a toolbar), it enters where focus was
+  last. `SelectsOnMove` selects as the arrows move, `Wraps` joins the ends, and `Add(node, section: 1)` makes a second
+  `Tab` stop that the arrows still reach.
 
 ## SplitView
 

@@ -121,7 +121,8 @@ public sealed partial class Crusts : Component
   A fourth argument says which buttons can be chosen; the others are greyed and skipped.
 - A `RadioGroup` gives buttons placed anywhere (a row, a grid, between other content) the same behaviour: create
   one, make each button with `group.RadioButton(label, isSelected, select, isEnabled)`, and the group is one `Tab`
-  stop whose arrows (all four, mirrored in right-to-left layout) move and select in the order the buttons were made.
+  stop whose arrows (all four, mirrored in right-to-left layout) move and select in the order the buttons have in the tree.
+  Buttons may come and go, in a `For` or a `Show`.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsBasic/Controls.cs#radio-group -->
 ```csharp
@@ -143,6 +144,25 @@ public sealed partial class Sizes : Component
             RadioButtons(() => Picked, v => Picked = v, ["Small", "Medium", "Large"], i => i < 2 || Premium));
     }
 }
+```
+<!-- endsnippet -->
+
+A label may follow state or be any content (`RadioButton(Slot(() => Words.Small), ...)`, see
+[labels, content and icons](README.md#labels-content-and-icons)). For choices from a list, give the key and the label:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsBasic/Controls.cs#radio-keyed -->
+```csharp
+public sealed partial class Printers : Component
+{
+    [State] public partial string? Chosen { get; set; }
+
+    public StateList<Printer> Found { get; } = [new("hall", "Hall", Online: true), new("attic", "Attic", Online: false)];
+
+    protected override Node Build() =>
+        RadioButtons(() => Found, p => p.Id, p => p.Name, () => Chosen, id => Chosen = id, isEnabled: p => p.Online);
+}
+
+public sealed record Printer(string Id, string Name, bool Online);
 ```
 <!-- endsnippet -->
 

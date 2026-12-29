@@ -91,6 +91,41 @@ public sealed partial class MediaLibrary : Component
 }
 // endsnippet: selector-bar
 
+// snippet: selector-bar-keyed
+public sealed partial class Channels : Component
+{
+    [State] public partial string? Current { get; set; }
+
+    public StateList<Channel> Items { get; } = [new("general", "General"), new("random", "Random")];
+
+    protected override Node Build() =>
+        SelectorBar(() => Items, c => c.Id, c => SelectorBarItem(c.Name).ItemContainer(tab => tab.TestId(c.Id)),
+            () => Current, id => Current = id);
+}
+
+public sealed record Channel(string Id, string Name);
+// endsnippet: selector-bar-keyed
+
+// snippet: selection-indicator
+public sealed partial class Sidebar : Component
+{
+    private readonly FocusGroup _folders = new() { Orientation = Orientation.Vertical, SelectsOnMove = true };
+
+    [State] public partial string Current { get; set; }
+
+    public StateList<string> Folders { get; } = ["Inbox", "Drafts", "Sent"];
+
+    public Sidebar() => Current = "Inbox";
+
+    protected override Node Build() =>
+        SelectionIndicator(ScrollView(Column(For(() => Folders, f => f, Folder)).AlignItems(Align.Stretch))
+            .Focusable(false)); // Tab goes to the folders, not to the scrolling container first.
+
+    private Node Folder(string name) =>
+        _folders.Add(Row(Text(name)).Padding(12, 8).Selectable(() => Current == name, () => Current = name));
+}
+// endsnippet: selection-indicator
+
 // snippet: split-view
 public sealed partial class DrawerLayout : Component
 {

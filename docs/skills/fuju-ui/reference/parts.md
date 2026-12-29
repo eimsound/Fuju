@@ -92,7 +92,9 @@ Guide: [styling](https://github.com/eimsound/Fuju/blob/main/docs/guide/styling.m
 ## Behaviours
 
 `.Clickable(action)`, `.ClicksOnEnter()`, `.Checkable(isChecked, setChecked, keypad)` (and three-state),
-`.Selectable(isSelected, select)`, `RadioGroup.Add(node, isSelected, select)`, `.Adjustable(value, setValue, ...)`,
+`.Selectable(isSelected, select)`, `RadioGroup.Add(node, isSelected, select)`,
+`FocusGroup.Add(node)` (one `Tab` stop, arrows, `Home` and `End` among nodes placed anywhere),
+`SelectionIndicator(content)` (a bar that slides to the selected `.Selectable` node), `.Adjustable(value, setValue, ...)`,
 `.OnStep(handler)` (an application takes a control's steps from its setter; a control with stepping of its own calls
 `node.InvokeStep(amount)` before it works out a value, and sets nothing if that returns true),
 `.Repeating(...)`, `.Draggable(onDrag, threshold, systemMultiple)`, `.DragSource`/`.DropTarget`, `.Focusable()`,

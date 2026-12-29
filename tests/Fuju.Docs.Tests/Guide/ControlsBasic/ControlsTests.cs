@@ -54,6 +54,12 @@ public sealed class ControlsTests
             Assert.AreEqual(1, ui.Find<Sizes>().Picked);
         }
 
+        using (var ui = UITest.Mount(() => new Printers()))
+        {
+            ui.Click(ui.FindByText("Hall"));
+            Assert.AreEqual("hall", ui.Find<Printers>().Chosen);
+        }
+
         using (var ui = UITest.Mount(() => new Values()))
         {
             ui.Focus(ui.Find<SliderNode>());

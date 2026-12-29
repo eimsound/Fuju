@@ -96,6 +96,20 @@ public sealed class ContainersTests
             Assert.AreEqual(2, ui.Find<MediaLibrary>().View);
         }
 
+        using (var ui = UITest.Mount(() => new Channels()))
+        {
+            ui.Click("random");
+            Assert.AreEqual("random", ui.Find<Channels>().Current);
+        }
+
+        using (var ui = UITest.Mount(() => new Sidebar()))
+        {
+            ui.Tab();
+            ui.Press(NamedKey.ArrowDown);
+            ui.RunAnimations();
+            Assert.AreEqual("Drafts", ui.Find<Sidebar>().Current);
+        }
+
         using (var ui = UITest.Mount(() => new DrawerLayout()))
         {
             ui.Click(ui.FindByText("Menu"));

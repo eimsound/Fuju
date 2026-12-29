@@ -196,7 +196,7 @@ public static class M3UI
 
 Reuse the core's behaviours for everything they cover; Fluent's controls show how each kind is put together (a combo
 box from `.Flyout` and a list, a toggle switch from `.Checkable` and a node that animates its thumb, a slider from
-`.Adjustable`, tabs from `.Selectable` and a `RadioGroup`).
+`.Adjustable`, tabs from `.Selectable`, a `FocusGroup` and a `SelectionIndicator`).
 
 ## Checklist
 
