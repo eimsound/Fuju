@@ -9,9 +9,9 @@ using Fuju.Theming;
 namespace Fuju.Fluent;
 
 /// <summary>
-/// The looks of <see cref="FluentUI.SplitButton(string, Action, MenuEntry[])"/>,
-/// <see cref="FluentUI.ToggleSplitButton(string, Func{bool}, Action{bool}, MenuEntry[])"/> and
-/// <see cref="FluentUI.DropDownButton(string, MenuEntry[])"/>, from WinUI's <c>SplitButton_themeresources.xaml</c> and
+/// The looks of <see cref="FluentUI.SplitButton(ContentSlot, Action, MenuEntry[])"/>,
+/// <see cref="FluentUI.ToggleSplitButton(ContentSlot, Func{bool}, Action{bool}, MenuEntry[])"/> and
+/// <see cref="FluentUI.DropDownButton(ContentSlot, MenuEntry[])"/>, from WinUI's <c>SplitButton_themeresources.xaml</c> and
 /// <c>ToggleSplitButton_themeresources.xaml</c>.
 /// </summary>
 public static class SplitButtonStyles
@@ -137,8 +137,8 @@ public static class SplitButtonStyles
 
 /// <summary>
 /// A button split into a primary action (or toggle) half and a secondary drop-down half, separated by a 1 px divider:
-/// WinUI's <c>SplitButton</c> and <c>ToggleSplitButton</c>. Made by <see cref="FluentUI.SplitButton(string, Action, MenuEntry[])"/>
-/// and <see cref="FluentUI.ToggleSplitButton(string, Func{bool}, Action{bool}, MenuEntry[])"/>.
+/// WinUI's <c>SplitButton</c> and <c>ToggleSplitButton</c>. Made by <see cref="FluentUI.SplitButton(ContentSlot, Action, MenuEntry[])"/>
+/// and <see cref="FluentUI.ToggleSplitButton(ContentSlot, Func{bool}, Action{bool}, MenuEntry[])"/>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -281,7 +281,7 @@ public sealed partial class SplitButtonNode : Layout
     {
         if (!SecondaryButton.IsEffectivelyEnabled)
             return;
-        if (MenuBehaviour.Of(SecondaryButton) is { } menu)
+        if (MenuBehaviour.FlyoutOf(SecondaryButton) is { } menu)
             menu.Open();
         else
             FlyoutBehaviour.Of(SecondaryButton)?.Open();
@@ -293,16 +293,16 @@ public static partial class FluentUI
     /// <summary>
     /// A standard push button with a trailing chevron that opens a menu: WinUI's <c>DropDownButton</c>.
     /// </summary>
-    /// <param name="label">The button's label.</param>
+    /// <param name="label">The button's label: a text, or any content (<c>Slot(() =&gt; ...)</c>).</param>
     /// <param name="items">The menu's entries.</param>
-    /// <remarks><inheritdoc cref="DropDownButton(string, VectorPath?, MenuEntry[])" path="/remarks"/></remarks>
-    public static StackLayout DropDownButton(string label, params MenuEntry[] items) => DropDownButton(label, null, items);
+    /// <remarks><inheritdoc cref="DropDownButton(ContentSlot, IconSlot?, MenuEntry[])" path="/remarks"/></remarks>
+    public static StackLayout DropDownButton(ContentSlot label, params MenuEntry[] items) => DropDownButton(label, null, items);
 
     /// <summary>
     /// A standard push button with an optional 16 px leading icon, a label and a trailing 12 px chevron that opens a
     /// menu: WinUI's <c>DropDownButton</c>.
     /// </summary>
-    /// <param name="label">The button's label.</param>
+    /// <param name="label">The button's label: a text, or any content (<c>Slot(() =&gt; ...)</c>).</param>
     /// <param name="icon">An optional 16 px icon before the label.</param>
     /// <param name="items">The menu's entries.</param>
     /// <remarks>
@@ -310,146 +310,179 @@ public static partial class FluentUI
     /// spaced 8 px apart, with the menu attached via <see cref="Modifiers.MenuFlyout{T}(T, MenuEntry[])"/>. Accessibility:
     /// role button, named from the label, with menu popup and expand/collapse semantics.
     /// </remarks>
-    public static StackLayout DropDownButton(string label, VectorPath? icon, params MenuEntry[] items)
+    public static StackLayout DropDownButton(ContentSlot label, IconSlot? icon, params MenuEntry[] items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        return CreateDropDown(label, icon).MenuFlyout(items);
+    }
+
+    /// <summary>
+    /// A drop-down button whose menu's entries are made each time it opens, otherwise as
+    /// <see cref="DropDownButton(ContentSlot, IconSlot?, MenuEntry[])"/>.
+    /// </summary>
+    /// <param name="label">The button's label: a text, or any content (<c>Slot(() =&gt; ...)</c>).</param>
+    /// <param name="items">Makes the menu's entries when it opens.</param>
+    /// <param name="icon">An optional 16 px icon before the label.</param>
+    public static StackLayout DropDownButton(ContentSlot label, Func<MenuEntry[]> items, IconSlot? icon = null)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        return CreateDropDown(label, icon).MenuFlyout(items);
+    }
+
+    private static StackLayout CreateDropDown(ContentSlot label, IconSlot? icon)
     {
         ArgumentNullException.ThrowIfNull(label);
-        ArgumentNullException.ThrowIfNull(items);
-
         var row = new RowLayout();
         if (icon is not null)
             row.Add(Icon(icon).Width(SplitButtonStyles.DropDownIconSize).Height(SplitButtonStyles.DropDownIconSize));
-        row.Add(Text(label));
+        row.Add(label.ToNode());
         row.Add(Icon(Glyphs.ChevronDown).Width(SplitButtonStyles.ChevronSize).Height(SplitButtonStyles.ChevronSize));
         row.Gap(SplitButtonStyles.DropDownSpacing).AlignItems(Align.Baseline); // The icon and chevron centred on the label's letters; the button centres the row.
 
-        return Stack(row)
+        StackLayout button = Stack(row)
             .AlignItems(Align.Center)
-            .Style(ButtonStyles.Standard)
-            .MenuFlyout(items);
+            .Style(ButtonStyles.Standard);
+        NameContent(button, label);
+        return button;
     }
 
     /// <summary>
     /// A split button whose primary half runs <paramref name="onClick"/> and whose secondary chevron half opens a menu:
     /// WinUI's <c>SplitButton</c>.
     /// </summary>
-    /// <param name="label">The primary button's label.</param>
+    /// <param name="label">The primary button's label: a text, or any content, such as the colour it applies (<c>Slot(() =&gt; ...)</c>).</param>
     /// <param name="onClick">Called when the primary half is clicked.</param>
     /// <param name="items">The menu entries opened by the secondary half.</param>
     /// <remarks><inheritdoc cref="SplitButtonNode" path="/remarks"/></remarks>
-    public static SplitButtonNode SplitButton(string label, Action onClick, params MenuEntry[] items)
+    public static SplitButtonNode SplitButton(ContentSlot label, Action onClick, params MenuEntry[] items)
     {
-        ArgumentNullException.ThrowIfNull(label);
-        ArgumentNullException.ThrowIfNull(onClick);
         ArgumentNullException.ThrowIfNull(items);
+        return CreateSplit(label, onClick, CreateSplitSecondary().MenuFlyout(items));
+    }
 
-        StackLayout primary = Stack(Text(label))
-            .AlignItems(Align.Center)
-            .Style(SplitButtonStyles.PrimaryButton)
-            .Clickable(onClick);
-        StackLayout divider = Stack()
-            .Width(SplitButtonStyles.DividerWidth)
-            .Style(SplitButtonStyles.Divider)
-            .AccessibilityHidden();
-        StackLayout secondary = CreateSplitSecondary()
-            .Style(SplitButtonStyles.SecondaryButton)
-            .MenuFlyout(items);
-        return new SplitButtonNode(primary, divider, secondary, isChecked: null);
+    /// <summary>
+    /// A split button whose menu's entries are made each time it opens (recent files, the applications that open one),
+    /// otherwise as <see cref="SplitButton(ContentSlot, Action, MenuEntry[])"/>.
+    /// </summary>
+    /// <param name="label">The primary button's label: a text, or any content, such as the colour it applies (<c>Slot(() =&gt; ...)</c>).</param>
+    /// <param name="onClick">Called when the primary half is clicked.</param>
+    /// <param name="items">Makes the menu's entries when the secondary half opens it.</param>
+    /// <remarks><inheritdoc cref="SplitButtonNode" path="/remarks"/></remarks>
+    public static SplitButtonNode SplitButton(ContentSlot label, Action onClick, Func<MenuEntry[]> items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        return CreateSplit(label, onClick, CreateSplitSecondary().MenuFlyout(items));
     }
 
     /// <summary>
     /// A split button whose primary half runs <paramref name="onClick"/> and whose secondary chevron half opens a flyout:
     /// WinUI's <c>SplitButton</c>.
     /// </summary>
-    /// <param name="label">The primary button's label.</param>
+    /// <param name="label">The primary button's label: a text, or any content, such as the colour it applies (<c>Slot(() =&gt; ...)</c>).</param>
     /// <param name="onClick">Called when the primary half is clicked.</param>
     /// <param name="flyoutContent">Creates the flyout's content each time the secondary half opens it.</param>
     /// <param name="placement">Where the flyout opens relative to the secondary button; <see cref="FlyoutPlacement.BottomStart"/> by default.</param>
     /// <remarks><inheritdoc cref="SplitButtonNode" path="/remarks"/></remarks>
-    public static SplitButtonNode SplitButton(string label, Action onClick, Func<Node> flyoutContent, FlyoutPlacement placement = FlyoutPlacement.BottomStart)
+    public static SplitButtonNode SplitButton(ContentSlot label, Action onClick, Func<Node> flyoutContent, FlyoutPlacement placement = FlyoutPlacement.BottomStart)
     {
-        ArgumentNullException.ThrowIfNull(label);
-        ArgumentNullException.ThrowIfNull(onClick);
         ArgumentNullException.ThrowIfNull(flyoutContent);
-
-        StackLayout primary = Stack(Text(label))
-            .AlignItems(Align.Center)
-            .Style(SplitButtonStyles.PrimaryButton)
-            .Clickable(onClick);
-        StackLayout divider = Stack()
-            .Width(SplitButtonStyles.DividerWidth)
-            .Style(SplitButtonStyles.Divider)
-            .AccessibilityHidden();
-        StackLayout secondary = CreateSplitSecondary()
-            .Style(SplitButtonStyles.SecondaryButton)
-            .Flyout(flyoutContent, placement);
-        return new SplitButtonNode(primary, divider, secondary, isChecked: null);
+        return CreateSplit(label, onClick, CreateSplitSecondary().Flyout(flyoutContent, placement));
     }
 
     /// <summary>
     /// A toggle split button whose primary half toggles a Boolean value and whose secondary chevron half opens a menu:
     /// WinUI's <c>ToggleSplitButton</c>.
     /// </summary>
-    /// <param name="label">The primary button's label.</param>
+    /// <param name="label">The primary button's label: a text, or any content, such as the colour it applies (<c>Slot(() =&gt; ...)</c>).</param>
     /// <param name="isChecked">Reads the checked state; tracked.</param>
     /// <param name="setChecked">Writes the new checked state when the primary half is toggled.</param>
     /// <param name="items">The menu entries opened by the secondary half.</param>
     /// <remarks><inheritdoc cref="SplitButtonNode" path="/remarks"/></remarks>
-    public static SplitButtonNode ToggleSplitButton(string label, Func<bool> isChecked, Action<bool> setChecked, params MenuEntry[] items)
+    public static SplitButtonNode ToggleSplitButton(ContentSlot label, Func<bool> isChecked, Action<bool> setChecked, params MenuEntry[] items)
     {
-        ArgumentNullException.ThrowIfNull(label);
-        ArgumentNullException.ThrowIfNull(isChecked);
-        ArgumentNullException.ThrowIfNull(setChecked);
         ArgumentNullException.ThrowIfNull(items);
+        return CreateToggleSplit(label, isChecked, setChecked, CreateSplitSecondary().MenuFlyout(items));
+    }
 
-        StackLayout primary = CreateTogglePrimary(label, isChecked, setChecked);
-        StackLayout divider = Stack()
-            .Width(SplitButtonStyles.DividerWidth)
-            .Style(() => isChecked() ? SplitButtonStyles.DividerChecked : SplitButtonStyles.Divider)
-            .AccessibilityHidden();
-        StackLayout secondary = CreateSplitSecondary()
-            .Style(() => isChecked() ? SplitButtonStyles.SecondaryButtonChecked : SplitButtonStyles.SecondaryButton)
-            .MenuFlyout(items);
-        return new SplitButtonNode(primary, divider, secondary, isChecked);
+    /// <summary>
+    /// A toggle split button whose menu's entries are made each time it opens, otherwise as
+    /// <see cref="ToggleSplitButton(ContentSlot, Func{bool}, Action{bool}, MenuEntry[])"/>.
+    /// </summary>
+    /// <param name="label">The primary button's label: a text, or any content, such as the colour it applies (<c>Slot(() =&gt; ...)</c>).</param>
+    /// <param name="isChecked">Reads the checked state; tracked.</param>
+    /// <param name="setChecked">Writes the new checked state when the primary half is toggled.</param>
+    /// <param name="items">Makes the menu's entries when the secondary half opens it.</param>
+    /// <remarks><inheritdoc cref="SplitButtonNode" path="/remarks"/></remarks>
+    public static SplitButtonNode ToggleSplitButton(ContentSlot label, Func<bool> isChecked, Action<bool> setChecked, Func<MenuEntry[]> items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        return CreateToggleSplit(label, isChecked, setChecked, CreateSplitSecondary().MenuFlyout(items));
     }
 
     /// <summary>
     /// A toggle split button whose primary half toggles a Boolean value and whose secondary chevron half opens a flyout:
     /// WinUI's <c>ToggleSplitButton</c>.
     /// </summary>
-    /// <param name="label">The primary button's label.</param>
+    /// <param name="label">The primary button's label: a text, or any content, such as the colour it applies (<c>Slot(() =&gt; ...)</c>).</param>
     /// <param name="isChecked">Reads the checked state; tracked.</param>
     /// <param name="setChecked">Writes the new checked state when the primary half is toggled.</param>
     /// <param name="flyoutContent">Creates the flyout's content each time the secondary half opens it.</param>
     /// <param name="placement">Where the flyout opens relative to the secondary button; <see cref="FlyoutPlacement.BottomStart"/> by default.</param>
     /// <remarks><inheritdoc cref="SplitButtonNode" path="/remarks"/></remarks>
-    public static SplitButtonNode ToggleSplitButton(string label, Func<bool> isChecked, Action<bool> setChecked, Func<Node> flyoutContent,
+    public static SplitButtonNode ToggleSplitButton(ContentSlot label, Func<bool> isChecked, Action<bool> setChecked, Func<Node> flyoutContent,
         FlyoutPlacement placement = FlyoutPlacement.BottomStart)
+    {
+        ArgumentNullException.ThrowIfNull(flyoutContent);
+        return CreateToggleSplit(label, isChecked, setChecked, CreateSplitSecondary().Flyout(flyoutContent, placement));
+    }
+
+    private static SplitButtonNode CreateSplit(ContentSlot label, Action onClick, StackLayout secondary)
+    {
+        ArgumentNullException.ThrowIfNull(label);
+        ArgumentNullException.ThrowIfNull(onClick);
+        StackLayout primary = Stack(label.ToNode())
+            .AlignItems(Align.Center)
+            .Style(SplitButtonStyles.PrimaryButton)
+            .Clickable(onClick);
+        NameContent(primary, label);
+        StackLayout divider = Stack()
+            .Width(SplitButtonStyles.DividerWidth)
+            .Style(SplitButtonStyles.Divider)
+            .AccessibilityHidden();
+        return new SplitButtonNode(primary, divider, secondary.Style(SplitButtonStyles.SecondaryButton), isChecked: null);
+    }
+
+    private static SplitButtonNode CreateToggleSplit(ContentSlot label, Func<bool> isChecked, Action<bool> setChecked, StackLayout secondary)
     {
         ArgumentNullException.ThrowIfNull(label);
         ArgumentNullException.ThrowIfNull(isChecked);
         ArgumentNullException.ThrowIfNull(setChecked);
-        ArgumentNullException.ThrowIfNull(flyoutContent);
-
         StackLayout primary = CreateTogglePrimary(label, isChecked, setChecked);
         StackLayout divider = Stack()
             .Width(SplitButtonStyles.DividerWidth)
             .Style(() => isChecked() ? SplitButtonStyles.DividerChecked : SplitButtonStyles.Divider)
             .AccessibilityHidden();
-        StackLayout secondary = CreateSplitSecondary()
-            .Style(() => isChecked() ? SplitButtonStyles.SecondaryButtonChecked : SplitButtonStyles.SecondaryButton)
-            .Flyout(flyoutContent, placement);
+        secondary.Style(() => isChecked() ? SplitButtonStyles.SecondaryButtonChecked : SplitButtonStyles.SecondaryButton);
         return new SplitButtonNode(primary, divider, secondary, isChecked);
     }
 
-    private static StackLayout CreateTogglePrimary(string label, Func<bool> isChecked, Action<bool> setChecked)
+    private static StackLayout CreateTogglePrimary(ContentSlot label, Func<bool> isChecked, Action<bool> setChecked)
     {
-        StackLayout primary = Stack(Text(label))
+        StackLayout primary = Stack(label.ToNode())
             .AlignItems(Align.Center)
             .Style(() => isChecked() ? SplitButtonStyles.PrimaryButtonChecked : SplitButtonStyles.PrimaryButton)
             .Checkable(isChecked, setChecked, keypad: false)
             .Role(SemanticRole.Button);
         primary.ClicksOnEnter();
+        NameContent(primary, label);
         return primary;
+    }
+
+    /// <summary>Names a button by the name given with its content; a text, and content without a name, name it by themselves.</summary>
+    private static void NameContent(Node button, ContentSlot label)
+    {
+        if (!label.IsText)
+            button.AccessibleName(label);
     }
 
     private static StackLayout CreateSplitSecondary() =>
