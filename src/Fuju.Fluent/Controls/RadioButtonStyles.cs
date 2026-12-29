@@ -6,7 +6,7 @@ using Fuju.Theming;
 namespace Fuju.Fluent;
 
 /// <summary>
-/// The looks of <see cref="FluentUI.RadioButton(string, Func{bool}, Action)"/>, from WinUI's
+/// The looks of <see cref="FluentUI.RadioButton(ContentSlot?, Func{bool}, Action)"/>, from WinUI's
 /// <c>RadioButton_themeresources.xaml</c>: the row, the circle unselected and selected, and the dot. The dot's sizes
 /// (12 px at rest, 14 under the pointer, 10 pressed; the pressed dot of an unselected button from 4 to 10) are drawn
 /// as paint-time scales of a 12 px dot, so they animate without layout.

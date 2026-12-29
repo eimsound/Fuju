@@ -1,3 +1,4 @@
+using Fuju.Accessibility;
 using Fuju.Graphics;
 using Fuju.Platform;
 using Fuju.Tests.Fakes;
@@ -119,5 +120,42 @@ public sealed class RadioButtonTests
         Assert.IsTrue(group.Children[1].IsEnabled, "isEnabled is tracked");
         PressKey(ui, NamedKey.ArrowUp);
         Assert.AreEqual(1, model.Choice);
+    }
+
+    [TestMethod]
+    public void AGroupOverAListFollowsItAndMovesInItsOrder()
+    {
+        var sizes = new StateList<(string Key, string Name)> { ("s", "Small"), ("l", "Large") };
+        var selected = new Signal<string?>("s");
+        using Harness ui = Harness.Open(() => RadioButtons(() => sizes, i => i.Key, i => i.Name, () => selected.Value, k => selected.Value = k,
+            itemContainer: (i, button) => button.TestId(i.Key)));
+        ui.Window.Tab();
+        sizes.Insert(1, ("m", "Medium"));
+        Finish(ui);
+        PressKey(ui, NamedKey.ArrowDown);
+        Assert.AreEqual("m", selected.Value);
+        Node medium = ui.Host.FocusedNode!;
+        sizes[1] = ("m", "Middling");
+        Finish(ui);
+        Assert.AreSame(medium, ui.Host.FocusedNode, "a value replaced under its key keeps the button");
+        Assert.AreSame(medium, ui.FindAccessible(SemanticRole.RadioButton, "Middling").Node);
+        sizes.RemoveAt(0);
+        Finish(ui);
+        PressKey(ui, NamedKey.ArrowUp);
+        Assert.AreEqual("m", selected.Value, "the first now, without wrapping");
+    }
+
+    [TestMethod]
+    public void ALabelFollowsStateOrShowsAnyContent()
+    {
+        var word = new Signal<string>("Yes");
+        var selected = new Signal<int>(-1);
+        using Harness ui = Harness.Open(() => RadioButtons(() => selected.Value, i => selected.Value = i,
+            [Slot(() => word.Value), Slot(() => Icon(Glyphs.Clock), "Later")]));
+        word.Value = "Ja";
+        Finish(ui);
+        ui.FindAccessible(SemanticRole.RadioButton, "Ja");
+        Click(ui, ui.FindAccessible(SemanticRole.RadioButton, "Later").Node!);
+        Assert.AreEqual(1, selected.Value);
     }
 }
