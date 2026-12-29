@@ -50,7 +50,7 @@ public abstract class OverflowRowNode : Node
         if (edge > OverflowEdge.Start)
             throw new ArgumentOutOfRangeException(nameof(edge));
         Edge = edge;
-        _leading = leading is null ? null : new OverflowSlot(leading, 0, isSeparator: false);
+        _leading = leading is null ? null : new OverflowSlot(leading, isSeparator: false);
     }
 
     /// <summary>The end items leave from.</summary>
@@ -440,12 +440,18 @@ public sealed class OverflowRowNode<T> : OverflowRowNode
         where TKey : notnull
     {
         var row = new OverflowRowNode<T>(edge, leading);
-        ForNode<T, TKey> slots = UI.For(items, key, item => new Slot(item, template(item), overflowOrder?.Invoke(item) ?? 0, isSeparator?.Invoke(item) ?? false));
+        ForNode<T, TKey> slots = UI.For(items, key, item =>
+        {
+            var slot = new Slot(item, template(item), isSeparator?.Invoke(item) ?? false);
+            if (overflowOrder is not null)
+                Binding<int>.Start(slot, () => overflowOrder(item), static (n, order) => ((Slot)n).Order = order);
+            return slot;
+        });
         row.Install(slots, overflowButton(row));
         return row;
     }
 
-    private sealed class Slot(T item, Node content, int order, bool isSeparator) : OverflowSlot(content, order, isSeparator)
+    private sealed class Slot(T item, Node content, bool isSeparator) : OverflowSlot(content, isSeparator)
     {
         public T Item { get; } = item;
     }
@@ -457,12 +463,11 @@ public sealed class OverflowRowNode<T> : OverflowRowNode
 /// </summary>
 internal class OverflowSlot : Node
 {
-    private readonly int _order;
+    private int _order;
 
-    public OverflowSlot(Node content, int order, bool isSeparator)
+    public OverflowSlot(Node content, bool isSeparator)
     {
         Content = content;
-        _order = order;
         IsSeparator = isSeparator;
         AddChild(content);
     }
@@ -482,6 +487,17 @@ internal class OverflowSlot : Node
     public float Width { get; set; }
 
     public bool IsShown => IsPresent && !Overflowed && !Dropped;
+
+    public int Order
+    {
+        set
+        {
+            if (_order == value)
+                return;
+            _order = value;
+            InvalidateLayout();
+        }
+    }
 
     public bool HasOrder => _order is > 0 and < int.MaxValue;
 
@@ -530,7 +546,7 @@ public static partial class UI
     /// <param name="overflowOrder">
     /// The order an item leaves the row in: those with an order above zero leave first, from the lowest, items of the same
     /// order together; the others (zero) follow from <paramref name="edge"/>, and those of <see cref="int.MaxValue"/> leave
-    /// last. Read once per item.
+    /// last. Tracked for each item, so that the one in use can stay in the row.
     /// </param>
     /// <param name="isSeparator">Whether an item only separates the others: shown while it does, never overflowed. Read once per item.</param>
     /// <remarks><inheritdoc cref="OverflowRowNode" path="/remarks"/></remarks>

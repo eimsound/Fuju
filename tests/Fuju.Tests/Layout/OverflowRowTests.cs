@@ -127,4 +127,18 @@ public sealed class OverflowRowTests
         Assert.AreEqual(row.BoundsInWindow.Right, button.Right);
         Assert.AreEqual(button.X, last.Right);
     }
+
+    [TestMethod]
+    public void AnItemsOrderFollowsState()
+    {
+        Item[] items = [new("a", 40), new("b", 40), new("c", 40)];
+        var kept = new Signal<string>("a");
+        OverflowRowNode<Item> row = null!;
+        using var ui = Harness.Open(() => Stack(Stack(row = OverflowRow(() => items, item => item.Id, item => Stack().Width(item.Width).Height(10),
+            _ => Stack().Width(20).Height(10), overflowOrder: item => item.Id == kept.Value ? int.MaxValue : 0)).Width(100)), 400, 100);
+        Assert.AreEqual("c", Hidden(row));
+        kept.Value = "c";
+        ui.Pump();
+        Assert.AreEqual("b", Hidden(row));
+    }
 }
