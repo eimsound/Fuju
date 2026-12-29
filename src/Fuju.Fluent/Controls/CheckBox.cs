@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Fuju.Controls;
 using Fuju.Styling;
 using Fuju.Theming;
@@ -32,11 +33,12 @@ public static partial class FluentUI
     /// Accessibility: role check box; Toggle pattern with state on, off or indeterminate; name from the label.
     /// </para>
     /// </remarks>
+    [OverloadResolutionPriority(1)] // A null label is this form's.
     public static RowLayout CheckBox(string? label, Func<bool> isChecked, Action<bool> setChecked)
     {
         ArgumentNullException.ThrowIfNull(isChecked);
         ArgumentNullException.ThrowIfNull(setChecked);
-        RowLayout row = CheckBoxRow(label, () => isChecked());
+        RowLayout row = CheckBoxRow(label is null ? null : CheckBoxLabel(Text(label)), () => isChecked());
         return row.Checkable(isChecked, setChecked);
     }
 
@@ -48,11 +50,12 @@ public static partial class FluentUI
     /// <param name="state">Reads the state; tracked.</param>
     /// <param name="setState">Writes the new state when the user toggles the box.</param>
     /// <remarks><inheritdoc cref="CheckBox(string, Func{bool}, Action{bool})" path="/remarks"/></remarks>
+    [OverloadResolutionPriority(1)] // A null label is this form's.
     public static RowLayout CheckBox(string? label, Func<bool?> state, Action<bool?> setState)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(setState);
-        return CheckBoxRow(label, state).Checkable(state, setState);
+        return CheckBoxRow(label is null ? null : CheckBoxLabel(Text(label)), state).Checkable(state, setState);
     }
 
     /// <summary>A three-state checkbox without a label.</summary>
@@ -60,7 +63,65 @@ public static partial class FluentUI
     /// <param name="setState">Writes the new state.</param>
     public static RowLayout CheckBox(Func<bool?> state, Action<bool?> setState) => CheckBox(null, state, setState);
 
-    private static RowLayout CheckBoxRow(string? label, Func<bool?> state)
+    /// <summary>A two-state checkbox with a label that follows the state it reads, such as the application's language.</summary>
+    /// <param name="label">Reads the label; tracked.</param>
+    /// <param name="isChecked">Reads the value; tracked.</param>
+    /// <param name="setChecked">Writes the new value when the user toggles the box.</param>
+    /// <remarks><inheritdoc cref="CheckBox(string, Func{bool}, Action{bool})" path="/remarks"/></remarks>
+    public static RowLayout CheckBox(Func<string> label, Func<bool> isChecked, Action<bool> setChecked)
+    {
+        ArgumentNullException.ThrowIfNull(label);
+        ArgumentNullException.ThrowIfNull(isChecked);
+        ArgumentNullException.ThrowIfNull(setChecked);
+        return CheckBoxRow(CheckBoxLabel(Text(label)), () => isChecked()).Checkable(isChecked, setChecked);
+    }
+
+    /// <summary>A three-state checkbox with a label that follows the state it reads.</summary>
+    /// <param name="label">Reads the label; tracked.</param>
+    /// <param name="state">Reads the state; tracked.</param>
+    /// <param name="setState">Writes the new state when the user toggles the box.</param>
+    /// <remarks><inheritdoc cref="CheckBox(string, Func{bool}, Action{bool})" path="/remarks"/></remarks>
+    public static RowLayout CheckBox(Func<string> label, Func<bool?> state, Action<bool?> setState)
+    {
+        ArgumentNullException.ThrowIfNull(label);
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(setState);
+        return CheckBoxRow(CheckBoxLabel(Text(label)), state).Checkable(state, setState);
+    }
+
+    /// <summary>A two-state checkbox whose label is any content: an icon and text, two lines of text.</summary>
+    /// <param name="content">The content after the box, as WinUI's <c>Content</c>.</param>
+    /// <param name="isChecked">Reads the value; tracked.</param>
+    /// <param name="setChecked">Writes the new value when the user toggles the box.</param>
+    /// <remarks>
+    /// The checkbox's name is the text inside <paramref name="content"/>; give content without text a name with
+    /// <c>.AccessibleName</c>. Otherwise as <see cref="CheckBox(string, Func{bool}, Action{bool})"/>.
+    /// </remarks>
+    public static RowLayout CheckBox(Node content, Func<bool> isChecked, Action<bool> setChecked)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(isChecked);
+        ArgumentNullException.ThrowIfNull(setChecked);
+        return CheckBoxRow(CheckBoxLabel(Stack(content)), () => isChecked()).Checkable(isChecked, setChecked);
+    }
+
+    /// <summary>A three-state checkbox whose label is any content.</summary>
+    /// <param name="content">The content after the box.</param>
+    /// <param name="state">Reads the state; tracked.</param>
+    /// <param name="setState">Writes the new state when the user toggles the box.</param>
+    /// <remarks><inheritdoc cref="CheckBox(Node, Func{bool}, Action{bool})" path="/remarks"/></remarks>
+    public static RowLayout CheckBox(Node content, Func<bool?> state, Action<bool?> setState)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(setState);
+        return CheckBoxRow(CheckBoxLabel(Stack(content)), state).Checkable(state, setState);
+    }
+
+    private static T CheckBoxLabel<T>(T label)
+        where T : Node => label.Padding(start: 8);
+
+    private static RowLayout CheckBoxRow(Node? label, Func<bool?> state)
     {
         // Glyphs.Checkmark and Dash (the official 12 px icons) drawn 15 px wide: WinUI's animated check spans 9.35 px of
         // the 20 px box with a 1.225 px stroke; the 12 px check mark spans 7.5 units with a 1-unit stroke, so at 15 px
@@ -78,7 +139,7 @@ public static partial class FluentUI
 
         // WinUI's 32 px high cell keeps the box at the top beside a label that wraps, centred on its first line's letters.
         StackLayout cell = Stack(box).AlignItems(Align.Center).Width(CheckBoxStyles.BoxSize).Height(CheckBoxStyles.MinHeight);
-        RowLayout row = label is null ? Row(cell) : Row(cell, Text(label).Padding(start: 8)).AlignItems(Align.Baseline);
+        RowLayout row = label is null ? Row(cell) : Row(cell, label).AlignItems(Align.Baseline);
         row.Style(CheckBoxStyles.Root);
         if (label is not null)
             row.MinWidth(CheckBoxStyles.MinWidth);

@@ -88,4 +88,48 @@ public sealed class CheckBoxTests
             AssertColor(Light(FluentColors.AccentFillColorDefault), QuadAt(ui, box).Background);
         }
     }
+
+    [TestMethod]
+    public void AnyContentKeepsTheLabelsPlaceAndAClickOnItToggles()
+    {
+        var done = new Signal<bool>(false);
+        RowLayout text = null!, content = null!;
+        using var ui = Harness.Open(() => Column(
+            text = CheckBox("Done", () => done.Value, v => done.Value = v),
+            content = CheckBox(Row(Text("Done")), () => done.Value, v => done.Value = v)).Padding(10));
+        Finish(ui);
+        Node plain = Find<TextNode>(text), custom = Find<TextNode>(content);
+        Assert.AreEqual(plain.BoundsInWindow.X + 8, custom.BoundsInWindow.X, 0.01f, "8 px after the box, which the label's node includes");
+        Assert.AreEqual(plain.BoundsInWindow.Y - text.BoundsInWindow.Y, custom.BoundsInWindow.Y - content.BoundsInWindow.Y, 0.01f, "on the same baseline");
+        Assert.AreEqual(text.Bounds.Size, content.Bounds.Size);
+
+        Click(ui, custom);
+        Assert.IsTrue(done.Value);
+    }
+
+    [TestMethod]
+    public void ACheckBoxIsNamedByItsTrackedLabelOrTheTextOfItsContent()
+    {
+        var label = new Signal<string>("Done");
+        using var ui = Fuju.Testing.UITest.Mount(() => Column(
+            CheckBox(() => label.Value, () => false, _ => { }),
+            CheckBox(Row(Icon(Glyphs.Search), Text("Indexed")), () => (bool?)null, _ => { })), new Size(300, 200));
+        label.Value = "Fertig";
+        ui.RunUntilIdle();
+        ui.FindAccessible(Fuju.Accessibility.SemanticRole.CheckBox, "Fertig");
+        ui.FindAccessible(Fuju.Accessibility.SemanticRole.CheckBox, "Indexed");
+    }
+
+    [TestMethod]
+    public void TheCheckGlyphOnItsOwnDrawsItselfOn()
+    {
+        var state = new Signal<bool?>(false);
+        Node glyph = null!;
+        using var ui = Harness.Open(() => Column(glyph = CheckGlyph(() => state.Value)));
+        state.Value = true;
+        Step(ui, 1);
+        Assert.IsTrue(((Fuju.Fluent.CheckGlyphNode)glyph).IsAnimating);
+        Finish(ui);
+        Assert.AreEqual(new Size(15, 15), glyph.Bounds.Size);
+    }
 }
