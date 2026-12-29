@@ -328,8 +328,6 @@ internal sealed unsafe partial class X11Window : LinuxWindow
 
     public void OnButton(uint button, bool pressed, bool emulated, uint time, Point position, KeyModifiers modifiers)
     {
-        if (TakeWindowDragRelease(button, pressed))
-            return;
         if (_customFrame is { } frame && frame.Intercept(button, pressed, time, position, modifiers))
             return;
         if (button is >= 4 and <= 7)

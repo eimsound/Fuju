@@ -675,42 +675,38 @@ internal sealed unsafe partial class X11Window : IWindowFeatureTarget
     /// <summary>The mouse button of the press the core was told of, while it is held; 0 when none is.</summary>
     private uint _heldButton;
 
-    /// <summary>The button whose release the window manager takes after <see cref="BeginWindowDrag"/>; 0 when none.</summary>
-    private uint _draggedButton;
-
     /// <inheritdoc />
     /// <remarks>
     /// While a mouse button pressed on the window is held, the pointer is ungrabbed and the window manager asked for
     /// an interactive move (<c>_NET_WM_MOVERESIZE_MOVE</c>) with that button, as for a press on a drag area. A finger
-    /// cannot start it: X11's touch events have no such request. A release of the button that still reaches the
-    /// window is not reported.
+    /// cannot start it: X11's touch events have no such request. The press is let go of first, by
+    /// <see cref="ReleasePress"/>.
     /// </remarks>
     public bool BeginWindowDrag()
     {
         if (IsClosed || IsPopup || _id == 0 || _heldButton == 0 || !_display.HasWindowManager)
             return false;
         uint button = _heldButton;
-        _heldButton = 0;
-        _draggedButton = button;
         RequestPopupsClose();
-        StartMoveResize(8, button, _display.LastInputTime); // _NET_WM_MOVERESIZE_MOVE
+        ReleasePress();
+        SendMoveResize(8, button); // _NET_WM_MOVERESIZE_MOVE
+        _display.Flush();
         return true;
     }
 
-    /// <summary>Whether a button event belongs to a move the window manager took: a release of its button, not reported.</summary>
-    private bool TakeWindowDragRelease(uint button, bool pressed)
+    /// <inheritdoc />
+    /// <remarks>
+    /// A held mouse button is forgotten, and the pointer's grabs (the core grab and XInput 2's implicit grab of the
+    /// press) are let go of, so that another client (the window manager) can take the pointer. A finger holds nothing
+    /// here that needs letting go.
+    /// </remarks>
+    public void ReleasePress()
     {
-        if (_draggedButton == 0)
-            return false;
-        if (pressed)
-        {
-            _draggedButton = 0; // The move ended without a release here.
-            return false;
-        }
-        if (button != _draggedButton)
-            return false;
-        _draggedButton = 0;
-        return true;
+        if (IsClosed || _heldButton == 0)
+            return;
+        _heldButton = 0;
+        Ungrab(_display.LastInputTime);
+        _display.Flush();
     }
 
     /// <summary>The <c>_NET_WM_MOVERESIZE</c> direction for a point in the resize band, or null.</summary>
@@ -733,11 +729,15 @@ internal sealed unsafe partial class X11Window : IWindowFeatureTarget
     private void StartMoveResize(uint direction, uint button, uint time)
     {
         Ungrab(time);
+        SendMoveResize(direction, button);
+        _display.Flush();
+    }
+
+    /// <summary>Asks the window manager for an interactive move or resize with <paramref name="button"/>; the pointer must be ungrabbed.</summary>
+    private void SendMoveResize(uint direction, uint button) =>
         _display.SendClientMessage(_display.Root, _id, _display.WindowAtoms.NetWmMoveResize,
             Xcb.EventMaskSubstructureNotify | Xcb.EventMaskSubstructureRedirect,
             (uint)_display.LastPressRootX, (uint)_display.LastPressRootY, direction, button, 1);
-        _display.Flush();
-    }
 
     /// <summary>Gives up the pointer grab of the press, so that the window manager can take the pointer.</summary>
     private void Ungrab(uint time)
