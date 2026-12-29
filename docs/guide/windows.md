@@ -537,6 +537,56 @@ public sealed partial class CaptionBar : Component
 ```
 <!-- endsnippet -->
 
+The Fluent controls have both parts ready made. `TitleBar(title, subtitle, icon, content, rightHeader, ...)` is WinUI's
+title bar: the drag area, back and pane buttons, a left header, the icon and texts, content in the middle, a right header
+and the window buttons, keeping clear of what the system draws.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Windows/TitleBar.cs#fluent-title-bar -->
+```csharp
+new Window("Notes", new Size(900, 600), () =>
+    Column(
+        TitleBar("Notes", Slot(() => page.Value),
+                icon: Glyphs.Clock,
+                content: TextField(() => search.Value, v => search.Value = v).Placeholder("Search").MaxWidth(360),
+                leftHeader: Button("File", () => { }))
+            .ContentAlignment(Align.Stretch)
+            .TitleVisible(() => window.Size.Width >= 640),
+        Text("Page").Grow()
+    ))
+{
+    TitleBar = TitleBarStyle.Custom,
+    Control = window,
+};
+```
+<!-- endsnippet -->
+
+- The title and the subtitle are [content slots](controls/README.md#labels-content-and-icons) and the icon an icon slot:
+  a fixed or tracked text, a path, an image or any content.
+- `ContentAlignment` says where the content goes between the title and the right header; `Align.Stretch` gives it the
+  room, up to its greatest width. `TitleVisible` and `IconVisible` hide those parts in a narrow window.
+- The bar is 32 px tall, and 48 with content, a left header or a subtitle. `.Height(...)` makes it taller, its window
+  buttons with it.
+- `BackButton`, `PaneToggleButton` and `CaptionButtons` are its buttons, for a test identifier or a tooltip.
+
+`CaptionButtons()` is the window buttons alone, for a title bar laid out by the application: the same look, names and
+behaviour, for the window they are in. They take no room where the system draws its own buttons.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Windows/TitleBar.cs#caption-buttons -->
+```csharp
+new Window("Player", new Size(900, 600), () =>
+    Column(
+        Row(
+            Text("Player").Padding(16, 0).AlignSelf(Align.Center).Grow(),
+            CaptionButtons()
+        ).AlignItems(Align.Stretch).Height(56).WindowDrag(),
+        Text("Page").Grow()
+    ))
+{
+    TitleBar = TitleBarStyle.Custom,
+};
+```
+<!-- endsnippet -->
+
 A title bar taller than the system's would leave the traffic lights at its top. `WindowButtonsOffset` moves them:
 `X` inward from the edge they sit at, `Y` downward, in logical pixels, keeping their spacing.
 

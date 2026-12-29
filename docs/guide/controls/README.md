@@ -24,7 +24,7 @@ code for each.
 The other controls are described by their factories' API documentation: `AutoSuggestBox`,
 `DropDownButton`, `SplitButton`,
 `ToggleSplitButton`, `NavigationView`, `PipsPager`, `Segmented`, `InfoBadge`, `PersonPicture`, `Tag`
-and `ToggleTag`, `TeachingTip` and `TitleBar`.
+and `ToggleTag`, `TeachingTip`, and `TitleBar` with its [`CaptionButtons`](../windows.md#custom-title-bars).
 
 ## Labels, content and icons
 

@@ -1,4 +1,5 @@
 using Fuju;
+using Fuju.Fluent;
 using Fuju.Platform;
 using Fuju.Testing;
 using Fuju.Theming;
@@ -51,6 +52,17 @@ public sealed class WindowsTests
 
         using (var ui = UITest.Mount(TitleBars.Create()))
             Assert.AreEqual(TitleBarStyle.Custom, ui.Window.Options.TitleBar);
+
+        var search = new Signal<string>("");
+        using (var ui = UITest.Mount(TitleBars.Fluent(new AppWindow(), search, new Signal<string>("Shopping"))))
+        {
+            ui.Type(ui.Find<TextEditorNode>(), "milk");
+            Assert.AreEqual("milk", search.Value);
+            ui.FindByText("Shopping");
+        }
+
+        using (var ui = UITest.Mount(TitleBars.OwnLayout()))
+            Assert.AreEqual(56, UITest.BoundsOf(ui.Find<CaptionButtonsNode>().CloseButton).Height);
 
         using (var ui = UITest.Mount(TitleBars.Tall()))
             Assert.AreEqual(new Point(12, 11), ui.Window.Options.WindowButtonsOffset);
