@@ -164,4 +164,64 @@ public sealed class PagerControlTests
         Assert.AreEqual(2, page.Value);
         Assert.IsTrue(ContainsText(ui.Host.FocusedNode!, "3"));
     }
+
+    [TestMethod]
+    public void ANumberTypedAndNotCommittedOutlivesAChangeOfThePageCount()
+    {
+        var count = new Signal<int>(20);
+        var page = new Signal<int>(0);
+        PagerControlNode pager = null!;
+
+        using var ui = Harness.Open(() => Stack(pager = PagerControl(() => count.Value, () => page.Value, i => page.Value = i)), 600, 120);
+        NumberBoxNode box = (NumberBoxNode)pager.NumberBoxSlot.Children[0];
+        box.Field.Focus();
+        box.Field.Text = "25";
+
+        count.Value = 30;
+        ui.Settle();
+        NumberBoxNode replaced = (NumberBoxNode)pager.NumberBoxSlot.Children[0];
+        Assert.AreEqual(30, replaced.Maximum);
+        Assert.AreSame(replaced.Field, ui.Host.FocusedNode);
+        Assert.AreEqual("25", replaced.Field.Text);
+        Assert.AreEqual(0, page.Value);
+
+        PressKey(ui, NamedKey.Enter);
+        Assert.AreEqual(24, page.Value);
+    }
+
+    [TestMethod]
+    public void ThePageButtonsCanLeaveOutTheFirstAndLastPages()
+    {
+        var page = new Signal<int>(5);
+        PagerControlNode pager = null!;
+
+        using var ui = Harness.Open(() => Stack(pager = PagerControl(12, () => page.Value, i => page.Value = i,
+            displayMode: PagerControlDisplayMode.ButtonPanel)), 700, 120);
+        pager.ButtonPanelAlwaysShowFirstLastPageIndex = false;
+        ui.Settle();
+        Assert.AreEqual(3, pager.ButtonPanel.Children.Length);
+        Assert.IsFalse(HasText(pager.ButtonPanel, "12"));
+    }
+
+    [TestMethod]
+    public void AnUnknownPageCountOffersTheNextPageAndNoLastOne()
+    {
+        var page = new Signal<int>(0);
+        PagerControlNode pager = null!;
+
+        using var ui = Harness.Open(() => Stack(pager = PagerControl(-1, () => page.Value, i => page.Value = i)), 700, 120);
+        Assert.AreEqual(PagerControlDisplayMode.NumberBox, pager.EffectiveDisplayMode);
+        Assert.IsFalse(pager.LastButton.IsVisible);
+
+        ui.Window.Click(pager.NextButton);
+        ui.Settle();
+        Assert.AreEqual(1, page.Value);
+
+        pager.DisplayMode = PagerControlDisplayMode.ButtonPanel;
+        page.Value = 40;
+        ui.Settle();
+        Assert.IsTrue(HasText(pager.ButtonPanel, "40"));
+        Assert.IsTrue(HasText(pager.ButtonPanel, "42"));
+        Assert.IsTrue(pager.NextButton.IsEffectivelyEnabled);
+    }
 }

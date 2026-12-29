@@ -182,6 +182,7 @@ public sealed partial class PagerControlNode : Layout
     private readonly RowLayout _row;
     private readonly Signal<bool> _focusInPages = new(false);
     private Node? _currentPageButton;
+    private const int UnknownCountComboBoxStep = 100;
 
     private byte _displayMode;
     private byte _firstVisibility;
@@ -191,9 +192,11 @@ public sealed partial class PagerControlNode : Layout
     private string? _prefixText;
     private string? _suffixText;
 
-    private int _builtNumberBoxPages = -1;
-    private int _builtPanelPages = -1;
+    private bool _alwaysShowFirstLast = true;
+    private int _builtNumberBoxPages = int.MinValue;
+    private int _builtPanelPages = int.MinValue;
     private int _builtPanelSelected = -2;
+    private bool _builtPanelFirstLast;
 
     internal PagerControlNode(
         Func<int> numberOfPages,
@@ -240,13 +243,13 @@ public sealed partial class PagerControlNode : Layout
             Glyphs.ChevronEnd,
             static () => ControlStrings.Current.Next,
             () => GoToPage(SelectedPageIndex + 1),
-            () => SelectedPageIndex >= 0 && SelectedPageIndex < NumberOfPages - 1);
+            () => CanGoForward);
 
         _lastButton = CreateNavButton(
             PagerControlStyles.LastGlyph,
             static () => ControlStrings.Current.Last,
             () => GoToPage(NumberOfPages - 1),
-            () => SelectedPageIndex >= 0 && SelectedPageIndex < NumberOfPages - 1);
+            () => NumberOfPages >= 0 && CanGoForward);
 
         _prefixLabel = UI.Text(() => ResolvedPrefix)
             .Style(PagerControlStyles.Label)
@@ -265,7 +268,7 @@ public sealed partial class PagerControlNode : Layout
                 text: static item => item)
             .FontFeatures(FontFeatures.TabularFigures)
             .MinWidth(PagerControlStyles.ComboBoxMinWidth)
-            .Enabled(() => NumberOfPages > 0)
+            .Enabled(() => NumberOfPages != 0)
             .Semantics(static s => s.Name(ControlStrings.Current.Page)) // Source: PagerControl.cpp, the combo box's name, PagerControlPageText.
             .Visible(() => EffectiveDisplayMode == PagerControlDisplayMode.ComboBox);
 
@@ -302,22 +305,43 @@ public sealed partial class PagerControlNode : Layout
         Effect.Start(SyncButtonPanel);
     }
 
-    /// <summary>Total number of pages, clamped at zero; tracked.</summary>
-    public int NumberOfPages => Math.Max(0, _numberOfPages());
+    /// <summary>
+    /// Total number of pages, or <c>-1</c> while it is unknown (WinUI's infinite pages); other negative numbers are
+    /// zero; tracked.
+    /// </summary>
+    public int NumberOfPages => _numberOfPages() is var count && count == -1 ? -1 : Math.Max(0, count);
 
-    /// <summary>Zero-based index of the current page, clamped to <c>[0, NumberOfPages - 1]</c>, or <c>-1</c> when empty; tracked.</summary>
+    /// <summary>
+    /// Zero-based index of the current page, clamped to <c>[0, NumberOfPages - 1]</c> (at least zero while the number
+    /// of pages is unknown), or <c>-1</c> when empty; tracked.
+    /// </summary>
     public int SelectedPageIndex
     {
         get
         {
             int count = NumberOfPages;
-            return count == 0 ? -1 : Math.Clamp(_selectedPageIndex(), 0, count - 1);
+            return count switch
+            {
+                0 => -1,
+                < 0 => Math.Max(0, _selectedPageIndex()),
+                _ => Math.Clamp(_selectedPageIndex(), 0, count - 1),
+            };
+        }
+    }
+
+    private bool CanGoForward
+    {
+        get
+        {
+            int selected = SelectedPageIndex;
+            int count = NumberOfPages;
+            return selected >= 0 && (count < 0 || selected < count - 1);
         }
     }
 
     /// <summary>The selector mode actually active after resolving <see cref="PagerControlDisplayMode.Auto"/>; tracked.</summary>
     public PagerControlDisplayMode EffectiveDisplayMode => DisplayMode == PagerControlDisplayMode.Auto
-        ? (NumberOfPages <= PagerControlStyles.AutoComboBoxThreshold
+        ? (NumberOfPages is >= 0 and <= PagerControlStyles.AutoComboBoxThreshold
             ? PagerControlDisplayMode.ComboBox
             : PagerControlDisplayMode.NumberBox)
         : DisplayMode;
@@ -378,6 +402,16 @@ public sealed partial class PagerControlNode : Layout
         }
     }
 
+    /// <summary>
+    /// Whether the button panel keeps buttons for the first and last pages when it shows only the pages around the
+    /// current one (the default); tracked. While the number of pages is unknown, the first page's button stays.
+    /// </summary>
+    public bool ButtonPanelAlwaysShowFirstLastPageIndex
+    {
+        get => Get(ref _alwaysShowFirstLast);
+        set => Set(ref _alwaysShowFirstLast, value);
+    }
+
     /// <summary>Custom label shown before the selector; <see langword="null"/> uses the localized "Page" string, <c>""</c> hides it; tracked.</summary>
     public string? PrefixText
     {
@@ -385,7 +419,10 @@ public sealed partial class PagerControlNode : Layout
         set => Set(ref _prefixText, value);
     }
 
-    /// <summary>Custom label shown after the selector; <see langword="null"/> uses the localized "of N" string, <c>""</c> hides it; tracked.</summary>
+    /// <summary>
+    /// Custom label shown after the selector; <see langword="null"/> uses the localized "of N" string (nothing while the
+    /// number of pages is unknown), <c>""</c> hides it; tracked.
+    /// </summary>
     public string? SuffixText
     {
         get => Get(ref _suffixText);
@@ -415,7 +452,8 @@ public sealed partial class PagerControlNode : Layout
 
     private string ResolvedPrefix => PrefixText ?? ControlStrings.Current.Page;
 
-    private string ResolvedSuffix => SuffixText ?? ControlStrings.Current.PageCount(NumberOfPages);
+    private string ResolvedSuffix =>
+        SuffixText ?? (NumberOfPages is var count && count >= 0 ? ControlStrings.Current.PageCount(count) : "");
 
     private static void ValidateDisplayMode(PagerControlDisplayMode mode)
     {
@@ -444,6 +482,10 @@ public sealed partial class PagerControlNode : Layout
     private IEnumerable<string> GetComboBoxItems()
     {
         int count = NumberOfPages;
+        // Without a total, a list of a hundred pages, and of the next hundreds as the current page reaches them.
+        // Source: PagerControl.cpp, c_infiniteModeComboBoxItemsIncrement.
+        if (count < 0)
+            count = ((SelectedPageIndex / UnknownCountComboBoxStep) + 1) * UnknownCountComboBoxStep;
         for (int i = 1; i <= count; i++)
             yield return i.ToString(CultureInfo.InvariantCulture);
     }
@@ -453,22 +495,21 @@ public sealed partial class PagerControlNode : Layout
         int count = NumberOfPages;
         if (count == 0)
             return;
-        int clamped = Math.Clamp(index, 0, count - 1);
+        int clamped = count < 0 ? Math.Max(0, index) : Math.Clamp(index, 0, count - 1);
         if (clamped != SelectedPageIndex)
             _selectPage(clamped);
     }
 
     private void SyncButtons()
     {
-        int selected = SelectedPageIndex;
-        int count = NumberOfPages;
-        bool canBack = selected > 0;
-        bool canForward = selected >= 0 && selected < count - 1;
+        bool canBack = SelectedPageIndex > 0;
+        bool canForward = CanGoForward;
 
         _firstButton.IsVisible = ShouldShowButton(FirstButtonVisibility, canBack);
         _previousButton.IsVisible = ShouldShowButton(PreviousButtonVisibility, canBack);
         _nextButton.IsVisible = ShouldShowButton(NextButtonVisibility, canForward);
-        _lastButton.IsVisible = ShouldShowButton(LastButtonVisibility, canForward);
+        // There is no last page to go to without a total.
+        _lastButton.IsVisible = NumberOfPages >= 0 && ShouldShowButton(LastButtonVisibility, canForward);
     }
 
     private static bool ShouldShowButton(PagerControlButtonVisibility visibility, bool canNavigate) => visibility switch
@@ -488,24 +529,49 @@ public sealed partial class PagerControlNode : Layout
             return;
 
         _builtNumberBoxPages = count;
+        _ = Reactive.Untracked(() =>
+        {
+            ReplaceNumberBox(count);
+            return 0;
+        });
+    }
+
+    // A number box's limits are fixed, so another page count is another box. What the user was doing in the old one,
+    // focus and a number typed and not committed, moves to the new one.
+    private void ReplaceNumberBox(int count)
+    {
+        NumberBoxNode? old = _numberBoxSlot.Children.Length > 0 ? (NumberBoxNode)_numberBoxSlot.Children[0] : null;
+        bool focused = old is not null && WindowHost?.FocusedNode == old.Field;
+        string? typed = null;
+        if (focused)
+        {
+            string text = old!.Field.Text;
+            if (text != old.Value.ToString(old.NumberFormat, CultureInfo.InvariantCulture))
+                typed = text;
+            // An empty field commits nothing as it loses focus.
+            old.Field.Text = "";
+        }
 
         NumberBoxNode box = FluentUI.NumberBox(
-                value: () => NumberOfPages > 0 ? SelectedPageIndex + 1 : 0,
+                value: () => NumberOfPages != 0 ? SelectedPageIndex + 1 : 0,
                 onChanged: v =>
                 {
                     if (!double.IsNaN(v))
-                        GoToPage((int)Math.Round(v) - 1);
+                        GoToPage((int)Math.Min(int.MaxValue, Math.Round(v)) - 1);
                 },
-                minimum: count > 0 ? 1 : 0,
-                maximum: Math.Max(1, count),
+                minimum: count != 0 ? 1 : 0,
+                maximum: count < 0 ? double.PositiveInfinity : Math.Max(1, count),
                 smallChange: 1,
                 largeChange: 5,
                 numberFormat: "F0",
                 spinButtonPlacement: NumberBoxSpinButtonPlacement.Inline)
             .MinWidth(PagerControlStyles.NumberBoxMinWidth)
-            .Enabled(() => NumberOfPages > 0);
+            .Enabled(() => NumberOfPages != 0);
         box.Semantics(static s => s.Name(ControlStrings.Current.Page));
         _numberBoxSlot.SetContent(box);
+
+        if (focused && box.Field.Focus() && typed is not null)
+            box.Field.Text = typed;
     }
 
     private void SyncButtonPanel()
@@ -515,21 +581,24 @@ public sealed partial class PagerControlNode : Layout
 
         int count = NumberOfPages;
         int selected = SelectedPageIndex;
-        if (_builtPanelPages == count && _builtPanelSelected == selected)
+        bool firstLast = ButtonPanelAlwaysShowFirstLastPageIndex;
+        if (_builtPanelPages == count && _builtPanelSelected == selected && _builtPanelFirstLast == firstLast)
             return;
+
+        _builtPanelFirstLast = firstLast;
 
         _builtPanelPages = count;
         _builtPanelSelected = selected;
         // The page buttons are made again for the new page; focus on one of them goes to the current page's.
         bool focusFollows = IsFocusInPages();
 
-        if (count <= 0)
+        if (count == 0)
         {
             _buttonPanel.ClearAll();
             return;
         }
 
-        if (count <= PagerControlStyles.MaxVisibleButtons)
+        if (count > 0 && count <= PagerControlStyles.MaxVisibleButtons)
         {
             var items = new Node[count];
             for (int page = 1; page <= count; page++)
@@ -539,35 +608,63 @@ public sealed partial class PagerControlNode : Layout
             return;
         }
 
-        int current = Math.Clamp(selected + 1, 1, count);
-        var panelItems = new List<Node>(7);
-        if (current <= 4)
-        {
-            for (int page = 1; page <= 5; page++)
-                panelItems.Add(CreatePageButton(page, selected));
-            panelItems.Add(CreateEllipsis());
-            panelItems.Add(CreatePageButton(count, selected));
-        }
-        else if (current >= count - 3)
-        {
-            panelItems.Add(CreatePageButton(1, selected));
-            panelItems.Add(CreateEllipsis());
-            for (int page = count - 4; page <= count; page++)
-                panelItems.Add(CreatePageButton(page, selected));
-        }
+        var panelItems = new List<Node>(PagerControlStyles.MaxVisibleButtons);
+        if (count < 0)
+            AddPagesWithoutTotal(panelItems, selected);
         else
-        {
-            panelItems.Add(CreatePageButton(1, selected));
-            panelItems.Add(CreateEllipsis());
-            panelItems.Add(CreatePageButton(current - 1, selected));
-            panelItems.Add(CreatePageButton(current, selected));
-            panelItems.Add(CreatePageButton(current + 1, selected));
-            panelItems.Add(CreateEllipsis());
-            panelItems.Add(CreatePageButton(count, selected));
-        }
+            AddPagesAround(panelItems, count, selected, firstLast);
 
         _buttonPanel.ReplaceAll(panelItems);
         FocusCurrentPage(focusFollows);
+    }
+
+    // Source: PagerControl.cpp, UpdateNumberPanelCollectionStartWithEllipsis, CenterWithEllipsis and EndWithEllipsis.
+    private void AddPagesAround(List<Node> items, int count, int selected, bool firstLast)
+    {
+        int current = Math.Clamp(selected + 1, 1, count);
+        if (current <= 4)
+        {
+            for (int page = 1; page <= 5; page++)
+                items.Add(CreatePageButton(page, selected));
+            if (firstLast)
+            {
+                items.Add(CreateEllipsis());
+                items.Add(CreatePageButton(count, selected));
+            }
+
+            return;
+        }
+
+        bool atEnd = current >= count - 3;
+        if (firstLast)
+        {
+            items.Add(CreatePageButton(1, selected));
+            items.Add(CreateEllipsis());
+        }
+
+        for (int page = atEnd ? count - 4 : current - 1; page <= (atEnd ? count : current + 1); page++)
+            items.Add(CreatePageButton(page, selected));
+        if (firstLast && !atEnd)
+        {
+            items.Add(CreateEllipsis());
+            items.Add(CreatePageButton(count, selected));
+        }
+    }
+
+    // Source: PagerControl.cpp, UpdateNumberOfPanelCollectionInfiniteItems.
+    private void AddPagesWithoutTotal(List<Node> items, int selected)
+    {
+        if (selected < 3)
+        {
+            for (int page = 1; page <= 5; page++)
+                items.Add(CreatePageButton(page, selected));
+            return;
+        }
+
+        items.Add(CreatePageButton(1, selected));
+        items.Add(CreateEllipsis());
+        for (int page = selected; page <= selected + 2; page++)
+            items.Add(CreatePageButton(page, selected));
     }
 
     private bool IsFocusInPages() =>
@@ -715,14 +812,14 @@ public sealed partial class PagerControlNode : Layout
                 }
                 break;
             case NamedKey.PageDown:
-                if (SelectedPageIndex >= 0 && SelectedPageIndex < NumberOfPages - 1)
+                if (CanGoForward)
                 {
                     GoToPage(SelectedPageIndex + 1);
                     e.Handled = true;
                 }
                 break;
             case NamedKey.Home:
-                if (e.Target is not TextEditorNode && NumberOfPages > 0)
+                if (e.Target is not TextEditorNode && NumberOfPages != 0)
                 {
                     GoToPage(0);
                     e.Handled = true;
@@ -756,7 +853,7 @@ public static partial class FluentUI
     /// A pager control bound to a reactive page count and selection (WinUI's <c>PagerControl</c>): first/previous/next/last
     /// buttons around a combo box, number box, or numbered button panel.
     /// </summary>
-    /// <param name="numberOfPages">Reads the total number of pages; tracked.</param>
+    /// <param name="numberOfPages">Reads the total number of pages, <c>-1</c> while it is unknown; tracked.</param>
     /// <param name="selectedPageIndex">Reads the zero-based current page index; tracked.</param>
     /// <param name="selectPage">Called with the new zero-based page index when the user navigates.</param>
     /// <param name="displayMode">How the page number selector is presented.</param>
@@ -788,7 +885,7 @@ public static partial class FluentUI
     }
 
     /// <summary>A pager control with a fixed page count bound to <paramref name="selectedPageIndex"/> and <paramref name="selectPage"/>.</summary>
-    /// <param name="numberOfPages">The total number of pages.</param>
+    /// <param name="numberOfPages">The total number of pages, <c>-1</c> if unknown.</param>
     /// <param name="selectedPageIndex">Reads the zero-based current page index; tracked.</param>
     /// <param name="selectPage">Called with the new zero-based page index when the user navigates.</param>
     /// <param name="displayMode">How the page number selector is presented.</param>
@@ -810,7 +907,7 @@ public static partial class FluentUI
         string? prefixText = null,
         string? suffixText = null)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(numberOfPages);
+        ArgumentOutOfRangeException.ThrowIfLessThan(numberOfPages, -1);
         ArgumentNullException.ThrowIfNull(selectedPageIndex);
         ArgumentNullException.ThrowIfNull(selectPage);
         return new PagerControlNode(
@@ -820,7 +917,7 @@ public static partial class FluentUI
     }
 
     /// <summary>An uncontrolled pager control that keeps its own zero-based current page index starting at zero.</summary>
-    /// <param name="numberOfPages">The total number of pages.</param>
+    /// <param name="numberOfPages">The total number of pages, <c>-1</c> if unknown.</param>
     /// <param name="displayMode">How the page number selector is presented.</param>
     /// <param name="firstButtonVisibility">Visibility rule for the First button.</param>
     /// <param name="previousButtonVisibility">Visibility rule for the Previous button.</param>
@@ -838,7 +935,7 @@ public static partial class FluentUI
         string? prefixText = null,
         string? suffixText = null)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(numberOfPages);
+        ArgumentOutOfRangeException.ThrowIfLessThan(numberOfPages, -1);
         var page = new Signal<int>(0);
         return new PagerControlNode(
             () => numberOfPages, () => page.Value, i => page.Value = i, displayMode,
@@ -886,6 +983,14 @@ public static partial class FluentModifiers
     public static PagerControlNode LastButtonVisibility(this PagerControlNode node, PagerControlButtonVisibility visibility)
     {
         node.LastButtonVisibility = visibility;
+        return node;
+    }
+
+    /// <summary>Sets whether the button panel keeps buttons for the first and last pages.</summary>
+    [Modifier]
+    public static PagerControlNode ButtonPanelAlwaysShowFirstLastPageIndex(this PagerControlNode node, bool show)
+    {
+        node.ButtonPanelAlwaysShowFirstLastPageIndex = show;
         return node;
     }
 
