@@ -6,6 +6,64 @@ using Fuju.Theming;
 
 namespace Fuju.Fluent;
 
+/// <summary>Where a window's toasts are: the corner or the middle of an edge. See <see cref="Toast.Position"/>.</summary>
+public enum ToastPosition : byte
+{
+    /// <summary>The bottom edge's end corner.</summary>
+    BottomEnd,
+
+    /// <summary>The bottom edge's start corner.</summary>
+    BottomStart,
+
+    /// <summary>The middle of the bottom edge.</summary>
+    Bottom,
+
+    /// <summary>The top edge's end corner.</summary>
+    TopEnd,
+
+    /// <summary>The top edge's start corner.</summary>
+    TopStart,
+
+    /// <summary>The middle of the top edge.</summary>
+    Top,
+}
+
+/// <summary>A toast that was shown, to dismiss or change it; returned by <see cref="Toast.Show(string, InfoBarSeverity, int, bool)"/>.</summary>
+/// <remarks>Use it on the UI thread.</remarks>
+public sealed class ToastHandle
+{
+    private readonly ToastStack.Item? _item; // None when the window had closed: nothing was shown.
+    private InfoBarSeverity _severity;
+
+    internal ToastHandle(ToastStack.Item? item, InfoBarSeverity severity)
+    {
+        _item = item;
+        _severity = severity;
+    }
+
+    /// <summary>Whether the toast has gone, or is on its way out.</summary>
+    public bool IsDismissed => _item is null || _item.IsDismissed;
+
+    /// <summary>Its severity; setting it changes the icon and how a screen reader announces the toast.</summary>
+    public InfoBarSeverity Severity
+    {
+        get => _severity;
+        set
+        {
+            _severity = value;
+            if (_item is { IsDismissed: false })
+                _item.SetSeverity(value);
+        }
+    }
+
+    /// <summary>Takes the toast away, or out of the queue if it is still waiting. Does nothing once it has gone.</summary>
+    public void Dismiss()
+    {
+        if (_item is { IsDismissed: false })
+            _item.Stack.Dismiss(_item);
+    }
+}
+
 /// <summary>
 /// Transient messages over a window that go away by themselves: <c>Toast.Show("Saved")</c>.
 /// </summary>
@@ -16,8 +74,9 @@ namespace Fuju.Fluent;
 /// <c>Toast</c>; where the two differ the guidance wins (sources and differences in <c>FluentTokens.md</c>, "Toast").
 /// </para>
 /// <para>
-/// At the window's bottom end corner, 20 px from the end edge and 16 px from the bottom; the newest at the edge, pushing
-/// the older ones towards the centre, 16 px apart; at most four shown, the rest waiting in order; each stays seven seconds,
+/// At the window's bottom end corner (or where <see cref="Position"/> says), 20 px from the side edge and 16 px from the
+/// bottom or top; the newest at the edge, pushing the older ones towards the centre, 16 px apart; at most four shown (see
+/// <see cref="Limit"/>), the rest waiting in order; each stays seven seconds,
 /// counted from the end of its entrance while the window has keyboard focus and neither the pointer is over it nor
 /// keyboard focus is inside it. A toast opens its space over 200 ms and then fades in over 400 ms; it leaves by fading
 /// out over 400 ms and then closing its space over 200 ms. It is a neutral surface 292 px wide at the card's depth, with
@@ -27,7 +86,8 @@ namespace Fuju.Fluent;
 /// A toast is in an overlay of the window, not modal: presses beside it reach the window. It never takes focus itself
 /// (toasts without actions are not keyboard stops, as the guidance says), though any focusable control inside it pauses
 /// its timer while focused, and while focus is inside a toast <c>Delete</c> dismisses that toast and <c>Escape</c>
-/// dismisses all toasts. Accessibility: each toast is a status announced when it appears, politely for information and
+/// dismisses all toasts. A toast shown from a node, or from a handler, reads in the language and direction there.
+/// Accessibility: each toast is a status announced when it appears, politely for information and
 /// assertively for the other severities.
 /// </para>
 /// </remarks>
@@ -42,43 +102,62 @@ public static class Toast
     /// <summary>How many toasts are shown at once; the rest wait (Fluent 2's guidance: "Don't show more than four toasts in a toaster").</summary>
     public const int MaxShown = 4;
 
+    private static int s_limit = MaxShown;
+
+    /// <summary>Where toasts are shown, in every window; <see cref="ToastPosition.BottomEnd"/> by default.</summary>
+    public static ToastPosition Position { get; set; }
+
+    /// <summary>How many toasts a window shows at once; <see cref="MaxShown"/> by default.</summary>
+    public static int Limit
+    {
+        get => s_limit;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
+            s_limit = value;
+        }
+    }
+
     /// <summary>Shows a toast in the window whose code is running (a click handler's).</summary>
     /// <remarks>After an <c>await</c>, the toast goes to the original window if it is still open.
     /// If that window has closed, nothing is shown.</remarks>
+    /// <returns>The toast, to dismiss or change it.</returns>
     /// <param name="message">The message.</param>
     /// <param name="severity">Its severity.</param>
     /// <param name="durationMilliseconds">How long it stays once shown.</param>
     /// <param name="closable">Whether it has a close button.</param>
     /// <exception cref="InvalidOperationException">No window's code is running.</exception>
-    public static void Show(string message, InfoBarSeverity severity = InfoBarSeverity.Informational, int durationMilliseconds = DefaultDurationMilliseconds,
+    public static ToastHandle Show(string message, InfoBarSeverity severity = InfoBarSeverity.Informational, int durationMilliseconds = DefaultDurationMilliseconds,
         bool closable = false)
     {
         if (WindowHost.Current is not { } host)
         {
             if (Scope.CurrentScope is { IsDisposed: true })
-                return;
+                return new ToastHandle(null, severity);
             throw new InvalidOperationException("A toast is shown from code that runs in a window, such as a click handler; use Show(node, ...) elsewhere.");
         }
 
-        Show(host, message, severity, durationMilliseconds, closable);
+        return Show(host, host.FocusedNode ?? host.LastFocused, message, severity, durationMilliseconds, closable);
     }
 
     /// <summary>Shows a toast in the window a node is in.</summary>
-    public static void Show(Node node, string message, InfoBarSeverity severity = InfoBarSeverity.Informational, int durationMilliseconds = DefaultDurationMilliseconds,
+    /// <returns>The toast, to dismiss or change it.</returns>
+    public static ToastHandle Show(Node node, string message, InfoBarSeverity severity = InfoBarSeverity.Informational, int durationMilliseconds = DefaultDurationMilliseconds,
         bool closable = false)
     {
         ArgumentNullException.ThrowIfNull(node);
         WindowHost host = node.WindowHost ?? throw new InvalidOperationException("The node is in no window.");
-        Show(host, message, severity, durationMilliseconds, closable);
+        return Show(host, node, message, severity, durationMilliseconds, closable);
     }
 
-    private static void Show(WindowHost host, string message, InfoBarSeverity severity, int durationMilliseconds, bool closable)
+    private static ToastHandle Show(WindowHost host, Node? opener, string message, InfoBarSeverity severity, int durationMilliseconds, bool closable)
     {
         ArgumentNullException.ThrowIfNull(message);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(durationMilliseconds);
         host = host.TopLevel;
         ToastStack stack = ToastStack.GetOrCreate(host);
-        stack.Enqueue(message, severity, durationMilliseconds * TimeSpan.TicksPerMillisecond, closable);
+        ToastStack.Item item = stack.Enqueue(message, severity, durationMilliseconds * TimeSpan.TicksPerMillisecond, closable, opener);
+        return new ToastHandle(item, severity);
     }
 }
 
@@ -142,17 +221,18 @@ public static class ToastStyles
 internal sealed class ToastNode : Layout
 {
     private readonly Node? _closeButton;
+    private readonly IconNode _icon;
 
     public ToastNode(InfoBarSeverity severity, string message, Action? close)
     {
-        Severity = severity;
         Message = message;
         // Source: Fluent UI's ToastTitle (react-toast), the intent's icon at fontSize 16 in the intent's colour: InfoFilled,
         // CheckmarkCircleFilled, WarningFilled and DiamondDismissFilled (the official 20 px drawings, as Fluent UI's
         // resizable icons are), their cut-outs showing the toast's surface.
-        IconNode circle = UI.Icon(ToastGlyph(severity)).Width(16).Height(16).Color(ToastStyles.Icon(severity));
+        _icon = UI.Icon(ToastGlyph(severity)).Width(16).Height(16);
+        SetSeverity(severity);
         var row = new RowLayout();
-        row.Add(UI.Stack(circle).Padding(end: 8));
+        row.Add(UI.Stack(_icon).Padding(end: 8));
         row.Add(UI.Text(message).TextStyle(FluentTextStyles.BodyStrong).Wrap().Grow());
         if (close is not null)
         {
@@ -175,7 +255,14 @@ internal sealed class ToastNode : Layout
     }
 
     /// <summary>The severity.</summary>
-    public InfoBarSeverity Severity { get; }
+    public InfoBarSeverity Severity { get; private set; }
+
+    internal void SetSeverity(InfoBarSeverity severity)
+    {
+        Severity = severity;
+        _icon.IconPath = ToastGlyph(severity);
+        _icon.Color(ToastStyles.Icon(severity));
+    }
 
     /// <summary>The toast's icon for a severity: Fluent UI's, not the info bar's badge.</summary>
     internal static VectorPath ToastGlyph(InfoBarSeverity severity) => severity switch
@@ -255,7 +342,7 @@ internal sealed partial class ToastStack : Layout, IAnimator
     private static readonly WindowExtensionSlot<HostHook> s_hookSlot = new();
 
     private readonly WindowHost _host;
-    private readonly Queue<Item> _waiting = new();
+    private readonly List<Item> _waiting = [];
     private readonly List<Item> _shown = [];
     private bool _windowBlurred;
 
@@ -286,8 +373,11 @@ internal sealed partial class ToastStack : Layout, IAnimator
             item.Hovered = false;
             item.FocusWithin = false;
             item.TimerPaused = false;
+            item.Phase = Leaving;
         }
 
+        foreach (Item item in _waiting)
+            item.Phase = Leaving;
         _shown.Clear();
         _waiting.Clear();
     }
@@ -299,18 +389,23 @@ internal sealed partial class ToastStack : Layout, IAnimator
     internal int WaitingCount => _waiting.Count;
 
 
-    public void Enqueue(string message, InfoBarSeverity severity, long duration, bool closable)
+    public Item Enqueue(string message, InfoBarSeverity severity, long duration, bool closable, Node? opener)
     {
-        _waiting.Enqueue(new Item(this, message, severity, duration, closable));
+        var item = new Item(this, message, severity, duration, closable);
+        item.Follow(opener);
+        _waiting.Add(item);
         Pump();
+        return item;
     }
 
-    /// <summary>Shows waiting toasts while fewer than <see cref="Toast.MaxShown"/> are shown (Fluent UI's <c>createToaster</c>: a slot frees when a toast is removed).</summary>
+    /// <summary>Shows waiting toasts while fewer than <see cref="Toast.Limit"/> are shown (Fluent UI's <c>createToaster</c>: a slot frees when a toast is removed).</summary>
     private void Pump()
     {
         bool added = false;
-        while (_shown.Count < Toast.MaxShown && _waiting.TryDequeue(out Item? shown))
+        while (_shown.Count < Toast.Limit && _waiting.Count > 0)
         {
+            Item shown = _waiting[0];
+            _waiting.RemoveAt(0);
             // The toast can outlive the caller or be requested after the caller has unmounted.
             shown.Scope = new Scope(_host.RootScope);
             ToastNode toast = shown.Scope.Run(shown.Build);
@@ -319,6 +414,18 @@ internal sealed partial class ToastStack : Layout, IAnimator
             toast.AttachFragment(probe);
             probe.InteractionStateFrom(toast);
             toast.SemanticBehaviour = shown;
+            if (shown.Direction != LayoutDirection.Inherit)
+                toast.Direction(shown.Direction);
+            if (shown.Opener is { IsMounted: true } from)
+            {
+                Item item = shown;
+                toast.Provide(UiLocale.Key, () => from.IsMounted ? UiLocale.At(from) : item.Language);
+            }
+            else if (shown.Opener is not null)
+            {
+                Item item = shown;
+                toast.Provide(UiLocale.Key, () => item.Language);
+            }
             shown.Node = toast;
             shown.Phase = Entering;
             shown.Start = -1;
@@ -337,6 +444,12 @@ internal sealed partial class ToastStack : Layout, IAnimator
     {
         if (item.Phase == Leaving)
             return;
+        if (_waiting.Remove(item))
+        {
+            item.Phase = Leaving;
+            return;
+        }
+
         BeginLeaving(item);
         // Scrub already-leaving siblings from focus history so restoring focus never returns to an exiting toast.
         for (int i = 0; i < _shown.Count; i++)
@@ -358,6 +471,8 @@ internal sealed partial class ToastStack : Layout, IAnimator
     /// <summary>Dismisses all shown toasts and clears any waiting toasts.</summary>
     internal void DismissAll()
     {
+        foreach (Item waiting in _waiting)
+            waiting.Phase = Leaving;
         _waiting.Clear();
         bool changed = false;
         for (int i = 0; i < _shown.Count; i++)
@@ -543,16 +658,24 @@ internal sealed partial class ToastStack : Layout, IAnimator
     {
         Size area = constraints.Constrain(new Size(constraints.MaxWidth, constraints.MaxHeight));
         float width = Math.Min(Width, Math.Max(0, area.Width - (2 * HorizontalOffset)));
-        float y = area.Height - VerticalOffset;
+        ToastPosition position = Toast.Position;
+        bool top = position is ToastPosition.Top or ToastPosition.TopStart or ToastPosition.TopEnd;
+        float y = top ? VerticalOffset : area.Height - VerticalOffset;
         for (int i = children.Count - 1; i >= 0; i--)
         {
-            // The newest is last and nearest the bottom edge. A toast entering or leaving takes only part of its height and
+            // The newest is last and nearest the window's edge. A toast entering or leaving takes only part of its height and
             // of the gap above it (Collapse animates the size and the whitespace together); it is transparent meanwhile.
             LayoutChild child = children[i];
             float extent = i < _shown.Count ? _shown[i].Extent : 1;
             Size s = child.Measure(new Constraints(width, width, 0, float.PositiveInfinity));
-            child.Place(area.Width - HorizontalOffset - s.Width, y - s.Height); // At the end edge; the container mirrors it.
-            y -= (s.Height + Gap) * extent;
+            float x = position switch // Start and end; the container mirrors them.
+            {
+                ToastPosition.TopStart or ToastPosition.BottomStart => HorizontalOffset,
+                ToastPosition.Top or ToastPosition.Bottom => (area.Width - s.Width) / 2,
+                _ => area.Width - HorizontalOffset - s.Width,
+            };
+            child.Place(x, top ? y : y - s.Height);
+            y += (top ? 1 : -1) * (s.Height + Gap) * extent;
         }
 
         return area;
@@ -597,7 +720,43 @@ internal sealed partial class ToastStack : Layout, IAnimator
 
         public string Message { get; } = message;
 
-        public InfoBarSeverity Severity { get; } = severity;
+        public InfoBarSeverity Severity { get; private set; } = severity;
+
+        public bool IsDismissed => Phase == Leaving;
+
+        /// <summary>What it was shown from, whose language it follows.</summary>
+        public Node? Opener { get; private set; }
+
+        /// <summary>The language there when it was shown, for after the opener has gone.</summary>
+        public UiLocale Language { get; private set; } = UiLocale.System;
+
+        public LayoutDirection Direction { get; private set; }
+
+        public void Follow(Node? opener)
+        {
+            if (opener is null)
+                return;
+            Opener = opener;
+            Language = UiLocale.At(opener);
+            for (Node? node = opener; node is not null; node = node.Parent)
+            {
+                if (node.FlowDirection != LayoutDirection.Inherit)
+                {
+                    Direction = node.FlowDirection;
+                    break;
+                }
+            }
+        }
+
+        public void SetSeverity(InfoBarSeverity value)
+        {
+            Severity = value;
+            if (Node is ToastNode toast)
+            {
+                toast.SetSeverity(value);
+                toast.InvalidateSemantics();
+            }
+        }
 
         /// <summary>
         /// Whether a screen reader announces it assertively: every severity but information (Fluent 2's guidance, and

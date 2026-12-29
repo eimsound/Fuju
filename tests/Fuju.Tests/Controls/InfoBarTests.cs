@@ -74,4 +74,64 @@ public sealed class InfoBarTests
         ui.Window.Wait(TimeSpan.FromMilliseconds(8000));
         Assert.AreEqual(0, stack.ShownCount);
     }
+
+    [TestMethod]
+    public void AToastsHandleDismissesItShownOrWaitingAndChangesItsSeverity()
+    {
+        var handles = new List<ToastHandle>();
+        StackLayout button = null!;
+        using var ui = Harness.Open(() => Column(button = Button("Go", () =>
+        {
+            for (int i = 0; i < 5; i++)
+                handles.Add(Toast.Show("Upload " + i));
+        })), 600, 400);
+        ui.Window.Click(button);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(700));
+        var stack = ToastStack.Find(ui.Host)!;
+
+        handles[4].Dismiss();
+        Assert.AreEqual((4, 0), (stack.ShownCount, stack.WaitingCount), "out of the queue");
+
+        handles[0].Severity = InfoBarSeverity.Error;
+        ui.Pump();
+        var first = (ToastNode)stack.Children[0];
+        Assert.AreEqual(InfoBarSeverity.Error, first.Severity);
+        Assert.IsTrue(((ToastStack.Item)first.Interaction.Semantics!).IsAssertive);
+
+        handles[0].Dismiss();
+        Assert.IsTrue(handles[0].IsDismissed);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(700));
+        Assert.AreEqual(3, stack.ShownCount);
+        handles[0].Dismiss();
+        Assert.IsFalse(handles[1].IsDismissed);
+    }
+
+    [TestMethod]
+    public void ToastsGoWhereTheyAreToldAsManyAsAllowedAndReadAsWhereTheyWereShownFrom()
+    {
+        StackLayout button = null!;
+        using var ui = Harness.Open(() => Column(Stack(button = Button("Go", () =>
+        {
+            Toast.Show("One");
+            Toast.Show("Two");
+        })).Direction(LayoutDirection.RightToLeft).Provide(UiLocale.Key, () => new UiLocale("he-IL"))), 600, 400);
+        Toast.Position = ToastPosition.TopStart;
+        Toast.Limit = 1;
+        try
+        {
+            ui.Window.Click(button);
+            ui.Window.Wait(TimeSpan.FromMilliseconds(700));
+            var stack = ToastStack.Find(ui.Host)!;
+            Assert.AreEqual((1, 1), (stack.ShownCount, stack.WaitingCount));
+            var toast = (ToastNode)stack.Children[0];
+            Assert.AreEqual(new Point(20, 16), toast.Position);
+            Assert.IsTrue(toast.IsRightToLeft);
+            Assert.AreEqual("he-IL", UiLocale.At(toast).Language);
+        }
+        finally
+        {
+            Toast.Position = ToastPosition.BottomEnd;
+            Toast.Limit = Toast.MaxShown;
+        }
+    }
 }
