@@ -216,4 +216,44 @@ public sealed class SemanticZoomTests
         ui.RunAnimations();
         Assert.IsTrue(zoom.IsZoomedInView);
     }
+
+    [TestMethod]
+    public void ZoomToggle_FollowsShowsZoomToggle_BeforeAnyViewChange()
+    {
+        var shows = new Signal<bool>(false);
+        SemanticZoomNode zoom = null!;
+        using UITest ui = UITest.Mount(
+            () => zoom = SemanticZoom(() => Text("in"), () => Text("out")).ShowsZoomToggle(() => shows.Value).Width(300).Height(200),
+            new Size(300, 200));
+        ui.RunUntilIdle();
+        Assert.IsFalse(zoom.ToggleButton.IsVisible);
+
+        shows.Value = true;
+        ui.RunUntilIdle();
+        Assert.IsTrue(zoom.ToggleButton.IsVisible);
+
+        shows.Value = false;
+        ui.RunUntilIdle();
+        Assert.IsFalse(zoom.ToggleButton.IsVisible);
+    }
+
+    [TestMethod]
+    public void ZoomToggle_FollowsCanChangeViews_BeforeAnyViewChange()
+    {
+        var can = new Signal<bool>(true);
+        SemanticZoomNode zoom = null!;
+        using UITest ui = UITest.Mount(
+            () => zoom = SemanticZoom(() => Text("in"), () => Text("out")).CanChangeViews(() => can.Value).Width(300).Height(200),
+            new Size(300, 200));
+        ui.RunUntilIdle();
+        Assert.IsTrue(zoom.ToggleButton.IsVisible);
+
+        can.Value = false;
+        ui.RunUntilIdle();
+        Assert.IsFalse(zoom.ToggleButton.IsVisible);
+
+        zoom.CanChangeViews = true;
+        ui.RunUntilIdle();
+        Assert.IsTrue(zoom.ToggleButton.IsVisible, "a plain value replaces the condition");
+    }
 }

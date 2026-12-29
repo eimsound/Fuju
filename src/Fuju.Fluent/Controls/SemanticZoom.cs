@@ -223,6 +223,7 @@ public static partial class FluentModifiers
     }
 
     /// <summary>Sets whether the floating bottom-end zoom toggle button is shown while zoomed in.</summary>
+    [Modifier]
     public static SemanticZoomNode ShowsZoomToggle(this SemanticZoomNode node, bool show = true)
     {
         node.ShowsZoomToggle = show;
@@ -356,11 +357,22 @@ public sealed class SemanticZoomNode : Layout, ISemanticBehaviour
     /// <summary>Whether view switching via gestures, keyboard, or code is enabled; tracked.</summary>
     public bool CanChangeViews
     {
-        get => _canChangeViewsBinding?.Invoke() ?? Get(ref _canChangeViews);
+        get => ChangeCondition?.Invoke() ?? Get(ref _canChangeViews);
         set
         {
-            _canChangeViewsBinding = null;
+            ChangeCondition = null;
             if (Set(ref _canChangeViews, value))
+                InvalidateLayout();
+        }
+    }
+
+    // The condition bound in place of the plain value; tracked, so what read the old one reads again.
+    private Func<bool>? ChangeCondition
+    {
+        get => Get(ref _canChangeViewsBinding);
+        set
+        {
+            if (Set(ref _canChangeViewsBinding, value))
                 InvalidateLayout();
         }
     }
@@ -376,17 +388,14 @@ public sealed class SemanticZoomNode : Layout, ISemanticBehaviour
         }
     }
 
-    internal void SetCanChangeViewsBinding(Func<bool> binding)
-    {
-        _canChangeViewsBinding = binding;
-        InvalidateLayout();
-    }
+    internal void SetCanChangeViewsBinding(Func<bool> binding) => ChangeCondition = binding;
 
     private bool IsZoomedInViewUntracked => Reactive.Untracked(_isZoomedInView);
 
     private bool CanChangeViewsUntracked => _canChangeViewsBinding is { } b ? Reactive.Untracked(b) : _canChangeViews;
 
-    private bool ShouldShowToggleButton() => _showsZoomToggle && CanChangeViews && IsZoomedInView;
+    // Read by the button's visibility binding: each through its tracked property.
+    private bool ShouldShowToggleButton() => ShowsZoomToggle && CanChangeViews && IsZoomedInView;
 
     /// <summary>Switches to the zoomed-out group index view, optionally recording the source <paramref name="group"/>.</summary>
     public void ZoomOut(object? group = null) => SetZoomedInView(zoomedIn: false, group);
