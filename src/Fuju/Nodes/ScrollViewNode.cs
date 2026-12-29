@@ -48,6 +48,8 @@ public sealed class ScrollViewNode : Scroller, IPinchTarget
     private Edges _padding;
     private Node? _pendingReveal;
     private ScrollAlignment _pendingAlignment;
+    private Point _firstOffset; // Where to scroll to at the first layout; not clamped, as the content's size is not known.
+    private bool _laidOut;
     private ScrollZoomMode _zoomMode = ScrollZoomMode.Disabled;
     private float _minZoom = 0.1f;
     private float _maxZoom = 10f;
@@ -227,7 +229,8 @@ public sealed class ScrollViewNode : Scroller, IPinchTarget
             ? padding with { Left = padding.Left + keptV, Bottom = padding.Bottom + keptH }
             : padding with { Right = padding.Right + keptV, Bottom = padding.Bottom + keptH };
 
-        Point offset = Clamp(CurrentOffsetUntracked, viewport, scaled);
+        Point offset = Clamp(_laidOut ? CurrentOffsetUntracked : _firstOffset, viewport, scaled);
+        _laidOut = true;
         SetMetrics(offset, viewport, scaled);
         PlaceContent(pass.RightToLeft);
         LayoutBars(pass, new Size(viewport.Width + _padding.Horizontal, viewport.Height + _padding.Vertical), besideV, besideH);
@@ -242,9 +245,28 @@ public sealed class ScrollViewNode : Scroller, IPinchTarget
         return new Size(viewport.Width + keptV, viewport.Height + keptH);
     }
 
+    /// <summary>Whether the node has been laid out, and its offset is one that has been shown.</summary>
+    internal bool IsLaidOut => _laidOut;
+
+    private protected override bool AwaitsFirstLayout => !_laidOut;
+
+    /// <inheritdoc/>
+    protected sealed override void ScrollByCore(float dx, float dy)
+    {
+        Point offset = _laidOut ? CurrentOffsetUntracked : _firstOffset;
+        ScrollToCore(new Point(offset.X + dx, offset.Y + dy));
+    }
+
     /// <inheritdoc/>
     protected sealed override void ScrollToCore(Point offset)
     {
+        if (!_laidOut)
+        {
+            _firstOffset = offset;
+            _pendingReveal = null; // The last call wins.
+            return;
+        }
+
         Size viewport = ViewportSizeUntracked;
         Size content = ContentSizeUntracked;
         offset = Clamp(offset, viewport, content);
@@ -472,6 +494,29 @@ public static partial class Modifiers
         return node;
     }
 
+    /// <summary>
+    /// Binds how far the scroll node is scrolled two ways to reactive state: a changed value scrolls it there at once, and
+    /// a scroll of any kind writes the new offset back. The first value is where it opens, so a page that comes back can
+    /// show the place it was left at.
+    /// </summary>
+    /// <param name="node">The scroll node.</param>
+    /// <param name="offset">The offset: x from the start edge, y from the top; clamped to the content.</param>
+    /// <param name="onChanged">
+    /// Called with each new offset, once a frame at most while it scrolls, and with the clamped one for a value outside the content.
+    /// Without it the value only scrolls the node.
+    /// </param>
+    /// <example><c>ScrollView(article).ScrollOffset(() =&gt; Place, at =&gt; Place = at)</c></example>
+    public static ScrollViewNode ScrollOffset(this ScrollViewNode node, Func<Point> offset, Action<Point>? onChanged = null)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        ArgumentNullException.ThrowIfNull(offset);
+        var binding = new ScrollOffsetBinding(node, onChanged);
+        Binding<Point>.Start(binding, offset, static (b, v) => ((ScrollOffsetBinding)b).Apply(v));
+        if (onChanged is not null)
+            binding.Run();
+        return node;
+    }
+
     /// <summary>Binds the scroll node's zoom factor two ways to reactive state.</summary>
     public static ScrollViewNode ZoomFactor(this ScrollViewNode node, Func<float> factor, Action<float>? onChanged = null)
     {
@@ -479,5 +524,41 @@ public static partial class Modifiers
         node.OnZoomChanged = onChanged;
         Binding<float>.Start(node, factor, static (n, v) => ((ScrollViewNode)n).ZoomFactor = v);
         return node;
+    }
+}
+
+/// <summary>
+/// Reports a scroll node's offset, and keeps what was last given or reported: the state's answer to a report is not a
+/// request to scroll, which would stop the glide or the fling that is still moving the content.
+/// </summary>
+internal sealed class ScrollOffsetBinding(ScrollViewNode node, Action<Point>? onChanged) : Computation
+{
+    private Point _known;
+
+    internal void Apply(Point offset)
+    {
+        if (onChanged is not null && offset == _known)
+            return;
+        _known = offset;
+        node.ScrollTo(offset);
+    }
+
+    private protected override void Execute()
+    {
+        Point offset = node.ScrollOffset;
+        if (offset == _known || !node.IsLaidOut)
+            return;
+        _known = offset;
+        // What the application's handler reads is not what this follows.
+        Computation? current = Current;
+        Current = null;
+        try
+        {
+            onChanged!(offset);
+        }
+        finally
+        {
+            Current = current;
+        }
     }
 }

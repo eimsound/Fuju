@@ -312,7 +312,8 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
 
     /// <summary>
     /// Scrolls to an offset, clamped to the content: x from the start edge, y from the top. Only
-    /// repaints and moves the content; it does not lay it out again.
+    /// repaints and moves the content; it does not lay it out again. A <c>ScrollView</c> that has not been laid out yet
+    /// keeps the offset for its first layout and shows its content there from the start.
     /// </summary>
     public void ScrollTo(float x, float y)
     {
@@ -343,7 +344,7 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
     /// <param name="animate">Whether to glide there.</param>
     public void ScrollTo(float x, float y, bool animate)
     {
-        if (!animate)
+        if (!animate || AwaitsFirstLayout)
         {
             ScrollTo(x, y);
             return;
@@ -365,7 +366,7 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
     /// </summary>
     public void ScrollBy(float dx, float dy, bool animate)
     {
-        if (!animate)
+        if (!animate || AwaitsFirstLayout)
         {
             ScrollBy(dx, dy);
             return;
@@ -542,6 +543,12 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
         _clock = clock;
         clock.Add(this);
     }
+
+    /// <summary>
+    /// Whether the container has not been laid out and keeps where it is scrolled to for when it is: an animated scroll
+    /// then has nothing shown to glide from, and goes straight there.
+    /// </summary>
+    private protected virtual bool AwaitsFirstLayout => false;
 
     /// <summary>
     /// Whether the next layout is to put the content somewhere along an axis that the recorded offset does not tell, so

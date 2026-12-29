@@ -340,6 +340,95 @@ public sealed class ScrollViewTests
     }
 
     [TestMethod]
+    public void ScrollingBeforeTheFirstLayoutIsKeptForIt()
+    {
+        ScrollViewNode Built(Action<ScrollViewNode> scroll)
+        {
+            ScrollViewNode node = ScrollView(Box(100, 1000), ScrollAxes.Vertical).Height(200);
+            scroll(node);
+            return node;
+        }
+
+        ScrollViewNode to = null!, by = null!, animated = null!, beyond = null!, replaced = null!;
+        using var ui = Harness.Open(() => Row(
+            to = Built(s => s.ScrollTo(30, 300)),
+            by = Built(s =>
+            {
+                s.ScrollTo(0, 300);
+                s.ScrollBy(0, -50);
+            }),
+            animated = Built(s => s.ScrollTo(0, 300, animate: true)),
+            beyond = Built(s => s.ScrollTo(0, 5000)),
+            replaced = Built(s =>
+            {
+                s.ScrollIntoView(s.Content, ScrollAlignment.End);
+                s.ScrollTo(0, 120);
+            })), width: 600, height: 400);
+
+        Assert.AreEqual(new Point(0, 300), to.ScrollOffset, "only along the axis it scrolls");
+        Assert.AreEqual(-300, to.Content.Position.Y);
+        Assert.AreEqual(250, by.ScrollOffset.Y);
+        Assert.AreEqual(300, animated.ScrollOffset.Y, "nothing was shown to glide from");
+        Assert.AreEqual(800, beyond.ScrollOffset.Y, "clamped to the content");
+        Assert.AreEqual(120, replaced.ScrollOffset.Y, "the last call wins");
+    }
+
+    [TestMethod]
+    public void ABoundOffsetIsWhereItOpensAndGoesBothWays()
+    {
+        var place = new Signal<Point>(new Point(0, 300));
+        var other = new Signal<int>(0);
+        var reports = new List<Point>();
+        ScrollViewNode scroll = null!;
+        using var ui = Harness.Open(() => Column(scroll = ScrollView(Box(100, 1000)).Height(200).ScrollOffset(() => place.Value, at =>
+        {
+            _ = other.Value;
+            reports.Add(at);
+            place.Value = at;
+        })).AlignItems(Align.Stretch), width: 300, height: 400);
+        Assert.AreEqual(300, scroll.ScrollOffset.Y, "where it opens");
+        Assert.IsEmpty(reports, "which the state knows");
+
+        ui.Window.Scroll(10, 10, 0, 120);
+        ui.Settle();
+        Assert.AreEqual(420, place.Value.Y);
+        Assert.HasCount(1, reports);
+        other.Value++;
+        ui.Settle();
+        Assert.HasCount(1, reports, "what the handler reads is not followed");
+
+        place.Value = new Point(0, 50);
+        ui.Settle();
+        Assert.AreEqual(50, scroll.ScrollOffset.Y);
+        Assert.HasCount(1, reports);
+
+        place.Value = new Point(0, 5000);
+        ui.Settle();
+        Assert.AreEqual(new Point(0, 800), place.Value, "a value past the end becomes the end");
+
+        scroll.ScrollTo(0, 0, animate: true);
+        ui.Window.Wait(TimeSpan.FromSeconds(2));
+        ui.Settle();
+        Assert.AreEqual(0, scroll.ScrollOffset.Y, "writing back does not stop a glide");
+        Assert.AreEqual(0, place.Value.Y);
+        Assert.IsGreaterThan(5, reports.Count, "reported on its way");
+    }
+
+    [TestMethod]
+    public void AnOffsetBoundOneWayOnlyScrolls()
+    {
+        var place = new Signal<Point>(default);
+        ScrollViewNode scroll = null!;
+        using var ui = Harness.Open(() => Column(scroll = ScrollView(Box(100, 1000)).Height(200).ScrollOffset(() => place.Value)).AlignItems(Align.Stretch), width: 300, height: 400);
+        ui.Window.Scroll(10, 10, 0, 120);
+        ui.Settle();
+        Assert.AreEqual(120, scroll.ScrollOffset.Y);
+        place.Value = new Point(0, 40);
+        ui.Settle();
+        Assert.AreEqual(40, scroll.ScrollOffset.Y);
+    }
+
+    [TestMethod]
     public void BringIntoViewScrollsEveryContainerAroundANode()
     {
         StackLayout target = Box(50, 50);
