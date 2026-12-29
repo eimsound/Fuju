@@ -132,6 +132,7 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
     private readonly Signal<bool> _expressions;
     private bool _suppressFieldChange;
     private string _written = string.Empty;
+    private Shown _shown = new(0, null!);
     private bool _isEditing;
     private bool _fieldFocused;
     private bool _compactHovered;
@@ -197,7 +198,7 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
         {
             double current = _value();
             return new Shown(current, FormatValue(current));
-        }, static (n, v) => ((NumberBoxNode)n).OnBoundValueChanged(v.Text));
+        }, static (n, v) => ((NumberBoxNode)n).OnBoundValueChanged(v));
     }
 
     // The value as well as the text: a new value is written again even where it reads as the old one did.
@@ -441,12 +442,14 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
         return root;
     }
 
-    private void OnBoundValueChanged(string text)
+    private void OnBoundValueChanged(Shown shown)
     {
-        if (_isEditing && Field.IsFocused)
+        // Run again with nothing changed, as when the box is mounted and reads its region: what the field holds stays.
+        if (shown.Equals(_shown) || (_isEditing && Field.IsFocused))
             return;
         _isEditing = false;
-        SetFieldText(text);
+        SetFieldText(shown.Text);
+        _shown = shown;
     }
 
     private void OnFieldTextChanged(string _)
@@ -580,6 +583,7 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
     private void SetFieldText(string text)
     {
         _written = text;
+        _shown = new(0, null!); // Written from elsewhere too: the next run of the binding writes again.
         if (string.Equals(Field.Text, text, StringComparison.Ordinal))
             return;
         _suppressFieldChange = true;
