@@ -134,7 +134,7 @@ public sealed partial class AutoSuggestBoxNode<T> : Layout, ISemanticBehaviour
             Backdrop = FlyoutStyles.FlyoutBackdrop,
         };
         Popup = UI.ShowPopup(() => _open.Value, BuildDropDown, options);
-        AttachFragment(Popup);
+        Field.AttachFragment(Popup); // On the node that describes it, so that the field is described again when its list opens.
     }
 
     /// <summary>The underlying single-line text field.</summary>
