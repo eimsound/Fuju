@@ -53,6 +53,31 @@ public sealed class DataTests
             Assert.AreEqual("Cobalt", ui.Find<Playlist>().Playing);
         }
 
+        using (var ui = UITest.Mount(() => new Contacts(new StateList<Contact>([new("A", IsHeader: true), new("Ada"), new("Bob", IsBlocked: true)])), new Size(400, 300)))
+        {
+            ui.RightClick("Ada");
+            ui.Click(ui.FindByText("Remove"));
+            Assert.IsEmpty(ui.FindAllContainingText("Ada"));
+        }
+
+        using (var ui = UITest.Mount(ListPresenterUse.Build, new Size(400, 200)))
+            ui.Click(ui.FindByText("Sent"));
+
+        using (var ui = UITest.Mount(() => new Sidebar(["Home", "Photos"]), new Size(400, 200)))
+        {
+            ui.Tab();
+            ui.Press(Key.FromNamed(NamedKey.ArrowDown));
+            ui.Press(Key.FromNamed(NamedKey.Enter));
+            Assert.AreEqual("Photos", ui.Find<Sidebar>().Opened);
+        }
+
+        using (var ui = UITest.Mount(() => new Tags(["red", "green"]), new Size(400, 200)))
+        {
+            ui.Click(ui.FindByText("red"));
+            ui.Click(ui.FindByText("green"));
+            Assert.HasCount(2, ui.Find<Tags>().Navigator.Selection.Keys);
+        }
+
         using (var ui = UITest.Mount(() => new GroupedContacts(), new Size(400, 240)))
         {
             ui.Click(ui.FindByText("Group A"));

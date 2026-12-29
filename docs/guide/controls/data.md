@@ -89,7 +89,10 @@ or a secondary click or a long press on one (`e.ByKeyboard` tells which). Show y
 WinUI's `ListViewItem` backplate and accent selection pill (vertical by default, or along the horizontal axis with
 `Orientation.Horizontal`). `.ItemHeight(...)` overrides the 40 px default row height (pass `float.NaN` for content-sized
 rows), `.OnItemInvoked(...)` handles clicks and `Enter`, `.TypeAheadText(...)` chooses the text matched by typing, and
-`.OnReorder(reorder, canDrag, canDrop)` enables drag-and-drop reordering with an insertion indicator line.
+`.OnReorder(reorder, canDrag, canDrop)` enables drag-and-drop reordering with an insertion indicator line. Holding a drag
+near an end scrolls the list. When the dragged item is one of several selected ones, `Items` holds them all and
+`ItemsTargetIndex` says where they go once they are removed; `Item`, `SourceIndex` and `TargetIndex` are always the
+dragged item's alone.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsData/Orders.cs#listview -->
 ```csharp
@@ -109,6 +112,66 @@ public sealed partial class Playlist(StateList<string> tracks) : Component
             })
             .Grow();
 }
+```
+<!-- endsnippet -->
+
+### Rows, headers and groups
+
+`.ItemContainer((item, row) => ...)` reaches each whole row with any modifier, as
+[elsewhere](README.md#one-items-container): a context menu, which the menu key and `Shift`+`F10` open for the current
+row, a tooltip, a test identifier, a drag of its own (in place of reordering), or `.Enter(...)` and `.Exit(...)` for rows
+inserted and removed. `.ItemEnabled(...)` says which items can be used; clicks, the keyboard and `Control`+`A` pass over the
+others. Say it there rather than with `.Enabled(...)` on the row, since a row out of view does not exist to be asked.
+
+`.Header(...)` and `.Footer(...)` take a [text or any content](README.md#labels-content-and-icons) that scrolls before the
+first item and after the last; a `List` has them too. `.GroupHeaders(...)` makes items of the source headers of the groups
+they start: pinned while their group scrolls, and not selected, reached or counted.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsData/Rows.cs#row-container -->
+```csharp
+public sealed partial class Contacts(StateList<Contact> contacts) : Component
+{
+    [State] public partial string Filter { get; set; } = "";
+
+    protected override Node Build() =>
+        ListView(() => contacts.Where(c => c.IsHeader || c.Name.Contains(Filter)), c => c.Name, c => Text(c.Name))
+            .Header(Slot(() => TextField(() => Filter, t => Filter = t)))
+            .GroupHeaders(c => c.IsHeader)
+            .ItemEnabled(c => !c.IsBlocked)
+            .ItemContainer((c, row) =>
+            {
+                if (!c.IsHeader)
+                    row.TestId(c.Name).ContextMenu(MenuFlyoutItem("Remove", () => contacts.Remove(c)));
+            })
+            .Grow();
+}
+```
+<!-- endsnippet -->
+
+### Another look
+
+`.ItemPresenter(...)` draws the rows of a list view or a tree another way, while the control keeps what they do. A
+`ListPresenter` has a small member for each value (the margin, the style, whether the selection indicator shows) and
+`Item(item, content)` and `TreeItem(item, content)` for a row built from scratch; the row's state is tracked. A
+[design](../styling.md) sets it for every list with `Design.Lists`.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsData/Rows.cs#list-presenter -->
+```csharp
+public sealed class PillRows : ListPresenter
+{
+    private static readonly Style s_plain = new Style().CornerRadius(12).Hover(s => s.Background(ThemeColors.HoverFill));
+    private static readonly Style s_chosen = new Style().CornerRadius(12).Background(ThemeColors.Accent).Foreground(ThemeColors.OnAccent);
+
+    public override bool ShowsSelectionIndicator => false;
+    public override Edges ItemMargin(Orientation orientation) => new(8, 1, 8, 1);
+    public override Style ItemStyle(ListItemContext item) => item.IsSelected ? s_chosen : s_plain;
+}
+```
+<!-- endsnippet -->
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsData/Rows.cs#list-presenter-use -->
+```csharp
+ListView(() => Mailboxes, m => m, m => Text(m)).ItemPresenter(new PillRows())
 ```
 <!-- endsnippet -->
 
@@ -140,7 +203,8 @@ public sealed partial class FolderTree(Folder[] roots) : Component
 ```
 <!-- endsnippet -->
 
-Rows are 32 px high with 16 px of indentation per level and a chevron for items that have children. Like the table,
+Rows are 32 px high (`.ItemHeight(...)` sets another height, or `float.NaN` for rows as high as their content) with 16 px
+of indentation per level and a chevron for items that have children. Like the table,
 the tree creates rows only for what is in view: it is a lazy list of the visible rows. Every item starts collapsed;
 the tree keeps the expansion, or `.Expanded(item => isOpen, (item, open) => ...)` binds it to your state. `Rows` gives
 the list of visible rows, with `SetExpanded(item, open)`, `ExpandAll(item)` and `IsExpanded(item)` for code.
@@ -149,7 +213,9 @@ the list of visible rows, with `SetExpanded(item, open)`, `ExpandAll(item)` and 
 `ToString()` otherwise). `hasChildren` (an optional last argument) says whether an item can be expanded when that is
 cheaper to know than its children. `.OnReorder(e => ...)` enables drag-and-drop reordering within the tree, reporting
 `SourceParent`/`SourceIndex`, `Target`, `Position` (`Before`, `After` or `Into`), and post-removal `TargetParent` and
-`TargetIndex`, with optional `canDrag` and `canDrop` predicates.
+`TargetIndex`, with optional `canDrag` and `canDrop` predicates. Holding a drag over a collapsed item for a second expands
+it, and near an end scrolls; a dragged selection is in `Items` and `ItemsTargetIndex`, as in a list view.
+`.ItemContainer(...)`, `.ItemEnabled(...)` and `.ItemPresenter(...)` are the list view's.
 
 ### Children loaded asynchronously
 
@@ -168,8 +234,9 @@ public sealed class RemoteFolders(Func<string, CancellationToken, Task<IEnumerab
 
 While a load runs, a row with a progress ring stands under the item. The function's awaits resume on the UI thread, and
 its token is cancelled when the tree goes. Loaded children are kept: collapsing and expanding again does not load
-them again; `tree.Rows.Reload(item)` does. A failed load collapses the item and reports the exception to the
-application's handler of unobserved errors. Without `hasChildren`, every item shows a chevron until it is loaded.
+them again; `tree.Rows.Reload(item)` does. `.LoadingContent(item => ...)` puts something else under the item meanwhile. A
+failed load collapses the item and calls `.OnLoadFailed((item, error) => ...)`, or without it the application's handler
+of unobserved errors. Without `hasChildren`, every item shows a chevron until it is loaded.
 
 ## HierarchyList
 
@@ -201,7 +268,8 @@ public sealed class Outline(Folder[] roots) : Component
 ```
 <!-- endsnippet -->
 
-It has no selection, keyboard or look of its own. Expanding or collapsing an item inserts or removes its descendants'
+It has no look of its own, and no selection or keyboard until `.ItemNavigation(...)`
+[gives it a tree's](#selection-and-the-keyboard-for-rows-of-your-own); `.OnReorder(...)` is the tree's as well. Expanding or collapsing an item inserts or removes its descendants'
 rows in one step, whatever the size of the whole hierarchy. It has the same asynchronous form as the tree, with a
 placeholder row (`HierarchyEntry.IsPlaceholder`) under an item whose children are loading.
 
@@ -216,6 +284,7 @@ change writes a new set, so an ordinary state property holds it. `SelectedKeys` 
 | `None` | clicks and keys move the current item only |
 | `Single` (the default) | a click, `Space` or moving with the arrows selects the item; `Control` (`Command` on macOS) with a click or `Space` deselects it |
 | `Multiple` | a click or an arrow selects one item; `Control` (`Command` on macOS) with a click or `Space` adds or removes one, and with the arrows moves without selecting; `Shift` selects the range from the last item selected without it; `Control`+`A` selects everything |
+| `Toggle` | for touch: a click or `Space` adds or removes one item, the arrows only move, `Shift` adds the range. Rows of a list view and a tree show a check box unless `.CheckBoxes(false)`. A table and a grid treat it as `Multiple` |
 
 ## Keyboard
 
@@ -234,7 +303,54 @@ right-to-left layout.
 | letters | | the next item whose text starts with what was typed within a second | the next item whose text starts with what was typed within a second |
 
 The tree's `Left` and `Right` are WinUI's; `*` and type-ahead come from the WAI-ARIA tree pattern, since WinUI's tree
-has neither. Screen readers see a grid with row and column counts and a tree with each item's level and position.
+has neither. Typing follows WinUI's combo box everywhere: characters add up, a repeated one too, so `m` twice looks for
+"mm"; leading spaces of a text do not count, and `Space` goes on with a text being typed. Screen readers see a grid with row and column counts and a tree with each item's level and position.
+
+### Selection and the keyboard for rows of your own
+
+A `List`, a `HierarchyList` or a `For` whose rows are your own gets all of this from an `ItemNavigator`: one `Tab` stop, the
+keys above, the selection modes, and the roles and states of the list and its items. The rows read it for their look.
+The current row has the `.FocusVisible(...)` state while the keyboard is on the list, although the list keeps the focus.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsData/Rows.cs#item-navigation -->
+```csharp
+public sealed partial class Sidebar(string[] places) : Component
+{
+    private readonly ItemNavigator<string> _navigator = new();
+
+    [State] public partial string Opened { get; set; } = "";
+
+    protected override Node Build() =>
+        List(() => places, p => p, p => Text(p).Padding(12, 8)
+                .Background(() => _navigator.IsSelected(p) ? ThemeColors.PressedFill : ThemeColors.WindowBackground)
+                .FocusVisible(s => s.FocusVisual()))
+            .ItemNavigation(_navigator, invoked: p => Opened = p)
+            .Grow();
+}
+```
+<!-- endsnippet -->
+
+For a `For`, the container takes the focus, and the arrows go to the nearest item that way, however the items lie:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsData/Rows.cs#item-navigation-for -->
+```csharp
+public sealed class Tags(string[] tags) : Component
+{
+    public ItemNavigator<string> Navigator { get; } = new(SelectionMode.Toggle);
+
+    protected override Node Build()
+    {
+        ForNode<string, string> items = For(() => tags, t => t, t => Text(() => Navigator.IsSelected(t) ? "✓ " + t : t).Padding(8, 4));
+        return Wrap(items).Gap(8).ItemNavigation(Navigator, items);
+    }
+}
+```
+<!-- endsnippet -->
+
+The navigator keeps the selection, or is given your state as `.Selects(...)` is; `list.Navigator` is a list view's own. A
+control with an arrangement the core does not know derives an `ItemSource` (what the items are, and which lies where),
+attaches the navigator to itself with it, and passes each item's node to `AttachItem`. `TypeAhead` is the search by typing
+alone, for a control with a keyboard of its own.
 
 ## SemanticZoom
 

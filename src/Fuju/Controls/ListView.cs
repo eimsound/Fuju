@@ -20,7 +20,7 @@ public static partial class UI
     /// <param name="orientation">The axis items flow along; <see cref="Orientation.Vertical"/> by default.</param>
     /// <remarks>
     /// Accessibility: role <see cref="SemanticRole.ListBox"/> (Selection pattern, multiselectable with
-    /// <see cref="SelectionMode.Multiple"/>) whose rows are <see cref="SemanticRole.ListBoxOption"/>s with their selected
+    /// <see cref="SelectionMode.Multiple"/> and <see cref="SelectionMode.Toggle"/>) whose rows are <see cref="SemanticRole.ListBoxOption"/>s with their selected
     /// state (SelectionItem) and 1-based position in set; with <see cref="SelectionMode.None"/> a
     /// <see cref="SemanticRole.List"/> of <see cref="SemanticRole.ListItem"/>s with their position and no selected state.
     /// </remarks>

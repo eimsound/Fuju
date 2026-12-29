@@ -474,17 +474,24 @@ and `src/Fuju/Hosting/WindowHost.cs`; tests are in `tests/Fuju.Tests/Input/`. Wh
 
 ### Selection in tables and trees
 
-Tables, trees, list views and grid views select by key through one internal type, `ItemSelection<TKey>` (`src/Fuju/Controls/ItemSelection.cs`),
-in one of three `SelectionMode`s: `None` (clicks and keys move the current item only), `Single`, and `Multiple`, which
-follows WinUI's `ListViewSelectionMode.Extended` (Control, or Command on macOS, with a click or Space adds or removes
+Tables, trees, list views and grid views select by key through one type, `ItemSelection<TKey>` (`src/Fuju/Controls/ItemSelection.cs`),
+in one of four `SelectionMode`s: `None` (clicks and keys move the current item only), `Single`, `Toggle`, WinUI's
+`ListViewSelectionMode.Multiple`, and `Multiple`, which follows WinUI's `ListViewSelectionMode.Extended` (Control, or Command on macOS, with a click or Space adds or removes
 one item, and with the arrows moves without selecting; Shift selects the range from the anchor; Control+A selects
 everything). The selection is either a set the control keeps or a pair the application binds
 (`.Selects(mode, () => Selected, s => Selected = s)`, an `IReadOnlySet<TKey>`). Every change writes a new set, so the
 application can keep it in an ordinary state property; reading whether a key is selected is tracked through the
 application's getter. Tests: `TableViewTests.ClicksSelectWithControlAndShiftRanges`,
 `ListViewTests.SelectionModesSingleMultipleNoneAndBoundSelectionWork`,
-`TreeViewReorderTests.ClickSelectsWithModifiersAndChevronExpandsWhenOnReorderIsAttached`. Tree rows select in `Interaction.Click` (reading press modifiers and click count from
-`WindowHost`) with `Focusability.NotFocusable`, leaving `Interaction.Tracker` free for `.OnReorder(...)`
+`TreeViewReorderTests.ClickSelectsWithModifiersAndChevronExpandsWhenOnReorderIsAttached`. 
+
+List views and trees, and lists of the application's own rows (`.ItemNavigation(...)`), drive it with one
+`ItemNavigator<TKey>` (`src/Fuju/Controls/ItemNavigator.cs`) over an `ItemSource<TKey>` (`ItemSources.cs`), which knows the
+items and which one lies in which direction. The list has the focus and the rows never do, so the navigator does for the
+current row what focus would: it sets the row's focus-visible state, names it as the list's active descendant, and has the
+menu key ask it for a context menu (`NodeInput.KeyboardContextTarget`). Tests: `ItemNavigationTests`.
+
+Rows select in `Interaction.Click` (reading press modifiers from `WindowHost`) with `Focusability.NotFocusable`, leaving `Interaction.Tracker` free for `.OnReorder(...)`
 (`src/Fuju/Controls/TreeView.Reorder.cs`, `TreeViewReorderTests`) or custom `.DragSource(...)` content. The tables' and trees'
 own rules are under "Controls" in [`styling.md`](styling.md).
 

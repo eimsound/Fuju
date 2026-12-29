@@ -616,7 +616,8 @@ placement, dismissal, editing, accessibility) and takes their look from the appl
   behind them, how they enter), `Menus` (a menu's items, separators, headers, groups and surface, a menu bar's items; `Group(entries, index, count)` wraps
 the entries between two separators, told which group of how many, for menus whose groups are surfaces of their own), `TextFields`
   (a text field's frame, header, help text, validation message and inner buttons), `SelectionIndicator` (the bar on a
-  selected item) and `LoadingIndicator`. Each is a
+  selected item), `Lists` (the rows of list views and trees, their group headers and the insertion line of a drag) and
+  `LoadingIndicator`. Each is a
   class whose members a design overrides; what it leaves alone keeps the core's plain look.
 
 The package `Fuju.Fluent`, which `Fuju.Sdk` references unless `FujuFluent` is `false`, installs Fluent's design before

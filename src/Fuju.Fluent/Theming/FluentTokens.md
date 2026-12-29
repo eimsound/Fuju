@@ -433,7 +433,7 @@ with `controls/dev/CommonStyles/TabularSurfaces_themeresources.xaml`, `controls/
 | Fills | transparent; `SubtleFillColorSecondary` hover; `…Tertiary` pressed; selected `…Secondary`, hover `…Tertiary`, pressed `…Secondary`; disabled `SubtleFillColorDisabled` | `TreeViewItemBackground*` |
 | Text and chevron | `TextFillColorPrimary`; `…Secondary` pressed; `…Disabled` | `TreeViewItemForeground*`, `GlyphBrush` |
 | Selection indicator | 3 × 16, `RadiusX="2"` (drawn 1.5, half the width), `AccentFillColorDefault`; disabled `TextFillColorDisabled` | `SelectionIndicator`, `TreeViewItemSelectionIndicatorForeground*` |
-| Drop indicator | 2 px insertion line with 6 px start cap (`Before`/`After`) or 2 px `ControlCornerRadius` 4 backplate outline (`Into`), `AccentFillColorDefault`; disabled `TextFillColorDisabled` | `DropIndicator` (`TreeViewStyles.DropIndicator`) |
+| Drop indicator | 2 px insertion line with 6 px start cap (`Before`/`After`) or 2 px `ControlCornerRadius` 4 backplate outline (`Into`), `AccentFillColorDefault` | `DropIndicator` (`TreeViewStyles.DropIndicator`) |
 | High contrast | Window fill, ButtonText text, Highlight under the pointer and selected, 1 px border | the HighContrast dictionary |
 | Keys | Left/Right collapse, parent, expand, first child, mirrored | `TreeViewItem::HandleExpandCollapse` |
 | Motion | rows added or removed by expanding and collapsing appear and go at once | `TreeView.xaml` sets `ItemContainerTransitions` to `ContentThemeTransition`, `ReorderThemeTransition`, `EntranceThemeTransition IsStaggeringEnabled="False"`; in `dxaml/xcp/dxaml/lib/LayoutTransition_partial.cpp` Reorder runs only in reorder contexts, Content only in a content-transition context, Entrance only in the Entrance context (the first layout, `ItemsControl_Partial.cpp`), so none runs for an add or a delete |
@@ -709,7 +709,11 @@ optional `SmokeFillColorDefault` light-dismiss scrim. `PagerControlStyles` pairs
 `MenuStyles.Item` and `DividerStrokeColorDefault`. `ListViewStyles` styles virtualized item backplates in rest,
 hover, pressed and disabled states across light, dark and high contrast themes, pairing `ThemeColors.HoverFill` /
 `PressedFill` (`HighContrastRole.Highlight` in high contrast) with `ThemeColors.Accent` for the selection pill and
-2 px drag-reorder insertion indicator.
+2 px drag-reorder insertion indicator. The pill fades over 83 ms and grows over 167 ms when an item is selected, and is
+6 px shorter while pressed (`ListViewBaseItemPresenter_Partial.cpp`, `ListViewBaseItemChrome.cpp`); a check box is 20 px, 14
+from the start, and moves the content 28 (`s_multiSelectRounded*`). A drag scrolls within 100 px of an end at 1500 to
+150 px/s after 50 ms (`ListViewBase_Partial_Reorder.cpp`); in a tree it expands the item it rests on after 1 s
+(`TreeViewItem.cpp`, `c_dragOverInterval`). A group's header is `ListViewHeaderItem` (`generic.xaml`): 44 px, 20 px text, a hairline.
 
 **`AnnotatedScrollBar` and `SemanticZoom`.** `AnnotatedScrollBarStyles` pairs a 12 px vertical track (`SubtleFillColorSecondary`,
 4 px resting / 6 px active thumb pill with `ControlStrongFillColorDefault` and `AccentFillColorDefault`) beside a 48 px
