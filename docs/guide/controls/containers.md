@@ -388,7 +388,8 @@ supports a sliding `ButtonPanel` of numbered buttons, among which the left and r
 `Enter` goes to the page. `Page Up` and `Page Down` turn one page from anywhere in the control. Button visibilities can be set to `Visible`, `HiddenOnEdge` or
 `Hidden`. A page count of `-1` means the total is not known yet (a cursor-based source): Next stays enabled, the Last
 button and the "of N" label are left out, and `Auto` shows the number box. `.ButtonPanelAlwaysShowFirstLastPageIndex(false)`
-keeps only the pages around the current one in a long button panel.
+keeps only the pages around the current one in a long button panel. The labels beside the selector, `prefixText` and
+`suffixText`, are [content slots](README.md#labels-content-and-icons).
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Panels.cs#pager-control -->
 ```csharp
@@ -436,8 +437,9 @@ public sealed partial class PhotoPager : Component
 `AnnotatedScrollBar(scroller, labels)` (or `AnnotatedScrollBar(listView, labels)`) pairs a scrubbable vertical track with
 clickable section labels (`AnnotatedScrollBarLabel`) and a floating detail callout. The callout follows a drag of the
 thumb or track, and shows where a press would go while the pointer is over the track. `.DetailLabel(...)` customizes or
-suppresses its text and `.DetailTemplate(...)` puts content of the application's own in it; a label made with a view
-function shows that in place of its text. Dense labels collapse automatically without overlap, and the layout mirrors
+suppresses its text and `.DetailTemplate(...)` puts content of the application's own in it. A label is a
+[content slot](README.md#labels-content-and-icons), so it can be an icon or two lines as well as a text, and takes
+`.ItemContainer(...)`. Dense labels collapse automatically without overlap, and the layout mirrors
 in right-to-left containers.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Panels.cs#annotated-scroll-bar -->

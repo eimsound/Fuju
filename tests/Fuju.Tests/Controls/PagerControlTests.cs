@@ -224,4 +224,19 @@ public sealed class PagerControlTests
         Assert.IsTrue(HasText(pager.ButtonPanel, "42"));
         Assert.IsTrue(pager.NextButton.IsEffectivelyEnabled);
     }
+
+    [TestMethod]
+    public void TheLabelsBesideTheSelectorTakeContentAndGoBackToTheirDefaults()
+    {
+        PagerControlNode pager = null!;
+        using var ui = Harness.Open(() => Stack(pager = PagerControl(5, prefixText: Slot(() => Row(Text("Sheet"))))), 600, 120);
+        Assert.IsTrue(HasText(ui.Host.Root!, "Sheet"));
+
+        pager.SuffixText(Slot(() => Row(Text("in all"))));
+        pager.PrefixText = null;
+        ui.Settle();
+        Assert.IsTrue(HasText(ui.Host.Root!, "in all"));
+        Assert.IsTrue(HasText(ui.Host.Root!, "Page"));
+        Assert.IsFalse(HasText(ui.Host.Root!, "Sheet"));
+    }
 }

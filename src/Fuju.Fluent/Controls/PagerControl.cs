@@ -153,7 +153,7 @@ public static class PagerControlStyles
 }
 
 /// <summary>
-/// A Fluent 2 pager control made by <see cref="FluentUI.PagerControl(Func{int}, Func{int}, Action{int}, PagerControlDisplayMode, PagerControlButtonVisibility, PagerControlButtonVisibility, PagerControlButtonVisibility, PagerControlButtonVisibility, string?, string?)"/>:
+/// A Fluent 2 pager control made by <see cref="FluentUI.PagerControl(Func{int}, Func{int}, Action{int}, PagerControlDisplayMode, PagerControlButtonVisibility, PagerControlButtonVisibility, PagerControlButtonVisibility, PagerControlButtonVisibility, ContentSlot?, ContentSlot?)"/>:
 /// first/previous/next/last navigation buttons paired with a combo box, number box, or numbered button panel (WinUI's <c>PagerControl</c>).
 /// </summary>
 /// <remarks>
@@ -174,10 +174,10 @@ public sealed partial class PagerControlNode : Layout
     private readonly StackLayout _previousButton;
     private readonly StackLayout _nextButton;
     private readonly StackLayout _lastButton;
-    private readonly TextNode _prefixLabel;
-    private readonly TextNode _suffixLabel;
+    private readonly PagerSlot _prefixLabel;
+    private readonly PagerSlot _suffixLabel;
     private readonly ComboBoxNode<string, string> _comboBox;
-    private readonly PagerNumberSlot _numberBoxSlot;
+    private readonly PagerSlot _numberBoxSlot;
     private readonly PagerButtonPanel _buttonPanel;
     private readonly RowLayout _row;
     private readonly Signal<bool> _focusInPages = new(false);
@@ -189,8 +189,8 @@ public sealed partial class PagerControlNode : Layout
     private byte _previousVisibility;
     private byte _nextVisibility;
     private byte _lastVisibility;
-    private string? _prefixText;
-    private string? _suffixText;
+    private ContentSlot? _prefixText;
+    private ContentSlot? _suffixText;
 
     private bool _alwaysShowFirstLast = true;
     private int _builtNumberBoxPages = int.MinValue;
@@ -207,8 +207,8 @@ public sealed partial class PagerControlNode : Layout
         PagerControlButtonVisibility previousButtonVisibility,
         PagerControlButtonVisibility nextButtonVisibility,
         PagerControlButtonVisibility lastButtonVisibility,
-        string? prefixText,
-        string? suffixText)
+        ContentSlot? prefixText,
+        ContentSlot? suffixText)
     {
         ValidateDisplayMode(displayMode);
         ValidateButtonVisibility(firstButtonVisibility, nameof(firstButtonVisibility));
@@ -251,10 +251,10 @@ public sealed partial class PagerControlNode : Layout
             () => GoToPage(NumberOfPages - 1),
             () => NumberOfPages >= 0 && CanGoForward);
 
-        _prefixLabel = UI.Text(() => ResolvedPrefix)
-            .Style(PagerControlStyles.Label)
-            .MaxLines(1)
-            .Visible(() => EffectiveDisplayMode is PagerControlDisplayMode.ComboBox or PagerControlDisplayMode.NumberBox && ResolvedPrefix.Length > 0);
+        _prefixLabel = new PagerSlot();
+        _prefixLabel.Style(PagerControlStyles.Label)
+            .Visible(() => EffectiveDisplayMode is PagerControlDisplayMode.ComboBox or PagerControlDisplayMode.NumberBox
+                && !IsBlank(PrefixTextContent));
 
         _comboBox = FluentUI.ComboBox(
                 selected: () => SelectedPageIndex >= 0 ? (SelectedPageIndex + 1).ToString(CultureInfo.InvariantCulture) : null,
@@ -272,13 +272,14 @@ public sealed partial class PagerControlNode : Layout
             .Semantics(static s => s.Name(ControlStrings.Current.Page)) // Source: PagerControl.cpp, the combo box's name, PagerControlPageText.
             .Visible(() => EffectiveDisplayMode == PagerControlDisplayMode.ComboBox);
 
-        _numberBoxSlot = new PagerNumberSlot();
+        _numberBoxSlot = new PagerSlot();
         _numberBoxSlot.Visible(() => EffectiveDisplayMode == PagerControlDisplayMode.NumberBox);
 
-        _suffixLabel = UI.Text(() => ResolvedSuffix)
-            .Style(PagerControlStyles.Label)
-            .MaxLines(1)
-            .Visible(() => EffectiveDisplayMode is PagerControlDisplayMode.ComboBox or PagerControlDisplayMode.NumberBox && ResolvedSuffix.Length > 0);
+        _suffixLabel = new PagerSlot();
+        // The default, "of N", says nothing while the number of pages is unknown.
+        _suffixLabel.Style(PagerControlStyles.Label)
+            .Visible(() => EffectiveDisplayMode is PagerControlDisplayMode.ComboBox or PagerControlDisplayMode.NumberBox
+                && (SuffixTextContent is { } suffix ? !IsBlank(suffix) : NumberOfPages >= 0));
 
         _buttonPanel = new PagerButtonPanel();
         _buttonPanel.Visible(() => EffectiveDisplayMode == PagerControlDisplayMode.ButtonPanel).Role(SemanticRole.RadioGroup);
@@ -300,6 +301,8 @@ public sealed partial class PagerControlNode : Layout
         this.Role(SemanticRole.Navigation);
         this.OnControlKeyDown(OnKey);
 
+        Effect.Start(SyncPrefix);
+        Effect.Start(SyncSuffix);
         Effect.Start(SyncButtons);
         Effect.Start(SyncNumberBox);
         Effect.Start(SyncButtonPanel);
@@ -412,18 +415,36 @@ public sealed partial class PagerControlNode : Layout
         set => Set(ref _alwaysShowFirstLast, value);
     }
 
-    /// <summary>Custom label shown before the selector; <see langword="null"/> uses the localized "Page" string, <c>""</c> hides it; tracked.</summary>
+    /// <summary>
+    /// The text of the custom label shown before the selector, or the name given with other content; setting it shows
+    /// that text. <see langword="null"/> uses the localized "Page" string, <c>""</c> hides it; tracked.
+    /// </summary>
     public string? PrefixText
+    {
+        get => PrefixTextContent?.Name;
+        set => PrefixTextContent = value;
+    }
+
+    /// <summary>What is shown before the selector in place of the localized "Page" string, if anything; tracked.</summary>
+    public ContentSlot? PrefixTextContent
     {
         get => Get(ref _prefixText);
         set => Set(ref _prefixText, value);
     }
 
     /// <summary>
-    /// Custom label shown after the selector; <see langword="null"/> uses the localized "of N" string (nothing while the
-    /// number of pages is unknown), <c>""</c> hides it; tracked.
+    /// The text of the custom label shown after the selector, or the name given with other content; setting it shows
+    /// that text. <see langword="null"/> uses the localized "of N" string (nothing while the number of pages is
+    /// unknown), <c>""</c> hides it; tracked.
     /// </summary>
     public string? SuffixText
+    {
+        get => SuffixTextContent?.Name;
+        set => SuffixTextContent = value;
+    }
+
+    /// <summary>What is shown after the selector in place of the localized "of N" string, if anything; tracked.</summary>
+    public ContentSlot? SuffixTextContent
     {
         get => Get(ref _suffixText);
         set => Set(ref _suffixText, value);
@@ -450,10 +471,22 @@ public sealed partial class PagerControlNode : Layout
     /// <summary>The horizontal row of numeric buttons when <see cref="PagerControlDisplayMode.ButtonPanel"/> is active, for tests.</summary>
     public Layout ButtonPanel => _buttonPanel;
 
-    private string ResolvedPrefix => PrefixText ?? ControlStrings.Current.Page;
+    private static bool IsBlank(ContentSlot? content) => content is { IsText: true, Name: "" };
 
-    private string ResolvedSuffix =>
-        SuffixText ?? (NumberOfPages is var count && count >= 0 ? ControlStrings.Current.PageCount(count) : "");
+    private void SyncPrefix() =>
+        SetLabel(_prefixLabel, PrefixTextContent, static () => ControlStrings.Current.Page);
+
+    private void SyncSuffix() => SetLabel(
+        _suffixLabel,
+        SuffixTextContent,
+        () => NumberOfPages is var count && count >= 0 ? ControlStrings.Current.PageCount(count) : "");
+
+    private static void SetLabel(PagerSlot label, ContentSlot? content, Func<string> fallback) =>
+        _ = Reactive.Untracked(() =>
+        {
+            label.SetContent(content?.ToNode(static t => t.MaxLines(1)) ?? UI.Text(fallback).MaxLines(1));
+            return 0;
+        });
 
     private static void ValidateDisplayMode(PagerControlDisplayMode mode)
     {
@@ -687,7 +720,8 @@ public sealed partial class PagerControlNode : Layout
         }
     }
 
-    private sealed class PagerNumberSlot : Layout
+    // Holds one node, replaced when what it shows is.
+    private sealed class PagerSlot : Layout
     {
         public void SetContent(Node child)
         {
@@ -872,8 +906,8 @@ public static partial class FluentUI
         PagerControlButtonVisibility previousButtonVisibility = PagerControlButtonVisibility.Visible,
         PagerControlButtonVisibility nextButtonVisibility = PagerControlButtonVisibility.Visible,
         PagerControlButtonVisibility lastButtonVisibility = PagerControlButtonVisibility.Visible,
-        string? prefixText = null,
-        string? suffixText = null)
+        ContentSlot? prefixText = null,
+        ContentSlot? suffixText = null)
     {
         ArgumentNullException.ThrowIfNull(numberOfPages);
         ArgumentNullException.ThrowIfNull(selectedPageIndex);
@@ -904,8 +938,8 @@ public static partial class FluentUI
         PagerControlButtonVisibility previousButtonVisibility = PagerControlButtonVisibility.Visible,
         PagerControlButtonVisibility nextButtonVisibility = PagerControlButtonVisibility.Visible,
         PagerControlButtonVisibility lastButtonVisibility = PagerControlButtonVisibility.Visible,
-        string? prefixText = null,
-        string? suffixText = null)
+        ContentSlot? prefixText = null,
+        ContentSlot? suffixText = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(numberOfPages, -1);
         ArgumentNullException.ThrowIfNull(selectedPageIndex);
@@ -932,8 +966,8 @@ public static partial class FluentUI
         PagerControlButtonVisibility previousButtonVisibility = PagerControlButtonVisibility.Visible,
         PagerControlButtonVisibility nextButtonVisibility = PagerControlButtonVisibility.Visible,
         PagerControlButtonVisibility lastButtonVisibility = PagerControlButtonVisibility.Visible,
-        string? prefixText = null,
-        string? suffixText = null)
+        ContentSlot? prefixText = null,
+        ContentSlot? suffixText = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(numberOfPages, -1);
         var page = new Signal<int>(0);
@@ -1002,11 +1036,25 @@ public static partial class FluentModifiers
         return node;
     }
 
+    /// <summary>Shows other content before the pager selector, such as <c>Slot(() =&gt; ...)</c>.</summary>
+    public static PagerControlNode PrefixText(this PagerControlNode node, ContentSlot? content)
+    {
+        node.PrefixTextContent = content;
+        return node;
+    }
+
     /// <summary>Sets custom label text shown after the pager selector (<c>""</c> hides it).</summary>
     [Modifier]
     public static PagerControlNode SuffixText(this PagerControlNode node, string? text)
     {
         node.SuffixText = text;
+        return node;
+    }
+
+    /// <summary>Shows other content after the pager selector, such as <c>Slot(() =&gt; ...)</c>.</summary>
+    public static PagerControlNode SuffixText(this PagerControlNode node, ContentSlot? content)
+    {
+        node.SuffixTextContent = content;
         return node;
     }
 }

@@ -8,45 +8,36 @@ using Fuju.Theming;
 namespace Fuju.Fluent;
 
 /// <summary>One section label displayed along an <see cref="AnnotatedScrollBarNode"/>.</summary>
-public sealed class AnnotatedScrollBarLabel
+public sealed class AnnotatedScrollBarLabel : IItemEntry
 {
     /// <summary>Creates a section label mapped to a vertical scroll offset.</summary>
-    /// <param name="content">The short label text shown along the rail (for example a letter, date, or heading).</param>
+    /// <param name="content">
+    /// What is shown along the rail (a letter, a date, an icon with a heading). Its text, or the name given with other
+    /// content, is also the detail callout's text while scrubbing its section.
+    /// </param>
     /// <param name="scrollOffset">The vertical scroll offset in logical pixels to jump to when selected.</param>
     /// <exception cref="ArgumentNullException"><paramref name="content"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="scrollOffset"/> is negative or <see cref="float.NaN"/>.</exception>
-    public AnnotatedScrollBarLabel(string content, float scrollOffset)
+    public AnnotatedScrollBarLabel(ContentSlot content, float scrollOffset)
     {
         ArgumentNullException.ThrowIfNull(content);
         if (float.IsNaN(scrollOffset) || scrollOffset < 0f)
             throw new ArgumentOutOfRangeException(nameof(scrollOffset), "Scroll offset must be non-negative.");
-        Content = content;
+        LabelContent = content;
         ScrollOffset = scrollOffset;
     }
 
-    /// <summary>
-    /// Creates a section label shown as any content (an icon, a dot, two lines) mapped to a vertical scroll offset.
-    /// </summary>
-    /// <param name="content">The label's accessible name, and the detail callout's text while scrubbing its section.</param>
-    /// <param name="scrollOffset">The vertical scroll offset in logical pixels to jump to when selected.</param>
-    /// <param name="view">Makes what is shown along the rail; it is at least <see cref="AnnotatedScrollBarStyles.LabelHeight"/> tall.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="content"/> or <paramref name="view"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="scrollOffset"/> is negative or <see cref="float.NaN"/>.</exception>
-    public AnnotatedScrollBarLabel(string content, float scrollOffset, Func<Node> view)
-        : this(content, scrollOffset)
-    {
-        ArgumentNullException.ThrowIfNull(view);
-        View = view;
-    }
+    /// <summary>The label's text, or the name given with other content; empty for content without a name.</summary>
+    public string Content => LabelContent.Name ?? "";
 
-    /// <summary>The label text shown along the bar, or the accessible name of a label with its own <see cref="View"/>.</summary>
-    public string Content { get; }
-
-    /// <summary>Makes what is shown along the rail in place of <see cref="Content"/>, if the label has its own content.</summary>
-    public Func<Node>? View { get; }
+    /// <summary>What the label shows along the rail.</summary>
+    public ContentSlot LabelContent { get; }
 
     /// <summary>The vertical scroll offset associated with this label, in logical pixels.</summary>
     public float ScrollOffset { get; }
+
+    /// <inheritdoc/>
+    public Action<Node>? ConfigureContainer { get; set; }
 }
 
 /// <summary>Provides the scroll offset and customizable text for the floating detail callout shown while scrubbing an <see cref="AnnotatedScrollBarNode"/>.</summary>
@@ -546,17 +537,16 @@ public sealed class AnnotatedScrollBarNode : Layout, ISemanticBehaviour
             {
                 int index = i;
                 AnnotatedScrollBarLabel label = sorted[i].Label;
-                // The button's name says what the label is; its own content adds nothing to read.
-                Node content = label.View is { } view
-                    ? UI.Stack(view()).AccessibilityHidden()
-                    : UI.Text(label.Content).MaxLines(1);
-                RowLayout item = UI.Row(content)
+                RowLayout item = UI.Row(label.LabelContent.ToNode(static t => t.MaxLines(1)))
                     .AlignItems(Align.Center)
                     .Justify(Justify.End)
                     .Style(() => _activeIndex.Value == index ? AnnotatedScrollBarStyles.ActiveLabel : AnnotatedScrollBarStyles.Label)
                     .Focusable(false)
                     .Clickable(() => ScrollToClamped(label.ScrollOffset))
-                    .Semantics(s => s.Role(SemanticRole.Button).Name(label.Content));
+                    .Role(SemanticRole.Button);
+                if (!label.LabelContent.IsText)
+                    item.AccessibleName(label.LabelContent);
+                label.ApplyItemContainer(item);
                 _entries.Add(new LabelEntry(label, item));
                 _labelRail.AddLabel(item);
             }
@@ -969,7 +959,7 @@ public sealed class AnnotatedScrollBarNode : Layout, ISemanticBehaviour
                 LabelEntry entry = owner._entries[i];
                 // A text label has a fixed row; a label with its own content is as tall as that content.
                 float height = labelHeight;
-                if (entry.Label.View is not null && own.Width > 0f && own.Height >= labelHeight)
+                if (!entry.Label.LabelContent.IsText && own.Width > 0f && own.Height >= labelHeight)
                 {
                     entry.Node.IsVisible = true;
                     height = entry.Node.Measure(pass, new Constraints(own.Width, own.Width, labelHeight, own.Height)).Height;
@@ -984,7 +974,7 @@ public sealed class AnnotatedScrollBarNode : Layout, ISemanticBehaviour
                 if (y >= lastBottom - 0.1f && own.Width > 0f && own.Height >= labelHeight)
                 {
                     entry.Node.IsVisible = true;
-                    if (entry.Label.View is null)
+                    if (entry.Label.LabelContent.IsText)
                         entry.Node.Measure(pass, Constraints.Tight(new Size(own.Width, height)));
                     entry.Node.SetPosition(new Point(0f, y));
                     lastBottom = y + height;

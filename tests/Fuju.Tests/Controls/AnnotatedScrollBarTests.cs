@@ -146,12 +146,13 @@ public sealed class AnnotatedScrollBarTests
     }
 
     [TestMethod]
-    public void LabelWithItsOwnContentKeepsItsNameAndMakesRoomForItself()
+    public void LabelWithItsOwnContentKeepsItsNameMakesRoomForItselfAndTakesTheItemHook()
     {
         Node tall = null!;
         AnnotatedScrollBarLabel[] labels =
         [
-            new("Start", 0f, () => tall = Column(Text("Jan"), Text("2026")).Height(44)),
+            new AnnotatedScrollBarLabel(Slot(() => tall = Column(Text("Jan"), Text("2026")).Height(44), "Start"), 0f)
+                .ItemContainer(c => c.TestId("first")),
             new("Next", 20f),
             new("End", 800f),
         ];
@@ -162,6 +163,7 @@ public sealed class AnnotatedScrollBarTests
             Assert.AreEqual(44f, tall.Bounds.Height);
             CollectionAssert.AreEqual(new[] { "Start", "End" }, bar.VisibleLabels.Select(l => l.Content).ToArray());
             ui.FindAccessible(SemanticRole.Button, "Start");
+            ui.FindByTestId("first");
 
             ui.Click(ui.FindByText("End"));
             ui.Click(tall);
