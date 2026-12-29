@@ -451,7 +451,8 @@ public static Node Warning() =>
 <!-- endsnippet -->
 
 `Icon(() => ...)` takes a tracked function, for an icon that changes with state (a chevron that turns when an
-expander opens).
+expander opens). `Icon(slot)` shows whatever a control was given as its icon, a path, an image or any content: see
+[Labels, content and icons](controls/README.md#labels-content-and-icons).
 
 An icon is decoration to assistive technologies unless you name it: see [Accessibility](accessibility.md#images-and-icons).
 

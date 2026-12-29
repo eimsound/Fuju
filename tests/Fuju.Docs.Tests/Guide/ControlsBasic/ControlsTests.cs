@@ -10,6 +10,22 @@ namespace ControlsBasic.Tests;
 public sealed class ControlsTests
 {
     [TestMethod]
+    public void LabelsIconsAndItemContainersFollowWhatTheyWereGiven()
+    {
+        using var ui = UITest.Mount(() => new SlotExamples());
+        SlotExamples examples = ui.Find<SlotExamples>();
+        Assert.IsNotNull(ui.FindAccessible(SemanticRole.Button, "Unread mail"));
+        Assert.IsTrue(ui.FindAccessible(SemanticRole.Button, "Archive").IsDisabled);
+
+        examples.Unread = 0;
+        ui.RunUntilIdle();
+        Assert.IsNotNull(ui.FindAccessible(SemanticRole.Button, "Inbox (0)"));
+        Assert.IsNotNull(ui.FindAccessible(SemanticRole.Button, "Inbox 0"));
+        Assert.IsFalse(ui.FindAccessible(SemanticRole.Button, "Archive").IsDisabled);
+        ui.Click("home");
+    }
+
+    [TestMethod]
     public void EveryExampleRuns()
     {
         using (var ui = UITest.Mount(() => new Buttons()))

@@ -267,6 +267,9 @@ In short:
 - **Write it** in `src/Fuju.Fluent/Controls/` if it is a Fluent control, or in `src/Fuju/Controls/` if every design
   needs it, drawn with the core's tokens and the design's presenters. Take measurements, colours and motion from the
   theme's tokens, whose sources are recorded in `src/Fuju.Fluent/Theming/FluentTokens.md`.
+- **Take slots, not strings and paths.** A label, header or description parameter is a `ContentSlot`, an icon an
+  `IconSlot`, and the description of an item implements `IItemEntry`
+  ([Labels, content and icons](guide/controls/README.md#labels-content-and-icons)).
 - **Source every value you write yourself.** A duration, easing or colour written in a control must have a comment
   `Source:` (where it was read) or `Ours:` (why no source applies), or FUJU0400 reports it.
 - **Test it** in `tests/Fuju.Tests/Controls/`. Cover the control's own behaviour, state contracts and edge cases.
