@@ -391,9 +391,13 @@ user clicks the overflow `More` button or presses `Down`. Clicking a primary or 
 while toggle buttons keep it open; `CommandBarFlyoutBehaviour.Of(node)` exposes `IsOpen`, `IsExpanded`, `Open()`,
 `OpenAt(point)`, `Close()`, `Expand()` and `Collapse()`. The entries are those of a
 [command bar](containers.md#commandbar), with their labels and icons, menus, content of your own and `.Visible(...)`;
-`.ItemContainer(...)` reaches a primary command's button and a secondary command's row. A secondary row shows a label's
-text or name, and an icon only if it is a path. A command that opens a menu leaves the flyout open. Given functions instead of lists, `.CommandBarFlyout(() => commands, () => more)`, the flyout
-follows state, also while it is open.
+`.ItemContainer(...)` reaches a primary command's button and a secondary command's row. The flyout shows a command's
+shortcut and does not register it, as a context menu does. Given functions instead of lists,
+`.CommandBarFlyout(() => commands, () => more)`, the flyout follows state, also while it is open.
+
+The primary row is one `Tab` stop, with the left and right arrows inside it; `Down` goes on to the secondary commands. Those
+are a menu, with a menu's keys: the arrows, `Home`, `End` and typing the start of a label. A primary command that opens a
+menu leaves the flyout open. A secondary one opens a submenu, and choosing in it closes the flyout.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsOverlays/Popups.cs#command-bar-flyout -->
 ```csharp

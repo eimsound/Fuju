@@ -71,8 +71,15 @@ public static class CommandBarFlyoutStyles
 /// </summary>
 /// <remarks>
 /// The surface, its material and its entrance are the design's (<see cref="Design.Popups"/>), and the secondary commands
-/// look as the items of its menus (<see cref="Design.Menus"/>). A command that opens a menu, or content of the
-/// application's own, leaves the flyout open.
+/// look as the items of its menus (<see cref="Design.Menus"/>). A primary command that opens a menu, or content of the
+/// application's own, leaves the flyout open. A secondary command with a menu is a submenu; choosing from it closes the
+/// flyout, as choosing a command does.
+/// <para>
+/// Keyboard: the primary commands are one <c>Tab</c> stop, among which the arrows towards the start and the end,
+/// <c>Home</c> and <c>End</c> move; down goes to the secondary commands, showing them. Those have a menu's keys
+/// (<see cref="UI.MenuContent"/>), and up from the first goes back to the primary ones. Content of the application's own
+/// among them divides them into menus, which the up and down arrows go through as one.
+/// </para>
 /// </remarks>
 public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
 {
@@ -131,17 +138,10 @@ public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
 
         PopupNode popup = null!;
         PopupPresenter look = AppTheme.Design.Popups;
-        PopupDirection direction = atPoint ? PopupDirection.Below : placement switch
-        {
-            FlyoutPlacement.Bottom or FlyoutPlacement.BottomStart => PopupDirection.Below,
-            FlyoutPlacement.Start => PopupDirection.Start,
-            FlyoutPlacement.End => PopupDirection.End,
-            _ => PopupDirection.Above,
-        };
         var options = new PopupOptions
         {
-            Direction = direction,
-            Align = atPoint || placement == FlyoutPlacement.BottomStart ? PopupAlign.Start : PopupAlign.Center,
+            Direction = atPoint ? PopupDirection.Below : placement.Direction(),
+            Align = atPoint ? PopupAlign.Start : placement.Alignment(),
             Gap = atPoint ? 0 : look.TargetGap,
             Margin = look.ShadowMargin,
             Anchor = atPoint ? null : target,
@@ -274,21 +274,30 @@ public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
 
     private Node BuildPopupContent(PopupNode popup)
     {
-        // The command buttons the keyboard moves among, in the order they were made; their order on screen is the tree's.
-        var primaryButtons = new List<Node>(_primary.Length + 1);
+        // Source: CommandBarFlyoutCommandBar.cpp, EnsureTabStopUniqueness: one of the primary commands and the "More" button is the Tab stop.
+        var primary = new FocusGroup { Orientation = Orientation.Horizontal, Wraps = true };
+        SecondaryCommandMenus? secondary = null;
+        CommandBarFlyoutSection? section = null;
+        Action<KeyEventArgs> toSecondary = e =>
+        {
+            if (e.Key.Named != NamedKey.ArrowDown || (e.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta | KeyModifiers.Shift)) != 0 || section is null || !Reactive.Untracked(HasSecondary))
+                return;
+            Expand();
+            section.IsVisible = true; // Now, so that the first item can take focus.
+            secondary!.FocusFirst();
+            e.Handled = true;
+        };
         var primaryRow = new RowLayout();
         primaryRow.Gap(CommandBarFlyoutStyles.PrimaryGap)
             .Padding(CommandBarFlyoutStyles.PrimaryPadding)
             .AlignItems(Align.Center)
             .Role(SemanticRole.Toolbar);
-        AddEntries(primaryRow.Add, _primary, _primarySource, entries => _primary = entries, slot => CreatePrimary(slot.Entry, primaryButtons));
+        AddEntries(primaryRow.Add, _primary, _primarySource, entries => _primary = entries, slot => CreatePrimary(slot.Entry, primary, toSecondary));
 
         var rootColumn = new ColumnLayout();
         rootColumn.AlignItems(Align.Stretch);
         rootColumn.Add(primaryRow);
 
-        var secondaryButtons = new List<Node>(_secondary.Length);
-        CommandBarFlyoutSection? section = null;
         if (_secondary.Length > 0 || _secondarySource is not null)
         {
             StackLayout moreButton = UI.Stack(
@@ -305,22 +314,27 @@ public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
                 .Role(SemanticRole.Button)
                 .Semantics(new MoreButtonSemantics(this))
                 .Visible(HasSecondary);
-            primaryButtons.Add(moreButton);
+            primary.Add(moreButton).OnControlKeyDown(toSecondary);
             primaryRow.Add(moreButton);
 
             var items = new ColumnLayout();
             items.AlignItems(Align.Stretch).Padding(CommandBarFlyoutStyles.SecondaryPadding);
-            MenuPresenter menus = AppTheme.Design.Menus;
-            AddEntries(items.Add, _secondary, _secondarySource, entries => _secondary = entries, slot => CreateSecondary(slot, menus, secondaryButtons));
+            secondary = new SecondaryCommandMenus(this, primary);
+            items.Add(secondary.Build());
             section = new CommandBarFlyoutSection(UI.Stack().Height(1).Style(MenuStyles.Separator), items, () => IsExpanded && HasSecondary());
-            section.MinWidth(CommandBarFlyoutStyles.SecondaryMinWidth).Role(SemanticRole.Menu);
+            section.MinWidth(CommandBarFlyoutStyles.SecondaryMinWidth);
             rootColumn.Add(section);
         }
 
         PopupPresenter look = AppTheme.Design.Popups;
         StackLayout surface = UI.Stack(rootColumn).Style(look.Surface).Clip();
-        surface.OnControlKeyDown(e => OnPopupKey(
-            e, surface, InTreeOrder(primaryRow, primaryButtons), section is null ? [] : InTreeOrder(section, secondaryButtons), section));
+        surface.OnControlKeyDown(e =>
+        {
+            if (e.Key.Named != NamedKey.Escape)
+                return;
+            Close();
+            e.Handled = true;
+        });
         return look.AnimateFlyout(surface, popup);
     }
 
@@ -347,16 +361,16 @@ public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
             add(create(slots[i]));
     }
 
-    private Node CreatePrimary(CommandBarEntry entry, List<Node> buttons)
+    private Node CreatePrimary(CommandBarEntry entry, FocusGroup buttons, Action<KeyEventArgs> toSecondary)
     {
         Node node;
         switch (entry)
         {
             case AppBarButtonEntry button:
-                buttons.Add(node = CreatePrimaryButton(button));
+                node = buttons.Add(CreatePrimaryButton(button)).OnControlKeyDown(toSecondary);
                 break;
             case AppBarToggleButtonEntry toggle:
-                buttons.Add(node = CreatePrimaryToggleButton(toggle));
+                node = buttons.Add(CreatePrimaryToggleButton(toggle)).OnControlKeyDown(toSecondary);
                 break;
             case AppBarSeparatorEntry:
                 node = CreatePrimarySeparator();
@@ -372,77 +386,6 @@ public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
             node.Visible(isVisible);
         entry.ApplyItemContainer(node);
         return node;
-    }
-
-    private Node CreateSecondary(CommandSlot slot, MenuPresenter menus, List<Node> buttons)
-    {
-        CommandBarEntry entry = slot.Entry;
-        Node node, container;
-        switch (entry)
-        {
-            case AppBarSeparatorEntry:
-                node = container = menus.Separator();
-                break;
-            case AppBarElementEntry element:
-                node = container = UI.Stack(element.Content()).Padding(CommandBarFlyoutStyles.SecondaryItemMargin).AlignItems(Align.Stretch);
-                break;
-            default:
-            {
-                MenuFlyoutItemNodes nodes = menus.Item(CommandBarNode.MenuEntryOf(entry), slot.Checks, slot.Icons);
-                Node row = nodes.Row;
-                node = nodes.Outer;
-                Func<bool>? isEnabled;
-                if (entry is AppBarToggleButtonEntry toggle)
-                {
-                    row.Clickable(() => InvokeAndClose(() => toggle.SetChecked(!Reactive.Untracked(toggle.IsChecked))))
-                        .Role(SemanticRole.MenuItemCheckBox)
-                        .Semantics(s => s.Toggled(toggle.IsChecked()));
-                    isEnabled = toggle.IsEnabled;
-                }
-                else
-                {
-                    var button = (AppBarButtonEntry)entry;
-                    if (button.Menu is { } menu)
-                        row.MenuFlyout(menu);
-                    else
-                        row.Clickable(() => InvokeAndClose(button.OnClick));
-                    row.Role(SemanticRole.MenuItem);
-                    isEnabled = button.IsEnabled;
-                }
-
-                row.ClicksOnEnter();
-                if (isEnabled is not null)
-                    row.Enabled(isEnabled);
-                buttons.Add(container = row);
-                break;
-            }
-        }
-
-        if (entry.IsVisible is { } isVisible)
-            node.Visible(isVisible);
-        entry.ApplyItemContainer(container);
-        return node;
-    }
-
-    /// <summary>Those of <paramref name="nodes"/> that are under <paramref name="root"/>, in its order.</summary>
-    private static List<Node> InTreeOrder(Node root, List<Node> nodes)
-    {
-        var ordered = new List<Node>(nodes.Count);
-        Visit(root);
-        return ordered;
-
-        void Visit(Node node)
-        {
-            if (nodes.Contains(node))
-            {
-                ordered.Add(node);
-                return;
-            }
-
-            ReadOnlySpan<Node> children = node.Children;
-            for (int i = 0; i < children.Length; i++)
-                Visit(children[i]);
-        }
     }
 
     private StackLayout CreatePrimaryButton(AppBarButtonEntry entry)
@@ -467,7 +410,7 @@ public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
             button.Clickable(() => InvokeAndClose(entry.OnClick));
         button.ClicksOnEnter().Role(SemanticRole.Button);
 
-        CommandBarNode.NameCommand(button, entry.LabelContent, iconOnly);
+        CommandBarNode.NameCommand(button, entry, entry.LabelContent, iconOnly);
         if (entry.IsEnabled is not null)
             button.Enabled(entry.IsEnabled);
         return button;
@@ -491,7 +434,7 @@ public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
         button.ClicksOnEnter();
         button.Role(SemanticRole.Button);
 
-        CommandBarNode.NameCommand(button, entry.LabelContent, iconOnly);
+        CommandBarNode.NameCommand(button, entry, entry.LabelContent, iconOnly);
         if (entry.IsEnabled is not null)
             button.Enabled(entry.IsEnabled);
         return button;
@@ -502,127 +445,189 @@ public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
             .AlignItems(Align.Center)
             .Padding(4, 0);
 
-    private void OnPopupKey(
-        KeyEventArgs e,
-        Node surface,
-        List<Node> primaryButtons,
-        List<Node> secondaryButtons,
-        CommandBarFlyoutSection? section)
+    /// <summary>
+    /// The secondary commands: a menu of them, or, with content of the application's own among them, a menu of each run of
+    /// commands between it. A part whose commands stay keeps its nodes when the source changes.
+    /// </summary>
+    private sealed class SecondaryCommandMenus(CommandBarFlyoutBehaviour owner, FocusGroup primary)
     {
-        if (e.Key.Named == NamedKey.Escape)
-        {
-            Close();
-            e.Handled = true;
-            return;
-        }
+        private readonly MenuPresenter _menus = AppTheme.Design.Menus;
+        private Part[] _parts = [];
+        private CommandSlot? _focused; // The command whose row has focus and is about to be made again.
 
-        if ((e.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta | KeyModifiers.Shift)) != 0)
-            return;
+        public Node Build() => UI.For(Parts, static part => part, Create);
 
-        Node? target = e.Target as Node;
-        int primaryIndex = target is not null ? primaryButtons.IndexOf(target) : -1;
-        if (primaryIndex >= 0)
+        public bool FocusFirst() => FocusFrom(0, 1);
+
+        private bool FocusFrom(int index, int step)
         {
-            bool rtl = surface.ResolvedDirection == LayoutDirection.RightToLeft;
-            switch (e.Key.Named)
+            for (; index >= 0 && index < _parts.Length; index += step)
             {
-                case NamedKey.ArrowRight:
-                    FocusRelative(primaryButtons, primaryIndex, rtl ? -1 : 1);
-                    e.Handled = true;
-                    break;
-                case NamedKey.ArrowLeft:
-                    FocusRelative(primaryButtons, primaryIndex, rtl ? 1 : -1);
-                    e.Handled = true;
-                    break;
-                case NamedKey.Home:
-                    FocusFirst(primaryButtons);
-                    e.Handled = true;
-                    break;
-                case NamedKey.End:
-                    FocusLast(primaryButtons);
-                    e.Handled = true;
-                    break;
-                case NamedKey.ArrowDown:
-                    if (section is not null && Reactive.Untracked(HasSecondary))
-                    {
-                        Expand();
-                        section.IsVisible = true; // Now, so that the first item can take focus.
-                        FocusFirst(secondaryButtons);
-                        e.Handled = true;
-                    }
-                    break;
+                List<Node> rows = _parts[index].Rows;
+                for (int i = 0; i < rows.Count; i++)
+                {
+                    Node row = rows[step > 0 ? i : rows.Count - 1 - i];
+                    if (row.IsEffectivelyEnabled && row.Focus())
+                        return true;
+                }
             }
 
-            return;
+            return false;
         }
 
-        int secondaryIndex = target is not null ? secondaryButtons.IndexOf(target) : -1;
-        if (secondaryIndex >= 0)
+        /// <summary>An arrow past a menu's first or last item: on to the next menu, from the first to the primary commands, from the last round to the first.</summary>
+        private bool Leave(Part part, int step) =>
+            FocusFrom(Array.IndexOf(_parts, part) + step, step) || (step < 0 ? primary.FocusFirst() : FocusFirst());
+
+        private Part[] Parts()
         {
-            switch (e.Key.Named)
+            if (owner._secondarySource is { } source)
+                owner._secondary = CommandSlot.Snapshot(source());
+            CommandSlot[] slots = CommandSlot.Of(owner._secondary);
+            var parts = new List<Part>();
+            for (int start = 0, i = 0; i <= slots.Length; i++)
             {
-                case NamedKey.ArrowDown:
-                    FocusRelative(secondaryButtons, secondaryIndex, 1);
-                    e.Handled = true;
-                    break;
-                case NamedKey.ArrowUp:
-                    if (secondaryIndex == 0 || !FocusPrevious(secondaryButtons, secondaryIndex - 1))
-                        FocusFirst(primaryButtons);
-                    e.Handled = true;
-                    break;
-                case NamedKey.Home:
-                    FocusFirst(secondaryButtons);
-                    e.Handled = true;
-                    break;
-                case NamedKey.End:
-                    FocusLast(secondaryButtons);
-                    e.Handled = true;
-                    break;
+                bool content = i < slots.Length && slots[i].Entry is AppBarElementEntry;
+                if (i < slots.Length && !content)
+                    continue;
+                if (i > start)
+                    parts.Add(Kept(new Part(slots.AsSpan(start, i - start).ToArray())));
+                if (content)
+                    parts.Add(Kept(new Part([slots[i]])));
+                start = i + 1;
             }
-        }
-    }
 
-    private static void FocusFirst(List<Node> list)
-    {
-        for (int i = 0; i < list.Count; i++)
+            _focused = null;
+            foreach (Part part in _parts)
+            {
+                int row = part.Rows.FindIndex(static r => r.IsFocused);
+                if (row >= 0 && !parts.Contains(part))
+                    _focused = part.Commands[row];
+            }
+
+            return _parts = [.. parts];
+        }
+
+        /// <summary>The part there already that is equal to a new one: its rows are the ones on screen.</summary>
+        private Part Kept(Part part) => Array.Find(_parts, part.Equals) ?? part;
+
+        private Node Create(Part part)
         {
-            if (TryFocus(list[i]))
-                return;
-        }
-    }
+            if (part.Slots[0].Entry is AppBarElementEntry element)
+            {
+                StackLayout content = UI.Stack(element.Content()).Padding(CommandBarFlyoutStyles.SecondaryItemMargin).AlignItems(Align.Stretch);
+                if (element.IsVisible is { } isVisible)
+                    content.Visible(isVisible);
+                element.ApplyItemContainer(content);
+                return content;
+            }
 
-    private static void FocusLast(List<Node> list)
-    {
-        for (int i = list.Count - 1; i >= 0; i--)
+            var entries = new MenuEntry[part.Slots.Length];
+            for (int i = 0; i < entries.Length; i++)
+                entries[i] = EntryOf(part.Slots[i].Entry);
+            var presenter = new SecondaryMenuPresenter(_menus, part, entries);
+            Node menu = UI.MenuContent(entries, owner.Close, owner._ownerScope, step => Leave(part, step), presenter);
+            presenter.IsBuilt = true;
+            int focused = _focused is { } slot ? part.Commands.IndexOf(slot) : -1;
+            if (focused >= 0)
+                part.Rows[focused].AttachFragment(new FocusOnMount(part.Rows[focused]));
+            return menu;
+        }
+
+        private static MenuEntry EntryOf(CommandBarEntry entry)
         {
-            if (TryFocus(list[i]))
-                return;
+            if (entry is not AppBarSeparatorEntry)
+                return CommandBarNode.MenuEntryOf(entry, entry.IsVisible);
+            MenuEntry separator = UI.MenuFlyoutSeparator();
+            separator.ConfigureContainer = line =>
+            {
+                if (entry.IsVisible is { } isVisible)
+                    line.Visible(isVisible);
+                entry.ApplyItemContainer(line);
+            };
+            return separator;
         }
     }
 
-    private static bool FocusPrevious(List<Node> list, int fromIndex)
+    /// <summary>Consecutive secondary commands and separators, or one piece of content of the application's own.</summary>
+    private sealed class Part(CommandSlot[] slots) : IEquatable<Part>
     {
-        for (int i = fromIndex; i >= 0; i--)
-        {
-            if (TryFocus(list[i]))
-                return true;
-        }
+        public CommandSlot[] Slots { get; } = slots;
 
-        return false;
+        /// <summary>The commands that have a row, in order.</summary>
+        public List<CommandSlot> Commands { get; } = [];
+
+        /// <summary>The rows of <see cref="Commands"/>.</summary>
+        public List<Node> Rows { get; } = [];
+
+        public bool Equals(Part? other) => other is not null && Slots.AsSpan().SequenceEqual(other.Slots);
+
+        public override bool Equals(object? obj) => Equals(obj as Part);
+
+        public override int GetHashCode() => HashCode.Combine(Slots.Length, Slots[0]);
     }
 
-    private static void FocusRelative(List<Node> list, int current, int step)
+    /// <summary>
+    /// Draws the secondary commands as the design's menus do, hides those that are not shown, and keeps the columns for check
+    /// marks and icons across all the parts. Their submenus are the design's.
+    /// </summary>
+    private sealed class SecondaryMenuPresenter(MenuPresenter menus, Part part, MenuEntry[] entries) : MenuPresenter
     {
-        int count = list.Count;
-        for (int k = 1; k <= count; k++)
+        private static readonly SecondaryMenuLook s_look = new();
+        private readonly MenuPresenter _look = menus.GetType() == typeof(FluentMenuPresenter) ? s_look : menus; // A design that draws menus its own way draws these so too.
+
+        /// <summary>Whether the commands' own level is made: what is drawn after that is a submenu.</summary>
+        public bool IsBuilt { get; set; }
+
+        public override float SubMenuGap => menus.SubMenuGap;
+
+        public override Point SubMenuOffset => menus.SubMenuOffset;
+
+        public override Node Surface(ScrollViewNode scroll, ColumnLayout column) => menus.Surface(scroll, column);
+
+        public override Node Header(MenuEntry entry) => menus.Header(entry);
+
+        public override Node Group(ColumnLayout column, int index, int count) => (IsBuilt ? menus : _look).Group(column, index, count);
+
+        public override Node Separator() => (IsBuilt ? menus : _look).Separator();
+
+        public override MenuFlyoutItemNodes Item(MenuEntry entry, bool checkColumn, bool iconColumn)
         {
-            int next = ((current + (k * step)) % count + count) % count;
-            if (TryFocus(list[next]))
-                return;
+            if (IsBuilt)
+                return menus.Item(entry, checkColumn, iconColumn);
+            CommandSlot slot = part.Slots[Array.IndexOf(entries, entry)];
+            MenuFlyoutItemNodes nodes = _look.Item(entry, slot.Checks, slot.Icons);
+            if (slot.Entry.IsVisible is { } isVisible)
+                nodes.Outer.Visible(isVisible);
+            part.Commands.Add(slot);
+            part.Rows.Add(nodes.Row);
+            return nodes;
         }
     }
 
-    private static bool TryFocus(Node node) => node.IsMounted && node.IsEffectivelyEnabled && node.Focus();
+    /// <summary>Fluent's menu items with a command bar flyout's spacing.</summary>
+    private sealed class SecondaryMenuLook : FluentMenuPresenter
+    {
+        protected override float CheckGap => 10; // Ours: closer than a menu's 16; WinUI's flyout has 12 (CommandBarFlyout_themeresources.xaml, OverflowCheckGlyph and OverflowTextLabel).
+
+        // Source: AppBarSeparator_themeresources.xaml, AppBarOverflowSeparatorMargin: 1 px with 4 px above and below.
+        public override Node Separator() =>
+            UI.Stack(UI.Stack().Height(1).Style(SeparatorStyle)).Padding(0, 4, 0, 4).AlignItems(Align.Stretch);
+    }
+
+    /// <summary>Gives a row focus as it comes into the window.</summary>
+    private sealed class FocusOnMount : Node
+    {
+        private readonly Node _row;
+
+        public FocusOnMount(Node row)
+        {
+            _row = row;
+            MarkAsFragment();
+        }
+
+        protected override void OnMount() => _row.Focus();
+    }
 
     private sealed class MoreButtonSemantics(CommandBarFlyoutBehaviour owner) : ISemanticBehaviour
     {

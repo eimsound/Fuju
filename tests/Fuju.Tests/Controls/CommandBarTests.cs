@@ -1,5 +1,6 @@
 using Fuju.Accessibility;
 using Fuju.Fluent;
+using Fuju.Input;
 using Fuju.Testing;
 using static Fuju.Fluent.FluentUI;
 using static Fuju.UI;
@@ -132,5 +133,122 @@ public sealed class CommandBarTests
         Assert.AreSame(ui.FindAccessible(SemanticRole.Button, "Open").Node, configured[0]);
         Assert.AreEqual(50, configured[0].BoundsInWindow.Height);
         Assert.AreSame(ui.FindByText("12 selected").Parent, configured[1]);
+    }
+
+    [TestMethod]
+    public void TheMenuShowsACommandsContentAndIconInARowThatIsItsContainer()
+    {
+        var on = new Signal<bool>(false);
+        var configured = new List<Node>();
+        Node dot = null!;
+        CommandBarNode bar = null!;
+        using var ui = UITest.Mount(() => bar = CommandBar(
+            [],
+            [
+                AppBarToggleButton(Slot(() => on.Value ? "Mute" : "Unmute"), () => on.Value, v => on.Value = v),
+                AppBarButton(Slot(() => Row(Text("Inbox"), Text("7")), "Inbox, 7 unread"), () => { }, Slot(() => dot = Stack())).ItemContainer(configured.Add),
+            ]), new Size(400, 300));
+        ui.Click(bar.OverflowButton);
+        var toggle = (Node)ui.FindAccessible(SemanticRole.MenuItemCheckBox, "Unmute").Node!;
+        var inbox = (Node)ui.FindAccessible(SemanticRole.MenuItem, "Inbox, 7 unread").Node!;
+        Assert.IsTrue(inbox.IsAncestorOrSelf(dot));
+        Assert.IsTrue(inbox.IsAncestorOrSelf(ui.FindByText("7")));
+        Assert.HasCount(1, configured);
+        Assert.AreSame(inbox, configured[0]);
+
+        on.Value = true;
+        ui.RunUntilIdle();
+        Assert.AreSame(toggle, ui.FindAccessible(SemanticRole.MenuItemCheckBox, "Mute").Node);
+    }
+
+    [TestMethod]
+    public void ASeparatorAmongTheSecondaryCommandsShowsTheMoreButton()
+    {
+        CommandBarNode bar = null!;
+        using var ui = UITest.Mount(() => bar = CommandBar([AppBarButton("Open", () => { })], [AppBarSeparator()]), new Size(400, 100));
+        Assert.IsTrue(bar.OverflowButton.IsVisible);
+    }
+
+    [TestMethod]
+    public void ArrowsMoveAmongTheButtonsWithoutWrappingAndTabVisitsEach()
+    {
+        CommandBarNode bar = null!;
+        using var ui = UITest.Mount(() => bar = CommandBar(
+            [AppBarButton("Open", () => { }), AppBarSeparator(), AppBarButton("Print", () => { }, isEnabled: () => false), AppBarButton("Save", () => { })],
+            [AppBarButton("Settings", () => { })]), new Size(400, 100));
+        var open = (Node)ui.FindAccessible(SemanticRole.Button, "Open").Node!;
+        var save = (Node)ui.FindAccessible(SemanticRole.Button, "Save").Node!;
+        Assert.IsTrue(open.Focus());
+        ui.Press(Key.FromNamed(NamedKey.ArrowRight));
+        Assert.IsTrue(save.IsFocused, "The disabled command is passed.");
+        ui.Press(Key.FromNamed(NamedKey.ArrowRight));
+        Assert.IsTrue(bar.OverflowButton.IsFocused);
+        ui.Press(Key.FromNamed(NamedKey.ArrowRight));
+        Assert.IsTrue(bar.OverflowButton.IsFocused, "The last one.");
+        ui.Press(Key.FromNamed(NamedKey.ArrowLeft));
+        Assert.IsTrue(save.IsFocused);
+
+        open.Focus();
+        ui.Tab();
+        Assert.IsTrue(save.IsFocused);
+        ui.Tab();
+        Assert.IsTrue(bar.OverflowButton.IsFocused);
+    }
+
+    [TestMethod]
+    public void AShortcutRunsItsCommandWhereverItStandsWhileShownAndEnabled()
+    {
+        var shown = new Signal<bool>(true);
+        var enabled = new Signal<bool>(true);
+        var width = new Signal<float>(1000);
+        bool bold = false;
+        int saved = 0, exported = 0;
+        using var ui = UITest.Mount(() => Stack(Stack(CommandBar(
+            [AppBarButton("Save", () => saved++, isEnabled: () => enabled.Value).WithShortcut(new KeyChord('s', KeyModifiers.Primary))],
+            [
+                AppBarButton("Export", () => exported++).WithShortcut(new KeyChord('e', KeyModifiers.Primary)).Visible(() => shown.Value),
+                AppBarToggleButton("Bold", () => bold, v => bold = v).WithShortcut(new KeyChord('b', KeyModifiers.Primary)),
+            ])).Width(() => width.Value)), new Size(1200, 100));
+
+        ui.PressShortcut((Key)'s');
+        ui.PressShortcut((Key)'e');
+        ui.PressShortcut((Key)'b');
+        Assert.AreEqual((1, 1, true), (saved, exported, bold));
+
+        width.Value = 40;
+        ui.RunUntilIdle();
+        ui.PressShortcut((Key)'s');
+        Assert.AreEqual(2, saved, "Overflowed.");
+
+        enabled.Value = false;
+        shown.Value = false;
+        ui.RunUntilIdle();
+        ui.PressShortcut((Key)'s');
+        ui.PressShortcut((Key)'e');
+        Assert.AreEqual((2, 1), (saved, exported));
+    }
+
+    [TestMethod]
+    public void AShortcutsTextIsInTheTooltipAndTheMenuRow()
+    {
+        CommandBarNode bar = null!;
+        using var ui = UITest.Mount(() => bar = CommandBar(
+            [
+                AppBarButton("Save", () => { }).WithAccelerator("Ctrl+S"),
+                AppBarButton("Open", () => { }).WithAccelerator("Ctrl+O").ItemContainer(button => button.ToolTip("Opens a file")),
+            ],
+            [AppBarButton("Export", () => { }).WithAccelerator("Ctrl+E")]), new Size(400, 300));
+        ui.Hover((Node)ui.FindAccessible(SemanticRole.Button, "Save").Node!);
+        ui.AdvanceTime(TimeSpan.FromSeconds(2));
+        ui.FindByText("Save (Ctrl+S)");
+        ui.Hover((Node)ui.FindAccessible(SemanticRole.Button, "Open").Node!);
+        ui.AdvanceTime(TimeSpan.FromSeconds(2));
+        ui.FindByText("Opens a file");
+        Assert.IsEmpty(ui.FindAllContainingText("Ctrl+O"));
+
+        ui.Unhover();
+        ui.Click(bar.OverflowButton);
+        ui.FindByText("Ctrl+E");
+        Assert.AreEqual("Ctrl+E", ui.FindAccessible(SemanticRole.MenuItem, "Export").KeyboardShortcut);
     }
 }

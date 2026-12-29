@@ -1,5 +1,7 @@
+using System.Runtime.CompilerServices;
 using Fuju.Controls;
 using Fuju.Accessibility;
+using Fuju.Input;
 using Fuju.Styling;
 using Fuju.Theming;
 
@@ -41,10 +43,25 @@ public abstract class CommandBarEntry : IItemEntry
 
     /// <inheritdoc/>
     /// <remarks>
-    /// The container is the entry's button on the bar or in the flyout, or the node around content of the application's own;
-    /// a secondary command of a flyout has its menu row.
+    /// The container is the entry's button on the bar or in the flyout, or the node around content of the application's own.
+    /// In a menu, a bar's "More" menu or a flyout's secondary commands, it is the entry's row, made anew each time the menu
+    /// opens; the entries that stand for overflowed content of the application's own have containers of their own.
     /// </remarks>
     public Action<Node>? ConfigureContainer { get; set; }
+
+    /// <summary>
+    /// The key chord that runs the command, if any. Set with <c>.WithShortcut(...)</c>.
+    /// </summary>
+    public KeyChord? Shortcut { get; internal set; }
+
+    /// <summary>
+    /// The keyboard shortcut's text: the one set with <c>.WithAccelerator(...)</c>, else <see cref="Shortcut"/> as the
+    /// system writes it (<c>Ctrl+S</c>, <c>⌘S</c> on Apple systems); <see langword="null"/> for none. A menu shows it at the
+    /// end of the command's row, a button in its tooltip after the label.
+    /// </summary>
+    public string? Accelerator => AcceleratorText ?? (Shortcut is { } chord ? UI.MenuFlyoutItem(string.Empty, static () => { }).WithShortcut(chord).Accelerator : null);
+
+    internal string? AcceleratorText { get; set; }
 
     internal bool IsShown => IsVisible?.Invoke() ?? true;
 }
@@ -82,7 +99,7 @@ public sealed class AppBarButtonEntry : CommandBarEntry
     /// <summary>The label's text, or the name given with other content; empty for content without a name. Tracked where the text is.</summary>
     public string Label => LabelContent.Name ?? "";
 
-    /// <summary>What the button shows as its label. A menu shows its text or name, so give content a name.</summary>
+    /// <summary>What the button shows as its label, on the bar and in a menu. Give content a name, which typing finds in a menu.</summary>
     public ContentSlot LabelContent { get; }
 
     /// <summary>Makes the entries of the menu the button opens; <see langword="null"/> for a button that runs <see cref="OnClick"/>.</summary>
@@ -94,7 +111,7 @@ public sealed class AppBarButtonEntry : CommandBarEntry
     /// <summary>The icon's path; <see langword="null"/> for none and for an icon that is not a path.</summary>
     public VectorPath? Icon => IconContent?.Path;
 
-    /// <summary>The 16 px icon, if any. A menu shows it only if it is a path.</summary>
+    /// <summary>The 16 px icon, if any, on the bar and in a menu.</summary>
     public IconSlot? IconContent { get; }
 
     /// <summary>Whether the button is enabled; tracked. <see langword="null"/> for always enabled.</summary>
@@ -125,7 +142,7 @@ public sealed class AppBarToggleButtonEntry : CommandBarEntry
     /// <summary>The label's text, or the name given with other content; empty for content without a name. Tracked where the text is.</summary>
     public string Label => LabelContent.Name ?? "";
 
-    /// <summary>What the button shows as its label. A menu shows its text or name, so give content a name.</summary>
+    /// <summary>What the button shows as its label, on the bar and in a menu. Give content a name, which typing finds in a menu.</summary>
     public ContentSlot LabelContent { get; }
 
     /// <summary>Reads whether the button is checked; tracked.</summary>
@@ -137,7 +154,7 @@ public sealed class AppBarToggleButtonEntry : CommandBarEntry
     /// <summary>The icon's path; <see langword="null"/> for none and for an icon that is not a path.</summary>
     public VectorPath? Icon => IconContent?.Path;
 
-    /// <summary>The 16 px icon, if any. A menu shows it only if it is a path.</summary>
+    /// <summary>The 16 px icon, if any, on the bar and in a menu.</summary>
     public IconSlot? IconContent { get; }
 
     /// <summary>Whether the button is enabled; tracked. <see langword="null"/> for always enabled.</summary>
@@ -225,12 +242,15 @@ internal readonly struct CommandSlot(CommandBarEntry entry, int occurrence, bool
         return [.. entries];
     }
 
-    /// <summary>Whether any command, not only separators, is shown; tracked by what the entries' visibility reads.</summary>
+    /// <summary>
+    /// Whether any entry is shown; tracked by what the entries' visibility reads. A separator counts, as in WinUI, whose
+    /// overflow button follows the number of secondary commands (CommandBar_Partial.cpp, UpdateTemplateSettings).
+    /// </summary>
     public static bool AnyShown(CommandBarEntry[] entries)
     {
         bool any = false;
         for (int i = 0; i < entries.Length; i++)
-            any |= entries[i] is not AppBarSeparatorEntry && entries[i].IsShown;
+            any |= entries[i].IsShown;
         return any;
     }
 
@@ -239,7 +259,7 @@ internal readonly struct CommandSlot(CommandBarEntry entry, int occurrence, bool
 
     public override bool Equals(object? obj) => obj is CommandSlot other && Equals(other);
 
-    public override int GetHashCode() => HashCode.Combine(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Entry), Occurrence);
+    public override int GetHashCode() => HashCode.Combine(RuntimeHelpers.GetHashCode(Entry), Occurrence);
 
     public static bool operator ==(CommandSlot left, CommandSlot right) => left.Equals(right);
 
@@ -390,6 +410,12 @@ public static class CommandBarStyles
 /// and so its focus and state, while it is in the source; one that leaves the bar for the menu keeps it too.
 /// </para>
 /// <para>
+/// Keyboard: the arrows towards the start and the end move among the buttons shown, the "More" button included, and stop at
+/// the ends; <c>Tab</c> visits each button and content of the application's own. A command's
+/// <see cref="CommandBarEntry.Shortcut"/> runs it from anywhere in the bar's window, also from the menu's commands, while
+/// the command is shown and enabled.
+/// </para>
+/// <para>
 /// Accessibility: role toolbar with horizontal orientation; visible command buttons are buttons (toggle buttons expose
 /// the Toggle pattern, buttons with a menu are menu buttons); the overflow button is named <see cref="ControlStrings.More"/>
 /// with menu popup semantics.
@@ -397,7 +423,11 @@ public static class CommandBarStyles
 /// </remarks>
 public sealed partial class CommandBarNode : Layout
 {
+    // WinUI's CommandBar moves with the left and right keys, without wrapping, and leaves every button a Tab stop
+    // (CommandBar_Partial.cpp, ShiftFocusHorizontally): each button is a section of its own.
+    private readonly FocusGroup _focus = new() { Orientation = Orientation.Horizontal, HomeAndEnd = false };
     private readonly OverflowRowNode<CommandSlot> _row;
+    private int _sections;
     private CommandBarEntry[] _primaryCommands = [];
     private CommandBarEntry[] _secondaryCommands = [];
 
@@ -420,6 +450,7 @@ public sealed partial class CommandBarNode : Layout
             .Style(CommandBarStyles.OverflowButton);
         overflowButton.MenuFlyout(BuildOverflowMenu);
         overflowButton.Semantics(static s => s.Name(ControlStrings.Current.More));
+        _focus.Add(overflowButton, section: _sections++);
 
         _row = UI.OverflowRow(
                 () => CommandSlot.Of(_primaryCommands = CommandSlot.Snapshot(primaryCommands())),
@@ -440,6 +471,10 @@ public sealed partial class CommandBarNode : Layout
         }
 
         AddChild(_row);
+        AddChild(UI.For(
+            () => Shortcuts(primaryCommands(), secondaryCommands?.Invoke()),
+            static slot => slot,
+            static slot => CreateShortcut(slot.Entry)));
 
         this.Style(CommandBarStyles.Bar)
             .MinHeight(labelPosition == CommandBarLabelPosition.Bottom ? CommandBarStyles.BottomLabelMinHeight : CommandBarStyles.MinHeight)
@@ -483,10 +518,49 @@ public sealed partial class CommandBarNode : Layout
         LayoutChild row = children[0];
         Size size = row.Measure(constraints);
         row.Place(0, 0);
+        for (int i = 1; i < children.Count; i++) // The shortcuts, which show nothing.
+        {
+            LayoutChild shortcut = children[i];
+            shortcut.Measure(new Constraints(0, 0, 0, 0));
+            shortcut.Place(0, 0);
+        }
+
         return constraints.Constrain(size);
     }
 
-    private static Node CreatePrimaryNode(CommandBarEntry entry, CommandBarLabelPosition labelPosition, float buttonMinHeight)
+    /// <summary>The commands whose chord the bar registers itself: in the menu or overflowed, they have no button in sight to do it.</summary>
+    private static CommandSlot[] Shortcuts(IEnumerable<CommandBarEntry> primary, IEnumerable<CommandBarEntry>? secondary)
+    {
+        CommandBarEntry[] entries = [.. CommandSlot.Snapshot(primary), .. CommandSlot.Snapshot(secondary)];
+        return CommandSlot.Of(Array.FindAll(entries, static e => e is { Shortcut: not null } and (AppBarButtonEntry { Menu: null } or AppBarToggleButtonEntry)));
+    }
+
+    /// <summary>A node of no size that runs a command by its chord while the command is shown and enabled.</summary>
+    private static StackLayout CreateShortcut(CommandBarEntry entry)
+    {
+        Action run;
+        Func<bool>? isEnabled;
+        if (entry is AppBarToggleButtonEntry toggle)
+        {
+            run = () => toggle.SetChecked(!Reactive.Untracked(toggle.IsChecked));
+            isEnabled = toggle.IsEnabled;
+        }
+        else
+        {
+            var button = (AppBarButtonEntry)entry;
+            run = button.OnClick;
+            isEnabled = button.IsEnabled;
+        }
+
+        StackLayout node = UI.Stack().Shortcut(entry.Shortcut!.Value, run);
+        if (entry.IsVisible is { } isVisible)
+            node.Visible(isVisible);
+        if (isEnabled is not null)
+            node.Enabled(isEnabled);
+        return node;
+    }
+
+    private Node CreatePrimaryNode(CommandBarEntry entry, CommandBarLabelPosition labelPosition, float buttonMinHeight)
     {
         Node node = entry switch
         {
@@ -498,16 +572,22 @@ public sealed partial class CommandBarNode : Layout
         };
         if (entry.IsVisible is { } isVisible)
             node.Visible(isVisible);
+        if (entry is AppBarButtonEntry or AppBarToggleButtonEntry)
+            _focus.Add(node, section: _sections++);
         entry.ApplyItemContainer(node);
         return node;
     }
 
     private static StackLayout CreateButtonNode(AppBarButtonEntry entry, CommandBarLabelPosition labelPosition, float buttonMinHeight)
     {
-        StackLayout button = CreateCommandSurface(entry.LabelContent, entry.IconContent, labelPosition, buttonMinHeight, entry.Menu is not null)
+        StackLayout button = CreateCommandSurface(entry, entry.LabelContent, entry.IconContent, labelPosition, buttonMinHeight, entry.Menu is not null)
             .Style(CommandBarStyles.Button);
         if (entry.Menu is { } menu)
+        {
             button.MenuFlyout(menu);
+            if (entry.Shortcut is { } chord)
+                button.Shortcut(chord, MenuBehaviour.FlyoutOf(button)!.Open);
+        }
         else
             button.Clickable(entry.OnClick);
         if (entry.IsEnabled is { } isEnabled)
@@ -517,7 +597,7 @@ public sealed partial class CommandBarNode : Layout
 
     private static StackLayout CreateToggleButtonNode(AppBarToggleButtonEntry entry, CommandBarLabelPosition labelPosition, float buttonMinHeight)
     {
-        StackLayout button = CreateCommandSurface(entry.LabelContent, entry.IconContent, labelPosition, buttonMinHeight)
+        StackLayout button = CreateCommandSurface(entry, entry.LabelContent, entry.IconContent, labelPosition, buttonMinHeight)
             .Style(() => entry.IsChecked() ? CommandBarStyles.CheckedButton : CommandBarStyles.Button)
             .Checkable(entry.IsChecked, entry.SetChecked, keypad: false);
         button.ClicksOnEnter();
@@ -527,7 +607,7 @@ public sealed partial class CommandBarNode : Layout
         return button;
     }
 
-    private static StackLayout CreateCommandSurface(ContentSlot label, IconSlot? icon, CommandBarLabelPosition labelPosition, float buttonMinHeight, bool opensMenu = false)
+    private static StackLayout CreateCommandSurface(CommandBarEntry entry, ContentSlot label, IconSlot? icon, CommandBarLabelPosition labelPosition, float buttonMinHeight, bool opensMenu = false)
     {
         Node body;
         Insets padding;
@@ -578,18 +658,33 @@ public sealed partial class CommandBarNode : Layout
         else
             button.FontSize(14);
 
-        NameCommand(button, label, collapsedIconOnly);
+        NameCommand(button, entry, label, collapsedIconOnly);
 
         return button;
     }
 
-    /// <summary>Names a button by its label where the text inside does not, and shows a label left out as its tooltip.</summary>
-    internal static void NameCommand(Node button, ContentSlot label, bool iconOnly)
+    /// <summary>
+    /// Names a button by its label where the text inside does not, says its keyboard shortcut, and gives it a tooltip: the
+    /// label with the shortcut in parentheses, or the label alone when the button leaves it out.
+    /// </summary>
+    internal static void NameCommand(Node button, CommandBarEntry entry, ContentSlot label, bool iconOnly)
     {
         if (iconOnly || !label.IsText)
             button.AccessibleName(label);
-        if (iconOnly)
+        if (entry.Accelerator is not null)
+        {
+            button.Semantics(s => s.KeyboardShortcut(entry.Accelerator));
+
+            // Source: AppBarButtonHelpers.h, UpdateToolTip: a button outside the overflow menu shows "Save (Ctrl+S)", whether
+            // its label is in sight or not, unless the application gave it a tooltip.
+            button.ToolTip(() => label.IsText
+                ? UI.Text(() => $"{label.Name} ({entry.Accelerator})").Wrap()
+                : UI.Row(label.ToNode(), UI.Text($"({entry.Accelerator})")).Gap(4).AlignItems(Align.Baseline)); // Ours: about a space.
+        }
+        else if (iconOnly)
+        {
             button.ToolTip(() => label.ToNode(static text => text.Wrap()));
+        }
     }
 
     private static StackLayout CreateSeparatorNode() =>
@@ -657,14 +752,26 @@ public sealed partial class CommandBarNode : Layout
             target.AddRange(several!);
     }
 
-    /// <summary>The menu entry of a button or toggle button.</summary>
-    internal static MenuEntry MenuEntryOf(CommandBarEntry entry) => entry switch
+    /// <summary>The menu entry of a button or toggle button, showing what it shows.</summary>
+    /// <param name="entry">The command.</param>
+    /// <param name="isShown">Whether the entry is shown in a menu that keeps hidden ones; one that is not shown is disabled, so that the keys pass it. Tracked.</param>
+    internal static MenuEntry MenuEntryOf(CommandBarEntry entry, Func<bool>? isShown = null)
     {
-        AppBarButtonEntry { Menu: { } menu } button => UI.MenuFlyoutSubItem(button.Label, button.Icon, button.IsEnabled, menu()),
-        AppBarButtonEntry button => UI.MenuFlyoutItem(() => button.Label, button.OnClick, button.Icon, isEnabled: button.IsEnabled),
-        AppBarToggleButtonEntry toggle => UI.ToggleMenuFlyoutItem(toggle.Label, toggle.IsChecked, toggle.SetChecked, toggle.Icon, isEnabled: toggle.IsEnabled),
-        _ => throw new ArgumentException("Unknown command bar entry type.", nameof(entry)),
-    };
+        Func<bool>? isEnabled = (entry as AppBarButtonEntry)?.IsEnabled ?? (entry as AppBarToggleButtonEntry)?.IsEnabled;
+        if (isShown is not null)
+            isEnabled = isEnabled is { } enabled ? () => isShown() && enabled() : isShown;
+        MenuEntry made = entry switch
+        {
+            AppBarButtonEntry { Menu: { } menu } button => UI.MenuFlyoutSubItem(button.LabelContent, menu, button.IconContent, isEnabled),
+            AppBarButtonEntry button => UI.MenuFlyoutItem(button.LabelContent, button.OnClick, button.IconContent, button.AcceleratorText, isEnabled),
+            AppBarToggleButtonEntry toggle => UI.ToggleMenuFlyoutItem(toggle.LabelContent, toggle.IsChecked, toggle.SetChecked, toggle.IconContent, toggle.AcceleratorText, isEnabled),
+            _ => throw new ArgumentException("Unknown command bar entry type.", nameof(entry)),
+        };
+        if (entry.Shortcut is { } chord)
+            made.WithShortcut(chord);
+        made.ConfigureContainer = entry.ConfigureContainer;
+        return made;
+    }
 }
 
 /// <summary>What every entry of a command bar or command bar flyout can be given.</summary>
@@ -696,6 +803,43 @@ public static partial class CommandBarEntryModifiers
         ArgumentNullException.ThrowIfNull(entry);
         ArgumentOutOfRangeException.ThrowIfNegative(order);
         entry.OverflowOrder = order;
+        return entry;
+    }
+
+    /// <summary>
+    /// Gives a command the key chord that runs it: WinUI's <c>KeyboardAccelerators</c> of a command. Its menu row and its
+    /// button's tooltip show it as the system writes shortcuts (<c>Ctrl+S</c>, <c>⌘S</c> on Apple systems).
+    /// </summary>
+    /// <remarks>
+    /// On a command bar the chord runs the command from anywhere in the bar's window while the command is shown and enabled,
+    /// wherever it stands: on the bar, overflowed or among the secondary commands; a button with a menu opens it while it is
+    /// on the bar. A command bar flyout only shows the chord, as a context menu does: register it with
+    /// <see cref="InputModifiers.Shortcut{T}(T, KeyChord, Action)"/> on the node the command belongs to.
+    /// </remarks>
+    /// <param name="entry">The command, before it is given to a bar.</param>
+    /// <param name="chord">The chord; write the system's own modifier as <see cref="KeyModifiers.Primary"/>. The name of a physical key is not shown.</param>
+    /// <returns>The entry.</returns>
+    public static T WithShortcut<T>(this T entry, KeyChord chord)
+        where T : CommandBarEntry
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        entry.Shortcut = chord;
+        return entry;
+    }
+
+    /// <summary>
+    /// Sets the text shown as a command's keyboard shortcut instead of its chord's, or for keys the application handles
+    /// itself: WinUI's <c>KeyboardAcceleratorTextOverride</c>. It registers no shortcut.
+    /// </summary>
+    /// <param name="entry">The command, before it is given to a bar.</param>
+    /// <param name="text">The text, such as <c>"Ctrl+C"</c>.</param>
+    /// <returns>The entry.</returns>
+    public static T WithAccelerator<T>(this T entry, string text)
+        where T : CommandBarEntry
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        entry.AcceleratorText = text;
         return entry;
     }
 }

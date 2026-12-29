@@ -125,10 +125,7 @@ public sealed class CommandBarFlyoutTests
         ui.Window.Click(anchor);
         ui.Pump();
         popup = ui.Host.OpenPopupHosts[0];
-        ColumnLayout rootCol = (ColumnLayout)popup.Root!.Children[0];
-        Node secondaryMenu = rootCol.Children[1];
-        Node selectAllItem = secondaryMenu.Children[1].Children[1].Children[0];
-        ui.Window.Popups[0].Click(selectAllItem);
+        ui.Window.Popups[0].Click(Named(popup.Root!, "Select All"));
         ui.Pump();
         Assert.AreEqual("Select All", lastAction);
         Assert.AreSame(expectedScope, actionScope);
@@ -179,13 +176,11 @@ public sealed class CommandBarFlyoutTests
         using var ui = Harness.Open(() => Column(
             Spacer().Height(150),
             anchor = Button("Edit", () => { }).CommandBarFlyout(
-                [AppBarElement(() => Text("12 selected")), AppBarButton("Sort", () => [MenuFlyoutItem("By name", () => sorted = "name")])],
-                [AppBarButton("Export", () => [MenuFlyoutItem("PDF", () => { })])])), 500, 400);
+                [AppBarElement(() => Text("12 selected")), AppBarButton("Sort", () => [MenuFlyoutItem("By name", () => sorted = "name")])])), 500, 400);
         ui.Window.Click(anchor);
         ui.Pump();
         Node root = ui.Host.OpenPopupHosts[0].Root!;
         MenuBehaviour sort = MenuBehaviour.Of(Named(root, "Sort"))!;
-        Assert.IsNotNull(MenuBehaviour.Of(Named(root, "Export")));
         sort.Open();
         ui.Pump();
         Assert.IsTrue(sort.IsOpen);
@@ -263,6 +258,102 @@ public sealed class CommandBarFlyoutTests
         {
             AppTheme.Design = previous;
         }
+    }
+
+    [TestMethod]
+    public void TheFlyoutOpensOnItsPlacementsSideAndEdge()
+    {
+        Node anchor = null!;
+        using var ui = Fuju.Testing.UITest.Mount(() => Column(
+            Spacer().Height(150),
+            anchor = Button("Edit", () => { }).CommandBarFlyout([AppBarButton("Copy", () => { }), AppBarButton("Paste", () => { })], placement: FlyoutPlacement.BottomEnd)).AlignItems(Align.Start), new Size(600, 400));
+        ui.Click(anchor);
+        PopupNode popup = CommandBarFlyoutBehaviour.Of(anchor)!.Popup;
+        Assert.AreEqual((PopupDirection.Below, PopupAlign.End), (popup.Options.Direction, popup.Options.Align));
+    }
+
+    [TestMethod]
+    public void TheSecondaryCommandsHaveAMenusKeysAroundContentAndPastWhatIsHidden()
+    {
+        var hidden = new Signal<bool>(true);
+        var swapped = new Signal<bool>(false);
+        string? ran = null;
+        AppBarButtonEntry delete = AppBarButton("Delete", () => ran = "Delete");
+        AppBarButtonEntry secret = AppBarButton("Secret", () => { }).Visible(() => !hidden.Value);
+        AppBarButtonEntry export = AppBarButton("Export", () => [MenuFlyoutItem("PDF", () => ran = "PDF")]);
+        AppBarElementEntry content = AppBarElement(() => Text("12 selected"));
+        AppBarButtonEntry select = AppBarButton("Select all", () => ran = "Select all");
+        Node anchor = null!;
+        using var ui = Fuju.Testing.UITest.Mount(() => Column(
+            Spacer().Height(150),
+            anchor = Button("Edit", () => { }).CommandBarFlyout(
+                () => [AppBarButton("Copy", () => { })],
+                () => swapped.Value ? [export, delete, content, select] : [delete, secret, export, content, select])), new Size(600, 500));
+        ui.Click(anchor);
+        Node root = CommandBarFlyoutBehaviour.Of(anchor)!.Popup.Popup!.Root!;
+        Assert.IsTrue(Named(root, "Copy").Focus());
+        ui.Press(Key.FromNamed(NamedKey.ArrowDown));
+        Assert.IsTrue(Named(root, "Delete").IsFocused);
+        ui.Press(Key.FromNamed(NamedKey.ArrowDown));
+        Assert.IsTrue(Named(root, "Export").IsFocused, "The hidden command is passed.");
+        ui.Press(Key.FromNamed(NamedKey.ArrowDown));
+        Assert.IsTrue(Named(root, "Select all").IsFocused, "On past the content.");
+        ui.Press(Key.FromNamed(NamedKey.ArrowDown));
+        Assert.IsTrue(Named(root, "Delete").IsFocused, "Round to the first.");
+        ui.Press(Key.FromNamed(NamedKey.ArrowUp));
+        Assert.IsTrue(Named(root, "Copy").IsFocused, "Up to the primary commands.");
+
+        ui.Press(Key.FromNamed(NamedKey.ArrowDown));
+        ui.Type("e");
+        Assert.IsTrue(Named(root, "Export").IsFocused, "Typing finds a command.");
+        swapped.Value = true;
+        ui.RunUntilIdle();
+        Assert.IsTrue(Named(root, "Export").IsFocused, "The command keeps focus as those around it change.");
+
+        ui.Press(Key.FromNamed(NamedKey.ArrowRight));
+        ui.Click(ui.FindByRole(SemanticRole.MenuItem, "PDF"));
+        Assert.AreEqual("PDF", ran);
+        Assert.IsFalse(CommandBarFlyoutBehaviour.Of(anchor)!.IsOpen);
+    }
+
+    [TestMethod]
+    public void ThePrimaryRowIsOneTabStopAndSeparatorsAloneShowTheMoreButton()
+    {
+        Node anchor = null!;
+        using var ui = Fuju.Testing.UITest.Mount(() => Column(
+            Spacer().Height(150),
+            anchor = Button("Edit", () => { }).CommandBarFlyout(
+                [AppBarButton("Cut", () => { }), AppBarButton("Copy", () => { })], [AppBarSeparator()], showMode: CommandBarFlyoutShowMode.Transient)), new Size(400, 400));
+        ui.Click(anchor);
+        Node root = CommandBarFlyoutBehaviour.Of(anchor)!.Popup.Popup!.Root!;
+        var more = (Node)ui.FindAccessible(SemanticRole.Button, ControlStrings.Current.More).Node!;
+        Node cut = Named(root, "Cut"), copy = Named(root, "Copy");
+        Assert.IsTrue(cut.Focus());
+        ui.Tab();
+        Assert.IsTrue(cut.IsFocused, "The row's one Tab stop.");
+        ui.Press(Key.FromNamed(NamedKey.ArrowRight));
+        Assert.IsTrue(copy.IsFocused);
+        ui.Press(Key.FromNamed(NamedKey.ArrowRight));
+        Assert.IsTrue(more.IsFocused);
+    }
+
+    [TestMethod]
+    public void ASecondaryRowHasTheFlyoutsSpacing()
+    {
+        Node anchor = null!;
+        Node line = null!;
+        using var ui = Fuju.Testing.UITest.Mount(() => Column(
+            Spacer().Height(150),
+            anchor = Button("Edit", () => { }).CommandBarFlyout(
+                [AppBarButton("Cut", () => { })],
+                [AppBarToggleButton("Bold", () => true, _ => { }), AppBarSeparator().ItemContainer(c => line = c), AppBarButton("Delete", () => { })])), new Size(400, 400));
+        ui.Click(anchor);
+        ui.RunAnimations();
+        Node root = CommandBarFlyoutBehaviour.Of(anchor)!.Popup.Popup!.Root!;
+        Node row = Named(root, "Bold");
+        Assert.AreEqual(9, line.BoundsInWindow.Height);
+        float gap = ui.FindByText("Bold").BoundsInWindow.X - ui.Find(n => n is IconNode && row.IsAncestorOrSelf(n)).BoundsInWindow.Right;
+        Assert.AreEqual(10, gap, 0.01f);
     }
 
     private sealed class PlainDesign(PopupPresenter popups) : FluentDesign

@@ -815,16 +815,20 @@ public sealed partial class LibraryToolbar : Component
                 _add, _delete, AppBarSeparator(), _sort,
                 AppBarElement(() => Text(() => $"{Selected} selected")),
             ],
-            [AppBarButton("Select all", () => Selected = 12)]);
+            [AppBarButton("Select all", () => Selected = 12).WithShortcut(new KeyChord('a', KeyModifiers.Primary))]);
 }
 ```
 <!-- endsnippet -->
 
 - A label takes a text, a text that follows state or any content, and an icon a path, an image or any content; see
-  [Labels, content and icons](README.md#labels-content-and-icons). The "More" menu shows a label's text or name, and an icon only if it
-  is a path, so give content a name.
-- `.ItemContainer(...)` on an entry reaches its button on the bar, or the node around an `AppBarElement`'s content. It does
-  not reach the entry's place in the "More" menu.
+  [Labels, content and icons](README.md#labels-content-and-icons). The "More" menu shows the same label
+  and icon. Give content a name, which typing finds in the menu.
+- `.ItemContainer(...)` on an entry reaches its button on the bar and its row in the "More" menu, or the node around an
+  `AppBarElement`'s content.
+- `.WithShortcut(new KeyChord('s', KeyModifiers.Primary))` gives a command a chord that runs it from anywhere in the window
+  while it is shown and enabled, also from the "More" menu. The menu row shows the chord, and the button's tooltip shows it
+  after the label: "Save (Ctrl+S)". `.WithAccelerator("Ctrl+S")` shows a text of your own instead and registers nothing. A
+  tooltip given through `.ItemContainer(...)` replaces the button's.
 - `AppBarButton(label, () => entries)` opens a menu, which becomes a submenu while the button is overflowed.
 - `AppBarElement(content, overflow)` holds content of your own, such as a drop-down or a search box; `overflow` makes the
   menu entries that stand for it. Without them it is the last to leave the bar, and the menu shows nothing for it.
@@ -832,6 +836,7 @@ public sealed partial class LibraryToolbar : Component
   the others leave from the end. `.DynamicOverflow(false)` on the bar keeps every command on it.
 - Both lists may be functions, `CommandBar(() => commands, () => more)`, followed as state changes. An entry that stays in
   the list keeps its button and focus, so make the entries once and choose among them.
+- The left and right arrows move among the buttons and stop at the ends; `Tab` visits each.
 
 `CommandBarFlyout` takes the same entries and the same functions; see
 [popups, menus and dialogs](overlays.md#commandbarflyout). For a row of your own that overflows, see

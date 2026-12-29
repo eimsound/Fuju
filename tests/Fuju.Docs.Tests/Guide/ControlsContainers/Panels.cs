@@ -1,6 +1,7 @@
 using Fuju;
 using Fuju.Accessibility;
 using Fuju.Fluent;
+using Fuju.Input;
 using static Fuju.UI;
 
 namespace ControlsContainers;
@@ -264,7 +265,7 @@ public sealed partial class LibraryToolbar : Component
                 _add, _delete, AppBarSeparator(), _sort,
                 AppBarElement(() => Text(() => $"{Selected} selected")),
             ],
-            [AppBarButton("Select all", () => Selected = 12)]);
+            [AppBarButton("Select all", () => Selected = 12).WithShortcut(new KeyChord('a', KeyModifiers.Primary))]);
 }
 // endsnippet: command-bar
 
