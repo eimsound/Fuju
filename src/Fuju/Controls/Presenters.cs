@@ -143,7 +143,7 @@ public class MenuPresenter
     public virtual Node Header(MenuEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        TextNode text = UI.Text(entry.Text).FontSize(AcceleratorSize).Style(SecondaryStyle);
+        TextNode text = entry.Label().FontSize(AcceleratorSize).Style(SecondaryStyle);
         // Ours: secondary text a step below the items', starting where an item's content starts, with air above it.
         Insets inset = new(ItemMargin.Start + ItemPadding.Start, 8, ItemMargin.End + ItemPadding.End, 4);
         return UI.Stack(text).Padding(inset).AlignItems(Align.Stretch);

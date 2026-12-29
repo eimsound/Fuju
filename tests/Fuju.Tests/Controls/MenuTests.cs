@@ -1,4 +1,5 @@
 using Fuju.Graphics;
+using Fuju.Input;
 using Fuju.Testing;
 using Fuju.Platform;
 using Fuju.Tests.Fakes;
@@ -159,6 +160,84 @@ public sealed class MenuTests
             Assert.AreEqual(new Rect(50, 60, 0, 0), popup.Request.Anchor);
             Assert.AreEqual(new Point(50, 60), new Point(popup.Placement.Bounds.X, popup.Placement.Bounds.Y), "its top-start corner at the pointer");
         }
+    }
+
+    private static void AskForMenu(Harness ui, Point at)
+    {
+        ui.Window.Events.OnPointer(new PointerEvent(PointerEventKind.Down, at, PointerButton.Secondary));
+        ui.Window.Events.OnPointer(new PointerEvent(PointerEventKind.Up, at, PointerButton.Secondary));
+        ui.Pump();
+    }
+
+    private static string[] Labels(Harness ui, int depth = 0) => [.. Texts(Level(ui, depth).Root!).Select(t => t.Content)];
+
+    [TestMethod]
+    public void AContextMenuMadeForItsRequestKnowsWhereItWasAskedAndLeavesARequestItHasNothingForToItsAncestors()
+    {
+        var requests = new List<(ContextRequestSource Source, Point? Position)>();
+        StackLayout area = null!;
+        using var ui = Harness.Open(() => Column(
+            area = Stack(Button("Focus", () => { })).Width(300).Height(200).ContextMenu(e =>
+            {
+                requests.Add((e.Source, e.Position));
+                return e.Position is { X: > 150 } ? [] : [MenuFlyoutItem(e.Position is null ? "Keyboard" : "Pointer", () => { })];
+            })).ContextMenu(MenuFlyoutItem("Outer", () => { })), 400, 400);
+
+        AskForMenu(ui, new Point(50, 60));
+        CollectionAssert.AreEqual(new[] { "Pointer" }, Labels(ui));
+        Assert.HasCount(1, requests, "asked once for one opening");
+        Assert.AreEqual((ContextRequestSource.Pointer, (Point?)new Point(50, 60)), requests[0]);
+        ui.Window.Press(Key.Escape);
+        ui.Pump();
+
+        AskForMenu(ui, new Point(200, 60));
+        CollectionAssert.AreEqual(new[] { "Outer" }, Labels(ui), "no entries here, so the node around it answers");
+        ui.Window.Press(Key.Escape);
+        ui.Pump();
+
+        ui.Window.Tab();
+        ui.Window.Press(NamedKey.ContextMenu);
+        ui.Pump();
+        CollectionAssert.AreEqual(new[] { "Keyboard" }, Labels(ui));
+        Assert.AreEqual(new Rect(area.BoundsInWindow.X, area.BoundsInWindow.Bottom, 0, 0), ui.Window.Popups[0].Request.Anchor);
+    }
+
+    [TestMethod]
+    public void ASubmenuMadeByAFunctionHasTheEntriesOfTheMomentItOpens()
+    {
+        var recent = new List<string> { "a.txt" };
+        StackLayout button = null!;
+        using var ui = Harness.Open(() => Column(button = Button("File").MenuFlyout(
+            MenuFlyoutSubItem("Recent", () => [.. recent.Select(name => MenuFlyoutItem(name, () => { }))]))), 400, 400);
+        ui.Window.Click(button);
+        ui.Pump();
+        recent.Add("b.txt"); // Plain state: nothing tracks it.
+        ui.Window.Press(Key.FromNamed(NamedKey.ArrowRight));
+        ui.Pump();
+        CollectionAssert.AreEqual(new[] { "a.txt", "b.txt" }, Labels(ui, 1));
+        ui.Window.Press(Key.FromNamed(NamedKey.ArrowLeft));
+        ui.Pump();
+        recent.RemoveAt(0);
+        ui.Window.Press(Key.FromNamed(NamedKey.ArrowRight));
+        ui.Pump();
+        CollectionAssert.AreEqual(new[] { "b.txt" }, Labels(ui, 1));
+    }
+
+    [TestMethod]
+    public void TheTextOfEveryKindOfItemFollowsItsFunctionWhileTheMenuIsOpen()
+    {
+        var language = new Signal<string>("en");
+        Func<string> Word(string word) => () => word + " " + language.Value;
+        StackLayout button = null!;
+        using var ui = Harness.Open(() => Column(button = Button("View").MenuFlyout(
+            ToggleMenuFlyoutItem(Word("check"), () => true, _ => { }),
+            RadioMenuFlyoutItem(Word("radio"), () => true, () => { }),
+            MenuFlyoutSubItem(Word("sub"), MenuFlyoutItem("x", () => { })))), 400, 400);
+        ui.Window.Click(button);
+        ui.Pump();
+        language.Value = "zh";
+        ui.Pump();
+        CollectionAssert.AreEqual(new[] { "check zh", "radio zh", "sub zh" }, Labels(ui));
     }
 
     [TestMethod]

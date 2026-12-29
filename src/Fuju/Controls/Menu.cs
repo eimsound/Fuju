@@ -18,7 +18,7 @@ public abstract partial class MenuEntry
         IsEnabled = isEnabled;
     }
 
-    /// <summary>The text; empty for a separator.</summary>
+    /// <summary>The text; empty for a separator. An entry made with a function reads it here, tracked.</summary>
     public string Text => TextBinding?.Invoke() ?? _text;
 
     private readonly string _text;
@@ -151,11 +151,25 @@ public sealed class MenuFlyoutHeaderEntry : MenuEntry
 /// <summary>An entry that opens a submenu (WinUI's <c>MenuFlyoutSubItem</c>).</summary>
 public sealed class MenuFlyoutSubItemEntry : MenuEntry
 {
-    internal MenuFlyoutSubItemEntry(string text, MenuEntry[] items, VectorPath? icon, Func<bool>? isEnabled)
-        : base(text, icon, null, isEnabled) => Items = items;
+    private readonly MenuEntry[]? _items;
 
-    /// <summary>The submenu's entries.</summary>
-    public MenuEntry[] Items { get; }
+    internal MenuFlyoutSubItemEntry(string text, MenuEntry[] items, VectorPath? icon, Func<bool>? isEnabled)
+        : base(text, icon, null, isEnabled) => _items = items;
+
+    internal MenuFlyoutSubItemEntry(string text, Func<MenuEntry[]> items, VectorPath? icon, Func<bool>? isEnabled)
+        : base(text, icon, null, isEnabled) => ItemsSource = items;
+
+    /// <summary>
+    /// The submenu's entries. When the entry was made with a function, each read calls it and makes new entries, so read
+    /// them once each time the submenu is shown.
+    /// </summary>
+    public MenuEntry[] Items => ItemsSource?.Invoke() ?? _items ?? [];
+
+    /// <summary>
+    /// The function that makes the entries each time the submenu opens, or <see langword="null"/> when they are fixed. A
+    /// platform whose system menus can be filled as they open calls it then; one that builds them ahead reads <see cref="Items"/>.
+    /// </summary>
+    public Func<MenuEntry[]>? ItemsSource { get; }
 
     internal override bool Invoke() => false;
 }
@@ -198,6 +212,16 @@ public static partial class UI
         return new ToggleMenuFlyoutItemEntry(text, isChecked, setChecked, icon, accelerator, isEnabled);
     }
 
+    /// <summary>A menu item with a check mark whose label follows the state it reads, including language changes while open.</summary>
+    public static ToggleMenuFlyoutItemEntry ToggleMenuFlyoutItem(Func<string> text, Func<bool> isChecked, Action<bool> setChecked, VectorPath? icon = null,
+        string? accelerator = null, Func<bool>? isEnabled = null)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(isChecked);
+        ArgumentNullException.ThrowIfNull(setChecked);
+        return new ToggleMenuFlyoutItemEntry("", isChecked, setChecked, icon, accelerator, isEnabled) { TextBinding = text };
+    }
+
     /// <summary>A menu item of a group of which one is selected, bound as <c>RadioButton</c> is.</summary>
     public static RadioMenuFlyoutItemEntry RadioMenuFlyoutItem(string text, Func<bool> isSelected, Action select, VectorPath? icon = null,
         string? accelerator = null, Func<bool>? isEnabled = null)
@@ -206,6 +230,16 @@ public static partial class UI
         ArgumentNullException.ThrowIfNull(isSelected);
         ArgumentNullException.ThrowIfNull(select);
         return new RadioMenuFlyoutItemEntry(text, isSelected, select, icon, accelerator, isEnabled);
+    }
+
+    /// <summary>A menu item of a group of which one is selected, whose label follows the state it reads, including language changes while open.</summary>
+    public static RadioMenuFlyoutItemEntry RadioMenuFlyoutItem(Func<string> text, Func<bool> isSelected, Action select, VectorPath? icon = null,
+        string? accelerator = null, Func<bool>? isEnabled = null)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(isSelected);
+        ArgumentNullException.ThrowIfNull(select);
+        return new RadioMenuFlyoutItemEntry("", isSelected, select, icon, accelerator, isEnabled) { TextBinding = text };
     }
 
     /// <summary>A line between groups of menu entries.</summary>
@@ -220,6 +254,14 @@ public static partial class UI
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
         return new MenuFlyoutHeaderEntry(text);
+    }
+
+    /// <summary>A header whose text follows the state it reads, including language changes.</summary>
+    /// <param name="text">The header's text; tracked.</param>
+    public static MenuFlyoutHeaderEntry MenuFlyoutHeader(Func<string> text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return new MenuFlyoutHeaderEntry("") { TextBinding = text };
     }
 
     /// <summary>An entry that opens a submenu: under the pointer after a short rest, or with <c>Enter</c>, <c>Space</c> or the arrow pointing to the end.</summary>
@@ -244,6 +286,48 @@ public static partial class UI
         ArgumentNullException.ThrowIfNull(items);
         return new MenuFlyoutSubItemEntry(text, items, icon, null);
     }
+
+    /// <summary>An entry that opens a submenu, whose label follows the state it reads, including language changes while open.</summary>
+    public static MenuFlyoutSubItemEntry MenuFlyoutSubItem(Func<string> text, params MenuEntry[] items) => MenuFlyoutSubItem(text, null, null, items);
+
+    /// <summary>An entry with an icon that opens a submenu, whose label follows the state it reads.</summary>
+    /// <param name="text">The text; tracked.</param>
+    /// <param name="icon">A 16 px icon before the text, or null.</param>
+    /// <param name="isEnabled">Whether it is enabled; tracked. Null for always.</param>
+    /// <param name="items">The submenu's entries.</param>
+    public static MenuFlyoutSubItemEntry MenuFlyoutSubItem(Func<string> text, VectorPath? icon, Func<bool>? isEnabled, params MenuEntry[] items)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(items);
+        return new MenuFlyoutSubItemEntry("", items, icon, isEnabled) { TextBinding = text };
+    }
+
+    /// <summary>An entry that opens a submenu whose entries are made each time it opens: recent files, the open windows, where to move something.</summary>
+    /// <param name="text">The text.</param>
+    /// <param name="items">
+    /// Makes the entries when the submenu opens. A system's menu that is built whole before it shows (a native context
+    /// menu, a tray icon's menu) calls it as it is built.
+    /// </param>
+    /// <param name="icon">A 16 px icon before the text, or null.</param>
+    /// <param name="isEnabled">Whether it is enabled; tracked. Null for always.</param>
+    public static MenuFlyoutSubItemEntry MenuFlyoutSubItem(string text, Func<MenuEntry[]> items, VectorPath? icon = null, Func<bool>? isEnabled = null)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(items);
+        return new MenuFlyoutSubItemEntry(text, items, icon, isEnabled);
+    }
+
+    /// <summary>An entry that opens a submenu whose entries are made each time it opens, and whose label follows the state it reads.</summary>
+    /// <param name="text">The text; tracked.</param>
+    /// <param name="items">Makes the entries when the submenu opens; see <see cref="MenuFlyoutSubItem(string, Func{MenuEntry[]}, VectorPath?, Func{bool}?)"/>.</param>
+    /// <param name="icon">A 16 px icon before the text, or null.</param>
+    /// <param name="isEnabled">Whether it is enabled; tracked. Null for always.</param>
+    public static MenuFlyoutSubItemEntry MenuFlyoutSubItem(Func<string> text, Func<MenuEntry[]> items, VectorPath? icon = null, Func<bool>? isEnabled = null)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(items);
+        return new MenuFlyoutSubItemEntry("", items, icon, isEnabled) { TextBinding = text };
+    }
 }
 
 /// <summary>
@@ -266,24 +350,32 @@ public sealed partial class MenuBehaviour
     private readonly Signal<Rect> _at = new(default);
     private readonly MenuEntry[]? _items;
     private readonly Func<MenuEntry[]>? _itemsProvider;
+    private readonly Func<ContextRequestedEventArgs, MenuEntry[]>? _contextItems;
+    private MenuEntry[]? _requested; // What a function made for the request that is opening the menu, until the menu is built from it.
 
     internal MenuBehaviour(Node target, MenuEntry[] items, bool atPoint)
-        : this(target, items, itemsProvider: null, atPoint)
+        : this(target, items, itemsProvider: null, contextItems: null, atPoint)
     {
     }
 
     internal MenuBehaviour(Node target, Func<MenuEntry[]> itemsProvider, bool atPoint)
-        : this(target, items: null, itemsProvider, atPoint)
+        : this(target, items: null, itemsProvider, contextItems: null, atPoint)
     {
     }
 
-    private MenuBehaviour(Node target, MenuEntry[]? items, Func<MenuEntry[]>? itemsProvider, bool atPoint)
+    internal MenuBehaviour(Node target, Func<ContextRequestedEventArgs, MenuEntry[]> contextItems)
+        : this(target, items: null, itemsProvider: null, contextItems, atPoint: true)
+    {
+    }
+
+    private MenuBehaviour(Node target, MenuEntry[]? items, Func<MenuEntry[]>? itemsProvider, Func<ContextRequestedEventArgs, MenuEntry[]>? contextItems, bool atPoint)
     {
         Target = target;
         IsContextMenu = atPoint;
         OwnerScope = Scope.Current;
         _items = items;
         _itemsProvider = itemsProvider;
+        _contextItems = contextItems;
         PopupNode popup = null!;
         PopupPresenter look = AppTheme.Design.Popups;
         var options = new PopupOptions
@@ -298,7 +390,7 @@ public sealed partial class MenuBehaviour
             Opened = FlyoutContent.FocusFirst,
             Backdrop = look.MenuBackdrop,
         };
-        popup = UI.ShowPopup(() => _open.Value, () => look.AnimateMenu(new MenuLevel(this, null, Items).Build(), popup), options);
+        popup = UI.ShowPopup(() => _open.Value, () => look.AnimateMenu(new MenuLevel(this, null, TakeEntries()).Build(), popup), options);
         Popup = popup;
         popup.Behaviour = this;
         target.AttachFragment(popup);
@@ -317,8 +409,11 @@ public sealed partial class MenuBehaviour
     /// </summary>
     internal Scope? OwnerScope { get; }
 
-    /// <summary>The entries.</summary>
-    public MenuEntry[] Items => _itemsProvider is not null ? _itemsProvider() : _items!;
+    /// <summary>
+    /// The entries. A menu made with a function calls it at each read, one that takes the request with what the menu key
+    /// on the target asks.
+    /// </summary>
+    public MenuEntry[] Items => _items ?? _itemsProvider?.Invoke() ?? (RequestFor(ContextRequestSource.Keyboard, null) is { } request ? _contextItems!(request) : []);
 
     /// <summary>The menu's popup.</summary>
     public PopupNode Popup { get; }
@@ -332,8 +427,17 @@ public sealed partial class MenuBehaviour
     /// <summary>Opens the menu below its target.</summary>
     public void Open() => _open.Value = true;
 
-    /// <summary>Opens the menu with its top-start corner at a point of the window's content (a context menu).</summary>
+    /// <summary>
+    /// Opens the menu with its top-start corner at a point of the window's content (a context menu). A function that
+    /// takes the request sees one of the pointer at that point; a function that makes no entries leaves the menu closed.
+    /// </summary>
     public void OpenAt(Point point)
+    {
+        if (RequestFor(ContextRequestSource.Pointer, point) is not { } request || MakeEntries(request))
+            ShowAt(point);
+    }
+
+    private void ShowAt(Point point)
     {
         _at.Value = new Rect(point.X, point.Y, 0, 0);
         _open.Value = true;
@@ -360,23 +464,61 @@ public sealed partial class MenuBehaviour
 
     internal void OnContextRequested(ContextRequestedEventArgs e)
     {
-        if (e.Position is { } point)
-        {
-            OpenAt(point);
-        }
-        else
-        {
-            OpenAtTarget(); // From the keyboard.
-        }
-
+        if (!MakeEntries(e))
+            return; // Nothing to show here: the request goes on to the nodes around this one.
+        ShowAt(e.Position ?? TargetCorner());
         e.Handled = true;
     }
 
     /// <summary>Opens the menu below the target's start corner, where the menu key opens a context menu.</summary>
     internal void OpenAtTarget()
     {
+        if (RequestFor(ContextRequestSource.Keyboard, null) is not { } request || MakeEntries(request))
+            ShowAt(TargetCorner());
+    }
+
+    private Point TargetCorner()
+    {
         Rect bounds = Target.BoundsInWindow;
-        OpenAt(new Point(Target.IsRightToLeft ? bounds.Right : bounds.X, bounds.Bottom));
+        return new Point(Target.IsRightToLeft ? bounds.Right : bounds.X, bounds.Bottom);
+    }
+
+    /// <summary>A request on the target, for a menu that code or assistive technology opens; none while it is in no window.</summary>
+    private ContextRequestedEventArgs? RequestFor(ContextRequestSource source, Point? position)
+    {
+        if (Target.Host is not { } host)
+            return null;
+        var request = new ContextRequestedEventArgs(host);
+        request.Reset(Target, source, position);
+        return request;
+    }
+
+    /// <summary>
+    /// Makes the entries a function gives for a request, in the scope of the code that attached the menu; whether there
+    /// is a menu to show. A fixed menu always has one.
+    /// </summary>
+    private bool MakeEntries(ContextRequestedEventArgs e)
+    {
+        if (_items is not null)
+            return true;
+        Scope.Activation activation = OwnerScope is { IsDisposed: false } scope ? scope.Enter() : Scope.EnterNone();
+        try
+        {
+            _requested = _contextItems is not null ? _contextItems(e) : _itemsProvider!();
+        }
+        finally
+        {
+            Scope.Exit(activation);
+        }
+
+        return _requested.Length > 0;
+    }
+
+    private MenuEntry[] TakeEntries()
+    {
+        MenuEntry[] entries = _requested ?? Items;
+        _requested = null;
+        return entries;
     }
 }
 
@@ -812,7 +954,9 @@ public static partial class Modifiers
     /// </summary>
     /// <param name="node">The target.</param>
     /// <param name="items">The entries: <see cref="UI.MenuFlyoutItem(string, Action, VectorPath?, string?, Func{bool}?)"/>,
-    /// <see cref="UI.ToggleMenuFlyoutItem"/>, <see cref="UI.RadioMenuFlyoutItem"/>, <see cref="UI.MenuFlyoutSeparator"/>, <see cref="UI.MenuFlyoutHeader"/>,
+    /// <see cref="UI.ToggleMenuFlyoutItem(string, Func{bool}, Action{bool}, VectorPath?, string?, Func{bool}?)"/>,
+    /// <see cref="UI.RadioMenuFlyoutItem(string, Func{bool}, Action, VectorPath?, string?, Func{bool}?)"/>, <see cref="UI.MenuFlyoutSeparator"/>,
+    /// <see cref="UI.MenuFlyoutHeader(string)"/>,
     /// <see cref="UI.MenuFlyoutSubItem(string, MenuEntry[])"/>.</param>
     /// <remarks>
     /// <para>
@@ -889,7 +1033,47 @@ public static partial class Modifiers
         where T : Node
     {
         ArgumentNullException.ThrowIfNull(items);
-        var menu = new MenuBehaviour(node, items, atPoint: true);
+        return AttachContextMenu(node, new MenuBehaviour(node, items, atPoint: true));
+    }
+
+    /// <summary>
+    /// Gives the node a context menu whose entries are made each time it opens, otherwise as
+    /// <see cref="ContextMenu{T}(T, MenuEntry[])"/>: commands that depend on what is selected, or a list of folders.
+    /// </summary>
+    /// <param name="node">The target.</param>
+    /// <param name="items">
+    /// Makes the entries when the menu is asked for. When it makes none, the menu does not open and the request goes on to
+    /// the nodes around this one, which may have menus of their own.
+    /// </param>
+    public static T ContextMenu<T>(this T node, Func<MenuEntry[]> items)
+        where T : Node
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        return AttachContextMenu(node, new MenuBehaviour(node, items, atPoint: true));
+    }
+
+    /// <summary>
+    /// Gives the node a context menu whose entries are made for each request, otherwise as
+    /// <see cref="ContextMenu{T}(T, MenuEntry[])"/>: one menu for a canvas, a chart or a list, whose commands depend on
+    /// what is under the pointer.
+    /// </summary>
+    /// <param name="node">The target.</param>
+    /// <param name="items">
+    /// Makes the entries for a request, which says how the user asked (<see cref="ContextRequestedEventArgs.Source"/>),
+    /// where the pointer was (<see cref="ContextRequestedEventArgs.Position"/>, none for the keyboard and assistive
+    /// technology) and which node it concerns (<see cref="ContextRequestedEventArgs.Target"/>). When it makes none, the
+    /// menu does not open and the request goes on to the nodes around this one.
+    /// </param>
+    public static T ContextMenu<T>(this T node, Func<ContextRequestedEventArgs, MenuEntry[]> items)
+        where T : Node
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        return AttachContextMenu(node, new MenuBehaviour(node, items));
+    }
+
+    private static T AttachContextMenu<T>(T node, MenuBehaviour menu)
+        where T : Node
+    {
         node.OnContextRequested(menu.OnContextRequested);
         node.AddSemanticBehaviour(menu);
         return node;

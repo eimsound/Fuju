@@ -8,26 +8,15 @@ public sealed partial class MenuBehaviour
     /// <summary>A context request for <see cref="Modifiers.NativeContextMenu{T}(T, MenuEntry[])"/>: the system's menu where the window has one, else the drawn menu.</summary>
     internal void OnNativeContextRequested(ContextRequestedEventArgs e)
     {
-        bool rightToLeft = Target.IsRightToLeft;
-        Point at;
-        if (e.Position is { } point)
-        {
-            at = point;
-        }
-        else
-        {
-            Rect bounds = Target.BoundsInWindow;
-            at = new Point(rightToLeft ? bounds.Right : bounds.X, bounds.Bottom);
-        }
-
+        if (!MakeEntries(e))
+            return; // Nothing to show here: the request goes on to the nodes around this one.
+        Point at = e.Position ?? TargetCorner();
         if (e.Host.WindowIfCreated is IPlatformContextMenu native &&
-            native.ShowContextMenu(Items, at, rightToLeft ? LayoutDirection.RightToLeft : LayoutDirection.LeftToRight, InvokeChosen))
-        {
-            e.Handled = true;
-            return;
-        }
-
-        OnContextRequested(e);
+            native.ShowContextMenu(_items ?? _requested!, at, Target.IsRightToLeft ? LayoutDirection.RightToLeft : LayoutDirection.LeftToRight, InvokeChosen))
+            _requested = null; // The system's menu has them.
+        else
+            ShowAt(at);
+        e.Handled = true;
     }
 
     private void InvokeChosen(MenuEntry entry) => InvokeIn(OwnerScope, Target.Host, entry);
@@ -92,7 +81,38 @@ public static partial class Modifiers
         where T : Node
     {
         ArgumentNullException.ThrowIfNull(items);
-        var menu = new MenuBehaviour(node, items, atPoint: true);
+        return AttachNativeContextMenu(node, new MenuBehaviour(node, items, atPoint: true));
+    }
+
+    /// <summary>
+    /// Gives the node a context menu that the system shows where it has one, whose entries are made each time it opens;
+    /// otherwise as <see cref="NativeContextMenu{T}(T, MenuEntry[])"/>.
+    /// </summary>
+    /// <param name="node">The target.</param>
+    /// <param name="items">Makes the entries, as for <see cref="ContextMenu{T}(T, Func{MenuEntry[]})"/>.</param>
+    public static T NativeContextMenu<T>(this T node, Func<MenuEntry[]> items)
+        where T : Node
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        return AttachNativeContextMenu(node, new MenuBehaviour(node, items, atPoint: true));
+    }
+
+    /// <summary>
+    /// Gives the node a context menu that the system shows where it has one, whose entries are made for each request;
+    /// otherwise as <see cref="NativeContextMenu{T}(T, MenuEntry[])"/>.
+    /// </summary>
+    /// <param name="node">The target.</param>
+    /// <param name="items">Makes the entries for a request, as for <see cref="ContextMenu{T}(T, Func{ContextRequestedEventArgs, MenuEntry[]})"/>.</param>
+    public static T NativeContextMenu<T>(this T node, Func<ContextRequestedEventArgs, MenuEntry[]> items)
+        where T : Node
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        return AttachNativeContextMenu(node, new MenuBehaviour(node, items));
+    }
+
+    private static T AttachNativeContextMenu<T>(T node, MenuBehaviour menu)
+        where T : Node
+    {
         node.OnContextRequested(menu.OnNativeContextRequested);
         node.AddSemanticBehaviour(menu);
         return node;

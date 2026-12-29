@@ -128,6 +128,40 @@ public sealed class NativeMenuTests
         }
     }
 
+    [TestMethod]
+    public void ASystemMenuGetsTheEntriesAFunctionMakesForTheRequestAndNoneOpensNoMenu()
+    {
+        using var platform = new MenuPlatform();
+        int made = 0;
+        WindowHost host = WindowHost.Open(platform, new Window("Test", new Size(400, 400), () => Column(
+            Stack(Text("Area")).Width(300).Height(200).NativeContextMenu(e =>
+            {
+                made++;
+                return e.Position is { X: < 100 } ? [MenuFlyoutItem("Near", () => { })] : [];
+            }))));
+        try
+        {
+            TestWindow window = platform.Inner.Windows[0];
+            window.Settle();
+            MenuWindow native = platform.MenuWindows[0];
+            window.Events.OnPointer(new PointerEvent(PointerEventKind.Down, new Point(200, 60), PointerButton.Secondary));
+            window.Settle();
+            Assert.IsEmpty(native.Shown);
+            Assert.IsEmpty(window.Popups);
+
+            native.Accepts = false; // The drawn menu then shows the same entries.
+            window.Events.OnPointer(new PointerEvent(PointerEventKind.Down, new Point(50, 60), PointerButton.Secondary));
+            window.Settle();
+            Assert.AreEqual("Near", native.Shown[0].Items[0].Text);
+            Assert.HasCount(1, window.Popups);
+            Assert.AreEqual(2, made, "once for each request");
+        }
+        finally
+        {
+            host.Close();
+        }
+    }
+
     /// <summary>
     /// A secondary click on a node with a drawn menu while the system menu is open: the system menu closes, the drawn menu
     /// opens, and the platform reports the end of the system menu's tracking with a cancel, before or after the click.
