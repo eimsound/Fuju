@@ -4,9 +4,10 @@ using Fuju.Theming;
 
 namespace Fuju.Fluent;
 
-// The validation a button-shaped picker shows, as a text box does: the message below its frame and, for an error, a red
-// border. The picker is the button itself, so the message is its child: it draws its frame in FrameOf, lays its parts out
-// with Arrange and opens only for a click that Opens takes.
+// The validation a button-shaped picker or a combo box shows, as a text box does: the message below its frame and, for an
+// error, a red border. The control is the button itself, so the message is its child: it draws its frame in FrameOf, lays
+// its parts out with Arrange, anchors its popup to the frame, opens only for a click that Opens takes and describes itself
+// with Describe.
 internal sealed class PickerValidation(Layout picker, Action<Node> add, Action<ColorToken?> setErrorBorder)
 {
     private readonly Scope? _owner = Scope.Current;
@@ -15,7 +16,8 @@ internal sealed class PickerValidation(Layout picker, Action<Node> add, Action<C
     private float _band; // What the message takes below the frame, as last laid out.
     private bool _pressedMessage;
 
-    public bool IsError => Status.State == ValidationState.Error;
+    // The message row, once there has been a message; for tests.
+    public RowLayout? Row => _message;
 
     public Validation Status
     {
@@ -26,10 +28,19 @@ internal sealed class PickerValidation(Layout picker, Action<Node> add, Action<C
                 return;
             _status.Value = value;
             if (_message is null && value.State != ValidationState.None)
-                new Scope(_owner ?? picker.WindowHost?.RootScope, picker).Run(AddMessage);
+                new Scope(_owner is { IsDisposed: false } ? _owner : picker.WindowHost?.RootScope, picker).Run(AddMessage);
             setErrorBorder(value.State == ValidationState.Error ? AppTheme.Design.TextFields.ErrorBorder : null);
             picker.InvalidateSemantics();
         }
+    }
+
+    // The message describes the control, and one with an error is invalid. What the application relates or says applies after.
+    public void Describe(SemanticsBuilder semantics)
+    {
+        if (_message is { IsVisible: true } message)
+            semantics.DescribedBy(message);
+        if (Status.State == ValidationState.Error)
+            semantics.Invalid();
     }
 
     // Whether a click or a key press on the picker is the picker's: one on the message below it is the message's.
@@ -73,7 +84,7 @@ internal sealed class PickerValidation(Layout picker, Action<Node> add, Action<C
         RowLayout message = UI.ValidationMessage(() => _status.Value);
         _message = message;
         add(message);
-        picker.DescribedBy(message);
         picker.OnPointerPressed(e => _pressedMessage = e.Target is { } target && message.IsAncestorOrSelf(target));
+        picker.OnControlKeyDown(_ => _pressedMessage = false); // A press that ended elsewhere takes no key press with it.
     }
 }

@@ -423,5 +423,6 @@ public sealed class ComboBoxTests
         ui.Window.Click(box);
         ui.Pump();
         Assert.HasCount(1, ui.Window.Popups);
+        Assert.AreSame(box.Children[0], box.Popup.Options.Anchor, "a list that opens below hugs the frame, not the message");
     }
 }

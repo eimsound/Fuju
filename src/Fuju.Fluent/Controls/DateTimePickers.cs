@@ -1760,7 +1760,7 @@ public sealed partial class CalendarDatePickerNode : Layout
     protected override void DescribeSemantics(SemanticsBuilder semantics)
     {
         bool open = IsOpen;
-        semantics.Invalid(_validation.IsError);
+        _validation.Describe(semantics);
         semantics.Value(DateText).Placeholder(PlaceholderText).Expanded(open).HasPopup(PopupKind.Grid)
             .Actions(open ? SemanticActions.Collapse : SemanticActions.Expand);
         if (open && Popup.Popup is { IsClosed: false, Root: { } root })
@@ -2046,7 +2046,7 @@ public sealed partial class DatePickerNode : Layout
     protected override void DescribeSemantics(SemanticsBuilder semantics)
     {
         bool open = IsOpen;
-        semantics.Invalid(_validation.IsError);
+        _validation.Describe(semantics);
         semantics.Value(SelectedDate is { } date ? UiLocale.Current.Dates.LongDate(date) : null).Expanded(open).HasPopup(PopupKind.Dialog)
             .Actions(open ? SemanticActions.Collapse : SemanticActions.Expand);
         if (open && Popup.Popup is { IsClosed: false, Root: { } root })
@@ -2326,7 +2326,7 @@ public sealed partial class TimePickerNode : Layout
     protected override void DescribeSemantics(SemanticsBuilder semantics)
     {
         bool open = IsOpen;
-        semantics.Invalid(_validation.IsError);
+        _validation.Describe(semantics);
         UiDateFormats dates = UiLocale.Current.Dates;
         semantics.Value(SelectedTime is { } time ? dates.LocalizeDigits(time.ToString(dates.TimePattern(Use24HourClock), dates.Format)) : null)
             .Expanded(open)

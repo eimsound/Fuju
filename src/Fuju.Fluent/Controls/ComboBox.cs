@@ -119,11 +119,7 @@ public sealed partial class ComboBoxNode<T, TKey> : Layout
     private readonly Func<T, TKey> _key;
     private readonly DropDownItems<T, TKey> _items;
     private readonly Signal<bool> _open = new(false);
-    private readonly Scope? _owner = Scope.Current;
-    private Signal<Validation>? _validation; // Made with the message, the first time there is one.
-    private RowLayout? _message;
-    private float _messageBand; // The height the message takes below the box, with the space between them.
-    private bool _pressedMessage;
+    private readonly PickerValidation _validation;
     private Func<T, Node>? _selectionTemplate;
     private readonly Signal<int> _templates = new(0); // Grows as a template is set.
     private readonly Signal<T?> _shown = new(default); // The selected item: a template's content stays while it does, whatever else the application's function reads.
@@ -151,6 +147,7 @@ public sealed partial class ComboBoxNode<T, TKey> : Layout
         this.Style(ButtonStyles.Standard).MinWidth(64).Clickable(Click);
         ContentPadding = default;
         this.OnControlKeyDown(OnKey);
+        _validation = new PickerValidation(this, AddChild, SetErrorBorder);
 
         PopupPresenter look = AppTheme.Design.Popups;
         var options = new PopupOptions
@@ -158,7 +155,7 @@ public sealed partial class ComboBoxNode<T, TKey> : Layout
             Direction = PopupDirection.Below,
             Align = PopupAlign.Start,
             Margin = look.ShadowMargin,
-            Anchor = this,
+            Anchor = row, // The frame: a validation message is below the list's anchor.
             MatchesAnchorWidth = true,
             Adjustments = PopupAdjustments.Slide | PopupAdjustments.Shrink,
             Offset = () => OverOffset(),
@@ -177,17 +174,8 @@ public sealed partial class ComboBoxNode<T, TKey> : Layout
     /// </summary>
     public Validation ValidationStatus
     {
-        get => _validation?.Peek() ?? Validation.None;
-        set
-        {
-            if (value == ValidationStatus)
-                return;
-            _validation ??= AddValidationMessage();
-            _validation.Value = value;
-            SetErrorBorder(value.State == ValidationState.Error ? AppTheme.Design.TextFields.ErrorBorder : null);
-            InvalidateLayout();
-            InvalidateSemantics();
-        }
+        get => _validation.Status;
+        set => _validation.Status = value;
     }
 
     /// <summary>The placeholder's text, or the name given with other content; tracked.</summary>
@@ -237,61 +225,19 @@ public sealed partial class ComboBoxNode<T, TKey> : Layout
     public void Close() => _open.Value = false;
 
     /// <summary>The box itself, without the validation message below it.</summary>
-    protected override Rect FrameBounds => new(0, 0, Bounds.Size.Width, Math.Max(0, Bounds.Size.Height - _messageBand));
+    protected override Rect FrameBounds => _validation.FrameOf(Bounds.Width, Bounds.Height);
 
     /// <summary>The message row, for tests.</summary>
-    internal RowLayout? ValidationRow => _message;
+    internal RowLayout? ValidationRow => _validation.Row;
 
     /// <inheritdoc/>
-    protected override Size Arrange(LayoutChildren children, Constraints constraints)
-    {
-        LayoutChild row = children[0];
-        if (children.Count == 1 || !_message!.IsVisible)
-        {
-            _messageBand = 0;
-            Size size = row.Measure(constraints);
-            row.Place(0, 0);
-            return constraints.Constrain(size);
-        }
-
-        // As a text box: the message wraps in the width the box may take, and the box keeps its least height above it.
-        float gap = AppTheme.Design.TextFields.ValidationGap;
-        LayoutChild message = children[1];
-        Size said = message.Measure(new Constraints(0, constraints.MaxWidth, 0, float.PositiveInfinity));
-        _messageBand = said.Height + gap;
-        float maxHeight = Math.Max(0, constraints.MaxHeight - _messageBand);
-        float minHeight = Math.Min(Math.Max(0, constraints.MinHeight - _messageBand), maxHeight);
-        float width = constraints.Constrain(new Size(said.Width, 0)).Width;
-        Size box = row.Measure(new Constraints(width, constraints.MaxWidth, minHeight, maxHeight));
-        row.Place(0, 0);
-        message.Place(IsRightToLeft ? box.Width - said.Width : 0, box.Height + gap);
-        return constraints.Constrain(new Size(box.Width, box.Height + _messageBand));
-    }
+    protected override Size Arrange(LayoutChildren children, Constraints constraints) => _validation.Arrange(children, constraints);
 
     /// <summary>A click or a key press on the box opens the list; a click on the message below it is the message's.</summary>
     private void Click()
     {
-        if (!_pressedMessage)
+        if (_validation.Opens())
             Open();
-        _pressedMessage = false;
-    }
-
-    private Signal<Validation> AddValidationMessage()
-    {
-        var state = new Signal<Validation>(Validation.None);
-        if (_owner is { IsDisposed: false })
-            _owner.Run(Make);
-        else
-            Make();
-        return state;
-
-        void Make()
-        {
-            RowLayout message = UI.ValidationMessage(() => state.Value);
-            _message = message;
-            AddChild(message);
-            this.OnPointerPressed(e => _pressedMessage = e.Target is { } target && message.IsAncestorOrSelf(target));
-        }
     }
 
     internal void SetItemTemplate(Func<T, Node> template)
@@ -346,10 +292,7 @@ public sealed partial class ComboBoxNode<T, TKey> : Layout
             _overlap = list.FitsWhole && list.MiddleOf(Math.Max(0, IndexOfSelected())) is { } middle ? middle : -1;
         }
 
-        // The popup is placed against the whole node: up past the message first.
-        return _overlap is >= 0 and var over
-            ? new Point(0, -_messageBand - (FrameBounds.Height / 2) - over)
-            : new Point(0, -_messageBand);
+        return _overlap is >= 0 and var over ? new Point(0, -(FrameBounds.Height / 2) - over) : default;
     }
 
     private DropDownListNode<T, TKey> DropDown()
@@ -380,7 +323,6 @@ public sealed partial class ComboBoxNode<T, TKey> : Layout
     /// <summary>The closed box's keys (WinUI's <c>ComboBox::OnKeyDown</c> while closed).</summary>
     private void OnKey(KeyEventArgs e)
     {
-        _pressedMessage = false;
         if (e.Target != this || _open.Peek())
             return;
         KeyModifiers mods = e.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta | KeyModifiers.Shift);
