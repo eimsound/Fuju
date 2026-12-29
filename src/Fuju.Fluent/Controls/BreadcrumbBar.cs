@@ -1,5 +1,4 @@
 using Fuju.Controls;
-using System.Runtime.InteropServices;
 using Fuju.Accessibility;
 using Fuju.Platform;
 using Fuju.Styling;
@@ -108,7 +107,8 @@ public static class BreadcrumbBarStyles
 /// button is hidden. When they overflow, the ellipsis button and a separator appear at the start, followed by as many
 /// trailing items as fit; the current (last) item always remains visible and truncates on a single line if necessary.
 /// Opening the ellipsis button presents a menu of all collapsed items in order from index 0 to
-/// <see cref="CollapsedCount"/> minus one.
+/// <see cref="CollapsedCount"/> minus one. When the trail changes, an item equal to the one before it at its place keeps
+/// its button, and with it the focus.
 /// </para>
 /// <para>
 /// Accessibility: role navigation; the ellipsis button is named <see cref="ControlStrings.More"/> with menu semantics;
@@ -118,326 +118,129 @@ public static class BreadcrumbBarStyles
 /// </remarks>
 public sealed partial class BreadcrumbBarNode<T> : Layout
 {
-    private readonly Func<IEnumerable<T>> _items;
     private readonly Func<T, string> _label;
     private readonly Action<T, int> _onItemClicked;
-    private readonly List<T> _snapshot = [];
-    private readonly List<string> _labels = [];
-    private readonly List<Node> _itemNodes = [];
-    private readonly List<Node> _separators = [];
-    private readonly List<Node> _childrenBuffer = [];
     private readonly StackLayout _ellipsisButton;
-    private readonly StackLayout _ellipsisSeparator;
-    private readonly BreadcrumbStrip _strip;
-    private int _collapsedCount;
+    private readonly OverflowRowNode<Crumb> _row;
 
     internal BreadcrumbBarNode(Func<IEnumerable<T>> items, Func<T, string> label, Action<T, int> onItemClicked)
     {
-        _items = items;
         _label = label;
         _onItemClicked = onItemClicked;
 
         _ellipsisButton = UI.Stack(UI.Icon(Glyphs.More).Width(BreadcrumbBarStyles.EllipsisIconSize).Height(BreadcrumbBarStyles.EllipsisIconSize))
             .AlignItems(Align.Center)
             .Style(BreadcrumbBarStyles.EllipsisButton);
-        _ellipsisButton.MenuFlyout(BuildOverflowMenu);
         _ellipsisButton.Semantics(static s => s.Name(ControlStrings.Current.More));
-        _ellipsisButton.IsVisible = false;
 
-        _ellipsisSeparator = CreateSeparator();
-        _ellipsisSeparator.IsVisible = false;
-
-        _strip = new BreadcrumbStrip(this);
-        AddChild(_strip);
+        _row = UI.OverflowRow(
+                () => Crumbs(items()),
+                static crumb => crumb.Index,
+                CreateItem,
+                row => WithSeparator(_ellipsisButton.MenuFlyout(() => BuildOverflowMenu(row))),
+                OverflowEdge.Start)
+            .AlignItems(Align.Baseline) // The items' text on one baseline, the separators and the ellipsis centred on its letters.
+            .KeepLastItem(true);
+        AddChild(_row);
         this.Role(SemanticRole.Navigation);
-        Effect.Start(RebuildItems);
     }
 
     /// <summary>The overflow ellipsis button, shown when leading items collapse.</summary>
     public Node EllipsisButton => _ellipsisButton;
 
     /// <summary>How many leading items are currently collapsed into the ellipsis menu; tracked.</summary>
-    public int CollapsedCount
-    {
-        get => Get(ref _collapsedCount);
-        private set => Set(ref _collapsedCount, value);
-    }
+    public int CollapsedCount => _row.OverflowedCount;
 
     /// <inheritdoc/>
     protected override Size Arrange(LayoutChildren children, Constraints constraints)
     {
         if (children.Count == 0)
             return constraints.Constrain(default);
-        LayoutChild strip = children[0];
-        Size size = strip.Measure(constraints);
-        strip.Place(0, 0);
+        LayoutChild row = children[0];
+        Size size = row.Measure(constraints);
+        row.Place(0, 0);
         return constraints.Constrain(size);
     }
 
-    private static StackLayout CreateSeparator() =>
-        UI.Stack(UI.Icon(Glyphs.ChevronEnd).Width(BreadcrumbBarStyles.SeparatorSize).Height(BreadcrumbBarStyles.SeparatorSize))
-            .AlignItems(Align.Center)
-            .Style(BreadcrumbBarStyles.Separator)
-            .AccessibilityHidden();
+    private static RowLayout WithSeparator(Node node) =>
+        UI.Row(
+            node,
+            UI.Stack(UI.Icon(Glyphs.ChevronEnd).Width(BreadcrumbBarStyles.SeparatorSize).Height(BreadcrumbBarStyles.SeparatorSize))
+                .AlignItems(Align.Center)
+                .Style(BreadcrumbBarStyles.Separator)
+                .AccessibilityHidden())
+            .AlignItems(Align.Baseline);
 
-    private void RebuildItems()
+    private List<Crumb> Crumbs(IEnumerable<T>? items)
     {
-        _snapshot.Clear();
-        _labels.Clear();
-        if (_items() is { } seq)
+        var crumbs = new List<Crumb>();
+        if (items is null)
+            return crumbs;
+        foreach (T item in items)
+            crumbs.Add(new Crumb(item, _label(item) ?? string.Empty, crumbs.Count, isCurrent: false));
+        if (crumbs.Count > 0)
         {
-            foreach (T item in seq)
-            {
-                _snapshot.Add(item);
-                _labels.Add(_label(item) ?? string.Empty);
-            }
+            Crumb last = crumbs[^1];
+            crumbs[^1] = new Crumb(last.Item, last.Label, last.Index, isCurrent: true);
         }
 
-        for (int i = 0; i < _itemNodes.Count; i++)
-            _strip.Detach(_itemNodes[i]);
-        for (int i = 0; i < _separators.Count; i++)
-            _strip.Detach(_separators[i]);
-        _itemNodes.Clear();
-        _separators.Clear();
-
-        _childrenBuffer.Clear();
-        _childrenBuffer.Add(_ellipsisButton);
-        _childrenBuffer.Add(_ellipsisSeparator);
-
-        int count = _snapshot.Count;
-        for (int i = 0; i < count; i++)
-        {
-            if (i < count - 1)
-            {
-                int index = i;
-                T item = _snapshot[i];
-                StackLayout button = UI.Stack(UI.Text(_labels[i]).FontSize(BreadcrumbBarStyles.FontSize).MaxLines(1))
-                    .AlignItems(Align.Center)
-                    .Style(BreadcrumbBarStyles.Item)
-                    .Clickable(() => _onItemClicked(item, index));
-                _itemNodes.Add(button);
-                _childrenBuffer.Add(button);
-
-                StackLayout separator = CreateSeparator();
-                _separators.Add(separator);
-                _childrenBuffer.Add(separator);
-            }
-            else
-            {
-                StackLayout current = UI.Stack(
-                        UI.Text(_labels[i])
-                            .FontSize(BreadcrumbBarStyles.FontSize)
-                            .FontWeight(BreadcrumbBarStyles.CurrentItemFontWeight)
-                            .MaxLines(1)
-                            .AccessibleCurrent(SemanticCurrent.Page))
-                    .AlignItems(Align.Center)
-                    .Style(BreadcrumbBarStyles.CurrentItem);
-                _itemNodes.Add(current);
-                _childrenBuffer.Add(current);
-            }
-        }
-
-        if (count <= 1)
-        {
-            _ellipsisButton.IsVisible = false;
-            _ellipsisSeparator.IsVisible = false;
-            CollapsedCount = 0;
-        }
-
-        _strip.ReplaceChildren(CollectionsMarshal.AsSpan(_childrenBuffer));
-        _childrenBuffer.Clear();
+        return crumbs;
     }
 
-    private MenuEntry[] BuildOverflowMenu()
+    private Node CreateItem(Crumb crumb)
     {
-        int count = Math.Min(_collapsedCount, _snapshot.Count);
-        if (count <= 0)
-            return [];
-        var entries = new MenuEntry[count];
-        for (int i = 0; i < count; i++)
+        if (crumb.IsCurrent)
         {
-            int index = i;
-            T item = _snapshot[i];
-            entries[i] = UI.MenuFlyoutItem(_label(item) ?? string.Empty, () => _onItemClicked(item, index));
+            return UI.Stack(
+                    UI.Text(crumb.Label)
+                        .FontSize(BreadcrumbBarStyles.FontSize)
+                        .FontWeight(BreadcrumbBarStyles.CurrentItemFontWeight)
+                        .MaxLines(1)
+                        .AccessibleCurrent(SemanticCurrent.Page))
+                .AlignItems(Align.Center)
+                .Style(BreadcrumbBarStyles.CurrentItem);
+        }
+
+        return WithSeparator(UI.Stack(UI.Text(crumb.Label).FontSize(BreadcrumbBarStyles.FontSize).MaxLines(1))
+            .AlignItems(Align.Center)
+            .Style(BreadcrumbBarStyles.Item)
+            .Clickable(() => _onItemClicked(crumb.Item, crumb.Index)));
+    }
+
+    private MenuEntry[] BuildOverflowMenu(OverflowRowNode<Crumb> row)
+    {
+        Crumb[] collapsed = row.GetOverflowedItems();
+        var entries = new MenuEntry[collapsed.Length];
+        for (int i = 0; i < collapsed.Length; i++)
+        {
+            Crumb crumb = collapsed[i];
+            entries[i] = UI.MenuFlyoutItem(_label(crumb.Item) ?? string.Empty, () => _onItemClicked(crumb.Item, crumb.Index));
         }
 
         return entries;
     }
 
-    /// <summary>
-    /// Measures and packs the breadcrumb strip directly over all child nodes (visible and collapsed alike), so
-    /// overflowing items can expand again when space grows without being skipped by <see cref="Layout"/>.
-    /// </summary>
-    private sealed class BreadcrumbStrip(BreadcrumbBarNode<T> owner) : Node
+    /// <summary>An item at its place in the trail; while all of it stays equal, the item keeps its node.</summary>
+    private readonly struct Crumb(T item, string label, int index, bool isCurrent) : IEquatable<Crumb>
     {
-        private float[] _itemWidths = [];
-        private float[] _sepWidths = [];
+        public T Item { get; } = item;
 
-        // The nodes shown in the last measure, in flow order, with their distance from the flow's start.
-        private readonly List<(Node Node, float X)> _shown = [];
+        public string Label { get; } = label;
 
-        /// <inheritdoc/>
-        protected override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)
-        {
-            int count = owner._itemNodes.Count;
-            if (count == 0)
-            {
-                owner._ellipsisButton.IsVisible = false;
-                owner._ellipsisSeparator.IsVisible = false;
-                owner.CollapsedCount = 0;
-                return constraints.Constrain(default);
-            }
+        public int Index { get; } = index;
 
-            float availableWidth = constraints.HasBoundedWidth ? constraints.MaxWidth : float.PositiveInfinity;
-            float maxHeight = constraints.MaxHeight;
-            bool rtl = pass.IsRightToLeft;
+        public bool IsCurrent { get; } = isCurrent;
 
-            if (count == 1)
-            {
-                owner._ellipsisButton.IsVisible = false;
-                owner._ellipsisSeparator.IsVisible = false;
-                owner.CollapsedCount = 0;
+        public bool Equals(Crumb other) =>
+            Index == other.Index && IsCurrent == other.IsCurrent && Label == other.Label && EqualityComparer<T>.Default.Equals(Item, other.Item);
 
-                Node only = owner._itemNodes[0];
-                only.IsVisible = true;
-                Size onlySize = only.Measure(pass, new Constraints(0, availableWidth, 0, maxHeight));
-                _shown.Clear();
-                _shown.Add((only, 0));
-                return PlaceShown(pass, constraints, onlySize.Width, padding, rtl);
-            }
+        public override bool Equals(object? obj) => obj is Crumb other && Equals(other);
 
-            EnsureScratch(count);
-            int last = count - 1;
-            Node lastNode = owner._itemNodes[last];
-            lastNode.IsVisible = true;
-            Size lastSize = lastNode.Measure(pass, new Constraints(0, availableWidth, 0, maxHeight));
-            _itemWidths[last] = lastSize.Width;
+        public override int GetHashCode() => HashCode.Combine(Index, Label);
 
-            float totalWidth = lastSize.Width;
-            int measuredFrom = last;
-            for (int i = last - 1; i >= 0; i--)
-            {
-                Node sep = owner._separators[i];
-                Node item = owner._itemNodes[i];
-                sep.IsVisible = true;
-                item.IsVisible = true;
-                Size sepSize = sep.Measure(pass, new Constraints(0, float.PositiveInfinity, 0, maxHeight));
-                Size itemSize = item.Measure(pass, new Constraints(0, float.PositiveInfinity, 0, maxHeight));
-                _sepWidths[i] = sepSize.Width;
-                _itemWidths[i] = itemSize.Width;
-                totalWidth += sepSize.Width + itemSize.Width;
-                measuredFrom = i;
-                if (totalWidth > availableWidth)
-                    break;
-            }
+        public static bool operator ==(Crumb left, Crumb right) => left.Equals(right);
 
-            if (totalWidth <= availableWidth)
-            {
-                owner._ellipsisButton.IsVisible = false;
-                owner._ellipsisSeparator.IsVisible = false;
-                owner.CollapsedCount = 0;
-
-                _shown.Clear();
-                float flowX = 0;
-                for (int i = 0; i < count; i++)
-                {
-                    _shown.Add((owner._itemNodes[i], flowX));
-                    flowX += _itemWidths[i];
-                    if (i < last)
-                    {
-                        _shown.Add((owner._separators[i], flowX));
-                        flowX += _sepWidths[i];
-                    }
-                }
-
-                return PlaceShown(pass, constraints, totalWidth, padding, rtl);
-            }
-
-            // Overflow: show ellipsis + separator at the start and greedily keep trailing items.
-            owner._ellipsisButton.IsVisible = true;
-            owner._ellipsisSeparator.IsVisible = true;
-            Size ellipsisSize = owner._ellipsisButton.Measure(pass, new Constraints(0, float.PositiveInfinity, 0, maxHeight));
-            Size ellipsisSepSize = owner._ellipsisSeparator.Measure(pass, new Constraints(0, float.PositiveInfinity, 0, maxHeight));
-            float ellipsisBlock = ellipsisSize.Width + ellipsisSepSize.Width;
-
-            float maxLastWidth = MathF.Max(0, availableWidth - ellipsisBlock);
-            if (lastSize.Width > maxLastWidth)
-            {
-                pass.AllowRemeasure();
-                lastSize = lastNode.Measure(pass, new Constraints(0, maxLastWidth, 0, maxHeight));
-                _itemWidths[last] = lastSize.Width;
-            }
-
-            float used = ellipsisBlock + lastSize.Width;
-            int firstVisible = last;
-            int minAncestor = Math.Max(1, measuredFrom);
-            for (int i = last - 1; i >= minAncestor; i--)
-            {
-                float needed = _sepWidths[i] + _itemWidths[i];
-                if (used + needed > availableWidth)
-                    break;
-                used += needed;
-                firstVisible = i;
-            }
-
-            for (int i = 0; i < firstVisible; i++)
-            {
-                owner._itemNodes[i].IsVisible = false;
-                owner._separators[i].IsVisible = false;
-            }
-
-            owner.CollapsedCount = firstVisible;
-
-            _shown.Clear();
-            float x = 0;
-            _shown.Add((owner._ellipsisButton, x));
-            x += ellipsisSize.Width;
-            _shown.Add((owner._ellipsisSeparator, x));
-            x += ellipsisSepSize.Width;
-            for (int i = firstVisible; i < count; i++)
-            {
-                _shown.Add((owner._itemNodes[i], x));
-                x += _itemWidths[i];
-                if (i < last)
-                {
-                    _shown.Add((owner._separators[i], x));
-                    x += _sepWidths[i];
-                }
-            }
-
-            return PlaceShown(pass, constraints, used, padding, rtl);
-        }
-
-        /// <summary>
-        /// Places the shown nodes by baseline: the items' text on one baseline, the separators and the ellipsis centred
-        /// on its letters, the whole centred when the strip is taller.
-        /// </summary>
-        private Size PlaceShown(LayoutPass pass, in Constraints constraints, float width, in Edges padding, bool rtl)
-        {
-            var group = new BaselineGroup(pass.Grid);
-            foreach ((Node node, _) in _shown)
-                group.Add(node.FirstLine, node.Bounds.Size.Height);
-
-            Size own = constraints.Constrain(new Size(width, group.Height));
-            float top = padding.Top + group.OffsetIn(own.Height);
-            foreach ((Node node, float flowX) in _shown)
-            {
-                Size size = node.Bounds.Size;
-                float x = rtl ? padding.Left + own.Width - flowX - size.Width : padding.Left + flowX;
-                node.SetPosition(new Point(x, top + group.TopOf(node.FirstLine, size.Height)));
-            }
-
-            return own;
-        }
-
-        private void EnsureScratch(int count)
-        {
-            if (_itemWidths.Length >= count)
-                return;
-            int size = Math.Max(count, Math.Max(4, _itemWidths.Length * 2));
-            _itemWidths = new float[size];
-            _sepWidths = new float[size];
-        }
+        public static bool operator !=(Crumb left, Crumb right) => !left.Equals(right);
     }
 }
 
