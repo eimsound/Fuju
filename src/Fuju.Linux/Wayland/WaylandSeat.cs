@@ -596,6 +596,7 @@ internal sealed unsafe partial class WaylandSeat : WaylandListener, IDisposable
             _lastPressButton = which;
             _lastPressPosition = _pointerPosition;
             _buttonsDown |= bit;
+            window.PressSerial = serial;
             window.OnPointer(PointerEventKind.Down, _pointerPosition, which, _clickCount, Modifiers);
         }
         else
@@ -621,6 +622,7 @@ internal sealed unsafe partial class WaylandSeat : WaylandListener, IDisposable
                 int id = args[3].I;
                 Point position = Fixed(args[4], args[5]);
                 _touches.Add((id, window, position));
+                window.PressSerial = args[0].U;
                 window.OnTouch(PointerEventKind.Down, position, (uint)(id + 1), Modifiers);
                 return;
             }

@@ -92,11 +92,21 @@ public sealed class WindowVisibilityTests
             input.Click(50, 50); // The user's input: the serial the token carries.
             Assert.IsTrue(platform.Pump(() => secondEvents.Pointer.Count > 0, 5000), "the click arrived");
 
+            var native = (WaylandNativeWindow)first.Native!;
+            Assert.AreEqual(first.NativeHandle, native.Surface);
+            Assert.AreNotEqual(0u, ((WaylandNativeWindow)second.Native!).PressSerial, "the click's serial is the window's it pressed");
+            Assert.AreEqual(0u, native.PressSerial, "and no other window's");
+            nint toplevel = native.Toplevel;
+            Assert.AreNotEqual((nint)0, toplevel);
+
             var wayland = (WaylandWindow)first;
             first.SetVisible(false);
             Assert.IsTrue(platform.Pump(() => sway.View("First") is null, 5000));
+            Assert.AreEqual((nint)0, native.Toplevel, "a hidden window has no toplevel");
             first.Activate();
             Draw(platform, first, firstEvents);
+            Assert.AreNotEqual((nint)0, native.Toplevel, "showing it creates a toplevel again");
+            Assert.AreEqual(first.NativeHandle, native.Surface, "on the same surface");
             Assert.IsTrue(platform.Pump(() => wayland.ActivationRequests == 1, 5000), "the token came, and the window activated with it");
             Assert.AreEqual(1, wayland.TokenRequests);
             Assert.IsTrue(platform.Pump(() => first.IsFocused, 5000), "it has the keyboard focus");

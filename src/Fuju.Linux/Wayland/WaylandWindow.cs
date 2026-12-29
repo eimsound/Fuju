@@ -58,6 +58,27 @@ internal sealed unsafe partial class WaylandWindow : LinuxWindow
     protected override nint NativeId => _surface;
 
     private nint _toplevel;
+
+    /// <summary>The serial of the last pointer button press or touch down on the window, which the seat records.</summary>
+    internal uint PressSerial { get; set; }
+
+    private WaylandNative? _native;
+
+    /// <inheritdoc />
+    public Fuju.Platform.NativeWindow? Native => _native ??= new WaylandNative(this);
+
+    private sealed class WaylandNative(WaylandWindow window) : WaylandNativeWindow
+    {
+        public override nint Display => window._display.Display;
+
+        public override nint Surface => window.IsClosed ? 0 : window._surface;
+
+        public override nint Toplevel => window.IsClosed ? 0 : window._toplevel;
+
+        public override nint Seat => window._display.Seat?.Proxy ?? 0;
+
+        public override uint PressSerial => window.PressSerial;
+    }
     private nint _decoration;
     private nint _viewport;
     private nint _fractionalScale;
