@@ -32,6 +32,10 @@ public sealed partial class ComboBoxNode<T, TKey>
             .Actions(open ? SemanticActions.Collapse : SemanticActions.Expand);
         if (open && Popup.Popup is { IsClosed: false, Root: { } root })
             semantics.Controls(root);
+        if (ValidationRow is { IsVisible: true } message)
+            semantics.DescribedBy(message);
+        if (ValidationStatus.State == ValidationState.Error)
+            semantics.Invalid();
     }
 
     /// <inheritdoc/>

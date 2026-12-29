@@ -195,4 +195,17 @@ public sealed class AutoSuggestBoxTests
         ui.Pump();
         Assert.AreEqual("Banana", text.Value, "its text, not what the template shows");
     }
+
+    [TestMethod]
+    public void AValidationMessageIsItsFields()
+    {
+        var text = new Signal<string>("");
+        AutoSuggestBoxNode<string> box = null!;
+        using Harness ui = Harness.Open(() => Column(box = AutoSuggestBox(() => text.Value, v => text.Value = v, () => Array.Empty<string>())
+            .Validation(() => text.Value.Length > 0 ? Validation.None : Validation.Error("Enter a city"))), 400, 300);
+        Assert.AreEqual(ValidationState.Error, box.Field.ValidationStatus.State);
+        text.Value = "Oslo";
+        ui.Pump();
+        Assert.AreEqual(Validation.None, box.ValidationStatus);
+    }
 }

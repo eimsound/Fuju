@@ -115,6 +115,16 @@ public sealed partial class AutoSuggestBoxNode<T> : Layout, ISemanticBehaviour
     /// <summary>The underlying single-line text field.</summary>
     public TextEditorNode Field { get; }
 
+    /// <summary>
+    /// The box's validation, shown below its field as a text box shows its own, and above nothing else of the box;
+    /// <see cref="Validation.None"/> for none. It is the field's (<see cref="TextEditorNode.ValidationStatus"/>).
+    /// </summary>
+    public Validation ValidationStatus
+    {
+        get => Field.ValidationStatus;
+        set => Field.ValidationStatus = value;
+    }
+
     /// <summary>The suggestion list popup.</summary>
     public PopupNode Popup => _list.Popup;
 
@@ -377,6 +387,21 @@ public static partial class FluentUI
 
 public static partial class FluentModifiers
 {
+    /// <summary>
+    /// Shows a validation message below the box and, with an error, turns its border red, as <c>.Validation(...)</c> does
+    /// for a text box; <see cref="Validation.None"/> removes it.
+    /// </summary>
+    /// <param name="box">The text box with suggestions.</param>
+    /// <param name="validation">The state and its message.</param>
+    /// <example><c>AutoSuggestBox(...).Validation(() =&gt; City.Length &gt; 0 ? Validation.None : Validation.Error("Enter a city"))</c></example>
+    [Modifier]
+    public static AutoSuggestBoxNode<T> Validation<T>(this AutoSuggestBoxNode<T> box, Validation validation)
+    {
+        ArgumentNullException.ThrowIfNull(box);
+        box.ValidationStatus = validation;
+        return box;
+    }
+
     /// <summary>
     /// Shows content of your own for each suggestion, as WinUI's <c>ItemTemplate</c> does; <c>itemText</c> stays what
     /// choosing one puts into the field, and its accessible name. Rows are as high as their content, and at least 32 px.

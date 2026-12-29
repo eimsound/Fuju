@@ -109,6 +109,10 @@ internal sealed class NodeStyle : ISlottedAnimator
     private Action<Node>? _exitDone;
     private Resume? _resume;
 
+    // What Node.SetErrorBorder keeps: whether the border shows an error, and the colour it goes back to.
+    internal bool ShowsErrorBorder, HadBorderColor;
+    internal StrokeValue RestingBorder;
+
     // What the node painted last, for retained paint: a stamp of Current, and what its subtree inherited.
     private int _changeStamp;
     private int _paintedStamp = -1;

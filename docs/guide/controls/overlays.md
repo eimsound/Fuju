@@ -170,6 +170,22 @@ While it is open it follows its items: those that load late fill in, and focus s
 | `Escape`, `Tab` | | close (`Tab` also moves on) |
 | letters | select the next item that starts with what was typed within one second | the same |
 
+`.Validation(...)` shows a message below the box, as [for a text box](text-input.md#validation); an error also turns
+the box's border red and marks it invalid for screen readers:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsOverlays/Popups.cs#combobox-validation -->
+```csharp
+public sealed partial class Delivery : Component
+{
+    [State] public partial string? Day { get; set; }
+
+    protected override Node Build() =>
+        ComboBox(() => Day, v => Day = v, ["Monday", "Friday"], placeholder: "Pick a day")
+            .Validation(() => Day is null ? Validation.Error("Pick a delivery day.") : Validation.None);
+}
+```
+<!-- endsnippet -->
+
 ## Menus and context menus
 
 `.MenuFlyout(entries)` attaches a menu that a click on the node opens below it. `.ContextMenu(entries)` gives a node a

@@ -52,6 +52,17 @@ public sealed partial class PlanPicker : Component
 }
 // endsnippet: combobox-items
 
+// snippet: combobox-validation
+public sealed partial class Delivery : Component
+{
+    [State] public partial string? Day { get; set; }
+
+    protected override Node Build() =>
+        ComboBox(() => Day, v => Day = v, ["Monday", "Friday"], placeholder: "Pick a day")
+            .Validation(() => Day is null ? Validation.Error("Pick a delivery day.") : Validation.None);
+}
+// endsnippet: combobox-validation
+
 // snippet: menus
 public sealed partial class Editor : Component
 {

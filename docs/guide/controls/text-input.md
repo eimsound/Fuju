@@ -643,6 +643,8 @@ public sealed partial class Email : Component
 ```
 <!-- endsnippet -->
 
+A [`ComboBox`](overlays.md#combobox) and an `AutoSuggestBox` take `.Validation(...)` too.
+
 The message can be any content, given through `Slot(...)`, such as a text with a link, and a second argument puts another
 icon in the place of the state's. Content is built again for each new validation the function returns.
 

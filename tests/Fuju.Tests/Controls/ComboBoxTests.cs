@@ -1,3 +1,6 @@
+using Fuju.Fluent;
+using Fuju.Controls;
+using Fuju.Accessibility;
 using Fuju.Testing;
 using Fuju.Platform;
 using Fuju.Styling;
@@ -381,5 +384,44 @@ public sealed class ComboBoxTests
         box.Focus();
         ui.Window.Press(Key.FromCodePoint('c'));
         Assert.AreEqual("  Cherry", selected.Value);
+    }
+
+    [TestMethod]
+    public void AValidationMessageSitsBelowTheFrameAndLeavesTheListWhereItOpens()
+    {
+        var selected = new Signal<string?>(null);
+        ComboBoxNode<string, string> box = null!;
+        using Harness ui = Harness.Open(() => Column(
+            Spacer().Height(200),
+            box = ComboBox(() => selected.Value, v => selected.Value = v, Fruit).Width(200)
+                .Validation(() => selected.Value is null ? Validation.Error("Choose a fruit") : Validation.None)), 400, 500);
+        Color Border() => box.PeekStyle().Border.Main;
+        Color error = ui.Host.Theme.Get(FluentColors.SystemFillColorCritical);
+        RowLayout message = box.ValidationRow!;
+        float frame = box.FrameBounds.Height;
+        Assert.AreEqual(32f, frame, "the box keeps its height");
+        Assert.AreEqual(frame + AppTheme.Design.TextFields.ValidationGap, message.Position.Y);
+        Assert.AreEqual(message.Position.Y + message.Size.Height, box.Size.Height);
+        Assert.AreEqual(error, Border());
+        AccessibleElement element = ui.Host.ReadAccessibility()!.DescendantsAndSelf().Single(e => e.Node == box);
+        Assert.IsTrue(element.IsInvalid);
+        Assert.AreEqual("Choose a fruit", element.Description);
+
+        ui.Window.Click(message);
+        ui.Pump();
+        Assert.IsEmpty(ui.Window.Popups, "the message is not part of the box");
+        box.Focus();
+        ui.Window.Press(Key.FromNamed(NamedKey.F4));
+        ui.Pump();
+        float inOwner = ui.Window.Popups[0].Placement.Bounds.Y + UITest.CenterOf(box.ItemRows[0]).Y - ui.Window.Popups[0].Request.Margin;
+        Assert.AreEqual(200 + (frame / 2), inOwner, 1.5f, "the first item lies on the box, not on the message");
+        ui.Window.KeyDown(Key.Enter);
+        ui.Pump();
+        Assert.IsFalse(message.IsVisible);
+        Assert.AreEqual(frame, box.Size.Height);
+        Assert.AreNotEqual(error, Border(), "the box's own border comes back");
+        ui.Window.Click(box);
+        ui.Pump();
+        Assert.HasCount(1, ui.Window.Popups);
     }
 }

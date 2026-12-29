@@ -206,9 +206,6 @@ public sealed partial class TextEditorNode
 {
     private Validation _validationStatus;
     private ValidationMessageView? _validation;
-    private bool _validationBorder;
-    private bool _restingBorderSet;
-    private StrokeValue _restingBorder;
 
     /// <summary>The box's validation, shown below it; <see cref="Validation.None"/> for none.</summary>
     public Validation ValidationStatus
@@ -236,34 +233,45 @@ public sealed partial class TextEditorNode
         }
 
         _validation?.Show(v);
-        SetValidationBorder(v.State == ValidationState.Error);
+        SetErrorBorder(v.State == ValidationState.Error ? Look.ErrorBorder : null);
         InvalidateLayout();
         InvalidateSemantics();
     }
+}
 
+public partial class Node
+{
     /// <summary>
-    /// An error's red border, at rest and under the pointer: set on the node's own border colour, under its focused
-    /// and disabled state styles, which keep their own. The colour it had before comes back when the error goes.
+    /// Shows an error by the node's border, for a control that shows a <see cref="Validation"/>: the border takes the
+    /// colour at rest and under the pointer, on the node's own border colour, under its focused and disabled state styles,
+    /// which keep their own. <see langword="null"/> brings back the colour the border had before.
     /// </summary>
-    private void SetValidationBorder(bool error)
+    /// <param name="color">The colour, usually the design's <see cref="TextFieldPresenter.ErrorBorder"/>; <see langword="null"/> for none.</param>
+    protected void SetErrorBorder(ColorToken? color)
     {
-        if (error == _validationBorder)
-            return;
-        _validationBorder = error;
         NodeStyle style = StyleData;
-        if (error)
+        if (color is { } error)
         {
-            _restingBorderSet = (style.Local.Set & StyleProperties.BorderColor) != 0;
-            _restingBorder = style.Local.BorderValue;
-            style.Local.SetBorder(new StrokeValue { Color = ColorValue.Of(Look.ErrorBorder) });
+            if (!style.ShowsErrorBorder)
+            {
+                style.ShowsErrorBorder = true;
+                style.HadBorderColor = (style.Local.Set & StyleProperties.BorderColor) != 0;
+                style.RestingBorder = style.Local.BorderValue;
+            }
+
+            style.Local.SetBorder(new StrokeValue { Color = ColorValue.Of(error) });
         }
-        else if (_restingBorderSet)
+        else if (style.ShowsErrorBorder)
         {
-            style.Local.SetBorder(_restingBorder);
+            style.ShowsErrorBorder = false;
+            if (style.HadBorderColor)
+                style.Local.SetBorder(style.RestingBorder);
+            else
+                style.Local.Clear(StyleProperties.BorderColor);
         }
         else
         {
-            style.Local.Clear(StyleProperties.BorderColor);
+            return;
         }
 
         style.Touch();
