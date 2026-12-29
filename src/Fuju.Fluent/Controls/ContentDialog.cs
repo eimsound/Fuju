@@ -67,6 +67,9 @@ public sealed partial class ContentDialog
     /// <summary>The title, 20 px semibold, at most two lines; none if empty.</summary>
     public string? Title { get; init; }
 
+    /// <summary>A tracked title, for text that changes while the dialog is open; it wins over <see cref="Title"/>.</summary>
+    public Func<string>? TitleBinding { get; init; }
+
     /// <summary>Creates the content below the title, each time the dialog is shown.</summary>
     public Func<Node>? Content { get; init; }
 
@@ -79,6 +82,66 @@ public sealed partial class ContentDialog
     /// <summary>The close button's text; no close button if empty (<c>Escape</c> still closes the dialog).</summary>
     public string? CloseButtonText { get; init; }
 
+    /// <summary>
+    /// The primary button's tracked text, which wins over <see cref="PrimaryButtonText"/>; with it there is a primary
+    /// button, whatever it returns.
+    /// </summary>
+    public Func<string>? PrimaryButtonTextBinding { get; init; }
+
+    /// <summary>The secondary button's tracked text; as <see cref="PrimaryButtonTextBinding"/>.</summary>
+    public Func<string>? SecondaryButtonTextBinding { get; init; }
+
+    /// <summary>The close button's tracked text; as <see cref="PrimaryButtonTextBinding"/>.</summary>
+    public Func<string>? CloseButtonTextBinding { get; init; }
+
+    /// <summary>
+    /// The primary button's look (WinUI's <c>PrimaryButtonStyle</c>), <see cref="ButtonStyles.Standard"/> if
+    /// <see langword="null"/>. As in WinUI, the default button is drawn in the accent style whatever this is.
+    /// </summary>
+    public Style? PrimaryButtonStyle { get; init; }
+
+    /// <summary>The secondary button's look; as <see cref="PrimaryButtonStyle"/>.</summary>
+    public Style? SecondaryButtonStyle { get; init; }
+
+    /// <summary>The close button's look; as <see cref="PrimaryButtonStyle"/>.</summary>
+    public Style? CloseButtonStyle { get; init; }
+
+    /// <summary>
+    /// Called when the primary button is pressed, before the dialog closes (WinUI's <c>PrimaryButtonClick</c>):
+    /// <see cref="ContentDialogCancelEventArgs.Cancel"/> keeps it open, and
+    /// <see cref="ContentDialogCancelEventArgs.GetDeferral"/> makes it wait for work that finishes later. Presses are
+    /// ignored until it has.
+    /// </summary>
+    public Action<ContentDialogButtonClickEventArgs>? PrimaryButtonClick { get; init; }
+
+    /// <summary>Called when the secondary button is pressed; as <see cref="PrimaryButtonClick"/>.</summary>
+    public Action<ContentDialogButtonClickEventArgs>? SecondaryButtonClick { get; init; }
+
+    /// <summary>
+    /// Called when the close button is pressed, or <c>Escape</c> presses it; as <see cref="PrimaryButtonClick"/>.
+    /// </summary>
+    public Action<ContentDialogButtonClickEventArgs>? CloseButtonClick { get; init; }
+
+    /// <summary>
+    /// Called before the dialog closes, by a button, <c>Escape</c> or <see cref="ContentDialogOperation.Close"/> (WinUI's
+    /// <c>Closing</c>), and can keep it open as <see cref="PrimaryButtonClick"/> can. A closing window does not ask.
+    /// </summary>
+    public Action<ContentDialogClosingEventArgs>? Closing { get; init; }
+
+    /// <summary>The dialog's least width; WinUI's <c>ContentDialogMinWidth</c>, 320.</summary>
+    public float MinWidth { get; init; } = 320; // Source: ContentDialog_themeresources.xaml, ContentDialogMinWidth.
+
+    /// <summary>
+    /// The dialog's greatest width, which it takes where the window has room; WinUI's <c>ContentDialogMaxWidth</c>, 548.
+    /// </summary>
+    public float MaxWidth { get; init; } = 548; // Source: ContentDialog_themeresources.xaml, ContentDialogMaxWidth.
+
+    /// <summary>The dialog's least height; WinUI's <c>ContentDialogMinHeight</c>, 184.</summary>
+    public float MinHeight { get; init; } = 184; // Source: ContentDialog_themeresources.xaml, ContentDialogMinHeight.
+
+    /// <summary>The dialog's greatest height; WinUI's <c>ContentDialogMaxHeight</c>, 756.</summary>
+    public float MaxHeight { get; init; } = 756; // Source: ContentDialog_themeresources.xaml, ContentDialogMaxHeight.
+
     internal bool LocalizeClose { get; init; }
 
     /// <summary>The default button. <see cref="ContentDialogButton.None"/> by default, as in WinUI.</summary>
@@ -89,6 +152,84 @@ public sealed partial class ContentDialog
 
     /// <summary>Whether the secondary button is enabled; tracked. Always, if <see langword="null"/>.</summary>
     public Func<bool>? IsSecondaryButtonEnabled { get; init; }
+}
+
+/// <summary>A dialog about to close, or a button pressed on it, that a handler can stop or delay.</summary>
+public abstract class ContentDialogCancelEventArgs
+{
+    private int _pending = 1; // The handler itself, and each deferral it took.
+    private Action? _then;
+
+    private protected ContentDialogCancelEventArgs()
+    {
+    }
+
+    /// <summary>Set to keep the dialog open.</summary>
+    public bool Cancel { get; set; }
+
+    /// <summary>
+    /// Makes the dialog wait until the deferral is completed, for a handler that finishes later (an <c>async</c> one):
+    /// set <see cref="Cancel"/> before completing it. Complete it on the UI thread.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The dialog has already gone on.</exception>
+    public ContentDialogDeferral GetDeferral()
+    {
+        if (_pending == 0)
+            throw new InvalidOperationException("A deferral is taken while the handler runs, or before another is completed.");
+        _pending++;
+        return new ContentDialogDeferral(this);
+    }
+
+    internal void ContinueWith(Action then)
+    {
+        _then = then;
+        Release();
+    }
+
+    internal void Release()
+    {
+        if (--_pending != 0)
+            return;
+        Action? then = _then;
+        _then = null;
+        then?.Invoke();
+    }
+}
+
+/// <summary>One of a dialog's buttons was pressed; see <see cref="ContentDialog.PrimaryButtonClick"/>.</summary>
+public sealed class ContentDialogButtonClickEventArgs : ContentDialogCancelEventArgs
+{
+    internal ContentDialogButtonClickEventArgs()
+    {
+    }
+}
+
+/// <summary>A dialog is about to close; see <see cref="ContentDialog.Closing"/>.</summary>
+public sealed class ContentDialogClosingEventArgs : ContentDialogCancelEventArgs
+{
+    internal ContentDialogClosingEventArgs(ContentDialogResult result) => Result = result;
+
+    /// <summary>The result the dialog closes with.</summary>
+    public ContentDialogResult Result { get; }
+}
+
+/// <summary>A dialog waiting for a handler; see <see cref="ContentDialogCancelEventArgs.GetDeferral"/>.</summary>
+public sealed class ContentDialogDeferral : IDisposable
+{
+    private ContentDialogCancelEventArgs? _args;
+
+    internal ContentDialogDeferral(ContentDialogCancelEventArgs args) => _args = args;
+
+    /// <summary>The handler is done. Later calls do nothing.</summary>
+    public void Complete()
+    {
+        ContentDialogCancelEventArgs? args = _args;
+        _args = null;
+        args?.Release();
+    }
+
+    /// <summary><see cref="Complete"/>.</summary>
+    public void Dispose() => Complete();
 }
 
 /// <summary>The looks of dialogs, from WinUI's <c>ContentDialog_themeresources.xaml</c>.</summary>
@@ -146,16 +287,21 @@ public static class ContentDialogStyles
 /// window's shortcuts outside it are inactive. Popups the window has open stay above it.
 /// </para>
 /// <para>
-/// <b>Look.</b> 320 to 548 px wide and 184 to 756 px high; the content area with 24 px padding and a separator below it;
+/// <b>Look.</b> 320 to 548 px wide and 184 to 756 px high unless the dialog says otherwise; the content area with 24 px padding and a separator below it;
 /// the title 20 px semibold, 12 px above the content; the buttons in a 24 px padded command area, equal widths 8 px apart,
 /// a single button in the end half; the default button in the accent style. It shows by scaling from 1.05 to 1 over
 /// 250 ms (fast out slow in) while the smoke and dialog fade in over 83 ms, and hides by scaling to 1.05 over 167 ms
 /// while fading out over 83 ms (WinUI's <c>DialogShowingStates</c>).
 /// </para>
 /// <para>
+/// <b>Closing.</b> A button closes it unless its handler (<see cref="ContentDialog.PrimaryButtonClick"/> and the others)
+/// says otherwise, and <see cref="ContentDialogOperation.Close"/> closes it from code;
+/// <see cref="ContentDialog.Closing"/> can keep it open either way.
+/// </para>
+/// <para>
 /// <b>Keyboard and focus.</b> Focus goes to the first focusable node of the content, else the default button, else the
 /// first button, and comes back where it was when the dialog closes. <c>Enter</c> presses the default button if it is
-/// enabled; <c>Escape</c> presses the close button, or closes with <see cref="ContentDialogResult.None"/>. One dialog at a
+/// enabled; <c>Escape</c> presses the close button, or without one closes with <see cref="ContentDialogResult.None"/>. One dialog at a
 /// time per window, as in WinUI: showing a second while one is open fails.
 /// </para>
 /// <para>
@@ -221,6 +367,7 @@ public static class Dialog
         if (host.GetExtension(ShownDialog.Slot) is not null)
             throw new InvalidOperationException("The window shows a dialog already; WinUI allows one at a time.");
         var shown = new ShownDialog(host, dialog, opener);
+        shown.Operation.Shown = shown;
         return shown.Operation;
     }
 }
@@ -242,6 +389,14 @@ public sealed class ContentDialogOperation
     {
     }
 
+    internal ShownDialog? Shown { get; set; }
+
+    /// <summary>
+    /// Closes the dialog with a result, as WinUI's <c>Hide()</c> does with <see cref="ContentDialogResult.None"/>:
+    /// <see cref="ContentDialog.Closing"/> is asked first. Does nothing once the dialog has closed.
+    /// </summary>
+    public void Close(ContentDialogResult result = default) => Shown?.RequestClose(result);
+
     /// <summary>Whether the dialog has closed.</summary>
     public bool IsCompleted { get; private set; }
 
@@ -257,6 +412,7 @@ public sealed class ContentDialogOperation
             return;
         Result = result;
         IsCompleted = true;
+        Shown = null;
         Action? continuation = _continuation;
         _continuation = null;
         continuation?.Invoke();
@@ -301,19 +457,18 @@ public sealed class ContentDialogOperation
 internal sealed class ShownDialog : IAnimator
 {
     internal static readonly WindowExtensionSlot<ShownDialog> Slot = new();
-
-    private static readonly Motion ShowScale = Motion.Milliseconds(250, Easing.FastOutSlowIn); // Source: ContentDialogOpenCloseThemeTransition, s_OpenScaleDuration and cubic-bezier(0,0,0,1).
+    private static readonly Motion FadeOut = Motion.Milliseconds(83, Easing.Linear); // Source: ContentDialogOpenCloseThemeTransition, s_OpacityChangeDuration.
 
     private readonly WindowHost _host;
     private readonly ContentDialog _dialog;
     private readonly ContentDialogOperation _operation = new();
-    private readonly Signal<bool> _closing = new(false);
     private readonly StackLayout _root;
     private readonly Scope _scope;
     private StackLayout? _primary, _secondary, _close;
-    private bool _removed;
+    private bool _unmounted;
     private bool _completing;
-    private long _removeAt;
+    private bool _clicking; // A button's handler has not finished.
+    private bool _asking;   // Closing's handler has not finished.
     private readonly Node? _previousFocus;
 
     public ShownDialog(WindowHost host, ContentDialog dialog, Node? opener)
@@ -349,13 +504,16 @@ internal sealed class ShownDialog : IAnimator
 
     public ContentDialogOperation Operation => _operation;
 
-
     private StackLayout Build()
     {
         ContentDialog d = _dialog;
         var content = new ColumnLayout();
-        if (!string.IsNullOrEmpty(d.Title))
-            content.Add(UI.Stack(UI.Text(d.Title).FontSize(20).FontWeight(600).Wrap().MaxLines(2)).Padding(bottom: 12));
+        if (d.TitleBinding is not null || !string.IsNullOrEmpty(d.Title))
+        {
+            TextNode title = d.TitleBinding is { } tracked ? UI.Text(tracked) : UI.Text(d.Title!);
+            content.Add(UI.Stack(title.FontSize(20).FontWeight(600).Wrap().MaxLines(2)).Padding(bottom: 12));
+        }
+
         if (d.Content is { } make)
             content.Add(make() ?? throw new InvalidOperationException("A dialog's content was null."));
         content.Padding(24).FontSize(14).AlignItems(Align.Stretch).Grow();
@@ -374,34 +532,48 @@ internal sealed class ShownDialog : IAnimator
         if (commands is not null)
             card.Add(commands);
         card.Style(ContentDialogStyles.Card)
-            .MinWidth(320).MaxWidth(548).MinHeight(184).MaxHeight(756)
-            .Enter(static s => s.Scale(1.05f), FluentMotion.ControlNormal)
-            .Scale(() => _closing.Value ? 1.05f : 1)
-            .Transition(StyleProperties.Scale, FluentMotion.ControlFast);
+            .MinWidth(d.MinWidth).MaxWidth(d.MaxWidth).MinHeight(d.MinHeight).MaxHeight(d.MaxHeight)
+            .Enter(static s => s.Scale(1.05f), FluentMotion.ControlNormal);
         ((Node)card).Focusable(false);
 
         StackLayout root = UI.Stack(card).AlignItems(Align.Center).Style(ContentDialogStyles.SmokeLayer)
             .Enter(static s => s.Opacity(0), FluentMotion.ControlFaster)
-            .Opacity(() => _closing.Value ? 0 : 1)
-            .Transition(StyleProperties.Opacity, FluentMotion.ControlFaster)
+            // The whole layer scales, which about its centre is the card scaling: the smoke's edges are outside the window.
+            // Source: ContentDialogOpenCloseThemeTransition, s_CloseScaleDuration 167 ms and s_OpacityChangeDuration 83 ms.
+            .Exit(static s => s.Opacity(0).Scale(1.05f), FluentMotion.ControlFast)
+            .ExitTiming(StyleProperties.Opacity, FadeOut)
             .Focusable().TabStop(false)
             .FocusScope(contain: true);
         root.OnControlKeyDown(OnKey);
         var probe = new UnmountProbe(this);
         root.AttachFragment(probe);
         root.SemanticBehaviour = _dialog;
+        if (d.TitleBinding is { } name)
+            Binding<string>.Start(root, name, static (n, _) => ((Node)n).InvalidateSemantics());
         return root;
     }
 
     private Node? Commands()
     {
         ContentDialog d = _dialog;
-        if (!string.IsNullOrEmpty(d.PrimaryButtonText))
-            _primary = CommandButton(d.PrimaryButtonText, ContentDialogButton.Primary, ContentDialogResult.Primary, d.IsPrimaryButtonEnabled);
-        if (!string.IsNullOrEmpty(d.SecondaryButtonText))
-            _secondary = CommandButton(d.SecondaryButtonText, ContentDialogButton.Secondary, ContentDialogResult.Secondary, d.IsSecondaryButtonEnabled);
-        if (!string.IsNullOrEmpty(d.CloseButtonText))
-            _close = CommandButton(d.CloseButtonText, ContentDialogButton.Close, ContentDialogResult.None, null);
+        if (d.PrimaryButtonTextBinding is not null || !string.IsNullOrEmpty(d.PrimaryButtonText))
+        {
+            _primary = CommandButton(Label(d.PrimaryButtonText, d.PrimaryButtonTextBinding), ContentDialogButton.Primary,
+                ContentDialogResult.Primary, d.PrimaryButtonStyle, d.IsPrimaryButtonEnabled);
+        }
+
+        if (d.SecondaryButtonTextBinding is not null || !string.IsNullOrEmpty(d.SecondaryButtonText))
+        {
+            _secondary = CommandButton(Label(d.SecondaryButtonText, d.SecondaryButtonTextBinding), ContentDialogButton.Secondary,
+                ContentDialogResult.Secondary, d.SecondaryButtonStyle, d.IsSecondaryButtonEnabled);
+        }
+
+        if (d.CloseButtonTextBinding is not null || !string.IsNullOrEmpty(d.CloseButtonText))
+        {
+            TextNode label = d.CloseButtonTextBinding is null && d.LocalizeClose
+                ? UI.Text(static () => ControlStrings.Current.Close) : Label(d.CloseButtonText, d.CloseButtonTextBinding);
+            _close = CommandButton(label, ContentDialogButton.Close, ContentDialogResult.None, d.CloseButtonStyle, null);
+        }
 
         var row = new RowLayout();
         int count = (_primary is null ? 0 : 1) + (_secondary is null ? 0 : 1) + (_close is null ? 0 : 1);
@@ -418,17 +590,86 @@ internal sealed class ShownDialog : IAnimator
         return row.Gap(8).Padding(24).AlignItems(Align.Stretch);
     }
 
-    private StackLayout CommandButton(string text, ContentDialogButton which, ContentDialogResult result, Func<bool>? enabled)
+    private static TextNode Label(string? text, Func<string>? tracked) => tracked is null ? UI.Text(text!) : UI.Text(tracked);
+
+    private StackLayout CommandButton(TextNode label, ContentDialogButton which, ContentDialogResult result, Style? style, Func<bool>? enabled)
     {
-        TextNode label = which == ContentDialogButton.Close && _dialog.LocalizeClose
-            ? UI.Text(static () => ControlStrings.Current.Close) : UI.Text(text);
         StackLayout button = UI.Stack(label)
             .AlignItems(Align.Center)
-            .Style(_dialog.DefaultButton == which ? ButtonStyles.Accent : ButtonStyles.Standard)
-            .Clickable(() => Close(result));
+            .Style(_dialog.DefaultButton == which ? ButtonStyles.Accent : style ?? ButtonStyles.Standard)
+            .Clickable(() => Press(result));
         if (enabled is not null)
             button.Enabled(enabled);
         return button;
+    }
+
+    /// <summary>A button was pressed: its handler may keep the dialog open, now or later.</summary>
+    private void Press(ContentDialogResult result)
+    {
+        if (_completing || _clicking || _asking)
+            return;
+        Action<ContentDialogButtonClickEventArgs>? handler = result == ContentDialogResult.Primary ? _dialog.PrimaryButtonClick
+            : result == ContentDialogResult.Secondary ? _dialog.SecondaryButtonClick
+            : _dialog.CloseButtonClick;
+        if (handler is null)
+        {
+            RequestClose(result);
+            return;
+        }
+
+        var args = new ContentDialogButtonClickEventArgs();
+        _clicking = true;
+        bool ran = false;
+        try
+        {
+            handler(args);
+            ran = true;
+        }
+        finally
+        {
+            if (!ran)
+                _clicking = false;
+        }
+
+        args.ContinueWith(() =>
+        {
+            _clicking = false;
+            if (!args.Cancel)
+                RequestClose(result);
+        });
+    }
+
+    /// <summary>Asks <see cref="ContentDialog.Closing"/>, then closes.</summary>
+    internal void RequestClose(ContentDialogResult result)
+    {
+        if (_completing || _asking)
+            return;
+        if (_dialog.Closing is not { } closing)
+        {
+            Close(result);
+            return;
+        }
+
+        var args = new ContentDialogClosingEventArgs(result);
+        _asking = true;
+        bool ran = false;
+        try
+        {
+            closing(args);
+            ran = true;
+        }
+        finally
+        {
+            if (!ran)
+                _asking = false;
+        }
+
+        args.ContinueWith(() =>
+        {
+            _asking = false;
+            if (!args.Cancel)
+                Close(result);
+        });
     }
 
     private StackLayout? DefaultButtonNode => _dialog.DefaultButton switch
@@ -478,7 +719,11 @@ internal sealed class ShownDialog : IAnimator
             return;
         if (e.Key.Named == NamedKey.Escape)
         {
-            Close(ContentDialogResult.None); // The close button's result, whether it is there, enabled or not.
+            // As the close button, if there is one; else it just closes.
+            if (_close is not null)
+                Press(ContentDialogResult.None);
+            else
+                RequestClose(ContentDialogResult.None);
             e.Handled = true;
         }
         else if (e.Key.Named == NamedKey.Enter && DefaultButtonNode is { } button)
@@ -493,47 +738,31 @@ internal sealed class ShownDialog : IAnimator
     /// Closes the dialog with a result: the operation completes once the current event has been handled, and the dialog
     /// plays its exit and goes.
     /// </summary>
-    public void Close(ContentDialogResult result)
+    private void Close(ContentDialogResult result)
     {
         if (_completing)
             return;
         _completing = true;
         _host.AppWindow.Post(() => _operation.Complete(result)); // The awaiting code goes on after this event, not inside it.
         _host.SetExtension(Slot, null);
-        if (_removed)
-            return;
-        _host.SetOverlayPassive(_root);
-        // Removed after its exit (or, without motion, at the next frame, by when the handler that showed it has finished
-        // and its button can take focus again).
-        bool still = _host.Clock.ReducesMotion;
-        if (!still)
-            _closing.Value = true;
+        if (!_unmounted)
+            _host.RemoveOverlay(_root); // After its exit.
 
-        // The dialog stays on the clock until it goes, rather than sleeping: its exit is an animation, so the window draws
-        // frames through it anyway, and whatever waits for animations to end (Fuju.Testing's RunAnimations) sees it out.
-        _removeAt = _host.Clock.Now.Ticks + (TimeSpan.FromMilliseconds(still ? 0 : 167)).Ticks; // Source: s_CloseScaleDuration, the longest part of the close.
+        // Tidied at a later frame, once it has gone: by then the handler that showed it has finished and its button can
+        // take focus again.
         _host.Clock.Add(this);
     }
 
-    private void Remove()
+    bool IAnimator.Tick(TimeSpan now, bool reduceMotion)
     {
-        if (_removed)
-            return;
-        _removed = true;
-        _host.RemoveOverlay(_root);
+        if (_root.IsMounted)
+            return true;
         _scope.Dispose();
 
         // Focus goes back to what had it, as WinUI does, unless it has gone somewhere since; the history could not take it
         // there if it was disabled while the dialog was shown (an asynchronous button is, while its handler awaits).
         if (_previousFocus is { IsMounted: true } previous && (_host.FocusedNode is null || _host.FocusedNode == previous))
             previous.Focus();
-    }
-
-    bool IAnimator.Tick(TimeSpan now, bool reduceMotion)
-    {
-        if (now.Ticks < _removeAt && !_removed)
-            return true;
-        Remove();
         return false;
     }
 
@@ -583,7 +812,7 @@ internal sealed class ShownDialog : IAnimator
         /// <inheritdoc/>
         protected override void OnUnmount()
         {
-            _dialog._removed = true;
+            _dialog._unmounted = true;
             _dialog.Close(ContentDialogResult.None);
         }
     }

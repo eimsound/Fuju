@@ -149,4 +149,132 @@ public sealed class ContentDialogTests
         Assert.IsTrue(second.IsCompleted);
         Assert.AreEqual(ContentDialogResult.None, second.Result, "the window closed under it");
     }
+
+    [TestMethod]
+    public void CodeClosesTheDialogUnlessClosingKeepsItOpen()
+    {
+        bool keep = true;
+        var asked = new List<ContentDialogResult>();
+        using var ui = new Ui(Save());
+        ContentDialogOperation shown = Dialog.Show(ui.Ask, new ContentDialog
+        {
+            Title = "Connecting",
+            Closing = e =>
+            {
+                asked.Add(e.Result);
+                e.Cancel = keep;
+            },
+        });
+        ui.Harness.Pump();
+        ui.Harness.Window.Press(Key.Escape);
+        ui.Harness.Pump();
+        Assert.IsFalse(shown.IsCompleted);
+
+        keep = false;
+        shown.Close(ContentDialogResult.Secondary);
+        ui.Harness.Pump();
+        Assert.IsTrue(shown.IsCompleted);
+        Assert.AreEqual(ContentDialogResult.Secondary, shown.Result);
+        Assert.IsEmpty(ui.Overlays!.Roots);
+        CollectionAssert.AreEqual(new[] { ContentDialogResult.None, ContentDialogResult.Secondary }, asked);
+        shown.Close();
+        Assert.HasCount(2, asked, "a closed dialog is not asked again");
+    }
+
+    [TestMethod]
+    public void AButtonsHandlerCanKeepTheDialogOpenNowOrLater()
+    {
+        int presses = 0, closePresses = 0;
+        bool cancel = true;
+        ContentDialogDeferral? deferral = null;
+        ContentDialogButtonClickEventArgs? args = null;
+        using var ui = new Ui(new ContentDialog
+        {
+            PrimaryButtonText = "Sign in",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            PrimaryButtonClick = e =>
+            {
+                presses++;
+                e.Cancel = cancel;
+                if (!cancel)
+                {
+                    args = e;
+                    deferral = e.GetDeferral();
+                }
+            },
+            CloseButtonClick = _ => closePresses++,
+        });
+        ui.Open();
+        ui.Harness.Window.Press(Key.Enter);
+        ui.Harness.Pump();
+        Assert.AreEqual(1, presses);
+        Assert.IsEmpty(ui.Results, "cancelled");
+
+        cancel = false;
+        ui.Harness.Window.Press(Key.Enter);
+        ui.Harness.Pump();
+        ui.Harness.Window.Press(Key.Enter);
+        ui.Harness.Window.Press(Key.Escape);
+        ui.Harness.Pump();
+        Assert.AreEqual(2, presses, "presses wait for the deferral");
+        Assert.AreEqual(0, closePresses);
+        Assert.IsEmpty(ui.Results);
+
+        args!.Cancel = true;
+        deferral!.Complete();
+        ui.Harness.Pump();
+        Assert.IsEmpty(ui.Results, "cancelled once the work was done");
+
+        ui.Harness.Window.Press(Key.Enter);
+        deferral!.Complete();
+        ui.Harness.Pump();
+        CollectionAssert.AreEqual(new[] { ContentDialogResult.Primary }, ui.Results);
+    }
+
+    [TestMethod]
+    public void EscapePressesTheCloseButton()
+    {
+        int closePresses = 0;
+        using var ui = new Ui(new ContentDialog { CloseButtonText = "Cancel", CloseButtonClick = e => e.Cancel = ++closePresses == 1 });
+        ui.Open();
+        ui.Harness.Window.Press(Key.Escape);
+        ui.Harness.Pump();
+        Assert.IsEmpty(ui.Results);
+        ui.Harness.Window.Press(Key.Escape);
+        ui.Harness.Pump();
+        Assert.AreEqual(2, closePresses);
+        CollectionAssert.AreEqual(new[] { ContentDialogResult.None }, ui.Results);
+    }
+
+    [TestMethod]
+    public void TrackedTextsFollowAndTheWidthCanBeRaised()
+    {
+        var text = new Signal<string>("Saving");
+        StackLayout content = null!;
+        using var ui = new Ui(new ContentDialog
+        {
+            TitleBinding = () => text.Value,
+            CloseButtonTextBinding = () => text.Value + " close",
+            Content = () => content = Stack().Height(10),
+            MaxWidth = 800,
+        });
+        ui.Harness.Window.Resize(new Size(1000, 500), 1);
+        ui.Open();
+        ui.Harness.Pump();
+        text.Value = "Saved";
+        ui.Harness.Pump();
+        var texts = new List<string>();
+        Collect(ui.Root, texts);
+        CollectionAssert.AreEqual(new[] { "Saved", "Saved close" }, texts);
+        Assert.AreEqual(800 - 48, content.Bounds.Size.Width, "wider than 548, less the padding");
+    }
+
+    private static void Collect(Node node, List<string> into)
+    {
+        if (node is TextNode text)
+            into.Add(text.Content);
+        foreach (Node child in node.Children)
+            Collect(child, into);
+    }
 }

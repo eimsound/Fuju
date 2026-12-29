@@ -12,7 +12,7 @@ public sealed partial class ContentDialog : ISemanticBehaviour
     void ISemanticBehaviour.Describe(SemanticsBuilder semantics)
     {
         semantics.Role(SemanticRole.Dialog).Modal();
-        if (Title is { } title)
+        if ((TitleBinding is { } tracked ? Reactive.Untracked(tracked) : Title) is { } title)
             semantics.Name(title);
     }
 
