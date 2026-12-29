@@ -312,6 +312,8 @@ internal sealed unsafe partial class X11Window : LinuxWindow
 
     public void OnButton(uint button, bool pressed, bool emulated, uint time, Point position, KeyModifiers modifiers)
     {
+        if (TakeWindowDragRelease(button, pressed))
+            return;
         if (_customFrame is { } frame && frame.Intercept(button, pressed, time, position, modifiers))
             return;
         if (button is >= 4 and <= 7)
@@ -349,10 +351,13 @@ internal sealed unsafe partial class X11Window : LinuxWindow
             _lastPressTime = time;
             _lastPressButton = which;
             _lastPressPosition = position;
+            _heldButton = button;
             ReportPointer(new PointerEvent(PointerEventKind.Down, position, which) { ClickCount = _clickCount, Modifiers = modifiers });
         }
         else
         {
+            if (button == _heldButton)
+                _heldButton = 0;
             ReportPointer(new PointerEvent(PointerEventKind.Up, position, which) { ClickCount = which == _lastPressButton ? _clickCount : 1, Modifiers = modifiers });
         }
     }
