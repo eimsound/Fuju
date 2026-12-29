@@ -107,10 +107,28 @@ the contract leaves a choice. Every platform, mobile and web included, follows t
   `WM_NCLBUTTONDOWN` with `HTCAPTION` to `DefWindowProc` while the primary button is still down (`Win32Window.Features.cs`);
   X11 ungrabs the pointer and sends `_NET_WM_MOVERESIZE_MOVE` with the held button (`X11Window.Features.cs`); Wayland
   sends `xdg_toplevel.move` with the press's serial, for a button or a finger. Windows takes no touch or pen press, X11 and
-  macOS no finger; the other platforms return `false`. The core calls it from `AppWindow.BeginWindowDrag`; when the
-  platform takes the move the core cancels the press so no click follows and `OnPointerCanceled` handlers run, since the
-  system sends no release for a press it took, and a release that still reaches the window is not reported. Tests:
+  macOS no finger; the other platforms return `false`. The core calls it from `AppWindow.BeginWindowDrag`; a platform
+  that takes the move lets go of the press as `ReleasePress` does, and the core gives the press up as below. Tests:
   `WindowFeatureTests`, `WaylandFeatureTests`, `X11FeatureTests`, `InputTests` (Windows).
+- **Giving a press to the system.** `AppWindow.GivePressToSystem` (`WindowHost.GivePressToSystem`,
+  `src/Fuju/Hosting/WindowHost.Frame.cs`) is how a press leaves Fuju for a system interaction, `BeginWindowDrag`'s and
+  one the application starts itself through `AppWindow.Native`. The core calls `IPlatformWindow.ReleasePress`, in which
+  the platform forgets the press and lets go of what it holds for it (Windows its held buttons and the mouse capture,
+  X11 its held button and the pointer's core and XInput 2 grabs, Wayland the seat's buttons and fingers on the window;
+  macOS holds nothing), then cancels the press (inside a pointer event, once the event has been handled, since a
+  press's own handlers run before the window captures it), so no click follows and `OnPointerCanceled` handlers run,
+  and drops the press's release, or a cancel, should the platform still report one before the next press of that
+  pointer. That one drop serves every platform, so a platform reports what it receives. Test:
+  `APressGivenToTheSystemEndsWithACancelAndItsReleaseIsNotDelivered`.
+- **The window system's objects.** `IPlatformWindow.Native` gives `AppWindow.Native` one object per window, the
+  subclass of `NativeWindow` (`src/Fuju/Platform/NativeWindow.cs`) for the system, whose members read the platform's
+  current values: `Win32NativeWindow` (`Win32Window.cs`), `AppKitNativeWindow` (`MacWindow.cs`), `X11NativeWindow`
+  (`X11Window.cs`: the XCB connection, the Xlib display that opened it, the XID, the root) and `WaylandNativeWindow`
+  (`WaylandWindow.cs`: the display, the surface, the toplevel, which is 0 while the window is hidden and another after
+  it is shown again, the seat, and the serial of the last press on the window, which the seat records for each
+  window). iOS, Android and the web leave the default, `null`, as does a test platform. Test (the toplevel across
+  hiding and showing, and the press serial being the pressed window's):
+  `OnSwayActivationWithTheUsersSerialFocusesTheWindowAndANotificationsTokenIsUsedAsItIs`.
 - **Remembered placement.** `PlacementKey` names a stored placement that wins over the size, position and state,
   except that a window remembered minimised opens normally. Each platform keeps it in its own place: AppKit's frame
   autosave plus a user-defaults entry for the state (macOS), a `WINDOWPLACEMENT` under
@@ -568,6 +586,8 @@ Members with default implementations let a platform be brought up without them. 
 | `CreatePopup` | null (no popups) | none |
 | `ConnectAccessibility` | null (invisible to assistive technologies) | none |
 | `NativeHandle` | 0 | none |
+| `Native` | null (no window system's objects) | iOS, Android, the web |
+| `ReleasePress` | nothing | macOS (it holds nothing for a press), iOS, Android, the web |
 | `IPlatform.SupportsMultipleWindows` | true | macOS, Windows, Linux, the web (iOS and Android report what the device allows at the time) |
 | State, geometry and title members | a window that cannot change | Wayland for position and always on top; iOS and Android for all of them (`SetTitle` does nothing there); the web for all but the state and the title |
 | `SetVisible`, `Activate`, `SetAppearance` | nothing | the web |

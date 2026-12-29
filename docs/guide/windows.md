@@ -140,6 +140,7 @@ public sealed partial class Toolbar : Component
 | `Backdrop` | What shows behind the content ([Materials](#materials)); tracked, and setting it changes the material while the window is open. |
 | `TitleBar`, `TitleBarInsets`, `SystemDrawsWindowButtons`, `WindowButtonsOffset` | Who draws the title bar, what the system's own buttons occupy, and how far they are moved; see [Custom title bars](#custom-title-bars). |
 | `FocusedNode`, `IsFocused`, `MoveFocus()` | Focus in the window. Not tracked. |
+| `NativeHandle`, `Native`, `GivePressToSystem()` | The window system's own objects behind the window, and handing it the press in progress; see [Calling the window system](#calling-the-window-system). Not tracked. |
 
 Every handler runs in the scope of the code that built its node, so a synchronous click handler can show a
 `ContentDialog` or a file picker, start a `Resource` that belongs to the component, or `await` and resume in it,
@@ -581,6 +582,194 @@ accepted the request; a window manager may still ignore it (for a full-screen wi
 With any other press it returns `false` and the press goes on as before. Once the move ends `AppWindow.Position` is where
 the window went, except on Wayland, which does not report a window's position (`AppWindow.Position` stays the origin),
 so there the application cannot remember where it was moved to.
+
+## Calling the window system
+
+Where Fuju has no call for something a window system can do, the application calls the system itself.
+`AppWindow.NativeHandle` is the window's own handle on every system (`HWND`, `NSWindow`, the `wl_surface`, the XID,
+`UIWindow`, the Android view, the browser host's window id). `AppWindow.Native` gives, on the desktop systems, what the
+system's calls need besides, as the subclass of `NativeWindow` for the system, which the application tests for with a
+pattern; it is `null` on iOS, Android, the web and a test platform, and while the window is not open.
+
+| System | `Native` is | Its members |
+|---|---|---|
+| Windows | `Win32NativeWindow` | `Hwnd` |
+| macOS | `AppKitNativeWindow` | `Window`, the `NSWindow` |
+| X11 | `X11NativeWindow` | `Connection` (`xcb_connection_t*`), `Display` (the Xlib `Display*` that opened it), `Window`, `Root` |
+| Wayland | `WaylandNativeWindow` | `Display` (`wl_display`), `Surface` (`wl_surface`), `Toplevel` (`xdg_toplevel`), `Seat` (`wl_seat`), `PressSerial` |
+
+The members read the current values: read them where they are used, on the UI thread. A closed window's are 0. On
+Wayland hiding a window destroys its `xdg_toplevel` and showing it creates another, so `Toplevel` is 0 while the window
+is hidden, and is read again once `AppWindow.IsVisible` is true. `PressSerial` is the serial of the last button press or
+touch down on the window, which requests naming the user's action (`xdg_toplevel.move`, `resize`,
+`show_window_menu`) take while the press is held.
+
+The objects stay Fuju's. Make requests with them; do not destroy them, replace their handlers, delegates or event
+masks, or read and dispatch events on Fuju's connection:
+
+- On Wayland Fuju dispatches the display's default queue. Objects the application creates (a registry to bind
+  `wl_compositor`, say) go on a queue of its own: `wl_display_create_queue`, then `wl_proxy_create_wrapper` and
+  `wl_proxy_set_queue` on the object that creates them, dispatched with `wl_display_roundtrip_queue` or
+  `wl_display_dispatch_queue_pending`.
+- On X11 XCB owns the event queue, which Fuju reads: the application makes requests and waits for their replies, and
+  events, those of windows of its own included, go to Fuju and are dropped. To receive events it opens a connection of
+  its own, on which `Window` names Fuju's window.
+- What Fuju sets for a window's features (the title bar, always on top, size limits, the state) stays Fuju's:
+  changing it behind Fuju's back leaves `AppWindow`'s values wrong.
+
+A system interaction that takes the pointer press in progress (moving or resizing the window, the system's window
+menu) needs the press given to the system first: `AppWindow.GivePressToSystem()` ends it on Fuju's side, so no click
+follows and `OnPointerCanceled` handlers run, lets go of the capture or grab the platform holds for it (the mouse
+capture on Windows, the pointer grabs on X11, the seat's press on Wayland), and drops the press's release should the
+system still send one. It returns `false` when no press is in progress. Called from a pointer handler, the press ends
+once the event has been handled; `PressSerial` stays readable after it. `BeginWindowDrag()` gives the press in the
+same way. The example moves a window with each system's own call, as `BeginWindowDrag()` does:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Windows/SystemCalls.cs#give-press -->
+```csharp
+public sealed partial class DragHandle : Component
+{
+    private Point _pressedAt;
+    private bool _pressed;
+
+    protected override Node Build() =>
+        Text("Drag me").Width(160).Height(160).TestId("handle")
+            .OnPointerPressed(e => (_pressedAt, _pressed) = (e.WindowPosition, true))
+            .OnPointerReleased(_ => _pressed = false)
+            .OnPointerMoved(e =>
+            {
+                float dx = e.WindowPosition.X - _pressedAt.X, dy = e.WindowPosition.Y - _pressedAt.Y;
+                if (_pressed && dx * dx + dy * dy > 16)
+                {
+                    _pressed = false;
+                    SystemMove.Start(AppWindow.Current); // From the handler, while the press is held.
+                }
+            });
+}
+
+/// <summary>Moves a window with the press in progress through each window system's own call.</summary>
+public static class SystemMove
+{
+    public static void Start(AppWindow window)
+    {
+        switch (window.Native)
+        {
+            case Win32NativeWindow win32:
+                if (!window.GivePressToSystem()) // Fuju lets go of the mouse capture.
+                    return;
+                GetCursorPos(out Point32 cursor);
+                PostMessageW(win32.Hwnd, 0x00A1 /* WM_NCLBUTTONDOWN */, 2 /* HTCAPTION */, (cursor.X & 0xFFFF) | (cursor.Y << 16));
+                break;
+
+            case AppKitNativeWindow appKit:
+                // The event being handled: the press, or a move with the button held.
+                nint app = objc_msgSend(objc_getClass("NSApplication"), sel_registerName("sharedApplication"));
+                nint current = objc_msgSend(app, sel_registerName("currentEvent"));
+                if (current == 0 || !window.GivePressToSystem())
+                    return;
+                objc_msgSend(appKit.Window, sel_registerName("performWindowDragWithEvent:"), current);
+                break;
+
+            case X11NativeWindow x11:
+                if (!window.GivePressToSystem()) // Fuju ungrabs the pointer, as the window manager needs.
+                    return;
+                nint pointer = xcb_query_pointer_reply(x11.Connection, xcb_query_pointer(x11.Connection, x11.Root), 0);
+                nint atom = xcb_intern_atom_reply(x11.Connection, xcb_intern_atom(x11.Connection, 0, 18, "_NET_WM_MOVERESIZE"), 0);
+                if (pointer == 0 || atom == 0)
+                    return;
+                byte[] message = new byte[32];
+                message[0] = 33; // XCB_CLIENT_MESSAGE
+                message[1] = 32; // format
+                BitConverter.TryWriteBytes(message.AsSpan(4), x11.Window);
+                BitConverter.TryWriteBytes(message.AsSpan(8), (uint)Marshal.ReadInt32(atom, 8));
+                BitConverter.TryWriteBytes(message.AsSpan(12), (int)Marshal.ReadInt16(pointer, 16)); // root x
+                BitConverter.TryWriteBytes(message.AsSpan(16), (int)Marshal.ReadInt16(pointer, 18)); // root y
+                BitConverter.TryWriteBytes(message.AsSpan(20), 8);   // _NET_WM_MOVERESIZE_MOVE
+                BitConverter.TryWriteBytes(message.AsSpan(24), 1);   // the button
+                BitConverter.TryWriteBytes(message.AsSpan(28), 1);   // asked by an application
+                free(pointer); // XCB's replies are the C library's to free.
+                free(atom);
+                xcb_send_event(x11.Connection, 0, x11.Root, 0x00180000 /* substructure redirect and notify */, message);
+                xcb_flush(x11.Connection);
+                break;
+
+            case WaylandNativeWindow wayland when wayland.Toplevel != 0 && wayland.Seat != 0:
+                uint serial = wayland.PressSerial;
+                if (!window.GivePressToSystem()) // The seat forgets the press: the compositor sends no release.
+                    return;
+                long[] arguments = [wayland.Seat, serial];
+                wl_proxy_marshal_array_flags(wayland.Toplevel, 5 /* xdg_toplevel.move */, 0,
+                    wl_proxy_get_version(wayland.Toplevel), 0, arguments);
+                wl_display_flush(wayland.Display);
+                break;
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Point32
+    {
+        public int X, Y;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern int GetCursorPos(out Point32 point);
+
+    [DllImport("user32.dll")]
+    private static extern int PostMessageW(nint window, uint message, nint wParam, nint lParam);
+
+    [DllImport("/usr/lib/libobjc.A.dylib")]
+    private static extern nint objc_getClass(string name);
+
+    [DllImport("/usr/lib/libobjc.A.dylib")]
+    private static extern nint sel_registerName(string name);
+
+    [DllImport("/usr/lib/libobjc.A.dylib")]
+    private static extern nint objc_msgSend(nint receiver, nint selector);
+
+    [DllImport("/usr/lib/libobjc.A.dylib")]
+    private static extern nint objc_msgSend(nint receiver, nint selector, nint argument);
+
+    [DllImport("libxcb.so.1")]
+    private static extern uint xcb_query_pointer(nint connection, uint window);
+
+    [DllImport("libxcb.so.1")]
+    private static extern nint xcb_query_pointer_reply(nint connection, uint cookie, nint error);
+
+    [DllImport("libxcb.so.1")]
+    private static extern uint xcb_intern_atom(nint connection, byte onlyIfExists, ushort length, string name);
+
+    [DllImport("libxcb.so.1")]
+    private static extern nint xcb_intern_atom_reply(nint connection, uint cookie, nint error);
+
+    [DllImport("libxcb.so.1")]
+    private static extern uint xcb_send_event(nint connection, byte propagate, uint destination, uint mask, byte[] message);
+
+    [DllImport("libxcb.so.1")]
+    private static extern int xcb_flush(nint connection);
+
+    [DllImport("libc.so.6")]
+    private static extern void free(nint memory);
+
+    [DllImport("libwayland-client.so.0")]
+    private static extern nint wl_proxy_marshal_array_flags(nint proxy, uint opcode, nint type, uint version, uint flags, long[] arguments);
+
+    [DllImport("libwayland-client.so.0")]
+    private static extern uint wl_proxy_get_version(nint proxy);
+
+    [DllImport("libwayland-client.so.0")]
+    private static extern int wl_display_flush(nint display);
+}
+```
+<!-- endsnippet -->
+
+On macOS a call that takes the event being handled takes `NSApplication.currentEvent` from inside the pointer
+handler: Fuju reports a mouse event while AppKit dispatches it, so the current event is that press or that move with
+the button held, and stops being it once the handler returns.
+
+What a system fixes when a window is created stays as Fuju created it. On Wayland a surface's role cannot change, and
+Fuju gives the window's surface the `xdg_toplevel` role when it creates the window, so the surface cannot become
+another kind (a layer-shell surface, say). On X11 what must be set before a window is first mapped (its
+`_NET_WM_WINDOW_TYPE`, `override_redirect`) can be set on a window opened with `Window.Hidden` before it is shown.
 
 ## Popups
 

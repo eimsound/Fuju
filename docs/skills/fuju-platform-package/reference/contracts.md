@@ -36,6 +36,12 @@ The permissions a platform answers by name where its system has a channel for th
 source for the notification permission where the system's notification centre asks
 (`IPlatformNotifications.NotificationPermission`), and what it declines to a component's source:
 [system resources, "Permissions"](https://github.com/eimsound/Fuju/blob/main/docs/architecture/system-resources.md#permissions).
+A window system's objects for the application (`IPlatformWindow.Native`, a subclass of `NativeWindow`:
+[`NativeWindow.cs`](https://github.com/eimsound/Fuju/blob/main/src/Fuju/Platform/NativeWindow.cs)) and letting go of a
+press the core gave to the system (`IPlatformWindow.ReleasePress`): a platform whose system has neither (a DOM one,
+say) leaves both at their defaults, `null` and nothing; one that holds a capture or grab for a press releases it in
+`ReleasePress`, and may report the press's release afterwards, which the core drops:
+[platforms, "Giving a press to the system"](https://github.com/eimsound/Fuju/blob/main/docs/architecture/platforms.md#windows-and-window-features).
 What a platform without blocking start-up, threads or system windows must not assume:
 [platforms, "Constraints the contracts must not deepen"](https://github.com/eimsound/Fuju/blob/main/docs/architecture/platforms.md#constraints-the-contracts-must-not-deepen).
 

@@ -112,6 +112,17 @@ public sealed class WindowsTests
             ui.RunUntilIdle();
         }
 
+        using (var ui = UITest.Mount(() => new DragHandle()))
+        {
+            // The test platform offers no window system's objects: the press goes on, and nothing is given.
+            Point centre = UITest.CenterOf(ui.FindByText("Drag me"));
+            ui.Window.Down(centre);
+            ui.Window.Move(new Point(centre.X + 10, centre.Y));
+            ui.Window.Up(new Point(centre.X + 10, centre.Y));
+            Assert.IsNull(ui.Host.AppWindow.Native);
+            Assert.AreEqual(0, ui.Window.ReleasePressRequests);
+        }
+
         using (var ui = UITest.Mount(() => new Sharing()))
         {
             ui.Click(ui.FindByText("Share"));

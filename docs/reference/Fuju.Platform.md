@@ -5,6 +5,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | Type | Summary |
 |---|---|
 | [`AccessibilityTree`](#accessibilitytree) | A window's semantic tree as a platform sees it: what the core gives `IPlatformWindow.ConnectAccessibility`. The core implements it; the platform connects it to the system's accessibility interface and forwards what assistive technologies ask. |
+| [`AppKitNativeWindow`](#appkitnativewindow) | An AppKit window. |
 | [`AppleFrameworkAttribute`](#appleframeworkattribute) | Says that the component's native imports call into the Apple system framework `name` (`CoreMedia`, `AVFoundation`): a Native AOT executable for macOS or iOS binds them directly (`DirectPInvoke` of `/System/Library/Frameworks/<name>.framework/<name>`) and links the framework (`-framework <name>`). |
 | [`AppleUsageDescriptionAttribute`](#appleusagedescriptionattribute) | Says that the component uses something Apple's systems ask the user about, and that the application's Info.plist must therefore say why under `key` (`NSCameraUsageDescription`, `NSMicrophoneUsageDescription`, `NSLocationWhenInUseUsageDescription`): without it, macOS and iOS end the process when the component asks. The application gives the sentence, which the system shows in its question, with a `FujuUsageDescription` item; a macOS bundle or an iOS application that references the component and gives none stops its build with an error naming the key and the component. |
 | [`ClipboardContent`](#clipboardcontent) | What is put on the clipboard as text: plain text, which every clipboard takes, and other text formats by MIME type. Images are copied with `IClipboard.SetImageAsync`. |
@@ -57,6 +58,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`MaterialRequest`](#materialrequest) | What the core asks a popup's surface to show behind its content: a backdrop, behind a rounded rectangle, at an opacity. It describes the shape in the surface's own logical pixels, never as a platform mechanism. |
 | [`MaterialSupport`](#materialsupport) | How much of a material a platform draws; what the core paints over it depends on it. |
 | [`NativeTextFieldState`](#nativetextfieldstate) | Snapshot of styling and configuration properties for an `Platform.IPlatformNativeTextField`. |
+| [`NativeWindow`](#nativewindow) | The window system's objects behind an open window (`AppWindow.Native`), for calling the system's own interfaces where Fuju has no call of its own. Each platform gives the subclass for its system: test for it with a pattern (`window.Native is WaylandNativeWindow wayland`). Its members read the current values: read them where they are used, on the UI thread, and keep none for later. |
 | [`OpenRequestQueue`](#openrequestqueue) | Holds a platform's open requests (`Platform.IPlatformOpenRequests`) until the core observes them, and delivers them in order. UI thread only. |
 | [`PinchEvent`](#pinchevent) | A trackpad's pinch or rotation, as the system recognises it (macOS' magnify and rotate gestures, a pinch or rotation on an iPad's trackpad, Wayland's pointer gestures, Safari's gesture events). A touch screen's fingers are not reported this way: they arrive as pointer events, and the core recognises their pinch itself. A system that recognises the pinch and the rotation as two gestures reports them as one: it starts with the first and ends with the last. |
 | [`PlatformEntryAttribute`](#platformentryattribute) | Declares, on a platform's assembly, the platform an application's `[Main]` entry point starts when the application is built for `PlatformEntryAttribute.Platform` and references the assembly. |
@@ -80,8 +82,11 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`TextInputPurpose`](#textinputpurpose) | What kind of text the focused element takes, for on-screen keyboards and input methods to adapt to. |
 | [`TextInputState`](#textinputstate) | What the core tells a window about text input: whether the focused element takes text and, if so, where its caret is, so that the platform can enable its input method, show an on-screen keyboard and place an input method's candidate window next to the caret, and what of its text the input method may see (`TextInputState.Content`). |
 | [`TouchOverscroll`](#touchoverscroll) | What a scrolling container shows when a finger drags or flings its content past an edge. |
+| [`WaylandNativeWindow`](#waylandnativewindow) | A Wayland window: an `xdg_toplevel` on a `wl_surface`. |
+| [`Win32NativeWindow`](#win32nativewindow) | A Win32 window. |
 | [`WindowFeature`](#windowfeature) | A window feature that `Platform.WindowOptions` asks a platform for; see `WindowOptions.ApplyFeatures`. |
 | [`WindowOptions`](#windowoptions) | What an application asks for when it opens a window. |
+| [`X11NativeWindow`](#x11nativewindow) | A window of an X server. |
 | [`iOSEntitlementAttribute`](#iosentitlementattribute) | Says that the component needs the iOS entitlement `key`, a Boolean set to true, in the application's signature (`com.apple.developer.healthkit`), which its provisioning profile must also allow. Added to the iOS build's `CustomEntitlements`, unless the application sets the entitlement itself. |
 
 ## AccessibilityTree
@@ -115,6 +120,21 @@ None that is public or protected.
 - `abstract void Activate()`: Builds the tree now, on the UI thread, if it is not active yet.
 - `abstract void Deactivate()`: The assistive technologies have gone (AT-SPI says so; macOS and Windows never do): drops the tree. Any thread.
 - `abstract void RequestActivation()`: Asks for the tree to be built on the UI thread, from any thread; the platform then gets a full tree through `IPlatformAccessibility.TreeChanged`.
+
+
+## AppKitNativeWindow
+
+`abstract class AppKitNativeWindow : NativeWindow`
+
+An AppKit window.
+
+**Constructors**
+
+- `protected AppKitNativeWindow()`
+
+**Properties**
+
+- `abstract nint Window { get; }`: The `NSWindow`; 0 once it has closed.
 
 
 ## AppleFrameworkAttribute
@@ -773,6 +793,7 @@ A native window and the surface inside it.
 - `Edges SafeAreaInsets { get; }`: The area along each physical edge of the window obscured by system bars, display cutouts or rounded corners, in logical pixels. Changes are reported through `IWindowEvents.OnSafeAreaChanged`.
 - `IPaintSink? PaintSink { get; }`: What the window's content is painted into instead of a scene, or `null` (the default) for a window drawn by its `IPlatformWindow.Renderer`. Read once, when the window is created.
 - `IRenderer Renderer { get; }`: The renderer that draws to this window's surface.
+- `NativeWindow? Native { get; }`: The window system's objects behind the window, for `AppWindow.Native`, or `null` (the default) where the platform offers none. A platform returns the subclass of `Platform.NativeWindow` for its system, one object for the window's lifetime whose members read the current values.
 - `PixelSize PixelSize { get; }`: The size of the renderer's surface, in device pixels. It is the platform's exact figure, which need not equal `IPlatformWindow.Size` times `IPlatformWindow.Scale` rounded.
 - `Point Position { get; }`: Where the content's top-left corner is, in logical pixels from the top-left corner of the primary screen's work area (see `WindowOptions.Position`); moves are reported through `IWindowEvents.OnMoved`.
 - `Rect SystemTitleBarControls { get; }`: With a custom title bar, the part of the content the system's own window controls cover, in logical pixels of the content (macOS's traffic lights), which the application should keep clear of; empty where the application draws every control or the system draws the title bar.
@@ -789,11 +810,12 @@ A native window and the surface inside it.
 - `IPlatformAccessibility? ConnectAccessibility(AccessibilityTree tree)`: Connects the window to the system's assistive technologies: the platform answers their questions about the window from `tree` (see `Platform.AccessibilityTree`). The core calls it once, right after creating the window, and only in applications that keep accessibility (the `Fuju.Accessibility.IsSupported` feature switch). The platform does as little here as the system allows: the core builds nothing until an assistive technology asks, and the platform should create its adapter then too (macOS does); where the system requires it earlier, it is created here (Windows: UI Automation must be initialised before the first `WM_GETOBJECT`). The default returns `null`: the platform has no accessibility, and the window is invisible to assistive technologies. Popups are not connected: their content is part of the tree of the window that opened them.
 - `IPlatformPopup? CreatePopup(in PopupRequest request, IWindowEvents events)`: Opens a popup owned by this window (which may itself be a popup): a surface of its own placed as the request says, which may extend past this window, never takes the keyboard focus, stays above its owner and closes with it. See `Platform.IPlatformPopup` for what the platform does and reports. The default returns `null`: the platform has no popups, and the core does not open the popup.
 - `MaterialSupport GetMaterialSupport(in Backdrop backdrop)`: How much of this system's part of `backdrop` the platform draws now: behind the whole window for a window (`WindowOptions.Backdrop`; the core paints the background colour where it is `MaterialSupport.None`), behind part of the surface for a popup (see `IPlatformWindow.SetMaterial`). `MaterialSupport.None` where nothing is stated for this system. It changes when the user turns transparency effects off or on, when the battery saver turns them off, or when a compositor starts or stops offering a blur; the platform then calls `IWindowEvents.OnMaterialSupportChanged`. The default, for platforms without materials, is `MaterialSupport.None`: the core paints the solid colour.
-- `bool BeginWindowDrag()`: Asks the window system to move the window with the pointer press in progress, as a press on the title bar does: the system takes the pointer until the press is released, and the window receives no release for it. The call returns at once. The core calls it from `AppWindow.BeginWindowDrag`, inside the handling of a pointer event, and cancels the press on its side when the platform accepts. Where the window system moves windows, a platform implements it for every pointer type it can; the default does nothing and returns `false`, for systems without such a move.
+- `bool BeginWindowDrag()`: Asks the window system to move the window with the pointer press in progress, as a press on the title bar does: the system takes the pointer until the press is released, and the window receives no release for it. The call returns at once. The core calls it from `AppWindow.BeginWindowDrag`, inside the handling of a pointer event. A platform that accepts lets go of the press as `IPlatformWindow.ReleasePress` does, and the core then ends the press on its side as for `AppWindow.GivePressToSystem`. Where the window system moves windows, a platform implements it for every pointer type it can; the default does nothing and returns `false`, for systems without such a move.
 - `bool InterpretKey()`: During `IWindowEvents.OnKey` for a key press, while text input is active: has the system's text handling interpret that press now, as it would once `OnKey` returned unhandled, and report what it makes of it before this returns: text through `IWindowEvents.OnTextInput`, compositions through the composition callbacks, editing commands through `IWindowEvents.OnTextCommand`. The press is then not interpreted again after `OnKey` returns. A text box calls it at its own place in the key's route, after the application's handlers, so that the system's key bindings decide what the key does in it.
 - `void Activate()`: Brings the window to the front and gives it the keyboard focus, as far as the system's rules for taking the focus allow: shows it if it is hidden and restores it if it is minimised first. Where the system refuses to put the application in front (the user is working in another application and has not asked for this one), the platform does what the system does instead (Windows flashes the taskbar button, a Wayland compositor may mark the window as wanting attention) and reports no error. Activations that follow the user's own action reach the front: a click on the application's tray icon or its notification, on its Dock icon, or input in the application itself. The default does nothing.
 - `void Close()`: Closes the window, without asking (`IWindowEvents.OnCloseRequested` is not called): its popups first, then the window itself. `IWindowEvents.OnClosed` is called once, before this method returns, after which no other callback arrives; a second call does nothing. Every platform keeps this guarantee, which the core relies on to tear the tree down at once.
 - `void PerformLongPressFeedback()`: Gives the feedback a phone gives when a long press took effect (a text's word selected under the finger, a context menu about to open): a short vibration. The default does nothing, as on a desktop.
+- `void ReleasePress()`: The core gave the press in progress to the window system (`AppWindow.GivePressToSystem`): forget it, since the system sends no release for a press it takes, and let go of any pointer capture or grab held for it, so that the system can take the pointer. A release of the press that still arrives may be reported: the core drops it. The default does nothing.
 - `void RequestFrame()`: Asks for one `IWindowEvents.OnFrame` callback at the next display refresh. Calling it again before that callback arrives has no further effect.
 - `void RequestFrameAfter(TimeSpan delay)`: Asks for one `IWindowEvents.OnFrame` callback no earlier than `delay` from now, on the clock of `OnFrame`'s timestamps: for waits (a scroll bar that fades two seconds after scrolling stops, a held repeat button's next repeat) during which nothing is drawn. A later call replaces an earlier one that is still pending; `IPlatformWindow.RequestFrame` is independent of it.
 - `void SetAlwaysOnTop(bool alwaysOnTop)`: Puts the window above windows that are not always on top, or back among them.
@@ -1184,6 +1206,17 @@ Snapshot of styling and configuration properties for an `Platform.IPlatformNativ
 
 - `static bool operator !=(NativeTextFieldState left, NativeTextFieldState right)`: Whether two states differ.
 - `static bool operator ==(NativeTextFieldState left, NativeTextFieldState right)`: Whether two states are equal.
+
+
+## NativeWindow
+
+`abstract class NativeWindow`
+
+The window system's objects behind an open window (`AppWindow.Native`), for calling the system's own interfaces where Fuju has no call of its own. Each platform gives the subclass for its system: test for it with a pattern (`window.Native is WaylandNativeWindow wayland`). Its members read the current values: read them where they are used, on the UI thread, and keep none for later.
+
+**Constructors**
+
+- `protected NativeWindow()`: For the platform that implements its system's subclass.
 
 
 ## OpenRequestQueue
@@ -1742,6 +1775,40 @@ What a scrolling container shows when a finger drags or flings its content past 
 - `Stretch = 2`: The content stretches along the drag from the edge it is pulled past, more slowly the further the finger goes, and springs back when the finger lifts; a fling that reaches the edge stretches it and springs back. As on Android 12 and later.
 
 
+## WaylandNativeWindow
+
+`abstract class WaylandNativeWindow : NativeWindow`
+
+A Wayland window: an `xdg_toplevel` on a `wl_surface`.
+
+**Constructors**
+
+- `protected WaylandNativeWindow()`
+
+**Properties**
+
+- `abstract nint Display { get; }`: The `wl_display`.
+- `abstract nint Seat { get; }`: The `wl_seat` Fuju takes input from, or 0 while the compositor offers none.
+- `abstract nint Surface { get; }`: The window's `wl_surface`, which lasts as long as the window; 0 once it has closed.
+- `abstract nint Toplevel { get; }`: The `xdg_toplevel`, or 0 while the window is hidden: hiding destroys it and showing creates another, so read it again when `AppWindow.IsVisible` becomes true.
+- `abstract uint PressSerial { get; }`: The serial of the last pointer button press or touch down on this window, kept until the next one (also after `AppWindow.GivePressToSystem`); 0 when there has been none. Requests that name the user's action (`xdg_toplevel.move`, `resize`, `show_window_menu`) take it while the press is held: a compositor ignores one whose press has ended.
+
+
+## Win32NativeWindow
+
+`abstract class Win32NativeWindow : NativeWindow`
+
+A Win32 window.
+
+**Constructors**
+
+- `protected Win32NativeWindow()`
+
+**Properties**
+
+- `abstract nint Hwnd { get; }`: The window's `HWND`; 0 once it has closed.
+
+
 ## WindowFeature
 
 `abstract class WindowFeature`
@@ -1790,6 +1857,24 @@ What an application asks for when it opens a window.
 
 - `static bool operator !=(WindowOptions left, WindowOptions right)`: Whether two sets of options differ.
 - `static bool operator ==(WindowOptions left, WindowOptions right)`: Whether two sets of options are equal.
+
+
+## X11NativeWindow
+
+`abstract class X11NativeWindow : NativeWindow`
+
+A window of an X server.
+
+**Constructors**
+
+- `protected X11NativeWindow()`
+
+**Properties**
+
+- `abstract nint Connection { get; }`: The connection (`xcb_connection_t*`). XCB owns its event queue, which Fuju reads: make requests and wait for their replies; events, including those of windows of the application's own, go to Fuju and are dropped.
+- `abstract nint Display { get; }`: The Xlib `Display*` that opened `X11NativeWindow.Connection`, for libraries that take one. Do not read events through it.
+- `abstract uint Root { get; }`: The root window of the window's screen.
+- `abstract uint Window { get; }`: The window's XID; 0 once it has closed.
 
 
 ## iOSEntitlementAttribute

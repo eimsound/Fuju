@@ -1009,6 +1009,7 @@ None that is public or protected.
 - `int FramesDelivered { get; }`: The number of frames delivered.
 - `int LongPressFeedbacks { get; }`: How many times the core asked for a long press's feedback (`IPlatformWindow.PerformLongPressFeedback`).
 - `int MaterialRequests { get; }`: How many material requests the core sent.
+- `int ReleasePressRequests { get; }`: How many times the core gave a press to the system (`AppWindow.GivePressToSystem`) and asked the window to let go of it.
 - `int SoftKeyboardRequests { get; }`: How many times the core asked for the on-screen keyboard (`IPlatformWindow.ShowSoftKeyboard`).
 - `int StateRequests { get; }`: How many times the core asked for a state.
 - `int TextInputChanges { get; }`: How many times the core set the text input state.
@@ -1056,6 +1057,7 @@ None that is public or protected.
 - `void Pinch(in PinchEvent pinchEvent)`: Delivers a trackpad's pinch, as a system that recognises one reports it.
 - `void Pointer(in PointerEvent pointerEvent)`: Delivers a pointer event.
 - `void RecogniseDragGesture(Point point)`: The system recognises its drag gesture during the press at a point, as iOS's long press does, on a platform created with `TestOptions.DragGesture`: the drag source pressed starts its drag.
+- `void ReleasePress()`: (Inherited documentation.)
 - `void RequestClose()`: The user asks to close the window (its close button).
 - `void RequestFrame()`: (Inherited documentation.)
 - `void RequestFrameAfter(TimeSpan delay)`: (Inherited documentation.)
