@@ -1,3 +1,4 @@
+using Fuju.Animation;
 using Fuju.Controls;
 using Fuju.Accessibility;
 using Fuju.Graphics;
@@ -9,23 +10,34 @@ using Fuju.Theming;
 namespace Fuju.Fluent;
 
 /// <summary>One segment of <see cref="FluentUI.Segmented(Func{int}, Action{int}, SegmentedItem[])"/>: its label, optional icon and enabled condition.</summary>
-public sealed class SegmentedItem
+public sealed class SegmentedItem : IItemEntry
 {
-    internal SegmentedItem(string label, VectorPath? icon, Func<bool>? isEnabled)
+    internal SegmentedItem(ContentSlot label, IconSlot? icon, Func<bool>? isEnabled)
     {
-        Label = label;
-        Icon = icon;
+        LabelContent = label;
+        IconContent = icon;
         IsEnabled = isEnabled;
     }
 
-    /// <summary>The segment's label.</summary>
-    public string Label { get; }
+    /// <summary>The segment's label, or the name given with other content; empty for content without a name.</summary>
+    public string Label => LabelContent.Name ?? "";
+
+    /// <summary>What the segment shows as its label.</summary>
+    public ContentSlot LabelContent { get; }
+
+    /// <summary>The icon's path; <see langword="null"/> for none and for an icon that is not a path.</summary>
+    public VectorPath? Icon => IconContent?.Path;
 
     /// <summary>The 16 px icon before the label, if any.</summary>
-    public VectorPath? Icon { get; }
+    public IconSlot? IconContent { get; }
 
     /// <summary>Whether the segment can be chosen; tracked. <see langword="null"/> for always enabled.</summary>
     public Func<bool>? IsEnabled { get; }
+
+    /// <inheritdoc/>
+    public Action<Node>? ConfigureContainer { get; set; }
+
+    internal ChoiceParts Parts => new(this, LabelContent, IconContent, IsEnabled);
 }
 
 /// <summary>The Fluent 2 looks of <see cref="FluentUI.Segmented(Func{int}, Action{int}, SegmentedItem[])"/>.</summary>
@@ -157,210 +169,132 @@ public static class SegmentedStyles
 /// </remarks>
 public sealed partial class SegmentedNode : Layout
 {
-    private readonly Func<int> _selected;
-    private readonly Action<int> _select;
-    private readonly SegmentedItem[] _items;
-    private readonly Node[] _buttons;
-    private readonly Signal<bool> _focusInside = new(false);
+    private readonly ChoiceSource _source;
+    private readonly FocusGroup _focus = new() { Orientation = Orientation.Horizontal, SelectsOnMove = true };
+    private readonly SegmentRow _row = new();
 
-    internal SegmentedNode(Func<int> selectedIndex, Action<int> select, SegmentedItem[] items)
+    internal SegmentedNode(ChoiceSource source)
     {
-        _selected = selectedIndex;
-        _select = select;
-        _items = new SegmentedItem[items.Length];
-        _buttons = new Node[items.Length];
-        for (int i = 0; i < items.Length; i++)
-        {
-            SegmentedItem item = items[i] ?? throw new ArgumentNullException(nameof(items), "A segmented item cannot be null.");
-            _items[i] = item;
-            RowLayout button = CreateButton(i, item);
-            _buttons[i] = button;
-            AddChild(button);
-        }
-
-        // Which segment is the tab stop depends on every segment, so it is bound once all of them exist.
-        for (int i = 0; i < _buttons.Length; i++)
-        {
-            int index = i;
-            _buttons[i].TabStop(() => !_focusInside.Value && IsEntry(index));
-        }
-
+        _source = source;
+        foreach (Node node in source.Nodes(CreateButton))
+            _row.Add(node);
+        AddChild(UI.SelectionIndicator(_row, Orientation.Horizontal, Indicator.Instance));
         this.Style(SegmentedStyles.Track).Role(SemanticRole.RadioGroup);
-        this.OnControlKeyDown(OnKey);
-        Binding<int>.Start(this, () => Selected, static (n, _) => ((SegmentedNode)n).InvalidatePaint());
     }
 
-    /// <summary>The selected segment index, clamped to the items (or -1 when empty); tracked.</summary>
-    public int Selected
-    {
-        get
-        {
-            int i = _selected();
-            return _items.Length == 0 ? -1 : Math.Clamp(i, 0, _items.Length - 1);
-        }
-    }
+    /// <summary>
+    /// The selected segment's index, or -1 when none is: when the bound index is negative, the bound key is no segment's,
+    /// or there are no segments. An index past the last segment is the last one. Tracked.
+    /// </summary>
+    public int Selected => _source.SelectedIndex;
 
     /// <summary>The segment buttons in item order, for styling and tests.</summary>
-    public ReadOnlySpan<Node> SegmentButtons => _buttons;
+    public ReadOnlySpan<Node> SegmentButtons => _source.Buttons(_row);
 
-    private RowLayout CreateButton(int index, SegmentedItem item)
+    private Node CreateButton(Func<ChoiceParts> parts, bool changes, Func<bool> isSelected, Action select)
     {
-        var button = new RowLayout();
-        button.AlignItems(Align.Baseline).Justify(Justify.Center).Gap(6); // The icon centred on the label's letters.
-        if (item.Icon is not null)
-            button.Add(UI.Icon(item.Icon).Width(SegmentedStyles.IconSize).Height(SegmentedStyles.IconSize));
-        button.Add(UI.Text(item.Label).MaxLines(1));
-        if (item.IsEnabled is not null)
-            button.Enabled(item.IsEnabled);
-        button.Style(() => Selected == index ? SegmentedStyles.SelectedSegment : SegmentedStyles.UnselectedSegment)
-            .Selectable(() => Selected == index, () => _select(index), enterSelects: true)
-            .Role(SemanticRole.RadioButton)
-            .OnFocusChanged(focused => _focusInside.Value = focused || IsFocusInside());
+        RowLayout button = ChoiceParts.Button(parts, changes, SegmentedStyles.IconSize, gap: 6);
+        button.Style(() => isSelected() ? SegmentedStyles.SelectedSegment : SegmentedStyles.UnselectedSegment)
+            .Selectable(isSelected, select, enterSelects: true)
+            .Role(SemanticRole.RadioButton);
+        _focus.Add(button);
+        Reactive.Untracked(parts).Entry.ApplyItemContainer(button);
         return button;
-    }
-
-    private bool IsEntry(int index)
-    {
-        int selected = Selected;
-        if ((uint)selected < (uint)_buttons.Length && IsItemEnabled(selected))
-            return index == selected;
-        for (int i = 0; i < _buttons.Length; i++)
-        {
-            if (IsItemEnabled(i))
-                return index == i;
-        }
-
-        return false;
-    }
-
-    private bool IsItemEnabled(int index) =>
-        (_items[index].IsEnabled?.Invoke() ?? true) && _buttons[index].IsEffectivelyEnabled;
-
-    private bool IsFocusInside() =>
-        WindowHost?.FocusedNode is { } focused && Array.IndexOf(_buttons, focused) >= 0;
-
-    private void OnKey(KeyEventArgs e)
-    {
-        KeyModifiers mods = e.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta | KeyModifiers.Shift);
-        if ((mods & ~KeyModifiers.Control) != 0)
-            return;
-        int focused = e.Target is Node target ? Array.IndexOf(_buttons, target) : -1;
-        if (focused < 0 || _buttons.Length == 0)
-            return;
-
-        bool select = (mods & KeyModifiers.Control) == 0;
-        bool rtl = ResolvedDirection == LayoutDirection.RightToLeft;
-        switch (e.Key.Named)
-        {
-            case NamedKey.ArrowRight:
-                MoveFocus(focused + (rtl ? -1 : 1), rtl ? -1 : 1, select);
-                e.Handled = true;
-                break;
-            case NamedKey.ArrowLeft:
-                MoveFocus(focused + (rtl ? 1 : -1), rtl ? 1 : -1, select);
-                e.Handled = true;
-                break;
-            case NamedKey.Home:
-                MoveFocus(0, 1, select);
-                e.Handled = true;
-                break;
-            case NamedKey.End:
-                MoveFocus(_buttons.Length - 1, -1, select);
-                e.Handled = true;
-                break;
-        }
-    }
-
-    private void MoveFocus(int start, int step, bool select)
-    {
-        for (int i = start; i >= 0 && i < _buttons.Length; i += step)
-        {
-            Node next = _buttons[i];
-            if (next.IsMounted && next.IsEffectivelyEnabled && next.Focus())
-            {
-                if (select)
-                    _select(i);
-                return;
-            }
-        }
     }
 
     /// <inheritdoc/>
     protected override Size Arrange(LayoutChildren children, Constraints constraints)
     {
-        int count = children.Count;
-        if (count == 0)
-            return constraints.Constrain(new Size(0, SegmentedStyles.SegmentHeight));
+        LayoutChild content = children[0];
+        Size size = content.Measure(constraints);
+        content.Place(0, 0);
+        return size;
+    }
 
-        float gap = SegmentedStyles.SegmentSpacing;
-        float totalGap = gap * (count - 1);
-        float segmentHeight = MathF.Min(MathF.Max(SegmentedStyles.SegmentHeight, constraints.MinHeight), constraints.MaxHeight);
-        bool tightWidth = constraints.HasBoundedWidth && constraints.MinWidth == constraints.MaxWidth;
-        float x = 0;
-        if (tightWidth)
+    /// <summary>The segments beside each other, sharing a width that is given equally.</summary>
+    private sealed class SegmentRow : Layout
+    {
+        public void Add(Node node) => AddChild(node);
+
+        /// <inheritdoc/>
+        protected override Size Arrange(LayoutChildren children, Constraints constraints)
         {
-            // Equal shares on the device pixel grid that still fill the width: each ends where the running total, rounded, ends.
-            PixelGrid grid = children.Grid;
-            float space = MathF.Max(0, grid.Round(constraints.MaxWidth - totalGap));
-            float edge = 0;
+            int count = children.Count;
+            if (count == 0)
+                return constraints.Constrain(new Size(0, SegmentedStyles.SegmentHeight));
+
+            float gap = SegmentedStyles.SegmentSpacing;
+            float totalGap = gap * (count - 1);
+            float segmentHeight = MathF.Min(MathF.Max(SegmentedStyles.SegmentHeight, constraints.MinHeight), constraints.MaxHeight);
+            bool tightWidth = constraints.HasBoundedWidth && constraints.MinWidth == constraints.MaxWidth;
+            float x = 0;
+            if (tightWidth)
+            {
+                // Equal shares on the device pixel grid that still fill the width: each ends where the running total, rounded, ends.
+                PixelGrid grid = children.Grid;
+                float space = MathF.Max(0, grid.Round(constraints.MaxWidth - totalGap));
+                float edge = 0;
+                for (int i = 0; i < count; i++)
+                {
+                    LayoutChild child = children[i];
+                    float next = grid.Round(space * (i + 1) / count);
+                    Size size = child.Measure(Constraints.Tight(new Size(next - edge, segmentHeight)));
+                    edge = next;
+                    child.Place(x, 0);
+                    x += size.Width + (i + 1 < count ? gap : 0);
+                }
+
+                return constraints.Constrain(new Size(x, segmentHeight));
+            }
+
+            float minEach = constraints.MinWidth > 0 ? MathF.Max(0, (constraints.MinWidth - totalGap) / count) : 0;
+            float remaining = constraints.HasBoundedWidth ? MathF.Max(0, constraints.MaxWidth - totalGap) : float.PositiveInfinity;
+            float height = segmentHeight;
             for (int i = 0; i < count; i++)
             {
                 LayoutChild child = children[i];
-                float next = grid.Round(space * (i + 1) / count);
-                Size size = child.Measure(Constraints.Tight(new Size(next - edge, segmentHeight)));
-                edge = next;
+                float maxChild = float.IsFinite(remaining) ? MathF.Max(minEach, remaining - (minEach * (count - 1 - i))) : float.PositiveInfinity;
+                Size size = child.Measure(new Constraints(minEach, maxChild, segmentHeight, segmentHeight));
                 child.Place(x, 0);
                 x += size.Width + (i + 1 < count ? gap : 0);
+                if (float.IsFinite(remaining))
+                    remaining = MathF.Max(0, remaining - size.Width);
+                height = MathF.Max(height, size.Height);
             }
 
-            return constraints.Constrain(new Size(x, segmentHeight));
+            return constraints.Constrain(new Size(x, height));
         }
-
-        float minEach = constraints.MinWidth > 0 ? MathF.Max(0, (constraints.MinWidth - totalGap) / count) : 0;
-        float remaining = constraints.HasBoundedWidth ? MathF.Max(0, constraints.MaxWidth - totalGap) : float.PositiveInfinity;
-        float height = segmentHeight;
-        for (int i = 0; i < count; i++)
-        {
-            LayoutChild child = children[i];
-            float maxChild = float.IsFinite(remaining) ? MathF.Max(minEach, remaining - (minEach * (count - 1 - i))) : float.PositiveInfinity;
-            Size size = child.Measure(new Constraints(minEach, maxChild, segmentHeight, segmentHeight));
-            child.Place(x, 0);
-            x += size.Width + (i + 1 < count ? gap : 0);
-            if (float.IsFinite(remaining))
-                remaining = MathF.Max(0, remaining - size.Width);
-            height = MathF.Max(height, size.Height);
-        }
-
-        return constraints.Constrain(new Size(x, height));
     }
 
-    /// <inheritdoc/>
-    protected override void PaintChildren(PaintContext context)
+    /// <summary>
+    /// The pill under the selected segment. It does not slide from the one before:
+    /// CommunityToolkit's <c>Segmented</c> grows it in place.
+    /// </summary>
+    private sealed class Indicator : SelectionIndicatorPresenter
     {
-        base.PaintChildren(context);
-        int selected = Reactive.Untracked(() => Selected);
-        if ((uint)selected >= (uint)_buttons.Length)
-            return;
-        Node button = _buttons[selected];
-        if (!button.IsVisible)
-            return;
-        Theme theme = context.Theme;
-        Color pillColor = theme.Get(button.IsEffectivelyEnabled ? SegmentedStyles.SelectionIndicator : SegmentedStyles.SelectionIndicatorDisabled);
-        float pillWidth = MathF.Min(SegmentedStyles.IndicatorWidth, MathF.Max(0, button.Bounds.Size.Width - 4));
-        float pillHeight = MathF.Min(SegmentedStyles.IndicatorHeight, button.Bounds.Size.Height);
-        float x = button.Bounds.Origin.X + ((button.Bounds.Size.Width - pillWidth) / 2);
-        float y = button.Bounds.Origin.Y + button.Bounds.Size.Height - pillHeight;
-        context.FillQuad(new Rect(x, y, pillWidth, pillHeight), pillColor, default, default, new CornerRadii(pillHeight / 2));
+        public static readonly Indicator Instance = new();
+
+        public override float Thickness => SegmentedStyles.IndicatorHeight;
+
+        public override float Length(float itemLength) => MathF.Min(SegmentedStyles.IndicatorWidth, MathF.Max(0, itemLength - 4));
+
+        public override ColorToken Color(bool isEnabled) =>
+            isEnabled ? SegmentedStyles.SelectionIndicator : SegmentedStyles.SelectionIndicatorDisabled;
+
+        public override bool Slides => false;
+
+        // Source: CommunityToolkit SegmentedItem.xaml, the Selected state: 167 ms, KeySpline 0,0,0,1.
+        public override Motion LeadingMotion(Theme theme) => theme.Get(FluentMotion.ControlFast);
     }
 }
 
 public static partial class FluentUI
 {
     /// <summary>Creates an item for <see cref="Segmented(Func{int}, Action{int}, SegmentedItem[])"/>.</summary>
-    /// <param name="label">The segment's label.</param>
+    /// <param name="label">The segment's label. An icon alone is <c>Slot(() =&gt; Icon(path), name)</c>, which names it for assistive technologies.</param>
     /// <param name="icon">An optional 16 px icon before the label.</param>
     /// <param name="isEnabled">Whether the segment can be chosen; tracked. <see langword="null"/> for always enabled.</param>
-    public static global::Fuju.Fluent.SegmentedItem SegmentedItem(string label, VectorPath? icon = null, Func<bool>? isEnabled = null)
+    public static global::Fuju.Fluent.SegmentedItem SegmentedItem(ContentSlot label, IconSlot? icon = null, Func<bool>? isEnabled = null)
     {
         ArgumentNullException.ThrowIfNull(label);
         return new(label, icon, isEnabled);
@@ -371,7 +305,7 @@ public static partial class FluentUI
     /// <c>Tab</c> stop with Left/Right and Home/End navigation (mirrored in right-to-left layout, <c>Control</c>+arrow
     /// moving focus without changing selection, disabled items skipped).
     /// </summary>
-    /// <param name="selectedIndex">Reads the selected segment index; tracked.</param>
+    /// <param name="selectedIndex">Reads the selected segment index, negative for none; tracked.</param>
     /// <param name="select">Selects a segment index.</param>
     /// <param name="items">The segments in order.</param>
     /// <remarks>Accessibility: role radio group; each segment is a radio button with the SelectionItem pattern.</remarks>
@@ -380,7 +314,8 @@ public static partial class FluentUI
         ArgumentNullException.ThrowIfNull(selectedIndex);
         ArgumentNullException.ThrowIfNull(select);
         ArgumentNullException.ThrowIfNull(items);
-        return new SegmentedNode(selectedIndex, select, items);
+        return new SegmentedNode(ChoiceSource.Fixed(selectedIndex, select, Array.ConvertAll(items, static i =>
+            (i ?? throw new ArgumentNullException(nameof(items), "A segmented item cannot be null.")).Parts)));
     }
 
     /// <summary>An uncontrolled segmented control that keeps its own selection, starting at the first item.</summary>
@@ -390,6 +325,32 @@ public static partial class FluentUI
     {
         ArgumentNullException.ThrowIfNull(items);
         var selected = new Signal<int>(0);
-        return new SegmentedNode(() => selected.Value, i => selected.Value = i, items);
+        return Segmented(() => selected.Value, i => selected.Value = i, items);
+    }
+
+    /// <summary>
+    /// A segmented control over the application's own list, selecting by key: segments come, go and change places as the
+    /// list does, and one that stays keeps its focus.
+    /// </summary>
+    /// <param name="items">The segments' values, as <c>For</c> takes them; tracked.</param>
+    /// <param name="key">Identifies a value across changes; keys must be unique.</param>
+    /// <param name="item">
+    /// Describes a segment (<see cref="SegmentedItem(ContentSlot, IconSlot?, Func{bool}?)"/>). Tracked: called again when what it
+    /// read changes or another value arrives with the same key, which updates what the segment shows; its
+    /// <c>.ItemContainer(...)</c> is applied once, when the segment enters the list.
+    /// </param>
+    /// <param name="selected">The selected segment's key; tracked. A key no segment has selects none.</param>
+    /// <param name="select">Selects a segment by key.</param>
+    /// <remarks><inheritdoc cref="Segmented(Func{int}, Action{int}, SegmentedItem[])" path="/remarks"/></remarks>
+    public static SegmentedNode Segmented<T, TKey>(Func<IEnumerable<T>> items, Func<T, TKey> key, Func<T, global::Fuju.Fluent.SegmentedItem> item,
+        Func<TKey?> selected, Action<TKey> select)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(selected);
+        ArgumentNullException.ThrowIfNull(select);
+        return new SegmentedNode(ChoiceSource.Keyed(items, key, v => item(v).Parts, selected, select));
     }
 }
