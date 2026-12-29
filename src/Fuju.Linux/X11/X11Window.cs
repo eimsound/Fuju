@@ -48,6 +48,22 @@ internal sealed unsafe partial class X11Window : LinuxWindow
     /// <inheritdoc />
     protected override nint NativeId => (nint)_id;
 
+    private X11Native? _native;
+
+    /// <inheritdoc />
+    public Fuju.Platform.NativeWindow? Native => _native ??= new X11Native(this);
+
+    private sealed class X11Native(X11Window window) : X11NativeWindow
+    {
+        public override nint Connection => window._display.Connection;
+
+        public override nint Display => window._display.Xlib;
+
+        public override uint Window => window.IsClosed ? 0 : window._id;
+
+        public override uint Root => window._display.Root;
+    }
+
     private uint _syncCounter;
     private long _syncValue;
     private bool _syncPending;
