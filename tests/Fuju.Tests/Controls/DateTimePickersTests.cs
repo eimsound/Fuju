@@ -210,4 +210,28 @@ public sealed class DateTimePickersTests
 
     private static string FirstHeading(CalendarViewNode calendar) =>
         Find<TextNode>(calendar, t => t.Content.Length == 2 && char.IsLetter(t.Content[0]) && t.IsEffectivelyVisible).Content;
+
+    [TestMethod]
+    public void DayCellsShowWhatIsReadForTheirDateAndAPlaceholderMayBeContent()
+    {
+        var booked = new Signal<bool>(false);
+        CalendarViewNode calendar = null!;
+        CalendarDatePickerNode picker = null!;
+        using var ui = Harness.Open(() => Column(
+            calendar = CalendarView(new DateOnly(2030, 4, 17)),
+            picker = CalendarDatePicker(placeholder: Slot(() => Text("Any day"), "Whenever"))), 500, 600);
+        calendar.DayContent(d => booked.Value && d == new DateOnly(2030, 4, 20) ? "Full" : null);
+        Finish(ui);
+        Assert.IsNull(TryFind<TextNode>(calendar, t => t.Content == "Full"));
+
+        booked.Value = true;
+        Finish(ui);
+        Assert.IsNotNull(TryFind<TextNode>(calendar, t => t.Content == "Full"));
+        calendar.DisplayDate = new DateOnly(2030, 6, 1);
+        Finish(ui);
+        Assert.IsNull(TryFind<TextNode>(calendar, t => t.Content == "Full"));
+
+        Assert.IsTrue(Find<TextNode>(picker, t => t.Content == "Any day").IsEffectivelyVisible);
+        Assert.AreEqual("Whenever", picker.PlaceholderText);
+    }
 }

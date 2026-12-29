@@ -105,7 +105,7 @@ public static class NumberBoxStyles
 /// A numeric input box: WinUI's <c>NumberBox</c>, writing and reading numbers as the window's region does
 /// (<see cref="UiLocale.Numbers"/>; <see cref="NumberBoxNode.Formatter"/> replaces it), supporting formatted display, clamping, optional arithmetic
 /// expressions, keyboard stepping, mouse-wheel stepping, and inline or compact spin buttons. Made by
-/// <see cref="FluentUI.NumberBox(Func{double}, Action{double}, double, double, double, double, string?, NumberBoxSpinButtonPlacement, bool, string?)"/>.
+/// <see cref="FluentUI.NumberBox(Func{double}, Action{double}, double, double, double, double, string?, NumberBoxSpinButtonPlacement, bool, ContentSlot?)"/>.
 /// </summary>
 /// <remarks>
 /// Accessibility: <see cref="Field"/> has role <see cref="SemanticRole.SpinButton"/> with the RangeValue pattern
@@ -146,7 +146,7 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
         string? numberFormat,
         NumberBoxSpinButtonPlacement spinButtonPlacement,
         bool acceptsExpression,
-        string? placeholder)
+        ContentSlot? placeholder)
     {
         ArgumentNullException.ThrowIfNull(value);
         ArgumentNullException.ThrowIfNull(onChanged);
@@ -171,8 +171,9 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
         // A decimal pad lacks the operators and parentheses accepted by the expression editor.
         if (!acceptsExpression)
             Field.InputPurpose = TextInputPurpose.Number;
+        // A field's hint is text: other content shows as the name given with it.
         if (placeholder is not null)
-            Field.PlaceholderText = placeholder;
+            Binding<string>.Start(this, () => placeholder.Name ?? "", static (n, v) => ((NumberBoxNode)n).Field.PlaceholderText = v);
         Field.Role(SemanticRole.SpinButton);
         Field.SemanticBehaviour = this;
         SemanticStandIn = Field;
@@ -970,7 +971,7 @@ public static partial class FluentUI
     /// <param name="numberFormat">Optional .NET numeric format string applied with the region's separators and digits.</param>
     /// <param name="spinButtonPlacement">Where the spin buttons appear; <see cref="NumberBoxSpinButtonPlacement.Inline"/> by default.</param>
     /// <param name="acceptsExpression">Whether arithmetic expressions such as <c>2 * (3 + 4)</c> are evaluated on commit.</param>
-    /// <param name="placeholder">Text shown while the field is empty.</param>
+    /// <param name="placeholder">Text shown while the field is empty; a text that may follow what it reads. Of other content the field shows the name.</param>
     /// <exception cref="ArgumentNullException"><paramref name="value"/> or <paramref name="onChanged"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="maximum"/> is less than <paramref name="minimum"/> or either is <see cref="double.NaN"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="smallChange"/> or <paramref name="largeChange"/> is not positive and finite.</exception>
@@ -984,7 +985,7 @@ public static partial class FluentUI
         string? numberFormat = null,
         NumberBoxSpinButtonPlacement spinButtonPlacement = NumberBoxSpinButtonPlacement.Inline,
         bool acceptsExpression = false,
-        string? placeholder = null) =>
+        ContentSlot? placeholder = null) =>
         new(value, onChanged, minimum, maximum, smallChange, largeChange, numberFormat, spinButtonPlacement, acceptsExpression, placeholder);
 
     /// <summary>
@@ -999,7 +1000,7 @@ public static partial class FluentUI
     /// <param name="numberFormat">Optional .NET numeric format string applied with the region's separators and digits.</param>
     /// <param name="spinButtonPlacement">Where the spin buttons appear; <see cref="NumberBoxSpinButtonPlacement.Inline"/> by default.</param>
     /// <param name="acceptsExpression">Whether arithmetic expressions such as <c>2 * (3 + 4)</c> are evaluated on commit.</param>
-    /// <param name="placeholder">Text shown while the field is empty.</param>
+    /// <param name="placeholder">Text shown while the field is empty; a text that may follow what it reads. Of other content the field shows the name.</param>
     /// <exception cref="ArgumentException"><paramref name="maximum"/> is less than <paramref name="minimum"/> or either is <see cref="double.NaN"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="smallChange"/> or <paramref name="largeChange"/> is not positive and finite.</exception>
     public static NumberBoxNode NumberBox(
@@ -1011,7 +1012,7 @@ public static partial class FluentUI
         string? numberFormat = null,
         NumberBoxSpinButtonPlacement spinButtonPlacement = NumberBoxSpinButtonPlacement.Inline,
         bool acceptsExpression = false,
-        string? placeholder = null)
+        ContentSlot? placeholder = null)
     {
         if (!(maximum >= minimum))
             throw new ArgumentException("The maximum must not be below the minimum.", nameof(maximum));

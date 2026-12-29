@@ -364,6 +364,9 @@ public sealed partial class CalendarViewNode : Layout
     private readonly Signal<Func<DateOnly?>> _minDate;
     private readonly Signal<Func<DateOnly?>> _maxDate;
     private readonly Signal<Func<DateOnly, bool>?> _selectable = new(null);
+    private readonly Signal<Func<DateOnly, ContentSlot?>?> _dayContent = new(null);
+    private bool _dayContentAdded;
+    private readonly Scope? _buildScope = Scope.Current;
     private readonly Signal<byte> _firstDay = new((byte)DayOfWeek.Sunday);
     private readonly Signal<bool> _weekFollowsRegion = new(false);
     private readonly Signal<DateOnly> _displayDate;
@@ -579,6 +582,47 @@ public sealed partial class CalendarViewNode : Layout
         return this;
     }
 
+    /// <summary>
+    /// Shows more in a day's cell, below its number: a mark for an event, a price, a holiday's name. A text, or the name
+    /// given with other content, is also the cell's accessible description. The content is for show: the cell stays what
+    /// is clicked and focused.
+    /// </summary>
+    /// <param name="content">
+    /// What a date's cell shows, or <see langword="null"/> for nothing. What it reads is tracked: the cells follow data that
+    /// arrives later. What a content function reads while it builds is not (<see cref="ContentSlot.ToNode"/>).
+    /// </param>
+    public CalendarViewNode DayContent(Func<DateOnly, ContentSlot?> content)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        _dayContent.Value = content;
+        if (!_dayContentAdded)
+        {
+            _dayContentAdded = true;
+            // In the scope the calendar was built in, or its window's: the nodes follow state from there.
+            new Scope(_buildScope ?? WindowHost?.RootScope, this).Run(AddDayContent);
+        }
+
+        return this;
+    }
+
+    private void AddDayContent()
+    {
+        for (int i = 0; i < 42; i++)
+        {
+            int index = i;
+            DynamicNode extra = UI.Dynamic(() => TryGetDayCellDate(index, DisplayDate, out DateOnly d)
+                ? _dayContent.Value?.Invoke(d)?.ToNode(static t => t.FontSize(10).MaxLines(1))
+                : null);
+            ColumnLayout foot = UI.Column(extra)
+                .Justify(Justify.End)
+                .AlignItems(Align.Center)
+                .AlignSelf(Align.Stretch)
+                .Padding(bottom: 2);
+            foot.InteractionStateFrom(_dayCells[i]);
+            _dayCells[i].Add(foot);
+        }
+    }
+
     /// <summary>The current view level (<see cref="CalendarDisplayMode.Month"/>, <see cref="CalendarDisplayMode.Year"/> or <see cref="CalendarDisplayMode.Decade"/>); tracked.</summary>
     public CalendarDisplayMode DisplayMode
     {
@@ -723,6 +767,8 @@ public sealed partial class CalendarViewNode : Layout
                     if (TryGetDayCellDate(index, DisplayDate, out DateOnly d))
                     {
                         s.Name(UiLocale.Current.Dates.LongDate(d));
+                        if (_dayContent.Value?.Invoke(d)?.Name is { Length: > 0 } extra)
+                            s.Description(extra);
                         if (d == DateOnly.FromDateTime(DateTime.Today))
                             s.Current(SemanticCurrent.Date); // Today, ringed on screen.
                     }
@@ -1488,8 +1534,8 @@ public sealed partial class CalendarViewNode : Layout
 /// <summary>
 /// A button that shows a formatted date (or placeholder) and opens a <see cref="CalendarViewNode"/> inside a
 /// light-dismissed popup: WinUI's <c>CalendarDatePicker</c>. Made by
-/// <see cref="FluentUI.CalendarDatePicker(Func{Nullable{DateOnly}}, Action{Nullable{DateOnly}}, string?, Nullable{DateOnly}, Nullable{DateOnly}, string?)"/> or
-/// <see cref="FluentUI.CalendarDatePicker(Nullable{DateOnly}, string?, Nullable{DateOnly}, Nullable{DateOnly}, string?)"/>.
+/// <see cref="FluentUI.CalendarDatePicker(Func{Nullable{DateOnly}}, Action{Nullable{DateOnly}}, ContentSlot?, Nullable{DateOnly}, Nullable{DateOnly}, string?)"/> or
+/// <see cref="FluentUI.CalendarDatePicker(Nullable{DateOnly}, ContentSlot?, Nullable{DateOnly}, Nullable{DateOnly}, string?)"/>.
 /// </summary>
 public sealed partial class CalendarDatePickerNode : Layout
 {
@@ -1499,17 +1545,18 @@ public sealed partial class CalendarDatePickerNode : Layout
     private readonly Signal<Func<DateOnly?>> _minDate;
     private readonly Signal<Func<DateOnly?>> _maxDate;
     private Func<DateOnly, bool>? _selectable;
+    private Func<DateOnly, ContentSlot?>? _dayContent;
     private DayOfWeek _firstDay = DayOfWeek.Sunday;
     private bool _weekFollowsRegion;
     private readonly TextNode _label;
-    private readonly string? _placeholder;
+    private readonly ContentSlot? _placeholder;
     private readonly string? _dateFormat;
     private CalendarViewNode? _calendar;
 
     internal CalendarDatePickerNode(
         Func<DateOnly?> date,
         Action<DateOnly?> setDate,
-        string? placeholder,
+        ContentSlot? placeholder,
         DateOnly? minDate,
         DateOnly? maxDate,
         string? dateFormat)
@@ -1536,8 +1583,22 @@ public sealed partial class CalendarDatePickerNode : Layout
             .Style(CalendarDatePickerStyles.IconStyle);
         icon.InteractionStateFrom(this);
 
+        StackLayout value = UI.Stack(_label).Grow().Padding(start: 12, top: 5, bottom: 7);
+        // Content other than text takes the label's place while there is no date.
+        if (placeholder is { IsText: false })
+        {
+            Node hint = placeholder.ToNode();
+            hint.InteractionStateFrom(this);
+            value.Add(hint);
+            Binding<bool>.Start(this, () => Date is not null, (_, set) =>
+            {
+                _label.IsVisible = set;
+                hint.IsVisible = !set;
+            });
+        }
+
         RowLayout row = UI.Row(
-                UI.Stack(_label).Grow().Padding(start: 12, top: 5, bottom: 7),
+                value,
                 UI.Stack(icon).Padding(start: 12, end: 10))
             .AlignItems(Align.Baseline) // The icon centred on the date's letters.
             .MinHeight(CalendarDatePickerStyles.MinHeight);
@@ -1599,6 +1660,15 @@ public sealed partial class CalendarDatePickerNode : Layout
         return this;
     }
 
+    /// <summary>Shows more in the calendar's day cells (<see cref="CalendarViewNode.DayContent"/>).</summary>
+    /// <param name="content">What a date's cell shows, or <see langword="null"/> for nothing; what it reads is tracked.</param>
+    public CalendarDatePickerNode DayContent(Func<DateOnly, ContentSlot?> content)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        _dayContent = content;
+        return this;
+    }
+
     /// <summary>Starts the calendar's week on <paramref name="day"/>; Sunday by default, as WinUI's.</summary>
     public CalendarDatePickerNode StartsWeekOn(DayOfWeek day)
     {
@@ -1620,7 +1690,7 @@ public sealed partial class CalendarDatePickerNode : Layout
     public string DateFormat => _dateFormat ?? Dates.Format.ShortDatePattern;
 
     /// <summary>The placeholder shown when no date is selected: the application's, or <see cref="ControlStrings.PickADate"/>; tracked.</summary>
-    public string PlaceholderText => _placeholder ?? (IsMounted ? ControlStrings.At(this) : ControlStrings.Current).PickADate;
+    public string PlaceholderText => _placeholder?.Name ?? (IsMounted ? ControlStrings.At(this) : ControlStrings.Current).PickADate;
 
     /// <summary>The calendar drop-down popup.</summary>
     public PopupNode Popup { get; }
@@ -1702,6 +1772,8 @@ public sealed partial class CalendarDatePickerNode : Layout
         calendar.DateRange(() => MinDate, () => MaxDate);
         if (_selectable is { } selectable)
             calendar.SelectableDates(selectable);
+        if (_dayContent is { } dayContent)
+            calendar.DayContent(dayContent);
         if (_weekFollowsRegion)
             calendar.StartsWeekAsRegion();
         else
@@ -2556,7 +2628,7 @@ public static partial class FluentUI
     /// </summary>
     /// <param name="date">Reads the selected date, or <see langword="null"/> for none; tracked.</param>
     /// <param name="setDate">Writes the newly selected date.</param>
-    /// <param name="placeholder">Text shown while no date is selected (<see cref="ControlStrings.PickADate"/> by default).</param>
+    /// <param name="placeholder">What the button shows while no date is selected: a text or other content (<see cref="ControlStrings.PickADate"/> by default).</param>
     /// <param name="minDate">The earliest selectable date, or <see langword="null"/> for no lower bound.</param>
     /// <param name="maxDate">The latest selectable date, or <see langword="null"/> for no upper bound.</param>
     /// <param name="dateFormat">A custom date pattern. The default is the region's short date.</param>
@@ -2565,7 +2637,7 @@ public static partial class FluentUI
     public static CalendarDatePickerNode CalendarDatePicker(
         Func<DateOnly?> date,
         Action<DateOnly?> setDate,
-        string? placeholder = null,
+        ContentSlot? placeholder = null,
         DateOnly? minDate = null,
         DateOnly? maxDate = null,
         string? dateFormat = null) =>
@@ -2573,14 +2645,14 @@ public static partial class FluentUI
 
     /// <summary>An uncontrolled calendar date picker that keeps its own selected date, starting at <paramref name="initialDate"/>.</summary>
     /// <param name="initialDate">The initial selected date, clamped to [<paramref name="minDate"/>, <paramref name="maxDate"/>] when non-null.</param>
-    /// <param name="placeholder">Text shown while no date is selected (<see cref="ControlStrings.PickADate"/> by default).</param>
+    /// <param name="placeholder">What the button shows while no date is selected: a text or other content (<see cref="ControlStrings.PickADate"/> by default).</param>
     /// <param name="minDate">The earliest selectable date, or <see langword="null"/> for no lower bound.</param>
     /// <param name="maxDate">The latest selectable date, or <see langword="null"/> for no upper bound.</param>
     /// <param name="dateFormat">A custom date pattern. The default is the region's short date.</param>
     /// <exception cref="ArgumentException"><paramref name="minDate"/> is later than <paramref name="maxDate"/>.</exception>
     public static CalendarDatePickerNode CalendarDatePicker(
         DateOnly? initialDate = null,
-        string? placeholder = null,
+        ContentSlot? placeholder = null,
         DateOnly? minDate = null,
         DateOnly? maxDate = null,
         string? dateFormat = null)
