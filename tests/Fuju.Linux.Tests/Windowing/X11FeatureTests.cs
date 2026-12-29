@@ -228,12 +228,14 @@ public sealed class X11FeatureTests
     public void UnderOpenboxARequestedMoveTakesThePressAndMovesTheWindow()
     {
         using Xvfb x = new(windowManager: true);
-        (LinuxPlatform platform, X11Window window, RecordingEvents events) = Open(x, new WindowOptions("Body", new Size(300, 200)) { Position = new Point(100, 100) });
+        // Shown active, as a window the user presses on is: openbox focuses an inactive one on the press first.
+        (LinuxPlatform platform, X11Window window, RecordingEvents events) = X11WindowTests.Open(x, 300, 200);
         using (platform)
         {
-            Settle(platform, window, events);
-            Pump(platform, () => window.Position == new Point(100, 100), "not where it opened: " + window.Position.X + "," + window.Position.Y);
+            X11WindowTests.DrawAndSettle(platform, window, events);
             Assert.IsFalse(window.BeginWindowDrag(), "there is no press to move with");
+            (int ox, int oy, _, _) = x.Geometry(window.Id);
+            Point before = window.Position;
 
             bool pressed = false, requested = false;
             events.PointerHandler = e =>
@@ -243,17 +245,19 @@ public sealed class X11FeatureTests
                 else if (e.Kind == PointerEventKind.Move && pressed && !requested)
                     requested = window.BeginWindowDrag();
             };
-            x.XDoTool("mousemove 150 150");
+            x.XDoTool("mousemove " + (ox + 50) + " " + (oy + 50));
+            Pump(platform, () => events.Pointer.Exists(p => p.Kind == PointerEventKind.Move), "the pointer did not arrive");
             x.XDoTool("mousedown 1");
             Pump(platform, () => pressed, "the press did not arrive");
-            x.XDoTool("mousemove 155 150");
+            x.XDoTool("mousemove " + (ox + 55) + " " + (oy + 50));
             Pump(platform, () => requested, "the move was not taken");
             platform.Pump(static () => false, 100); // Let openbox take the pointer before it moves on.
             for (int i = 1; i <= 10; i++)
-                x.XDoTool("mousemove " + (155 + 20 * i) + " " + (150 + 15 * i));
+                x.XDoTool("mousemove " + (ox + 55 + 20 * i) + " " + (oy + 50 + 15 * i));
             x.XDoTool("mouseup 1");
-            // The point pressed stays under the pointer: 205 by 150 from the press at (150, 150).
-            Pump(platform, () => window.Position == new Point(305, 250), "not moved with the pointer: " + window.Position.X + "," + window.Position.Y);
+            // The point pressed stays under the pointer: 205 by 150 from the press.
+            Point expected = new(before.X + 205, before.Y + 150);
+            Pump(platform, () => window.Position == expected, "not moved with the pointer: " + window.Position.X + "," + window.Position.Y + " from " + before.X + "," + before.Y);
             Assert.IsGreaterThan(0, events.Moves, "the move was reported");
             Assert.IsFalse(events.Pointer.Exists(p => p.Kind == PointerEventKind.Up), "the window manager took the release");
             window.Close();
