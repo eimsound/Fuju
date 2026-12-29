@@ -1,18 +1,19 @@
 # Packs every Fuju package on the system that can build it, checks the set, and publishes it to nuget.org.
 #
-# A release pushes a version tag of a commit on main whose "Build and test" run (build.yml) passed; CI packs every
-# package this workflow packs, so a pack that fails shows there first (docs/contributing.md, "Releasing"). A run started
-# by hand (Actions > Release > Run workflow) packs and checks without publishing unless "publish" is ticked. To complete
-# a release, source_tag selects the original tagged commit for packing, verification and the CI gate.
-# The version is the repository's FujuVersionPrefix (Directory.Build.props) with a suffix: by hand,
-# the suffix given ("preview.1"), none with "release", or the repository's "dev" with neither; from a tag, v<prefix> is
-# the release and v<prefix>-<suffix> a preview, and the tag must match the prefix. A run that does not publish stops
-# after the packages are made and checked, and keeps them as the run's "packages" artifact. A run that publishes (a
-# tag, or "publish" ticked) does so only from a commit on main on which build.yml has a successful run (job "gate").
-# Each pack job takes the native library CI kept for the commit, and builds it (keeping nothing) only if the cache has
-# lost it. Publishing uses
-# nuget.org's trusted publishing: the job exchanges GitHub's OIDC token for a short-lived key of the nuget.org account
-# named by the repository variable NUGET_USER, whose trusted publishing policy names this repository and release.yml.
+# A release pushes a version tag of a commit on main (docs/contributing.md, "Releasing"). The run builds and tests the
+# commit (job "test", which runs build.yml) beside the packing and publishes only if that passes, the commit is on main
+# (job "gate") and the packages check out. A newer release cancels the build and test of the one before it, which then
+# publishes nothing. A run started by hand (Actions > Release > Run workflow) packs and checks without testing or
+# publishing unless "publish" is ticked. To complete a release, source_tag selects the original tagged commit for
+# packing and verification; that commit was tested when it was first released, and is not tested again.
+# The version is the repository's FujuVersionPrefix (Directory.Build.props) with a suffix: by hand, the suffix given
+# ("preview.1"), none with "release", or the repository's "dev" with neither; from a tag, v<prefix> is the release and
+# v<prefix>-<suffix> a preview, and the tag must match the prefix. A run that does not publish stops after the packages
+# are made and checked, and keeps them as the run's "packages" artifact. Each pack job takes the commit's native library
+# from the cache, where the Native library workflow (native.yml) keeps it, and builds it (keeping nothing) only if the
+# cache has lost it. Publishing uses nuget.org's trusted publishing: the job exchanges GitHub's OIDC token for a
+# short-lived key of the nuget.org account named by the repository variable NUGET_USER, whose trusted publishing policy
+# names this repository and release.yml.
 name: Release
 
 on:
@@ -52,9 +53,9 @@ jobs:
       commit: ${{ steps.version.outputs.commit }}
       properties: ${{ steps.version.outputs.properties }}
       version: ${{ steps.version.outputs.version }}
-      native: ${{ steps.native.outputs.native }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.source_tag && format('refs/tags/{0}', inputs.source_tag) || github.sha }}
       - name: Work out the version
@@ -94,11 +95,6 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "Version $version from $commit" >> "$GITHUB_STEP_SUMMARY"
 
-      # The key under which CI keeps the native library of this commit (.github/actions/native).
-      - name: Work out the native library's key
-        id: native
-        run: echo "native=$(sh .github/actions/native/key.sh)" >> "$GITHUB_OUTPUT"
-
   pack:
     name: Pack on ${{ matrix.system }}
     needs: version
@@ -121,7 +117,7 @@ jobs:
             target: x86_64-pc-windows-msvc
             projects: src/Fuju.Windows src/Fuju.Native
           - system: macOS
-            runner: xcode-27
+            runner: blacksmith-6vcpu-macos-27
             target: aarch64-apple-darwin
             projects: src/Fuju.Apple src/Fuju.Native
           - system: Android
@@ -129,32 +125,28 @@ jobs:
             target: aarch64-linux-android
             projects: src/Fuju.Android
           - system: iOS
-            runner: xcode-27
+            runner: blacksmith-6vcpu-macos-27
             target: aarch64-apple-ios
             projects: src/Fuju.iOS
           - system: Web
             runner: ubuntu-24.04
             target: wasm32-unknown-emscripten
             projects: src/Fuju.Web
-    # The macOS and iOS systems run on the runner the repository variable MACOS_RUNNER names, or on xcode-27 when it is
-    # unset.
-    runs-on: ${{ matrix.runner == 'xcode-27' && vars.MACOS_RUNNER || matrix.runner }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.version.outputs.commit }}
 
-      - name: Install the native library's build tools
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang libclang-dev llvm lld
-
-      - uses: ./.github/actions/ios-xcode
+      - name: Select Xcode
         if: matrix.system == 'iOS'
+        uses: ./.github/actions/ios-xcode
 
       - name: Install the Metal toolchain
         if: runner.os == 'macOS'
-        run: xcodebuild -downloadComponent MetalToolchain
+        uses: ./.github/actions/metal-toolchain
 
       - name: Install the Android SDK platform, NDK and .NET workload
         if: matrix.system == 'Android'
@@ -166,7 +158,8 @@ jobs:
           "$sdkmanager" "platforms;android-37.0" "ndk;27.1.12297006"
           echo "NDK=$ANDROID_HOME/ndk/27.1.12297006" >> "$GITHUB_ENV"
 
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
@@ -183,27 +176,24 @@ jobs:
         if: matrix.system == 'Web'
         run: dotnet workload install wasm-tools
 
-      # The native library CI kept for the commit; built here, and not kept, only if the cache has lost it. Each target
-      # is packed by one of these jobs, so it is built in at most one place.
-      - uses: ./.github/actions/native
+      # The commit's native library from the cache; built here, and not kept, only if the cache has lost it. Each
+      # target is packed by one of these jobs, so it is built in at most one place.
+      - name: Take the native library
+        uses: ./.github/actions/native
         with:
           target: ${{ matrix.target }}
-          key: ${{ needs.version.outputs.native }}
-          mode: restore-or-build
 
-      - uses: ./.github/actions/native
+      - name: Take the x64 native library
+        uses: ./.github/actions/native
         if: matrix.system == 'Android'
         with:
           target: x86_64-linux-android
-          key: ${{ needs.version.outputs.native }}
-          mode: restore-or-build
 
-      - uses: ./.github/actions/native
+      - name: Take the Simulator's native library
+        uses: ./.github/actions/native
         if: matrix.system == 'iOS'
         with:
           target: aarch64-apple-ios-sim
-          key: ${{ needs.version.outputs.native }}
-          mode: restore-or-build
 
       - name: Pack
         shell: bash
@@ -227,7 +217,8 @@ jobs:
             done
           fi
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Hand the packages to the check
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages-${{ matrix.target }}
           path: artifacts/package/release/*
@@ -238,7 +229,8 @@ jobs:
     needs: [version, pack]
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.version.outputs.commit }}
           sparse-checkout: |
@@ -248,7 +240,8 @@ jobs:
           sparse-checkout-cone-mode: false
           path: source
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Take the packages of every system
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: packages-*
           path: packages
@@ -291,21 +284,28 @@ jobs:
           rm expected.txt actual.txt
           { echo "| Package | Bytes |"; echo "|---|---:|"; for f in *; do echo "| $f | $(stat -c %s "$f") |"; done; } >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Keep the checked packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages
           path: packages/*
 
-  # Publishing needs a commit that is on main and that CI passed: a successful, completed run of build.yml for exactly
-  # this commit. A newer push to a branch cancels the older run, so a commit superseded before its run finished has
-  # none; tag the commit whose run passed.
+  # Builds and tests the commit of a run that publishes. A run that completes an earlier release (source_tag) does
+  # not: that commit was tested when it was first released.
+  test:
+    name: Build and test
+    if: (github.ref_type == 'tag' || inputs.publish) && !inputs.source_tag
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build.yml
+
+  # Publishing needs a commit that is on main.
   gate:
     needs: version
-    name: Check the commit is on main and passed CI
+    name: Check the commit is on main
     if: github.ref_type == 'tag' || inputs.publish
     runs-on: ubuntu-24.04
     permissions:
-      actions: read
       contents: read
     steps:
       - name: Check the commit
@@ -319,22 +319,24 @@ jobs:
             identical|ahead) ;;
             *) echo "::error::$SOURCE_SHA is not on main (main is $status of it)"; exit 1 ;;
           esac
-          # The runs are read by commit and their conclusions counted here: the list filtered by status=success has
-          # left a run out for more than twenty minutes after it succeeded.
-          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?head_sha=$SOURCE_SHA&per_page=100" --jq '[.workflow_runs[] | select(.conclusion == "success")] | length')
-          [ "$runs" -gt 0 ] || { echo "::error::Build and test (build.yml) has no successful run for $SOURCE_SHA"; exit 1; }
-          echo "$SOURCE_SHA is on main and passed Build and test" >> "$GITHUB_STEP_SUMMARY"
+          echo "$SOURCE_SHA is on main" >> "$GITHUB_STEP_SUMMARY"
 
   publish:
     name: Publish to nuget.org
-    needs: [version, check, gate]
-    if: github.ref_type == 'tag' || inputs.publish
+    needs: [version, check, gate, test]
+    # After the packages checked out, the commit is on main and its build and test passed (or, for source_tag, was
+    # not run again).
+    if: >-
+      !cancelled() && (github.ref_type == 'tag' || inputs.publish) && needs.check.result == 'success'
+      && needs.gate.result == 'success'
+      && (needs.test.result == 'success' || (needs.test.result == 'skipped' && inputs.source_tag != ''))
     runs-on: ubuntu-24.04
     permissions:
       contents: read
       id-token: write
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Take the checked packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: packages
           path: packages

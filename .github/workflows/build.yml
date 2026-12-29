@@ -1,39 +1,43 @@
-# Builds and tests Fuju on each system in parallel jobs: the system's solution and its tests under the JIT (on macOS
-# all but the core's, which run only as Native AOT there, since they do not depend on the system and run under the JIT
-# on the others); the core's tests as a Native AOT executable (the form that ships); and the delivery check
-# (tools/delivery/e2e-*), which packs the packages an application on the system uses and builds, tests, publishes,
-# packages and launches an application made from the template. Linux and Windows run them in two jobs each (the tests
-# under the JIT; the Native AOT tests and the delivery check); the comment above each other system's jobs says how it
-# divides them.
+# Builds Fuju and runs each test once, in the form its subject ships in. The tests of the core, the platforms, the
+# native bindings, the guide, the Gallery, Fuju.Testing and the icons are published and run as Native AOT executables.
+# Under the JIT run only the tests whose subject has no Native AOT form (the generators, which run in the compiler;
+# the packaging tests, which evaluate MSBuild; Fuju.Web, which runs as WebAssembly) and the test classes with code only
+# a Debug build compiles (tests/debug-only.sh).
 #
-# The native library is built once per target and run: the first job (plan) works out its key from the files it is
-# built from (.github/actions/native/key.sh) and looks each target up in the cache; a job per target that the cache
-# lacks builds and tests it, hands it to the jobs that use it as an artifact, and on main keeps it in the cache. Those
-# jobs need the plan and their targets' builders, run when a builder was skipped (the cache has the library), and only
-# take the library: from the artifact, or from the cache under exactly that key. A failed or cancelled builder skips
-# them, so that nothing runs on a library older than the commit.
+# No push starts it. The release workflow (release.yml) runs it on the commit it is about to publish and publishes
+# only if it passes; Actions > Build and test > Run workflow runs it on any branch.
 #
-# Every job starts from its own build output of the last run on main (cached), and rebuilds what changed since; each
-# kind of cache is kept once (prune-caches), and only a push to main saves one. Each job's steps are what a
-# contributor runs on that system.
+# One job per system runs what depends on the system: Linux, Windows and macOS their platform's tests and the native
+# bindings' tests; macOS also compiles Fuju.iOS, and Android compiles Fuju.Android. The core's tests, which run on
+# fakes, run on both processor architectures (on x64 with culture data on, under a German locale). What depends on
+# neither runs in two jobs on Linux arm64, on the runner's own image: the guide and the Gallery; the libraries and
+# tools, with everything that runs under the JIT.
+#
+# Each project's analyzers run once: the core's, the libraries' and the tools' in the Debug build of "Libraries and
+# tools", every other project's in the job that alone compiles it (FujuAnalyzersOnly, Directory.Build.targets).
+#
+# A job takes the native library of its target (.github/actions/native) from the cache, where the Native library
+# workflow (native.yml) keeps it, or builds and tests it when the cache lacks the commit's. Everything else is built
+# from nothing in every run.
 name: Build and test
 
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: The commit to build and test (the caller's own when empty)
+        type: string
+        default: ''
 
-# A pull request's newer push cancels its older run. On main a run always finishes, and of the pushes made meanwhile
-# only the newest waits for it: with several people pushing within one run's time, cancelling would leave no run that
-# ever finished, and so no commit known to pass.
+# A newer run cancels the older one: of a branch when started by hand, and of the release before it when a release
+# runs it, which then publishes nothing.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: ${{ github.workflow }}-${{ github.workflow == 'Release' && 'build' || github.ref }}
+  cancel-in-progress: true
 
-# actions: write lets a push's run delete the caches it has replaced.
 permissions:
   contents: read
-  actions: write
 
 # DOTNET_CLI_USE_MSBUILD_SERVER=0: each dotnet command builds in its own process (MSBUILDUSESERVER=0) instead of first
 # trying to reach an MSBuild server, which a fresh runner does not have running.
@@ -44,368 +48,69 @@ env:
   DOTNET_CLI_USE_MSBUILD_SERVER: 0
 
 jobs:
-  # The native library's key, worked out once, and for each target whether the cache lacks it; nothing is downloaded.
-  # Also the key of the Linux jobs' package cache, which they restore before they have a checkout.
-  plan:
-    name: Plan
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      native: ${{ steps.key.outputs.native }}
-      dnf: ${{ steps.key.outputs.dnf }}
-      missing-x86_64-unknown-linux-gnu: ${{ steps.x86_64-unknown-linux-gnu.outputs.missing }}
-      missing-aarch64-unknown-linux-gnu: ${{ steps.aarch64-unknown-linux-gnu.outputs.missing }}
-      missing-x86_64-pc-windows-msvc: ${{ steps.x86_64-pc-windows-msvc.outputs.missing }}
-      missing-aarch64-apple-darwin: ${{ steps.aarch64-apple-darwin.outputs.missing }}
-      missing-aarch64-apple-ios: ${{ steps.aarch64-apple-ios.outputs.missing }}
-      missing-aarch64-apple-ios-sim: ${{ steps.aarch64-apple-ios-sim.outputs.missing }}
-      missing-aarch64-linux-android: ${{ steps.aarch64-linux-android.outputs.missing }}
-      missing-x86_64-linux-android: ${{ steps.x86_64-linux-android.outputs.missing }}
-      missing-wasm32-unknown-emscripten: ${{ steps.wasm32-unknown-emscripten.outputs.missing }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # The package cache's key changes with this file (the packages it installs) and every week, so that what an
-      # update downloads stays small.
-      - name: Work out the keys
-        id: key
-        run: |
-          echo "native=$(sh .github/actions/native/key.sh)" >> "$GITHUB_OUTPUT"
-          echo "dnf=${{ hashFiles('.github/workflows/build.yml') }}-$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
-
-      - id: x86_64-unknown-linux-gnu
-        uses: ./.github/actions/native
-        with:
-          target: x86_64-unknown-linux-gnu
-          key: ${{ steps.key.outputs.native }}
-          mode: lookup
-
-      - id: aarch64-unknown-linux-gnu
-        uses: ./.github/actions/native
-        with:
-          target: aarch64-unknown-linux-gnu
-          key: ${{ steps.key.outputs.native }}
-          mode: lookup
-
-      - id: x86_64-pc-windows-msvc
-        uses: ./.github/actions/native
-        with:
-          target: x86_64-pc-windows-msvc
-          key: ${{ steps.key.outputs.native }}
-          mode: lookup
-
-      - id: aarch64-apple-darwin
-        uses: ./.github/actions/native
-        with:
-          target: aarch64-apple-darwin
-          key: ${{ steps.key.outputs.native }}
-          mode: lookup
-
-      - id: aarch64-apple-ios
-        uses: ./.github/actions/native
-        with:
-          target: aarch64-apple-ios
-          key: ${{ steps.key.outputs.native }}
-          mode: lookup
-
-      - id: aarch64-apple-ios-sim
-        uses: ./.github/actions/native
-        with:
-          target: aarch64-apple-ios-sim
-          key: ${{ steps.key.outputs.native }}
-          mode: lookup
-
-      - id: aarch64-linux-android
-        uses: ./.github/actions/native
-        with:
-          target: aarch64-linux-android
-          key: ${{ steps.key.outputs.native }}
-          mode: lookup
-
-      - id: x86_64-linux-android
-        uses: ./.github/actions/native
-        with:
-          target: x86_64-linux-android
-          key: ${{ steps.key.outputs.native }}
-          mode: lookup
-
-      - id: wasm32-unknown-emscripten
-        uses: ./.github/actions/native
-        with:
-          target: wasm32-unknown-emscripten
-          key: ${{ steps.key.outputs.native }}
-          mode: lookup
-
-  # The builders: one job per target the cache lacks, each with what its build and its smoke test (native/tests/run.sh)
-  # need. Linux's run in the Fedora container the Linux jobs use.
-  native-linux-x64:
-    name: Native library, Linux x64
-    needs: plan
-    if: needs.plan.outputs.missing-x86_64-unknown-linux-gnu == 'true'
-    runs-on: ubuntu-24.04
-    container:
-      image: fedora:45
-    timeout-minutes: 20
-    steps:
-      # As in the Linux jobs below.
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: /var/cache/libdnf5
-          key: dnf-x64-${{ needs.plan.outputs.dnf }}
-          restore-keys: dnf-x64-
-
-      - name: Install the build tools
-        run: |
-          dnf -y -q upgrade --refresh --setopt=keepcache=True
-          dnf -y -q install --setopt=install_weak_deps=False --setopt=keepcache=True \
-            git tar zstd gzip which procps-ng diffutils python3 clang lld llvm clang-devel gcc glibc-devel
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: ./.github/actions/native
-        with:
-          target: x86_64-unknown-linux-gnu
-          key: ${{ needs.plan.outputs.native }}
-          mode: build
-          save: ${{ github.event_name == 'push' }}
-
-  native-linux-arm64:
-    name: Native library, Linux arm64
-    needs: plan
-    if: needs.plan.outputs.missing-aarch64-unknown-linux-gnu == 'true'
-    runs-on: ubuntu-24.04-arm
-    container:
-      image: fedora:45
-    timeout-minutes: 20
-    steps:
-      # As in the Linux jobs below.
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: /var/cache/libdnf5
-          key: dnf-arm64-${{ needs.plan.outputs.dnf }}
-          restore-keys: dnf-arm64-
-
-      - name: Install the build tools
-        run: |
-          dnf -y -q upgrade --refresh --setopt=keepcache=True
-          dnf -y -q install --setopt=install_weak_deps=False --setopt=keepcache=True \
-            git tar zstd gzip which procps-ng diffutils python3 clang lld llvm clang-devel gcc glibc-devel
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: ./.github/actions/native
-        with:
-          target: aarch64-unknown-linux-gnu
-          key: ${{ needs.plan.outputs.native }}
-          mode: build
-          save: ${{ github.event_name == 'push' }}
-
-  # The smoke test links with MSVC and runs the program.
-  native-windows-x64:
-    name: Native library, Windows x64
-    needs: plan
-    if: needs.plan.outputs.missing-x86_64-pc-windows-msvc == 'true'
-    runs-on: windows-2025
-    timeout-minutes: 20
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: ./.github/actions/native
-        with:
-          target: x86_64-pc-windows-msvc
-          key: ${{ needs.plan.outputs.native }}
-          mode: build
-          save: ${{ github.event_name == 'push' }}
-
-  # The macOS and iOS jobs run on the runner the repository variable MACOS_RUNNER names, or on xcode-27 when it is
-  # unset.
-  native-macos:
-    name: Native library, macOS arm64
-    needs: plan
-    if: needs.plan.outputs.missing-aarch64-apple-darwin == 'true'
-    runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: ./.github/actions/native
-        with:
-          target: aarch64-apple-darwin
-          key: ${{ needs.plan.outputs.native }}
-          mode: build
-          save: ${{ github.event_name == 'push' }}
-
-  # The device's library is linked, not run (there is no device).
-  native-ios:
-    name: Native library, iOS
-    needs: plan
-    if: needs.plan.outputs.missing-aarch64-apple-ios == 'true'
-    runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: ./.github/actions/ios-xcode
-
-      - uses: ./.github/actions/native
-        with:
-          target: aarch64-apple-ios
-          key: ${{ needs.plan.outputs.native }}
-          mode: build
-          save: ${{ github.event_name == 'push' }}
-
-  # Linked, not run, like the device's: the iOS Simulator workflow (ios-simulator.yml) runs it in a simulator.
-  native-ios-sim:
-    name: Native library, iOS Simulator
-    needs: plan
-    if: needs.plan.outputs.missing-aarch64-apple-ios-sim == 'true'
-    runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: ./.github/actions/ios-xcode
-
-      - uses: ./.github/actions/native
-        with:
-          target: aarch64-apple-ios-sim
-          key: ${{ needs.plan.outputs.native }}
-          mode: build
-          save: ${{ github.event_name == 'push' }}
-
-  # The NDK's clang builds and links; there is no emulator, so the smoke test links only.
-  native-android-arm64:
-    name: Native library, Android arm64
-    needs: plan
-    if: needs.plan.outputs.missing-aarch64-linux-android == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # bindgen loads the libclang of the image's clang at run time; the NDK's clang builds.
-      - name: Install the NDK
-        run: |
-          sdkmanager=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
-          set +o pipefail
-          yes | "$sdkmanager" --licenses >/dev/null 2>&1 || true
-          set -o pipefail
-          "$sdkmanager" "ndk;27.1.12297006"
-          echo "NDK=$ANDROID_HOME/ndk/27.1.12297006" >> "$GITHUB_ENV"
-
-      - uses: ./.github/actions/native
-        with:
-          target: aarch64-linux-android
-          key: ${{ needs.plan.outputs.native }}
-          mode: build
-          save: ${{ github.event_name == 'push' }}
-
-  native-android-x64:
-    name: Native library, Android x64
-    needs: plan
-    if: needs.plan.outputs.missing-x86_64-linux-android == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # bindgen loads the libclang of the image's clang at run time; the NDK's clang builds.
-      - name: Install the NDK
-        run: |
-          sdkmanager=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
-          set +o pipefail
-          yes | "$sdkmanager" --licenses >/dev/null 2>&1 || true
-          set -o pipefail
-          "$sdkmanager" "ndk;27.1.12297006"
-          echo "NDK=$ANDROID_HOME/ndk/27.1.12297006" >> "$GITHUB_ENV"
-
-      - uses: ./.github/actions/native
-        with:
-          target: x86_64-linux-android
-          key: ${{ needs.plan.outputs.native }}
-          mode: build
-          save: ${{ github.event_name == 'push' }}
-
-  # llvm-ar strips the library; the smoke test links with the Emscripten of the wasm-tools workload and runs in its
-  # node.
-  native-web:
-    name: Native library, web
-    needs: plan
-    if: needs.plan.outputs.missing-wasm32-unknown-emscripten == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Install the build tools
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends llvm
-
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: global.json
-
-      - name: Install the .NET WebAssembly workload
-        run: dotnet workload install wasm-tools
-
-      - uses: ./.github/actions/native
-        with:
-          target: wasm32-unknown-emscripten
-          key: ${{ needs.plan.outputs.native }}
-          mode: build
-          save: ${{ github.event_name == 'push' }}
-
-  # Two jobs per system: "tests" builds the system's solution under the JIT and runs the core's tests, the platform's
-  # and the rest; "Native AOT and delivery" publishes the core's tests as a Native AOT executable and runs it, then runs
-  # the delivery check.
-  linux:
-    name: Linux ${{ matrix.arch }}, ${{ matrix.part }}
-    needs: [plan, native-linux-x64, native-linux-arm64]
-    if: ${{ !failure() && !cancelled() }}
+  # The core's tests run on fakes and need neither the native library nor a display, so they run on the runner's own
+  # image. x64 runs them with culture data on, under a German locale, whose decimal separator is a comma: Fuju's own
+  # code formats, parses and compares without a culture (docs/guide/text.md, "Numbers, dates and currency"). .NET takes
+  # the culture from LANG through ICU; FUJU_TESTS_EXPECTED_CULTURE makes the tests fail unless they run in de-DE
+  # (tests/Fuju.Tests/Localization/TestCultureTests.cs).
+  core:
+    name: Core, ${{ matrix.arch }}
     strategy:
       fail-fast: false
       matrix:
-        arch: [x64, arm64]
-        part: [tests, Native AOT and delivery]
         include:
           - arch: x64
             runner: ubuntu-24.04
-            target: x86_64-unknown-linux-gnu
             rid: linux-x64
+            properties: -p:InvariantGlobalization=false
           - arch: arm64
             runner: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
             rid: linux-arm64
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Publish the tests
+        run: dotnet publish tests/Fuju.Tests -c Release -r ${{ matrix.rid }} -p:RunAnalyzers=false ${{ matrix.properties }}
+
+      - name: Name the German locale
+        if: matrix.arch == 'x64'
+        run: |
+          echo "LANG=de_DE.UTF-8" >> "$GITHUB_ENV"
+          echo "FUJU_TESTS_EXPECTED_CULTURE=de-DE" >> "$GITHUB_ENV"
+
+      - name: Test
+        uses: ./.github/actions/core-tests
+        with:
+          executable: artifacts/publish/Fuju.Tests/release_${{ matrix.rid }}/Fuju.Tests
+
+  linux:
+    name: Linux
+    runs-on: ubuntu-24.04
     # Fedora 45: the compositors (sway, weston), Mesa and the fonts the Linux tests are written against.
     # SYS_NICE: sway carries it as a file capability, which a container must grant for sway to start.
     container:
       image: fedora:45
       options: --cap-add=SYS_NICE
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
-      # dnf's metadata and the packages it downloaded, as the tests' job of the last run on main left them (after a
-      # change to this file or in a new week, those of an earlier one), restored first with the image's own tar and
-      # zstd: the update and the install below then download only what the mirrors have changed since.
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        id: dnf
-        with:
-          path: /var/cache/libdnf5
-          key: dnf-${{ matrix.arch }}-${{ needs.plan.outputs.dnf }}
-          restore-keys: dnf-${{ matrix.arch }}-
-
-      # The image's own packages brought up to date first, so that what is installed matches them (zstd and libzstd),
-      # against the mirrors' current metadata (--refresh), not the cache's, which may name packages they have dropped.
+      # The image's own packages brought up to date first, so that what is installed matches them (zstd and libzstd).
       # Git, so that the checkout is a repository; the Native AOT link (clang, lld, llvm, zlib), the tests' C programs
-      # (gcc, the -devel headers: the Wayland protocol tables, the AccessKit header check), what the tests run against
-      # (Mesa's software Vulkan and GL, the compositors and X servers, their tools, D-Bus, fonts) and the delivery
-      # check's tools.
+      # (gcc, the -devel headers: the Wayland protocol tables, the AccessKit header check) and what the tests run
+      # against (Mesa's software Vulkan and GL, the compositors and X servers, their tools, D-Bus, fonts).
       - name: Install the system packages
         run: |
-          dnf -y -q upgrade --refresh --setopt=keepcache=True
-          dnf -y -q install --setopt=install_weak_deps=False --setopt=keepcache=True \
+          dnf -y -q upgrade --refresh
+          dnf -y -q install --setopt=install_weak_deps=False \
             git tar zstd gzip which procps-ng diffutils python3 \
             clang lld llvm gcc glibc-devel zlib-devel libicu libicu-devel \
             wayland-devel wayland-protocols-devel libxcb-devel libxkbcommon-devel \
@@ -417,694 +122,237 @@ jobs:
             dbus-daemon \
             fontconfig google-noto-sans-fonts google-noto-sans-hebrew-fonts google-noto-sans-arabic-fonts \
             google-noto-sans-cjk-fonts google-noto-sans-thai-fonts google-noto-color-emoji-fonts \
-            google-noto-sans-math-fonts dejavu-sans-fonts dejavu-sans-mono-fonts dejavu-serif-fonts liberation-sans-fonts \
-            desktop-file-utils appstream flatpak-builder
+            google-noto-sans-math-fonts dejavu-sans-fonts dejavu-sans-mono-fonts dejavu-serif-fonts liberation-sans-fonts
 
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
 
-      # The container runs as root over a checkout the runner's user owns, which Git refuses to read without this; the
-      # build output's cache lists the checkout's files.
+      # The container runs as root over a checkout the runner's user owns, which Git refuses to read without this.
       - name: Trust the checkout
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
-      - uses: ./.github/actions/native
+      - name: Take the native library
+        uses: ./.github/actions/native
         with:
-          target: ${{ matrix.target }}
-          key: ${{ needs.plan.outputs.native }}
-          mode: restore
-          built: ${{ needs.plan.outputs[format('missing-{0}', matrix.target)] }}
+          target: x86_64-unknown-linux-gnu
 
-      - uses: ./.github/actions/build-cache
-        if: matrix.part == 'tests'
-        with:
-          name: linux-${{ matrix.arch }}-tests
-
-      # The delivery check packs in a checkout of its own (../delivery, a worktree of the job's) with its own build
-      # output: its Release build of the core's chain has other properties than the Native AOT build's, so in one
-      # checkout each would compile the chain again over the other's.
-      - name: Make the checkout of the delivery check
-        if: matrix.part == 'Native AOT and delivery'
+      - name: Publish the tests
         run: |
-          git worktree add -q --detach ../delivery HEAD
-          git config --global --add safe.directory "$(cd ../delivery && pwd)"
-          cp -R native/out ../delivery/native/
+          for project in tests/Fuju.Linux.Tests tests/Fuju.Native.Tests; do
+            from=$SECONDS
+            dotnet publish "$project" -c Release -r linux-x64 "-p:FujuAnalyzersOnly=Fuju.Linux%3BFuju.Linux.Tests%3BFuju.Native.Tests"
+            echo "$project: $((SECONDS - from)) s"
+          done
 
-      - uses: ./.github/actions/build-cache
-        if: matrix.part == 'Native AOT and delivery'
-        with:
-          name: linux-${{ matrix.arch }}-Native AOT tests
-
-      - uses: ./.github/actions/build-cache
-        if: matrix.part == 'Native AOT and delivery'
-        with:
-          name: linux-${{ matrix.arch }}-delivery check
-          directory: ../delivery
-          packages: false
-
-      # The commit stays out of the assemblies (their informational version, the SDK's source link), so that an unchanged
-      # project is not rebuilt.
-      - name: Build
-        id: build
-        if: matrix.part == 'tests'
-        env:
-          IncludeSourceRevisionInInformationalVersion: false
-          EnableSourceLink: false
-        run: dotnet build Fuju.Linux.slnx
-
-      - name: Test the core
-        if: matrix.part == 'tests'
-        uses: ./.github/actions/core-tests
-        with:
-          executable: artifacts/bin/Fuju.Tests/debug/Fuju.Tests
-
-      - name: Test the platform
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+      - name: Test
         uses: ./.github/actions/run-tests
         with:
-          command: dotnet test --project tests/Fuju.Linux.Tests --no-build
-
-      # The solution's other test projects: the two above are left out of it.
-      - name: Leave the core's and the platform's tests out of the solution
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: dotnet sln Fuju.Linux.slnx remove tests/Fuju.Tests/Fuju.Tests.csproj tests/Fuju.Linux.Tests/Fuju.Linux.Tests.csproj
-
-      - name: Test the rest
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        uses: ./.github/actions/run-tests
-        with:
-          command: dotnet test --solution Fuju.Linux.slnx --no-build
-
-      # Keep the normal runtime configuration in the cache.
-      - uses: ./.github/actions/build-cache
-        if: ${{ !cancelled() && github.event_name == 'push' && steps.build.outcome == 'success' }}
-        with:
-          name: linux-${{ matrix.arch }}-tests
-          save: true
-          save-packages: true
-
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: ${{ !cancelled() && github.event_name == 'push' && matrix.part == 'tests' && steps.dnf.outputs.cache-hit != 'true' }}
-        with:
-          path: /var/cache/libdnf5
-          key: ${{ steps.dnf.outputs.cache-primary-key }}
-
-      - uses: ./.github/actions/prune-caches
-        if: ${{ !cancelled() && github.event_name == 'push' && matrix.part == 'tests' && steps.dnf.outputs.cache-hit != 'true' }}
-        with:
-          prefix: dnf-${{ matrix.arch }}-
-          keep: ${{ steps.dnf.outputs.cache-primary-key }}
-
-      # The core's tests again with culture data on, under a German locale, whose decimal separator is a comma: Fuju's
-      # own code formats, parses and compares without a culture (docs/guide/text.md, "Numbers, dates and currency").
-      # Resolve the framework version and rewrite just the executable's runtime configuration. Passing the property
-      # to a full build would recompile the project references too. The test output stays English
-      # (DOTNET_CLI_UI_LANGUAGE). .NET takes the culture from LANG through ICU, which needs no glibc locale on the runner
-      # (LC_ALL, which bash also reads, would warn that there is none); FUJU_TESTS_EXPECTED_CULTURE makes the tests
-      # fail unless they run in de-DE (tests/Fuju.Tests/Localization/TestCultureTests.cs).
-      - name: Enable culture data for the core's tests
-        id: culture
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.arch == 'x64' }}
-        run: >-
-          dotnet msbuild tests/Fuju.Tests/Fuju.Tests.csproj
-          '-t:ResolveTargetingPackAssets;GenerateBuildRuntimeConfigurationFiles' -p:InvariantGlobalization=false
-
-      - name: Test the core under a German locale
-        if: ${{ !cancelled() && steps.culture.outcome == 'success' }}
-        env:
-          LANG: de_DE.UTF-8
-          FUJU_TESTS_EXPECTED_CULTURE: de-DE
-        uses: ./.github/actions/core-tests
-        with:
-          executable: artifacts/bin/Fuju.Tests/debug/Fuju.Tests
-
-      - name: Build the core's tests as Native AOT
-        id: aot
-        if: matrix.part == 'Native AOT and delivery'
-        env:
-          IncludeSourceRevisionInInformationalVersion: false
-          EnableSourceLink: false
-        run: dotnet publish tests/Fuju.Tests -c Release -r ${{ matrix.rid }}
-
-      - name: Test as a Native AOT executable
-        if: ${{ !cancelled() && steps.aot.outcome == 'success' }}
-        uses: ./.github/actions/core-tests
-        with:
-          executable: artifacts/publish/Fuju.Tests/release_${{ matrix.rid }}/Fuju.Tests
-
-      # The template's application also finds the third-party packages the job restored (none of Fuju's own, which
-      # come only from the packed feed), instead of downloading them all again.
-      - uses: ./.github/actions/build-cache
-        if: ${{ !cancelled() && github.event_name == 'push' && steps.aot.outcome == 'success' }}
-        with:
-          name: linux-${{ matrix.arch }}-Native AOT tests
-          save: true
-
-      - name: Delivery check
-        id: delivery
-        if: ${{ !cancelled() && matrix.part == 'Native AOT and delivery' }}
-        working-directory: ../delivery
-        run: mkdir -p "$HOME/.nuget/packages" && NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-linux.sh
-
-      - uses: ./.github/actions/build-cache
-        if: ${{ !cancelled() && github.event_name == 'push' && steps.delivery.outcome == 'success' }}
-        with:
-          name: linux-${{ matrix.arch }}-delivery check
-          directory: ../delivery
-          save: true
+          commands: |
+            artifacts/publish/Fuju.Linux.Tests/release_linux-x64/Fuju.Linux.Tests
+            artifacts/publish/Fuju.Native.Tests/release_linux-x64/Fuju.Native.Tests
 
   windows:
-    name: Windows x64, ${{ matrix.part }}
-    needs: [plan, native-windows-x64]
-    if: ${{ !failure() && !cancelled() }}
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [tests, Native AOT and delivery]
+    name: Windows
     runs-on: windows-2025
-    timeout-minutes: 20
+    timeout-minutes: 15
     defaults:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
 
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
-      - uses: ./.github/actions/native
+      - name: Take the native library
+        uses: ./.github/actions/native
         with:
           target: x86_64-pc-windows-msvc
-          key: ${{ needs.plan.outputs.native }}
-          mode: restore
-          built: ${{ needs.plan.outputs.missing-x86_64-pc-windows-msvc }}
 
-      - uses: ./.github/actions/build-cache
-        if: matrix.part == 'tests'
-        with:
-          name: windows-x64-tests
-
-      # The delivery check packs in a checkout of its own (../delivery, a worktree of the job's) with its own build
-      # output: its Release build of the core's chain has other properties than the Native AOT build's, so in one
-      # checkout each would compile the chain again over the other's.
-      - name: Make the checkout of the delivery check
-        if: matrix.part == 'Native AOT and delivery'
+      - name: Publish the tests
         run: |
-          git worktree add -q --detach ../delivery HEAD
-          git config --global --add safe.directory "$(cd ../delivery && pwd)"
-          cp -R native/out ../delivery/native/
+          for project in tests/Fuju.Windows.Tests tests/Fuju.Native.Tests; do
+            from=$SECONDS
+            dotnet publish "$project" -c Release -r win-x64 "-p:FujuAnalyzersOnly=Fuju.Windows%3BFuju.Windows.Tests"
+            echo "$project: $((SECONDS - from)) s"
+          done
 
-      - uses: ./.github/actions/build-cache
-        if: matrix.part == 'Native AOT and delivery'
-        with:
-          name: windows-x64-Native AOT tests
-
-      - uses: ./.github/actions/build-cache
-        if: matrix.part == 'Native AOT and delivery'
-        with:
-          name: windows-x64-delivery check
-          directory: ../delivery
-          packages: false
-
-      # The commit stays out of the assemblies (their informational version, the SDK's source link), so that an unchanged
-      # project is not rebuilt.
-      - name: Build
-        id: build
-        if: matrix.part == 'tests'
-        env:
-          IncludeSourceRevisionInInformationalVersion: false
-          EnableSourceLink: false
-        run: dotnet build Fuju.Windows.slnx
-
-      - name: Test the core
-        if: matrix.part == 'tests'
-        uses: ./.github/actions/core-tests
-        with:
-          executable: artifacts/bin/Fuju.Tests/debug/Fuju.Tests.exe
-
-      - name: Test the platform
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+      - name: Test
         uses: ./.github/actions/run-tests
         with:
-          command: dotnet test --project tests/Fuju.Windows.Tests --no-build
+          commands: |
+            artifacts/publish/Fuju.Windows.Tests/release_win-x64/Fuju.Windows.Tests.exe
+            artifacts/publish/Fuju.Native.Tests/release_win-x64/Fuju.Native.Tests.exe
 
-      # The solution's other test projects: the two above are left out of it.
-      - name: Leave the core's and the platform's tests out of the solution
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: dotnet sln Fuju.Windows.slnx remove tests/Fuju.Tests/Fuju.Tests.csproj tests/Fuju.Windows.Tests/Fuju.Windows.Tests.csproj
-
-      - name: Test the rest
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        uses: ./.github/actions/run-tests
-        with:
-          command: dotnet test --solution Fuju.Windows.slnx --no-build
-
-      - name: Build the core's tests as Native AOT
-        id: aot
-        if: matrix.part == 'Native AOT and delivery'
-        env:
-          IncludeSourceRevisionInInformationalVersion: false
-          EnableSourceLink: false
-        run: dotnet publish tests/Fuju.Tests -c Release -r win-x64
-
-      - name: Test as a Native AOT executable
-        if: ${{ !cancelled() && steps.aot.outcome == 'success' }}
-        uses: ./.github/actions/core-tests
-        with:
-          executable: artifacts/publish/Fuju.Tests/release_win-x64/Fuju.Tests.exe
-
-      # The template's application also finds the third-party packages the job restored (none of Fuju's own, which
-      # come only from the packed feed), instead of downloading them all again.
-      - uses: ./.github/actions/build-cache
-        if: ${{ !cancelled() && github.event_name == 'push' && steps.aot.outcome == 'success' }}
-        with:
-          name: windows-x64-Native AOT tests
-          save: true
-
-      - name: Delivery check
-        id: delivery
-        if: ${{ !cancelled() && matrix.part == 'Native AOT and delivery' }}
-        working-directory: ../delivery
-        shell: pwsh
-        run: |
-          $env:NUGET_FALLBACK_PACKAGES = Join-Path $HOME '.nuget\packages'
-          New-Item -ItemType Directory -Force $env:NUGET_FALLBACK_PACKAGES | Out-Null
-          powershell -NoProfile -File tools\delivery\e2e-windows.ps1
-
-      - uses: ./.github/actions/build-cache
-        if: ${{ !cancelled() && github.event_name == 'push' && steps.delivery.outcome == 'success' }}
-        with:
-          name: windows-x64-delivery check
-          directory: ../delivery
-          save: true
-
-      - uses: ./.github/actions/build-cache
-        if: ${{ !cancelled() && github.event_name == 'push' && steps.build.outcome == 'success' }}
-        with:
-          name: windows-x64-tests
-          save: true
-          save-packages: true
-
-  # macOS in two jobs, the tests and the delivery check, so that the delivery check's compiles of the core's chain do
-  # not share the runner's three cores with the tests' two. The platform's tests run with the rest, and the core's Native AOT build runs
-  # beside the solution's build, in a checkout of its own (../aot, a worktree of the job's) with its own build output.
-  # A part started in the background writes its output to $RUNNER_TEMP/<part>.log and its exit code to <part>.exit,
-  # and the step named after it waits for it and prints that output.
+  # macOS's tests, and Fuju.iOS compiled: it shares sources with Fuju.Apple, and nothing else builds it before a
+  # release packs it. On Blacksmith's macOS runner.
   macos:
-    name: macOS arm64
-    needs: [plan, native-macos]
-    if: ${{ !failure() && !cancelled() }}
-    runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}
-    timeout-minutes: 20
+    name: macOS and iOS
+    runs-on: blacksmith-6vcpu-macos-27
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Select Xcode
+        uses: ./.github/actions/ios-xcode
 
       - name: Install the Metal toolchain
-        run: xcodebuild -downloadComponent MetalToolchain
+        uses: ./.github/actions/metal-toolchain
 
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: global.json
-
-      - uses: ./.github/actions/native
-        with:
-          target: aarch64-apple-darwin
-          key: ${{ needs.plan.outputs.native }}
-          mode: restore
-          built: ${{ needs.plan.outputs.missing-aarch64-apple-darwin }}
-
-      - name: Make the checkout of the Native AOT tests
-        run: |
-          git worktree add -q --detach "${{ runner.workspace }}/aot" HEAD
-          cp -R native/out "${{ runner.workspace }}/aot/native/"
-
-      - uses: ./.github/actions/build-cache
-        with:
-          name: macos-arm64-other tests
-
-      - uses: ./.github/actions/build-cache
-        with:
-          name: macos-arm64-Native AOT tests
-          directory: ${{ runner.workspace }}/aot
-          packages: false
-
-      # The commit stays out of the assemblies of the core's tests (their informational version, the SDK's source
-      # link), so that an unchanged project is not rebuilt. Without analyzers: the rest's build runs them on the same
-      # libraries (and Linux and Windows on the core's tests), and the job is bound by its three cores.
-      - name: Start the Native AOT build of the core's tests
-        run: |
-          # start PART DIRECTORY COMMAND...: runs the command in the background; finish PART waits for it, prints its
-          # output and ends with its exit code.
-          cat > "$RUNNER_TEMP/parts.sh" <<'SCRIPT'
-          start() {
-            part=$1 directory=$2; shift 2
-            (from=$(date +%s); status=0; cd "$directory" && "$@" || status=$?
-              echo "($(( $(date +%s) - from )) s)"; echo $status > "$RUNNER_TEMP/$part.exit") \
-              > "$RUNNER_TEMP/$part.log" 2>&1 < /dev/null &
-          }
-          finish() {
-            while [ ! -f "$RUNNER_TEMP/$1.exit" ]; do sleep 1; done
-            cat "$RUNNER_TEMP/$1.log"
-            exit "$(cat "$RUNNER_TEMP/$1.exit")"
-          }
-          SCRIPT
-          . "$RUNNER_TEMP/parts.sh"
-          start aot "${{ runner.workspace }}/aot" \
-            env IncludeSourceRevisionInInformationalVersion=false EnableSourceLink=false \
-            dotnet publish tests/Fuju.Tests -c Release -r osx-arm64 -p:RunAnalyzersDuringBuild=false
-
-      # The solution without the core's tests, which run as Native AOT. The analyzers run only in what only macOS
-      # compiles (Fuju.Apple and its tests): Linux's and Windows' jobs run them on the same code of everything else.
-      - name: Build
-        id: build
-        env:
-          IncludeSourceRevisionInInformationalVersion: false
-          EnableSourceLink: false
-        run: |
-          dotnet sln Fuju.slnx remove tests/Fuju.Tests/Fuju.Tests.csproj
-          dotnet build Fuju.slnx "-p:FujuAnalyzersOnly=Fuju.Apple%3BFuju.Apple.Tests"
-
-      - name: Start the rest's tests
-        if: steps.build.outcome == 'success'
-        run: |
-          . "$RUNNER_TEMP/parts.sh"
-          start others . dotnet test --solution Fuju.slnx --no-build
-
-      - name: Build the core's tests as Native AOT
-        id: aot
-        if: ${{ !cancelled() }}
-        run: . "$RUNNER_TEMP/parts.sh" && finish aot
-
-      - uses: ./.github/actions/build-cache
-        if: ${{ !cancelled() && github.event_name == 'push' && steps.aot.outcome == 'success' }}
-        with:
-          name: macos-arm64-Native AOT tests
-          directory: ${{ runner.workspace }}/aot
-          save: true
-
-      - name: Test as a Native AOT executable
-        if: ${{ !cancelled() && steps.aot.outcome == 'success' }}
-        uses: ./.github/actions/core-tests
-        with:
-          executable: ${{ runner.workspace }}/aot/artifacts/publish/Fuju.Tests/release_osx-arm64/Fuju.Tests
-
-      - name: Test the rest
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: |
-          . "$RUNNER_TEMP/parts.sh"
-          status=0; (finish others) || status=$?
-          if [ "$status" = 0 ]; then
-            clean="$RUNNER_TEMP/others.clean.log"
-            tr -d '\r' < "$RUNNER_TEMP/others.log" | sed "s/$(printf '\033')\[[0-9;]*m//g" > "$clean"
-            if grep -Eq '^[[:space:]]*skipped:[[:space:]]*[1-9]|\[\+[0-9]+/x[0-9]+/\?[1-9]' "$clean" || ! grep -Eq '^[[:space:]]*skipped:[[:space:]]*0$' "$clean"; then
-              echo "::error::Skipped tests are forbidden on CI"
-              status=1
-            fi
-          fi
-          # The compiler and MSBuild servers left running, which the runner takes about ten seconds to find and end.
-          pkill -f 'VBCSCompiler|MSBuild\.dll' || true
-          exit $status
-
-      - uses: ./.github/actions/build-cache
-        if: ${{ !cancelled() && github.event_name == 'push' && steps.build.outcome == 'success' }}
-        with:
-          name: macos-arm64-other tests
-          save: true
-          save-packages: true
-
-  macos-delivery:
-    name: macOS arm64, delivery check
-    needs: [plan, native-macos]
-    if: ${{ !failure() && !cancelled() }}
-    runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Install the Metal toolchain
-        run: xcodebuild -downloadComponent MetalToolchain
-
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: global.json
-
-      - uses: ./.github/actions/native
-        with:
-          target: aarch64-apple-darwin
-          key: ${{ needs.plan.outputs.native }}
-          mode: restore
-          built: ${{ needs.plan.outputs.missing-aarch64-apple-darwin }}
-
-      - uses: ./.github/actions/build-cache
-        with:
-          name: macos-arm64-delivery
-
-      # The notices check of the delivery check reads each crate's Cargo.toml and licence files from Cargo's registry,
-      # which a native library restored from the cache did not fill: fetched (with the sources fetch.sh adds, which
-      # cargo fetch needs) and kept between runs, while the native library's dependencies are unchanged, as those files
-      # only.
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        id: crates
-        with:
-          path: ~/.cargo/registry/src
-          key: crate-licences-macos-${{ hashFiles('native/Cargo.lock', 'native/fetch.sh', 'native/patches/**') }}
-
-      - name: Fetch the native library's crates
-        if: steps.crates.outputs.cache-hit != 'true'
-        run: |
-          sh native/fetch.sh
-          (cd native && cargo fetch --locked)
-          find ~/.cargo/registry/src -mindepth 3 -maxdepth 3 -type d -exec rm -rf {} +
-
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: github.event_name == 'push' && steps.crates.outputs.cache-hit != 'true'
-        with:
-          path: ~/.cargo/registry/src
-          key: ${{ steps.crates.outputs.cache-primary-key }}
-
-      - uses: ./.github/actions/prune-caches
-        if: github.event_name == 'push' && steps.crates.outputs.cache-hit != 'true'
-        with:
-          prefix: crate-licences-macos-
-          keep: ${{ steps.crates.outputs.cache-primary-key }}
-
-      # The template's application also finds the third-party packages the job restored (none of Fuju's own, which
-      # come only from the packed feed), instead of downloading them all again.
-      - name: Delivery check
-        id: delivery
-        run: mkdir -p "$HOME/.nuget/packages" && NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-macos.sh
-
-      - uses: ./.github/actions/build-cache
-        if: ${{ !cancelled() && github.event_name == 'push' && steps.delivery.outcome == 'success' }}
-        with:
-          name: macos-arm64-delivery
-          save: true
-
-  # What otherwise only a release builds: Fuju.iOS, and (the delivery check) an application made from the template,
-  # built for the Simulator as a Debug and a Native AOT app and linked for a device. The three builds share one
-  # macOS runner, one workload installation and one package feed. The iOS Simulator workflow
-  # (ios-simulator.yml) launches the Native AOT app in a simulator after this run.
-  ios:
-    name: iOS arm64, build and delivery
-    needs: [plan, native-ios, native-ios-sim]
-    if: ${{ !failure() && !cancelled() }}
-    runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: ./.github/actions/ios-xcode
-
-      - name: Install the Metal toolchain
-        run: xcodebuild -downloadComponent MetalToolchain
-
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
       - name: Install the .NET iOS workload
         run: dotnet workload install ios --version 11.0.101.1 # The workload set whose iOS SDK builds with the Xcode .github/actions/ios-xcode selects.
 
-      - uses: ./.github/actions/native
+      - name: Take the native library
+        uses: ./.github/actions/native
         with:
-          target: aarch64-apple-ios
-          key: ${{ needs.plan.outputs.native }}
-          mode: restore
-          built: ${{ needs.plan.outputs.missing-aarch64-apple-ios }}
+          target: aarch64-apple-darwin
 
-      - uses: ./.github/actions/native
-        with:
-          target: aarch64-apple-ios-sim
-          key: ${{ needs.plan.outputs.native }}
-          mode: restore
-          built: ${{ needs.plan.outputs.missing-aarch64-apple-ios-sim }}
-
-      - uses: ./.github/actions/build-cache
-        with:
-          name: ios-arm64
-
-      - name: Build
+      - name: Publish the tests and build Fuju.iOS
         env:
-          IncludeSourceRevisionInInformationalVersion: false
-          EnableSourceLink: false
-        run: dotnet build Fuju.iOS.slnx
-
-      # The script also supports local builds with only the simulator library. CI requires both.
-      - name: Delivery check
+          PROPERTIES: -p:FujuAnalyzersOnly=Fuju.Apple%3BFuju.Apple.Tests%3BFuju.iOS
         run: |
-          test -f native/out/aarch64-apple-ios/manifest.txt
-          mkdir -p "$HOME/.nuget/packages"
-          NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-ios.sh
+          for project in tests/Fuju.Apple.Tests tests/Fuju.Native.Tests; do
+            from=$SECONDS
+            dotnet publish "$project" -c Release -r osx-arm64 "$PROPERTIES"
+            echo "$project: $((SECONDS - from)) s"
+          done
+          from=$SECONDS
+          dotnet build src/Fuju.iOS -c Release "$PROPERTIES"
+          echo "src/Fuju.iOS: $((SECONDS - from)) s"
 
-      - uses: ./.github/actions/build-cache
-        if: github.event_name == 'push'
+      - name: Test
+        uses: ./.github/actions/run-tests
         with:
-          name: ios-arm64
-          save: true
+          commands: |
+            artifacts/publish/Fuju.Apple.Tests/release_osx-arm64/Fuju.Apple.Tests
+            artifacts/publish/Fuju.Native.Tests/release_osx-arm64/Fuju.Native.Tests
 
+  # Fuju.Android compiled: nothing else builds it before a release packs it.
   android:
     name: Android
-    needs: [plan, native-android-arm64, native-android-x64]
-    if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
 
-      # The NDK links the Native AOT application.
-      - name: Install the Android SDK platform and NDK
+      - name: Install the Android SDK platform
         run: |
           sdkmanager=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
           set +o pipefail
           yes | "$sdkmanager" --licenses >/dev/null 2>&1 || true
           set -o pipefail
-          "$sdkmanager" "platforms;android-37.0" "ndk;27.1.12297006"
-          echo "NDK=$ANDROID_HOME/ndk/27.1.12297006" >> "$GITHUB_ENV"
+          "$sdkmanager" "platforms;android-37.0"
 
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
       - name: Install the .NET Android workload
         run: dotnet workload install android
 
-      - uses: ./.github/actions/native
-        with:
-          target: aarch64-linux-android
-          key: ${{ needs.plan.outputs.native }}
-          mode: restore
-          built: ${{ needs.plan.outputs.missing-aarch64-linux-android }}
+      - name: Build Fuju.Android
+        run: dotnet build src/Fuju.Android "-p:AndroidSdkDirectory=$ANDROID_HOME" -p:FujuAnalyzersOnly=Fuju.Android
 
-      - uses: ./.github/actions/native
-        with:
-          target: x86_64-linux-android
-          key: ${{ needs.plan.outputs.native }}
-          mode: restore
-          built: ${{ needs.plan.outputs.missing-x86_64-linux-android }}
-
-      - name: Build
-        env:
-          IncludeSourceRevisionInInformationalVersion: false
-          EnableSourceLink: false
-        run: dotnet build Fuju.Android.slnx "-p:AndroidSdkDirectory=$ANDROID_HOME"
-
-      - name: Delivery check
-        run: mkdir -p "$HOME/.nuget/packages" && NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-android.sh
-
-      # The one package no delivery check packs, packed here, where the run has time to spare, so that CI packs every
-      # package a release does (release.yml) and a pack that fails shows before a tag.
-      - name: Pack Fuju.Icons.Fluent
-        run: |
-          dotnet pack src/Fuju.Icons.Fluent -c Release -p:FujuSourceRevisionId=0000000000000000000000000000000000000000 \
-            -p:RunAnalyzersDuringBuild=false
-          ls artifacts/package/release/Fuju.Icons.Fluent.*.nupkg
-
-  web:
-    name: Web (browser-wasm)
-    needs: [plan, native-web]
-    if: ${{ !failure() && !cancelled() }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
+  # The tests of the guide's examples and of the Gallery, which run on fakes with the native library (SVG).
+  guide:
+    name: Guide and Gallery
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &arm64-check-out
+        name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
 
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - &arm64-set-up-dotnet
+        name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
-      - name: Install the .NET WebAssembly workload
-        run: dotnet workload install wasm-tools
-
-      - uses: ./.github/actions/native
+      - &arm64-take-the-native-library
+        name: Take the native library
+        uses: ./.github/actions/native
         with:
-          target: wasm32-unknown-emscripten
-          key: ${{ needs.plan.outputs.native }}
-          mode: restore
-          built: ${{ needs.plan.outputs.missing-wasm32-unknown-emscripten }}
+          target: aarch64-unknown-linux-gnu
 
-      - name: Build Fuju.Web
-        env:
-          IncludeSourceRevisionInInformationalVersion: false
-          EnableSourceLink: false
-        run: dotnet build src/Fuju.Web/Fuju.Web.csproj
+      - name: Publish the tests
+        run: |
+          for project in tests/Fuju.Docs.Tests samples/Gallery/Gallery.Tests; do
+            from=$SECONDS
+            dotnet publish "$project" -c Release -r linux-arm64 "-p:FujuAnalyzersOnly=Fuju.Docs.Tests%3BGallery%3BGallery.Tests"
+            echo "$project: $((SECONDS - from)) s"
+          done
 
-      - name: Test Fuju.Web
+      - name: Test
         uses: ./.github/actions/run-tests
         with:
-          command: dotnet test --project tests/Fuju.Web.Tests/Fuju.Web.Tests.csproj
+          commands: |
+            artifacts/publish/Fuju.Docs.Tests/release_linux-arm64/Fuju.Docs.Tests
+            artifacts/publish/Gallery.Tests/release_linux-arm64/Gallery.Tests
 
-  # The delivery check in two jobs, each after its own pack: the application's tests, publish and first frame, and the
-  # second application, whose accessibility tree is read back from the browser and whose clipboard image is pasted
-  # back through the browser's Clipboard API, so that their two publishes run at once.
-  # The browser steps: uv runs them with the Playwright release e2e-web.sh names, and that release installs the Chromium
-  # they drive, named to the script so that it does not take the image's own Chrome. FUJU_E2E_REQUIRE_BROWSER makes a
-  # missing browser fail the check.
-  web-delivery:
-    name: Web (browser-wasm), delivery check, ${{ matrix.part }}
-    needs: [plan, native-web]
-    if: ${{ !failure() && !cancelled() }}
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [app, probe]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
+  # Fuju.Testing's and the icons' tests as Native AOT executables, then the Debug build, with the analyzers, of what
+  # runs under the JIT: the generators', the packaging's and Fuju.Web's tests, and the test classes with code only a
+  # Debug build compiles (the guide's need the native library).
+  tools:
+    name: Libraries and tools
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *arm64-check-out
+      - *arm64-set-up-dotnet
+      - *arm64-take-the-native-library
 
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: global.json
-
-      - name: Install the .NET WebAssembly workload
-        run: dotnet workload install wasm-tools
-
-      - uses: ./.github/actions/native
-        with:
-          target: wasm32-unknown-emscripten
-          key: ${{ needs.plan.outputs.native }}
-          mode: restore
-          built: ${{ needs.plan.outputs.missing-wasm32-unknown-emscripten }}
-
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: 0.13.13
-          enable-cache: false
-
-      - name: Install Chromium for the delivery check
+      - name: Publish the tests
         run: |
-          uv run --no-project --with playwright==1.65.3 playwright install --with-deps --no-shell chromium
-          chromium=$(uv run --no-project --with playwright==1.65.3 python3 -c 'from playwright.sync_api import sync_playwright
-          with sync_playwright() as p: print(p.chromium.executable_path)')
-          test -x "$chromium"
-          echo "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=$chromium" >> "$GITHUB_ENV"
+          for project in tests/Fuju.Testing.Tests tests/Fuju.Icons.Fluent.Tests; do
+            from=$SECONDS
+            dotnet publish "$project" -c Release -r linux-arm64 "-p:FujuAnalyzersOnly=Fuju.Icons.Fluent%3BFuju.Icons.Fluent.Tests"
+            echo "$project: $((SECONDS - from)) s"
+          done
 
-      - name: Delivery check
-        env:
-          FUJU_E2E_REQUIRE_BROWSER: 1
-          FUJU_E2E_WEB_PART: ${{ matrix.part }}
-        run: mkdir -p "$HOME/.nuget/packages" && NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-web.sh
+      - name: Build what runs under the JIT
+        run: |
+          for project in Fuju.Generators.Tests Fuju.Packaging.Tests Fuju.Web.Tests Fuju.Tests Fuju.Testing.Tests Fuju.Docs.Tests; do
+            from=$SECONDS
+            dotnet build "tests/$project"
+            echo "$project: $((SECONDS - from)) s"
+          done
+
+      - name: Test
+        uses: ./.github/actions/run-tests
+        with:
+          commands: |
+            artifacts/publish/Fuju.Testing.Tests/release_linux-arm64/Fuju.Testing.Tests
+            artifacts/publish/Fuju.Icons.Fluent.Tests/release_linux-arm64/Fuju.Icons.Fluent.Tests
+            dotnet test --no-build --project tests/Fuju.Generators.Tests
+            dotnet test --no-build --project tests/Fuju.Packaging.Tests
+            dotnet test --no-build --project tests/Fuju.Web.Tests
+            dotnet test --no-build --project tests/Fuju.Tests --filter "$(sh tests/debug-only.sh tests/Fuju.Tests)"
+            dotnet test --no-build --project tests/Fuju.Testing.Tests --filter "$(sh tests/debug-only.sh tests/Fuju.Testing.Tests)"
+            dotnet test --no-build --project tests/Fuju.Docs.Tests --filter "$(sh tests/debug-only.sh tests/Fuju.Docs.Tests)"

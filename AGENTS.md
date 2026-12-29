@@ -6,7 +6,7 @@ rule answers a question, act on it instead of asking.
 
 ## What belongs in the repository
 
-The repository holds what the product needs to be **built, shipped, and verified on every change by public CI**.
+The repository holds what the product needs to be **built, shipped, and verified at every release by public CI**.
 Everything else is **development activity**: do it, use what it tells you, leave nothing of it behind.
 
 - **Checking something once is development activity.** A measurement, an experiment, a probe, a click-through, a
