@@ -654,15 +654,13 @@ internal sealed unsafe partial class MacWindow : IWindowFeatureTarget
     /// <summary>The mouse event being reported to the core, while it is; 0 otherwise.</summary>
     private nint _pointerEvent;
 
-    /// <summary>Whether the window server took a press to move the window, until that press's release or the next press.</summary>
-    private bool _windowDragged;
-
     /// <inheritdoc />
     /// <remarks>
     /// From a handler of a mouse press or of a move with a button held: the event being reported is given to
     /// <c>performWindowDragWithEvent:</c>, as for a press on a drag area, and the window server moves the window
     /// until the button is released. A pen draws through mouse events, so it moves the window too. Called at any
-    /// other time it does nothing. A release that still reaches the view is not reported.
+    /// other time it does nothing. The window keeps no state of its own for the press, so there is nothing to let go
+    /// of; a release that still reaches the view is reported, and the core drops it.
     /// </remarks>
     public bool BeginWindowDrag()
     {
@@ -673,26 +671,7 @@ internal sealed unsafe partial class MacWindow : IWindowFeatureTarget
             or AppKit.EventTypeLeftMouseDragged or AppKit.EventTypeRightMouseDragged or AppKit.EventTypeOtherMouseDragged))
             return false;
         Msg.Void(_window, FeatureSel.PerformWindowDragWithEvent, _pointerEvent);
-        _windowDragged = true;
         return true;
-    }
-
-    /// <summary>Whether a mouse event belongs to a move the window server took: its release, which is not reported.</summary>
-    private bool TakeWindowDragEvent(PointerEventKind kind)
-    {
-        if (!_windowDragged)
-            return false;
-        switch (kind)
-        {
-            case PointerEventKind.Down:
-                _windowDragged = false; // The move ended without a release here.
-                return false;
-            case PointerEventKind.Up:
-                _windowDragged = false;
-                return true;
-            default:
-                return false;
-        }
     }
 
     /// <summary>A double click on the drag area: what the user chose for title bars (zoom unless they chose otherwise).</summary>
