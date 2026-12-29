@@ -17,14 +17,14 @@ code for each.
 |---|---|
 | [Basic controls](basic.md) | `Button`, `AccentButton`, `SubtleButton`, `HyperlinkButton`, `RepeatButton`, `ToggleButton`, `CheckBox` (two and three states), `RadioButton` and `RadioButtons`, `ToggleSwitch`, `Slider`, `ProgressBar`, `ProgressRing`, `Separator`, `.ToolTip` |
 | [Text input](text-input.md) | `TextField`, `TextArea`, `PasswordBox`, and the document binding for large texts |
-| [Containers](containers.md) | `ScrollView`, the lazy `List` as a control, `TabView` (fixed, keyed over a data source, and tab tear-out into windows), `SplitPanel`, `Expander`, `SelectorBar`, `SplitView`, `PagerControl`, `AnnotatedScrollBar` |
+| [Containers](containers.md) | `ScrollView`, the lazy `List` as a control, `TabView` (fixed, keyed over a data source, and tab tear-out into windows), `SplitPanel`, `Expander`, `Collapsible`, `SettingsCard` and `SettingsExpander`, `SelectorBar`, `SplitView`, `PagerControl`, `AnnotatedScrollBar` |
 | [Popups, menus and dialogs](overlays.md) | `ShowPopup`, `.Flyout`, `ComboBox`, `.MenuFlyout` and `.ContextMenu` with their items, `.CommandBarFlyout` and `.CommandBarContextFlyout`, `Dialog.Show` with `ContentDialog`, `Toast`, `InfoBar` |
 | [Tables and trees](data.md) | `TableView`, `ListView`, `TreeView`, `HierarchyList`, `SemanticZoom`, selection and keyboard navigation |
 
 The other controls are described by their factories' API documentation: `GridView`, `NumberBox`, `AutoSuggestBox`,
 `CalendarView`, `CalendarDatePicker`, `DatePicker`, `TimePicker`, `ColorPicker`, `DropDownButton`, `SplitButton`,
 `ToggleSplitButton`, `CommandBar` (with `AppBarButton`, `AppBarToggleButton` and `AppBarSeparator`), `BreadcrumbBar`,
-`NavigationView`, `PipsPager`, `Segmented`, `SettingsCard`, `SettingsExpander`, `InfoBadge`, `PersonPicture`, `Tag`
+`NavigationView`, `PipsPager`, `Segmented`, `InfoBadge`, `PersonPicture`, `Tag`
 and `ToggleTag`, `TeachingTip` and `TitleBar`.
 
 ## Labels, content and icons

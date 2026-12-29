@@ -1,4 +1,6 @@
 using Fuju;
+using Fuju.Accessibility;
+using Fuju.Fluent;
 using static Fuju.UI;
 
 namespace ControlsContainers;
@@ -28,6 +30,38 @@ public sealed partial class Options : Component
         Expander("Advanced options", () => CheckBox("Verbose logging", () => Verbose, v => Verbose = v));
 }
 // endsnippet: expander
+
+// snippet: collapsible
+public sealed partial class Question : Component
+{
+    [State] public partial bool Open { get; set; }
+
+    protected override Node Build() =>
+        Column(
+            Text("Can I change my plan later?")
+                .Clickable(() => Open = !Open)
+                .Semantics(s => s.Role(SemanticRole.Button).Expanded(Open)),
+            Collapsible(() => Open, () => Text("Yes, at any time."),
+                ExpanderStyles.ExpandMotion, ExpanderStyles.CollapseMotion));
+}
+// endsnippet: collapsible
+
+// snippet: settings
+public sealed partial class NetworkSettings : Component
+{
+    [State] public partial bool Wifi { get; set; }
+
+    public StateList<string> Servers { get; } = new(["one.example.com", "two.example.com"]);
+
+    protected override Node Build() =>
+        Column(
+            SettingsCard("Wi-Fi", "Connect to known networks", content: ToggleSwitch(() => Wifi, v => Wifi = v).AccessibleName("Wi-Fi")),
+            SettingsExpander("DNS servers", () => Servers, server => server,
+                server => SettingsCard(server, content: Button("Remove", () => Servers.Remove(server))),
+                headerContent: Button("Add", () => Servers.Add("new.example.com"))))
+            .Gap(4);
+}
+// endsnippet: settings
 
 // snippet: selector-bar
 public sealed partial class MediaLibrary : Component

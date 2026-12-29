@@ -50,6 +50,22 @@ public sealed class ContainersTests
             Assert.IsTrue(ui.Find<Options>().Verbose);
         }
 
+        using (var ui = UITest.Mount(() => new Question()))
+        {
+            ui.Click(ui.FindByText("Can I change my plan later?"));
+            ui.RunAnimations();
+            Assert.IsTrue(ui.FindByText("Yes, at any time.").IsMounted);
+        }
+
+        using (var ui = UITest.Mount(() => new NetworkSettings(), new Size(500, 400)))
+        {
+            ui.Click(ui.FindByText("DNS servers"));
+            ui.RunAnimations();
+            ui.Click(ui.FindByText("Add"));
+            ui.RunAnimations();
+            Assert.IsTrue(ui.FindByText("new.example.com").IsMounted);
+        }
+
         using (var ui = UITest.Mount(() => new MediaLibrary()))
         {
             ui.Click(ui.FindByText("Shared"));

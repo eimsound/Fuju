@@ -331,6 +331,64 @@ otherwise the expander keeps it, collapsed at first. Opening slides the content 
 333 ms; closing slides it back over 167 ms and then takes it out of the layout (WinUI's `Expander_themeresources.xaml`).
 It does not open upwards.
 
+### Collapsible
+
+`Collapsible(isExpanded, content)` is the expander's sliding area alone, for a header of your own: a sidebar group, a
+question and its answer, a form's advanced options.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Panels.cs#collapsible -->
+```csharp
+public sealed partial class Question : Component
+{
+    [State] public partial bool Open { get; set; }
+
+    protected override Node Build() =>
+        Column(
+            Text("Can I change my plan later?")
+                .Clickable(() => Open = !Open)
+                .Semantics(s => s.Role(SemanticRole.Button).Expanded(Open)),
+            Collapsible(() => Open, () => Text("Yes, at any time."),
+                ExpanderStyles.ExpandMotion, ExpanderStyles.CollapseMotion));
+}
+```
+<!-- endsnippet -->
+
+The content is created the first time it expands and is kept while collapsed, when it is out of the layout, takes no
+focus and is not exposed to assistive technologies. What is below moves along with it, and a change on the way turns
+back from where it is. The last two arguments are the motions, tokens of the theme: `ExpanderStyles` has the expander's;
+without them it takes `ThemeMotion.Enter` and `ThemeMotion.Exit`. It takes no input itself: the header toggles the state
+and says whether it is expanded.
+
+## SettingsCard and SettingsExpander
+
+`SettingsCard(header, description, icon, content)` is a row of a settings page, with the control it is about at its end;
+with `onClick` the whole card is a button. `SettingsExpander` is a card that expands to more rows: the WinUI Community
+Toolkit's controls of those names.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Panels.cs#settings -->
+```csharp
+public sealed partial class NetworkSettings : Component
+{
+    [State] public partial bool Wifi { get; set; }
+
+    public StateList<string> Servers { get; } = new(["one.example.com", "two.example.com"]);
+
+    protected override Node Build() =>
+        Column(
+            SettingsCard("Wi-Fi", "Connect to known networks", content: ToggleSwitch(() => Wifi, v => Wifi = v).AccessibleName("Wi-Fi")),
+            SettingsExpander("DNS servers", () => Servers, server => server,
+                server => SettingsCard(server, content: Button("Remove", () => Servers.Remove(server))),
+                headerContent: Button("Add", () => Servers.Add("new.example.com"))))
+            .Gap(4);
+}
+```
+<!-- endsnippet -->
+
+The rows are fixed (`SettingsExpander(header, () => [row, row])`) or come from a source with a key and a template, as
+`For`'s do: when it changes, the rows that stay keep their state and the focus, and the expander stays expanded. A
+`SettingsCard` as a row has no border and corners of its own, and its text and control line up with the header's. A
+1 px line separates two rows that show.
+
 ## SelectorBar
 
 `SelectorBar(selectedIndex, select, items...)` renders a compact horizontal strip of items with a sliding bottom accent
