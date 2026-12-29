@@ -1,3 +1,5 @@
+using Fuju.Fluent;
+using Fuju.Accessibility;
 using Fuju.Tests.Fakes;
 using Fuju.Theming;
 using static Fuju.Tests.Controls.ControlTestSupport;
@@ -51,5 +53,39 @@ public sealed class ToggleSwitchTests
             Finish(ui);
             Assert.IsTrue(model.On);
         }
+    }
+
+    [TestMethod]
+    public void TheHeaderAndStateLabelsFollowWhatTheyRead()
+    {
+        var german = new Signal<bool>(false);
+        var on = new Signal<bool>(true);
+        using var ui = Fuju.Testing.UITest.Mount(() => Column(ToggleSwitch(
+            () => german.Value ? "WLAN" : "Wi-Fi", () => on.Value, v => on.Value = v,
+            onContent: () => german.Value ? "Ein" : "Connected")), new Size(400, 300));
+        Assert.AreEqual("Connected", ui.FindAccessible(SemanticRole.Switch, "Wi-Fi").StateDescription);
+        german.Value = true;
+        ui.RunUntilIdle();
+        Assert.AreEqual("Ein", ui.FindAccessible(SemanticRole.Switch, "WLAN").StateDescription);
+    }
+
+    [TestMethod]
+    public void AHeaderAndStateContentOfAnyKindNameTheSwitchAndShowTheState()
+    {
+        var on = new Signal<bool>(false);
+        TextNode shown = null!, hidden = null!;
+        using var ui = Fuju.Testing.UITest.Mount(() => Column(ToggleSwitch(
+            Row(Icon(Glyphs.Search), Text("Indexing")), () => on.Value, v => on.Value = v,
+            onContent: shown = Text("Running"), offContent: hidden = Text("Paused"))), new Size(400, 300));
+        AccessibleElement element = ui.FindAccessible(SemanticRole.Switch, "Indexing");
+        Assert.AreEqual("Off", element.StateDescription);
+        Assert.IsGreaterThan(0, hidden.Bounds.Size.Width);
+        Assert.AreEqual(0, shown.Parent!.Bounds.Size.Width);
+
+        ui.Click(hidden);
+        ui.RunUntilIdle();
+        Assert.IsTrue(on.Value, "a click on the content toggles");
+        Assert.AreEqual("On", ui.FindAccessible(SemanticRole.Switch, "Indexing").StateDescription);
+        Assert.IsGreaterThan(0, shown.Bounds.Size.Width);
     }
 }

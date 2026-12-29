@@ -2,6 +2,7 @@ using Fuju.Theming;
 using Fuju.Controls;
 using Fuju.Accessibility;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Fuju.Animation;
 using Fuju.Graphics;
 using Fuju.Styling;
@@ -45,11 +46,62 @@ public static partial class FluentUI
     /// not part of the name. Focus is on the area that takes the pointer and is reported on the switch.
     /// </para>
     /// </remarks>
+    [OverloadResolutionPriority(1)] // Null header and labels are this form's.
     public static ColumnLayout ToggleSwitch(string? header, Func<bool> isOn, Action<bool> setOn, string? onContent = null, string? offContent = null)
     {
         ArgumentNullException.ThrowIfNull(isOn);
         ArgumentNullException.ThrowIfNull(setOn);
 
+        string StateText() => isOn() ? (onContent ?? ControlStrings.Current.ToggleOn) : (offContent ?? ControlStrings.Current.ToggleOff);
+        ColumnLayout toggle = SwitchNode(isOn, setOn, Text(StateText), StateText, header is null ? null : Text(header).AccessibilityHidden());
+        return header is null ? toggle : toggle.AccessibleName(header);
+    }
+
+    /// <summary>A toggle switch whose header and state labels follow the state they read, such as the application's language.</summary>
+    /// <param name="header">Reads the header above the switch; tracked. <see langword="null"/> for none.</param>
+    /// <param name="isOn">Reads the value; tracked.</param>
+    /// <param name="setOn">Writes the new value.</param>
+    /// <param name="onContent">Reads the label shown while on; <see langword="null"/> uses <see cref="ControlStrings.ToggleOn"/>.</param>
+    /// <param name="offContent">Reads the label shown while off; <see langword="null"/> uses <see cref="ControlStrings.ToggleOff"/>.</param>
+    /// <remarks><inheritdoc cref="ToggleSwitch(string, Func{bool}, Action{bool}, string, string)" path="/remarks"/></remarks>
+    public static ColumnLayout ToggleSwitch(Func<string>? header, Func<bool> isOn, Action<bool> setOn, Func<string>? onContent = null, Func<string>? offContent = null)
+    {
+        ArgumentNullException.ThrowIfNull(isOn);
+        ArgumentNullException.ThrowIfNull(setOn);
+
+        string StateText() => isOn() ? (onContent?.Invoke() ?? ControlStrings.Current.ToggleOn) : (offContent?.Invoke() ?? ControlStrings.Current.ToggleOff);
+        ColumnLayout toggle = SwitchNode(isOn, setOn, Text(StateText), StateText, header is null ? null : Text(header).AccessibilityHidden());
+        return header is null ? toggle : toggle.AccessibleName(header);
+    }
+
+    /// <summary>A toggle switch whose header and state labels are any content.</summary>
+    /// <param name="header">The content above the switch, as WinUI's <c>Header</c>; <see langword="null"/> for none.</param>
+    /// <param name="isOn">Reads the value; tracked.</param>
+    /// <param name="setOn">Writes the new value.</param>
+    /// <param name="onContent">The content shown while on, as WinUI's <c>OnContent</c>; <see langword="null"/> for the "On" text.</param>
+    /// <param name="offContent">The content shown while off; <see langword="null"/> for the "Off" text.</param>
+    /// <remarks>
+    /// The switch is named by the text inside <paramref name="header"/>. The on and off content is what is seen: to
+    /// assistive technologies the state is <see cref="ControlStrings.ToggleOn"/> or <see cref="ControlStrings.ToggleOff"/>.
+    /// A click on it toggles the switch. Otherwise as <see cref="ToggleSwitch(string, Func{bool}, Action{bool}, string, string)"/>.
+    /// </remarks>
+    public static ColumnLayout ToggleSwitch(Node? header, Func<bool> isOn, Action<bool> setOn, Node? onContent = null, Node? offContent = null)
+    {
+        ArgumentNullException.ThrowIfNull(isOn);
+        ArgumentNullException.ThrowIfNull(setOn);
+
+        StackLayout state = Stack(
+            Stack(onContent ?? Text(static () => ControlStrings.Current.ToggleOn)).Visible(() => isOn()),
+            Stack(offContent ?? Text(static () => ControlStrings.Current.ToggleOff)).Visible(() => !isOn()));
+        string StateText() => isOn() ? ControlStrings.Current.ToggleOn : ControlStrings.Current.ToggleOff;
+        if (header is null)
+            return SwitchNode(isOn, setOn, state, StateText, header: null);
+        StackLayout above = Stack(header);
+        return SwitchNode(isOn, setOn, state, StateText, above).LabelledBy(above);
+    }
+
+    private static ColumnLayout SwitchNode(Func<bool> isOn, Action<bool> setOn, Node state, Func<string> stateText, Node? header)
+    {
         var knob = new StackLayout();
         knob.CornerRadius(7).Style(() => isOn() ? ToggleSwitchStyles.KnobOn : ToggleSwitchStyles.KnobOff);
         var track = new ToggleSwitchTrack(knob, isOn);
@@ -58,8 +110,7 @@ public static partial class FluentUI
             .Style(() => isOn() ? ToggleSwitchStyles.TrackOn : ToggleSwitchStyles.TrackOff);
         track.BorderWidths = new Insets(1);
 
-        string StateText() => isOn() ? (onContent ?? ControlStrings.Current.ToggleOn) : (offContent ?? ControlStrings.Current.ToggleOff);
-        RowLayout area = Row(track, Text(StateText).Padding(start: 12))
+        RowLayout area = Row(track, state.Padding(start: 12))
             .AlignItems(Align.Baseline) // The track centred on the letters of the On/Off text.
             .Padding(0, 10)
             .MinWidth(ToggleSwitchStyles.MinWidth)
@@ -75,15 +126,10 @@ public static partial class FluentUI
         // application puts on what it got. The area inside takes the pointer, the keyboard and focus, which the tree
         // reports on the switch; it, its track and its "On"/"Off" text are no elements of their own.
         area.AccessibilityHidden();
-        var semantics = new ToggleSwitchSemantics(area, isOn, StateText);
-        if (header is not null)
-        {
-            return Column(Text(header).Padding(bottom: 4).Style(ToggleSwitchStyles.Header).AccessibilityHidden(), area)
-                .Semantics(semantics)
-                .AccessibleName(header);
-        }
-
-        return Column(area).Semantics(semantics);
+        var semantics = new ToggleSwitchSemantics(area, isOn, stateText);
+        return header is null
+            ? Column(area).Semantics(semantics)
+            : Column(header.Padding(bottom: 4).Style(ToggleSwitchStyles.Header), area).Semantics(semantics);
     }
 }
 
