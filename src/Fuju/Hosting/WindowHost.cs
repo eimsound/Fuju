@@ -1565,6 +1565,9 @@ public sealed partial class WindowHost : IWindowEvents
     /// </summary>
     internal void ContentMoved() => _contentMoved = true;
 
+    /// <summary>Whether a layout ran or a container scrolled since the last frame was laid out; read it in <see cref="WindowExtension.OnAfterLayout"/>.</summary>
+    internal bool HasContentMoved => _contentMoved;
+
     /// <summary>
     /// Hovers what is under a pointer that stayed where it was while content moved under it, as a move there would: a
     /// node scrolled away from the pointer is no longer hovered (its tooltip closes), and the one scrolled under it is.

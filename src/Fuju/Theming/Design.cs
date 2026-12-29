@@ -18,6 +18,7 @@ public abstract class Design
     private PopupPresenter? _popups;
     private MenuPresenter? _menus;
     private TextFieldPresenter? _textFields;
+    private SelectionIndicatorPresenter? _selectionIndicator;
 
     /// <summary>Creates a design.</summary>
     protected Design()
@@ -48,6 +49,9 @@ public abstract class Design
 
     /// <summary>How the core's text fields look: their frame, header, description, validation and inner buttons. The core's plain look by default.</summary>
     public virtual TextFieldPresenter TextFields => _textFields ??= new TextFieldPresenter();
+
+    /// <summary>How the bar on the selected item of a sidebar or a strip looks and moves (<c>UI.SelectionIndicator(...)</c>). The core's plain look by default.</summary>
+    public virtual SelectionIndicatorPresenter SelectionIndicator => _selectionIndicator ??= new SelectionIndicatorPresenter();
 
     /// <summary>
     /// What the core shows while something it draws is loading, such as a tree item's children: a node

@@ -20,6 +20,7 @@ public class FluentDesign : Design
     private PopupPresenter? _popups;
     private MenuPresenter? _menus;
     private TextFieldPresenter? _textFields;
+    private SelectionIndicatorPresenter? _selectionIndicator;
 
     /// <summary>The Fluent design.</summary>
     public static FluentDesign Instance => s_instance ??= new FluentDesign();
@@ -42,6 +43,10 @@ public class FluentDesign : Design
 
     /// <inheritdoc/>
     public override TextFieldPresenter TextFields => _textFields ??= new FluentTextFieldPresenter();
+
+    /// <inheritdoc/>
+    /// <remarks>The indicator of WinUI's <c>NavigationView</c>, which stretches as it slides.</remarks>
+    public override SelectionIndicatorPresenter SelectionIndicator => _selectionIndicator ??= new FluentSelectionIndicatorPresenter();
 
     /// <inheritdoc/>
     /// <remarks>
