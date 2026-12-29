@@ -172,7 +172,7 @@ public class MenuPresenter
     public virtual Node Header(MenuEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        TextNode text = entry.Label().FontSize(AcceleratorSize).Style(SecondaryStyle);
+        Node text = Label(entry, AcceleratorSize).Style(SecondaryStyle);
         // Ours: secondary text a step below the items', starting where an item's content starts, with air above it.
         Insets inset = new(ItemMargin.Start + ItemPadding.Start, 8, ItemMargin.End + ItemPadding.End, 4);
         return UI.Stack(text).Padding(inset).AlignItems(Align.Stretch);
@@ -230,11 +230,11 @@ public class MenuPresenter
 
         if (iconColumn)
         {
-            Node icon = entry.Icon is { } path ? UI.Icon(path) : UI.Spacer().Width(16).Height(16);
+            Node icon = entry.IconContent is { } slot ? UI.Icon(slot) : UI.Spacer().Width(16).Height(16);
             row.Add(UI.Stack(icon).Padding(end: IconGap));
         }
 
-        row.Add(entry.Label().FontSize(TextSize).Grow());
+        row.Add(Label(entry, TextSize).Grow());
         if (entry.Accelerator is { } accelerator)
         {
             TextNode accel = UI.Text(accelerator).FontSize(AcceleratorSize).Style(SecondaryStyle);
@@ -257,6 +257,11 @@ public class MenuPresenter
             row.Style(ItemStyle);
         return new MenuFlyoutItemNodes(row, UI.Stack(row).Padding(ItemMargin).AlignItems(Align.Stretch));
     }
+
+    /// <summary>An entry's text, or its content, which inherits the size.</summary>
+    private static Node Label(MenuEntry entry, float size) => entry.TextContent.IsText
+        ? entry.TextContent.ToNode(t => t.FontSize(size))
+        : UI.Stack(entry.TextContent.ToNode()).FontSize(size);
 
     /// <summary>How far a submenu reaches back over its item: a negative gap overlaps.</summary>
     public virtual float SubMenuGap => 0; // Ours: a submenu starts at its menu's edge.
@@ -357,9 +362,13 @@ public class MenuPresenter
     /// title, 14 px on one line. A design that marks or animates the item in another way adds its parts here; they can
     /// follow the button's state.
     /// </summary>
-    /// <param name="title">The item's title; tracked, as the item in the button's place can change.</param>
+    /// <param name="title">The item's title.</param>
     /// <returns>The node inside the button.</returns>
-    public virtual Node BarItemContent(Func<string> title) => UI.Text(title).FontSize(14).MaxLines(1); // Ours: the default text size, as a menu item's.
+    public virtual Node BarItemContent(ContentSlot title)
+    {
+        ArgumentNullException.ThrowIfNull(title);
+        return title.IsText ? title.ToNode(static t => t.FontSize(14).MaxLines(1)) : UI.Stack(title.ToNode()).FontSize(14); // Ours: the default text size, as a menu item's.
+    }
 
     /// <summary>
     /// The surface of a text's edit bar: the menu a finger opens on text (a text box's or a selection area's), its
@@ -382,7 +391,7 @@ public class MenuPresenter
     {
         ArgumentNullException.ThrowIfNull(entry);
         var row = new RowLayout();
-        row.Add(entry.Label().FontSize(TextSize));
+        row.Add(Label(entry, TextSize));
         return row.AlignItems(Align.Center).Padding(12, 0, 12, 0).MinHeight(40).Style(ItemStyle); // Ours: room for a fingertip; with the surface's padding the bar is 48 high, Material's touch target.
     }
 

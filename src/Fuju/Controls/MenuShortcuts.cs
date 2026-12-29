@@ -19,14 +19,14 @@ internal sealed class MenuShortcuts(MenuBarNode bar) : Shortcut
             return null;
         foreach (MenuBarItem item in bar.Items)
         {
-            if ((item.IsEnabled is not { } enabled || enabled()) && Find(item.Items, keyEvent, primary, typing) is { } entry)
+            if ((item.IsEnabled is not { } enabled || enabled()) && Find(item.Items, keyEvent, primary, typing, made: false) is { } entry)
                 return () => bar.InvokeShortcut(entry);
         }
 
         return null;
     }
 
-    private static MenuEntry? Find(MenuEntry[] entries, in KeyEvent keyEvent, KeyModifiers primary, bool typing)
+    private static MenuEntry? Find(MenuEntry[] entries, in KeyEvent keyEvent, KeyModifiers primary, bool typing, bool made)
     {
         foreach (MenuEntry entry in entries)
         {
@@ -36,7 +36,10 @@ internal sealed class MenuShortcuts(MenuBarNode bar) : Shortcut
                 continue;
             if (entry is not MenuFlyoutSubItemEntry sub)
                 return entry;
-            if (Find(sub.Items, keyEvent, primary, typing) is { } inner)
+            bool makes = sub.ItemsSource is not null;
+            if (made && makes)
+                continue; // A function's submenus may go on without end: a folder in a folder.
+            if (Find(sub.Items, keyEvent, primary, typing, made || makes) is { } inner)
                 return inner;
         }
 

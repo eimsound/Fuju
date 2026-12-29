@@ -141,7 +141,8 @@ public abstract partial class MenuEntry : ISemanticBehaviour
                 break;
         }
 
-        semantics.Name(Text);
+        if (Text is { Length: > 0 } name)
+            semantics.Name(name); // Content without a name is named by the text inside it.
         if (Accelerator is { } accelerator)
             semantics.KeyboardShortcut(accelerator);
     }

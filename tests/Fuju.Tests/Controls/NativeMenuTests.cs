@@ -297,7 +297,7 @@ public sealed class NativeMenuTests
         protected override Window MainWindow() => new("Main", () => Text("Main"));
 
         protected override void OnStarted() =>
-            SystemMenuBar.Set(() => titles.Value.Select(title => MenuBarItem(title, ToggleMenuFlyoutItem(() => label.Value, () => true, _ => { }))));
+            SystemMenuBar.Set(() => titles.Value.Select(title => MenuBarItem(title, ToggleMenuFlyoutItem(Slot(() => label.Value), () => true, _ => { }))));
     }
 
     [TestMethod]

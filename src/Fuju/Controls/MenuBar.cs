@@ -8,19 +8,19 @@ namespace Fuju;
 
 /// <summary>
 /// A top-level item of a <see cref="MenuBarNode"/>: its title, the menu entries it opens, and whether it is enabled.
-/// Made by <see cref="UI.MenuBarItem(string, MenuEntry[])"/> or directly.
+/// Made by <see cref="UI.MenuBarItem(ContentSlot, MenuEntry[])"/> or directly.
 /// </summary>
-public sealed class MenuBarItem
+public sealed class MenuBarItem : IItemEntry
 {
     /// <summary>Creates a top-level menu bar item.</summary>
     /// <param name="title">The item's title.</param>
     /// <param name="items">The menu entries shown when the item opens.</param>
     /// <param name="isEnabled">Whether the item is enabled; tracked. <see langword="null"/> for always enabled.</param>
-    public MenuBarItem(string title, MenuEntry[] items, Func<bool>? isEnabled = null)
+    public MenuBarItem(ContentSlot title, MenuEntry[] items, Func<bool>? isEnabled = null)
     {
         ArgumentNullException.ThrowIfNull(title);
         ArgumentNullException.ThrowIfNull(items);
-        Title = title;
+        TitleContent = title;
         _items = items;
         IsEnabled = isEnabled;
     }
@@ -29,17 +29,27 @@ public sealed class MenuBarItem
     /// <param name="title">The item's title.</param>
     /// <param name="items">Makes the menu's entries when it opens.</param>
     /// <param name="isEnabled">Whether the item is enabled; tracked. <see langword="null"/> for always enabled.</param>
-    public MenuBarItem(string title, Func<MenuEntry[]> items, Func<bool>? isEnabled = null)
+    public MenuBarItem(ContentSlot title, Func<MenuEntry[]> items, Func<bool>? isEnabled = null)
     {
         ArgumentNullException.ThrowIfNull(title);
         ArgumentNullException.ThrowIfNull(items);
-        Title = title;
+        TitleContent = title;
         ItemsSource = items;
         IsEnabled = isEnabled;
     }
 
-    /// <summary>The item's title.</summary>
-    public string Title { get; }
+    /// <summary>The item's title, tracked if it follows state, or the name given with other content; empty for content without one.</summary>
+    public string Title => TitleContent.Name ?? string.Empty;
+
+    /// <summary>What the item shows as its title. The system's menu bar shows its <see cref="ContentSlot.Name"/>.</summary>
+    public ContentSlot TitleContent { get; }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The container is the item's button. A bar whose items follow a function keeps the button of a key that stays, and
+    /// does not configure it again.
+    /// </remarks>
+    public Action<Node>? ConfigureContainer { get; set; }
 
     /// <summary>
     /// The menu entries opened by this item. When the item was made with a function, each read calls it and makes new
@@ -61,7 +71,7 @@ public static partial class UI
     /// <summary>A top-level item of <see cref="MenuBar(Fuju.MenuBarItem[])"/>.</summary>
     /// <param name="title">The item's title.</param>
     /// <param name="items">The menu entries opened when the item is clicked or invoked.</param>
-    public static MenuBarItem MenuBarItem(string title, params MenuEntry[] items)
+    public static MenuBarItem MenuBarItem(ContentSlot title, params MenuEntry[] items)
     {
         ArgumentNullException.ThrowIfNull(title);
         ArgumentNullException.ThrowIfNull(items);
@@ -72,7 +82,7 @@ public static partial class UI
     /// <param name="title">The item's title.</param>
     /// <param name="isEnabled">Whether the item is enabled; tracked.</param>
     /// <param name="items">The menu entries opened when the item is clicked or invoked.</param>
-    public static MenuBarItem MenuBarItem(string title, Func<bool>? isEnabled, params MenuEntry[] items)
+    public static MenuBarItem MenuBarItem(ContentSlot title, Func<bool>? isEnabled, params MenuEntry[] items)
     {
         ArgumentNullException.ThrowIfNull(title);
         ArgumentNullException.ThrowIfNull(items);
@@ -86,7 +96,7 @@ public static partial class UI
     /// <param name="title">The item's title.</param>
     /// <param name="items">Makes the menu's entries when it opens.</param>
     /// <param name="isEnabled">Whether the item is enabled; tracked. <see langword="null"/> for always enabled.</param>
-    public static MenuBarItem MenuBarItem(string title, Func<MenuEntry[]> items, Func<bool>? isEnabled = null) => new(title, items, isEnabled);
+    public static MenuBarItem MenuBarItem(ContentSlot title, Func<MenuEntry[]> items, Func<bool>? isEnabled = null) => new(title, items, isEnabled);
 
     /// <summary>
     /// A horizontal bar of top-level menu items: WinUI's <c>MenuBar</c>.
@@ -253,8 +263,20 @@ public sealed partial class MenuBarNode : Layout
     {
         // A kept entry can be given another item: what it shows is read from the one it has.
         Signal<MenuBarItem> item = entry.Item;
-        StackLayout button = UI.Stack(_look.BarItemContent(() => item.Value.Title))
-            .AlignItems(Align.Center);
+        Node title = entry.Scope is null
+            ? _look.BarItemContent(item.Peek().TitleContent)
+            : UI.Dynamic(() =>
+            {
+                ContentSlot shown = item.Value.TitleContent;
+                return Reactive.Untracked(() => _look.BarItemContent(shown));
+            });
+        StackLayout button = UI.Stack(title)
+            .AlignItems(Align.Center)
+            .Semantics(s =>
+            {
+                if (item.Value.TitleContent is { IsText: false, Name: { } name })
+                    s.Name(name);
+            });
         MenuBehaviour menu = MenuBehaviour.AttachDynamicMenu(button, () => item.Peek().Items);
         menu.OwnerScope = _owner; // An action outlives the item, which it may remove.
         menu.OnHorizontalSwitch = step => SwitchOpenMenu(entry, step);
@@ -283,6 +305,7 @@ public sealed partial class MenuBarNode : Layout
         var probe = new HoverProbe(this, entry);
         button.AttachFragment(probe);
         probe.InteractionStateFrom(button);
+        item.Peek().ApplyItemContainer(button);
     }
 
     /// <summary>One top-level item: its button and menu, and the item they show now.</summary>

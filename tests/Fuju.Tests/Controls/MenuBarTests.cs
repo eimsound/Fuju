@@ -157,6 +157,42 @@ public sealed class MenuBarTests
     }
 
     [TestMethod]
+    public void AnItemsTitleFollowsStateOrIsAnyContentWithANameAndItsButtonIsTheApplicationsToChange()
+    {
+        var language = new Signal<string>("en");
+        var shown = new Signal<bool>(false);
+        MenuBarNode bar = null!;
+        using Harness ui = Harness.Open(() => Column(bar = MenuBar(
+            () => [shown.Value
+                ? MenuBarItem(Slot(() => Icon(Glyphs.Checkmark), "Marked"), MenuFlyoutItem("x", () => { }))
+                : MenuBarItem(Slot(() => "File " + language.Value), MenuFlyoutItem("x", () => { })).ItemContainer(c => c.TestId("file"))],
+            _ => 0)), 500, 400);
+        StackLayout button = bar.ItemButtons[0];
+        Assert.AreEqual("file", button.TestIdentifier);
+        language.Value = "zh";
+        Finish(ui);
+        Assert.AreEqual("File zh", Find<TextNode>(button).Content);
+        shown.Value = true;
+        Finish(ui);
+        Assert.AreSame(button, bar.ItemButtons[0]);
+        Assert.IsNotNull(Find<IconNode>(button));
+        Assert.AreEqual("Marked", bar.Items[0].Title);
+        Assert.AreEqual("Marked", Semantics(ui, button).Name);
+    }
+
+    [TestMethod]
+    public void ShortcutsAreFoundBesideASubmenuThatNeverEnds()
+    {
+        static MenuEntry[] Folder() => [MenuFlyoutSubItem("Folder", Folder)];
+        int saved = 0;
+        using Harness ui = Harness.Open(() => MenuBar(
+            MenuBarItem("Go", Folder),
+            MenuBarItem("File", MenuFlyoutItem("Save", () => saved++).WithShortcut(new KeyChord('s', KeyModifiers.Primary)))), 500, 400);
+        ui.Window.Press('s', ui.Host.Platform.PrimaryModifier);
+        Assert.AreEqual(1, saved);
+    }
+
+    [TestMethod]
     public void AnEntrysShortcutRunsItFromAnywhereInTheWindowWhileItAndItsMenusAreEnabled()
     {
         var m = new Model();

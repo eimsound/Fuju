@@ -241,6 +241,63 @@ public sealed class MenuTests
         CollectionAssert.AreEqual(new[] { "check zh", "radio zh", "sub zh" }, Labels(ui));
     }
 
+    [TestMethod]
+    public void AnEntryShowsAnyContentAndIconIsFoundByItsNameAndLetsTheApplicationChangeItsRow()
+    {
+        StackLayout button = null!;
+        using var ui = Harness.Open(() => Column(button = Button("Colours").MenuFlyout(
+            MenuFlyoutItem("First", () => { }),
+            MenuFlyoutItem(Slot(() => Row(Stack().Width(16).Height(16), Text("#f00")), "Red"), () => { }, Slot(() => Text("R")))
+                .ItemContainer(row => row.TestId("red").Enabled(true)),
+            MenuFlyoutItem("Gone", () => { }).ItemContainer(static row => row.Enabled(static () => false)),
+            MenuFlyoutItem("Last", () => { }))), 400, 400);
+        ui.Window.Click(button);
+        ui.Pump();
+        WindowHost menu = Level(ui, 0);
+        MenuLevel level = LevelOf(menu);
+        Assert.AreEqual("red", level.Items[1].TestIdentifier, "the container is the row");
+        CollectionAssert.AreEqual(new[] { "First", "R", "#f00", "Gone", "Last" }, Labels(ui));
+        Assert.AreEqual("Red", ControlTestSupport.Semantics(ui, level.Items[1]).Name);
+        ui.Window.Press('r', KeyModifiers.None);
+        Assert.AreEqual(level.Items[1], menu.FocusedNode, "typing finds content by its name");
+        ui.Window.Press(Key.FromNamed(NamedKey.ArrowDown));
+        Assert.AreEqual(level.Items[3], menu.FocusedNode, "past the row the application disabled");
+    }
+
+    [TestMethod]
+    public void AMenusEntriesInsideAnotherPopupKeepTheirKeysAndSubmenusAndLetTheArrowsOut()
+    {
+        var m = new Model();
+        StackLayout button = null!, above = null!;
+        using var ui = Harness.Open(() =>
+        {
+            Scope? owner = Scope.Current;
+            button = Button("Edit").Width(80);
+            return Column(button.Flyout(() => Column(
+                above = Button("Above", () => { }),
+                MenuContent(Entries(m), () => FlyoutBehaviour.Of(button)!.Close(), owner, step => step < 0 && above.Focus()))));
+        }, 400, 600);
+        ui.Window.Click(button);
+        ui.Pump();
+        WindowHost popup = Level(ui, 0);
+        var level = (MenuLevel)above.Parent!.Children[1].InteractionState!.Semantics!;
+        level.Items[0].Focus();
+        ui.Window.Press(Key.FromNamed(NamedKey.ArrowUp));
+        Assert.AreEqual(above, popup.FocusedNode, "out at the start");
+        level.Items[0].Focus();
+        ui.Window.Press('z', KeyModifiers.None);
+        Assert.AreEqual(level.Items[4], popup.FocusedNode, "type-ahead");
+        ui.Window.Press(Key.FromNamed(NamedKey.ArrowRight));
+        ui.Pump();
+        CollectionAssert.AreEqual(new[] { "Small", "Large" }, Labels(ui, 1));
+        ui.Window.Press(Key.FromNamed(NamedKey.ArrowDown));
+        ui.Window.Press(Key.Enter);
+        ui.Pump();
+        ControlTestSupport.Finish(ui);
+        Assert.AreEqual(1, m.Zoom.Value);
+        Assert.IsFalse(FlyoutBehaviour.Of(button)!.IsOpen, "choosing an entry closes the popup around it");
+    }
+
     private sealed class MarkingMenus : FluentMenuPresenter
     {
         public Style Closed => ItemStyle;

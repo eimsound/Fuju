@@ -7,28 +7,38 @@ using Fuju.Theming;
 
 namespace Fuju;
 
-/// <summary>One entry of a menu: an item, a check or radio item, a separator, a header or a submenu. Made by <see cref="UI.MenuFlyoutItem(string, Action, VectorPath?, string?, Func{bool}?)"/> and its siblings.</summary>
-public abstract partial class MenuEntry
+/// <summary>One entry of a menu: an item, a check or radio item, a separator, a header or a submenu. Made by <see cref="UI.MenuFlyoutItem(ContentSlot, Action, IconSlot?, string?, Func{bool}?)"/> and its siblings.</summary>
+public abstract partial class MenuEntry : IItemEntry
 {
-    private protected MenuEntry(string text, VectorPath? icon, string? accelerator, Func<bool>? isEnabled)
+    private protected MenuEntry(ContentSlot text, IconSlot? icon, string? accelerator, Func<bool>? isEnabled)
     {
-        _text = text;
-        Icon = icon;
+        TextContent = text;
+        IconContent = icon;
         _accelerator = accelerator;
         IsEnabled = isEnabled;
     }
 
-    /// <summary>The text; empty for a separator. An entry made with a function reads it here, tracked.</summary>
-    public string Text => TextBinding?.Invoke() ?? _text;
+    /// <summary>
+    /// The text, tracked if it follows state, or the name given with other content: what a system's own menu shows and
+    /// what typing finds. Empty for a separator and for content without a name.
+    /// </summary>
+    public string Text => TextContent.Name ?? string.Empty;
 
-    private readonly string _text;
+    /// <summary>What the entry shows as its text.</summary>
+    public ContentSlot TextContent { get; }
 
-    internal Func<string>? TextBinding { get; init; }
-
-    internal TextNode Label() => TextBinding is { } read ? UI.Text(read) : UI.Text(_text);
+    /// <summary>The path of the 16 px icon before the text; <see langword="null"/> for none and for an icon that is not a path.</summary>
+    public VectorPath? Icon => IconContent?.Path;
 
     /// <summary>The 16 px icon before the text, if any.</summary>
-    public VectorPath? Icon { get; }
+    public IconSlot? IconContent { get; }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The container is the entry's row, the node with the entry's role, focus and click; a header's or a separator's is
+    /// the node that shows it. It is made anew each time the menu opens. A system's own menu has none.
+    /// </remarks>
+    public Action<Node>? ConfigureContainer { get; set; }
 
     /// <summary>The keyboard accelerator's text shown at the end (<c>"Ctrl+C"</c>), if any. Showing a text registers no shortcut; a <see cref="Shortcut"/> does.</summary>
     public string? Accelerator => _accelerator ?? (Shortcut is { } chord ? MenuShortcuts.TextOf(chord) : null);
@@ -73,7 +83,7 @@ public sealed class MenuFlyoutItemEntry : MenuEntry
 {
     private readonly Action _onClick;
 
-    internal MenuFlyoutItemEntry(string text, Action onClick, VectorPath? icon, string? accelerator, Func<bool>? isEnabled)
+    internal MenuFlyoutItemEntry(ContentSlot text, Action onClick, IconSlot? icon, string? accelerator, Func<bool>? isEnabled)
         : base(text, icon, accelerator, isEnabled) => _onClick = onClick;
 
     internal override bool Invoke()
@@ -86,7 +96,7 @@ public sealed class MenuFlyoutItemEntry : MenuEntry
 /// <summary>A menu item with a check mark that a click turns on and off (WinUI's <c>ToggleMenuFlyoutItem</c>).</summary>
 public sealed class ToggleMenuFlyoutItemEntry : MenuEntry
 {
-    internal ToggleMenuFlyoutItemEntry(string text, Func<bool> isChecked, Action<bool> setChecked, VectorPath? icon, string? accelerator, Func<bool>? isEnabled)
+    internal ToggleMenuFlyoutItemEntry(ContentSlot text, Func<bool> isChecked, Action<bool> setChecked, IconSlot? icon, string? accelerator, Func<bool>? isEnabled)
         : base(text, icon, accelerator, isEnabled)
     {
         IsChecked = isChecked;
@@ -110,7 +120,7 @@ public sealed class ToggleMenuFlyoutItemEntry : MenuEntry
 /// <summary>A menu item of a group of which one is selected (WinUI's <c>RadioMenuFlyoutItem</c>), shown with a dot.</summary>
 public sealed class RadioMenuFlyoutItemEntry : MenuEntry
 {
-    internal RadioMenuFlyoutItemEntry(string text, Func<bool> isSelected, Action select, VectorPath? icon, string? accelerator, Func<bool>? isEnabled)
+    internal RadioMenuFlyoutItemEntry(ContentSlot text, Func<bool> isSelected, Action select, IconSlot? icon, string? accelerator, Func<bool>? isEnabled)
         : base(text, icon, accelerator, isEnabled)
     {
         IsSelected = isSelected;
@@ -148,7 +158,7 @@ public sealed class MenuFlyoutSeparatorEntry : MenuEntry
 /// </summary>
 public sealed class MenuFlyoutHeaderEntry : MenuEntry
 {
-    internal MenuFlyoutHeaderEntry(string text)
+    internal MenuFlyoutHeaderEntry(ContentSlot text)
         : base(text, null, null, null)
     {
     }
@@ -161,10 +171,10 @@ public sealed class MenuFlyoutSubItemEntry : MenuEntry
 {
     private readonly MenuEntry[]? _items;
 
-    internal MenuFlyoutSubItemEntry(string text, MenuEntry[] items, VectorPath? icon, Func<bool>? isEnabled)
+    internal MenuFlyoutSubItemEntry(ContentSlot text, MenuEntry[] items, IconSlot? icon, Func<bool>? isEnabled)
         : base(text, icon, null, isEnabled) => _items = items;
 
-    internal MenuFlyoutSubItemEntry(string text, Func<MenuEntry[]> items, VectorPath? icon, Func<bool>? isEnabled)
+    internal MenuFlyoutSubItemEntry(ContentSlot text, Func<MenuEntry[]> items, IconSlot? icon, Func<bool>? isEnabled)
         : base(text, icon, null, isEnabled) => ItemsSource = items;
 
     /// <summary>
@@ -195,7 +205,10 @@ public sealed class MenuFlyoutSubItemEntry : MenuEntry
 public static partial class UI
 {
     /// <summary>A menu item that runs an action when it is clicked or invoked from the keyboard; the menu then closes.</summary>
-    /// <param name="text">The text.</param>
+    /// <param name="text">
+    /// The text, or what the item shows as its text (<c>Slot(() =&gt; ...)</c>); give content a name, which typing finds and a
+    /// system's own menu shows.
+    /// </param>
     /// <param name="onClick">
     /// The action. It runs in the scope of the code that attached the menu (the component that built the menu's target),
     /// not the menu's: what it starts outlives the menu, an <c>await</c> in it resumes in that component, and a
@@ -204,7 +217,7 @@ public static partial class UI
     /// <param name="icon">A 16 px icon before the text.</param>
     /// <param name="accelerator">The accelerator's text shown at the end, such as <c>"Ctrl+C"</c>.</param>
     /// <param name="isEnabled">Whether it is enabled; tracked.</param>
-    public static MenuFlyoutItemEntry MenuFlyoutItem(string text, Action onClick, VectorPath? icon = null, string? accelerator = null, Func<bool>? isEnabled = null)
+    public static MenuFlyoutItemEntry MenuFlyoutItem(ContentSlot text, Action onClick, IconSlot? icon = null, string? accelerator = null, Func<bool>? isEnabled = null)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(onClick);
@@ -212,16 +225,16 @@ public static partial class UI
     }
 
     /// <summary>A menu item whose label follows the state it reads, including language changes while open.</summary>
-    public static MenuFlyoutItemEntry MenuFlyoutItem(Func<string> text, Action onClick, VectorPath? icon = null,
+    public static MenuFlyoutItemEntry MenuFlyoutItem(Func<string> text, Action onClick, IconSlot? icon = null,
         string? accelerator = null, Func<bool>? isEnabled = null)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(onClick);
-        return new MenuFlyoutItemEntry("", onClick, icon, accelerator, isEnabled) { TextBinding = text };
+        return MenuFlyoutItem((ContentSlot)text, onClick, icon, accelerator, isEnabled);
     }
 
     /// <summary>A menu item with a check mark, bound as <c>CheckBox</c> is.</summary>
-    public static ToggleMenuFlyoutItemEntry ToggleMenuFlyoutItem(string text, Func<bool> isChecked, Action<bool> setChecked, VectorPath? icon = null,
+    public static ToggleMenuFlyoutItemEntry ToggleMenuFlyoutItem(ContentSlot text, Func<bool> isChecked, Action<bool> setChecked, IconSlot? icon = null,
         string? accelerator = null, Func<bool>? isEnabled = null)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -230,34 +243,14 @@ public static partial class UI
         return new ToggleMenuFlyoutItemEntry(text, isChecked, setChecked, icon, accelerator, isEnabled);
     }
 
-    /// <summary>A menu item with a check mark whose label follows the state it reads, including language changes while open.</summary>
-    public static ToggleMenuFlyoutItemEntry ToggleMenuFlyoutItem(Func<string> text, Func<bool> isChecked, Action<bool> setChecked, VectorPath? icon = null,
-        string? accelerator = null, Func<bool>? isEnabled = null)
-    {
-        ArgumentNullException.ThrowIfNull(text);
-        ArgumentNullException.ThrowIfNull(isChecked);
-        ArgumentNullException.ThrowIfNull(setChecked);
-        return new ToggleMenuFlyoutItemEntry("", isChecked, setChecked, icon, accelerator, isEnabled) { TextBinding = text };
-    }
-
     /// <summary>A menu item of a group of which one is selected, bound as <c>RadioButton</c> is.</summary>
-    public static RadioMenuFlyoutItemEntry RadioMenuFlyoutItem(string text, Func<bool> isSelected, Action select, VectorPath? icon = null,
+    public static RadioMenuFlyoutItemEntry RadioMenuFlyoutItem(ContentSlot text, Func<bool> isSelected, Action select, IconSlot? icon = null,
         string? accelerator = null, Func<bool>? isEnabled = null)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(isSelected);
         ArgumentNullException.ThrowIfNull(select);
         return new RadioMenuFlyoutItemEntry(text, isSelected, select, icon, accelerator, isEnabled);
-    }
-
-    /// <summary>A menu item of a group of which one is selected, whose label follows the state it reads, including language changes while open.</summary>
-    public static RadioMenuFlyoutItemEntry RadioMenuFlyoutItem(Func<string> text, Func<bool> isSelected, Action select, VectorPath? icon = null,
-        string? accelerator = null, Func<bool>? isEnabled = null)
-    {
-        ArgumentNullException.ThrowIfNull(text);
-        ArgumentNullException.ThrowIfNull(isSelected);
-        ArgumentNullException.ThrowIfNull(select);
-        return new RadioMenuFlyoutItemEntry("", isSelected, select, icon, accelerator, isEnabled) { TextBinding = text };
     }
 
     /// <summary>A line between groups of menu entries.</summary>
@@ -267,30 +260,24 @@ public static partial class UI
     /// A header that names the entries after it, up to the next header or separator. It is not clickable, takes no focus
     /// and traversal skips it.
     /// </summary>
-    /// <param name="text">The header's text.</param>
-    public static MenuFlyoutHeaderEntry MenuFlyoutHeader(string text)
+    /// <param name="text">The header's text, or what it shows; give content a name, which names the group of entries.</param>
+    public static MenuFlyoutHeaderEntry MenuFlyoutHeader(ContentSlot text)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        ArgumentNullException.ThrowIfNull(text);
+        if (text.IsText && text.TrackedName is null)
+            ArgumentException.ThrowIfNullOrWhiteSpace(text.Name, nameof(text));
         return new MenuFlyoutHeaderEntry(text);
     }
 
-    /// <summary>A header whose text follows the state it reads, including language changes.</summary>
-    /// <param name="text">The header's text; tracked.</param>
-    public static MenuFlyoutHeaderEntry MenuFlyoutHeader(Func<string> text)
-    {
-        ArgumentNullException.ThrowIfNull(text);
-        return new MenuFlyoutHeaderEntry("") { TextBinding = text };
-    }
-
     /// <summary>An entry that opens a submenu: under the pointer after a short rest, or with <c>Enter</c>, <c>Space</c> or the arrow pointing to the end.</summary>
-    public static MenuFlyoutSubItemEntry MenuFlyoutSubItem(string text, params MenuEntry[] items) => MenuFlyoutSubItem(text, null, items);
+    public static MenuFlyoutSubItemEntry MenuFlyoutSubItem(ContentSlot text, params MenuEntry[] items) => MenuFlyoutSubItem(text, null, items);
 
     /// <summary>An entry with an icon that opens a submenu, enabled while <paramref name="isEnabled"/> says so.</summary>
     /// <param name="text">The text.</param>
     /// <param name="icon">A 16 px icon before the text, or null.</param>
     /// <param name="isEnabled">Whether it is enabled; tracked. Null for always.</param>
     /// <param name="items">The submenu's entries.</param>
-    public static MenuFlyoutSubItemEntry MenuFlyoutSubItem(string text, VectorPath? icon, Func<bool>? isEnabled, params MenuEntry[] items)
+    public static MenuFlyoutSubItemEntry MenuFlyoutSubItem(ContentSlot text, IconSlot? icon, Func<bool>? isEnabled, params MenuEntry[] items)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(items);
@@ -298,26 +285,11 @@ public static partial class UI
     }
 
     /// <summary>An entry with an icon that opens a submenu.</summary>
-    public static MenuFlyoutSubItemEntry MenuFlyoutSubItem(string text, VectorPath? icon, params MenuEntry[] items)
+    public static MenuFlyoutSubItemEntry MenuFlyoutSubItem(ContentSlot text, IconSlot? icon, params MenuEntry[] items)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(items);
         return new MenuFlyoutSubItemEntry(text, items, icon, null);
-    }
-
-    /// <summary>An entry that opens a submenu, whose label follows the state it reads, including language changes while open.</summary>
-    public static MenuFlyoutSubItemEntry MenuFlyoutSubItem(Func<string> text, params MenuEntry[] items) => MenuFlyoutSubItem(text, null, null, items);
-
-    /// <summary>An entry with an icon that opens a submenu, whose label follows the state it reads.</summary>
-    /// <param name="text">The text; tracked.</param>
-    /// <param name="icon">A 16 px icon before the text, or null.</param>
-    /// <param name="isEnabled">Whether it is enabled; tracked. Null for always.</param>
-    /// <param name="items">The submenu's entries.</param>
-    public static MenuFlyoutSubItemEntry MenuFlyoutSubItem(Func<string> text, VectorPath? icon, Func<bool>? isEnabled, params MenuEntry[] items)
-    {
-        ArgumentNullException.ThrowIfNull(text);
-        ArgumentNullException.ThrowIfNull(items);
-        return new MenuFlyoutSubItemEntry("", items, icon, isEnabled) { TextBinding = text };
     }
 
     /// <summary>An entry that opens a submenu whose entries are made each time it opens: recent files, the open windows, where to move something.</summary>
@@ -328,23 +300,11 @@ public static partial class UI
     /// </param>
     /// <param name="icon">A 16 px icon before the text, or null.</param>
     /// <param name="isEnabled">Whether it is enabled; tracked. Null for always.</param>
-    public static MenuFlyoutSubItemEntry MenuFlyoutSubItem(string text, Func<MenuEntry[]> items, VectorPath? icon = null, Func<bool>? isEnabled = null)
+    public static MenuFlyoutSubItemEntry MenuFlyoutSubItem(ContentSlot text, Func<MenuEntry[]> items, IconSlot? icon = null, Func<bool>? isEnabled = null)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(items);
         return new MenuFlyoutSubItemEntry(text, items, icon, isEnabled);
-    }
-
-    /// <summary>An entry that opens a submenu whose entries are made each time it opens, and whose label follows the state it reads.</summary>
-    /// <param name="text">The text; tracked.</param>
-    /// <param name="items">Makes the entries when the submenu opens; see <see cref="MenuFlyoutSubItem(string, Func{MenuEntry[]}, VectorPath?, Func{bool}?)"/>.</param>
-    /// <param name="icon">A 16 px icon before the text, or null.</param>
-    /// <param name="isEnabled">Whether it is enabled; tracked. Null for always.</param>
-    public static MenuFlyoutSubItemEntry MenuFlyoutSubItem(Func<string> text, Func<MenuEntry[]> items, VectorPath? icon = null, Func<bool>? isEnabled = null)
-    {
-        ArgumentNullException.ThrowIfNull(text);
-        ArgumentNullException.ThrowIfNull(items);
-        return new MenuFlyoutSubItemEntry("", items, icon, isEnabled) { TextBinding = text };
     }
 }
 
@@ -378,7 +338,7 @@ public sealed class MenuFlyoutOptions
 /// target of a context menu keeps its own role and states and offers the "show context menu" action, which opens the
 /// menu below its start corner. The menu's "flows from" relation is the target.
 /// </remarks>
-public sealed partial class MenuBehaviour
+public sealed partial class MenuBehaviour : IMenuOwner
 {
     private readonly Signal<bool> _open = new(false);
     private readonly Signal<Rect> _at = new(default);
@@ -455,6 +415,14 @@ public sealed partial class MenuBehaviour
 
     /// <summary>What draws the menu and its submenus.</summary>
     internal MenuPresenter Look => _look ?? AppTheme.Design.Menus;
+
+    MenuPresenter IMenuOwner.Look => Look;
+
+    Scope? IMenuOwner.OwnerScope => OwnerScope;
+
+    Action<int>? IMenuOwner.OnHorizontalSwitch => OnHorizontalSwitch;
+
+    Func<int, bool>? IMenuOwner.Leave => null;
 
     /// <summary>The menu's popup.</summary>
     public PopupNode Popup { get; }
@@ -598,7 +566,7 @@ internal sealed partial class MenuLevel : ISlottedAnimator
     /// </summary>
     internal const int TypeAheadMilliseconds = 1000;
 
-    private readonly MenuBehaviour _menu;
+    private readonly IMenuOwner _menu;
     private readonly MenuLevel? _parent;
     private readonly MenuEntry[] _entries;
     private readonly List<Node> _items = [];
@@ -611,7 +579,7 @@ internal sealed partial class MenuLevel : ISlottedAnimator
     private long _typedAt;
     private ColumnLayout? _column;
 
-    public MenuLevel(MenuBehaviour menu, MenuLevel? parent, MenuEntry[] entries)
+    public MenuLevel(IMenuOwner menu, MenuLevel? parent, MenuEntry[] entries)
     {
         _menu = menu;
         _parent = parent;
@@ -627,13 +595,34 @@ internal sealed partial class MenuLevel : ISlottedAnimator
     /// <summary>The focusable items, in order, for tests.</summary>
     internal List<Node> Items => _items;
 
+    /// <summary>The level in a popup of its own: its entries, scrolling, in the menu's surface.</summary>
     public Node Build()
+    {
+        ColumnLayout column = BuildColumn(out bool wrapped);
+        ScrollViewNode scroll = UI.ScrollView(column);
+        scroll.Focusable(false);
+        if (wrapped)
+            scroll.PaintOutset = AppTheme.Design.Popups.ShadowMargin; // The groups' own shadows show in the popup's margin.
+        Node root = _menu.Look.Surface(scroll, column);
+        root.Interaction.Semantics = this;
+        return root;
+    }
+
+    /// <summary>The entries alone, for a popup that shows more than a menu.</summary>
+    public Node BuildEntries()
+    {
+        ColumnLayout column = BuildColumn(out _);
+        column.Interaction.Semantics = this;
+        return column;
+    }
+
+    private ColumnLayout BuildColumn(out bool wrapped)
     {
         bool checks = false, icons = false;
         for (int i = 0; i < _entries.Length; i++)
         {
             checks |= _entries[i].IsCheckable;
-            icons |= _entries[i].Icon is not null;
+            icons |= _entries[i].IconContent is not null;
         }
 
         // The groups are the runs of entries between separators; a run with no entry is none.
@@ -648,7 +637,7 @@ internal sealed partial class MenuLevel : ISlottedAnimator
         var column = new ColumnLayout();
         ColumnLayout? group = null; // The column of the group the next entries go in.
         int groupIndex = 0;
-        bool wrapped = false; // Whether the presenter made any group a node of its own.
+        wrapped = false; // Whether the presenter made any group a node of its own.
         ColumnLayout section = column; // Where the next entries go: the group's column, or the header's section in it.
         for (int i = 0; i < _entries.Length; i++)
         {
@@ -668,6 +657,7 @@ internal sealed partial class MenuLevel : ISlottedAnimator
                 section = column;
                 Node line = look.Separator();
                 line.Interaction.Semantics = entry;
+                entry.ApplyItemContainer(line);
                 column.Add(line);
                 continue;
             }
@@ -680,6 +670,7 @@ internal sealed partial class MenuLevel : ISlottedAnimator
                 // header's text is left out of the tree, so that it is read once, as the group's name. A header with no
                 // entry after it names nothing and starts no group.
                 Node header = look.Header(entry).AccessibilityHidden();
+                entry.ApplyItemContainer(header);
                 section = group!;
                 if (i + 1 < _entries.Length && !_entries[i + 1].IsSeparator && !_entries[i + 1].IsHeader)
                 {
@@ -700,14 +691,8 @@ internal sealed partial class MenuLevel : ISlottedAnimator
             wrapped |= AddGroup(column, look.Group(group, groupIndex, groups), group);
         _column = column;
         column.AlignItems(Align.Stretch);
-        ScrollViewNode scroll = UI.ScrollView(column);
-        scroll.Focusable(false);
-        if (wrapped)
-            scroll.PaintOutset = AppTheme.Design.Popups.ShadowMargin; // The groups' own shadows show in the popup's margin.
         NodeInput.AddBehaviorKeyDown(column, OnKey); // Inside the scroller, which would take Home, End and the arrows for scrolling.
-        Node root = look.Surface(scroll, column);
-        root.Interaction.Semantics = this;
-        return root;
+        return column;
     }
 
     private static bool AddGroup(ColumnLayout column, Node wrapper, ColumnLayout group)
@@ -733,6 +718,7 @@ internal sealed partial class MenuLevel : ISlottedAnimator
         _itemEntries.Add(entry);
         if (entry is MenuFlyoutSubItemEntry sub)
             AttachSubMenu(row, index, sub);
+        entry.ApplyItemContainer(row);
         return nodes.Outer;
     }
 
@@ -894,10 +880,12 @@ internal sealed partial class MenuLevel : ISlottedAnimator
         switch (key)
         {
             case NamedKey.ArrowDown:
-                Cycle(focused, 1);
+                if (!Leaves(focused, 1))
+                    Cycle(focused, 1);
                 break;
             case NamedKey.ArrowUp:
-                Cycle(focused, -1);
+                if (!Leaves(focused, -1))
+                    Cycle(focused, -1);
                 break;
             case NamedKey.Home:
                 Cycle(-1, 1);
@@ -941,6 +929,20 @@ internal sealed partial class MenuLevel : ISlottedAnimator
         }
 
         e.Handled = true;
+    }
+
+    /// <summary>Whether the arrow goes past the last enabled item of an owner's own level, to what the owner has there.</summary>
+    private bool Leaves(int focused, int step)
+    {
+        if (_parent is not null || focused < 0 || _menu.Leave is not { } leave)
+            return false;
+        for (int i = focused + step; i >= 0 && i < _items.Count; i += step)
+        {
+            if (_items[i].IsEffectivelyEnabled)
+                return false;
+        }
+
+        return leave(step);
     }
 
     /// <summary>Moves focus to the next enabled item in a direction from an index, wrapping as WinUI's <c>CycleFocus</c> does.</summary>
@@ -1029,7 +1031,8 @@ public static partial class Modifiers
     /// the system writes shortcuts (<c>Ctrl+S</c>, <c>⌘S</c> on Apple systems) unless the entry was given an accelerator's
     /// text. In a <see cref="UI.MenuBar(MenuBarItem[])"/> the chord runs the entry from anywhere in the bar's window
     /// while the entry, its submenus and its top-level item are enabled, and in the system's menu bar it is the item's key
-    /// equivalent.
+    /// equivalent. In a submenu made by a function inside another such submenu it is only shown, as they may go on without
+    /// end (a folder in a folder).
     /// </summary>
     /// <remarks>
     /// A menu flyout or a context menu only shows it: what it runs on depends on where the menu was opened. Register it
@@ -1051,11 +1054,11 @@ public static partial class Modifiers
     /// <c>MenuFlyout</c> as a button's flyout. The node becomes clickable if it was not and keeps any click it had.
     /// </summary>
     /// <param name="node">The target.</param>
-    /// <param name="items">The entries: <see cref="UI.MenuFlyoutItem(string, Action, VectorPath?, string?, Func{bool}?)"/>,
-    /// <see cref="UI.ToggleMenuFlyoutItem(string, Func{bool}, Action{bool}, VectorPath?, string?, Func{bool}?)"/>,
-    /// <see cref="UI.RadioMenuFlyoutItem(string, Func{bool}, Action, VectorPath?, string?, Func{bool}?)"/>, <see cref="UI.MenuFlyoutSeparator"/>,
-    /// <see cref="UI.MenuFlyoutHeader(string)"/>,
-    /// <see cref="UI.MenuFlyoutSubItem(string, MenuEntry[])"/>.</param>
+    /// <param name="items">The entries: <see cref="UI.MenuFlyoutItem(ContentSlot, Action, IconSlot?, string?, Func{bool}?)"/>,
+    /// <see cref="UI.ToggleMenuFlyoutItem(ContentSlot, Func{bool}, Action{bool}, IconSlot?, string?, Func{bool}?)"/>,
+    /// <see cref="UI.RadioMenuFlyoutItem(ContentSlot, Func{bool}, Action, IconSlot?, string?, Func{bool}?)"/>, <see cref="UI.MenuFlyoutSeparator"/>,
+    /// <see cref="UI.MenuFlyoutHeader(ContentSlot)"/>,
+    /// <see cref="UI.MenuFlyoutSubItem(ContentSlot, MenuEntry[])"/>.</param>
     /// <remarks>
     /// <para>
     /// Look (<see cref="MenuPresenter"/>): the flyout's presenter with padding 0, 2, 0, 2, at least 96 x 32; items with a
