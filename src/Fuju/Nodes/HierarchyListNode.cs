@@ -45,8 +45,8 @@ public readonly struct HierarchyEntry<T>
 /// <para>
 /// <b>Asynchronous children.</b> With a loader, an item's children are loaded the first time it is expanded, in the
 /// list's scope, with the scope's cancellation token: meanwhile a placeholder row stands under it, and the loaded
-/// children are kept until <see cref="Reload"/>. A failed load collapses the item again and reports the exception to
-/// the application's handler of unobserved errors.
+/// children are kept until <see cref="Reload"/>. A failed load collapses the item again and tells
+/// <c>.OnLoadFailed(...)</c>, or without it the application's handler of unobserved errors.
 /// </para>
 /// </remarks>
 /// <typeparam name="T">The item type.</typeparam>
@@ -166,6 +166,20 @@ public sealed class HierarchyListNode<T, TKey> : ListNode
 
     /// <summary>The key of a row's item.</summary>
     public TKey KeyAt(int index) => _rows[index].Key;
+
+    internal TKey KeyOf(T item) => _key(item);
+
+    /// <summary>What reorders the items by dragging, once <c>.OnReorder(...)</c> asked for it.</summary>
+    internal TreeReorderController<T, TKey>? Reorder { get; set; }
+
+    /// <summary>The selection of the items, once they have one: a dragged item takes it along.</summary>
+    internal ItemSelection<TKey>? ItemSelection { get; set; }
+
+    /// <summary>
+    /// Told when loading an item's children failed, with the item and what was thrown; the item is collapsed again.
+    /// Without it the application's handler of unobserved errors is told.
+    /// </summary>
+    internal Action<T, Exception>? LoadFailed { get; set; }
 
     internal override object SelectionKeyAt(int index) => KeyAt(index);
 
@@ -563,7 +577,10 @@ public sealed class HierarchyListNode<T, TKey> : ListNode
                 else
                     list._setExpanded?.Invoke(item, false);
                 list.OnLoaded(item);
-                AsyncErrors.Report(error);
+                if (list.LoadFailed is { } failed)
+                    failed(item, error);
+                else
+                    AsyncErrors.Report(error);
                 return;
             }
             finally

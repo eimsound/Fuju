@@ -1,3 +1,4 @@
+using Fuju.Animation;
 using Fuju.Graphics;
 using Fuju.Input;
 using Fuju.Platform;
@@ -58,6 +59,25 @@ public sealed class TreeViewReorderEventArgs<T>
     /// </summary>
     public int TargetIndex { get; private set; }
 
+    /// <summary>
+    /// Every item the drag moves, in the tree's order: the selected ones when <see cref="Item"/> is one of several, else
+    /// <see cref="Item"/> alone. Items under another of them, which move with it, are left out, as are those that cannot be
+    /// dragged and those the destination is in.
+    /// </summary>
+    public IReadOnlyList<T> Items { get; private set; } = [];
+
+    /// <summary>
+    /// The zero-based insertion index among <see cref="TargetParent"/>'s children (or roots) after removing every one of
+    /// <see cref="Items"/> from where it is.
+    /// </summary>
+    public int ItemsTargetIndex { get; private set; }
+
+    internal void SetItems(IReadOnlyList<T> items, int targetIndex)
+    {
+        Items = items;
+        ItemsTargetIndex = targetIndex;
+    }
+
     internal void Set(
         T item,
         bool hasSourceParent,
@@ -95,15 +115,13 @@ public sealed class TreeViewReorderEventArgs<T>
 }
 
 /// <summary>Local-only drag payload identifying the source tree and dragged item.</summary>
-internal sealed class TreeDragPayload(TreeViewNode owner)
+internal sealed class TreeDragPayload(object owner)
 {
     public static readonly DataFormat Format = DataFormat.Custom("dev.fuju.tree-reorder");
 
-    public TreeViewNode Owner { get; } = owner;
+    public object Owner { get; } = owner;
 
     public object Key { get; set; } = null!;
-
-    public object Item { get; set; } = null!;
 }
 
 /// <summary>Drop insertion line / target outline painted above a tree's list.</summary>
@@ -113,9 +131,11 @@ internal sealed class TreeDropIndicator : Node
     private Rect _rowBounds;
     private int _depth;
     private TreeViewDropPosition _position;
+    private readonly Func<ListPresenter> _presenter;
 
-    public TreeDropIndicator()
+    public TreeDropIndicator(Func<ListPresenter> presenter)
     {
+        _presenter = presenter;
         ClipsContent = true;
     }
 
@@ -151,89 +171,85 @@ internal sealed class TreeDropIndicator : Node
             return;
 
         Theme theme = Host!.PaintEnvironment.Theme;
-        Color color = theme.Get(IsEffectivelyEnabled ? TreeViewStyles.DropIndicator : TreeViewStyles.SelectionIndicatorDisabled);
-        Size size = Size;
-
+        ListPresenter presenter = _presenter();
+        var row = new Rect(_rowBounds.X - Position.X, _rowBounds.Y - Position.Y, _rowBounds.Width, _rowBounds.Height);
         if (_position == TreeViewDropPosition.Into)
         {
-            float insetWidth = MathF.Max(0, _rowBounds.Width - 8);
-            float insetHeight = MathF.Max(0, _rowBounds.Height - 4);
-            if (insetWidth <= 0 || insetHeight <= 0)
-                return;
-            // Match TreeBackplate's (4, 2) margin and 4 px corner radius.
-            var outline = new Rect(_rowBounds.X + 4, _rowBounds.Y + 2, insetWidth, insetHeight);
-            context.FillQuad(outline, default, color, new Edges(2, 2, 2, 2), new CornerRadii(4));
+            Edges margin = presenter.ItemMargin(Orientation.Vertical);
+            var inner = new Rect(row.X + margin.Left, row.Y + margin.Top, row.Width - margin.Left - margin.Right, row.Height - margin.Top - margin.Bottom);
+            if (inner.Width > 0 && inner.Height > 0)
+                presenter.PaintDropTarget(context, theme, inner);
             return;
         }
 
-        float boundaryY = _position == TreeViewDropPosition.Before ? _rowBounds.Y : _rowBounds.Y + _rowBounds.Height;
-        float lineY = Math.Clamp(boundaryY - 1, 0, MathF.Max(0, size.Height - 2));
-        float startInset = 4 + (_depth * TreeViewNode.Indentation);
-        const float endInset = 4;
-        float lineWidth = MathF.Max(0, _rowBounds.Width - startInset - endInset);
-        if (lineWidth <= 0)
+        float boundary = _position == TreeViewDropPosition.Before ? row.Y : row.Bottom;
+        float start = 4 + (_depth * TreeViewNode.Indentation);
+        const float end = 4;
+        float width = row.Width - start - end;
+        if (width <= 0)
             return;
-
         bool rtl = IsRightToLeft;
-        float lineX = rtl ? _rowBounds.X + endInset : _rowBounds.X + startInset;
-        context.FillQuad(new Rect(lineX, lineY, lineWidth, 2), color, default, default, default);
-
-        float capSize = MathF.Min(6, lineWidth);
-        if (capSize > 0)
-        {
-            float capX = rtl ? lineX + lineWidth - capSize : lineX;
-            float capY = Math.Clamp(boundaryY - (capSize / 2), 0, MathF.Max(0, size.Height - capSize));
-            context.FillQuad(new Rect(capX, capY, capSize, capSize), color, default, default, new CornerRadii(capSize / 2));
-        }
+        var line = new Rect(row.X + (rtl ? end : start), Math.Clamp(boundary - 1, 0, MathF.Max(0, Size.Height - 2)), width, 2);
+        presenter.PaintInsertionLine(context, theme, line, Orientation.Vertical, rtl);
     }
 }
 
 /// <summary>Handles drag initiation, target hit-testing, indicator updates and drop commits for one tree.</summary>
-internal sealed class TreeReorderController<T, TKey>
+internal sealed class TreeReorderController<T, TKey> : IAnimator
     where TKey : notnull
 {
-    private readonly TreeViewNode<T, TKey> _tree;
+    // Source: TreeViewItem.cpp:15, c_dragOverInterval: a collapsed item expands when something is held over it for 1 s.
+    private const long ExpandDelay = TimeSpan.TicksPerSecond;
+
+    private readonly Node _control;
     private readonly HierarchyListNode<T, TKey> _list;
-    private readonly Func<T, TKey> _key;
     private readonly TreeDropIndicator _indicator;
+    private readonly DragScroller _scroller;
     private readonly TreeDragPayload _payload;
     private readonly TreeViewReorderEventArgs<T> _hoverArgs = new();
-    private readonly Action<TreeRowNode, T> _attachRowDelegate;
     private readonly Action<DragResult> _dragEndedDelegate;
 
-    private Action<TreeViewReorderEventArgs<T>> _reorder;
+    private Action<TreeViewReorderEventArgs<T>> _reorder = null!;
     private Func<T, bool>? _canDrag;
     private Func<TreeViewReorderEventArgs<T>, bool>? _canDrop;
     private bool _hoverActive;
     private Point _lastLocalPoint;
+    private TKey _restingOn = default!; // The collapsed item the pointer is over, which expands if it stays.
+    private bool _isResting;
+    private WindowHost? _restingHost;
 
-    public TreeReorderController(
-        TreeViewNode<T, TKey> tree,
-        Action<TreeViewReorderEventArgs<T>> reorder,
-        Func<T, bool>? canDrag,
-        Func<TreeViewReorderEventArgs<T>, bool>? canDrop)
+    /// <param name="control">The control the list is in, or the list itself.</param>
+    /// <param name="list">The hierarchy.</param>
+    /// <param name="presenter">Draws the insertion line and the outline.</param>
+    public TreeReorderController(Node control, HierarchyListNode<T, TKey> list, Func<ListPresenter> presenter)
     {
-        _tree = tree;
-        _list = tree.Rows;
-        _key = tree.KeySelector;
-        _reorder = reorder;
-        _canDrag = canDrag;
-        _canDrop = canDrop;
-        _indicator = new TreeDropIndicator();
-        _payload = new TreeDragPayload(tree);
-        _attachRowDelegate = AttachRow;
+        _control = control;
+        _list = list;
+        _indicator = new TreeDropIndicator(presenter);
+        _scroller = new DragScroller(list);
+        _payload = new TreeDragPayload(this);
         _dragEndedDelegate = OnDragEnded;
 
-        tree.SetDropIndicator(_indicator);
+        _list.SetOverlay(_indicator);
         _list
             .DropTarget(DragEffects.Move, TreeDragPayload.Format)
             .OnDragEnter(OnDragEnter)
             .OnDragOver(OnDragOver)
-            .OnDragLeave(OnDragLeave)
+            .OnDragLeave(StopHover)
             .OnDrop(OnDrop);
         _list.SetAfterMeasure(OnListMeasured);
-        tree.SetReorderHook(_attachRowDelegate);
+        _list.AddItemPrepared((row, index) =>
+        {
+            // Selection lives on Interaction.Click, so attaching DragSource to Interaction.Tracker leaves click selection
+            // intact. A drag the row's own node starts comes first.
+            T item = _list[index].Item;
+            if (!_list[index].IsPlaceholder && row.InteractionState?.Tracker is null)
+                row.DragSource(() => StartDrag(item), _dragEndedDelegate);
+        });
     }
+
+    /// <summary>The selection a dragged item takes with it when it is part of it.</summary>
+    public ItemSelection<TKey>? Selection { get; set; }
 
     public void UpdateHandlers(
         Action<TreeViewReorderEventArgs<T>> reorder,
@@ -245,31 +261,28 @@ internal sealed class TreeReorderController<T, TKey>
         _canDrop = canDrop;
     }
 
-    private void AttachRow(TreeRowNode row, T item)
-    {
-        // Selection lives on Interaction.Click, so attaching DragSource to Interaction.Tracker leaves click selection intact.
-        row.DragSource(() => StartDrag(item), _dragEndedDelegate);
-    }
-
     private DragContent? StartDrag(T item)
     {
-        if (!_tree.IsEffectivelyEnabled || (_canDrag is not null && !_canDrag(item)))
+        if (!_control.IsEffectivelyEnabled || (_canDrag is not null && !_canDrag(item)))
             return null;
 
-        TKey key = _key(item);
+        TKey key = _list.KeyOf(item);
         if (_list.IndexOf(key) < 0)
             return null;
 
         _payload.Key = key;
-        _payload.Item = item!;
         var content = new DragContent { AllowedEffects = DragEffects.Move };
         content.Add(TreeDragPayload.Format, () => _payload);
         return content;
     }
 
-    private void OnDragEnded(DragResult _)
+    private void OnDragEnded(DragResult _) => StopHover();
+
+    private void StopHover()
     {
         _hoverActive = false;
+        _scroller.Stop();
+        StopResting();
         _indicator.Clear();
     }
 
@@ -280,17 +293,69 @@ internal sealed class TreeReorderController<T, TKey>
         if (DragSession.InProgressOn(_list.Host))
         {
             UpdateHoverTarget(_lastLocalPoint, _payload);
+            RestOn(_lastLocalPoint); // Another row may have come under the pointer.
         }
         else
         {
-            _hoverActive = false;
-            _indicator.Clear();
+            StopHover();
         }
+    }
+
+    // ---- Expanding the item something is held over ----
+
+    private void RestOn(Point position)
+    {
+        int index = -1;
+        for (int m = 0; m < _list.MaterializedCount; m++)
+        {
+            if (_list.TryGetMaterializedAt(m, out int at, out Node node) && position.Y >= node.Position.Y && position.Y < node.Position.Y + node.Size.Height)
+            {
+                index = at;
+                break;
+            }
+        }
+
+        if (index < 0 || _list[index].IsPlaceholder || (_payload.Key is TKey dragged && EqualityComparer<TKey>.Default.Equals(_list.KeyAt(index), dragged)))
+        {
+            StopResting();
+            return;
+        }
+
+        TKey key = _list.KeyAt(index);
+        if (_isResting && EqualityComparer<TKey>.Default.Equals(key, _restingOn))
+            return;
+        StopResting();
+        T item = _list[index].Item;
+        if (_list.Host is not { } host || Reactive.Untracked(() => _list.IsExpanded(item) || !_list.CanExpand(item)))
+            return;
+        _restingOn = key;
+        _isResting = true;
+        _restingHost = host;
+        host.Delays.WakeAt(this, host.Delays.Now + ExpandDelay);
+    }
+
+    private void StopResting()
+    {
+        if (!_isResting)
+            return;
+        _isResting = false;
+        _restingHost?.Delays.Cancel(this);
+        _restingHost = null;
+    }
+
+    bool IAnimator.Tick(TimeSpan now, bool reduceMotion)
+    {
+        bool rested = _isResting && _hoverActive && DragSession.InProgressOn(_list.Host);
+        _isResting = false;
+        _restingHost = null;
+        if (rested && _list.IndexOf(_restingOn) is >= 0 and int index)
+            _list.SetExpanded(_list[index].Item, true);
+        return false;
     }
 
     private bool IsOwnPayload(DropEventArgs e, out TreeDragPayload payload)
     {
-        if (e.Data.GetLocal(TreeDragPayload.Format) is TreeDragPayload p && p.Owner == _tree)
+        if (e.Data.GetLocal(TreeDragPayload.Format) is TreeDragPayload p && p.Owner == this)
         {
             payload = p;
             return true;
@@ -312,6 +377,8 @@ internal sealed class TreeReorderController<T, TKey>
         e.Effect = DragEffects.Move;
         _hoverActive = true;
         _lastLocalPoint = e.LocalPosition;
+        _scroller.Track(e.LocalPosition);
+        RestOn(e.LocalPosition);
         UpdateHoverTarget(e.LocalPosition, payload);
     }
 
@@ -319,27 +386,21 @@ internal sealed class TreeReorderController<T, TKey>
     {
         if (!IsOwnPayload(e, out TreeDragPayload payload) || (e.AllowedEffects & DragEffects.Move) == 0)
         {
-            _hoverActive = false;
-            _indicator.Clear();
+            StopHover();
             e.Effect = DragEffects.None;
             return;
         }
 
         _hoverActive = true;
         _lastLocalPoint = e.LocalPosition;
+        _scroller.Track(e.LocalPosition);
+        RestOn(e.LocalPosition);
         e.Effect = UpdateHoverTarget(e.LocalPosition, payload) ? DragEffects.Move : DragEffects.None;
-    }
-
-    private void OnDragLeave()
-    {
-        _hoverActive = false;
-        _indicator.Clear();
     }
 
     private void OnDrop(DropEventArgs e)
     {
-        _hoverActive = false;
-        _indicator.Clear();
+        StopHover();
         if (!IsOwnPayload(e, out TreeDragPayload payload) || (e.AllowedEffects & DragEffects.Move) == 0)
             return;
 
@@ -348,7 +409,60 @@ internal sealed class TreeReorderController<T, TKey>
 
         var dropArgs = new TreeViewReorderEventArgs<T>();
         dropArgs.CopyFrom(_hoverArgs);
+        SetItems(dropArgs);
         _reorder(dropArgs);
+    }
+
+    private bool Allows(TreeViewReorderEventArgs<T> args)
+    {
+        if (_canDrop is null)
+            return true;
+        SetItems(args);
+        return _canDrop(args);
+    }
+
+    /// <summary>
+    /// Fills in every item the drag moves: the selected ones, if the dragged item is one of them, without those another
+    /// takes along (its descendants) and those the target is in.
+    /// </summary>
+    private void SetItems(TreeViewReorderEventArgs<T> args)
+    {
+        if (Selection is not { AllowsMultiple: true } selection ||
+            Reactive.Untracked(() => selection.Keys) is not { Count: > 1 } keys || !keys.Contains(_list.KeyOf(args.Item)))
+        {
+            args.SetItems([args.Item], args.TargetIndex);
+            return;
+        }
+
+        int parent = args.HasTargetParent ? _list.IndexOf(_list.KeyOf(args.TargetParent!)) : -1;
+        int childDepth = parent < 0 ? 0 : _list[parent].Depth + 1;
+        bool sameParent = args.HasSourceParent == args.HasTargetParent &&
+            (!args.HasSourceParent || EqualityComparer<TKey>.Default.Equals(_list.KeyOf(args.SourceParent!), _list.KeyOf(args.TargetParent!)));
+        int insertion = args.TargetIndex; // Among the target's children, before anything is removed.
+        if (sameParent && args.Position != TreeViewDropPosition.Into && insertion >= args.SourceIndex)
+            insertion++;
+
+        var items = new List<T>(keys.Count);
+        int target = insertion;
+        for (int i = 0; i < _list.Count;)
+        {
+            HierarchyEntry<T> entry = _list[i];
+            int end = i + 1;
+            while (end < _list.Count && _list[end].Depth > entry.Depth)
+                end++;
+            if (entry.IsPlaceholder || !keys.Contains(_list.KeyAt(i)) || (parent >= i && parent < end) || (_canDrag is not null && !_canDrag(entry.Item)))
+            {
+                i++;
+                continue;
+            }
+
+            items.Add(entry.Item);
+            if (entry.Depth == childDepth && _list.ParentIndexOf(i) == parent && SiblingIndex(i, entry.Depth, parent) < insertion)
+                target--;
+            i = end;
+        }
+
+        args.SetItems(items, target);
     }
 
     private bool UpdateHoverTarget(Point localPosition, TreeDragPayload payload)
@@ -443,7 +557,7 @@ internal sealed class TreeReorderController<T, TKey>
             bool allowInto = !(hasSrcParent && srcParentIdx == hitSourceIdx) &&
                 TryPopulateCandidate(dragItem, hasSrcParent, srcParent, srcParentIdx, srcChildIndex, dragIndex, dragDepth,
                     hitSourceIdx, TreeViewDropPosition.Into, args) &&
-                (_canDrop is null || _canDrop(args));
+                Allows(args);
 
             if (allowInto && relY >= 0.25f && relY <= 0.75f)
             {
@@ -517,7 +631,7 @@ internal sealed class TreeReorderController<T, TKey>
             return false;
         }
 
-        return _canDrop is null || _canDrop(args);
+        return Allows(args);
     }
 
     private bool TryPopulateCandidate(

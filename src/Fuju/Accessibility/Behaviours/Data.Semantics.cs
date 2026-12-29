@@ -95,8 +95,12 @@ internal sealed partial class TableHeaderRow
 
 public sealed partial class TreeViewSemantics : ISemanticBehaviour
 {
+    // The rows do not take the focus: the tree has it and names the current one, which moves without the selection too.
+    private Node? ActiveItem => _tree.ActiveRow;
+
     void ISemanticBehaviour.Describe(SemanticsBuilder semantics) =>
-        semantics.Role(SemanticRole.Tree).Multiselectable(SelectionMode == SelectionMode.Multiple);
+        semantics.Role(SemanticRole.Tree).Multiselectable(SelectionMode is SelectionMode.Multiple or SelectionMode.Toggle)
+            .ActiveDescendant(ActiveItem);
 
     bool ISemanticBehaviour.Perform(Node node, in SemanticActionRequest request) => false;
 }
@@ -141,10 +145,13 @@ public sealed partial class TreeViewItemSemantics : ISemanticBehaviour
 // selected state at all: an item with one, even false, is selectable to the adapters, and loses Invoke on Windows.
 public sealed partial class ListViewSemantics : ISemanticBehaviour
 {
+    private Node? ActiveItem => _list.ActiveRow;
+
     void ISemanticBehaviour.Describe(SemanticsBuilder semantics)
     {
         SelectionMode mode = SelectionMode;
-        semantics.Role(mode == SelectionMode.None ? SemanticRole.List : SemanticRole.ListBox).Multiselectable(mode == SelectionMode.Multiple);
+        semantics.Role(mode == SelectionMode.None ? SemanticRole.List : SemanticRole.ListBox).Multiselectable(mode is SelectionMode.Multiple or SelectionMode.Toggle)
+            .ActiveDescendant(ActiveItem);
     }
 
     bool ISemanticBehaviour.Perform(Node node, in SemanticActionRequest request) => false;

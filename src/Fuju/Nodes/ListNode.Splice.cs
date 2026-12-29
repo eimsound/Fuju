@@ -32,6 +32,157 @@ public abstract partial class ListNode
     internal Node? FindMaterializedNode(int sourceIndex) =>
         FindItem(sourceIndex) is { } item && item.Stamp == _pass ? item.Node : null;
 
+    // ---- For what is built on the list: rows, a header and a footer, a layer above the items ----
+
+    private Action<Node, int>? _itemPrepared;
+    private Node? _header;
+    private Node? _footer;
+    private Node? _overlay;
+    private float _lead; // The header's extent and the footer's, along the axis, as of the last layout.
+    private float _tail;
+    private bool _revealsTail; // The reveal to perform is of the content's end, the footer's, not the last item's.
+
+    /// <summary>
+    /// Runs a callback on every item's root node when it is made, in the item's scope and before it is mounted, with the
+    /// item's index; on those there are already now.
+    /// </summary>
+    internal void AddItemPrepared(Action<Node, int> prepare)
+    {
+        _itemPrepared += prepare;
+        foreach (Item item in _items)
+            prepare(item.Node, item.Index);
+    }
+
+    /// <summary>Builds every materialised item again from its template: what the template makes of an item changed.</summary>
+    internal void RebuildItems()
+    {
+        for (int k = _items.Count - 1; k >= 0; k--)
+            Destroy(k);
+        InvalidateScroll();
+    }
+
+    /// <summary>Whether the item at an index is a section header (<c>.StickyHeaders(...)</c>).</summary>
+    internal bool IsHeaderIndex(int index) => IsHeaderAt(index);
+
+    /// <summary>The number of section headers before an index.</summary>
+    internal int HeadersBefore(int index)
+    {
+        if (!_hasStickyHeaders)
+            return 0;
+        EnsureHeaderIndex();
+        if (_headerIndices is not { Count: > 0 } headers)
+            return 0;
+        int at = headers.BinarySearch(index);
+        return at < 0 ? ~at : at;
+    }
+
+    /// <summary>
+    /// A node before the first item that scrolls with the items, or <see langword="null"/>: a title, a search box. It takes
+    /// the list's cross extent and its own along the axis, and is not an item: indices, keys and positions do not count it.
+    /// </summary>
+    public Node? HeaderNode
+    {
+        get => _header;
+        set => SetEdge(ref _header, value);
+    }
+
+    /// <summary>A node after the last item that scrolls with the items, or <see langword="null"/>; as <see cref="HeaderNode"/>.</summary>
+    public Node? FooterNode
+    {
+        get => _footer;
+        set => SetEdge(ref _footer, value);
+    }
+
+    /// <summary>Whether the list can scroll further along its axis, towards its end or its start.</summary>
+    internal bool CanScrollAlong(bool forward) => CanScroll(_vertical, forward);
+
+    /// <summary>A layer over the items as large as the viewport, that does not scroll (a drag's insertion line).</summary>
+    internal void SetOverlay(Node overlay)
+    {
+        if (_overlay is not null)
+            throw new InvalidOperationException("The list has a layer over its items already.");
+        _overlay = overlay;
+        AddChild(overlay);
+        InvalidateLayout();
+    }
+
+    /// <summary>
+    /// Scrolls the first item that can be reached into view, and to the very start if what is before it (the header, a
+    /// section header) fits with it.
+    /// </summary>
+    internal void ScrollToTopFor(int index)
+    {
+        StopAnimation();
+        if (_lead + EstimatedStart(index + 1) <= _viewport)
+            ScrollToCore(default);
+        else
+            Reveal(index, ScrollAlignment.Nearest, 0, float.NaN);
+    }
+
+    private void SetEdge(ref Node? slot, Node? node)
+    {
+        if (node == slot)
+            return;
+        if (node is { IsFragment: true })
+        {
+            var wrapper = new StackLayout();
+            wrapper.Add(node);
+            node = wrapper;
+        }
+
+        if (slot is { } old && IndexOfChild(old) is >= 0 and int at)
+            RemoveChildAt(at);
+        slot = node;
+        if (node is not null)
+            InsertChild(_items.Count, node); // After the items, whose places come first, and under the bars.
+        InvalidateLayout();
+    }
+
+    /// <summary>Whether a child that is not an item scrolls with them: the header, the footer, a removed item playing its exit.</summary>
+    private bool MovesWithItems(Node child) => child.IsExiting || child == _header || child == _footer;
+
+    private float MeasureEdge(LayoutPass pass, Node? node, float crossMax)
+    {
+        if (node is not { IsVisible: true })
+            return 0;
+        float crossMin = float.IsFinite(crossMax) ? crossMax : 0;
+        return MainOf(node.Measure(pass, _vertical
+            ? new Constraints(crossMin, crossMax, 0, float.PositiveInfinity)
+            : new Constraints(0, float.PositiveInfinity, crossMin, crossMax)));
+    }
+
+    private void PlaceEdge(Node? node, float start, bool rtl, float crossSize, in Edges padding)
+    {
+        if (node is not { IsVisible: true })
+            return;
+        Size size = node.Size;
+        node.SetPosition(_vertical
+            ? new Point(padding.Left + (rtl ? crossSize - size.Width : 0), padding.Top + start)
+            : new Point(padding.Left + (rtl ? _viewport - start - size.Width : start), padding.Top));
+    }
+
+    private Node? HitTestEdges(float x, float y) => _header?.HitTest(x, y) ?? _footer?.HitTest(x, y);
+
+    /// <summary>Scrolls as little as shows a node in the header or the footer.</summary>
+    private void RevealEdge(Node descendant, Node edge)
+    {
+        Rect bounds = descendant.SettledBoundsIn(this);
+        float start = _vertical ? bounds.Y - _padding.Top : IsRightToLeft ? _viewport - (bounds.Right - _padding.Left) : bounds.X - _padding.Left;
+        float extent = _vertical ? bounds.Height : bounds.Width;
+        float delta = start < 0 || extent > _viewport ? start : MathF.Max(0, start + extent - _viewport);
+        if (delta != 0)
+            ScrollByCore(_vertical ? 0 : delta, _vertical ? delta : 0);
+    }
+
+    /// <summary>Drops the entrances a node and what is in it are about to play.</summary>
+    private static void SkipEntrances(Node node)
+    {
+        if (node.StyleDataOrNull is { } style)
+            style.PendingEnter = false;
+        foreach (Node child in node.Children)
+            SkipEntrances(child);
+    }
+
     // ---- For text selection ----
 
     /// <summary>Whether the items are controls that take presses (a table's or a tree's rows), whose text no selection includes.</summary>
@@ -130,6 +281,17 @@ public sealed partial class ListNode<T, TKey>
     }
 
     internal override object SelectionKeyAt(int index) => _keys[index];
+
+    /// <summary>The key of the item at an index.</summary>
+    public TKey KeyAt(int index) => _keys[index];
+
+    internal TKey KeyOf(T item) => _key(item);
+
+    /// <summary>What reorders the items by dragging, once <c>.OnReorder(...)</c> asked for it.</summary>
+    internal ListReorderController<T, TKey>? Reorder { get; set; }
+
+    /// <summary>The selection of the items, once they have one: a dragged item takes it along.</summary>
+    internal ItemSelection<TKey>? ItemSelection { get; set; }
 
     internal override int SelectionIndexOf(object key) => key is TKey k ? IndexOf(k) : -1;
 

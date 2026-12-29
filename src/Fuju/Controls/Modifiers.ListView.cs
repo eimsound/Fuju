@@ -30,6 +30,7 @@ public static partial class Modifiers
     /// Sets the fixed extent along the list's flow axis (height when vertical, width when horizontal), or
     /// <see cref="float.NaN"/> for items sized to their content.
     /// </summary>
+    [Modifier]
     public static ListViewNode<T, TKey> ItemHeight<T, TKey>(this ListViewNode<T, TKey> list, float height)
         where TKey : notnull
     {
@@ -55,7 +56,10 @@ public static partial class Modifiers
         return list;
     }
 
-    /// <summary>Enables drag-and-drop reordering of items in the list view.</summary>
+    /// <summary>
+    /// Enables drag-and-drop reordering of items in the list view. Holding the drag near an end scrolls the list; a dragged
+    /// item that is selected takes the other selected ones with it (<see cref="ListViewReorderEventArgs{T}.Items"/>).
+    /// </summary>
     /// <param name="list">The list view.</param>
     /// <param name="reorder">Called when a dragged item is dropped onto a valid insertion point.</param>
     /// <param name="canDrag">Optionally determines whether an item can start a drag.</param>
@@ -68,10 +72,105 @@ public static partial class Modifiers
         where TKey : notnull
     {
         ArgumentNullException.ThrowIfNull(reorder);
-        if (list.ReorderController is ListReorderController<T, TKey> existing)
-            existing.UpdateHandlers(reorder, canDrag, canDrop);
-        else
-            list.ReorderController = new ListReorderController<T, TKey>(list, reorder, canDrag, canDrop);
+        list.Reorder(reorder, canDrag, canDrop);
+        return list;
+    }
+
+    /// <summary>
+    /// Lets the items of a list be reordered by dragging, as a list view's: an insertion line shows where an item would go,
+    /// and holding the drag near an end scrolls the list. With <c>.ItemNavigation(...)</c>, a dragged item that is
+    /// selected takes the other selected ones with it.
+    /// </summary>
+    /// <param name="list">The list. It becomes a drop target for its own items; a row that starts a drag of its own keeps it.</param>
+    /// <param name="reorder">Called when an item is dropped; it moves the items in the application's state.</param>
+    /// <param name="canDrag">Whether an item can be dragged; every one can if <see langword="null"/>.</param>
+    /// <param name="canDrop">Whether the item may go where it is being dragged.</param>
+    public static ListNode<T, TKey> OnReorder<T, TKey>(
+        this ListNode<T, TKey> list,
+        Action<ListViewReorderEventArgs<T>> reorder,
+        Func<T, bool>? canDrag = null,
+        Func<ListViewReorderEventArgs<T>, bool>? canDrop = null)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(list);
+        ArgumentNullException.ThrowIfNull(reorder);
+        list.Reorder ??= new ListReorderController<T, TKey>(list, list, static () => Theming.AppTheme.Design.Lists) { Selection = list.ItemSelection, HasGroups = true };
+        list.Reorder.UpdateHandlers(reorder, canDrag, canDrop);
+        return list;
+    }
+
+    /// <summary>Has a list view draw its rows with a presenter of its own instead of the design's; see <see cref="ListPresenter"/>.</summary>
+    /// <param name="list">The list view.</param>
+    /// <param name="presenter">How the rows look.</param>
+    public static ListViewNode<T, TKey> ItemPresenter<T, TKey>(this ListViewNode<T, TKey> list, ListPresenter presenter)
+        where TKey : notnull
+    {
+        list.ItemPresenter = presenter;
+        return list;
+    }
+
+    /// <summary>Sets whether rows show a check box in <see cref="SelectionMode.Toggle"/>; they do by default.</summary>
+    /// <param name="list">The list view.</param>
+    /// <param name="shows">Whether they do.</param>
+    [Modifier]
+    public static ListViewNode<T, TKey> CheckBoxes<T, TKey>(this ListViewNode<T, TKey> list, bool shows)
+        where TKey : notnull
+    {
+        list.ShowsCheckBoxes = shows;
+        return list;
+    }
+
+    /// <summary>
+    /// Makes some of a list view's items the headers of the groups they start: each is pinned at the top while its group
+    /// scrolls, looks as a header (<see cref="ListPresenter.GroupHeader"/>) around what the list view's content makes of it,
+    /// and is not selected, reached by the keyboard or counted among the items.
+    /// </summary>
+    /// <param name="list">The list view.</param>
+    /// <param name="isHeader">Which items are headers; <see langword="null"/> for none.</param>
+    public static ListViewNode<T, TKey> GroupHeaders<T, TKey>(this ListViewNode<T, TKey> list, Func<T, bool>? isHeader)
+        where TKey : notnull
+    {
+        list.SetGroupHeaders(isHeader);
+        return list;
+    }
+
+    /// <summary>Puts a node before a list view's first item, scrolling with the items; see <see cref="ListNode.HeaderNode"/>.</summary>
+    /// <param name="list">The list view.</param>
+    /// <param name="header">The node; <see langword="null"/> for none.</param>
+    public static ListViewNode<T, TKey> Header<T, TKey>(this ListViewNode<T, TKey> list, Node? header)
+        where TKey : notnull
+    {
+        list.Items.HeaderNode = header;
+        return list;
+    }
+
+    /// <summary>Puts a node after a list view's last item, scrolling with the items; see <see cref="ListNode.FooterNode"/>.</summary>
+    /// <param name="list">The list view.</param>
+    /// <param name="footer">The node; <see langword="null"/> for none.</param>
+    public static ListViewNode<T, TKey> Footer<T, TKey>(this ListViewNode<T, TKey> list, Node? footer)
+        where TKey : notnull
+    {
+        list.Items.FooterNode = footer;
+        return list;
+    }
+
+    /// <summary>Puts a node before a list's first item, scrolling with the items; see <see cref="ListNode.HeaderNode"/>.</summary>
+    /// <param name="list">The list.</param>
+    /// <param name="header">The node; <see langword="null"/> for none.</param>
+    public static T Header<T>(this T list, Node? header)
+        where T : ListNode
+    {
+        list.HeaderNode = header;
+        return list;
+    }
+
+    /// <summary>Puts a node after a list's last item, scrolling with the items; see <see cref="ListNode.FooterNode"/>.</summary>
+    /// <param name="list">The list.</param>
+    /// <param name="footer">The node; <see langword="null"/> for none.</param>
+    public static T Footer<T>(this T list, Node? footer)
+        where T : ListNode
+    {
+        list.FooterNode = footer;
         return list;
     }
 }

@@ -794,12 +794,73 @@ public sealed class ForNode<T, TKey> : ForNode
         return true;
     }
 
+    private Action<Node, T>? _itemPrepared;
+
+    /// <summary>
+    /// Runs a callback on every item's root node when it is made, in the item's scope; on those there are already now. An
+    /// item made of a fragment gets a box to be its root.
+    /// </summary>
+    internal void SetItemPrepared(Action<Node, T> prepare)
+    {
+        _itemPrepared = prepare;
+        for (int i = 0; i < _count; i++)
+        {
+            Node node = _nodes[i];
+            if (node.IsFragment)
+            {
+                int at = IndexOfChild(node);
+                RemoveChildAt(at);
+                _nodes[i] = node = Wrap(node);
+                InsertChild(at, node);
+            }
+
+            Scope.Activation activation = _scopes[i].Enter();
+            try
+            {
+                prepare(node, _values[i]);
+            }
+            finally
+            {
+                Scope.Exit(activation);
+            }
+        }
+    }
+
+    private static StackLayout Wrap(Node fragment)
+    {
+        var wrapper = new StackLayout();
+        wrapper.Add(fragment);
+        return wrapper;
+    }
+
+    internal T ItemAt(int index) => _values[index];
+
+    internal TKey KeyAt(int index) => _keys[index];
+
+    internal Node NodeAt(int index) => _nodes[index];
+
+    internal TKey KeyOf(T item) => _key(item);
+
+    internal int IndexOf(TKey key)
+    {
+        EnsureIndexValid();
+        return _index.TryGetValue(key, out int index) ? index : -1;
+    }
+
     private Node CreateTemplateNode(Scope scope, T value)
     {
         Scope.Activation activation = scope.Enter();
         try
         {
-            return _template(value) ?? throw new InvalidOperationException("A For template returned null.");
+            Node node = _template(value) ?? throw new InvalidOperationException("A For template returned null.");
+            if (_itemPrepared is not null)
+            {
+                if (node.IsFragment)
+                    node = Wrap(node);
+                _itemPrepared(node, value);
+            }
+
+            return node;
         }
         finally
         {

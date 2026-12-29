@@ -287,7 +287,8 @@ public sealed class ListViewTests
             Assert.AreEqual("Downloads", listCode.CurrentItem.Key);
         }
 
-        // Repeating a key outside the BMP (two code units) cycles through the items starting with it.
+        // A repeated character adds to the text like any other, as in WinUI, a key outside the BMP (two code units) too: no
+        // item starts with it twice, so the current one stays until a new search starts.
         ListItem[] deseret = [new("\U00010400a"), new("\U00010400b"), new("x")];
         var (uiDeseret, listDeseret) = Open(() => deseret, l => l.TypeAheadText(x => x.Name));
         using (uiDeseret)
@@ -297,6 +298,10 @@ public sealed class ListViewTests
             uiDeseret.Window.Press(Key.FromCodePoint(0x10400));
             Finish(uiDeseret);
             Assert.AreEqual("\U00010400b", listDeseret.CurrentItem.Key);
+            uiDeseret.Window.Press(Key.FromCodePoint(0x10400));
+            Finish(uiDeseret);
+            Assert.AreEqual("\U00010400b", listDeseret.CurrentItem.Key);
+            Tick(uiDeseret, 70);
             uiDeseret.Window.Press(Key.FromCodePoint(0x10400));
             Finish(uiDeseret);
             Assert.AreEqual("\U00010400a", listDeseret.CurrentItem.Key);

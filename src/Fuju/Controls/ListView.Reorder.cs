@@ -1,3 +1,4 @@
+using Fuju.Animation;
 using Fuju.Graphics;
 using Fuju.Input;
 using Fuju.Platform;
@@ -41,6 +42,21 @@ public sealed class ListViewReorderEventArgs<T>
     /// </summary>
     public int TargetIndex { get; private set; }
 
+    /// <summary>
+    /// Every item the drag moves, in the list's order: the selected ones when <see cref="Item"/> is one of several, else
+    /// <see cref="Item"/> alone. An item that cannot be dragged is left out.
+    /// </summary>
+    public IReadOnlyList<T> Items { get; private set; } = [];
+
+    /// <summary>The zero-based insertion index in the list after removing every one of <see cref="Items"/>.</summary>
+    public int ItemsTargetIndex { get; private set; }
+
+    internal void SetItems(IReadOnlyList<T> items, int targetIndex)
+    {
+        Items = items;
+        ItemsTargetIndex = targetIndex;
+    }
+
     internal void Set(T item, int sourceIndex, T target, ListViewDropPosition position, int targetIndex)
     {
         Item = item;
@@ -60,27 +76,28 @@ public sealed class ListViewReorderEventArgs<T>
     }
 }
 
-internal sealed class ListDragPayload(ListViewNode owner)
+internal sealed class ListDragPayload(object owner)
 {
     public static readonly DataFormat Format = DataFormat.Custom("dev.fuju.list-reorder");
 
-    public ListViewNode Owner { get; } = owner;
+    public object Owner { get; } = owner;
 
     public object Key { get; set; } = null!;
-
-    public object Item { get; set; } = null!;
 }
 
+/// <summary>The insertion line painted over a list's rows; the presenter draws it.</summary>
 internal sealed class ListDropIndicator : Node
 {
-    private readonly ListViewNode _list;
+    private readonly ListNode _list;
+    private readonly Func<ListPresenter> _presenter;
     private bool _hasTarget;
     private Rect _rowBounds;
     private ListViewDropPosition _position;
 
-    public ListDropIndicator(ListViewNode list)
+    public ListDropIndicator(ListNode list, Func<ListPresenter> presenter)
     {
         _list = list;
+        _presenter = presenter;
         ClipsContent = true;
     }
 
@@ -110,98 +127,168 @@ internal sealed class ListDropIndicator : Node
     {
         if (!_hasTarget)
             return;
-
-        Theme theme = Host!.PaintEnvironment.Theme;
-        Color color = theme.Get(IsEffectivelyEnabled ? ListViewStyles.DropIndicator : ListViewStyles.SelectionIndicatorDisabled);
         Size size = Size;
         bool rtl = IsRightToLeft;
-
-        if (_list.Orientation == Orientation.Vertical)
+        var row = new Rect(_rowBounds.X - Position.X, _rowBounds.Y - Position.Y, _rowBounds.Width, _rowBounds.Height);
+        bool before = _position == ListViewDropPosition.Before;
+        const float inset = 4;
+        Rect line;
+        if (_list.FlowOrientation == Orientation.Vertical)
         {
-            float boundaryY = _position == ListViewDropPosition.Before ? _rowBounds.Y : _rowBounds.Y + _rowBounds.Height;
-            float lineY = Math.Clamp(boundaryY - 1, 0, MathF.Max(0, size.Height - 2));
-            const float inset = 4;
-            float lineWidth = MathF.Max(0, _rowBounds.Width - (inset * 2));
-            if (lineWidth <= 0)
-                return;
-
-            float lineX = _rowBounds.X + inset;
-            context.FillQuad(new Rect(lineX, lineY, lineWidth, 2), color, default, default, default);
-
-            float capSize = MathF.Min(6, lineWidth);
-            float capX = rtl ? lineX + lineWidth - capSize : lineX;
-            float capY = Math.Clamp(boundaryY - (capSize / 2), 0, MathF.Max(0, size.Height - capSize));
-            context.FillQuad(new Rect(capX, capY, capSize, capSize), color, default, default, new CornerRadii(capSize / 2));
-            return;
+            float y = Math.Clamp((before ? row.Y : row.Bottom) - 1, 0, MathF.Max(0, size.Height - 2));
+            line = new Rect(row.X + inset, y, row.Width - (2 * inset), 2);
+        }
+        else
+        {
+            float x = Math.Clamp((before != rtl ? row.X : row.Right) - 1, 0, MathF.Max(0, size.Width - 2));
+            line = new Rect(x, row.Y + inset, 2, row.Height - (2 * inset));
         }
 
-        bool beforeRight = rtl;
-        float boundaryX = (_position == ListViewDropPosition.Before) == !beforeRight
-            ? _rowBounds.X
-            : _rowBounds.X + _rowBounds.Width;
-        float lineXPos = Math.Clamp(boundaryX - 1, 0, MathF.Max(0, size.Width - 2));
-        const float vInset = 4;
-        float lineHeight = MathF.Max(0, _rowBounds.Height - (vInset * 2));
-        if (lineHeight <= 0)
+        if (line.Width > 0 && line.Height > 0)
+            _presenter().PaintInsertionLine(context, Host!.PaintEnvironment.Theme, line, _list.FlowOrientation, rtl);
+    }
+}
+
+/// <summary>
+/// Scrolls a list while something is dragged near its start or its end, for as long as the pointer stays there, and tells
+/// when it has rested on one place for a while.
+/// </summary>
+/// <remarks>
+/// It runs on the window's clock, since a pointer that does not move sends nothing. Speeds are WinUI's
+/// (<c>ListViewBase_Partial_Reorder.cpp</c>): from 1500 px/s at the edge to 150 px/s 100 px from it, after 50 ms.
+/// </remarks>
+internal sealed class DragScroller(ListNode list) : ISlottedAnimator
+{
+    // Source: ListViewBase_Partial_Reorder.cpp:40-48.
+    private const float Zone = 100;
+    private const float FastestSpeed = 1500;
+    private const float SlowestSpeed = 150;
+    private const long StartDelay = 50 * TimeSpan.TicksPerMillisecond; // Source: as above.
+
+    private AnimationClock? _clock;
+    private Point _pointer;
+    private long _last = -1;
+    private long _since = -1;
+
+    int ISlottedAnimator.ClockSlot { get; set; } = -1;
+
+    public bool IsScrolling => ((ISlottedAnimator)this).ClockSlot >= 0;
+
+    /// <summary>The drag is at a point of the list.</summary>
+    public void Track(Point pointer)
+    {
+        _pointer = pointer;
+        if (IsScrolling || Speed() == 0 || list.Host is not { } host)
             return;
+        _last = _since = -1;
+        _clock = host.Clock;
+        _clock.Add(this);
+    }
 
-        float lineYPos = _rowBounds.Y + vInset;
-        context.FillQuad(new Rect(lineXPos, lineYPos, 2, lineHeight), color, default, default, default);
+    public void Stop()
+    {
+        _clock?.Remove(this);
+        _last = _since = -1;
+    }
 
-        float vCapSize = MathF.Min(6, lineHeight);
-        float vCapX = Math.Clamp(boundaryX - (vCapSize / 2), 0, MathF.Max(0, size.Width - vCapSize));
-        context.FillQuad(new Rect(vCapX, lineYPos, vCapSize, vCapSize), color, default, default, new CornerRadii(vCapSize / 2));
+    /// <summary>How fast to scroll, in logical pixels a second along the axis; 0 away from the edges and at an end.</summary>
+    private float Speed()
+    {
+        Size viewport = list.ViewportSizeUntracked;
+        bool vertical = list.FlowOrientation == Orientation.Vertical;
+        float extent = vertical ? viewport.Height : viewport.Width;
+        float at = vertical ? _pointer.Y : list.IsRightToLeft ? viewport.Width - _pointer.X : _pointer.X;
+        // Ours: a short list keeps half of itself free of scrolling; WinUI's zones may meet.
+        float zone = MathF.Min(Zone, extent / 4);
+        if (zone <= 0)
+            return 0;
+        float near = MathF.Min(at, extent - at);
+        if (near >= zone)
+            return 0;
+        bool forward = at > extent / 2;
+        if (!list.CanScrollAlong(forward))
+            return 0;
+        float speed = FastestSpeed + ((SlowestSpeed - FastestSpeed) * MathF.Max(0, near) / zone);
+        return forward ? speed : -speed;
+    }
+
+    bool IAnimator.Tick(TimeSpan now, bool reduceMotion)
+    {
+        float speed = Speed();
+        if (speed == 0 || !DragSession.InProgressOn(list.Host))
+        {
+            _last = _since = -1;
+            return false;
+        }
+
+        if (_since < 0)
+            _since = now.Ticks;
+        float seconds = _last < 0 ? 0 : (now.Ticks - _last) / (float)TimeSpan.TicksPerSecond;
+        _last = now.Ticks;
+        if (now.Ticks - _since < StartDelay || seconds <= 0)
+            return true;
+        if (list.FlowOrientation == Orientation.Vertical)
+            list.ScrollBy(0, speed * seconds);
+        else
+            list.ScrollBy(speed * seconds, 0);
+        return true;
     }
 }
 
 internal sealed class ListReorderController<T, TKey>
     where TKey : notnull
 {
-    private const float EdgeScrollZone = 24;
-    private const float EdgeScrollStep = 12;
-
-    private readonly ListViewNode<T, TKey> _listView;
+    private readonly Node _control;
     private readonly ListNode<T, TKey> _list;
-    private readonly Func<T, TKey> _key;
     private readonly ListDropIndicator _indicator;
+    private readonly DragScroller _scroller;
     private readonly ListDragPayload _payload;
     private readonly ListViewReorderEventArgs<T> _hoverArgs = new();
-    private readonly Action<ListRowNode, T> _attachRowDelegate;
     private readonly Action<DragResult> _dragEndedDelegate;
 
-    private Action<ListViewReorderEventArgs<T>> _reorder;
+    private Action<ListViewReorderEventArgs<T>> _reorder = null!;
     private Func<T, bool>? _canDrag;
     private Func<ListViewReorderEventArgs<T>, bool>? _canDrop;
     private bool _hoverActive;
     private Point _lastLocalPoint;
 
-    public ListReorderController(
-        ListViewNode<T, TKey> listView,
-        Action<ListViewReorderEventArgs<T>> reorder,
-        Func<T, bool>? canDrag,
-        Func<ListViewReorderEventArgs<T>, bool>? canDrop)
+    /// <param name="control">The control the list is in, or the list itself.</param>
+    /// <param name="list">The list.</param>
+    /// <param name="presenter">Draws the insertion line.</param>
+    public ListReorderController(Node control, ListNode<T, TKey> list, Func<ListPresenter> presenter)
     {
-        _listView = listView;
-        _list = listView.Items;
-        _key = listView.KeySelector;
-        _reorder = reorder;
-        _canDrag = canDrag;
-        _canDrop = canDrop;
-        _indicator = new ListDropIndicator(listView);
-        _payload = new ListDragPayload(listView);
-        _attachRowDelegate = AttachRow;
+        _control = control;
+        _list = list;
+        _indicator = new ListDropIndicator(list, presenter);
+        _scroller = new DragScroller(list);
+        _payload = new ListDragPayload(this);
         _dragEndedDelegate = OnDragEnded;
 
-        listView.SetDropIndicator(_indicator);
+        _list.SetOverlay(_indicator);
         _list
             .DropTarget(DragEffects.Move, ListDragPayload.Format)
             .OnDragEnter(OnDragEnter)
             .OnDragOver(OnDragOver)
-            .OnDragLeave(OnDragLeave)
+            .OnDragLeave(StopHover)
             .OnDrop(OnDrop);
         _list.SetAfterMeasure(OnListMeasured);
-        listView.SetReorderHook(_attachRowDelegate);
+        _list.AddItemPrepared((row, index) =>
+        {
+            T item = _list[index];
+            // A drag the row's own node starts comes first.
+            if (row.InteractionState?.Tracker is null && !Headers(index))
+                row.DragSource(() => StartDrag(item), _dragEndedDelegate);
+        });
     }
+
+    /// <summary>Whether the item at an index is a group's header, which stays where it is.</summary>
+    private bool Headers(int index) => HasGroups && _list.IsHeaderIndex(index);
+
+    /// <summary>Whether the list's section headers are groups' headers and not items.</summary>
+    public bool HasGroups { get; set; }
+
+    /// <summary>The selection a dragged item takes with it when it is part of it.</summary>
+    public ItemSelection<TKey>? Selection { get; set; }
 
     public void UpdateHandlers(
         Action<ListViewReorderEventArgs<T>> reorder,
@@ -213,27 +300,27 @@ internal sealed class ListReorderController<T, TKey>
         _canDrop = canDrop;
     }
 
-    private void AttachRow(ListRowNode row, T item) => row.DragSource(() => StartDrag(item), _dragEndedDelegate);
-
     private DragContent? StartDrag(T item)
     {
-        if (!_listView.IsEffectivelyEnabled || (_canDrag is not null && !_canDrag(item)))
+        if (!_control.IsEffectivelyEnabled || (_canDrag is not null && !_canDrag(item)))
             return null;
 
-        TKey key = _key(item);
+        TKey key = _list.KeyOf(item);
         if (_list.IndexOf(key) < 0)
             return null;
 
         _payload.Key = key;
-        _payload.Item = item!;
         var content = new DragContent { AllowedEffects = DragEffects.Move };
         content.Add(ListDragPayload.Format, () => _payload);
         return content;
     }
 
-    private void OnDragEnded(DragResult _)
+    private void OnDragEnded(DragResult _) => StopHover();
+
+    private void StopHover()
     {
         _hoverActive = false;
+        _scroller.Stop();
         _indicator.Clear();
     }
 
@@ -242,19 +329,14 @@ internal sealed class ListReorderController<T, TKey>
         if (!_hoverActive)
             return;
         if (DragSession.InProgressOn(_list.Host))
-        {
             UpdateHoverTarget(_lastLocalPoint, _payload);
-        }
         else
-        {
-            _hoverActive = false;
-            _indicator.Clear();
-        }
+            StopHover();
     }
 
     private bool IsOwnPayload(DropEventArgs e, out ListDragPayload payload)
     {
-        if (e.Data.GetLocal(ListDragPayload.Format) is ListDragPayload p && p.Owner == _listView)
+        if (e.Data.GetLocal(ListDragPayload.Format) is ListDragPayload p && p.Owner == this)
         {
             payload = p;
             return true;
@@ -275,6 +357,7 @@ internal sealed class ListReorderController<T, TKey>
         e.Effect = DragEffects.Move;
         _hoverActive = true;
         _lastLocalPoint = e.LocalPosition;
+        _scroller.Track(e.LocalPosition);
         UpdateHoverTarget(e.LocalPosition, payload);
     }
 
@@ -282,28 +365,20 @@ internal sealed class ListReorderController<T, TKey>
     {
         if (!IsOwnPayload(e, out ListDragPayload payload) || (e.AllowedEffects & DragEffects.Move) == 0)
         {
-            _hoverActive = false;
-            _indicator.Clear();
+            StopHover();
             e.Effect = DragEffects.None;
             return;
         }
 
-        AutoScrollNearEdge(e.LocalPosition);
         _hoverActive = true;
         _lastLocalPoint = e.LocalPosition;
+        _scroller.Track(e.LocalPosition);
         e.Effect = UpdateHoverTarget(e.LocalPosition, payload) ? DragEffects.Move : DragEffects.None;
-    }
-
-    private void OnDragLeave()
-    {
-        _hoverActive = false;
-        _indicator.Clear();
     }
 
     private void OnDrop(DropEventArgs e)
     {
-        _hoverActive = false;
-        _indicator.Clear();
+        StopHover();
         if (!IsOwnPayload(e, out ListDragPayload payload) || (e.AllowedEffects & DragEffects.Move) == 0)
             return;
 
@@ -312,29 +387,34 @@ internal sealed class ListReorderController<T, TKey>
 
         var dropArgs = new ListViewReorderEventArgs<T>();
         dropArgs.CopyFrom(_hoverArgs);
+        SetItems(dropArgs);
         _reorder(dropArgs);
     }
 
-    private void AutoScrollNearEdge(Point localPos)
+    /// <summary>Fills in every item the drag moves: the selection, if the dragged item is in it.</summary>
+    private void SetItems(ListViewReorderEventArgs<T> args)
     {
-        Size viewport = _list.ViewportSizeUntracked;
-        if (_listView.Orientation == Orientation.Vertical)
+        int insertion = args.TargetIndex <= args.SourceIndex ? args.TargetIndex : args.TargetIndex + 1; // Before anything is removed.
+        if (Selection is not { AllowsMultiple: true } selection ||
+            Reactive.Untracked(() => selection.Keys) is not { Count: > 1 } keys || !keys.Contains(_list.KeyOf(args.Item)))
         {
-            if (viewport.Height <= EdgeScrollZone * 2)
-                return;
-            if (localPos.Y < EdgeScrollZone)
-                _list.ScrollBy(0, -EdgeScrollStep);
-            else if (localPos.Y > viewport.Height - EdgeScrollZone)
-                _list.ScrollBy(0, EdgeScrollStep);
+            args.SetItems([args.Item], args.TargetIndex);
             return;
         }
 
-        if (viewport.Width <= EdgeScrollZone * 2)
-            return;
-        if (localPos.X < EdgeScrollZone)
-            _list.ScrollBy(-EdgeScrollStep, 0);
-        else if (localPos.X > viewport.Width - EdgeScrollZone)
-            _list.ScrollBy(EdgeScrollStep, 0);
+        var items = new List<T>(keys.Count);
+        int target = insertion;
+        for (int i = 0; i < _list.Count; i++)
+        {
+            T item = _list[i];
+            if (!keys.Contains(_list.KeyAt(i)) || Headers(i) || (_canDrag is not null && !_canDrag(item)))
+                continue;
+            items.Add(item);
+            if (i < insertion)
+                target--;
+        }
+
+        args.SetItems(items, target);
     }
 
     private bool UpdateHoverTarget(Point localPosition, ListDragPayload payload)
@@ -371,8 +451,8 @@ internal sealed class ListReorderController<T, TKey>
         if (matCount == 0)
             return false;
 
-        bool vertical = _listView.Orientation == Orientation.Vertical;
-        bool rtl = !vertical && _listView.IsRightToLeft;
+        bool vertical = _list.FlowOrientation == Orientation.Vertical;
+        bool rtl = !vertical && _list.IsRightToLeft;
 
         int firstSourceIdx = -1;
         Node? firstNode = null;
@@ -449,6 +529,9 @@ internal sealed class ListReorderController<T, TKey>
         int adjustedTargetIndex = rawTargetIndex > dragIndex ? rawTargetIndex - 1 : rawTargetIndex;
         visualPosition = rawPos;
         args.Set(dragItem, dragIndex, _list[anchorIdx], rawPos, adjustedTargetIndex);
-        return _canDrop is null || _canDrop(args);
+        if (_canDrop is null)
+            return true;
+        SetItems(args);
+        return _canDrop(args);
     }
 }

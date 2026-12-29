@@ -53,7 +53,11 @@ public static partial class Modifiers
         return tree;
     }
 
-    /// <summary>Enables drag-and-drop reordering of items in the tree.</summary>
+    /// <summary>
+    /// Enables drag-and-drop reordering of items in the tree. Holding the drag near an end scrolls the tree, and over a
+    /// collapsed item for a second expands it; a dragged item that is selected takes the other selected ones with it
+    /// (<see cref="TreeViewReorderEventArgs{T}.Items"/>).
+    /// </summary>
     /// <param name="tree">The tree.</param>
     /// <param name="reorder">Called when a dragged item is dropped onto a valid location.</param>
     /// <param name="canDrag">Optionally determines whether an item can start a drag; by default every item can be dragged.</param>
@@ -66,10 +70,71 @@ public static partial class Modifiers
         where TKey : notnull
     {
         ArgumentNullException.ThrowIfNull(reorder);
-        if (tree.ReorderController is TreeReorderController<T, TKey> existing)
-            existing.UpdateHandlers(reorder, canDrag, canDrop);
-        else
-            tree.ReorderController = new TreeReorderController<T, TKey>(tree, reorder, canDrag, canDrop);
+        tree.Rows.Reorder ??= new TreeReorderController<T, TKey>(tree, tree.Rows, () => tree.ItemPresenter) { Selection = tree.Navigator.Selection };
+        tree.Rows.Reorder.UpdateHandlers(reorder, canDrag, canDrop);
+        return tree;
+    }
+
+    /// <summary>
+    /// Sets the height of a tree's rows, 32 by default, or <see cref="float.NaN"/> for rows as high as their content and at
+    /// least 32.
+    /// </summary>
+    /// <param name="tree">The tree.</param>
+    /// <param name="height">The height in logical pixels, the 2 px above and below a row's backplate included.</param>
+    [Modifier]
+    public static TreeViewNode<T, TKey> ItemHeight<T, TKey>(this TreeViewNode<T, TKey> tree, float height)
+        where TKey : notnull
+    {
+        tree.ItemExtent = height;
+        return tree;
+    }
+
+    /// <summary>Has a tree draw its rows with a presenter of its own instead of the design's; see <see cref="ListPresenter"/>.</summary>
+    /// <param name="tree">The tree.</param>
+    /// <param name="presenter">How the rows look.</param>
+    public static TreeViewNode<T, TKey> ItemPresenter<T, TKey>(this TreeViewNode<T, TKey> tree, ListPresenter presenter)
+        where TKey : notnull
+    {
+        tree.ItemPresenter = presenter;
+        return tree;
+    }
+
+    /// <summary>Sets whether rows show a check box in <see cref="SelectionMode.Toggle"/>; they do by default.</summary>
+    /// <param name="tree">The tree.</param>
+    /// <param name="shows">Whether they do.</param>
+    [Modifier]
+    public static TreeViewNode<T, TKey> CheckBoxes<T, TKey>(this TreeViewNode<T, TKey> tree, bool shows)
+        where TKey : notnull
+    {
+        tree.ShowsCheckBoxes = shows;
+        return tree;
+    }
+
+    /// <summary>
+    /// Sets what stands under an item while its children load, in place of the design's loading indicator, where the
+    /// children's content will be.
+    /// </summary>
+    /// <param name="tree">The tree, made with a function that loads children.</param>
+    /// <param name="content">Makes it, given the item whose children are loading.</param>
+    public static TreeViewNode<T, TKey> LoadingContent<T, TKey>(this TreeViewNode<T, TKey> tree, Func<T, Node> content)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        tree.SetLoadingContent(content);
+        return tree;
+    }
+
+    /// <summary>
+    /// Calls a handler when loading an item's children fails, after the item is collapsed again; without one the
+    /// application's handler of unobserved errors is told. Expanding the item again loads again.
+    /// </summary>
+    /// <param name="tree">The tree, made with a function that loads children.</param>
+    /// <param name="failed">Called with the item and what the load threw.</param>
+    public static TreeViewNode<T, TKey> OnLoadFailed<T, TKey>(this TreeViewNode<T, TKey> tree, Action<T, Exception> failed)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(failed);
+        tree.Rows.LoadFailed = failed;
         return tree;
     }
 }

@@ -530,7 +530,7 @@ public abstract partial class ListNode : Scroller
             _pendingDelta = 0;
             _revealIndex = -1;
         }
-        else if (oldCount > 0 && !KeepsItemsInViewAtStart && _anchor == 0 && _anchorOffset + _pendingDelta <= 0)
+        else if (oldCount > 0 && !KeepsItemsInViewAtStart && _anchor == 0 && _anchorOffset + _pendingDelta <= -_lead)
         {
             // At the very top the list stays at the top, so what was inserted above the first item shows, as a table view
             // scrolled to the top shows it in UIKit (its offset stays zero): a pull to refresh's new items come into view.
@@ -687,6 +687,7 @@ public abstract partial class ListNode : Scroller
         }
 
         _revealIndex = index;
+        _revealsTail = false;
         _revealAlignment = alignment;
         _revealStart = start;
         _revealLength = length;
@@ -790,10 +791,21 @@ public abstract partial class ListNode : Scroller
         {
             // The end, by the estimates: align the last item's end exactly instead.
             Reveal(count - 1, ScrollAlignment.End, 0, float.NaN);
+            _revealsTail = true;
             return;
         }
 
-        target = MathF.Max(0, target);
+        target = MathF.Max(0, target) - _lead;
+        if (target < 0)
+        {
+            _anchor = 0;
+            _anchorOffset = target; // Within the header.
+            _pendingDelta = 0;
+            _revealIndex = -1;
+            InvalidateScroll();
+            return;
+        }
+
         double estimate = Estimate;
         int anchor = FindOffset(target, estimate);
         _anchor = anchor;
@@ -840,12 +852,12 @@ public abstract partial class ListNode : Scroller
             }
             else if (delta < 0)
             {
-                float toStart = _atStart ? 0 : -EstimatedStart(0);
+                float toStart = _atStart ? 0 : _lead - EstimatedStart(0);
                 used = MathF.Max(delta, -MathF.Max(0, toStart + _pendingDelta));
             }
             else
             {
-                float toEnd = _atEnd ? 0 : EstimatedStart(Count) - Gap - _viewport;
+                float toEnd = _atEnd ? 0 : EstimatedStart(Count) - Gap + _tail - _viewport;
                 used = MathF.Min(delta, MathF.Max(0, toEnd - _pendingDelta));
             }
         }
@@ -894,6 +906,12 @@ public abstract partial class ListNode : Scroller
             child = child.Parent;
         if (child is null || child is ScrollBar)
             return;
+        if (child == _header || child == _footer)
+        {
+            RevealEdge(descendant, child);
+            return;
+        }
+
         Item? item = null;
         foreach (Item candidate in _items)
         {
@@ -1005,6 +1023,8 @@ public abstract partial class ListNode : Scroller
         int created = 0;
 
         float crossSize = _crossBounded ? crossMax : 0;
+        _lead = MeasureEdge(pass, _header, crossMax);
+        _tail = MeasureEdge(pass, _footer, crossMax);
         int first = 0;
         int last = -1;
         float end = 0;
@@ -1041,8 +1061,8 @@ public abstract partial class ListNode : Scroller
                     o += ExtentOf(a, estimate) + Gap;
                 }
 
-                if (a == 0 && o < 0)
-                    o = 0;
+                if (a == 0 && o < -_lead)
+                    o = -_lead;
             }
 
             // The anchor first, so that a reveal can align it by its real extent.
@@ -1067,7 +1087,7 @@ public abstract partial class ListNode : Scroller
                 float place = float.IsNaN(_revealPosition) ? _revealStart : _revealPosition * anchorExtent;
                 o = _revealAlignment switch
                 {
-                    ScrollAlignment.End => place + length - viewport,
+                    ScrollAlignment.End => place + length + (_revealsTail ? _tail : 0) - viewport,
                     ScrollAlignment.Center => place + (length / 2) - ((minStart + viewport) / 2),
                     _ => place - minStart,
                 };
@@ -1084,9 +1104,9 @@ public abstract partial class ListNode : Scroller
             FillForward(pass, ref last, ref end, viewport, crossMax, stamp, ref created);
 
             // Never leave space after the last item while there is content before the first.
-            if (last == count - 1 && end < viewport)
+            if (last == count - 1 && end + _tail < viewport)
             {
-                float shift = viewport - end;
+                float shift = viewport - _tail - end;
                 ShiftRange(first, last, shift);
                 end += shift;
             }
@@ -1101,11 +1121,11 @@ public abstract partial class ListNode : Scroller
                 item.Start = start;
             }
 
-            // Never leave space before the first item.
-            if (first == 0 && start > 0)
+            // Never leave space before the first item, but the header's.
+            if (first == 0 && start > _lead)
             {
-                ShiftRange(first, last, -start);
-                end -= start;
+                ShiftRange(first, last, _lead - start);
+                end -= start - _lead;
                 FillForward(pass, ref last, ref end, viewport, crossMax, stamp, ref created);
             }
 
@@ -1132,8 +1152,8 @@ public abstract partial class ListNode : Scroller
                 }
             }
 
-            _atStart = _anchor == 0 && _anchorOffset <= 0.01f;
-            _atEnd = last == count - 1 && end <= viewport + 0.01f;
+            _atStart = _anchor == 0 && _anchorOffset <= 0.01f - _lead;
+            _atEnd = last == count - 1 && end + _tail <= viewport + 0.01f;
         }
         else
         {
@@ -1197,14 +1217,27 @@ public abstract partial class ListNode : Scroller
         {
             foreach (Item item in _items)
                 crossSize = MathF.Max(crossSize, CrossOf(item.Node.Size));
+            if (_header is { IsVisible: true })
+                crossSize = MathF.Max(crossSize, CrossOf(_header.Size));
+            if (_footer is { IsVisible: true })
+                crossSize = MathF.Max(crossSize, CrossOf(_footer.Size));
             crossSize = MathF.Max(crossSize, crossMin);
         }
 
+        // Where the header goes, from the first item's place in the flow, before pinning moves that item.
+        float headerStart = count == 0 ? 0 : (first == 0 ? FindItem(0)!.Start : EstimatedStart(0)) - _lead;
         if (pinnedItem is not null)
             pinnedItem.Start = pinnedStart;
 
         // Physical positions.
         PlaceItems(rtl, crossSize, padding);
+        PlaceEdge(_header, headerStart, rtl, crossSize, padding);
+        PlaceEdge(_footer, count > 0 ? (last == count - 1 ? end : EstimatedStart(count) - Gap) : _lead, rtl, crossSize, padding);
+        if (_overlay is not null)
+        {
+            _overlay.Measure(pass, Constraints.Tight(_vertical ? new Size(crossSize, viewport) : new Size(viewport, crossSize)));
+            _overlay.SetPosition(new Point(padding.Left, padding.Top));
+        }
 
         // Tracked metrics, from the estimates; consistent with the edges actually reached.
         Size viewportSize = _vertical ? new Size(crossSize, viewport) : new Size(viewport, crossSize);
@@ -1213,11 +1246,11 @@ public abstract partial class ListNode : Scroller
         if (count > 0)
         {
             double estimate = Estimate;
-            offset = _atStart ? 0 : (float)(PrefixOf(_anchor, estimate) + _anchorOffset);
+            offset = _atStart ? 0 : (float)(PrefixOf(_anchor, estimate) + _anchorOffset + _lead);
             if (_atStart && _atEnd)
             {
                 // Everything is materialised and fits: the content is exactly what was laid out.
-                total = MathF.Max(0, end);
+                total = MathF.Max(0, end + _tail);
             }
             else if (_atEnd)
             {
@@ -1227,8 +1260,12 @@ public abstract partial class ListNode : Scroller
             else
             {
                 // More is known to follow, so the content reaches past the viewport whatever the estimates say.
-                total = MathF.Max((float)(PrefixOf(count, estimate) - Gap), offset + viewport + 1);
+                total = MathF.Max((float)(PrefixOf(count, estimate) - Gap + _lead + _tail), offset + viewport + 1);
             }
+        }
+        else
+        {
+            total = MathF.Min(viewport, _lead + _tail);
         }
 
         float crossContent = crossScrolls ? MathF.Max(_crossExtent, crossSize) : crossSize;
@@ -1354,7 +1391,7 @@ public abstract partial class ListNode : Scroller
             for (int i = itemCount; i < children.Length; i++)
             {
                 Node child = children[i];
-                if (child.IsExiting)
+                if (MovesWithItems(child))
                     child.PaintTree(context);
             }
 
@@ -1383,7 +1420,7 @@ public abstract partial class ListNode : Scroller
         for (int i = itemCount; i < children.Length; i++)
         {
             Node child = children[i];
-            if (!child.IsExiting)
+            if (!MovesWithItems(child))
                 child.PaintTree(context);
         }
     }
@@ -1398,14 +1435,14 @@ public abstract partial class ListNode : Scroller
             children[i].PaintTree(context);
         for (int i = itemCount; i < children.Length; i++)
         {
-            if (children[i].IsExiting)
+            if (MovesWithItems(children[i]))
                 children[i].PaintTree(context);
         }
 
         context.PopTransform(saved);
         for (int i = itemCount; i < children.Length; i++)
         {
-            if (!children[i].IsExiting)
+            if (!MovesWithItems(children[i]))
                 children[i].PaintTree(context);
         }
     }
@@ -1435,7 +1472,7 @@ public abstract partial class ListNode : Scroller
 
         for (int i = children.Length - 1; i >= itemCount; i--)
         {
-            if (children[i].HitTest(lx, ly) is { } barHit)
+            if (!MovesWithItems(children[i]) && children[i].HitTest(lx, ly) is { } barHit)
                 return barHit;
         }
 
@@ -1451,7 +1488,7 @@ public abstract partial class ListNode : Scroller
                     return shiftedHit;
             }
 
-            return null;
+            return HitTestEdges(sx, sy);
         }
 
         Rect viewportRect = ContentViewportRect();
@@ -1473,6 +1510,8 @@ public abstract partial class ListNode : Scroller
                 if (child.HitTest(sx, sy) is { } itemHit)
                     return itemHit;
             }
+
+            return HitTestEdges(sx, sy);
         }
 
         return null;
@@ -1603,17 +1642,18 @@ public abstract partial class ListNode : Scroller
         try
         {
             node = CreateItemNode(index) ?? throw new InvalidOperationException("A List template returned null.");
+            if (node.IsFragment)
+            {
+                var wrapper = new StackLayout();
+                wrapper.Add(node);
+                node = wrapper;
+            }
+
+            _itemPrepared?.Invoke(node, index);
         }
         finally
         {
             Scope.Exit(activation);
-        }
-
-        if (node.IsFragment)
-        {
-            var wrapper = new StackLayout();
-            wrapper.Add(node);
-            node = wrapper;
         }
 
         Item item = _pool.Count > 0 ? _pool.Pop() : new Item();
@@ -1624,8 +1664,8 @@ public abstract partial class ListNode : Scroller
         item.Measured = 0;
         _items.Insert(position, item);
         InsertChild(position, node);
-        if (!(_hasAdded && index < _added.Length && _added[index]) && node.StyleDataOrNull is { } style)
-            style.PendingEnter = false; // Scrolled into view, or there from the start: no entrance.
+        if (!(_hasAdded && index < _added.Length && _added[index]))
+            SkipEntrances(node); // Scrolled into view, or there from the start: no entrance, of the item or in it.
         created++;
         return item;
     }

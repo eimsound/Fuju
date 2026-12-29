@@ -1,6 +1,6 @@
 namespace Fuju;
 
-/// <summary>How many items of a table or a tree can be selected.</summary>
+/// <summary>How many items of a list, a table or a tree can be selected, and what a click does to the selection.</summary>
 public enum SelectionMode : byte
 {
     /// <summary>None: clicks and keys move the current item only.</summary>
@@ -20,17 +20,27 @@ public enum SelectionMode : byte
     /// everything.
     /// </summary>
     Multiple,
+
+    /// <summary>
+    /// Any number, as WinUI's <c>ListViewSelectionMode.Multiple</c>, for choosing several items without a keyboard, by touch
+    /// above all: a click or <c>Space</c> adds or removes one item, the arrows move without selecting, <c>Shift</c> adds the
+    /// range from the anchor, and <c>Control</c>+<c>A</c> selects everything. A list view and a tree show a check box in each
+    /// row. A table and a grid treat it as <see cref="Multiple"/>.
+    /// </summary>
+    Toggle,
 }
 
 /// <summary>
-/// The selection of a table or a tree, by key: the bound pair the application passes (<c>() =&gt; Selected,
-/// s =&gt; Selected = s</c>) or a set the control keeps, and the anchor that <c>Shift</c> ranges start from.
+/// The selection of a list, a table or a tree, by key: a set the object keeps, or the application's own state
+/// (<c>() =&gt; Selected, s =&gt; Selected = s</c>), and the anchor that <c>Shift</c> ranges start from. An
+/// <see cref="ItemNavigator{TKey}"/> drives one from the pointer and the keyboard.
 /// </summary>
+/// <typeparam name="TKey">The type of the items' keys.</typeparam>
 /// <remarks>
 /// Every change writes a new set, so the application can keep the value in an ordinary state property and compare
 /// it by reference. Reading <see cref="Contains"/> is tracked through the application's getter.
 /// </remarks>
-internal sealed class ItemSelection<TKey>
+public sealed class ItemSelection<TKey>
     where TKey : notnull
 {
     private static readonly IReadOnlySet<TKey> s_empty = new HashSet<TKey>();
@@ -40,11 +50,28 @@ internal sealed class ItemSelection<TKey>
     private TKey _anchor = default!;
     private bool _hasAnchor;
 
+    /// <summary>Creates a selection that keeps its keys itself.</summary>
     public ItemSelection()
     {
         var own = new Signal<IReadOnlySet<TKey>>(s_empty);
         _get = () => own.Value;
         _set = v => own.Value = v;
+    }
+
+    /// <summary>Creates a selection in a mode, that keeps its keys itself.</summary>
+    /// <param name="mode">How many items can be selected.</param>
+    public ItemSelection(SelectionMode mode)
+        : this() => Mode = mode;
+
+    /// <summary>Creates a selection bound to the application's state.</summary>
+    /// <param name="mode">How many items can be selected.</param>
+    /// <param name="selected">Reads the selected keys; tracked.</param>
+    /// <param name="select">Stores a new set of selected keys.</param>
+    public ItemSelection(SelectionMode mode, Func<IReadOnlySet<TKey>> selected, Action<IReadOnlySet<TKey>> select)
+        : this()
+    {
+        Mode = mode;
+        Bind(selected, select);
     }
 
     private readonly Signal<byte> _mode = new((byte)SelectionMode.Single); // The underlying type: a Signal of an enum boxes it.
@@ -56,7 +83,12 @@ internal sealed class ItemSelection<TKey>
         set => _mode.Value = (byte)value;
     }
 
+    /// <summary>Whether several items can be selected; tracked.</summary>
+    public bool AllowsMultiple => Mode is SelectionMode.Multiple or SelectionMode.Toggle;
+
     /// <summary>Binds the selection to the application's state.</summary>
+    /// <param name="get">Reads the selected keys; tracked.</param>
+    /// <param name="set">Stores a new set of selected keys.</param>
     public void Bind(Func<IReadOnlySet<TKey>> get, Action<IReadOnlySet<TKey>> set)
     {
         ArgumentNullException.ThrowIfNull(get);
@@ -113,7 +145,13 @@ internal sealed class ItemSelection<TKey>
     /// Selects the items from the anchor to <paramref name="index"/> in the order the control shows them, replacing the
     /// selection or, with <paramref name="add"/>, adding to it. In single mode it selects the item alone.
     /// </summary>
-    public void SelectRange(int index, int count, Func<int, TKey> keyAt, Func<TKey, int> indexOf, bool add)
+    /// <param name="index">The index the range ends at.</param>
+    /// <param name="count">The number of items.</param>
+    /// <param name="keyAt">The key at an index.</param>
+    /// <param name="indexOf">The index of a key, or -1 if no item has it.</param>
+    /// <param name="add">Whether the range is added to what is selected.</param>
+    /// <param name="canSelect">Whether the item at an index can be selected; every one can if <see langword="null"/>.</param>
+    public void SelectRange(int index, int count, Func<int, TKey> keyAt, Func<TKey, int> indexOf, bool add, Func<int, bool>? canSelect = null)
     {
         if (Mode == SelectionMode.None)
             return;
@@ -135,18 +173,29 @@ internal sealed class ItemSelection<TKey>
         int to = Math.Min(Math.Max(anchor, index), count - 1);
         var next = add ? new HashSet<TKey>(Current) : new HashSet<TKey>(to - from + 1);
         for (int i = from; i <= to; i++)
-            next.Add(keyAt(i));
+        {
+            if (canSelect is null || canSelect(i))
+                next.Add(keyAt(i));
+        }
+
         _set(next);
     }
 
-    /// <summary>Selects every item, in multiple mode.</summary>
-    public void SelectAll(int count, Func<int, TKey> keyAt)
+    /// <summary>Selects every item, in the modes that allow several.</summary>
+    /// <param name="count">The number of items.</param>
+    /// <param name="keyAt">The key at an index.</param>
+    /// <param name="canSelect">Whether the item at an index can be selected; every one can if <see langword="null"/>.</param>
+    public void SelectAll(int count, Func<int, TKey> keyAt, Func<int, bool>? canSelect = null)
     {
-        if (Mode != SelectionMode.Multiple)
+        if (!AllowsMultiple)
             return;
         var next = new HashSet<TKey>(count);
         for (int i = 0; i < count; i++)
-            next.Add(keyAt(i));
+        {
+            if (canSelect is null || canSelect(i))
+                next.Add(keyAt(i));
+        }
+
         _set(next);
     }
 
@@ -157,6 +206,8 @@ internal sealed class ItemSelection<TKey>
             _set(s_empty);
     }
 
+    /// <summary>Has the next range start from an item.</summary>
+    /// <param name="key">The item's key.</param>
     public void SetAnchor(TKey key)
     {
         _anchor = key;

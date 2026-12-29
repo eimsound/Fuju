@@ -179,7 +179,10 @@ internal sealed class ContextRequests : ContextRouting
         KeyModifiers modifiers = keyEvent.Modifiers & (KeyModifiers.Shift | KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta);
         bool menuKey = keyEvent.Key.Named == NamedKey.ContextMenu && modifiers == KeyModifiers.None;
         bool shiftF10 = keyEvent.Key.Named == NamedKey.F10 && modifiers == KeyModifiers.Shift;
-        return (menuKey || shiftF10) && Raise(host, focused, ContextRequestSource.Keyboard, null);
+        if (!menuKey && !shiftF10)
+            return false;
+        Node? target = focused?.InteractionState?.Input?.KeyboardContextTarget?.Invoke() ?? focused;
+        return Raise(host, target, ContextRequestSource.Keyboard, null);
     }
 
     public override void CancelHold(WindowHost host) => HostState.Find(host)?.CancelHold();
