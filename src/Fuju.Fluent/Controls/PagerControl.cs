@@ -180,7 +180,7 @@ public sealed partial class PagerControlNode : Layout
     private readonly PagerSlot _numberBoxSlot;
     private readonly PagerButtonPanel _buttonPanel;
     private readonly RowLayout _row;
-    private readonly Signal<bool> _focusInPages = new(false);
+    private FocusGroup _pages = null!; // The page buttons' one Tab stop and arrows; made again with them.
     private Node? _currentPageButton;
     private const int UnknownCountComboBoxStep = 100;
 
@@ -631,6 +631,11 @@ public sealed partial class PagerControlNode : Layout
             return;
         }
 
+        // Left and right move focus alone: turning a page may load it, so only a press of a button does. Home and End are
+        // the pager's, which turns to the first and last page. Source: WinUI, PagerControl::OnRootGridKeyDown (Left and
+        // Right call FocusManager.TryMoveFocus).
+        _pages = new FocusGroup { Orientation = Orientation.Horizontal, HomeAndEnd = false, IgnoresShift = true };
+
         if (count > 0 && count <= PagerControlStyles.MaxVisibleButtons)
         {
             var items = new Node[count];
@@ -709,17 +714,6 @@ public sealed partial class PagerControlNode : Layout
             button.Focus();
     }
 
-    /// <summary>Focuses the next page button in a direction, past an ellipsis; at the end, focus stays.</summary>
-    private void FocusPageBeside(Node button, int step)
-    {
-        ReadOnlySpan<Node> pages = _buttonPanel.Children;
-        for (int i = pages.IndexOf(button) + step; (uint)i < (uint)pages.Length; i += step)
-        {
-            if (pages[i].Focus())
-                return;
-        }
-    }
-
     // Holds one node, replaced when what it shows is.
     private sealed class PagerSlot : Layout
     {
@@ -794,11 +788,9 @@ public sealed partial class PagerControlNode : Layout
             // all the pages. (A selected state on a button makes AccessKit take it for a selectable item, and UI
             // Automation's adapter then drops its Invoke pattern.)
             .Selectable(() => SelectedPageIndex == pageIndex, () => GoToPage(pageIndex), enterSelects: true)
-            // One Tab stop, on the current page, as a radio group has; left and right move focus between the pages (OnKey).
-            .TabStop(() => !_focusInPages.Value && SelectedPageIndex == pageIndex)
-            .OnFocusChanged(focused => _focusInPages.Value = focused || IsFocusInPages())
             .Semantics(s => s.PositionInSet(oneBasedPage, NumberOfPages))
             .AccessibleName(label);
+        _pages.Add(button);
         if (isSelected)
             _currentPageButton = button;
         return button;
@@ -816,25 +808,6 @@ public sealed partial class PagerControlNode : Layout
         KeyModifiers mods = e.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta | KeyModifiers.Shift);
         if (mods != 0)
             return;
-
-        // In the page buttons, left and right move focus alone: turning a page may load it, so only a press of one does.
-        // Source: WinUI, PagerControl::OnRootGridKeyDown (Left and Right call FocusManager.TryMoveFocus).
-        if (e.Target is Node target && target != _buttonPanel && _buttonPanel.IsAncestorOrSelf(target))
-        {
-            bool rtl = IsRightToLeft;
-            int step = e.Key.Named switch
-            {
-                NamedKey.ArrowRight => rtl ? -1 : 1,
-                NamedKey.ArrowLeft => rtl ? 1 : -1,
-                _ => 0,
-            };
-            if (step != 0)
-            {
-                FocusPageBeside(target, step);
-                e.Handled = true;
-                return;
-            }
-        }
 
         switch (e.Key.Named)
         {

@@ -145,6 +145,8 @@ public sealed class PagerControlTests
         PressKey(ui, NamedKey.Tab, KeyModifiers.Shift);
         Assert.IsTrue(ContainsText(ui.Host.FocusedNode!, "3"));
 
+        PressKey(ui, NamedKey.ArrowRight, KeyModifiers.Shift);
+        Assert.IsTrue(ContainsText(ui.Host.FocusedNode!, "3"), "an arrow with a modifier is not the pager's");
         PressKey(ui, NamedKey.ArrowRight);
         PressKey(ui, NamedKey.ArrowRight);
         Assert.IsTrue(ContainsText(ui.Host.FocusedNode!, "5"));
