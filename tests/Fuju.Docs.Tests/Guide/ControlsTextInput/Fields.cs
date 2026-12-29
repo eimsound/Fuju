@@ -177,3 +177,44 @@ public sealed partial class Comment : Component
     }
 }
 // endsnippet: edit-commands
+
+// snippet: field-slots
+public sealed partial class Payment : Component
+{
+    [State] public partial string Amount { get; set; } = "";
+    [State] public partial string Account { get; set; } = "";
+    [State] public partial bool Copied { get; set; }
+
+    protected override Node Build() =>
+        Column(
+            TextField(() => Amount, v => Amount = v)
+                .Header(Slot(() => Row(Text("Amount"), Text("*").Foreground(ThemeColors.Critical)).Gap(4), "Amount, required"))
+                .StartContent("€")
+                .EndContent(Slot(() => $"{Amount.Length}/9"))
+                .MaxLength(9)
+                .TestId("amount"),
+            TextField(() => Account, v => Account = v)
+                .Header("Account")
+                .HelpText(Slot(() => Text(Span("Printed on your card. "), Hyperlink("Where?", () => { })).Wrap()))
+                .StartContent(Slot(() => Icon(Glyphs.Search)))
+                .EndButton(Slot(() => Copied ? FluentIcons.Checkmark16Regular : FluentIcons.Copy16Regular), "Copy", () => Copied = true)
+                .TestId("account")
+        ).Gap(12);
+}
+// endsnippet: field-slots
+
+// snippet: validation-message
+public sealed partial class Terms : Component
+{
+    [State] public partial bool Accepted { get; set; }
+
+    protected override Node Build()
+    {
+        Node message = ValidationMessage(() => Accepted ? Validation.None : Validation.Error("Accept the terms to go on."));
+        return Column(
+            CheckBox("I accept the terms", () => Accepted, v => Accepted = v).DescribedBy(message).TestId("terms"),
+            message
+        ).Gap(2);
+    }
+}
+// endsnippet: validation-message

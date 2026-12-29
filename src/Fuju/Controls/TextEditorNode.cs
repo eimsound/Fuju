@@ -878,6 +878,10 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         int buttons = (button ? 1 : 0) + (_endButtons?.Count ?? 0);
         float buttonsWidth = buttons == 0 ? 0 : (buttons * Look.InnerButtonWidth) + ((buttons - 1) * Look.InnerButtonGap) + Look.InnerButtonInset + 1;
         float buttonReserve = buttons > 0 ? Math.Max(0, buttonsWidth - (pass.RightToLeft ? padding.Left : padding.Right)) : 0;
+        float slotHeight = 0;
+        float startSpace = MeasureSlot(pass, _startContent, constraints.MaxWidth, ref slotHeight);
+        float endSpace = MeasureSlot(pass, _endContent, constraints.MaxWidth, ref slotHeight);
+        float buttonsAndGap = buttonReserve + (buttons > 0 && endSpace > 0 ? Look.InnerButtonGap : 0);
         float barSpace = IsEffectivelyEnabled ? _view.BesideSpace() : 0;
         if (constraints.MaxWidth > _lastFieldMaxWidth)
             _besideKept = false;
@@ -902,7 +906,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         Size size, view;
         for (int attempt = 0; ; attempt++)
         {
-            reserve = grid.Round(buttonReserve + (beside ? barSpace : 0));
+            reserve = grid.Round(buttonsAndGap + endSpace + (beside ? barSpace : 0));
             var parameters = new TextLayoutOptions(_font, _size)
             {
                 IsRightToLeft = pass.RightToLeft,
@@ -933,11 +937,11 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
             _resolvedLineHeight = lineHeight;
             // A single-line field is as wide as its text unless stretched (WinUI's TextBox grows with its text); a multi-line one
             // takes the width it is given, which it wraps at.
-            float width = _editor.IsMultiline && float.IsFinite(constraints.MaxWidth) ? constraints.MaxWidth : layout.Width + CaretWidth + reserve;
-            float height = _editor.IsMultiline ? Math.Max((float)Math.Min(layout.TotalHeight, float.MaxValue), lineHeight) : lineHeight;
+            float width = _editor.IsMultiline && float.IsFinite(constraints.MaxWidth) ? constraints.MaxWidth : layout.Width + CaretWidth + startSpace + reserve;
+            float height = _editor.IsMultiline ? Math.Max((float)Math.Min(layout.TotalHeight, float.MaxValue), lineHeight) : Math.Max(lineHeight, slotHeight);
             size = constraints.Constrain(grid.RoundUp(new Size(width, height)));
             // The clear or reveal button, or a beside scroll bar, takes the end of the field.
-            view = new Size(Math.Max(0, size.Width - reserve), size.Height);
+            view = new Size(Math.Max(0, size.Width - startSpace - reserve), size.Height);
             if (barSpace <= 0)
             {
                 _besideKept = false;
@@ -954,6 +958,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
             beside = attempt == 1 || needed;
         }
 
+        _reservedStart = startSpace;
         _reservedEnd = reserve;
         _contentSize = view;
         // A single line is centred in a box taller than it (the least height is the design's, made for Segoe UI's taller
@@ -988,6 +993,14 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         }
 
         ArrangeLayers(pass, padding, view, size);
+        if (_startContent is not null || _endContent is not null)
+        {
+            float outer = size.Width + padding.Horizontal;
+            float startWidth = _startContent?.Size.Width ?? 0, endWidth = _endContent?.Size.Width ?? 0;
+            PlaceSlot(pass, _startContent, pass.RightToLeft ? outer - padding.Right - startWidth : padding.Left);
+            PlaceSlot(pass, _endContent, pass.RightToLeft ? padding.Left + buttonsAndGap : outer - padding.Right - buttonsAndGap - endWidth);
+        }
+
         if (buttons > 0)
         {
             // From the end edge inwards: the added buttons, the last added outermost, then the built-in one (as WinUI's
@@ -1097,7 +1110,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         return new TextLine(baseline, baseline - ParagraphLayout.MiddleAboveBaseline(textSystem, _font, _size));
     }
 
-    internal float ViewportLeft(in Edges padding, bool rightToLeft) => padding.Left + (rightToLeft ? _reservedEnd : 0);
+    internal float ViewportLeft(in Edges padding, bool rightToLeft) => padding.Left + (rightToLeft ? _reservedEnd : _reservedStart);
 
     private void ArrangeLayers(LayoutPass pass, in Edges padding, Size viewport, Size field)
     {
@@ -1532,8 +1545,8 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         if (_nativeField is not null || !IsEffectivelyEnabled || _editor.IsComposing)
             return;
         int token = TokenAt(pointerEvent.Position, out bool acts);
-        if (acts)
-            return; // A button in a token: the press is its own, and leaves the selection as it is.
+        if (acts || IsOnActingContent(pointerEvent.Position))
+            return; // A button in a token or beside the text: the press is its own, and leaves the selection as it is.
         PrepareForInput();
         _touchPress = pointerEvent.PointerType == PointerType.Touch;
         _focusedAtPress = IsFocused;

@@ -331,11 +331,14 @@ public static partial class TextModifiers
     /// right-to-left layout they are on the left.
     /// </summary>
     /// <param name="node">The field; a text area throws <see cref="InvalidOperationException"/>.</param>
-    /// <param name="glyph">The glyph, drawn at 12 by 12 in the button's foreground (a Fluent icon, say).</param>
+    /// <param name="glyph">
+    /// The icon, 12 by 12: a path (a Fluent icon, say), drawn in the button's foreground, an image or any content.
+    /// <c>Slot(() =&gt; Copied ? Glyphs.Check : Glyphs.Copy)</c> follows state.
+    /// </param>
     /// <param name="accessibleName">What assistive technologies read for the button.</param>
     /// <param name="onClick">What a click does.</param>
     /// <example><c>TextField(() =&gt; Query, v =&gt; Query = v).EndButton(FluentIcons.Search16Regular, "Search", Search)</c></example>
-    public static TextEditorNode EndButton(this TextEditorNode node, VectorPath glyph, string accessibleName, Action onClick)
+    public static TextEditorNode EndButton(this TextEditorNode node, IconSlot glyph, string accessibleName, Action onClick)
     {
         ArgumentNullException.ThrowIfNull(node);
         ArgumentNullException.ThrowIfNull(glyph);
@@ -346,7 +349,7 @@ public static partial class TextModifiers
     }
 
     /// <summary>Adds an end button whose name for assistive technologies tracks its inputs.</summary>
-    public static TextEditorNode EndButton(this TextEditorNode node, VectorPath glyph, Func<string> accessibleName, Action onClick)
+    public static TextEditorNode EndButton(this TextEditorNode node, IconSlot glyph, Func<string> accessibleName, Action onClick)
     {
         ArgumentNullException.ThrowIfNull(node);
         ArgumentNullException.ThrowIfNull(glyph);

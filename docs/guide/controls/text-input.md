@@ -492,11 +492,50 @@ cancels. Other views can edit outside the composition. Undo, redo and reset wait
 
 On every system a password box gives the input method no text.
 
+## Content around the text
+
+`.StartContent(...)` and `.EndContent(...)` put a text or any content inside a `TextField`'s frame, before and after its
+text, as Fluent 2's `Input` has `contentBefore` and `contentAfter`: a currency sign, a unit, a counter, an icon, a button
+with a text. It is in the secondary text colour and stands on the text's line; the text begins 4 px after it. Content
+taller than the field makes the field taller, and content without a width, such as a `Show` that shows nothing, takes no
+room. A press on it is the field's, unless something in it takes the press. In a text area both throw.
+
+`.Header(...)` and `.HelpText(...)` take content too, and so does the icon of an end button. They are
+[slots](README.md#labels-content-and-icons): a string is a text, and a lambda goes through `Slot(...)`. The field is
+named by the header and described by the help text: by the name given with the content, or else by the first text in it.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsTextInput/Fields.cs#field-slots -->
+```csharp
+public sealed partial class Payment : Component
+{
+    [State] public partial string Amount { get; set; } = "";
+    [State] public partial string Account { get; set; } = "";
+    [State] public partial bool Copied { get; set; }
+
+    protected override Node Build() =>
+        Column(
+            TextField(() => Amount, v => Amount = v)
+                .Header(Slot(() => Row(Text("Amount"), Text("*").Foreground(ThemeColors.Critical)).Gap(4), "Amount, required"))
+                .StartContent("€")
+                .EndContent(Slot(() => $"{Amount.Length}/9"))
+                .MaxLength(9)
+                .TestId("amount"),
+            TextField(() => Account, v => Account = v)
+                .Header("Account")
+                .HelpText(Slot(() => Text(Span("Printed on your card. "), Hyperlink("Where?", () => { })).Wrap()))
+                .StartContent(Slot(() => Icon(Glyphs.Search)))
+                .EndButton(Slot(() => Copied ? FluentIcons.Checkmark16Regular : FluentIcons.Copy16Regular), "Copy", () => Copied = true)
+                .TestId("account")
+        ).Gap(12);
+}
+```
+<!-- endsnippet -->
+
 ## Buttons inside a field
 
 A `TextField` shows a clear button at its end while it has focus and text; a `PasswordBox` shows a reveal button
 that shows the password while it is held. Neither takes focus. `.ClearButton(false)` and `.RevealButton(false)`
-remove them (each takes a tracked condition too). `.EndButton(glyph, name, onClick)` adds a button of your own after
+remove them (each takes a tracked condition too). `.EndButton(icon, name, onClick)` adds a button of your own after
 them, always shown, as WinUI's `AutoSuggestBox` has its query button; call it again for more. It does not take focus
 either, so give its action a keyboard path as well:
 
@@ -600,6 +639,30 @@ public sealed partial class Email : Component
                 .TestId("email"),
             AccentButton("Subscribe", () => { }).Enabled(() => IsValid).TestId("subscribe")
         ).Gap(8);
+}
+```
+<!-- endsnippet -->
+
+The message can be any content, given through `Slot(...)`, such as a text with a link, and a second argument puts another
+icon in the place of the state's. Content is built again for each new validation the function returns.
+
+`ValidationMessage(() => ...)` is the message by itself, for a control other than a text box. It takes no room for
+`Validation.None`. `.DescribedBy(message)` on the control tells screen readers which one it is about:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsTextInput/Fields.cs#validation-message -->
+```csharp
+public sealed partial class Terms : Component
+{
+    [State] public partial bool Accepted { get; set; }
+
+    protected override Node Build()
+    {
+        Node message = ValidationMessage(() => Accepted ? Validation.None : Validation.Error("Accept the terms to go on."));
+        return Column(
+            CheckBox("I accept the terms", () => Accepted, v => Accepted = v).DescribedBy(message).TestId("terms"),
+            message
+        ).Gap(2);
+    }
 }
 ```
 <!-- endsnippet -->

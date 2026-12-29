@@ -28,13 +28,12 @@ public sealed partial class TextEditorNode
             semantics.Placeholder(_placeholder);
         if (IsMultiline)
             semantics.Properties.Flags |= SemanticFlags.Multiline;
-        if (_header is { IsVisible: true } header)
-            semantics.LabelledBy(header); // As WinUI's Header names its TextBox; an application's .LabelledBy applies after.
-        if (ValidationDescription() is { } described)
-            semantics.Description(described); // The message first, then the help text (Fluent 2's aria-describedby order).
-        else if (_description is { IsVisible: true } description)
-            semantics.DescribedBy(description);
-        if (_validation.State == ValidationState.Error)
+        if (_headerName is { } name)
+            semantics.Name(name);
+        else if (HeaderNode is { IsVisible: true } header)
+            semantics.LabelledBy(TextIn(header)); // As WinUI's Header names its TextBox; an application's .LabelledBy applies after.
+        DescribeByMessages(semantics);
+        if (_validationStatus.State == ValidationState.Error)
             semantics.Invalid();
         int anchor = _editor.Anchor, caret = _editor.Caret;
         semantics.TextSelection(_editor.ToShown(anchor, end: anchor > caret), _editor.ToShown(caret, end: caret > anchor))
@@ -43,6 +42,46 @@ public sealed partial class TextEditorNode
             semantics.ReadOnly();
         else
             semantics.Actions(HoldsObjects ? SemanticActions.ReplaceSelectedText : SemanticActions.SetValue | SemanticActions.ReplaceSelectedText);
+    }
+
+    /// <summary>The validation message first, then the help text (Fluent 2's <c>aria-describedby</c> order).</summary>
+    private void DescribeByMessages(SemanticsBuilder semantics)
+    {
+        Node? message = _validation?.Row is { IsVisible: true } ? _validation.MessageNode : null;
+        Node? help = DescriptionNode is { IsVisible: true } shown ? shown : null;
+        bool named = _descriptionContent is null || _descriptionName is not null;
+        if (message is null && (help is null || !named || _descriptionContent is null))
+        {
+            semantics.DescribedBy(help is null ? null : TextIn(help));
+        }
+        else if (named && (message is null || _validationStatus.Message.Length > 0))
+        {
+            string text = message is null ? "" : _validationStatus.Message, more = DescriptionText;
+            semantics.Description(text.Length == 0 ? more : more.Length == 0 ? text : text + "\n" + more);
+        }
+        else
+        {
+            Node first = TextIn(message ?? help!);
+            semantics.Relation(SemanticRelation.DescribedBy, message is null || help is null ? [first] : [first, TextIn(help)]);
+        }
+    }
+
+    /// <summary>The first text in content without a name of its own, which says what it is; the content itself if it has none.</summary>
+    private static Node TextIn(Node content) => FindText(content) ?? content;
+
+    private static TextNode? FindText(Node node)
+    {
+        if (!node.IsVisible)
+            return null;
+        if (node is TextNode text)
+            return text;
+        foreach (Node child in node.Children)
+        {
+            if (FindText(child) is { } found)
+                return found;
+        }
+
+        return null;
     }
 
     // A composition can temporarily cover every token in the document.

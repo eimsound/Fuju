@@ -14,22 +14,112 @@ public sealed partial class TextEditorNode
 {
     private TextNode? _header;
     private TextNode? _description;
+    private Node? _headerContent; // In the text's place, where it is not a text.
+    private Node? _descriptionContent;
+    private string? _headerName;
+    private string? _descriptionName;
     private float _headerBand;
     private float _descriptionBand;
     private float _validationBand;
 
-    /// <summary>The text shown above the field, which also names it for assistive technology; empty for none.</summary>
+    /// <summary>
+    /// The text shown above the field, which also names it for assistive technology; empty for none. Where
+    /// <c>.Header(...)</c> was given content that is not a text, the name given with it; setting this puts a text in its place.
+    /// </summary>
     public string HeaderText
     {
-        get => _header?.Content ?? "";
-        set => SetBand(ref _header, value, Look.Header);
+        get => _headerContent is null ? _header?.Content ?? "" : _headerName ?? "";
+        set
+        {
+            ClearBand(ref _headerContent, ref _headerName);
+            SetBand(ref _header, value, Look.Header);
+        }
     }
 
-    /// <summary>The text shown below the field, which also describes it for assistive technology; empty for none.</summary>
+    /// <summary>
+    /// The text shown below the field, which also describes it for assistive technology; empty for none. Where
+    /// <c>.HelpText(...)</c> was given content that is not a text, the name given with it; setting this puts a text in its place.
+    /// </summary>
     public string DescriptionText
     {
-        get => _description?.Content ?? "";
-        set => SetBand(ref _description, value, Look.Description);
+        get => _descriptionContent is null ? _description?.Content ?? "" : _descriptionName ?? "";
+        set
+        {
+            ClearBand(ref _descriptionContent, ref _descriptionName);
+            SetBand(ref _description, value, Look.Description);
+        }
+    }
+
+    /// <summary>What is shown above the frame, if anything: the text, or other content.</summary>
+    private Node? HeaderNode => _headerContent ?? _header;
+
+    /// <summary>What is shown below the frame and the validation message, if anything.</summary>
+    private Node? DescriptionNode => _descriptionContent ?? _description;
+
+    /// <summary>Shows a slot above the frame.</summary>
+    internal void SetHeader(ContentSlot? slot)
+    {
+        if (slot?.IsText != false)
+        {
+            if (slot?.TrackedName is { } read)
+                Binding<string>.Start(this, read, static (n, v) => ((TextEditorNode)n).HeaderText = v);
+            else
+                HeaderText = slot?.Name ?? "";
+            return;
+        }
+
+        HeaderText = "";
+        _headerContent = AddBandContent(slot, Look.Header);
+        if (slot.TrackedName is { } name)
+            Binding<string>.Start(this, name, static (n, v) => ((TextEditorNode)n).NameBand(ref ((TextEditorNode)n)._headerName, v));
+        else
+            NameBand(ref _headerName, slot.Name);
+    }
+
+    /// <summary>Shows a slot below the frame.</summary>
+    internal void SetDescription(ContentSlot? slot)
+    {
+        if (slot?.IsText != false)
+        {
+            if (slot?.TrackedName is { } read)
+                Binding<string>.Start(this, read, static (n, v) => ((TextEditorNode)n).DescriptionText = v);
+            else
+                DescriptionText = slot?.Name ?? "";
+            return;
+        }
+
+        DescriptionText = "";
+        _descriptionContent = AddBandContent(slot, Look.Description);
+        if (slot.TrackedName is { } name)
+            Binding<string>.Start(this, name, static (n, v) => ((TextEditorNode)n).NameBand(ref ((TextEditorNode)n)._descriptionName, v));
+        else
+            NameBand(ref _descriptionName, slot.Name);
+    }
+
+    private StackLayout AddBandContent(ContentSlot slot, Style style)
+    {
+        StackLayout content = UI.Stack(slot.ToNode()).AlignItems(Align.Start);
+        content.Style(style).Cursor(CursorShape.Arrow); // Not the text's cursor, which the field has.
+        AddChild(content);
+        InvalidateLayout();
+        return content;
+    }
+
+    private void NameBand(ref string? name, string? value)
+    {
+        name = value;
+        InvalidateSemantics();
+    }
+
+    private void ClearBand(ref Node? content, ref string? name)
+    {
+        if (content is null)
+            return;
+        RemoveChildAt(IndexOfChild(content));
+        content = null;
+        name = null;
+        InvalidateLayout();
+        InvalidateSemantics();
     }
 
     private void SetBand(ref TextNode? node, string? text, Style style)
@@ -60,9 +150,9 @@ public sealed partial class TextEditorNode
     {
         float width = float.IsFinite(constraints.MaxWidth) ? constraints.MaxWidth + padding.Horizontal : float.PositiveInfinity;
         naturalWidth = 0;
-        _headerBand = Band(pass, _header, width, Look.HeaderGap, ref naturalWidth);
-        _validationBand = Band(pass, _validationRow, width, Look.ValidationGap, ref naturalWidth);
-        _descriptionBand = Band(pass, _description, width, 0, ref naturalWidth);
+        _headerBand = Band(pass, HeaderNode, width, Look.HeaderGap, ref naturalWidth);
+        _validationBand = Band(pass, _validation?.Row, width, Look.ValidationGap, ref naturalWidth);
+        _descriptionBand = Band(pass, DescriptionNode, width, 0, ref naturalWidth);
         float bands = _headerBand + _validationBand + _descriptionBand;
         if (bands == 0)
             return constraints;
@@ -87,12 +177,12 @@ public sealed partial class TextEditorNode
     {
         float nodeWidth = field.Width + padding.Horizontal;
         float frameHeight = field.Height + padding.Vertical;
-        if (_header is { IsVisible: true })
-            _header.SetPosition(new Point(pass.RightToLeft ? nodeWidth - _header.Size.Width : 0, 0));
-        if (_validationRow is { IsVisible: true } validation)
+        if (HeaderNode is { IsVisible: true } header)
+            header.SetPosition(new Point(pass.RightToLeft ? nodeWidth - header.Size.Width : 0, 0));
+        if (_validation?.Row is { IsVisible: true } validation)
             validation.SetPosition(new Point(pass.RightToLeft ? nodeWidth - validation.Size.Width : 0, _headerBand + frameHeight + Look.ValidationGap));
-        if (_description is { IsVisible: true })
-            _description.SetPosition(new Point(pass.RightToLeft ? nodeWidth - _description.Size.Width : 0, _headerBand + frameHeight + _validationBand));
+        if (DescriptionNode is { IsVisible: true } description)
+            description.SetPosition(new Point(pass.RightToLeft ? nodeWidth - description.Size.Width : 0, _headerBand + frameHeight + _validationBand));
     }
 }
 
@@ -102,11 +192,31 @@ public static partial class TextModifiers
     /// Shows a header above the field, as WinUI's <c>TextBox.Header</c>: body text in the design's header style (<see cref="TextFieldPresenter.Header"/>),
     /// wrapping, 8 px above the frame. It is also the field's accessible name.
     /// </summary>
-    [Modifier]
-    public static TextEditorNode Header(this TextEditorNode node, string text)
+    /// <param name="node">The field.</param>
+    /// <param name="text">
+    /// The text, or other content in its style, such as a label with a help button beside it. The field is then named by the
+    /// name given with the content, or else by the text inside it.
+    /// </param>
+    /// <example><c>.Header(Slot(() =&gt; Row(Text("Email"), Text("*").Foreground(ThemeColors.Critical)).Gap(4), "Email, required"))</c></example>
+    public static TextEditorNode Header(this TextEditorNode node, ContentSlot text)
     {
-        node.HeaderText = text;
+        ArgumentNullException.ThrowIfNull(node);
+        node.SetHeader(text);
         return node;
+    }
+
+    /// <summary>Shows a header whose text follows a tracked function; empty for none.</summary>
+    public static TextEditorNode Header(this TextEditorNode node, Func<string> text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return node.Header((ContentSlot)text);
+    }
+
+    /// <summary>Shows a header whose text follows a signal; empty for none.</summary>
+    public static TextEditorNode Header(this TextEditorNode node, Signal<string> text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return node.Header(() => text.Value);
     }
 
     /// <summary>
@@ -117,10 +227,29 @@ public static partial class TextModifiers
     /// Not named <c>Description</c>, as WinUI's property is, because <see cref="WindowNode.Description"/> holds that name
     /// and a modifier may not share a name with a node property.
     /// </remarks>
-    [Modifier]
-    public static TextEditorNode HelpText(this TextEditorNode node, string text)
+    /// <param name="node">The field.</param>
+    /// <param name="text">
+    /// The text, or other content in its style, such as a text with a link. The name given with the content, or else the
+    /// text inside it, describes the field.
+    /// </param>
+    public static TextEditorNode HelpText(this TextEditorNode node, ContentSlot text)
     {
-        node.DescriptionText = text;
+        ArgumentNullException.ThrowIfNull(node);
+        node.SetDescription(text);
         return node;
+    }
+
+    /// <summary>Shows a description whose text follows a tracked function; empty for none.</summary>
+    public static TextEditorNode HelpText(this TextEditorNode node, Func<string> text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return node.HelpText((ContentSlot)text);
+    }
+
+    /// <summary>Shows a description whose text follows a signal; empty for none.</summary>
+    public static TextEditorNode HelpText(this TextEditorNode node, Signal<string> text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return node.HelpText(() => text.Value);
     }
 }

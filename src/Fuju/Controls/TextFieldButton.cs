@@ -15,7 +15,7 @@ namespace Fuju;
 /// </remarks>
 internal sealed partial class TextFieldButton : Node, IPointerTracker
 {
-    private readonly IconNode _glyph;
+    private readonly Node _glyph;
     private readonly Action<bool>? _pressed;
     private readonly float _width;
 
@@ -23,7 +23,7 @@ internal sealed partial class TextFieldButton : Node, IPointerTracker
     /// <param name="glyph">The glyph.</param>
     /// <param name="onClick">What a click does (the clear button), or null.</param>
     /// <param name="pressed">Called when a press starts and ends (the reveal button shows the password while held), or null.</param>
-    public TextFieldButton(TextFieldPresenter look, VectorPath glyph, Action? onClick, Action<bool>? pressed)
+    public TextFieldButton(TextFieldPresenter look, IconSlot glyph, Action? onClick, Action<bool>? pressed)
     {
         _pressed = pressed;
         _width = look.InnerButtonWidth;

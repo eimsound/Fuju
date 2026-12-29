@@ -51,12 +51,15 @@ public enum ValidationState : byte
 public readonly struct Validation : IEquatable<Validation>
 {
     private readonly byte _state;
-    private readonly string? _message;
+    private readonly ContentSlot? _content;
+    private readonly IconSlot? _icon;
 
-    private Validation(ValidationState state, string message)
+    private Validation(ValidationState state, ContentSlot message, IconSlot? icon)
     {
+        ArgumentNullException.ThrowIfNull(message);
         _state = (byte)state;
-        _message = message;
+        _content = message;
+        _icon = icon;
     }
 
     /// <summary>No validation message: the box looks as it does without one.</summary>
@@ -65,32 +68,47 @@ public readonly struct Validation : IEquatable<Validation>
     /// <summary>The state.</summary>
     public ValidationState State => (ValidationState)_state;
 
-    /// <summary>The message; empty for <see cref="None"/>.</summary>
-    public string Message => _message ?? "";
+    /// <summary>The message; empty for <see cref="None"/> and for content without a name.</summary>
+    public string Message => _content?.Name ?? "";
+
+    /// <summary>What is shown as the message: a text or other content; <see langword="null"/> for <see cref="None"/>.</summary>
+    public ContentSlot? MessageContent => _content;
+
+    /// <summary>The icon before the message, or <see langword="null"/> for the state's own.</summary>
+    public IconSlot? Icon => _icon;
 
     /// <summary>An error: the value is not acceptable, for the reason the message gives.</summary>
-    public static Validation Error(string message) => new(ValidationState.Error, Require(message));
+    /// <param name="message">
+    /// The message: a text, or other content in its style, such as a text with a link. Content is made anew for each
+    /// validation given; keep one in a field where it must not be.
+    /// </param>
+    /// <param name="icon">The icon before it, 12 by 12, or <see langword="null"/> for the state's own.</param>
+    public static Validation Error(ContentSlot message, IconSlot? icon = null) => new(ValidationState.Error, message, icon);
 
     /// <summary>A warning about an acceptable value.</summary>
-    public static Validation Warning(string message) => new(ValidationState.Warning, Require(message));
+    /// <inheritdoc cref="Error" path="/param"/>
+    public static Validation Warning(ContentSlot message, IconSlot? icon = null) => new(ValidationState.Warning, message, icon);
 
     /// <summary>A confirmation that the value is good.</summary>
-    public static Validation Success(string message) => new(ValidationState.Success, Require(message));
+    /// <inheritdoc cref="Error" path="/param"/>
+    public static Validation Success(ContentSlot message, IconSlot? icon = null) => new(ValidationState.Success, message, icon);
 
-    private static string Require(string message)
-    {
-        ArgumentNullException.ThrowIfNull(message);
-        return message;
-    }
+    /// <summary>Whether the message is a text that does not change by itself.</summary>
+    internal bool IsFixedText => _content is null or { IsText: true, TrackedName: null };
+
+    /// <summary>Whether there is a message to show: a state, and a text that is not empty or other content.</summary>
+    internal bool IsShown => State != ValidationState.None && (_content is { IsText: false } || Message.Length > 0);
 
     /// <inheritdoc/>
-    public bool Equals(Validation other) => _state == other._state && string.Equals(Message, other.Message, StringComparison.Ordinal);
+    public bool Equals(Validation other) =>
+        _state == other._state && ReferenceEquals(_icon, other._icon) &&
+        (ReferenceEquals(_content, other._content) || (IsFixedText && other.IsFixedText && string.Equals(Message, other.Message, StringComparison.Ordinal)));
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is Validation other && Equals(other);
 
     /// <inheritdoc/>
-    public override int GetHashCode() => HashCode.Combine(_state, Message);
+    public override int GetHashCode() => HashCode.Combine(_state, IsFixedText ? Message : (object?)_content);
 
     /// <summary>Whether two validations are equal.</summary>
     public static bool operator ==(Validation left, Validation right) => left.Equals(right);
@@ -99,12 +117,95 @@ public readonly struct Validation : IEquatable<Validation>
     public static bool operator !=(Validation left, Validation right) => !left.Equals(right);
 }
 
+/// <summary>
+/// The row that shows a <see cref="Validation"/>: the icon of its state and its message, in the design's look
+/// (<see cref="TextFieldPresenter"/>). A text box has one, and <c>UI.ValidationMessage</c> is one by itself.
+/// </summary>
+internal sealed class ValidationMessageView(TextFieldPresenter look, Scope? owner)
+{
+    private Scope? _contentScope;
+    private TextNode? _text; // The nodes of a fixed text and the state's own icon, which are kept from message to message.
+    private IconNode? _glyph;
+
+    /// <summary>The row, hidden while there is no message.</summary>
+    public RowLayout Row { get; } = new RowLayout { IsVisible = false }.Gap(4).AlignItems(Align.Center);
+
+    /// <summary>What shows the message.</summary>
+    public Node? MessageNode { get; private set; }
+
+    /// <summary>The message, where it is the application's own content.</summary>
+    public Node? CustomContent { get; private set; }
+
+    public void Show(in Validation validation)
+    {
+        bool shown = validation.IsShown;
+        Row.IsVisible = shown;
+        if (!shown)
+            return;
+        if (validation.IsFixedText && validation.Icon is null)
+            ShowText(validation);
+        else
+            ShowContent(validation);
+    }
+
+    private void ShowText(in Validation validation)
+    {
+        if (_text is null || _glyph is null || MessageNode != _text)
+        {
+            _glyph = new IconNode().Width(12).Height(12);
+            _text = new TextNode { Wrapping = TextWrapping.Wrap };
+            _text.Style(look.ValidationText);
+            Place(_glyph, _text);
+            _contentScope?.Dispose();
+            _contentScope = null;
+        }
+
+        _text.Content = validation.Message;
+        _text.Color(look.ValidationMessageColor(validation.State));
+        _glyph.IconPath = GlyphOf(validation.State);
+        _glyph.Color(look.ValidationIconColor(validation.State));
+    }
+
+    private void ShowContent(in Validation validation)
+    {
+        Scope? before = _contentScope;
+        _contentScope = new Scope(owner);
+        Scope.Activation activation = _contentScope.Enter();
+        try
+        {
+            ContentSlot content = validation.MessageContent!;
+            Node icon = UI.Icon(validation.Icon ?? GlyphOf(validation.State)).Width(12).Height(12).Foreground(look.ValidationIconColor(validation.State));
+            StackLayout message = UI.Stack(content.ToNode(static text => text.Wrap())).AlignItems(Align.Start);
+            message.Style(look.ValidationText).Foreground(look.ValidationMessageColor(validation.State));
+            Place(icon, message);
+            CustomContent = content.IsText ? null : message;
+        }
+        finally
+        {
+            Scope.Exit(activation);
+            before?.Dispose();
+        }
+    }
+
+    private void Place(Node icon, Node message)
+    {
+        Row.ReplaceChildren([icon, message.Grow()]);
+        MessageNode = message;
+        CustomContent = null;
+    }
+
+    private static VectorPath GlyphOf(ValidationState state) => state switch
+    {
+        ValidationState.Error => Glyphs.ValidationError,
+        ValidationState.Warning => Glyphs.ValidationWarning,
+        _ => Glyphs.ValidationSuccess,
+    };
+}
+
 public sealed partial class TextEditorNode
 {
-    private Validation _validation;
-    private RowLayout? _validationRow;
-    private IconNode? _validationIcon;
-    private TextNode? _validationText;
+    private Validation _validationStatus;
+    private ValidationMessageView? _validation;
     private bool _validationBorder;
     private bool _restingBorderSet;
     private StrokeValue _restingBorder;
@@ -112,53 +213,29 @@ public sealed partial class TextEditorNode
     /// <summary>The box's validation, shown below it; <see cref="Validation.None"/> for none.</summary>
     public Validation ValidationStatus
     {
-        get => _validation;
+        get => _validationStatus;
         set
         {
-            if (value == _validation)
+            if (value == _validationStatus)
                 return;
-            _validation = value;
+            _validationStatus = value;
             UpdateValidation();
         }
     }
 
     /// <summary>The message row, for tests.</summary>
-    internal RowLayout? ValidationRow => _validationRow;
+    internal RowLayout? ValidationRow => _validation?.Row;
 
     private void UpdateValidation()
     {
-        Validation v = _validation;
-        bool shown = v.State != ValidationState.None && v.Message.Length > 0;
-        if (shown && _validationRow is null)
+        Validation v = _validationStatus;
+        if (_validation is null && v.IsShown)
         {
-            _validationIcon = new IconNode().Width(12).Height(12);
-            _validationText = new TextNode { Wrapping = TextWrapping.Wrap };
-            _validationText.Style(Look.ValidationText);
-            _validationRow = new RowLayout();
-            _validationRow.Add(_validationIcon);
-            _validationRow.Add(_validationText.Grow());
-            _validationRow.Gap(4).AlignItems(Align.Center);
-            AddChild(_validationRow);
+            _validation = new ValidationMessageView(Look, _ownerScope);
+            AddChild(_validation.Row);
         }
 
-        if (_validationRow is { } row)
-        {
-            row.IsVisible = shown;
-            if (shown)
-            {
-                _validationText!.Content = v.Message;
-                bool error = v.State == ValidationState.Error;
-                _validationText.Color(Look.ValidationMessageColor(v.State));
-                _validationIcon!.IconPath = v.State switch
-                {
-                    ValidationState.Error => Glyphs.ValidationError,
-                    ValidationState.Warning => Glyphs.ValidationWarning,
-                    _ => Glyphs.ValidationSuccess,
-                };
-                _validationIcon.Color(Look.ValidationIconColor(v.State));
-            }
-        }
-
+        _validation?.Show(v);
         SetValidationBorder(v.State == ValidationState.Error);
         InvalidateLayout();
         InvalidateSemantics();
@@ -191,14 +268,23 @@ public sealed partial class TextEditorNode
 
         style.Touch();
     }
+}
 
-    /// <summary>The validation message and the help text, as the box's accessible description.</summary>
-    private string? ValidationDescription()
+public static partial class UI
+{
+    /// <summary>
+    /// A validation message by itself, for a control other than a text box: the row a box shows below it with
+    /// <c>.Validation(...)</c>, an icon of the state and the message. It takes no room for <see cref="Validation.None"/>.
+    /// </summary>
+    /// <param name="validation">The tracked validation.</param>
+    /// <remarks>Tell assistive technologies which control it is about: <c>picker.DescribedBy(message)</c>.</remarks>
+    /// <example><c>Column(picker, ValidationMessage(() =&gt; Colour is null ? Validation.Error("Choose a colour") : Validation.None)).Gap(2)</c></example>
+    public static RowLayout ValidationMessage(Func<Validation> validation)
     {
-        if (_validationRow is not { IsVisible: true })
-            return null;
-        string help = DescriptionText;
-        return help.Length == 0 ? _validation.Message : _validation.Message + "\n" + help;
+        ArgumentNullException.ThrowIfNull(validation);
+        var view = new ValidationMessageView(AppTheme.Design.TextFields, Scope.Current);
+        Binding<Validation>.Start(view, validation, static (v, value) => ((ValidationMessageView)v).Show(value));
+        return view.Row;
     }
 }
 

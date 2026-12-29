@@ -149,6 +149,8 @@ public sealed partial class TextEditorNode
 
         if (e.Position is { } at)
         {
+            if (IsOnActingContent(at))
+                return;
             if (!IsFocused)
                 Focus();
             PrepareForInput();

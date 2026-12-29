@@ -118,6 +118,22 @@ public sealed class TextInputTests
             Assert.AreEqual("Ask @Alan ", ui.Find<Message>().Draft);
         }
 
+        using (var ui = UITest.Mount(() => new Payment(), new Size(400, 300)))
+        {
+            ui.Type(ui.FindByTestId("amount"), "12.50");
+            Assert.IsNotNull(ui.FindByText("5/9"));
+            Assert.AreEqual("Amount, required", ui.FindByTestId<TextEditorNode>("amount").HeaderText);
+            ui.Click(ui.FindByTestId<TextEditorNode>("account").EndButtonAt(0));
+            Assert.IsTrue(ui.Find<Payment>().Copied);
+        }
+
+        using (var ui = UITest.Mount(() => new Terms(), new Size(400, 300)))
+        {
+            Node message = ui.FindByText("Accept the terms to go on.");
+            ui.Click(ui.FindByTestId("terms"));
+            Assert.IsFalse(message.Parent!.IsVisible);
+        }
+
         using (var ui = UITest.Mount(() => new Comment(), new Size(400, 300)))
         {
             Node undo = ui.FindByTestId("undo"), cut = ui.FindByTestId("cut");
