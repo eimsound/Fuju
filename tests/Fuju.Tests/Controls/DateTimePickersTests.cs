@@ -3,6 +3,7 @@ using Fuju.Fluent;
 using Fuju.Platform;
 using Fuju.Testing;
 using Fuju.Tests.Fakes;
+using static Fuju.Tests.Accessibility.SemanticTreeTests;
 using static Fuju.Fluent.FluentUI;
 using static Fuju.Tests.Controls.ControlTestSupport;
 using static Fuju.UI;
@@ -144,6 +145,67 @@ public sealed class DateTimePickersTests
         Finish(ui);
         CollectionAssert.AreEqual(new[] { new DateOnly(2025, 3, 14) }, chosen.Value);
         Assert.IsTrue(calendar.IsDateSelected(new DateOnly(2025, 3, 14)));
+    }
+
+    [TestMethod]
+    public void AnUnsetDateSaysItsFieldsAndAcceptingWritesTheColumnsShown()
+    {
+        var date = new Signal<DateOnly?>(null);
+        DatePickerNode picker = null!;
+        using var ui = Harness.Open(() => Column(picker = DatePicker(() => date.Value, d => date.Value = d, 2000, 2040)), 500, 600);
+        Find<TextNode>(picker, t => t.Content == "month");
+        Find<TextNode>(picker, t => t.Content == "year");
+
+        date.Value = new DateOnly(2030, 4, 17);
+        picker.VisibleColumns(day: false).ColumnFormats(month: "MM", year: "yy");
+        Finish(ui);
+        Find<TextNode>(picker, t => t.Content == "04" && t.IsEffectivelyVisible);
+        Find<TextNode>(picker, t => t.Content == "30" && t.IsEffectivelyVisible);
+        TextNode day = Find<TextNode>(picker, t => t.Content == "17");
+        Assert.IsFalse(day.IsEffectivelyVisible);
+
+        picker.Open();
+        ui.Settle(); // The popup's frames too: a row far down a column is reached after a layout.
+        WindowHost popup = ui.Host.OpenPopupHosts.Single();
+        ui.Window.Press(Key.FromNamed(NamedKey.ArrowRight)); // Past the hidden day, to the year.
+        ui.Settle();
+        ui.Window.Press(Key.FromNamed(NamedKey.ArrowDown));
+        ui.Settle();
+        Assert.AreEqual("31", Find<TextNode>(popup.FocusedNode!).Content);
+        SemanticTree tree = popup.Semantics!;
+        tree.Activate();
+        Finish(ui);
+        Assert.IsTrue(tree.Perform(FindElement(tree, SemanticRole.Button, "Accept").Id, new SemanticActionRequest(SemanticAction.Click)));
+        Finish(ui);
+        Assert.AreEqual(new DateOnly(2031, 4, 17), date.Value);
+    }
+
+    [TestMethod]
+    public void AColumnOfItsOwnReachesRowsNotYetBuiltAndPassesOverDisabledOnes()
+    {
+        var selected = new Signal<int>(0);
+        PickerColumnNode column = null!;
+        using var ui = Harness.Open(() => Column(column = PickerColumn(static () => 1000, static i => $"item {i}",
+            () => selected.Value, i => selected.Value = i, static (i, item) =>
+            {
+                item.TestId("row-" + i);
+                if (i == 1)
+                    item.IsEnabled = false;
+            })), 400, 500);
+        Finish(ui);
+        column.FocusSelected();
+        Finish(ui);
+
+        ui.Window.Press(Key.FromNamed(NamedKey.ArrowDown));
+        Finish(ui);
+        Assert.AreEqual(2, selected.Value);
+        ui.Window.Press(Key.FromNamed(NamedKey.End));
+        Finish(ui);
+        Assert.AreEqual(999, selected.Value);
+        Assert.AreEqual("item 999", Find<TextNode>(ui.Host.FocusedNode!).Content);
+        ui.Window.Press(Key.FromNamed(NamedKey.PageUp));
+        Finish(ui);
+        Assert.AreEqual("item 994", Find<TextNode>(ui.Host.FocusedNode!).Content);
     }
 
     private static string FirstHeading(CalendarViewNode calendar) =>
