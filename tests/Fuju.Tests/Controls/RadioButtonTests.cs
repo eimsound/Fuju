@@ -91,6 +91,8 @@ public sealed class RadioButtonTests
         PressKey(ui, NamedKey.ArrowUp, KeyModifiers.Control);
         Assert.AreEqual(group.Children[1], ui.Host.FocusedNode, $"focused {System.Array.IndexOf(group.Children.ToArray(), ui.Host.FocusedNode)} choice {model.Choice}");
         Assert.AreEqual(2, model.Choice, "Control moves focus only");
+        PressKey(ui, NamedKey.ArrowUp, KeyModifiers.Shift);
+        Assert.AreEqual(0, model.Choice, "Shift changes nothing");
         ui.Window.Tab();
         Assert.AreEqual("After", ((TextNode)ui.Host.FocusedNode!.Children[0]).Content, "one stop");
     }

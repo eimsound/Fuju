@@ -58,6 +58,8 @@ public sealed class SegmentedTests
         using Harness ui = Harness.Open(() => Column(node = Segmented(() => items, i => i.Id, i => SegmentedItem(i.Name, isEnabled: () => i.On),
             () => selected.Value, k => selected.Value = k)));
         ui.Window.Tab();
+        PressKey(ui, NamedKey.ArrowRight, KeyModifiers.Shift);
+        Assert.AreEqual(1, selected.Value, "an arrow with Shift is not the control's");
         PressKey(ui, NamedKey.ArrowRight);
         Assert.AreEqual(3, selected.Value, "the disabled one is skipped");
         items[1] = (2, "Fortnight", true);

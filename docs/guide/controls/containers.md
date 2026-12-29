@@ -621,6 +621,8 @@ public sealed partial class Sidebar : Component
   when a row of a lazy list is scrolled to, and jumps under reduced motion.
 - Its look and motion are the design's (`Design.SelectionIndicator`); pass a `SelectionIndicatorPresenter` of your own to
   change them in one place.
+- A group leaves arrows pressed with `Alt` or `Command` alone, and with `IgnoresShift` those pressed with `Shift` too.
+  With `Control` a group that `SelectsOnMove` moves without selecting, and another does nothing.
 - `Tab` enters the group at the selected item. With no notion of a selected item (a toolbar), it enters where focus was
   last. `SelectsOnMove` selects as the arrows move, `Wraps` joins the ends, and `Add(node, section: 1)` makes a second
   `Tab` stop that the arrows still reach.

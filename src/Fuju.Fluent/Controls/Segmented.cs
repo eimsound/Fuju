@@ -170,7 +170,7 @@ public static class SegmentedStyles
 public sealed partial class SegmentedNode : Layout
 {
     private readonly ChoiceSource _source;
-    private readonly FocusGroup _focus = new() { Orientation = Orientation.Horizontal, SelectsOnMove = true };
+    private readonly FocusGroup _focus = new() { Orientation = Orientation.Horizontal, SelectsOnMove = true, IgnoresShift = true };
     private readonly SegmentRow _row = new();
 
     internal SegmentedNode(ChoiceSource source)

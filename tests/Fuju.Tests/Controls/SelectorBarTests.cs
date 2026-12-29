@@ -83,7 +83,8 @@ public sealed class SelectorBarTests
             ui.Window.Tab();
             Assert.AreSame(bar.ItemButtons[0], ui.Host.FocusedNode, "Single tab stop enters selected item.");
 
-            PressKey(ui, NamedKey.ArrowRight);
+            // As in WinUI's SelectorBar, Shift changes nothing.
+            PressKey(ui, NamedKey.ArrowRight, KeyModifiers.Shift);
             Assert.AreSame(bar.ItemButtons[1], ui.Host.FocusedNode);
             Assert.AreEqual(1, selected.Value);
 

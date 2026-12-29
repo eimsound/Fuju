@@ -36,7 +36,8 @@ namespace Fuju;
 /// </para>
 /// <para>
 /// A key pressed with <c>Alt</c>, <c>Command</c> or the Windows key is not the group's. With <c>Control</c> held a group that
-/// <see cref="SelectsOnMove"/> only moves focus, and another leaves the key alone.
+/// <see cref="SelectsOnMove"/> only moves focus, and another leaves the key alone. <c>Shift</c> changes nothing, unless the
+/// group <see cref="IgnoresShift"/>.
 /// </para>
 /// </remarks>
 public sealed class FocusGroup
@@ -60,6 +61,9 @@ public sealed class FocusGroup
 
     /// <summary>Whether moving to an item with the keys also selects it, as in a set of radio buttons; <see langword="false"/> by default.</summary>
     public bool SelectsOnMove { get; init; }
+
+    /// <summary>Whether a key pressed with <c>Shift</c> is left alone instead of moving; <see langword="false"/> by default.</summary>
+    public bool IgnoresShift { get; init; }
 
     /// <summary>
     /// Adds an item: <paramref name="member"/>, a node that takes focus (clickable, selectable or <c>.Focusable()</c>), gets
@@ -133,7 +137,8 @@ public sealed class FocusGroup
 
     private void HandleKey(KeyEventArgs e)
     {
-        if (e.Handled || (e.Modifiers & (KeyModifiers.Alt | KeyModifiers.Meta)) != 0)
+        KeyModifiers others = IgnoresShift ? KeyModifiers.Alt | KeyModifiers.Meta | KeyModifiers.Shift : KeyModifiers.Alt | KeyModifiers.Meta;
+        if (e.Handled || (e.Modifiers & others) != 0)
             return;
         bool control = (e.Modifiers & KeyModifiers.Control) != 0;
         if (control && !SelectsOnMove)
