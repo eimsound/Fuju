@@ -60,4 +60,17 @@ public sealed class NavigationViewKeyboardTests
             Assert.AreEqual(Tab("About"), ui.FocusedNode, "one Tab leaves the tabs");
         }
     }
+    [TestMethod]
+    public void TheArrowsMoveFocusInAPaneThatScrolls()
+    {
+        var selected = new Signal<string?>("0");
+        var items = new NavigationEntry[20];
+        for (int i = 0; i < items.Length; i++)
+            items[i] = NavigationViewItem(i.ToString(), "Item " + i);
+        using var ui = UITest.Mount(() => NavigationView(() => selected.Value, k => selected.Value = k, items, () => Text("Page"),
+            paneMode: NavigationPaneMode.Left), new Size(1200, 300));
+        ui.FindAccessible(SemanticRole.ListBoxOption, "Item 0").Node!.Focus();
+        ui.Press(Key.FromNamed(NamedKey.ArrowDown));
+        Assert.AreEqual(ui.FindAccessible(SemanticRole.ListBoxOption, "Item 1").Node, ui.FocusedNode);
+    }
 }

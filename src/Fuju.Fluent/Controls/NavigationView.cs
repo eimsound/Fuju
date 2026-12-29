@@ -361,13 +361,6 @@ public sealed partial class NavigationViewNode : Layout
     private const float ResizeGripInside = 2;
     private const float ResizeKeyboardStep = 8;
 
-    // Asymmetric stretch-and-slide matching WinUI NavigationView's selection indicator.
-    // Source: WinUI NavigationView selection indicator animation (NavigationViewItem.cpp).
-    private static readonly Motion LeadingMotion = Motion.Milliseconds(167, Easing.FastOutSlowIn);
-
-    // Source: WinUI NavigationView selection indicator animation (NavigationViewItem.cpp).
-    private static readonly Motion TrailingMotion = Motion.Milliseconds(333, Easing.CubicBezier(0.25f, 0f, 0f, 1f));
-
     private readonly Func<string?> _selectedKey;
     private readonly Action<string> _select;
     private readonly NavigationEntry[] _items;
@@ -389,19 +382,12 @@ public sealed partial class NavigationViewNode : Layout
     private byte _autoTier = 255;
 
     private readonly List<NavItemRecord> _navItems = [];
-    private readonly List<Signal<bool>> _expandSignals = [];
     private readonly Dictionary<string, NavItemRecord> _keyMap = new(StringComparer.Ordinal);
-    private readonly List<Node> _topItems = [];
-    private readonly List<int> _topItemGroups = [];
 
-    // Whether focus is on an item of the menu items (0) or of the footer items and settings (1): each is one Tab stop,
-    // on its selected item; the arrow keys move through both.
-    private readonly Signal<bool>[] _focusInGroup = [new(false), new(false)];
-
-    private readonly Animated<float> _leadProgress = Animated.Create(1f);
-    private readonly Animated<float> _trailProgress = Animated.Create(1f);
-    private readonly CanvasNode _pillCanvas;
-    private readonly PillHost _pillHost;
+    // The menu items (section 0) and the footer items with settings (1) are each one Tab stop, on their selected item;
+    // the arrow keys move through both.
+    private readonly FocusGroup _focus;
+    private readonly SelectionIndicatorNode _indicator;
     private string? _paneAccessibleName;
 
     private readonly StackLayout _contentFrame;
@@ -411,18 +397,6 @@ public sealed partial class NavigationViewNode : Layout
     private readonly StackLayout? _paneToggleButton;
     private readonly StackLayout? _minimalToggleButton;
     private StackLayout? _paneResizeGrip;
-
-    private Node? _trackedItem;
-    private Scroller? _trackedScroll;
-    private Scroller? _startScroll;
-    private float _startScrollOffset;
-    private float _startEdge;
-    private float _endEdge;
-    private string? _pillKey;
-    private bool _pillPlaced;
-    private bool _crossingSeparator;
-    private float _lastVisualStart;
-    private float _lastVisualEnd;
 
     internal NavigationViewNode(
         Func<string?> selectedKey,
@@ -469,7 +443,11 @@ public sealed partial class NavigationViewNode : Layout
             _keyMap[_settingsKey] = settingsRecord;
         }
 
-        _pillCanvas = UI.Canvas(DrawPill);
+        _focus = new FocusGroup
+        {
+            Orientation = paneMode == NavigationPaneMode.Top ? Orientation.Horizontal : Orientation.Vertical,
+            Wraps = true,
+        };
 
         _contentFrame = UI.Stack(UI.Dynamic(content))
             .AlignItems(Align.Stretch)
@@ -478,17 +456,16 @@ public sealed partial class NavigationViewNode : Layout
 
         if (paneMode == NavigationPaneMode.Top)
         {
-            Node topContent = BuildTopBar(showBackButton, onBack, isBackEnabled, paneHeader, autoSuggestBox, out _pillHost);
+            Node topContent = BuildTopBar(showBackButton, onBack, isBackEnabled, paneHeader, autoSuggestBox, out _indicator);
             AddChild(topContent);
             AddChild(_contentFrame);
-            topContent.OnControlKeyDown(OnTopKey);
         }
         else
         {
             Node paneBody = BuildLeftPane(showBackButton, onBack, isBackEnabled, paneHeader, autoSuggestBox, out _paneToggleButton);
-            _pillHost = new PillHost(paneBody, _pillCanvas, SyncPillAfterLayout);
+            _indicator = UI.SelectionIndicator(paneBody, VisualItem);
 
-            _pane = UI.Stack(_pillHost)
+            _pane = UI.Stack(_indicator)
                 .AlignItems(Align.Stretch)
                 .Style(() => IsOverlayOpen ? NavigationViewStyles.OverlayPane : null)
                 .Clip()
@@ -515,16 +492,6 @@ public sealed partial class NavigationViewNode : Layout
             _pane.OnControlKeyDown(OnPaneKey);
             this.OnControlKeyDown(OnRootKey);
         }
-
-        Effect.Start(() =>
-        {
-            _ = _selectedKey();
-            _ = _isPaneOpen.Value;
-            _ = _tierSignal.Value;
-            for (int i = 0; i < _expandSignals.Count; i++)
-                _ = _expandSignals[i].Value;
-            _pillHost.RequestSync();
-        });
     }
 
     /// <summary>
@@ -875,8 +842,6 @@ public sealed partial class NavigationViewNode : Layout
                 bool hasChildren = item.Children is { Length: > 0 };
                 bool initiallyExpanded = hasChildren && ContainsKey(item, initialSelected);
                 Signal<bool>? expanded = hasChildren ? new Signal<bool>(initiallyExpanded) : null;
-                if (expanded is not null)
-                    _expandSignals.Add(expanded);
 
                 var record = new NavItemRecord(item, parent, expanded, group);
                 _navItems.Add(record);
@@ -929,44 +894,12 @@ public sealed partial class NavigationViewNode : Layout
     }
 
     /// <summary>
-    /// Makes an item one of its group's roving Tab stop: <c>Tab</c> reaches the group at its selected item (or its first
-    /// item when the selected one is elsewhere) and leaves it from any item; the arrow keys move through both groups.
+    /// Makes an item one of its section's roving <c>Tab</c> stop: <c>Tab</c> reaches the section at its selected item (or its
+    /// first item when the selected one is elsewhere) and leaves it from any item; the arrow keys move through both.
     /// </summary>
-    private void RoveWithinGroup(Node row, NavItemRecord record)
-    {
-        Signal<bool> inside = _focusInGroup[record.Group];
-        row.TabStop(() => !inside.Value && IsGroupEntry(record))
-            .OnFocusChanged(focused => inside.Value = focused || IsFocusInGroup(record.Group));
-    }
+    private void Rove(Node row, NavItemRecord record) => _focus.Add(row, () => IsVisualItem(record), section: record.Group);
 
-    private bool IsGroupEntry(NavItemRecord record)
-    {
-        string? visible = ResolveVisualKey(_selectedKey());
-        if (visible is not null && _keyMap.TryGetValue(visible, out NavItemRecord? selected) && selected.Group == record.Group && IsItemEnabled(selected))
-            return selected == record;
-        foreach (NavItemRecord candidate in _navItems)
-        {
-            if (candidate.Group == record.Group && candidate.Parent is null && IsItemEnabled(candidate))
-                return candidate == record;
-        }
-
-        return false;
-    }
-
-    private static bool IsItemEnabled(NavItemRecord record) => record.Item.IsEnabled?.Invoke() ?? true;
-
-    private bool IsFocusInGroup(int group)
-    {
-        if (WindowHost?.FocusedNode is not { } focused)
-            return false;
-        foreach (NavItemRecord record in _navItems)
-        {
-            if (record.Group == group && record.Row == focused)
-                return true;
-        }
-
-        return false;
-    }
+    private bool IsVisualItem(NavItemRecord record) => string.Equals(ResolveVisualKey(_selectedKey()), record.Item.Key, StringComparison.Ordinal);
 
     private void AddLeftEntries(ColumnLayout target, NavigationEntry[] entries, int depth, bool tree, int size)
     {
@@ -1076,7 +1009,7 @@ public sealed partial class NavigationViewNode : Layout
             .AccessibleName(item.Label)
             .ToolTip(item.Label);
         DescribeLeftItem(row, tree, depth, position, size);
-        RoveWithinGroup(row, record);
+        Rove(row, record);
 
         if (hasChildren)
         {
@@ -1132,7 +1065,7 @@ public sealed partial class NavigationViewNode : Layout
             .Semantics(static s => s.Name(ControlStrings.Current.Settings))
             .ToolTip(static () => UI.Text(static () => ControlStrings.Current.Settings));
         DescribeLeftItem(row, tree, depth: 0, position: size, size);
-        RoveWithinGroup(row, record);
+        Rove(row, record);
 
         return UI.Stack(row).Padding(0, 2, 0, 2).AlignItems(Align.Stretch);
     }
@@ -1159,7 +1092,7 @@ public sealed partial class NavigationViewNode : Layout
         Func<bool>? isBackEnabled,
         Node? paneHeader,
         Node? autoSuggestBox,
-        out PillHost pillHost)
+        out SelectionIndicatorNode indicator)
     {
         var bar = new RowLayout();
         bar.Gap(4).Padding(4, 0).AlignItems(Align.Center).MinHeight(NavigationViewStyles.TopBarHeight);
@@ -1193,8 +1126,8 @@ public sealed partial class NavigationViewNode : Layout
             bar.Add(footerRow);
         }
 
-        pillHost = new PillHost(bar, _pillCanvas, SyncPillAfterLayout);
-        return pillHost.Role(SemanticRole.Navigation).Semantics(s => s.Name(PaneAccessibleName));
+        indicator = UI.SelectionIndicator(bar, VisualItem, Orientation.Horizontal);
+        return indicator.Role(SemanticRole.Navigation).Semantics(s => s.Name(PaneAccessibleName));
     }
 
     // At the top the items are tabs, as WinUI's are (UI Automation's TabItem in a top pane): a row of them, one of which
@@ -1243,8 +1176,6 @@ public sealed partial class NavigationViewNode : Layout
 
         NavItemRecord record = _keyMap[item.Key];
         record.Row = row;
-        _topItems.Add(row);
-        _topItemGroups.Add(record.Group);
 
         bool IsHighlighted() => string.Equals(ResolveVisualKey(_selectedKey()), item.Key, StringComparison.Ordinal);
 
@@ -1253,7 +1184,7 @@ public sealed partial class NavigationViewNode : Layout
             .Role(SemanticRole.Tab)
             .AccessibleName(item.Label)
             .Semantics(s => s.PositionInSet(position, size));
-        RoveWithinGroup(row, record);
+        Rove(row, record);
 
         if (hasChildren)
         {
@@ -1276,8 +1207,6 @@ public sealed partial class NavigationViewNode : Layout
             .Height(NavigationViewStyles.ItemHeight);
 
         record.Row = row;
-        _topItems.Add(row);
-        _topItemGroups.Add(record.Group);
 
         bool IsSelected() => string.Equals(_selectedKey(), _settingsKey, StringComparison.Ordinal);
 
@@ -1286,7 +1215,7 @@ public sealed partial class NavigationViewNode : Layout
             .Role(SemanticRole.Tab)
             .Semantics(s => s.Name(ControlStrings.Current.Settings).PositionInSet(size, size))
             .ToolTip(static () => UI.Text(static () => ControlStrings.Current.Settings));
-        RoveWithinGroup(row, record);
+        Rove(row, record);
 
         return row;
     }
@@ -1382,255 +1311,18 @@ public sealed partial class NavigationViewNode : Layout
         return false;
     }
 
-    private void SyncPillAfterLayout()
+    /// <summary>
+    /// The row the selection indicator is on: the selected item's or, while it is not in the pane (its parent is closed,
+    /// or it is about to be built as the pane opens), its nearest ancestor's.
+    /// </summary>
+    private Node? VisualItem()
     {
-        string? targetKey = Reactive.Untracked(() => ResolveVisualKey(_selectedKey()));
-        Node? item = targetKey is not null && _keyMap.TryGetValue(targetKey, out NavItemRecord? rec) ? rec.Row : null;
-        Scroller? newScroll = item is not null ? FindAncestorScroll(item) : null;
-
-        if (item is null || !TryGetRectIn(item, _pillHost, out Rect itemRect))
-        {
-            _trackedItem = null;
-            _trackedScroll = null;
-            _startScroll = null;
-            _crossingSeparator = false;
-            _leadProgress.Stop();
-            _trailProgress.Stop();
-            _pillCanvas.Invalidate();
-            return;
-        }
-
-        bool horizontal = PaneMode == NavigationPaneMode.Top;
-        float targetStart = horizontal
-            ? itemRect.X + (itemRect.Width - NavigationViewStyles.PillLength) * 0.5f
-            : itemRect.Y + (itemRect.Height - NavigationViewStyles.PillLength) * 0.5f;
-        float targetEnd = targetStart + NavigationViewStyles.PillLength;
-        bool keyChanged = _pillPlaced && !string.Equals(_pillKey, targetKey, StringComparison.Ordinal);
-        bool reduceMotion = WindowHost is not { IsShowing: true } || _leadProgress.Clock?.ReducesMotion == true;
-
-        if (!keyChanged)
-        {
-            _trackedItem = item;
-            _trackedScroll = newScroll;
-            _pillKey = targetKey;
-            _pillPlaced = true;
-            if (!IsPillAnimating || reduceMotion)
-            {
-                _crossingSeparator = false;
-                _startScroll = null;
-                _leadProgress.SnapTo(1f);
-                _trailProgress.SnapTo(1f);
-                _lastVisualStart = targetStart;
-                _lastVisualEnd = targetEnd;
-            }
-
-            _pillCanvas.Invalidate();
-            return;
-        }
-
-        float startEdge = targetStart;
-        float endEdge = targetEnd;
-        Scroller? startScroll = _trackedScroll;
-        if (IsPillAnimating && TryGetLivePillRange(out float liveStart, out float liveEnd, out _))
-        {
-            startEdge = liveStart;
-            endEdge = liveEnd;
-            startScroll ??= _startScroll;
-        }
-        else if (_trackedItem is not null && TryGetRectIn(_trackedItem, _pillHost, out Rect prevRect))
-        {
-            startEdge = horizontal
-                ? prevRect.X + (prevRect.Width - NavigationViewStyles.PillLength) * 0.5f
-                : prevRect.Y + (prevRect.Height - NavigationViewStyles.PillLength) * 0.5f;
-            endEdge = startEdge + NavigationViewStyles.PillLength;
-        }
-        else
-        {
-            startEdge = _lastVisualStart;
-            endEdge = _lastVisualEnd;
-            startScroll = null;
-        }
-
-        bool crossingSeparator = !ReferenceEquals(startScroll, newScroll);
-        if (crossingSeparator && startScroll is { IsMounted: true } srcScroll && TryGetRectIn(srcScroll, _pillHost, out Rect srcClip))
-        {
-            if (horizontal)
-            {
-                float maxStart = MathF.Max(srcClip.X, srcClip.Right - NavigationViewStyles.PillLength);
-                startEdge = Math.Clamp(startEdge, srcClip.X, maxStart);
-            }
-            else
-            {
-                float maxStart = MathF.Max(srcClip.Y, srcClip.Bottom - NavigationViewStyles.PillLength);
-                startEdge = Math.Clamp(startEdge, srcClip.Y, maxStart);
-            }
-
-            endEdge = startEdge + NavigationViewStyles.PillLength;
-        }
-
-        _trackedItem = item;
-        _trackedScroll = newScroll;
-        _pillKey = targetKey;
-        _pillPlaced = true;
-
-        if (reduceMotion || MathF.Abs(targetStart - startEdge) < 0.5f)
-        {
-            _crossingSeparator = false;
-            _startScroll = null;
-            _leadProgress.SnapTo(1f);
-            _trailProgress.SnapTo(1f);
-            _lastVisualStart = targetStart;
-            _lastVisualEnd = targetEnd;
-        }
-        else
-        {
-            _crossingSeparator = crossingSeparator;
-            _startScroll = startScroll;
-            _startScrollOffset = startScroll is { IsMounted: true } ss ? (horizontal ? ss.ScrollOffset.X : ss.ScrollOffset.Y) : 0f;
-            _startEdge = startEdge;
-            _endEdge = endEdge;
-            _leadProgress.SnapTo(0f);
-            _trailProgress.SnapTo(0f);
-
-            if (targetStart > startEdge)
-            {
-                _ = _trailProgress.AnimateTo(1f, LeadingMotion);
-                _ = _leadProgress.AnimateTo(1f, TrailingMotion);
-            }
-            else
-            {
-                _ = _leadProgress.AnimateTo(1f, LeadingMotion);
-                _ = _trailProgress.AnimateTo(1f, TrailingMotion);
-            }
-        }
-
-        _pillCanvas.Invalidate();
-    }
-
-    private bool IsPillAnimating => _leadProgress.IsRunning || _trailProgress.IsRunning;
-
-    private bool TryGetLivePillRange(out float start, out float end, out Rect liveItemRect)
-    {
-        float pStart = _leadProgress.Value;
-        float pEnd = _trailProgress.Value;
-        if (_trackedScroll is { IsMounted: true } trackedScroller)
-            _ = trackedScroller.ScrollOffset;
-        if (_startScroll is { IsMounted: true } startScroller && !ReferenceEquals(startScroller, _trackedScroll))
-            _ = startScroller.ScrollOffset;
-
-        if (_trackedItem is null || !_pillPlaced || !TryGetRectIn(_trackedItem, _pillHost, out liveItemRect))
-        {
-            start = end = 0;
-            liveItemRect = default;
-            return false;
-        }
-
-        bool horizontal = PaneMode == NavigationPaneMode.Top;
-        float liveTargetStart = horizontal
-            ? liveItemRect.X + (liveItemRect.Width - NavigationViewStyles.PillLength) * 0.5f
-            : liveItemRect.Y + (liveItemRect.Height - NavigationViewStyles.PillLength) * 0.5f;
-        float liveTargetEnd = liveTargetStart + NavigationViewStyles.PillLength;
-
-        if (!IsPillAnimating)
-        {
-            start = liveTargetStart;
-            end = liveTargetEnd;
-            return true;
-        }
-
-        float startShift = 0f;
-        if (_startScroll is { IsMounted: true } activeStart)
-        {
-            if (horizontal)
-            {
-                float currentX = activeStart.ScrollOffset.X;
-                startShift = _pillHost.IsRightToLeft ? currentX - _startScrollOffset : _startScrollOffset - currentX;
-            }
-            else
-            {
-                startShift = _startScrollOffset - activeStart.ScrollOffset.Y;
-            }
-        }
-
-        float liveStart = _startEdge + startShift;
-        float liveEnd = _endEdge + startShift;
-        float rawStart = liveStart + ((liveTargetStart - liveStart) * pStart);
-        float rawEnd = liveEnd + ((liveTargetEnd - liveEnd) * pEnd);
-        start = MathF.Min(rawStart, rawEnd);
-        end = MathF.Max(rawStart, rawEnd);
-        return true;
-    }
-
-    private void DrawPill(CanvasContext canvas)
-    {
-        if (!TryGetLivePillRange(out float start, out float end, out Rect liveItemRect))
-            return;
-
-        if (!IsPillAnimating)
-        {
-            _crossingSeparator = false;
-            _startScroll = null;
-            _lastVisualStart = start;
-            _lastVisualEnd = end;
-        }
-
-        Rect pill;
-        if (PaneMode == NavigationPaneMode.Top)
-        {
-            float y = liveItemRect.Bottom - NavigationViewStyles.PillThickness;
-            pill = new Rect(start, y, MathF.Max(NavigationViewStyles.PillThickness, end - start), NavigationViewStyles.PillThickness);
-        }
-        else
-        {
-            float x = canvas.IsRightToLeft ? liveItemRect.Right - NavigationViewStyles.PillThickness : liveItemRect.X;
-            pill = new Rect(x, start, NavigationViewStyles.PillThickness, MathF.Max(NavigationViewStyles.PillThickness, end - start));
-        }
-
-        Rect clipBounds = !_crossingSeparator && _trackedScroll is { IsMounted: true } scroll && TryGetRectIn(scroll, _pillHost, out Rect scrollClip)
-            ? scrollClip
-            : new Rect(0, 0, _pillHost.Bounds.Width, _pillHost.Bounds.Height);
-
-        canvas.PushClip(clipBounds);
-        canvas.FillRoundedRect(pill, new CornerRadii(NavigationViewStyles.PillRadius), canvas.Resolve(NavigationViewStyles.SelectionIndicator));
-        canvas.PopClip();
-    }
-
-    private Scroller? FindAncestorScroll(Node node)
-    {
-        for (Node? current = node.Parent; current is not null && current != _pillHost; current = current.Parent)
-        {
-            if (current is Scroller scroller)
-                return scroller;
-        }
-
-        return null;
-    }
-
-    private static bool TryGetRectIn(Node node, Node ancestor, out Rect rect)
-    {
-        float x = 0;
-        float y = 0;
-        Size size = node.Bounds.Size;
-        for (Node? current = node; current is not null && current != ancestor; current = current.Parent)
-        {
-            if (!current.IsVisible || current.IsExiting || !current.IsMounted)
-            {
-                rect = default;
-                return false;
-            }
-
-            Point origin = current.Bounds.Origin;
-            x += origin.X;
-            y += origin.Y;
-            if (current.Parent == ancestor)
-            {
-                rect = new Rect(x, y, size.Width, size.Height);
-                return true;
-            }
-        }
-
-        rect = default;
-        return false;
+        if (ResolveVisualKey(_selectedKey()) is not { } key)
+            return null;
+        NavItemRecord? record = _keyMap.GetValueOrDefault(key);
+        while (record is { Row: not { IsMounted: true, IsEffectivelyVisible: true }, Parent: { } parent })
+            record = parent;
+        return record?.Row;
     }
 
     private void OnRootKey(KeyEventArgs e)
@@ -1644,152 +1336,35 @@ public sealed partial class NavigationViewNode : Layout
         }
     }
 
+    // Right opens an item with children, or goes on to the first of them; left closes it, or goes back to its parent. The
+    // other keys are the focus group's.
     private void OnPaneKey(KeyEventArgs e)
     {
         if ((e.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) != 0)
             return;
-        if (e.Target is not Node target)
-            return;
-
-        int index = -1;
-        for (int i = 0; i < _navItems.Count; i++)
-        {
-            if (_navItems[i].Row == target)
-            {
-                index = i;
-                break;
-            }
-        }
-
-        if (index < 0)
-            return;
-
-        int group = _navItems[index].Group;
         bool rtl = ResolvedDirection == LayoutDirection.RightToLeft;
-        NamedKey toEnd = rtl ? NamedKey.ArrowLeft : NamedKey.ArrowRight;
-        NamedKey toStart = rtl ? NamedKey.ArrowRight : NamedKey.ArrowLeft;
-        NamedKey key = e.Key.Named;
-
-        switch (key)
-        {
-            case NamedKey.ArrowDown:
-                FocusRelativeLeftItem(index, 1);
-                e.Handled = true;
-                break;
-            case NamedKey.ArrowUp:
-                FocusRelativeLeftItem(index, -1);
-                e.Handled = true;
-                break;
-            case NamedKey.Home:
-                FocusRelativeLeftItem(-1, 1, group);
-                e.Handled = true;
-                break;
-            case NamedKey.End:
-                FocusRelativeLeftItem(_navItems.Count, -1, group);
-                e.Handled = true;
-                break;
-            default:
-                NavItemRecord current = _navItems[index];
-                if (key == toEnd && current.Expanded is { } exp && IsPaneVisualExpanded)
-                {
-                    if (!exp.Value)
-                        exp.Value = true;
-                    else
-                        FocusRelativeLeftItem(index, 1);
-                    e.Handled = true;
-                }
-                else if (key == toStart)
-                {
-                    if (current.Expanded is { } openExp && openExp.Value && IsPaneVisualExpanded)
-                    {
-                        openExp.Value = false;
-                        e.Handled = true;
-                    }
-                    else if (current.Parent is { Row: { IsMounted: true } parentRow } && parentRow.IsEffectivelyEnabled)
-                    {
-                        parentRow.Focus();
-                        e.Handled = true;
-                    }
-                }
-                break;
-        }
-    }
-
-    // Moves focus through the items and then the footer's, wrapping at the ends; within a group, among its items only
-    // (Home and End).
-    private void FocusRelativeLeftItem(int from, int step, int? group = null)
-    {
-        int count = _navItems.Count;
-        if (count == 0)
-            return;
-        int start = from < 0 && step < 0 ? count : from;
-        for (int k = 1; k <= count; k++)
-        {
-            int i = ((start + (k * step)) % count + count) % count;
-            if (group is { } only && _navItems[i].Group != only)
-                continue;
-            Node? row = _navItems[i].Row;
-            if (row is not null && row.IsMounted && !row.IsExiting && IsAncestorsVisible(row) && row.IsEffectivelyEnabled && row.Focus())
-                return;
-        }
-    }
-
-    private bool IsAncestorsVisible(Node node)
-    {
-        for (Node? n = node; n is not null && n != _pane; n = n.Parent)
-        {
-            if (!n.IsVisible || n.IsExiting)
-                return false;
-        }
-
-        return true;
-    }
-
-    // The arrow keys move focus through the menu items and then the footer's, wrapping at the ends; Home and End among
-    // the tabs of the focused item's row.
-    private void OnTopKey(KeyEventArgs e)
-    {
-        if ((e.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) != 0)
-            return;
-        int focused = e.Target is { } target ? _topItems.IndexOf(target) : -1;
-        if (focused < 0)
+        bool toEnd = e.Key.Named == (rtl ? NamedKey.ArrowLeft : NamedKey.ArrowRight);
+        bool toStart = e.Key.Named == (rtl ? NamedKey.ArrowRight : NamedKey.ArrowLeft);
+        if ((!toEnd && !toStart) || e.Target is not Node target || _navItems.Find(item => item.Row == target) is not { } current)
             return;
 
-        bool rtl = ResolvedDirection == LayoutDirection.RightToLeft;
-        int step = e.Key.Named switch
+        if (toEnd && current.Expanded is { } expanded && IsPaneVisualExpanded)
         {
-            NamedKey.ArrowRight => rtl ? -1 : 1,
-            NamedKey.ArrowLeft => rtl ? 1 : -1,
-            NamedKey.Home => int.MinValue,
-            NamedKey.End => int.MaxValue,
-            _ => 0,
-        };
-
-        if (step == 0)
-            return;
-
-        e.Handled = true;
-        int group = _topItemGroups[focused];
-        var row = new List<int>();
-        for (int i = 0; i < _topItems.Count; i++)
-        {
-            if (step is 1 or -1 || _topItemGroups[i] == group)
-                row.Add(i);
+            if (!expanded.Value)
+                expanded.Value = true;
+            else
+                _focus.MoveFocus();
+            e.Handled = true;
         }
-
-        int count = row.Count;
-        int at = row.IndexOf(focused);
-        for (int k = 0; k < count; k++)
+        else if (toStart && current.Expanded is { Value: true } open && IsPaneVisualExpanded)
         {
-            int j = step switch
-            {
-                int.MinValue => k,
-                int.MaxValue => count - 1 - k,
-                _ => ((at + ((k + 1) * step)) % count + count) % count,
-            };
-            Node item = _topItems[row[j]];
-            if (item.IsEffectivelyEnabled && item.Focus())
-                return;
+            open.Value = false;
+            e.Handled = true;
+        }
+        else if (toStart && current.Parent is { Row: { IsMounted: true, IsEffectivelyEnabled: true } parentRow })
+        {
+            parentRow.Focus();
+            e.Handled = true;
         }
     }
 
@@ -1829,31 +1404,6 @@ public sealed partial class NavigationViewNode : Layout
             Size size = children[0].Measure(constraints);
             children[0].Place(0, 0);
             return constraints.Constrain(size);
-        }
-    }
-
-    private sealed class PillHost : Layout
-    {
-        private readonly Action _afterLayout;
-
-        public PillHost(Node content, Node overlay, Action afterLayout)
-        {
-            _afterLayout = afterLayout;
-            AddChild(content);
-            AddChild(overlay);
-        }
-
-        public void RequestSync() => InvalidateLayout();
-
-        /// <inheritdoc/>
-        protected override Size Arrange(LayoutChildren children, Constraints constraints)
-        {
-            Size size = children[0].Measure(constraints);
-            children[0].Place(0, 0);
-            children[1].Measure(Constraints.Tight(default));
-            children[1].Place(0, 0);
-            _afterLayout();
-            return size;
         }
     }
 }

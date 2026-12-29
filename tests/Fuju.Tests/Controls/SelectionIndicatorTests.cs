@@ -151,4 +151,14 @@ public sealed class SelectionIndicatorTests
             ui.Window.Frame();
         }, "frames that scroll the selected item");
     }
+
+    [TestMethod]
+    public void ANavigationViewsBarIsAtTheStartEdgeInRightToLeftLayout()
+    {
+        var selected = new Signal<string?>("home");
+        using Harness ui = Harness.Open(() => NavigationView(() => selected.Value, k => selected.Value = k,
+            [NavigationViewItem("home", "Home"), NavigationViewItem("music", "Music")], () => Text("Page"), paneMode: NavigationPaneMode.Left)
+            .Direction(LayoutDirection.RightToLeft), width: 1100, height: 400);
+        Assert.AreEqual(1100 - 4 - 3, Bar(ui).X);
+    }
 }
