@@ -370,7 +370,12 @@ public sealed partial class ColorPickerNode : Layout
             .Color(ColorPickerStyles.LabelForeground);
         NumberBoxNode box = FluentUI.NumberBox(
             getter,
-            setter,
+            v =>
+            {
+                // A cleared box writes no value; the channel keeps the one it had, and the box shows it again.
+                if (!double.IsNaN(v))
+                    setter(v);
+            },
             minimum: 0,
             maximum: 255,
             smallChange: 1,

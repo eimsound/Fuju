@@ -1234,6 +1234,12 @@ public abstract partial class Node : Observable
     protected internal virtual Rect FrameBounds => new(0, 0, _size.Width, _size.Height);
 
     /// <summary>
+    /// The part of the node that is its frame, relative to the node, as last laid out: a text box's box without its header,
+    /// description and validation message, and the whole node where it has no such bands. For placing a part beside it.
+    /// </summary>
+    public Rect FrameArea => FrameBounds;
+
+    /// <summary>
     /// The rectangle a node that clips its content (<see cref="ClipsContent"/>) confines its descendants' painting to:
     /// its bounds, unless a scroller leaves room around them for its content's shadows. Hit testing keeps to the bounds.
     /// </summary>

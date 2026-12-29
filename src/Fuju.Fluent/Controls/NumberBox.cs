@@ -1,5 +1,6 @@
 using Fuju.Controls;
 using System.Globalization;
+using System.Text;
 using Fuju.Accessibility;
 using Fuju.Input;
 using Fuju.Platform;
@@ -101,7 +102,8 @@ public static class NumberBoxStyles
 }
 
 /// <summary>
-/// A numeric input box: WinUI's <c>NumberBox</c>, supporting formatted display, clamping, optional arithmetic
+/// A numeric input box: WinUI's <c>NumberBox</c>, writing and reading numbers as the window's region does
+/// (<see cref="UiLocale.Numbers"/>; <see cref="NumberBoxNode.Formatter"/> replaces it), supporting formatted display, clamping, optional arithmetic
 /// expressions, keyboard stepping, mouse-wheel stepping, and inline or compact spin buttons. Made by
 /// <see cref="FluentUI.NumberBox(Func{double}, Action{double}, double, double, double, double, string?, NumberBoxSpinButtonPlacement, bool, string?)"/>.
 /// </summary>
@@ -118,9 +120,18 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
     private readonly Func<double> _value;
     private readonly Action<double> _onChanged;
     private readonly Signal<bool> _compactOpen = new(false);
-    private readonly StackLayout? _upButton;
-    private readonly StackLayout? _downButton;
+    private StackLayout? _upButton;
+    private StackLayout? _downButton;
+    private readonly Signal<Func<double>> _minimum;
+    private readonly Signal<Func<double>> _maximum;
+    private readonly Signal<Func<double>> _smallChange;
+    private readonly Signal<Func<double>> _largeChange;
+    private readonly Signal<Func<string?>> _numberFormat;
+    private readonly Signal<(Func<double, string> Format, Func<string, double?> Parse)?> _formatter = new(null);
+    private readonly Signal<byte> _placement;
+    private readonly Signal<bool> _expressions;
     private bool _suppressFieldChange;
+    private string _written = string.Empty;
     private bool _isEditing;
     private bool _fieldFocused;
     private bool _compactHovered;
@@ -148,13 +159,13 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
 
         _value = value;
         _onChanged = onChanged;
-        Minimum = minimum;
-        Maximum = maximum;
-        SmallChange = smallChange;
-        LargeChange = largeChange;
-        NumberFormat = numberFormat;
-        SpinButtonPlacement = spinButtonPlacement;
-        AcceptsExpression = acceptsExpression;
+        _minimum = new(() => minimum);
+        _maximum = new(() => maximum);
+        _smallChange = new(() => smallChange);
+        _largeChange = new(() => largeChange);
+        _numberFormat = new(() => numberFormat);
+        _placement = new((byte)spinButtonPlacement);
+        _expressions = new(acceptsExpression);
 
         Field = UI.TextField("").FontFeatures(FontFeatures.TabularFigures);
         // A decimal pad lacks the operators and parentheses accepted by the expression editor.
@@ -179,14 +190,38 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
         this.OnControlKeyDown(OnSelfKeyDown);
         this.OnScroll(OnScrollWheel);
 
-        if (spinButtonPlacement == NumberBoxSpinButtonPlacement.Inline)
+        CreateSpinParts(spinButtonPlacement);
+
+        Binding<Shown>.Start(this, () =>
+        {
+            double current = _value();
+            return new Shown(current, FormatValue(current));
+        }, static (n, v) => ((NumberBoxNode)n).OnBoundValueChanged(v.Text));
+    }
+
+    // The value as well as the text: a new value is written again even where it reads as the old one did.
+    private readonly struct Shown(double value, string text) : IEquatable<Shown>
+    {
+        public readonly double Value = value;
+        public readonly string Text = text;
+
+        public bool Equals(Shown other) => Value.Equals(other.Value) && string.Equals(Text, other.Text, StringComparison.Ordinal);
+
+        public override bool Equals(object? obj) => obj is Shown other && Equals(other);
+
+        public override int GetHashCode() => HashCode.Combine(Value, Text);
+    }
+
+    private void CreateSpinParts(NumberBoxSpinButtonPlacement placement)
+    {
+        if (placement == NumberBoxSpinButtonPlacement.Inline && _upButton is null)
         {
             _upButton = CreateSpinButton(Glyphs.ChevronUp, isUp: true);
             _downButton = CreateSpinButton(Glyphs.ChevronDown, isUp: false);
             AddChild(_upButton);
             AddChild(_downButton);
         }
-        else if (spinButtonPlacement == NumberBoxSpinButtonPlacement.Compact)
+        else if (placement == NumberBoxSpinButtonPlacement.Compact && Popup is null)
         {
             var options = new PopupOptions
             {
@@ -203,39 +238,127 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
             Popup = UI.ShowPopup(() => _compactOpen.Value, BuildCompactPopup, options);
             AttachFragment(Popup);
         }
-
-        Binding<double>.Start(this, value, static (n, v) => ((NumberBoxNode)n).OnBoundValueChanged(v));
     }
 
     /// <summary>The current numeric value; reading it is tracked.</summary>
     public double Value => _value();
 
-    /// <summary>The smallest allowed value.</summary>
-    public double Minimum { get; }
+    /// <summary>The smallest allowed value; tracked.</summary>
+    public double Minimum => _minimum.Value();
 
-    /// <summary>The largest allowed value.</summary>
-    public double Maximum { get; }
+    /// <summary>The largest allowed value; tracked.</summary>
+    public double Maximum => _maximum.Value();
 
-    /// <summary>The increment or decrement applied by spin buttons, arrow keys and the scroll wheel.</summary>
-    public double SmallChange { get; }
+    /// <summary>The increment or decrement applied by spin buttons, arrow keys and the scroll wheel; tracked.</summary>
+    public double SmallChange => _smallChange.Value();
 
-    /// <summary>The increment or decrement applied by <c>Page Up</c> and <c>Page Down</c>.</summary>
-    public double LargeChange { get; }
+    /// <summary>The increment or decrement applied by <c>Page Up</c> and <c>Page Down</c>; tracked.</summary>
+    public double LargeChange => _largeChange.Value();
 
-    /// <summary>The standard or custom numeric format string applied with <see cref="CultureInfo.InvariantCulture"/>, or <see langword="null"/> for general formatting.</summary>
-    public string? NumberFormat { get; }
+    /// <summary>
+    /// The standard or custom numeric format string applied with the region's separators and digits
+    /// (<see cref="UiLocale.Numbers"/>), or <see langword="null"/> for general formatting; tracked.
+    /// </summary>
+    public string? NumberFormat => _numberFormat.Value();
 
-    /// <summary>Where the spin buttons are placed.</summary>
-    public NumberBoxSpinButtonPlacement SpinButtonPlacement { get; }
+    /// <summary>Where the spin buttons are placed; tracked, and may be set while the box is shown.</summary>
+    public NumberBoxSpinButtonPlacement SpinButtonPlacement
+    {
+        get => (NumberBoxSpinButtonPlacement)_placement.Value;
+        set => ApplyPlacement(value);
+    }
 
-    /// <summary>Whether arithmetic expressions (such as <c>2 * (3 + 4)</c>) are evaluated when committed.</summary>
-    public bool AcceptsExpression { get; }
+    /// <summary>Whether arithmetic expressions (such as <c>2 * (3 + 4)</c>) are evaluated when committed; tracked.</summary>
+    public bool AcceptsExpression => _expressions.Value;
+
+    /// <summary>
+    /// Bounds the value by two functions, read again when what they read changes. A value the application holds outside
+    /// the new bounds is shown as it is; the next step or typed number lands inside them.
+    /// </summary>
+    /// <param name="minimum">Reads the smallest allowed value; tracked.</param>
+    /// <param name="maximum">Reads the largest allowed value; tracked.</param>
+    public NumberBoxNode Limits(Func<double> minimum, Func<double> maximum)
+    {
+        ArgumentNullException.ThrowIfNull(minimum);
+        ArgumentNullException.ThrowIfNull(maximum);
+        _minimum.Value = minimum;
+        _maximum.Value = maximum;
+        return this;
+    }
+
+    /// <summary>Takes the small and large changes from two functions, read again when what they read changes.</summary>
+    /// <param name="smallChange">Reads the step for spin buttons, arrow keys and the wheel; tracked.</param>
+    /// <param name="largeChange">Reads the step for <c>Page Up</c> and <c>Page Down</c>; tracked.</param>
+    public NumberBoxNode Changes(Func<double> smallChange, Func<double> largeChange)
+    {
+        ArgumentNullException.ThrowIfNull(smallChange);
+        ArgumentNullException.ThrowIfNull(largeChange);
+        _smallChange.Value = smallChange;
+        _largeChange.Value = largeChange;
+        return this;
+    }
+
+    /// <summary>Takes the numeric format string from a function; the text is written again when what it reads changes.</summary>
+    /// <param name="numberFormat">Reads the format, <see langword="null"/> for general formatting; tracked.</param>
+    public NumberBoxNode Format(Func<string?> numberFormat)
+    {
+        ArgumentNullException.ThrowIfNull(numberFormat);
+        _numberFormat.Value = numberFormat;
+        return this;
+    }
+
+    /// <summary>
+    /// Replaces how the number is written and read, as WinUI's <c>NumberBox.NumberFormatter</c> does: for a unit, a
+    /// percentage or a currency. Both functions are used as they are, so read <see cref="UiLocale.Current"/> in them for
+    /// the region's separators. <see cref="NumberFormat"/> is not applied to what <paramref name="format"/> returns.
+    /// </summary>
+    /// <param name="format">Writes a value; what it reads is tracked.</param>
+    /// <param name="parse">
+    /// Reads the user's text, trimmed, returning <see langword="null"/> for text it does not take. With
+    /// <see cref="AcceptsExpression"/>, such text is then evaluated as an expression of plain numbers.
+    /// </param>
+    public NumberBoxNode Formatter(Func<double, string> format, Func<string, double?> parse)
+    {
+        ArgumentNullException.ThrowIfNull(format);
+        ArgumentNullException.ThrowIfNull(parse);
+        _formatter.Value = (format, parse);
+        return this;
+    }
+
+    /// <summary>Turns arithmetic expressions on and off as a function says.</summary>
+    /// <param name="accepts">Reads whether expressions are evaluated; tracked.</param>
+    public NumberBoxNode AcceptsExpressions(Func<bool> accepts)
+    {
+        ArgumentNullException.ThrowIfNull(accepts);
+        Binding<bool>.Start(this, accepts, static (n, v) =>
+        {
+            var box = (NumberBoxNode)n;
+            box._expressions.Value = v;
+            box.Field.InputPurpose = v ? TextInputPurpose.Text : TextInputPurpose.Number;
+        });
+        return this;
+    }
+
+    private void ApplyPlacement(NumberBoxSpinButtonPlacement placement)
+    {
+        if (_placement.Peek() == (byte)placement)
+            return;
+        _placement.Value = (byte)placement;
+        CreateSpinParts(placement);
+        if (_upButton is not null)
+            _upButton.IsVisible = _downButton!.IsVisible = placement == NumberBoxSpinButtonPlacement.Inline;
+        if (placement == NumberBoxSpinButtonPlacement.Compact)
+            UpdateCompactOpen();
+        else
+            _compactOpen.Value = false;
+        InvalidateLayout();
+    }
 
     /// <summary>The underlying single-line text field.</summary>
     public TextEditorNode Field { get; }
 
     /// <summary>The floating spin-button popup in <see cref="NumberBoxSpinButtonPlacement.Compact"/> mode, or <see langword="null"/> otherwise.</summary>
-    public PopupNode? Popup { get; }
+    public PopupNode? Popup { get; private set; }
 
     /// <summary>The inline increment button in <see cref="NumberBoxSpinButtonPlacement.Inline"/> mode, or <see langword="null"/> otherwise.</summary>
     public Node? UpButton => _upButton;
@@ -265,17 +388,19 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
         LayoutChild downChild = children[2];
 
         Size fieldSize = fieldChild.Measure(new Constraints(minFieldWidth, maxFieldWidth, constraints.MinHeight, constraints.MaxHeight));
-        float buttonHeight = MathF.Max(TextFieldStyles.MinHeight, fieldSize.Height);
+        fieldChild.Place(0, 0);
+        // Beside the field's frame, not its header, description or validation message.
+        Rect frame = Field.FrameArea;
+        float buttonHeight = MathF.Max(TextFieldStyles.MinHeight, frame.Height);
         Size upSize = upChild.Measure(Constraints.Tight(new Size(NumberBoxStyles.SpinButtonWidth, buttonHeight)));
         Size downSize = downChild.Measure(Constraints.Tight(new Size(NumberBoxStyles.SpinButtonWidth, buttonHeight)));
 
-        fieldChild.Place(0, 0);
         float buttonsX = fieldSize.Width + NumberBoxStyles.InlineGap;
-        upChild.Place(buttonsX, 0);
-        downChild.Place(buttonsX + upSize.Width + NumberBoxStyles.SpinButtonGap, 0);
+        upChild.Place(buttonsX, frame.Y);
+        downChild.Place(buttonsX + upSize.Width + NumberBoxStyles.SpinButtonGap, frame.Y);
 
         float totalWidth = buttonsX + upSize.Width + NumberBoxStyles.SpinButtonGap + downSize.Width;
-        float totalHeight = MathF.Max(fieldSize.Height, MathF.Max(upSize.Height, downSize.Height));
+        float totalHeight = MathF.Max(fieldSize.Height, frame.Y + MathF.Max(upSize.Height, downSize.Height));
         return constraints.Constrain(new Size(totalWidth, totalHeight));
     }
 
@@ -315,12 +440,12 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
         return root;
     }
 
-    private void OnBoundValueChanged(double value)
+    private void OnBoundValueChanged(string text)
     {
         if (_isEditing && Field.IsFocused)
             return;
         _isEditing = false;
-        SetFieldText(FormatValue(value));
+        SetFieldText(text);
     }
 
     private void OnFieldTextChanged(string _)
@@ -340,7 +465,7 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
 
     private void UpdateCompactOpen()
     {
-        if (SpinButtonPlacement != NumberBoxSpinButtonPlacement.Compact)
+        if (_placement.Peek() != (byte)NumberBoxSpinButtonPlacement.Compact)
             return;
         _compactOpen.Value = IsEffectivelyEnabled && !Field.IsReadOnly && (_fieldFocused || _compactHovered);
     }
@@ -409,12 +534,13 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
             return;
         }
 
+        // Text set by code raises no change, so what the box last wrote tells whether it is still there.
+        bool edited = !string.Equals(Field.Text, _written, StringComparison.Ordinal);
         _isEditing = false;
         if (TryParseText(Field.Text, out double parsed))
-        {
-            double clamped = Math.Clamp(parsed, Minimum, Maximum);
-            WriteValue(clamped);
-        }
+            WriteValue(Clamp(parsed));
+        else if (edited && Field.Text.AsSpan().Trim().IsEmpty)
+            WriteValue(double.NaN); // Cleared, as WinUI's ValidateInput does: the box has no value.
 
         SetFieldText(FormatValue(Reactive.Untracked(_value)));
     }
@@ -432,10 +558,10 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
         // .OnStep handler, if there is one, before the value is read.
         if (typed || !InvokeStep(delta))
         {
-            double baseValue = typed ? Math.Clamp(edited, Minimum, Maximum) : Reactive.Untracked(_value);
+            double baseValue = typed ? Clamp(edited) : Reactive.Untracked(_value);
             if (!double.IsFinite(baseValue))
-                baseValue = Math.Clamp(0d, Minimum, Maximum);
-            WriteValue(Math.Clamp(AddStepping(baseValue, delta), Minimum, Maximum));
+                baseValue = Clamp(0d);
+            WriteValue(Clamp(AddStepping(baseValue, delta)));
         }
 
         SetFieldText(FormatValue(Reactive.Untracked(_value)));
@@ -446,12 +572,13 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
         if (value == 0)
             value = 0; // Normalize -0.0 to +0.0.
         double current = Reactive.Untracked(_value);
-        if (double.IsNaN(current) || current != value)
+        if (double.IsNaN(value) ? !double.IsNaN(current) : double.IsNaN(current) || current != value)
             _onChanged(value);
     }
 
     private void SetFieldText(string text)
     {
+        _written = text;
         if (string.Equals(Field.Text, text, StringComparison.Ordinal))
             return;
         _suppressFieldChange = true;
@@ -465,30 +592,89 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
         }
     }
 
+    // Bounds read from functions can pass through an inverted state, which Math.Clamp refuses.
+    private double Clamp(double value) => Math.Min(Math.Max(value, Reactive.Untracked(() => Minimum)), Reactive.Untracked(() => Maximum));
+
+    private UiLocale Locale => IsMounted ? UiLocale.At(this) : UiLocale.Current;
+
     private string FormatValue(double value)
     {
         if (double.IsNaN(value))
             return string.Empty;
         if (value == 0)
             value = 0;
+        if (_formatter.Value is { } formatter)
+            return formatter.Format(value);
         string? format = string.IsNullOrEmpty(NumberFormat) ? null : NumberFormat;
-        return value.ToString(format, CultureInfo.InvariantCulture);
+        UiLocale locale = Locale;
+        return locale.Dates.LocalizeDigits(value.ToString(format, locale.Numbers));
     }
 
     private bool TryParseText(string text, out double value)
     {
         value = 0;
-        ReadOnlySpan<char> span = text.AsSpan().Trim();
-        if (span.IsEmpty)
+        string trimmed = text.Trim();
+        if (trimmed.Length == 0)
             return false;
 
-        if (AcceptsExpression)
+        if (_formatter.Peek() is { } formatter)
+        {
+            if (formatter.Parse(trimmed) is { } parsed && double.IsFinite(parsed))
+            {
+                value = parsed;
+                return true;
+            }
+
+            if (!_expressions.Peek())
+                return false;
+        }
+
+        ReadOnlySpan<char> span = ToInvariant(trimmed, Reactive.Untracked(() => Locale.Numbers));
+        if (_expressions.Peek())
         {
             var parser = new ExpressionParser(span);
             return parser.TryEvaluate(out value);
         }
 
         return TryParseNumber(span, out value);
+    }
+
+    // Writes text in the region's digits and separators with '.' for the decimal point and ',' between groups. A '.'
+    // that the region uses for neither stays a decimal point, as a numeric keypad types it.
+    private static string ToInvariant(string text, NumberFormatInfo numbers)
+    {
+        char point = numbers.NumberDecimalSeparator[0];
+        char group = numbers.NumberGroupSeparator[0];
+        bool spaced = char.IsWhiteSpace(group);
+        var result = new StringBuilder(text.Length);
+        for (int i = 0; i < text.Length;)
+        {
+            Rune.DecodeFromUtf16(text.AsSpan(i), out Rune rune, out int length);
+            if (Rune.IsDigit(rune))
+                result.Append((char)('0' + (int)Rune.GetNumericValue(rune)));
+            else if (rune.Value is 0x200E or 0x200F or 0x061C)
+            {
+                // Direction marks, which come with a signed number copied from right-to-left text.
+            }
+            else if (rune.Value == 0x2212)
+                result.Append('-');
+            else if (rune.Value == point)
+                result.Append('.');
+            else if (spaced && char.IsWhiteSpace(text[i]))
+            {
+                bool between = i > 0 && char.IsDigit(text[i - 1]) && i + 1 < text.Length && char.IsDigit(text[i + 1]);
+                result.Append(between ? ',' : ' ');
+            }
+            else if (rune.Value == group || (group == '\u2019' && rune.Value == '\''))
+                result.Append(',');
+            else if (rune.Value == ',')
+                result.Append('?'); // A comma the region does not write is not a number.
+            else
+                result.Append(text, i, length);
+            i += length;
+        }
+
+        return result.ToString();
     }
 
     private static bool TryParseNumber(ReadOnlySpan<char> number, out double value)
@@ -569,7 +755,7 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
                 return true;
             case SemanticAction.SetValue when request.Text is null && double.IsFinite(request.Number):
                 _isEditing = false;
-                WriteValue(Math.Clamp(request.Number, Minimum, Maximum));
+                WriteValue(Clamp(request.Number));
                 SetFieldText(FormatValue(Reactive.Untracked(_value)));
                 return true;
             default:
@@ -781,7 +967,7 @@ public static partial class FluentUI
     /// <param name="maximum">The largest allowed value; <see cref="double.PositiveInfinity"/> by default.</param>
     /// <param name="smallChange">The step for spin buttons, arrow keys and the scroll wheel; 1 by default.</param>
     /// <param name="largeChange">The step for <c>Page Up</c> and <c>Page Down</c>; 10 by default.</param>
-    /// <param name="numberFormat">Optional .NET numeric format string applied with <see cref="CultureInfo.InvariantCulture"/>.</param>
+    /// <param name="numberFormat">Optional .NET numeric format string applied with the region's separators and digits.</param>
     /// <param name="spinButtonPlacement">Where the spin buttons appear; <see cref="NumberBoxSpinButtonPlacement.Inline"/> by default.</param>
     /// <param name="acceptsExpression">Whether arithmetic expressions such as <c>2 * (3 + 4)</c> are evaluated on commit.</param>
     /// <param name="placeholder">Text shown while the field is empty.</param>
@@ -810,7 +996,7 @@ public static partial class FluentUI
     /// <param name="maximum">The largest allowed value; <see cref="double.PositiveInfinity"/> by default.</param>
     /// <param name="smallChange">The step for spin buttons, arrow keys and the scroll wheel; 1 by default.</param>
     /// <param name="largeChange">The step for <c>Page Up</c> and <c>Page Down</c>; 10 by default.</param>
-    /// <param name="numberFormat">Optional .NET numeric format string applied with <see cref="CultureInfo.InvariantCulture"/>.</param>
+    /// <param name="numberFormat">Optional .NET numeric format string applied with the region's separators and digits.</param>
     /// <param name="spinButtonPlacement">Where the spin buttons appear; <see cref="NumberBoxSpinButtonPlacement.Inline"/> by default.</param>
     /// <param name="acceptsExpression">Whether arithmetic expressions such as <c>2 * (3 + 4)</c> are evaluated on commit.</param>
     /// <param name="placeholder">Text shown while the field is empty.</param>

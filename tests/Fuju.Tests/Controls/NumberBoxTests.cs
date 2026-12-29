@@ -58,6 +58,113 @@ public sealed class NumberBoxTests
         Assert.AreEqual(1000.5, expression.Value);
     }
 
+    [TestMethod]
+    public void ItWritesAndReadsNumbersAsTheRegionDoes()
+    {
+        var value = new Signal<double>(1234.5);
+        var locale = new Signal<UiLocale>(new UiLocale("de-DE", "de-DE"));
+        NumberBoxNode box = null!;
+        using var ui = Harness.Open(() => Column(box = NumberBox(() => value.Value, v => value.Value = v, acceptsExpression: true))
+            .Provide(UiLocale.Key, locale), 400, 300);
+        Finish(ui);
+        Assert.AreEqual("1234,5", box.Field.Text);
+
+        Commit(ui, box, "1,5");
+        Assert.AreEqual(1.5, value.Value);
+        Commit(ui, box, "1.234,25");
+        Assert.AreEqual(1234.25, value.Value);
+        Commit(ui, box, "1,5 * 2");
+        Assert.AreEqual(3, value.Value);
+        Commit(ui, box, "1.5");
+        Assert.AreEqual(3, value.Value, "\".\" separates groups here, and \"1.5\" has no whole group.");
+
+        value.Value = 0.5;
+        Finish(ui);
+        locale.Value = new UiLocale("fr-FR", "fr-FR");
+        Finish(ui);
+        Assert.AreEqual("0,5", box.Field.Text);
+        Commit(ui, box, "1 234,5");
+        Assert.AreEqual(1234.5, value.Value);
+        locale.Value = new UiLocale("en-US", "en-US");
+        Finish(ui);
+        Assert.AreEqual("1234.5", box.Field.Text);
+    }
+
+    [TestMethod]
+    public void AFormatterWritesAndReadsTheText()
+    {
+        var value = new Signal<double>(0.25);
+        NumberBoxNode box = null!;
+        using var ui = Harness.Open(() => Column(box = NumberBox(() => value.Value, v => value.Value = v)
+            .Formatter(v => $"{v * 100:0} %", text => double.TryParse(text.TrimEnd('%', ' '), out double n) ? n / 100 : null)), 400, 300);
+        Finish(ui);
+        Assert.AreEqual("25 %", box.Field.Text);
+        Commit(ui, box, "40 %");
+        Assert.AreEqual(0.4, value.Value);
+        Commit(ui, box, "lots");
+        Assert.AreEqual(0.4, value.Value);
+        Assert.AreEqual("40 %", box.Field.Text);
+    }
+
+    [TestMethod]
+    public void AClearedBoxHasNoValue()
+    {
+        var value = new Signal<double>(7);
+        int writes = 0;
+        NumberBoxNode box = null!;
+        using var ui = Harness.Open(() => Column(box = NumberBox(() => value.Value, v => { value.Value = v; writes++; })), 400, 300);
+
+        Commit(ui, box, "");
+        Assert.IsTrue(double.IsNaN(value.Value));
+        Assert.AreEqual("", box.Field.Text);
+        PressKey(ui, NamedKey.Enter);
+        Assert.AreEqual(1, writes, "An empty box says so once.");
+    }
+
+    [TestMethod]
+    public void LimitsFormatAndButtonsFollowWhatTheyReadWhileShown()
+    {
+        var value = new Signal<double>(5);
+        var maximum = new Signal<double>(10);
+        var format = new Signal<string?>(null);
+        NumberBoxNode box = null!;
+        using var ui = Harness.Open(() => Column(box = NumberBox(() => value.Value, v => value.Value = v)
+            .Limits(static () => 0, () => maximum.Value)
+            .Format(() => format.Value)), 400, 300);
+
+        maximum.Value = 3;
+        Commit(ui, box, "8");
+        Assert.AreEqual(3, value.Value);
+        format.Value = "F2";
+        Finish(ui);
+        Assert.AreEqual("3.00", box.Field.Text);
+
+        box.SpinButtonPlacement = NumberBoxSpinButtonPlacement.Hidden;
+        Finish(ui);
+        Assert.IsFalse(box.UpButton!.IsVisible);
+        box.SpinButtonPlacement = NumberBoxSpinButtonPlacement.Inline;
+        Finish(ui);
+        Assert.IsTrue(box.UpButton!.IsVisible);
+    }
+
+    [TestMethod]
+    public void InlineButtonsStandBesideTheFieldUnderItsHeader()
+    {
+        NumberBoxNode box = null!;
+        using var ui = Harness.Open(() =>
+        {
+            box = NumberBox(1);
+            box.Field.Header("Quantity").HelpText("In stock");
+            return Column(box);
+        }, 400, 300);
+        Finish(ui);
+
+        Rect up = box.UpButton!.Bounds;
+        float header = box.Field.Bounds.Height - up.Height;
+        Assert.AreEqual(32, up.Height, "The button is as tall as the field's frame.");
+        Assert.IsTrue(up.Y > box.Field.Bounds.Y && up.Bottom < box.Field.Bounds.Bottom, $"between the header and the description ({up}, {header})");
+    }
+
     private static void Commit(Harness ui, NumberBoxNode box, string text)
     {
         box.Field.Focus();
