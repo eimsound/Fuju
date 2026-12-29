@@ -211,6 +211,19 @@ Slider(() => Volume, v => Volume = v, minimum: 0, maximum: 100, step: 5).Width(2
   on the same steps as the pointer; `Home` and `End` go to the ends.
 - Other parameters: `orientation` (a vertical slider needs a height), `tickFrequency` and `ticks` for tick
   marks, `reversed`, and `largeChange`, which is only reported to screen readers.
+- While the thumb is dragged its value shows over it; `ValueText` writes it, for the tooltip and for screen readers,
+  and `IsThumbToolTipEnabled = false` turns the tooltip off.
+- A range, a step or ticks that change while the slider is shown are read from functions: `Limits`, `Steps`, `Ticks`.
+  On a node of your own, `.Adjustable` takes its bounds and steps as functions too.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsBasic/Pickers.cs#slider-range -->
+```csharp
+Slider(() => Position, v => Position = v)
+    .Limits(static () => 0, () => Length) // Each track has its own length.
+    .ValueText(seconds => TimeSpan.FromSeconds(seconds).ToString(@"m\:ss", CultureInfo.InvariantCulture))
+    .Width(240)
+```
+<!-- endsnippet -->
 
 ### Steps and values
 
@@ -254,6 +267,105 @@ public sealed class TallySlider(Tally tally) : Component
 - `.OnDrag(e => ...)` on a slider reports where a drag starts and ends around the values it sets, to take them as one
   change. A drag that started ends once, with `DragPhase.Ended` or `DragPhase.Cancelled`; a cancelled one keeps the last
   value it set.
+
+## Number box
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsBasic/Pickers.cs#number-box -->
+```csharp
+NumberBoxNode count = NumberBox(() => Count, v => Count = v, minimum: 0)
+    .Limits(static () => 0, () => Stock);       // follows the stock
+count.Field.Header("Quantity");
+
+// No value is NaN: an emptied box writes it. A format and a parse of your own write and read the text.
+NumberBoxNode price = NumberBox(() => Price, v => Price = v, placeholder: "Any price")
+    .Formatter(
+        v => $"{v.ToString("N2", UiLocale.Current.Numbers)} €",
+        text => double.TryParse(text.TrimEnd('€', ' '), NumberStyles.Number, UiLocale.Current.Numbers, out double v) ? v : null);
+```
+<!-- endsnippet -->
+
+The number is written and read as the user's region writes it: its decimal and group separators and its digits.
+`numberFormat` is a .NET numeric format, replaced while shown by `Format`; `Formatter` replaces both directions, and
+its parse returns `null` for a text it does not take. `Limits` and `Changes` follow state. An empty box has no value,
+which is `double.NaN`. `.OnStep` takes over its arrow keys, spin buttons and wheel, as a slider's.
+
+## Calendar, date and time pickers
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsBasic/Pickers.cs#calendar -->
+```csharp
+CalendarDatePicker(() => Arrival, v => Arrival = v, placeholder: "Arrival")
+    .SelectableDates(d => !Full.Contains(d))                    // the others are disabled
+    .DayContent(d => Holidays.Contains(d) ? "★" : null)         // below the day's number
+    .StartsWeekAsRegion(),                                      // Sunday unless asked
+CalendarDatePicker(() => Departure, v => Departure = v, placeholder: "Departure")
+    .DateRange(() => Arrival, static () => null),               // never before the arrival
+// Several dates: a test that says which are selected, and what a click does.
+CalendarView(Holidays.Contains, d => { if (!Holidays.Remove(d)) Holidays.Add(d); }),
+```
+<!-- endsnippet -->
+
+- A date that `SelectableDates` refuses is disabled to the pointer, the keyboard (the arrows pass over it) and screen
+  readers. What it reads is tracked, so data that arrives later shows.
+- `DayContent` puts a text or any content below a day's number; a text, or the name given with the content, is the
+  day's accessible description. The content is for show: the cell is what is clicked.
+- Weeks start on Sunday, as in WinUI; `StartsWeekOn` and `StartsWeekAsRegion` say otherwise.
+- `CalendarView` has the same members. Its `isSelected` and `toggle` form selects several dates.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsBasic/Pickers.cs#date-time-pickers -->
+```csharp
+DatePicker(() => Arrival, v => Arrival = v),                    // unset shows "month day year"
+DatePicker(() => Arrival, v => Arrival = v).VisibleColumns(day: false).ColumnFormats(month: "MM", year: "yy"),
+TimePicker(() => Alarm, v => Alarm = v, minuteIncrement: 5)
+```
+<!-- endsnippet -->
+
+A date or time that may be unset is a `DateOnly?` or `TimeOnly?`. The flyout then starts at today or the current time,
+and accepting writes what its columns show. `VisibleColumns` and `ColumnFormats` choose what a date picker shows, and
+`MinYear`, `MaxYear`, `MinuteIncrement` and `Use24HourClock` can be set while it is shown.
+
+### A picker's columns
+
+The column a picker scrolls in its flyout is a control of its own, for a choice the pickers do not have: a duration, a
+size. It builds only the rows in view. The arrows and `Page Up`, `Page Down`, `Home` and `End` move the selection, and
+left and right go between the columns of `PickerColumns`. `PickerActions` is the flyout's accept and dismiss bar.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsBasic/Pickers.cs#picker-column -->
+```csharp
+PickerColumns(
+    PickerColumn(static () => 60, static i => $"{i} min", () => Minutes, i => Minutes = i),
+    PickerColumn(static () => 60, static i => $"{i} s", () => Seconds, i => Seconds = i));
+```
+<!-- endsnippet -->
+
+## Colour picker
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsBasic/Pickers.cs#color-picker -->
+```csharp
+ColorPickerNode picker = ColorPicker(() => Fill, v => Fill = v)
+    .PreviousColor(static () => Color.Black)
+    .ValueRange(0.2, 1)                                       // no darker colours
+    .OnDrag(e => { if (e.Phase == DragPhase.Ended) Edits++; }); // one drag, one step of undo
+picker.SpectrumComponents = ColorSpectrumComponents.HueSaturation;
+picker.Orientation = Orientation.Horizontal;
+picker.IsMoreButtonVisible = true;
+```
+<!-- endsnippet -->
+
+The spectrum shows two numbers of the colour and the slider below it the third: saturation and value with a hue slider
+by default. `HueRange`, `SaturationRange` and `ValueRange` limit what the pointer and keyboard choose. The hex field,
+the channel inputs and the alpha parts can be shown or hidden while the picker is shown
+(`IsHexInputVisible`, `IsChannelInputsVisible`, `IsAlphaEnabled`).
+
+The spectrum, a slider of one number and the hex field are also controls of their own, over an `HsvColor`, which keeps
+its hue while the colour is grey or black:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsBasic/Pickers.cs#color-parts -->
+```csharp
+ColorSpectrum(() => Tint, c => Tint = c, shape: ColorSpectrumShape.Ring).Width(200),
+ColorSlider(ColorChannel.Value, () => Tint, c => Tint = c),
+ColorHexBox(() => Tint.ToColor(), c => Tint = HsvColor.FromColor(c, Tint), isAlphaEnabled: false)
+```
+<!-- endsnippet -->
 
 ## ProgressBar and ProgressRing
 

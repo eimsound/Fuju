@@ -123,7 +123,8 @@ to “下午2:05”. The numeric date remains `03/04/2026`.
 
 | Fluent control | Default and overrides |
 | --- | --- |
-| `CalendarView` | Weeks start on Sunday as in WinUI. The headings and accessible names follow the language. |
+| `CalendarView` | Weeks start on Sunday as in WinUI; `StartsWeekAsRegion()` starts them as the region does. The headings and accessible names follow the language. |
+| `NumberBox` | Writes and reads numbers with the region's decimal and group separators and digits. |
 | `CalendarDatePicker` | Uses the regional short date. Pass `dateFormat: "yyyy-MM-dd"` to keep an ISO-style display. |
 | `DatePicker` | The fields and the columns in the flyout follow the region's field order. |
 | `TimePicker` | Omit `use24HourClock` to follow the user's clock. Pass `true` for 24 hours or `false` for 12. Existing compiled calls keep the value passed by the old overload. |

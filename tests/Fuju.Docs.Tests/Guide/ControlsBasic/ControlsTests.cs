@@ -92,4 +92,19 @@ public sealed class ControlsTests
             Assert.AreEqual("Secondary up", sketch.Last);
         }
     }
+
+    [TestMethod]
+    public void ThePickerExamplesRun()
+    {
+        using (var ui = UITest.Mount(() => new Player()))
+            Assert.IsNotNull(ui.Find<SliderNode>());
+        using (var ui = UITest.Mount(() => new Order()))
+            Assert.HasCount(2, ui.FindAll<NumberBoxNode>());
+        using (var ui = UITest.Mount(() => new Booking()))
+            Assert.HasCount(2, ui.FindAll<CalendarDatePickerNode>());
+        using (var ui = UITest.Mount(() => new Duration()))
+            Assert.HasCount(2, ui.FindAll<PickerColumnNode>());
+        using (var ui = UITest.Mount(() => new Colors()))
+            Assert.IsNotNull(ui.Find<ColorPickerNode>());
+    }
 }

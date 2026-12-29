@@ -15,14 +15,14 @@ code for each.
 
 | Page | Controls |
 |---|---|
-| [Basic controls](basic.md) | `Button`, `AccentButton`, `SubtleButton`, `HyperlinkButton`, `RepeatButton`, `ToggleButton`, `CheckBox` (two and three states), `RadioButton` and `RadioButtons`, `ToggleSwitch`, `Slider`, `ProgressBar`, `ProgressRing`, `Separator`, `.ToolTip` |
+| [Basic controls](basic.md) | `Button`, `AccentButton`, `SubtleButton`, `HyperlinkButton`, `RepeatButton`, `ToggleButton`, `CheckBox` (two and three states), `RadioButton` and `RadioButtons`, `ToggleSwitch`, `Slider`, `NumberBox`, `CalendarView`, `CalendarDatePicker`, `DatePicker`, `TimePicker`, `PickerColumn`, `ColorPicker`, `ProgressBar`, `ProgressRing`, `Separator`, `.ToolTip` |
 | [Text input](text-input.md) | `TextField`, `TextArea`, `PasswordBox`, `.Suggestions`, and the document binding for large texts |
 | [Containers](containers.md) | `ScrollView`, the lazy `List` as a control, `TabView` (fixed, keyed over a data source, and tab tear-out into windows), `SplitPanel`, `Expander`, `Collapsible`, `SettingsCard` and `SettingsExpander`, `SelectorBar`, `SelectionIndicator` and `FocusGroup` for a sidebar of your own, `SplitView`, `PagerControl`, `AnnotatedScrollBar`, `CommandBar`, `BreadcrumbBar` |
 | [Popups, menus and dialogs](overlays.md) | `ShowPopup`, `.Flyout`, `ComboBox`, `.MenuFlyout` and `.ContextMenu` with their items, `.CommandBarFlyout` and `.CommandBarContextFlyout`, `Dialog.Show` with `ContentDialog`, `Toast`, `InfoBar` |
 | [Tables and trees](data.md) | `TableView`, `GridView`, `ListView`, `TreeView`, `HierarchyList`, `SemanticZoom`, selection and keyboard navigation |
 
-The other controls are described by their factories' API documentation: `NumberBox`, `AutoSuggestBox`,
-`CalendarView`, `CalendarDatePicker`, `DatePicker`, `TimePicker`, `ColorPicker`, `DropDownButton`, `SplitButton`,
+The other controls are described by their factories' API documentation: `AutoSuggestBox`,
+`DropDownButton`, `SplitButton`,
 `ToggleSplitButton`, `NavigationView`, `PipsPager`, `Segmented`, `InfoBadge`, `PersonPicture`, `Tag`
 and `ToggleTag`, `TeachingTip` and `TitleBar`.
 
