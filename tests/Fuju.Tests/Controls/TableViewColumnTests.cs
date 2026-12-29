@@ -464,4 +464,150 @@ public sealed class TableViewColumnTests
             Assert.HasCount(1, ui.Window.Popups);
         }
     }
+
+    // ---- Groups ----
+
+    private static string Lines(TableViewNode table) => string.Join(' ', table.Body.Materialized.OrderBy(m => m.Index).SelectMany(m =>
+    {
+        var row = (TableGroupedRow)m.Node;
+        var lines = new List<string>();
+        if (row.Header is { } header)
+            lines.Add("[" + TextOf(header) + "]");
+        if (row.Row.IsVisible)
+            lines.Add(TextOf(row.Row));
+        return lines;
+    }));
+
+    private static TableGroupHeader Group(TableViewNode table, string group) => All<TableGroupHeader>(table).Single(h => (string)h.Group == group);
+
+    private static readonly Item[] s_few = [new(1, "x", 3), new(2, "y", 5), new(3, "x", 1), new(4, "y", 4), new(5, "z", 2)];
+
+    [TestMethod]
+    public void RowsComeInGroupsThatKeepTheirOrderWhenSortedAndFollowTheData()
+    {
+        var rows = new Signal<Item[]>(s_few);
+        var (ui, table) = Open(() => TableView(() => rows.Value, o => o.Id, Make("a")).SortRows().GroupBy(o => o.Name));
+        using (ui)
+        {
+            Assert.AreEqual("[x(2)] a1 a3 [y(2)] a2 a4 [z(1)] a5", Lines(table));
+            TableGroupHeader x = Group(table, "x");
+            Assert.AreEqual(new Size(400, 32), x.Size, "Across the table.");
+            Assert.AreEqual(33, x.PointToWindow(default).Y);
+            Assert.AreEqual(65, TableGroupedRow.In(table.Rows.MaterializedNode(0))!.PointToWindow(default).Y);
+            Assert.AreEqual(32, TableGroupedRow.In(table.Rows.MaterializedNode(0))!.Size.Height);
+
+            Point header = Header(table, "A").PointToWindow(new Point(10, 10));
+            Pointer(ui, PointerEventKind.Down, header);
+            Pointer(ui, PointerEventKind.Up, header);
+            Finish(ui);
+            Assert.AreEqual("[x(2)] a3 a1 [y(2)] a4 a2 [z(1)] a5", Lines(table));
+
+            rows.Value = [new(4, "x", 0), .. s_few.Where(r => r.Id is not 4 and not 5)];
+            ui.Settle();
+            Assert.AreEqual("[x(3)] a4 a3 a1 [y(1)] a2", Lines(table));
+            Assert.AreEqual(3, table.GroupCount("x"));
+            rows.Value = [];
+            ui.Settle();
+            Assert.AreEqual("", Lines(table));
+        }
+    }
+
+    [TestMethod]
+    public void AClickOrTheApplicationCollapsesAndExpandsAGroup()
+    {
+        var toggled = new List<string>();
+        var (ui, table) = Open(() => TableView(() => s_few, o => o.Id, Make("a")).GroupBy(o => o.Name)
+            .Selects(SelectionMode.Multiple).OnGroupToggled(e => toggled.Add(e.Group + (e.IsExpanded ? "+" : "-"))));
+        using (ui)
+        {
+            SemanticTree tree = Activate(ui);
+            Assert.IsNotNull(FindElement(tree, SemanticRole.Button, "x (2)"));
+            Point at = Group(table, "x").PointToWindow(new Point(200, 16));
+            Pointer(ui, PointerEventKind.Down, at);
+            Pointer(ui, PointerEventKind.Up, at);
+            Finish(ui);
+            Assert.AreEqual("[x(2)] [y(2)] a2 a4 [z(1)] a5", Lines(table));
+            Assert.IsFalse(table.IsGroupExpanded("x"));
+
+            ui.Window.Press(Key.FromCodePoint('a'), ui.Host.Input.PrimaryModifier);
+            Finish(ui);
+            CollectionAssert.AreEquivalent(new[] { 2, 4, 5 }, table.SelectedKeys.ToArray(), "The rows that show.");
+
+            table.ExpandGroup("x");
+            ui.Settle();
+            Assert.AreEqual("[x(2)] a1 a3 [y(2)] a2 a4 [z(1)] a5", Lines(table));
+            Assert.AreEqual("x- x+", string.Join(' ', toggled));
+
+            table.CollapseAllGroups();
+            ui.Settle();
+            Assert.AreEqual("[x(2)] [y(2)] [z(1)]", Lines(table));
+            table.ExpandAllGroups();
+            ui.Settle();
+            Assert.AreEqual(5, table.Rows.Count);
+        }
+    }
+
+    [TestMethod]
+    public void TheKeyboardStopsAtGroupHeadersAndWorksThem()
+    {
+        var (ui, table) = Open(() => TableView(() => s_few, o => o.Id, Make("a"), Make("b")).GroupBy(o => o.Name).Selects(SelectionMode.Multiple));
+        using (ui)
+        {
+            string Where() => All<TableHeaderCell>(table).Any(h => h.ShowsFocus) ? "columns" : All<TableGroupHeader>(table).FirstOrDefault(h => table.IsGroupFocused(h.Group)) is { } header ? (string)header.Group
+                : table.CurrentCell is { HasRow: true } cell ? cell.Key.ToString(CultureInfo.InvariantCulture) : "-";
+            void Go(NamedKey key, string expected, KeyModifiers modifiers = KeyModifiers.None)
+            {
+                PressKey(ui, key, modifiers);
+                Assert.AreEqual(expected, Where(), key.ToString());
+            }
+
+            PressKey(ui, NamedKey.Tab);
+            table.MoveCurrent(3);
+            Go(NamedKey.ArrowDown, "y");
+            Go(NamedKey.ArrowDown, "2");
+            Go(NamedKey.ArrowUp, "y");
+            Go(NamedKey.ArrowLeft, "y");
+            Assert.AreEqual("[x(2)] a1b1 a3b3 [y(2)] [z(1)] a5b5", Lines(table));
+            Go(NamedKey.ArrowDown, "z");
+            Go(NamedKey.ArrowUp, "y");
+            Go(NamedKey.ArrowUp, "3");
+            Go(NamedKey.ArrowDown, "y");
+            Go(NamedKey.Enter, "y");
+            Assert.IsTrue(table.IsGroupExpanded("y"));
+            Go(NamedKey.ArrowDown, "2");
+            Go(NamedKey.ArrowRight, "2");
+            Assert.AreEqual(1, table.CurrentCell.Column, "In a row the arrows go through its cells.");
+
+            table.CollapseGroup("y");
+            ui.Settle();
+            Assert.AreEqual("y", Where(), "The keyboard is on the header of the group it was in.");
+            table.ExpandGroup("y");
+            table.CollapseGroup("z");
+            ui.Settle();
+            Go(NamedKey.ArrowUp, "3");
+            Go(NamedKey.ArrowDown, "y");
+            Go(NamedKey.ArrowDown, "2");
+            Go(NamedKey.End, "z", ui.Host.Input.PrimaryModifier);
+            Go(NamedKey.Home, "1", ui.Host.Input.PrimaryModifier);
+            Go(NamedKey.ArrowUp, "x");
+            Go(NamedKey.ArrowUp, "columns");
+            Go(NamedKey.ArrowDown, "x");
+        }
+    }
+
+    [TestMethod]
+    public void AGroupedTableOfManyRowsMakesOnlyThoseInView()
+    {
+        List<Item> many = Enumerable.Range(0, 20_000).Select(i => new Item(i, "g" + (i / 100).ToString(CultureInfo.InvariantCulture), i)).ToList();
+        var (ui, table) = Open(() => TableView(() => many, o => o.Id, Make("a")).GroupBy(o => o.Name));
+        using (ui)
+        {
+            table.MoveCurrent(15_000);
+            ui.Settle();
+            Assert.IsLessThan(30, table.Body.MaterializedCount);
+            TableRowNode row = TableGroupedRow.In(table.Rows.MaterializedNode(15_000))!;
+            float y = row.PointToWindow(default).Y;
+            Assert.IsTrue(y >= 33 && y + 32 <= 300, "In view, at " + y.ToString(CultureInfo.InvariantCulture));
+        }
+    }
 }

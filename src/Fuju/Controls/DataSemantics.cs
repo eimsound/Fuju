@@ -38,7 +38,7 @@ public sealed partial class TableViewRowSemantics
     internal TableViewRowSemantics(TableRowNode row) => _row = row;
 
     /// <summary>The row's index in the whole source; -1 once it has left.</summary>
-    public int Index => _row.Table.Body.IndexOfNode(_row);
+    public int Index => _row.Table.Body.IndexOfNode(_row.Parent is TableGroupedRow grouped ? grouped : _row);
 
     /// <summary>Whether the row is selected (SelectionItem.IsSelected, <c>aria-selected</c>).</summary>
     public bool IsSelected => _row.Table.IsRowSelected(_row.Item);

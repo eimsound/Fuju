@@ -241,4 +241,43 @@ public static partial class Modifiers
         Binding<bool>.Start(table, when, (n, v) => ((TableViewNode<T, TKey>)n).SelectionKind = v ? then : otherwise);
         return table;
     }
+
+    /// <summary>
+    /// Shows the rows in groups, each under a header across the table that expands and collapses it (WinUI's
+    /// <c>TableView</c> with a grouped source). The groups come in the order of their first rows in the source; a sort
+    /// orders the rows of each group.
+    /// </summary>
+    /// <remarks>
+    /// The arrows stop at the headers: there <c>Enter</c> and <c>Space</c> expand or collapse the group, <c>→</c> expands
+    /// and <c>←</c> collapses it. A range and <c>Ctrl</c>+<c>A</c> select rows that show. Call this while the table is
+    /// built. The list then measures its rows as it shows them, so the scroll bar's length is an estimate.
+    /// </remarks>
+    /// <param name="table">The table.</param>
+    /// <param name="group">What the rows of a group have in common, such as a status; tracked.</param>
+    /// <param name="header">
+    /// Creates a group's header content; by default its text and the number of its rows, which
+    /// <see cref="TableViewNode{T, TKey}.GroupCount"/> gives.
+    /// </param>
+    /// <param name="startExpanded">Whether groups show their rows until the user or the application collapses them.</param>
+    public static TableViewNode<T, TKey> GroupBy<T, TKey, TGroup>(this TableViewNode<T, TKey> table, Func<T, TGroup> group,
+        Func<TGroup, Node>? header = null, bool startExpanded = true)
+        where TKey : notnull
+        where TGroup : notnull
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        table.SetGrouping(new ItemGrouping<T, TGroup>(group, header), startExpanded);
+        return table;
+    }
+
+    /// <summary>
+    /// Calls a handler when a group has been expanded or collapsed, by the user or with
+    /// <see cref="TableViewNode{T, TKey}.ExpandGroup"/> and <see cref="TableViewNode{T, TKey}.CollapseGroup"/>; not for all of them at once.
+    /// </summary>
+    public static TableViewNode<T, TKey> OnGroupToggled<T, TKey>(this TableViewNode<T, TKey> table, Action<TableViewGroupToggledEventArgs> toggled)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(toggled);
+        table.SetGroupToggled(toggled);
+        return table;
+    }
 }

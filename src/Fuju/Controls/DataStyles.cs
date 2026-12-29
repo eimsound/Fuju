@@ -10,7 +10,7 @@ namespace Fuju.Styling;
 /// </summary>
 public static class TableViewStyles
 {
-    private static Style? s_row, s_rowSelected, s_header, s_headerSortable;
+    private static Style? s_groupHeader, s_row, s_rowSelected, s_header, s_headerSortable;
 
     /// <summary>
     /// A row's backplate, inset 3,2,3,2 (<c>TableViewSelectionIndicatorMargin</c>) and rounded 4:
@@ -100,6 +100,32 @@ public static class TableViewStyles
 
     /// <summary>The sort indicator and the sort priority: <c>SortIndicatorForeground</c> (<c>TextFillColorPrimary</c>, WindowText in high contrast).</summary>
     public static readonly ColorToken HeaderGlyph = CustomTokens.DefineAlias(ThemeColors.Foreground, HighContrastRole.WindowText);
+
+    /// <summary>
+    /// A group's header: transparent at rest, <c>TableViewGroupHeaderBackgroundPointerOverBrush</c>
+    /// (<c>SubtleFillColorSecondary</c>) and <c>…PressedBrush</c> (<c>SubtleFillColorTertiary</c>); ButtonFace, and Highlight
+    /// under the pointer and pressed, in high contrast.
+    /// </summary>
+    public static readonly StateTokens GroupHeaderBackground = new(
+        CustomTokens.DefineAlias(Color.Transparent, Color.Transparent, HighContrastRole.ButtonFace),
+        CustomTokens.DefineAlias(ThemeColors.HoverFill, HighContrastRole.Highlight),
+        CustomTokens.DefineAlias(ThemeColors.PressedFill, HighContrastRole.Highlight),
+        CustomTokens.DefineAlias(Color.Transparent, Color.Transparent, HighContrastRole.ButtonFace));
+
+    /// <summary>A group's header's text and chevron: <c>TableViewGroupHeaderForegroundBrush</c> (<c>TextFillColorPrimary</c>); ButtonText, and HighlightText over Highlight, in high contrast.</summary>
+    public static readonly StateTokens GroupHeaderForeground = new(
+        CustomTokens.DefineAlias(ThemeColors.Foreground, HighContrastRole.ButtonText),
+        CustomTokens.DefineAlias(ThemeColors.Foreground, HighContrastRole.HighlightText),
+        CustomTokens.DefineAlias(ThemeColors.Foreground, HighContrastRole.HighlightText),
+        CustomTokens.DefineAlias(ThemeColors.ForegroundDisabled, HighContrastRole.GrayText));
+
+    /// <summary>The style of a group's header.</summary>
+    public static Style GroupHeader => s_groupHeader ??= Freeze(new Style()
+        .Background(GroupHeaderBackground.Rest)
+        .Foreground(GroupHeaderForeground.Rest)
+        .Hover(static s => s.Background(GroupHeaderBackground.Hover).Foreground(GroupHeaderForeground.Hover))
+        .Pressed(static s => s.Background(GroupHeaderBackground.Pressed).Foreground(GroupHeaderForeground.Pressed))
+        .Disabled(static s => s.Background(GroupHeaderBackground.Disabled).Foreground(GroupHeaderForeground.Disabled)));
 
     /// <summary>A row: the text colours per state; the row draws its backplate and outline itself (<see cref="RowBackground"/>).</summary>
     public static Style Row => s_row ??= Freeze(new Style()

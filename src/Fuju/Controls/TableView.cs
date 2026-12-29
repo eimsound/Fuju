@@ -244,6 +244,26 @@ public abstract class TableViewNode : Node
 
     internal abstract void OnResized(int column);
 
+    // ---- Groups ----
+
+    internal abstract object? GroupStartingAt(object row);
+
+    internal abstract bool IsGroupOpen(object group);
+
+    internal abstract bool IsGroupFocused(object group);
+
+    internal abstract void ToggleGroup(object group);
+
+    internal abstract void GoToGroup(object group);
+
+    internal abstract Node CreateGroupHeader(object group);
+
+    /// <summary>The height of a group's header.</summary>
+    internal abstract float GroupExtent { get; }
+
+    /// <summary>The rows' height, or NaN for rows as high as their cells.</summary>
+    internal abstract float RowExtentNow { get; }
+
     internal abstract TableColumnLayout ColumnLayout { get; }
 
     internal abstract ListNode Body { get; }
@@ -315,7 +335,7 @@ public abstract class TableViewNode : Node
 /// <summary>A table; see <see cref="UI.TableView{T, TKey}(Func{IEnumerable{T}}, Func{T, TKey}, TableViewColumn{T}[])"/>.</summary>
 /// <typeparam name="T">The rows' type.</typeparam>
 /// <typeparam name="TKey">The rows' key type.</typeparam>
-public sealed class TableViewNode<T, TKey> : TableViewNode
+public sealed partial class TableViewNode<T, TKey> : TableViewNode
     where TKey : notnull
 {
     // The columns, the hidden ones included; which of them are shown, in order; and where each is among those, or -1.
@@ -393,12 +413,12 @@ public sealed class TableViewNode<T, TKey> : TableViewNode
         _key = key;
         _sort = () => _ownSort.Value;
         _setSort = s => _ownSort.Value = s;
-        _keyAt = i => _key(_list![i]);
-        _indexOf = k => _list!.IndexOf(k);
+        _keyAt = SelectableKeyAt;
+        _indexOf = k => SelectableIndex(_list!.IndexOf(k));
 
         new ColumnsComputation(this).Run(); // Before the parts, which are made for the columns.
         _header = new TableHeaderRow(this);
-        _list = new ListNode<T, TKey>(Present, key, row => new TableRowNode(this, row!), Orientation.Vertical);
+        _list = new ListNode<T, TKey>(Present, key, row => _grouping is null ? new TableRowNode(this, row!) : new TableGroupedRow(this, row!), Orientation.Vertical);
         _list.Role(SemanticRole.GenericContainer); // Rows are the grid's, not a list's.
         _list.ItemsTakePresses = true; // Rows are pressed, not selected as text.
         _list.FixedItemExtent = _rowHeight;
@@ -496,7 +516,7 @@ public sealed class TableViewNode<T, TKey> : TableViewNode
             if (!_rowHeightSet)
             {
                 _rowHeight = DensityHeight;
-                _list.FixedItemExtent = _rowHeight;
+                ApplyRowExtent();
             }
 
             InvalidateLayout();
@@ -551,8 +571,18 @@ public sealed class TableViewNode<T, TKey> : TableViewNode
                 return;
             _rowHeight = value;
             _rowHeightSet = true;
-            _list.FixedItemExtent = value;
+            ApplyRowExtent();
         }
+    }
+
+    private void ApplyRowExtent()
+    {
+        // With groups' headers among them the list's items differ in height, and it measures them.
+        _list.FixedItemExtent = _grouping is null ? _rowHeight : float.NaN;
+        if (_grouping is null)
+            return;
+        foreach (Node row in _list.Children)
+            row.InvalidateOwnLayout();
     }
 
     /// <summary>How many rows can be selected.</summary>
@@ -571,13 +601,13 @@ public sealed class TableViewNode<T, TKey> : TableViewNode
     /// <summary>Whether the table orders the rows itself by the columns' sort keys.</summary>
     public bool SortsRows => Reactive.Untracked(() => _sortsRows.Value);
 
-    /// <summary>The current row's key and whether there is one, and the current cell's column; tracked.</summary>
+    /// <summary>The current row's key and whether there is one (not while the keyboard is on a group's header), and the current cell's column; tracked.</summary>
     public (bool HasRow, TKey Key, int Column) CurrentCell
     {
         get
         {
             Get(ref _currentVersion);
-            return (_hasCurrent, _currentKey, _currentColumn < _shown.Length ? _shown[_currentColumn] : 0);
+            return (_hasCurrent && !OnGroupHeader(CurrentIndex), _currentKey, _currentColumn < _shown.Length ? _shown[_currentColumn] : 0);
         }
     }
 
@@ -635,8 +665,8 @@ public sealed class TableViewNode<T, TKey> : TableViewNode
     {
         foreach (Node row in _list.Children)
         {
-            if (row is TableLine line)
-                line.InvalidatePaintOfCells();
+            row.InvalidatePaint();
+            TableGroupedRow.In(row)?.InvalidatePaintOfCells();
         }
     }
 
@@ -655,7 +685,12 @@ public sealed class TableViewNode<T, TKey> : TableViewNode
     /// <summary>The rows as the list receives them: the source, ordered by the sort when the table sorts.</summary>
     private IEnumerable<T> Present()
     {
-        IEnumerable<T> rows = _source();
+        Get(ref _groupingVersion);
+        return _grouping is { } grouping ? Grouped(grouping) : Ordered(_source());
+    }
+
+    private IEnumerable<T> Ordered(IEnumerable<T> rows)
+    {
         if (!_sortsRows.Value)
             return rows;
         TableViewSort sort = _sort() ?? TableViewSort.None;
@@ -673,34 +708,39 @@ public sealed class TableViewNode<T, TKey> : TableViewNode
             return rows;
 
         List<T> input = _sortInput;
-        input.Clear();
-        // Not a test for IReadOnlyList<T>: a cast to that covariant interface keeps its type data for every list and
-        // array type (about 16 KB); arrays, lists and state lists are copied directly instead.
-        if (rows is T[] array)
-        {
-            input.AddRange(array);
-        }
-        else if (rows is List<T> rowList)
-        {
-            input.AddRange(rowList);
-        }
-        else if (rows is StateList<T> state)
-        {
-            for (int i = 0; i < state.Count; i++)
-                input.Add(state[i]);
-        }
-        else
-        {
-            foreach (T row in rows)
-                input.Add(row);
-        }
-
+        CopyRows(rows, input);
         Reactive.Untracked(() =>
         {
             SortRowsNow(input, sort);
             return 0;
         });
         return _sortOutput;
+    }
+
+    private static void CopyRows(IEnumerable<T> rows, List<T> into)
+    {
+        into.Clear();
+
+        // Not a test for IReadOnlyList<T>: a cast to that covariant interface keeps its type data for every list and
+        // array type (about 16 KB); arrays, lists and state lists are copied directly instead.
+        if (rows is T[] array)
+        {
+            into.AddRange(array);
+        }
+        else if (rows is List<T> rowList)
+        {
+            into.AddRange(rowList);
+        }
+        else if (rows is StateList<T> state)
+        {
+            for (int i = 0; i < state.Count; i++)
+                into.Add(state[i]);
+        }
+        else
+        {
+            foreach (T row in rows)
+                into.Add(row);
+        }
     }
 
     private void SortRowsNow(List<T> input, TableViewSort sort)
@@ -939,7 +979,7 @@ public sealed class TableViewNode<T, TKey> : TableViewNode
             _header.RemapColumns(cells, moved);
             foreach (Node node in _list.Children)
             {
-                if (node is TableLine row)
+                if (TableGroupedRow.In(node) is { } row)
                     row.RemapColumns(cells, moved);
             }
         }
@@ -1230,8 +1270,7 @@ public sealed class TableViewNode<T, TKey> : TableViewNode
         ReadOnlySpan<Node> children = _list.Children;
         for (int i = 0; i < children.Length; i++)
         {
-            if (children[i] is TableRowNode row)
-                row.InvalidateColumns();
+            TableGroupedRow.In(children[i])?.InvalidateColumns();
         }
     }
 
@@ -1242,15 +1281,22 @@ public sealed class TableViewNode<T, TKey> : TableViewNode
         ReadOnlySpan<Node> children = _list.Children;
         for (int i = 0; i < children.Length; i++)
         {
-            if (children[i] is TableRowNode row)
+            if (children[i] is TableGroupedRow grouped)
+            {
+                grouped.UpdateViewportClip(clipHeight);
+                grouped.Row.UpdateViewportClip(clipHeight - grouped.Position.Y, bottomEdge - grouped.Position.Y);
+            }
+            else if (children[i] is TableRowNode row)
+            {
                 row.UpdateViewportClip(clipHeight, bottomEdge);
+            }
         }
 
         if (_alternate is null)
             return;
         for (int i = 0; i < _list.MaterializedCount; i++)
         {
-            if (_list.TryGetMaterializedAt(i, out int index, out Node node) && node is TableRowNode row)
+            if (_list.TryGetMaterializedAt(i, out int index, out Node node) && TableGroupedRow.In(node) is { } row)
                 row.SetAlternate((index & 1) != 0);
         }
     }
@@ -1367,7 +1413,8 @@ public sealed class TableViewNode<T, TKey> : TableViewNode
     internal override int FocusedColumnOf(object row)
     {
         Get(ref _currentVersion);
-        if (!_hasCurrent || _headerCurrent || !_focusVisible)
+        Get(ref _groupsVersion);
+        if (!_hasCurrent || _headerCurrent || !_focusVisible || OnGroupHeader(CurrentIndex))
             return -1;
         return EqualityComparer<TKey>.Default.Equals(_currentKey, _key((T)row)) ? _currentColumn : -1;
     }
@@ -1404,6 +1451,7 @@ public sealed class TableViewNode<T, TKey> : TableViewNode
         _hasCurrent = !header || _hasCurrent;
         _currentColumn = column;
         _headerCurrent = header;
+        _groupCurrent = false;
         Set(ref _currentVersion, _currentVersion + 1);
     }
 
@@ -1421,7 +1469,7 @@ public sealed class TableViewNode<T, TKey> : TableViewNode
         bool toggle = (modifiers & primary) != 0;
         bool range = (modifiers & KeyModifiers.Shift) != 0;
         if (range)
-            _selection.SelectRange(index, _list.Count, _keyAt, _indexOf, add: toggle);
+            _selection.SelectRange(SelectableIndex(index), SelectableCount, _keyAt, _indexOf, add: toggle);
         else if (toggle)
             _selection.Toggle(key);
         else
@@ -1461,7 +1509,7 @@ public sealed class TableViewNode<T, TKey> : TableViewNode
         if (key.Named == NamedKey.ContextMenu || (key.Named == NamedKey.F10 && shift))
         {
             // The focus is the table's: the request is the current cell's, then its row's.
-            Node? cell = _headerCurrent ? _header.CellAt(column) : index < 0 ? null : (_list.MaterializedNode(index) as TableLine)?.CellAt(column) ?? _list.MaterializedNode(index);
+            Node? cell = _headerCurrent ? _header.CellAt(column) : index < 0 ? null : OnGroupHeader(index) ? (_list.MaterializedNode(index) as TableGroupedRow)?.Header : TableGroupedRow.In(_list.MaterializedNode(index))?.CellAt(column) ?? _list.MaterializedNode(index);
             if (_headerCurrent && OnHeaderMenu(column, cell ?? _header, byKeyboard: true))
                 e.Handled = true;
             else if (cell is not null && Host is { } host)
@@ -1489,6 +1537,9 @@ public sealed class TableViewNode<T, TKey> : TableViewNode
 
             switch (key.Named)
             {
+                case NamedKey.ArrowDown when count > 0 && _grouping is not null:
+                    ShowRowOrGroup(index >= 0 ? index : Math.Min(_list.FirstVisibleIndex, count - 1), column);
+                    break;
                 case NamedKey.ArrowDown when count > 0:
                     MoveTo(_hasCurrent && index >= 0 ? index : Math.Min(_list.FirstVisibleIndex, count - 1), column, false, false);
                     break;
@@ -1526,6 +1577,12 @@ public sealed class TableViewNode<T, TKey> : TableViewNode
         if (index < 0)
             index = Math.Min(_list.FirstVisibleIndex, count - 1);
         int page = Math.Max(1, (int)(_list.ViewportSizeUntracked.Height / MathF.Max(1, float.IsNaN(_rowHeight) ? DefaultRowHeight : _rowHeight)) - 1);
+
+        if (_grouping is not null && OnGroupedKey(key, index, column, shift, control, rtl))
+        {
+            e.Handled = true;
+            return;
+        }
 
         switch (key.Named)
         {
@@ -1574,7 +1631,7 @@ public sealed class TableViewNode<T, TKey> : TableViewNode
                     TKey k = _key(_list[index]);
                     SetCurrent(k, column, header: false);
                     if (shift)
-                        _selection.SelectRange(index, count, _keyAt, _indexOf, add: control);
+                        _selection.SelectRange(SelectableIndex(index), SelectableCount, _keyAt, _indexOf, add: control);
                     else if (control)
                         _selection.Toggle(k);
                     else
@@ -1584,7 +1641,7 @@ public sealed class TableViewNode<T, TKey> : TableViewNode
 
                 if (control && !shift && key.IsCharacter && (key.CodePoint == 'a' || key.CodePoint == 'A'))
                 {
-                    _selection.SelectAll(count, _keyAt);
+                    _selection.SelectAll(SelectableCount, _keyAt);
                     break;
                 }
 
@@ -1597,6 +1654,12 @@ public sealed class TableViewNode<T, TKey> : TableViewNode
     /// <summary>Moves the current row as the arrows do: selecting it, extending to it with Shift, only moving with Control.</summary>
     private void MoveTo(int index, int column, bool shift, bool control)
     {
+        if (IsHeaderOnly(index))
+        {
+            ShowGroupCurrent(index, column);
+            return;
+        }
+
         // A row the application disabled is passed over; one that has no node yet is not known to be.
         int from = CurrentIndex;
         int step = from >= 0 && index < from ? -1 : 1;
@@ -1616,12 +1679,12 @@ public sealed class TableViewNode<T, TKey> : TableViewNode
         SetCurrent(key, column, header: false);
         _list.ScrollToIndex(index, ScrollAlignment.Nearest);
         if (shift)
-            _selection.SelectRange(index, _list.Count, _keyAt, _indexOf, add: control);
+            _selection.SelectRange(SelectableIndex(index), SelectableCount, _keyAt, _indexOf, add: control);
         else if (!control)
             _selection.SelectOnly(key);
     }
 
-    private bool IsRowEnabled(int index) => _list.MaterializedNode(index) is not { IsEnabled: false };
+    private bool IsRowEnabled(int index) => TableGroupedRow.In(_list.MaterializedNode(index)) is not { IsEnabled: false };
 
     private void StepColumn(int step, bool header)
     {

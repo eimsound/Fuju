@@ -82,6 +82,16 @@ public class TableViewPresenter
     /// <param name="sortable">Whether a click on it sorts.</param>
     public virtual Style Header(bool sortable) => sortable ? TableViewStyles.HeaderSortable : TableViewStyles.Header;
 
+    /// <summary>The style of the header of a group of rows.</summary>
+    public virtual Style GroupHeader => TableViewStyles.GroupHeader;
+
+    /// <summary>Paints what is behind a group's header, over its style's background: the line under it.</summary>
+    /// <param name="context">Where to paint.</param>
+    /// <param name="theme">The table's theme.</param>
+    /// <param name="size">The header's size.</param>
+    public virtual void PaintGroupHeader(PaintContext context, Theme theme, Size size) =>
+        context.FillRect(new Rect(0, size.Height - 1, size.Width, 1), theme.Get(TableViewStyles.Divider));
+
     /// <summary>How a row's selection appears.</summary>
     public virtual Motion SelectionMotion => Motion.Milliseconds(83); // Source: TableView.xaml, Selected visual state storyboard (83 ms linear).
 
