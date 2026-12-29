@@ -18,6 +18,11 @@ public enum TabViewWidthMode : byte
 
     /// <summary>Every tab is as wide as its header.</summary>
     SizeToContent,
+
+    /// <summary>
+    /// The selected tab is as wide as its header, and the others show only their icon; one without an icon shows its header.
+    /// </summary>
+    Compact,
 }
 
 /// <summary>When a closable tab shows its close button (WinUI's <c>TabViewCloseButtonOverlayMode</c>): <see cref="FluentModifiers.CloseButtonMode{T}"/>.</summary>
@@ -48,6 +53,7 @@ public abstract class TabViewBase : Layout
     private readonly StackLayout _content = new();
     private readonly Signal<bool> _focusInside = new(false);
     private readonly Signal<bool> _closeOnHover = new(false);
+    private readonly Signal<bool> _compact = new(false);
     private readonly Signal<bool> _contentOverflows = new(false); // Of a strip whose tabs size to their content.
     private readonly Signal<float> _slideExtent = new(0); // How far along the strip tabs are drawn while they slide back into a shorter one.
     private readonly Signal<int> _order = new(0);         // Changes with the headers and their order.
@@ -184,6 +190,7 @@ public abstract class TabViewBase : Layout
         if (_widthMode == mode)
             return;
         _widthMode = mode;
+        _compact.Value = mode == TabViewWidthMode.Compact;
         _reveal ??= TabAt(CurrentIndexUntracked);
         InvalidateLayout();
     }
@@ -200,8 +207,11 @@ public abstract class TabViewBase : Layout
     /// </summary>
     private protected void BuildHeader(TabHeader tab, Func<bool> isSelected, Action select)
     {
-        TextNode title = UI.Text(() => tab.Tab.Value.Header).FontSize(12).FontWeight(() => isSelected() ? 600 : 400).MaxLines(1).Grow();
-        RowLayout header = UI.Row(title).AlignItems(Align.Center).MinHeight(TabViewNode.TabHeight);
+        // Source: microsoft-ui-xaml TabViewItem.cpp, UpdateWidthModeVisualState, and TabView.xaml, Compact: the header is
+        // collapsed and the icon loses its margin. Ours: a tab without an icon keeps its header, or it would show nothing.
+        bool IsCompact() => _compact.Value && !isSelected() && tab.Tab.Value.IconContent is not null;
+        RowLayout header = UI.Row().AlignItems(Align.Center).MinHeight(TabViewNode.TabHeight)
+            .FontSize(12).FontWeight(() => isSelected() ? 600 : 400);
         tab.Header = header;
         header.Style(TabViewStyles.Header)
             .Style(() => isSelected() ? TabViewStyles.SelectedHeader : TabViewStyles.UnselectedHeader)
@@ -234,30 +244,95 @@ public abstract class TabViewBase : Layout
         StackLayout closeHost = UI.Stack(close).Padding(start: 4).Visible(ShowsClose);
         Binding<bool>.Start(header, () => tab.Tab.Value.OnClose is not null, (n, closable) =>
         {
-            var row = (RowLayout)n;
-            if (closable == (closeHost.Parent == row))
-                return;
-            if (closable)
-            {
-                row.Add(closeHost);
-            }
-            else
-            {
-                row.Detach(closeHost);
-                row.ReplaceChildren([title]);
-            }
+            tab.Close = closable ? closeHost : null;
+            PlaceParts(tab);
         });
+
+        // A text or an icon's path is set on the node there is; other content is built again with the tab's description.
+        Scope? scope = Scope.Current;
+        Binding<ContentSlot>.Start(header, () => tab.Tab.Value.HeaderContent, (n, slot) =>
+        {
+            if (slot.IsText && tab.Title is TextNode)
+                return;
+            Swap(ref tab.TitleScope, scope, () => tab.Title = slot.IsText
+                ? UI.Text(() => tab.Tab.Value.Header).MaxLines(1).Grow().Visible(() => !IsCompact())
+                : UI.Row(slot.ToNode()).AlignItems(Align.Center).Grow().Visible(() => !IsCompact()));
+            PlaceParts(tab);
+        });
+        Binding<IconSlot?>.Start(header, () => tab.Tab.Value.IconContent, (n, slot) =>
+        {
+            VectorPath? path = slot is null ? null : Reactive.Untracked(() => slot.Path);
+            if (slot is null ? tab.Icon is null : path is not null && path == tab.IconPath)
+                return;
+            tab.IconPath = path;
+            Swap(ref tab.IconScope, scope, () =>
+            {
+                if (slot is null)
+                {
+                    tab.Icon = null;
+                    return;
+                }
+
+                // Source: microsoft-ui-xaml TabView_themeresources.xaml, TabViewItemHeaderIconSize and TabViewItemHeaderIconMargin.
+                StackLayout host = UI.Stack(UI.Icon(slot).Width(16).Height(16));
+                Binding<bool>.Start(host, IsCompact, static (h, compact) => ((StackLayout)h).Padding(end: compact ? 0 : 10));
+                tab.Icon = host;
+            });
+            PlaceParts(tab);
+        });
+        Binding<string?>.Start(header, () => tab.Tab.Value.HeaderContent is var slot && slot.IsText && !IsCompact() ? null : slot.Name,
+            static (n, name) => ((Node)n).AccessibleName(name)); // A text that shows names the tab by itself.
         Binding<bool>.Start(header, () => tab.Tab.Value.OnClose is not null && ShowsClose(),
             static (n, close) => ((RowLayout)n).Padding(start: 8, top: 3, end: close ? 4 : 8, bottom: 3));
         header.AddInteractionFollower(this);
     }
 
-    /// <summary>The one <c>Tab</c> stop of the strip while focus is outside it: the selected tab, else the first.</summary>
+    /// <summary>Builds a part of a header in a scope of its own, and ends the one it takes the place of.</summary>
+    private static void Swap(ref Scope? part, Scope? parent, Action build)
+    {
+        Scope? old = part;
+        part = new Scope(parent);
+        part.Run(build);
+        old?.Dispose();
+    }
+
+    /// <summary>Puts a header's parts in its row: the icon, the title and the close button, as far as there are any.</summary>
+    private static void PlaceParts(TabHeader tab)
+    {
+        if (tab.Title is null)
+            return; // Still being built.
+        Node?[] parts = [tab.Icon, tab.Title, tab.Close];
+        foreach (Node child in tab.Header.Children.ToArray())
+        {
+            if (Array.IndexOf(parts, child) < 0)
+                tab.Header.Detach(child);
+        }
+
+        tab.Header.ReplaceChildren(Array.FindAll(parts, static p => p is not null)!);
+    }
+
+    /// <summary>The one <c>Tab</c> stop of the strip while focus is outside it: the selected tab, else the first that takes focus.</summary>
     private bool IsTabStopTab(TabHeader tab)
     {
         _ = _order.Value;
         int current = CurrentIndex;
-        return tab == TabAt(current < 0 ? 0 : current);
+        return tab == (TabAt(current) is { } selected && IsAvailable(selected) ? selected : TabAt(NextAvailable(-1, 1)));
+    }
+
+    private static bool IsAvailable(TabHeader tab) => tab.Header.IsEnabled && tab.Header.IsVisible;
+
+    /// <summary>The next tab from an index, wrapping, that is not disabled or hidden; -1 for none.</summary>
+    private int NextAvailable(int from, int step)
+    {
+        int count = Tabs.Count;
+        for (int i = 0, at = from; i < count; i++)
+        {
+            at = (at + step + count) % count;
+            if (IsAvailable(Tabs[at]))
+                return at;
+        }
+
+        return -1;
     }
 
     private bool IsFocusInStrip() => WindowHost?.FocusedNode is { } focused && _row.IsAncestorOrSelf(focused);
@@ -669,7 +744,9 @@ public abstract class TabViewBase : Layout
         // The 4 px header and footer of WinUI's strip's list take their share.
         float available = MathF.Max(0, width - 8 - before - after - add);
         bool equal = _widthMode == TabViewWidthMode.Equal;
-        int count = Tabs.Count + (_gap is null ? 0 : 1);
+        int count = _gap is null ? 0 : 1;
+        for (int i = 0; i < Tabs.Count; i++)
+            count += Tabs[i].Header.IsVisible ? 1 : 0;
         float tabWidth = float.NaN;
         bool overflow = _contentOverflows.Peek();
         if (equal)
@@ -934,7 +1011,7 @@ public abstract class TabViewBase : Layout
         if (e.Key == Key.Tab && (mods & ~KeyModifiers.Shift) == KeyModifiers.Control)
         {
             bool back = (mods & KeyModifiers.Shift) != 0;
-            Tabs[selected < 0 ? (back ? count - 1 : 0) : (selected + (back ? count - 1 : 1)) % count].Select();
+            TabAt(NextAvailable(selected < 0 && back ? 0 : selected, back ? -1 : 1))?.Select(); // Source: microsoft-ui-xaml TabView.cpp, MoveSelection.
             e.Handled = true;
             return;
         }
@@ -977,16 +1054,11 @@ public abstract class TabViewBase : Layout
 
         if (mods != KeyModifiers.None)
             return;
-        int next = step != 0 ? focused + step : e.Key.Named switch
-        {
-            NamedKey.Home => 0,
-            NamedKey.End => count - 1,
-            _ => int.MinValue,
-        };
-        if (next == int.MinValue)
+        if (step == 0 && e.Key.Named is not (NamedKey.Home or NamedKey.End))
             return;
         e.Handled = true;
-        Tabs[(next + count) % count].Header.Focus(); // Focus only: selection does not follow it.
+        int next = step != 0 ? NextAvailable(focused, step) : e.Key.Named == NamedKey.Home ? NextAvailable(-1, 1) : NextAvailable(0, -1);
+        TabAt(next)?.Header.Focus(); // Focus only: selection does not follow it.
     }
 }
 
@@ -999,6 +1071,19 @@ internal class TabHeader(TabViewItem tab, Action select)
     public Action Select { get; } = select;
 
     public RowLayout Header { get; set; } = null!;
+
+    /// <summary>What the header shows as its title, and what else is in its row; see <see cref="TabViewBase"/>.</summary>
+    public Node? Title { get; set; }
+
+    public Node? Icon { get; set; }
+
+    public VectorPath? IconPath { get; set; }
+
+    public Node? Close { get; set; }
+
+    // Fields: passed by reference to what replaces the part.
+    public Scope? TitleScope;
+    public Scope? IconScope;
 
     public Signal<bool> Hovered { get; } = new(false);
 

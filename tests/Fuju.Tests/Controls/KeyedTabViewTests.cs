@@ -213,6 +213,56 @@ public sealed class KeyedTabViewTests
     }
 
     [TestMethod]
+    public void AHeaderFollowsTheIconAndTheContentItsTabGives()
+    {
+        var icon = new Signal<VectorPath?>(null);
+        var dirty = new Signal<bool>(false);
+        KeyedTabViewNode<string, string> tabs = null!;
+        using Harness ui = Harness.Open(() => tabs = TabView(() => new[] { "One" }, s => s,
+            s => TabViewItem(dirty.Value ? Slot(() => Row(Text(s), Text("*")), s + ", modified") : s, () => Text("Body"), () => { }, icon.Value),
+            () => "One", _ => { }), 800, 300);
+        Node header = tabs.Headers[0], title = header.Children[0], close = header.Children[1];
+
+        icon.Value = Glyphs.Add;
+        ui.Settle();
+        Assert.HasCount(3, header.Children.ToArray());
+        Assert.AreSame(title, header.Children[1], "a text keeps its node");
+        Node shown = header.Children[0];
+        dirty.Value = true;
+        ui.Settle();
+        Assert.AreSame(shown, header.Children[0], "so does an icon whose path is the same");
+        Assert.IsTrue(ui.All<TextNode>().Exists(t => t.Content == "*"));
+        Assert.AreSame(close, header.Children[2]);
+
+        icon.Value = null;
+        dirty.Value = false;
+        ui.Settle();
+        Assert.HasCount(2, header.Children.ToArray());
+        Assert.IsFalse(ui.All<TextNode>().Exists(t => t.Content == "*"));
+        Assert.AreEqual("One", ((TextNode)header.Children[0]).Content);
+    }
+
+    [TestMethod]
+    public void EveryTabsHeaderIsReachedOnceThoseAddedLaterIncluded()
+    {
+        var m = new Model();
+        var reached = new List<string>();
+        using Harness ui = Harness.Open(() => TabView(() => m.Docs, d => d.Id,
+                d => TabViewItem(d.Name, () => Text(d.Name)).ItemContainer(_ => reached.Add("tab " + d.Name)),
+                () => m.Selected.Value, id => m.Selected.Value = id)
+            .ItemContainer((d, header) =>
+            {
+                reached.Add(d.Name);
+                header.TestId("tab-" + d.Id);
+            }), 800, 300);
+        CollectionAssert.AreEqual(new[] { "tab One", "tab Two", "tab Three", "One", "Two", "Three" }, reached);
+        reached.Clear();
+        m.Docs.Add(new Doc(4, "Four"));
+        ui.Settle();
+        CollectionAssert.AreEqual(new[] { "tab Four", "Four" }, reached);
+    }
+
+    [TestMethod]
     public void TheStripIsOneTabStopWhereverFocusWasInIt()
     {
         var m = new Model();

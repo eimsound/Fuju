@@ -1,17 +1,32 @@
+using Fuju.Graphics;
+
 namespace Fuju.Fluent;
 
-/// <summary>One tab of <see cref="FluentUI.TabView(TabViewItem[])"/>: its header, how to create its content, and whether it can be closed.</summary>
-public sealed class TabViewItem
+/// <summary>One tab of <see cref="FluentUI.TabView(TabViewItem[])"/>: its header and icon, how to create its content, and whether it can be closed.</summary>
+public sealed class TabViewItem : IItemEntry
 {
-    internal TabViewItem(string header, Func<Node> content, Action? onClose)
+    internal TabViewItem(ContentSlot header, Func<Node> content, Action? onClose, IconSlot? icon)
     {
-        Header = header;
+        HeaderContent = header;
         Content = content;
         OnClose = onClose;
+        IconContent = icon;
     }
 
-    /// <summary>The header's text.</summary>
-    public string Header { get; }
+    /// <summary>The header's text, or the name given with other content; empty for content without a name.</summary>
+    public string Header => HeaderContent.Name ?? "";
+
+    /// <summary>What the header shows.</summary>
+    public ContentSlot HeaderContent { get; }
+
+    /// <summary>The icon's path; <see langword="null"/> for none and for an icon that is not a path.</summary>
+    public VectorPath? Icon => IconContent?.Path;
+
+    /// <summary>The icon before the header, if any.</summary>
+    public IconSlot? IconContent { get; }
+
+    /// <inheritdoc/>
+    public Action<Node>? ConfigureContainer { get; set; }
 
     /// <summary>Creates the content when the tab is selected; it is destroyed when another is.</summary>
     public Func<Node> Content { get; }
@@ -23,17 +38,22 @@ public sealed class TabViewItem
 public static partial class FluentUI
 {
     /// <summary>A tab of <see cref="TabView(TabViewItem[])"/>.</summary>
-    /// <param name="header">The header's text.</param>
+    /// <param name="header">What the header shows: a text, or any content (<c>Slot(() => ...)</c>).</param>
     /// <param name="content">Creates the content when the tab is selected.</param>
     /// <param name="onClose">
     /// Called when the user asks to close the tab, which shows a close button. As in WinUI, the tab is not removed: the
     /// application removes it from what it builds the tabs from.
     /// </param>
-    public static TabViewItem TabViewItem(string header, Func<Node> content, Action? onClose = null)
+    /// <param name="icon">The icon before the header (WinUI's <c>IconSource</c>), 16 px.</param>
+    /// <remarks>
+    /// <c>.ItemContainer(...)</c> reaches the tab's header in the strip with any modifier: a context menu, a tooltip,
+    /// <c>.Enabled(() => ...)</c>.
+    /// </remarks>
+    public static TabViewItem TabViewItem(ContentSlot header, Func<Node> content, Action? onClose = null, IconSlot? icon = null)
     {
         ArgumentNullException.ThrowIfNull(header);
         ArgumentNullException.ThrowIfNull(content);
-        return new TabViewItem(header, content, onClose);
+        return new TabViewItem(header, content, onClose, icon);
     }
 
     /// <summary>Tabs that keep their own selection, the first selected at first.</summary>
@@ -66,7 +86,7 @@ public static partial class FluentUI
     /// mirrored in right-to-left layout), <c>Home</c> and <c>End</c> to the first and last; <c>Enter</c> or
     /// <c>Space</c> selects the focused tab; selection does not follow focus. Anywhere in the tabs,
     /// <c>Control</c>+<c>Tab</c> and <c>Control</c>+<c>Shift</c>+<c>Tab</c> select the next and previous tab
-    /// (wrapping), and <c>Control</c>+<c>F4</c> asks to close the selected tab, as the middle mouse button does the tab
+    /// (wrapping), passing over disabled ones, and <c>Control</c>+<c>F4</c> asks to close the selected tab, as the middle mouse button does the tab
     /// under it. The selected tab is kept scrolled into view.
     /// </para>
     /// <para>
@@ -112,6 +132,7 @@ public sealed class TabViewNode : TabViewBase
             int index = i;
             var tab = new TabHeader(tabs[i], () => select(index));
             BuildHeader(tab, () => Selected == index, tab.Select);
+            tabs[i].ApplyItemContainer(tab.Header);
             Tabs.Add(tab);
             _headers[i] = tab.Header;
         }

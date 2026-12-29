@@ -175,4 +175,48 @@ public sealed class TabViewTests
             Assert.IsFalse(Shows(1));
         }
     }
+
+    [TestMethod]
+    public void TheKeyboardPassesOverTabsDisabledThroughTheirContainers()
+    {
+        var selected = new Signal<int>(0);
+        var second = new Signal<bool>(false);
+        TabViewNode tabs = null!;
+        using Harness ui = Harness.Open(() => tabs = TabView(() => selected.Value, i => selected.Value = i,
+            TabViewItem("One", () => Text("1")).ItemContainer(c => c.Enabled(false)),
+            TabViewItem("Two", () => Text("2")).ItemContainer(c => c.Enabled(() => second.Value)),
+            TabViewItem("Three", () => Text("3")),
+            TabViewItem("Four", () => Text("4"))), 800, 300);
+        ui.Window.Tab();
+        Assert.AreEqual(tabs.Headers[2], ui.Host.FocusedNode, "the first that takes focus, as the selected one does not");
+        PressKey(ui, NamedKey.ArrowLeft);
+        Assert.AreEqual(tabs.Headers[3], ui.Host.FocusedNode);
+        PressKey(ui, NamedKey.Home);
+        Assert.AreEqual(tabs.Headers[2], ui.Host.FocusedNode);
+        ui.Window.Press(Key.Tab, KeyModifiers.Control);
+        Assert.AreEqual(2, selected.Value);
+        second.Value = true;
+        ui.Settle();
+        ui.Window.Press(Key.Tab, KeyModifiers.Control | KeyModifiers.Shift);
+        Assert.AreEqual(1, selected.Value);
+    }
+
+    [TestMethod]
+    public void CompactTabsShowOnlyTheirIconsButTheSelectedOneAndKeepTheirNames()
+    {
+        var selected = new Signal<int>(0);
+        using UITest ui = UITest.Mount(() => TabView(() => selected.Value, i => selected.Value = i,
+            TabViewItem("Search", () => Text("1"), icon: Glyphs.Search),
+            TabViewItem("Settings", () => Text("2"), icon: Glyphs.Add),
+            TabViewItem("Plain", () => Text("3"))).TabWidthMode(TabViewWidthMode.Compact), new Size(800, 300));
+        TabViewNode tabs = ui.Find<TabViewNode>();
+        float width = tabs.Headers[1].BoundsInWindow.Width;
+        Assert.AreEqual(8 + 16 + 8, width, 0.01f);
+        Assert.IsGreaterThan(width, tabs.Headers[0].BoundsInWindow.Width);
+        Assert.IsTrue(tabs.Headers[2].Children[0].IsVisible, "without an icon the header shows");
+        ui.Click(ui.FindByRole(Fuju.Accessibility.SemanticRole.Tab, "Settings"));
+        ui.RunUntilIdle();
+        Assert.AreEqual(8 + 16 + 8, tabs.Headers[0].BoundsInWindow.Width, 0.01f);
+        Assert.IsGreaterThan(width, tabs.Headers[1].BoundsInWindow.Width);
+    }
 }

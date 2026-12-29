@@ -12,8 +12,8 @@ public static partial class FluentUI
     /// <param name="items">The tabs' items, as <c>For</c> takes them; tracked.</param>
     /// <param name="key">Identifies an item across changes; keys must be unique.</param>
     /// <param name="tab">
-    /// Makes an item's tab (<see cref="TabViewItem(string, Func{Node}, Action?)"/>): once per key, and again, tracked, when what it
-    /// read changes or another item arrives with the same key, which updates the header's text and the close request.
+    /// Makes an item's tab (<see cref="TabViewItem(ContentSlot, Func{Node}, Action?, IconSlot?)"/>): once per key, and again, tracked, when what it
+    /// read changes or another item arrives with the same key, which updates the header and the close request.
     /// </param>
     /// <param name="selected">The selected item's key; tracked.</param>
     /// <param name="select">Selects an item by key.</param>
@@ -70,6 +70,7 @@ public sealed class KeyedTabViewNode<T, TKey> : TabViewBase, ITabDropSite<T>
     private readonly List<Entry> _next = [];
     private readonly Signal<bool> _selectedPresent = new(false);
     private int _selectedIndex = -1;
+    private Action<T, Node>? _itemContainer;
     private Action<TabTearOutEventArgs<T>>? _tearOut;
     private Func<T, bool>? _canTearOut;
     private Func<T, bool>? _canLeave;
@@ -253,6 +254,8 @@ public sealed class KeyedTabViewNode<T, TKey> : TabViewBase, ITabDropSite<T>
         if (HasArranged)
             made.Header.Enter(static s => s.Opacity(0), FluentMotion.ControlFaster); // Beside those that slide aside for it.
         FollowDrags(made);
+        made.Tab.Peek().ApplyItemContainer(made.Header);
+        _itemContainer?.Invoke(item, made.Header);
         return made;
     }
 
@@ -272,6 +275,16 @@ public sealed class KeyedTabViewNode<T, TKey> : TabViewBase, ITabDropSite<T>
     }
 
     // ---- Configuration ----
+
+    internal void ConfigureItemContainer(Action<T, Node> configure)
+    {
+        _itemContainer += configure;
+        for (int i = 0; i < Tabs.Count; i++)
+        {
+            var entry = (Entry)Tabs[i];
+            entry.Scope!.Run(() => configure(entry.Item.Peek()!, entry.Header));
+        }
+    }
 
     internal void ConfigureTearOut(Action<TabTearOutEventArgs<T>> handler, Func<T, bool>? canTearOut, float threshold)
     {
@@ -637,6 +650,22 @@ public sealed class TabTearOutEventArgs<T>
 
 public static partial class FluentModifiers
 {
+    /// <summary>
+    /// Reaches the header of every tab, those added later included, with any modifier: a context menu, a tooltip, a test
+    /// identifier. <paramref name="configure"/> gets the tab's item and its header, once for each key, after the
+    /// tab's own <c>.ItemContainer(...)</c>; it is not tracked.
+    /// </summary>
+    /// <param name="tabs">The tab view.</param>
+    /// <param name="configure">Sets modifiers on an item's header; give one a function for what follows state.</param>
+    public static KeyedTabViewNode<T, TKey> ItemContainer<T, TKey>(this KeyedTabViewNode<T, TKey> tabs, Action<T, Node> configure)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(tabs);
+        ArgumentNullException.ThrowIfNull(configure);
+        tabs.ConfigureItemContainer(configure);
+        return tabs;
+    }
+
     /// <summary>
     /// Enables tearing tabs vertically outside the strip of a <see cref="KeyedTabViewNode{T, TKey}"/> and calls
     /// <paramref name="onTearOut"/> on drop when the pointer is at least <paramref name="threshold"/> logical pixels
