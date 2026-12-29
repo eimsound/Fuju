@@ -9,6 +9,7 @@ namespace Fuju;
 public sealed class UiDateFormats
 {
     private readonly string[] _narrow;
+    private readonly string[] _fields;
     private readonly string _date;
     private readonly string _digits;
     private readonly string _twelveHour;
@@ -25,6 +26,7 @@ public sealed class UiDateFormats
         string[] patterns = Get(language, LocaleData.Patterns).Split('|');
         string numeric = shortDate ?? Get(region, LocaleData.Numeric);
         _digits = Get(region, LocaleData.Digits);
+        _fields = Get(language, LocaleData.Fields).Split('|');
         _date = patterns[1];
         AbbreviatedDatePattern = patterns[3];
         _twelveHour = patterns[4];
@@ -60,6 +62,24 @@ public sealed class UiDateFormats
 
     /// <summary>Whether this region normally uses a 24-hour clock, before user overrides.</summary>
     internal bool Default24HourClock { get; }
+
+    /// <summary>The word for a year, as a field that has none yet is labelled.</summary>
+    public string YearName => _fields[0];
+
+    /// <summary>The word for a month.</summary>
+    public string MonthName => _fields[1];
+
+    /// <summary>The word for a day.</summary>
+    public string DayName => _fields[2];
+
+    /// <summary>The word for an hour.</summary>
+    public string HourName => _fields[3];
+
+    /// <summary>The word for a minute.</summary>
+    public string MinuteName => _fields[4];
+
+    /// <summary>The words for the part of the day a 12-hour clock says, AM or PM.</summary>
+    public string DayPeriodName => _fields[5];
 
     /// <summary>The narrow calendar heading for a weekday.</summary>
     public string NarrowDayName(DayOfWeek day) => _narrow[(int)day];
