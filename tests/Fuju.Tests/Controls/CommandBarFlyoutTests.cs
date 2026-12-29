@@ -3,6 +3,7 @@ using Fuju.Fluent;
 using Fuju.Input;
 using Fuju.Platform;
 using Fuju.Tests.Fakes;
+using Fuju.Theming;
 using static Fuju.Fluent.FluentUI;
 using static Fuju.Tests.Accessibility.SemanticTreeTests;
 using static Fuju.UI;
@@ -192,6 +193,64 @@ public sealed class CommandBarFlyoutTests
         ui.Pump();
         Assert.AreEqual("name", sorted);
         Assert.IsTrue(CommandBarFlyoutBehaviour.Of(anchor)!.IsOpen);
+    }
+
+    [TestMethod]
+    public void TheSecondaryCommandsSlideOutAndBackAndWearTheDesignsSurface()
+    {
+        Fuju.Theming.Design previous = AppTheme.Design;
+        var popups = new PlainPopups();
+        AppTheme.Design = new PlainDesign(popups);
+        try
+        {
+            Node anchor = null!;
+            using var ui = Fuju.Testing.UITest.Mount(() => Column(
+                Spacer().Height(150),
+                anchor = Button("Edit", () => { }).CommandBarFlyout(
+                    [AppBarButton("Copy", () => { })], [AppBarButton("Delete", () => { })], showMode: CommandBarFlyoutShowMode.Transient)), new Size(400, 400));
+            CommandBarFlyoutBehaviour flyout = CommandBarFlyoutBehaviour.Of(anchor)!;
+            ui.Click(anchor);
+            ui.RunAnimations();
+            Node root = flyout.Popup.Popup!.Root!;
+            Node delete = Named(root, "Delete");
+            Assert.AreEqual(1, popups.SurfacesAsked);
+
+            flyout.Expand();
+            ui.RunUntilIdle();
+            float start = delete.BoundsInWindow.Y;
+            Assert.IsTrue(delete.IsEffectivelyVisible);
+            ui.RunAnimations();
+            Assert.IsGreaterThan(start, delete.BoundsInWindow.Y);
+
+            flyout.Collapse();
+            ui.RunUntilIdle();
+            Assert.IsTrue(delete.IsEffectivelyVisible, "It slides back first.");
+            ui.RunAnimations();
+            Assert.IsFalse(delete.IsEffectivelyVisible);
+        }
+        finally
+        {
+            AppTheme.Design = previous;
+        }
+    }
+
+    private sealed class PlainDesign(PopupPresenter popups) : FluentDesign
+    {
+        public override PopupPresenter Popups => popups;
+    }
+
+    private sealed class PlainPopups : FluentPopupPresenter
+    {
+        public int SurfacesAsked { get; private set; }
+
+        public override Fuju.Styling.Style Surface
+        {
+            get
+            {
+                SurfacesAsked++;
+                return base.Surface;
+            }
+        }
     }
 
     /// <summary>The clickable node around a text.</summary>
