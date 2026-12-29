@@ -134,6 +134,16 @@ public sealed class ContainersTests
             Assert.IsTrue(ui.Find<DrawerLayout>().PaneOpen);
         }
 
+        using (var ui = UITest.Mount(() => new Mailbox()))
+        {
+            ui.Find<SplitViewNode>().PaneResizeGrip!.Focus();
+            ui.Press(Key.FromNamed(NamedKey.End));
+            Assert.AreEqual(400, ui.Find<Mailbox>().PaneWidth);
+            ui.Click(ui.FindByText("Folders"));
+            ui.RunAnimations();
+            Assert.AreEqual(48, ui.Find<SplitViewNode>().PaneLength);
+        }
+
         using (var ui = UITest.Mount(() => new SearchResults()))
         {
             ui.Click(ui.FindByText("12"));

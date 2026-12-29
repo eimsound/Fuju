@@ -196,7 +196,7 @@ public sealed partial class SplitGripNode : Node
     private readonly Func<float>? _minimum;
     private readonly Func<float>? _maximum;
     private readonly bool _vertical;
-    private readonly bool _resizesEnd;
+    private bool _showsLine = true;
     private float _dragStart;
 
     internal SplitGripNode(Func<float> size, Action<float> resize, Orientation orientation, Func<float>? minimum, Func<float>? maximum, bool resizesEnd)
@@ -206,12 +206,29 @@ public sealed partial class SplitGripNode : Node
         _minimum = minimum;
         _maximum = maximum;
         _vertical = orientation == Orientation.Vertical;
-        _resizesEnd = resizesEnd;
+        ResizesEnd = resizesEnd;
         this.Cursor(_vertical ? CursorShape.ResizeRow : CursorShape.ResizeColumn)
             .Style(SplitPanelStyles.Divider)
             .Draggable(OnDrag, axis: orientation);
         NodeInput.Of(this).Focusability = Focusability.Focusable;
         NodeInput.AddBehaviorKeyDown(this, OnKey);
+    }
+
+    /// <summary>Whether the size is that of the pane after the grip, which grows as the grip moves towards the start.</summary>
+    public bool ResizesEnd { get; set; }
+
+    /// <summary>
+    /// Whether the grip draws its line (<see cref="SplitPanelStyles.Line"/>): <see langword="false"/> for a grip over an
+    /// edge that has a border of its own. Tracked.
+    /// </summary>
+    public bool ShowsLine
+    {
+        get => Get(ref _showsLine);
+        set
+        {
+            if (Set(ref _showsLine, value))
+                InvalidatePaint();
+        }
     }
 
     private float CurrentSize => CheckableBehaviour.Untracked(_size);
@@ -223,7 +240,7 @@ public sealed partial class SplitGripNode : Node
     private void Write(float size) => _resize(MathF.Max(Minimum, MathF.Min(size, Maximum)));
 
     /// <summary>Moves the grip along its axis: towards the end for a positive distance.</summary>
-    private void Move(float from, float distance) => Write(from + (_resizesEnd ? -distance : distance));
+    private void Move(float from, float distance) => Write(from + (ResizesEnd ? -distance : distance));
 
     /// <inheritdoc/>
     protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding) =>
@@ -232,6 +249,8 @@ public sealed partial class SplitGripNode : Node
     /// <inheritdoc/>
     protected override void PaintContent(PaintContext context)
     {
+        if (!_showsLine)
+            return;
         Color line = Host!.PaintEnvironment.Theme.Get(SplitPanelStyles.Line);
         Rect r = _vertical
             ? new Rect(0, (Size.Height - 1) / 2, Size.Width, 1)

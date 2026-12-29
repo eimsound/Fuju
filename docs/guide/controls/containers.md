@@ -633,7 +633,7 @@ public sealed partial class Sidebar : Component
 `SplitView(isPaneOpen, setPaneOpen, pane, content)` places a collapsible pane beside or over its main content.
 `DisplayMode` selects `Overlay`, `Inline`, `CompactOverlay` or `CompactInline`, and `PanePlacement` anchors the pane at
 the `Start` or `End` edge (mirrored automatically in right-to-left layouts). Overlay modes close on `Escape` and on a
-click outside the pane (`DimContentInOverlay` adds a smoke scrim).
+click outside the pane (`DimContentInOverlay` adds a smoke scrim, which fades with the pane).
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Panels.cs#split-view -->
 ```csharp
@@ -652,6 +652,40 @@ public sealed partial class DrawerLayout : Component
 }
 ```
 <!-- endsnippet -->
+
+`.PaneResizable(minimumLength, maximumLength)` lets the user drag the open pane's inner edge, or move it with the
+keyboard: a `SplitGrip` (`PaneResizeGrip`) at whichever edge the pane has. `OpenPaneLength` is the width it writes, or
+the application keeps it with `.OpenPaneLength(length, setLength)`. Content in the pane follows its opening and closing
+through `PaneOpenProgress` (0 to 1) and `PaneLength` (the width shown now), both tracked; give the pane as a function to
+build it from the split view it goes in:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Panels.cs#split-view-resizable -->
+```csharp
+public sealed partial class Mailbox : Component
+{
+    [State] public partial bool PaneOpen { get; set; } = true;
+    [State] public partial float PaneWidth { get; set; } = 240;
+
+    protected override Node Build() =>
+        SplitView(
+                () => PaneOpen,
+                v => PaneOpen = v,
+                view => Row(Icon(Glyphs.Clock), Text("Recent").Opacity(() => view.PaneOpenProgress)).Gap(12).Padding(16, 12),
+                Button("Folders", () => PaneOpen = !PaneOpen),
+                displayMode: SplitViewDisplayMode.CompactInline)
+            .OpenPaneLength(() => PaneWidth, w => PaneWidth = w)
+            .PaneResizable(180, 400)
+            .PaneAccessibleName("Folders");
+}
+```
+<!-- endsnippet -->
+
+- The pane opens and closes as WinUI's does: over the content in 350 and 120 ms, beside it in 200 and 100 ms, and in
+  `CompactInline` in 200 ms both ways (`SplitViewStyles.OverlayOpenMotion`, `OverlayCloseMotion`, `InlineOpenMotion`
+  and `InlineCloseMotion`, which a theme can override). It jumps under reduced motion.
+- A change of the display mode applies at once, also when the pane opens or closes with it, so a layout that turns from
+  `CompactInline` to `Overlay` in a narrow window does not slide.
+- `InlinePaneStyle` and `OverlayPaneStyle` replace the pane's look beside and over the content.
 
 ## PagerControl
 

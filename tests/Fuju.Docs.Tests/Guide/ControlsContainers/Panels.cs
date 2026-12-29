@@ -159,6 +159,25 @@ public sealed partial class DrawerLayout : Component
 }
 // endsnippet: split-view
 
+// snippet: split-view-resizable
+public sealed partial class Mailbox : Component
+{
+    [State] public partial bool PaneOpen { get; set; } = true;
+    [State] public partial float PaneWidth { get; set; } = 240;
+
+    protected override Node Build() =>
+        SplitView(
+                () => PaneOpen,
+                v => PaneOpen = v,
+                view => Row(Icon(Glyphs.Clock), Text("Recent").Opacity(() => view.PaneOpenProgress)).Gap(12).Padding(16, 12),
+                Button("Folders", () => PaneOpen = !PaneOpen),
+                displayMode: SplitViewDisplayMode.CompactInline)
+            .OpenPaneLength(() => PaneWidth, w => PaneWidth = w)
+            .PaneResizable(180, 400)
+            .PaneAccessibleName("Folders");
+}
+// endsnippet: split-view-resizable
+
 // snippet: pager-control
 public sealed partial class SearchResults : Component
 {

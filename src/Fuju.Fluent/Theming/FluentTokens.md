@@ -700,7 +700,10 @@ item fills (`SubtleFillColor*`) with an `AccentFillColorDefault` bottom selectio
 `FluentMotion.ControlNormal`. `SplitViewStyles` styles docked/compact panes with `LayerFillColorDefault` and a 1 px
 `SurfaceStrokeColorDefault` divider border on the content-facing edge (`Insets` Start/End so RTL mirrors it), floating
 overlay panes with `SolidBackgroundFillColorBase`, `SurfaceStrokeColorFlyout` and `FluentElevation.Flyout`, and an
-optional `SmokeFillColorDefault` light-dismiss scrim. `PagerControlStyles` pairs subtle icon navigation buttons with an
+optional `SmokeFillColorDefault` light-dismiss scrim that fades with the pane. Its motions are
+`SplitView_themeresources.xaml`'s: over the content 350 ms open and 120 ms closed on `0.1,0.9 0.2,1`; beside it 200 ms
+open and 100 ms closed on `0,0.35 0.15,1`; `CompactInline` closes to its strip in 200 ms at either edge (WinUI: 100 ms at
+the right edge). `PagerControlStyles` pairs subtle icon navigation buttons with an
 `Auto` threshold (`10` pages) between `ComboBox` and `NumberBox`, or `ButtonPanel` buttons highlighted with
 `AccentFillColorDefault` and `TextOnAccentFillColorPrimary`.
 

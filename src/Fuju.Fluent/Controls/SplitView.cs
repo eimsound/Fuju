@@ -39,7 +39,25 @@ public enum SplitViewPanePlacement : byte
 /// </summary>
 public static class SplitViewStyles
 {
+    private static readonly Easing s_overlayEasing = Easing.CubicBezier(0.1f, 0.9f, 0.2f, 1); // Source: SplitView_themeresources.xaml, KeySpline 0.1,0.9 0.2,1.0 of the overlay transitions.
+    private static readonly Easing s_inlineEasing = Easing.CubicBezier(0, 0.35f, 0.15f, 1); // Source: SplitView_themeresources.xaml, KeySpline 0.0,0.35 0.15,1.0 of the inline transitions.
     private static Style? s_inlinePane, s_overlayPane, s_dimScrim, s_transparentScrim;
+
+    /// <summary>How a pane opens over the content (<see cref="SplitViewDisplayMode.Overlay"/> and <see cref="SplitViewDisplayMode.CompactOverlay"/>): 350 ms.</summary>
+    public static readonly MotionToken OverlayOpenMotion = MotionToken.Define(Motion.Milliseconds(350, s_overlayEasing)); // Source: SplitView_themeresources.xaml, Closed to OpenOverlayLeft.
+
+    /// <summary>How a pane over the content closes: 120 ms.</summary>
+    public static readonly MotionToken OverlayCloseMotion = MotionToken.Define(Motion.Milliseconds(120, s_overlayEasing)); // Source: SplitView_themeresources.xaml, OpenOverlayLeft to Closed.
+
+    /// <summary>
+    /// How a pane beside the content opens (<see cref="SplitViewDisplayMode.Inline"/> and
+    /// <see cref="SplitViewDisplayMode.CompactInline"/>), and how a <see cref="SplitViewDisplayMode.CompactInline"/> one
+    /// closes to its strip: 200 ms.
+    /// </summary>
+    public static readonly MotionToken InlineOpenMotion = MotionToken.Define(Motion.Milliseconds(200, s_inlineEasing)); // Source: SplitView_themeresources.xaml, SplitViewPaneAnimationOpenDuration, also OpenInlineLeft to ClosedCompactLeft.
+
+    /// <summary>How an <see cref="SplitViewDisplayMode.Inline"/> pane closes: 100 ms.</summary>
+    public static readonly MotionToken InlineCloseMotion = MotionToken.Define(Motion.Milliseconds(100, s_inlineEasing)); // Source: SplitView_themeresources.xaml, SplitViewPaneAnimationCloseDuration.
 
     /// <summary>The default width of an open pane, in logical pixels (WinUI's <c>SplitViewOpenPaneThemeLength</c>).</summary>
     public const float DefaultOpenPaneLength = 320;
@@ -100,14 +118,24 @@ public static class SplitViewStyles
 /// a collapsible pane beside or over main content with inline, overlay, and compact modes (WinUI's <c>SplitView</c>).
 /// </summary>
 /// <remarks>
+/// <para>
+/// Opening and closing the pane animates it as <see cref="SplitViewStyles"/>' motions say for the display mode. A change
+/// of <see cref="DisplayMode"/> or of a length applies at once, also when the pane opens or closes with it.
+/// <see cref="PaneLength"/> and <see cref="PaneOpenProgress"/> follow the animation, for content that moves with the pane.
+/// </para>
+/// <para>
 /// Accessibility: the pane has role <see cref="SemanticRole.Navigation"/> with its expanded state kept in sync with
-/// <see cref="IsPaneOpen"/>, named by <see cref="PaneAccessibleName"/>.
+/// <see cref="IsPaneOpen"/>, named by <see cref="PaneAccessibleName"/>. The grip of a resizable pane has role
+/// <see cref="SemanticRole.Splitter"/>, the pane's name, and the open pane's width as its value.
+/// </para>
 /// </remarks>
 public sealed partial class SplitViewNode : Layout
 {
+    private const float GripInside = 2; // Ours: how much of the grip lies over the pane, whose scroll bar is at that edge.
+
     private readonly Func<bool> _isPaneOpen;
     private readonly Action<bool> _setPaneOpen;
-    private readonly Animated<float> _paneWidth = Animated.Create(0f);
+    private readonly Animated<float> _progress; // How far the pane is open: 0 closed, 1 open.
 
     private readonly StackLayout _contentHost;
     private readonly StackLayout _scrim;
@@ -119,13 +147,18 @@ public sealed partial class SplitViewNode : Layout
     private float _compactPaneLength;
     private bool _dimContentInOverlay;
     private string? _paneAccessibleName;
-    private bool _hasSynced;
-    private float _targetWidth;
+    private Style? _inlinePaneStyle = SplitViewStyles.InlinePane;
+    private Style? _overlayPaneStyle = SplitViewStyles.OverlayPane;
+    private SplitGripNode? _grip;
+    private float _minOpenPaneLength;
+    private float _maxOpenPaneLength;
+    private bool _wasOpen; // The state and mode the progress was last set for.
+    private byte _lastMode;
 
     internal SplitViewNode(
         Func<bool> isPaneOpen,
         Action<bool> setPaneOpen,
-        Node pane,
+        Func<SplitViewNode, Node> pane,
         Node content,
         SplitViewDisplayMode displayMode,
         SplitViewPanePlacement panePlacement,
@@ -148,11 +181,23 @@ public sealed partial class SplitViewNode : Layout
 
         ClipsContent = true;
 
-        _contentHost = UI.Stack(content).AlignItems(Align.Stretch);
-        _scrim = UI.Stack().Clickable(() => IsPaneOpen = false).Focusable(false);
-        _scrim.IsVisible = false;
+        _wasOpen = Reactive.Untracked(isPaneOpen);
+        _lastMode = _displayMode;
+        _progress = Animated.Create(_wasOpen ? 1f : 0f);
 
-        _paneHost = UI.Stack(pane).AlignItems(Align.Stretch).Clip();
+        _contentHost = UI.Stack(content).AlignItems(Align.Stretch);
+        _scrim = UI.Stack()
+            .Style(() => DimContentInOverlay ? SplitViewStyles.DimScrim : SplitViewStyles.TransparentScrimStyle)
+            .Opacity(() => DimContentInOverlay ? _progress.Value : 1)
+            .Visible(() => IsOverlay(DisplayMode) && (IsPaneOpen || (DimContentInOverlay && _progress.Value > 0)))
+            .Clickable(Dismiss)
+            .Focusable(false);
+
+        // Everything the pane's content reads of the split view is set by now.
+        Node paneContent = pane(this) ?? throw new InvalidOperationException("A split view's pane function returned null.");
+        _paneHost = UI.Stack(paneContent).AlignItems(Align.Stretch).Clip()
+            .Style(() => IsOverlay(DisplayMode) && (IsPaneOpen || _progress.Value > 0) ? OverlayPaneStyle : InlinePaneStyle)
+            .Visible(() => IsCompact(DisplayMode) || IsPaneOpen || _progress.Value > 0);
         _paneHost.Role(SemanticRole.Navigation);
         _paneHost.Semantics(s => s.Expanded(IsPaneOpen).Name(PaneAccessibleName));
 
@@ -162,8 +207,9 @@ public sealed partial class SplitViewNode : Layout
 
         this.OnControlKeyDown(OnKey);
 
-        Effect.Start(SyncState);
-        Binding<float>.Start(this, () => _paneWidth.Value, static (n, _) => ((SplitViewNode)n).OnPaneWidthChanged());
+        Binding<bool>.Start(this, isPaneOpen, static (n, _) => ((SplitViewNode)n).OnPaneOpenChanged());
+        Binding<float>.Start(this, () => _progress.Value, static (n, _) => ((SplitViewNode)n).InvalidateLayout());
+        ApplyPlacement();
     }
 
     /// <summary>Whether the pane is expanded; tracked. Assigning writes back through the callback.</summary>
@@ -180,8 +226,10 @@ public sealed partial class SplitViewNode : Layout
         set
         {
             ValidateDisplayMode(value);
-            if (Set(ref _displayMode, (byte)value))
-                InvalidateLayout();
+            if (!Set(ref _displayMode, (byte)value))
+                return;
+            SyncProgress();
+            InvalidateLayout();
         }
     }
 
@@ -192,20 +240,27 @@ public sealed partial class SplitViewNode : Layout
         set
         {
             ValidatePlacement(value);
-            if (Set(ref _panePlacement, (byte)value))
-                InvalidateLayout();
+            if (!Set(ref _panePlacement, (byte)value))
+                return;
+            ApplyPlacement();
+            InvalidateLayout();
         }
     }
 
-    /// <summary>The pane's width when fully open, in logical pixels; tracked.</summary>
+    /// <summary>
+    /// The pane's width when fully open, in logical pixels; tracked. An open pane takes a new width at once. Dragging the
+    /// grip of a resizable pane writes it, unless the application keeps the width itself (<c>.OpenPaneLength(length, setLength)</c>).
+    /// </summary>
     public float OpenPaneLength
     {
         get => Get(ref _openPaneLength);
         set
         {
             ValidateLength(value, nameof(value));
-            if (Set(ref _openPaneLength, value))
-                InvalidateLayout();
+            if (!Set(ref _openPaneLength, value))
+                return;
+            InvalidateLayout();
+            _grip?.InvalidateSemantics(); // Its value.
         }
     }
 
@@ -221,7 +276,49 @@ public sealed partial class SplitViewNode : Layout
         }
     }
 
-    /// <summary>Whether an open overlay pane dims the content area with a smoke scrim; tracked. Light-dismiss still closes when <see langword="false"/>.</summary>
+    /// <summary>
+    /// The pane's width as shown now, in logical pixels; tracked. It moves between the closed and the open width while the
+    /// pane opens and closes; closed is <see cref="CompactPaneLength"/> in the compact modes and zero in the others.
+    /// </summary>
+    public float PaneLength
+    {
+        get
+        {
+            float open = OpenPaneLength;
+            float closed = IsCompact(DisplayMode) ? MathF.Min(CompactPaneLength, open) : 0;
+            return closed + ((open - closed) * _progress.Value);
+        }
+    }
+
+    /// <summary>
+    /// How far the pane is open, from 0 (closed) to 1 (open); tracked. It moves with the pane's animation: bind the
+    /// opacity of a label in the pane to it, say. <see cref="IsPaneOpen"/> is where it is heading.
+    /// </summary>
+    public float PaneOpenProgress => _progress.Value;
+
+    /// <summary>
+    /// The look of the pane beside the content and of the closed strip; tracked. <see cref="SplitViewStyles.InlinePane"/>
+    /// at first; <see langword="null"/> draws nothing around the pane.
+    /// </summary>
+    public Style? InlinePaneStyle
+    {
+        get => Get(ref _inlinePaneStyle);
+        set => Set(ref _inlinePaneStyle, value);
+    }
+
+    /// <summary>
+    /// The look of the pane while it lies over the content; tracked. <see cref="SplitViewStyles.OverlayPane"/> at first.
+    /// </summary>
+    public Style? OverlayPaneStyle
+    {
+        get => Get(ref _overlayPaneStyle);
+        set => Set(ref _overlayPaneStyle, value);
+    }
+
+    /// <summary>
+    /// Whether an open overlay pane dims the content area with a smoke scrim, which fades with the pane; tracked.
+    /// Light-dismiss still closes when <see langword="false"/> (WinUI's <c>LightDismissOverlayMode</c>, off).
+    /// </summary>
     public bool DimContentInOverlay
     {
         get => Get(ref _dimContentInOverlay);
@@ -245,6 +342,45 @@ public sealed partial class SplitViewNode : Layout
     /// <summary>The host container around the content node, for styling and tests.</summary>
     public Node ContentHost => _contentHost;
 
+    /// <summary>The grip at the open pane's inner edge that resizes it, once the pane is resizable; for tests and styling.</summary>
+    public Node? PaneResizeGrip => _grip;
+
+    /// <summary>
+    /// Lets the user resize the open pane between two widths by dragging its inner edge, or with the keyboard on it: a
+    /// <see cref="UI.SplitGrip"/> that writes <see cref="OpenPaneLength"/>. Call it again for other limits.
+    /// </summary>
+    /// <param name="minimumLength">The narrowest the user makes the open pane, in logical pixels.</param>
+    /// <param name="maximumLength">The widest the user makes the open pane.</param>
+    public void MakePaneResizable(float minimumLength, float maximumLength)
+    {
+        if (!float.IsFinite(minimumLength) || minimumLength < 0)
+            throw new ArgumentOutOfRangeException(nameof(minimumLength));
+        if (!float.IsFinite(maximumLength) || maximumLength < minimumLength)
+            throw new ArgumentOutOfRangeException(nameof(maximumLength));
+        _minOpenPaneLength = minimumLength;
+        _maxOpenPaneLength = maximumLength;
+        if (_grip is not null)
+        {
+            _grip.InvalidateSemantics(); // Its range.
+            return;
+        }
+
+        _grip = UI.SplitGrip(() => OpenPaneLength, length => (OpenPaneLengthWriter ?? (v => OpenPaneLength = v))(length),
+                minimum: () => _minOpenPaneLength, maximum: () => _maxOpenPaneLength)
+            .Semantics(s => s.Name(PaneAccessibleName))
+            .Visible(() => IsPaneOpen);
+        _grip.ShowsLine = false; // The pane's border is the line.
+        ApplyPlacement();
+        AddChild(_grip);
+    }
+
+    /// <summary>Writes the width the user drags to, where the application keeps it.</summary>
+    internal Action<float>? OpenPaneLengthWriter { get; set; }
+
+    private static bool IsCompact(SplitViewDisplayMode mode) => mode is SplitViewDisplayMode.CompactOverlay or SplitViewDisplayMode.CompactInline;
+
+    private static bool IsOverlay(SplitViewDisplayMode mode) => mode is SplitViewDisplayMode.Overlay or SplitViewDisplayMode.CompactOverlay;
+
     private static void ValidateDisplayMode(SplitViewDisplayMode mode)
     {
         if ((uint)mode > (uint)SplitViewDisplayMode.CompactInline)
@@ -263,74 +399,57 @@ public sealed partial class SplitViewNode : Layout
             throw new ArgumentOutOfRangeException(paramName, length, "Pane length must be a non-negative number.");
     }
 
-    private void SyncState()
+    private void ApplyPlacement()
     {
-        bool open = IsPaneOpen;
-        SplitViewDisplayMode mode = DisplayMode;
-        SplitViewPanePlacement placement = PanePlacement;
-        float openLen = MathF.Max(0f, OpenPaneLength);
-        float compactLen = Math.Clamp(CompactPaneLength, 0f, openLen);
-        bool dim = DimContentInOverlay;
+        bool atEnd = _panePlacement == (byte)SplitViewPanePlacement.End;
+        _paneHost.BorderWidths = atEnd ? new Insets(1, 0, 0, 0) : new Insets(0, 0, 1, 0);
+        _grip?.ResizesEnd = atEnd;
+    }
 
-        bool isCompact = mode is SplitViewDisplayMode.CompactOverlay or SplitViewDisplayMode.CompactInline;
-        bool isOverlay = mode is SplitViewDisplayMode.Overlay or SplitViewDisplayMode.CompactOverlay;
-        float target = open ? openLen : (isCompact ? compactLen : 0f);
-
-        _scrim.IsVisible = isOverlay && open;
-        _scrim.Style(dim ? SplitViewStyles.DimScrim : SplitViewStyles.TransparentScrimStyle);
-
-        _paneHost.BorderWidths = placement == SplitViewPanePlacement.Start
-            ? new Insets(0, 0, 1, 0)
-            : new Insets(1, 0, 0, 0);
-
-        bool animate = _hasSynced && IsMounted && WindowHost is { IsShowing: true } host && !host.Clock.ReducesMotion;
-        if (animate && MathF.Abs(target - _targetWidth) > 0.01f)
-        {
-            _ = _paneWidth.AnimateTo(target, WindowHost!.Theme.Get(FluentMotion.ControlNormal));
-        }
-        else if (!animate || !_paneWidth.IsRunning || MathF.Abs(target - _targetWidth) > 0.01f)
-        {
-            _paneWidth.SnapTo(target);
-        }
-
-        _hasSynced = true;
-        _targetWidth = target;
-
-        UpdatePanePresentation(open, mode, compactLen);
+    private void OnPaneOpenChanged()
+    {
+        SyncProgress();
         _paneHost.InvalidateSemantics();
         InvalidateLayout();
-        InvalidatePaint();
     }
 
-    private void OnPaneWidthChanged()
+    /// <summary>
+    /// Sends the progress to where the state now says: animated when the pane opened or closed, at once when the display
+    /// mode changed with it, since the widths it moves between are others then.
+    /// </summary>
+    private void SyncProgress()
     {
-        var mode = (SplitViewDisplayMode)_displayMode;
         bool open = Reactive.Untracked(_isPaneOpen);
-        float openLen = MathF.Max(0f, _openPaneLength);
-        float compactLen = Math.Clamp(_compactPaneLength, 0f, openLen);
-        UpdatePanePresentation(open, mode, compactLen);
-        InvalidateLayout();
-        InvalidatePaint();
+        bool modeChanged = _displayMode != _lastMode;
+        if (open == _wasOpen && !modeChanged)
+            return;
+        _wasOpen = open;
+        _lastMode = _displayMode;
+        float target = open ? 1 : 0;
+        if (!modeChanged && IsMounted && WindowHost is { IsShowing: true } host && !host.Clock.ReducesMotion)
+            _ = _progress.AnimateTo(target, host.Theme.Get(PaneMotion(open)));
+        else
+            _progress.SnapTo(target);
     }
 
-    private void UpdatePanePresentation(bool open, SplitViewDisplayMode mode, float compactLen)
+    private MotionToken PaneMotion(bool open) => (SplitViewDisplayMode)_displayMode switch
     {
-        bool isCompact = mode is SplitViewDisplayMode.CompactOverlay or SplitViewDisplayMode.CompactInline;
-        bool isOverlay = mode is SplitViewDisplayMode.Overlay or SplitViewDisplayMode.CompactOverlay;
-        bool paneVisible = isCompact || open || _paneWidth.Value > 0.01f || _paneWidth.IsRunning;
-        _paneHost.IsVisible = paneVisible;
+        SplitViewDisplayMode.Inline => open ? SplitViewStyles.InlineOpenMotion : SplitViewStyles.InlineCloseMotion,
+        SplitViewDisplayMode.CompactInline => SplitViewStyles.InlineOpenMotion,
+        _ => open ? SplitViewStyles.OverlayOpenMotion : SplitViewStyles.OverlayCloseMotion,
+    };
 
-        bool floating = isOverlay && (open || _paneWidth.Value > compactLen + 0.5f);
-        _paneHost.Style(floating ? SplitViewStyles.OverlayPane : SplitViewStyles.InlinePane);
+    private void Dismiss()
+    {
+        if (Reactive.Untracked(_isPaneOpen)) // Not again while the scrim fades.
+            IsPaneOpen = false;
     }
 
     private void OnKey(KeyEventArgs e)
     {
         if (e.Key.Named != NamedKey.Escape)
             return;
-        var mode = (SplitViewDisplayMode)_displayMode;
-        if (mode is SplitViewDisplayMode.Overlay or SplitViewDisplayMode.CompactOverlay &&
-            Reactive.Untracked(_isPaneOpen))
+        if (IsOverlay((SplitViewDisplayMode)_displayMode) && Reactive.Untracked(_isPaneOpen))
         {
             IsPaneOpen = false;
             e.Handled = true;
@@ -340,13 +459,14 @@ public sealed partial class SplitViewNode : Layout
     /// <inheritdoc/>
     protected override Size Arrange(LayoutChildren children, Constraints constraints)
     {
+        SyncProgress(); // A parent's layout may have changed the mode or the state since the last flush.
         var mode = (SplitViewDisplayMode)_displayMode;
         var placement = (SplitViewPanePlacement)_panePlacement;
         float openLen = MathF.Max(0f, _openPaneLength);
         float compactLen = Math.Clamp(_compactPaneLength, 0f, openLen);
-        bool isCompact = mode is SplitViewDisplayMode.CompactOverlay or SplitViewDisplayMode.CompactInline;
+        bool isCompact = IsCompact(mode);
 
-        float paneVisW = Math.Clamp(_paneWidth.Value, isCompact ? compactLen : 0f, openLen);
+        float paneVisW = PaneLength;
         float reservedW = mode switch
         {
             SplitViewDisplayMode.Overlay => 0f,
@@ -359,6 +479,7 @@ public sealed partial class SplitViewNode : Layout
         int contentIndex = -1;
         int scrimIndex = -1;
         int paneIndex = -1;
+        int gripIndex = -1;
         for (int i = 0; i < children.Count; i++)
         {
             Node childNode = children[i].Node;
@@ -368,6 +489,8 @@ public sealed partial class SplitViewNode : Layout
                 scrimIndex = i;
             else if (childNode == _paneHost)
                 paneIndex = i;
+            else if (childNode == _grip)
+                gripIndex = i;
         }
 
         float availContentMaxW = float.IsPositiveInfinity(constraints.MaxWidth)
@@ -412,6 +535,14 @@ public sealed partial class SplitViewNode : Layout
             children[paneIndex].Place(paneX, 0f);
         }
 
+        if (gripIndex >= 0)
+        {
+            Size grip = children[gripIndex].Measure(new Constraints(0, totalW, totalH, totalH));
+            children[gripIndex].Place(placement == SplitViewPanePlacement.Start
+                ? clampedPaneW - GripInside
+                : totalW - clampedPaneW + GripInside - grip.Width, 0f);
+        }
+
         return own;
     }
 }
@@ -435,6 +566,41 @@ public static partial class FluentUI
         Func<bool> isPaneOpen,
         Action<bool> setPaneOpen,
         Node pane,
+        Node content,
+        SplitViewDisplayMode displayMode = SplitViewDisplayMode.Overlay,
+        SplitViewPanePlacement panePlacement = SplitViewPanePlacement.Start,
+        float openPaneLength = SplitViewStyles.DefaultOpenPaneLength,
+        float compactPaneLength = SplitViewStyles.DefaultCompactPaneLength,
+        bool dimContentInOverlay = false)
+    {
+        ArgumentNullException.ThrowIfNull(isPaneOpen);
+        ArgumentNullException.ThrowIfNull(setPaneOpen);
+        ArgumentNullException.ThrowIfNull(pane);
+        ArgumentNullException.ThrowIfNull(content);
+        return new SplitViewNode(
+            isPaneOpen, setPaneOpen, _ => pane, content,
+            displayMode, panePlacement, openPaneLength, compactPaneLength, dimContentInOverlay);
+    }
+
+    /// <summary>
+    /// A split view whose pane's content follows it: <paramref name="pane"/> builds the content, once, from the split view
+    /// it goes in, whose <see cref="SplitViewNode.PaneOpenProgress"/>, <see cref="SplitViewNode.PaneLength"/> and
+    /// <see cref="SplitViewNode.DisplayMode"/> it can track. Otherwise as
+    /// <see cref="SplitView(Func{bool}, Action{bool}, Node, Node, SplitViewDisplayMode, SplitViewPanePlacement, float, float, bool)"/>.
+    /// </summary>
+    /// <param name="isPaneOpen">Reads whether the pane is open; tracked.</param>
+    /// <param name="setPaneOpen">Updates whether the pane is open (for light-dismiss or <c>Escape</c>).</param>
+    /// <param name="pane">Builds the pane content.</param>
+    /// <param name="content">The main content.</param>
+    /// <param name="displayMode">How the pane interacts with <paramref name="content"/>.</param>
+    /// <param name="panePlacement">Which edge holds the pane (<see cref="SplitViewPanePlacement.Start"/> or <see cref="SplitViewPanePlacement.End"/>).</param>
+    /// <param name="openPaneLength">Width of the pane when open, in logical pixels.</param>
+    /// <param name="compactPaneLength">Width of the compact strip when closed in compact modes, in logical pixels.</param>
+    /// <param name="dimContentInOverlay">Whether an open overlay pane dims <paramref name="content"/>.</param>
+    public static SplitViewNode SplitView(
+        Func<bool> isPaneOpen,
+        Action<bool> setPaneOpen,
+        Func<SplitViewNode, Node> pane,
         Node content,
         SplitViewDisplayMode displayMode = SplitViewDisplayMode.Overlay,
         SplitViewPanePlacement panePlacement = SplitViewPanePlacement.Start,
@@ -474,7 +640,7 @@ public static partial class FluentUI
         ArgumentNullException.ThrowIfNull(content);
         var open = new Signal<bool>(initiallyOpen);
         return new SplitViewNode(
-            () => open.Value, v => open.Value = v, pane, content,
+            () => open.Value, v => open.Value = v, _ => pane, content,
             displayMode, panePlacement, openPaneLength, compactPaneLength, dimContentInOverlay);
     }
 }
@@ -502,6 +668,44 @@ public static partial class FluentModifiers
     public static SplitViewNode OpenPaneLength(this SplitViewNode node, float length)
     {
         node.OpenPaneLength = length;
+        return node;
+    }
+
+    /// <summary>
+    /// Keeps the width of the split view's open pane in the application: <paramref name="length"/> reads it, tracked, and
+    /// <paramref name="setLength"/> takes the width the user resizes the pane to (<c>.PaneResizable(...)</c>).
+    /// </summary>
+    public static SplitViewNode OpenPaneLength(this SplitViewNode node, Func<float> length, Action<float> setLength)
+    {
+        ArgumentNullException.ThrowIfNull(length);
+        ArgumentNullException.ThrowIfNull(setLength);
+        node.OpenPaneLengthWriter = setLength;
+        return node.OpenPaneLength(length);
+    }
+
+    /// <summary>
+    /// Lets the user resize the split view's open pane by dragging its inner edge, or with the arrow keys on it, between
+    /// two widths in logical pixels; see <see cref="SplitViewNode.MakePaneResizable"/>.
+    /// </summary>
+    public static SplitViewNode PaneResizable(this SplitViewNode node, float minimumLength = 200, float maximumLength = 480)
+    {
+        node.MakePaneResizable(minimumLength, maximumLength);
+        return node;
+    }
+
+    /// <summary>Sets the look of the split view's pane beside the content and of its closed strip; <see langword="null"/> draws nothing.</summary>
+    [Modifier]
+    public static SplitViewNode InlinePaneStyle(this SplitViewNode node, Style? style)
+    {
+        node.InlinePaneStyle = style;
+        return node;
+    }
+
+    /// <summary>Sets the look of the split view's pane while it lies over the content.</summary>
+    [Modifier]
+    public static SplitViewNode OverlayPaneStyle(this SplitViewNode node, Style? style)
+    {
+        node.OverlayPaneStyle = style;
         return node;
     }
 
