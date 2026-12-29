@@ -19,7 +19,13 @@ public sealed partial class TextFieldPage : Component
             Example<SearchBox>("text-field-end-button", "A button inside the field", "The search button sits after the clear button; Enter searches too, since the button never takes focus."),
             Example<Password>("text-field-password", "Password box", "Hold the eye button to see the password. It cannot be copied."),
             Example<InputMethod>("text-field-ime", "Typing with an input method",
-                "Switch to an input method (Pinyin, Japanese, Korean; IBus or Fcitx on Linux) and type here: the composition is underlined, the candidate window opens next to the caret, Enter or Space commits and Escape cancels."))
+                "Switch to an input method (Pinyin, Japanese, Korean; IBus or Fcitx on Linux) and type here: the composition is underlined, the candidate window opens next to the caret, Enter or Space commits and Escape cancels."),
+            Example<Slots>("text-field-slots", "Content in the header and at the ends",
+                "The header, help text and both ends of the box take any content."),
+            Example<MenuAndMessage>("text-field-menu", "The edit menu and a validation message",
+                "EditMenu adds to the menu of a secondary click; ValidationMessage is the message line on its own, for any control."),
+            Example<Completions>("text-field-suggestions", "Suggestions on any text box",
+                "Type a few letters of a city. The arrows move the highlight, Enter or a click takes it, Escape hides the list."))
         .Gap(24)
         .AlignItems(Align.Stretch);
 
@@ -126,5 +132,67 @@ public sealed partial class TextFieldPage : Component
             TextField(() => Typed, v => Typed = v).Header("Type with an input method").Placeholder("你好, こんにちは, 안녕하세요").Width(360),
             Text(() => $"Committed text: {Typed} ({Typed.Length} UTF-16 units)").Color(FluentColors.TextFillColorSecondary))
             .Gap(8);
+    }
+
+    [Example]
+    public sealed partial class Slots : Component
+    {
+        [State] public partial string Amount { get; set; } = "";
+        [State] public partial string Account { get; set; } = "NL91 0417 1643 00";
+        [State] public partial bool Copied { get; set; }
+
+        protected override Node Build() => Column(
+            TextField(() => Amount, v => Amount = v)
+                .Header(Slot(() => Row(Text("Amount"), Text("*").Color(FluentColors.SystemFillColorCritical)).Gap(4), "Amount, required"))
+                .StartContent("€")
+                .EndContent(Slot(() => $"{Amount.Length}/9"))
+                .MaxLength(9)
+                .Width(320),
+            TextField(() => Account, v => Account = v)
+                .Header("Account")
+                .HelpText(Slot(() => Text("Printed on your card.").Color(FluentColors.TextFillColorSecondary)))
+                .StartContent(Slot(() => Icon(FluentIcons.Building16Regular)))
+                .EndButton(Slot(() => Copied ? FluentIcons.Checkmark16Regular : FluentIcons.Copy16Regular), "Copy the account", () => Copied = true)
+                .Width(320))
+            .Gap(16);
+    }
+
+    [Example]
+    public sealed partial class MenuAndMessage : Component
+    {
+        [State] public partial string Comment { get; set; } = "";
+        [State] public partial bool Accepted { get; set; }
+
+        protected override Node Build()
+        {
+            TextEditorNode box = TextField(() => Comment, v => Comment = v).Header("Comment").Width(320).TestId("text-field-comment");
+            box.EditMenu(menu => [.. menu.Items, MenuFlyoutItem("Insert the date", () => Comment += DateTime.Today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture))]);
+            Node message = ValidationMessage(() => Accepted ? Validation.None : Validation.Error("Accept the terms to go on."));
+            return Column(
+                box,
+                CheckBox("I accept the terms", () => Accepted, v => Accepted = v).DescribedBy(message).TestId("text-field-terms"),
+                message)
+                .Gap(8);
+        }
+    }
+
+    [Example]
+    public sealed partial class Completions : Component
+    {
+        private static readonly string[] Cities = ["Amsterdam", "Athens", "Berlin", "Bern", "Cairo", "Dublin", "Edinburgh", "Lima", "Lisbon", "London"];
+
+        [State] public partial string City { get; set; } = "";
+
+        private IEnumerable<string> Matches() =>
+            City.Length == 0 || Cities.Contains(City)
+                ? []
+                : Cities.Where(c => c.StartsWith(City, StringComparison.OrdinalIgnoreCase));
+
+        protected override Node Build() =>
+            TextField(() => City, v => City = v)
+                .Header("City")
+                .Width(320)
+                .TestId("text-field-city")
+                .Suggestions(Matches, c => c, c => c, c => City = c);
     }
 }

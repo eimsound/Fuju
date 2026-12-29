@@ -16,7 +16,9 @@ public sealed partial class ButtonsPage : Component
             Example<AsyncKinds>("buttons-async-kinds", "Accent and subtle buttons with asynchronous work", "The accent button awaits a handler; the subtle one runs a command and is enabled while the command can run."),
             Example<Repeat>("buttons-repeat", "Repeat button", "Held down, it clicks again and again."),
             Example<Toggle>("buttons-toggle", "Toggle buttons", "Two states, or three with an indeterminate one."),
-            Example<Hyperlink>("buttons-hyperlink", "Hyperlink button"))
+            Example<Hyperlink>("buttons-hyperlink", "Hyperlink button"),
+            Example<Content>("buttons-content", "Any content, and labels that follow state",
+                "A label is a text, a text that follows state or any content; an icon is a path, an image or any content."))
         .Gap(24)
         .AlignItems(Align.Stretch);
 
@@ -128,5 +130,20 @@ public sealed partial class ButtonsPage : Component
 
         private async Task Open() =>
             Status = await UriLauncher.Open("https://github.com/eimsound/Fuju") ? "Opened in the browser" : "Not opened";
+    }
+
+    [Example]
+    public sealed partial class Content : Component
+    {
+        [State] public partial int Unread { get; set; } = 3;
+
+        protected override Node Build() => Row(
+            Button(Slot(() => Row(Icon(FluentIcons.Mail16Regular), Text("Inbox"), InfoBadge(() => Unread)).Gap(8).AlignItems(Align.Center), "Inbox"),
+                () => Unread = 0),
+            AccentButton(() => $"Receive ({Unread})", () => Unread++).TestId("buttons-content-receive"),
+            SubtleIconButton(Slot(() => Unread > 0 ? FluentIcons.MailUnread16Regular : FluentIcons.MailRead16Regular), "Mark as read", () => Unread = 0),
+            IconButton(Slot(() => PersonPicture("Ada Lovelace").Width(20).Height(20)), "Account", () => { }))
+            .Gap(8)
+            .AlignItems(Align.Center);
     }
 }

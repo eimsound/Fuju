@@ -1,3 +1,4 @@
+using Fuju.Accessibility;
 using Fuju.Theming;
 using static Fuju.UI;
 using static Gallery.Examples;
@@ -13,7 +14,10 @@ public sealed partial class ExpanderPage : Component
             Example<OwnState>("expander-own", "An expander that keeps its own state"),
             Example<Accordion>("expander-bound", "Application state: one open at a time",
                 "Each expander's state is the application's, so opening one closes the others."),
-            Example<Nested>("expander-nested", "Expanders inside an expander"))
+            Example<Nested>("expander-nested", "Expanders inside an expander"),
+            Example<HeaderContent>("expander-content", "A header of any content"),
+            Example<OwnHeader>("expander-collapsible", "Collapsible under a header of your own",
+                "The expander's sliding area on its own, with its chevron."))
         .Gap(24)
         .AlignItems(Align.Stretch);
 
@@ -54,5 +58,36 @@ public sealed partial class ExpanderPage : Component
                     Expander("Storage", () => Text("Cache size and location.")))
                 .Gap(4)
                 .AlignItems(Align.Stretch));
+    }
+
+    [Example]
+    public sealed partial class HeaderContent : Component
+    {
+        [State] public partial int Waiting { get; set; } = 2;
+
+        protected override Node Build() =>
+            Expander(
+                Slot(() => Row(Icon(FluentIcons.ArrowDownload16Regular), Text("Downloads").Grow(), Text(() => $"{Waiting} waiting"))
+                    .Gap(12).AlignItems(Align.Center), "Downloads"),
+                () => Button("Add one", () => Waiting++));
+    }
+
+    [Example]
+    public sealed partial class OwnHeader : Component
+    {
+        [State] public partial bool Open { get; set; }
+
+        protected override Node Build() => Column(
+            Row(Text("Can I change my plan later?").Grow(), ExpanderChevron(() => Open))
+                .AlignItems(Align.Center)
+                .Padding(8)
+                .Hover(s => s.Background(FluentColors.SubtleFillColorSecondary))
+                .FocusVisible(s => s.FocusVisual())
+                .Clickable(() => Open = !Open)
+                .Semantics(s => s.Role(SemanticRole.Button).Expanded(Open))
+                .TestId("expander-question"),
+            Collapsible(() => Open, () => Text("Yes, at any time.").Padding(8),
+                ExpanderStyles.ExpandMotion, ExpanderStyles.CollapseMotion))
+            .AlignItems(Align.Stretch);
     }
 }

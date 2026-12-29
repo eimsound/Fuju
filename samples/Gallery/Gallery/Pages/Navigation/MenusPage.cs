@@ -1,3 +1,4 @@
+using Fuju.Input;
 using Fuju.Theming;
 using static Fuju.UI;
 using static Gallery.Examples;
@@ -15,7 +16,9 @@ public sealed partial class MenusPage : Component
             Example<ViewMenu>("menus-toggles", "Check and radio items under headers",
                 "Check items toggle; radio items choose one of a group. The menu shows the state the application keeps. A header names the items after it, up to the next separator; the arrows pass over it."),
             Example<ContextArea>("menus-context", "A context menu",
-                "Right-click (Control-click on a Mac, a long press on a touch screen) in the area, or focus it and press the menu key or Shift+F10."))
+                "Right-click (Control-click on a Mac, a long press on a touch screen) in the area, or focus it and press the menu key or Shift+F10."),
+            Example<Dynamic>("menus-dynamic", "Entries made at each opening, with any content and shortcuts",
+                "A function makes the entries each time the menu opens, an entry's text can be any content, and a menu bar runs the shortcuts its entries show."))
         .Gap(24)
         .AlignItems(Align.Stretch);
 
@@ -103,5 +106,35 @@ public sealed partial class MenusPage : Component
             Text(() => Action).TestId("menus-context-action"))
             .Gap(12)
             .AlignItems(Align.Stretch);
+    }
+
+    [Example]
+    public sealed partial class Dynamic : Component
+    {
+        private StateList<string> Recent { get; } = ["plan.md", "notes.txt"];
+
+        [State] public partial string Last { get; set; } = "Nothing chosen yet.";
+        [State] public partial int Documents { get; set; }
+
+        protected override Node Build() => Column(
+            MenuBar(
+                MenuBarItem("File",
+                    MenuFlyoutItem("New", () => { Documents++; Recent.Add($"untitled-{Documents}.txt"); }, FluentIcons.Document16Regular)
+                        .WithShortcut(new KeyChord('n', KeyModifiers.Primary)),
+                    MenuFlyoutSubItem("Recent", () => [.. Recent.Select(name => MenuFlyoutItem(name, () => Last = "Opened " + name))]))),
+            Button("Label")
+                .MenuFlyout(() =>
+                [
+                    MenuFlyoutItem(Slot(() => Swatch("Urgent", Color.Hex(0xD13438)), "Urgent"), () => Last = "Labelled urgent"),
+                    MenuFlyoutItem(Slot(() => Swatch("Later", Color.Hex(0x0078D4)), "Later"), () => Last = "Labelled for later")
+                        .ItemContainer(row => row.ToolTip("Next week")),
+                ])
+                .TestId("menus-label"),
+            Text(() => $"{Last} ({Documents} new)").TestId("menus-dynamic-state"))
+            .Gap(12)
+            .AlignItems(Align.Start);
+
+        private static Node Swatch(string name, Color color) =>
+            Row(Stack().Width(12).Height(12).CornerRadius(6).Background(color), Text(name)).Gap(8).AlignItems(Align.Center);
     }
 }

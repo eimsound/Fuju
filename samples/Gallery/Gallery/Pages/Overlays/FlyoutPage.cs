@@ -14,7 +14,9 @@ public sealed partial class FlyoutPage : Component
             Example<Placements>("flyout-placements", "Placements", "Above (WinUI's default), below, on the start and end sides, and below aligned with the start edge. A flyout flips to the other side when there is no room; in right to left, start and end swap."),
             Example<Form>("flyout-form", "A form, closed from inside", "Focus moves to the first field when the flyout opens; Tab cycles inside it. The button inside closes it."),
             Example<Tip>("flyout-teaching-tip", "A teaching tip with any content",
-                "WinUI's TeachingTip points at its target. Its title, text, content and buttons take any content, not only text."))
+                "WinUI's TeachingTip points at its target. Its title, text, content and buttons take any content, not only text."),
+            Example<OwnOptions>("flyout-options", "Edges and sizes",
+                "A flyout can line up with any edge of its target, and FlyoutOptions gives one its own size and padding."))
         .Gap(24)
         .AlignItems(Align.Stretch);
 
@@ -89,5 +91,19 @@ public sealed partial class FlyoutPage : Component
                 .AlignItems(Align.Stretch));
             return Row(button, tip);
         }
+    }
+
+    [Example]
+    public sealed partial class OwnOptions : Component
+    {
+        protected override Node Build() => Wrap(
+                Button("Top, start-aligned").Flyout(() => Text("Above, from the start edge"), FlyoutPlacement.TopStart),
+                Button("Bottom, end-aligned").Flyout(() => Text("Below, to the end edge"), FlyoutPlacement.BottomEnd),
+                Button("End, top-aligned").Flyout(() => Text("Beside, level with the top"), FlyoutPlacement.EndTop),
+                Button("Wide").Flyout(
+                        () => Text("This flyout is 320 wide at least, with more room inside than usual.").Wrap(),
+                        new FlyoutOptions { Placement = FlyoutPlacement.Bottom, MinWidth = 320, MaxWidth = 360, Padding = new Insets(24) })
+                    .TestId("flyout-wide"))
+            .Gap(8, 8);
     }
 }

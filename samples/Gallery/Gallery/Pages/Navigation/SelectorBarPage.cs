@@ -12,7 +12,9 @@ public sealed partial class SelectorBarPage : Component
 {
     protected override Node Build() => Column(
             Example<Basic>("selector-bar-basic", "Switching views", "Click an item or use arrow keys to move between views; the selection indicator slides smoothly."),
-            Example<WithIcons>("selector-bar-icons", "Items with icons and disabled state", "Items may include leading icons and dynamic enabled predicates."))
+            Example<WithIcons>("selector-bar-icons", "Items with icons and disabled state", "Items may include leading icons and dynamic enabled predicates."),
+            Example<Keyed>("selector-bar-keyed", "A selector bar and a segmented control over a list",
+                "Both take the application's own list with a key: items come and go, and the selection is the key."))
         .Gap(24)
         .AlignItems(Align.Stretch);
 
@@ -46,5 +48,23 @@ public sealed partial class SelectorBarPage : Component
                 SelectorBarItem("Contacts", Glyphs.Person),
                 SelectorBarItem("Archive", Glyphs.Calendar, () => AllowArchive)))
             .Gap(12);
+    }
+
+    [Example]
+    public sealed partial class Keyed : Component
+    {
+        private StateList<string> Channels { get; } = ["General", "Random"];
+
+        [State] public partial string? Current { get; set; } = "General";
+
+        protected override Node Build() => Column(
+            SelectorBar(() => Channels, c => c, c => SelectorBarItem(c), () => Current, id => Current = id),
+            Segmented(() => Channels, c => c,
+                c => SegmentedItem(Slot(() => Row(Icon(FluentIcons.Chat16Regular), Text(c)).Gap(6).AlignItems(Align.Center), c)),
+                () => Current, id => Current = id),
+            Button("Add a channel", () => Channels.Add("Channel " + (Channels.Count + 1))),
+            Text(() => "Current: " + Current).TestId("selector-bar-current"))
+            .Gap(12)
+            .AlignItems(Align.Start);
     }
 }

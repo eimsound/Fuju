@@ -14,7 +14,9 @@ public sealed partial class ComboBoxPage : Component
             Example<Strings>("combo-strings", "Strings", "The simplest form: an array of strings, bound to the selected one."),
             Example<Typed>("combo-typed", "Items of your own type", "Any type, with a key that identifies an item and the text shown for it."),
             Example<States>("combo-states", "Placeholder and disabled", "A placeholder while nothing is selected; a disabled box does not open."),
-            Example<Long>("combo-long", "A long list", "More than about fourteen items open below the box and scroll; type a number to jump to it."))
+            Example<Long>("combo-long", "A long list", "Ten thousand items: only the rows in view are built. The list opens below the box and scrolls; type a number to jump to it."),
+            Example<Templates>("combo-templates", "Rows and a box of your own",
+                "ItemTemplate shows its content in the list and the box, SelectionTemplate something else in the box; ItemContainer reaches a row, here to disable one."))
         .Gap(24)
         .AlignItems(Align.Stretch);
 
@@ -61,10 +63,29 @@ public sealed partial class ComboBoxPage : Component
     [Example]
     public sealed partial class Long : Component
     {
-        private static readonly string[] Numbers = Enumerable.Range(1, 100).Select(i => "Item " + i.ToString(CultureInfo.InvariantCulture)).ToArray();
+        private static readonly string[] Numbers = Enumerable.Range(1, 10_000).Select(i => "Item " + i.ToString(CultureInfo.InvariantCulture)).ToArray();
 
-        [State] public partial string? Item { get; set; } = "Item 50";
+        [State] public partial string? Item { get; set; } = "Item 5000";
 
         protected override Node Build() => ComboBox(() => Item, v => Item = v, Numbers).Width(200).AccessibleName("Item").TestId("combo-long-box");
+    }
+
+    [Example]
+    public sealed partial class Templates : Component
+    {
+        public sealed record Plan(string Name, string Price, bool IsAvailable = true);
+
+        private static readonly Plan[] Plans = [new("Free", "0"), new("Team", "8"), new("Company", "20", IsAvailable: false)];
+
+        [State] public partial Plan? Chosen { get; set; } = Plans[0];
+
+        protected override Node Build() =>
+            ComboBox(() => Chosen, v => Chosen = v, () => Plans, p => p.Name, p => p.Name)
+                .ItemTemplate(p => Column(Text(p.Name), Text(p.Price + " a month").TextStyle(FluentTextStyles.Caption).Color(FluentColors.TextFillColorSecondary)))
+                .SelectionTemplate(p => Text($"{p.Name} ({p.Price})"))
+                .ItemContainer((p, row) => row.TestId("combo-plan-" + p.Name).Enabled(p.IsAvailable))
+                .Width(220)
+                .AccessibleName("Plan")
+                .TestId("combo-plan");
     }
 }

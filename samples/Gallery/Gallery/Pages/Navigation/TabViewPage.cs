@@ -18,7 +18,9 @@ public sealed partial class TabViewPage : Component
             Example<TearOutTabs>("tabs-tear-out", "Tearing tabs out into windows",
                 "Drag an unpinned tab vertically outside the strip and drop it to open it in a new window."),
             Example<ManyTabs>("tabs-overflow", "More tabs than fit",
-                "The strip scrolls, with a scroll button at each end."))
+                "The strip scrolls, with a scroll button at each end."),
+            Example<RichHeaders>("tabs-headers", "Headers of any content",
+                "A header takes any content and an icon, ItemContainer reaches it for a tooltip and a context menu, and the strip has a header and a footer."))
         .Gap(24)
         .AlignItems(Align.Stretch);
 
@@ -107,5 +109,26 @@ public sealed partial class TabViewPage : Component
                     .ToArray())
                 .Height(140)
                 .TestId("tabs-many");
+    }
+
+    [Example]
+    public sealed partial class RichHeaders : Component
+    {
+        [State] public partial int Current { get; set; }
+        [State] public partial bool Modified { get; set; } = true;
+
+        protected override Node Build() =>
+            TabView(() => Current, i => Current = i,
+                    TabViewItem("Sales", () => Text("Sales figures").Padding(16), icon: FluentIcons.Money16Regular),
+                    TabViewItem(Slot(() => Row(Text("Stock"), Text("●").Visible(() => Modified)).Gap(6), "Stock"),
+                            () => Text("Stock levels").Padding(16))
+                        .ItemContainer(header => header
+                            .ToolTip("Right-click to save")
+                            .ContextMenu(MenuFlyoutItem("Save", () => Modified = false))))
+                .TabWidthMode(TabViewWidthMode.SizeToContent)
+                .StripHeader(Text("Reports").Padding(12, 0))
+                .StripFooter(Row(SubtleButton("Edit", () => Modified = true)).Justify(Justify.End).Padding(8, 0).Grow())
+                .Height(140)
+                .TestId("tabs-headers-strip");
     }
 }
