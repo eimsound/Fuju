@@ -226,4 +226,21 @@ public sealed class ImageNodeTests
         ui.Pump();
         Assert.IsTrue(node.IsAnimating, "resumed when it shows");
     }
+
+    [TestMethod]
+    public void ReplacingTheErrorContentOrThePlaceholderWhileItShowsShowsTheNewOne()
+    {
+        ImageNode node = null!;
+        using var ui = UITest.Mount(() => Column(node = Image(ImageSource.File("no-such-image.png"))
+            .Placeholder(() => Text("loading")).ErrorContent(_ => Text("first"))));
+        Assert.AreEqual(ImageLoadState.Loading, node.LoadState);
+        node.Placeholder(() => Text("still loading"));
+        CollectionAssert.AreEqual(new[] { "still loading" }, ui.FindAll<TextNode>().ConvertAll(t => t.Content));
+
+        ui.RunUntil(() => node.LoadState == ImageLoadState.Failed);
+        Assert.IsNotNull(ui.FindByText("first"));
+        node.ErrorContent(_ => Text("second"));
+        ui.RunUntilIdle();
+        CollectionAssert.AreEqual(new[] { "second" }, ui.FindAll<TextNode>().ConvertAll(t => t.Content));
+    }
 }

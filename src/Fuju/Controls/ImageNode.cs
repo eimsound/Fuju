@@ -214,8 +214,9 @@ public sealed partial class ImageNode : Node
         get => _placeholder;
         set
         {
+            bool replaced = value != _placeholder;
             _placeholder = value;
-            UpdateBranch();
+            UpdateBranch(replaced && _branchKind == 1);
         }
     }
 
@@ -225,8 +226,9 @@ public sealed partial class ImageNode : Node
         get => _errorContent;
         set
         {
+            bool replaced = value != _errorContent;
             _errorContent = value;
-            UpdateBranch();
+            UpdateBranch(replaced && _branchKind == 2);
         }
     }
 
@@ -327,13 +329,14 @@ public sealed partial class ImageNode : Node
         UpdateBranch();
     }
 
-    private void UpdateBranch()
+    /// <param name="rebuild">Whether what creates the subtree shown now was replaced, so that a new one is created even in the same state.</param>
+    private void UpdateBranch(bool rebuild = false)
     {
         var state = (ImageLoadState)_state;
         int kind = state == ImageLoadState.Failed && _errorContent is not null ? 2
             : state == ImageLoadState.Loading && _placeholder is not null ? 1
             : 0;
-        if (kind == _branchKind && (kind == 0 || _branch is not null))
+        if (!rebuild && kind == _branchKind && (kind == 0 || _branch is not null))
             return;
         _branch?.Dispose();
         _branch = null;
