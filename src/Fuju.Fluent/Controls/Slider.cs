@@ -1,7 +1,10 @@
+using Fuju.Accessibility;
 using Fuju.Controls;
 using Fuju.Graphics;
+using Fuju.Platform;
 using Fuju.Styling;
 using Fuju.Theming;
+using Fuju.Typography;
 
 namespace Fuju.Fluent;
 
@@ -50,7 +53,8 @@ public static partial class FluentUI
     /// <para>
     /// Pressing the track moves the thumb to the pointer and follows it; dragging the thumb moves it with the pointer.
     /// Either way the thumb follows the pointer continuously and lands on the step at the release
-    /// (<see cref="SliderNode.OnDrag"/> reports it). Keyboard: <see cref="Modifiers.Adjustable{T}"/>.
+    /// (<see cref="SliderNode.OnDrag"/> reports it). Keyboard:
+    /// <see cref="Modifiers.Adjustable{T}(T, Func{double}, Action{double}, double, double, double, double, Fuju.Orientation, bool)"/>.
     /// </para>
     /// <para>Accessibility: role slider; RangeValue pattern; orientation.</para>
     /// </remarks>
@@ -61,7 +65,9 @@ public static partial class FluentUI
         ArgumentNullException.ThrowIfNull(value);
         ArgumentNullException.ThrowIfNull(setValue);
         double small = smallChange ?? (step > 0 ? step : 1);
-        return new SliderNode(value, setValue, minimum, maximum, step, orientation, tickFrequency, ticks, small, largeChange, reversed);
+        var slider = new SliderNode(value, setValue, minimum, maximum, step, orientation, tickFrequency, ticks, small, largeChange, reversed);
+        slider.FollowsStep(smallChange is null);
+        return slider;
     }
 }
 
@@ -77,13 +83,17 @@ public sealed class SliderNode : Layout
     private const float Dot = 12;
 
     private readonly Func<double> _value;
-    private readonly double _step;
-    private readonly double _tickFrequency;
+    private readonly Signal<Func<double>> _step;
+    private readonly Signal<Func<double>> _tickFrequency;
     private readonly TickPlacement _ticks;
-    private readonly bool _vertical;
+    private bool _vertical;
+    private bool _stepSetsSmallChange;
+    private readonly Signal<Func<double, string>?> _valueText = new(null);
+    private readonly Signal<double> _dragged = new(double.NaN);
+    private readonly Signal<bool> _tipOpen = new(false);
     private readonly StackLayout _track;
     private readonly StackLayout _fill;
-    private readonly SliderTicks? _tickBar;
+    private SliderTicks? _tickBar;
     private readonly StackLayout _thumb;
     private double _intermediate = double.NaN; // The unsnapped value while the pointer moves the thumb.
     private bool _dragThumb;
@@ -95,8 +105,8 @@ public sealed class SliderNode : Layout
         double tickFrequency, TickPlacement ticks, double smallChange, double largeChange, bool reversed)
     {
         _value = value;
-        _step = step;
-        _tickFrequency = tickFrequency;
+        _step = new(() => step);
+        _tickFrequency = new(() => tickFrequency);
         _ticks = ticks;
         _vertical = orientation == Orientation.Vertical;
         this.Adjustable(value, setValue, minimum, maximum, smallChange, largeChange, orientation, reversed);
@@ -115,17 +125,136 @@ public sealed class SliderNode : Layout
         scaler.InteractionStateFrom(_thumb);
         AddChild(_track);
         AddChild(_fill);
+        AddChild(_thumb);
         if (tickFrequency > 0)
+            CreateTicks();
+        this.Style(SliderStyles.Root).Draggable(FollowDrag, axis: orientation);
+        this.Semantics(s =>
         {
-            _tickBar = new SliderTicks(this);
-            _tickBar.InteractionStateFrom(this);
-            AddChild(_tickBar);
+            if (_valueText.Value is { } text)
+                s.Value(text(_value()));
+        });
+        Binding<double>.Start(this, value, static (n, _) => ((SliderNode)n).OnValueChanged());
+
+        PopupPresenter look = AppTheme.Design.Popups;
+        PopupNode tip = UI.ShowPopup(() => _tipOpen.Value, BuildTip, new PopupOptions
+        {
+            Direction = _vertical ? PopupDirection.Start : PopupDirection.Above,
+            Align = PopupAlign.Center,
+            Gap = look.TargetGap,
+            Margin = look.ToolTipShadowMargin,
+            Anchor = _thumb,
+            LightDismiss = false,
+            TakesKeyboard = false,
+            Backdrop = look.ToolTipBackdrop,
+        });
+        AttachFragment(tip);
+    }
+
+    // The tick bar lies over the track and fill and under the thumb.
+    private void CreateTicks()
+    {
+        if (_tickBar is not null)
+            return;
+        _tickBar = new SliderTicks(this);
+        _tickBar.InteractionStateFrom(this);
+        InsertChild(2, _tickBar);
+    }
+
+    private Node BuildTip()
+    {
+        TextNode text = UI.Text(() => FormatValue(_dragged.Value)).FontFeatures(FontFeatures.TabularFigures).MaxLines(1);
+        return AppTheme.Design.Popups.ToolTip(text).Role(SemanticRole.Tooltip);
+    }
+
+    private string FormatValue(double value)
+    {
+        if (_valueText.Value is { } format)
+            return format(value);
+
+        // As many decimals as the steps have, so that a tooltip over steps of 0.1 reads 0.3 and not 0.30000000000000004.
+        double step = _step.Value();
+        int decimals = 0;
+        for (double scaled = step > 0 ? step : 0.01; decimals < 6 && Math.Abs(scaled - Math.Round(scaled)) > 1e-9; scaled *= 10)
+            decimals++;
+        UiLocale locale = IsMounted ? UiLocale.At(this) : UiLocale.Current;
+        return locale.Dates.LocalizeDigits(Math.Round(value, decimals).ToString(locale.Numbers));
+    }
+
+    /// <summary>
+    /// Whether the value is shown over the thumb while the pointer moves it, as WinUI's <c>IsThumbToolTipEnabled</c>;
+    /// <see langword="true"/> by default.
+    /// </summary>
+    public bool IsThumbToolTipEnabled { get; set; } = true;
+
+    /// <summary>Which way the slider runs; may be set while it is shown.</summary>
+    public Orientation Orientation
+    {
+        get => _vertical ? Orientation.Vertical : Orientation.Horizontal;
+        set
+        {
+            if (value == Orientation)
+                return;
+            _vertical = value == Orientation.Vertical;
+            Range.Orientation = value;
+            this.Draggable(FollowDrag, axis: value);
+            InvalidateLayout();
+        }
+    }
+
+    /// <summary>
+    /// Writes the value as text: what the thumb's tooltip shows and what assistive technologies read, as WinUI's
+    /// <c>ThumbToolTipValueConverter</c> does. Without it the tooltip writes the number with the region's separators.
+    /// </summary>
+    /// <param name="text">Writes a value; what it reads is tracked.</param>
+    public SliderNode ValueText(Func<double, string> text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        _valueText.Value = text;
+        return this;
+    }
+
+    /// <summary>Bounds the slider by two functions, read again when what they read changes (<see cref="RangeBehaviour.SetLimits"/>).</summary>
+    /// <param name="minimum">Reads the smallest value; tracked.</param>
+    /// <param name="maximum">Reads the largest value; tracked.</param>
+    public SliderNode Limits(Func<double> minimum, Func<double> maximum)
+    {
+        Range.SetLimits(minimum, maximum);
+        Binding<double>.Start(this, minimum, static (n, _) => ((SliderNode)n).OnValueChanged());
+        Binding<double>.Start(this, maximum, static (n, _) => ((SliderNode)n).OnValueChanged());
+        return this;
+    }
+
+    /// <summary>
+    /// Takes what dragging and pressing snap to from a function. The arrow keys step by it too, unless the slider was made
+    /// with a small change of its own.
+    /// </summary>
+    /// <param name="step">Reads the step, zero for a continuous slider; tracked.</param>
+    public SliderNode Steps(Func<double> step)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+        _step.Value = step;
+        if (_stepSetsSmallChange)
+        {
+            double large = Range.LargeChange;
+            Range.SetChanges(() => step() is > 0 and double s ? s : 1, () => large);
         }
 
-        AddChild(_thumb);
-        this.Style(SliderStyles.Root).Draggable(FollowDrag, axis: orientation);
-        Binding<double>.Start(this, value, static (n, _) => ((SliderNode)n).OnValueChanged());
+        return this;
     }
+
+    /// <summary>Takes the distance between tick marks from a function.</summary>
+    /// <param name="frequency">Reads the distance in value units, zero for no ticks; tracked.</param>
+    public SliderNode Ticks(Func<double> frequency)
+    {
+        ArgumentNullException.ThrowIfNull(frequency);
+        _tickFrequency.Value = frequency;
+        CreateTicks();
+        Binding<double>.Start(this, frequency, static (n, _) => ((SliderNode)n)._tickBar!.InvalidatePaint());
+        return this;
+    }
+
+    internal void FollowsStep(bool follows) => _stepSetsSmallChange = follows;
 
     /// <summary>The value, range and keyboard behaviour.</summary>
     public RangeBehaviour Range { get; }
@@ -259,6 +388,8 @@ public sealed class SliderNode : Layout
             _dragHandler?.Invoke(e);
             if (e.Phase != phase)
                 return; // The handler took the slider away, which cancelled the drag.
+            _dragged.Value = Reactive.Untracked(_value);
+            _tipOpen.Value = IsThumbToolTipEnabled;
         }
 
         switch (phase)
@@ -288,6 +419,7 @@ public sealed class SliderNode : Layout
                 break;
 
             default:
+                _tipOpen.Value = false;
                 _intermediate = double.NaN; // The thumb lands on the stepped value.
                 InvalidateOwnLayout();
                 break;
@@ -314,7 +446,9 @@ public sealed class SliderNode : Layout
             fraction = 1 - fraction;
         double value = Range.Minimum + (fraction * (Range.Maximum - Range.Minimum));
         _intermediate = value;
-        Range.Write(Range.ClosestStep(_step, value));
+        double snapped = Range.ClosestStep(_step.Peek()(), value);
+        _dragged.Value = snapped;
+        Range.Write(snapped);
         InvalidateOwnLayout();
     }
 
@@ -324,12 +458,13 @@ public sealed class SliderNode : Layout
     internal void PaintTicks(PaintContext context, Theme theme, bool disabled)
     {
         double range = Range.Maximum - Range.Minimum;
-        if (_tickFrequency <= 0 || range <= 0)
+        double frequency = _tickFrequency.Value();
+        if (frequency <= 0 || range <= 0)
             return;
         float length = _vertical ? Bounds.Size.Height : Bounds.Size.Width;
         float cross = _vertical ? Bounds.Size.Width : Bounds.Size.Height;
         float px = 1 / context.Scale;
-        double intervals = Math.Max(1, range / _tickFrequency);
+        double intervals = Math.Max(1, range / frequency);
         int count = (int)Math.Floor(intervals);
         double interval = Math.Max(1, _travel / intervals);
         if (interval < 20)

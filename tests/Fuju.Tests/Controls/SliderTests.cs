@@ -95,4 +95,58 @@ public sealed class SliderTests
         PressKey(two, NamedKey.ArrowRight);
         Assert.AreEqual(60, given.Value, "a given small change wins");
     }
+
+    [TestMethod]
+    public void TheRangeFollowsWhatItReadsWhileShown()
+    {
+        var value = new Signal<double>(50);
+        var length = new Signal<double>(100);
+        SliderNode slider = null!;
+        using Harness ui = Harness.Open(() => Column(slider = Slider(() => value.Value, v => value.Value = v)
+            .Limits(static () => 0, () => length.Value).Width(218)).Padding(10).AlignItems(Align.Start), 400, 300);
+        Finish(ui);
+        Assert.AreEqual(100, slider.Thumb.Bounds.X + 2, 0.01f, "halfway along 200 px");
+
+        length.Value = 200;
+        Finish(ui);
+        Assert.AreEqual(50, slider.Thumb.Bounds.X + 2, 0.01f, "a quarter of the longer range");
+        slider.Focus();
+        PressKey(ui, NamedKey.End);
+        Assert.AreEqual(200, value.Value);
+    }
+
+    [TestMethod]
+    public void TheValueShowsOverTheThumbWhileThePointerMovesIt()
+    {
+        var value = new Signal<double>(50);
+        SliderNode slider = null!;
+        using Harness ui = Harness.Open(() => Column(slider = Slider(() => value.Value, v => value.Value = v)
+            .ValueText(v => $"{v:0} dB").Width(218)).Padding(40).AlignItems(Align.Start), 400, 300);
+        Finish(ui);
+        Point c = UITest.CenterOf(slider.Thumb);
+        ui.Window.Move(c.X, c.Y);
+        ui.Window.Down(c.X, c.Y);
+        ui.Window.Move(c.X + 20, c.Y);
+        Finish(ui);
+        Assert.IsTrue(TipTexts(ui).Contains("60 dB"), string.Join(", ", TipTexts(ui)));
+        ui.Window.Up(c.X + 20, c.Y);
+        Finish(ui);
+        Assert.IsFalse(TipTexts(ui).Contains("60 dB"));
+    }
+
+    private static List<string> TipTexts(Harness ui)
+    {
+        var texts = new List<string>();
+        foreach (var host in ui.Host.OpenPopupHosts)
+            Collect(host.Root!);
+        return texts;
+
+        void Collect(Node node)
+        {
+            if (node is TextNode text)
+                texts.Add(text.Content);
+            foreach (Node child in node.Children)
+                Collect(child);
+        }
+    }
 }
