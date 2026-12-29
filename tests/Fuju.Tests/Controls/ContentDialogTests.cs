@@ -337,6 +337,24 @@ public sealed class ContentDialogTests
         Assert.AreEqual(700, content.Bounds.Size.Width);
     }
 
+    [TestMethod]
+    public void TheShortFormsCloseButtonCanFollowItsStateOrBeLeftOut()
+    {
+        var close = new Signal<string>("Later");
+        StackLayout ask = null!, bare = null!;
+        using var two = Harness.Open(() => Column(
+            ask = Button("Ask", () => _ = Dialog.Show("Title", "Text", "Ok", null, Slot(() => close.Value))),
+            bare = Button("Bare", () => _ = Dialog.Show("Title", "Text", "Ok", null, (ContentSlot?)null))), 600, 500);
+        AppTheme.ReducesMotion = true;
+        two.Window.Click(ask);
+        two.Settle();
+        close.Value = "Not now";
+        two.Settle();
+        var texts = new List<string>();
+        Collect(((OverlayLayers)two.Host.Layers!).Roots[^1], texts);
+        CollectionAssert.AreEqual(new[] { "Title", "Text", "Ok", "Not now" }, texts);
+    }
+
     private static void Collect(Node node, List<string> into)
     {
         if (node is TextNode text)

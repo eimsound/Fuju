@@ -365,13 +365,27 @@ public static class Dialog
     {
         ArgumentNullException.ThrowIfNull(title);
         ArgumentNullException.ThrowIfNull(text);
+        return Show(title, text, primary, secondary,
+            close == DefaultCloseText ? UI.Slot(static () => ControlStrings.Current.Close) : (ContentSlot?)close, defaultButton);
+    }
+
+    /// <summary>
+    /// Shows a dialog whose close button shows any content or follows the state it reads; otherwise
+    /// <see cref="Show(ContentSlot, ContentSlot, ContentSlot?, ContentSlot?, string?, ContentDialogButton)"/>. A
+    /// <see langword="null"/> <paramref name="close"/> is no close button.
+    /// </summary>
+    public static ContentDialogOperation Show(ContentSlot title, ContentSlot text, ContentSlot? primary, ContentSlot? secondary,
+        ContentSlot? close, ContentDialogButton defaultButton = ContentDialogButton.None)
+    {
+        ArgumentNullException.ThrowIfNull(title);
+        ArgumentNullException.ThrowIfNull(text);
         return Show(new ContentDialog
         {
             TitleContent = title,
             Content = () => text.ToNode(static t => t.Wrap()),
             PrimaryButtonTextContent = primary,
             SecondaryButtonTextContent = secondary,
-            CloseButtonTextContent = close == DefaultCloseText ? UI.Slot(static () => ControlStrings.Current.Close) : close,
+            CloseButtonTextContent = close,
             DefaultButton = defaultButton,
         });
     }
