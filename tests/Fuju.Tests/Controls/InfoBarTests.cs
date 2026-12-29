@@ -134,4 +134,57 @@ public sealed class InfoBarTests
             Toast.Limit = Toast.MaxShown;
         }
     }
+
+    [TestMethod]
+    public void TheBarsTextsAndSeverityFollowStateWhileShownAndWhenShownAgain()
+    {
+        var error = new Signal<string>("Disk full");
+        var failed = new Signal<bool>(true);
+        var open = new Signal<bool>(true);
+        using var ui = Harness.Open(() => Column(
+            InfoBar(() => failed.Value, InfoBarSeverity.Error, InfoBarSeverity.Success, "Upload", Slot(() => error.Value), () => open.Value)), 600, 400);
+        InfoBarNode bar = ui.All<InfoBarNode>()[0];
+        Assert.AreEqual(InfoBarSeverity.Error, bar.Severity);
+
+        error.Value = "Done";
+        failed.Value = false;
+        ui.Settle();
+        Assert.AreEqual("Done", ui.All<TextNode>()[1].Content);
+        Assert.AreEqual(InfoBarSeverity.Success, bar.Severity);
+        Assert.AreEqual(Theme.Light.Get(InfoBarStyles.SuccessBackground), bar.ResolvedColors.Background);
+
+        open.Value = false;
+        ui.Settle();
+        error.Value = "Offline";
+        open.Value = true;
+        ui.Settle();
+        Assert.AreEqual("Offline", ui.All<TextNode>()[1].Content);
+    }
+
+    [TestMethod]
+    public void AToastsFooterActsAndDismissesItAndItsTextsFollowState()
+    {
+        var name = new Signal<string>("report.pdf");
+        ToastHandle handle = null!;
+        StackLayout button = null!, undo = null!;
+        int undone = 0;
+        using var ui = Harness.Open(() => Column(button = Button("Delete", () => handle = Toast.Show("Deleted",
+            body: Slot(() => name.Value),
+            footer: Slot(() => undo = Button("Undo", () =>
+            {
+                undone++;
+                handle.Dismiss();
+            }))))), 600, 400);
+        ui.Window.Click(button);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(700));
+        name.Value = "notes.txt";
+        ui.Pump();
+        var toast = (ToastNode)ToastStack.Find(ui.Host)!.Children[0];
+        Assert.IsNotNull(Find<TextNode>(toast, t => t.Content == "notes.txt"));
+
+        ui.Window.Click(undo);
+        ui.Pump();
+        Assert.AreEqual(1, undone);
+        Assert.IsTrue(handle.IsDismissed);
+    }
 }

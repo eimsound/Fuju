@@ -316,8 +316,9 @@ public sealed partial class FileRow : Component
 - `Enter` presses the default button if it is enabled. `Escape` presses the close button (without one it just closes);
   that and closing the window complete it with `ContentDialogResult.None`. A window shows one dialog at a time; showing
   a second throws.
-- Titles and button texts that change while the dialog is open come from `TitleBinding`, `PrimaryButtonTextBinding`,
-  `SecondaryButtonTextBinding` and `CloseButtonTextBinding`. `PrimaryButtonStyle`, `SecondaryButtonStyle` and
+- The title and the buttons take [a text, a tracked text or any content](README.md#labels-content-and-icons), through
+  `TitleContent`, `PrimaryButtonTextContent`, `SecondaryButtonTextContent` and `CloseButtonTextContent` (`Title` and
+  the rest set the same with a string): `TitleContent = Slot(() => Name)`. `PrimaryButtonStyle`, `SecondaryButtonStyle` and
   `CloseButtonStyle` restyle a button (the default button keeps the accent style, as in WinUI), and `MinWidth`,
   `MaxWidth`, `MinHeight` and `MaxHeight` replace WinUI's 320, 548, 184 and 756.
 
@@ -447,6 +448,17 @@ toast.Dismiss();
 `Toast.Position` (a corner or the middle of the top or bottom edge) and `Toast.Limit` apply to every window. A toast
 reads in the language and direction of the node or handler it was shown from.
 
+The message, the `body` under it and the `footer` of actions are each
+[a text, a tracked text or any content](README.md#labels-content-and-icons), so a toast that reports progress follows
+`Slot(() => ...)`, and buttons go in the footer:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsOverlays/Messages.cs#toast-footer -->
+```csharp
+ToastHandle? removed = null;
+removed = Toast.Show("File deleted", body: "report.pdf", footer: Slot(() => Button("Undo", () => removed!.Dismiss())));
+```
+<!-- endsnippet -->
+
 ## Info bars
 
 `InfoBar(severity, title, message, isOpen, closed, action)` is WinUI's `InfoBar`: an inline message in the layout, in
@@ -467,6 +479,11 @@ public sealed partial class Status : Component
 ```
 <!-- endsnippet -->
 
+The title and message are each [a text, a tracked text or any content](README.md#labels-content-and-icons): a message
+that changes is `Slot(() => Error)`. A severity that changes is given as a condition and two severities,
+`InfoBar(() => Failed, InfoBarSeverity.Error, InfoBarSeverity.Success, ...)`. `icon` replaces the severity's badge and
+`isIconVisible: false` leaves it out.
+
 It is shown while `isOpen` holds (always, without it). The close button is there only if you pass `closed`, and it only
 calls it: your state closes the bar. The title and message sit in a row when they fit on one line each, and are stacked
 otherwise, as WinUI's `InfoBarPanel` decides. It shows and hides at once, as in WinUI.
@@ -475,7 +492,8 @@ otherwise, as WinUI's `InfoBarPanel` decides. It shows and hides at once, as in 
 
 `TeachingTip(title, subtitle, target, ...)`, or `.TeachingTip(...)` on the target, is WinUI's `TeachingTip`: a callout
 that points at a node, or sits at the bottom of the window without one. `Open` and `Close` show and hide it, or an
-`isOpen` lambda does. On the node, `Content` puts anything between the text and the buttons, `IsActionButtonEnabled`
+`isOpen` lambda does. The texts and button labels are
+[texts, tracked texts or any content](README.md#labels-content-and-icons). On the node, `Content` puts anything between the text and the buttons, `IsActionButtonEnabled`
 disables the action button, and `ActionButtonStyle` and `CloseButtonStyle` restyle the two:
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsOverlays/Messages.cs#teaching-tip -->
@@ -489,7 +507,7 @@ public sealed partial class ShareButton : Component
         StackLayout share = Button("Share");
         share.TeachingTip("Share a link", "Anyone with the link can read the page.", actionButtonContent: "Copy link");
         TeachingTipNode tip = TeachingTipNode.Of(share)!;
-        tip.Content = () => CheckBox("I understand", () => Accepted, v => Accepted = v);
+        tip.Content = Slot(() => CheckBox("I understand", () => Accepted, v => Accepted = v));
         tip.IsActionButtonEnabled = () => Accepted;
         return share.Clickable(tip.Open);
     }

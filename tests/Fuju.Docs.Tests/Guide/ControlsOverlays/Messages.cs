@@ -114,6 +114,18 @@ public sealed class Uploader : Component
         });
 }
 
+public sealed class Deleter : Component
+{
+    protected override Node Build() =>
+        Button("Remove file", () =>
+        {
+            // snippet: toast-footer
+            ToastHandle? removed = null;
+            removed = Toast.Show("File deleted", body: "report.pdf", footer: Slot(() => Button("Undo", () => removed!.Dismiss())));
+            // endsnippet: toast-footer
+        });
+}
+
 // snippet: teaching-tip
 public sealed partial class ShareButton : Component
 {
@@ -124,7 +136,7 @@ public sealed partial class ShareButton : Component
         StackLayout share = Button("Share");
         share.TeachingTip("Share a link", "Anyone with the link can read the page.", actionButtonContent: "Copy link");
         TeachingTipNode tip = TeachingTipNode.Of(share)!;
-        tip.Content = () => CheckBox("I understand", () => Accepted, v => Accepted = v);
+        tip.Content = Slot(() => CheckBox("I understand", () => Accepted, v => Accepted = v));
         tip.IsActionButtonEnabled = () => Accepted;
         return share.Clickable(tip.Open);
     }

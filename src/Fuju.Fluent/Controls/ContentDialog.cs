@@ -64,35 +64,51 @@ public enum ContentDialogButton : byte
 /// <summary>What a dialog shows: WinUI's <c>ContentDialog</c> properties. Shown with <see cref="Dialog.Show(ContentDialog)"/>.</summary>
 public sealed partial class ContentDialog
 {
-    /// <summary>The title, 20 px semibold, at most two lines; none if empty.</summary>
-    public string? Title { get; init; }
+    /// <summary>The title's text, or the name given with other content.</summary>
+    public string? Title
+    {
+        get => TitleContent?.Name;
+        init => TitleContent = value;
+    }
 
-    /// <summary>A tracked title, for text that changes while the dialog is open; it wins over <see cref="Title"/>.</summary>
-    public Func<string>? TitleBinding { get; init; }
+    /// <summary>The title, 20 px semibold, a text at most two lines; none if <see langword="null"/> or empty.</summary>
+    public ContentSlot? TitleContent { get; init; }
 
     /// <summary>Creates the content below the title, each time the dialog is shown.</summary>
     public Func<Node>? Content { get; init; }
 
-    /// <summary>The primary button's text; no primary button if empty.</summary>
-    public string? PrimaryButtonText { get; init; }
+    /// <summary>The primary button's text, or the name given with other content.</summary>
+    public string? PrimaryButtonText
+    {
+        get => PrimaryButtonTextContent?.Name;
+        init => PrimaryButtonTextContent = value;
+    }
 
-    /// <summary>The secondary button's text; no secondary button if empty.</summary>
-    public string? SecondaryButtonText { get; init; }
+    /// <summary>What the primary button shows; no primary button if <see langword="null"/> or empty.</summary>
+    public ContentSlot? PrimaryButtonTextContent { get; init; }
 
-    /// <summary>The close button's text; no close button if empty (<c>Escape</c> still closes the dialog).</summary>
-    public string? CloseButtonText { get; init; }
+    /// <summary>The secondary button's text, or the name given with other content.</summary>
+    public string? SecondaryButtonText
+    {
+        get => SecondaryButtonTextContent?.Name;
+        init => SecondaryButtonTextContent = value;
+    }
+
+    /// <summary>What the secondary button shows; no secondary button if <see langword="null"/> or empty.</summary>
+    public ContentSlot? SecondaryButtonTextContent { get; init; }
+
+    /// <summary>The close button's text, or the name given with other content.</summary>
+    public string? CloseButtonText
+    {
+        get => CloseButtonTextContent?.Name;
+        init => CloseButtonTextContent = value;
+    }
 
     /// <summary>
-    /// The primary button's tracked text, which wins over <see cref="PrimaryButtonText"/>; with it there is a primary
-    /// button, whatever it returns.
+    /// What the close button shows; no close button if <see langword="null"/> or empty (<c>Escape</c> still closes the
+    /// dialog).
     /// </summary>
-    public Func<string>? PrimaryButtonTextBinding { get; init; }
-
-    /// <summary>The secondary button's tracked text; as <see cref="PrimaryButtonTextBinding"/>.</summary>
-    public Func<string>? SecondaryButtonTextBinding { get; init; }
-
-    /// <summary>The close button's tracked text; as <see cref="PrimaryButtonTextBinding"/>.</summary>
-    public Func<string>? CloseButtonTextBinding { get; init; }
+    public ContentSlot? CloseButtonTextContent { get; init; }
 
     /// <summary>
     /// The primary button's look (WinUI's <c>PrimaryButtonStyle</c>), <see cref="ButtonStyles.Standard"/> if
@@ -141,8 +157,6 @@ public sealed partial class ContentDialog
 
     /// <summary>The dialog's greatest height; WinUI's <c>ContentDialogMaxHeight</c>, 756.</summary>
     public float MaxHeight { get; init; } = 756; // Source: ContentDialog_themeresources.xaml, ContentDialogMaxHeight.
-
-    internal bool LocalizeClose { get; init; }
 
     /// <summary>The default button. <see cref="ContentDialogButton.None"/> by default, as in WinUI.</summary>
     public ContentDialogButton DefaultButton { get; init; }
@@ -346,18 +360,21 @@ public static class Dialog
     private const string DefaultCloseText = "\0";
 
     /// <summary>Shows a dialog with a title, a text and buttons. An omitted <paramref name="close"/> uses <see cref="ControlStrings.Close"/>.</summary>
-    public static ContentDialogOperation Show(string title, string text, string? primary = null, string? secondary = null, string? close = DefaultCloseText,
-        ContentDialogButton defaultButton = ContentDialogButton.None) =>
-        Show(new ContentDialog
+    public static ContentDialogOperation Show(ContentSlot title, ContentSlot text, ContentSlot? primary = null, ContentSlot? secondary = null,
+        string? close = DefaultCloseText, ContentDialogButton defaultButton = ContentDialogButton.None)
+    {
+        ArgumentNullException.ThrowIfNull(title);
+        ArgumentNullException.ThrowIfNull(text);
+        return Show(new ContentDialog
         {
-            Title = title,
-            Content = () => UI.Text(text).Wrap(),
-            PrimaryButtonText = primary,
-            SecondaryButtonText = secondary,
-            CloseButtonText = close,
-            LocalizeClose = close == DefaultCloseText,
+            TitleContent = title,
+            Content = () => text.ToNode(static t => t.Wrap()),
+            PrimaryButtonTextContent = primary,
+            SecondaryButtonTextContent = secondary,
+            CloseButtonTextContent = close == DefaultCloseText ? UI.Slot(static () => ControlStrings.Current.Close) : close,
             DefaultButton = defaultButton,
         });
+    }
 
     private static ContentDialogOperation Show(WindowHost host, ContentDialog dialog, Node? opener)
     {
@@ -508,10 +525,11 @@ internal sealed class ShownDialog : IAnimator
     {
         ContentDialog d = _dialog;
         var content = new ColumnLayout();
-        if (d.TitleBinding is not null || !string.IsNullOrEmpty(d.Title))
+        Node? title = null;
+        if (!FeedbackSlots.IsBlank(d.TitleContent))
         {
-            TextNode title = d.TitleBinding is { } tracked ? UI.Text(tracked) : UI.Text(d.Title!);
-            content.Add(UI.Stack(title.FontSize(20).FontWeight(600).Wrap().MaxLines(2)).Padding(bottom: 12));
+            title = d.TitleContent!.ToNode(static t => t.Wrap().MaxLines(2));
+            content.Add(UI.Stack(title).FontSize(20).FontWeight(600).Padding(bottom: 12));
         }
 
         if (d.Content is { } make)
@@ -548,31 +566,29 @@ internal sealed class ShownDialog : IAnimator
         var probe = new UnmountProbe(this);
         root.AttachFragment(probe);
         root.SemanticBehaviour = _dialog;
-        if (d.TitleBinding is { } name)
-            Binding<string>.Start(root, name, static (n, _) => ((Node)n).InvalidateSemantics());
+        FeedbackSlots.NameBy(root, d.TitleContent, title);
         return root;
     }
 
     private Node? Commands()
     {
         ContentDialog d = _dialog;
-        if (d.PrimaryButtonTextBinding is not null || !string.IsNullOrEmpty(d.PrimaryButtonText))
+        if (!FeedbackSlots.IsBlank(d.PrimaryButtonTextContent))
         {
-            _primary = CommandButton(Label(d.PrimaryButtonText, d.PrimaryButtonTextBinding), ContentDialogButton.Primary,
-                ContentDialogResult.Primary, d.PrimaryButtonStyle, d.IsPrimaryButtonEnabled);
+            _primary = CommandButton(d.PrimaryButtonTextContent!, ContentDialogButton.Primary, ContentDialogResult.Primary,
+                d.PrimaryButtonStyle, d.IsPrimaryButtonEnabled);
         }
 
-        if (d.SecondaryButtonTextBinding is not null || !string.IsNullOrEmpty(d.SecondaryButtonText))
+        if (!FeedbackSlots.IsBlank(d.SecondaryButtonTextContent))
         {
-            _secondary = CommandButton(Label(d.SecondaryButtonText, d.SecondaryButtonTextBinding), ContentDialogButton.Secondary,
-                ContentDialogResult.Secondary, d.SecondaryButtonStyle, d.IsSecondaryButtonEnabled);
+            _secondary = CommandButton(d.SecondaryButtonTextContent!, ContentDialogButton.Secondary, ContentDialogResult.Secondary,
+                d.SecondaryButtonStyle, d.IsSecondaryButtonEnabled);
         }
 
-        if (d.CloseButtonTextBinding is not null || !string.IsNullOrEmpty(d.CloseButtonText))
+        if (!FeedbackSlots.IsBlank(d.CloseButtonTextContent))
         {
-            TextNode label = d.CloseButtonTextBinding is null && d.LocalizeClose
-                ? UI.Text(static () => ControlStrings.Current.Close) : Label(d.CloseButtonText, d.CloseButtonTextBinding);
-            _close = CommandButton(label, ContentDialogButton.Close, ContentDialogResult.None, d.CloseButtonStyle, null);
+            _close = CommandButton(d.CloseButtonTextContent!, ContentDialogButton.Close, ContentDialogResult.None,
+                d.CloseButtonStyle, null);
         }
 
         var row = new RowLayout();
@@ -590,14 +606,14 @@ internal sealed class ShownDialog : IAnimator
         return row.Gap(8).Padding(24).AlignItems(Align.Stretch);
     }
 
-    private static TextNode Label(string? text, Func<string>? tracked) => tracked is null ? UI.Text(text!) : UI.Text(tracked);
-
-    private StackLayout CommandButton(TextNode label, ContentDialogButton which, ContentDialogResult result, Style? style, Func<bool>? enabled)
+    private StackLayout CommandButton(ContentSlot text, ContentDialogButton which, ContentDialogResult result, Style? style, Func<bool>? enabled)
     {
-        StackLayout button = UI.Stack(label)
+        StackLayout button = UI.Stack(text.ToNode())
             .AlignItems(Align.Center)
             .Style(_dialog.DefaultButton == which ? ButtonStyles.Accent : style ?? ButtonStyles.Standard)
             .Clickable(() => Press(result));
+        if (!text.IsText)
+            button.AccessibleName(text);
         if (enabled is not null)
             button.Enabled(enabled);
         return button;

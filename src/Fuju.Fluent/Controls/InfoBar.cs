@@ -112,7 +112,7 @@ internal static class InfoBarGlyphs
 
 /// <summary>
 /// An info bar: WinUI's <c>InfoBar</c>, an inline message of a severity with a title, a message, an optional action and
-/// a close button. Made by <see cref="FluentUI.InfoBar"/>.
+/// a close button. Made by <see cref="FluentUI.InfoBar(InfoBarSeverity, ContentSlot?, ContentSlot?, Func{bool}?, Action?, Node?, IconSlot?, bool)"/>.
 /// </summary>
 /// <remarks>
 /// Accessibility: role status (WinUI's peer is a status bar), or alert for an error; named by its title (by its
@@ -120,17 +120,43 @@ internal static class InfoBarGlyphs
 /// </remarks>
 public sealed partial class InfoBarNode : Layout
 {
-    internal InfoBarNode(InfoBarSeverity severity, string? title, string? message, Node? action, Action? close)
+    private readonly IconNode? _badge;
+
+    internal InfoBarNode(InfoBarSeverity severity, ContentSlot? title, ContentSlot? message, Node? action, Action? close,
+        IconSlot? icon = null, bool isIconVisible = true)
     {
         Severity = severity;
-        Title = title;
-        Message = message;
-        StackLayout circle = InfoBarGlyphs.Badge(severity);
+        TitleContent = title;
+        MessageContent = message;
+        IconContent = icon;
+        Node? circle = null;
+        if (isIconVisible && icon is not null)
+        {
+            circle = UI.Icon(icon).Width(InfoBarGlyphs.Size).Height(InfoBarGlyphs.Size);
+        }
+        else if (isIconVisible)
+        {
+            StackLayout badge = InfoBarGlyphs.Badge(severity);
+            _badge = (IconNode)badge.Children[1];
+            circle = badge;
+        }
+
         var panel = new InfoBarPanel();
-        if (!string.IsNullOrEmpty(title))
-            panel.Add(UI.Text(title).FontWeight(600).Wrap(), default);
-        if (!string.IsNullOrEmpty(message))
-            panel.Add(UI.Text(message).Wrap(), new Point(12, 4));
+        Node? titled = null, said = null;
+        if (!FeedbackSlots.IsBlank(title))
+        {
+            titled = title!.ToNode(static t => t.Wrap());
+            if (!title.IsText)
+                titled = UI.Stack(titled);
+            panel.Add(titled.FontWeight(600), default);
+        }
+
+        if (!FeedbackSlots.IsBlank(message))
+        {
+            said = message!.ToNode(static t => t.Wrap());
+            panel.Add(said, new Point(12, 4));
+        }
+
         if (action is not null)
         {
             // Shown again through its isOpen, a new bar takes the action from the closed one.
@@ -140,7 +166,8 @@ public sealed partial class InfoBarNode : Layout
         }
 
         var row = new RowLayout();
-        row.Add(UI.Stack(circle).Padding(0, 16, 14, 16));
+        if (circle is not null)
+            row.Add(UI.Stack(circle).Padding(0, 16, 14, 16));
         row.Add(panel.Grow());
         if (close is not null)
         {
@@ -158,16 +185,45 @@ public sealed partial class InfoBarNode : Layout
             .Foreground(InfoBarStyles.Foreground).FontSize(14);
         this.BackgroundInsideBorder();
         SemanticBehaviour = this;
+
+        // A status takes its name and description from its title and message, not from all it holds.
+        FeedbackSlots.NameBy(this, titled is null ? message : title, titled ?? said);
+        if (titled is not null && said is not null && (message!.IsText || message.Name is not null))
+            Binding<string>.Start(this, () => message.Name!, static (n, v) => ((Node)n).AccessibleDescription(v));
     }
 
     /// <summary>The severity.</summary>
-    public InfoBarSeverity Severity { get; }
+    public InfoBarSeverity Severity { get; private set; }
 
-    /// <summary>The title, if any.</summary>
-    public string? Title { get; }
+    /// <summary>The title's text, or the name given with other content, if any.</summary>
+    public string? Title => TitleContent?.Name;
 
-    /// <summary>The message, if any.</summary>
-    public string? Message { get; }
+    /// <summary>What the bar shows as its title, if anything.</summary>
+    public ContentSlot? TitleContent { get; }
+
+    /// <summary>The message's text, or the name given with other content, if any.</summary>
+    public string? Message => MessageContent?.Name;
+
+    /// <summary>What the bar shows as its message, if anything.</summary>
+    public ContentSlot? MessageContent { get; }
+
+    /// <summary>The icon given in place of the severity's badge, if any.</summary>
+    public IconSlot? IconContent { get; }
+
+    internal void SetSeverity(InfoBarSeverity severity)
+    {
+        if (severity == Severity)
+            return;
+        Severity = severity;
+        if (_badge is not null)
+        {
+            _badge.IconPath = InfoBarGlyphs.For(severity);
+            _badge.Color(InfoBarStyles.IconBackground(severity));
+        }
+
+        this.Background(InfoBarStyles.Background(severity));
+        InvalidateSemantics();
+    }
 
     /// <inheritdoc/>
     protected override Size Arrange(LayoutChildren children, Constraints constraints)
@@ -279,10 +335,41 @@ public static partial class FluentUI
     /// </para>
     /// <para>The icons are the official Fluent badges (<see cref="Glyphs.InfoBadge"/> and the others), not WinUI's Segoe Fluent Icons font glyphs.</para>
     /// </remarks>
-    public static Node InfoBar(InfoBarSeverity severity, string? title, string? message, Func<bool>? isOpen = null, Action? closed = null, Node? action = null)
+    /// <param name="icon">An icon in place of the severity's badge (WinUI's <c>IconSource</c>), if any.</param>
+    /// <param name="isIconVisible">Whether it has an icon (WinUI's <c>IsIconVisible</c>).</param>
+    public static Node InfoBar(InfoBarSeverity severity, ContentSlot? title, ContentSlot? message, Func<bool>? isOpen = null, Action? closed = null, Node? action = null,
+        IconSlot? icon = null, bool isIconVisible = true)
     {
         if (isOpen is null)
-            return new InfoBarNode(severity, title, message, action, closed);
-        return Show(isOpen, () => new InfoBarNode(severity, title, message, action, closed));
+            return new InfoBarNode(severity, title, message, action, closed, icon, isIconVisible);
+        return Show(isOpen, () => new InfoBarNode(severity, title, message, action, closed, icon, isIconVisible));
+    }
+
+    /// <summary>
+    /// An info bar whose severity follows a condition; otherwise
+    /// <see cref="InfoBar(InfoBarSeverity, ContentSlot?, ContentSlot?, Func{bool}?, Action?, Node?, IconSlot?, bool)"/>.
+    /// </summary>
+    /// <param name="when">The condition; tracked.</param>
+    /// <param name="severity">The severity while the condition holds.</param>
+    /// <param name="otherwise">The severity while it does not.</param>
+    /// <param name="title">The title, semibold; none if empty.</param>
+    /// <param name="message">The message; none if empty.</param>
+    /// <param name="isOpen">Whether it is shown; tracked.</param>
+    /// <param name="closed">Called when the close button is clicked; without it there is no close button.</param>
+    /// <param name="action">A button after the message, if any.</param>
+    /// <param name="icon">An icon in place of the severity's badge, if any.</param>
+    /// <param name="isIconVisible">Whether it has an icon.</param>
+    public static Node InfoBar(Func<bool> when, InfoBarSeverity severity, InfoBarSeverity otherwise, ContentSlot? title, ContentSlot? message,
+        Func<bool>? isOpen = null, Action? closed = null, Node? action = null, IconSlot? icon = null, bool isIconVisible = true)
+    {
+        ArgumentNullException.ThrowIfNull(when);
+        InfoBarNode Make()
+        {
+            var bar = new InfoBarNode(Reactive.Untracked(when) ? severity : otherwise, title, message, action, closed, icon, isIconVisible);
+            Binding<bool>.Start(bar, when, (n, v) => ((InfoBarNode)n).SetSeverity(v ? severity : otherwise));
+            return bar;
+        }
+
+        return isOpen is null ? Make() : Show(isOpen, Make);
     }
 }

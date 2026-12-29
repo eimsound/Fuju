@@ -28,7 +28,7 @@ public enum ToastPosition : byte
     Top,
 }
 
-/// <summary>A toast that was shown, to dismiss or change it; returned by <see cref="Toast.Show(string, InfoBarSeverity, int, bool)"/>.</summary>
+/// <summary>A toast that was shown, to dismiss or change it; returned by <see cref="Toast.Show(ContentSlot, InfoBarSeverity, int, bool, ContentSlot?, ContentSlot?)"/>.</summary>
 /// <remarks>Use it on the UI thread.</remarks>
 public sealed class ToastHandle
 {
@@ -80,7 +80,8 @@ public sealed class ToastHandle
 /// counted from the end of its entrance while the window has keyboard focus and neither the pointer is over it nor
 /// keyboard focus is inside it. A toast opens its space over 200 ms and then fades in over 400 ms; it leaves by fading
 /// out over 400 ms and then closing its space over 200 ms. It is a neutral surface 292 px wide at the card's depth, with
-/// the message semibold beside an icon in the severity's colour, and no close button unless asked for.
+/// the message semibold beside an icon in the severity's colour, and no close button unless asked for. Below the message
+/// there may be a body (6 px below) and a footer of actions (16 px below, 14 px apart).
 /// </para>
 /// <para>
 /// A toast is in an overlay of the window, not modal: presses beside it reach the window. It never takes focus itself
@@ -126,9 +127,14 @@ public static class Toast
     /// <param name="severity">Its severity.</param>
     /// <param name="durationMilliseconds">How long it stays once shown.</param>
     /// <param name="closable">Whether it has a close button.</param>
+    /// <param name="body">More text or content below the message, if any.</param>
+    /// <param name="footer">
+    /// Actions below the body, if any: content such as buttons, which a handler dismisses the toast from through the
+    /// handle. A row of several keeps them 14 px apart with <c>.Gap(14)</c>.
+    /// </param>
     /// <exception cref="InvalidOperationException">No window's code is running.</exception>
-    public static ToastHandle Show(string message, InfoBarSeverity severity = InfoBarSeverity.Informational, int durationMilliseconds = DefaultDurationMilliseconds,
-        bool closable = false)
+    public static ToastHandle Show(ContentSlot message, InfoBarSeverity severity = InfoBarSeverity.Informational, int durationMilliseconds = DefaultDurationMilliseconds,
+        bool closable = false, ContentSlot? body = null, ContentSlot? footer = null)
     {
         if (WindowHost.Current is not { } host)
         {
@@ -137,26 +143,28 @@ public static class Toast
             throw new InvalidOperationException("A toast is shown from code that runs in a window, such as a click handler; use Show(node, ...) elsewhere.");
         }
 
-        return Show(host, host.FocusedNode ?? host.LastFocused, message, severity, durationMilliseconds, closable);
+        return Show(host, host.FocusedNode ?? host.LastFocused, message, severity, durationMilliseconds, closable, body, footer);
     }
 
     /// <summary>Shows a toast in the window a node is in.</summary>
     /// <returns>The toast, to dismiss or change it.</returns>
-    public static ToastHandle Show(Node node, string message, InfoBarSeverity severity = InfoBarSeverity.Informational, int durationMilliseconds = DefaultDurationMilliseconds,
-        bool closable = false)
+    public static ToastHandle Show(Node node, ContentSlot message, InfoBarSeverity severity = InfoBarSeverity.Informational, int durationMilliseconds = DefaultDurationMilliseconds,
+        bool closable = false, ContentSlot? body = null, ContentSlot? footer = null)
     {
         ArgumentNullException.ThrowIfNull(node);
         WindowHost host = node.WindowHost ?? throw new InvalidOperationException("The node is in no window.");
-        return Show(host, node, message, severity, durationMilliseconds, closable);
+        return Show(host, node, message, severity, durationMilliseconds, closable, body, footer);
     }
 
-    private static ToastHandle Show(WindowHost host, Node? opener, string message, InfoBarSeverity severity, int durationMilliseconds, bool closable)
+    private static ToastHandle Show(WindowHost host, Node? opener, ContentSlot message, InfoBarSeverity severity, int durationMilliseconds, bool closable,
+        ContentSlot? body, ContentSlot? footer)
     {
         ArgumentNullException.ThrowIfNull(message);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(durationMilliseconds);
         host = host.TopLevel;
         ToastStack stack = ToastStack.GetOrCreate(host);
-        ToastStack.Item item = stack.Enqueue(message, severity, durationMilliseconds * TimeSpan.TicksPerMillisecond, closable, opener);
+        ToastStack.Item item = stack.Enqueue(
+            new ToastStack.Item(stack, message, severity, durationMilliseconds * TimeSpan.TicksPerMillisecond, closable) { Body = body, Footer = footer }, opener);
         return new ToastHandle(item, severity);
     }
 }
@@ -223,9 +231,9 @@ internal sealed class ToastNode : Layout
     private readonly Node? _closeButton;
     private readonly IconNode _icon;
 
-    public ToastNode(InfoBarSeverity severity, string message, Action? close)
+    public ToastNode(InfoBarSeverity severity, ContentSlot message, ContentSlot? body, ContentSlot? footer, Action? close)
     {
-        Message = message;
+        MessageContent = message;
         // Source: Fluent UI's ToastTitle (react-toast), the intent's icon at fontSize 16 in the intent's colour: InfoFilled,
         // CheckmarkCircleFilled, WarningFilled and DiamondDismissFilled (the official 20 px drawings, as Fluent UI's
         // resizable icons are), their cut-outs showing the toast's surface.
@@ -233,7 +241,30 @@ internal sealed class ToastNode : Layout
         SetSeverity(severity);
         var row = new RowLayout();
         row.Add(UI.Stack(_icon).Padding(end: 8));
-        row.Add(UI.Text(message).TextStyle(FluentTextStyles.BodyStrong).Wrap().Grow());
+        Node title = Shown(message, FluentTextStyles.BodyStrong);
+        Node? detail = null;
+        if (body is null && footer is null)
+        {
+            row.Add(title.Grow());
+        }
+        else
+        {
+            // Source: Fluent UI's useToastBodyStyles and useToastFooterStyles: under the title, the body 6 px below, 14 px
+            // regular; the footer 16 px below that.
+            var column = new ColumnLayout();
+            column.AlignItems(Align.Stretch);
+            column.Add(title);
+            if (body is not null)
+            {
+                detail = Shown(body, FluentTextStyles.Body);
+                column.Add(UI.Stack(detail).Padding(top: 6));
+            }
+
+            if (footer is not null)
+                column.Add(UI.Row(footer.ToNode()).Gap(14).Padding(top: 16));
+            row.Add(column.Grow());
+        }
+
         if (close is not null)
         {
             // Ours: Fluent UI's dismissal is an application-provided action in the title's action slot; a close glyph the
@@ -252,6 +283,19 @@ internal sealed class ToastNode : Layout
             .Elevation(FluentElevation.Card).Foreground(ToastStyles.Foreground);
         this.BackgroundInsideBorder();
         this.OnControlKeyDown(OnKeyDown);
+
+        // A status is not named by its content, and the announcement takes its name and description.
+        FeedbackSlots.NameBy(this, message, title);
+        if (body is not null && (body.IsText || body.Name is not null))
+            Binding<string>.Start(this, () => body.Name!, static (n, v) => ((Node)n).AccessibleDescription(v));
+    }
+
+    private static Node Shown(ContentSlot slot, TextStyleToken style)
+    {
+        Node node = slot.ToNode(static t => t.Wrap());
+        if (!slot.IsText)
+            node = UI.Stack(node); // Its own styles stay: the toast's are those it inherits.
+        return node.TextStyle(style);
     }
 
     /// <summary>The severity.</summary>
@@ -273,8 +317,11 @@ internal sealed class ToastNode : Layout
         _ => Glyphs.ToastInfo,
     };
 
-    /// <summary>The message.</summary>
-    public string Message { get; }
+    /// <summary>The message's text, or the name given with other content; empty for content without one.</summary>
+    public string Message => MessageContent.Name ?? "";
+
+    /// <summary>What the toast shows as its message.</summary>
+    public ContentSlot MessageContent { get; }
 
     internal ToastStack.Item? StackItem { get; set; }
 
@@ -389,9 +436,8 @@ internal sealed partial class ToastStack : Layout, IAnimator
     internal int WaitingCount => _waiting.Count;
 
 
-    public Item Enqueue(string message, InfoBarSeverity severity, long duration, bool closable, Node? opener)
+    public Item Enqueue(Item item, Node? opener)
     {
-        var item = new Item(this, message, severity, duration, closable);
         item.Follow(opener);
         _waiting.Add(item);
         Pump();
@@ -709,7 +755,7 @@ internal sealed partial class ToastStack : Layout, IAnimator
     }
 
     /// <summary>One toast.</summary>
-    internal sealed partial class Item(ToastStack stack, string message, InfoBarSeverity severity, long duration, bool closable)
+    internal sealed partial class Item(ToastStack stack, ContentSlot message, InfoBarSeverity severity, long duration, bool closable)
     {
         private Action<bool>? _focusHandler;
         private Node? _watched0;
@@ -718,7 +764,11 @@ internal sealed partial class ToastStack : Layout, IAnimator
 
         public ToastStack Stack { get; } = stack;
 
-        public string Message { get; } = message;
+        public ContentSlot Message { get; } = message;
+
+        public ContentSlot? Body { get; init; }
+
+        public ContentSlot? Footer { get; init; }
 
         public InfoBarSeverity Severity { get; private set; } = severity;
 
@@ -773,7 +823,7 @@ internal sealed partial class ToastStack : Layout, IAnimator
         public Scope? Scope { get; set; }
 
         public ToastNode Build() =>
-            new ToastNode(Severity, Message, Closable ? () => Stack.Dismiss(this) : null)
+            new ToastNode(Severity, Message, Body, Footer, Closable ? () => Stack.Dismiss(this) : null)
                 .Opacity(() => Opacity.Value);
 
         public Node? Node { get; set; }

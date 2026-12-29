@@ -149,10 +149,10 @@ public sealed partial class InfoBadgeNode : Layout
         Binding<int>.Start(this, value, static (n, v) => ((InfoBadgeNode)n).OnValueChanged(v));
     }
 
-    internal InfoBadgeNode(VectorPath icon, InfoBadgeSeverity severity)
+    internal InfoBadgeNode(IconSlot icon, InfoBadgeSeverity severity)
     {
         _severity = severity;
-        Glyph = icon;
+        IconContent = icon;
         AddChild(UI.Icon(icon).Width(InfoBadgeStyles.IconGlyphSize).Height(InfoBadgeStyles.IconGlyphSize));
         this.Width(InfoBadgeStyles.PillSize)
             .Height(InfoBadgeStyles.PillSize)
@@ -204,8 +204,11 @@ public sealed partial class InfoBadgeNode : Layout
         }
     }
 
-    /// <summary>The icon path if in icon mode, else <see langword="null"/>.</summary>
-    public VectorPath? Glyph { get; }
+    /// <summary>The icon's path if in icon mode with a path, else <see langword="null"/>.</summary>
+    public VectorPath? Glyph => IconContent?.Path;
+
+    /// <summary>The icon if in icon mode, else <see langword="null"/>.</summary>
+    public IconSlot? IconContent { get; }
 
     /// <inheritdoc/>
     protected override SemanticRole SemanticRoleHint => SemanticRole.Status;
@@ -274,10 +277,10 @@ public static partial class FluentUI
     }
 
     /// <summary>An icon info badge: a 16 x 16 pill holding a 10 x 10 icon.</summary>
-    /// <param name="icon">The icon path.</param>
+    /// <param name="icon">The icon: a path, an image or content.</param>
     /// <param name="severity">The severity that picks the badge's colours.</param>
     /// <remarks>Accessibility: role status.</remarks>
-    public static InfoBadgeNode InfoBadge(VectorPath icon, InfoBadgeSeverity severity = InfoBadgeSeverity.Attention)
+    public static InfoBadgeNode InfoBadge(IconSlot icon, InfoBadgeSeverity severity = InfoBadgeSeverity.Attention)
     {
         ArgumentNullException.ThrowIfNull(icon);
         return new InfoBadgeNode(icon, severity);

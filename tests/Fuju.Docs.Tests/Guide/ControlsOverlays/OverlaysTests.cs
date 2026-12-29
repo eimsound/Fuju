@@ -93,6 +93,14 @@ public sealed class OverlaysTests
             ui.RunAnimations();
         }
 
+        using (var ui = UITest.Mount(() => new Deleter()))
+        {
+            ui.Click(ui.FindByText("Remove file"));
+            ui.RunAnimations();
+            ui.Click(ui.FindByText("Undo"));
+            ui.RunAnimations();
+        }
+
         using (var ui = UITest.Mount(() => new ShareButton(), new Size(500, 400)))
         {
             ui.Click(ui.FindByText("Share"));

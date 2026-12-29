@@ -254,8 +254,8 @@ public sealed class ContentDialogTests
         StackLayout content = null!;
         using var ui = new Ui(new ContentDialog
         {
-            TitleBinding = () => text.Value,
-            CloseButtonTextBinding = () => text.Value + " close",
+            TitleContent = Slot(() => text.Value),
+            CloseButtonTextContent = Slot(() => text.Value + " close"),
             Content = () => content = Stack().Height(10),
             MaxWidth = 800,
         });

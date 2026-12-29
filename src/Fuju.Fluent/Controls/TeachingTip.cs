@@ -116,10 +116,10 @@ public static class TeachingTipStyles
 public sealed partial class TeachingTipNode : Node
 {
     private readonly Node? _heroContent;
-    private readonly VectorPath? _icon;
-    private readonly string? _actionButtonContent;
+    private readonly IconSlot? _icon;
+    private readonly ContentSlot? _actionButtonContent;
     private readonly Action? _onActionClick;
-    private readonly string? _closeButtonContent;
+    private readonly ContentSlot? _closeButtonContent;
     private readonly Action? _onCloseClick;
     private readonly Func<bool>? _isOpen;
     private readonly Action? _onClosed;
@@ -130,13 +130,13 @@ public sealed partial class TeachingTipNode : Node
 
     internal TeachingTipNode(
         Node? target,
-        string? title,
-        string? subtitle,
+        ContentSlot? title,
+        ContentSlot? subtitle,
         Node? heroContent,
-        VectorPath? icon,
-        string? actionButtonContent,
+        IconSlot? icon,
+        ContentSlot? actionButtonContent,
         Action? onActionClick,
-        string? closeButtonContent,
+        ContentSlot? closeButtonContent,
         Action? onCloseClick,
         TeachingTipPlacement placement,
         TeachingTipTailVisibility tailVisibility,
@@ -145,8 +145,8 @@ public sealed partial class TeachingTipNode : Node
         Action? onClosed)
     {
         Target = target;
-        Title = title;
-        Subtitle = subtitle;
+        TitleContent = title;
+        SubtitleContent = subtitle;
         _heroContent = heroContent;
         _icon = icon;
         _actionButtonContent = actionButtonContent;
@@ -212,7 +212,7 @@ public sealed partial class TeachingTipNode : Node
     /// Creates what the tip shows below its title and subtitle and above its buttons (WinUI's <c>Content</c>), each time
     /// it opens; nothing if <see langword="null"/>.
     /// </summary>
-    public Func<Node>? Content { get; set; }
+    public ContentSlot? Content { get; set; }
 
     /// <summary>
     /// The action button's look (WinUI's <c>ActionButtonStyle</c>), <see cref="ButtonStyles.Accent"/> if
@@ -232,11 +232,17 @@ public sealed partial class TeachingTipNode : Node
     /// <summary>The target node this teaching tip points at, or <see langword="null"/> when untargeted.</summary>
     public Node? Target { get; }
 
-    /// <summary>The title text, if any.</summary>
-    public string? Title { get; }
+    /// <summary>The title's text, or the name given with other content, if any.</summary>
+    public string? Title => TitleContent?.Name;
 
-    /// <summary>The subtitle text, if any.</summary>
-    public string? Subtitle { get; }
+    /// <summary>What the tip shows as its title, if anything.</summary>
+    public ContentSlot? TitleContent { get; }
+
+    /// <summary>The subtitle's text, or the name given with other content, if any.</summary>
+    public string? Subtitle => SubtitleContent?.Name;
+
+    /// <summary>What the tip shows as its subtitle, if anything.</summary>
+    public ContentSlot? SubtitleContent { get; }
 
     /// <summary>The requested placement relative to <see cref="Target"/>.</summary>
     public TeachingTipPlacement Placement { get; }
@@ -388,18 +394,11 @@ public sealed partial class TeachingTipNode : Node
         var card = new ColumnLayout();
         card.AlignItems(Align.Stretch)
             .Style(TeachingTipStyles.Presenter)
+            .FontSize(14)
             .MinWidth(TeachingTipStyles.MinWidth)
             .MaxWidth(TeachingTipStyles.MaxWidth)
             .Clip()
             .Role(SemanticRole.Dialog);
-
-        if (!string.IsNullOrEmpty(Title))
-            card.AccessibleName(Title);
-        else if (!string.IsNullOrEmpty(Subtitle))
-            card.AccessibleName(Subtitle);
-
-        if (!string.IsNullOrEmpty(Title) && !string.IsNullOrEmpty(Subtitle))
-            card.AccessibleDescription(Subtitle);
 
         if (_heroContent is not null)
         {
@@ -413,9 +412,9 @@ public sealed partial class TeachingTipNode : Node
             .Gap(12)
             .AlignItems(Align.Stretch);
 
-        bool showHeaderClose = !IsLightDismissEnabled && string.IsNullOrEmpty(_closeButtonContent);
-        bool hasTitle = !string.IsNullOrEmpty(Title);
-        bool hasSubtitle = !string.IsNullOrEmpty(Subtitle);
+        bool showHeaderClose = !IsLightDismissEnabled && FeedbackSlots.IsBlank(_closeButtonContent);
+        bool hasTitle = !FeedbackSlots.IsBlank(TitleContent);
+        bool hasSubtitle = !FeedbackSlots.IsBlank(SubtitleContent);
 
         if (_icon is not null || hasTitle || hasSubtitle || showHeaderClose)
         {
@@ -434,10 +433,24 @@ public sealed partial class TeachingTipNode : Node
 
             var textCol = new ColumnLayout();
             textCol.Gap(4).AlignItems(Align.Stretch).Grow();
+            // The dialog is named by the title, or the subtitle without one, and described by the subtitle under a title.
+            Node? heading = null, detail = null;
             if (hasTitle)
-                textCol.Add(UI.Text(Title!).FontSize(14).FontWeight(600).Wrap());
+            {
+                heading = Shown(TitleContent!);
+                textCol.Add(heading.FontWeight(600));
+            }
+
             if (hasSubtitle)
-                textCol.Add(UI.Text(Subtitle!).FontSize(14).Color(TeachingTipStyles.SubtitleForeground).Wrap());
+            {
+                detail = Shown(SubtitleContent!);
+                textCol.Add(detail.Foreground(TeachingTipStyles.SubtitleForeground));
+            }
+
+            FeedbackSlots.NameBy(card, hasTitle ? TitleContent : SubtitleContent, heading ?? detail);
+            ContentSlot? described = hasTitle && hasSubtitle ? SubtitleContent : null;
+            if (described is not null && (described.IsText || described.Name is not null))
+                Binding<string>.Start(card, () => described.Name!, static (n, v) => ((Node)n).AccessibleDescription(v));
             titleGroup.Add(textCol);
             headerRow.Add(titleGroup);
 
@@ -458,31 +471,24 @@ public sealed partial class TeachingTipNode : Node
         }
 
         if (Content is { } content)
-            body.Add(content() ?? throw new InvalidOperationException("A teaching tip's content was null."));
+            body.Add(content.ToNode(static t => t.Wrap()));
 
-        bool hasActionButton = !string.IsNullOrEmpty(_actionButtonContent);
-        bool hasCloseButton = !string.IsNullOrEmpty(_closeButtonContent);
+        bool hasActionButton = !FeedbackSlots.IsBlank(_actionButtonContent);
+        bool hasCloseButton = !FeedbackSlots.IsBlank(_closeButtonContent);
         if (hasActionButton || hasCloseButton)
         {
             var buttonRow = new RowLayout();
             buttonRow.Gap(8).AlignItems(Align.Stretch);
             if (hasActionButton)
             {
-                StackLayout action = FluentUI.AccentButton(_actionButtonContent!, () => _onActionClick?.Invoke());
-                if (ActionButtonStyle is { } actionStyle)
-                    action.Style(actionStyle);
+                StackLayout action = TipButton(_actionButtonContent!, ActionButtonStyle ?? ButtonStyles.Accent, () => _onActionClick?.Invoke());
                 if (IsActionButtonEnabled is { } enabled)
                     action.Enabled(enabled);
                 buttonRow.Add(action.Grow());
             }
 
             if (hasCloseButton)
-            {
-                StackLayout close = FluentUI.Button(_closeButtonContent!, OnCloseButtonClicked);
-                if (CloseButtonStyle is { } closeStyle)
-                    close.Style(closeStyle);
-                buttonRow.Add(close.Grow());
-            }
+                buttonRow.Add(TipButton(_closeButtonContent!, CloseButtonStyle ?? ButtonStyles.Standard, OnCloseButtonClicked).Grow());
             body.Add(buttonRow);
         }
 
@@ -490,6 +496,22 @@ public sealed partial class TeachingTipNode : Node
             card.Add(body);
 
         return card;
+    }
+
+    private static Node Shown(ContentSlot slot)
+    {
+        Node node = slot.ToNode(static t => t.Wrap());
+        if (!slot.IsText)
+            node = UI.Stack(node); // Its own styles stay: the card's are those it inherits.
+        return node;
+    }
+
+    private static StackLayout TipButton(ContentSlot label, Style style, Action onClick)
+    {
+        StackLayout button = UI.Stack(label.ToNode()).AlignItems(Align.Center).Style(style).Clickable(onClick);
+        if (!label.IsText)
+            button.AccessibleName(label);
+        return button;
     }
 
     private static (PopupDirection Direction, PopupAlign Align) MapPlacement(TeachingTipPlacement placement) => placement switch
@@ -729,14 +751,14 @@ public static partial class FluentUI
     /// <param name="isOpen">Optional tracked condition controlling whether the tip is open.</param>
     /// <param name="onClosed">Called when the tip closes.</param>
     public static TeachingTipNode TeachingTip(
-        string? title = null,
-        string? subtitle = null,
+        ContentSlot? title = null,
+        ContentSlot? subtitle = null,
         Node? target = null,
         Node? heroContent = null,
-        VectorPath? icon = null,
-        string? actionButtonContent = null,
+        IconSlot? icon = null,
+        ContentSlot? actionButtonContent = null,
         Action? onActionClick = null,
-        string? closeButtonContent = null,
+        ContentSlot? closeButtonContent = null,
         Action? onCloseClick = null,
         TeachingTipPlacement placement = TeachingTipPlacement.Auto,
         TeachingTipTailVisibility tailVisibility = TeachingTipTailVisibility.Auto,
@@ -770,13 +792,13 @@ public static partial class FluentModifiers
     /// <param name="onClosed">Called when the tip closes.</param>
     public static T TeachingTip<T>(
         this T target,
-        string? title = null,
-        string? subtitle = null,
+        ContentSlot? title = null,
+        ContentSlot? subtitle = null,
         Node? heroContent = null,
-        VectorPath? icon = null,
-        string? actionButtonContent = null,
+        IconSlot? icon = null,
+        ContentSlot? actionButtonContent = null,
         Action? onActionClick = null,
-        string? closeButtonContent = null,
+        ContentSlot? closeButtonContent = null,
         Action? onCloseClick = null,
         TeachingTipPlacement placement = TeachingTipPlacement.Auto,
         TeachingTipTailVisibility tailVisibility = TeachingTipTailVisibility.Auto,

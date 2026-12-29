@@ -22,7 +22,7 @@ public sealed class TeachingTipTests
         using var ui = UITest.Mount(() => Column(Spacer().Height(150), target = Button("Target")), new Size(500, 400));
         target.TeachingTip("Title", actionButtonContent: "Go", onActionClick: () => actions++);
         TeachingTipNode tip = TeachingTipNode.Of(target)!;
-        tip.Content = () => content = Stack().Width(100).Height(20);
+        tip.Content = Slot(() => content = Stack().Width(100).Height(20));
         tip.IsActionButtonEnabled = () => accepted.Value;
         ui.RunUntilIdle();
 
