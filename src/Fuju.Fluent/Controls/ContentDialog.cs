@@ -144,12 +144,12 @@ public sealed partial class ContentDialog
     /// </summary>
     public Action<ContentDialogClosingEventArgs>? Closing { get; init; }
 
-    /// <summary>The dialog's least width; WinUI's <c>ContentDialogMinWidth</c>, 320.</summary>
+    /// <summary>
+    /// The dialog's least width. Between this and <see cref="MaxWidth"/> it is as wide as its content, its title and
+    /// its buttons (in equal columns) need; WinUI's <c>ContentDialogMinWidth</c>, 320.</summary>
     public float MinWidth { get; init; } = 320; // Source: ContentDialog_themeresources.xaml, ContentDialogMinWidth.
 
-    /// <summary>
-    /// The dialog's greatest width, which it takes where the window has room; WinUI's <c>ContentDialogMaxWidth</c>, 548.
-    /// </summary>
+    /// <summary>The dialog's greatest width, at which its text wraps; WinUI's <c>ContentDialogMaxWidth</c>, 548.</summary>
     public float MaxWidth { get; init; } = 548; // Source: ContentDialog_themeresources.xaml, ContentDialogMaxWidth.
 
     /// <summary>The dialog's least height; WinUI's <c>ContentDialogMinHeight</c>, 184.</summary>
@@ -301,7 +301,7 @@ public static class ContentDialogStyles
 /// window's shortcuts outside it are inactive. Popups the window has open stay above it.
 /// </para>
 /// <para>
-/// <b>Look.</b> 320 to 548 px wide and 184 to 756 px high unless the dialog says otherwise; the content area with 24 px padding and a separator below it;
+/// <b>Look.</b> As wide as its content needs from 320 to 548 px, and 184 to 756 px high, unless the dialog says otherwise; the content area with 24 px padding and a separator below it;
 /// the title 20 px semibold, 12 px above the content; the buttons in a 24 px padded command area, equal widths 8 px apart,
 /// a single button in the end half; the default button in the accent style. It shows by scaling from 1.05 to 1 over
 /// 250 ms (fast out slow in) while the smoke and dialog fade in over 83 ms, and hides by scaling to 1.05 over 167 ms
@@ -536,7 +536,7 @@ internal sealed class ShownDialog : IAnimator
             content.Add(make() ?? throw new InvalidOperationException("A dialog's content was null."));
         content.Padding(24).FontSize(14).AlignItems(Align.Stretch).Grow();
 
-        ScrollViewNode scroll = UI.ScrollView(content);
+        ScrollViewNode scroll = UI.ScrollView(new HugLayout(content));
         scroll.Style(ContentDialogStyles.ContentArea);
         Node? commands = Commands();
         if (commands is not null)
@@ -544,7 +544,7 @@ internal sealed class ShownDialog : IAnimator
         else
             scroll.CornerRadii = new CornerRadii(7, 7, 7, 7);
 
-        var card = new CardLayout();
+        var card = new CardLayout(_primary, _secondary, _close);
         card.ClipsContent = true;
         card.Add(scroll);
         if (commands is not null)
@@ -592,7 +592,7 @@ internal sealed class ShownDialog : IAnimator
         }
 
         var row = new RowLayout();
-        int count = (_primary is null ? 0 : 1) + (_secondary is null ? 0 : 1) + (_close is null ? 0 : 1);
+        int count = Count(_primary, _secondary, _close);
         if (count == 0)
             return null;
         if (count == 1)
@@ -605,6 +605,9 @@ internal sealed class ShownDialog : IAnimator
             row.Add(_close.Grow());
         return row.Gap(8).Padding(24).AlignItems(Align.Stretch);
     }
+
+    private static int Count(Node? primary, Node? secondary, Node? close) =>
+        (primary is null ? 0 : 1) + (secondary is null ? 0 : 1) + (close is null ? 0 : 1);
 
     private StackLayout CommandButton(ContentSlot text, ContentDialogButton which, ContentDialogResult result, Style? style, Func<bool>? enabled)
     {
@@ -779,31 +782,81 @@ internal sealed class ShownDialog : IAnimator
     }
 
     /// <summary>
-    /// The card: the scrolled content above the command area, as tall as both need between the card's minimum and maximum
-    /// height (WinUI sizes a dialog to its content within <c>ContentDialogMinHeight</c> and <c>ContentDialogMaxHeight</c>).
-    /// The command area takes its own height first; the content gets the rest, scrolling when it needs more, and any height
-    /// the minimum adds goes to the content area, so the commands stay at the bottom. Both fill the card's width.
+    /// The card: the scrolled content above the command area, as wide and as tall as they need between the card's minimum
+    /// and maximum (WinUI centres the dialog, so it takes its content's size within <c>ContentDialogMinWidth</c>,
+    /// <c>MaxWidth</c>, <c>MinHeight</c> and <c>MaxHeight</c>). Both fill the card's width. The command area takes its
+    /// own height first; the content gets the rest, scrolling when it needs more, and any height the minimum adds goes to
+    /// the content area, so the commands stay at the bottom.
     /// </summary>
-    private sealed class CardLayout : Layout
+    private sealed class CardLayout(Node? primary, Node? secondary, Node? close) : Layout
     {
         public void Add(Node child) => AddChild(child);
 
         /// <inheritdoc/>
         protected override Size Arrange(LayoutChildren children, Constraints constraints)
         {
-            float width = float.IsFinite(constraints.MaxWidth) ? constraints.MaxWidth : constraints.MinWidth;
-            float commands = 0;
+            float least = constraints.MinWidth, most = constraints.MaxWidth;
+            float commands = 0, commandsWidth = 0;
             if (children.Count > 1)
-                commands = children[1].Measure(new Constraints(width, width, 0, float.PositiveInfinity)).Height;
+            {
+                Size natural = children[1].Measure(new Constraints(0, float.PositiveInfinity, 0, float.PositiveInfinity));
+                commands = natural.Height;
+
+                // The buttons' columns are equal, so each is as wide as the widest needs: none is cut off. A single button
+                // has one of two. The rest of the row's natural width is its padding and gaps.
+                float widest = 0, sum = 0;
+                foreach (Node? button in (ReadOnlySpan<Node?>)[primary, secondary, close])
+                {
+                    if (button is null)
+                        continue;
+                    widest = MathF.Max(widest, button.Bounds.Size.Width);
+                    sum += button.Bounds.Size.Width;
+                }
+
+                int count = Count(primary, secondary, close);
+                float around = natural.Width - sum;
+                commandsWidth = count == 1 ? (2 * widest) + around : (count * widest) + around;
+                least = Math.Clamp(commandsWidth, least, most);
+            }
 
             float max = MathF.Max(0, constraints.MaxHeight - commands);
             float min = MathF.Min(max, MathF.Max(0, constraints.MinHeight - commands));
-            float content = children.Count > 0 ? children[0].Measure(new Constraints(width, width, min, max)).Height : 0;
-            if (children.Count > 0)
-                children[0].Place(0, 0);
+            Size content = children[0].Measure(new Constraints(least, most, min, max));
             if (children.Count > 1)
-                children[1].Place(0, content);
-            return new Size(width, content + commands);
+            {
+                children.AllowRemeasure();
+                commands = children[1].Measure(new Constraints(content.Width, content.Width, 0, float.PositiveInfinity)).Height;
+                children[1].Place(0, content.Height);
+            }
+
+            children[0].Place(0, 0);
+            return new Size(content.Width, content.Height + commands);
+        }
+    }
+
+    /// <summary>
+    /// The scrolled content, as wide as it wants to be within the width allowed, and stretched to that: what a centred
+    /// element's measure and arrange passes give in WinUI.
+    /// </summary>
+    private sealed class HugLayout : Layout
+    {
+        public HugLayout(Node content) => AddChild(content);
+
+        /// <inheritdoc/>
+        protected override Size Arrange(LayoutChildren children, Constraints constraints)
+        {
+            LayoutChild content = children[0];
+            float width = constraints.MinWidth;
+            if (width < constraints.MaxWidth)
+            {
+                float natural = content.Measure(new Constraints(0, float.PositiveInfinity, 0, float.PositiveInfinity)).Width;
+                width = Math.Clamp(natural, width, constraints.MaxWidth);
+                children.AllowRemeasure();
+            }
+
+            Size size = content.Measure(new Constraints(width, width, constraints.MinHeight, constraints.MaxHeight));
+            content.Place(0, 0);
+            return size;
         }
     }
 

@@ -248,6 +248,72 @@ public sealed class ContentDialogTests
     }
 
     [TestMethod]
+    public void ADialogIsAsWideAsItsContentBetween320And548()
+    {
+        var width = new Signal<float>(100);
+        Node content = null!;
+        using var ui = new Ui(new ContentDialog
+        {
+            Title = "Title",
+            CloseButtonText = "Close",
+            Content = () => Column(content = Stack().Width(() => width.Value).Height(10), Stack().Height(1))
+                .AlignItems(Align.Stretch),
+        });
+        ui.Harness.Window.Resize(new Size(1000, 500), 1);
+        ui.Open();
+        Node card = ui.Root.Children[0];
+        Assert.AreEqual(320, card.Bounds.Size.Width, "the least width");
+        Assert.AreEqual(320 - 48, content.Parent!.Children[1].Bounds.Size.Width, "content stretches across it");
+
+        width.Value = 400;
+        ui.Harness.Pump();
+        Assert.AreEqual(400 + 48, card.Bounds.Size.Width, "as wide as the content needs");
+
+        width.Value = 700;
+        ui.Harness.Pump();
+        Assert.AreEqual(548, card.Bounds.Size.Width, "the greatest width");
+    }
+
+    [TestMethod]
+    public void ALongTextWrapsAtTheGreatestWidthAndLongButtonsWidenTheDialog()
+    {
+        using (var ui = new Ui(new ContentDialog
+        {
+            Content = () => Text(string.Join(' ', Enumerable.Repeat("words", 60))).Wrap(),
+            CloseButtonText = "Close",
+        }))
+        {
+            ui.Harness.Window.Resize(new Size(1000, 500), 1);
+            ui.Open();
+            Assert.AreEqual(548, ui.Root.Children[0].Bounds.Size.Width);
+        }
+
+        using var buttons = new Ui(new ContentDialog
+        {
+            PrimaryButtonText = "Discard every change and leave",
+            SecondaryButtonText = "No",
+            CloseButtonText = "Cancel",
+        });
+        buttons.Harness.Window.Resize(new Size(1000, 500), 1);
+        buttons.Open();
+        var texts = new List<TextNode>();
+        CollectTexts(buttons.Root, texts);
+        Node card = buttons.Root.Children[0];
+        Assert.IsTrue(card.Bounds.Size.Width > 320, "widened for the longest button in equal columns");
+        Node first = texts[0].Parent!, last = texts[2].Parent!;
+        Assert.AreEqual(first.Bounds.Size.Width, last.Bounds.Size.Width, 1, "equal columns");
+        Assert.IsTrue(first.Bounds.Size.Width >= texts[0].Bounds.Size.Width, "nothing is cut off");
+    }
+
+    private static void CollectTexts(Node node, List<TextNode> into)
+    {
+        if (node is TextNode text)
+            into.Add(text);
+        foreach (Node child in node.Children)
+            CollectTexts(child, into);
+    }
+
+    [TestMethod]
     public void TrackedTextsFollowAndTheWidthCanBeRaised()
     {
         var text = new Signal<string>("Saving");
@@ -256,7 +322,7 @@ public sealed class ContentDialogTests
         {
             TitleContent = Slot(() => text.Value),
             CloseButtonTextContent = Slot(() => text.Value + " close"),
-            Content = () => content = Stack().Height(10),
+            Content = () => content = Stack().Width(700).Height(10),
             MaxWidth = 800,
         });
         ui.Harness.Window.Resize(new Size(1000, 500), 1);
@@ -267,7 +333,8 @@ public sealed class ContentDialogTests
         var texts = new List<string>();
         Collect(ui.Root, texts);
         CollectionAssert.AreEqual(new[] { "Saved", "Saved close" }, texts);
-        Assert.AreEqual(800 - 48, content.Bounds.Size.Width, "wider than 548, less the padding");
+        Assert.AreEqual(700 + 48, ui.Root.Children[0].Bounds.Size.Width, "wider than 548");
+        Assert.AreEqual(700, content.Bounds.Size.Width);
     }
 
     private static void Collect(Node node, List<string> into)

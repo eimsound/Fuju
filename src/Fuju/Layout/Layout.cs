@@ -88,6 +88,13 @@ public readonly ref struct LayoutChildren
     /// </summary>
     public PixelGrid Grid => _pass.Grid;
 
+    /// <summary>
+    /// Lets the container measure its children once more in this pass, for one that sizes itself to what a child
+    /// wants: it measures the child unbounded to learn its natural size, then under the size it settles on. See
+    /// <see cref="LayoutPass.AllowRemeasure"/>.
+    /// </summary>
+    public void AllowRemeasure() => _pass.AllowRemeasure();
+
     /// <summary>The child at an index.</summary>
     public LayoutChild this[int index]
     {
