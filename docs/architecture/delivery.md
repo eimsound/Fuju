@@ -3,10 +3,9 @@
 This part of the architecture covers how Fuju reaches an application. It describes the NuGet packages and how they are
 built, the MSBuild project SDK `Fuju.Sdk` and how it chooses a platform, the native library packages, the `dotnet new`
 template, the packaging command that turns a published executable into an artefact for each system, the publish
-defaults and release optimisation, the design of the testing library `Fuju.Testing`, the licence and third-party
-notices, and the end-to-end scripts that check all of it from outside the repository. It is part of the
-[architecture document](../architecture.md), whose principles and coding rules apply here. The build files named below
-are the specification; their header comments say more than this summary.
+defaults and release optimisation, the design of the testing library `Fuju.Testing`, and the licence and third-party
+notices. It is part of the [architecture document](../architecture.md), whose principles and coding rules apply here.
+The build files named below are the specification; their header comments say more than this summary.
 
 ## Packages and Fuju.Sdk
 
@@ -68,10 +67,9 @@ same version. An application can override it with `FujuVersion`. See
 - **Source link** maps `/_/` to `https://raw.githubusercontent.com/eimsound/Fuju/<commit>/`, written by Fuju's own
   target (`FujuWriteSourceLink`). The SDK's own source link is off, because it needs git; Fuju's works from the commit given. The commit comes from `-p:FujuSourceRevisionId=…`, or
   from `git rev-parse HEAD` where the build runs in a git checkout. Without either, a package has no commit and no
-  source link. `tools/delivery/e2e-macos.sh` checks that the symbols carry the source link (to a fixed revision, which
-  it packs with); the release workflow checks that every package's symbols link to the commit it was packed from.
+  source link. The release workflow checks that every package's symbols link to the commit it was packed from.
 - **Determinism within one system.** The same commit packed from two checkouts on one machine gives a byte-identical
-  `Fuju.dll`; `e2e-macos.sh` checks this. The checkout path must be a real path, not reached through a symbolic link.
+  `Fuju.dll`. The checkout path must be a real path, not reached through a symbolic link.
 - **Not across systems.** IL and metadata agree, but the SDK writes its generated sources and the documentation file
   with the system's line endings, which changes the PDB checksums and so the identity the assembly records. **The rule:** the packages of the platform-independent assemblies are packed on
   one system: the release workflow packs them on Linux x64, and on the other systems only platform packages and
@@ -274,7 +272,7 @@ plain `dotnet build` builds for the browser.
 
 The templates include only `content/` (`LicenceTests.TheTemplatesGiveTheApplicationNoLicenceFromTheFramework`).
 `Fuju.Sdk` leaves the application's licence, copyright and readme to its author
-(`TheSdkReferencesTheCoreFluentAndExactlyOnePlatformPackage`). `e2e-macos.sh` checks the generated `Hello/` application.
+(`TheSdkReferencesTheCoreFluentAndExactlyOnePlatformPackage`).
 
 ## The packaging command
 
@@ -451,7 +449,6 @@ and link of a publish.
     it runs as an initialiser, makes the same subset of the runtime's test, writes the message to stderr and, when a
     display server is named and stderr is not a terminal, shows it through a dialog or a notification of the desktop.
     `FujuInstructionSetMessage=false` leaves it out there too.
-  - `e2e-windows.ps1` checks the baseline in the ILC arguments and the message object in the link.
 
 Native linking is already at its strongest settings. The Rust library is built with `opt-level=3`, fat LTO and one
 codegen unit (`native/Cargo.toml`; except AccessKit's AT-SPI side on Linux, its D-Bus stack and the async runtime that serves it, built for size). Metal shaders
@@ -550,28 +547,7 @@ The framework's own core tests use the same types: `tests/Fuju.Tests` drives `Te
     included;
   - `TheFrameworkPackagesShareOneVersionAndCarryTheLicenceNoticesAndReadme` checks the licence expression,
     readme, copyright and root files of each packable project.
-  - `e2e-macos.sh` runs `--check` and unzips every package to check its licence files and nuspec; `e2e-windows.ps1`
-    checks every package's licence files and nuspec the same way. The release workflow checks that every package it
-    publishes carries the commit's `LICENSE`, `NOTICE` and `THIRD-PARTY-NOTICES`.
+  - The release workflow checks that every package it publishes carries the commit's `LICENSE`, `NOTICE` and
+    `THIRD-PARTY-NOTICES`.
 - **When to regenerate:** after changing `native/Cargo.lock`, the Rust toolchain (`native/rust-toolchain.toml`: the
   standard library's crates and their versions) or adding third-party material (a component file).
-
-## The end-to-end scripts
-
-`tools/delivery/` checks delivery from outside the repository: a local feed of freshly packed packages, an
-application made from the template in a temporary directory that restores only from that feed (and nuget.org for the
-SDK's own packages), and nothing installed into the user's profile (the CLI's home and the NuGet cache are in the
-temporary directory). The packages an application on the system uses are packed (the core, Fluent, the platform's
-package, its native library, the SDK, the template and `Fuju.Testing`), with a fixed revision instead of the commit so
-that an unchanged project is not built again; the release workflow packs and checks the whole set, with the commit
-and its source link. In the desktop scripts, steps that do not depend on each other run at once and are reported
-last. Each script prints one line per step and `E2E PASS`, or the failing step.
-
-| Script | Runs | Checks |
-|---|---|---|
-| `sh tools/delivery/e2e-macos.sh [--keep]` | on macOS | Packs the packages an application on macOS uses. Checks the notices (`--check`), every package's licence files, the symbols' source link, and that the same commit packed from another path gives the same `Fuju.dll`. Installs the template and creates `Hello`, which must carry no licence. Builds it, tests it under the JIT and as a Native AOT executable, and checks that the publish defaults see the inferred runtime identifier. Publishes and packages it, then launches the bundle (`open -g`, a 480 × 320 window for about three seconds) and finds its window. Also: `dotnet run` opens its window, and a dmg |
-| `powershell -NoProfile -File tools\delivery\e2e-windows.ps1 [-Keep]` | on Windows | Packs the packages an application on Windows uses; checks the licence; creates `Hello` from the template, builds it and checks that its generated `Main` runs in a single-threaded apartment; runs its tests under the JIT and as a Native AOT executable; publishes it and checks `--instruction-set:x86-64-v3` in the ILC arguments and the message object in the link; packages it and checks the zip, the version resource, the manifest (with `mt.exe`) and the icon. Then `first-frame.ps1` launches the packaged executable in the logged-on user's desktop session and checks its first frame; in session 0 the launch is skipped and the script says so. |
-| `sh tools/delivery/e2e-linux.sh [--keep]` | on Linux | Packs the packages an application on Linux uses into a feed, and checks that `Fuju.Linux` carries its build files. Runs the template, build, and tests under the JIT and as a Native AOT executable. Publishes for the machine's identifier (linux-x64 or linux-arm64) and packages it: the tarball's files, the desktop entry and metainfo (`desktop-file-validate`, `appstreamcli`) and the Flatpak manifest (`flatpak-builder --show-manifest`). Unpacks the tarball into a prefix, checks the desktop entry, and launches the unpacked application on headless sway and on Xvfb, checking that its window reports the application id and its first frame. Also: `dotnet run` on sway, which loads `libfuju_native.so` linked from the package. Needs the native library built for the machine. |
-| `sh tools/delivery/e2e-android.sh [--keep]` | on macOS or Linux, with `ANDROID_HOME` | Packs the packages an Android application uses, with `Fuju.Native.android-arm64`, and checks what they carry. Creates an application from `fuju-mobile`, builds a Debug APK and publishes a Release Native AOT APK, and checks that the APKs carry `libfuju_native.so` and its ELF dependencies without build paths. Needs the `-notext` variant of `native/out/aarch64-linux-android`. |
-| `sh tools/delivery/e2e-ios.sh [--keep]` | on macOS, with Xcode | Packs the packages an iOS application uses, with `Fuju.Native.iossimulator-arm64` (and `Fuju.Native.ios-arm64` when `native/out/aarch64-apple-ios` is built), and checks what they carry. Creates an application from `fuju-mobile` and builds it for the Simulator as a Debug app and as a Release Native AOT app, which must carry no managed assembly; with `Fuju.Native.ios-arm64`, also links the Native AOT app for a device, unsigned. Checks the bundle's window scene, iPhone and iPad, and the icon from `FujuIcon`. Launches the Native AOT app in the booted Simulator, if one is booted. Needs `native/out/aarch64-apple-ios-sim`. |
-| `sh tools/delivery/e2e-web.sh [--keep]` | on Linux or macOS, with the `wasm-tools` workload | Packs the packages a browser application uses, with `Fuju.Native.browser-wasm`, and checks what `Fuju.Web` and the native package carry and that `Fuju.Web`'s symbols link to the revision. Creates an application from `fuju-web`, runs its tests, publishes and packages it, and checks the static site and its zip. In headless Chromium (through Playwright) it checks the first frame with no console or page error, and, with a second application, that the browser's accessibility tree follows Fuju's focus and carries each control's role and state; without Playwright and Chromium those steps are skipped, unless `FUJU_E2E_REQUIRE_BROWSER=1`. Needs `native/out/wasm32-unknown-emscripten` and its `-notext` variant. |
