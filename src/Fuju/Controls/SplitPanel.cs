@@ -33,34 +33,81 @@ public static partial class UI
     {
         ArgumentNullException.ThrowIfNull(start);
         ArgumentNullException.ThrowIfNull(end);
+        ArgumentOutOfRangeException.ThrowIfNegative(startMinimum);
+        ArgumentOutOfRangeException.ThrowIfNegative(endMinimum);
+        return new SplitPanelNode(start, end, orientation, () => startMinimum, () => endMinimum, position, setPosition);
+    }
+
+    /// <summary>
+    /// A split panel whose least pane sizes follow the state they read, for a pane that shows pages of different widths;
+    /// otherwise as <see cref="SplitPanel(Node, Node, Orientation, float, float, Func{float}?, Action{float}?)"/>. When a
+    /// minimum grows past the pane's size the pane grows with it, and takes its own size again when the minimum shrinks.
+    /// </summary>
+    /// <param name="start">The start pane: left (right in mirrored layout), or top.</param>
+    /// <param name="end">The end pane.</param>
+    /// <param name="startMinimum">The smallest the start pane gets, in logical pixels; tracked.</param>
+    /// <param name="endMinimum">The smallest the end pane gets; tracked.</param>
+    /// <param name="orientation">Horizontal: panes side by side, the divider vertical. Vertical: stacked.</param>
+    /// <param name="position">The start pane's size, if the application keeps it; tracked. Otherwise the panel keeps it, starting at half.</param>
+    /// <param name="setPosition">Writes a new start pane size when the user moves the divider.</param>
+    public static SplitPanelNode SplitPanel(Node start, Node end, Func<float> startMinimum, Func<float> endMinimum, Orientation orientation = Orientation.Horizontal,
+        Func<float>? position = null, Action<float>? setPosition = null)
+    {
+        ArgumentNullException.ThrowIfNull(start);
+        ArgumentNullException.ThrowIfNull(end);
+        ArgumentNullException.ThrowIfNull(startMinimum);
+        ArgumentNullException.ThrowIfNull(endMinimum);
         return new SplitPanelNode(start, end, orientation, startMinimum, endMinimum, position, setPosition);
+    }
+
+    /// <summary>
+    /// The grip of a <see cref="SplitPanel(Node, Node, Orientation, float, float, Func{float}?, Action{float}?)"/> on its
+    /// own, for a layout of another shape: three panes, a panel at the edge of a grid. It changes one size, which the
+    /// application keeps, as the pointer drags it or the keyboard moves it.
+    /// </summary>
+    /// <param name="size">The size the grip changes, in logical pixels: usually the width or height of the pane beside it.</param>
+    /// <param name="resize">Writes a new size, within the limits.</param>
+    /// <param name="orientation">The axis the grip moves along. Horizontal: a vertical line that changes a width.</param>
+    /// <param name="minimum">The least size; read as the grip moves. Zero without it.</param>
+    /// <param name="maximum">The greatest size; read as the grip moves. No limit without it.</param>
+    /// <param name="resizesEnd">Whether the size is that of the pane after the grip, which grows as the grip moves towards the start.</param>
+    /// <remarks>
+    /// <para>
+    /// It is 9 px along the axis with the 1 px line in the middle (<see cref="SplitPanelStyles.Line"/>), fills the other
+    /// axis, and shows the resize cursor and Fluent's focus visual. The arrows along the axis move it
+    /// <see cref="SplitPanelNode.KeyboardStep"/> px (mirrored in right-to-left layout), <c>Home</c> to the least size and
+    /// <c>End</c> to the greatest, if there is one.
+    /// </para>
+    /// <para>Accessibility: its role is separator, with a RangeValue: the size and its limits. Name it with <c>.AccessibleName(...)</c>.</para>
+    /// </remarks>
+    public static SplitGripNode SplitGrip(Func<float> size, Action<float> resize, Orientation orientation = Orientation.Horizontal,
+        Func<float>? minimum = null, Func<float>? maximum = null, bool resizesEnd = false)
+    {
+        ArgumentNullException.ThrowIfNull(size);
+        ArgumentNullException.ThrowIfNull(resize);
+        return new SplitGripNode(size, resize, orientation, minimum, maximum, resizesEnd);
     }
 }
 
-/// <summary>A split panel; see <see cref="UI.SplitPanel"/>.</summary>
+/// <summary>A split panel; see <see cref="UI.SplitPanel(Node, Node, Orientation, float, float, Func{float}?, Action{float}?)"/>.</summary>
 public sealed partial class SplitPanelNode : Layout
 {
     /// <summary>How far an arrow key moves the divider.</summary>
     public const float KeyboardStep = 8;
 
-    private const float Grip = 9;
-
     private readonly Node _start;
     private readonly Node _end;
-    private readonly SplitDivider _divider;
+    private readonly SplitGripNode _divider;
     private readonly bool _vertical;
-    private readonly float _startMin;
-    private readonly float _endMin;
+    private readonly Func<float> _startMin;
+    private readonly Func<float> _endMin;
     private readonly Func<float>? _position;
     private readonly Action<float>? _setPosition;
     private float _own = float.NaN; // The position when the application does not keep it.
     private float _length; // The panes' available length, from the last layout.
-    private float _dragStart;
 
-    internal SplitPanelNode(Node start, Node end, Orientation orientation, float startMinimum, float endMinimum, Func<float>? position, Action<float>? setPosition)
+    internal SplitPanelNode(Node start, Node end, Orientation orientation, Func<float> startMinimum, Func<float> endMinimum, Func<float>? position, Action<float>? setPosition)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(startMinimum);
-        ArgumentOutOfRangeException.ThrowIfNegative(endMinimum);
         _start = start;
         _end = end;
         _vertical = orientation == Orientation.Vertical;
@@ -68,17 +115,14 @@ public sealed partial class SplitPanelNode : Layout
         _endMin = endMinimum;
         _position = position;
         _setPosition = setPosition;
-        _divider = new SplitDivider(this);
-        _divider.Cursor(_vertical ? CursorShape.ResizeRow : CursorShape.ResizeColumn)
-            .Style(SplitPanelStyles.Divider)
-            .Draggable(OnDrag, axis: orientation);
-        NodeInput.Of(_divider).Focusability = Focusability.Focusable;
-        NodeInput.AddBehaviorKeyDown(_divider, OnKey);
+        _divider = new SplitGripNode(() => StartSize, Write, orientation, minimum: null, maximum: null, resizesEnd: false); // Write keeps the limits.
         AddChild(start);
         AddChild(end);
         AddChild(_divider);
         if (position is not null)
             Binding<float>.Start(this, position, static (n, _) => ((SplitPanelNode)n).InvalidateLayout());
+        Binding<float>.Start(this, startMinimum, static (n, _) => ((SplitPanelNode)n).InvalidateLayout());
+        Binding<float>.Start(this, endMinimum, static (n, _) => ((SplitPanelNode)n).InvalidateLayout());
     }
 
     /// <summary>The divider, for tests and styling.</summary>
@@ -90,7 +134,7 @@ public sealed partial class SplitPanelNode : Layout
     private float Requested => _position is not null ? CheckableBehaviour.Untracked(_position) : _own;
 
     /// <summary>A position within the limits of the last layout.</summary>
-    private float Clamp(float position) => MathF.Max(0, MathF.Min(MathF.Max(position, _startMin), _length - _endMin));
+    private float Clamp(float position) => MathF.Max(0, MathF.Min(MathF.Max(position, CheckableBehaviour.Untracked(_startMin)), _length - CheckableBehaviour.Untracked(_endMin)));
 
     private void Write(float position)
     {
@@ -119,7 +163,7 @@ public sealed partial class SplitPanelNode : Layout
             else if (child.Node == _end)
                 Place(child, position + 1, _length - position);
             else
-                Place(child, position + 0.5f - (Grip / 2), Grip);
+                Place(child, position + 0.5f - (SplitGripNode.Thickness / 2), SplitGripNode.Thickness);
         }
 
         _divider.InvalidateSemantics(); // Its value is the start pane's size.
@@ -139,65 +183,97 @@ public sealed partial class SplitPanelNode : Layout
             }
         }
     }
+}
+
+/// <summary>The grip that resizes a pane; see <see cref="UI.SplitGrip"/>.</summary>
+public sealed partial class SplitGripNode : Node
+{
+    /// <summary>How much room the grip takes along its axis.</summary>
+    internal const float Thickness = 9;
+
+    private readonly Func<float> _size;
+    private readonly Action<float> _resize;
+    private readonly Func<float>? _minimum;
+    private readonly Func<float>? _maximum;
+    private readonly bool _vertical;
+    private readonly bool _resizesEnd;
+    private float _dragStart;
+
+    internal SplitGripNode(Func<float> size, Action<float> resize, Orientation orientation, Func<float>? minimum, Func<float>? maximum, bool resizesEnd)
+    {
+        _size = size;
+        _resize = resize;
+        _minimum = minimum;
+        _maximum = maximum;
+        _vertical = orientation == Orientation.Vertical;
+        _resizesEnd = resizesEnd;
+        this.Cursor(_vertical ? CursorShape.ResizeRow : CursorShape.ResizeColumn)
+            .Style(SplitPanelStyles.Divider)
+            .Draggable(OnDrag, axis: orientation);
+        NodeInput.Of(this).Focusability = Focusability.Focusable;
+        NodeInput.AddBehaviorKeyDown(this, OnKey);
+    }
+
+    private float CurrentSize => CheckableBehaviour.Untracked(_size);
+
+    private float Minimum => _minimum is null ? 0 : CheckableBehaviour.Untracked(_minimum);
+
+    private float Maximum => _maximum is null ? float.PositiveInfinity : CheckableBehaviour.Untracked(_maximum);
+
+    private void Write(float size) => _resize(MathF.Max(Minimum, MathF.Min(size, Maximum)));
+
+    /// <summary>Moves the grip along its axis: towards the end for a positive distance.</summary>
+    private void Move(float from, float distance) => Write(from + (_resizesEnd ? -distance : distance));
+
+    /// <inheritdoc/>
+    protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding) =>
+        constraints.Constrain(_vertical ? new Size(constraints.MinWidth, Thickness) : new Size(Thickness, constraints.MinHeight));
+
+    /// <inheritdoc/>
+    protected override void PaintContent(PaintContext context)
+    {
+        Color line = Host!.PaintEnvironment.Theme.Get(SplitPanelStyles.Line);
+        Rect r = _vertical
+            ? new Rect(0, (Size.Height - 1) / 2, Size.Width, 1)
+            : new Rect((Size.Width - 1) / 2, 0, 1, Size.Height);
+        context.FillRect(r, line);
+    }
 
     private void OnDrag(DragEventArgs e)
     {
         if (e.Phase == DragPhase.Started)
-        {
-            _dragStart = StartSize;
-            return;
-        }
-
-        if (e.Phase is DragPhase.Moved or DragPhase.Ended)
-        {
-            float moved = _vertical ? e.Total.Y : (IsRightToLeft ? -e.Total.X : e.Total.X);
-            Write(_dragStart + moved);
-        }
+            _dragStart = CurrentSize;
+        else if (e.Phase is DragPhase.Moved or DragPhase.Ended)
+            Move(_dragStart, _vertical ? e.Total.Y : IsRightToLeft ? -e.Total.X : e.Total.X);
     }
 
     private void OnKey(KeyEventArgs e)
     {
-        if (e.Target != _divider || (e.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) != 0)
+        if (e.Target != this || (e.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) != 0)
             return;
+        const float step = SplitPanelNode.KeyboardStep;
         bool rtl = IsRightToLeft;
-        float step = e.Key.Named switch
+        float distance = e.Key.Named switch
         {
-            NamedKey.ArrowLeft when !_vertical => rtl ? KeyboardStep : -KeyboardStep,
-            NamedKey.ArrowRight when !_vertical => rtl ? -KeyboardStep : KeyboardStep,
-            NamedKey.ArrowUp when _vertical => -KeyboardStep,
-            NamedKey.ArrowDown when _vertical => KeyboardStep,
+            NamedKey.ArrowLeft when !_vertical => rtl ? step : -step,
+            NamedKey.ArrowRight when !_vertical => rtl ? -step : step,
+            NamedKey.ArrowUp when _vertical => -step,
+            NamedKey.ArrowDown when _vertical => step,
             _ => 0,
         };
-        if (step != 0)
-            Write(StartSize + step);
+        if (distance != 0)
+            Move(CurrentSize, distance);
         else if (e.Key.Named == NamedKey.Home)
-            Write(0);
+            Write(Minimum);
         else if (e.Key.Named == NamedKey.End)
-            Write(float.MaxValue);
+            Write(_maximum is null ? float.MaxValue : Maximum);
         else
             return;
         e.Handled = true;
     }
-
-    /// <summary>The divider: a 1 px line in the middle of its grip area.</summary>
-    private sealed partial class SplitDivider(SplitPanelNode panel) : Node
-    {
-        /// <inheritdoc/>
-        protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding) => constraints.Min;
-
-        /// <inheritdoc/>
-        protected override void PaintContent(PaintContext context)
-        {
-            Color line = Host!.PaintEnvironment.Theme.Get(SplitPanelStyles.Line);
-            Rect r = panel._vertical
-                ? new Rect(0, (Size.Height - 1) / 2, Size.Width, 1)
-                : new Rect((Size.Width - 1) / 2, 0, 1, Size.Height);
-            context.FillRect(r, line);
-        }
-    }
 }
 
-/// <summary>The look of <see cref="UI.SplitPanel"/>'s divider.</summary>
+/// <summary>The look of a split panel's divider and of a <see cref="UI.SplitGrip"/>.</summary>
 public static class SplitPanelStyles
 {
     private static Style? s_divider;

@@ -53,37 +53,34 @@ internal sealed partial class TextFieldButton
         semantics.Role(SemanticRole.Button).Name(_pressed is null ? ControlStrings.Current.Delete : ControlStrings.Current.ShowPassword); // Source: Microsoft.UI.Xaml.Common.rc, UIA_TEXTBOX_DELETE and UIA_PASSWORDBOX_REVEAL.
 }
 
-public sealed partial class SplitPanelNode
+public sealed partial class SplitGripNode
 {
-    private sealed partial class SplitDivider
+    // A splitter whose value is the size it changes in logical pixels; Increment and Decrement step as the arrows do.
+    /// <inheritdoc/>
+    protected internal override SemanticRole SemanticRoleHint => SemanticRole.Splitter;
+
+    /// <inheritdoc/>
+    protected internal override void DescribeSemantics(SemanticsBuilder semantics) =>
+        semantics.Orientation(_vertical ? Orientation.Horizontal : Orientation.Vertical)
+            .Range(_size(), _minimum?.Invoke() ?? 0, _maximum?.Invoke() ?? double.NaN, SplitPanelNode.KeyboardStep)
+            .Actions(SemanticActions.Increment | SemanticActions.Decrement);
+
+    /// <inheritdoc/>
+    protected internal override bool PerformSemanticAction(in SemanticActionRequest request)
     {
-        // A splitter whose value is the start pane's size in logical pixels; Increment and Decrement step as the arrows do.
-        /// <inheritdoc/>
-        protected internal override SemanticRole SemanticRoleHint => SemanticRole.Splitter;
-
-        /// <inheritdoc/>
-        protected internal override void DescribeSemantics(SemanticsBuilder semantics) =>
-            semantics.Orientation(panel._vertical ? Orientation.Horizontal : Orientation.Vertical)
-                .Range(panel.StartSize, 0, double.NaN, KeyboardStep)
-                .Actions(SemanticActions.Increment | SemanticActions.Decrement);
-
-        /// <inheritdoc/>
-        protected internal override bool PerformSemanticAction(in SemanticActionRequest request)
+        switch (request.Action)
         {
-            switch (request.Action)
-            {
-                case SemanticAction.Increment:
-                    panel.Write(panel.StartSize + KeyboardStep);
-                    return true;
-                case SemanticAction.Decrement:
-                    panel.Write(panel.StartSize - KeyboardStep);
-                    return true;
-                case SemanticAction.SetValue when double.IsFinite(request.Number):
-                    panel.Write((float)request.Number);
-                    return true;
-                default:
-                    return false;
-            }
+            case SemanticAction.Increment:
+                Write(CurrentSize + SplitPanelNode.KeyboardStep);
+                return true;
+            case SemanticAction.Decrement:
+                Write(CurrentSize - SplitPanelNode.KeyboardStep);
+                return true;
+            case SemanticAction.SetValue when double.IsFinite(request.Number):
+                Write((float)request.Number);
+                return true;
+            default:
+                return false;
         }
     }
 }

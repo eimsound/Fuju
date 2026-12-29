@@ -1,4 +1,5 @@
 using Fuju.Accessibility;
+using Fuju.Input;
 using Fuju.Platform;
 using Fuju.Tests.Fakes;
 using static Fuju.Tests.Controls.ControlTestSupport;
@@ -67,6 +68,48 @@ public sealed class ContainerTests
             PressKey(ui, NamedKey.End);
             Assert.AreEqual(319, model.Split);
         }
+    }
+
+    [TestMethod]
+    public void ASplitPanelsMinimumsFollowStateAndThePaneTakesItsOwnSizeAgain()
+    {
+        var minimum = new Signal<float>(50);
+        SplitPanelNode panel = null!;
+        using Harness ui = Harness.Open(() => panel = SplitPanel(Stack(), Stack(), () => minimum.Value, () => 80, position: () => 100, setPosition: _ => { }), 400, 300);
+        Assert.AreEqual(100, panel.StartSize);
+        minimum.Value = 180;
+        Finish(ui);
+        Assert.AreEqual(180, panel.StartSize);
+        minimum.Value = 50;
+        Finish(ui);
+        Assert.AreEqual(100, panel.StartSize);
+    }
+
+    [TestMethod]
+    public void AGripOnItsOwnResizesThePaneAfterItWithinItsLimits()
+    {
+        var width = new Signal<float>(100);
+        SplitGripNode grip = null!;
+        using Harness ui = Harness.Open(() => Row(Stack().Grow(),
+            grip = SplitGrip(() => width.Value, v => width.Value = v, minimum: () => 60, maximum: () => 200, resizesEnd: true).AccessibleName("Details width"),
+            Stack().Width(() => width.Value)).AlignItems(Align.Stretch), 400, 300);
+        Assert.AreEqual(new Size(9, 300), grip.Size);
+        Point c = UITest.CenterOf(grip);
+        ui.Window.Down(c.X, c.Y);
+        ui.Window.Move(c.X - 30, c.Y);
+        ui.Window.Up(c.X - 30, c.Y);
+        Finish(ui);
+        Assert.AreEqual(130, width.Value, "towards the start, the pane after it grows");
+        grip.Focus();
+        PressKey(ui, NamedKey.ArrowRight);
+        Assert.AreEqual(122, width.Value);
+        PressKey(ui, NamedKey.End);
+        Assert.AreEqual(200, width.Value);
+        PressKey(ui, NamedKey.Home);
+        Assert.AreEqual(60, width.Value);
+        var semantics = Semantics(ui, grip);
+        Assert.AreEqual(SemanticRole.Splitter, semantics.Role);
+        Assert.AreEqual("Details width", semantics.Name);
     }
 
     [TestMethod]
