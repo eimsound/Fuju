@@ -433,8 +433,11 @@ public sealed partial class FileRow : Component
 
 - A `ContentDialog` has a title, content (created each time it is shown), up to three buttons (primary, secondary and
   close; a button with no text is not shown), a default button and tracked `IsPrimaryButtonEnabled` and
-  `IsSecondaryButtonEnabled`. `Dialog.Show(title, text, primary, secondary, close, defaultButton)` is the short form;
+  `IsSecondaryButtonEnabled`. `Dialog.Show(title, text, primary, secondary, close, defaultButton)` is the short form
+  (its `close` button says "Close" when left out, is not shown when `null`, and can be any content with `Slot`);
   `Dialog.Show(node, dialog)` shows it in the window a node is in, for code that is not running in a window.
+- As WinUI's, the dialog is as wide as its content needs, from 320 to 548 px: text wraps at the greatest width, and
+  the buttons, in equal columns, widen it enough for the longest.
 - The dialog is drawn inside its window, as WinUI's is, over a smoke layer that covers the whole window. Nothing under
   it takes input; `Tab` stays inside it and the window's shortcuts outside it are inactive. Focus goes to the first
   focusable node of the content, else the default button, and comes back where it was when the dialog closes.
