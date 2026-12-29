@@ -181,10 +181,10 @@ public sealed class PagerControlTests
 
         count.Value = 30;
         ui.Settle();
-        NumberBoxNode replaced = (NumberBoxNode)pager.NumberBoxSlot.Children[0];
-        Assert.AreEqual(30, replaced.Maximum);
-        Assert.AreSame(replaced.Field, ui.Host.FocusedNode);
-        Assert.AreEqual("25", replaced.Field.Text);
+        Assert.AreSame(box, pager.NumberBoxSlot.Children[0]);
+        Assert.AreEqual(30, box.Maximum);
+        Assert.AreSame(box.Field, ui.Host.FocusedNode);
+        Assert.AreEqual("25", box.Field.Text);
         Assert.AreEqual(0, page.Value);
 
         PressKey(ui, NamedKey.Enter);

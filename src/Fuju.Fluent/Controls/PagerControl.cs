@@ -193,7 +193,6 @@ public sealed partial class PagerControlNode : Layout
     private ContentSlot? _suffixText;
 
     private bool _alwaysShowFirstLast = true;
-    private int _builtNumberBoxPages = int.MinValue;
     private int _builtPanelPages = int.MinValue;
     private int _builtPanelSelected = -2;
     private bool _builtPanelFirstLast;
@@ -553,38 +552,22 @@ public sealed partial class PagerControlNode : Layout
         _ => false,
     };
 
+    // Made once, the first time the mode asks for it; its limits follow the number of pages, so focus and a number typed
+    // and not committed stay through a change of it.
     private void SyncNumberBox()
     {
-        int count = NumberOfPages;
-        if (EffectiveDisplayMode != PagerControlDisplayMode.NumberBox)
-            return;
-        if (_builtNumberBoxPages == count && _numberBoxSlot.Children.Length > 0)
+        if (EffectiveDisplayMode != PagerControlDisplayMode.NumberBox || _numberBoxSlot.Children.Length > 0)
             return;
 
-        _builtNumberBoxPages = count;
         _ = Reactive.Untracked(() =>
         {
-            ReplaceNumberBox(count);
+            CreateNumberBox();
             return 0;
         });
     }
 
-    // A number box's limits are fixed, so another page count is another box. What the user was doing in the old one,
-    // focus and a number typed and not committed, moves to the new one.
-    private void ReplaceNumberBox(int count)
+    private void CreateNumberBox()
     {
-        NumberBoxNode? old = _numberBoxSlot.Children.Length > 0 ? (NumberBoxNode)_numberBoxSlot.Children[0] : null;
-        bool focused = old is not null && WindowHost?.FocusedNode == old.Field;
-        string? typed = null;
-        if (focused)
-        {
-            string text = old!.Field.Text;
-            if (text != old.Value.ToString(old.NumberFormat, CultureInfo.InvariantCulture))
-                typed = text;
-            // An empty field commits nothing as it loses focus.
-            old.Field.Text = "";
-        }
-
         NumberBoxNode box = FluentUI.NumberBox(
                 value: () => NumberOfPages != 0 ? SelectedPageIndex + 1 : 0,
                 onChanged: v =>
@@ -592,19 +575,17 @@ public sealed partial class PagerControlNode : Layout
                     if (!double.IsNaN(v))
                         GoToPage((int)Math.Min(int.MaxValue, Math.Round(v)) - 1);
                 },
-                minimum: count != 0 ? 1 : 0,
-                maximum: count < 0 ? double.PositiveInfinity : Math.Max(1, count),
                 smallChange: 1,
                 largeChange: 5,
                 numberFormat: "F0",
                 spinButtonPlacement: NumberBoxSpinButtonPlacement.Inline)
+            .Limits(
+                () => NumberOfPages != 0 ? 1 : 0,
+                () => NumberOfPages is var count && count < 0 ? double.PositiveInfinity : Math.Max(1, count))
             .MinWidth(PagerControlStyles.NumberBoxMinWidth)
             .Enabled(() => NumberOfPages != 0);
         box.Semantics(static s => s.Name(ControlStrings.Current.Page));
         _numberBoxSlot.SetContent(box);
-
-        if (focused && box.Field.Focus() && typed is not null)
-            box.Field.Text = typed;
     }
 
     private void SyncButtonPanel()
