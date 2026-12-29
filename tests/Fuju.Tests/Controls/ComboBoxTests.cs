@@ -158,6 +158,24 @@ public sealed class ComboBoxTests
     }
 
     [TestMethod]
+    public void TheListWidensForAWiderRowThatScrollsIntoView()
+    {
+        string[] names = [.. Enumerable.Range(0, 100).Select(i => "Item " + i), new string('w', 60)];
+        var selected = new Signal<string?>("Item 0");
+        using Harness ui = OpenLong(selected, () => names, out ComboBoxNode<string, string> box);
+        box.Open();
+        ui.Pump();
+        Assert.AreEqual(200, ui.Window.Popups[0].Placement.Bounds.Width);
+        ui.Window.Press(Key.FromNamed(NamedKey.End));
+        ui.Pump();
+        float wide = ui.Window.Popups[0].Placement.Bounds.Width;
+        Assert.IsGreaterThan(300, wide);
+        ui.Window.Press(Key.FromNamed(NamedKey.Home));
+        ui.Pump();
+        Assert.AreEqual(wide, ui.Window.Popups[0].Placement.Bounds.Width, "and stays as wide while it is open");
+    }
+
+    [TestMethod]
     public void AnOpenListFollowsItsItems()
     {
         var items = new Signal<string[]>([]);

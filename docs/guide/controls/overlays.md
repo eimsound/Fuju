@@ -127,8 +127,9 @@ selected item (`null` for none), a function that writes the chosen one, the item
 identifies an item and the text to show for it.
 
 The list opens over the box with the selected item on it, as WinUI's does, at least as wide as the box; a list taller
-than 504 px (about 14 items) opens below and scrolls. The items are read when the list opens and stay as they were
-while it is open.
+than 504 px (about 14 items; `MaxDropDownHeight` on the node changes it) opens below and scrolls. Only the rows in view
+are built, so a list of every time zone opens as fast as one of three colours, and it widens when a wider row scrolls in.
+While it is open it follows its items: those that load late fill in, and focus stays on its item.
 
 | Keys | Closed | Open |
 |---|---|---|

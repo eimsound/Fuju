@@ -109,5 +109,13 @@ public sealed class TextInputTests
             ui.Press(NamedKey.Enter);
             Assert.AreEqual(1, ui.Find<Search>().Searches);
         }
+
+        using (var ui = UITest.Mount(() => new Message()))
+        {
+            ui.Type(ui.Find<TextEditorNode>(), "Ask @a");
+            ui.Press(NamedKey.ArrowDown);
+            ui.Press(NamedKey.Enter);
+            Assert.AreEqual("Ask @Alan ", ui.Find<Message>().Draft);
+        }
     }
 }

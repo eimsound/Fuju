@@ -523,7 +523,21 @@ public sealed partial class UITest
         var options = new List<AccessibleElement>();
         CollectNamed(combo, option, options);
         if (options.Count == 0 && combo.Controls is { } list)
+        {
             CollectNamed(list, option, options);
+            // A lazy list has only the options in view: look through the rest, as a user scrolls to one.
+            if (options.Count == 0 && list.Node is { } root && FindLazyList(root) is { } lazy)
+            {
+                for (int next = 0; options.Count == 0 && next < lazy.Count; next = Math.Max(next, lazy.LastVisibleIndex) + 1)
+                {
+                    lazy.ScrollToIndex(next);
+                    RunUntilIdle();
+                    if (ElementFor(node, "Select", SaysChoice).Controls is { } shown)
+                        CollectNamed(shown, option, options);
+                }
+            }
+        }
+
         if (options.Count != 1)
         {
             throw new UITestException("Select found " + (options.Count == 0 ? "no option" : options.Count.ToString(CultureInfo.InvariantCulture) + " options")
@@ -538,6 +552,19 @@ public sealed partial class UITest
             throw ActionFailed("Select", node, "its list to close on \"" + option + "\"", "it is still open");
         if (combo.Value != option)
             throw ActionFailed("Select", node, "the value \"" + option + "\"", combo.Value is null ? "it has none" : "it has \"" + combo.Value + "\"");
+    }
+
+    private static ListNode? FindLazyList(Node node)
+    {
+        if (node is ListNode list)
+            return list;
+        foreach (Node child in node.Children)
+        {
+            if (FindLazyList(child) is { } found)
+                return found;
+        }
+
+        return null;
     }
 
     private static void CollectNamed(AccessibleElement element, string name, List<AccessibleElement> result)

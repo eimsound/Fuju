@@ -486,6 +486,45 @@ public sealed partial class Search : Component
 
 A text area has no buttons at its end: place a button next to it.
 
+## Suggestions
+
+`.Suggestions(suggestions, key, itemText, choose)` shows a list beside any text box while the function returns something
+and the box has focus: people after an `@`, commands after a `/`, completions of a word. With `atCaret: true` it opens
+at the caret, otherwise under the box and at least as wide:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsTextInput/Fields.cs#suggestions -->
+```csharp
+public sealed partial class Message : Component
+{
+    private static readonly string[] People = ["Ada", "Alan", "Grace"];
+
+    [State] public partial string Draft { get; set; } = "";
+
+    private int At => Draft.LastIndexOf('@');
+
+    protected override Node Build() =>
+        TextArea(() => Draft, v => Draft = v)
+            .Suggestions(Matches, person => person, person => person, Mention, atCaret: true)
+            .Height(96);
+
+    private IEnumerable<string> Matches() =>
+        At < 0 ? [] : People.Where(p => p.StartsWith(Draft[(At + 1)..], StringComparison.OrdinalIgnoreCase));
+
+    private void Mention(string person) => Draft = Draft[..(At + 1)] + person + " ";
+}
+```
+<!-- endsnippet -->
+
+The text box keeps the keyboard. The first suggestion is highlighted, `Up` and `Down` move the highlight around, `Enter`
+or a click calls `choose` with the suggestion, and `Escape` hides the list until the text or the suggestions change.
+While no list shows, the keys are the text box's own. The key identifies a suggestion when the others change, so that
+the highlight stays on it. `SuggestionsBehaviour<T>.Of(textBox)` tells whether the list is open and hides it from code.
+
+For a search box use `AutoSuggestBox`, which starts without a highlight, so that `Enter` submits the text
+(`onQuerySubmitted`) unless the user has moved to a suggestion, and puts the chosen one's text into the box itself. Its
+list grows to 360 px before it scrolls; `MaxDropDownHeight` on the node changes that. Both build only the rows in view,
+so neither needs its suggestions cut to the first few.
+
 ### How a password is masked
 
 `.PasswordMasking(...)` decides what a password box shows as it is typed. `PasswordMasking.All`, the default, masks

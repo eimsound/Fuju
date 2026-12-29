@@ -1,4 +1,5 @@
 using Fuju;
+using Fuju.Fluent;
 using Fuju.Platform;
 using Fuju.Theming;
 using static Fuju.UI;
@@ -135,3 +136,24 @@ public sealed partial class Search : Component
             .TestId("search");
 }
 // endsnippet: end-button
+
+// snippet: suggestions
+public sealed partial class Message : Component
+{
+    private static readonly string[] People = ["Ada", "Alan", "Grace"];
+
+    [State] public partial string Draft { get; set; } = "";
+
+    private int At => Draft.LastIndexOf('@');
+
+    protected override Node Build() =>
+        TextArea(() => Draft, v => Draft = v)
+            .Suggestions(Matches, person => person, person => person, Mention, atCaret: true)
+            .Height(96);
+
+    private IEnumerable<string> Matches() =>
+        At < 0 ? [] : People.Where(p => p.StartsWith(Draft[(At + 1)..], StringComparison.OrdinalIgnoreCase));
+
+    private void Mention(string person) => Draft = Draft[..(At + 1)] + person + " ";
+}
+// endsnippet: suggestions

@@ -211,6 +211,16 @@ public sealed class ExpectationTests
     }
 
     [TestMethod]
+    public void SelectFindsAnOptionOutOfViewInALongList()
+    {
+        var zone = new Signal<string?>("Zone 400");
+        string[] zones = [.. Enumerable.Range(0, 500).Select(i => "Zone " + i)];
+        using var ui = UITest.Mount(() => ComboBox(() => zone.Value, v => zone.Value = v, zones).TestId("zone"));
+        ui.Select("zone", "Zone 7");
+        Assert.AreEqual("Zone 7", zone.Value);
+    }
+
+    [TestMethod]
     public void AScopedQueryExpectsAndFindsByRoleInsideItsContainer()
     {
         var first = new Signal<bool>(true);

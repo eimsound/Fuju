@@ -148,6 +148,7 @@ internal sealed class DropDownListNode<T, TKey> : Layout
     private int _shown = -1; // What to keep in view if the platform grants less height than was asked for.
     private bool _takesFocus;
     private float _asked;
+    private float _widest; // Of the rows built so far: scrolling never narrows the popup.
     private float _granted = float.PositiveInfinity;
 
     /// <param name="items">The items.</param>
@@ -302,7 +303,8 @@ internal sealed class DropDownListNode<T, TKey> : Layout
             return size;
         float content = _list.ContentSize.Height + (2 * ComboBoxStyles.ListMargin);
         _asked = Math.Min(content, height);
-        return new Size(size.Width, _asked);
+        _widest = Math.Max(_widest, size.Width);
+        return new Size(_widest, _asked);
     }
 
     private Node CreateItem(DropDownItem<T, TKey> item)
