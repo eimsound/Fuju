@@ -208,6 +208,16 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
     /// <inheritdoc />
     public nint NativeHandle => _window;
 
+    private Win32Native? _native;
+
+    /// <inheritdoc />
+    public Fuju.Platform.NativeWindow? Native => _native ??= new Win32Native(this);
+
+    private sealed class Win32Native(Win32Window window) : Win32NativeWindow
+    {
+        public override nint Hwnd => window._closed ? 0 : window._window;
+    }
+
     /// <summary>The window handle, for tests; zero once the window is gone.</summary>
     internal nint NativeWindow => _window;
 
