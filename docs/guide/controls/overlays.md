@@ -96,8 +96,11 @@ public sealed partial class Toolbar : Component
 <!-- endsnippet -->
 
 - **Placement.** `FlyoutPlacement.Top` (the default, as in WinUI), `Bottom`, `Start`, `End` (start and end follow the
-  layout direction) and `BottomStart` (below, aligned with the target's start edge). The flyout is centred on the
-  target 4 px away and flips to the other side when the screen has no room.
+  layout direction) open it centred on that side of the target. `TopStart`, `TopEnd`, `BottomStart` and `BottomEnd` line
+  it up with the target's start or end edge, `StartTop`, `StartBottom`, `EndTop` and `EndBottom` with its top or bottom.
+  It is 4 px away from the target and flips to the other side when the screen has no room.
+- **One that differs.** `.Flyout(content, new FlyoutOptions { ... })` gives a flyout its own `Placement`, `Padding`,
+  `MinWidth`, `MaxWidth`, `MinHeight` and `MaxHeight`, or a `Presenter` that draws all of it.
 - **Content.** The function runs each time the flyout opens; the content is destroyed when it closes. The presenter is
   between 96 and 456 px wide and 40 and 758 px high, and scrolls content taller than that.
 - **Focus.** Focus moves to the first focusable node of the content; `Tab` cycles inside the flyout; when it closes,
@@ -206,7 +209,10 @@ public sealed partial class Editor : Component
   wrap" and "Zoom"). It is text, not an item: it cannot be clicked, takes no focus, and the keyboard and type-ahead
   pass over it. For assistive technology the entries it names are a group whose name is the header's text, which is
   not read a second time; a header with no entry after it names nothing and is not exposed.
-- The accelerator is only text shown at the end of the item. It does not register a shortcut: handle the key yourself.
+- The accelerator is only text shown at the end of the item; it registers no shortcut. `.WithShortcut(chord)` on an entry
+  shows the chord as the system writes it (`Ctrl+S`, `⌘S` on Apple systems), and in a `MenuBar` the chord also runs the
+  entry from anywhere in the window while the entry is enabled. A menu flyout or a context menu only shows it: register
+  the key with `.Shortcut(...)` on the node the command belongs to.
 - An item's action runs in the scope of the component that built the menu, not in the menu's: what it starts outlives
   the menu it closes.
 - Keyboard: the first item has focus when the menu opens (a menu of headers only has nothing to focus, and `Escape`
@@ -216,6 +222,60 @@ public sealed partial class Editor : Component
   them. Under the pointer a submenu opens after the system's menu show delay (Windows' setting; 400 ms where the system
   reports none).
 - A menu taller than the screen is shrunk to it and scrolls.
+- `.MenuFlyout(() => entries, new MenuFlyoutOptions { ... })` gives one menu its own `Placement`, or a `Presenter` that
+  draws it and its submenus.
+
+Give a function instead of the entries to make them each time the menu opens. A submenu, a `MenuBarItem`, `.MenuFlyout`,
+`.ContextMenu` and `.NativeContextMenu` take one; for the last two it can also take the request, with the pointer's
+position (`null` when the keyboard asked). A context menu whose function returns no entries does not open, and the
+request goes on to the nodes around it:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsOverlays/Popups.cs#menus-by-function -->
+```csharp
+public sealed partial class Board : Component
+{
+    [State] public partial string Picked { get; set; } = "";
+
+    public List<string> Recent { get; } = ["plan.md"];
+
+    protected override Node Build() =>
+        Column(
+            MenuBar(
+                MenuBarItem("File",
+                    MenuFlyoutItem("New", () => Picked = "new").WithShortcut(new KeyChord('n', KeyModifiers.Primary)),
+                    MenuFlyoutSubItem("Recent", () => [.. Recent.Select(name => MenuFlyoutItem(name, () => Picked = name))]))),
+            Stack().Width(300).Height(200).ContextMenu(e => e.Position is { X: < 150 }
+                ? [MenuFlyoutItem("Edit the card", () => Picked = "card")]
+                : [])
+        ).ContextMenu(MenuFlyoutItem("Board settings", () => Picked = "settings"));
+}
+```
+<!-- endsnippet -->
+
+An entry's text and icon, and a `MenuBarItem`'s title, are [slots](README.md#labels-content-and-icons): a text can follow
+state while the menu is open, and either can be any content. Give content a name: typed letters find the entry by it,
+assistive technology reads it, and the system's own menus, which show text only, show it. `.ItemContainer(...)` changes
+the entry's row:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsOverlays/Popups.cs#menu-content -->
+```csharp
+public sealed partial class Labels : Component
+{
+    [State] public partial string Label { get; set; } = "";
+    [State] public partial bool Chinese { get; set; }
+
+    protected override Node Build() =>
+        Button("Label").MenuFlyout(
+            MenuFlyoutItem(Slot(() => Chinese ? "无" : "None"), () => Label = ""),
+            MenuFlyoutItem(Slot(() => Stack().Width(48).Height(12).Background(Color.Hex(0xD13438)), "Red"), () => Label = "Red")
+                .ItemContainer(row => row.ToolTip("Urgent")));
+}
+```
+<!-- endsnippet -->
+
+`MenuBar(() => items, item => key)` follows a function too: the button of a key that stays is kept, with its focus and its
+open menu. For a menu below something else in one popup, `MenuContent(entries, close)` gives the entries as a node, with
+their keyboard, type-ahead and submenus; the popup around it draws the surface.
 
 What opens a context menu:
 
@@ -264,11 +324,46 @@ for the [system menu bar](../desktop-integration.md#the-system-menu-bar). An ite
 finds the menu; opening it through accessibility or `Open()` shows the drawn menu. In tests the test platform has no
 system menu, so the drawn menu opens.
 
-`MenuBehaviour.Of(node)` returns the menu attached to a node, with `IsOpen`, `Open()`, `OpenAt(point)` and `Close()`.
+`MenuBehaviour.Of(node)` returns the menu attached to a node, with `IsOpen`, `Open()`, `OpenAt(point)` and `Close()`;
+`FlyoutOf(node)` and `ContextOf(node)` tell the two apart on a node that has both.
 To react to a context request in your own way, use `.OnContextRequested(e => ...)` and set `e.Handled`. A long
 press (`e.Source == ContextRequestSource.Hold`) that it handles ends the press, so lifting the finger clicks nothing;
 `e.WhenReleased(action)` calls the action once when that finger lifts, the system cancels the touch or the window
 closes, so that a tooltip shown by a long press can stay while the finger is held and go after.
+
+## Split and drop-down buttons
+
+`DropDownButton(label, entries)` is a button with a chevron that opens a menu. `SplitButton(label, onClick, entries)` has a
+half that runs an action beside a half that opens the menu, and `ToggleSplitButton(label, isChecked, setChecked, entries)`
+a half that turns on and off (all in `Fuju.Fluent`). `Alt`+`Down` or `F4` opens a split button's menu from either half.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsOverlays/Popups.cs#split-buttons -->
+```csharp
+public sealed partial class Clipboard : Component
+{
+    [State] public partial string Done { get; set; } = "";
+
+    public List<string> Folders { get; } = ["Inbox", "Archive"];
+
+    protected override Node Build() =>
+        Row(
+            SplitButton("Paste", () => Done = "Paste", MenuFlyoutItem("Paste as text", () => Done = "Paste as text")),
+            DropDownButton("Move to", () => [.. Folders.Select(folder => MenuFlyoutItem(folder, () => Done = folder))])
+        ).Gap(8);
+}
+```
+<!-- endsnippet -->
+
+The entries can be a function, as for any menu, and the two split buttons also take the content of a flyout. The label is a
+[slot](README.md#labels-content-and-icons): a split button that applies a colour shows it with `Slot(() => ..., "Red")`.
+
+## Tooltips
+
+`.ToolTip(text)` shows a text beside the pointer after a short rest on the node, beside the node when the keyboard brought
+the focus to it, and above a finger held on it. The text is a [slot](README.md#labels-content-and-icons), so it can follow
+state while it shows, or be any content. `.ToolTip(text, FlyoutPlacement.End)` opens it on that side of the node instead,
+for the buttons of a vertical bar. A node has one tooltip: a second `.ToolTip(...)` replaces the first, also the one an icon
+button gives itself.
 
 ## CommandBarFlyout
 

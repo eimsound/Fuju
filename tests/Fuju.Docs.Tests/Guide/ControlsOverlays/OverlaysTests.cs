@@ -1,4 +1,5 @@
 using Fuju;
+using Fuju.Accessibility;
 using Fuju.Platform;
 using Fuju.Testing;
 
@@ -52,6 +53,38 @@ public sealed class OverlaysTests
             ui.Click(ui.FindByText("Edit"));
             ui.Click(ui.FindByText("Word wrap"));
             Assert.IsTrue(ui.Find<Editor>().WordWrap);
+        }
+
+        using (var ui = UITest.Mount(() => new Board(), new Size(400, 300)))
+        {
+            Board board = ui.Find<Board>();
+            ui.PressShortcut(Key.FromCodePoint('n'));
+            Assert.AreEqual("new", board.Picked);
+            board.Recent.Add("notes.md");
+            ui.Click(ui.FindByText("File"));
+            ui.Click(ui.FindByText("Recent"));
+            ui.Click(ui.FindByText("notes.md"));
+            Assert.AreEqual("notes.md", board.Picked);
+            ui.RunAnimations();
+        }
+
+        using (var ui = UITest.Mount(() => new Labels()))
+        {
+            ui.Click(ui.FindByText("Label"));
+            ui.Find<Labels>().Chinese = true;
+            ui.RunUntilIdle();
+            ui.FindByText("无");
+            Assert.IsTrue(ui.PerformAccessibilityAction(ui.FindAccessible(SemanticRole.MenuItem, "Red"), SemanticAction.Click));
+            Assert.AreEqual("Red", ui.Find<Labels>().Label);
+        }
+
+        using (var ui = UITest.Mount(() => new Clipboard()))
+        {
+            ui.Click(ui.FindByText("Paste"));
+            Assert.AreEqual("Paste", ui.Find<Clipboard>().Done);
+            ui.Click(ui.FindByText("Move to"));
+            ui.Click(ui.FindByText("Archive"));
+            Assert.AreEqual("Archive", ui.Find<Clipboard>().Done);
         }
 
         using (var ui = UITest.Mount(() => new SelectionToolbar(), new Size(400, 300)))

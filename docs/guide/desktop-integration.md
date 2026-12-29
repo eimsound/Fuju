@@ -864,6 +864,10 @@ public sealed class MenuNotesApp : App
   action opens belongs to the main window.
 - Whether an item is enabled, checked or selected is read again each time a menu opens and each time the system looks
   up a key equivalent; a `MenuBarItem` with `isEnabled` disables its whole menu.
+- A menu can change. `SystemMenuBar.Set(() => items)` sets the bar again when state the function read changes, an entry's text
+  given as `Slot(() => ...)` follows its state, and a menu or submenu
+  [made with a function](controls/overlays.md#menus-and-context-menus) is made each time it opens. The key equivalents in
+  such a submenu work once it has opened.
 - `SystemMenuBar.IsSupported` says whether the system of the running application has a menu bar that `Set` fills.
   Where it is `false` (every system but macOS), show the drawn `MenuBar` with the same items in the window, as the
   example does: the menus are described once, and each system gets its own form.

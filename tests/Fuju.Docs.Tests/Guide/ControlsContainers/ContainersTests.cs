@@ -48,6 +48,13 @@ public sealed class ContainersTests
             Assert.AreEqual(300f, ui.Find<Browser>().SidebarWidth, 1f);
         }
 
+        using (var ui = UITest.Mount(() => new Workbench(), new Size(600, 300)))
+        {
+            ui.Tab();
+            ui.Press(Key.FromNamed(NamedKey.End));
+            Assert.AreEqual(300f, ui.Find<Workbench>().ToolsWidth);
+        }
+
         using (var ui = UITest.Mount(() => new Contacts(["Alice", "Zoe"]), new Size(400, 300)))
             ui.Click(ui.FindByText("Jump to Zoe"));
 

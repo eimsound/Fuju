@@ -21,6 +21,23 @@ public sealed partial class Browser : Component
 }
 // endsnippet: split
 
+// snippet: split-grip
+public sealed partial class Workbench : Component
+{
+    [State] public partial float ToolsWidth { get; set; }
+
+    public Workbench() => ToolsWidth = 160;
+
+    protected override Node Build() =>
+        Row(
+            Text("Canvas").Grow(),
+            SplitGrip(() => ToolsWidth, w => ToolsWidth = w, minimum: () => 100, maximum: () => 300, resizesEnd: true)
+                .AccessibleName("Tools width").TestId("grip"),
+            Stack(Text("Tools")).Width(() => ToolsWidth)
+        ).AlignItems(Align.Stretch);
+}
+// endsnippet: split-grip
+
 // snippet: expander
 public sealed partial class Options : Component
 {

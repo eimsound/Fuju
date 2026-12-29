@@ -392,7 +392,30 @@ Without `position` the panel keeps the size itself, starting at half. `startMini
 each pane gets; when the panel is smaller than both, the start pane gives way first. The divider is a 1 px line with a
 9 px area around it that shows the resize cursor. It takes focus: the arrows along its axis move it 8 px, and `Home`
 and `End` move it to the limits. The start pane is on the left, or on the right in right-to-left layout. WinUI has no
-split panel, so the look is Fluent's divider stroke.
+split panel, so the look is Fluent's divider stroke. `startMinimum` and `endMinimum` can also be functions, for panes whose
+content changes.
+
+`SplitGrip(size, resize)` is that divider on its own, for a layout of another shape. It changes one size, which you keep,
+within an optional `minimum` and `maximum`; with `resizesEnd` the size is that of the pane after it:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Panels.cs#split-grip -->
+```csharp
+public sealed partial class Workbench : Component
+{
+    [State] public partial float ToolsWidth { get; set; }
+
+    public Workbench() => ToolsWidth = 160;
+
+    protected override Node Build() =>
+        Row(
+            Text("Canvas").Grow(),
+            SplitGrip(() => ToolsWidth, w => ToolsWidth = w, minimum: () => 100, maximum: () => 300, resizesEnd: true)
+                .AccessibleName("Tools width").TestId("grip"),
+            Stack(Text("Tools")).Width(() => ToolsWidth)
+        ).AlignItems(Align.Stretch);
+}
+```
+<!-- endsnippet -->
 
 ## Expander
 

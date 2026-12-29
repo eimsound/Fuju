@@ -1,5 +1,6 @@
 using Fuju;
 using Fuju.Fluent;
+using Fuju.Input;
 using static Fuju.Fluent.FluentUI;
 using static Fuju.UI;
 
@@ -134,3 +135,52 @@ public sealed partial class Suggestions : Component
     }
 }
 // endsnippet: popup
+
+// snippet: menus-by-function
+public sealed partial class Board : Component
+{
+    [State] public partial string Picked { get; set; } = "";
+
+    public List<string> Recent { get; } = ["plan.md"];
+
+    protected override Node Build() =>
+        Column(
+            MenuBar(
+                MenuBarItem("File",
+                    MenuFlyoutItem("New", () => Picked = "new").WithShortcut(new KeyChord('n', KeyModifiers.Primary)),
+                    MenuFlyoutSubItem("Recent", () => [.. Recent.Select(name => MenuFlyoutItem(name, () => Picked = name))]))),
+            Stack().Width(300).Height(200).ContextMenu(e => e.Position is { X: < 150 }
+                ? [MenuFlyoutItem("Edit the card", () => Picked = "card")]
+                : [])
+        ).ContextMenu(MenuFlyoutItem("Board settings", () => Picked = "settings"));
+}
+// endsnippet: menus-by-function
+
+// snippet: menu-content
+public sealed partial class Labels : Component
+{
+    [State] public partial string Label { get; set; } = "";
+    [State] public partial bool Chinese { get; set; }
+
+    protected override Node Build() =>
+        Button("Label").MenuFlyout(
+            MenuFlyoutItem(Slot(() => Chinese ? "无" : "None"), () => Label = ""),
+            MenuFlyoutItem(Slot(() => Stack().Width(48).Height(12).Background(Color.Hex(0xD13438)), "Red"), () => Label = "Red")
+                .ItemContainer(row => row.ToolTip("Urgent")));
+}
+// endsnippet: menu-content
+
+// snippet: split-buttons
+public sealed partial class Clipboard : Component
+{
+    [State] public partial string Done { get; set; } = "";
+
+    public List<string> Folders { get; } = ["Inbox", "Archive"];
+
+    protected override Node Build() =>
+        Row(
+            SplitButton("Paste", () => Done = "Paste", MenuFlyoutItem("Paste as text", () => Done = "Paste as text")),
+            DropDownButton("Move to", () => [.. Folders.Select(folder => MenuFlyoutItem(folder, () => Done = folder))])
+        ).Gap(8);
+}
+// endsnippet: split-buttons
