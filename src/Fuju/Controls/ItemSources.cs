@@ -13,6 +13,9 @@ internal abstract class TemplateItemSource<T, TKey> : ItemSource<TKey>
     /// <summary>Called when an item is invoked.</summary>
     public Action<T>? Invoked { get; set; }
 
+    /// <summary>Whether an item can be used, by the item itself: a list knows it of the rows it has not made too.</summary>
+    public Func<T, bool>? Enabled { get; set; }
+
     /// <summary>The item at an index.</summary>
     protected abstract T ItemAt(int index);
 
@@ -29,10 +32,17 @@ internal abstract class TemplateItemSource<T, TKey> : ItemSource<TKey>
     }
 
     /// <summary>
-    /// Whether an item's node, if it has one, is enabled: an item disabled with <c>.Enabled(...)</c> on its node is passed
-    /// over.
+    /// Whether an item can be used: by <see cref="Enabled"/> and by its node, if it has one, since the application may have
+    /// disabled that with <c>.Enabled(...)</c>.
     /// </summary>
-    protected bool IsNodeEnabled(int index) => NodeOf(index) is not { IsEnabled: false };
+    protected bool IsItemEnabled(int index) => NodeOf(index) is not { IsEnabled: false } && (Enabled is not { } enabled || enabled(ItemAt(index)));
+
+    /// <summary>Has an item's node be disabled while the item is.</summary>
+    public void BindEnabled(Node node, T item)
+    {
+        if (Enabled is { } enabled)
+            node.Enabled(() => enabled(item));
+    }
 
     /// <summary>The items a page key passes: a viewport's, less one, of rows as high as the list says or as most lists' are.</summary>
     protected static int PageOf(ListNode list)
@@ -71,7 +81,7 @@ internal sealed class ListItemSource<T, TKey>(ListNode<T, TKey> list) : Template
 
     public override Node? NodeOf(int index) => list.MaterializedNode(index);
 
-    public override bool IsEnabled(int index) => !(SkipsHeaders && list.IsHeaderIndex(index)) && IsNodeEnabled(index);
+    public override bool IsEnabled(int index) => !(SkipsHeaders && list.IsHeaderIndex(index)) && IsItemEnabled(index);
 
     public override void Reveal(int index) => RevealIn(list, index, NextEnabled(0, 1) == index);
 
@@ -108,7 +118,7 @@ internal sealed class HierarchyItemSource<T, TKey>(HierarchyListNode<T, TKey> li
 
     public override Node? NodeOf(int index) => list.MaterializedNode(index);
 
-    public override bool IsEnabled(int index) => !list[index].IsPlaceholder && IsNodeEnabled(index);
+    public override bool IsEnabled(int index) => !list[index].IsPlaceholder && IsItemEnabled(index);
 
     public override void Reveal(int index) => RevealIn(list, index, NextEnabled(0, 1) == index);
 

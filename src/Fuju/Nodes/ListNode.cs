@@ -1023,7 +1023,10 @@ public abstract partial class ListNode : Scroller
         int created = 0;
 
         float crossSize = _crossBounded ? crossMax : 0;
-        _lead = MeasureEdge(pass, _header, crossMax);
+        float lead = MeasureEdge(pass, _header, crossMax);
+        if (lead != _lead && _anchor == 0 && _anchorOffset == -_lead)
+            _anchorOffset = -lead; // At the very top the list stays at the header's top.
+        _lead = lead;
         _tail = MeasureEdge(pass, _footer, crossMax);
         int first = 0;
         int last = -1;

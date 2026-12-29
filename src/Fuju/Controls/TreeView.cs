@@ -164,6 +164,7 @@ public sealed partial class TreeViewNode<T, TKey> : TreeViewNode
     private readonly HierarchyListNode<T, TKey> _list;
     private readonly HierarchyItemSource<T, TKey> _source;
     private readonly ItemNavigator<TKey> _navigator = new();
+    private Action<T, Node>? _configure;
     private readonly Func<ListPresenter, int, Node, Node>? _placeholder; // The loading row, only for a tree that loads its children.
     private Func<T, Node>? _loadingContent;
 
@@ -229,6 +230,18 @@ public sealed partial class TreeViewNode<T, TKey> : TreeViewNode
 
     internal void BindSelection(Func<IReadOnlySet<TKey>> selected, Action<IReadOnlySet<TKey>> select) => _navigator.Selection.Bind(selected, select);
 
+    internal void SetItemContainer(Action<T, Node> configure)
+    {
+        _configure = configure;
+        _list.RebuildItems();
+    }
+
+    internal void SetItemEnabled(Func<T, bool> isEnabled)
+    {
+        _source.Enabled = isEnabled;
+        _list.RebuildItems();
+    }
+
     internal void SetInvoked(Action<T> invoked) => _source.Invoked = invoked;
 
     internal void SetTextOf(Func<T, string> textOf) => _source.Text = textOf;
@@ -251,6 +264,8 @@ public sealed partial class TreeViewNode<T, TKey> : TreeViewNode
         Node content = _content(entry.Item) ?? throw new InvalidOperationException("A tree's content returned null.");
         var row = new TreeRowNode(this, entry.Item!, entry.Depth, content);
         _navigator.NodeCreated(_key(entry.Item), row);
+        _source.BindEnabled(row, entry.Item);
+        _configure?.Invoke(entry.Item, row);
 
         // WinUI's TreeView (TreeView.xaml) gives its items ContentThemeTransition, ReorderThemeTransition and
         // EntranceThemeTransition (no stagger). Rows added or removed by expanding and collapsing are an add or delete

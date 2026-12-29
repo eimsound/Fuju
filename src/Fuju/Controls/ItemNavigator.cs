@@ -362,9 +362,11 @@ public sealed class ItemNavigator<TKey>
         Changed();
     }
 
-    private void Changed()
+    private void Changed() => Changed(_focusVisible ? CurrentNode() : null);
+
+    private void Changed(Node? shows)
     {
-        ShowFocus();
+        ShowFocus(shows);
         _version.Value = _version.Peek() + 1;
     }
 
@@ -389,14 +391,18 @@ public sealed class ItemNavigator<TKey>
         NodeInput.Of(node).Focusability = Focusability.NotFocusable;
         if (!_hasCurrent || !_focused || !EqualityComparer<TKey>.Default.Equals(_current, key))
             return;
-        _shown = node;
-        node.Interaction.IsFocusVisible = _focusVisible;
-        _version.Value = _version.Peek() + 1; // What is active has a node now.
+        node.AttachFragment(new MountProbe(this, key));
     }
 
-    private void ShowFocus()
+    /// <summary>The current item's node, made again, is in the list: it shows the focus, and what is on it (a tooltip) hears so.</summary>
+    private void NodeMounted(TKey key, Node node)
     {
-        Node? node = _focusVisible ? CurrentNode() : null;
+        if (_focused && _hasCurrent && EqualityComparer<TKey>.Default.Equals(_current, key))
+            Changed(_focusVisible ? node : null);
+    }
+
+    private void ShowFocus(Node? node)
+    {
         if (node == _shown)
             return;
         SetFocusVisible(_shown, false);
@@ -614,6 +620,30 @@ public sealed class ItemNavigator<TKey>
             navigator.Press(index);
             return true;
         }
+    }
+
+    /// <summary>Tells when the current item's node, made while the list has the focus, is in the list.</summary>
+    private sealed class MountProbe : Node
+    {
+        private readonly ItemNavigator<TKey> _navigator;
+        private readonly TKey _key;
+
+        public MountProbe(ItemNavigator<TKey> navigator, TKey key)
+        {
+            _navigator = navigator;
+            _key = key;
+            MarkAsFragment();
+        }
+
+        protected override void OnMount()
+        {
+            Node node = Parent!;
+            while (node.IsFragment)
+                node = node.Parent!;
+            _navigator.NodeMounted(_key, node);
+        }
+
+        protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding) => default;
     }
 
     /// <summary>Told when the owner's focus state changes, through the follower link; never laid out.</summary>

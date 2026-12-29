@@ -121,6 +121,7 @@ public sealed partial class ListViewNode<T, TKey> : ListViewNode
     private readonly ListNode<T, TKey> _list;
     private readonly ListItemSource<T, TKey> _source;
     private readonly ItemNavigator<TKey> _navigator = new();
+    private Action<T, Node>? _configure;
     private Func<T, bool>? _isHeader;
     private float _rowExtent = float.NaN; // The extent asked for, while group headers keep the list from using it for every item.
 
@@ -193,6 +194,18 @@ public sealed partial class ListViewNode<T, TKey> : ListViewNode
     internal void BindSelection(Func<IReadOnlySet<TKey>> selected, Action<IReadOnlySet<TKey>> select) =>
         _navigator.Selection.Bind(selected, select);
 
+    internal void SetItemContainer(Action<T, Node> configure)
+    {
+        _configure = configure;
+        _list.RebuildItems();
+    }
+
+    internal void SetItemEnabled(Func<T, bool> isEnabled)
+    {
+        _source.Enabled = isEnabled;
+        _list.RebuildItems();
+    }
+
     internal void SetInvoked(Action<T> invoked) => _source.Invoked = invoked;
 
     internal void SetTextOf(Func<T, string> textOf) => _source.Text = textOf;
@@ -231,13 +244,16 @@ public sealed partial class ListViewNode<T, TKey> : ListViewNode
         Node content = _content(item) ?? throw new InvalidOperationException("A list view's content returned null.");
         if (_isHeader is { } isHeader && isHeader(item))
         {
-            Node header = ItemPresenter.GroupHeader(content);
+            Node header = ListPresenter.Boxed(ItemPresenter.GroupHeader(ListPresenter.Boxed(content)));
             header.Interaction.Semantics ??= new GroupHeaderSemantics();
+            _configure?.Invoke(item, header);
             return header;
         }
 
         var row = new ListRowNode(this, item!, content);
         _navigator.NodeCreated(_key(item), row);
+        _source.BindEnabled(row, item);
+        _configure?.Invoke(item, row);
         return row;
     }
 

@@ -134,43 +134,78 @@ public static partial class Modifiers
         return list;
     }
 
-    /// <summary>Puts a node before a list view's first item, scrolling with the items; see <see cref="ListNode.HeaderNode"/>.</summary>
+    /// <summary>Puts a text or any content before a list view's first item, scrolling with the items; see <see cref="ListNode.HeaderNode"/>.</summary>
     /// <param name="list">The list view.</param>
-    /// <param name="header">The node; <see langword="null"/> for none.</param>
-    public static ListViewNode<T, TKey> Header<T, TKey>(this ListViewNode<T, TKey> list, Node? header)
+    /// <param name="header">The content: <c>Slot(() =&gt; SearchBox())</c>; <see langword="null"/> for none.</param>
+    public static ListViewNode<T, TKey> Header<T, TKey>(this ListViewNode<T, TKey> list, ContentSlot? header)
         where TKey : notnull
     {
-        list.Items.HeaderNode = header;
+        list.Items.HeaderNode = header?.ToNode();
         return list;
     }
 
-    /// <summary>Puts a node after a list view's last item, scrolling with the items; see <see cref="ListNode.FooterNode"/>.</summary>
+    /// <summary>Puts a text or any content after a list view's last item, scrolling with the items; see <see cref="ListNode.FooterNode"/>.</summary>
     /// <param name="list">The list view.</param>
-    /// <param name="footer">The node; <see langword="null"/> for none.</param>
-    public static ListViewNode<T, TKey> Footer<T, TKey>(this ListViewNode<T, TKey> list, Node? footer)
+    /// <param name="footer">The content; <see langword="null"/> for none.</param>
+    public static ListViewNode<T, TKey> Footer<T, TKey>(this ListViewNode<T, TKey> list, ContentSlot? footer)
         where TKey : notnull
     {
-        list.Items.FooterNode = footer;
+        list.Items.FooterNode = footer?.ToNode();
         return list;
     }
 
-    /// <summary>Puts a node before a list's first item, scrolling with the items; see <see cref="ListNode.HeaderNode"/>.</summary>
+    /// <summary>Puts a text or any content before a list's first item, scrolling with the items; see <see cref="ListNode.HeaderNode"/>.</summary>
     /// <param name="list">The list.</param>
-    /// <param name="header">The node; <see langword="null"/> for none.</param>
-    public static T Header<T>(this T list, Node? header)
+    /// <param name="header">The content: <c>Slot(() =&gt; SearchBox())</c>; <see langword="null"/> for none.</param>
+    public static T Header<T>(this T list, ContentSlot? header)
         where T : ListNode
     {
-        list.HeaderNode = header;
+        list.HeaderNode = header?.ToNode();
         return list;
     }
 
-    /// <summary>Puts a node after a list's last item, scrolling with the items; see <see cref="ListNode.FooterNode"/>.</summary>
+    /// <summary>Puts a text or any content after a list's last item, scrolling with the items; see <see cref="ListNode.FooterNode"/>.</summary>
     /// <param name="list">The list.</param>
-    /// <param name="footer">The node; <see langword="null"/> for none.</param>
-    public static T Footer<T>(this T list, Node? footer)
+    /// <param name="footer">The content; <see langword="null"/> for none.</param>
+    public static T Footer<T>(this T list, ContentSlot? footer)
         where T : ListNode
     {
-        list.FooterNode = footer;
+        list.FooterNode = footer?.ToNode();
+        return list;
+    }
+
+    /// <summary>
+    /// Calls <paramref name="configure"/> with each row the list makes, to put any modifier on the whole row: a context
+    /// menu, a tooltip, a test identifier, a drag of its own, <c>.Enter(...)</c> and <c>.Exit(...)</c>.
+    /// </summary>
+    /// <param name="list">The list.</param>
+    /// <param name="configure">
+    /// Called once for each row made (rows are made as they come into view), after its own modifiers, with the item and the
+    /// row; not tracked. A group's header is a row too.
+    /// </param>
+    /// <remarks>
+    /// The menu key and <c>Shift</c>+<c>F10</c> open the current row's menu, and its tooltip opens for the keyboard as for
+    /// the pointer. A <c>.DragSource(...)</c> takes the place of the drag of <c>.OnReorder(...)</c>.
+    /// </remarks>
+    public static ListViewNode<T, TKey> ItemContainer<T, TKey>(this ListViewNode<T, TKey> list, Action<T, Node> configure)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        list.SetItemContainer(configure);
+        return list;
+    }
+
+    /// <summary>
+    /// Sets which items can be used. A disabled one is drawn so, and clicks, the keyboard, ranges and <c>Control</c>+<c>A</c>
+    /// pass over it, whether its row is in view or not.
+    /// </summary>
+    /// <param name="list">The list.</param>
+    /// <param name="isEnabled">Whether an item can be used; tracked for the rows there are.</param>
+    public static ListViewNode<T, TKey> ItemEnabled<T, TKey>(this ListViewNode<T, TKey> list, Func<T, bool> isEnabled)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(isEnabled);
+        list.SetItemEnabled(isEnabled);
         return list;
     }
 }

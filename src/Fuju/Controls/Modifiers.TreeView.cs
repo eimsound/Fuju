@@ -137,4 +137,39 @@ public static partial class Modifiers
         tree.Rows.LoadFailed = failed;
         return tree;
     }
+
+    /// <summary>
+    /// Calls <paramref name="configure"/> with each row the tree makes, to put any modifier on the whole row: a context
+    /// menu, a tooltip, a test identifier, a drag of its own, <c>.Enter(...)</c> and <c>.Exit(...)</c>.
+    /// </summary>
+    /// <param name="tree">The tree.</param>
+    /// <param name="configure">
+    /// Called once for each row made (rows are made as they come into view), after its own modifiers, with the item and the
+    /// row; not tracked. The row of an item's children loading is not one.
+    /// </param>
+    /// <remarks>
+    /// The menu key and <c>Shift</c>+<c>F10</c> open the current row's menu, and its tooltip opens for the keyboard as for
+    /// the pointer. A <c>.DragSource(...)</c> takes the place of the drag of <c>.OnReorder(...)</c>.
+    /// </remarks>
+    public static TreeViewNode<T, TKey> ItemContainer<T, TKey>(this TreeViewNode<T, TKey> tree, Action<T, Node> configure)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        tree.SetItemContainer(configure);
+        return tree;
+    }
+
+    /// <summary>
+    /// Sets which items can be used. A disabled one is drawn so, and clicks, the keyboard, ranges and <c>Control</c>+<c>A</c>
+    /// pass over it, whether its row is in view or not.
+    /// </summary>
+    /// <param name="tree">The tree.</param>
+    /// <param name="isEnabled">Whether an item can be used; tracked for the rows there are.</param>
+    public static TreeViewNode<T, TKey> ItemEnabled<T, TKey>(this TreeViewNode<T, TKey> tree, Func<T, bool> isEnabled)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(isEnabled);
+        tree.SetItemEnabled(isEnabled);
+        return tree;
+    }
 }

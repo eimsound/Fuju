@@ -13,6 +13,10 @@ public static partial class Modifiers
     /// <param name="navigator">The selection and the current item; one per list.</param>
     /// <param name="invoked">Called when an item is clicked, or <c>Enter</c> is pressed on it.</param>
     /// <param name="text">The text typing matches; the item's <c>ToString()</c> by default.</param>
+    /// <param name="isEnabled">
+    /// Whether an item can be used, tracked for its row; every one can if <see langword="null"/>. Say it here rather than
+    /// only with <c>.Enabled(...)</c> on the row, which the list cannot see of rows out of view.
+    /// </param>
     /// <remarks>
     /// Accessibility: the list is a list box of options with their selected state and position, or a list of list items with
     /// <see cref="SelectionMode.None"/>; <c>.Role(...)</c> on the list or a row says otherwise.
@@ -27,12 +31,12 @@ public static partial class Modifiers
     /// </code>
     /// </example>
     public static ListNode<T, TKey> ItemNavigation<T, TKey>(this ListNode<T, TKey> list, ItemNavigator<TKey> navigator,
-        Action<T>? invoked = null, Func<T, string>? text = null)
+        Action<T>? invoked = null, Func<T, string>? text = null, Func<T, bool>? isEnabled = null)
         where TKey : notnull
     {
         ArgumentNullException.ThrowIfNull(list);
         ArgumentNullException.ThrowIfNull(navigator);
-        var source = new ListItemSource<T, TKey>(list) { Invoked = invoked };
+        var source = new ListItemSource<T, TKey>(list) { Invoked = invoked, Enabled = isEnabled };
         if (text is not null)
             source.Text = text;
         list.ItemsTakePresses = true;
@@ -42,15 +46,17 @@ public static partial class Modifiers
         navigator.Attach(list, source);
         list.AddItemPrepared((node, index) =>
         {
-            if (!list.IsHeaderIndex(index))
-                navigator.AttachItem(node, list.KeyAt(index));
+            if (list.IsHeaderIndex(index))
+                return;
+            navigator.AttachItem(node, list.KeyAt(index));
+            source.BindEnabled(node, list[index]);
         });
         return list;
     }
 
     /// <summary>
     /// Gives a hierarchy list whose rows are the application's own a tree's selection and keyboard: what
-    /// <see cref="ItemNavigation{T, TKey}(ListNode{T, TKey}, ItemNavigator{TKey}, Action{T}?, Func{T, string}?)"/> gives a
+    /// <see cref="ItemNavigation{T, TKey}(ListNode{T, TKey}, ItemNavigator{TKey}, Action{T}?, Func{T, string}?, Func{T, bool}?)"/> gives a
     /// list, and the arrows along the row, which expand an item or move to its first child, and collapse it or move to its
     /// parent; <c>*</c> expands an item's siblings.
     /// </summary>
@@ -58,17 +64,21 @@ public static partial class Modifiers
     /// <param name="navigator">The selection and the current item; one per list.</param>
     /// <param name="invoked">Called when an item is clicked, or <c>Enter</c> is pressed on it.</param>
     /// <param name="text">The text typing matches; the item's <c>ToString()</c> by default.</param>
+    /// <param name="isEnabled">
+    /// Whether an item can be used, tracked for its row; every one can if <see langword="null"/>. Say it here rather than
+    /// only with <c>.Enabled(...)</c> on the row, which the list cannot see of rows out of view.
+    /// </param>
     /// <remarks>
     /// Accessibility: the list is a tree of tree items with their level, position among their siblings, and expanded and
     /// selected states.
     /// </remarks>
     public static HierarchyListNode<T, TKey> ItemNavigation<T, TKey>(this HierarchyListNode<T, TKey> list, ItemNavigator<TKey> navigator,
-        Action<T>? invoked = null, Func<T, string>? text = null)
+        Action<T>? invoked = null, Func<T, string>? text = null, Func<T, bool>? isEnabled = null)
         where TKey : notnull
     {
         ArgumentNullException.ThrowIfNull(list);
         ArgumentNullException.ThrowIfNull(navigator);
-        var source = new HierarchyItemSource<T, TKey>(list) { Invoked = invoked, Navigator = navigator };
+        var source = new HierarchyItemSource<T, TKey>(list) { Invoked = invoked, Enabled = isEnabled, Navigator = navigator };
         if (text is not null)
             source.Text = text;
         list.ItemsTakePresses = true;
@@ -78,15 +88,17 @@ public static partial class Modifiers
         navigator.Attach(list, source);
         list.AddItemPrepared((node, index) =>
         {
-            if (!list[index].IsPlaceholder)
-                navigator.AttachItem(node, list.KeyAt(index));
+            if (list[index].IsPlaceholder)
+                return;
+            navigator.AttachItem(node, list.KeyAt(index));
+            source.BindEnabled(node, list[index].Item);
         });
         return list;
     }
 
     /// <summary>
     /// Gives the items of a <c>For</c> a list view's selection and keyboard, as
-    /// <see cref="ItemNavigation{T, TKey}(ListNode{T, TKey}, ItemNavigator{TKey}, Action{T}?, Func{T, string}?)"/> gives a
+    /// <see cref="ItemNavigation{T, TKey}(ListNode{T, TKey}, ItemNavigator{TKey}, Action{T}?, Func{T, string}?, Func{T, bool}?)"/> gives a
     /// list: the container takes the focus, and the arrows go to the nearest item that way, in a column, a row or rows that
     /// wrap.
     /// </summary>
