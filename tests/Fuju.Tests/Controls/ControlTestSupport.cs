@@ -76,4 +76,12 @@ internal static class ControlTestSupport
 
         return null;
     }
+
+    /// <summary>What assistive technologies are told about a node of the window or of one of its popups.</summary>
+    public static SemanticProperties Semantics(Harness ui, Node node)
+    {
+        ui.Host.Semantics!.Activate();
+        Finish(ui);
+        return SemanticTree.Find(node)?.Properties ?? throw new AssertFailedException("The node is no element.");
+    }
 }

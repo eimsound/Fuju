@@ -28,7 +28,8 @@ public sealed partial class ToolTipBehaviour : ISlottedAnimator
     private const float TouchOffset = 44;    // DEFAULT_TOUCH_OFFSET
 
     private readonly Node _owner;
-    private readonly FlyoutPlacement? _placement; // Beside the owner, or null for WinUI's own rule.
+    private FlyoutPlacement? _placement; // Beside the owner, or null for WinUI's own rule.
+    private ContentSlot _content;
     private readonly Signal<bool> _open = new(false);
     private readonly Signal<Rect> _anchor = new(default);
     private bool _hovered;     // The owner, or the tooltip itself, is under the pointer.
@@ -42,12 +43,34 @@ public sealed partial class ToolTipBehaviour : ISlottedAnimator
     private int _slot = -1;
     private WindowHost? _waitHost;
 
-    internal ToolTipBehaviour(Node owner, Func<Node> content, FlyoutPlacement? placement = null)
+    internal ToolTipBehaviour(Node owner, ContentSlot content, FlyoutPlacement? placement)
     {
         _owner = owner;
+        _content = content;
         _placement = placement;
+        Popup = UI.ShowPopup(() => _open.Value, () => Presenter(_content.ToNode(static t => t.Wrap())), Options(placement));
+        owner.AttachFragment(Popup);
+        var probe = new StateProbe(this, isTip: false);
+        owner.AttachFragment(probe);
+        probe.InteractionStateFrom(owner);
+    }
+
+    /// <summary>The name given with a content that is not a text, which describes the owner in place of the text inside it.</summary>
+    private string? DescribingName => _content.IsText ? null : _content.Name;
+
+    /// <summary>Gives the tooltip another content and placement, from its next opening on; an open one closes.</summary>
+    internal void Replace(ContentSlot content, FlyoutPlacement? placement)
+    {
+        Close();
+        _content = content;
+        _placement = placement;
+        Popup.Options = Options(placement);
+    }
+
+    private PopupOptions Options(FlyoutPlacement? placement)
+    {
         PopupPresenter look = AppTheme.Design.Popups;
-        var options = new PopupOptions
+        return new PopupOptions
         {
             Direction = placement?.Direction() ?? PopupDirection.Above,
             Align = placement?.Alignment() ?? PopupAlign.Center,
@@ -57,11 +80,6 @@ public sealed partial class ToolTipBehaviour : ISlottedAnimator
             AnchorRect = () => _anchor.Value,
             Backdrop = look.ToolTipBackdrop,
         };
-        Popup = UI.ShowPopup(() => _open.Value, () => Presenter(content()), options);
-        owner.AttachFragment(Popup);
-        var probe = new StateProbe(this, isTip: false);
-        owner.AttachFragment(probe);
-        probe.InteractionStateFrom(owner);
     }
 
     /// <summary>The popup the tooltip opens in.</summary>
@@ -307,19 +325,26 @@ public sealed partial class ToolTipBehaviour : ISlottedAnimator
 public static partial class Modifiers
 {
     /// <summary>
-    /// Gives the node a tooltip: WinUI's <c>ToolTipService.ToolTip</c> with a text. See <see cref="ToolTip{T}(T, Func{Node})"/>.
+    /// Gives the node a tooltip: WinUI's <c>ToolTipService.ToolTip</c> with a text, which can follow state and the language
+    /// while it shows (<c>.ToolTip(Slot(() =&gt; Words.Save))</c>). See <see cref="ToolTip{T}(T, Func{Node})"/>.
     /// </summary>
-    public static T ToolTip<T>(this T node, string text)
+    /// <param name="node">The node.</param>
+    /// <param name="text">The text, or any content. The name given with content describes the node to assistive technologies.</param>
+    public static T ToolTip<T>(this T node, ContentSlot text)
         where T : Node
     {
         ArgumentNullException.ThrowIfNull(text);
-        return node.ToolTip(() => UI.Text(text).Wrap());
+        return SetToolTip(node, text, placement: null);
     }
 
     /// <summary>
     /// Gives the node a tooltip with content of its own, built each time it opens.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// A node has one tooltip: giving another replaces it, also the one a control gave itself (an icon button's, which
+    /// shows its name).
+    /// </para>
     /// <para>
     /// <b>When.</b> As WinUI's <c>ToolTipService</c>: the pointer resting on the node opens it after twice the system's
     /// hover time (2 x 400 ms), or after once that within 200 ms of another tooltip of the window closing (WinUI's
@@ -348,18 +373,7 @@ public static partial class Modifiers
         where T : Node
     {
         ArgumentNullException.ThrowIfNull(content);
-        return AttachToolTip(node, new ToolTipBehaviour(node, content));
-    }
-
-    /// <summary>
-    /// Gives the node a tooltip with a text, beside the node instead of the pointer; see
-    /// <see cref="ToolTip{T}(T, Func{Node}, FlyoutPlacement)"/>.
-    /// </summary>
-    public static T ToolTip<T>(this T node, string text, FlyoutPlacement placement)
-        where T : Node
-    {
-        ArgumentNullException.ThrowIfNull(text);
-        return node.ToolTip(() => UI.Text(text).Wrap(), placement);
+        return SetToolTip(node, content, placement: null);
     }
 
     /// <summary>
@@ -369,19 +383,22 @@ public static partial class Modifiers
     /// side when there is no room; otherwise it is as <see cref="ToolTip{T}(T, Func{Node})"/>.
     /// </summary>
     /// <param name="node">The node.</param>
-    /// <param name="content">Creates the tooltip's content each time it opens.</param>
+    /// <param name="content">The text, or any content.</param>
     /// <param name="placement">The side of the node, and how the tooltip lines up with it.</param>
-    public static T ToolTip<T>(this T node, Func<Node> content, FlyoutPlacement placement)
+    public static T ToolTip<T>(this T node, ContentSlot content, FlyoutPlacement placement)
         where T : Node
     {
         ArgumentNullException.ThrowIfNull(content);
-        return AttachToolTip(node, new ToolTipBehaviour(node, content, placement));
+        return SetToolTip(node, content, placement);
     }
 
-    private static T AttachToolTip<T>(T node, ToolTipBehaviour behaviour)
+    private static T SetToolTip<T>(T node, ContentSlot content, FlyoutPlacement? placement)
         where T : Node
     {
-        node.AddSemanticBehaviour(behaviour);
+        if (ToolTipBehaviour.Of(node) is { } existing)
+            existing.Replace(content, placement);
+        else
+            node.AddSemanticBehaviour(new ToolTipBehaviour(node, content, placement));
         return node;
     }
 }

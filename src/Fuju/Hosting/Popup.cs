@@ -220,7 +220,8 @@ public sealed partial class PopupNode : Node
     /// <summary>The popup's own window host while it is open, else <see langword="null"/>.</summary>
     public WindowHost? Popup => Opened;
 
-    internal PopupOptions Options { get; }
+    /// <summary>How the popup opens. Another one given while it is closed applies from its next opening on.</summary>
+    internal PopupOptions Options { get; set; }
 
     /// <summary>The control that opens this popup (a flyout, a menu), for its <c>Of(node)</c> lookup.</summary>
     public object? Behaviour { get; set; }

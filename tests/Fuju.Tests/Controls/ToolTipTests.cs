@@ -1,3 +1,4 @@
+using Fuju.Fluent;
 using Fuju.Platform;
 using Fuju.Tests.Fakes;
 using Fuju.Theming;
@@ -51,6 +52,52 @@ public sealed class ToolTipTests
         ui.Window.Move(390, 290);
         ui.Pump();
         Assert.IsEmpty(ui.Window.Popups);
+    }
+
+    [TestMethod]
+    public void AnotherToolTipReplacesTheOneTheNodeHadWithItsPlacement()
+    {
+        StackLayout owner = null!;
+        using Harness ui = Harness.Open(() => Column(Spacer().Height(100),
+            owner = FluentUI.IconButton(Glyphs.Close, "First", () => { }).ToolTip("Second", FlyoutPlacement.End)), 400, 300);
+        Hover(ui, owner);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(850));
+        ui.Pump();
+        Assert.AreEqual("Second", ControlTestSupport.Find<TextNode>(ui.Host.OpenPopupHosts[0].Root!).Content);
+        Assert.AreEqual(PopupSide.Right, ui.Window.Popups[0].Request.Side);
+
+        owner.ToolTip("Third");
+        ui.Pump();
+        Assert.IsFalse(ToolTipBehaviour.Of(owner)!.IsOpen, "an open one closes");
+        ui.Window.Move(390, 290);
+        ui.Pump();
+        ui.Window.Wait(TimeSpan.FromMilliseconds(500));
+        Hover(ui, owner);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(850));
+        ui.Pump();
+        Assert.HasCount(1, ui.Window.Popups);
+        Assert.AreEqual("Third", ControlTestSupport.Find<TextNode>(ui.Host.OpenPopupHosts[0].Root!).Content);
+        Assert.AreEqual(PopupSide.Above, ui.Window.Popups[0].Request.Side);
+    }
+
+    [TestMethod]
+    public void AToolTipsTextFollowsStateWhileItShowsAndItsContentsNameDescribesTheOwner()
+    {
+        var saved = new Signal<bool>(false);
+        StackLayout a = null!, b = null!;
+        using Harness ui = Harness.Open(() => Column(Spacer().Height(100),
+            a = Button("Save", () => { }).ToolTip(Slot(() => saved.Value ? "Saved" : "Not saved")),
+            b = Button("Chart", () => { }).ToolTip(Slot(() => Icon(Glyphs.Checkmark), "All good"))), 400, 300);
+        Hover(ui, a);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(850));
+        ui.Pump();
+        saved.Value = true;
+        ui.Pump();
+        Assert.AreEqual("Saved", ControlTestSupport.Find<TextNode>(ui.Host.OpenPopupHosts[0].Root!).Content);
+        Hover(ui, b);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(850));
+        ui.Pump();
+        Assert.AreEqual("All good", ControlTestSupport.Semantics(ui, b).Description);
     }
 
     [TestMethod]

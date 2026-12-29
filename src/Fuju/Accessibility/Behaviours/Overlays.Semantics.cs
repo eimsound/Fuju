@@ -41,7 +41,7 @@ public sealed partial class ToolTipBehaviour : ISemanticBehaviour
         if (IsOpen && Popup.Popup is { IsClosed: false, Root: { } root })
         {
             semantics.Actions(SemanticActions.HideTooltip);
-            if (SemanticTree.PlainText(root) is { } text)
+            if ((DescribingName ?? SemanticTree.PlainText(root)) is { } text)
                 semantics.Description(text);
         }
     }
