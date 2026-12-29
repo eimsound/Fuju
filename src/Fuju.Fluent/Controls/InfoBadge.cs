@@ -98,18 +98,21 @@ public static class InfoBadgeStyles
 
 /// <summary>
 /// A compact status badge: WinUI's <c>InfoBadge</c>, shown as a dot, a numeric value (formatted as <c>"99+"</c> above
-/// 99 and hidden below zero), or an icon. Made by <see cref="FluentUI.InfoBadge(InfoBadgeSeverity)"/> and its overloads.
+/// <see cref="MaximumValue"/>, 99 by default, and hidden below zero), or an icon. Made by <see cref="FluentUI.InfoBadge(InfoBadgeSeverity)"/> and its overloads.
 /// </summary>
 /// <remarks>Accessibility: role status; numeric badges expose their formatted text as name and value.</remarks>
 public sealed partial class InfoBadgeNode : Layout
 {
     private readonly Func<int>? _value;
-    private readonly int? _staticValue;
+    private int? _staticValue;
+    private int _shown;
+    private int _maximum = 99;
+    private InfoBadgeSeverity _severity;
     private readonly TextNode? _text;
 
     internal InfoBadgeNode(InfoBadgeSeverity severity)
     {
-        Severity = severity;
+        _severity = severity;
         this.Width(InfoBadgeStyles.DotSize)
             .Height(InfoBadgeStyles.DotSize)
             .Style(InfoBadgeStyles.Dot)
@@ -119,8 +122,9 @@ public sealed partial class InfoBadgeNode : Layout
 
     internal InfoBadgeNode(int value, InfoBadgeSeverity severity)
     {
-        Severity = severity;
+        _severity = severity;
         _staticValue = value;
+        _shown = value;
         _text = UI.Text(FormatValue(value)).MaxLines(1).AccessibilityHidden();
         AddChild(_text);
         this.MinWidth(InfoBadgeStyles.PillSize)
@@ -133,7 +137,7 @@ public sealed partial class InfoBadgeNode : Layout
 
     internal InfoBadgeNode(Func<int> value, InfoBadgeSeverity severity)
     {
-        Severity = severity;
+        _severity = severity;
         _value = value;
         _text = UI.Text(string.Empty).MaxLines(1).AccessibilityHidden();
         AddChild(_text);
@@ -147,7 +151,7 @@ public sealed partial class InfoBadgeNode : Layout
 
     internal InfoBadgeNode(VectorPath icon, InfoBadgeSeverity severity)
     {
-        Severity = severity;
+        _severity = severity;
         Glyph = icon;
         AddChild(UI.Icon(icon).Width(InfoBadgeStyles.IconGlyphSize).Height(InfoBadgeStyles.IconGlyphSize));
         this.Width(InfoBadgeStyles.PillSize)
@@ -158,10 +162,47 @@ public sealed partial class InfoBadgeNode : Layout
     }
 
     /// <summary>The severity that picks the badge's colours.</summary>
-    public InfoBadgeSeverity Severity { get; }
+    public InfoBadgeSeverity Severity
+    {
+        get => _severity;
+        set
+        {
+            if (value == _severity)
+                return;
+            _severity = value;
+            this.Background(InfoBadgeStyles.Background(value)).Foreground(InfoBadgeStyles.Foreground(value));
+        }
+    }
 
-    /// <summary>The numeric value if in value mode, else <see langword="null"/>; tracked when bound to a function.</summary>
-    public int? Value => _value is not null ? _value() : _staticValue;
+    /// <summary>
+    /// The numeric value if in value mode, else <see langword="null"/>; tracked when bound to a function. Set it on a
+    /// badge made with a number.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Set on a dot or icon badge, or one bound to a function.</exception>
+    public int? Value
+    {
+        get => _value is not null ? _value() : _staticValue;
+        set
+        {
+            if (_staticValue is null || value is not { } number)
+                throw new InvalidOperationException("Only a badge made with a number takes a new one.");
+            _staticValue = number;
+            OnValueChanged(number);
+        }
+    }
+
+    /// <summary>The largest number shown as it is; above it the badge reads this number and a plus. 99 by default.</summary>
+    public int MaximumValue
+    {
+        get => _maximum;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            _maximum = value;
+            if (_text is not null)
+                OnValueChanged(_shown);
+        }
+    }
 
     /// <summary>The icon path if in icon mode, else <see langword="null"/>.</summary>
     public VectorPath? Glyph { get; }
@@ -181,14 +222,15 @@ public sealed partial class InfoBadgeNode : Layout
 
     private void OnValueChanged(int value)
     {
+        _shown = value;
         IsVisible = value >= 0;
         if (_text is not null)
             _text.Content = FormatValue(value);
         InvalidateSemantics();
     }
 
-    private static string FormatValue(int value) =>
-        value < 0 ? string.Empty : value > 99 ? "99+" : value.ToString(CultureInfo.InvariantCulture);
+    private string FormatValue(int value) =>
+        value < 0 ? string.Empty : value > _maximum ? string.Create(CultureInfo.InvariantCulture, $"{_maximum}+") : value.ToString(CultureInfo.InvariantCulture);
 
     /// <inheritdoc/>
     protected override Size Arrange(LayoutChildren children, Constraints constraints)

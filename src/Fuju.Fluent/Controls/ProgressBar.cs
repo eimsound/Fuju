@@ -60,8 +60,6 @@ public static partial class FluentUI
 /// <summary>A progress bar; see <see cref="FluentUI.ProgressBar(Func{double}, double, double, Func{bool}, Func{bool})"/>. Draws itself from theme tokens.</summary>
 public sealed partial class ProgressBarNode : Node, IAnimator
 {
-    private const float Height = 3;
-
     /// <summary>How far beyond the track an indeterminate bar's lane reaches: more than the corner radius and a pixel of edge.</summary>
     private const float LaneReach = 3;
     private static readonly long Cycle = TimeSpan.FromSeconds(2).Ticks; // Source: ProgressBar.xaml 103-109, the indeterminate storyboard ends at 0:0:2.
@@ -71,8 +69,12 @@ public sealed partial class ProgressBarNode : Node, IAnimator
     private static readonly Motion SlideIn = Motion.Milliseconds(750, Easing.FastOutSlowIn); // Source: ProgressBar.xaml 124-129, 0:0:0.75 with KeySpline 0,0,0,1.
 
     private readonly Func<double>? _value;
-    private readonly double _minimum;
-    private readonly double _maximum;
+    private double _minimum;
+    private double _maximum;
+    private double _shownValue;
+    private bool _indeterminate;
+    private float _thickness = 3; // Source: ProgressBar_themeresources.xaml, ProgressBarMinHeight.
+    private ColorToken? _indicator, _track;
     private ProgressStatus _status;
     private Track _fraction; // x: the determinate bar's length as a fraction of the width.
     private Track _colour; // x: 0 normal, 1 the status colour.
@@ -98,13 +100,56 @@ public sealed partial class ProgressBarNode : Node, IAnimator
     }
 
     /// <summary>Whether the bar shows no value.</summary>
-    public bool IsIndeterminate => _value is null;
+    public bool IsIndeterminate => _value is null || _indeterminate;
+
+    /// <summary>
+    /// Makes a bar with a value indeterminate while <paramref name="when"/> holds (WinUI's <c>IsIndeterminate</c>), as
+    /// while the total is not yet known; tracked. A bar without a value is always indeterminate.
+    /// </summary>
+    public ProgressBarNode Indeterminate(Func<bool> when)
+    {
+        ArgumentNullException.ThrowIfNull(when);
+        Binding<bool>.Start(this, when, static (n, v) => ((ProgressBarNode)n).OnIndeterminate(v));
+        return this;
+    }
+
+    /// <summary>The values of an empty and a full bar (WinUI's <c>Minimum</c> and <c>Maximum</c>); tracked.</summary>
+    public ProgressBarNode Range(Func<double> minimum, Func<double> maximum)
+    {
+        ArgumentNullException.ThrowIfNull(minimum);
+        ArgumentNullException.ThrowIfNull(maximum);
+        Binding<double>.Start(this, minimum, static (n, v) => ((ProgressBarNode)n).OnRange(v, ((ProgressBarNode)n)._maximum));
+        Binding<double>.Start(this, maximum, static (n, v) => ((ProgressBarNode)n).OnRange(((ProgressBarNode)n)._minimum, v));
+        return this;
+    }
+
+    /// <summary>
+    /// The colours of this bar (WinUI's <c>Foreground</c> and <c>Background</c>): the bar itself while it runs normally,
+    /// and the track, <see cref="ProgressTokens.Foreground"/> and <see cref="ProgressTokens.Track"/> where
+    /// <see langword="null"/>.
+    /// </summary>
+    public ProgressBarNode Colors(ColorToken? indicator, ColorToken? track = null)
+    {
+        (_indicator, _track) = (indicator, track);
+        InvalidatePaint();
+        return this;
+    }
+
+    /// <summary>The bar's height, 3 by default; the track stays 1 px.</summary>
+    public ProgressBarNode Thickness(float thickness)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(thickness);
+        _thickness = thickness;
+        InvalidateLayout();
+        InvalidatePaint();
+        return this;
+    }
 
     /// <summary>The status now.</summary>
     public ProgressStatus Status => _status;
 
     /// <summary>The value now, or NaN for an indeterminate bar.</summary>
-    public double Value => _value is null ? double.NaN : Reactive.Untracked(_value);
+    public double Value => IsIndeterminate ? double.NaN : Reactive.Untracked(_value!);
 
     /// <summary>The length of the determinate bar now, as a fraction of the width, for tests.</summary>
     internal float ShownFraction => _fraction.Value.X;
@@ -116,8 +161,31 @@ public sealed partial class ProgressBarNode : Node, IAnimator
         return range > double.Epsilon ? (float)Math.Clamp((value - _minimum) / range, 0, 1) : 0;
     }
 
+    private void OnRange(double minimum, double maximum)
+    {
+        (_minimum, _maximum) = (minimum, maximum);
+        if (_value is not null)
+            OnValue(_shownValue);
+        InvalidateSemantics();
+    }
+
+    private void OnIndeterminate(bool indeterminate)
+    {
+        if (indeterminate == _indeterminate)
+            return;
+        _indeterminate = indeterminate;
+        _start = -1;
+        _slideIn.Stop();
+        _slideIn.Value = Vector4.Zero;
+        if (IsIndeterminate && WindowHost is { } host)
+            Run(host);
+        InvalidateSemantics();
+        InvalidatePaint();
+    }
+
     private void OnValue(double value)
     {
+        _shownValue = value;
         float target = FractionOf(value);
         if (target == _fraction.Target.X && (_fraction.IsActive || _fraction.Value.X == target))
             return;
@@ -172,6 +240,8 @@ public sealed partial class ProgressBarNode : Node, IAnimator
     protected override void OnMount()
     {
         _fraction.SnapTo(new Vector4(_value is null ? 0 : FractionOf(Reactive.Untracked(_value)), 0, 0, 0));
+        if (_value is not null)
+            _shownValue = Reactive.Untracked(_value);
         if (IsIndeterminate && WindowHost is { } host)
             Run(host); // The loop runs while the bar is in a window.
     }
@@ -200,7 +270,7 @@ public sealed partial class ProgressBarNode : Node, IAnimator
 
     /// <inheritdoc/>
     protected override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding) =>
-        constraints.Constrain(new Size(constraints.HasBoundedWidth ? constraints.MaxWidth : 100, Height));
+        constraints.Constrain(new Size(constraints.HasBoundedWidth ? constraints.MaxWidth : 100, _thickness));
 
     /// <inheritdoc/>
     protected override void PaintContent(PaintContext context)
@@ -213,20 +283,21 @@ public sealed partial class ProgressBarNode : Node, IAnimator
 
         Theme theme = context.Theme;
         float w = Bounds.Size.Width;
-        float y = (Bounds.Size.Height - Height) / 2;
+        float height = _thickness, radius = height / 2;
+        float y = (Bounds.Size.Height - height) / 2;
         bool rtl = IsRightToLeft;
-        Color accent = theme.Get(ProgressTokens.Foreground);
+        Color accent = theme.Get(_indicator ?? ProgressTokens.Foreground);
         Color statusColour = theme.Get(_status == ProgressStatus.Error ? ProgressTokens.Error : ProgressTokens.Paused);
         Color bar = Lerp(accent, statusColour, _colour.Value.X);
         if (theme.Variant == ThemeVariant.HighContrast)
-            context.FillQuad(new Rect(0, y, w, Height), default, theme.Get(ProgressTokens.Border), new Edges(1), new CornerRadii(1.5f));
+            context.FillQuad(new Rect(0, y, w, height), default, theme.Get(ProgressTokens.Border), new Edges(1), new CornerRadii(radius));
 
-        if (!context.PushClip(new Rect(0, 0, w, Bounds.Size.Height), new CornerRadii(1.5f)))
+        if (!context.PushClip(new Rect(0, 0, w, Bounds.Size.Height), new CornerRadii(radius)))
             return;
         bool subpixel = _fraction.IsActive || _slideIn.IsActive || (IsIndeterminate && _status == ProgressStatus.Normal);
         if (!IsIndeterminate)
         {
-            context.FillQuad(new Rect(0, (Bounds.Size.Height - 1) / 2, w, 1), theme.Get(ProgressTokens.Track), default, default, new CornerRadii(0.5f));
+            context.FillQuad(new Rect(0, (Bounds.Size.Height - 1) / 2, w, 1), theme.Get(_track ?? ProgressTokens.Track), default, default, new CornerRadii(0.5f));
             Bar(0, _fraction.Value.X * w);
         }
         else if (_status != ProgressStatus.Normal)
@@ -247,7 +318,7 @@ public sealed partial class ProgressBarNode : Node, IAnimator
             // writes the two bars over the last ones in place (PaintContext.Patch.cs): an invisible lane a little wider than
             // the track first, which bounds the whole; each bar cut to the lane, square where cut (the cut, at least the
             // corner radius beyond the clip, is never seen); a bar out of the track, an invisible lane in its place.
-            var lane = new Rect(-LaneReach, y, w + 2 * LaneReach, Height);
+            var lane = new Rect(-LaneReach, y, w + 2 * LaneReach, height);
             context.FillRectKeepingPlace(lane, default);
             LaneBar(x1 * w, 0.4f * w);
             LaneBar(x2 * w, 0.6f * w);
@@ -262,9 +333,9 @@ public sealed partial class ProgressBarNode : Node, IAnimator
                 }
 
                 float cutLeft = MathF.Max(left, -LaneReach), cutRight = MathF.Min(right, w + LaneReach);
-                float l = left >= -LaneReach ? 1.5f : 0, r = right <= w + LaneReach ? 1.5f : 0;
+                float l = left >= -LaneReach ? radius : 0, r = right <= w + LaneReach ? radius : 0;
                 bool previous = context.PushSubpixel(true);
-                context.FillQuad(new Rect(cutLeft, y, cutRight - cutLeft, Height), bar, default, default, new CornerRadii(l, r, r, l));
+                context.FillQuad(new Rect(cutLeft, y, cutRight - cutLeft, height), bar, default, default, new CornerRadii(l, r, r, l));
                 context.PopSubpixel(previous);
             }
         }
@@ -277,7 +348,7 @@ public sealed partial class ProgressBarNode : Node, IAnimator
                 return;
             float x = rtl ? w - start - length : start;
             bool previous = subpixel && context.PushSubpixel(true);
-            context.FillQuad(new Rect(x, y, length, Height), bar, default, default, new CornerRadii(1.5f));
+            context.FillQuad(new Rect(x, y, length, height), bar, default, default, new CornerRadii(radius));
             if (subpixel)
                 context.PopSubpixel(previous);
         }

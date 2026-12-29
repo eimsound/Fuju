@@ -54,8 +54,11 @@ public sealed partial class ProgressRingNode : Node, IAnimator
     private static readonly Easing Lottie = Easing.CubicBezier(0.167f, 0.167f, 0.833f, 0.833f); // Source: ProgressRingIndeterminate.cpp, the Lottie cubic bezier.
 
     private readonly Func<double>? _value;
-    private readonly double _minimum;
-    private readonly double _maximum;
+    private double _minimum;
+    private double _maximum;
+    private double _shownValue;
+    private bool _indeterminate;
+    private ColorToken? _indicator, _trackColour;
     private readonly PathBuilder _arc = new();
     private VectorPath? _track;
     private float _trackRadius = float.NaN;
@@ -77,7 +80,39 @@ public sealed partial class ProgressRingNode : Node, IAnimator
     }
 
     /// <summary>Whether the ring shows no value.</summary>
-    public bool IsIndeterminate => _value is null;
+    public bool IsIndeterminate => _value is null || _indeterminate;
+
+    /// <summary>
+    /// Makes a ring with a value spin while <paramref name="when"/> holds (WinUI's <c>IsIndeterminate</c>); tracked. A
+    /// ring without a value always does.
+    /// </summary>
+    public ProgressRingNode Indeterminate(Func<bool> when)
+    {
+        ArgumentNullException.ThrowIfNull(when);
+        Binding<bool>.Start(this, when, static (n, v) => ((ProgressRingNode)n).OnIndeterminate(v));
+        return this;
+    }
+
+    /// <summary>The values of an empty and a full ring (WinUI's <c>Minimum</c> and <c>Maximum</c>); tracked.</summary>
+    public ProgressRingNode Range(Func<double> minimum, Func<double> maximum)
+    {
+        ArgumentNullException.ThrowIfNull(minimum);
+        ArgumentNullException.ThrowIfNull(maximum);
+        Binding<double>.Start(this, minimum, static (n, v) => ((ProgressRingNode)n).OnRange(v, ((ProgressRingNode)n)._maximum));
+        Binding<double>.Start(this, maximum, static (n, v) => ((ProgressRingNode)n).OnRange(((ProgressRingNode)n)._minimum, v));
+        return this;
+    }
+
+    /// <summary>
+    /// The colours of this ring (WinUI's <c>Foreground</c> and <c>Background</c>): the arc and the track,
+    /// <see cref="ProgressTokens.Foreground"/> and <see cref="ProgressTokens.RingTrack"/> where <see langword="null"/>.
+    /// </summary>
+    public ProgressRingNode Colors(ColorToken? indicator, ColorToken? track = null)
+    {
+        (_indicator, _trackColour) = (indicator, track);
+        InvalidatePaint();
+        return this;
+    }
 
     /// <summary>The arc now, as (start, sweep) in turns clockwise from twelve o'clock, for tests.</summary>
     internal (float Start, float Sweep) Arc
@@ -107,8 +142,33 @@ public sealed partial class ProgressRingNode : Node, IAnimator
         return range > double.Epsilon ? (float)Math.Clamp((value - _minimum) / range, 0, 1) : 0;
     }
 
+    private void OnRange(double minimum, double maximum)
+    {
+        (_minimum, _maximum) = (minimum, maximum);
+        if (_value is not null)
+            OnValue(_shownValue);
+        InvalidateSemantics();
+    }
+
+    private void OnIndeterminate(bool indeterminate)
+    {
+        if (indeterminate == _indeterminate)
+            return;
+        _indeterminate = indeterminate;
+        _start = -1;
+        if (IsIndeterminate && WindowHost is { } host)
+        {
+            _clock = host.Clock;
+            host.Clock.Add(this);
+        }
+
+        InvalidateSemantics();
+        InvalidatePaint();
+    }
+
     private void OnValue(double value)
     {
+        _shownValue = value;
         float target = FractionOf(value);
         float current = _progress.Value.X;
         if (target > current && WindowHost is { IsShowing: true } host && !host.Clock.ReducesMotion)
@@ -131,8 +191,12 @@ public sealed partial class ProgressRingNode : Node, IAnimator
     protected override void OnMount()
     {
         if (_value is not null)
-            _progress.Value = new Vector4(FractionOf(Reactive.Untracked(_value)), 0, 0, 0);
-        else if (WindowHost is { } host)
+        {
+            _shownValue = Reactive.Untracked(_value);
+            _progress.Value = new Vector4(FractionOf(_shownValue), 0, 0, 0);
+        }
+
+        if (IsIndeterminate && WindowHost is { } host)
         {
             _clock = host.Clock;
             host.Clock.Add(this); // The loop runs while the ring is in a window.
@@ -182,7 +246,7 @@ public sealed partial class ProgressRingNode : Node, IAnimator
         float radius = IsIndeterminate ? 0.4375f * size : 0.4425f * size;
         float stroke = IsIndeterminate ? 0.09375f * size : 0.083f * size;
         var centre = new Point(offsetX + size / 2, offsetY + size / 2);
-        Color track = theme.Get(ProgressTokens.RingTrack);
+        Color track = theme.Get(_trackColour ?? ProgressTokens.RingTrack);
         if (track.A > 0)
         {
             if (_track is null || radius != _trackRadius || stroke != _trackStroke)
@@ -206,7 +270,7 @@ public sealed partial class ProgressRingNode : Node, IAnimator
             // Its mask covers the whole ring wherever the arc is: one sprite, of one size in one slot, that each frame redraws
             // in place, so that a turning ring is a frame that writes that sprite alone (PaintContext.Patch.cs).
             float outer = radius + stroke / 2 + 1;
-            context.FillPath(_arc, centre, 1, theme.Get(ProgressTokens.Foreground), new Rect(-outer, -outer, 2 * outer, 2 * outer));
+            context.FillPath(_arc, centre, 1, theme.Get(_indicator ?? ProgressTokens.Foreground), new Rect(-outer, -outer, 2 * outer, 2 * outer));
         }
     }
 }
