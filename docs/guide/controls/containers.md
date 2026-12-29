@@ -585,7 +585,112 @@ public sealed record Channel(string Id, string Name);
 ```
 <!-- endsnippet -->
 
+## NavigationView
+
+`NavigationView(selectedKey, select, items, content)` is an application's shell: a pane of items at the side, or a bar of
+tabs at the top, beside the page of the selected one. `paneMode` is `Auto` (an open pane from 1008 px, a strip of icons
+from 640 px, below that a pane that opens over the page), `Left`, `LeftCompact` or `Top`. Items may have others under
+them, and there are headers, separators, a footer, a settings item, a back button and a search box
+([`NavigationView`](../../reference/Fuju.Fluent.md)).
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Navigation.cs#navigation-view -->
+```csharp
+public sealed partial class MailApp : Component
+{
+    [State] public partial string Page { get; set; } = "inbox";
+    [State] public partial int Unread { get; set; } = 3;
+
+    protected override Node Build() =>
+        NavigationView(() => Page, page => Page = page,
+            [
+                NavigationViewItem("inbox", "Inbox", Glyphs.Clock, Slot(() => Text(() => $"{Unread}"))),
+                NavigationViewItem("folders", "Folders", Glyphs.Navigation, children:
+                [
+                    NavigationViewItem("drafts", "Drafts"),
+                    NavigationViewItem("sent", "Sent"),
+                ]),
+            ],
+            () => Text(() => $"The page {Page}"),
+            showSettings: true);
+}
+```
+<!-- endsnippet -->
+
+An item's label, icon and badge and a header's title are [slots](README.md#labels-content-and-icons), and an entry takes
+`.ItemContainer(...)` for its row: a test id, a context menu, a tooltip.
+
+**Over the application's own items**, give what each one's key is and what describes it. The key is also what is
+selected, of whatever type. `children` gives the items under one, and `footerItems` those at the bottom:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Navigation.cs#navigation-view-source -->
+```csharp
+public sealed partial class Library : Component
+{
+    [State] public partial string? Page { get; set; } = "all";
+
+    public StateList<Playlist> Playlists { get; } =
+        [new("all", "All songs"), new("mine", "My lists", [new("run", "Running"), new("work", "Working")])];
+
+    protected override Node Build() =>
+        NavigationView(() => Page, page => Page = page,
+            () => Playlists,
+            list => list.Id,
+            list => NavigationViewItem(list.Name, Glyphs.Clock)
+                .ItemContainer(row => row.TestId(list.Id).ContextMenu(MenuFlyoutItem("Remove", () => Playlists.Remove(list)))),
+            () => Text(() => $"The list {Page}"),
+            children: list => list.Lists);
+}
+
+public sealed record Playlist(string Id, string Name, Playlist[]? Lists = null);
+```
+<!-- endsnippet -->
+
+- The pane follows the items. One that stays, by its key, keeps its row, the focus and whether it is open, also when its
+  value is replaced; when the focused one goes, focus moves to the one in its place. Keys are unique in the whole view.
+- `hasChildren` says whether an item opens without reading what is under it: `children` is then called only as it opens.
+- What the item function reads is tracked for each row. It is also called for items out of view (to find one by typing,
+  say), so it should only describe the item.
+
+**A row of the application's own** replaces the icon, label and badge with any content. The view keeps the background,
+the selection indicator, the indentation, the chevron and the keyboard, and the label stays the item's name:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Navigation.cs#navigation-view-row -->
+```csharp
+public sealed partial class Team : Component
+{
+    [State] public partial string? Current { get; set; } = "kim";
+
+    public StateList<Member> Members { get; } = [new("kim", "Kim", "Away"), new("noa", "Noa", "Online")];
+
+    protected override Node Build() =>
+        NavigationView(() => Current, id => Current = id,
+            () => Members,
+            m => m.Id,
+            m => NavigationViewItem(m.Name).RowContent(() => Row(
+                PersonPicture(m.Name, size: 16),
+                Column(Text(m.Name), Text(m.Status).TextStyle(FluentTextStyles.Caption))).Gap(12).Padding(0, 6).AlignItems(Align.Center)),
+            () => Text(() => $"Messages with {Current}"));
+}
+
+public sealed record Member(string Id, string Name, string Status);
+```
+<!-- endsnippet -->
+
+The content is laid out for the open pane and does not change while the pane moves. A strip of icons shows the item's
+icon instead or, without one, the content's first 16 px, so put a picture there.
+
+- **Long lists.** The pane makes rows only for the items near view, so thousands of them cost as much as a screenful.
+  The arrows, `Home`, `End` and typing the start of a label reach them all. `BringItemIntoView(key)` scrolls to one,
+  opening the items it is under, and `SetItemExpanded(key, expanded)` opens or closes one.
+- **The pane** is a [`SplitView`](#splitview)'s: it opens and closes in the same times, `.OpenPaneLength(...)` sets its
+  width, `.PaneResizable(...)` lets the user, and `.DimContentInOverlay()` dims the page while the pane lies open over
+  it. `.PaneOpen(isOpen, setOpen)` keeps whether it is open, beside the page, in a setting. `DisplayMode` says what `Auto`
+  made of the width.
+- **At the top**, items that do not fit are in the menu of a "More" button. The selected one stays in the bar.
+
 ## A sidebar or a strip of your own
+
+Where a [`NavigationView`](#navigationview) does not fit, its parts are there to use.
 
 `SelectionIndicator(content)` puts a bar on the selected item of any content and slides it to the next one selected, as
 `NavigationView` does. The items are the `.Selectable(...)` nodes in it, in a `Column`, a `For`, a `ScrollView`, a lazy

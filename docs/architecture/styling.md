@@ -385,7 +385,7 @@ Each family has a public token class and a public style class (`CheckBoxTokens` 
 - Anything that should mirror uses `Insets` and `RelativeCornerRadii`. In the pinned WinUI only `SplitButton` uses
   left/right corner filters (`FluentTokens.md`, "Direction-relative corners"); Fuju's split button rounds its primary
   part at the start and its secondary part at the end (`SplitButton.cs`), and the navigation view's overlay pane and
-  content frame use start/end radii too (`NavigationView.cs`).
+  content frame use start/end radii too (`NavigationViewStyles.cs`).
 - Scroll bars take their colours from tokens too (`ScrollBarColors`, `src/Fuju/Layout/ScrollBar.cs`).
 
 ### Adding a control

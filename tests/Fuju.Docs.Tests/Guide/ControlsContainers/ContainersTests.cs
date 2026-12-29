@@ -197,5 +197,27 @@ public sealed class ContainersTests
                 }
             }
         }
+
+        using (var ui = UITest.Mount(() => new MailApp(), new Size(1200, 400)))
+        {
+            ui.Click(ui.FindByText("Folders"));
+            ui.RunAnimations();
+            ui.Click(ui.FindByText("Sent"));
+            Assert.AreEqual("sent", ui.Find<MailApp>().Page);
+        }
+
+        using (var ui = UITest.Mount(() => new Library(), new Size(1200, 400)))
+        {
+            ui.Click("mine");
+            ui.RunAnimations();
+            ui.Click("work");
+            Assert.AreEqual("work", ui.Find<Library>().Page);
+        }
+
+        using (var ui = UITest.Mount(() => new Team(), new Size(1200, 400)))
+        {
+            ui.Click(ui.FindByText("Online"));
+            Assert.AreEqual("noa", ui.Find<Team>().Current);
+        }
     }
 }
