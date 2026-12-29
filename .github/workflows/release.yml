@@ -54,7 +54,8 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       native: ${{ steps.native.outputs.native }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.source_tag && format('refs/tags/{0}', inputs.source_tag) || github.sha }}
       - name: Work out the version
@@ -141,7 +142,8 @@ jobs:
     runs-on: ${{ matrix.runner == 'xcode-27' && vars.MACOS_RUNNER || matrix.runner }}
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.version.outputs.commit }}
 
@@ -149,8 +151,9 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang libclang-dev llvm lld
 
-      - uses: ./.github/actions/ios-xcode
+      - name: Select Xcode
         if: matrix.system == 'iOS'
+        uses: ./.github/actions/ios-xcode
 
       - name: Install the Metal toolchain
         if: runner.os == 'macOS'
@@ -166,7 +169,8 @@ jobs:
           "$sdkmanager" "platforms;android-37.0" "ndk;27.1.12297006"
           echo "NDK=$ANDROID_HOME/ndk/27.1.12297006" >> "$GITHUB_ENV"
 
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
@@ -185,20 +189,23 @@ jobs:
 
       # The native library CI kept for the commit; built here, and not kept, only if the cache has lost it. Each target
       # is packed by one of these jobs, so it is built in at most one place.
-      - uses: ./.github/actions/native
+      - name: Take the native library
+        uses: ./.github/actions/native
         with:
           target: ${{ matrix.target }}
           key: ${{ needs.version.outputs.native }}
           mode: restore-or-build
 
-      - uses: ./.github/actions/native
+      - name: Take the x64 native library
+        uses: ./.github/actions/native
         if: matrix.system == 'Android'
         with:
           target: x86_64-linux-android
           key: ${{ needs.version.outputs.native }}
           mode: restore-or-build
 
-      - uses: ./.github/actions/native
+      - name: Take the Simulator's native library
+        uses: ./.github/actions/native
         if: matrix.system == 'iOS'
         with:
           target: aarch64-apple-ios-sim
@@ -227,7 +234,8 @@ jobs:
             done
           fi
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Hand the packages to the check
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages-${{ matrix.target }}
           path: artifacts/package/release/*
@@ -238,7 +246,8 @@ jobs:
     needs: [version, pack]
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.version.outputs.commit }}
           sparse-checkout: |
@@ -248,7 +257,8 @@ jobs:
           sparse-checkout-cone-mode: false
           path: source
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Take the packages of every system
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: packages-*
           path: packages
@@ -291,7 +301,8 @@ jobs:
           rm expected.txt actual.txt
           { echo "| Package | Bytes |"; echo "|---|---:|"; for f in *; do echo "| $f | $(stat -c %s "$f") |"; done; } >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Keep the checked packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages
           path: packages/*
@@ -334,7 +345,8 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Take the checked packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: packages
           path: packages

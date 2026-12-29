@@ -63,7 +63,8 @@ jobs:
       missing-x86_64-linux-android: ${{ steps.x86_64-linux-android.outputs.missing }}
       missing-wasm32-unknown-emscripten: ${{ steps.wasm32-unknown-emscripten.outputs.missing }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # The package cache's key changes with this file (the packages it installs) and every week, so that what an
       # update downloads stays small.
@@ -73,63 +74,72 @@ jobs:
           echo "native=$(sh .github/actions/native/key.sh)" >> "$GITHUB_OUTPUT"
           echo "dnf=${{ hashFiles('.github/workflows/build.yml') }}-$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
 
-      - id: x86_64-unknown-linux-gnu
+      - name: Look up x86_64-unknown-linux-gnu
+        id: x86_64-unknown-linux-gnu
         uses: ./.github/actions/native
         with:
           target: x86_64-unknown-linux-gnu
           key: ${{ steps.key.outputs.native }}
           mode: lookup
 
-      - id: aarch64-unknown-linux-gnu
+      - name: Look up aarch64-unknown-linux-gnu
+        id: aarch64-unknown-linux-gnu
         uses: ./.github/actions/native
         with:
           target: aarch64-unknown-linux-gnu
           key: ${{ steps.key.outputs.native }}
           mode: lookup
 
-      - id: x86_64-pc-windows-msvc
+      - name: Look up x86_64-pc-windows-msvc
+        id: x86_64-pc-windows-msvc
         uses: ./.github/actions/native
         with:
           target: x86_64-pc-windows-msvc
           key: ${{ steps.key.outputs.native }}
           mode: lookup
 
-      - id: aarch64-apple-darwin
+      - name: Look up aarch64-apple-darwin
+        id: aarch64-apple-darwin
         uses: ./.github/actions/native
         with:
           target: aarch64-apple-darwin
           key: ${{ steps.key.outputs.native }}
           mode: lookup
 
-      - id: aarch64-apple-ios
+      - name: Look up aarch64-apple-ios
+        id: aarch64-apple-ios
         uses: ./.github/actions/native
         with:
           target: aarch64-apple-ios
           key: ${{ steps.key.outputs.native }}
           mode: lookup
 
-      - id: aarch64-apple-ios-sim
+      - name: Look up aarch64-apple-ios-sim
+        id: aarch64-apple-ios-sim
         uses: ./.github/actions/native
         with:
           target: aarch64-apple-ios-sim
           key: ${{ steps.key.outputs.native }}
           mode: lookup
 
-      - id: aarch64-linux-android
+      - name: Look up aarch64-linux-android
+        id: aarch64-linux-android
         uses: ./.github/actions/native
         with:
           target: aarch64-linux-android
           key: ${{ steps.key.outputs.native }}
           mode: lookup
 
-      - id: x86_64-linux-android
+      - name: Look up x86_64-linux-android
+        id: x86_64-linux-android
         uses: ./.github/actions/native
         with:
           target: x86_64-linux-android
           key: ${{ steps.key.outputs.native }}
           mode: lookup
 
-      - id: wasm32-unknown-emscripten
+      - name: Look up wasm32-unknown-emscripten
+        id: wasm32-unknown-emscripten
         uses: ./.github/actions/native
         with:
           target: wasm32-unknown-emscripten
@@ -148,7 +158,8 @@ jobs:
     timeout-minutes: 20
     steps:
       # As in the Linux jobs below.
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore the system packages' downloads
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /var/cache/libdnf5
           key: dnf-x64-${{ needs.plan.outputs.dnf }}
@@ -160,9 +171,11 @@ jobs:
           dnf -y -q install --setopt=install_weak_deps=False --setopt=keepcache=True \
             git tar zstd gzip which procps-ng diffutils python3 clang lld llvm clang-devel gcc glibc-devel
 
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: ./.github/actions/native
+      - name: Build and test the native library
+        uses: ./.github/actions/native
         with:
           target: x86_64-unknown-linux-gnu
           key: ${{ needs.plan.outputs.native }}
@@ -179,7 +192,8 @@ jobs:
     timeout-minutes: 20
     steps:
       # As in the Linux jobs below.
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore the system packages' downloads
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /var/cache/libdnf5
           key: dnf-arm64-${{ needs.plan.outputs.dnf }}
@@ -191,9 +205,11 @@ jobs:
           dnf -y -q install --setopt=install_weak_deps=False --setopt=keepcache=True \
             git tar zstd gzip which procps-ng diffutils python3 clang lld llvm clang-devel gcc glibc-devel
 
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: ./.github/actions/native
+      - name: Build and test the native library
+        uses: ./.github/actions/native
         with:
           target: aarch64-unknown-linux-gnu
           key: ${{ needs.plan.outputs.native }}
@@ -211,9 +227,11 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: ./.github/actions/native
+      - name: Build and test the native library
+        uses: ./.github/actions/native
         with:
           target: x86_64-pc-windows-msvc
           key: ${{ needs.plan.outputs.native }}
@@ -229,9 +247,11 @@ jobs:
     runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: ./.github/actions/native
+      - name: Build and test the native library
+        uses: ./.github/actions/native
         with:
           target: aarch64-apple-darwin
           key: ${{ needs.plan.outputs.native }}
@@ -246,11 +266,14 @@ jobs:
     runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: ./.github/actions/ios-xcode
+      - name: Select Xcode
+        uses: ./.github/actions/ios-xcode
 
-      - uses: ./.github/actions/native
+      - name: Build and test the native library
+        uses: ./.github/actions/native
         with:
           target: aarch64-apple-ios
           key: ${{ needs.plan.outputs.native }}
@@ -265,11 +288,14 @@ jobs:
     runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: ./.github/actions/ios-xcode
+      - name: Select Xcode
+        uses: ./.github/actions/ios-xcode
 
-      - uses: ./.github/actions/native
+      - name: Build and test the native library
+        uses: ./.github/actions/native
         with:
           target: aarch64-apple-ios-sim
           key: ${{ needs.plan.outputs.native }}
@@ -284,7 +310,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # bindgen loads the libclang of the image's clang at run time; the NDK's clang builds.
       - name: Install the NDK
@@ -296,7 +323,8 @@ jobs:
           "$sdkmanager" "ndk;27.1.12297006"
           echo "NDK=$ANDROID_HOME/ndk/27.1.12297006" >> "$GITHUB_ENV"
 
-      - uses: ./.github/actions/native
+      - name: Build and test the native library
+        uses: ./.github/actions/native
         with:
           target: aarch64-linux-android
           key: ${{ needs.plan.outputs.native }}
@@ -310,7 +338,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # bindgen loads the libclang of the image's clang at run time; the NDK's clang builds.
       - name: Install the NDK
@@ -322,7 +351,8 @@ jobs:
           "$sdkmanager" "ndk;27.1.12297006"
           echo "NDK=$ANDROID_HOME/ndk/27.1.12297006" >> "$GITHUB_ENV"
 
-      - uses: ./.github/actions/native
+      - name: Build and test the native library
+        uses: ./.github/actions/native
         with:
           target: x86_64-linux-android
           key: ${{ needs.plan.outputs.native }}
@@ -338,19 +368,22 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install the build tools
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends llvm
 
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
       - name: Install the .NET WebAssembly workload
         run: dotnet workload install wasm-tools
 
-      - uses: ./.github/actions/native
+      - name: Build and test the native library
+        uses: ./.github/actions/native
         with:
           target: wasm32-unknown-emscripten
           key: ${{ needs.plan.outputs.native }}
@@ -359,16 +392,14 @@ jobs:
 
   # Two jobs per system: "tests" builds the system's solution under the JIT and runs the core's tests, the platform's
   # and the rest; "Native AOT and delivery" publishes the core's tests as a Native AOT executable and runs it, then runs
-  # the delivery check.
-  linux:
-    name: Linux ${{ matrix.arch }}, ${{ matrix.part }}
+  # the delivery check. Linux's two start with the same steps, written once in the first.
+  linux-tests:
+    name: Linux ${{ matrix.arch }}, tests
     needs: [plan, native-linux-x64, native-linux-arm64]
     if: ${{ !failure() && !cancelled() }}
-    strategy:
+    strategy: &linux-systems
       fail-fast: false
       matrix:
-        arch: [x64, arm64]
-        part: [tests, Native AOT and delivery]
         include:
           - arch: x64
             runner: ubuntu-24.04
@@ -381,7 +412,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     # Fedora 45: the compositors (sway, weston), Mesa and the fonts the Linux tests are written against.
     # SYS_NICE: sway carries it as a file capability, which a container must grant for sway to start.
-    container:
+    container: &linux-container
       image: fedora:45
       options: --cap-add=SYS_NICE
     timeout-minutes: 20
@@ -389,7 +420,9 @@ jobs:
       # dnf's metadata and the packages it downloaded, as the tests' job of the last run on main left them (after a
       # change to this file or in a new week, those of an earlier one), restored first with the image's own tar and
       # zstd: the update and the install below then download only what the mirrors have changed since.
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - &linux-restore-system-packages
+        name: Restore the system packages' downloads
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: dnf
         with:
           path: /var/cache/libdnf5
@@ -402,7 +435,8 @@ jobs:
       # (gcc, the -devel headers: the Wayland protocol tables, the AccessKit header check), what the tests run against
       # (Mesa's software Vulkan and GL, the compositors and X servers, their tools, D-Bus, fonts) and the delivery
       # check's tools.
-      - name: Install the system packages
+      - &linux-install-system-packages
+        name: Install the system packages
         run: |
           dnf -y -q upgrade --refresh --setopt=keepcache=True
           dnf -y -q install --setopt=install_weak_deps=False --setopt=keepcache=True \
@@ -420,63 +454,46 @@ jobs:
             google-noto-sans-math-fonts dejavu-sans-fonts dejavu-sans-mono-fonts dejavu-serif-fonts liberation-sans-fonts \
             desktop-file-utils appstream flatpak-builder
 
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &linux-check-out
+        name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # The container runs as root over a checkout the runner's user owns, which Git refuses to read without this; the
-      # build output's cache lists the checkout's files.
-      - name: Trust the checkout
+      # build cache lists the checkout's files.
+      - &linux-trust-the-checkout
+        name: Trust the checkout
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - &linux-set-up-dotnet
+        name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
-      - uses: ./.github/actions/native
+      - &linux-take-the-native-library
+        name: Take the native library
+        uses: ./.github/actions/native
         with:
           target: ${{ matrix.target }}
           key: ${{ needs.plan.outputs.native }}
           mode: restore
           built: ${{ needs.plan.outputs[format('missing-{0}', matrix.target)] }}
 
-      - uses: ./.github/actions/build-cache
-        if: matrix.part == 'tests'
+      - name: Restore the build cache
+        uses: ./.github/actions/build-cache
         with:
           name: linux-${{ matrix.arch }}-tests
-
-      # The delivery check packs in a checkout of its own (../delivery, a worktree of the job's) with its own build
-      # output: its Release build of the core's chain has other properties than the Native AOT build's, so in one
-      # checkout each would compile the chain again over the other's.
-      - name: Make the checkout of the delivery check
-        if: matrix.part == 'Native AOT and delivery'
-        run: |
-          git worktree add -q --detach ../delivery HEAD
-          git config --global --add safe.directory "$(cd ../delivery && pwd)"
-          cp -R native/out ../delivery/native/
-
-      - uses: ./.github/actions/build-cache
-        if: matrix.part == 'Native AOT and delivery'
-        with:
-          name: linux-${{ matrix.arch }}-Native AOT tests
-
-      - uses: ./.github/actions/build-cache
-        if: matrix.part == 'Native AOT and delivery'
-        with:
-          name: linux-${{ matrix.arch }}-delivery check
-          directory: ../delivery
-          packages: false
 
       # The commit stays out of the assemblies (their informational version, the SDK's source link), so that an unchanged
       # project is not rebuilt.
       - name: Build
         id: build
-        if: matrix.part == 'tests'
         env:
           IncludeSourceRevisionInInformationalVersion: false
           EnableSourceLink: false
         run: dotnet build Fuju.Linux.slnx
 
       - name: Test the core
-        if: matrix.part == 'tests'
         uses: ./.github/actions/core-tests
         with:
           executable: artifacts/bin/Fuju.Tests/debug/Fuju.Tests
@@ -498,22 +515,25 @@ jobs:
         with:
           command: dotnet test --solution Fuju.Linux.slnx --no-build
 
-      # Keep the normal runtime configuration in the cache.
-      - uses: ./.github/actions/build-cache
+      # Before the German run below rewrites the core's tests' runtime configuration: the cache keeps the normal one.
+      - name: Save the build cache
         if: ${{ !cancelled() && github.event_name == 'push' && steps.build.outcome == 'success' }}
+        uses: ./.github/actions/build-cache
         with:
           name: linux-${{ matrix.arch }}-tests
           save: true
           save-packages: true
 
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: ${{ !cancelled() && github.event_name == 'push' && matrix.part == 'tests' && steps.dnf.outputs.cache-hit != 'true' }}
+      - name: Save the system packages' downloads
+        if: ${{ !cancelled() && github.event_name == 'push' && steps.dnf.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /var/cache/libdnf5
           key: ${{ steps.dnf.outputs.cache-primary-key }}
 
-      - uses: ./.github/actions/prune-caches
-        if: ${{ !cancelled() && github.event_name == 'push' && matrix.part == 'tests' && steps.dnf.outputs.cache-hit != 'true' }}
+      - name: Delete the earlier system packages' downloads
+        if: ${{ !cancelled() && github.event_name == 'push' && steps.dnf.outputs.cache-hit != 'true' }}
+        uses: ./.github/actions/prune-caches
         with:
           prefix: dnf-${{ matrix.arch }}-
           keep: ${{ steps.dnf.outputs.cache-primary-key }}
@@ -541,107 +561,108 @@ jobs:
         with:
           executable: artifacts/bin/Fuju.Tests/debug/Fuju.Tests
 
+  linux-delivery:
+    name: Linux ${{ matrix.arch }}, Native AOT and delivery
+    needs: [plan, native-linux-x64, native-linux-arm64]
+    if: ${{ !failure() && !cancelled() }}
+    strategy: *linux-systems
+    runs-on: ${{ matrix.runner }}
+    container: *linux-container
+    timeout-minutes: 20
+    steps:
+      - *linux-restore-system-packages
+      - *linux-install-system-packages
+      - *linux-check-out
+      - *linux-trust-the-checkout
+      - *linux-set-up-dotnet
+      - *linux-take-the-native-library
+
+      # The delivery check packs in a checkout of its own (../delivery, a worktree of the job's) with its own build
+      # output: its Release build of the core's chain has other properties than the Native AOT build's, so in one
+      # checkout each would compile the chain again over the other's.
+      - name: Make the checkout of the delivery check
+        run: |
+          git worktree add -q --detach ../delivery HEAD
+          git config --global --add safe.directory "$(cd ../delivery && pwd)"
+          cp -R native/out ../delivery/native/
+
+      - name: Restore the build cache
+        uses: ./.github/actions/build-cache
+        with:
+          name: linux-${{ matrix.arch }}-Native AOT and delivery
+          also: ../delivery
+
+      # The commit stays out of the assemblies (their informational version, the SDK's source link), so that an unchanged
+      # project is not rebuilt.
       - name: Build the core's tests as Native AOT
         id: aot
-        if: matrix.part == 'Native AOT and delivery'
         env:
           IncludeSourceRevisionInInformationalVersion: false
           EnableSourceLink: false
         run: dotnet publish tests/Fuju.Tests -c Release -r ${{ matrix.rid }}
 
       - name: Test as a Native AOT executable
-        if: ${{ !cancelled() && steps.aot.outcome == 'success' }}
         uses: ./.github/actions/core-tests
         with:
           executable: artifacts/publish/Fuju.Tests/release_${{ matrix.rid }}/Fuju.Tests
 
       # The template's application also finds the third-party packages the job restored (none of Fuju's own, which
       # come only from the packed feed), instead of downloading them all again.
-      - uses: ./.github/actions/build-cache
-        if: ${{ !cancelled() && github.event_name == 'push' && steps.aot.outcome == 'success' }}
-        with:
-          name: linux-${{ matrix.arch }}-Native AOT tests
-          save: true
-
       - name: Delivery check
         id: delivery
-        if: ${{ !cancelled() && matrix.part == 'Native AOT and delivery' }}
+        if: ${{ !cancelled() }}
         working-directory: ../delivery
         run: mkdir -p "$HOME/.nuget/packages" && NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-linux.sh
 
-      - uses: ./.github/actions/build-cache
-        if: ${{ !cancelled() && github.event_name == 'push' && steps.delivery.outcome == 'success' }}
+      - name: Save the build cache
+        if: ${{ !cancelled() && github.event_name == 'push' && steps.aot.outcome == 'success' && steps.delivery.outcome == 'success' }}
+        uses: ./.github/actions/build-cache
         with:
-          name: linux-${{ matrix.arch }}-delivery check
-          directory: ../delivery
+          name: linux-${{ matrix.arch }}-Native AOT and delivery
+          also: ../delivery
           save: true
 
-  windows:
-    name: Windows x64, ${{ matrix.part }}
+  windows-tests:
+    name: Windows x64, tests
     needs: [plan, native-windows-x64]
     if: ${{ !failure() && !cancelled() }}
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [tests, Native AOT and delivery]
     runs-on: windows-2025
     timeout-minutes: 20
     defaults:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
-      - uses: ./.github/actions/native
+      - name: Take the native library
+        uses: ./.github/actions/native
         with:
           target: x86_64-pc-windows-msvc
           key: ${{ needs.plan.outputs.native }}
           mode: restore
           built: ${{ needs.plan.outputs.missing-x86_64-pc-windows-msvc }}
 
-      - uses: ./.github/actions/build-cache
-        if: matrix.part == 'tests'
+      - name: Restore the build cache
+        uses: ./.github/actions/build-cache
         with:
           name: windows-x64-tests
-
-      # The delivery check packs in a checkout of its own (../delivery, a worktree of the job's) with its own build
-      # output: its Release build of the core's chain has other properties than the Native AOT build's, so in one
-      # checkout each would compile the chain again over the other's.
-      - name: Make the checkout of the delivery check
-        if: matrix.part == 'Native AOT and delivery'
-        run: |
-          git worktree add -q --detach ../delivery HEAD
-          git config --global --add safe.directory "$(cd ../delivery && pwd)"
-          cp -R native/out ../delivery/native/
-
-      - uses: ./.github/actions/build-cache
-        if: matrix.part == 'Native AOT and delivery'
-        with:
-          name: windows-x64-Native AOT tests
-
-      - uses: ./.github/actions/build-cache
-        if: matrix.part == 'Native AOT and delivery'
-        with:
-          name: windows-x64-delivery check
-          directory: ../delivery
-          packages: false
 
       # The commit stays out of the assemblies (their informational version, the SDK's source link), so that an unchanged
       # project is not rebuilt.
       - name: Build
         id: build
-        if: matrix.part == 'tests'
         env:
           IncludeSourceRevisionInInformationalVersion: false
           EnableSourceLink: false
         run: dotnet build Fuju.Windows.slnx
 
       - name: Test the core
-        if: matrix.part == 'tests'
         uses: ./.github/actions/core-tests
         with:
           executable: artifacts/bin/Fuju.Tests/debug/Fuju.Tests.exe
@@ -663,31 +684,74 @@ jobs:
         with:
           command: dotnet test --solution Fuju.Windows.slnx --no-build
 
+      - name: Save the build cache
+        if: ${{ !cancelled() && github.event_name == 'push' && steps.build.outcome == 'success' }}
+        uses: ./.github/actions/build-cache
+        with:
+          name: windows-x64-tests
+          save: true
+          save-packages: true
+
+  windows-delivery:
+    name: Windows x64, Native AOT and delivery
+    needs: [plan, native-windows-x64]
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Take the native library
+        uses: ./.github/actions/native
+        with:
+          target: x86_64-pc-windows-msvc
+          key: ${{ needs.plan.outputs.native }}
+          mode: restore
+          built: ${{ needs.plan.outputs.missing-x86_64-pc-windows-msvc }}
+
+      # The delivery check packs in a checkout of its own (../delivery, a worktree of the job's) with its own build
+      # output: its Release build of the core's chain has other properties than the Native AOT build's, so in one
+      # checkout each would compile the chain again over the other's.
+      - name: Make the checkout of the delivery check
+        run: |
+          git worktree add -q --detach ../delivery HEAD
+          git config --global --add safe.directory "$(cd ../delivery && pwd)"
+          cp -R native/out ../delivery/native/
+
+      - name: Restore the build cache
+        uses: ./.github/actions/build-cache
+        with:
+          name: windows-x64-Native AOT and delivery
+          also: ../delivery
+
+      # The commit stays out of the assemblies (their informational version, the SDK's source link), so that an unchanged
+      # project is not rebuilt.
       - name: Build the core's tests as Native AOT
         id: aot
-        if: matrix.part == 'Native AOT and delivery'
         env:
           IncludeSourceRevisionInInformationalVersion: false
           EnableSourceLink: false
         run: dotnet publish tests/Fuju.Tests -c Release -r win-x64
 
       - name: Test as a Native AOT executable
-        if: ${{ !cancelled() && steps.aot.outcome == 'success' }}
         uses: ./.github/actions/core-tests
         with:
           executable: artifacts/publish/Fuju.Tests/release_win-x64/Fuju.Tests.exe
 
       # The template's application also finds the third-party packages the job restored (none of Fuju's own, which
       # come only from the packed feed), instead of downloading them all again.
-      - uses: ./.github/actions/build-cache
-        if: ${{ !cancelled() && github.event_name == 'push' && steps.aot.outcome == 'success' }}
-        with:
-          name: windows-x64-Native AOT tests
-          save: true
-
       - name: Delivery check
         id: delivery
-        if: ${{ !cancelled() && matrix.part == 'Native AOT and delivery' }}
+        if: ${{ !cancelled() }}
         working-directory: ../delivery
         shell: pwsh
         run: |
@@ -695,19 +759,13 @@ jobs:
           New-Item -ItemType Directory -Force $env:NUGET_FALLBACK_PACKAGES | Out-Null
           powershell -NoProfile -File tools\delivery\e2e-windows.ps1
 
-      - uses: ./.github/actions/build-cache
-        if: ${{ !cancelled() && github.event_name == 'push' && steps.delivery.outcome == 'success' }}
+      - name: Save the build cache
+        if: ${{ !cancelled() && github.event_name == 'push' && steps.aot.outcome == 'success' && steps.delivery.outcome == 'success' }}
+        uses: ./.github/actions/build-cache
         with:
-          name: windows-x64-delivery check
-          directory: ../delivery
+          name: windows-x64-Native AOT and delivery
+          also: ../delivery
           save: true
-
-      - uses: ./.github/actions/build-cache
-        if: ${{ !cancelled() && github.event_name == 'push' && steps.build.outcome == 'success' }}
-        with:
-          name: windows-x64-tests
-          save: true
-          save-packages: true
 
   # macOS in two jobs, the tests and the delivery check, so that the delivery check's compiles of the core's chain do
   # not share the runner's three cores with the tests' two. The platform's tests run with the rest, and the core's Native AOT build runs
@@ -721,16 +779,19 @@ jobs:
     runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install the Metal toolchain
         run: xcodebuild -downloadComponent MetalToolchain
 
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
-      - uses: ./.github/actions/native
+      - name: Take the native library
+        uses: ./.github/actions/native
         with:
           target: aarch64-apple-darwin
           key: ${{ needs.plan.outputs.native }}
@@ -742,15 +803,11 @@ jobs:
           git worktree add -q --detach "${{ runner.workspace }}/aot" HEAD
           cp -R native/out "${{ runner.workspace }}/aot/native/"
 
-      - uses: ./.github/actions/build-cache
+      - name: Restore the build cache
+        uses: ./.github/actions/build-cache
         with:
-          name: macos-arm64-other tests
-
-      - uses: ./.github/actions/build-cache
-        with:
-          name: macos-arm64-Native AOT tests
-          directory: ${{ runner.workspace }}/aot
-          packages: false
+          name: macos-arm64-tests
+          also: ${{ runner.workspace }}/aot
 
       # The commit stays out of the assemblies of the core's tests (their informational version, the SDK's source
       # link), so that an unchanged project is not rebuilt. Without analyzers: the rest's build runs them on the same
@@ -799,13 +856,6 @@ jobs:
         if: ${{ !cancelled() }}
         run: . "$RUNNER_TEMP/parts.sh" && finish aot
 
-      - uses: ./.github/actions/build-cache
-        if: ${{ !cancelled() && github.event_name == 'push' && steps.aot.outcome == 'success' }}
-        with:
-          name: macos-arm64-Native AOT tests
-          directory: ${{ runner.workspace }}/aot
-          save: true
-
       - name: Test as a Native AOT executable
         if: ${{ !cancelled() && steps.aot.outcome == 'success' }}
         uses: ./.github/actions/core-tests
@@ -829,10 +879,12 @@ jobs:
           pkill -f 'VBCSCompiler|MSBuild\.dll' || true
           exit $status
 
-      - uses: ./.github/actions/build-cache
-        if: ${{ !cancelled() && github.event_name == 'push' && steps.build.outcome == 'success' }}
+      - name: Save the build cache
+        if: ${{ !cancelled() && github.event_name == 'push' && steps.build.outcome == 'success' && steps.aot.outcome == 'success' }}
+        uses: ./.github/actions/build-cache
         with:
-          name: macos-arm64-other tests
+          name: macos-arm64-tests
+          also: ${{ runner.workspace }}/aot
           save: true
           save-packages: true
 
@@ -843,23 +895,27 @@ jobs:
     runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install the Metal toolchain
         run: xcodebuild -downloadComponent MetalToolchain
 
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
-      - uses: ./.github/actions/native
+      - name: Take the native library
+        uses: ./.github/actions/native
         with:
           target: aarch64-apple-darwin
           key: ${{ needs.plan.outputs.native }}
           mode: restore
           built: ${{ needs.plan.outputs.missing-aarch64-apple-darwin }}
 
-      - uses: ./.github/actions/build-cache
+      - name: Restore the build cache
+        uses: ./.github/actions/build-cache
         with:
           name: macos-arm64-delivery
 
@@ -867,7 +923,8 @@ jobs:
       # which a native library restored from the cache did not fill: fetched (with the sources fetch.sh adds, which
       # cargo fetch needs) and kept between runs, while the native library's dependencies are unchanged, as those files
       # only.
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore the native library's crates
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: crates
         with:
           path: ~/.cargo/registry/src
@@ -880,14 +937,16 @@ jobs:
           (cd native && cargo fetch --locked)
           find ~/.cargo/registry/src -mindepth 3 -maxdepth 3 -type d -exec rm -rf {} +
 
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Save the native library's crates
         if: github.event_name == 'push' && steps.crates.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cargo/registry/src
           key: ${{ steps.crates.outputs.cache-primary-key }}
 
-      - uses: ./.github/actions/prune-caches
+      - name: Delete the earlier native library's crates
         if: github.event_name == 'push' && steps.crates.outputs.cache-hit != 'true'
+        uses: ./.github/actions/prune-caches
         with:
           prefix: crate-licences-macos-
           keep: ${{ steps.crates.outputs.cache-primary-key }}
@@ -898,8 +957,9 @@ jobs:
         id: delivery
         run: mkdir -p "$HOME/.nuget/packages" && NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-macos.sh
 
-      - uses: ./.github/actions/build-cache
+      - name: Save the build cache
         if: ${{ !cancelled() && github.event_name == 'push' && steps.delivery.outcome == 'success' }}
+        uses: ./.github/actions/build-cache
         with:
           name: macos-arm64-delivery
           save: true
@@ -915,35 +975,41 @@ jobs:
     runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: ./.github/actions/ios-xcode
+      - name: Select Xcode
+        uses: ./.github/actions/ios-xcode
 
       - name: Install the Metal toolchain
         run: xcodebuild -downloadComponent MetalToolchain
 
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
       - name: Install the .NET iOS workload
         run: dotnet workload install ios --version 11.0.101.1 # The workload set whose iOS SDK builds with the Xcode .github/actions/ios-xcode selects.
 
-      - uses: ./.github/actions/native
+      - name: Take the native library
+        uses: ./.github/actions/native
         with:
           target: aarch64-apple-ios
           key: ${{ needs.plan.outputs.native }}
           mode: restore
           built: ${{ needs.plan.outputs.missing-aarch64-apple-ios }}
 
-      - uses: ./.github/actions/native
+      - name: Take the Simulator's native library
+        uses: ./.github/actions/native
         with:
           target: aarch64-apple-ios-sim
           key: ${{ needs.plan.outputs.native }}
           mode: restore
           built: ${{ needs.plan.outputs.missing-aarch64-apple-ios-sim }}
 
-      - uses: ./.github/actions/build-cache
+      - name: Restore the build cache
+        uses: ./.github/actions/build-cache
         with:
           name: ios-arm64
 
@@ -960,8 +1026,9 @@ jobs:
           mkdir -p "$HOME/.nuget/packages"
           NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-ios.sh
 
-      - uses: ./.github/actions/build-cache
+      - name: Save the build cache
         if: github.event_name == 'push'
+        uses: ./.github/actions/build-cache
         with:
           name: ios-arm64
           save: true
@@ -973,7 +1040,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # The NDK links the Native AOT application.
       - name: Install the Android SDK platform and NDK
@@ -985,21 +1053,24 @@ jobs:
           "$sdkmanager" "platforms;android-37.0" "ndk;27.1.12297006"
           echo "NDK=$ANDROID_HOME/ndk/27.1.12297006" >> "$GITHUB_ENV"
 
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
       - name: Install the .NET Android workload
         run: dotnet workload install android
 
-      - uses: ./.github/actions/native
+      - name: Take the native library
+        uses: ./.github/actions/native
         with:
           target: aarch64-linux-android
           key: ${{ needs.plan.outputs.native }}
           mode: restore
           built: ${{ needs.plan.outputs.missing-aarch64-linux-android }}
 
-      - uses: ./.github/actions/native
+      - name: Take the x64 native library
+        uses: ./.github/actions/native
         with:
           target: x86_64-linux-android
           key: ${{ needs.plan.outputs.native }}
@@ -1030,16 +1101,19 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
       - name: Install the .NET WebAssembly workload
         run: dotnet workload install wasm-tools
 
-      - uses: ./.github/actions/native
+      - name: Take the native library
+        uses: ./.github/actions/native
         with:
           target: wasm32-unknown-emscripten
           key: ${{ needs.plan.outputs.native }}
@@ -1074,23 +1148,27 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
       - name: Install the .NET WebAssembly workload
         run: dotnet workload install wasm-tools
 
-      - uses: ./.github/actions/native
+      - name: Take the native library
+        uses: ./.github/actions/native
         with:
           target: wasm32-unknown-emscripten
           key: ${{ needs.plan.outputs.native }}
           mode: restore
           built: ${{ needs.plan.outputs.missing-wasm32-unknown-emscripten }}
 
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: 0.13.13
           enable-cache: false

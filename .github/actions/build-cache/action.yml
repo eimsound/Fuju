@@ -1,21 +1,21 @@
-name: Build output
+name: Build cache
 description: >
-  Restores the NuGet packages of the last run on main (one set per system), and the build output (artifacts/bin,
-  artifacts/obj) of a checkout as the last run on main left it, so that MSBuild rebuilds only what changed since: a file
-  whose content is what that build compiled is dated before the restored output, as is an SDK installed after it; a
-  changed file keeps the checkout's date. The output of another SDK version is discarded. A package missing from the
-  restored set is downloaded, which rebuilds nothing. With save, records what was built and saves it for the next run,
-  and with save-packages also the packages (unless the set is already saved); the earlier saves of each are deleted.
+  A job's build cache, restored once at its start and saved once at its end. Restores the NuGet packages of the last
+  run on main (one set per system), and the build output (artifacts/bin, artifacts/obj) of the job's checkout, and of
+  a second checkout the job builds in, as the last run on main left it, so that MSBuild rebuilds only what changed
+  since: a file whose content is what that build compiled is dated before the restored output, as is an SDK installed
+  after it; a changed file keeps the checkout's date. The output of another SDK version is discarded. A package missing
+  from the restored set is downloaded, which rebuilds nothing. With save, records what was built and saves it for the
+  next run, and with save-packages also the packages (unless the set is already saved); the earlier saves of each are
+  deleted. A job saves only when everything that writes the build output succeeded: a failed compile leaves a project's
+  earlier output beside sources recorded as built.
 inputs:
   name:
-    description: The name of the build output, such as linux-x64-core tests; none for the packages only.
+    description: The name of the job's build output, such as linux-x64-tests.
+    required: true
+  also:
+    description: A second checkout whose build output is kept with the job's (another worktree, as a path).
     default: ''
-  directory:
-    description: The checkout whose build output it is (another worktree, as an absolute path); the job's checkout by default.
-    default: '.'
-  packages:
-    description: Restore the NuGet packages too.
-    default: 'true'
   save:
     description: Save instead of restore.
     default: 'false'
@@ -26,7 +26,7 @@ runs:
   using: composite
   steps:
     - name: Restore the NuGet packages
-      if: inputs.save != 'true' && inputs.packages == 'true'
+      if: inputs.save != 'true'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.nuget/packages
@@ -34,57 +34,68 @@ runs:
         restore-keys: nuget-${{ runner.os }}-${{ runner.arch }}-
 
     - name: Restore the build output
-      if: inputs.save != 'true' && inputs.name != ''
+      if: inputs.save != 'true'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
-          ${{ inputs.directory == '.' && 'artifacts/bin' || format('{0}/artifacts/bin', inputs.directory) }}
-          ${{ inputs.directory == '.' && 'artifacts/obj' || format('{0}/artifacts/obj', inputs.directory) }}
+          artifacts/bin
+          artifacts/obj
+          ${{ inputs.also && format('{0}/artifacts/bin', inputs.also) || '' }}
+          ${{ inputs.also && format('{0}/artifacts/obj', inputs.also) || '' }}
         key: build-${{ inputs.name }}-${{ github.sha }}
         restore-keys: build-${{ inputs.name }}-
 
     - name: Date the unchanged sources and the SDK before the output
-      if: inputs.save != 'true' && inputs.name != ''
+      if: inputs.save != 'true'
       shell: bash
-      working-directory: ${{ inputs.directory }}
+      env:
+        ALSO: ${{ inputs.also }}
       run: |
-        manifest=artifacts/obj/sources.txt
-        if [ ! -f "$manifest" ]; then exit 0; fi
-        if [ "$(head -1 "$manifest")" != "sdk $(dotnet --version)" ]; then
-          echo "Built by another SDK: building everything."
-          rm -rf artifacts/bin artifacts/obj
-          exit 0
-        fi
         export LC_ALL=C
-        git -c core.quotepath=off ls-files -s | sort > "$RUNNER_TEMP/sources.txt"
-        tail -n +2 "$manifest" | sort | comm -12 - "$RUNNER_TEMP/sources.txt" | cut -f2- | tr '\n' '\0' \
-          | xargs -0 touch -t 200001010000
-        echo "$(tail -n +2 "$manifest" | sort | comm -13 - "$RUNNER_TEMP/sources.txt" | wc -l) files changed since the restored build."
-        # An SDK copied in by setup-dotnet in this run (in a container) carries this run's dates; a preinstalled one
-        # is older than the build and left alone.
-        dotnet=$(command -v dotnet)
-        if [ "$dotnet" -nt "$manifest" ]; then
-          find "$(dirname "$dotnet")/" -type f -newer "$manifest" -print0 | xargs -0 -r touch -t 200001010000
-        fi
+        for directory in . $ALSO; do (
+          cd "$directory"
+          manifest=artifacts/obj/sources.txt
+          if [ ! -f "$manifest" ]; then exit 0; fi
+          if [ "$(head -1 "$manifest")" != "sdk $(dotnet --version)" ]; then
+            echo "$directory: built by another SDK: building everything."
+            rm -rf artifacts/bin artifacts/obj
+            exit 0
+          fi
+          git -c core.quotepath=off ls-files -s | sort > "$RUNNER_TEMP/sources.txt"
+          tail -n +2 "$manifest" | sort | comm -12 - "$RUNNER_TEMP/sources.txt" | cut -f2- | tr '\n' '\0' \
+            | xargs -0 touch -t 200001010000
+          echo "$directory: $(tail -n +2 "$manifest" | sort | comm -13 - "$RUNNER_TEMP/sources.txt" | wc -l) files changed since the restored build."
+          # An SDK copied in by setup-dotnet in this run (in a container) carries this run's dates; a preinstalled one
+          # is older than the build and left alone.
+          dotnet=$(command -v dotnet)
+          if [ "$dotnet" -nt "$manifest" ]; then
+            find "$(dirname "$dotnet")/" -type f -newer "$manifest" -print0 | xargs -0 -r touch -t 200001010000
+          fi
+        ) done
 
     - name: Record what was built
-      if: inputs.save == 'true' && inputs.name != ''
+      if: inputs.save == 'true'
       shell: bash
-      working-directory: ${{ inputs.directory }}
+      env:
+        ALSO: ${{ inputs.also }}
       run: |
-        { echo "sdk $(dotnet --version)"; git -c core.quotepath=off ls-files -s; } > artifacts/obj/sources.txt
+        for directory in . $ALSO; do
+          (cd "$directory" && { echo "sdk $(dotnet --version)"; git -c core.quotepath=off ls-files -s; } > artifacts/obj/sources.txt)
+        done
 
     - name: Save the build output
-      if: inputs.save == 'true' && inputs.name != ''
+      if: inputs.save == 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
-          ${{ inputs.directory == '.' && 'artifacts/bin' || format('{0}/artifacts/bin', inputs.directory) }}
-          ${{ inputs.directory == '.' && 'artifacts/obj' || format('{0}/artifacts/obj', inputs.directory) }}
+          artifacts/bin
+          artifacts/obj
+          ${{ inputs.also && format('{0}/artifacts/bin', inputs.also) || '' }}
+          ${{ inputs.also && format('{0}/artifacts/obj', inputs.also) || '' }}
         key: build-${{ inputs.name }}-${{ github.sha }}
 
     - name: Delete the earlier build output
-      if: inputs.save == 'true' && inputs.name != ''
+      if: inputs.save == 'true'
       uses: ./.github/actions/prune-caches
       with:
         prefix: build-${{ inputs.name }}-
