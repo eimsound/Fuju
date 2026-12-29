@@ -560,12 +560,6 @@ internal sealed partial class MenuLevel : ISlottedAnimator
     /// </summary>
     internal const int SubMenuDelayMilliseconds = 400;
 
-    /// <summary>
-    /// The time between keystrokes that continues a type-ahead search. Ours: WinUI's menus have no type-ahead
-    /// (<c>MenuFlyoutPresenter_Partial.cpp</c>); this borrows its combo box's 1 s (<c>ComboBox::HasSearchStringTimedOut</c>).
-    /// </summary>
-    internal const int TypeAheadMilliseconds = 1000;
-
     private readonly IMenuOwner _menu;
     private readonly MenuLevel? _parent;
     private readonly MenuEntry[] _entries;
@@ -575,8 +569,8 @@ internal sealed partial class MenuLevel : ISlottedAnimator
     private int _pendingSub = -1;   // A submenu to open, or -2 to close the open one, when the wait ends.
     private bool _waiting;
     private int _slot = -1;
-    private string _typed = string.Empty;
-    private long _typedAt;
+    // Ours: WinUI's menus have no type-ahead (MenuFlyoutPresenter_Partial.cpp); they search as its combo box does.
+    private readonly TypeAhead _typeAhead = new() { Comparison = StringComparison.CurrentCultureIgnoreCase };
     private ColumnLayout? _column;
 
     public MenuLevel(IMenuOwner menu, MenuLevel? parent, MenuEntry[] entries)
@@ -923,7 +917,7 @@ internal sealed partial class MenuLevel : ISlottedAnimator
                     }
                 }
 
-                if (key == NamedKey.Character && e.Key.CodePoint > ' ' && TypeAhead(e.Key.CodePoint, focused))
+                if (key == NamedKey.Character && e.Key.CodePoint > ' ' && Search(e.Key.CodePoint, focused))
                     break;
                 return;
         }
@@ -962,29 +956,17 @@ internal sealed partial class MenuLevel : ISlottedAnimator
         }
     }
 
-    /// <summary>Type-ahead: a character extends the search within a second, else starts a new one; the next item whose text starts with it gets focus.</summary>
-    private bool TypeAhead(int codePoint, int focused)
+    /// <summary>Focuses the item a typed character leads to (<see cref="Fuju.TypeAhead"/>); whether there is one.</summary>
+    private bool Search(int codePoint, int focused)
     {
         if (_items.Count == 0 || _items[0].Host is not { } host)
             return false;
-        long now = host.Delays.Now;
-        string ch = char.ConvertFromUtf32(codePoint);
-        bool continues = _typed.Length > 0 && now - _typedAt < TypeAheadMilliseconds * TimeSpan.TicksPerMillisecond;
-        _typed = continues ? _typed + ch : ch;
-        _typedAt = now;
-        int count = _items.Count;
-        int start = continues ? Math.Max(focused, 0) : focused + 1;
-        for (int k = 0; k < count; k++)
-        {
-            int i = (start + k) % count;
-            if (_items[i].IsEffectivelyEnabled && _itemEntries[i].Text.StartsWith(_typed, StringComparison.CurrentCultureIgnoreCase))
-            {
-                _items[i].Focus();
-                return true;
-            }
-        }
-
-        return false;
+        int found = _typeAhead.Find(codePoint, TimeSpan.FromTicks(host.Delays.Now), _items.Count, focused,
+            i => _itemEntries[i].Text, i => _items[i].IsEffectivelyEnabled);
+        if (found < 0)
+            return false;
+        _items[found].Focus();
+        return true;
     }
 
     /// <summary>Follows an item's hover, for the submenu timing.</summary>
