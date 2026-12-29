@@ -35,6 +35,8 @@ public sealed partial class GridViewNode<T, TKey>
                 .OnDragOver(OnDragOver)
                 .OnDragLeave(() => _grid._surface.Mark(null))
                 .OnDrop(OnDrop);
+            grid.Drag.Reorder = Payload;
+            grid.Drag.ReorderEnded = () => _grid._surface.Mark(null);
         }
 
         public Action<ListViewReorderEventArgs<T>> Reorder { get; set; } = null!;
@@ -43,17 +45,13 @@ public sealed partial class GridViewNode<T, TKey>
 
         public Func<ListViewReorderEventArgs<T>, bool>? CanDrop { get; set; }
 
-        public void Attach(Node tile, Func<T> item) => tile.DragSource(() => Start(Reactive.Untracked(item)), _ => _grid._surface.Mark(null));
-
-        private DragContent? Start(T item)
+        private (DataFormat, object)? Payload(T item)
         {
             // Among groups an item's place says which group it is in, which only the application can change.
-            if (!_grid.IsEffectivelyEnabled || _grid._grouping is not null || (CanDrag is { } can && !can(item)))
+            if (_grid._grouping is not null || (CanDrag is { } can && !can(item)))
                 return null;
             _payload.Key = _grid._key(item);
-            var content = new DragContent { AllowedEffects = DragEffects.Move };
-            content.Add(GridDragPayload.Format, () => _payload);
-            return content;
+            return (GridDragPayload.Format, _payload);
         }
 
         private bool IsOwn(DropEventArgs e) =>
@@ -89,8 +87,13 @@ public sealed partial class GridViewNode<T, TKey>
                 return;
             var dropped = new ListViewReorderEventArgs<T>();
             dropped.CopyFrom(_hover);
+            SetItems(dropped);
+            _grid.Drag.Reordered = true;
             Reorder(dropped);
         }
+
+        private void SetItems(ListViewReorderEventArgs<T> args) => ItemDrag.SetItems(args, _grid._navigator.Selection, _grid._key(args.Item), _grid._items.Count,
+            i => _grid._keys[i], i => _grid._items[i], i => CanDrag is null || CanDrag(_grid._items[i]));
 
         /// <summary>Finds the place between tiles nearest to a point in the viewport, and the line that marks it.</summary>
         private bool TryPlace(Point at, out Rect line)
@@ -115,8 +118,12 @@ public sealed partial class GridViewNode<T, TKey>
                 return false; // Where it is.
 
             _hover.Set(_grid._items[source], source, _grid._items[target], after ? ListViewDropPosition.After : ListViewDropPosition.Before, insert > source ? insert - 1 : insert);
-            if (CanDrop is { } can && !can(_hover))
-                return false;
+            if (CanDrop is { } can)
+            {
+                SetItems(_hover);
+                if (!can(_hover))
+                    return false;
+            }
 
             // A 2 px line in the middle of the gap, as a list view's between its rows.
             float middle = (targetColumn * stride) + (after ? width + (_grid._spacing / 2) : -_grid._spacing / 2);

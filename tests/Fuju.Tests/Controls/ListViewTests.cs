@@ -618,4 +618,42 @@ public sealed class ListViewTests
         Assert.IsTrue(ui.Window.Frame());
         Assert.AreEqual(1, list.Items.ExitingCount, "the row plays its exit");
     }
+
+    [TestMethod]
+    public void ADragOutTakesTheSelectionAndSaysWhatBecameOfIt()
+    {
+        var items = new StateList<ListItem>(Numbered(5));
+        List<(string Names, DragEffects Effect)> ended = [];
+        var (ui, _) = Open(() => items, l => l
+            .Selects(SelectionMode.Multiple, () => new HashSet<string> { "Item 3", "Item 1" }, _ => { })
+            .DragItems(dragged => new DragContent { Text = () => NamesOf(dragged) }, (dragged, result) => ended.Add((NamesOf(dragged), result.Effect)))
+            .OnReorder(e =>
+            {
+                foreach (ListItem item in e.Items)
+                    items.Remove(item);
+                for (int i = 0; i < e.Items.Count; i++)
+                    items.Insert(e.ItemsTargetIndex + i, e.Items[i]);
+            }));
+        using (ui)
+        {
+            ListViewNode<ListItem, string> list = ControlTestSupport.Find<ListViewNode<ListItem, string>>(ui.Host.Root!);
+            var (several, _, _) = StartRowDrag(ui, RowOf(list, "Item 3"));
+            Assert.AreEqual("Item 1 Item 3", several.Provide(DataFormat.Text), "in the list's order");
+            ui.Window.EndDrag(DragEffects.Move);
+            Finish(ui);
+            var (one, _, _) = StartRowDrag(ui, RowOf(list, "Item 2"));
+            Assert.AreEqual("Item 2", one.Provide(DataFormat.Text), "one that is not selected goes alone");
+            ui.Window.EndDrag(DragEffects.Copy);
+            Finish(ui);
+
+            var (within, data, start) = StartRowDrag(ui, RowOf(list, "Item 1"));
+            ui.Window.DragEnter(data, start, within.AllowedEffects);
+            DragEffects dropped = ui.Window.DropAt(RowPoint(list, "Item 4", 0.5f, 0.85f), within.AllowedEffects);
+            ui.Window.EndDrag(dropped);
+            Finish(ui);
+            Assert.AreEqual("Item 0 Item 2 Item 4 Item 1 Item 3", NamesOf(items));
+            CollectionAssert.AreEqual(new[] { ("Item 1 Item 3", DragEffects.Move), ("Item 2", DragEffects.Copy), ("Item 1 Item 3", DragEffects.None) }, ended,
+                "those put elsewhere in the list have not left it");
+        }
+    }
 }

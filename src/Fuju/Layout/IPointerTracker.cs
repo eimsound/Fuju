@@ -55,6 +55,12 @@ internal interface IPointerTracker
     void PointerCancelled();
 }
 
+/// <summary>
+/// A control's own press on a node, which a drag source on the same node (<c>.DragSource(...)</c>) leaves in place: a press
+/// that does not become a drag is still the control's.
+/// </summary>
+internal interface IItemPress : IPointerTracker;
+
 /// <summary>Helpers for <see cref="IPointerTracker"/>.</summary>
 internal static class PointerTracking
 {

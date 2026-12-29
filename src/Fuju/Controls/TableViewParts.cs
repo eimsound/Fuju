@@ -588,6 +588,7 @@ internal sealed class TableRowNode : TableLine, ISlottedAnimator
         this.Style(() => table.RowStyleOf(row));
         Binding<bool>.Start(this, () => table.IsRowSelected(row), static (n, v) => ((TableRowNode)n).SetSelected(v));
         Binding<int>.Start(this, () => table.FocusedColumnOf(row), static (n, v) => ((TableRowNode)n).SetFocusColumn(v));
+        table.AttachDrag(row, this);
         table.ConfigureRow(row, this);
     }
 
@@ -796,7 +797,7 @@ internal sealed class TableRowNode : TableLine, ISlottedAnimator
     }
 
     /// <summary>Selects on release, as WinUI's list items do, with the press's modifiers and click count.</summary>
-    private sealed class RowPress(TableRowNode row) : IPointerTracker
+    private sealed class RowPress(TableRowNode row) : IItemPress
     {
         private KeyModifiers _modifiers;
         private int _clicks;

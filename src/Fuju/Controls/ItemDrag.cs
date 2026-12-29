@@ -1,0 +1,120 @@
+using Fuju.Input;
+using Fuju.Platform;
+
+namespace Fuju;
+
+/// <summary>
+/// The drags that start from the items of one control: to another place among them, for a control whose items are put in
+/// order by dragging, and with what the application says they are, to anywhere else. One drag serves both.
+/// </summary>
+/// <param name="control">The control; disabled, it starts no drag.</param>
+/// <param name="dragged">The items a drag of one takes along, that one included, in the control's order.</param>
+internal sealed class ItemDrag<T>(Node control, Func<T, IReadOnlyList<T>> dragged)
+{
+    private IReadOnlyList<T> _items = []; // Those of the drag in progress, if the application offers something for them.
+
+    /// <summary>What the application offers for the items dragged.</summary>
+    public Func<IReadOnlyList<T>, DragContent?>? Content { get; set; }
+
+    /// <summary>Called with the items when a drag the application offered something for ends.</summary>
+    public Action<IReadOnlyList<T>, DragResult>? Ended { get; set; }
+
+    /// <summary>What the control's own drop target knows the drag by, or <see langword="null"/> for an item that stays where it is.</summary>
+    public Func<T, (DataFormat Format, object Payload)?>? Reorder { get; set; }
+
+    /// <summary>Called when any drag ends.</summary>
+    public Action? ReorderEnded { get; set; }
+
+    /// <summary>The items were put in another order: they left for nowhere, whatever the system says the drop did.</summary>
+    public bool Reordered { private get; set; }
+
+    /// <summary>Has a node start the drags of its item.</summary>
+    public void Attach(Node node, Func<T> item) => node.DragSource(() => Start(Reactive.Untracked(item)), End);
+
+    private DragContent? Start(T item)
+    {
+        if (!control.IsEffectivelyEnabled)
+            return null;
+        Reordered = false;
+        _items = [];
+        DragContent? content = null;
+        if (Content is { } offer)
+        {
+            IReadOnlyList<T> items = dragged(item);
+            content = offer(items);
+            if (content is not null)
+                _items = items;
+        }
+
+        if (Reorder?.Invoke(item) is not { } own)
+            return content;
+        content ??= new DragContent { AllowedEffects = DragEffects.Move };
+        if (content.IndexOf(own.Format) < 0)
+            content.Add(own.Format, () => own.Payload);
+        return content;
+    }
+
+    private void End(DragResult result)
+    {
+        ReorderEnded?.Invoke();
+        IReadOnlyList<T> items = _items;
+        _items = [];
+        if (items.Count > 0)
+            Ended?.Invoke(items, Reordered ? default : result);
+    }
+}
+
+/// <summary>The items that go together: the selected ones when one of them is dragged.</summary>
+internal static class ItemDrag
+{
+    /// <summary>The items a drag of one takes along, in order: the selection if it is one of several selected, else itself alone.</summary>
+    /// <param name="selection">The selection, if the control has one.</param>
+    /// <param name="item">The item under the pointer.</param>
+    /// <param name="key">Its key.</param>
+    /// <param name="count">The number of places the control shows.</param>
+    /// <param name="keyAt">The key at a place.</param>
+    /// <param name="itemAt">The item at a place.</param>
+    /// <param name="takes">Whether the place holds an item that can go.</param>
+    /// <param name="indices">Receives the items' places, if asked for.</param>
+    public static List<T> Together<T, TKey>(ItemSelection<TKey>? selection, T item, TKey key, int count, Func<int, TKey> keyAt, Func<int, T> itemAt,
+        Func<int, bool>? takes = null, List<int>? indices = null)
+        where TKey : notnull
+    {
+        if (selection is null || Reactive.Untracked(() => selection.AllowsMultiple ? selection.Keys : null) is not { Count: > 1 } keys || !keys.Contains(key))
+            return [item];
+        var items = new List<T>(keys.Count);
+        for (int i = 0; i < count; i++)
+        {
+            if (!keys.Contains(keyAt(i)) || (takes is not null && !takes(i)))
+                continue;
+            items.Add(itemAt(i));
+            indices?.Add(i);
+        }
+
+        return items;
+    }
+
+    /// <summary>Fills in every item a reorder moves, and where they go once they are all taken out.</summary>
+    public static void SetItems<T, TKey>(ListViewReorderEventArgs<T> args, ItemSelection<TKey>? selection, TKey key, int count, Func<int, TKey> keyAt,
+        Func<int, T> itemAt, Func<int, bool> takes)
+        where TKey : notnull
+    {
+        int target = args.TargetIndex <= args.SourceIndex ? args.TargetIndex : args.TargetIndex + 1; // Before anything is removed.
+        List<int> indices = [];
+        List<T> items = Together(selection, args.Item, key, count, keyAt, itemAt, takes, indices);
+        if (indices.Count == 0)
+        {
+            args.SetItems(items, args.TargetIndex);
+            return;
+        }
+
+        int insertion = target;
+        foreach (int index in indices)
+        {
+            if (index < insertion)
+                target--;
+        }
+
+        args.SetItems(items, target);
+    }
+}

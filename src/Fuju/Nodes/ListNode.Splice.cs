@@ -293,6 +293,31 @@ public sealed partial class ListNode<T, TKey>
     /// <summary>The selection of the items, once they have one: a dragged item takes it along.</summary>
     internal ItemSelection<TKey>? ItemSelection { get; set; }
 
+    /// <summary>Whether section headers are items like the others, and not the headers of groups, which are not dragged.</summary>
+    internal bool HeadersAreItems { get; set; }
+
+    private ItemDrag<T>? _drag;
+
+    /// <summary>The drags of the items; asking for it makes the rows drag sources.</summary>
+    internal ItemDrag<T> Drag
+    {
+        get
+        {
+            if (_drag is { } existing)
+                return existing;
+            bool IsItem(int index) => HeadersAreItems || !IsHeaderIndex(index);
+            var drag = _drag = new ItemDrag<T>(this, item => Fuju.ItemDrag.Together(ItemSelection, item, _key(item), Count, KeyAt, i => this[i], IsItem));
+            AddItemPrepared((row, index) =>
+            {
+                T item = this[index];
+                // A drag the row's own node starts comes first.
+                if (row.InteractionState?.Tracker is null && IsItem(index))
+                    drag.Attach(row, () => item);
+            });
+            return drag;
+        }
+    }
+
     internal override int SelectionIndexOf(object key) => key is TKey k ? IndexOf(k) : -1;
 
     internal override bool AppendSelectionOf(int index, SelectionContent content)

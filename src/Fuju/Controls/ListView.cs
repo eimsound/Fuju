@@ -136,6 +136,8 @@ public sealed partial class ListViewNode<T, TKey> : ListViewNode
         NodeInput.Of(_list).Focusability = Focusability.NotFocusable;
         AddChild(_list);
 
+        _list.HeadersAreItems = true;
+        _list.ItemSelection = _navigator.Selection;
         _source = new ListItemSource<T, TKey>(_list) { SkipsHeaders = false };
         Interaction.Semantics = new ListViewSemantics(this);
         _navigator.Attach(this, _source);
@@ -219,8 +221,7 @@ public sealed partial class ListViewNode<T, TKey> : ListViewNode
         float extent = ItemExtent;
         _isHeader = isHeader;
         _source.SkipsHeaders = isHeader is not null;
-        if (_list.Reorder is { } reorder)
-            reorder.HasGroups = isHeader is not null;
+        _list.HeadersAreItems = isHeader is null;
         _list.StickyHeaders(isHeader);
         if (isHeader is null)
             _rowExtent = float.NaN;
@@ -232,7 +233,7 @@ public sealed partial class ListViewNode<T, TKey> : ListViewNode
 
     internal void Reorder(Action<ListViewReorderEventArgs<T>> reorder, Func<T, bool>? canDrag, Func<ListViewReorderEventArgs<T>, bool>? canDrop)
     {
-        _list.Reorder ??= new ListReorderController<T, TKey>(this, _list, () => ItemPresenter) { Selection = _navigator.Selection, HasGroups = _isHeader is not null };
+        _list.Reorder ??= new ListReorderController<T, TKey>(this, _list, () => ItemPresenter);
         _list.Reorder.UpdateHandlers(reorder, canDrag, canDrop);
     }
 

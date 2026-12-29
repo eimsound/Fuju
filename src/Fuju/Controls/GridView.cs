@@ -184,6 +184,7 @@ public sealed partial class GridViewNode<T, TKey> : Layout
     private readonly Signal<GridViewPresenter?> _presenter = new(null);
     private readonly Signal<bool> _showsCheckmark = new(true);
     private GridReorder? _reorder;
+    private ItemDrag<T>? _drag;
     private Func<T, string>? _textOf;
     private bool _layoutPending = true;
     private bool _scrollPending;
@@ -400,6 +401,15 @@ public sealed partial class GridViewNode<T, TKey> : Layout
         _reorder.Reorder = reorder;
         _reorder.CanDrag = canDrag;
         _reorder.CanDrop = canDrop;
+    }
+
+    private ItemDrag<T> Drag => _drag ??= new ItemDrag<T>(this,
+        item => ItemDrag.Together(_navigator.Selection, item, _key(item), _items.Count, i => _keys[i], i => _items[i]));
+
+    internal void SetDragged(Func<IReadOnlyList<T>, DragContent?> content, Action<IReadOnlyList<T>, DragResult>? ended)
+    {
+        Drag.Content = content;
+        Drag.Ended = ended;
     }
 
     internal void SetGrouping(ItemGrouping<T> grouping, float headerHeight)
@@ -1349,7 +1359,7 @@ public sealed partial class GridViewNode<T, TKey> : Layout
             activation = _tileScope.Enter();
             try
             {
-                owner._reorder?.Attach(this, () => Item);
+                owner._drag?.Attach(this, () => Item);
                 owner._configure?.Invoke(item, this);
             }
             finally
@@ -1443,7 +1453,7 @@ public sealed partial class GridViewNode<T, TKey> : Layout
             return tileSize;
         }
 
-        private sealed class TilePress(GridViewTile tile) : IPointerTracker
+        private sealed class TilePress(GridViewTile tile) : IItemPress
         {
             private KeyModifiers _modifiers;
             private int _clicks;

@@ -141,6 +141,8 @@ public static class DragDropModifiers
         DragDropBehavior behavior = DragDropBehavior.Of(node);
         behavior.Start = start;
         behavior.Ended = ended;
+        if (node.Interaction.Tracker is IItemPress press)
+            behavior.Press = press;
         node.Interaction.Tracker = behavior;
         return node;
     }

@@ -1,3 +1,6 @@
+using Fuju.Input;
+using Fuju.Platform;
+
 namespace Fuju;
 
 public static partial class Modifiers
@@ -94,8 +97,56 @@ public static partial class Modifiers
     {
         ArgumentNullException.ThrowIfNull(list);
         ArgumentNullException.ThrowIfNull(reorder);
-        list.Reorder ??= new ListReorderController<T, TKey>(list, list, static () => Theming.AppTheme.Design.Lists) { Selection = list.ItemSelection, HasGroups = true };
+        list.Reorder ??= new ListReorderController<T, TKey>(list, list, static () => Theming.AppTheme.Design.Lists);
         list.Reorder.UpdateHandlers(reorder, canDrag, canDrop);
+        return list;
+    }
+
+    /// <summary>
+    /// Lets the items of a list view be dragged out of it, as
+    /// <see cref="DragItems{T, TKey}(ListNode{T, TKey}, Func{IReadOnlyList{T}, DragContent?}, Action{IReadOnlyList{T}, DragResult}?)"/> does those of a list.
+    /// </summary>
+    /// <param name="list">The list view.</param>
+    /// <param name="content">What a drag of these items offers, or <see langword="null"/> not to drag them out.</param>
+    /// <param name="ended">Called when the drag ends, with the items and what the drop did.</param>
+    /// <example>
+    /// <code>
+    /// ListView(() =&gt; Files, f =&gt; f.Path, f =&gt; Text(f.Name))
+    ///     .Selects(SelectionMode.Multiple)
+    ///     .DragItems(files =&gt; new DragContent { Files = () =&gt; files.Select(f =&gt; f.Path).ToArray() });
+    /// </code>
+    /// </example>
+    public static ListViewNode<T, TKey> DragItems<T, TKey>(this ListViewNode<T, TKey> list, Func<IReadOnlyList<T>, DragContent?> content,
+        Action<IReadOnlyList<T>, DragResult>? ended = null)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(list);
+        list.Items.DragItems(content, ended);
+        return list;
+    }
+
+    /// <summary>
+    /// Lets the items of a list be dragged out of it, to another control, window or application: every selected one when
+    /// the item under the pointer is one of several selected, else that item alone (WinUI's <c>DragItemsStarting</c>).
+    /// </summary>
+    /// <param name="list">The list. A row that starts a drag of its own keeps it, and section headers start none.</param>
+    /// <param name="content">
+    /// What a drag of these items offers, or <see langword="null"/> not to drag them out: called when the drag starts, with
+    /// the items in the list's order. The row under the pointer is the picture dragged, unless the content has another.
+    /// </param>
+    /// <param name="ended">
+    /// Called when the drag ends, with the items and what the drop did: after <see cref="DragEffects.Move"/> the application
+    /// removes them. With <c>.OnReorder(...)</c> the same drag also puts the items elsewhere in the list, if its content allows
+    /// a move; that ends as a drag that nothing took, since the items are still there.
+    /// </param>
+    public static ListNode<T, TKey> DragItems<T, TKey>(this ListNode<T, TKey> list, Func<IReadOnlyList<T>, DragContent?> content,
+        Action<IReadOnlyList<T>, DragResult>? ended = null)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(list);
+        ArgumentNullException.ThrowIfNull(content);
+        list.Drag.Content = content;
+        list.Drag.Ended = ended;
         return list;
     }
 

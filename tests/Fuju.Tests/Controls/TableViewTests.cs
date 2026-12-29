@@ -1,4 +1,5 @@
 using System.Globalization;
+using Fuju.Input;
 using Fuju.Platform;
 using Fuju.Tests.Fakes;
 using static Fuju.Tests.Controls.ControlTestSupport;
@@ -420,6 +421,45 @@ public sealed class TableViewTests
             Assert.AreEqual(0, field.Selection.Caret);
             Assert.IsTrue(field.IsFocused, "the table did not take focus or navigate");
             Assert.AreNotEqual(0, caret);
+        }
+    }
+
+    [TestMethod]
+    public void RowsThatCanBeDraggedAreClickedAndTakeTheSelectionAlong()
+    {
+        List<Order> orders = Orders(6);
+        var (ui, table) = Open(() => TableView(() => orders, o => o.Id, TableViewColumn("Name", (Order o) => Text(o.Name)))
+            .Selects(SelectionMode.Multiple)
+            .DragItems(rows => new DragContent { Text = () => string.Join(' ', rows.Select(r => r.Id)) }));
+        using (ui)
+        {
+            void Click(int id, KeyModifiers modifiers)
+            {
+                Point at = UITest.CenterOf(RowOf(table, id));
+                ui.Window.Events.OnPointer(new PointerEvent(PointerEventKind.Down, at, PointerButton.Primary) { Modifiers = modifiers, ClickCount = 1 });
+                ui.Window.Events.OnPointer(new PointerEvent(PointerEventKind.Up, at, PointerButton.Primary) { Modifiers = modifiers, ClickCount = 1 });
+                Finish(ui);
+            }
+
+            string Dragged(int id)
+            {
+                Point at = UITest.CenterOf(RowOf(table, id));
+                ui.Window.Move(at);
+                ui.Window.Down(at);
+                ui.Window.Move(new Point(at.X + ui.Window.DragThreshold + 4, at.Y));
+                Finish(ui);
+                string text = (string)ui.Window.ActiveDrag!.Provide(DataFormat.Text)!;
+                ui.Window.EndDrag(DragEffects.None);
+                Finish(ui);
+                return text;
+            }
+
+            Click(4, KeyModifiers.None);
+            Click(2, ui.Host.Input.PrimaryModifier);
+            CollectionAssert.AreEquivalent(new[] { 2, 4 }, table.SelectedKeys.ToArray());
+            Assert.AreEqual("2 4", Dragged(4));
+            CollectionAssert.AreEquivalent(new[] { 2, 4 }, table.SelectedKeys.ToArray(), "a drag selects nothing");
+            Assert.AreEqual("3", Dragged(3));
         }
     }
 }

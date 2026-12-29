@@ -46,6 +46,7 @@ internal sealed class DragDropBehavior : NodeBehavior, IPointerTracker
     // ---- Drag source ----
 
     public Func<DragContent?>? Start;
+    public IItemPress? Press; // The control's own press on the node, which goes on until a drag starts.
     public Action<DragResult>? Ended;
 
     /// <summary>The node's behaviour, created on first use. A drop target on a mounted node starts receiving at once.</summary>
@@ -153,6 +154,7 @@ internal sealed class DragDropBehavior : NodeBehavior, IPointerTracker
     {
         _touch = TouchScroll.Pans(pointerEvent.PointerType);
         _pressedTicks = _host?.InputNow ?? 0;
+        Press?.PointerPressed(pointerEvent);
         ((IPointerTracker)this).PointerPressed(pointerEvent.Position);
     }
 
@@ -203,10 +205,14 @@ internal sealed class DragDropBehavior : NodeBehavior, IPointerTracker
     bool IPointerTracker.PointerReleased(Point position)
     {
         _armed = false;
-        return false;
+        return Press?.PointerReleased(position) ?? false;
     }
 
-    void IPointerTracker.PointerCancelled() => _armed = false;
+    void IPointerTracker.PointerCancelled()
+    {
+        _armed = false;
+        Press?.PointerCancelled();
+    }
 
     /// <summary>The system recognised its drag gesture during this node's press: starts the drag as the threshold would.</summary>
     internal void StartFromGesture(Point position)

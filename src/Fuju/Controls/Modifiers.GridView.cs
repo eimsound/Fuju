@@ -1,3 +1,5 @@
+using Fuju.Input;
+using Fuju.Platform;
 using Fuju.Styling;
 
 namespace Fuju;
@@ -170,8 +172,31 @@ public static partial class Modifiers
     }
 
     /// <summary>
+    /// Lets the items of a grid be dragged out of it, to another control, window or application: every selected one when the
+    /// tile under the pointer is one of several selected, else that one alone (WinUI's <c>DragItemsStarting</c>).
+    /// </summary>
+    /// <param name="grid">The grid view.</param>
+    /// <param name="content">
+    /// What a drag of these items offers, or <see langword="null"/> not to drag them out: called when the drag starts, with
+    /// the items in the grid's order.
+    /// </param>
+    /// <param name="ended">
+    /// Called when the drag ends, with the items and what the drop did: after <see cref="DragEffects.Move"/> the application
+    /// removes them. A drop that only put them elsewhere in the grid (<c>.OnReorder(...)</c>) ends as one that nothing took.
+    /// </param>
+    public static GridViewNode<T, TKey> DragItems<T, TKey>(this GridViewNode<T, TKey> grid, Func<IReadOnlyList<T>, DragContent?> content,
+        Action<IReadOnlyList<T>, DragResult>? ended = null)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        grid.SetDragged(content, ended);
+        return grid;
+    }
+
+    /// <summary>
     /// Lets the user drag tiles to other places. The grid shows where the tile would go and scrolls near its edges; the
-    /// application moves the item in its state. A grouped grid does not reorder.
+    /// application moves the item in its state, and with it the other selected ones when it is one of several
+    /// (<see cref="ListViewReorderEventArgs{T}.Items"/>). A grouped grid does not reorder.
     /// </summary>
     /// <param name="grid">The grid view.</param>
     /// <param name="reorder">Called when a tile is dropped at another place.</param>

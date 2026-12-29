@@ -445,4 +445,34 @@ public sealed class GridViewOptionTests
             Assert.AreEqual(drags, ui.Window.BeginDragCalls);
         }
     }
+
+    [TestMethod]
+    public void TilesThatCanBeDraggedAreClickedAndTakeTheSelectionAlong()
+    {
+        List<Photo> photos = Photos(6);
+        ListViewReorderEventArgs<Photo>? moved = null;
+        var (ui, grid) = Open(() => photos, g => g.Selects(SelectionMode.Multiple)
+            .DragItems(dragged => new DragContent { Text = () => string.Join(' ', dragged.Select(p => p.Name)) })
+            .OnReorder(e => moved = e));
+        using (ui)
+        {
+            ClickTile(ui, "P3");
+            ClickTile(ui, "P1", ui.Host.Input.PrimaryModifier);
+            CollectionAssert.AreEquivalent(new[] { 1, 3 }, grid.SelectedKeys.ToArray());
+
+            Point at = UITest.CenterOf(Tile(ui, "P3"));
+            ui.Window.Move(at);
+            ui.Window.Down(at);
+            ui.Window.Move(new Point(at.X + ui.Window.DragThreshold + 4, at.Y));
+            Finish(ui);
+            IPlatformDragSource drag = ui.Window.ActiveDrag!;
+            Assert.AreEqual("P1 P3", drag.Provide(DataFormat.Text));
+            ui.Window.DragEnter(new TestDragData(drag), at, drag.AllowedEffects);
+            ui.Window.EndDrag(ui.Window.DropAt(Tile(ui, "P4").PointToWindow(new Point(90, 30)), drag.AllowedEffects));
+            Finish(ui);
+            CollectionAssert.AreEqual(new[] { 1, 3 }, moved!.Items.Select(p => p.Id).ToArray());
+            Assert.AreEqual(3, moved.ItemsTargetIndex, "after the fourth, once both are out");
+            CollectionAssert.AreEquivalent(new[] { 1, 3 }, grid.SelectedKeys.ToArray(), "a drag selects nothing");
+        }
+    }
 }

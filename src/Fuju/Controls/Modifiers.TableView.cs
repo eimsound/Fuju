@@ -1,3 +1,5 @@
+using Fuju.Input;
+using Fuju.Platform;
 using Fuju.Styling;
 using Fuju.Theming;
 
@@ -81,6 +83,28 @@ public static partial class Modifiers
     {
         table.SelectionKind = mode;
         table.BindSelection(selected, select);
+        return table;
+    }
+
+    /// <summary>
+    /// Lets the rows of a table be dragged out of it, to another control, window or application: every selected one when
+    /// the row under the pointer is one of several selected, else that one alone.
+    /// </summary>
+    /// <param name="table">The table.</param>
+    /// <param name="content">
+    /// What a drag of these rows offers, or <see langword="null"/> not to drag them out: called when the drag starts, with
+    /// the rows in the table's order. Rows of collapsed groups stay behind.
+    /// </param>
+    /// <param name="ended">
+    /// Called when the drag ends, with the rows and what the drop did: after <see cref="DragEffects.Move"/> the application
+    /// removes them.
+    /// </param>
+    public static TableViewNode<T, TKey> DragItems<T, TKey>(this TableViewNode<T, TKey> table, Func<IReadOnlyList<T>, DragContent?> content,
+        Action<IReadOnlyList<T>, DragResult>? ended = null)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        table.SetDragged(content, ended);
         return table;
     }
 

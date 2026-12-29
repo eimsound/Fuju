@@ -244,7 +244,6 @@ internal sealed class ListReorderController<T, TKey>
     private readonly DragScroller _scroller;
     private readonly ListDragPayload _payload;
     private readonly ListViewReorderEventArgs<T> _hoverArgs = new();
-    private readonly Action<DragResult> _dragEndedDelegate;
 
     private Action<ListViewReorderEventArgs<T>> _reorder = null!;
     private Func<T, bool>? _canDrag;
@@ -262,7 +261,6 @@ internal sealed class ListReorderController<T, TKey>
         _indicator = new ListDropIndicator(list, presenter);
         _scroller = new DragScroller(list);
         _payload = new ListDragPayload(this);
-        _dragEndedDelegate = OnDragEnded;
 
         _list.SetOverlay(_indicator);
         _list
@@ -272,23 +270,13 @@ internal sealed class ListReorderController<T, TKey>
             .OnDragLeave(StopHover)
             .OnDrop(OnDrop);
         _list.SetAfterMeasure(OnListMeasured);
-        _list.AddItemPrepared((row, index) =>
-        {
-            T item = _list[index];
-            // A drag the row's own node starts comes first.
-            if (row.InteractionState?.Tracker is null && !Headers(index))
-                row.DragSource(() => StartDrag(item), _dragEndedDelegate);
-        });
+        ItemDrag<T> drag = _list.Drag;
+        drag.Reorder = Payload;
+        drag.ReorderEnded = StopHover;
     }
 
     /// <summary>Whether the item at an index is a group's header, which stays where it is.</summary>
-    private bool Headers(int index) => HasGroups && _list.IsHeaderIndex(index);
-
-    /// <summary>Whether the list's section headers are groups' headers and not items.</summary>
-    public bool HasGroups { get; set; }
-
-    /// <summary>The selection a dragged item takes with it when it is part of it.</summary>
-    public ItemSelection<TKey>? Selection { get; set; }
+    private bool Headers(int index) => !_list.HeadersAreItems && _list.IsHeaderIndex(index);
 
     public void UpdateHandlers(
         Action<ListViewReorderEventArgs<T>> reorder,
@@ -300,7 +288,7 @@ internal sealed class ListReorderController<T, TKey>
         _canDrop = canDrop;
     }
 
-    private DragContent? StartDrag(T item)
+    private (DataFormat, object)? Payload(T item)
     {
         if (!_control.IsEffectivelyEnabled || (_canDrag is not null && !_canDrag(item)))
             return null;
@@ -310,12 +298,8 @@ internal sealed class ListReorderController<T, TKey>
             return null;
 
         _payload.Key = key;
-        var content = new DragContent { AllowedEffects = DragEffects.Move };
-        content.Add(ListDragPayload.Format, () => _payload);
-        return content;
+        return (ListDragPayload.Format, _payload);
     }
-
-    private void OnDragEnded(DragResult _) => StopHover();
 
     private void StopHover()
     {
@@ -388,34 +372,13 @@ internal sealed class ListReorderController<T, TKey>
         var dropArgs = new ListViewReorderEventArgs<T>();
         dropArgs.CopyFrom(_hoverArgs);
         SetItems(dropArgs);
+        _list.Drag.Reordered = true;
         _reorder(dropArgs);
     }
 
     /// <summary>Fills in every item the drag moves: the selection, if the dragged item is in it.</summary>
-    private void SetItems(ListViewReorderEventArgs<T> args)
-    {
-        int insertion = args.TargetIndex <= args.SourceIndex ? args.TargetIndex : args.TargetIndex + 1; // Before anything is removed.
-        if (Selection is not { AllowsMultiple: true } selection ||
-            Reactive.Untracked(() => selection.Keys) is not { Count: > 1 } keys || !keys.Contains(_list.KeyOf(args.Item)))
-        {
-            args.SetItems([args.Item], args.TargetIndex);
-            return;
-        }
-
-        var items = new List<T>(keys.Count);
-        int target = insertion;
-        for (int i = 0; i < _list.Count; i++)
-        {
-            T item = _list[i];
-            if (!keys.Contains(_list.KeyAt(i)) || Headers(i) || (_canDrag is not null && !_canDrag(item)))
-                continue;
-            items.Add(item);
-            if (i < insertion)
-                target--;
-        }
-
-        args.SetItems(items, target);
-    }
+    private void SetItems(ListViewReorderEventArgs<T> args) => ItemDrag.SetItems(args, _list.ItemSelection, _list.KeyOf(args.Item), _list.Count,
+        _list.KeyAt, i => _list[i], i => !Headers(i) && (_canDrag is null || _canDrag(_list[i])));
 
     private bool UpdateHoverTarget(Point localPosition, ListDragPayload payload)
     {

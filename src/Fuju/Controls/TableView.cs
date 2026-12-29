@@ -288,6 +288,9 @@ public abstract class TableViewNode : Node
 
     internal abstract void ConfigureRow(object row, Node node);
 
+    /// <summary>Has a row's node start the drags of its rows, if they can be dragged.</summary>
+    internal abstract void AttachDrag(object row, Node node);
+
     internal abstract void ConfigureCell(object row, int column, Node cell);
 
     internal abstract bool IsSortable(int column);
@@ -1167,6 +1170,22 @@ public sealed partial class TableViewNode<T, TKey> : TableViewNode
         {
             Computation.Current = tracking;
         }
+    }
+
+    private ItemDrag<T>? _drag;
+
+    internal override void AttachDrag(object row, Node node) => _drag?.Attach(node, () => (T)row);
+
+    internal void SetDragged(Func<IReadOnlyList<T>, DragContent?> content, Action<IReadOnlyList<T>, DragResult>? ended)
+    {
+        if (_drag is null)
+        {
+            _drag = new ItemDrag<T>(this, row => ItemDrag.Together(_navigator.Selection, row, _key(row), _list.Count, _list.KeyAt, i => _list[i], i => !IsHeaderOnly(i)));
+            _list.RebuildItems();
+        }
+
+        _drag.Content = content;
+        _drag.Ended = ended;
     }
 
     internal void AddRowConfiguration(Action<T, Node> configure) => _configureRow += configure;
