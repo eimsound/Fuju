@@ -562,15 +562,25 @@ new Window("Browser", new Size(900, 600), () =>
 - `AppWindow.WindowButtonsOffset` is tracked; setting it moves the buttons while the window is open.
 - On macOS with the system's title bar, and on every other system, the setting does nothing.
 
-To move a window from content that is not marked with `.WindowDrag()` (a window whose body is the drag handle, say),
-call `AppWindow.BeginMove()` from a pointer handler while a press is in progress, once the pointer has moved past the
-distance that tells a drag from a click. On Wayland this sends `xdg_toplevel.move` with the press's serial and the
-compositor moves the window until the button is released; the application receives no release for that press, and
-`BeginMove()` ends the press on the core's side, so no click follows and `OnPointerCanceled` handlers run. It returns
-whether the platform accepted the request; a compositor may still ignore it (for a full-screen window, say). On other
-systems `BeginMove()` returns `false`: the application moves its own window through `AppWindow.Position`, or the
-system's title bar starts the move. Wayland does not report a window's position after the compositor moves it
-(`AppWindow.Position` stays the origin), so the application cannot remember where it was moved to.
+To move a window from content that is not marked with `.WindowDrag()` (a window whose body is the drag handle, where a
+press may still be a click, say), call `AppWindow.BeginWindowDrag()` from a pointer handler while a press is in
+progress, once the pointer has moved past the distance that tells a drag from a click. The system then moves the window
+as it does from its title bar, with its own snapping, until the press is released; the call returns at once. When the
+platform accepts the request, `BeginWindowDrag()` ends the press on the core's side, so no click follows and
+`OnPointerCanceled` handlers run; the application receives no release for that press. It returns whether the platform
+accepted the request; a window manager may still ignore it (for a full-screen window, say).
+
+| System | How the window moves | Presses it moves with |
+|---|---|---|
+| macOS | `performWindowDragWithEvent:` with the event being handled | a mouse button, a pen |
+| Windows | the title bar's move loop (`WM_NCLBUTTONDOWN` with `HTCAPTION`) | the primary mouse button |
+| X11 | `_NET_WM_MOVERESIZE`, under a window manager | a mouse button, a pen |
+| Wayland | `xdg_toplevel.move` with the press's serial | a mouse button, a pen, a finger |
+| iOS, Android, the web | the call does nothing and returns `false` | none |
+
+With any other press it returns `false` and the press goes on as before. Once the move ends `AppWindow.Position` is where
+the window went, except on Wayland, which does not report a window's position (`AppWindow.Position` stays the origin),
+so there the application cannot remember where it was moved to.
 
 ## Popups
 

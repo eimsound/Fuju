@@ -101,11 +101,16 @@ the contract leaves a choice. Every platform, mobile and web included, follows t
   layout without running application code. The system keeps moving, resizing, snapping, its window menu and the
   double-click behaviour. On macOS the traffic lights stay, and `IPlatformWindow.SystemTitleBarControls` is the
   rectangle the content must keep clear of. Applications mark the drag area with `.WindowDrag()`.
-- **Moving with a press.** `IPlatformWindow.BeginMove` starts an interactive move with the pointer press in progress
-  (Wayland's `xdg_toplevel.move` with the press's serial; other platforms return `false`). The core calls it from
-  `AppWindow.BeginMove`; when the platform takes the move the core cancels the press so no click follows and
-  `OnPointerCanceled` handlers run, since the system sends no release for a press it took. Tests: `WindowFeatureTests`,
-  `WaylandFeatureTests`.
+- **Moving with a press.** `IPlatformWindow.BeginWindowDrag` asks the system to move the window with the pointer press
+  in progress and returns at once: macOS gives the mouse event being handled to `performWindowDragWithEvent:`
+  (`MacWindow.Features.cs`); Windows releases the press's capture and posts itself a message that hands
+  `WM_NCLBUTTONDOWN` with `HTCAPTION` to `DefWindowProc` while the primary button is still down (`Win32Window.Features.cs`);
+  X11 ungrabs the pointer and sends `_NET_WM_MOVERESIZE_MOVE` with the held button (`X11Window.Features.cs`); Wayland
+  sends `xdg_toplevel.move` with the press's serial, for a button or a finger. Windows takes no touch or pen press, X11 and
+  macOS no finger; the other platforms return `false`. The core calls it from `AppWindow.BeginWindowDrag`; when the
+  platform takes the move the core cancels the press so no click follows and `OnPointerCanceled` handlers run, since the
+  system sends no release for a press it took, and a release that still reaches the window is not reported. Tests:
+  `WindowFeatureTests`, `WaylandFeatureTests`, `X11FeatureTests`, `InputTests` (Windows).
 - **Remembered placement.** `PlacementKey` names a stored placement that wins over the size, position and state,
   except that a window remembered minimised opens normally. Each platform keeps it in its own place: AppKit's frame
   autosave plus a user-defaults entry for the state (macOS), a `WINDOWPLACEMENT` under
