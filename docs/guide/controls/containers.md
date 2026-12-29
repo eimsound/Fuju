@@ -208,16 +208,37 @@ under it.
 calls you, and you remove the tab from what you build the tabs from. The form above takes a fixed list, so for tabs
 that come and go use the keyed form below.
 
+The header is a [content slot](README.md#labels-content-and-icons) and `icon` an icon slot, so a header can hold
+anything, a mark for unsaved changes for example. `.ItemContainer(...)` on a tab reaches its header with any modifier: a
+context menu, a tooltip, `.Enabled(() => ...)`. The keyboard passes over disabled tabs.
+
 These work on both forms:
 
 - `.StripHeader(content)` and `.StripFooter(content)` put content before the tabs and after them. The tabs share the
   width that is left. A footer with `.Grow()` takes all the room behind the tabs, down to its minimum width.
 - `.OnAddTab(add)` shows an add button after the last tab, and `.AddButtonVisible(() => ...)` hides it for a while.
-- `.TabWidthMode(TabViewWidthMode.SizeToContent)` makes each tab as wide as its header.
+- `.TabWidthMode(TabViewWidthMode.SizeToContent)` makes each tab as wide as its header;
+  `TabViewWidthMode.Compact` also shows only the icon of the tabs that are not selected.
 - `.CloseButtonMode(TabViewCloseButtonMode.OnPointerOver)` shows close buttons only on the selected tab and the one
   under the pointer.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Settings.cs#tab-strip -->
+```csharp
+public sealed partial class Reports : Component
+{
+    [State] public partial int Selected { get; set; }
+    [State] public partial int Refreshes { get; set; }
+
+    protected override Node Build() =>
+        TabView(() => Selected, i => Selected = i,
+                TabViewItem("Sales", () => Text("Sales figures"), icon: Glyphs.Search),
+                TabViewItem(Slot(() => Row(Text("Stock"), Text("●")).Gap(6), "Stock, modified"), () => Text("Stock levels"))
+                    .ItemContainer(c => c.ToolTip("Not saved yet")))
+            .TabWidthMode(TabViewWidthMode.SizeToContent)
+            .StripHeader(Text("Reports").Padding(12, 0))
+            .StripFooter(Row(Button("Refresh", () => Refreshes++)).Justify(Justify.End).Padding(8, 0).Grow());
+}
+```
 <!-- endsnippet -->
 
 ### Tabs over your own list
@@ -268,6 +289,9 @@ public sealed partial class Documents : Component
 - **Content.** As in the fixed form, a tab's content is created when it is selected and destroyed when another is.
 - The `tab` function runs once per key and again, tracked, when what it read changes or another item arrives with the
   same key, so a header follows its item's name, and a tab gets or loses its close button with its `onClose`.
+  Header content given by a function is built again then.
+- **Every header.** `.ItemContainer((item, header) => ...)` on the tab view reaches the header of each item, those added
+  later included.
 - **Tearing out.** Chain `.TearOutToWindow(removeFromSource, ...)` to detach a tab dragged vertically outside the
   strip into a new top-level window opened with `WindowHost.OpenWindow`, or `.OnTabTearOut(...)` to be called with
   the dropped tab and do it yourself. Where the application can open no other window (`WindowHost.CanOpenWindows` is
@@ -303,6 +327,41 @@ neither keeps its tabs. On Wayland, which does not tell an application where its
 window take a tab.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Documents.cs#keyed-tabs-between-strips -->
+```csharp
+public sealed class TwoStrips : Component
+{
+    public StateList<Document> Left { get; } = [new(1, "Notes"), new(2, "Plans")];
+    public StateList<Document> Right { get; } = [new(3, "Budget")];
+
+    protected override Node Build() =>
+        Row(new Strip(Left).Grow(), new Strip(Right).Grow());
+}
+
+public sealed partial class Strip : Component
+{
+    private readonly StateList<Document> _open;
+
+    [State] public partial int SelectedId { get; set; }
+
+    public Strip(StateList<Document> open)
+    {
+        _open = open;
+        SelectedId = open[0].Id;
+    }
+
+    protected override Node Build() =>
+        TabView(() => _open, d => d.Id,
+                d => TabViewItem(d.Name, () => Text($"Editing {d.Name}")),
+                () => SelectedId, id => SelectedId = id,
+                move: (d, index) => _open.Move(_open.IndexOf(d), index))
+            .TearOutToWindow(d => _open.Remove(d))
+            .OnTabStripDrop(e =>
+            {
+                _open.Insert(e.Index, e.Item);
+                SelectedId = e.Item.Id;
+            });
+}
+```
 <!-- endsnippet -->
 
 ## Split panel

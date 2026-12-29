@@ -29,8 +29,9 @@ public sealed partial class Reports : Component
 
     protected override Node Build() =>
         TabView(() => Selected, i => Selected = i,
-                TabViewItem("Sales", () => Text("Sales figures")),
-                TabViewItem("Stock", () => Text("Stock levels")))
+                TabViewItem("Sales", () => Text("Sales figures"), icon: Glyphs.Search),
+                TabViewItem(Slot(() => Row(Text("Stock"), Text("●")).Gap(6), "Stock, modified"), () => Text("Stock levels"))
+                    .ItemContainer(c => c.ToolTip("Not saved yet")))
             .TabWidthMode(TabViewWidthMode.SizeToContent)
             .StripHeader(Text("Reports").Padding(12, 0))
             .StripFooter(Row(Button("Refresh", () => Refreshes++)).Justify(Justify.End).Padding(8, 0).Grow());
