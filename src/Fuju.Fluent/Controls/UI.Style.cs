@@ -45,7 +45,7 @@ public static partial class FluentUI
     /// <summary>A subtle button with a label that follows the state it reads.</summary>
     public static StackLayout SubtleButton(Func<string> label, Action onClick) => SubtleButton(Slot(label), onClick);
 
-    private static StackLayout StyledButton(ContentSlot label, Action onClick, Style style)
+    internal static StackLayout StyledButton(ContentSlot label, Action onClick, Style style)
     {
         ArgumentNullException.ThrowIfNull(label);
         ArgumentNullException.ThrowIfNull(onClick);

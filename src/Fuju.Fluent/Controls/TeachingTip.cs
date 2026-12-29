@@ -481,14 +481,14 @@ public sealed partial class TeachingTipNode : Node
             buttonRow.Gap(8).AlignItems(Align.Stretch);
             if (hasActionButton)
             {
-                StackLayout action = TipButton(_actionButtonContent!, ActionButtonStyle ?? ButtonStyles.Accent, () => _onActionClick?.Invoke());
+                StackLayout action = FluentUI.StyledButton(_actionButtonContent!, () => _onActionClick?.Invoke(), ActionButtonStyle ?? ButtonStyles.Accent);
                 if (IsActionButtonEnabled is { } enabled)
                     action.Enabled(enabled);
                 buttonRow.Add(action.Grow());
             }
 
             if (hasCloseButton)
-                buttonRow.Add(TipButton(_closeButtonContent!, CloseButtonStyle ?? ButtonStyles.Standard, OnCloseButtonClicked).Grow());
+                buttonRow.Add(FluentUI.StyledButton(_closeButtonContent!, OnCloseButtonClicked, CloseButtonStyle ?? ButtonStyles.Standard).Grow());
             body.Add(buttonRow);
         }
 
@@ -504,14 +504,6 @@ public sealed partial class TeachingTipNode : Node
         if (!slot.IsText)
             node = UI.Stack(node); // Its own styles stay: the card's are those it inherits.
         return node;
-    }
-
-    private static StackLayout TipButton(ContentSlot label, Style style, Action onClick)
-    {
-        StackLayout button = UI.Stack(label.ToNode()).AlignItems(Align.Center).Style(style).Clickable(onClick);
-        if (!label.IsText)
-            button.AccessibleName(label);
-        return button;
     }
 
     private static (PopupDirection Direction, PopupAlign Align) MapPlacement(TeachingTipPlacement placement) => placement switch

@@ -608,12 +608,8 @@ internal sealed class ShownDialog : IAnimator
 
     private StackLayout CommandButton(ContentSlot text, ContentDialogButton which, ContentDialogResult result, Style? style, Func<bool>? enabled)
     {
-        StackLayout button = UI.Stack(text.ToNode())
-            .AlignItems(Align.Center)
-            .Style(_dialog.DefaultButton == which ? ButtonStyles.Accent : style ?? ButtonStyles.Standard)
-            .Clickable(() => Press(result));
-        if (!text.IsText)
-            button.AccessibleName(text);
+        StackLayout button = FluentUI.StyledButton(text, () => Press(result),
+            _dialog.DefaultButton == which ? ButtonStyles.Accent : style ?? ButtonStyles.Standard);
         if (enabled is not null)
             button.Enabled(enabled);
         return button;
