@@ -689,6 +689,13 @@ public interface IPlatformWindow : IDisposable
     nint NativeHandle => 0;
 
     /// <summary>
+    /// The window system's objects behind the window, for <see cref="Fuju.AppWindow.Native"/>, or <see langword="null"/>
+    /// (the default) where the platform offers none. A platform returns the subclass of <see cref="NativeWindow"/> for
+    /// its system, one object for the window's lifetime whose members read the current values.
+    /// </summary>
+    NativeWindow? Native => null;
+
+    /// <summary>
     /// Asks for one <see cref="IWindowEvents.OnFrame"/> callback at the next display refresh.
     /// Calling it again before that callback arrives has no further effect.
     /// </summary>

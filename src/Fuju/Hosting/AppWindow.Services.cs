@@ -320,6 +320,14 @@ public sealed partial class AppWindow
     public nint NativeHandle => _host is { IsClosed: false } host ? host.NativeHandle : 0;
 
     /// <summary>
+    /// The window system's objects behind this window while it is open: a <see cref="Win32NativeWindow"/>,
+    /// <see cref="AppKitNativeWindow"/>, <see cref="X11NativeWindow"/> or <see cref="WaylandNativeWindow"/>, for calling
+    /// the system's own interfaces. <see langword="null"/> where the platform offers none (iOS, Android, the web, a test
+    /// platform) and while the window is not open.
+    /// </summary>
+    public NativeWindow? Native => _host is { IsClosed: false } host ? host.PlatformWindow?.Native : null;
+
+    /// <summary>
     /// Queues an action to run on the UI thread. May be called from any thread. For native code that reports on threads
     /// of its own (an engine's event loop, a decoder), the action runs outside any component's scope.
     /// It can run for as long as the application runs, including after this window has closed.
