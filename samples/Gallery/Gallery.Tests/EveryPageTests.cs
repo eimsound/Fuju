@@ -104,6 +104,8 @@ public sealed class EveryPageTests
                                 // Toasts raised by earlier clicks on the page lie over it (four at a time, the rest
                                 // waiting their turn): wait until they have gone, as a user would, then click again.
                                 TestContext.WriteLine(page.Id + ": " + (target.Name ?? target.TestId) + " clicked once the toasts had gone: " + covered.Message);
+                                // A toast stays while the pointer is over it: the pointer moves away first.
+                                ui.Window.Move(new Point(1, 1));
                                 for (int wait = 1; ; wait++)
                                 {
                                     ui.AdvanceTime(TimeSpan.FromMilliseconds(Toast.DefaultDurationMilliseconds));
