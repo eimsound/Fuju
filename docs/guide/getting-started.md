@@ -80,10 +80,6 @@ the installed template point into it:
 dotnet new install /path/to/Fuju/artifacts/package/release/Fuju.Templates.0.1.0-dev.nupkg
 ```
 
-These steps, and everything below up to a packaged application, are what the end-to-end scripts do in a temporary
-directory: `tools/delivery/e2e-macos.sh` on macOS, `tools/delivery/e2e-windows.ps1` on Windows and
-`tools/delivery/e2e-linux.sh` on Linux.
-
 ## Creating an application
 
 Work in a directory whose path goes through no symbolic link. On macOS `/tmp` is a link to `/private/tmp`: in a

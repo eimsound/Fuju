@@ -7,7 +7,7 @@ namespace Fuju.Packaging.Tests;
 
 /// <summary>
 /// The licence (Apache-2.0), NOTICE and THIRD-PARTY-NOTICES at the repository root, and their place in every package.
-/// The packed packages themselves are checked by tools/delivery/e2e-macos.sh and e2e-windows.ps1.
+/// The release workflow checks the packed packages themselves.
 /// </summary>
 [TestClass]
 public sealed class LicenceTests

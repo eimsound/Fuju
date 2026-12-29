@@ -1025,8 +1025,7 @@ MyApp.Tests/bin/Release/net11.0/osx-arm64/publish/MyApp.Tests
 ```
 
 The project is published for the system you run the command on; the folder is named after it (`osx-arm64` on a Mac,
-`win-x64` on Windows, where the executable is `MyApp.Tests.exe`, `linux-x64` or `linux-arm64` on Linux). These
-two commands are what the delivery checks in `tools/delivery/` run on macOS, Windows and Linux.
+`win-x64` on Windows, where the executable is `MyApp.Tests.exe`, `linux-x64` or `linux-arm64` on Linux).
 
 The executable runs every test and exits with a non-zero code if one fails. Run it from your source tree, on the
 machine that built it: reference images are found through the paths of the test sources. A Release build has no

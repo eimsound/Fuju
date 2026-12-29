@@ -7,8 +7,7 @@ namespace Fuju.Packaging.Tests;
 /// <summary>
 /// Fuju.Linux's application id (Fuju.Linux.ApplicationId.targets) and what packaging writes besides the executable
 /// (Fuju.Linux.Packaging.targets and .cs): the icons, the desktop entry, the metainfo and the Flatpak manifest. The
-/// targets that write them need neither Linux nor a published executable, so these run on every system; the tarball
-/// and the launched application are checked by tools/delivery/e2e-linux.sh.
+/// targets that write them need neither Linux nor a published executable, so these run on every system.
 /// </summary>
 [TestClass]
 public sealed class LinuxPackagingTests
@@ -151,7 +150,7 @@ public sealed class LinuxPackagingTests
         string project = LinuxApp("Flat", "<Version>1.0.0</Version><FujuApplicationId>org.example.Flat</FujuApplicationId>");
         string package = Path.Combine(Path.GetDirectoryName(project)!, "package") + "/";
         Directory.CreateDirectory(package);
-        // A stand-in for the tarball. The delivery check verifies the real archive and its checksum.
+        // A stand-in for the tarball.
         File.WriteAllText(Path.Combine(package, "Flat-1.0.0-linux-arm64.tar.gz"), "tarball");
         MSBuild.Evaluate(project, new Dictionary<string, string> { ["FujuPackageDir"] = package, ["FujuFlatpakFinishArgs"] = "--filesystem=xdg-documents" }, ["FujuApplicationId"], target: "FujuLinuxFlatpakManifest");
 

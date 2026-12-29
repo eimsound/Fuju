@@ -367,7 +367,7 @@ public sealed class PackagingTests
             }
         }
 
-        // The mobile delivery checks select one framework explicitly. Both must be offered by the template.
+        // A build of one phone's application selects one framework explicitly. Both must be offered by the template.
         XDocument mobile = XDocument.Load(Src("Fuju.Templates/content/fuju-mobile/MyApp/MyApp.csproj"));
         string frameworks = string.Join(";", mobile.Descendants("TargetFrameworks").Select(e => e.Value));
         StringAssert.Contains(frameworks, "net11.0-android");

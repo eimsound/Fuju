@@ -5,7 +5,7 @@
 #
 #   udid=$(sh native/tests/simulator.sh <minimum iOS major version> <name>)
 #
-# Used by native/tests/run.sh and tools/delivery/e2e-ios.sh.
+# Used by native/tests/run.sh.
 set -eu
 min=${1:?usage: simulator.sh <minimum iOS> <name>}
 name=${2:?usage: simulator.sh <minimum iOS> <name>}

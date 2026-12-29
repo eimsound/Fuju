@@ -11,7 +11,7 @@
       code start at /_/ instead of the machine's checkout, and the PDB maps /_/ to the sources of the commit on
       GitHub. The commit comes from FujuSourceRevisionId, or from git where the build runs in a git checkout.
       The same commit packed from two checkouts on one system gives byte-identical assemblies
-      (tools/delivery/e2e-macos.sh checks it; the checkout path must be a real path, not through a symbolic link).
+      (the checkout path must be a real path, not through a symbolic link).
       Across systems the IL and metadata agree but the assemblies do not: the SDK writes its generated sources and
       the documentation file with the system's line endings, which changes the PDB checksums and so the identity
       the assembly records. The packages of the platform-independent assemblies are therefore made on one system:
