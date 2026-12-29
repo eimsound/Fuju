@@ -136,6 +136,16 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
     /// <inheritdoc />
     public nint NativeHandle => _window;
 
+    private MacNativeWindow? _native;
+
+    /// <inheritdoc />
+    public Fuju.Platform.NativeWindow? Native => _native ??= new MacNativeWindow(this);
+
+    private sealed class MacNativeWindow(MacWindow window) : AppKitNativeWindow
+    {
+        public override nint Window => window._closed ? 0 : window._window;
+    }
+
     /// <summary>The <c>NSWindow</c>, for tests.</summary>
     internal nint NativeWindow => _window;
 
