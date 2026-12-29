@@ -158,6 +158,31 @@ public sealed class ThemeTests
     }
 
     [TestMethod]
+    public void TheApplicationsThemeReachesEveryOpenWindow()
+    {
+        var platform = new TestPlatform();
+        WindowHost first = WindowHost.Open(platform, new Window("First", () => Text("1")));
+        WindowHost second = WindowHost.Open(platform, new Window("Second", () => Text("2")));
+        TestWindow[] windows = [.. platform.Windows];
+        Color accent = Color.Rgb(200, 30, 30);
+
+        AppTheme.Mode = ThemeMode.Dark;
+        AppTheme.Accent = accent;
+        foreach (TestWindow window in windows)
+            window.Settle(60);
+        Assert.AreEqual((ThemeVariant.Dark, ThemeVariant.Dark), (first.Theme.Variant, second.Theme.Variant));
+        Assert.AreEqual(first.Theme.Get(ThemeColors.Accent), second.Theme.Get(ThemeColors.Accent));
+        Assert.AreNotEqual(Theme.Dark.Get(ThemeColors.Accent), second.Theme.Get(ThemeColors.Accent), "the accent too");
+
+        // A window closed in between hears of nothing more; the others still follow.
+        first.Close();
+        AppTheme.Mode = ThemeMode.Light;
+        windows[1].Settle(60);
+        Assert.AreEqual((ThemeVariant.Dark, ThemeVariant.Light), (first.Theme.Variant, second.Theme.Variant));
+        second.Close();
+    }
+
+    [TestMethod]
     public void SwitchingThemeRepaintsWithoutRebuildingOrLayingOut()
     {
         StackLayout box = null!;
