@@ -79,10 +79,3 @@ internal sealed partial class ToastStack
         bool ISemanticBehaviour.Perform(Node node, in SemanticActionRequest request) => false;
     }
 }
-
-public sealed partial class KeyedTabViewNode<T, TKey>
-{
-    // The strip of keyed tabs: a tab list whose headers are tabs (selectable, as the fixed tabs are).
-    /// <inheritdoc/>
-    protected override SemanticRole SemanticRoleHint => SemanticRole.TabList;
-}

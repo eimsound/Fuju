@@ -276,7 +276,7 @@ The TabView's concave 4 px "ears" are the paths of `TabView.xaml`'s `LeftRadiusR
 them is `SelectedBackgroundPath` (`TabViewItemHeaderBackgroundSelected`), whose geometry `TabViewItem.cpp`'s
 `UpdateTabGeometry` builds: the tab's rounded top (`OverlayCornerRadius`, 8) widened by 4 px either side in its bottom
 4 px, each side curving out concavely (`a 4,4 0 0 0 4,-4` and `a 4,4 0 0 0 4,4`, centred 4 px outside the item, 4 px above
-its bottom). The header fills the tab itself; `TabViewNode` and `KeyedTabViewNode<T, TKey>` draw the two corner pieces outside it, under the ears, which
+its bottom). The header fills the tab itself; `TabViewBase` draws the two corner pieces outside it, under the ears, which
 outline them, as well as the 1 x 16 px separators between unselected tabs. Not reproduced: WinUI's selected item has its side borders 1 px outside the item (`TabContainer` margin
 -1,0,-1,1) and fading out over the bottom 4 px (`TabViewSelectedItemBorderBrush`), where Fuju's are inside the item and
 run to its bottom.
@@ -306,7 +306,7 @@ their values from the same commit `104537a2`:
 | Drop-down | box: padding 12,5,0,7, chevron 12 at 14 from the end, min 64 x 32; list: items 32 high, 2 px apart (margin 5,2,5,2), padding 11,5,11,7, radius 3, list margin 0,4, max 504 high; pill 3 x 16 radius 1.5 accent | over the box with the selected item's middle on the box's middle; appears at once, opaque, as `SplitOpenThemeAnimation` makes it (its 250 ms `0,0,0,1` growing clip, `SplitOpenThemeAnimation_Partial.h`, is not reproduced); text search continues within 1 s (`ComboBox::HasSearchStringTimedOut`) |
 | Dialog | width 320-548, height 184-756; radius 8; border 1; content padding 24 with a 1 px separator; title 20 semibold, 12 above the content; commands padding 24, gap 8; depth 128 | shows: scale 1.05 to 1 in 250 ms `0,0,0,1`, opacity 83 ms linear; hides: scale to 1.05 in 167 ms, opacity 83 ms (`ContentDialogOpenCloseThemeTransition_Partial.h`, `LayoutTransition_partial.cpp` 2350-2410: confirmed) |
 | Info bar | min height 48; padding start 16; icon 16 at 0,16,14,16; title semibold 14; message 12 after (row) or 4 below (stacked); action 16 after or 12 below; close 38 x 38 at 5; radius 4; border 1 `CardStrokeColorDefault` | shows and hides at once (`InfoBar.xaml` has no transitions: confirmed) |
-| TabView (keyed) | add button 32 x 24, radius 4, 12 px plus, 3 px after the tabs | dragged tab at 80 % opacity; a drag starts beyond twice the system's drag threshold (`TabViewItem::IsOutsideDragRectangle`, `SM_CXDRAG` x `c_tabViewItemMouseDragThresholdMultiplier` 2) |
+| TabView (keyed) | add button 32 x 24, radius 4, 12 px plus, 3 px after the tabs | dragged tab at 80 % opacity; a drag starts beyond twice the system's drag threshold (`TabViewItem::IsOutsideDragRectangle`, `SM_CXDRAG` x `c_tabViewItemMouseDragThresholdMultiplier` 2); tabs that make room or change places slide there (`FluentMotion.PointToPoint`), a new one fades in (`FluentMotion.ControlFaster`) |
 
 **Theme animations.** WinUI's theme transitions and animations (`PopupThemeTransition`, `FadeInThemeAnimation`,
 `ReorderThemeTransition`, `EntranceThemeTransition`, ...) carry no timings of their own: `ThemeGenerator.cpp` (727-728)

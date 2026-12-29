@@ -208,4 +208,115 @@ public sealed class TabViewTearOutTests
             CloseAllWindows(ui);
         }
     }
+
+    private sealed class Strip(params TabDoc[] docs)
+    {
+        public StateList<TabDoc> Docs { get; } = [.. docs];
+
+        public Signal<int> Selected { get; } = new(docs[0].Id);
+
+        public KeyedTabViewNode<TabDoc, int> Tabs { get; private set; } = null!;
+
+        public List<TabDragResult> Results { get; } = [];
+
+        public string Titles => string.Join(",", Docs.Select(d => d.Title));
+
+        public Node Build() => Tabs = TabView(() => Docs, d => d.Id, d => TabViewItem(d.Title, () => Text(d.Title)),
+                () => Selected.Value, id => Selected.Value = id, move: (d, i) => Docs.Move(Docs.IndexOf(d), i))
+            .TearOutToWindow(d => Docs.Remove(d))
+            .OnTabStripDrop(e =>
+            {
+                Docs.Insert(e.Index, e.Item);
+                Selected.Value = e.Item.Id;
+            }, canDrop: e => !e.Item.Pinned)
+            .OnTabDragCompleted(e => Results.Add(e.Result));
+    }
+
+    private static void DragTo(Harness ui, Node header, Point to)
+    {
+        Point from = UITest.CenterOf(header);
+        ui.Window.Move(from);
+        ui.Window.Down(from);
+        ui.Window.Move(new Point(from.X + 20, from.Y));
+        ui.Window.Move(to);
+        Finish(ui);
+    }
+
+    [TestMethod]
+    public void ATabIsDroppedOnTheStripOfAnotherWindow()
+    {
+        var left = new Strip(new(1, "One"), new(2, "Two"), new(3, "Pinned", Pinned: true));
+        var right = new Strip(new(11, "Eleven"), new(12, "Twelve"));
+        using var ui = Harness.Open(new Window("Left", new Size(600, 300), left.Build) { Position = new Point(100, 100) });
+        try
+        {
+            ui.Host.OpenWindow(new Window("Right", new Size(600, 300), right.Build) { Position = new Point(900, 150) });
+            ui.Pump();
+            TestWindow other = ui.Platform.Windows[1];
+            other.Settle();
+
+            // Over the second tab's first half, which lies 800 to the right and 50 below in this window.
+            Point origin = other.Position, mine = ui.Window.Position;
+            Rect twelve = right.Tabs.Headers[1].BoundsInWindow;
+            Point Over(Rect header, float x) => new(header.X + x + origin.X - mine.X, header.Y + 10 + origin.Y - mine.Y);
+            DragTo(ui, left.Tabs.Headers[2], Over(twelve, 10));
+            other.Wait(TimeSpan.FromSeconds(1));
+            Assert.AreEqual(twelve.X, right.Tabs.Headers[1].BoundsInWindow.X, 0.5f, "a tab it does not take opens no room");
+            ui.Window.Press(Key.Escape);
+            ui.Pump();
+
+            DragTo(ui, left.Tabs.Headers[0], Over(twelve, 10));
+            Assert.IsFalse(left.Tabs.IsTearingOut);
+            other.Wait(TimeSpan.FromSeconds(1));
+            Assert.IsGreaterThan(twelve.X + 50, right.Tabs.Headers[1].BoundsInWindow.X, "the tabs make room");
+            ui.Window.Up(Over(twelve, 10));
+            ui.Pump();
+            other.Settle();
+
+            Assert.AreEqual("Eleven,One,Twelve", right.Titles);
+            Assert.AreEqual(1, right.Selected.Value);
+            Assert.AreEqual("Two,Pinned", left.Titles);
+            Assert.AreEqual(2, left.Selected.Value);
+            Assert.HasCount(2, ui.Platform.Windows, "no window was opened for it");
+            CollectionAssert.AreEqual(new[] { TabDragResult.None, TabDragResult.DroppedOnStrip }, left.Results);
+        }
+        finally
+        {
+            CloseAllWindows(ui);
+        }
+    }
+
+    [TestMethod]
+    public void ATabHeldOverAnotherStripAndTakenAwayLeavesItAsItWas()
+    {
+        var top = new Strip(new(1, "One"), new(2, "Two"));
+        var bottom = new Strip(new(11, "Eleven"), new(12, "Twelve"));
+        using var ui = Harness.Open(() => Column(top.Build().Height(150), bottom.Build().Height(150)), width: 600, height: 300);
+        Rect eleven = bottom.Tabs.Headers[0].BoundsInWindow;
+        DragTo(ui, top.Tabs.Headers[0], new Point(eleven.X + 10, eleven.Y + 10));
+        Assert.IsGreaterThan(eleven.X + 50, bottom.Tabs.Headers[0].BoundsInWindow.X);
+        Point second = UITest.CenterOf(top.Tabs.Headers[1]);
+        ui.Window.Move(second);
+        Finish(ui);
+        Assert.AreEqual(eleven.X, bottom.Tabs.Headers[0].BoundsInWindow.X, 0.5f);
+        ui.Window.Up(second);
+        ui.Pump();
+        Assert.AreEqual("Eleven,Twelve", bottom.Titles);
+        Assert.AreEqual("Two,One", top.Titles);
+        CollectionAssert.AreEqual(new[] { TabDragResult.Reordered }, top.Results);
+    }
+
+    [TestMethod]
+    public void ADragThatIsCancelledAsItStartsMovesNothing()
+    {
+        var strip = new Strip(new(1, "One"), new(2, "Two"));
+        using var ui = Harness.Open(() => ((KeyedTabViewNode<TabDoc, int>)strip.Build()).OnTabDragStarting(e => e.Cancel = e.Item.Id == 1), width: 600, height: 300);
+        Point two = UITest.CenterOf(strip.Tabs.Headers[1]);
+        DragTo(ui, strip.Tabs.Headers[0], two);
+        Assert.AreEqual(0, ShiftOf(strip.Tabs.Headers[0]));
+        ui.Window.Up(two);
+        ui.Pump();
+        Assert.AreEqual("One,Two", strip.Titles);
+        Assert.IsEmpty(strip.Results);
+    }
 }

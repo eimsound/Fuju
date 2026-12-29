@@ -236,4 +236,33 @@ public sealed class KeyedTabViewScrollAndDragTests
                 Assert.AreEqual(0f, ShiftOf(tabs.Headers[i]), 0.01f);
         }
     }
+
+    [TestMethod]
+    public void ATabHeldBeyondAnEndOfTheStripScrollsItAndDropsWhereItIsReleased()
+    {
+        foreach (LayoutDirection direction in new[] { LayoutDirection.LeftToRight, LayoutDirection.RightToLeft })
+        {
+            var (ui, tabs, model) = Open(count: 10, width: 500, direction: direction);
+            using (ui)
+            {
+                Point start = UITest.CenterOf(tabs.Headers[0]);
+                Rect strip = tabs.Strip.BoundsInWindow;
+                var edge = new Point(direction == LayoutDirection.LeftToRight ? strip.Right + 30 : strip.X - 30, start.Y);
+                ui.Window.Move(start);
+                ui.Window.Down(start);
+                ui.Window.Move(edge);
+                for (int i = 0; i < 600 && MathF.Abs(tabs.Strip.MaxScrollOffset.X - tabs.Strip.ScrollOffset.X) > 0.5f; i++)
+                {
+                    ui.Window.Wait(TimeSpan.FromMilliseconds(16));
+                    Reactive.Flush();
+                }
+
+                Assert.AreEqual(tabs.Strip.MaxScrollOffset.X, tabs.Strip.ScrollOffset.X, 0.5f, direction + ": scrolled to the end");
+                Assert.AreEqual(edge.X, UITest.CenterOf(tabs.Headers[0]).X, 1f, direction + ": the tab is still under the pointer");
+                ui.Window.Up(edge);
+                ui.Pump();
+                Assert.AreEqual("Tab 1", Names(tabs)[^1], direction.ToString());
+            }
+        }
+    }
 }

@@ -80,4 +80,99 @@ public sealed class TabViewTests
             Assert.AreEqual(2, model.Selected, "and does not select it");
         }
     }
+
+    [TestMethod]
+    public void TheSelectedTabIsScrolledIntoView()
+    {
+        foreach (LayoutDirection direction in new[] { LayoutDirection.LeftToRight, LayoutDirection.RightToLeft })
+        {
+            var (ui, tabs, _) = Open(count: 10, width: 500, direction: direction);
+            using (ui)
+            {
+                tabs.Headers[0].Focus();
+                ui.Window.Press(Key.Tab, KeyModifiers.Control | KeyModifiers.Shift);
+                ui.Pump();
+                Assert.AreEqual(tabs.Strip.MaxScrollOffset.X, tabs.Strip.ScrollOffset.X, 0.01f, direction + ": the last tab");
+                ui.Window.Press(Key.Tab, KeyModifiers.Control);
+                ui.Pump();
+                Assert.AreEqual(0, tabs.Strip.ScrollOffset.X, 0.01f, direction + ": the first tab");
+            }
+        }
+    }
+
+    [TestMethod]
+    public void TheSlotsAndTheAddButtonShareTheStripWithTheTabs()
+    {
+        foreach (LayoutDirection direction in new[] { LayoutDirection.LeftToRight, LayoutDirection.RightToLeft })
+        {
+            var shown = new Signal<bool>(true);
+            int added = 0;
+            Node before = Stack().Width(60).Height(20), after = Stack().Grow().MinWidth(50).AlignSelf(Align.Stretch);
+            TabViewNode tabs = null!;
+            using Harness ui = Harness.Open(() => tabs = TabView(TabViewItem("One", () => Text("1")), TabViewItem("Two", () => Text("2")))
+                .StripHeader(before).StripFooter(after).OnAddTab(() => added++).AddButtonVisible(() => shown.Value).Direction(direction), 900, 300);
+            float Start(Node n) => direction == LayoutDirection.LeftToRight ? n.BoundsInWindow.X : 900 - n.BoundsInWindow.Right;
+            float End(Node n) => Start(n) + n.BoundsInWindow.Width;
+
+            Assert.AreEqual(0, Start(before), 0.01f);
+            Assert.AreEqual(10, before.BoundsInWindow.Y, 0.01f, "centred in the strip");
+            Assert.AreEqual(64, Start(tabs.Headers[0]), 0.01f);
+            Assert.AreEqual(240, tabs.Headers[0].BoundsInWindow.Width, 0.01f);
+            Assert.AreEqual(End(tabs.Headers[1]) + 3, Start(tabs.AddButton!), 0.01f);
+            Assert.IsGreaterThanOrEqualTo(End(tabs.AddButton!), Start(after));
+            Assert.AreEqual(900, End(after), 0.01f, "a growing footer takes the rest");
+            Assert.AreEqual(40, after.BoundsInWindow.Height, 0.01f);
+            ui.Window.Click(tabs.AddButton!);
+            Assert.AreEqual(1, added);
+
+            ui.Window.Resize(new Size(400, 300), 1);
+            ui.Pump();
+            float End400(Node n) => direction == LayoutDirection.LeftToRight ? n.BoundsInWindow.Right : 400 - n.BoundsInWindow.X;
+            Assert.AreEqual(50, after.BoundsInWindow.Width, 1f, "never less than its minimum");
+            Assert.AreEqual(400, End400(after), 0.01f);
+            float shared = tabs.Headers[0].BoundsInWindow.Width;
+            shown.Value = false;
+            ui.Pump();
+            Assert.IsGreaterThan(shared + 10, tabs.Headers[0].BoundsInWindow.Width, "the tabs get a hidden add button's room");
+        }
+    }
+
+    [TestMethod]
+    public void TabsSizedToTheirContentScrollOnceTheyOverflow()
+    {
+        TabViewItem Tab(string name) => TabViewItem(name, () => Text("Body"));
+        TabViewNode tabs = null!;
+        using Harness ui = Harness.Open(() => tabs = TabView(Tab("A"), Tab("A much longer header than that"), Tab("B"))
+            .TabWidthMode(TabViewWidthMode.SizeToContent), 800, 300);
+        ui.Pump();
+        Assert.IsGreaterThan(tabs.Headers[0].BoundsInWindow.Width + 50, tabs.Headers[1].BoundsInWindow.Width);
+        Assert.IsFalse(tabs.ScrollButtons.Back.IsVisible);
+        ui.Window.Resize(new Size(200, 300), 1);
+        ui.Pump();
+        Assert.IsTrue(tabs.ScrollButtons.Back.IsVisible);
+        Assert.IsLessThanOrEqualTo(200f, tabs.ScrollButtons.Forward.BoundsInWindow.Right);
+        ui.Window.Resize(new Size(800, 300), 1);
+        ui.Pump();
+        Assert.IsFalse(tabs.ScrollButtons.Back.IsVisible);
+    }
+
+    [TestMethod]
+    public void ACloseButtonThatWaitsForThePointerShowsOnTheSelectedTabAndTheOneUnderThePointer()
+    {
+        var (ui, tabs, _) = Open();
+        using (ui)
+        {
+            tabs.CloseButtonMode(TabViewCloseButtonMode.OnPointerOver);
+            ui.Pump();
+            bool Shows(int i) => tabs.Headers[i].Children[^1].IsVisible;
+            Assert.IsTrue(Shows(0), "selected");
+            Assert.IsFalse(Shows(1));
+            ui.Window.Move(UITest.CenterOf(tabs.Headers[1]));
+            ui.Pump();
+            Assert.IsTrue(Shows(1), "under the pointer");
+            ui.Window.Move(UITest.CenterOf(tabs.Headers[2]));
+            ui.Pump();
+            Assert.IsFalse(Shows(1));
+        }
+    }
 }

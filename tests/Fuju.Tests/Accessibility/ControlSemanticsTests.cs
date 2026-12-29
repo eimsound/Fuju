@@ -233,6 +233,22 @@ public sealed class ControlSemanticsTests
     }
 
     [TestMethod]
+    public void KeyedTabsAreAListOfTabsBesideThePanelTheySelect()
+    {
+        using var ui = Fuju.Testing.UITest.Mount(() => Column(
+            TabView(() => new[] { "One", "Two" }, static s => s, static s => TabViewItem(s, () => Text("Body " + s)), () => "Two", static _ => { }).TestId("tabs")),
+            new Size(500, 200));
+
+        AccessibleElement list = ui.Accessibility.DescendantsAndSelf().Single(e => e.TestId == "tabs");
+        Assert.AreEqual(SemanticRole.TabList, list.Role);
+        CollectionAssert.AreEqual(new[] { "One", "Two" }, list.Children.Select(e => e.Name).ToArray());
+        Assert.IsTrue(list.Children.Last().Selected);
+        AccessibleElement panel = ui.Accessibility.DescendantsAndSelf().Single(e => e.Role == SemanticRole.TabPanel);
+        Assert.IsTrue(panel.DescendantsAndSelf().Any(e => e.Name == "Body Two" || e.Value == "Body Two"));
+        Assert.IsFalse(list.DescendantsAndSelf().Contains(panel), "the content is no part of the list");
+    }
+
+    [TestMethod]
     public void APagersPagesAreRadioButtonsCheckedForTheCurrentPage()
     {
         var page = new Signal<int>(2);

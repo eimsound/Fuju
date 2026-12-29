@@ -24,15 +24,6 @@ public sealed partial class InfoBarNode : ISemanticBehaviour
     bool ISemanticBehaviour.Perform(Node node, in SemanticActionRequest request) => false;
 }
 
-public sealed partial class KeyedTabViewNode<T, TKey> : ISemanticBehaviour
-{
-    void ISemanticBehaviour.Describe(SemanticsBuilder semantics)
-    {
-    }
-
-    bool ISemanticBehaviour.Perform(Node node, in SemanticActionRequest request) => false;
-}
-
 public sealed partial class CalendarDatePickerNode : ISemanticBehaviour
 {
     void ISemanticBehaviour.Describe(SemanticsBuilder semantics)

@@ -182,6 +182,124 @@ public sealed class KeyedTabViewTests
         ui.Click(notes.Children[^1].Children[0]);
         Assert.AreSame(replacement, closedWith, "the close request is the new item's");
     }
+
+    [TestMethod]
+    public void ATabThatStopsBeingClosableLosesItsCloseButtonAndGetsItBack()
+    {
+        var pinned = new Signal<bool>(false);
+        int closed = 0;
+        KeyedTabViewNode<string, string> tabs = null!;
+        using Harness ui = Harness.Open(() => tabs = TabView(() => new[] { "One", "Two" }, s => s,
+            s => TabViewItem(s, () => Text("Content " + s), pinned.Value ? null : () => closed++), () => "One", _ => { }), 800, 300);
+        Node header = tabs.Headers[0];
+        Assert.AreEqual(2, header.Children.Length, "text and close button");
+        for (int round = 1; round <= 2; round++)
+        {
+            pinned.Value = true;
+            ui.Settle();
+            Assert.AreSame(header, tabs.Headers[0]);
+            Assert.AreEqual(1, header.Children.Length, "text only");
+            header.Focus();
+            ui.Window.Press(Key.FromNamed(NamedKey.F4), KeyModifiers.Control);
+            Assert.AreEqual((round - 1) * 2, closed, "Ctrl+F4 closes no tab that cannot be closed");
+
+            pinned.Value = false;
+            ui.Settle();
+            Assert.AreEqual(2, header.Children.Length, "the close button is back");
+            ui.Window.Click(header.Children[^1].Children[0]);
+            ui.Window.Press(Key.FromNamed(NamedKey.F4), KeyModifiers.Control);
+            Assert.AreEqual(round * 2, closed);
+        }
+    }
+
+    [TestMethod]
+    public void TheStripIsOneTabStopWhereverFocusWasInIt()
+    {
+        var m = new Model();
+        KeyedTabViewNode<Doc, int> tabs = null!;
+        using Harness ui = Harness.Open(() => Column(Button("Before", () => { }),
+            tabs = TabView(() => m.Docs, d => d.Id, d => TabViewItem(d.Name, () => Text(d.Name)), () => m.Selected.Value, id => m.Selected.Value = id).Height(200),
+            Button("After", () => { })), 800, 300);
+        ui.Window.Tab();
+        Node before = ui.Host.FocusedNode!;
+        ui.Window.Tab();
+        Assert.AreSame(tabs.Headers[0], ui.Host.FocusedNode, "the selected tab");
+        ui.Window.Press(Key.FromNamed(NamedKey.End));
+        Assert.AreSame(tabs.Headers[2], ui.Host.FocusedNode);
+        ui.Window.Tab(backward: true);
+        Assert.AreSame(before, ui.Host.FocusedNode, "the selected tab is no stop on the way out");
+        ui.Window.Tab();
+        Assert.AreSame(tabs.Headers[0], ui.Host.FocusedNode, "and is one again on the way in");
+
+        m.Docs.RemoveAt(0);
+        ui.Pump();
+        before.Focus();
+        ui.Window.Tab();
+        Assert.AreSame(tabs.Headers[0], ui.Host.FocusedNode, "the tab selected in its place");
+    }
+
+    [TestMethod]
+    public void AltShiftArrowMovesTheFocusedTabWhichKeepsFocus()
+    {
+        foreach (LayoutDirection direction in new[] { LayoutDirection.LeftToRight, LayoutDirection.RightToLeft })
+        {
+            var m = new Model();
+            using Harness ui = Open(m, out KeyedTabViewNode<Doc, int> tabs, direction);
+            Key onward = Key.FromNamed(direction == LayoutDirection.LeftToRight ? NamedKey.ArrowRight : NamedKey.ArrowLeft);
+            Node one = tabs.Headers[0];
+            one.Focus();
+            for (int i = 0; i < 3; i++) // The last goes nowhere: the tab is at the end.
+            {
+                ui.Window.Press(onward, KeyModifiers.Alt | KeyModifiers.Shift);
+                ui.Pump();
+            }
+
+            CollectionAssert.AreEqual(new[] { "Two", "Three", "One" }, Names(tabs), direction.ToString());
+            Assert.AreSame(one, tabs.Headers[2]);
+            Assert.AreSame(one, ui.Host.FocusedNode);
+        }
+    }
+
+    [TestMethod]
+    public void TheMiddleButtonClosesTheTabItIsPressedAndReleasedOver()
+    {
+        var m = new Model();
+        using Harness ui = Open(m, out KeyedTabViewNode<Doc, int> tabs);
+        Point two = UITest.CenterOf(tabs.Headers[1]), three = UITest.CenterOf(tabs.Headers[2]);
+        ui.Window.Move(two);
+        ui.Window.Down(two, PointerButton.Middle);
+        ui.Window.Move(three);
+        ui.Window.Up(three, PointerButton.Middle);
+        ui.Pump();
+        Assert.HasCount(3, m.Docs, "released over another tab");
+        ui.Window.Down(three, PointerButton.Middle);
+        ui.Window.Up(three, PointerButton.Middle);
+        ui.Pump();
+        CollectionAssert.AreEqual(new[] { "One", "Two" }, Names(tabs));
+        Assert.AreEqual(1, m.Selected.Value, "and selects nothing");
+    }
+
+    [TestMethod]
+    public void TabsSlideToTheirNewPlacesAndAreHitWhereTheyAreDrawn()
+    {
+        foreach (LayoutDirection direction in new[] { LayoutDirection.LeftToRight, LayoutDirection.RightToLeft })
+        {
+            var m = new Model();
+            using Harness ui = Open(m, out KeyedTabViewNode<Doc, int> tabs, direction);
+            Node three = tabs.Headers[2];
+            float drawn = three.BoundsInWindow.X, add = tabs.AddButton!.BoundsInWindow.X;
+            m.Docs.RemoveAt(1);
+            Reactive.Flush();
+            ui.Window.FrameAtSameTime();
+            Assert.AreEqual(drawn, three.BoundsInWindow.X, 25, direction + ": it starts from where it was");
+            Assert.AreEqual(add, tabs.AddButton.BoundsInWindow.X, 25, direction + ": and so does the add button after it");
+            Assert.IsTrue(three.IsAncestorOrSelf(ui.Host.HitTest(UITest.CenterOf(three))), direction + ": reachable on its way");
+            ui.Window.Wait(TimeSpan.FromSeconds(1));
+            float sign = direction == LayoutDirection.LeftToRight ? 1 : -1;
+            Assert.AreEqual(sign * three.BoundsInWindow.Width, three.BoundsInWindow.X - tabs.Headers[0].BoundsInWindow.X, 0.01f, direction + ": beside the first");
+            Assert.AreEqual(2 * three.BoundsInWindow.Width, tabs.Strip.BoundsInWindow.Width, 0.5f, direction + ": the strip fits its tabs again");
+        }
+    }
 }
 
 /// <summary>Keyed tabs over a list of strings, the selection in the component's state.</summary>
