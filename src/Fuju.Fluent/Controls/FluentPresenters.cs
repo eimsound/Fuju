@@ -48,6 +48,14 @@ public class FluentPopupPresenter : PopupPresenter
     /// <inheritdoc/>
     public override Node AnimateMenu(Node surface, PopupNode popup) => surface.EnterMenuFrom(popup);
 
+    /// <summary>
+    /// A teaching tip's entrance and exit, as <see cref="AnimateFlyout"/> but from 24 px; a design overrides it to move
+    /// tips its own way.
+    /// </summary>
+    /// <param name="surface">The tip's card with its tail.</param>
+    /// <param name="popup">The tip's popup, whose opening direction the entrance follows.</param>
+    public virtual Node AnimateTeachingTip(Node surface, PopupNode popup) => surface.EnterFrom(popup, 24); // Ours: a shorter slide than a flyout's 50 px.
+
     /// <inheritdoc/>
     public override Node AnimateToolTip(Node surface) =>
         surface.Enter(static s => s.Opacity(0)).EnterTiming(StyleProperties.Opacity, PopupMotion.FadeIn)

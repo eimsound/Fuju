@@ -208,6 +208,24 @@ public sealed partial class TeachingTipNode : Node
             Binding<bool>.Start(this, isOpen, static (n, v) => ((TeachingTipNode)n).OnBoundOpenChanged(v));
     }
 
+    /// <summary>
+    /// Creates what the tip shows below its title and subtitle and above its buttons (WinUI's <c>Content</c>), each time
+    /// it opens; nothing if <see langword="null"/>.
+    /// </summary>
+    public Func<Node>? Content { get; set; }
+
+    /// <summary>
+    /// The action button's look (WinUI's <c>ActionButtonStyle</c>), <see cref="ButtonStyles.Accent"/> if
+    /// <see langword="null"/>; taken when the tip opens.
+    /// </summary>
+    public Style? ActionButtonStyle { get; set; }
+
+    /// <summary>The bottom close button's look (WinUI's <c>CloseButtonStyle</c>); as <see cref="ActionButtonStyle"/>.</summary>
+    public Style? CloseButtonStyle { get; set; }
+
+    /// <summary>Whether the action button is enabled; tracked. Always, if <see langword="null"/>. Taken when the tip opens.</summary>
+    public Func<bool>? IsActionButtonEnabled { get; set; }
+
     /// <summary>The popup node owned by this teaching tip.</summary>
     public PopupNode Popup { get; }
 
@@ -361,7 +379,8 @@ public sealed partial class TeachingTipNode : Node
         ColumnLayout card = BuildCard();
         bool hasTail = Target is not null && TailVisibility != TeachingTipTailVisibility.Collapsed;
         Node root = hasTail ? new TeachingTipSurface(this, card) : card;
-        return root.EnterFrom(Popup, 24);
+        PopupPresenter presenter = AppTheme.Design.Popups;
+        return presenter is FluentPopupPresenter fluent ? fluent.AnimateTeachingTip(root, Popup) : presenter.AnimateFlyout(root, Popup);
     }
 
     private ColumnLayout BuildCard()
@@ -438,6 +457,9 @@ public sealed partial class TeachingTipNode : Node
             body.Add(headerRow);
         }
 
+        if (Content is { } content)
+            body.Add(content() ?? throw new InvalidOperationException("A teaching tip's content was null."));
+
         bool hasActionButton = !string.IsNullOrEmpty(_actionButtonContent);
         bool hasCloseButton = !string.IsNullOrEmpty(_closeButtonContent);
         if (hasActionButton || hasCloseButton)
@@ -445,9 +467,22 @@ public sealed partial class TeachingTipNode : Node
             var buttonRow = new RowLayout();
             buttonRow.Gap(8).AlignItems(Align.Stretch);
             if (hasActionButton)
-                buttonRow.Add(FluentUI.AccentButton(_actionButtonContent!, () => _onActionClick?.Invoke()).Grow());
+            {
+                StackLayout action = FluentUI.AccentButton(_actionButtonContent!, () => _onActionClick?.Invoke());
+                if (ActionButtonStyle is { } actionStyle)
+                    action.Style(actionStyle);
+                if (IsActionButtonEnabled is { } enabled)
+                    action.Enabled(enabled);
+                buttonRow.Add(action.Grow());
+            }
+
             if (hasCloseButton)
-                buttonRow.Add(FluentUI.Button(_closeButtonContent!, OnCloseButtonClicked).Grow());
+            {
+                StackLayout close = FluentUI.Button(_closeButtonContent!, OnCloseButtonClicked);
+                if (CloseButtonStyle is { } closeStyle)
+                    close.Style(closeStyle);
+                buttonRow.Add(close.Grow());
+            }
             body.Add(buttonRow);
         }
 
