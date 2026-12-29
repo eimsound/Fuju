@@ -37,7 +37,9 @@ public readonly struct HierarchyEntry<T>
 /// <para>
 /// <b>Tracking.</b> The roots and each expanded item's children are read by computations of their own: when a
 /// children collection that reports changes (a <c>StateList</c>, an observable property) changes, only that item's
-/// rows are rebuilt, matched by key so that surviving rows keep their nodes. Expansion is kept by the list, or read
+/// rows are rebuilt, matched by key so that surviving rows keep their nodes; as in <c>List</c>, a key that survives with a
+/// value that is not equal (a record replaced with <c>with</c>), or at another depth, has its row built again from the new
+/// one, and its children read from it. Expansion is kept by the list, or read
 /// from the application (<see cref="Modifiers.Expanded{T, TKey}(HierarchyListNode{T, TKey}, Func{T, bool}, Action{T, bool})"/>), in which case those reads are tracked the same way.
 /// </para>
 /// <para>
@@ -71,6 +73,7 @@ public sealed class HierarchyListNode<T, TKey> : ListNode
     private int _indexValid; // _index holds the rows before this index.
     private readonly List<T> _rootItems = [];
     private int[] _sources = [];
+    private List<int>? _replaced; // New indices whose key survived with a different value or depth; allocated on first use.
     private int _version;
     private bool _building;
 
@@ -302,6 +305,9 @@ public sealed class HierarchyListNode<T, TKey> : ListNode
             return;
         }
 
+        // A key that survived with a different value: its watch reads the old value's children.
+        if (_states.TryGetValue(key, out ItemState? existing) && !EqualityComparer<T>.Default.Equals(existing.Item, item))
+            StopWatching(key);
         ItemState state = StateOf(key, item);
         if (state.Children is null && _load is not null)
         {
@@ -461,6 +467,8 @@ public sealed class HierarchyListNode<T, TKey> : ListNode
             int old = -1;
             if (!row.IsPlaceholder && _index.TryGetValue(row.Key, out int at) && at >= start && at < start + removed && !_rows[at].IsPlaceholder)
                 old = at;
+            if (old >= 0 && (_rows[old].Depth != row.Depth || !EqualityComparer<T>.Default.Equals(_rows[old].Item, row.Item)))
+                (_replaced ??= []).Add(start + j);
             _sources[start + j] = old;
             matched |= old >= 0;
         }
@@ -497,6 +505,14 @@ public sealed class HierarchyListNode<T, TKey> : ListNode
             ApplySplice(start, removed, count - (oldCount - removed));
         else
             ApplySourceChange(count, new ReadOnlySpan<int>(_sources, 0, count));
+
+        // A key that survived with a different value, or at another depth: its template captured the old row, so it is built again.
+        if (_replaced is { Count: > 0 } replaced)
+        {
+            foreach (int j in replaced)
+                Rematerialize(j);
+            replaced.Clear();
+        }
     }
 
     // ---- Loading ----

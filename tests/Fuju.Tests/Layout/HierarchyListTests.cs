@@ -83,6 +83,43 @@ public sealed class HierarchyListTests
         }
     }
 
+    private sealed record Entry(string Id, string Name, Entry[] Children);
+
+    [TestMethod]
+    public void AKeyThatSurvivesWithANewValueOrDepthIsBuiltAgainWithTheNewValuesChildren()
+    {
+        var roots = new Signal<Entry[]>([new Entry("a", "Old", [new Entry("a1", "OldChild", [])]), new Entry("b", "B", [])]);
+        int built = 0;
+        HierarchyListNode<Entry, string> list = null!;
+        using Harness ui = Harness.Open(() =>
+        {
+            list = HierarchyList(() => roots.Value, e => e.Id, e => e.Children, row =>
+            {
+                built++;
+                return Text(row.Depth + row.Item.Name);
+            }).ItemExtent(20);
+            return Column(list.Grow()).AlignItems(Align.Stretch);
+        }, width: 200, height: 200);
+        string Shown() => string.Join(" ", list.Materialized.Select(m => ((TextNode)m.Node).Content));
+
+        list.SetExpanded(roots.Value[0], true);
+        ui.Settle();
+        Assert.AreEqual("0Old 1OldChild 0B", Shown());
+
+        Entry b = roots.Value[1];
+        built = 0;
+        roots.Value = [new Entry("a", "New", [new Entry("a1", "NewChild", []), new Entry("a2", "Added", [])]), b];
+        ui.Settle();
+        Assert.AreEqual("0New 1NewChild 1Added 0B", Shown());
+        Assert.AreEqual(3, built, "The item whose value is unchanged keeps its row.");
+
+        // The same value one level up.
+        Entry a = roots.Value[0];
+        roots.Value = [a with { Children = [a.Children[0]] }, a.Children[1], b];
+        ui.Settle();
+        Assert.AreEqual("0New 1NewChild 0Added 0B", Shown());
+    }
+
     [TestMethod]
     public void ExpansionCanBeBoundToTheApplication()
     {
