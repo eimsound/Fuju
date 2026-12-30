@@ -438,6 +438,25 @@ public sealed class ExternalAndVideoTextureTests
     }
 
     [TestMethod]
+    public void ADmaBufIsCopiedAgainWhenItsProducerWroteIt()
+    {
+        using var renderer = new MockVideoRenderer();
+        using var registry = new ExternalTextureRegistry(renderer);
+        // File descriptor 0 is a buffer like any other.
+        var layout = new DmaBufLayout(DmaBufLayout.LinearModifier, new DmaBufPlane(0, 0, 64), new DmaBufPlane(0, 1024, 64));
+        var descriptor = new ExternalTextureDescriptor(in layout, 16, 16, ExternalTexturePixelFormat.Bgra8Unorm);
+        ExternalTexture texture = registry.Create(in descriptor);
+
+        texture.NotifyUpdated();
+        Assert.AreEqual(1, renderer.ExternalReplaces);
+        Assert.AreEqual(descriptor, renderer.LastReplaced);
+
+        var moved = new DmaBufLayout(DmaBufLayout.LinearModifier, new DmaBufPlane(0, 0, 64), new DmaBufPlane(0, 2048, 64));
+        Assert.AreNotEqual(descriptor, new ExternalTextureDescriptor(in moved, 16, 16, ExternalTexturePixelFormat.Bgra8Unorm));
+        Assert.IsFalse(new ExternalTextureDescriptor(ExternalTextureKind.DmaBuf, 5, 16, 16).IsValid, "a DMA-BUF without a layout");
+    }
+
+    [TestMethod]
     public void TheSoftwareRendererRejectsASynchronisedSurface()
     {
         using var renderer = new SoftwareRenderer();

@@ -856,6 +856,7 @@ The renderer of a `Testing.TestWindow`: it records what the core asks of it (the
 - `TextureId ImportExternalTexture(in ExternalTextureDescriptor descriptor)`: (Inherited documentation.)
 - `bool SupportsEffect(EffectShader shader)`: (Inherited documentation.)
 - `bool SupportsExternalTexture(ExternalTextureKind kind)`: (Inherited documentation.)
+- `ulong[] GetDmaBufModifiers(ExternalTexturePixelFormat pixelFormat)`: (Inherited documentation.)
 - `void DestroyTexture(TextureId texture)`: (Inherited documentation.)
 - `void Dispose()`: (Inherited documentation.)
 - `void LoseContents()`: Loses every texture's contents, as a renderer that moved to a new device does: each keeps its identifier and size, and its texels become a pattern no real image has (0xCD), so that whatever is not written again shows. Used by `TestWindow.SimulateRendererReset`; textures of a capture renderer given at construction are kept.

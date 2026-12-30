@@ -200,6 +200,9 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
         public VideoPixelFormat VideoFormat;
 
         public bool VideoDirty;
+
+        /// <summary>Whether the texture shows an external surface, copied into it (WgpuRenderer.DmaBuf.cs).</summary>
+        public bool IsExternal;
     }
 
     private struct PooledTarget
@@ -743,6 +746,12 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
         CreateTextureObjects(ref entry, mipmapped);
         _context.ThrowIfFailed("creating a texture");
 
+        return AddTexture(in entry);
+    }
+
+    /// <summary>Keeps a texture's entry under a free identifier.</summary>
+    private TextureId AddTexture(in TextureEntry entry)
+    {
         int id;
         if (_freeTextureIdCount > 0)
         {
@@ -845,7 +854,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
     {
         ThrowIfDisposed();
         ref TextureEntry entry = ref GetTexture(texture);
-        ReleaseHardwareBufferTarget((int)texture.Value);
+        ReleaseImportedBuffers((int)texture.Value);
         ReleaseTexture(ref entry);
 
         if (_freeTextureIdCount == _freeTextureIds.Length)
@@ -890,7 +899,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
             return;
         _disposed = true;
         ReleaseSurface();
-        ReleaseHardwareBuffers(deviceLost: false);
+        ReleaseImportDevice(deviceLost: false);
         for (int kind = 0; kind < WgpuContext.KindCount; kind++)
         {
             ReleaseGroup(ref _kindGroups[kind]);
@@ -927,11 +936,17 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
             _context.Dispose();
     }
 
-    /// <summary>Releases what drawing hardware buffers made for a texture (Android; WgpuRenderer.HardwareBuffer.cs).</summary>
-    partial void ReleaseHardwareBufferTarget(int texture);
+    /// <summary>Blocks until the GPU has finished everything submitted.</summary>
+    private void WaitForGpu() => wgpuDevicePoll(_context.Device, 1, null);
 
-    /// <summary>Releases what drawing hardware buffers made on the device (Android; WgpuRenderer.HardwareBuffer.cs).</summary>
-    partial void ReleaseHardwareBuffers(bool deviceLost);
+    /// <summary>
+    /// Releases what importing the system's buffers made for a texture (WgpuRenderer.HardwareBuffer.cs on Android,
+    /// WgpuRenderer.DmaBuf.cs on Linux).
+    /// </summary>
+    partial void ReleaseImportedBuffers(int texture);
+
+    /// <summary>Releases what importing the system's buffers made on the device.</summary>
+    partial void ReleaseImportDevice(bool deviceLost);
 
     // ---- Drawing ----
 

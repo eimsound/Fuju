@@ -22,7 +22,7 @@ It covers the assemblies an application uses directly: `Fuju` (the core), `Fuju.
 | [`Fuju.Fluent`](Fuju.Fluent.md) | Fuju.Fluent | 160 |
 | [`Fuju.Generated`](Fuju.Generated.md) | Fuju | 1 |
 | [`Fuju.Generation`](Fuju.Generation.md) | Fuju | 1 |
-| [`Fuju.Graphics`](Fuju.Graphics.md) | Fuju | 78 |
+| [`Fuju.Graphics`](Fuju.Graphics.md) | Fuju | 80 |
 | [`Fuju.Imaging`](Fuju.Imaging.md) | Fuju | 16 |
 | [`Fuju.Input`](Fuju.Input.md) | Fuju | 16 |
 | [`Fuju.Platform`](Fuju.Platform.md) | Fuju | 85 |

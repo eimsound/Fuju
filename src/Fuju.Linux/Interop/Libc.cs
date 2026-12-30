@@ -51,6 +51,14 @@ internal static unsafe partial class Libc
 
     public const int F_GETFL = 3;
     public const int F_SETFL = 4;
+    public const int F_DUPFD_CLOEXEC = 1030;
+
+    public const int SEEK_SET = 0;
+    public const int SEEK_END = 2;
+
+    // linux/dma-buf.h
+    public const nuint DMA_BUF_IOCTL_IMPORT_SYNC_FILE = 0x40086203;
+    public const uint DMA_BUF_SYNC_READ = 1;
 
     public const int EFD_CLOEXEC = 0x80000;
     public const int EFD_NONBLOCK = 0x800;
@@ -113,6 +121,20 @@ internal static unsafe partial class Libc
 
     [LibraryImport(Libraries.Libc, SetLastError = true)]
     public static partial int fcntl(int fd, int command, int argument);
+
+    /// <summary><c>ioctl</c> with one pointer argument.</summary>
+    [LibraryImport(Libraries.Libc, SetLastError = true)]
+    public static partial int ioctl(int fd, nuint request, void* argument);
+
+    /// <summary>
+    /// <c>fstat</c>, into at least <see cref="StatSize"/> bytes: the device (<c>st_dev</c>) is the first 8 of them and the
+    /// inode (<c>st_ino</c>) the next 8 on both architectures.
+    /// </summary>
+    [LibraryImport(Libraries.Libc, SetLastError = true)]
+    public static partial int fstat(int fd, ulong* status);
+
+    /// <summary>Room for glibc's <c>struct stat</c> (144 bytes on x86-64, 128 on aarch64).</summary>
+    public const int StatSize = 256;
 
     [LibraryImport(Libraries.Libc, SetLastError = true)]
     public static partial int eventfd(uint initial, int flags);

@@ -199,6 +199,9 @@ public sealed partial class WindowHost : IWindowEvents
     internal bool SupportsExternalTexture(ExternalTextureKind kind) =>
         SceneRendering.IsSupported && _sink is null && (_window?.Renderer.SupportsExternalTexture(kind) ?? false);
 
+    internal ulong[] GetDmaBufModifiers(ExternalTexturePixelFormat pixelFormat) =>
+        SceneRendering.IsSupported && _sink is null && _window is { } window ? window.Renderer.GetDmaBufModifiers(pixelFormat) : [];
+
     internal ExternalTexture CreateExternalTexture(in ExternalTextureDescriptor descriptor) =>
         !SceneRendering.IsSupported || _sink is not null
             ? throw new NotSupportedException("External textures require a renderer-backed window with scene rendering enabled.")

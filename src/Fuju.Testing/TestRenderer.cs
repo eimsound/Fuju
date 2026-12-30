@@ -66,6 +66,9 @@ public sealed class TestRenderer : IRenderer
     public bool SupportsExternalTexture(ExternalTextureKind kind) =>
         _capture is not null ? _capture.SupportsExternalTexture(kind) : kind == ExternalTextureKind.SoftwarePixels;
 
+    /// <inheritdoc/>
+    public ulong[] GetDmaBufModifiers(ExternalTexturePixelFormat pixelFormat) => _capture?.GetDmaBufModifiers(pixelFormat) ?? [];
+
     /// <summary>The number of <see cref="ImportExternalTexture"/> calls.</summary>
     public int ExternalTextureImportCount { get; private set; }
 

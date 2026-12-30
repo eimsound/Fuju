@@ -39,20 +39,7 @@ public sealed unsafe partial class WgpuRenderer
         CreateVideoObjects(ref entry);
         _context.ThrowIfFailed("creating a video texture");
 
-        int id;
-        if (_freeTextureIdCount > 0)
-        {
-            id = _freeTextureIds[--_freeTextureIdCount];
-        }
-        else
-        {
-            if (_textureCount == _textures.Length)
-                Array.Resize(ref _textures, _textures.Length * 2);
-            id = _textureCount++;
-        }
-
-        _textures[id] = entry;
-        return new TextureId((uint)id);
+        return AddTexture(in entry);
     }
 
     /// <inheritdoc />

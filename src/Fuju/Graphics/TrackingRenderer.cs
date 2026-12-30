@@ -79,6 +79,9 @@ internal sealed class TrackingRenderer(IRenderer inner, DamageTracker damage, bo
     public bool SupportsExternalTexture(ExternalTextureKind kind) => Inner.SupportsExternalTexture(kind);
 
     /// <inheritdoc/>
+    public ulong[] GetDmaBufModifiers(ExternalTexturePixelFormat pixelFormat) => Inner.GetDmaBufModifiers(pixelFormat);
+
+    /// <inheritdoc/>
     public TextureId ImportExternalTexture(in ExternalTextureDescriptor descriptor) => Changed(Inner.ImportExternalTexture(in descriptor));
 
     /// <inheritdoc/>

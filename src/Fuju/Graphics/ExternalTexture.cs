@@ -119,6 +119,22 @@ public enum ExternalTextureKind : byte
     /// copied into the texture when it is imported or replaced and on <see cref="ExternalTexture.NotifyUpdated"/>.
     /// </summary>
     BrowserExternalImage = 5,
+
+    /// <summary>
+    /// A Linux DMA-BUF, as a camera, a decoder or another graphics device shares it, imported with Vulkan; made with the
+    /// descriptor's constructor that takes a <see cref="DmaBufLayout"/>. It is copied on the GPU, never through the CPU,
+    /// into the texture when it is imported or replaced and on <see cref="ExternalTexture.NotifyUpdated"/>.
+    /// </summary>
+    /// <remarks>
+    /// The renderer orders its copy with the producer through the buffer's own fences: it waits for the work the producer
+    /// submitted to finish writing (up to 100 milliseconds; after that the last picture stays), and adds its own reading
+    /// to the buffer. A producer that does not honour those fences (a camera driver) asks for the end of the reading with
+    /// <c>poll</c> and <c>POLLOUT</c> on the file descriptor before it writes the buffer again. The renderer keeps the
+    /// last buffers it imported, up to eight, so a producer that cycles a pool has each imported once; the file
+    /// descriptors stay the caller's, who may close them once <see cref="ExternalTexture.NotifyUpdated"/> will not be
+    /// called for them.
+    /// </remarks>
+    DmaBuf = 6,
 }
 
 /// <summary>
@@ -127,23 +143,23 @@ public enum ExternalTextureKind : byte
 /// </summary>
 public enum ExternalTexturePixelFormat : byte
 {
-    /// <summary>8-bit-per-channel BGRA unsigned normalized format (<c>DXGI_FORMAT_B8G8R8A8_UNORM</c> / <c>MTLPixelFormatBGRA8Unorm</c>).</summary>
+    /// <summary>8-bit-per-channel BGRA unsigned normalized format (<c>DXGI_FORMAT_B8G8R8A8_UNORM</c> / <c>MTLPixelFormatBGRA8Unorm</c> / <c>DRM_FORMAT_ARGB8888</c>, and <c>DRM_FORMAT_XRGB8888</c> when read as opaque).</summary>
     Bgra8Unorm = 0,
 
-    /// <summary>8-bit-per-channel RGBA unsigned normalized format (<c>DXGI_FORMAT_R8G8B8A8_UNORM</c> / <c>MTLPixelFormatRGBA8Unorm</c>).</summary>
+    /// <summary>8-bit-per-channel RGBA unsigned normalized format (<c>DXGI_FORMAT_R8G8B8A8_UNORM</c> / <c>MTLPixelFormatRGBA8Unorm</c> / <c>DRM_FORMAT_ABGR8888</c>, and <c>DRM_FORMAT_XBGR8888</c> when read as opaque).</summary>
     Rgba8Unorm = 1,
 
     /// <summary>
     /// Video as two planes: a luma plane (Y', one byte a texel), then a plane of interleaved Cb and Cr bytes at half the
     /// width and half the height (4:2:0), as a camera or a decoder shares it (<c>DXGI_FORMAT_NV12</c>, a biplanar
-    /// <c>IOSurface</c>). The renderer converts it to RGB with the descriptor's
+    /// <c>IOSurface</c>, <c>DRM_FORMAT_NV12</c>). The renderer converts it to RGB with the descriptor's
     /// <see cref="ExternalTextureDescriptor.Colorimetry"/>, and draws it opaque.
     /// </summary>
     Nv12 = 2,
 
     /// <summary>
     /// Video as one plane of pixel pairs, four bytes a pair: Y'0, Cb, Y'1, Cr (4:2:2), as USB cameras share it
-    /// (<c>DXGI_FORMAT_YUY2</c>). The renderer converts it to RGB with the descriptor's
+    /// (<c>DXGI_FORMAT_YUY2</c>, <c>DRM_FORMAT_YUYV</c>). The renderer converts it to RGB with the descriptor's
     /// <see cref="ExternalTextureDescriptor.Colorimetry"/>, and draws it opaque.
     /// </summary>
     Yuy2 = 3,
@@ -280,7 +296,8 @@ public readonly struct ExternalTextureSync : IEquatable<ExternalTextureSync>
 /// says it was written, and draws it opaque whatever <see cref="Alpha"/> says. Which renderers accept which: Metal takes
 /// NV12 <see cref="ExternalTextureKind.IOSurface"/>s and throws <see cref="NotSupportedException"/> for YUY2; Direct3D 11
 /// takes NV12 and YUY2 shared textures; the software and test renderers take both as
-/// <see cref="ExternalTextureKind.SoftwarePixels"/>; the wgpu renderer and the web renderers take neither yet.
+/// <see cref="ExternalTextureKind.SoftwarePixels"/>; wgpu on Linux takes both as
+/// <see cref="ExternalTextureKind.DmaBuf"/>s; the web renderers take neither yet.
 /// A descriptor with an <see cref="ExternalTextureSync"/> is honoured by Direct3D 11 only; every other renderer throws
 /// <see cref="NotSupportedException"/> for it.
 /// </remarks>
@@ -340,11 +357,36 @@ public readonly struct ExternalTextureDescriptor : IEquatable<ExternalTextureDes
         Sync = sync;
     }
 
+    /// <summary>Creates the descriptor of a Linux DMA-BUF surface (<see cref="ExternalTextureKind.DmaBuf"/>).</summary>
+    /// <param name="dmaBuf">The surface's modifier and planes.</param>
+    /// <param name="width">The surface's width in pixels.</param>
+    /// <param name="height">The surface's height in pixels.</param>
+    /// <param name="pixelFormat">The pixel layout, which names the surface's DRM format.</param>
+    /// <param name="alpha">What the fourth channel holds; opaque for DRM's formats with an X. Ignored for a YUV surface, which is opaque.</param>
+    /// <param name="colorimetry">
+    /// The matrix and range that convert a YUV surface's samples to RGB (BT.601 limited range when left default). Ignored
+    /// for an RGB surface.
+    /// </param>
+    public ExternalTextureDescriptor(
+        in DmaBufLayout dmaBuf,
+        int width,
+        int height,
+        ExternalTexturePixelFormat pixelFormat = ExternalTexturePixelFormat.Bgra8Unorm,
+        TextureAlpha alpha = TextureAlpha.Premultiplied,
+        VideoColorimetry colorimetry = default)
+        : this(ExternalTextureKind.DmaBuf, dmaBuf.PlaneCount > 0 ? dmaBuf[0].FileDescriptor : 0, width, height, pixelFormat, alpha: alpha, colorimetry: colorimetry)
+    {
+        DmaBuf = dmaBuf;
+    }
+
     /// <summary>The native shared-handle kind.</summary>
     public ExternalTextureKind Kind { get; }
 
-    /// <summary>The native shared texture or surface handle.</summary>
+    /// <summary>The native shared texture or surface handle; the first plane's file descriptor for a DMA-BUF.</summary>
     public nint Handle { get; }
+
+    /// <summary>The modifier and planes of a <see cref="ExternalTextureKind.DmaBuf"/>; empty for another kind.</summary>
+    public DmaBufLayout DmaBuf { get; }
 
     /// <summary>The texture width in texels.</summary>
     public int Width { get; }
@@ -374,7 +416,8 @@ public readonly struct ExternalTextureDescriptor : IEquatable<ExternalTextureDes
     public bool IsYuv => PixelFormat is ExternalTexturePixelFormat.Nv12 or ExternalTexturePixelFormat.Yuy2;
 
     /// <summary>Whether this descriptor identifies a non-empty, non-zero-sized external surface.</summary>
-    public bool IsValid => Kind != ExternalTextureKind.None && Handle != 0 && Width > 0 && Height > 0;
+    public bool IsValid =>
+        Kind != ExternalTextureKind.None && (Kind == ExternalTextureKind.DmaBuf ? DmaBuf.PlaneCount > 0 : Handle != 0) && Width > 0 && Height > 0;
 
     /// <inheritdoc/>
     public bool Equals(ExternalTextureDescriptor other) =>
@@ -387,7 +430,8 @@ public readonly struct ExternalTextureDescriptor : IEquatable<ExternalTextureDes
         && Stride == other.Stride
         && Alpha == other.Alpha
         && Colorimetry == other.Colorimetry
-        && Sync == other.Sync;
+        && Sync == other.Sync
+        && DmaBuf == other.DmaBuf;
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is ExternalTextureDescriptor other && Equals(other);
@@ -407,6 +451,7 @@ public readonly struct ExternalTextureDescriptor : IEquatable<ExternalTextureDes
         hash.Add((int)Colorimetry.Matrix);
         hash.Add((int)Colorimetry.Range);
         hash.Add(Sync);
+        hash.Add(DmaBuf);
         return hash.ToHashCode();
     }
 
@@ -501,7 +546,8 @@ public sealed class ExternalTexture : IDisposable
     /// <remarks>
     /// The window draws every sprite of this texture again in its next frame (see <see cref="IRenderer.Render(Scene, Color, FrameDamage)"/>).
     /// A <see cref="ExternalTextureKind.BrowserExternalImage"/> is copied into the texture rather than shared with it,
-    /// so its current picture (a playing video's frame, say) is copied again. A YUV surface is converted to RGB again.
+    /// so its current picture (a playing video's frame, say) is copied again, and so is a
+    /// <see cref="ExternalTextureKind.DmaBuf"/>. A YUV surface is converted to RGB again.
     /// A surface with an <see cref="ExternalTextureDescriptor.Sync"/> is waited for and copied again; if its keyed mutex is
     /// not released in time, the last picture stays.
     /// </remarks>
@@ -514,7 +560,7 @@ public sealed class ExternalTexture : IDisposable
         Version++;
         if (_hasTexture && _registry is { } registry)
         {
-            if (Descriptor.Kind == ExternalTextureKind.BrowserExternalImage || Descriptor.IsYuv || Descriptor.Sync.Kind != ExternalTextureSyncKind.None)
+            if (Descriptor.Kind is ExternalTextureKind.BrowserExternalImage or ExternalTextureKind.DmaBuf || Descriptor.IsYuv || Descriptor.Sync.Kind != ExternalTextureSyncKind.None)
                 registry.Replace(_textureId, Descriptor);
             registry.Updated(_textureId);
         }

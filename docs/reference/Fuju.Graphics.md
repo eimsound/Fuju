@@ -14,6 +14,8 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`CanvasContext`](#canvascontext) | What a `Fuju.CanvasNode`'s callback draws with: shapes, paths, strokes, text and images in the node's content box, and the theme in effect at the node to resolve tokens with. Valid only during the callback. |
 | [`ClipRect`](#cliprect) | An entry of a scene's clip table: where the primitives that reference it are drawn (`ClipRect.Transform`), and what confines them (`ClipRect.Bounds`, a shape and the entries it chains to). |
 | [`DashPattern`](#dashpattern) | The lengths of the dashes and gaps along a stroke, as SVG's `stroke-dasharray` and `stroke-dashoffset` give them. Lengths are in the path's own units, so the dashes scale and turn with the path. |
+| [`DmaBufLayout`](#dmabuflayout) | How a surface lies in Linux DMA-BUFs (`ExternalTextureKind.DmaBuf`): its DRM format modifier and its planes, as PipeWire, V4L2, VA-API or GBM state them. |
+| [`DmaBufPlane`](#dmabufplane) | One plane of a Linux DMA-BUF surface: the buffer it lies in, and where its rows are. |
 | [`DrawTransform`](#drawtransform) | An affine map from the device pixels a primitive was painted in to the pixels of the target it is drawn into: `target = (M11 · x + M21 · y + OffsetX, M12 · x + M22 · y + OffsetY)`, as `Graphics.AffineTransform`. The transform of a subtree shown otherwise than it was painted: turned, skewed, mirrored, or moved and scaled while it animates, so that what it painted is drawn transformed without being painted again. |
 | [`EffectPass`](#effectpass) | One step in a layer's 2D effect chain passed to `PaintContext.PushLayer`. |
 | [`EffectPassKind`](#effectpasskind) | The kind of step represented by an `Graphics.EffectPass`. |
@@ -379,6 +381,67 @@ The lengths of the dashes and gaps along a stroke, as SVG's `stroke-dasharray` a
 - `override int GetHashCode()`: (Inherited documentation.)
 
 
+## DmaBufLayout
+
+`readonly struct DmaBufLayout : IEquatable<DmaBufLayout>`
+
+How a surface lies in Linux DMA-BUFs (`ExternalTextureKind.DmaBuf`): its DRM format modifier and its planes, as PipeWire, V4L2, VA-API or GBM state them.
+
+**Constructors**
+
+- `DmaBufLayout(ulong modifier, params scoped ReadOnlySpan<DmaBufPlane> planes)`: Creates a layout.
+
+**Fields**
+
+- `const int MaxPlanes = 4`: The most planes a surface has.
+- `const ulong LinearModifier = 0`: The modifier of rows one after another (`DRM_FORMAT_MOD_LINEAR`), as a camera or the CPU writes them.
+
+**Properties**
+
+- `DmaBufPlane this[int index] { get; }`: A plane.
+- `int PlaneCount { get; }`: The number of planes; 0 for a default value, which describes no surface.
+- `ulong Modifier { get; }`: The DRM format modifier.
+
+**Methods**
+
+- `bool Equals(DmaBufLayout other)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(DmaBufLayout left, DmaBufLayout right)`: Checks whether two layouts differ.
+- `static bool operator ==(DmaBufLayout left, DmaBufLayout right)`: Checks whether two layouts are equal.
+
+
+## DmaBufPlane
+
+`readonly struct DmaBufPlane : IEquatable<DmaBufPlane>`
+
+One plane of a Linux DMA-BUF surface: the buffer it lies in, and where its rows are.
+
+**Constructors**
+
+- `DmaBufPlane(int fileDescriptor, int offset, int stride)`: Creates a plane.
+
+**Properties**
+
+- `int FileDescriptor { get; }`: The DMA-BUF's file descriptor.
+- `int Offset { get; }`: Bytes from the start of the buffer to the plane.
+- `int Stride { get; }`: Bytes from one row to the next.
+
+**Methods**
+
+- `bool Equals(DmaBufPlane other)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(DmaBufPlane left, DmaBufPlane right)`: Checks whether two planes differ.
+- `static bool operator ==(DmaBufPlane left, DmaBufPlane right)`: Checks whether two planes are equal.
+
+
 ## DrawTransform
 
 `struct DrawTransform : IEquatable<DrawTransform>`
@@ -568,9 +631,11 @@ Describes a native GPU surface to import zero-copy into a window's renderer.
 **Constructors**
 
 - `ExternalTextureDescriptor(ExternalTextureKind kind, nint handle, int width, int height, ExternalTexturePixelFormat pixelFormat = ExternalTexturePixelFormat.Bgra8Unorm, int plane = 0, int stride = 0, TextureAlpha alpha = TextureAlpha.Premultiplied, VideoColorimetry colorimetry = default, ExternalTextureSync sync = default)`: Creates an external GPU texture descriptor.
+- `ExternalTextureDescriptor(in DmaBufLayout dmaBuf, int width, int height, ExternalTexturePixelFormat pixelFormat = ExternalTexturePixelFormat.Bgra8Unorm, TextureAlpha alpha = TextureAlpha.Premultiplied, VideoColorimetry colorimetry = default)`: Creates the descriptor of a Linux DMA-BUF surface (`ExternalTextureKind.DmaBuf`).
 
 **Properties**
 
+- `DmaBufLayout DmaBuf { get; }`: The modifier and planes of a `ExternalTextureKind.DmaBuf`; empty for another kind.
 - `ExternalTextureKind Kind { get; }`: The native shared-handle kind.
 - `ExternalTexturePixelFormat PixelFormat { get; }`: The pixel format of the external surface.
 - `ExternalTextureSync Sync { get; }`: How the renderer waits for the producer before it reads the surface; none by default.
@@ -582,7 +647,7 @@ Describes a native GPU surface to import zero-copy into a window's renderer.
 - `int Plane { get; }`: The plane index for multi-planar surfaces, or 0 for packed surfaces.
 - `int Stride { get; }`: Optional row stride in bytes, or 0 when owned by the native surface.
 - `int Width { get; }`: The texture width in texels.
-- `nint Handle { get; }`: The native shared texture or surface handle.
+- `nint Handle { get; }`: The native shared texture or surface handle; the first plane's file descriptor for a DMA-BUF.
 
 **Methods**
 
@@ -607,6 +672,7 @@ Identifies the native handle kind carried by an `Graphics.ExternalTextureDescrip
 - `BrowserExternalImage = 5`: Browser external visual source (such as `HTMLVideoElement`, `VideoFrame`, or `HTMLCanvasElement`) identified by an integer handle registered with the web host's external image table. Its current picture is copied into the texture when it is imported or replaced and on `ExternalTexture.NotifyUpdated`.
 - `D3D11SharedHandle = 1`: Direct3D 11 legacy shared resource `HANDLE` opened via `ID3D11Device.OpenSharedResource`.
 - `D3D11SharedNtHandle = 2`: Direct3D 11 NT shared resource `HANDLE` opened via `ID3D11Device1.OpenSharedResource1`.
+- `DmaBuf = 6`: A Linux DMA-BUF, as a camera, a decoder or another graphics device shares it, imported with Vulkan; made with the descriptor's constructor that takes a `Graphics.DmaBufLayout`. It is copied on the GPU, never through the CPU, into the texture when it is imported or replaced and on `ExternalTexture.NotifyUpdated`.
 - `IOSurface = 3`: Apple `IOSurfaceRef` imported via `MTLDevice newTextureWithDescriptor:iosurface:plane:`.
 - `None = 0`: No external texture handle.
 - `SoftwarePixels = 4`: Pixels in memory, for the software and test renderers (Fuju.Testing's `SoftwareSurface`): the handle is the address of the first row, which stays valid while the texture reads it; rows are the descriptor's stride apart (four bytes a texel when it is 0). They are read where they are each time a frame is drawn, as a GPU renderer samples a shared surface. For `ExternalTexturePixelFormat.Nv12` the handle is the first luma row, the stride is the bytes between rows (the width when 0), and the chroma plane starts stride times height bytes after the handle with rows of the same stride; for `ExternalTexturePixelFormat.Yuy2` the stride is the bytes between rows of pairs (four bytes a pair when 0). They are converted to RGB when imported, replaced or notified.
@@ -620,10 +686,10 @@ Pixel layout of an imported external GPU texture: the order of its channels. Wha
 
 **Fields**
 
-- `Bgra8Unorm = 0`: 8-bit-per-channel BGRA unsigned normalized format (`DXGI_FORMAT_B8G8R8A8_UNORM` / `MTLPixelFormatBGRA8Unorm`).
-- `Nv12 = 2`: Video as two planes: a luma plane (Y', one byte a texel), then a plane of interleaved Cb and Cr bytes at half the width and half the height (4:2:0), as a camera or a decoder shares it (`DXGI_FORMAT_NV12`, a biplanar `IOSurface`). The renderer converts it to RGB with the descriptor's `ExternalTextureDescriptor.Colorimetry`, and draws it opaque.
-- `Rgba8Unorm = 1`: 8-bit-per-channel RGBA unsigned normalized format (`DXGI_FORMAT_R8G8B8A8_UNORM` / `MTLPixelFormatRGBA8Unorm`).
-- `Yuy2 = 3`: Video as one plane of pixel pairs, four bytes a pair: Y'0, Cb, Y'1, Cr (4:2:2), as USB cameras share it (`DXGI_FORMAT_YUY2`). The renderer converts it to RGB with the descriptor's `ExternalTextureDescriptor.Colorimetry`, and draws it opaque.
+- `Bgra8Unorm = 0`: 8-bit-per-channel BGRA unsigned normalized format (`DXGI_FORMAT_B8G8R8A8_UNORM` / `MTLPixelFormatBGRA8Unorm` / `DRM_FORMAT_ARGB8888`, and `DRM_FORMAT_XRGB8888` when read as opaque).
+- `Nv12 = 2`: Video as two planes: a luma plane (Y', one byte a texel), then a plane of interleaved Cb and Cr bytes at half the width and half the height (4:2:0), as a camera or a decoder shares it (`DXGI_FORMAT_NV12`, a biplanar `IOSurface`, `DRM_FORMAT_NV12`). The renderer converts it to RGB with the descriptor's `ExternalTextureDescriptor.Colorimetry`, and draws it opaque.
+- `Rgba8Unorm = 1`: 8-bit-per-channel RGBA unsigned normalized format (`DXGI_FORMAT_R8G8B8A8_UNORM` / `MTLPixelFormatRGBA8Unorm` / `DRM_FORMAT_ABGR8888`, and `DRM_FORMAT_XBGR8888` when read as opaque).
+- `Yuy2 = 3`: Video as one plane of pixel pairs, four bytes a pair: Y'0, Cb, Y'1, Cr (4:2:2), as USB cameras share it (`DXGI_FORMAT_YUY2`, `DRM_FORMAT_YUYV`). The renderer converts it to RGB with the descriptor's `ExternalTextureDescriptor.Colorimetry`, and draws it opaque.
 
 
 ## ExternalTextureSync
@@ -744,6 +810,7 @@ Draws scenes to one surface. Each platform supplies its own implementation on it
 - `bool SupportsEffect(EffectShader shader)`: Whether this renderer can compile and run `shader` inside a layer effect chain.
 - `bool SupportsExternalTexture(ExternalTextureKind kind)`: Whether this renderer can import external GPU surfaces of the specified `kind`.
 - `int UpdateVideoTexture(TextureId texture, nint hardwareBuffer, PixelRect visible, VideoColorimetry colorimetry)`: Draws an Android hardware buffer into a video texture on the GPU, converting it to RGB as it reads, without a copy through the CPU. The GPU work is submitted before this returns.
+- `ulong[] GetDmaBufModifiers(ExternalTexturePixelFormat pixelFormat)`: The DRM format modifiers with which this renderer imports a `ExternalTextureKind.DmaBuf` of a format; empty when it imports none.
 - `void DestroyTexture(TextureId texture)`: Releases a texture.
 - `void Render(Scene scene, Color clear)`: Draws a finished scene over a cleared surface and presents it.
 - `void Render(Scene scene, Color clear, FrameDamage damage)`: Presents a finished scene of a window with what it changes (`Graphics.FrameDamage`): a renderer that keeps what it drew may draw only the rectangles that changed since what it holds, and draws nothing for an unchanged frame.

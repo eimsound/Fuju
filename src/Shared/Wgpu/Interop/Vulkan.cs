@@ -1,12 +1,13 @@
-#if ANDROID
 using System.Runtime.InteropServices;
 
 namespace Fuju.Wgpu.Interop;
 
-// Hand-written declarations of exactly the parts of Vulkan 1.1 and VK_ANDROID_external_memory_android_hardware_buffer,
-// VK_EXT_queue_family_foreign and VK_KHR_external_semaphore_fd that the renderer's hardware buffer import uses
-// (WgpuRenderer.HardwareBuffer.cs). Dispatchable handles are nint, the others ulong. The functions are resolved from
-// wgpu's own instance and device (fujuDeviceGetVulkan), not from a library of their own.
+// Hand-written declarations of exactly the parts of Vulkan that importing the system's buffers uses: Android's hardware
+// buffers (WgpuRenderer.HardwareBuffer.cs; Vulkan 1.1, VK_ANDROID_external_memory_android_hardware_buffer) and Linux's
+// DMA-BUFs (WgpuRenderer.DmaBuf.cs; Vulkan 1.2, VK_KHR_external_memory_fd, VK_EXT_external_memory_dma_buf,
+// VK_EXT_image_drm_format_modifier), both with VK_EXT_queue_family_foreign and VK_KHR_external_semaphore_fd.
+// Dispatchable handles are nint, the others ulong. The functions are resolved from wgpu's own instance and device
+// (fujuDeviceGetVulkan), not from a library of their own.
 
 internal static class Vk
 {
@@ -17,19 +18,41 @@ internal static class Vk
 
     public const uint FormatUndefined = 0;
     public const uint FormatR8G8B8A8Unorm = 37;
+#if !ANDROID
+    public const uint FormatR8Unorm = 9;
+    public const uint FormatR8G8Unorm = 16;
+    public const uint FormatB8G8R8A8Unorm = 44;
+#endif
 
     public const uint LayoutUndefined = 0;
     public const uint LayoutGeneral = 1;
     public const uint LayoutColorAttachment = 2;
     public const uint LayoutShaderReadOnly = 5;
+#if !ANDROID
+    public const uint LayoutTransferSrc = 6;
+    public const uint LayoutTransferDst = 7;
+#endif
 
     public const uint StageTopOfPipe = 0x1;
     public const uint StageFragmentShader = 0x80;
     public const uint StageColorAttachmentOutput = 0x400;
+#if !ANDROID
+    public const uint StageTransfer = 0x1000;
+#endif
     public const uint StageBottomOfPipe = 0x2000;
 
     public const uint AccessShaderRead = 0x20;
     public const uint AccessColorAttachmentWrite = 0x100;
+#if !ANDROID
+    public const uint AccessTransferRead = 0x800;
+    public const uint AccessTransferWrite = 0x1000;
+
+    public const uint TilingDrmFormatModifier = 1000158000;
+    public const uint UsageTransferSrc = 0x1;
+    public const uint FormatFeatureTransferSrc = 0x4000;
+    public const uint ExternalMemoryDmaBuf = 0x200;
+    public const uint ExternalMemoryImportable = 0x4;
+#endif
 
     public const uint FormatFeatureYcbcrLinearFilter = 0x40000;
 
@@ -67,6 +90,18 @@ internal static class Vk
     public const uint StructExportSemaphoreCreateInfo = 1000077000;
     public const uint StructSemaphoreGetFdInfo = 1000079001;
     public const uint StructExternalMemoryImageCreateInfo = 1000072001;
+#if !ANDROID
+    public const uint StructFormatProperties2 = 1000059002;
+    public const uint StructImageFormatProperties2 = 1000059003;
+    public const uint StructImageFormatInfo = 1000059004;
+    public const uint StructExternalImageFormatInfo = 1000071000;
+    public const uint StructExternalImageFormatProperties = 1000071001;
+    public const uint StructImportMemoryFdInfo = 1000074000;
+    public const uint StructMemoryFdProperties = 1000074001;
+    public const uint StructDrmFormatModifierPropertiesList = 1000158000;
+    public const uint StructImageDrmFormatModifierInfo = 1000158002;
+    public const uint StructDrmFormatModifierExplicitCreateInfo = 1000158004;
+#endif
     public const uint StructMemoryDedicatedAllocateInfo = 1000127001;
     public const uint StructHardwareBufferProperties = 1000129001;
     public const uint StructHardwareBufferFormatProperties = 1000129002;
@@ -80,10 +115,115 @@ internal static class Vk
 internal struct VkExtent3D { public uint Width, Height, Depth; }
 
 [StructLayout(LayoutKind.Sequential)]
-internal struct VkComponentMapping { public uint R, G, B, A; }
+internal struct VkImageSubresourceRange { public uint AspectMask, BaseMipLevel, LevelCount, BaseArrayLayer, LayerCount; }
 
 [StructLayout(LayoutKind.Sequential)]
-internal struct VkImageSubresourceRange { public uint AspectMask, BaseMipLevel, LevelCount, BaseArrayLayer, LayerCount; }
+internal unsafe struct VkExternalMemoryImageCreateInfo
+{
+    public uint SType;
+    public void* Next;
+    public uint HandleTypes;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct VkImageCreateInfo
+{
+    public uint SType;
+    public void* Next;
+    public uint Flags;
+    public uint ImageType;
+    public uint Format;
+    public VkExtent3D Extent;
+    public uint MipLevels;
+    public uint ArrayLayers;
+    public uint Samples;
+    public uint Tiling;
+    public uint Usage;
+    public uint SharingMode;
+    public uint QueueFamilyIndexCount;
+    public uint* QueueFamilyIndices;
+    public uint InitialLayout;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct VkMemoryDedicatedAllocateInfo
+{
+    public uint SType;
+    public void* Next;
+    public ulong Image;
+    public ulong Buffer;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct VkMemoryAllocateInfo
+{
+    public uint SType;
+    public void* Next;
+    public ulong AllocationSize;
+    public uint MemoryTypeIndex;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct VkImageMemoryBarrier
+{
+    public uint SType;
+    public void* Next;
+    public uint SrcAccessMask;
+    public uint DstAccessMask;
+    public uint OldLayout;
+    public uint NewLayout;
+    public uint SrcQueueFamilyIndex;
+    public uint DstQueueFamilyIndex;
+    public ulong Image;
+    public VkImageSubresourceRange SubresourceRange;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct VkSemaphoreCreateInfo
+{
+    public uint SType;
+    public void* Next;
+    public uint Flags;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct VkExportSemaphoreCreateInfo
+{
+    public uint SType;
+    public void* Next;
+    public uint HandleTypes;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct VkSemaphoreGetFdInfo
+{
+    public uint SType;
+    public void* Next;
+    public ulong Semaphore;
+    public uint HandleType;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct VkExternalSemaphoreInfo
+{
+    public uint SType;
+    public void* Next;
+    public uint HandleType;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct VkExternalSemaphoreProperties
+{
+    public uint SType;
+    public void* Next;
+    public uint ExportFromImportedHandleTypes;
+    public uint CompatibleHandleTypes;
+    public uint ExternalSemaphoreFeatures;
+}
+
+#if ANDROID
+[StructLayout(LayoutKind.Sequential)]
+internal struct VkComponentMapping { public uint R, G, B, A; }
 
 [StructLayout(LayoutKind.Sequential)]
 internal unsafe struct VkHardwareBufferProperties
@@ -118,57 +258,11 @@ internal unsafe struct VkExternalFormat
 }
 
 [StructLayout(LayoutKind.Sequential)]
-internal unsafe struct VkExternalMemoryImageCreateInfo
-{
-    public uint SType;
-    public void* Next;
-    public uint HandleTypes;
-}
-
-[StructLayout(LayoutKind.Sequential)]
-internal unsafe struct VkImageCreateInfo
-{
-    public uint SType;
-    public void* Next;
-    public uint Flags;
-    public uint ImageType;
-    public uint Format;
-    public VkExtent3D Extent;
-    public uint MipLevels;
-    public uint ArrayLayers;
-    public uint Samples;
-    public uint Tiling;
-    public uint Usage;
-    public uint SharingMode;
-    public uint QueueFamilyIndexCount;
-    public uint* QueueFamilyIndices;
-    public uint InitialLayout;
-}
-
-[StructLayout(LayoutKind.Sequential)]
 internal unsafe struct VkImportHardwareBufferInfo
 {
     public uint SType;
     public void* Next;
     public nint Buffer;
-}
-
-[StructLayout(LayoutKind.Sequential)]
-internal unsafe struct VkMemoryDedicatedAllocateInfo
-{
-    public uint SType;
-    public void* Next;
-    public ulong Image;
-    public ulong Buffer;
-}
-
-[StructLayout(LayoutKind.Sequential)]
-internal unsafe struct VkMemoryAllocateInfo
-{
-    public uint SType;
-    public void* Next;
-    public ulong AllocationSize;
-    public uint MemoryTypeIndex;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -513,21 +607,6 @@ internal unsafe struct VkGraphicsPipelineCreateInfo
 }
 
 [StructLayout(LayoutKind.Sequential)]
-internal unsafe struct VkImageMemoryBarrier
-{
-    public uint SType;
-    public void* Next;
-    public uint SrcAccessMask;
-    public uint DstAccessMask;
-    public uint OldLayout;
-    public uint NewLayout;
-    public uint SrcQueueFamilyIndex;
-    public uint DstQueueFamilyIndex;
-    public ulong Image;
-    public VkImageSubresourceRange SubresourceRange;
-}
-
-[StructLayout(LayoutKind.Sequential)]
 internal unsafe struct VkRenderPassBeginInfo
 {
     public uint SType;
@@ -546,33 +625,70 @@ internal struct VkViewport { public float X, Y, Width, Height, MinDepth, MaxDept
 [StructLayout(LayoutKind.Sequential)]
 internal struct VkRect2D { public int X, Y; public uint Width, Height; }
 
+#else
 [StructLayout(LayoutKind.Sequential)]
-internal unsafe struct VkSemaphoreCreateInfo
+internal struct VkSubresourceLayout { public ulong Offset, Size, RowPitch, ArrayPitch, DepthPitch; }
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct VkDrmFormatModifierExplicitCreateInfo
 {
     public uint SType;
     public void* Next;
+    public ulong Modifier;
+    public uint PlaneCount;
+    public VkSubresourceLayout* PlaneLayouts;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct VkDrmFormatModifierProperties
+{
+    public ulong Modifier;
+    public uint PlaneCount;
+    public uint TilingFeatures;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct VkDrmFormatModifierPropertiesList
+{
+    public uint SType;
+    public void* Next;
+    public uint Count;
+    public VkDrmFormatModifierProperties* Properties;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct VkFormatProperties2
+{
+    public uint SType;
+    public void* Next;
+    public uint LinearTilingFeatures, OptimalTilingFeatures, BufferFeatures;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct VkImageFormatInfo
+{
+    public uint SType;
+    public void* Next;
+    public uint Format;
+    public uint ImageType;
+    public uint Tiling;
+    public uint Usage;
     public uint Flags;
 }
 
 [StructLayout(LayoutKind.Sequential)]
-internal unsafe struct VkExportSemaphoreCreateInfo
+internal unsafe struct VkImageDrmFormatModifierInfo
 {
     public uint SType;
     public void* Next;
-    public uint HandleTypes;
+    public ulong Modifier;
+    public uint SharingMode;
+    public uint QueueFamilyIndexCount;
+    public uint* QueueFamilyIndices;
 }
 
 [StructLayout(LayoutKind.Sequential)]
-internal unsafe struct VkSemaphoreGetFdInfo
-{
-    public uint SType;
-    public void* Next;
-    public ulong Semaphore;
-    public uint HandleType;
-}
-
-[StructLayout(LayoutKind.Sequential)]
-internal unsafe struct VkExternalSemaphoreInfo
+internal unsafe struct VkExternalImageFormatInfo
 {
     public uint SType;
     public void* Next;
@@ -580,14 +696,67 @@ internal unsafe struct VkExternalSemaphoreInfo
 }
 
 [StructLayout(LayoutKind.Sequential)]
-internal unsafe struct VkExternalSemaphoreProperties
+internal unsafe struct VkImageFormatProperties2
 {
     public uint SType;
     public void* Next;
+    public VkExtent3D MaxExtent;
+    public uint MaxMipLevels;
+    public uint MaxArrayLayers;
+    public uint SampleCounts;
+    public ulong MaxResourceSize;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct VkExternalImageFormatProperties
+{
+    public uint SType;
+    public void* Next;
+    public uint ExternalMemoryFeatures;
     public uint ExportFromImportedHandleTypes;
     public uint CompatibleHandleTypes;
-    public uint ExternalSemaphoreFeatures;
 }
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct VkMemoryRequirements
+{
+    public ulong Size, Alignment;
+    public uint MemoryTypeBits;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct VkMemoryFdProperties
+{
+    public uint SType;
+    public void* Next;
+    public uint MemoryTypeBits;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct VkImportMemoryFdInfo
+{
+    public uint SType;
+    public void* Next;
+    public uint HandleType;
+    public int FileDescriptor;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct VkImageSubresourceLayers { public uint AspectMask, MipLevel, BaseArrayLayer, LayerCount; }
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct VkOffset3D { public int X, Y, Z; }
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct VkImageCopy
+{
+    public VkImageSubresourceLayers SrcSubresource;
+    public VkOffset3D SrcOffset;
+    public VkImageSubresourceLayers DstSubresource;
+    public VkOffset3D DstOffset;
+    public VkExtent3D Extent;
+}
+#endif
 
 /// <summary>The device's Vulkan objects (<c>FujuVulkanDevice</c>, from Fuju's patch to wgpu-native).</summary>
 [StructLayout(LayoutKind.Sequential)]
@@ -599,19 +768,25 @@ internal struct FujuVulkanDevice
     public nint Device;
     public nint Queue;
     public uint QueueFamilyIndex;
-    public uint AndroidHardwareBuffer;
+    /// <summary>1 when the device was made with the extensions that import the system's buffers.</summary>
+    public uint SystemBuffers;
 }
 
 /// <summary>The Vulkan functions the import uses, resolved once per device.</summary>
 internal unsafe struct VkFunctions
 {
-    public delegate* unmanaged<nint, nint, VkHardwareBufferProperties*, int> GetHardwareBufferProperties;
     public delegate* unmanaged<nint, VkExternalSemaphoreInfo*, VkExternalSemaphoreProperties*, void> GetExternalSemaphoreProperties;
     public delegate* unmanaged<nint, VkImageCreateInfo*, void*, ulong*, int> CreateImage;
     public delegate* unmanaged<nint, ulong, void*, void> DestroyImage;
     public delegate* unmanaged<nint, VkMemoryAllocateInfo*, void*, ulong*, int> AllocateMemory;
     public delegate* unmanaged<nint, ulong, void*, void> FreeMemory;
     public delegate* unmanaged<nint, ulong, ulong, ulong, int> BindImageMemory;
+    public delegate* unmanaged<nint, VkSemaphoreCreateInfo*, void*, ulong*, int> CreateSemaphore;
+    public delegate* unmanaged<nint, ulong, void*, void> DestroySemaphore;
+    public delegate* unmanaged<nint, VkSemaphoreGetFdInfo*, int*, int> GetSemaphoreFd;
+    public delegate* unmanaged<nint, uint, uint, uint, uint, void*, uint, void*, uint, VkImageMemoryBarrier*, void> CmdPipelineBarrier;
+#if ANDROID
+    public delegate* unmanaged<nint, nint, VkHardwareBufferProperties*, int> GetHardwareBufferProperties;
     public delegate* unmanaged<nint, VkYcbcrConversionCreateInfo*, void*, ulong*, int> CreateYcbcrConversion;
     public delegate* unmanaged<nint, ulong, void*, void> DestroyYcbcrConversion;
     public delegate* unmanaged<nint, VkImageViewCreateInfo*, void*, ulong*, int> CreateImageView;
@@ -634,10 +809,6 @@ internal unsafe struct VkFunctions
     public delegate* unmanaged<nint, ulong, void*, void> DestroyShaderModule;
     public delegate* unmanaged<nint, ulong, uint, VkGraphicsPipelineCreateInfo*, void*, ulong*, int> CreateGraphicsPipelines;
     public delegate* unmanaged<nint, ulong, void*, void> DestroyPipeline;
-    public delegate* unmanaged<nint, VkSemaphoreCreateInfo*, void*, ulong*, int> CreateSemaphore;
-    public delegate* unmanaged<nint, ulong, void*, void> DestroySemaphore;
-    public delegate* unmanaged<nint, VkSemaphoreGetFdInfo*, int*, int> GetSemaphoreFd;
-    public delegate* unmanaged<nint, uint, uint, uint, uint, void*, uint, void*, uint, VkImageMemoryBarrier*, void> CmdPipelineBarrier;
     public delegate* unmanaged<nint, VkRenderPassBeginInfo*, uint, void> CmdBeginRenderPass;
     public delegate* unmanaged<nint, void> CmdEndRenderPass;
     public delegate* unmanaged<nint, uint, ulong, void> CmdBindPipeline;
@@ -646,6 +817,13 @@ internal unsafe struct VkFunctions
     public delegate* unmanaged<nint, uint, uint, VkViewport*, void> CmdSetViewport;
     public delegate* unmanaged<nint, uint, uint, VkRect2D*, void> CmdSetScissor;
     public delegate* unmanaged<nint, uint, uint, uint, uint, void> CmdDraw;
+#else
+    public delegate* unmanaged<nint, uint, VkFormatProperties2*, void> GetFormatProperties;
+    public delegate* unmanaged<nint, VkImageFormatInfo*, VkImageFormatProperties2*, int> GetImageFormatProperties;
+    public delegate* unmanaged<nint, ulong, VkMemoryRequirements*, void> GetImageMemoryRequirements;
+    public delegate* unmanaged<nint, uint, int, VkMemoryFdProperties*, int> GetMemoryFdProperties;
+    public delegate* unmanaged<nint, ulong, uint, ulong, uint, uint, VkImageCopy*, void> CmdCopyImage;
+#endif
 
     /// <summary>Resolves every function; false when one is missing.</summary>
     public bool Load(in FujuVulkanDevice device)
@@ -658,12 +836,17 @@ internal unsafe struct VkFunctions
         nint d = device.Device;
 
         GetExternalSemaphoreProperties = (delegate* unmanaged<nint, VkExternalSemaphoreInfo*, VkExternalSemaphoreProperties*, void>)Instance(getInstanceProcAddr, instance, "vkGetPhysicalDeviceExternalSemaphoreProperties\0"u8);
-        GetHardwareBufferProperties = (delegate* unmanaged<nint, nint, VkHardwareBufferProperties*, int>)Device(getDeviceProcAddr, d, "vkGetAndroidHardwareBufferPropertiesANDROID\0"u8);
         CreateImage = (delegate* unmanaged<nint, VkImageCreateInfo*, void*, ulong*, int>)Device(getDeviceProcAddr, d, "vkCreateImage\0"u8);
         DestroyImage = (delegate* unmanaged<nint, ulong, void*, void>)Device(getDeviceProcAddr, d, "vkDestroyImage\0"u8);
         AllocateMemory = (delegate* unmanaged<nint, VkMemoryAllocateInfo*, void*, ulong*, int>)Device(getDeviceProcAddr, d, "vkAllocateMemory\0"u8);
         FreeMemory = (delegate* unmanaged<nint, ulong, void*, void>)Device(getDeviceProcAddr, d, "vkFreeMemory\0"u8);
         BindImageMemory = (delegate* unmanaged<nint, ulong, ulong, ulong, int>)Device(getDeviceProcAddr, d, "vkBindImageMemory\0"u8);
+        CreateSemaphore = (delegate* unmanaged<nint, VkSemaphoreCreateInfo*, void*, ulong*, int>)Device(getDeviceProcAddr, d, "vkCreateSemaphore\0"u8);
+        DestroySemaphore = (delegate* unmanaged<nint, ulong, void*, void>)Device(getDeviceProcAddr, d, "vkDestroySemaphore\0"u8);
+        GetSemaphoreFd = (delegate* unmanaged<nint, VkSemaphoreGetFdInfo*, int*, int>)Device(getDeviceProcAddr, d, "vkGetSemaphoreFdKHR\0"u8);
+        CmdPipelineBarrier = (delegate* unmanaged<nint, uint, uint, uint, uint, void*, uint, void*, uint, VkImageMemoryBarrier*, void>)Device(getDeviceProcAddr, d, "vkCmdPipelineBarrier\0"u8);
+#if ANDROID
+        GetHardwareBufferProperties = (delegate* unmanaged<nint, nint, VkHardwareBufferProperties*, int>)Device(getDeviceProcAddr, d, "vkGetAndroidHardwareBufferPropertiesANDROID\0"u8);
         CreateYcbcrConversion = (delegate* unmanaged<nint, VkYcbcrConversionCreateInfo*, void*, ulong*, int>)Device(getDeviceProcAddr, d, "vkCreateSamplerYcbcrConversion\0"u8);
         DestroyYcbcrConversion = (delegate* unmanaged<nint, ulong, void*, void>)Device(getDeviceProcAddr, d, "vkDestroySamplerYcbcrConversion\0"u8);
         CreateImageView = (delegate* unmanaged<nint, VkImageViewCreateInfo*, void*, ulong*, int>)Device(getDeviceProcAddr, d, "vkCreateImageView\0"u8);
@@ -686,10 +869,6 @@ internal unsafe struct VkFunctions
         DestroyShaderModule = (delegate* unmanaged<nint, ulong, void*, void>)Device(getDeviceProcAddr, d, "vkDestroyShaderModule\0"u8);
         CreateGraphicsPipelines = (delegate* unmanaged<nint, ulong, uint, VkGraphicsPipelineCreateInfo*, void*, ulong*, int>)Device(getDeviceProcAddr, d, "vkCreateGraphicsPipelines\0"u8);
         DestroyPipeline = (delegate* unmanaged<nint, ulong, void*, void>)Device(getDeviceProcAddr, d, "vkDestroyPipeline\0"u8);
-        CreateSemaphore = (delegate* unmanaged<nint, VkSemaphoreCreateInfo*, void*, ulong*, int>)Device(getDeviceProcAddr, d, "vkCreateSemaphore\0"u8);
-        DestroySemaphore = (delegate* unmanaged<nint, ulong, void*, void>)Device(getDeviceProcAddr, d, "vkDestroySemaphore\0"u8);
-        GetSemaphoreFd = (delegate* unmanaged<nint, VkSemaphoreGetFdInfo*, int*, int>)Device(getDeviceProcAddr, d, "vkGetSemaphoreFdKHR\0"u8);
-        CmdPipelineBarrier = (delegate* unmanaged<nint, uint, uint, uint, uint, void*, uint, void*, uint, VkImageMemoryBarrier*, void>)Device(getDeviceProcAddr, d, "vkCmdPipelineBarrier\0"u8);
         CmdBeginRenderPass = (delegate* unmanaged<nint, VkRenderPassBeginInfo*, uint, void>)Device(getDeviceProcAddr, d, "vkCmdBeginRenderPass\0"u8);
         CmdEndRenderPass = (delegate* unmanaged<nint, void>)Device(getDeviceProcAddr, d, "vkCmdEndRenderPass\0"u8);
         CmdBindPipeline = (delegate* unmanaged<nint, uint, ulong, void>)Device(getDeviceProcAddr, d, "vkCmdBindPipeline\0"u8);
@@ -698,20 +877,67 @@ internal unsafe struct VkFunctions
         CmdSetViewport = (delegate* unmanaged<nint, uint, uint, VkViewport*, void>)Device(getDeviceProcAddr, d, "vkCmdSetViewport\0"u8);
         CmdSetScissor = (delegate* unmanaged<nint, uint, uint, VkRect2D*, void>)Device(getDeviceProcAddr, d, "vkCmdSetScissor\0"u8);
         CmdDraw = (delegate* unmanaged<nint, uint, uint, uint, uint, void>)Device(getDeviceProcAddr, d, "vkCmdDraw\0"u8);
+#else
+        GetFormatProperties = (delegate* unmanaged<nint, uint, VkFormatProperties2*, void>)Instance(getInstanceProcAddr, instance, "vkGetPhysicalDeviceFormatProperties2\0"u8);
+        GetImageFormatProperties = (delegate* unmanaged<nint, VkImageFormatInfo*, VkImageFormatProperties2*, int>)Instance(getInstanceProcAddr, instance, "vkGetPhysicalDeviceImageFormatProperties2\0"u8);
+        GetImageMemoryRequirements = (delegate* unmanaged<nint, ulong, VkMemoryRequirements*, void>)Device(getDeviceProcAddr, d, "vkGetImageMemoryRequirements\0"u8);
+        GetMemoryFdProperties = (delegate* unmanaged<nint, uint, int, VkMemoryFdProperties*, int>)Device(getDeviceProcAddr, d, "vkGetMemoryFdPropertiesKHR\0"u8);
+        CmdCopyImage = (delegate* unmanaged<nint, ulong, uint, ulong, uint, uint, VkImageCopy*, void>)Device(getDeviceProcAddr, d, "vkCmdCopyImage\0"u8);
+#endif
+        return GetExternalSemaphoreProperties != null && CreateImage != null && DestroyImage != null
+            && AllocateMemory != null && FreeMemory != null && BindImageMemory != null && CreateSemaphore != null
+            && DestroySemaphore != null && GetSemaphoreFd != null && CmdPipelineBarrier != null
+#if ANDROID
+            && GetHardwareBufferProperties != null && CreateYcbcrConversion != null
+            && DestroyYcbcrConversion != null && CreateImageView != null && DestroyImageView != null
+            && CreateSampler != null && DestroySampler != null && CreateDescriptorSetLayout != null
+            && DestroyDescriptorSetLayout != null && CreatePipelineLayout != null && DestroyPipelineLayout != null
+            && CreateDescriptorPool != null && DestroyDescriptorPool != null && AllocateDescriptorSets != null
+            && UpdateDescriptorSets != null && CreateRenderPass != null && DestroyRenderPass != null
+            && CreateFramebuffer != null && DestroyFramebuffer != null && CreateShaderModule != null
+            && DestroyShaderModule != null && CreateGraphicsPipelines != null && DestroyPipeline != null
+            && CmdBeginRenderPass != null && CmdEndRenderPass != null && CmdBindPipeline != null
+            && CmdBindDescriptorSets != null && CmdPushConstants != null && CmdSetViewport != null
+            && CmdSetScissor != null && CmdDraw != null;
+#else
+            && GetFormatProperties != null && GetImageFormatProperties != null && GetImageMemoryRequirements != null
+            && GetMemoryFdProperties != null && CmdCopyImage != null;
+#endif
+    }
 
-        return GetExternalSemaphoreProperties != null && GetHardwareBufferProperties != null && CreateImage != null
-            && DestroyImage != null && AllocateMemory != null && FreeMemory != null && BindImageMemory != null
-            && CreateYcbcrConversion != null && DestroyYcbcrConversion != null && CreateImageView != null
-            && DestroyImageView != null && CreateSampler != null && DestroySampler != null
-            && CreateDescriptorSetLayout != null && DestroyDescriptorSetLayout != null && CreatePipelineLayout != null
-            && DestroyPipelineLayout != null && CreateDescriptorPool != null && DestroyDescriptorPool != null
-            && AllocateDescriptorSets != null && UpdateDescriptorSets != null && CreateRenderPass != null
-            && DestroyRenderPass != null && CreateFramebuffer != null && DestroyFramebuffer != null
-            && CreateShaderModule != null && DestroyShaderModule != null && CreateGraphicsPipelines != null
-            && DestroyPipeline != null && CreateSemaphore != null && DestroySemaphore != null && GetSemaphoreFd != null
-            && CmdPipelineBarrier != null && CmdBeginRenderPass != null && CmdEndRenderPass != null
-            && CmdBindPipeline != null && CmdBindDescriptorSets != null && CmdPushConstants != null
-            && CmdSetViewport != null && CmdSetScissor != null && CmdDraw != null;
+    /// <summary>
+    /// Makes a semaphore that a submission signals and <see cref="ExportSyncFile"/> then exports as a sync file, each time;
+    /// 0 where the device exports none.
+    /// </summary>
+    public readonly ulong CreateSyncFileSemaphore(in FujuVulkanDevice device)
+    {
+        VkExternalSemaphoreInfo query = new() { SType = Vk.StructExternalSemaphoreInfo, HandleType = Vk.ExternalSemaphoreSyncFd };
+        VkExternalSemaphoreProperties properties = new() { SType = Vk.StructExternalSemaphoreProperties };
+        GetExternalSemaphoreProperties(device.PhysicalDevice, &query, &properties);
+        if ((properties.ExternalSemaphoreFeatures & Vk.ExternalSemaphoreExportable) == 0)
+            return 0;
+        VkExportSemaphoreCreateInfo export = new() { SType = Vk.StructExportSemaphoreCreateInfo, HandleTypes = Vk.ExternalSemaphoreSyncFd };
+        VkSemaphoreCreateInfo create = new() { SType = Vk.StructSemaphoreCreateInfo, Next = &export };
+        ulong semaphore;
+        return CreateSemaphore(device.Device, &create, null, &semaphore) == Vk.Success ? semaphore : 0;
+    }
+
+    /// <summary>
+    /// Exports the signal of the submission just made as a sync file, which the caller owns; -1 in
+    /// <paramref name="syncFile"/> when it has been signalled already. False when the export fails.
+    /// </summary>
+    public readonly bool ExportSyncFile(nint device, ulong semaphore, out int syncFile)
+    {
+        VkSemaphoreGetFdInfo info = new()
+        {
+            SType = Vk.StructSemaphoreGetFdInfo,
+            Semaphore = semaphore,
+            HandleType = Vk.ExternalSemaphoreSyncFd,
+        };
+        int fd = -1;
+        bool exported = GetSemaphoreFd(device, &info, &fd) == Vk.Success;
+        syncFile = exported ? fd : -1;
+        return exported;
     }
 
     private static void* Instance(delegate* unmanaged<nint, byte*, nint> get, nint instance, ReadOnlySpan<byte> name)
@@ -726,4 +952,3 @@ internal unsafe struct VkFunctions
             return (void*)get(device, n);
     }
 }
-#endif

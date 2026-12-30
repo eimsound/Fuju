@@ -117,6 +117,13 @@ public interface IRenderer : IDisposable
     TextureId ImportExternalTexture(in ExternalTextureDescriptor descriptor) =>
         throw new NotSupportedException("Importing external textures is not supported by this renderer.");
 
+    /// <summary>
+    /// The DRM format modifiers with which this renderer imports a <see cref="ExternalTextureKind.DmaBuf"/> of a format;
+    /// empty when it imports none.
+    /// </summary>
+    /// <param name="pixelFormat">The surface's format.</param>
+    ulong[] GetDmaBufModifiers(ExternalTexturePixelFormat pixelFormat) => [];
+
     /// <summary>Whether this renderer draws video textures (<see cref="CreateVideoTexture"/>).</summary>
     bool SupportsVideoTextures => false;
 

@@ -118,7 +118,6 @@ internal static unsafe partial class WebGpu
     [LibraryImport(Library)] public static partial uint wgpuDevicePoll(WGPUDevice device, uint wait, ulong* submissionIndex);
     [LibraryImport(Library)] public static partial void wgpuSetLogCallback(delegate* unmanaged<WGPULogLevel, WGPUStringView, void*, void> callback, void* userdata);
     [LibraryImport(Library)] public static partial void wgpuSetLogLevel(WGPULogLevel level);
-#if ANDROID
 
     // ---- fuju_vulkan.h (Fuju's patch to wgpu-native: the Vulkan objects under wgpu's) ----
 
@@ -126,5 +125,4 @@ internal static unsafe partial class WebGpu
     [LibraryImport(Library)] public static partial ulong fujuTextureGetVulkanImage(WGPUTexture texture);
     [LibraryImport(Library)] public static partial byte fujuCommandEncoderRecordVulkan(WGPUCommandEncoder encoder, delegate* unmanaged<void*, nint, void> record, void* userdata);
     [LibraryImport(Library)] public static partial byte fujuQueueAddVulkanSignalSemaphore(WGPUQueue queue, ulong semaphore);
-#endif
 }

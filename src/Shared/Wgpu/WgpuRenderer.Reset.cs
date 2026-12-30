@@ -39,7 +39,7 @@ public sealed unsafe partial class WgpuRenderer
     /// </summary>
     private void MoveToNewDevice()
     {
-        ReleaseHardwareBuffers(deviceLost: true);
+        ReleaseImportDevice(deviceLost: true);
         for (int kind = 0; kind < WgpuContext.KindCount; kind++)
         {
             ReleaseGroup(ref _kindGroups[kind]);
@@ -86,7 +86,7 @@ public sealed unsafe partial class WgpuRenderer
                 TextureEntry video = new()
                 {
                     Width = entry.Width, Height = entry.Height, Format = entry.Format, WgpuFormat = entry.WgpuFormat, VideoMatrix = entry.VideoMatrix,
-                    VideoFormat = entry.VideoFormat,
+                    VideoFormat = entry.VideoFormat, IsExternal = entry.IsExternal,
                 };
                 ReleaseTexture(ref entry);
                 entry = video;
@@ -94,7 +94,7 @@ public sealed unsafe partial class WgpuRenderer
                 continue;
             }
             bool mipmapped = entry.LevelViews is not null;
-            TextureEntry kept = new() { Width = entry.Width, Height = entry.Height, Format = entry.Format, WgpuFormat = entry.WgpuFormat };
+            TextureEntry kept = new() { Width = entry.Width, Height = entry.Height, Format = entry.Format, WgpuFormat = entry.WgpuFormat, IsExternal = entry.IsExternal };
             ReleaseTexture(ref entry);
             entry = kept;
             CreateTextureObjects(ref entry, mipmapped);

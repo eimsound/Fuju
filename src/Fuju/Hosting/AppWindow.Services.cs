@@ -347,6 +347,15 @@ public sealed partial class AppWindow
     public bool SupportsExternalTexture(ExternalTextureKind kind) =>
         _host is { IsClosed: false } host && host.SupportsExternalTexture(kind);
 
+    /// <summary>
+    /// The DRM format modifiers with which this window's renderer imports a <see cref="ExternalTextureKind.DmaBuf"/> of a
+    /// format, for a component to offer its producer (PipeWire's format negotiation, say): on Linux, where the renderer is
+    /// on Vulkan and the driver imports DMA-BUFs. Empty when it imports none.
+    /// </summary>
+    /// <param name="pixelFormat">The surface's format.</param>
+    public ulong[] GetDmaBufModifiers(ExternalTexturePixelFormat pixelFormat) =>
+        _host is { IsClosed: false } host ? host.GetDmaBufModifiers(pixelFormat) : [];
+
     /// <summary>Imports a native GPU surface into this window's renderer for zero-copy drawing.</summary>
     /// <param name="descriptor">Descriptor of the external surface handle and format.</param>
     /// <returns>An <see cref="ExternalTexture"/> that can be updated in place and drawn in a canvas.</returns>

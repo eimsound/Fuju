@@ -104,38 +104,24 @@ public sealed unsafe partial class WgpuRenderer
         if (!recorded)
             throw new InvalidOperationException("wgpu did not give a Vulkan command buffer to draw the hardware buffer with.");
 
-        int fence = -1;
-        if (device.Semaphore != 0)
-        {
-            VkSemaphoreGetFdInfo info = new()
-            {
-                SType = Vk.StructSemaphoreGetFdInfo,
-                Semaphore = device.Semaphore,
-                HandleType = Vk.ExternalSemaphoreSyncFd,
-            };
-            if (device.Functions.GetSemaphoreFd(device.Vulkan.Device, &info, &fence) == Vk.Success)
-                return fence;
-            fence = -1;
-        }
+        if (device.Semaphore != 0 && device.Functions.ExportSyncFile(device.Vulkan.Device, device.Semaphore, out int fence))
+            return fence;
         WaitForGpu();
-        return fence;
+        return -1;
     }
-
-    /// <summary>Blocks until the GPU has finished everything submitted.</summary>
-    private void WaitForGpu() => wgpuDevicePoll(_context.Device, 1, null);
 
     /// <summary>The device's hardware buffer objects, made once per device; null where buffers cannot be imported.</summary>
     private HardwareBufferDevice? HardwareBuffers()
     {
         if (_hardwareBufferGeneration == _context.Generation)
             return _hardwareBuffers;
-        ReleaseHardwareBuffers(deviceLost: true);
+        ReleaseImportDevice(deviceLost: true);
         _hardwareBufferGeneration = _context.Generation;
         _hardwareBuffers = _context.Backend == WgpuBackend.Vulkan ? HardwareBufferDevice.Create(_context.Device) : null;
         return _hardwareBuffers;
     }
 
-    partial void ReleaseHardwareBufferTarget(int texture)
+    partial void ReleaseImportedBuffers(int texture)
     {
         // On a device made since (another renderer of a shared context recovered it), the objects go with the rest.
         if (_hardwareBuffers is { } device && _hardwareBufferGeneration == _context.Generation && device.HasTarget(texture))
@@ -145,7 +131,7 @@ public sealed unsafe partial class WgpuRenderer
         }
     }
 
-    partial void ReleaseHardwareBuffers(bool deviceLost)
+    partial void ReleaseImportDevice(bool deviceLost)
     {
         if (_hardwareBuffers is not { } device)
             return;
@@ -290,7 +276,7 @@ public sealed unsafe partial class WgpuRenderer
         public static HardwareBufferDevice? Create(WGPUDevice wgpuDevice)
         {
             FujuVulkanDevice vulkan;
-            if (fujuDeviceGetVulkan(wgpuDevice, &vulkan) == 0 || vulkan.AndroidHardwareBuffer == 0)
+            if (fujuDeviceGetVulkan(wgpuDevice, &vulkan) == 0 || vulkan.SystemBuffers == 0)
                 return null;
             HardwareBufferDevice device = new() { Vulkan = vulkan };
             if (!device.Functions.Load(vulkan) || !device.CreateShared())
@@ -357,17 +343,7 @@ public sealed unsafe partial class WgpuRenderer
                 return false;
 
             // A semaphore the submission signals, exported as a sync file each time; without one, updates wait.
-            VkExternalSemaphoreInfo query = new() { SType = Vk.StructExternalSemaphoreInfo, HandleType = Vk.ExternalSemaphoreSyncFd };
-            VkExternalSemaphoreProperties properties = new() { SType = Vk.StructExternalSemaphoreProperties };
-            Functions.GetExternalSemaphoreProperties(Vulkan.PhysicalDevice, &query, &properties);
-            if ((properties.ExternalSemaphoreFeatures & Vk.ExternalSemaphoreExportable) != 0)
-            {
-                VkExportSemaphoreCreateInfo export = new() { SType = Vk.StructExportSemaphoreCreateInfo, HandleTypes = Vk.ExternalSemaphoreSyncFd };
-                VkSemaphoreCreateInfo create = new() { SType = Vk.StructSemaphoreCreateInfo, Next = &export };
-                ulong semaphore;
-                if (Functions.CreateSemaphore(Device, &create, null, &semaphore) == Vk.Success)
-                    Semaphore = semaphore;
-            }
+            Semaphore = Functions.CreateSyncFileSemaphore(in Vulkan);
             return true;
         }
 
