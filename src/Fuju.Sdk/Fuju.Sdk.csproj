@@ -5,10 +5,10 @@
     Microsoft.NET.Sdk with what a Fuju application needs:
 
       - the properties of a Native AOT windowed application (Sdk/Sdk.props), each overridable in the project;
-      - a package reference to Fuju and to exactly one platform package, chosen by the rule the [Main] generator
-        uses (Sdk/Fuju.Platform.Selection.targets): FujuPlatform, else the runtime identifier, else the build
-        machine. A package's own build files cannot do this, because NuGet imports them only after restore; an
-        SDK is evaluated before restore, so restore sees the reference the build will use.
+      - a package reference to Fuju and to exactly one platform package, chosen by Sdk/Fuju.Platform.Selection.targets,
+        which also supplies the platform to the [Main] generator.
+        NuGet imports a package's build files only after restore. The SDK is evaluated before restore,
+        so restore sees the reference the build will use.
 
     The package holds those files only. Its version is the framework version it references
     (Sdk/Fuju.Sdk.Version.props, written when packing); FujuVersion overrides it.

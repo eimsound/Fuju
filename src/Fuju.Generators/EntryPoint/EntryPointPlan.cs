@@ -5,6 +5,8 @@ namespace Fuju.Generators;
 
 /// <summary>The build properties that decide the entry point.</summary>
 internal sealed record BuildSettings(
+    string AppPlatform,
+    string AppPlatformSource,
     string Platform,
     string RuntimeIdentifier,
     string TargetPlatformIdentifier,
@@ -14,6 +16,8 @@ internal sealed record BuildSettings(
     string DocumentMediaTypes)
 {
     public static BuildSettings From(AnalyzerConfigOptions options) => new(
+        Read(options, KnownNames.Properties.AppPlatform),
+        Read(options, KnownNames.Properties.AppPlatformSource),
         Read(options, KnownNames.Properties.Platform),
         Read(options, KnownNames.Properties.RuntimeIdentifier),
         Read(options, KnownNames.Properties.TargetPlatformIdentifier),
@@ -307,18 +311,22 @@ internal sealed record EntryPointPlan(
     }
 
     /// <summary>
-    /// The target: <c>FujuPlatform</c> if set, else the runtime identifier being built for, else the target
-    /// framework's platform, else the SDK's own runtime identifier (a plain <c>dotnet run</c> or
-    /// <c>dotnet watch</c> runs on the machine that builds).
+    /// Use the platform selected for the package or project reference, even if the SDK has since inferred
+    /// a different runtime identifier. Projects without Fuju's selection targets fall back to FujuPlatform,
+    /// the runtime identifier, the target framework platform and finally the SDK's runtime identifier.
     /// </summary>
     private static (PlatformTarget? Target, string Source) Select(BuildSettings settings)
     {
+        if (settings.AppPlatform.Length > 0)
+            return (PlatformTarget.FromId(settings.AppPlatform), settings.AppPlatformSource.Length > 0
+                ? settings.AppPlatformSource : "target platform " + settings.AppPlatform);
+
         if (settings.Platform.Length > 0)
             return (PlatformTarget.FromId(settings.Platform), "FujuPlatform=" + settings.Platform);
         if (settings.RuntimeIdentifier.Length > 0)
             return (PlatformTarget.FromRuntimeIdentifier(settings.RuntimeIdentifier), settings.RuntimeIdentifier);
-        if (settings.TargetPlatformIdentifier.Length > 0 && PlatformTarget.FromTargetPlatform(settings.TargetPlatformIdentifier) is { } byFramework)
-            return (byFramework, "target platform " + settings.TargetPlatformIdentifier);
+        if (settings.TargetPlatformIdentifier.Length > 0)
+            return (PlatformTarget.FromTargetPlatform(settings.TargetPlatformIdentifier), "target platform " + settings.TargetPlatformIdentifier);
         if (settings.SdkRuntimeIdentifier.Length > 0)
             return (PlatformTarget.FromRuntimeIdentifier(settings.SdkRuntimeIdentifier), settings.SdkRuntimeIdentifier);
         return (null, "an unknown target (no runtime identifier)");

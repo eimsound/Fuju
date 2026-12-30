@@ -1,30 +1,76 @@
 <Project>
 
   <!--
-    Which platform an application is built for, by the rule the [Main] generator uses to choose the platform
-    type (src/Fuju.Generators/EntryPoint): FujuPlatform if set, else the runtime identifier, else the target
-    framework, else the system the build runs on. Sets _FujuAppPlatform to macos, windows, linux, android, ios or browser (empty if none applies).
-
-    Shared by Fuju.Sdk (which adds the platform's package reference) and, in the repository, by
-    src/Fuju.Platform.targets (which adds the platform's project reference). Imported after the project's own
-    properties, so that a RuntimeIdentifier or FujuPlatform the project sets is seen. Restore evaluates the
-    project with the same global properties as the build that follows, so dotnet publish -r win-x64 restores
-    the Windows package and dotnet run on a Mac the macOS one.
+    Fuju.Sdk and src/Fuju.Platform.targets import this after the project properties. The package or project
+    reference and the [Main] generator use the same _FujuAppPlatform. Record its source for diagnostics before
+    workload targets can infer a RuntimeIdentifier. An explicit RID never falls through to the framework or host.
   -->
-
   <PropertyGroup>
-    <_FujuPlatformRid>$(RuntimeIdentifier)</_FujuPlatformRid>
-    <_FujuAppPlatform>$(FujuPlatform)</_FujuAppPlatform>
-    <_FujuAppPlatform Condition="'$(_FujuAppPlatform)' == '' and $(_FujuPlatformRid.StartsWith('win'))">windows</_FujuAppPlatform>
-    <_FujuAppPlatform Condition="'$(_FujuAppPlatform)' == '' and $(_FujuPlatformRid.StartsWith('osx'))">macos</_FujuAppPlatform>
-    <_FujuAppPlatform Condition="'$(_FujuAppPlatform)' == '' and ($(_FujuPlatformRid.StartsWith('linux-bionic')) or $(_FujuPlatformRid.StartsWith('android')) or '$(TargetPlatformIdentifier)' == 'android' or ('$(TargetFramework)' != '' and $(TargetFramework.Contains('-android'))))">android</_FujuAppPlatform>
-    <_FujuAppPlatform Condition="'$(_FujuAppPlatform)' == '' and ($(_FujuPlatformRid.StartsWith('ios')) or '$(TargetPlatformIdentifier)' == 'ios' or ('$(TargetFramework)' != '' and $(TargetFramework.Contains('-ios'))))">ios</_FujuAppPlatform>
-    <_FujuAppPlatform Condition="'$(_FujuAppPlatform)' == '' and $(_FujuPlatformRid.StartsWith('linux'))">linux</_FujuAppPlatform>
-    <_FujuAppPlatform Condition="'$(_FujuAppPlatform)' == '' and $(_FujuPlatformRid.StartsWith('browser'))">browser</_FujuAppPlatform>
-    <_FujuAppPlatform Condition="'$(_FujuAppPlatform)' == '' and '$(_FujuPlatformRid)' == '' and $([MSBuild]::IsOSPlatform('Windows'))">windows</_FujuAppPlatform>
-    <_FujuAppPlatform Condition="'$(_FujuAppPlatform)' == '' and '$(_FujuPlatformRid)' == '' and $([MSBuild]::IsOSPlatform('OSX'))">macos</_FujuAppPlatform>
-    <_FujuAppPlatform Condition="'$(_FujuAppPlatform)' == '' and '$(_FujuPlatformRid)' == '' and $([MSBuild]::IsOSPlatform('Linux'))">linux</_FujuAppPlatform>
+    <_FujuHostPlatform Condition="$([MSBuild]::IsOSPlatform('Windows'))">windows</_FujuHostPlatform>
+    <_FujuHostPlatform Condition="$([MSBuild]::IsOSPlatform('OSX'))">macos</_FujuHostPlatform>
+    <_FujuHostPlatform Condition="$([MSBuild]::IsOSPlatform('Linux'))">linux</_FujuHostPlatform>
+
+    <_FujuPlatformRid>$(RuntimeIdentifier.ToLowerInvariant())</_FujuPlatformRid>
+    <_FujuRidPlatform Condition="$(_FujuPlatformRid.StartsWith('win'))">windows</_FujuRidPlatform>
+    <_FujuRidPlatform Condition="$(_FujuPlatformRid.StartsWith('osx'))">macos</_FujuRidPlatform>
+    <_FujuRidPlatform Condition="$(_FujuPlatformRid.StartsWith('linux-bionic')) or $(_FujuPlatformRid.StartsWith('android'))">android</_FujuRidPlatform>
+    <_FujuRidPlatform Condition="$(_FujuPlatformRid.StartsWith('ios'))">ios</_FujuRidPlatform>
+    <_FujuRidPlatform Condition="'$(_FujuRidPlatform)' == '' and $(_FujuPlatformRid.StartsWith('linux'))">linux</_FujuRidPlatform>
+    <_FujuRidPlatform Condition="$(_FujuPlatformRid.StartsWith('browser'))">browser</_FujuRidPlatform>
+
+    <!-- Microsoft.NET.Sdk normally infers TargetPlatformIdentifier later. Its parser strips the version. -->
+    <_FujuTargetPlatform>$(TargetPlatformIdentifier)</_FujuTargetPlatform>
+    <_FujuTargetPlatform Condition="'$(_FujuTargetPlatform)' == '' and '$(TargetFramework)' != ''">$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)'))</_FujuTargetPlatform>
   </PropertyGroup>
+
+  <Choose>
+    <When Condition="'$(FujuPlatform)' != ''">
+      <PropertyGroup>
+        <_FujuAppPlatform>$(FujuPlatform.ToLowerInvariant())</_FujuAppPlatform>
+        <_FujuAppPlatformSource>FujuPlatform=$(FujuPlatform)</_FujuAppPlatformSource>
+      </PropertyGroup>
+    </When>
+    <When Condition="'$(_FujuPlatformRid)' != ''">
+      <PropertyGroup>
+        <_FujuAppPlatform>$(_FujuRidPlatform)</_FujuAppPlatform>
+        <_FujuAppPlatformSource>$(RuntimeIdentifier)</_FujuAppPlatformSource>
+      </PropertyGroup>
+    </When>
+    <When Condition="'$(_FujuTargetPlatform)' != ''">
+      <PropertyGroup>
+        <_FujuAppPlatform>$(_FujuTargetPlatform.ToLowerInvariant())</_FujuAppPlatform>
+        <_FujuAppPlatformSource>target platform $(_FujuTargetPlatform)</_FujuAppPlatformSource>
+      </PropertyGroup>
+    </When>
+    <Otherwise>
+      <PropertyGroup>
+        <_FujuAppPlatform>$(_FujuHostPlatform)</_FujuAppPlatform>
+        <_FujuAppPlatformSource>build host $(NETCoreSdkPortableRuntimeIdentifier)</_FujuAppPlatformSource>
+      </PropertyGroup>
+    </Otherwise>
+  </Choose>
+
+  <!-- Only a desktop build for this host can borrow the SDK's architecture. Mobile outer builds have no RID. -->
+  <PropertyGroup>
+    <_FujuNativeRid Condition="'$(_FujuAppPlatform)' != '' and '$(_FujuAppPlatform)' == '$(_FujuRidPlatform)'">$(_FujuPlatformRid)</_FujuNativeRid>
+    <_FujuNativeRid Condition="'$(_FujuHostPlatform)' != '' and '$(_FujuPlatformRid)' == '' and '$(_FujuAppPlatform)' == '$(_FujuHostPlatform)'">$(NETCoreSdkPortableRuntimeIdentifier)</_FujuNativeRid>
+    <_FujuCrossDesktop Condition="'$(_FujuPlatformRid)' == '' and '$(_FujuAppPlatform)' != '$(_FujuHostPlatform)' and ('$(_FujuAppPlatform)' == 'windows' or '$(_FujuAppPlatform)' == 'macos' or '$(_FujuAppPlatform)' == 'linux')">true</_FujuCrossDesktop>
+  </PropertyGroup>
+
+  <Target Name="_FujuCheckSdkPlatform" BeforeTargets="CollectPackageReferences;_CheckForInvalidConfigurationAndPlatform;ResolveProjectReferences;ResolveAssemblyReferences">
+    <Error Condition="'$(_FujuPlatformRid)' != '' and '$(_FujuRidPlatform)' == ''"
+           Text="Unsupported RuntimeIdentifier '$(_FujuPlatformRid)'. Choose a Windows, macOS, Linux, Android, iOS or browser RID." />
+    <Error Condition="'$(_FujuAppPlatform)' != 'macos' and '$(_FujuAppPlatform)' != 'windows' and '$(_FujuAppPlatform)' != 'linux' and '$(_FujuAppPlatform)' != 'browser' and '$(_FujuAppPlatform)' != 'android' and '$(_FujuAppPlatform)' != 'ios'"
+           Text="Unsupported Fuju platform '$(_FujuAppPlatformSource)'. Set FujuPlatform to macos, windows, linux, android, ios or browser." />
+    <Error Condition="'$(_FujuPlatformRid)' != '' and '$(_FujuAppPlatform)' != '$(_FujuRidPlatform)'"
+           Text="FujuPlatform=$(FujuPlatform) conflicts with RuntimeIdentifier=$(_FujuPlatformRid). Use a matching runtime identifier or remove FujuPlatform." />
+    <Error Condition="'$(_FujuCrossDesktop)' == 'true' and ('$(RuntimeIdentifier)' != '' or '$(_FujuRepositoryBuild)' == 'true' or ('$(FujuReferencePackages)' != 'false' and '$(FujuNativePackage)' != 'false'))"
+           Text="Building for $(_FujuAppPlatform) on $(_FujuHostPlatform) requires an explicit RuntimeIdentifier. Specify -r win-x64, -r osx-arm64 or -r linux-x64 as appropriate." />
+    <Error Condition="'$(UsingMicrosoftNETSdkWebAssembly)' == 'true' and '$(_FujuAppPlatform)' != 'browser'"
+           Text="Microsoft.NET.Sdk.WebAssembly cannot build for $(_FujuAppPlatform). Remove the browser SDK or build with -r browser-wasm." />
+    <Error Condition="'$(_FujuAppPlatform)' == 'browser' and ('$(UsingMicrosoftNETSdkWebAssembly)' != 'true' or '$(_FujuPlatformRid)' != 'browser-wasm')"
+           Text="A browser build requires Microsoft.NET.Sdk.WebAssembly and RuntimeIdentifier=browser-wasm. Pass -r browser-wasm or -p:FujuPlatform=browser on the command line so Fuju.Sdk selects WebAssembly before reading the project." />
+  </Target>
 
   <!--
     A mobile application is an Exe for its workload (WinExe, which a desktop Fuju application declares, is refused),

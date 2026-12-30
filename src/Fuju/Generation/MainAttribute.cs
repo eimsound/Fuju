@@ -22,10 +22,10 @@ namespace Fuju;
 /// }
 /// </code>
 /// <para>
-/// The platform is chosen at build time from the runtime identifier the project is built for (or, when
-/// there is none, the SDK's own), so a published application references exactly one platform. The
-/// property <c>FujuPlatform</c> overrides the choice; <c>FujuGenerateEntryPoint=false</c> turns generation
-/// off for a project that supplies its own entry point. The attribute is not kept in the compiled assembly.
+/// The entry point uses the platform selected for the application reference. The build checks
+/// <c>FujuPlatform</c>, the runtime identifier, the target framework platform and the build host in order.
+/// <c>FujuGenerateEntryPoint=false</c> turns generation off for a project that supplies its own entry point.
+/// The attribute is not kept in the compiled assembly.
 /// </para>
 /// </remarks>
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = false)]

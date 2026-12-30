@@ -2,9 +2,8 @@
 
   <!--
     Imported by an application of this repository that runs on more than one system. References the platform
-    assembly of the system the build targets and imports its build file, by the rule the [Main] generator
-    uses to choose the platform type: FujuPlatform if set, else the runtime identifier, else the system the
-    build runs on (Fuju.Sdk/Sdk/Fuju.Platform.Selection.targets, which Fuju.Sdk applies to packages the same way).
+    assembly and imports its build file for the target selected and validated by Fuju.Platform.Selection.targets.
+    Fuju.Sdk uses that target for package references and [Main] uses it for the entry point.
     Also imports the core's build file (Fuju/build/Fuju.targets: dotnet publish -p:FujuPackage=true), as the
     Fuju package does for applications outside the repository.
   -->
@@ -47,9 +46,5 @@
     dotnet publish -p:FujuPackage=true.
   -->
   <Import Project="$(MSBuildThisFileDirectory)Fuju/build/Fuju.targets" Condition="'$(_FujuCoreTargetsImported)' != 'true'" />
-
-  <Target Name="_FujuCheckAppPlatform" BeforeTargets="ResolveProjectReferences" Condition="'$(_FujuAppPlatform)' != 'macos' and '$(_FujuAppPlatform)' != 'windows' and '$(_FujuAppPlatform)' != 'linux' and '$(_FujuAppPlatform)' != 'browser' and '$(_FujuAppPlatform)' != 'android' and '$(_FujuAppPlatform)' != 'ios'">
-    <Error Text="Fuju has no platform assembly for this build (runtime identifier '$(RuntimeIdentifier)', FujuPlatform '$(FujuPlatform)'). Fuju's platforms: macOS, Windows, Linux, Android, iOS and the browser (browser-wasm)." />
-  </Target>
 
 </Project>

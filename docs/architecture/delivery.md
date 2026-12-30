@@ -79,9 +79,9 @@ same version. An application can override it with `FujuVersion`. See
 ### Fuju.Sdk and platform selection
 
 An application outside the repository starts its project with `<Project Sdk="Fuju.Sdk">` and pins the SDK's version
-in `global.json` (`msbuild-sdks`). `Fuju.Sdk` is `Microsoft.NET.Sdk` (`Microsoft.NET.Sdk.WebAssembly` when the build
-is for the browser: `FujuPlatform` `browser` or a `browser*` runtime identifier, where `browser-wasm` becomes the
-runtime identifier if none is set) plus two things:
+in `global.json` (`msbuild-sdks`). Before the project body, `Fuju.Sdk` imports `Microsoft.NET.Sdk.WebAssembly`
+for `RuntimeIdentifier=browser-wasm` or `FujuPlatform=browser` with no RID (which sets `browser-wasm`).
+Other builds import `Microsoft.NET.Sdk`. Fuju adds two things.
 
 - **Defaults** (`Sdk/Sdk.props`, imported before the project, so the project can override each):
   `TargetFramework` `net11.0`, `OutputType` `WinExe` (a GUI-subsystem executable on Windows, the same as `Exe`
@@ -102,19 +102,38 @@ runtime identifier if none is set) plus two things:
   without the package draws a warning (FUJU1001, `docs/diagnostics.md`). `FujuReferencePackages=false` adds none; `FujuNativePackage=false` leaves out the native package (the
   application then must not draw SVG, and must set `FujuAccessibility=false`: otherwise the executable stops before it
   compiles, `_FujuCheckNativeLibrary` in `Fuju.targets`; the comment says it is not allowed on Linux, whose platform
-  needs the library, but with accessibility off nothing checks it). A build
-  for which no platform package exists stops with an error (`_FujuCheckSdkPlatform`).
+  needs the library, but with accessibility off nothing checks it). `_FujuCheckSdkPlatform` diagnoses unsupported
+  platforms and incompatible build inputs during restore and before compilation.
 
-**The platform rule** is the one the `[Main]` generator uses to choose the platform type
-(`src/Fuju.Generators/EntryPoint`), written once in `src/Fuju.Sdk/Sdk/Fuju.Platform.Selection.targets`:
-`FujuPlatform` if set (`macos`, `windows`, `linux`, `android`, `ios` or `browser`); else the runtime identifier
-(`win*` Windows, `osx*` macOS, `linux-bionic*` and `android*` Android, `ios*` iOS, other `linux*` Linux, `browser*`
-the web) or the target framework's platform (`-android`, `-ios`); else the system the build runs on. The same file is
-imported by `src/Fuju.Platform.targets`, which applications inside the repository import and which adds a project
-reference instead of a package reference. Either way an unsupported platform is a build error. Tests:
-`ThePlatformFollowsTheEntryPointGeneratorsRule`, `PublishDefaultsAndTheTestingSwitchComeFromTheFrameworksBuildFiles`,
-`TheSdkReferencesTheCoreFluentAndExactlyOnePlatformPackage`, `TheSdkConfiguresMobileTargets`,
-`TheSdkConfiguresWebTarget`, `TheSdkAcceptsAThirdPartyPlatformPackageAndRequiresItsVersion`.
+**Platform selection.** `src/Fuju.Sdk/Sdk/Fuju.Platform.Selection.targets` runs after the project properties.
+`Fuju.Sdk` uses its `_FujuAppPlatform` for package references and `src/Fuju.Platform.targets` uses it for project
+references in the repository. `Fuju.Generators.props` passes the same value to the compiler for `[Main]`, along
+with `_FujuAppPlatformSource` so diagnostics can name the input even if a workload later supplies a runtime identifier.
+The first applicable input wins.
+
+1. `FujuPlatform` names `macos`, `windows`, `linux`, `android`, `ios` or `browser`.
+2. `RuntimeIdentifier` selects Windows for `win*`, macOS for `osx*`, Android for `linux-bionic*` or `android*`,
+   iOS for `ios*`, Linux for other `linux*` identifiers and the web for `browser*`. It takes precedence over the
+   framework platform. An unknown RID or platform, or a RID that disagrees with `FujuPlatform`, stops the build.
+3. `TargetPlatformIdentifier` accepts the same six names as `FujuPlatform`. When the .NET SDK has yet to set
+   it, MSBuild parses `TargetFramework` directly, ignoring case and the platform version in names such as
+   `net11.0-windows10.0.19041.0`. An unsupported platform such as `maccatalyst` stops restore.
+4. Otherwise the build targets the host operating system.
+
+Only a desktop target matching the host defaults to `NETCoreSdkPortableRuntimeIdentifier`. For a different desktop
+system, specify a target RID such as `-r win-x64`. A managed build that sets `FujuNativePackage=false` or
+`FujuReferencePackages=false` can omit it if the .NET SDK leaves the RID empty. Repository applications link native
+archives directly and still need a target RID. For the browser, pass `-r browser-wasm` or `-p:FujuPlatform=browser`
+on the command line. A `net11.0-browser` framework or browser property in the project body comes too late to
+choose the WebAssembly SDK. The web template sets the RID before importing `Sdk.props`. A browser executable
+that references `Fuju.Web` directly must import `Microsoft.NET.Sdk.WebAssembly` itself.
+
+Without either Fuju selection import, `EntryPointPlan.Select` reads `FujuPlatform`, `RuntimeIdentifier`,
+`TargetPlatformIdentifier` and `NETCoreSdkRuntimeIdentifier` in order. An unsupported framework platform
+produces `FUJU0013` when selected. Regression tests include
+`TheSdkSelectsThePlatformAndNativePackagesTogether`, `InvalidPlatformInputsStopRestore`,
+`CrossDesktopBuildsNeverTakeTheHostsNativeLibrary` and
+`TheSelectedPlatformControlsGenerationAndDiagnosticsEvenWhenBuildPropertiesChange`.
 
 The choice is made in an SDK rather than in a package's build file because NuGet imports a package's build files only
 after restore. An SDK is evaluated before restore, and restore evaluates the project with the same global properties
@@ -158,9 +177,10 @@ package's id.
   `native/out` has it. The project is not packable (and says so in the build output) when the library has not been
   built for the identifier. `dotnet pack` of a solution therefore packs only the build machine's identifier.
 - **The package acts only for its own identifier.** Its build file reads the identifier from its own file name and
-  imports `Fuju.Native.targets` only when the executable is built for that identifier: the build's runtime
-  identifier, or the SDK's own when there is none, as under `dotnet run`. Packages for several identifiers can
-  therefore be referenced together.
+  imports `Fuju.Native.targets` only when it matches the RID selected for native archives. Without Fuju's selection
+  targets, a build with no RID uses the SDK's portable RID only for a framework with no platform or one targeting
+  the host desktop. A browser framework alone leaves the RID empty. Packages for several identifiers can be
+  referenced together.
 - **What it does.** Under Native AOT it links the archive statically (`DirectPInvoke fuju_native`,
   `NativeLibrary`, the system libraries of `linker-args.txt`), and the linker keeps only the functions the
   application calls. For JIT runs on the desktop it links the archive once into a shared library next to the program
@@ -212,7 +232,7 @@ For example, the Linux x64 archive above goes in `out/x86_64-unknown-linux-gnu/l
 
 An Android application built without a single runtime identifier collects the shared libraries for
 each supported ABI in `RuntimeIdentifiers`. Each native package supplies its own root. Each component
-supplies a common root with one directory per architecture. A desktop build with no runtime identifier
+supplies a common root with one directory per architecture. A desktop build for the host with no runtime identifier
 uses the portable SDK identifier, including when the SDK reports a distribution-specific host.
 
 Optional item metadata applies to that module alone.

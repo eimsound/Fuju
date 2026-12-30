@@ -122,7 +122,7 @@ Every target has its platform assembly: `Fuju.Apple` (macOS), `Fuju.Windows`, `F
 
 ### FUJU0013
 
-No Fuju platform builds for the target: the runtime identifier names another system (for example `freebsd-x64`), `FujuPlatform` has a value other than `macos`, `windows`, `linux`, `ios`, `android` or `browser`, or there is no runtime identifier at all. The target is chosen from `FujuPlatform`, else the runtime identifier, else the target framework's platform, else the SDK's own runtime identifier (`EntryPointPlan.Select`).
+The selected platform is unknown. Check the platform or runtime identifier named in the message. With `Fuju.Sdk` or `Fuju.Platform.targets`, `[Main]` uses the [platform selected for the application](architecture/delivery.md#fujusdk-and-platform-selection). Otherwise `EntryPointPlan.Select` checks `FujuPlatform`, the runtime identifier, the target framework platform and the SDK's own runtime identifier in order.
 
 ### FUJU0014
 

@@ -6,7 +6,7 @@
 
     FujuVersion          the version of the Fuju packages; default: the version of this SDK
     FujuPlatform         macos, windows, linux, android, ios or browser; default: from the runtime
-                         identifier, else the build machine
+                         identifier, else the target framework platform, else the build machine
     FujuPlatformPackage  package id of a platform package built outside Fuju, referenced at
                          FujuPlatformPackageVersion instead of Fuju's own platform package. It replaces the platform
                          package of whatever platform the build is for, unless FujuPlatformPackagePlatform names one
@@ -26,6 +26,7 @@
                          the application then must not draw SVG. Not on Linux, whose platform needs the library
   -->
 
+  <!-- Select the platform and its native RID together. _FujuCheckSdkPlatform runs before restore and compilation. -->
   <Import Project="Fuju.Platform.Selection.targets" />
 
   <PropertyGroup>
@@ -38,11 +39,6 @@
     <_FujuPlatformPackage Condition="'$(_FujuExternalPlatformPackage)' == '' and '$(_FujuAppPlatform)' == 'android'">Fuju.Android</_FujuPlatformPackage>
     <_FujuPlatformPackage Condition="'$(_FujuExternalPlatformPackage)' == '' and '$(_FujuAppPlatform)' == 'ios'">Fuju.iOS</_FujuPlatformPackage>
     <_FujuPlatformPackage Condition="'$(_FujuExternalPlatformPackage)' == '' and '$(_FujuAppPlatform)' == 'browser'">Fuju.Web</_FujuPlatformPackage>
-
-    <!-- Fuju's native library for the target: the build's runtime identifier, or the SDK's own for desktop dotnet run. -->
-    <_FujuNativeRid>$(RuntimeIdentifier)</_FujuNativeRid>
-    <_FujuNativeRid Condition="'$(_FujuNativeRid)' == '' and '$(_FujuAppPlatform)' == 'browser'">browser-wasm</_FujuNativeRid>
-    <_FujuNativeRid Condition="'$(_FujuNativeRid)' == '' and '$(_FujuAppPlatform)' != 'android' and '$(_FujuAppPlatform)' != 'ios'">$(NETCoreSdkPortableRuntimeIdentifier)</_FujuNativeRid>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(FujuReferencePackages)' != 'false'">
@@ -51,18 +47,14 @@
     <PackageReference Include="$(_FujuPlatformPackage)" Version="$(FujuVersion)" Condition="'$(_FujuPlatformPackage)' != ''" />
     <PackageReference Include="$(_FujuExternalPlatformPackage)" Version="$(FujuPlatformPackageVersion)" Condition="'$(_FujuExternalPlatformPackage)' != '' and '$(FujuPlatformPackageVersion)' != ''" />
     <PackageReference Include="Fuju.Native.$(_FujuNativeRid)" Version="$(FujuVersion)" Condition="'$(FujuNativePackage)' != 'false' and '$(_FujuAppPlatform)' != '' and '$(_FujuNativeRid)' != ''" />
-    <PackageReference Include="Fuju.Native.android-arm64" Version="$(FujuVersion)" Condition="'$(FujuNativePackage)' != 'false' and '$(_FujuAppPlatform)' == 'android' and '$(RuntimeIdentifier)' == '' and ('$(RuntimeIdentifiers)' == '' or $(RuntimeIdentifiers.Contains('android-arm64')))" />
-    <PackageReference Include="Fuju.Native.android-x64" Version="$(FujuVersion)" Condition="'$(FujuNativePackage)' != 'false' and '$(_FujuAppPlatform)' == 'android' and '$(RuntimeIdentifier)' == '' and ('$(RuntimeIdentifiers)' == '' or $(RuntimeIdentifiers.Contains('android-x64')))" />
-    <PackageReference Include="Fuju.Native.ios-arm64" Version="$(FujuVersion)" Condition="'$(FujuNativePackage)' != 'false' and '$(_FujuAppPlatform)' == 'ios' and '$(RuntimeIdentifier)' == '' and ('$(RuntimeIdentifiers)' == '' or $(RuntimeIdentifiers.Contains('ios-arm64')))" />
-    <PackageReference Include="Fuju.Native.iossimulator-arm64" Version="$(FujuVersion)" Condition="'$(FujuNativePackage)' != 'false' and '$(_FujuAppPlatform)' == 'ios' and '$(RuntimeIdentifier)' == '' and ('$(RuntimeIdentifiers)' == '' or $(RuntimeIdentifiers.Contains('iossimulator-arm64')))" />
+    <PackageReference Include="Fuju.Native.android-arm64" Version="$(FujuVersion)" Condition="'$(FujuNativePackage)' != 'false' and '$(_FujuAppPlatform)' == 'android' and '$(_FujuNativeRid)' == '' and ('$(RuntimeIdentifiers)' == '' or $(RuntimeIdentifiers.Contains('android-arm64')))" />
+    <PackageReference Include="Fuju.Native.android-x64" Version="$(FujuVersion)" Condition="'$(FujuNativePackage)' != 'false' and '$(_FujuAppPlatform)' == 'android' and '$(_FujuNativeRid)' == '' and ('$(RuntimeIdentifiers)' == '' or $(RuntimeIdentifiers.Contains('android-x64')))" />
+    <PackageReference Include="Fuju.Native.ios-arm64" Version="$(FujuVersion)" Condition="'$(FujuNativePackage)' != 'false' and '$(_FujuAppPlatform)' == 'ios' and '$(_FujuNativeRid)' == '' and ('$(RuntimeIdentifiers)' == '' or $(RuntimeIdentifiers.Contains('ios-arm64')))" />
+    <PackageReference Include="Fuju.Native.iossimulator-arm64" Version="$(FujuVersion)" Condition="'$(FujuNativePackage)' != 'false' and '$(_FujuAppPlatform)' == 'ios' and '$(_FujuNativeRid)' == '' and ('$(RuntimeIdentifiers)' == '' or $(RuntimeIdentifiers.Contains('iossimulator-arm64')))" />
   </ItemGroup>
 
   <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk.WebAssembly" Condition="'$(_FujuSdkImportsWasm)' == 'true'" />
   <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" Condition="'$(_FujuSdkImportsNet)' == 'true'" />
-
-  <Target Name="_FujuCheckSdkPlatform" BeforeTargets="CollectPackageReferences;ResolveAssemblyReferences" Condition="'$(FujuReferencePackages)' != 'false' and '$(_FujuPlatformPackage)' == '' and '$(_FujuExternalPlatformPackage)' == ''">
-    <Error Text="Fuju has no platform package for this build (platform '$(_FujuAppPlatform)', runtime identifier '$(RuntimeIdentifier)', FujuPlatform '$(FujuPlatform)'). Fuju's platforms: macOS, Windows, Linux, Android, iOS and the browser (browser-wasm); another platform's package is named with FujuPlatformPackage." />
-  </Target>
 
   <Target Name="_FujuCheckPlatformPackageVersion" BeforeTargets="CollectPackageReferences;ResolveAssemblyReferences" Condition="'$(FujuReferencePackages)' != 'false' and '$(_FujuExternalPlatformPackage)' != '' and '$(FujuPlatformPackageVersion)' == ''">
     <Error Text="FujuPlatformPackage is set to '$(FujuPlatformPackage)' without FujuPlatformPackageVersion. Set &lt;FujuPlatformPackageVersion&gt; to the version of '$(FujuPlatformPackage)'." />

@@ -1,15 +1,23 @@
 <Project>
 
+  <!-- Packages and component archives use the same RID. Without Fuju's selection targets only a
+       portable framework or one targeting the host desktop can borrow the SDK's RID. -->
+  <PropertyGroup Condition="'$(_FujuAppPlatform)' == ''">
+    <_FujuNativeRid>$(RuntimeIdentifier)</_FujuNativeRid>
+    <_FujuNativePlatform>$(TargetPlatformIdentifier)</_FujuNativePlatform>
+    <_FujuNativePlatform Condition="'$(_FujuNativePlatform)' == '' and '$(TargetFramework)' != ''">$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)'))</_FujuNativePlatform>
+    <_FujuNativeRid Condition="'$(_FujuNativeRid)' == '' and ('$(_FujuNativePlatform)' == ''
+        or ('$(_FujuNativePlatform)' == 'windows' and $([MSBuild]::IsOSPlatform('Windows')))
+        or ('$(_FujuNativePlatform)' == 'macos' and $([MSBuild]::IsOSPlatform('OSX')))
+        or ('$(_FujuNativePlatform)' == 'linux' and $([MSBuild]::IsOSPlatform('Linux'))))">$(NETCoreSdkPortableRuntimeIdentifier)</_FujuNativeRid>
+  </PropertyGroup>
+
   <!-- FujuNativeArchive is declared in projects and buildTransitive imports in any order. Resolve it
        at target execution, after all items and the SDK's output directories and runtime are known. -->
   <PropertyGroup>
     <_FujuNativeArchivesImported>true</_FujuNativeArchivesImported>
-    <!-- A desktop build without a RID runs on the SDK's own. A mobile outer build has no RID.
-         In a project import the SDK may still have to infer the platform from the target framework. -->
-    <_FujuNativePlatform>$(TargetPlatformIdentifier)</_FujuNativePlatform>
-    <_FujuNativePlatform Condition="'$(_FujuNativePlatform)' == '' and '$(TargetFramework)' != ''">$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)'))</_FujuNativePlatform>
-    <_FujuNativeRid>$(RuntimeIdentifier)</_FujuNativeRid>
-    <_FujuNativeRid Condition="'$(_FujuNativeRid)' == '' and '$(_FujuNativePlatform)' != 'android' and '$(_FujuNativePlatform)' != 'ios'">$(NETCoreSdkPortableRuntimeIdentifier)</_FujuNativeRid>
+    <!-- Mobile workloads can supply a device RID after application platform selection. -->
+    <_FujuNativeRid Condition="'$(_FujuNativeRid)' == '' and ('$(_FujuAppPlatform)' == 'android' or '$(_FujuAppPlatform)' == 'ios')">$(RuntimeIdentifier)</_FujuNativeRid>
     <_FujuNativeTarget Condition="'$(_FujuNativeRid)' == 'osx-arm64'">aarch64-apple-darwin</_FujuNativeTarget>
     <_FujuNativeTarget Condition="'$(_FujuNativeRid)' == 'ios-arm64'">aarch64-apple-ios</_FujuNativeTarget>
     <_FujuNativeTarget Condition="'$(_FujuNativeRid)' == 'iossimulator-arm64'">aarch64-apple-ios-sim</_FujuNativeTarget>

@@ -2,22 +2,18 @@
 
   <!--
     The build file of a Fuju.Native.<rid> package, shipped as buildTransitive/Fuju.Native.<rid>.targets. The
-    identifier is read from the file's own name, so every such package carries this same file. When the executable
-    is built for that identifier (its runtime identifier, or for a build without one, such as dotnet run, the SDK's
-    own), it imports Fuju.Native.targets (native/build/Fuju.Native.targets of the repository) with the package's
-    library directory: under Native AOT the library is linked statically (DirectPInvoke fuju_native, NativeLibrary,
-    the system libraries of linker-args.txt); for JIT runs the archive is linked once into a shared library next to
-    the program; for browser-wasm it is a NativeFileReference. For any other identifier it does nothing, so that the
-    packages of several identifiers can be referenced together and only the matching one acts.
+    identifier is read from the file's own name, so every such package carries this same file. Several packages
+    can be referenced together. Only the one matching the RID selected for native archives sets FujuNativeDir
+    and imports Fuju.Native.targets to declare the library.
   -->
+
+  <Import Project="Fuju.Native.Archives.targets" Condition="'$(_FujuNativeArchivesImported)' != 'true'" />
 
   <PropertyGroup>
     <_FujuNativePackageRid>$(MSBuildThisFileName.Substring(12))</_FujuNativePackageRid>
-    <_FujuNativeBuildRid>$(RuntimeIdentifier)</_FujuNativeBuildRid>
-    <_FujuNativeBuildRid Condition="'$(_FujuNativeBuildRid)' == '' and '$(TargetPlatformIdentifier)' != 'android' and '$(TargetPlatformIdentifier)' != 'ios'">$(NETCoreSdkPortableRuntimeIdentifier)</_FujuNativeBuildRid>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(_FujuNativeBuildRid)' == '$(_FujuNativePackageRid)'">
+  <PropertyGroup Condition="'$(_FujuNativeRid)' == '$(_FujuNativePackageRid)'">
     <FujuNativeDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', 'native'))</FujuNativeDir>
   </PropertyGroup>
 
@@ -30,6 +26,6 @@
     </_FujuAndroidPackage>
   </ItemGroup>
 
-  <Import Project="Fuju.Native.targets" Condition="'$(_FujuNativeBuildRid)' == '$(_FujuNativePackageRid)' and '$(_FujuNativeTargetsImported)' != 'true'" />
+  <Import Project="Fuju.Native.targets" Condition="'$(_FujuNativeRid)' == '$(_FujuNativePackageRid)' and '$(_FujuNativeTargetsImported)' != 'true'" />
 
 </Project>

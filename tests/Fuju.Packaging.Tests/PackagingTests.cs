@@ -25,19 +25,156 @@ public sealed class PackagingTests
             </Project>
             """);
 
-    // With no mobile target framework to infer the platform from, the identifier alone must select it.
     [TestMethod]
-    [DataRow("linux-bionic-arm64", "", "android")]
-    [DataRow("android-arm64", "", "android")]
-    [DataRow("iossimulator-arm64", "", "ios")]
-    [DataRow("osx-arm64", "windows", "windows")]
-    public void ThePlatformFollowsTheEntryPointGeneratorsRule(string rid, string fujuPlatform, string expected)
+    [DataRow("net11.0", "", "", "linux-bionic-arm64", "android", "Fuju.Android")]
+    [DataRow("net11.0-windows", "windows", "Fuju.Windows", "linux-x64", "linux", "Fuju.Linux")]
+    [DataRow("net11.0-windows10.0.19041.0", "windows", "Fuju.Windows", "win-x64", "windows", "Fuju.Windows")]
+    [DataRow("net11.0-macos", "macos", "Fuju.Apple", "osx-arm64", "macos", "Fuju.Apple")]
+    [DataRow("net11.0-linux", "linux", "Fuju.Linux", "win-x64", "windows", "Fuju.Windows")]
+    [DataRow("net11.0-MacOS27.0", "macos", "Fuju.Apple", "iossimulator-arm64", "ios", "Fuju.iOS")]
+    [DataRow("net11.0-browser", "browser", "Fuju.Web", "browser-wasm", "browser", "Fuju.Web")]
+    [DataRow("net11.0-android", "android", "Fuju.Android", "win-x64", "windows", "Fuju.Windows")]
+    [DataRow("net11.0-ios", "ios", "Fuju.iOS", "linux-arm64", "linux", "Fuju.Linux")]
+    public void TheSdkSelectsThePlatformAndNativePackagesTogether(string framework, string platform, string package,
+        string rid, string ridPlatform, string ridPackage)
     {
-        string project = WriteScratchProject("Selection", "<Project><Import Project=\"" + Src("Fuju.Sdk/Sdk/Fuju.Platform.Selection.targets") + "\" /><Target Name=\"Build\" /></Project>");
-        var properties = new Dictionary<string, string> { ["RuntimeIdentifier"] = rid };
-        if (fujuPlatform.Length > 0)
-            properties["FujuPlatform"] = fujuPlatform;
-        Assert.AreEqual(expected, MSBuild.Evaluate(project, properties, ["_FujuAppPlatform"]).Property("_FujuAppPlatform"));
+        string project = SdkApp($"<TargetFramework>{framework}</TargetFramework>",
+            $"<Import Project=\"{Src("Fuju.Generators/build/Fuju.Generators.props")}\" />\n<Import Project=\"{Src("Fuju.Web/build/Fuju.Web.targets")}\" />");
+        (string host, string hostPackage) = OperatingSystem.IsWindows() ? ("windows", "Fuju.Windows")
+            : OperatingSystem.IsMacOS() ? ("macos", "Fuju.Apple") : ("linux", "Fuju.Linux");
+
+        // Run Fuju's restore check directly so the host need not have every mobile and desktop workload installed.
+        void Check(Dictionary<string, string> inputs, string expected, string expectedPackage, string native)
+        {
+            Evaluation app = MSBuild.Evaluate(project, inputs,
+                ["_FujuAppPlatform", "_FujuAppPlatformSource", "_FujuNativeRid", "NETCoreSdkPortableRuntimeIdentifier",
+                 "_FujuWebApplies", "UsingMicrosoftNETSdkWebAssembly"],
+                ["PackageReference", "CompilerVisibleProperty"], target: "_FujuCheckSdkPlatform");
+            Assert.AreEqual(expected, app.Property("_FujuAppPlatform"));
+            CollectionAssert.IsSubsetOf(new[] { "_FujuAppPlatform", "_FujuAppPlatformSource" }, app.Items("CompilerVisibleProperty"));
+            if (inputs.ContainsKey("FujuPlatform"))
+                Assert.AreEqual("FujuPlatform=" + expected, app.Property("_FujuAppPlatformSource"));
+            else if (inputs.ContainsKey("RuntimeIdentifier"))
+                Assert.AreEqual(native, app.Property("_FujuAppPlatformSource"));
+            else if (framework != "net11.0")
+                Assert.AreEqual("target platform " + expected, app.Property("_FujuAppPlatformSource").ToLowerInvariant());
+            Assert.AreEqual(expected == "browser", app.Property("_FujuWebApplies") == "true");
+            Assert.AreEqual(expected == "browser", app.Property("UsingMicrosoftNETSdkWebAssembly") == "true");
+            if (native == "" && expected == host)
+                native = app.Property("NETCoreSdkPortableRuntimeIdentifier");
+            Assert.AreEqual(native, app.Property("_FujuNativeRid"));
+
+            var references = new List<string> { "Fuju", "Fuju.Fluent", expectedPackage };
+            if (native != "")
+                references.Add("Fuju.Native." + native);
+            else if (expected == "android")
+                references.AddRange(["Fuju.Native.android-arm64", "Fuju.Native.android-x64"]);
+            else if (expected == "ios")
+                references.AddRange(["Fuju.Native.ios-arm64", "Fuju.Native.iossimulator-arm64"]);
+            CollectionAssert.AreEquivalent(references, app.Items("PackageReference").FindAll(r => r.StartsWith("Fuju", StringComparison.Ordinal)));
+        }
+
+        if (platform == "browser" || (platform is "windows" or "macos" or "linux" && platform != host))
+        {
+            var error = Assert.Throws<InvalidOperationException>(() => MSBuild.Evaluate(project, null,
+                ["_FujuAppPlatform", "_FujuNativeRid"], target: "CollectPackageReferences"));
+            StringAssert.Contains(error.Message, platform == "browser" ? "-r browser-wasm" : "requires an explicit RuntimeIdentifier");
+            StringAssert.Contains(error.Message, platform);
+        }
+        else
+            Check([], platform == "" ? host : platform, package == "" ? hostPackage : package, "");
+
+        Check(new() { ["RuntimeIdentifier"] = rid }, ridPlatform, ridPackage, rid);
+        Check(new() { ["RuntimeIdentifier"] = rid, ["FujuPlatform"] = ridPlatform }, ridPlatform, ridPackage, rid);
+        if (platform == "browser")
+            Check(new() { ["FujuPlatform"] = "browser" }, "browser", "Fuju.Web", "browser-wasm");
+        else
+            Check(new() { ["FujuPlatform"] = host }, host, hostPackage, "");
+    }
+
+    [TestMethod]
+    [DataRow("<RuntimeIdentifier>freebsd-x64</RuntimeIdentifier>", "Unsupported RuntimeIdentifier 'freebsd-x64'")]
+    [DataRow("<TargetFramework>net11.0-maccatalyst</TargetFramework>", "Unsupported Fuju platform 'target platform maccatalyst'")]
+    [DataRow("<FujuPlatform>amiga</FujuPlatform>", "FujuPlatform=amiga")]
+    [DataRow("<FujuPlatform>windows</FujuPlatform><RuntimeIdentifier>osx-arm64</RuntimeIdentifier>", "FujuPlatform=windows conflicts with RuntimeIdentifier=osx-arm64")]
+    [DataRow("<RuntimeIdentifier>browser-wasm</RuntimeIdentifier>", "Microsoft.NET.Sdk.WebAssembly")]
+    [DataRow("<FujuPlatform>browser</FujuPlatform>", "-p:FujuPlatform=browser")]
+    public void InvalidPlatformInputsStopRestore(string properties, string message)
+    {
+        string project = SdkApp("<TargetFramework>net11.0-windows</TargetFramework>" + properties);
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            MSBuild.Evaluate(project, null, ["_FujuAppPlatform"], target: "CollectPackageReferences"));
+        StringAssert.Contains(error.Message, message);
+    }
+
+    [TestMethod]
+    public void CrossDesktopBuildsNeverTakeTheHostsNativeLibrary()
+    {
+        string platform = OperatingSystem.IsWindows() ? "macos" : "windows";
+        var inputs = new Dictionary<string, string> { ["TargetPlatformIdentifier"] = platform };
+        foreach (string optOut in new[] { "FujuNativePackage", "FujuReferencePackages" })
+        {
+            string project = SdkApp($"<{optOut}>false</{optOut}>");
+            Evaluation app = MSBuild.Evaluate(project, inputs, ["_FujuAppPlatform", "_FujuNativeRid"],
+                ["PackageReference"], target: "_FujuCheckSdkPlatform");
+            Assert.AreEqual(platform, app.Property("_FujuAppPlatform"));
+            Assert.AreEqual("", app.Property("_FujuNativeRid"));
+            Assert.IsFalse(app.Items("PackageReference").Exists(r => r.StartsWith("Fuju.Native.", StringComparison.Ordinal)));
+        }
+
+        // A publish can infer the host RID after selection, even when the app manages its own references.
+        var publish = new Dictionary<string, string>(inputs) { ["FujuReferencePackages"] = "false", ["_IsPublishing"] = "true" };
+        var inferred = Assert.Throws<InvalidOperationException>(() =>
+            MSBuild.Evaluate(SdkApp(), publish, ["RuntimeIdentifier"], target: "_FujuCheckSdkPlatform"));
+        StringAssert.Contains(inferred.Message, "requires an explicit RuntimeIdentifier");
+
+        inputs["FujuReferencePackages"] = "false";
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            MSBuild.Evaluate(MSBuild.RepositoryApp, inputs, ["_FujuNativeRid"], target: "_FujuCheckSdkPlatform"));
+        StringAssert.Contains(error.Message, "requires an explicit RuntimeIdentifier");
+    }
+
+    [TestMethod]
+    public void NativePackagesAndArchivesUseTheSameTargetWithOrWithoutSdkSelection()
+    {
+        string host = OperatingSystem.IsWindows() ? "windows" : OperatingSystem.IsMacOS() ? "macos" : "linux";
+        string other = host == "windows" ? "macos" : "windows";
+        string hostRid = System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier;
+        string project = WriteScratchProject("NativePackages", $"""
+            <Project>
+              <PropertyGroup>
+                <NETCoreSdkPortableRuntimeIdentifier>{hostRid}</NETCoreSdkPortableRuntimeIdentifier>
+                <FujuReferencePackages>false</FujuReferencePackages>
+              </PropertyGroup>
+              <Import Project="{Src("Fuju.Sdk/Sdk/Fuju.Platform.Selection.targets")}" Condition="'$(FujuPlatform)' != ''" />
+              <PropertyGroup Condition="'$(FujuPlatform)' == 'ios'"><RuntimeIdentifier>ios-arm64</RuntimeIdentifier></PropertyGroup>
+              <Import Project="{hostRid}/buildTransitive/Fuju.Native.{hostRid}.targets" />
+              <Import Project="ios-arm64/buildTransitive/Fuju.Native.ios-arm64.targets" />
+            </Project>
+            """);
+        string directory = Path.GetDirectoryName(project)!;
+        foreach (string rid in new[] { hostRid, "ios-arm64" })
+        {
+            string build = Directory.CreateDirectory(Path.Combine(directory, rid, "buildTransitive")).FullName;
+            File.Copy(Src("Fuju.Native/Fuju.Native.Package.targets"), Path.Combine(build, $"Fuju.Native.{rid}.targets"));
+            foreach (string file in new[] { "Fuju.Native.targets", "Fuju.Native.Archives.targets" })
+                File.Copy(Path.Combine(MSBuild.Root, "native/build", file), Path.Combine(build, file));
+        }
+
+        void Check(string framework, string platform, string expectedRid)
+        {
+            var inputs = new Dictionary<string, string> { ["TargetFramework"] = framework, ["FujuPlatform"] = platform };
+            Evaluation app = MSBuild.Evaluate(project, inputs, ["_FujuNativeRid", "FujuNativeDir"]);
+            Assert.AreEqual(expectedRid, app.Property("_FujuNativeRid"));
+            string expectedDir = expectedRid == "" ? "" : Path.Combine(directory, expectedRid, "native") + Path.DirectorySeparatorChar;
+            Assert.AreEqual(expectedDir, app.Property("FujuNativeDir"));
+        }
+
+        Check("net11.0-" + other, "", "");
+        Check("net11.0-browser", "", "");
+        Check("net11.0-" + host, "", hostRid);
+        Check("net11.0", other, "");
+        Check("net11.0-ios", "ios", "ios-arm64");
     }
 
     [TestMethod]
@@ -110,15 +247,6 @@ public sealed class PackagingTests
         Assert.AreEqual("true", release.Property("PublishAot"));
         CollectionAssert.AreEquivalent(new[] { "Fuju|9.9.9", "Fuju.Fluent|9.9.9", package + "|9.9.9", "Fuju.Native." + emulator + "|9.9.9" },
             release.Items("PackageReference", "Version").FindAll(r => r.StartsWith("Fuju", StringComparison.Ordinal)));
-
-        // Android also restores both architectures in one build without an explicit identifier.
-        if (platform == "android")
-        {
-            Evaluation multi = MSBuild.Evaluate(project, null, [], ["PackageReference"]);
-            CollectionAssert.AreEquivalent(new[] { "Fuju|9.9.9", "Fuju.Fluent|9.9.9", "Fuju.Android|9.9.9",
-                "Fuju.Native.android-arm64|9.9.9", "Fuju.Native.android-x64|9.9.9" },
-                multi.Items("PackageReference", "Version").FindAll(r => r.StartsWith("Fuju", StringComparison.Ordinal)));
-        }
     }
 
     [TestMethod]
@@ -336,6 +464,20 @@ public sealed class PackagingTests
     }
 
     [TestMethod]
+    public void ADirectWebReferenceChecksTheSdkForABrowserExecutableWithoutARid()
+    {
+        string project = WriteScratchProject("Browser", $"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup><TargetFramework>net11.0-browser</TargetFramework><OutputType>Exe</OutputType></PropertyGroup>
+              <Import Project="{Src("Fuju.Web/build/Fuju.Web.targets")}" />
+            </Project>
+            """);
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            MSBuild.Evaluate(project, null, ["_FujuWebApplies"], target: "_FujuWebCheckSdk"));
+        StringAssert.Contains(error.Message, "without Microsoft.NET.Sdk.WebAssembly");
+    }
+
+    [TestMethod]
     public void TheWebBuildFilesTakeTheNativeLibraryFromItsPackageOutsideTheRepository()
     {
         string body = "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net11.0</TargetFramework><OutputType>Exe</OutputType></PropertyGroup>"
@@ -358,12 +500,18 @@ public sealed class PackagingTests
     {
         // Outside the repository, as an application or its test project is: Fuju.targets imported, no Fuju.Native.<rid>.
         string body = "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net11.0</TargetFramework><OutputType>{0}</OutputType></PropertyGroup>"
+            + "<Import Project=\"" + Path.Combine(MSBuild.Root, "native/build/Fuju.Native.Archives.targets") + "\" />"
             + "<Import Project=\"" + Src("Fuju/build/Fuju.targets") + "\" /></Project>";
         string exe = WriteScratchProject("NoNative", body.Replace("{0}", "Exe", StringComparison.Ordinal));
         InvalidOperationException error = Assert.ThrowsExactly<InvalidOperationException>(
             () => MSBuild.Evaluate(exe, null, ["FujuNativeRequired"], target: "_FujuCheckNativeLibrary"));
         StringAssert.Contains(error.Message, "Fuju's native library did not reach NoNative");
         StringAssert.Contains(error.Message, "Fuju.Native." + System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier);
+
+        var cross = new Dictionary<string, string> { ["TargetPlatformIdentifier"] = OperatingSystem.IsWindows() ? "macos" : "windows" };
+        var missingRid = Assert.ThrowsExactly<InvalidOperationException>(
+            () => MSBuild.Evaluate(exe, cross, ["FujuNativeRequired"], target: "_FujuCheckNativeLibrary"));
+        StringAssert.Contains(missingRid.Message, "requires a target RuntimeIdentifier");
 
         // With the package's build file imported, without accessibility (macOS and Windows), or for a library: no error.
         Assert.AreEqual("true", MSBuild.Evaluate(exe, new Dictionary<string, string> { ["_FujuNativeTargetsImported"] = "true" }, ["FujuNativeRequired"], target: "_FujuCheckNativeLibrary").Property("FujuNativeRequired"));

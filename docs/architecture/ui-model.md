@@ -286,10 +286,10 @@ independent of file order. No generator intercepts calls or rewrites user code. 
   because `Set` compares through `EqualityComparer<T>.Default`, which keeps the boxed enum and `Enum`'s formatting
   in the binary (`src/Fuju.Generators/State/StateGenerator.cs`; see the constructs table in
   [`../architecture.md`](../architecture.md)).
-- **`[Main]`** on the one `App` subclass emits the entry point. The platform is chosen at build time: the property
-  `FujuPlatform` if set (`macos`, `windows`, `linux`, `ios`, `android`, `browser`), else the runtime identifier being
-  built for, else the target framework's platform (`net11.0-ios`), else the SDK's own runtime identifier (a plain
-  `dotnet run` or `dotnet watch` runs on the machine that builds). Each platform has an entry in
+- **`[Main]`** on the one `App` subclass emits the entry point. The generator uses the platform
+  [selected for the application reference](delivery.md#fujusdk-and-platform-selection). Without Fuju's selection
+  targets it checks `FujuPlatform`, the runtime identifier, the framework platform and the SDK's own runtime
+  identifier in order. Each platform has an entry in
   `EntryPoint/PlatformTargets.cs` naming its `IPlatform` type, its assembly and the kind of its entry point, which
   `EntryPointGenerator` renders; only the selected platform's types appear in the output, so a published application keeps one
   platform and nothing probes at run time. The shapes are: on macOS, Windows and Linux, a process `Main` that creates

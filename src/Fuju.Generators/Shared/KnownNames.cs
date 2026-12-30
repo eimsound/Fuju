@@ -17,6 +17,8 @@ internal static class KnownNames
     /// <summary>The build properties the generators read (passed with <c>CompilerVisibleProperty</c>).</summary>
     public static class Properties
     {
+        public const string AppPlatform = "build_property._FujuAppPlatform";
+        public const string AppPlatformSource = "build_property._FujuAppPlatformSource";
         public const string RuntimeIdentifier = "build_property.RuntimeIdentifier";
         public const string SdkRuntimeIdentifier = "build_property.NETCoreSdkRuntimeIdentifier";
         public const string TargetPlatformIdentifier = "build_property.TargetPlatformIdentifier";

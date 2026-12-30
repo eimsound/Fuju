@@ -7,7 +7,8 @@
 
   <PropertyGroup>
     <UsingFujuSdk>true</UsingFujuSdk>
-    <_FujuIsBrowser Condition="'$(FujuPlatform)' == 'browser' or ('$(RuntimeIdentifier)' != '' and $(RuntimeIdentifier.StartsWith('browser')))">true</_FujuIsBrowser>
+    <!-- The SDK import precedes project properties. The shared selection diagnoses a late browser choice. -->
+    <_FujuIsBrowser Condition="'$(RuntimeIdentifier)' == 'browser-wasm' or ('$(FujuPlatform)' == 'browser' and '$(RuntimeIdentifier)' == '')">true</_FujuIsBrowser>
     <RuntimeIdentifier Condition="'$(_FujuIsBrowser)' == 'true' and '$(RuntimeIdentifier)' == ''">browser-wasm</RuntimeIdentifier>
     <_FujuSdkImportsWasm Condition="'$(UsingMicrosoftNETSdk)' != 'true' and '$(_FujuIsBrowser)' == 'true'">true</_FujuSdkImportsWasm>
     <_FujuSdkImportsNet Condition="'$(UsingMicrosoftNETSdk)' != 'true' and '$(_FujuIsBrowser)' != 'true'">true</_FujuSdkImportsNet>

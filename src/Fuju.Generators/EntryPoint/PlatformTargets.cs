@@ -96,13 +96,5 @@ internal sealed record PlatformTarget(string Id, string DisplayName, string Plat
     }
 
     /// <summary>The target of a platform-specific target framework's identifier (<c>net11.0-ios</c> gives <c>ios</c>).</summary>
-    public static PlatformTarget? FromTargetPlatform(string identifier) => identifier.ToLowerInvariant() switch
-    {
-        "ios" => Ios,
-        "android" => Android,
-        "browser" => Browser,
-        "macos" => MacOS,
-        "windows" => Windows,
-        _ => null,
-    };
+    public static PlatformTarget? FromTargetPlatform(string identifier) => FromId(identifier);
 }

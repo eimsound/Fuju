@@ -55,6 +55,42 @@ public sealed class EntryPointGeneratorTests
     }
 
     [TestMethod]
+    public void TheSelectedPlatformControlsGenerationAndDiagnosticsEvenWhenBuildPropertiesChange()
+    {
+        var properties = Build(rid: "linux-x64", platform: "macos", targetPlatform: "ios");
+        properties["build_property._FujuAppPlatform"] = "windows";
+        var (output, sources) = Generate(properties, Fakes.App, Fakes.Platform("Fuju.Windows.WindowsPlatform"));
+        StringAssert.Contains(sources[EntryPointGenerator.HintName], "new global::Fuju.Windows.WindowsPlatform()");
+        Harness.AssertCompiles(output);
+
+        properties["build_property._FujuAppPlatformSource"] = "target platform Windows";
+        Diagnostic missing = Harness.Analyze([Fakes.App], properties, kind: OutputKind.ConsoleApplication).Single();
+        Assert.AreEqual("FUJU0012", missing.Id);
+        StringAssert.Contains(missing.GetMessage(CultureInfo.InvariantCulture), "target platform Windows");
+        StringAssert.Contains(missing.GetMessage(CultureInfo.InvariantCulture), "Fuju.Windows.WindowsPlatform");
+
+        properties["build_property._FujuAppPlatform"] = "amiga";
+        properties["build_property._FujuAppPlatformSource"] = "FujuPlatform=amiga";
+        Diagnostic unknown = Harness.Analyze([Fakes.App], properties, kind: OutputKind.ConsoleApplication).Single();
+        Assert.AreEqual("FUJU0013", unknown.Id);
+        StringAssert.Contains(unknown.GetMessage(CultureInfo.InvariantCulture), "FujuPlatform=amiga");
+    }
+
+    [TestMethod]
+    [DataRow("Windows", "Fuju.Windows.WindowsPlatform")]
+    [DataRow("macos", "Fuju.Apple.ApplePlatform")]
+    [DataRow("linux", "Fuju.Linux.LinuxPlatform")]
+    [DataRow("browser", "Fuju.Web.WebPlatform")]
+    public void WithoutSdkSelectionTheFrameworkPrecedesTheBuildHost(string platform, string type)
+    {
+        var properties = Build(targetPlatform: platform, sdkRid: "linux-x64");
+        Diagnostic missing = Harness.Analyze([Fakes.App], properties, kind: OutputKind.ConsoleApplication).Single();
+        Assert.AreEqual("FUJU0012", missing.Id);
+        StringAssert.Contains(missing.GetMessage(CultureInfo.InvariantCulture), "target platform " + platform);
+        StringAssert.Contains(missing.GetMessage(CultureInfo.InvariantCulture), type);
+    }
+
+    [TestMethod]
     public void WithoutARuntimeIdentifierTheSdksOwnDecides()
     {
         var (_, mac) = Generate(Build(sdkRid: "osx-arm64"), Fakes.App, Fakes.Platform("Fuju.Apple.ApplePlatform"), Fakes.Platform("Fuju.Windows.WindowsPlatform"));
@@ -217,9 +253,17 @@ public sealed class EntryPointGeneratorTests
         Assert.AreEqual("FUJU0010", Ids(Build(), Exe, "[Fuju.Main] public sealed class A { }", apple));
         Assert.AreEqual("FUJU0010", Ids(Build(), Exe, "[Fuju.Main] public sealed class A(int x) : Fuju.App { protected override Fuju.Window MainWindow() => null!; }", apple));
         Assert.AreEqual("FUJU0011", Ids(Build(), Exe, Fakes.App, "[Fuju.Main] public sealed class Zed : Fuju.App { protected override Fuju.Window MainWindow() => null!; }", apple));
-        Assert.AreEqual("FUJU0012", Ids(Build(rid: "win-x64"), Exe, Fakes.App, apple));
-        Assert.AreEqual("FUJU0013", Ids(Build(rid: "freebsd-x64"), Exe, Fakes.App, apple));
-        Assert.AreEqual("FUJU0013", Ids(Build(platform: "amiga"), Exe, Fakes.App, apple));
+        void CheckSource(Dictionary<string, string> properties, string id, string source)
+        {
+            Diagnostic diagnostic = Harness.Analyze([Fakes.App, apple], properties, kind: Exe).Single();
+            Assert.AreEqual(id, diagnostic.Id);
+            StringAssert.Contains(diagnostic.GetMessage(CultureInfo.InvariantCulture), source);
+        }
+
+        CheckSource(Build(rid: "win-x64", targetPlatform: "ios"), "FUJU0012", "win-x64");
+        CheckSource(Build(rid: "freebsd-x64", targetPlatform: "windows"), "FUJU0013", "freebsd-x64");
+        CheckSource(Build(targetPlatform: "maccatalyst"), "FUJU0013", "target platform maccatalyst");
+        CheckSource(Build(platform: "amiga"), "FUJU0013", "FujuPlatform=amiga");
         Assert.AreEqual("FUJU0015", Ids(Build(outputType: "Library"), OutputKind.DynamicallyLinkedLibrary, Fakes.App, apple));
         Assert.AreEqual("FUJU0016", Ids(Build(), Exe, Fakes.App, Fakes.Platform("Fuju.Apple.ApplePlatform", constructor: "public ApplePlatform(int screens) { }")));
     }

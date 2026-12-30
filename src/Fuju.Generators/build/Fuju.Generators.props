@@ -4,8 +4,9 @@
     The build properties Fuju's generators and analyzers read. Imported by every project that uses them: in
     this repository through the root Directory.Build.targets, from the Fuju package as buildTransitive/Fuju.props.
 
-    RuntimeIdentifier, TargetPlatformIdentifier and NETCoreSdkRuntimeIdentifier decide which platform's entry
-    point [Main] generates; FujuPlatform overrides them (macos, windows, linux, ios, android, browser).
+    [Main] uses the same _FujuAppPlatform as the platform reference and reports what selected it. Without
+    Fuju.Platform.Selection.targets it reads FujuPlatform, RuntimeIdentifier, TargetPlatformIdentifier and
+    NETCoreSdkRuntimeIdentifier in that order.
     FujuGenerateEntryPoint=false turns [Main] generation off for a project that has its own entry point.
     _FujuDocumentMediaTypes, set by Fuju.Android.targets from the FujuDocumentType items, gives the generated Android
     activity its intent filters.
@@ -13,6 +14,8 @@
     (FUJU0300-FUJU0301) and the design value check (FUJU0400); docs/diagnostics.md lists every id.
   -->
   <ItemGroup>
+    <CompilerVisibleProperty Include="_FujuAppPlatform" />
+    <CompilerVisibleProperty Include="_FujuAppPlatformSource" />
     <CompilerVisibleProperty Include="RuntimeIdentifier" />
     <CompilerVisibleProperty Include="NETCoreSdkRuntimeIdentifier" />
     <CompilerVisibleProperty Include="TargetPlatformIdentifier" />

@@ -21,7 +21,20 @@
 
   <PropertyGroup>
     <_FujuWebTargetsImported>true</_FujuWebTargetsImported>
+    <_FujuWebApplies Condition="'$(_FujuAppPlatform)' == 'browser'">true</_FujuWebApplies>
+  </PropertyGroup>
+
+  <!-- Without Fuju's selection targets a direct reference can reach an executable before the .NET SDK
+       infers the framework platform. Check the SDK for browser applications, leaving desktop consumers alone. -->
+  <PropertyGroup Condition="'$(_FujuAppPlatform)' == ''">
     <_FujuWebApplies Condition="'$(RuntimeIdentifier)' == 'browser-wasm' or '$(UsingMicrosoftNETSdkWebAssembly)' == 'true' or '$(FujuPlatform)' == 'browser'">true</_FujuWebApplies>
+    <_FujuWebPlatform>$(TargetPlatformIdentifier)</_FujuWebPlatform>
+    <_FujuWebPlatform Condition="'$(_FujuWebPlatform)' == '' and '$(TargetFramework)' != ''">$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)'))</_FujuWebPlatform>
+    <_FujuWebApplies Condition="'$(FujuPlatform)' == '' and '$(RuntimeIdentifier)' == '' and ('$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe')
+        and '$(_FujuWebPlatform)' == 'browser'">true</_FujuWebApplies>
+  </PropertyGroup>
+
+  <PropertyGroup>
     <_FujuWebRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..'))</_FujuWebRoot>
     <FujuEmdawnwebgpuVersion>v20260423.175430</FujuEmdawnwebgpuVersion>
     <FujuEmdawnwebgpuSha512>42784f70b67197c614322f9fabb0f1dc64228a0de10e88f99941fa9d29bee9ad6683f4651d4eefd5a7a9fbd1f976eb522b190b683219ed1793e9b531c602ffa6</FujuEmdawnwebgpuSha512>
@@ -171,7 +184,7 @@
     assets, compression).
   -->
   <Target Name="_FujuWebCheckSdk" BeforeTargets="ResolveProjectReferences;Restore;_CheckForInvalidConfigurationAndPlatform" Condition="'$(_FujuWebApplies)' == 'true' and '$(UsingMicrosoftNETSdkWebAssembly)' != 'true'">
-    <Error Text="$(MSBuildProjectName) is built for the browser ($(RuntimeIdentifier)) without Microsoft.NET.Sdk.WebAssembly. Build with -r browser-wasm when using Fuju.Sdk, or set &lt;RuntimeIdentifier&gt;browser-wasm&lt;/RuntimeIdentifier&gt; before importing Fuju.Sdk's Sdk.props (or import Microsoft.NET.Sdk.WebAssembly)." />
+    <Error Text="$(MSBuildProjectName) is built for the browser without Microsoft.NET.Sdk.WebAssembly. Build with -r browser-wasm when using Fuju.Sdk, or set &lt;RuntimeIdentifier&gt;browser-wasm&lt;/RuntimeIdentifier&gt; before importing Fuju.Sdk's Sdk.props (or import Microsoft.NET.Sdk.WebAssembly)." />
   </Target>
 
   <Target Name="_FujuWebFetchEmdawnwebgpu" Condition="'$(_FujuWebApplies)' == 'true' and !Exists('$(_FujuEmdawnwebgpuPackage)webgpu/src/webgpu.cpp')">
