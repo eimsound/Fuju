@@ -51,35 +51,38 @@ internal static class PrimitiveIds
         content.PaintStart = 0;
         ulong h = OfWords(7, MemoryMarshal.Cast<PathFill, ulong>(new ReadOnlySpan<PathFill>(in content)), 0xFFFF_FFFFUL);
         h = OfAll(h, MemoryMarshal.Cast<PathPiece, ulong>(pieces));
-        foreach (PathPaint paint in paints)
+        foreach (ref readonly PathPaint paint in paints)
         {
-            h ^= Fold((ulong)paint.Kind ^ ((ulong)BitConverter.SingleToUInt32Bits(paint.A) << 32) ^ Secret1,
-                ((ulong)BitConverter.SingleToUInt32Bits(paint.B) | ((ulong)BitConverter.SingleToUInt32Bits(paint.C) << 32)) ^ Secret2);
-            h ^= Fold(((ulong)BitConverter.SingleToUInt32Bits(paint.D) | ((ulong)BitConverter.SingleToUInt32Bits(paint.E) << 32)) ^ Secret3,
-                ((ulong)BitConverter.SingleToUInt32Bits(paint.F) | ((ulong)paint.StopCount << 32)) ^ (ulong)paint.Color.GetHashCode());
-            h ^= Fold(((ulong)BitConverter.SingleToUInt32Bits(paint.G) | ((ulong)BitConverter.SingleToUInt32Bits(paint.H) << 32)) ^ Secret0,
-                (ulong)BitConverter.SingleToUInt32Bits(paint.I) ^ Secret3);
+            h = Fold(h ^ (ulong)paint.Kind ^ ((ulong)paint.StopCount << 32) ^ Secret1, Pack(paint.A, paint.B) ^ Secret2);
+            h = Fold(h ^ Pack(paint.C, paint.D) ^ Secret3, Pack(paint.E, paint.F) ^ Secret0);
+            h = Fold(h ^ Pack(paint.G, paint.H) ^ Secret0, BitConverter.SingleToUInt32Bits(paint.I) ^ Secret3);
+            h = FoldColor(h, paint.Color);
             if (paint.Kind == PathPaintKind.Image)
             {
-                h ^= Fold((ulong)paint.Texture.Value ^ Secret1, (ulong)paint.Source.GetHashCode() ^ Secret2);
+                h = Fold(h ^ paint.Texture.Value, Secret1);
+                h = Fold(h ^ Pack(paint.Source.X, paint.Source.Y) ^ Secret2, Pack(paint.Source.Width, paint.Source.Height) ^ Secret3);
             }
             else if (PathPaint.IsGradient(paint.Kind))
             {
-                foreach (GradientStop stop in stops.Slice((int)paint.StopStart, (int)paint.StopCount))
-                    h ^= Fold(BitConverter.SingleToUInt32Bits(stop.Offset) ^ Secret0, (ulong)stop.Color.GetHashCode() ^ Secret3);
+                // At a shared offset the stop order determines the colours on either side of the edge.
+                foreach (ref readonly GradientStop stop in stops.Slice((int)paint.StopStart, (int)paint.StopCount))
+                {
+                    h = Fold(h ^ BitConverter.SingleToUInt32Bits(stop.Offset), Secret1);
+                    h = FoldColor(h, stop.Color);
+                }
             }
-
-            h = Fold(h, Secret1);
         }
 
-        ReadOnlySpan<ulong> points = MemoryMarshal.Cast<Point, ulong>(triangles);
-        int i = 0;
-        for (; i + 1 < points.Length; i += 2)
-            h ^= Fold(points[i] ^ Secret(i), points[i + 1] ^ (Secret(i) + (ulong)i));
-        if (i < points.Length)
-            h ^= Fold(points[i] ^ Secret0, Secret3 + (ulong)i);
-        return Fold(h ^ Secret1, (ulong)points.Length ^ Secret2);
+        return OfAll(h, MemoryMarshal.Cast<Point, ulong>(triangles));
     }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ulong Pack(float low, float high) =>
+        BitConverter.SingleToUInt32Bits(low) | ((ulong)BitConverter.SingleToUInt32Bits(high) << 32);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ulong FoldColor(ulong h, Color color) =>
+        Fold(h ^ Pack(color.R, color.G) ^ Secret0, Pack(color.B, color.A) ^ Secret3);
 
     /// <summary>A layer composite's id, including its mask geometry, effect chain and parameters (composites are few: the tracker computes it each frame).</summary>
     internal static ulong Of(in LayerComposite composite, Scene scene)

@@ -9,11 +9,10 @@ using static Fuju.UI;
 namespace Fuju.Tests.Graphics;
 
 /// <summary>
-/// Patched frames (PaintContext.Patch.cs): a frame that changes a few nodes paints those alone and writes what they paint
-/// over the last scene, in place. The scene it leaves must be the one a full repaint builds, field for field; the damage it
-/// reports must hold everything that changed, which a second tracker hashing the whole scene, as a full frame's does, checks
-/// (no pixel is read); the frames after it must replay from it as from any scene; and a change it cannot patch must give a
-/// full frame with nothing of the attempt left behind.
+/// A patched frame paints only the changed nodes and writes what they paint over the last scene in place. The result must
+/// match a full repaint field for field and support replay on later frames. A second tracker hashes the whole scene to check
+/// that the reported damage covers every change. The gradient test also checks that the presented frame shows the swapped
+/// colours. A change that cannot be patched must give a full frame with nothing of the attempt left behind.
 /// </summary>
 [TestClass]
 public sealed class PatchedFrameTests
@@ -146,6 +145,41 @@ public sealed class PatchedFrameTests
             context.FillRect(new Rect(3, 3, 14, 14), _color);
             context.PopTransform(saved);
         }
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void SwappingCoincidentGradientStopsDamagesThePathAndSwapsThePresentedColours(bool patch)
+    {
+        GradientStop[] stops = [new(0.5f, Red), new(0.5f, Blue)];
+        var canvas = new TestCanvas(64, 48, c => c.FillRect(new Rect(8, 8, 40, 24),
+            PaintBrush.LinearGradient(new Point(8, 8), new Point(48, 8), stops)));
+        (ColumnLayout grid, _, _) = Grid(3, 3); // The canvas is a small enough share of the scene to patch.
+        using var ui = Harness.Open(() => Column(canvas, grid));
+        ui.Host.PatchesFrames = patch;
+        ui.Renderer.KeepsPresentedFrame = true;
+
+        canvas.Repaint();
+        ui.Settle();
+        Assert.AreEqual(DamageKind.None, ui.Host.Damage.LastKind);
+        Image before = ui.Renderer.CapturePresented();
+        Assert.AreNotEqual(before[18, 20], before[38, 20], "opposite sides of the edge at x = 28");
+        ulong id = ui.Scene.PathFillIds[0];
+        int patched = ui.Host.PatchedFrames;
+
+        (stops[0], stops[1]) = (stops[1], stops[0]);
+        canvas.Repaint();
+        ui.Settle();
+
+        Assert.AreEqual(patched + (patch ? 1 : 0), ui.Host.PatchedFrames);
+        Assert.AreNotEqual(id, ui.Scene.PathFillIds[0]);
+        CollectionAssert.AreEqual(stops, PathContent.Of(ui.Scene)[0].Stops);
+        Assert.AreEqual(DamageKind.Partial, ui.Host.Damage.LastKind);
+        Assert.IsTrue(ui.Renderer.LastDamage.Any(r => r.Contains(new PixelRect(8, 8, 40, 24))));
+        Image after = ui.Renderer.CapturePresented();
+        Assert.AreEqual(before[38, 20], after[18, 20]);
+        Assert.AreEqual(before[18, 20], after[38, 20]);
     }
 
     [TestMethod]

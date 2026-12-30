@@ -79,6 +79,21 @@ public sealed class DamageTests
     }
 
     [TestMethod]
+    public void ReversingTheFirstTriangleChangesTheWindingAndDamagesThePath()
+    {
+        Point a = new(0, 0), b = new(20, 0), c = new(0, 20);
+        Scene Build(Point first, Point second) => Finished(scene =>
+            scene.Add(new PathFill { Bounds = new Rect(100, 100, 20, 20), Color = Color.Black },
+                [new PathPiece(6, false, 1f)], [first, second, c, a, b, c]));
+
+        // The two triangles cover the same area. With opposite windings they cancel under the non-zero rule.
+        var damage = new DamageTracker();
+        damage.Compute(Build(a, b), Surface, Color.White);
+        Assert.AreEqual(DamageKind.Partial, damage.Compute(Build(b, a), Surface, Color.White));
+        Assert.IsTrue(Bounds(damage.Rects).Contains(new PixelRect(100, 100, 20, 20)));
+    }
+
+    [TestMethod]
     public void TexelsWrittenUnderASpriteDamageItAndOnlyIt()
     {
         var texture = new TextureId(7);
