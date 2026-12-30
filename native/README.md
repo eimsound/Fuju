@@ -25,9 +25,10 @@ The sets are Cargo features of `fuju-native/Cargo.toml` (`macos`, `ios`, `window
 `build.sh` picks the set from the target. Every symbol is reached with the module name `fuju_native`.
 
 `fuju_vulkan.h` is Fuju's own, added to wgpu-native by its patch: the Vulkan objects under a wgpu device, texture and
-command encoder, and a semaphore a submission signals, so that the Android renderer imports a video decoder's hardware
-buffers and draws them with Vulkan commands of its own (`src/Shared/Wgpu/WgpuRenderer.HardwareBuffer.cs`). On Android
-the patched `wgpuAdapterRequestDevice` also enables the extensions that import those buffers where the device has
+command encoder, and a semaphore a submission signals, so that the renderer imports the system's buffers and reads them
+with Vulkan commands of its own: a video decoder's hardware buffers on Android
+(`src/Shared/Wgpu/WgpuRenderer.HardwareBuffer.cs`), DMA-BUFs on Linux (`src/Fuju.Linux/Wgpu/WgpuRenderer.DmaBuf.cs`). The
+patched `wgpuAdapterRequestDevice` also enables the extensions that import those buffers where the device has
 them, and a patch to wgpu-hal enables the `samplerYcbcrConversion` feature wherever it is supported (wgpu 29 enables
 it nowhere). The Android shared library exports `fuju*` with `wgpu*`.
 

@@ -1,11 +1,14 @@
 /*
  * The Vulkan objects under wgpu's (Linux and Android). Not part of wgpu-native: Fuju's patch adds these functions
- * (third_party/wgpu-native/src/fuju_vulkan.rs, patches/wgpu-native.patch) so that the renderer can import an Android
- * hardware buffer and draw it into a wgpu texture with commands of its own (WgpuRenderer.HardwareBuffer.cs).
+ * (third_party/wgpu-native/src/fuju_vulkan.rs, patches/wgpu-native.patch) so that the renderer can import a buffer of
+ * the system's and draw or copy it into a wgpu texture with commands of its own: an Android hardware buffer
+ * (WgpuRenderer.HardwareBuffer.cs) or a Linux DMA-BUF (WgpuRenderer.DmaBuf.cs).
  *
- * On Android, wgpuAdapterRequestDevice also enables VK_ANDROID_external_memory_android_hardware_buffer,
- * VK_EXT_queue_family_foreign and VK_KHR_external_semaphore_fd on a Vulkan 1.1 device that has them; with the
- * wgpu-hal patch, every device that supports samplerYcbcrConversion has it enabled.
+ * wgpuAdapterRequestDevice also enables, where the device has them all: on Android (Vulkan 1.1)
+ * VK_ANDROID_external_memory_android_hardware_buffer, VK_EXT_queue_family_foreign and VK_KHR_external_semaphore_fd; on
+ * Linux (Vulkan 1.2) VK_KHR_external_memory_fd, VK_EXT_external_memory_dma_buf, VK_EXT_image_drm_format_modifier,
+ * VK_EXT_queue_family_foreign and VK_KHR_external_semaphore_fd. With the wgpu-hal patch, every device that supports
+ * samplerYcbcrConversion has it enabled.
  */
 #ifndef FUJU_VULKAN_H
 #define FUJU_VULKAN_H
@@ -25,7 +28,7 @@ typedef struct FujuVulkanDevice {
     void* device;              /* VkDevice */
     void* queue;               /* VkQueue */
     uint32_t queueFamilyIndex;
-    uint32_t androidHardwareBuffer; /* 1 when the device was made with the extensions above, else 0 */
+    uint32_t systemBuffers; /* 1 when the device was made with the extensions above, else 0 */
 } FujuVulkanDevice;
 
 /* Fills *result with the device's Vulkan objects; false (and *result untouched) when the device is not a Vulkan one. */

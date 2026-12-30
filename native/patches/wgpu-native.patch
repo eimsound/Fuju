@@ -23,12 +23,13 @@ index dde9a8c..00ddf7f 100644
  
 diff --git a/src/fuju_vulkan.rs b/src/fuju_vulkan.rs
 new file mode 100644
-index 0000000..defd4cf
+index 0000000..c24771e
 --- /dev/null
 +++ b/src/fuju_vulkan.rs
-@@ -0,0 +1,154 @@
-+//! Fuju: the Vulkan objects under wgpu's, so that an application can import an Android hardware buffer and draw it
-+//! into a wgpu texture with commands of its own. Not part of wgpu-native; added by Fuju's patch.
+@@ -0,0 +1,169 @@
++//! Fuju: the Vulkan objects under wgpu's, so that an application can import a buffer of the system's (an Android
++//! hardware buffer, a Linux DMA-BUF) and draw or copy it into a wgpu texture with commands of its own. Not part of
++//! wgpu-native; added by Fuju's patch.
 +
 +use std::ffi::{c_void, CStr};
 +
@@ -46,34 +47,48 @@ index 0000000..defd4cf
 +    pub device: *mut c_void,
 +    pub queue: *mut c_void,
 +    pub queue_family_index: u32,
-+    /// Whether the device was made with the extensions that import Android hardware buffers (1) or not (0).
-+    pub android_hardware_buffer: u32,
++    /// Whether the device was made with the extensions that import the system's buffers (1) or not (0).
++    pub system_buffers: u32,
 +}
 +
-+/// The extensions that import an Android hardware buffer and hand it back with a sync file; with Vulkan 1.1 they
-+/// need no others.
-+const ANDROID_HARDWARE_BUFFER_EXTENSIONS: [&CStr; 3] = [
++/// The extensions that import an Android hardware buffer and hand it back with a sync file, and the Vulkan version
++/// with which they need no others.
++#[cfg(target_os = "android")]
++const SYSTEM_BUFFER_EXTENSIONS: [&CStr; 3] = [
 +    ash::android::external_memory_android_hardware_buffer::NAME,
 +    ash::ext::queue_family_foreign::NAME,
 +    ash::khr::external_semaphore_fd::NAME,
 +];
++#[cfg(target_os = "android")]
++const SYSTEM_BUFFER_API_VERSION: u32 = vk::API_VERSION_1_1;
 +
-+/// Opens a device as `wgpuAdapterRequestDevice` does, on Android with the extensions that import hardware buffers
-+/// where the Vulkan device has them.
++/// The extensions that import a DMA-BUF of a stated layout and hand it back with a sync file, and the Vulkan version
++/// with which they need no others.
++#[cfg(target_os = "linux")]
++const SYSTEM_BUFFER_EXTENSIONS: [&CStr; 5] = [
++    ash::khr::external_memory_fd::NAME,
++    ash::ext::external_memory_dma_buf::NAME,
++    ash::ext::image_drm_format_modifier::NAME,
++    ash::ext::queue_family_foreign::NAME,
++    ash::khr::external_semaphore_fd::NAME,
++];
++#[cfg(target_os = "linux")]
++const SYSTEM_BUFFER_API_VERSION: u32 = vk::API_VERSION_1_2;
++
++/// Opens a device as `wgpuAdapterRequestDevice` does, with the extensions that import the system's buffers where the
++/// Vulkan device has them.
 +pub(crate) fn request_device(
 +    context: &Context,
 +    adapter_id: id::AdapterId,
 +    desc: &wgc::device::DeviceDescriptor,
 +) -> Result<(id::DeviceId, id::QueueId), wgc::instance::RequestDeviceError> {
-+    #[cfg(target_os = "android")]
-+    if let Some(open) = unsafe { open_with_android_hardware_buffers(context, adapter_id, desc) } {
++    if let Some(open) = unsafe { open_with_system_buffers(context, adapter_id, desc) } {
 +        return unsafe { context.create_device_from_hal(adapter_id, open.into(), desc, None, None) };
 +    }
 +    context.adapter_request_device(adapter_id, desc, None, None)
 +}
 +
-+#[cfg(target_os = "android")]
-+unsafe fn open_with_android_hardware_buffers(
++unsafe fn open_with_system_buffers(
 +    context: &Context,
 +    adapter_id: id::AdapterId,
 +    desc: &wgc::device::DeviceDescriptor,
@@ -84,7 +99,7 @@ index 0000000..defd4cf
 +    }
 +    let adapter = unsafe { context.adapter_as_hal::<hal::api::Vulkan>(adapter_id) }?;
 +    let capabilities = adapter.physical_device_capabilities();
-+    if !ANDROID_HARDWARE_BUFFER_EXTENSIONS.iter().all(|name| capabilities.supports_extension(name)) {
++    if !SYSTEM_BUFFER_EXTENSIONS.iter().all(|name| capabilities.supports_extension(name)) {
 +        return None;
 +    }
 +    let properties = unsafe {
@@ -93,11 +108,11 @@ index 0000000..defd4cf
 +            .raw_instance()
 +            .get_physical_device_properties(adapter.raw_physical_device())
 +    };
-+    if properties.api_version < vk::API_VERSION_1_1 {
++    if properties.api_version < SYSTEM_BUFFER_API_VERSION {
 +        return None;
 +    }
 +    let callback = Box::new(|args: hal::vulkan::CreateDeviceCallbackArgs| {
-+        for name in ANDROID_HARDWARE_BUFFER_EXTENSIONS {
++        for name in SYSTEM_BUFFER_EXTENSIONS {
 +            if !args.extensions.contains(&name) {
 +                args.extensions.push(name);
 +            }
@@ -125,7 +140,7 @@ index 0000000..defd4cf
 +        device: raw.raw_device().handle().as_raw() as *mut c_void,
 +        queue: raw.raw_queue().as_raw() as *mut c_void,
 +        queue_family_index: raw.queue_family_index(),
-+        android_hardware_buffer: ANDROID_HARDWARE_BUFFER_EXTENSIONS.iter().all(|name| extensions.contains(name)) as u32,
++        system_buffers: SYSTEM_BUFFER_EXTENSIONS.iter().all(|name| extensions.contains(name)) as u32,
 +    };
 +    true
 +}
