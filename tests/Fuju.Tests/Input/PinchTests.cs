@@ -163,20 +163,36 @@ public sealed class PinchTests
     }
 
     [TestMethod]
-    public void ATrackpadsPinchZoomsTheScrollViewUnderThePointerAboutThePointer()
+    [DataRow(1f, 0f)]
+    [DataRow(2f, 10f)]
+    public void PinchAndWheelZoomKeepTheContentUnderThePointerThroughTransforms(float scale, float padding)
     {
         ScrollViewNode scroll = null!;
         using var ui = UITest.Mount(
-            () => scroll = ScrollView(Stack().Width(600).Height(800), ScrollAxes.Both).ZoomMode(ScrollZoomMode.Enabled).Width(300).Height(200),
-            new Size(300, 200));
+            () => Viewbox(scroll = ScrollView(Stack().Width(600).Height(800), ScrollAxes.Both)
+                .ZoomMode(ScrollZoomMode.Enabled).Width(300).Height(200).Padding(padding).Translate(25, 0)),
+            new Size(300 * scale, 200 * scale));
 
-        var at = new Point(100, 50);
+        // The viewport point (100, 50) goes through the scroll view's padding and translation, then the viewbox.
+        var at = new Point((100 + padding + 25) * scale, (50 + padding) * scale);
         ui.Window.Pinch(new PinchEvent(PinchPhase.Started, at, 1));
         ui.Window.Pinch(new PinchEvent(PinchPhase.Changed, at, 1.5f));
         ui.Window.Pinch(new PinchEvent(PinchPhase.Changed, at, 3));
-        ui.Window.Pinch(new PinchEvent(PinchPhase.Ended, at, 3));
         ui.RunUntilIdle();
         Assert.AreEqual(3f, scroll.ZoomFactor, 0.001f);
         Assert.AreEqual(new Point(200, 100), scroll.ScrollOffset, "what was under the pointer stays under it");
+
+        // Pan to (90, 30) while zooming further. The same content point follows the pointer.
+        Point moved = at.Offset(-10 * scale, -20 * scale);
+        ui.Window.Pinch(new PinchEvent(PinchPhase.Changed, moved, 4));
+        ui.Window.Pinch(new PinchEvent(PinchPhase.Ended, moved, 4));
+        ui.RunUntilIdle();
+        Assert.AreEqual(new Point(310, 170), scroll.ScrollOffset);
+
+        ui.Window.Scroll(new ScrollEvent(moved, 0, 160) { Modifiers = KeyModifiers.Control });
+        ui.RunUntilIdle();
+        Assert.IsLessThan(4f, scroll.ZoomFactor);
+        Assert.AreEqual((100 * scroll.ZoomFactor) - 90, scroll.ScrollOffset.X, 0.001f);
+        Assert.AreEqual((50 * scroll.ZoomFactor) - 30, scroll.ScrollOffset.Y, 0.001f);
     }
 }

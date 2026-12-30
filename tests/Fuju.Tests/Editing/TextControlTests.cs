@@ -488,6 +488,40 @@ public sealed class TextControlTests
     }
 
     [TestMethod]
+    public void TheInputMethodFollowsTheCaretAndTextWhenAnAncestorMovesAndScales()
+    {
+        var shift = new Signal<float>(0);
+        var scale = new Signal<float>(1);
+        TextEditorNode area = null!;
+        using Harness ui = Open(() => Column(area = TextArea("Hello world"))
+            .TransformOrigin(0, 0).Scale(() => scale.Value).Translate(() => new Point(shift.Value, 0)));
+        Focus(ui, area);
+        area.Select(4, 4);
+        Frames(ui);
+        Rect caret = ui.Window.TextInput.CaretBounds;
+        Rect letter = ui.Window.Events.ReadTextBounds(4, 1);
+
+        // Only the transform changes. The next frame must tell the platform where the caret is.
+        shift.Value = 25;
+        CheckBounds(1, 25);
+        scale.Value = 2;
+        CheckBounds(2, 25);
+        scale.Value = 1;
+        shift.Value = 0;
+        CheckBounds(1, 0);
+
+        void CheckBounds(float factor, float dx)
+        {
+            Assert.IsTrue(ui.Window.Frame());
+            Assert.AreEqual(caret.Scale(factor).Offset(dx, 0), ui.Window.TextInput.CaretBounds);
+            Rect bounds = ui.Window.Events.ReadTextBounds(4, 1);
+            Assert.AreEqual(letter.Scale(factor).Offset(dx, 0), bounds);
+            var centre = new Point(bounds.X + (bounds.Width / 2), bounds.Y + (bounds.Height / 2));
+            Assert.AreEqual(4, ui.Window.Events.HitTestText(centre));
+        }
+    }
+
+    [TestMethod]
     public void ARangeOverSeveralLinesIsShownLineByLine()
     {
         TextEditorNode area = null!, wrapped = null!;
@@ -805,18 +839,11 @@ public sealed class TextControlTests
         Frames(ui);
     }
 
-    /// <summary>Where a node's text starts, in window coordinates: its position plus its padding.</summary>
+    /// <summary>Where a node's text starts in window coordinates.</summary>
     private static Point Origin(Node node)
     {
-        float x = 0, y = 0;
-        for (Node? n = node; n is not null; n = n.Parent)
-        {
-            x += n.Position.X;
-            y += n.Position.Y;
-        }
-
         Edges padding = node.ResolvedPadding;
-        return new Point(x + padding.Left, y + padding.Top);
+        return node.PointToWindow(new Point(padding.Left, padding.Top));
     }
 
     [TestMethod]

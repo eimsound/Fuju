@@ -808,12 +808,10 @@ internal sealed class WindowInput
     /// <summary>Where a range of the focused text target's text is shown, in window coordinates, as its caret is reported.</summary>
     public Rect ReadTextBounds(int start, int length)
     {
-        if (TextTarget is not { } target)
+        if (_focused is not ITextInputTarget target)
             return default;
         Rect bounds = target.TextBounds(start, Math.Max(0, length));
-        for (Node? node = _focused; node is not null; node = node.Parent)
-            bounds = bounds.Offset(node.Position.X, node.Position.Y);
-        return bounds;
+        return _focused.MapTo(null, settled: false).MapBounds(bounds);
     }
 
     /// <summary>The offset of the character of the focused text target's text under a point in the window, or -1.</summary>
@@ -838,7 +836,7 @@ internal sealed class WindowInput
         }
     }
 
-    /// <summary>After each frame: the caret may have moved with the layout or the text.</summary>
+    /// <summary>After each frame the caret may have moved with the text, layout or a transform.</summary>
     public void AfterFrame()
     {
         if (_focused is ITextInputTarget)
@@ -859,9 +857,7 @@ internal sealed class WindowInput
         TextInputState state = TextInputState.Inactive;
         if (_focused is ITextInputTarget target && target is not TextEditorNode { IsNativeTextField: true })
         {
-            Rect caret = target.CaretBounds;
-            for (Node? node = _focused; node is not null; node = node.Parent)
-                caret = caret.Offset(node.Position.X, node.Position.Y);
+            Rect caret = _focused.MapTo(null, settled: false).MapBounds(target.CaretBounds);
             state = new TextInputState(true, caret, target.Purpose) { Content = target.Content };
         }
 

@@ -402,17 +402,7 @@ public sealed class ScrollViewNode : Scroller, IPinchTarget
     }
 
     /// <summary>A point in window coordinates, in the viewport's.</summary>
-    private Point ViewportPoint(Point window)
-    {
-        float gx = 0, gy = 0;
-        for (Node? n = this; n is not null; n = n.Parent)
-        {
-            gx += n.Position.X;
-            gy += n.Position.Y;
-        }
-
-        return new Point(window.X - gx - _padding.Left, window.Y - gy - _padding.Top);
-    }
+    private Point ViewportPoint(Point window) => PointFromWindow(window).Offset(-_padding.Left, -_padding.Top);
 
     // Two fingers zoom about the point between them and pan as that point moves, as WinUI's ScrollViewer does with
     // ZoomMode enabled. A pinch ends where it is: no inertia.
@@ -425,15 +415,16 @@ public sealed class ScrollViewNode : Scroller, IPinchTarget
     {
         StopAnimation();
         _pinchStartZoom = _zoomFactor;
-        _pinchCentre = centre;
+        _pinchCentre = ViewportPoint(centre);
     }
 
     void IPinchTarget.PinchChanged(float scale, Point centre)
     {
         // About where the centre was, then panned by its move: what was under the fingers stays under them.
-        ChangeZoom(_pinchStartZoom * scale, ViewportPoint(_pinchCentre));
-        float dx = _pinchCentre.X - centre.X, dy = _pinchCentre.Y - centre.Y;
-        _pinchCentre = centre;
+        Point next = ViewportPoint(centre);
+        ChangeZoom(_pinchStartZoom * scale, _pinchCentre);
+        float dx = _pinchCentre.X - next.X, dy = _pinchCentre.Y - next.Y;
+        _pinchCentre = next;
         if ((dx != 0 || dy != 0) && IsUserScrollEnabled)
             ApplyTouchDrag(dx, dy);
     }
