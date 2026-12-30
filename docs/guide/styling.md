@@ -620,9 +620,15 @@ the entries between two separators, told which group of how many, for menus whos
   `LoadingIndicator`. Each is a
   class whose members a design overrides; what it leaves alone keeps the core's plain look.
 
-The package `Fuju.Fluent`, which `Fuju.Sdk` references unless `FujuFluent` is `false`, installs Fluent's design before
-the application starts, and its controls are Fluent's. Without it the core draws in `Design.Plain`, and the
-application builds its controls itself, as above. A design of one's own:
+By default, `Fuju.Sdk` references `Fuju.Fluent`. The package imports `Fuju.Fluent` and the static factories of
+`Fuju.Fluent.FluentUI` and installs the Fluent design before the application starts.
+
+Set `<FujuFluent>false</FujuFluent>` in the project file to omit the SDK's direct reference, the implicit usings
+and the automatic installation. The core draws in `Design.Plain` until the application chooses a design.
+If another package depends on `Fuju.Fluent`, the assembly remains available. The application can import
+`Fuju.Fluent` explicitly and call `FluentDesign.Install()` to select Fluent.
+
+Here is a design of the application's own.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Styling/Designs.cs#design -->
 ```csharp

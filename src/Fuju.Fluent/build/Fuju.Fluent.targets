@@ -1,8 +1,8 @@
 <Project>
 
   <!--
-    What referencing Fuju.Fluent gives a project: buildTransitive/Fuju.Fluent.targets of the package. In the repository
-    the root Directory.Build.targets imports it for every project that references src/Fuju.Fluent.
+    NuGet imports buildTransitive/Fuju.Fluent.targets even when only a dependency references Fuju.Fluent.
+    FujuFluent=false leaves the assembly available for explicit use and disables both defaults below.
 
       - the usings Fuju.Fluent and static Fuju.Fluent.FluentUI, so that Button(...) and the other Fluent factories are
         written as the core's are (with ImplicitUsings);
@@ -11,12 +11,13 @@
         application builds as a library (OutputType Library, AndroidApplication true) and starts from its activity.
   -->
 
-  <ItemGroup>
+  <ItemGroup Condition="'$(FujuFluent)' != 'false'">
     <Using Include="Fuju.Fluent" />
     <Using Include="Fuju.Fluent.FluentUI" Static="true" />
   </ItemGroup>
 
-  <Target Name="FujuFluentInstallDesign" BeforeTargets="CoreCompile" Condition="'$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe' or '$(AndroidApplication)' == 'true'">
+  <Target Name="FujuFluentInstallDesign" BeforeTargets="CoreCompile"
+          Condition="'$(FujuFluent)' != 'false' and ('$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe' or '$(AndroidApplication)' == 'true')">
     <PropertyGroup>
       <_FujuFluentInstallFile>$(IntermediateOutputPath)Fuju.Fluent.Design.g.cs</_FujuFluentInstallFile>
     </PropertyGroup>

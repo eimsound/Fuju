@@ -41,8 +41,8 @@
   <Import Project="$(_FujuRepositoryRoot)src/Fuju/build/Fuju.Analyzers.targets" Condition="'$(_FujuUsesGenerators)' == 'true'" />
 
   <!--
-    What an application gets from referencing the Fuju.Fluent package (the usings and the design installed before Main),
-    for the repository's projects that reference src/Fuju.Fluent.
+    Projects that reference src/Fuju.Fluent get the package's defaults. FujuFluent=false disables the implicit
+    usings and the installation of the design before Main.
   -->
   <Import Project="$(_FujuRepositoryRoot)src/Fuju.Fluent/build/Fuju.Fluent.targets"
           Condition="'$(_FujuInRepository)' == 'true' and $([System.IO.File]::ReadAllText('$(MSBuildProjectFullPath)').Contains('Fuju.Fluent.csproj'))" />

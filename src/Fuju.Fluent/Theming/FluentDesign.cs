@@ -26,8 +26,8 @@ public class FluentDesign : Design
     public static FluentDesign Instance => s_instance ??= new FluentDesign();
 
     /// <summary>
-    /// Makes Fluent the application's design (<see cref="AppTheme.Design"/>). The build calls it before <c>Main</c> in an
-    /// application that references Fuju.Fluent.
+    /// Makes Fluent the application's design (<see cref="AppTheme.Design"/>). Applications that reference Fuju.Fluent
+    /// call it automatically before <c>Main</c> unless <c>FujuFluent</c> is <c>false</c>.
     /// </summary>
     public static void Install() => AppTheme.Design = Instance;
 

@@ -19,7 +19,7 @@ projects under `src/` and checks which ones pack.
 | Package | Project | What it holds |
 |---|---|---|
 | `Fuju` | `src/Fuju` | The core assembly; the source generators and analyzers under `analyzers/dotnet/cs`; the core's build files (below), including `Fuju.ReleaseOptimisation.props` and `release-instruction-set-message.c` |
-| `Fuju.Fluent` | `src/Fuju.Fluent` | Fluent Design 2: the Fluent tokens, the Fluent design and controls, and `Fuju.Fluent.targets` (the usings; in an application, a module initializer that installs the design before its code runs) |
+| `Fuju.Fluent` | `src/Fuju.Fluent` | Fluent Design 2 tokens, design and controls. Unless `FujuFluent` is false, `Fuju.Fluent.targets` adds the implicit usings and, in applications, a module initializer that installs the design. This also applies to transitive references |
 | `Fuju.Apple` | `src/Fuju.Apple` | The macOS platform and its build files (direct binding, the `.app` packaging) |
 | `Fuju.Windows` | `src/Fuju.Windows` | The Windows platform and its build files (direct binding, the executable's resources, packaging) |
 | `Fuju.Linux` | `src/Fuju.Linux` | The Linux platform and its build files (direct binding, lld, the application id, the instruction-set message, the tarball and Flatpak packaging) |
@@ -92,7 +92,7 @@ runtime identifier if none is set) plus two things:
   place of `WinExe`, `SupportedOSPlatformVersion` 30.0 (Android) or 27.0 (iOS), Native AOT in Release only, no
   Android resource designer, and none of the workloads' implicit usings (`Android.Widget`, `UIKit` and the like); for
   the browser, `Exe`, `WasmBuildNative` and, in Release, `RunAOTCompilation`.
-- **Package references** (`Sdk/Sdk.targets`): `Fuju`, `Fuju.Fluent` (`FujuFluent=false` leaves it out), exactly one
+- **Package references** (`Sdk/Sdk.targets`): `Fuju`, `Fuju.Fluent` (`FujuFluent=false` omits the direct reference), exactly one
   platform package, and `Fuju.Native.<rid>`, all at `FujuVersion`. An Android or iOS build without a runtime
   identifier references the native packages of every identifier in `RuntimeIdentifiers` (all of `android-arm64` and
   `android-x64`, or `ios-arm64` and `iossimulator-arm64`, when that is empty). `FujuPlatformPackage` (with `FujuPlatformPackageVersion`, which it requires) replaces Fuju's

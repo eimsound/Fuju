@@ -1490,7 +1490,7 @@ Fluent Design 2 as a `Theming.Design`: WinUI's values for the core's tokens and 
 
 - `override Node LoadingIndicator(float size)`: (Inherited documentation.)
 - `protected override void SetTokens(ThemeBuilder theme, ThemeVariant variant)`: (Inherited documentation.)
-- `static void Install()`: Makes Fluent the application's design (`AppTheme.Design`). The build calls it before `Main` in an application that references Fuju.Fluent.
+- `static void Install()`: Makes Fluent the application's design (`AppTheme.Design`). Applications that reference Fuju.Fluent call it automatically before `Main` unless `FujuFluent` is `false`.
 
 
 ## FluentElevation

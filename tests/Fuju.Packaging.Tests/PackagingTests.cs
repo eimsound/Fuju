@@ -63,6 +63,32 @@ public sealed class PackagingTests
     }
 
     [TestMethod]
+    public void FujuFluentFalseOmitsTheSdkReference()
+    {
+        Evaluation app = MSBuild.Evaluate(SdkApp("<FujuFluent>false</FujuFluent>"), null, [], ["PackageReference"]);
+        List<string> references = app.Items("PackageReference");
+        CollectionAssert.Contains(references, "Fuju");
+        CollectionAssert.DoesNotContain(references, "Fuju.Fluent");
+    }
+
+    [TestMethod]
+    [DataRow("", true)]
+    [DataRow("<FujuFluent>false</FujuFluent>", false)]
+    public void FujuFluentControlsTheUsingsAndDesignEvenForATransitiveReference(string properties, bool enabled)
+    {
+        // NuGet imports the buildTransitive targets even when only a component package references Fuju.Fluent.
+        string project = SdkApp(properties, $"<Import Project=\"{Src("Fuju.Fluent/build/Fuju.Fluent.targets")}\" />");
+        Evaluation app = MSBuild.Evaluate(project, null, [], ["Using", "Compile"], target: "FujuFluentInstallDesign");
+
+        const string initializer = "Fuju.Fluent.Design.g.cs";
+        string[] generated = Directory.GetFiles(Path.GetDirectoryName(project)!, initializer, SearchOption.AllDirectories);
+        Assert.AreEqual(enabled ? 1 : 0, generated.Length);
+        Assert.AreEqual(enabled, app.Items("Compile").Exists(path => Path.GetFileName(path) == initializer));
+        List<string> usings = app.Items("Using", "Static").FindAll(u => u.StartsWith("Fuju.Fluent", StringComparison.Ordinal));
+        CollectionAssert.AreEquivalent(enabled ? new[] { "Fuju.Fluent|", "Fuju.Fluent.FluentUI|true" } : Array.Empty<string>(), usings);
+    }
+
+    [TestMethod]
     [DataRow("android", "android-arm64", "android-x64", "Fuju.Android", "30.0")]
     [DataRow("ios", "ios-arm64", "iossimulator-arm64", "Fuju.iOS", "27.0")]
     public void TheSdkConfiguresMobileTargets(string platform, string device, string emulator, string package, string minimum)

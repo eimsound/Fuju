@@ -19,8 +19,8 @@
                            <FujuPlatformPackage>Vendor.Web</FujuPlatformPackage>
                            <FujuPlatformPackageVersion>1.2.3</FujuPlatformPackageVersion>
                            <FujuPlatformPackagePlatform>browser</FujuPlatformPackagePlatform>
-    FujuFluent           false to leave out Fuju.Fluent, the Fluent design and controls: the application then draws in
-                         the core's plain design (Design.Plain) or a design of its own
+    FujuFluent           false to omit the SDK's direct reference to Fuju.Fluent and disable its implicit usings
+                         and automatic design installation even when another package brings in Fuju.Fluent
     FujuReferencePackages false to add no package reference (the project references Fuju itself)
     FujuNativePackage    false to leave out Fuju.Native.<rid>, Fuju's native library (SVG; image decoders on Linux):
                          the application then must not draw SVG. Not on Linux, whose platform needs the library
