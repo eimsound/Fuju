@@ -225,19 +225,20 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
         }
         else if (placement == NumberBoxSpinButtonPlacement.Compact && Popup is null)
         {
+            PopupPresenter look = AppTheme.Design.Popups;
             var options = new PopupOptions
             {
                 Direction = PopupDirection.End,
                 Align = PopupAlign.Center,
-                Gap = FlyoutStyles.TargetGap,
-                Margin = FlyoutStyles.SurfaceMargin,
+                Gap = look.TargetGap,
+                Margin = look.ShadowMargin,
                 Anchor = Field,
                 TakesKeyboard = false,
                 LightDismiss = false,
                 Adjustments = PopupAdjustments.Slide | PopupAdjustments.Flip,
-                Backdrop = FlyoutStyles.FlyoutBackdrop,
+                Backdrop = look.FlyoutBackdrop,
             };
-            Popup = UI.ShowPopup(() => _compactOpen.Value, BuildCompactPopup, options);
+            Popup = UI.ShowPopup(() => _compactOpen.Value, () => BuildCompactPopup(look), options);
             AttachFragment(Popup);
         }
     }
@@ -431,7 +432,7 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
                 ? static s => s.Name(ControlStrings.Current.Increase)
                 : static s => s.Name(ControlStrings.Current.Decrease));
 
-    private Node BuildCompactPopup()
+    private Node BuildCompactPopup(PopupPresenter look)
     {
         StackLayout up = CreateSpinButton(Glyphs.ChevronUp, isUp: true)
             .Width(NumberBoxStyles.CompactButtonWidth)
@@ -442,7 +443,7 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
         ColumnLayout column = UI.Column(up, down)
             .Gap(NumberBoxStyles.SpinButtonGap)
             .Padding(NumberBoxStyles.CompactPopupPadding);
-        StackLayout root = UI.Stack(column).Style(FlyoutStyles.Presenter);
+        StackLayout root = UI.Stack(column).Style(look.Surface);
         var probe = new CompactHoverProbe(this, root);
         root.AttachFragment(probe);
         probe.InteractionStateFrom(root);

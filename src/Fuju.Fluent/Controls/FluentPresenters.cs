@@ -56,6 +56,15 @@ public class FluentPopupPresenter : PopupPresenter
     /// <param name="popup">The tip's popup, whose opening direction the entrance follows.</param>
     public virtual Node AnimateTeachingTip(Node surface, PopupNode popup) => surface.EnterFrom(popup, 24); // Ours: a shorter slide than a flyout's 50 px.
 
+    /// <summary>
+    /// The fill of a teaching tip's tail, which is painted beside the card: the colour <see cref="PopupPresenter.Surface"/> fills the
+    /// card with. A design that changes the one changes the other.
+    /// </summary>
+    public virtual ColorToken TeachingTipTail => FlyoutStyles.Background;
+
+    /// <summary>The 1 px edge of a teaching tip's tail: the colour of the border <see cref="PopupPresenter.Surface"/> gives the card.</summary>
+    public virtual ColorToken TeachingTipTailBorder => FlyoutStyles.Border;
+
     /// <inheritdoc/>
     public override Node AnimateToolTip(Node surface) =>
         surface.Enter(static s => s.Opacity(0)).EnterTiming(StyleProperties.Opacity, PopupMotion.FadeIn)

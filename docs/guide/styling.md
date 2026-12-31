@@ -634,7 +634,7 @@ placement, dismissal, editing, accessibility) and takes their look from the appl
   (`CornerRadius` and the focus visual), `ThemeTextStyles`, `ThemeMotion` and `ThemeElevation`. A design gives them
   its values, or makes them follow tokens of its own: `theme.Set(ThemeColors.HoverFill, MyColors.Hover)`.
 - **Presenters** for what differs in structure: `Popups` (a flyout's, a menu's and a tooltip's surface, the material
-  behind them, how they enter), `Menus` (a menu's items, separators, headers, groups and surface, a menu bar's items; `Group(entries, index, count)` wraps
+  behind them, how they enter; the pickers' flyouts, a number box's buttons and a teaching tip take theirs from it too), `Menus` (a menu's items, separators, headers, groups and surface, a menu bar's items; `Group(entries, index, count)` wraps
 the entries between two separators, told which group of how many, for menus whose groups are surfaces of their own), `TextFields`
   (a text field's frame, header, help text, validation message and inner buttons), `SelectionIndicator` (the bar on a
   selected item), `Lists` (the rows of list views and trees, their group headers and the insertion line of a drag), `ScrollBars` (the size of a scroll

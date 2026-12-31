@@ -56,8 +56,6 @@ public enum TeachingTipTailVisibility : byte
 /// </summary>
 public static class TeachingTipStyles
 {
-    private static Style? s_presenter;
-
     /// <summary>The minimum width of a teaching tip card, in logical pixels.</summary>
     public const float MinWidth = 320;
 
@@ -96,13 +94,7 @@ public static class TeachingTipStyles
         ColorToken.DefineAlias(FluentColors.TextFillColorSecondary, HighContrastRole.WindowText);
 
     /// <summary>The teaching tip card style: flyout fill, 1 px border, overlay corner radius (8) and flyout elevation.</summary>
-    public static Style Presenter => s_presenter ??= FlyoutStyles.Freeze(new Style()
-        .Background(Background)
-        .Border(1, Border)
-        .Foreground(Foreground)
-        .BackgroundInsideBorder()
-        .CornerRadius(FluentMetrics.OverlayCornerRadius)
-        .Elevation(FluentElevation.Flyout));
+    public static Style Presenter => FlyoutStyles.Presenter;
 
     /// <summary>The subtle close button style in the top-end corner (<see cref="ButtonStyles.Subtle"/>).</summary>
     public static Style CloseButton => ButtonStyles.Subtle;
@@ -115,6 +107,7 @@ public static class TeachingTipStyles
 /// </summary>
 public sealed partial class TeachingTipNode : Node
 {
+    private readonly PopupPresenter _look;
     private readonly Node? _heroContent;
     private readonly IconSlot? _icon;
     private readonly ContentSlot? _actionButtonContent;
@@ -162,6 +155,7 @@ public sealed partial class TeachingTipNode : Node
         MarkAsFragment();
 
         bool hasTail = target is not null && tailVisibility != TeachingTipTailVisibility.Collapsed;
+        PopupPresenter look = _look = AppTheme.Design.Popups;
         PopupOptions options;
         if (target is null)
         {
@@ -170,7 +164,7 @@ public sealed partial class TeachingTipNode : Node
                 Direction = PopupDirection.Above,
                 Align = PopupAlign.Center,
                 Gap = TeachingTipStyles.UntargetedMargin,
-                Margin = FlyoutStyles.SurfaceMargin,
+                Margin = look.ShadowMargin,
                 Adjustments = PopupAdjustments.Slide | PopupAdjustments.Shrink,
                 LightDismiss = isLightDismissEnabled,
                 TakesKeyboard = isLightDismissEnabled,
@@ -178,7 +172,7 @@ public sealed partial class TeachingTipNode : Node
                 Offset = UntargetedOffset,
                 Dismissed = OnPopupDismissed,
                 Opened = OnPopupOpened,
-                Backdrop = FlyoutStyles.FlyoutBackdrop,
+                Backdrop = look.FlyoutBackdrop,
             };
         }
         else
@@ -188,15 +182,15 @@ public sealed partial class TeachingTipNode : Node
             {
                 Direction = direction,
                 Align = align,
-                Gap = hasTail ? 2 : FlyoutStyles.TargetGap,
-                Margin = FlyoutStyles.SurfaceMargin,
+                Gap = hasTail ? 2 : look.TargetGap,
+                Margin = look.ShadowMargin,
                 Adjustments = PopupAdjustments.All,
                 LightDismiss = isLightDismissEnabled,
                 TakesKeyboard = isLightDismissEnabled,
                 Anchor = target,
                 Dismissed = OnPopupDismissed,
                 Opened = OnPopupOpened,
-                Backdrop = hasTail ? Backdrop.Solid : FlyoutStyles.FlyoutBackdrop,
+                Backdrop = hasTail ? Backdrop.Solid : look.FlyoutBackdrop,
             };
         }
 
@@ -385,15 +379,14 @@ public sealed partial class TeachingTipNode : Node
         ColumnLayout card = BuildCard();
         bool hasTail = Target is not null && TailVisibility != TeachingTipTailVisibility.Collapsed;
         Node root = hasTail ? new TeachingTipSurface(this, card) : card;
-        PopupPresenter presenter = AppTheme.Design.Popups;
-        return presenter is FluentPopupPresenter fluent ? fluent.AnimateTeachingTip(root, Popup) : presenter.AnimateFlyout(root, Popup);
+        return _look is FluentPopupPresenter fluent ? fluent.AnimateTeachingTip(root, Popup) : _look.AnimateFlyout(root, Popup);
     }
 
     private ColumnLayout BuildCard()
     {
         var card = new ColumnLayout();
         card.AlignItems(Align.Stretch)
-            .Style(TeachingTipStyles.Presenter)
+            .Style(_look.Surface)
             .FontSize(14)
             .MinWidth(TeachingTipStyles.MinWidth)
             .MaxWidth(TeachingTipStyles.MaxWidth)
@@ -676,8 +669,9 @@ public sealed partial class TeachingTipNode : Node
         private void PaintTail(CanvasContext c)
         {
             PopupSide side = EffectiveSide();
-            Color fill = c.Resolve(TeachingTipStyles.Background);
-            Color border = c.Resolve(TeachingTipStyles.Border);
+            var fluent = _owner._look as FluentPopupPresenter;
+            Color fill = c.Resolve(fluent?.TeachingTipTail ?? ThemeColors.Surface);
+            Color border = c.Resolve(fluent?.TeachingTipTailBorder ?? ThemeColors.SurfaceBorder);
             float w = TeachingTipStyles.TailWidth;
             float h = TeachingTipStyles.TailHeight;
 
