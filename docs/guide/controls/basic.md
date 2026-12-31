@@ -180,6 +180,17 @@ public sealed record Printer(string Id, string Name, bool Online);
 ```
 <!-- endsnippet -->
 
+`RadioButtonsOptions` gives a group its title, which names it for screen readers, and up to `MaxColumns` columns. The
+buttons fill the first column, then the next, with fewer columns where the width has no room. Up and down go through them
+in that order, left and right to the button beside:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsBasic/Controls.cs#radio-columns -->
+```csharp
+RadioButtons(() => Size, v => Size = v, ["XS", "S", "M", "L", "XL"],
+    new RadioButtonsOptions { Header = "Size", MaxColumns = 3 })
+```
+<!-- endsnippet -->
+
 ## ToggleSwitch
 
 An on and off switch, for a setting that takes effect at once. It shows a header above and "On" or "Off" after
@@ -352,6 +363,26 @@ NumberBox(() => Guests, v => Guests = v, minimum: 1)
     .Validation(() => Guests > 8 ? Validation.Error("A table seats eight at most.") : Validation.None),
 CalendarDatePicker(() => Day, v => Day = v)
     .Validation(() => Day is null ? Validation.Error("Choose a day.") : Validation.None)
+```
+<!-- endsnippet -->
+
+`.Header(...)` puts a title above a combo box, a `CalendarDatePicker`, a `DatePicker` or a `TimePicker`, and
+`.HelpText(...)` a description below it, as they do for a text box. The title names the control for screen readers.
+
+### Any control with a title and a message
+
+`Field` puts the same around a control that has none of these itself: a check box, radio buttons, a slider, a switch, a
+color picker. The message and the description describe the control for screen readers and an error marks it invalid; the
+title names it, unless it has a label of its own.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsBasic/Pickers.cs#field -->
+```csharp
+Field(CheckBox("I accept the terms", () => Accepts, v => Accepts = v))
+    .Validation(() => Accepts ? Validation.None : Validation.Error("Accept the terms to go on.")),
+Field(Slider(() => Volume, v => Volume = v))
+    .Header("Volume")
+    .HelpText("Of the alarm, not of the music.")
+    .Validation(() => Volume > 80 ? Validation.Warning("Loud for a night stand.") : Validation.None)
 ```
 <!-- endsnippet -->
 

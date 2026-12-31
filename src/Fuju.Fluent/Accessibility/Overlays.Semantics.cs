@@ -32,7 +32,7 @@ public sealed partial class ComboBoxNode<T, TKey>
             .Actions(open ? SemanticActions.Collapse : SemanticActions.Expand);
         if (open && Popup.Popup is { IsClosed: false, Root: { } root })
             semantics.Controls(root);
-        _validation.Describe(semantics);
+        _bands.Describe(semantics);
     }
 
     /// <inheritdoc/>

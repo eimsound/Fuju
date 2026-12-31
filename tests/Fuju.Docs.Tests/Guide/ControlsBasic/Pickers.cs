@@ -102,6 +102,24 @@ public sealed partial class Reservation : Component
         ).Width(240);
 }
 
+public sealed partial class Terms : Component
+{
+    [State] public partial bool Accepts { get; set; }
+    [State] public partial double Volume { get; set; } = 40;
+
+    protected override Node Build() =>
+        Column(
+            // snippet: field
+            Field(CheckBox("I accept the terms", () => Accepts, v => Accepts = v))
+                .Validation(() => Accepts ? Validation.None : Validation.Error("Accept the terms to go on.")),
+            Field(Slider(() => Volume, v => Volume = v))
+                .Header("Volume")
+                .HelpText("Of the alarm, not of the music.")
+                .Validation(() => Volume > 80 ? Validation.Warning("Loud for a night stand.") : Validation.None)
+            // endsnippet: field
+        ).Width(240);
+}
+
 public sealed partial class Duration : Component
 {
     [State] public partial int Minutes { get; set; }

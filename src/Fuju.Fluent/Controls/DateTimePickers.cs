@@ -1441,7 +1441,7 @@ public sealed partial class CalendarViewNode : Layout
 /// <see cref="FluentUI.CalendarDatePicker(Func{Nullable{DateOnly}}, Action{Nullable{DateOnly}}, ContentSlot?, Nullable{DateOnly}, Nullable{DateOnly}, string?)"/> or
 /// <see cref="FluentUI.CalendarDatePicker(Nullable{DateOnly}, ContentSlot?, Nullable{DateOnly}, Nullable{DateOnly}, string?)"/>.
 /// </summary>
-public sealed partial class CalendarDatePickerNode : Layout
+public sealed partial class CalendarDatePickerNode : Layout, IHeaderedControl
 {
     private readonly Func<DateOnly?> _date;
     private readonly Action<DateOnly?> _setDate;
@@ -1456,7 +1456,7 @@ public sealed partial class CalendarDatePickerNode : Layout
     private readonly ContentSlot? _placeholder;
     private readonly Signal<Func<string?>?> _format = new(null);
     private readonly string? _dateFormat;
-    private readonly PickerValidation _validation;
+    private readonly PickerBands _bands;
 
     internal CalendarDatePickerNode(
         Func<DateOnly?> date,
@@ -1508,7 +1508,7 @@ public sealed partial class CalendarDatePickerNode : Layout
             .AlignItems(Align.Baseline) // The icon centred on the date's letters.
             .MinHeight(CalendarDatePickerStyles.MinHeight);
 
-        _validation = new PickerValidation(this, AddChild, SetErrorBorder);
+        _bands = new PickerBands(this, row, AddChild, SetErrorBorder);
         AddChild(row);
         this.Style(ButtonStyles.Standard)
             .MinWidth(CalendarDatePickerStyles.MinWidth)
@@ -1610,7 +1610,7 @@ public sealed partial class CalendarDatePickerNode : Layout
     // A click on the validation message below the picker is not a click on the picker.
     private void Click()
     {
-        if (_validation.Opens())
+        if (_bands.Opens())
             Open();
     }
 
@@ -1624,18 +1624,32 @@ public sealed partial class CalendarDatePickerNode : Layout
     /// <summary>Closes the calendar popup.</summary>
     public void Close() => _open.Value = false;
 
+    /// <summary>The title above the picker, which also names it; <see langword="null"/> for none.</summary>
+    public ContentSlot? HeaderContent
+    {
+        get => _bands.Header;
+        set => _bands.Header = value;
+    }
+
+    /// <summary>The description below the picker, which also describes it to assistive technologies; <see langword="null"/> for none.</summary>
+    public ContentSlot? DescriptionContent
+    {
+        get => _bands.HelpText;
+        set => _bands.HelpText = value;
+    }
+
     /// <summary>The picker's validation, shown below it; <see cref="Validation.None"/> for none.</summary>
     public Validation ValidationStatus
     {
-        get => _validation.Status;
-        set => _validation.Status = value;
+        get => _bands.Status;
+        set => _bands.Status = value;
     }
 
     /// <inheritdoc/>
-    protected override Rect FrameBounds => _validation.FrameOf(Bounds.Width, Bounds.Height);
+    protected override Rect FrameBounds => _bands.FrameOf(Bounds.Width, Bounds.Height);
 
     /// <inheritdoc/>
-    protected override Size Arrange(LayoutChildren children, Constraints constraints) => _validation.Arrange(children, constraints);
+    protected override Size Arrange(LayoutChildren children, Constraints constraints) => _bands.Arrange(children, constraints);
 
     /// <inheritdoc/>
     protected override void OnUnmount()
@@ -1648,7 +1662,7 @@ public sealed partial class CalendarDatePickerNode : Layout
     protected override void DescribeSemantics(SemanticsBuilder semantics)
     {
         bool open = IsOpen;
-        _validation.Describe(semantics);
+        _bands.Describe(semantics);
         semantics.Value(DateText).Placeholder(PlaceholderText).Expanded(open).HasPopup(PopupKind.Grid)
             .Actions(open ? SemanticActions.Collapse : SemanticActions.Expand);
         if (open && Popup.Popup is { IsClosed: false, Root: { } root })
@@ -1706,11 +1720,11 @@ public sealed partial class CalendarDatePickerNode : Layout
 /// actions: WinUI's <c>DatePicker</c>. Made by <see cref="FluentUI.DatePicker(Func{DateOnly}, Action{DateOnly}, int, int)"/>
 /// or <see cref="FluentUI.DatePicker(DateOnly, int, int)"/>.
 /// </summary>
-public sealed partial class DatePickerNode : Layout
+public sealed partial class DatePickerNode : Layout, IHeaderedControl
 {
     private readonly Func<DateOnly?> _date;
     private readonly Signal<bool> _open = new(false);
-    private readonly PickerValidation _validation;
+    private readonly PickerBands _bands;
     private readonly DatePickerParts _parts;
 
     internal DatePickerNode(Func<DateOnly?> date, Action<DateOnly> setDate, int minYear, int maxYear)
@@ -1741,7 +1755,7 @@ public sealed partial class DatePickerNode : Layout
             UI.Row(yearText).AlignItems(Align.Center).Justify(Justify.Center).Padding(8, 0).Grow(1).MinWidth(56),
             () => _parts.Shown.Value);
 
-        _validation = new PickerValidation(this, AddChild, SetErrorBorder);
+        _bands = new PickerBands(this, row, AddChild, SetErrorBorder);
         AddChild(row);
         this.Style(ButtonStyles.Standard)
             .MinWidth(DatePickerStyles.MinWidth)
@@ -1836,7 +1850,7 @@ public sealed partial class DatePickerNode : Layout
     // A click on the validation message below the picker is not a click on the picker.
     private void Click()
     {
-        if (_validation.Opens())
+        if (_bands.Opens())
             Open();
     }
 
@@ -1850,18 +1864,32 @@ public sealed partial class DatePickerNode : Layout
     /// <summary>Closes the date picker flyout without committing uncommitted edits.</summary>
     public void Close() => _open.Value = false;
 
+    /// <summary>The title above the picker, which also names it; <see langword="null"/> for none.</summary>
+    public ContentSlot? HeaderContent
+    {
+        get => _bands.Header;
+        set => _bands.Header = value;
+    }
+
+    /// <summary>The description below the picker, which also describes it to assistive technologies; <see langword="null"/> for none.</summary>
+    public ContentSlot? DescriptionContent
+    {
+        get => _bands.HelpText;
+        set => _bands.HelpText = value;
+    }
+
     /// <summary>The picker's validation, shown below it; <see cref="Validation.None"/> for none.</summary>
     public Validation ValidationStatus
     {
-        get => _validation.Status;
-        set => _validation.Status = value;
+        get => _bands.Status;
+        set => _bands.Status = value;
     }
 
     /// <inheritdoc/>
-    protected override Rect FrameBounds => _validation.FrameOf(Bounds.Width, Bounds.Height);
+    protected override Rect FrameBounds => _bands.FrameOf(Bounds.Width, Bounds.Height);
 
     /// <inheritdoc/>
-    protected override Size Arrange(LayoutChildren children, Constraints constraints) => _validation.Arrange(children, constraints);
+    protected override Size Arrange(LayoutChildren children, Constraints constraints) => _bands.Arrange(children, constraints);
 
     /// <inheritdoc/>
     protected override void OnUnmount()
@@ -1874,7 +1902,7 @@ public sealed partial class DatePickerNode : Layout
     protected override void DescribeSemantics(SemanticsBuilder semantics)
     {
         bool open = IsOpen;
-        _validation.Describe(semantics);
+        _bands.Describe(semantics);
         semantics.Value(SelectedDate is { } date ? UiLocale.Current.Dates.LongDate(date) : null).Expanded(open).HasPopup(PopupKind.Dialog)
             .Actions(open ? SemanticActions.Collapse : SemanticActions.Expand);
         if (open && Popup.Popup is { IsClosed: false, Root: { } root })
@@ -1918,11 +1946,11 @@ public sealed partial class DatePickerNode : Layout
 /// <see cref="FluentUI.TimePicker(Func{TimeOnly}, Action{TimeOnly}, bool, int)"/> or
 /// <see cref="FluentUI.TimePicker(TimeOnly, bool, int)"/>.
 /// </summary>
-public sealed partial class TimePickerNode : Layout
+public sealed partial class TimePickerNode : Layout, IHeaderedControl
 {
     private readonly Func<TimeOnly?> _time;
     private readonly Signal<bool> _open = new(false);
-    private readonly PickerValidation _validation;
+    private readonly PickerBands _bands;
     private readonly TimePickerParts _parts;
 
     internal TimePickerNode(Func<TimeOnly?> time, Action<TimeOnly> setTime, bool? use24HourClock, int minuteIncrement)
@@ -1956,7 +1984,7 @@ public sealed partial class TimePickerNode : Layout
             UI.Row(periodText).AlignItems(Align.Center).Justify(Justify.Center).Padding(8, 0).Grow(1).MinWidth(44),
             UI.Stack(clockIcon).Padding(start: 4, end: 10));
 
-        _validation = new PickerValidation(this, AddChild, SetErrorBorder);
+        _bands = new PickerBands(this, row, AddChild, SetErrorBorder);
         AddChild(row);
         this.Style(ButtonStyles.Standard)
             .MinHeight(TimePickerStyles.MinHeight)
@@ -2009,7 +2037,7 @@ public sealed partial class TimePickerNode : Layout
     // A click on the validation message below the picker is not a click on the picker.
     private void Click()
     {
-        if (_validation.Opens())
+        if (_bands.Opens())
             Open();
     }
 
@@ -2023,18 +2051,32 @@ public sealed partial class TimePickerNode : Layout
     /// <summary>Closes the time picker flyout without committing uncommitted edits.</summary>
     public void Close() => _open.Value = false;
 
+    /// <summary>The title above the picker, which also names it; <see langword="null"/> for none.</summary>
+    public ContentSlot? HeaderContent
+    {
+        get => _bands.Header;
+        set => _bands.Header = value;
+    }
+
+    /// <summary>The description below the picker, which also describes it to assistive technologies; <see langword="null"/> for none.</summary>
+    public ContentSlot? DescriptionContent
+    {
+        get => _bands.HelpText;
+        set => _bands.HelpText = value;
+    }
+
     /// <summary>The picker's validation, shown below it; <see cref="Validation.None"/> for none.</summary>
     public Validation ValidationStatus
     {
-        get => _validation.Status;
-        set => _validation.Status = value;
+        get => _bands.Status;
+        set => _bands.Status = value;
     }
 
     /// <inheritdoc/>
-    protected override Rect FrameBounds => _validation.FrameOf(Bounds.Width, Bounds.Height);
+    protected override Rect FrameBounds => _bands.FrameOf(Bounds.Width, Bounds.Height);
 
     /// <inheritdoc/>
-    protected override Size Arrange(LayoutChildren children, Constraints constraints) => _validation.Arrange(children, constraints);
+    protected override Size Arrange(LayoutChildren children, Constraints constraints) => _bands.Arrange(children, constraints);
 
     /// <inheritdoc/>
     protected override void OnUnmount()
@@ -2047,7 +2089,7 @@ public sealed partial class TimePickerNode : Layout
     protected override void DescribeSemantics(SemanticsBuilder semantics)
     {
         bool open = IsOpen;
-        _validation.Describe(semantics);
+        _bands.Describe(semantics);
         UiDateFormats dates = UiLocale.Current.Dates;
         semantics.Value(SelectedTime is { } time ? dates.LocalizeDigits(time.ToString(dates.TimePattern(Use24HourClock), dates.Format)) : null)
             .Expanded(open)

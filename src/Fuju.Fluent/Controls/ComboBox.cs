@@ -110,7 +110,7 @@ public static class ComboBoxStyles
 /// most); value: the selected item's text; name from the box's header or label. The drop-down is a list (role list)
 /// whose items are list items with SelectionItem (selected; Select); its "controlled by" relation is the box.
 /// </remarks>
-public sealed partial class ComboBoxNode<T, TKey> : Layout
+public sealed partial class ComboBoxNode<T, TKey> : Layout, IHeaderedControl
     where TKey : notnull
 {
     private readonly Func<T?> _selected;
@@ -119,7 +119,7 @@ public sealed partial class ComboBoxNode<T, TKey> : Layout
     private readonly Func<T, TKey> _key;
     private readonly DropDownItems<T, TKey> _items;
     private readonly Signal<bool> _open = new(false);
-    private readonly PickerValidation _validation;
+    private readonly PickerBands _bands;
     private Func<T, Node>? _selectionTemplate;
     private readonly Signal<int> _templates = new(0); // Grows as a template is set.
     private readonly Signal<T?> _shown = new(default); // The selected item: a template's content stays while it does, whatever else the application's function reads.
@@ -147,7 +147,7 @@ public sealed partial class ComboBoxNode<T, TKey> : Layout
         this.Style(ButtonStyles.Standard).MinWidth(64).Clickable(Click);
         ContentPadding = default;
         this.OnControlKeyDown(OnKey);
-        _validation = new PickerValidation(this, AddChild, SetErrorBorder);
+        _bands = new PickerBands(this, row, AddChild, SetErrorBorder);
 
         PopupPresenter look = AppTheme.Design.Popups;
         var options = new PopupOptions
@@ -168,14 +168,31 @@ public sealed partial class ComboBoxNode<T, TKey> : Layout
         SemanticBehaviour = this;
     }
 
+    /// <summary>The title above the box, which also names it: WinUI's <c>Header</c>; <see langword="null"/> for none.</summary>
+    public ContentSlot? HeaderContent
+    {
+        get => _bands.Header;
+        set => _bands.Header = value;
+    }
+
+    /// <summary>
+    /// The description below the box, which also describes it to assistive technologies: WinUI's <c>Description</c>;
+    /// <see langword="null"/> for none.
+    /// </summary>
+    public ContentSlot? DescriptionContent
+    {
+        get => _bands.HelpText;
+        set => _bands.HelpText = value;
+    }
+
     /// <summary>
     /// The box's validation, shown below it as a text box shows its own; <see cref="Validation.None"/> for none. An error
     /// also turns the box's border red while it is enabled, and marks it invalid.
     /// </summary>
     public Validation ValidationStatus
     {
-        get => _validation.Status;
-        set => _validation.Status = value;
+        get => _bands.Status;
+        set => _bands.Status = value;
     }
 
     /// <summary>The placeholder's text, or the name given with other content; tracked.</summary>
@@ -225,18 +242,18 @@ public sealed partial class ComboBoxNode<T, TKey> : Layout
     public void Close() => _open.Value = false;
 
     /// <summary>The box itself, without the validation message below it.</summary>
-    protected override Rect FrameBounds => _validation.FrameOf(Bounds.Width, Bounds.Height);
+    protected override Rect FrameBounds => _bands.FrameOf(Bounds.Width, Bounds.Height);
 
     /// <summary>The message row, for tests.</summary>
-    internal RowLayout? ValidationRow => _validation.Row;
+    internal RowLayout? ValidationRow => _bands.Row;
 
     /// <inheritdoc/>
-    protected override Size Arrange(LayoutChildren children, Constraints constraints) => _validation.Arrange(children, constraints);
+    protected override Size Arrange(LayoutChildren children, Constraints constraints) => _bands.Arrange(children, constraints);
 
     /// <summary>A click or a key press on the box opens the list; a click on the message below it is the message's.</summary>
     private void Click()
     {
-        if (_validation.Opens())
+        if (_bands.Opens())
             Open();
     }
 
